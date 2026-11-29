@@ -155,7 +155,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
           row.sector.toUpperCase().includes(q);
         if (!hit) return false;
       }
-      if (exchangeFilter === 'BSE_VERIFIED' && !row.bseMapped) return false;
+      if (exchangeFilter === 'BSE_VERIFIED' && !(row.bseFilingVerified ?? row.bseMapped)) return false;
       if (exchangeFilter === 'NSE_XBRL' && row.nseXbrlCount === 0) return false;
 
       if (tierFilter !== 'ALL') {
@@ -180,7 +180,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
       bseMapped: 0,
     };
     for (const row of initialRows) {
-      if (row.bseMapped) c.bseMapped += 1;
+      if (row.bseFilingVerified ?? row.bseMapped) c.bseMapped += 1;
       const { tier } = getRowAgeAndTier(row);
       if (tier === 'UNDER_1M') c.under1m += 1;
       else if (tier === 'ONE_TO_3M') c.oneTo3m += 1;
@@ -233,7 +233,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
         setActionNotice(`Verify failed for ${sym}: ${json.error || 'Unavailable'}`);
       } else {
         setActionNotice(
-          `Saved & verified ${sym} across Screener.in, BSE Official & NSE XBRL · Total cached: ${json.totalSavedCount}.`
+          `Saved & verified ${sym} across Screener.in (Secondary), BSE Official Filing & NSE XBRL · Total cached: ${json.totalSavedCount}.`
         );
         await onStockRefreshed();
         if (scope === 'UNIVERSE') {
@@ -253,42 +253,55 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
       'Symbol',
       'Series',
       'Sector',
+      'Reporting Basis',
+      'Source Tier',
       'NSE Ticker',
-      'Screener.in / Primary Verified',
+      'Screener.in (Secondary)',
       'NSE XBRL Filings',
       'NSE Latest Filing Date',
       'BSE Ticker',
-      'BSE Verified',
+      'BSE Filing Verified',
+      'BSE Quote Mapped',
       'Last Update Timestamp (UTC)',
-      'Financial Period End',
+      'Latest Statement Period End',
       basis === 'PERIOD' ? 'Statement Period Age (Days)' : 'Verified Age (Days)',
       'Freshness',
-      'Coverage',
+      'Data Availability',
+      'Financial Audit Status',
       'Fundamental Pass Count',
+      'Blocked Count',
       'Sources',
     ];
 
     const lines = [headers.map(escapeCsvCell).join(',')];
     for (const entry of displayedRows) {
       const { ageDays, tier } = getRowAgeAndTier(entry);
-      const hasPrimarySource =
-        entry.sources.includes('Screener.in') || entry.sources.includes('YFinance (.NS)');
+      const hasScreenerSource = entry.sources.some(
+        (s) => s === 'Screener.in (Secondary)' || s === 'Screener.in'
+      );
+      const hasBseFiling = Boolean(entry.bseFilingVerified ?? entry.bseMapped);
+      const hasBseQuote = Boolean(entry.bseQuoteMapped || hasBseFiling);
       const rowValues = [
         entry.symbol,
         entry.series,
         entry.sector,
+        entry.reportingBasis || 'UNKNOWN',
+        entry.sourceTier || 'NONE',
         entry.nseTicker,
-        hasPrimarySource ? 'Yes' : 'No',
+        hasScreenerSource ? 'Yes' : 'No',
         entry.nseXbrlCount,
         entry.nseLatestFilingDate,
         entry.bseTicker,
-        entry.bseMapped ? 'Yes' : 'No',
+        hasBseFiling ? 'Yes' : 'No',
+        hasBseQuote ? 'Yes' : 'No',
         entry.lastUpdatedUtc,
         entry.financialPeriodEnd,
         ageDays,
         formatFreshnessLabel(tier),
         entry.coverage,
+        entry.financialAuditStatus || 'BLOCKED',
         entry.passCount,
+        entry.blockedCount ?? 0,
         entry.sources.join(' | '),
       ];
       lines.push(rowValues.map(escapeCsvCell).join(','));
@@ -360,8 +373,8 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Maps symbols to Screener.in, NSE XBRL, and BSE Official records, last verified UTC timestamp,
-            and freshness tier (Green &lt; 1M · Yellow 1–3M · Red &gt; 3M / Unverified).
+            Tracks NSE XBRL filings, BSE Official Filings vs Live Quotes, and Screener.in (Secondary) provenance
+            with per-metric basis &amp; freshness tier (Green &lt; 1M · Yellow 1–3M · Red &gt; 3M / Unverified).
           </p>
         </div>
 
@@ -531,7 +544,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
           >
             <option value="ALL">All Exchanges ({activeCounts.nseMapped})</option>
             <option value="BSE_VERIFIED">
-              BSE (.BO) Verified ({activeCounts.bseMapped})
+              BSE Filing Verified ({activeCounts.bseMapped})
             </option>
             <option value="NSE_XBRL">NSE XBRL Filed Only</option>
           </select>
@@ -599,8 +612,19 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                 const isActive = entry.symbol === activeSymbol;
                 const isVerifying = verifyingSymbol === entry.symbol;
                 const { ageDays, tier } = getRowAgeAndTier(entry);
-                const hasScreener = entry.sources.includes('Screener.in');
-                const hasLegacyYahoo = !hasScreener && entry.sources.includes('YFinance (.NS)');
+                const hasScreener = entry.sources.some(
+                  (s) => s === 'Screener.in (Secondary)' || s === 'Screener.in'
+                );
+                const hasBseFiling = Boolean(entry.bseFilingVerified ?? entry.bseMapped);
+                const hasBseQuoteOnly = Boolean(entry.bseQuoteMapped) && !hasBseFiling;
+                const hasYahooPriceOnly =
+                  entry.sourceTier === 'UNVERIFIED_PRICE_ONLY' ||
+                  (!hasScreener &&
+                    entry.nseXbrlCount === 0 &&
+                    !hasBseFiling &&
+                    entry.sources.some((s) => /yahoo|yfinance/i.test(s)));
+                const auditStatus =
+                  entry.financialAuditStatus ?? (entry.blockedCount > 0 ? 'BLOCKED' : 'PASS');
 
                 return (
                   <tr
@@ -638,13 +662,13 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                           {entry.nseTicker}
                         </span>
                         {hasScreener && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono">
-                            Screener.in
+                          <span className="px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-mono">
+                            Screener.in (Secondary)
                           </span>
                         )}
-                        {hasLegacyYahoo && (
+                        {hasYahooPriceOnly && (
                           <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-mono">
-                            Legacy Cache
+                            Yahoo Price Only (Unverified)
                           </span>
                         )}
                         {entry.nseXbrlCount > 0 && (
@@ -657,8 +681,11 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                         {entry.nseLatestFilingDate
                           ? `Filing ${entry.nseLatestFilingDate}`
                           : entry.coverage !== 'MISSING'
-                            ? `${entry.passCount}/7 gates`
+                            ? `${entry.passCount}/7 Pass · ${auditStatus}`
                             : 'No XBRL filing cached'}
+                        {entry.reportingBasis && entry.reportingBasis !== 'UNKNOWN'
+                          ? ` · ${entry.reportingBasis === 'CONSOLIDATED' ? 'Consol' : 'Stand'}`
+                          : ''}
                       </div>
                     </td>
 
@@ -668,18 +695,24 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                         <span className="font-mono font-medium text-slate-900">
                           {entry.bseTicker}
                         </span>
-                        {entry.bseMapped ? (
+                        {hasBseFiling ? (
                           <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-medium whitespace-nowrap">
-                            BSE Verified
+                            BSE Filing Verified
+                          </span>
+                        ) : hasBseQuoteOnly ? (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-medium whitespace-nowrap">
+                            BSE Live Quote
                           </span>
                         ) : (
                           <span className="text-[11px] text-slate-400">Standby</span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[180px]">
-                        {entry.bseMapped
-                          ? 'BSE Official active'
-                          : 'Click Verify to probe Screener/BSE'}
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[200px]">
+                        {hasBseFiling
+                          ? 'BSE Official Filing verified'
+                          : hasBseQuoteOnly
+                            ? 'Live quote only · No BSE filing evidence'
+                            : 'Click Verify to probe BSE Filing / Screener'}
                       </div>
                     </td>
 
@@ -690,8 +723,9 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                       </div>
                       <div className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
                         {entry.financialPeriodEnd
-                          ? `Period ${entry.financialPeriodEnd}`
+                          ? `Latest Stmt ${entry.financialPeriodEnd}`
                           : 'Period date unrecorded'}
+                        {entry.coverage !== 'MISSING' ? ` · ${entry.coverage}` : ''}
                       </div>
                     </td>
 

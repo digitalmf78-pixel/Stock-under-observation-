@@ -1,25 +1,61 @@
 import type {
+  BacktestBasisMetrics,
   BacktestResult,
+  BacktestSignalBasis,
   BacktestSignalScope,
   BacktestStopMode,
   BacktestTrade,
   DailyBhavRow,
   DeliveryCategory,
+  SignalLogEntry,
 } from '../src/types/trading.ts';
 import { nsePipeline } from './nsePipeline.ts';
-import { calculateEmaSeries, calculateRvolSeries } from './technicalIndicators.ts';
-import { computeDeliveryCategoryAtSlice } from './deliveryClassifier.ts';
+import {
+  calculateEmaSeries,
+  calculateMarketAlignedRvolSeries,
+} from './technicalIndicators.ts';
+import {
+  buildSeriesDeliveryTimeline,
+  computeDeliveryCategoryAtSlice,
+  isDeliveryAB,
+} from './deliveryClassifier.ts';
+import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 
-interface MergedBar {
+export interface BacktestYahooBar {
   date: string;
   open: number;
   high: number;
   low: number;
   close: number;
   volume: number;
+}
+
+interface RawMergedBar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  series?: string;
+  isNseBhavcopy: boolean;
+  delivPer: number | null;
+  delivQty: number | null;
+}
+
+export interface BacktestEvaluatedBar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  series: string | null;
+  isNseBhavcopy: boolean;
   delivPer: number | null;
   delivQty: number | null;
   deliveryCategory: DeliveryCategory | 'UNVERIFIED_6M';
+  isIpoShortWindow: boolean;
   ema21: number | null;
   atr14: number | null;
   rvol20: number | null;
@@ -27,17 +63,31 @@ interface MergedBar {
   prior10High: number | null;
 }
 
-interface YahooBar {
-  date: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
+export interface BacktestSimulationOptions {
+  holdDays?: number;
+  targetR?: number;
+  stopMode?: BacktestStopMode;
+  signalScope?: BacktestSignalScope;
 }
 
-const YAHOO_CHART_CACHE = new Map<string, { fetchedAt: number; bars: YahooBar[] }>();
+export interface BacktestSimulationInput {
+  symbol: string;
+  latestDate?: string;
+  bhavHistory: ReadonlyArray<DailyBhavRow>;
+  yahooBars?: ReadonlyArray<BacktestYahooBar>;
+  signals?: ReadonlyArray<SignalLogEntry>;
+  marketSessionDates?: ReadonlyArray<string>;
+  rootDir?: string;
+  isIpo?: boolean | ((isoDate: string) => boolean);
+  options?: BacktestSimulationOptions;
+}
+
+const YAHOO_CHART_CACHE = new Map<
+  string,
+  { fetchedAt: number; bars: BacktestYahooBar[] }
+>();
 const CACHE_TTL_MS = 15 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function toIstIsoDate(unixSeconds: number): string {
   // Shift by +05:30 to align UTC timestamp to IST trading date
@@ -45,7 +95,7 @@ function toIstIsoDate(unixSeconds: number): string {
   return new Date(istMs).toISOString().slice(0, 10);
 }
 
-async function fetchYahoo6mHistory(symbol: string): Promise<YahooBar[]> {
+async function fetchYahoo6mHistory(symbol: string): Promise<BacktestYahooBar[]> {
   const sym = symbol.trim().toUpperCase();
   const cached = YAHOO_CHART_CACHE.get(sym);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
@@ -84,7 +134,7 @@ async function fetchYahoo6mHistory(symbol: string): Promise<YahooBar[]> {
     const quote = result?.indicators?.quote?.[0];
     if (!quote || ts.length === 0) return [];
 
-    const byDate = new Map<string, YahooBar>();
+    const byDate = new Map<string, BacktestYahooBar>();
     for (let i = 0; i < ts.length; i++) {
       const o = quote.open?.[i];
       const h = quote.high?.[i];
@@ -120,11 +170,9 @@ async function fetchYahoo6mHistory(symbol: string): Promise<YahooBar[]> {
   }
 }
 
-function computeEma21(closes: number[]): Array<number | null> {
-  return calculateEmaSeries(closes, 21);
-}
-
-function computeAtr14Series(bars: Array<{ high: number; low: number; close: number }>): Array<number | null> {
+function computeAtr14Series(
+  bars: ReadonlyArray<{ high: number; low: number; close: number }>
+): Array<number | null> {
   const out: Array<number | null> = new Array(bars.length).fill(null);
   if (bars.length < 15) return out;
   const trs: number[] = [bars[0].high - bars[0].low];
@@ -147,107 +195,139 @@ function computeAtr14Series(bars: Array<{ high: number; low: number; close: numb
   return out;
 }
 
-function resolveRollingDeliveryCategory(
-  delivBars: Array<{ date: string; delivPer: number | null }>,
-  idx: number
-): DeliveryCategory | 'UNVERIFIED_6M' {
-  const current = delivBars[idx];
-  if (current.delivPer === null) return 'UNVERIFIED_6M';
-
-  const slice = delivBars.slice(0, idx + 1);
-  const res = computeDeliveryCategoryAtSlice(slice, current.date, false);
-  if (res.deliveryCategory !== 'WAIT_FOR_DATA' && res.deliveryCategory !== 'NONE') {
-    return res.deliveryCategory;
+/**
+ * Expands the canonical NSE trading session calendar between `minDate` and `maxDate` using
+ * NSE weekend/holiday/special-session rules plus observed market sessions, ensuring missing
+ * NSE sessions are never silently skipped across either delivery timelines or RVOL baselines.
+ */
+export function buildNseMarketSessionDates(
+  minDate: string,
+  maxDate: string,
+  observedSessionDates: ReadonlyArray<string> = [],
+  rootDir: string = process.cwd()
+): string[] {
+  if (!minDate || !maxDate || minDate > maxDate) {
+    return Array.from(new Set(observedSessionDates.filter(Boolean))).sort((a, b) =>
+      a < b ? -1 : a > b ? 1 : 0
+    );
   }
 
-  // Early Bhavcopy window ramp-up inside historical backtest when fewer than 5 or 12 valid sessions exist
-  if (res.valid30dCount < 5) {
-    return current.delivPer >= 60 ? 'B_ONLY' : 'NONE';
+  const startMs = Date.parse(`${minDate}T00:00:00Z`);
+  const endMs = Date.parse(`${maxDate}T00:00:00Z`);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
+    return Array.from(new Set(observedSessionDates.filter(Boolean))).sort((a, b) =>
+      a < b ? -1 : a > b ? 1 : 0
+    );
   }
-  if (res.valid30dCount < 12 && res.rolling5dGt60Count >= 2 && current.delivPer >= 55) {
-    return 'B_ONLY';
+
+  const calendar = loadNseTradingCalendar(rootDir);
+  const sessionSet = new Set<string>();
+
+  for (let ms = startMs; ms <= endMs; ms += DAY_MS) {
+    const iso = new Date(ms).toISOString().slice(0, 10);
+    if (isNseTradingDay(iso, calendar)) {
+      sessionSet.add(iso);
+    }
   }
-  return 'NONE';
+
+  for (const dt of observedSessionDates) {
+    if (dt && dt >= minDate && dt <= maxDate) {
+      sessionSet.add(dt);
+    }
+  }
+
+  return Array.from(sessionSet).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-export async function runStockDeliveryBacktest(
-  symbol: string,
-  options?: {
-    holdDays?: number;
-    targetR?: number;
-    stopMode?: BacktestStopMode;
-    signalScope?: BacktestSignalScope;
-  }
-): Promise<BacktestResult> {
-  const detail = nsePipeline.getStockDetail(symbol);
-  if (!detail) {
-    throw new Error(`Symbol ${symbol.toUpperCase()} not found in NSE Mainboard dataset.`);
-  }
-
-  const sym = detail.summary.symbol;
-  const holdDays = Math.min(30, Math.max(3, Math.round(options?.holdDays ?? 10)));
-  const targetR = Math.min(5, Math.max(1, Number((options?.targetR ?? 2).toFixed(1))));
-  const stopMode: BacktestStopMode =
-    options?.stopMode === 'PCT_5' || options?.stopMode === 'PCT_7' ? options.stopMode : 'ATR_1_5';
-  const signalScope: BacktestSignalScope =
-    options?.signalScope === 'DELIV_AB_ONLY' ? 'DELIV_AB_ONLY' : 'ALL_6M';
-
-  const localBhavMap = new Map<string, DailyBhavRow>();
-  for (const row of detail.history) {
-    if (row.close !== null) {
-      localBhavMap.set(row.date, row);
-    }
-  }
-
-  const yahooBars = await fetchYahoo6mHistory(sym);
-  const mergedMap = new Map<
-    string,
-    {
-      date: string;
-      open: number;
-      high: number;
-      low: number;
-      close: number;
-      volume: number;
-      delivPer: number | null;
-      delivQty: number | null;
-    }
-  >();
+function mergeYahooAndBhavcopyBars(
+  bhavHistory: ReadonlyArray<DailyBhavRow>,
+  yahooBars: ReadonlyArray<BacktestYahooBar> = []
+): RawMergedBar[] {
+  const mergedMap = new Map<string, RawMergedBar>();
 
   for (const yb of yahooBars) {
+    if (!yb.date || !Number.isFinite(yb.close) || yb.close <= 0) continue;
     mergedMap.set(yb.date, {
-      ...yb,
+      date: yb.date,
+      open: yb.open,
+      high: yb.high,
+      low: yb.low,
+      close: yb.close,
+      volume: Number.isFinite(yb.volume) && yb.volume >= 0 ? yb.volume : 0,
+      series: undefined,
+      isNseBhavcopy: false,
       delivPer: null,
       delivQty: null,
     });
   }
 
-  // Overlay exact NSE Bhavcopy values wherever cached
-  for (const [date, nb] of localBhavMap.entries()) {
-    const close = nb.close!;
-    mergedMap.set(date, {
-      date,
+  const sortedBhav = [...bhavHistory]
+    .filter((row) => Boolean(row.date) && row.close !== null && Number.isFinite(row.close) && row.close > 0)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  // Overlay exact NSE Bhavcopy values wherever available, preserving NSE series identity
+  for (const nb of sortedBhav) {
+    const close = nb.close as number;
+    mergedMap.set(nb.date, {
+      date: nb.date,
       open: nb.open ?? close,
       high: nb.high ?? close,
       low: nb.low ?? close,
       close,
-      volume: nb.volume,
+      volume: nb.volume ?? 0,
+      series: nb.series,
+      isNseBhavcopy: true,
       delivPer: nb.delivPer,
       delivQty: nb.delivQty,
     });
   }
 
-  const rawBars = Array.from(mergedMap.values()).sort((a, b) => a.date.localeCompare(b.date));
-  const closes = rawBars.map((b) => b.close);
-  const ema21Arr = computeEma21(closes);
-  const atr14Arr = computeAtr14Series(rawBars);
-  const rvol20Arr = calculateRvolSeries(
-    rawBars.map((b) => b.volume),
-    20
+  return Array.from(mergedMap.values()).sort((a, b) =>
+    a.date < b.date ? -1 : a.date > b.date ? 1 : 0
+  );
+}
+
+/**
+ * Evaluates merged Yahoo/Bhavcopy historical bars through the exact unified delivery classifier
+ * (`buildSeriesDeliveryTimeline` + `computeDeliveryCategoryAtSlice`) and NSE-session-aligned
+ * technical baselines (`calculateEmaSeries`, `calculateMarketAlignedRvolSeries`).
+ */
+export function evaluateBacktestDeliveryTimeline(input: {
+  bhavHistory: ReadonlyArray<DailyBhavRow>;
+  yahooBars?: ReadonlyArray<BacktestYahooBar>;
+  marketSessionDates?: ReadonlyArray<string>;
+  rootDir?: string;
+  isIpo?: boolean | ((isoDate: string) => boolean);
+}): { bars: BacktestEvaluatedBar[]; marketSessionDates: string[] } {
+  const rawBars = mergeYahooAndBhavcopyBars(input.bhavHistory, input.yahooBars ?? []);
+  if (rawBars.length === 0) {
+    return { bars: [], marketSessionDates: [] };
+  }
+
+  const minDate = rawBars[0].date;
+  const maxDate = rawBars[rawBars.length - 1].date;
+  const observedMarketSessions = [
+    ...(input.marketSessionDates ?? []),
+    ...rawBars.filter((b) => b.isNseBhavcopy).map((b) => b.date),
+  ];
+  const marketSessionDates = buildNseMarketSessionDates(
+    minDate,
+    maxDate,
+    observedMarketSessions,
+    input.rootDir
   );
 
-  const bars: MergedBar[] = rawBars.map((b, i) => {
-    const rvol20 = rvol20Arr[i] ?? null;
+  const closes = rawBars.map((b) => b.close);
+  const ema21Arr = calculateEmaSeries(closes, 21);
+  const atr14Arr = computeAtr14Series(rawBars);
+  const rvolMap = calculateMarketAlignedRvolSeries(rawBars, marketSessionDates, 20);
+  const resolveIpoAtDate =
+    typeof input.isIpo === 'function'
+      ? input.isIpo
+      : () => Boolean(input.isIpo);
+
+  const bars: BacktestEvaluatedBar[] = rawBars.map((b, i) => {
+    const rvol20 = rvolMap.get(b.date) ?? null;
     let prior20High: number | null = null;
     let prior10High: number | null = null;
 
@@ -260,9 +340,37 @@ export async function runStockDeliveryBacktest(
       prior10High = Math.max(...prev10.map((p) => p.high));
     }
 
+    let deliveryCategory: DeliveryCategory | 'UNVERIFIED_6M' = 'UNVERIFIED_6M';
+    let isIpoShortWindow = false;
+
+    if (b.isNseBhavcopy && b.delivPer !== null && b.series) {
+      // 45 deduplicated dates guarantees >= 45 calendar days, covering the full 30-day rolling window
+      const sliceStart = Math.max(0, i - 45);
+      const seriesTimeline = buildSeriesDeliveryTimeline(
+        rawBars.slice(sliceStart, i + 1),
+        b.series,
+        marketSessionDates
+      );
+      const isIpoToday = resolveIpoAtDate(b.date);
+      const res = computeDeliveryCategoryAtSlice(seriesTimeline, b.date, isIpoToday);
+      deliveryCategory = res.deliveryCategory;
+      isIpoShortWindow =
+        isIpoToday && res.valid30dCount < 5 && isDeliveryAB(res.deliveryCategory);
+    }
+
     return {
-      ...b,
-      deliveryCategory: resolveRollingDeliveryCategory(rawBars, i),
+      date: b.date,
+      open: b.open,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+      volume: b.volume,
+      series: b.series ?? null,
+      isNseBhavcopy: b.isNseBhavcopy,
+      delivPer: b.delivPer,
+      delivQty: b.delivQty,
+      deliveryCategory,
+      isIpoShortWindow,
       ema21: ema21Arr[i],
       atr14: atr14Arr[i],
       rvol20,
@@ -271,176 +379,15 @@ export async function runStockDeliveryBacktest(
     };
   });
 
-  // Reference logged signals from data/signal_history/signal_log.csv
-  const loggedSignalsByDate = new Set(
-    detail.signals
-      .filter(
-        (s) =>
-          (s.deliveryCategory === 'A_AND_B' ||
-            s.deliveryCategory === 'A_ONLY' ||
-            s.deliveryCategory === 'B_ONLY') &&
-          (s.setupType === 'Breakout' || s.setupType === 'Pre-Breakout')
-      )
-      .map((s) => s.eodDate)
-  );
+  return { bars, marketSessionDates };
+}
 
-  const latestDate = bars[bars.length - 1]?.date || detail.summary.latestDate;
-  const evalCutoffMs = Date.parse(`${latestDate}T00:00:00Z`) - 183 * 24 * 60 * 60 * 1000;
-  const evalBars = bars.filter((b) => Date.parse(`${b.date}T00:00:00Z`) >= evalCutoffMs);
-  const evalFromDate = evalBars[0]?.date || latestDate;
-  const nseDeliverySessions = evalBars.filter((b) => b.delivPer !== null).length;
-
-  const trades: BacktestTrade[] = [];
-  let nextAllowedSignalIdx = 0;
-  let equityFactor = 1.0;
-  let peakEquity = 1.0;
-  let maxDrawdownPct = 0;
-  let cumR = 0;
-
-  for (let i = 20; i < bars.length - 1; i++) {
-    if (i < nextAllowedSignalIdx) continue;
-    const b = bars[i];
-    if (Date.parse(`${b.date}T00:00:00Z`) < evalCutoffMs) continue;
-
-    const ema21 = b.ema21;
-    const rvol = b.rvol20;
-    const prior20High = b.prior20High;
-    const prior10High = b.prior10High;
-    if (ema21 === null || rvol === null || prior20High === null || prior10High === null) continue;
-
-    const prevClose = bars[i - 1].close;
-    const dayChangePct = prevClose > 0 ? ((b.close - prevClose) / prevClose) * 100 : 0;
-    const range = Math.max(b.high - b.low, 0.0001);
-    const clv = (b.close - b.low) / range;
-
-    const hasDelivData = b.delivPer !== null;
-    const isDelivAB =
-      b.deliveryCategory === 'A_AND_B' ||
-      b.deliveryCategory === 'A_ONLY' ||
-      b.deliveryCategory === 'B_ONLY';
-    const isLoggedSignal = loggedSignalsByDate.has(b.date);
-
-    let signalBasis: 'VERIFIED_DELIV_AB' | 'OHLCV_6M_PROXY' | null = null;
-
-    if (hasDelivData) {
-      // NSE Bhavcopy covered session: require Delivery A/B qualification (or logged A/B signal) + trend + RVOL breakout
-      const breakoutTrigger =
-        b.close > ema21 &&
-        rvol >= 1.4 &&
-        (b.close >= prior20High * 0.995 ||
-          (b.close >= prior10High * 0.995 && dayChangePct >= 0.8) ||
-          isLoggedSignal);
-      if ((isDelivAB || isLoggedSignal) && breakoutTrigger) {
-        signalBasis = 'VERIFIED_DELIV_AB';
-      }
-    } else if (signalScope === 'ALL_6M') {
-      // Earlier 6M Yahoo OHLCV session: strict price-volume breakout proxy (20D high breakout + RVOL >= 1.5 + strong close > EMA21)
-      const proxyBreakout =
-        b.close > ema21 &&
-        rvol >= 1.5 &&
-        b.close > prior20High &&
-        dayChangePct >= 1.0 &&
-        clv >= 0.55;
-      if (proxyBreakout) {
-        signalBasis = 'OHLCV_6M_PROXY';
-      }
-    }
-
-    if (!signalBasis) continue;
-    if (signalScope === 'DELIV_AB_ONLY' && signalBasis !== 'VERIFIED_DELIV_AB') continue;
-
-    // Enter at next session Open (lookahead-free)
-    const entryIdx = i + 1;
-    const entryBar = bars[entryIdx];
-    const entryPrice = entryBar.open > 0 ? entryBar.open : b.close;
-
-    let stopLoss: number;
-    if (stopMode === 'PCT_5') {
-      stopLoss = entryPrice * 0.95;
-    } else if (stopMode === 'PCT_7') {
-      stopLoss = entryPrice * 0.93;
-    } else {
-      const atr = b.atr14 ?? entryPrice * 0.035;
-      const rawStop = entryPrice - 1.5 * atr;
-      const maxCapStop = entryPrice * 0.92; // V8 8% max stop guard
-      stopLoss = Math.max(rawStop, maxCapStop);
-    }
-
-    const riskPerShare = Math.max(entryPrice - stopLoss, entryPrice * 0.01);
-    const stopPct = (riskPerShare / entryPrice) * 100;
-    const targetPrice = entryPrice + targetR * riskPerShare;
-
-    const maxEndIdx = Math.min(entryIdx + holdDays - 1, bars.length - 1);
-    let exitIdx = maxEndIdx;
-    let exitPrice = bars[maxEndIdx].close;
-    let outcome: BacktestTrade['outcome'] =
-      maxEndIdx - entryIdx + 1 < holdDays ? 'OPEN' : 'TIME_EXIT';
-    let maxHigh = entryPrice;
-    let minLow = entryPrice;
-
-    for (let j = entryIdx; j <= maxEndIdx; j++) {
-      const bar = bars[j];
-      if (bar.high > maxHigh) maxHigh = bar.high;
-      if (bar.low < minLow) minLow = bar.low;
-
-      // Conservative intraday check: stop hit takes precedence over target hit on same bar
-      if (bar.low <= stopLoss) {
-        exitIdx = j;
-        exitPrice = stopLoss;
-        outcome = 'STOP_HIT';
-        break;
-      }
-      if (bar.high >= targetPrice) {
-        exitIdx = j;
-        exitPrice = targetPrice;
-        outcome = 'TARGET_HIT';
-        break;
-      }
-    }
-
-    const rawReturnPct = ((exitPrice - entryPrice) / entryPrice) * 100;
-    const returnPct = Number((rawReturnPct - 0.4).toFixed(2)); // 0.4% round-trip transaction cost
-    const realizedR = Number((((exitPrice - entryPrice) / riskPerShare) - (0.4 / (stopPct || 1))).toFixed(2));
-    const mfePct = ((maxHigh - entryPrice) / entryPrice) * 100;
-    const maePct = ((minLow - entryPrice) / entryPrice) * 100;
-    const barsHeld = exitIdx - entryIdx + 1;
-
-    if (outcome !== 'OPEN') {
-      equityFactor *= 1 + returnPct / 100;
-      if (equityFactor > peakEquity) peakEquity = equityFactor;
-      const dd = ((peakEquity - equityFactor) / peakEquity) * 100;
-      if (dd > maxDrawdownPct) maxDrawdownPct = dd;
-      cumR += realizedR;
-    }
-
-    trades.push({
-      id: trades.length + 1,
-      signalDate: b.date,
-      entryDate: entryBar.date,
-      exitDate: bars[exitIdx].date,
-      signalBasis,
-      deliveryCategory: b.deliveryCategory,
-      delivPer: b.delivPer,
-      rvol: Number(rvol.toFixed(2)),
-      entryPrice: Number(entryPrice.toFixed(2)),
-      stopLoss: Number(stopLoss.toFixed(2)),
-      targetPrice: Number(targetPrice.toFixed(2)),
-      exitPrice: Number(exitPrice.toFixed(2)),
-      stopPct: Number(stopPct.toFixed(2)),
-      outcome,
-      returnPct: Number(returnPct.toFixed(2)),
-      realizedR: Number(realizedR.toFixed(2)),
-      mfePct: Number(mfePct.toFixed(2)),
-      maePct: Number(maePct.toFixed(2)),
-      barsHeld,
-      cumReturnPct: Number(((equityFactor - 1) * 100).toFixed(2)),
-      cumR: Number(cumR.toFixed(2)),
-    });
-
-    // Enforce single active position per stock + 2-bar cooldown
-    nextAllowedSignalIdx = exitIdx + 2;
-  }
-
+function computeBasisMetrics(
+  signalBasis: BacktestSignalBasis,
+  trades: ReadonlyArray<BacktestTrade>,
+  finalEquityFactor: number,
+  maxDrawdownPct: number
+): BacktestBasisMetrics {
   const closed = trades.filter((t) => t.outcome !== 'OPEN');
   const openTrades = trades.length - closed.length;
   const winTrades = closed.filter((t) => t.realizedR > 0);
@@ -475,6 +422,330 @@ export async function runStockDeliveryBacktest(
           : 0;
 
   return {
+    signalBasis,
+    totalSignals: trades.length,
+    closedTrades: closed.length,
+    openTrades,
+    wins: winTrades.length,
+    losses: lossTrades.length,
+    winRatePct: winRatePct !== null ? Number(winRatePct.toFixed(1)) : null,
+    avgWinPct: avgWinPct !== null ? Number(avgWinPct.toFixed(2)) : null,
+    avgLossPct: avgLossPct !== null ? Number(avgLossPct.toFixed(2)) : null,
+    avgWinR: avgWinR !== null ? Number(avgWinR.toFixed(2)) : null,
+    avgLossR: avgLossR !== null ? Number(avgLossR.toFixed(2)) : null,
+    avgRiskRewardRatio,
+    expectancyR: expectancyR !== null ? Number(expectancyR.toFixed(2)) : null,
+    profitFactor,
+    compoundedReturnPct:
+      closed.length > 0 ? Number(((finalEquityFactor - 1) * 100).toFixed(2)) : null,
+    maxDrawdownPct: closed.length > 0 ? Number(maxDrawdownPct.toFixed(2)) : null,
+    avgHoldDays:
+      closed.length > 0
+        ? Number((closed.reduce((s, t) => s + t.barsHeld, 0) / closed.length).toFixed(1))
+        : null,
+    ipoShortWindowSignals: trades.filter((t) => t.isIpoShortWindow === true).length,
+  };
+}
+
+function emptyBasisMetrics(signalBasis: BacktestSignalBasis): BacktestBasisMetrics {
+  return {
+    signalBasis,
+    totalSignals: 0,
+    closedTrades: 0,
+    openTrades: 0,
+    wins: 0,
+    losses: 0,
+    winRatePct: null,
+    avgWinPct: null,
+    avgLossPct: null,
+    avgWinR: null,
+    avgLossR: null,
+    avgRiskRewardRatio: null,
+    expectancyR: null,
+    profitFactor: null,
+    compoundedReturnPct: null,
+    maxDrawdownPct: null,
+    avgHoldDays: null,
+    ipoShortWindowSignals: 0,
+  };
+}
+
+function simulateTrades(
+  bars: ReadonlyArray<BacktestEvaluatedBar>,
+  evalCutoffMs: number,
+  loggedSignalsByDate: ReadonlySet<string>,
+  opts: {
+    holdDays: number;
+    targetR: number;
+    stopMode: BacktestStopMode;
+    signalScope: BacktestSignalScope;
+  },
+  basisFilter: 'ALL' | BacktestSignalBasis
+): {
+  trades: BacktestTrade[];
+  equityFactor: number;
+  maxDrawdownPct: number;
+} {
+  const trades: BacktestTrade[] = [];
+  let nextAllowedSignalIdx = 0;
+  let equityFactor = 1.0;
+  let peakEquity = 1.0;
+  let maxDrawdownPct = 0;
+  let cumR = 0;
+
+  for (let i = 20; i < bars.length - 1; i++) {
+    if (i < nextAllowedSignalIdx) continue;
+    const b = bars[i];
+    if (Date.parse(`${b.date}T00:00:00Z`) < evalCutoffMs) continue;
+
+    const ema21 = b.ema21;
+    const rvol = b.rvol20;
+    const prior20High = b.prior20High;
+    const prior10High = b.prior10High;
+    if (ema21 === null || rvol === null || prior20High === null || prior10High === null) continue;
+
+    const prevClose = bars[i - 1].close;
+    const dayChangePct = prevClose > 0 ? ((b.close - prevClose) / prevClose) * 100 : 0;
+    const range = Math.max(b.high - b.low, 0.0001);
+    const clv = (b.close - b.low) / range;
+
+    const hasVerifiedDeliv = b.isNseBhavcopy && b.delivPer !== null && b.series !== null;
+    const isDelivAB =
+      b.deliveryCategory !== 'UNVERIFIED_6M' && isDeliveryAB(b.deliveryCategory);
+    const isLoggedSignal = loggedSignalsByDate.has(b.date);
+
+    let signalBasis: BacktestSignalBasis | null = null;
+
+    if (hasVerifiedDeliv) {
+      // NSE Bhavcopy covered session: require verified Delivery A/B qualification + trend + RVOL breakout
+      const breakoutTrigger =
+        b.close > ema21 &&
+        rvol >= 1.4 &&
+        (b.close >= prior20High * 0.995 ||
+          (b.close >= prior10High * 0.995 && dayChangePct >= 0.8) ||
+          isLoggedSignal);
+      if (isDelivAB && breakoutTrigger) {
+        signalBasis = 'VERIFIED_DELIV_AB';
+      }
+    } else if (opts.signalScope === 'ALL_6M') {
+      // Non-Bhavcopy / missing-delivery session: strict OHLCV proxy breakout (never labeled verified delivery)
+      const proxyBreakout =
+        b.close > ema21 &&
+        rvol >= 1.5 &&
+        b.close > prior20High &&
+        dayChangePct >= 1.0 &&
+        clv >= 0.55;
+      if (proxyBreakout) {
+        signalBasis = 'OHLCV_6M_PROXY';
+      }
+    }
+
+    if (!signalBasis) continue;
+    if (opts.signalScope === 'DELIV_AB_ONLY' && signalBasis !== 'VERIFIED_DELIV_AB') continue;
+    if (basisFilter !== 'ALL' && signalBasis !== basisFilter) continue;
+
+    // Enter at next session Open (lookahead-free)
+    const entryIdx = i + 1;
+    const entryBar = bars[entryIdx];
+    const entryPrice = entryBar.open > 0 ? entryBar.open : b.close;
+
+    let stopLoss: number;
+    if (opts.stopMode === 'PCT_5') {
+      stopLoss = entryPrice * 0.95;
+    } else if (opts.stopMode === 'PCT_7') {
+      stopLoss = entryPrice * 0.93;
+    } else {
+      const atr = b.atr14 ?? entryPrice * 0.035;
+      const rawStop = entryPrice - 1.5 * atr;
+      const maxCapStop = entryPrice * 0.92; // V8 8% max stop guard
+      stopLoss = Math.max(rawStop, maxCapStop);
+    }
+
+    const riskPerShare = Math.max(entryPrice - stopLoss, entryPrice * 0.01);
+    const stopPct = (riskPerShare / entryPrice) * 100;
+    const targetPrice = entryPrice + opts.targetR * riskPerShare;
+
+    const maxEndIdx = Math.min(entryIdx + opts.holdDays - 1, bars.length - 1);
+    let exitIdx = maxEndIdx;
+    let exitPrice = bars[maxEndIdx].close;
+    let outcome: BacktestTrade['outcome'] =
+      maxEndIdx - entryIdx + 1 < opts.holdDays ? 'OPEN' : 'TIME_EXIT';
+    let maxHigh = entryPrice;
+    let minLow = entryPrice;
+
+    for (let j = entryIdx; j <= maxEndIdx; j++) {
+      const bar = bars[j];
+      if (bar.high > maxHigh) maxHigh = bar.high;
+      if (bar.low < minLow) minLow = bar.low;
+
+      // Conservative intraday check: stop hit takes precedence over target hit on same bar
+      if (bar.low <= stopLoss) {
+        exitIdx = j;
+        exitPrice = stopLoss;
+        outcome = 'STOP_HIT';
+        break;
+      }
+      if (bar.high >= targetPrice) {
+        exitIdx = j;
+        exitPrice = targetPrice;
+        outcome = 'TARGET_HIT';
+        break;
+      }
+    }
+
+    const rawReturnPct = ((exitPrice - entryPrice) / entryPrice) * 100;
+    const returnPct = Number((rawReturnPct - 0.4).toFixed(2)); // 0.4% round-trip transaction cost
+    const realizedR = Number(
+      (((exitPrice - entryPrice) / riskPerShare) - 0.4 / (stopPct || 1)).toFixed(2)
+    );
+    const mfePct = ((maxHigh - entryPrice) / entryPrice) * 100;
+    const maePct = ((minLow - entryPrice) / entryPrice) * 100;
+    const barsHeld = exitIdx - entryIdx + 1;
+
+    if (outcome !== 'OPEN') {
+      equityFactor *= 1 + returnPct / 100;
+      if (equityFactor > peakEquity) peakEquity = equityFactor;
+      const dd = ((peakEquity - equityFactor) / peakEquity) * 100;
+      if (dd > maxDrawdownPct) maxDrawdownPct = dd;
+      cumR += realizedR;
+    }
+
+    trades.push({
+      id: trades.length + 1,
+      signalDate: b.date,
+      entryDate: entryBar.date,
+      exitDate: bars[exitIdx].date,
+      signalBasis,
+      series: b.series,
+      deliveryCategory:
+        signalBasis === 'VERIFIED_DELIV_AB' ? b.deliveryCategory : 'UNVERIFIED_6M',
+      isIpoShortWindow:
+        signalBasis === 'VERIFIED_DELIV_AB' ? b.isIpoShortWindow : false,
+      delivPer: signalBasis === 'VERIFIED_DELIV_AB' ? b.delivPer : null,
+      rvol: Number(rvol.toFixed(2)),
+      entryPrice: Number(entryPrice.toFixed(2)),
+      stopLoss: Number(stopLoss.toFixed(2)),
+      targetPrice: Number(targetPrice.toFixed(2)),
+      exitPrice: Number(exitPrice.toFixed(2)),
+      stopPct: Number(stopPct.toFixed(2)),
+      outcome,
+      returnPct: Number(returnPct.toFixed(2)),
+      realizedR: Number(realizedR.toFixed(2)),
+      mfePct: Number(mfePct.toFixed(2)),
+      maePct: Number(maePct.toFixed(2)),
+      barsHeld,
+      cumReturnPct: Number(((equityFactor - 1) * 100).toFixed(2)),
+      cumR: Number(cumR.toFixed(2)),
+    });
+
+    // Enforce single active position per stock + 2-bar cooldown
+    nextAllowedSignalIdx = exitIdx + 2;
+  }
+
+  return { trades, equityFactor, maxDrawdownPct };
+}
+
+/**
+ * Pure deterministic historical backtest runner using unified NSE delivery validation,
+ * calendar gap awareness, and separated performance reporting by `signalBasis`.
+ */
+export function runDeliveryBacktestSimulation(
+  input: BacktestSimulationInput
+): BacktestResult {
+  const sym = input.symbol.trim().toUpperCase();
+  const holdDays = Math.min(30, Math.max(3, Math.round(input.options?.holdDays ?? 10)));
+  const targetR = Math.min(
+    5,
+    Math.max(1, Number((input.options?.targetR ?? 2).toFixed(1)))
+  );
+  const stopMode: BacktestStopMode =
+    input.options?.stopMode === 'PCT_5' || input.options?.stopMode === 'PCT_7'
+      ? input.options.stopMode
+      : 'ATR_1_5';
+  const signalScope: BacktestSignalScope =
+    input.options?.signalScope === 'DELIV_AB_ONLY' ? 'DELIV_AB_ONLY' : 'ALL_6M';
+
+  const { bars } = evaluateBacktestDeliveryTimeline({
+    bhavHistory: input.bhavHistory,
+    yahooBars: input.yahooBars,
+    marketSessionDates: input.marketSessionDates,
+    rootDir: input.rootDir,
+    isIpo: input.isIpo,
+  });
+
+  const loggedSignalsByDate = new Set(
+    (input.signals ?? [])
+      .filter(
+        (s) =>
+          (s.deliveryCategory === 'A_AND_B' ||
+            s.deliveryCategory === 'A_ONLY' ||
+            s.deliveryCategory === 'B_ONLY') &&
+          (s.setupType === 'Breakout' || s.setupType === 'Pre-Breakout')
+      )
+      .map((s) => s.eodDate)
+  );
+
+  const latestDate = bars[bars.length - 1]?.date || input.latestDate || '';
+  const evalCutoffMs = latestDate
+    ? Date.parse(`${latestDate}T00:00:00Z`) - 183 * DAY_MS
+    : 0;
+  const evalBars = bars.filter(
+    (b) => Date.parse(`${b.date}T00:00:00Z`) >= evalCutoffMs
+  );
+  const evalFromDate = evalBars[0]?.date || latestDate;
+  const nseDeliverySessions = evalBars.filter(
+    (b) => b.isNseBhavcopy && b.delivPer !== null
+  ).length;
+  const yahooEvalBars = evalBars.filter((b) => !b.isNseBhavcopy).length;
+
+  const opts = { holdDays, targetR, stopMode, signalScope };
+
+  const verifiedSim = simulateTrades(
+    bars,
+    evalCutoffMs,
+    loggedSignalsByDate,
+    opts,
+    'VERIFIED_DELIV_AB'
+  );
+  const verifiedMetrics = computeBasisMetrics(
+    'VERIFIED_DELIV_AB',
+    verifiedSim.trades,
+    verifiedSim.equityFactor,
+    verifiedSim.maxDrawdownPct
+  );
+
+  const proxySim =
+    signalScope === 'ALL_6M'
+      ? simulateTrades(bars, evalCutoffMs, loggedSignalsByDate, opts, 'OHLCV_6M_PROXY')
+      : null;
+  const proxyMetrics = proxySim
+    ? computeBasisMetrics(
+        'OHLCV_6M_PROXY',
+        proxySim.trades,
+        proxySim.equityFactor,
+        proxySim.maxDrawdownPct
+      )
+    : emptyBasisMetrics('OHLCV_6M_PROXY');
+
+  const combinedSim =
+    signalScope === 'DELIV_AB_ONLY'
+      ? verifiedSim
+      : simulateTrades(bars, evalCutoffMs, loggedSignalsByDate, opts, 'ALL');
+  const combinedBasisMetrics = computeBasisMetrics(
+    signalScope === 'DELIV_AB_ONLY' ? 'VERIFIED_DELIV_AB' : 'OHLCV_6M_PROXY',
+    combinedSim.trades,
+    combinedSim.equityFactor,
+    combinedSim.maxDrawdownPct
+  );
+
+  const verifiedDelivSignals = combinedSim.trades.filter(
+    (t) => t.signalBasis === 'VERIFIED_DELIV_AB'
+  ).length;
+  const proxySignals = combinedSim.trades.filter(
+    (t) => t.signalBasis === 'OHLCV_6M_PROXY'
+  ).length;
+
+  return {
     symbol: sym,
     params: {
       holdDays,
@@ -488,34 +759,59 @@ export async function runStockDeliveryBacktest(
       totalTradingSessions: evalBars.length,
       nseDeliverySessions,
       sourceLabel:
-        yahooBars.length > 0
+        yahooEvalBars > 0 || (input.yahooBars?.length ?? 0) > 0
           ? `Yahoo 6M OHLCV (${evalBars.length}d) + NSE Bhavcopy Delivery (${nseDeliverySessions}d)`
           : `NSE Bhavcopy Cached (${nseDeliverySessions}d)`,
     },
     metrics: {
-      totalSignals: trades.length,
-      closedTrades: closed.length,
-      openTrades,
-      wins: winTrades.length,
-      losses: lossTrades.length,
-      winRatePct: winRatePct !== null ? Number(winRatePct.toFixed(1)) : null,
-      avgWinPct: avgWinPct !== null ? Number(avgWinPct.toFixed(2)) : null,
-      avgLossPct: avgLossPct !== null ? Number(avgLossPct.toFixed(2)) : null,
-      avgWinR: avgWinR !== null ? Number(avgWinR.toFixed(2)) : null,
-      avgLossR: avgLossR !== null ? Number(avgLossR.toFixed(2)) : null,
-      avgRiskRewardRatio,
-      expectancyR: expectancyR !== null ? Number(expectancyR.toFixed(2)) : null,
-      profitFactor,
-      compoundedReturnPct:
-        closed.length > 0 ? Number(((equityFactor - 1) * 100).toFixed(2)) : null,
-      maxDrawdownPct: closed.length > 0 ? Number(maxDrawdownPct.toFixed(2)) : null,
-      avgHoldDays:
-        closed.length > 0
-          ? Number((closed.reduce((s, t) => s + t.barsHeld, 0) / closed.length).toFixed(1))
-          : null,
-      verifiedDelivSignals: trades.filter((t) => t.signalBasis === 'VERIFIED_DELIV_AB').length,
-      proxySignals: trades.filter((t) => t.signalBasis === 'OHLCV_6M_PROXY').length,
+      totalSignals: combinedBasisMetrics.totalSignals,
+      closedTrades: combinedBasisMetrics.closedTrades,
+      openTrades: combinedBasisMetrics.openTrades,
+      wins: combinedBasisMetrics.wins,
+      losses: combinedBasisMetrics.losses,
+      winRatePct: combinedBasisMetrics.winRatePct,
+      avgWinPct: combinedBasisMetrics.avgWinPct,
+      avgLossPct: combinedBasisMetrics.avgLossPct,
+      avgWinR: combinedBasisMetrics.avgWinR,
+      avgLossR: combinedBasisMetrics.avgLossR,
+      avgRiskRewardRatio: combinedBasisMetrics.avgRiskRewardRatio,
+      expectancyR: combinedBasisMetrics.expectancyR,
+      profitFactor: combinedBasisMetrics.profitFactor,
+      compoundedReturnPct: combinedBasisMetrics.compoundedReturnPct,
+      maxDrawdownPct: combinedBasisMetrics.maxDrawdownPct,
+      avgHoldDays: combinedBasisMetrics.avgHoldDays,
+      verifiedDelivSignals,
+      proxySignals,
+      ipoShortWindowSignals: combinedBasisMetrics.ipoShortWindowSignals,
     },
-    trades: [...trades].reverse(),
+    metricsByBasis: {
+      VERIFIED_DELIV_AB: verifiedMetrics,
+      OHLCV_6M_PROXY: proxyMetrics,
+    },
+    trades: [...combinedSim.trades].reverse(),
   };
+}
+
+export async function runStockDeliveryBacktest(
+  symbol: string,
+  options?: BacktestSimulationOptions
+): Promise<BacktestResult> {
+  const ctx = nsePipeline.getBacktestContext(symbol);
+  if (!ctx) {
+    throw new Error(`Symbol ${symbol.toUpperCase()} not found in NSE Mainboard dataset.`);
+  }
+
+  const yahooBars = await fetchYahoo6mHistory(ctx.symbol);
+
+  return runDeliveryBacktestSimulation({
+    symbol: ctx.symbol,
+    latestDate: ctx.latestDate,
+    bhavHistory: ctx.history,
+    yahooBars,
+    signals: ctx.signals,
+    marketSessionDates: ctx.marketSessionDates,
+    rootDir: ctx.rootDir,
+    isIpo: ctx.isIpoAtDate,
+    options,
+  });
 }

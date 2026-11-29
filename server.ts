@@ -7,10 +7,10 @@ import { evaluateRiskControls } from './server/riskControls.ts';
 import { runEcmsGeminiResearch } from './server/geminiResearch.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
+  auditBhavcopyArchiveContinuity,
   backfillNseBhavcopiesToMinSessions,
   ensureLiveFundamentalsForSymbol,
   fetchNseBhavcopyForDate,
-  getCachedBhavcopyDates,
   getCollectionJobStatus,
   refreshFundamentalsBatch,
   saveSymbolFundamentalsToCache,
@@ -79,15 +79,47 @@ async function startServer() {
   // Health endpoint responds immediately even while initial Bhavcopy warmup runs after bind
   app.get('/api/health', (_req, res) => {
     const initialized = nsePipeline.isLoaded();
-    const sessionsLoaded = initialized
-      ? nsePipeline.getCachedSessionCount()
-      : getCachedBhavcopyDates().length;
+    const health = initialized
+      ? nsePipeline.getBhavcopyHealthReport()
+      : (() => {
+          const audit = auditBhavcopyArchiveContinuity({ useValidationCache: true });
+          return {
+            filenameCount: audit.filenameCount,
+            validatedFileCount: audit.validatedFileCount,
+            expectedTradingSessionCount: audit.expectedTradingSessionCount,
+            missingSessionCount: audit.missingSessionCount,
+            invalidFileCount: audit.invalidFileCount,
+            duplicateFileCount: audit.duplicateFileCount,
+            latestValidatedEodDate: audit.latestValidatedEodDate,
+            latestExpectedEodDate: audit.latestExpectedEodDate,
+            dataContinuityStatus: audit.dataContinuityStatus,
+            recentHistoryComplete: audit.recentHistoryComplete,
+            missingSessionDates: audit.missingSessionDates,
+            recentMissingSessionDates: audit.recentMissingSessionDates,
+            invalidFiles: audit.invalidFiles,
+            duplicateFiles: audit.duplicateFiles,
+          };
+        })();
     res.json({
       status: 'ok',
       warmingUp: !initialized,
-      sessionsLoaded,
+      sessionsLoaded: health.validatedFileCount,
       minRequiredSessions: 200,
-      meetsMinSessions: sessionsLoaded >= 200,
+      meetsMinSessions: health.validatedFileCount >= 200,
+      filenameCount: health.filenameCount,
+      validatedFileCount: health.validatedFileCount,
+      expectedTradingSessionCount: health.expectedTradingSessionCount,
+      missingSessionCount: health.missingSessionCount,
+      invalidFileCount: health.invalidFileCount,
+      duplicateFileCount: health.duplicateFileCount,
+      latestValidatedEodDate: health.latestValidatedEodDate,
+      latestExpectedEodDate: health.latestExpectedEodDate,
+      dataContinuityStatus: health.dataContinuityStatus,
+      recentHistoryComplete: health.recentHistoryComplete,
+      missingSessionDates: health.missingSessionDates,
+      recentMissingSessionDates: health.recentMissingSessionDates,
+      invalidFiles: health.invalidFiles,
+      duplicateFiles: health.duplicateFiles,
     });
   });
 
@@ -858,19 +890,19 @@ async function startServer() {
     }
   });
 
-  // Live NSE Bhavcopy Sync (catches up all missing sessions automatically unless target date given)
+  // Live NSE Bhavcopy Sync (catches up all missing/invalid sessions across >=30D automatically unless target date given)
   app.post('/api/refresh/bhavcopy', adminAuth.requireAdminAuth, async (req, res) => {
     try {
       const targetDate = typeof req.body?.date === 'string' ? req.body.date.trim() : undefined;
       if (targetDate) {
         const result = await fetchNseBhavcopyForDate(targetDate);
-        if (result.status === 'DOWNLOADED') {
+        if (result.status === 'DOWNLOADED' || result.status === 'REPAIRED') {
           nsePipeline.reload();
         }
         return res.json(result);
       }
-      const catchup = await syncLatestBhavcopiesCatchup(10);
-      if (catchup.downloadedDates.length > 0) {
+      const catchup = await syncLatestBhavcopiesCatchup(30);
+      if (catchup.downloadedDates.length > 0 || catchup.repairedDates.length > 0) {
         nsePipeline.reload();
       }
       const overview = nsePipeline.getOverview();
@@ -878,8 +910,11 @@ async function startServer() {
         status: catchup.downloadedDates.length > 0 ? 'DOWNLOADED' : 'ALREADY_CACHED',
         date: catchup.latestCachedDate,
         downloadedDates: catchup.downloadedDates,
+        repairedDates: catchup.repairedDates,
+        unavailableDates: catchup.unavailableDates,
         latestSessionDate: overview.latestSessionDate,
         sessionsLoaded: overview.sessionsLoaded,
+        bhavcopyHealth: overview.bhavcopyHealth,
         message: catchup.message,
       });
     } catch (err) {
@@ -887,18 +922,23 @@ async function startServer() {
     }
   });
 
-  // 1-Click Full Scanner Reload: Catch up missing Bhavcopies + Sync 30D Bulk/Block + Recompute Entire Pipeline
+  // 1-Click Full Scanner Reload: Audit/repair missing & invalid Bhavcopies + Catch up 30D + Sync Bulk/Block + Recompute Pipeline
   app.post('/api/scanner/reload-all', adminAuth.requireAdminAuth, async (_req, res) => {
     try {
+      const preAudit = auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: false });
       let backfilledDates: string[] = [];
-      if (getCachedBhavcopyDates().length < 200) {
+      if (
+        preAudit.validatedFileCount < 200 ||
+        preAudit.missingSessionCount > 0 ||
+        preAudit.invalidFileCount > 0
+      ) {
         const backfill = await backfillNseBhavcopiesToMinSessions({
           minSessions: 200,
           targetSessions: 220,
         });
         backfilledDates = backfill.downloadedDates;
       }
-      const catchup = await syncLatestBhavcopiesCatchup(12);
+      const catchup = await syncLatestBhavcopiesCatchup(30);
       nsePipeline.reload();
       syncT1T2DailySnapshots();
       const refIso = nsePipeline.getLatestSessionRefIso();
@@ -912,9 +952,12 @@ async function startServer() {
         sessionsLoaded: overview.sessionsLoaded,
         totalStocks: overview.funnel.universeMainboard,
         downloadedDates: allDownloaded,
+        repairedDates: catchup.repairedDates,
+        unavailableDates: catchup.unavailableDates,
         latestCachedDate: catchup.latestCachedDate,
         todayIstIso: catchup.todayIstIso,
         todayPublishedYet: catchup.todayPublishedYet,
+        bhavcopyHealth: overview.bhavcopyHealth,
         bulkDeals30D: bulkStore.deals.length,
         message: catchup.message,
       });
@@ -1280,8 +1323,13 @@ async function startServer() {
         setTimeout(() => {
           void (async () => {
             try {
+              const preAudit = auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: true });
               let backfilledCount = 0;
-              if (getCachedBhavcopyDates().length < 200) {
+              if (
+                preAudit.validatedFileCount < 200 ||
+                preAudit.missingSessionCount > 0 ||
+                preAudit.invalidFileCount > 0
+              ) {
                 const backfill = await backfillNseBhavcopiesToMinSessions({
                   minSessions: 200,
                   targetSessions: 220,
@@ -1291,10 +1339,14 @@ async function startServer() {
                   console.log(backfill.message);
                 }
               }
-              const catchup = await syncLatestBhavcopiesCatchup(10);
-              if (catchup.downloadedDates.length > 0 || backfilledCount > 0) {
+              const catchup = await syncLatestBhavcopiesCatchup(30);
+              if (
+                catchup.downloadedDates.length > 0 ||
+                catchup.repairedDates.length > 0 ||
+                backfilledCount > 0
+              ) {
                 console.log(
-                  `Startup Bhavcopy catchup downloaded: ${
+                  `Startup Bhavcopy catchup synced: ${
                     catchup.downloadedDates.length > 0
                       ? catchup.downloadedDates.join(', ')
                       : `${backfilledCount} historical sessions`

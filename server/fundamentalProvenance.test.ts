@@ -1,0 +1,672 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { IndianFundamentalsPayload } from './indianFundamentals.ts';
+import {
+  mapScreenerToIndianPayload,
+  verifyFundamentalIntegrity,
+  type ScreenerFundamentals,
+} from './services/fundamentalService.ts';
+import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
+import { NsePipelineEngine } from './nsePipeline.ts';
+
+const CSV_HEADER =
+  'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function isoToBhavDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}-${MONTHS_SHORT[Number(m) - 1]}-${y}`;
+}
+
+function isoToFilename(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `sec_bhavdata_full_${d}${m}${y}.csv`;
+}
+
+function listTradingDaysInRange(startIso: string, endIso: string): string[] {
+  const cal = loadNseTradingCalendar(process.cwd());
+  const out: string[] = [];
+  for (
+    let ms = Date.parse(`${startIso}T00:00:00Z`);
+    ms <= Date.parse(`${endIso}T00:00:00Z`);
+    ms += 86_400_000
+  ) {
+    const iso = new Date(ms).toISOString().slice(0, 10);
+    if (isNseTradingDay(iso, cal)) out.push(iso);
+  }
+  return out;
+}
+
+function createIsolatedFundRoot(params: {
+  symbols: string[];
+  overrides?: Record<string, Record<string, unknown>>;
+  indianCache?: Record<string, Record<string, unknown>>;
+  csvRows?: string[];
+}): string {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-fund-prov-'));
+  const inputsDir = path.join(tmpRoot, 'data', 'inputs');
+  const researchDir = path.join(tmpRoot, 'data', 'research');
+  const deliveryDir = path.join(tmpRoot, 'data', 'cache', 'delivery');
+  fs.mkdirSync(inputsDir, { recursive: true });
+  fs.mkdirSync(researchDir, { recursive: true });
+  fs.mkdirSync(deliveryDir, { recursive: true });
+
+  fs.copyFileSync(
+    path.join(process.cwd(), 'data', 'inputs', 'nse_trading_calendar.json'),
+    path.join(inputsDir, 'nse_trading_calendar.json')
+  );
+  fs.copyFileSync(
+    path.join(process.cwd(), 'data', 'inputs', 'fundamental_thresholds.json'),
+    path.join(inputsDir, 'fundamental_thresholds.json')
+  );
+
+  if (params.overrides) {
+    fs.writeFileSync(
+      path.join(researchDir, 'live_fundamental_overrides.json'),
+      JSON.stringify(params.overrides, null, 2),
+      'utf-8'
+    );
+  }
+  if (params.indianCache) {
+    fs.writeFileSync(
+      path.join(researchDir, 'indian_fundamentals_cache.json'),
+      JSON.stringify(params.indianCache, null, 2),
+      'utf-8'
+    );
+  }
+  if (params.csvRows && params.csvRows.length > 0) {
+    fs.writeFileSync(
+      path.join(inputsDir, 'fundamental_metrics.csv'),
+      [
+        'Symbol,AsOfDate,Source,FinancialPeriodEnd,CompanyName,InstrumentType,ProviderSector,RevenueGrowthPct,ProfitGrowthPct,RoePct,RocePct,DebtToEquity,InterestCoverage,OperatingCashFlowINR,MarketCapitalizationINR',
+        ...params.csvRows,
+      ].join('\n'),
+      'utf-8'
+    );
+  }
+
+  // Write 25 clean trading sessions so symbols build valid liquid Mainboard series rows
+  const days = listTradingDaysInRange('2026-09-14', '2026-10-20');
+  for (let i = 0; i < days.length; i++) {
+    const iso = days[i];
+    const bhavDate = isoToBhavDate(iso);
+    const lines = [CSV_HEADER];
+    for (const sym of params.symbols) {
+      const close = 500 + i * 2;
+      const prev = close - 2;
+      lines.push(
+        `${sym}, EQ, ${bhavDate}, ${prev}, ${prev}, ${close + 3}, ${prev - 2}, ${close}, ${close}, ${close}, 600000, 3000, 12000, 360000, 60.00`
+      );
+    }
+    fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), lines.join('\n'), 'utf-8');
+  }
+
+  return tmpRoot;
+}
+
+function makeBasePayload(overrides: Partial<IndianFundamentalsPayload>): IndianFundamentalsPayload {
+  return {
+    symbol: 'TESTCO',
+    asOfDate: '2026-10-20',
+    source: '',
+    sourceUrl: '',
+    sources: [],
+    reportingBasis: 'CONSOLIDATED',
+    financialPeriodEnd: '2026-09-30',
+    companyName: 'TestCo Ltd',
+    providerSector: 'Capital Goods',
+    marketCapInr: 15_000_00_00_000,
+    freeFloatMcapInr: null,
+    enterpriseValueInr: null,
+    currentPrice: 550,
+    trailingPE: 22,
+    bookValuePerShare: 150,
+    priceToBook: 3.67,
+    dividendYieldPct: 1.1,
+    roePct: 18.5,
+    rocePct: 21.2,
+    revenueGrowthPct: 16.4,
+    profitGrowthPct: 24.0,
+    debtToEquity: 0.25,
+    interestCoverage: 9.5,
+    operatingCashFlowInr: 4_200_000_000,
+    freeCashFlowInr: 3_100_000_000,
+    sharesOutstanding: null,
+    evToEbitda: null,
+    epsCurr: 14.2,
+    epsPrev: 11.4,
+    epsCurrPeriod: '2026-09-30',
+    epsPrevPeriod: '2026-06-30',
+    epsTtmCurr: 51.0,
+    epsTtmPrev: 42.0,
+    promoterHoldingPct: 58,
+    fiiHoldingPct: 14,
+    diiHoldingPct: 12,
+    publicHoldingPct: 16,
+    shareholdingQuarters: [],
+    annualYears: [],
+    fetchedAtUtc: '2026-10-20T09:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () => {
+  it('BSE quote-only records never qualify as BSE Verified and evaluate strictly as BLOCKED', () => {
+    const bseQuotePayload = makeBasePayload({
+      symbol: 'QUOTEONLY',
+      source: 'BSE Live Quote',
+      sources: ['BSE Live Quote', 'BSE (.BO)'],
+      bseScripCode: '500112',
+      bseFilingVerified: false,
+      bseQuoteMapped: true,
+    });
+
+    const report = verifyFundamentalIntegrity(bseQuotePayload);
+    assert.equal(report.bseFilingVerified, false);
+    assert.equal(report.bseQuoteMapped, true);
+    assert.equal(report.officialSourceVerified, false);
+    assert.equal(report.trustedIndianSource, false);
+    assert.equal(report.status, 'BLOCKED');
+    assert.equal(report.financialStatus, 'BLOCKED');
+    assert.equal(report.availabilityStatus, 'MISSING');
+    assert.equal(report.verifiedFieldsCount, 0);
+    assert.equal(report.totalCoreFields, 7);
+    assert.ok(
+      report.metricChecks.every((c) => c.status === 'BLOCKED' && c.value === null),
+      'All 7 metric checks must be BLOCKED for BSE quote-only records'
+    );
+
+    const root = createIsolatedFundRoot({
+      symbols: ['QUOTEONLY'],
+      overrides: {
+        QUOTEONLY: {
+          symbol: 'QUOTEONLY',
+          asOfDate: '2026-10-20',
+          source: 'BSE (.BO)',
+          sources: ['BSE (.BO)', 'BSE Live Quote'],
+          companyName: 'Quote Only Ltd',
+          instrumentType: 'EQUITY',
+          providerSector: 'Industrials',
+          bseScripCode: '500112',
+          revenueGrowthPct: 22,
+          profitGrowthPct: 25,
+          roePct: 20,
+          rocePct: 22,
+          debtToEquity: 0.2,
+          interestCoverage: 12,
+          operatingCashFlowInr: 1e9,
+        },
+      },
+    });
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const detail = engine.getStockDetail('QUOTEONLY');
+    assert.ok(detail);
+    assert.equal(detail.summary.bseFilingVerified, false);
+    assert.equal(detail.summary.bseQuoteMapped, true);
+    assert.equal(detail.summary.fundamentalVerified, false);
+    assert.equal(detail.fundamentals?.financialAuditStatus, 'BLOCKED');
+    assert.equal(detail.fundamentals?.passCount, 0);
+    assert.equal(detail.fundamentals?.blockedCount, 7);
+    assert.ok(detail.fundamentals?.checks.every((c) => c.status === 'BLOCKED'));
+    const audit = engine.queryFundamentalAudit({ limit: 50 });
+    const entry = audit.rows.find((r) => r.symbol === 'QUOTEONLY');
+    if (entry) {
+      assert.equal(entry.bseFilingVerified, false);
+      assert.equal(entry.bseQuoteMapped, true);
+      assert.equal(entry.bseMapped, false);
+      assert.equal(entry.financialAuditStatus, 'BLOCKED');
+    }
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('BSE Official Filing records require real filing evidence, verify all 7 metrics, and never fabricate URLs', () => {
+    const filingPayload = makeBasePayload({
+      symbol: 'BSEFILED',
+      source: 'BSE Official Filing',
+      sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+      sources: ['BSE Official Filing'],
+      reportingBasis: 'CONSOLIDATED',
+      bseScripCode: '500999',
+      bseFilingVerified: true,
+      bseQuoteMapped: true,
+      bseFilingPeriod: '2026-09-30',
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          filingReference: 'BSE TabResults_New · Scrip 500999 · 2026-09-30',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'YoY Quarterly Revenue from BSE filing',
+        },
+        profitGrowthPct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          filingReference: 'BSE TabResults_New · Scrip 500999 · 2026-09-30',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'YoY Quarterly Net Profit from BSE filing',
+        },
+        roePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL',
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'FY26 Return on Equity',
+        },
+        rocePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL',
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'FY26 Return on Capital Employed',
+        },
+        debtToEquity: {
+          period: '2026-09-30',
+          periodType: 'POINT_IN_TIME',
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          units: 'Ratio',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Sep-2026 Debt / Equity',
+        },
+        interestCoverage: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          units: 'x',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Q2 FY27 EBIT / Interest Expense',
+        },
+        operatingCashFlowInr: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL',
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          units: 'INR',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'FY26 Cash Flow from Operations',
+        },
+      },
+    });
+
+    const report = verifyFundamentalIntegrity(filingPayload);
+    assert.equal(report.bseFilingVerified, true);
+    assert.equal(report.bseQuoteMapped, true);
+    assert.equal(report.officialSourceVerified, true);
+    assert.equal(report.status, 'VERIFIED');
+    assert.equal(report.availabilityStatus, 'COMPLETE');
+    assert.equal(report.financialStatus, 'PASS');
+    assert.equal(report.reportingBasis, 'CONSOLIDATED');
+    assert.equal(report.verifiedFieldsCount, 7);
+    assert.ok(report.metricChecks.every((c) => c.status === 'PASS'));
+    assert.ok(!report.metricChecks.some((c) => c.sourceUrl.includes('/x/x/')));
+    assert.equal(report.metricChecks[0].period, '2026-09-30');
+    assert.equal(report.metricChecks[0].periodType, 'QUARTERLY');
+    assert.equal(report.metricChecks[2].period, '2026-03-31');
+    assert.equal(report.metricChecks[2].periodType, 'ANNUAL');
+
+    const root = createIsolatedFundRoot({
+      symbols: ['BSEFILED'],
+      overrides: {
+        BSEFILED: filingPayload as unknown as Record<string, unknown>,
+      },
+    });
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const detail = engine.getStockDetail('BSEFILED');
+    assert.ok(detail);
+    assert.equal(detail.summary.bseFilingVerified, true);
+    assert.equal(detail.summary.bseQuoteMapped, true);
+    assert.equal(detail.summary.reportingBasis, 'CONSOLIDATED');
+    assert.equal(detail.summary.fundamentalVerified, true);
+    assert.equal(detail.fundamentals?.financialAuditStatus, 'PASS');
+    assert.equal(detail.fundamentals?.passCount, 7);
+    assert.equal(detail.fundamentals?.blockedCount, 0);
+    assert.ok(!detail.fundamentals?.officialFilingUrl.includes('/x/x/'));
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('Screener-only records label Screener as Secondary, keep per-metric periods distinct, and avoid 999 synthetic values', () => {
+    const screenerFixture: ScreenerFundamentals = {
+      symbol: 'SCRONLY',
+      companyName: 'Screener Only Industries Ltd',
+      mode: 'consolidated',
+      reportingBasis: 'CONSOLIDATED',
+      sourceUrl: 'https://www.screener.in/company/SCRONLY/consolidated/',
+      fetchedAtUtc: '2026-10-20T08:00:00.000Z',
+      topRatios: {
+        marketCapCr: 2500,
+        currentPrice: 540,
+        high52Week: 600,
+        low52Week: 350,
+        peRatio: 21,
+        bookValue: 180,
+        dividendYieldPct: 0.8,
+        rocePct: 19.5,
+        roePct: 16.2,
+        debtToEquity: 0.01,
+        faceValue: 10,
+      },
+      peRatio: 21,
+      roePct: 16.2,
+      rocePct: 19.5,
+      debtToEquity: 0.01,
+      quarterlyResults: {
+        periods: ['Sep 2025', 'Jun 2026', 'Sep 2026'],
+        records: [
+          {
+            period: 'Sep 2025',
+            salesCr: 400,
+            expensesCr: 320,
+            operatingProfitCr: 80,
+            opmPct: 20,
+            otherIncomeCr: 5,
+            interestCr: 0.01,
+            depreciationCr: 10,
+            pbtCr: 75,
+            taxPct: 25,
+            netProfitCr: 56,
+            eps: 5.6,
+          },
+          {
+            period: 'Jun 2026',
+            salesCr: 460,
+            expensesCr: 365,
+            operatingProfitCr: 95,
+            opmPct: 20.6,
+            otherIncomeCr: 4,
+            interestCr: 0.01,
+            depreciationCr: 11,
+            pbtCr: 88,
+            taxPct: 25,
+            netProfitCr: 66,
+            eps: 6.6,
+          },
+          {
+            period: 'Sep 2026',
+            salesCr: 480,
+            expensesCr: 375,
+            operatingProfitCr: 105,
+            opmPct: 21.8,
+            otherIncomeCr: 5,
+            interestCr: 0.01, // near-zero interest -> must NOT fabricate 999
+            depreciationCr: 12,
+            pbtCr: 98,
+            taxPct: 25,
+            netProfitCr: 73.5,
+            eps: 7.35,
+          },
+        ],
+        rawRows: [],
+      },
+      balanceSheet: {
+        periods: ['Mar 2026', 'Sep 2026'],
+        records: [
+          {
+            period: 'Mar 2026',
+            equityCapitalCr: 100,
+            reservesCr: 900,
+            borrowingsCr: 10,
+            otherLiabilitiesCr: 120,
+            totalLiabilitiesCr: 1130,
+            fixedAssetsCr: 400,
+            cwipCr: 20,
+            investmentsCr: 50,
+            otherAssetsCr: 660,
+            totalAssetsCr: 1130,
+            debtToEquity: 0.01,
+          },
+          {
+            period: 'Sep 2026',
+            equityCapitalCr: 100,
+            reservesCr: 950,
+            borrowingsCr: 10,
+            otherLiabilitiesCr: 110,
+            totalLiabilitiesCr: 1170,
+            fixedAssetsCr: 410,
+            cwipCr: 15,
+            investmentsCr: 55,
+            otherAssetsCr: 690,
+            totalAssetsCr: 1170,
+            debtToEquity: 0.01,
+          },
+        ],
+        rawRows: [],
+      },
+      profitLossRows: [
+        { label: 'Sales', valuesByPeriod: { 'Mar 2025': 1500, 'Mar 2026': 1800 }, rawByPeriod: {} },
+        { label: 'Operating Profit', valuesByPeriod: { 'Mar 2025': 300, 'Mar 2026': 380 }, rawByPeriod: {} },
+        { label: 'Interest', valuesByPeriod: { 'Mar 2025': 0.02, 'Mar 2026': 0.02 }, rawByPeriod: {} },
+        { label: 'Depreciation', valuesByPeriod: { 'Mar 2025': 38, 'Mar 2026': 44 }, rawByPeriod: {} },
+        { label: 'Profit before tax', valuesByPeriod: { 'Mar 2025': 265, 'Mar 2026': 340 }, rawByPeriod: {} },
+        { label: 'Net Profit', valuesByPeriod: { 'Mar 2025': 198, 'Mar 2026': 255 }, rawByPeriod: {} },
+      ],
+      cashFlowRows: [
+        {
+          label: 'Cash from Operating Activity',
+          valuesByPeriod: { 'Mar 2025': 220, 'Mar 2026': 290 },
+          rawByPeriod: {},
+        },
+        {
+          label: 'Fixed Assets Purchased',
+          valuesByPeriod: { 'Mar 2025': -40, 'Mar 2026': -50 },
+          rawByPeriod: {},
+        },
+      ],
+      ratiosRows: [],
+      shareholding: [
+        { period: 'Sep 2026', promoterPct: 62, fiiPct: 12, diiPct: 10, publicPct: 16 },
+      ],
+      pros: [],
+      cons: [],
+      warnings: [],
+    };
+
+    const mapped = mapScreenerToIndianPayload(screenerFixture, {
+      symbol: 'SCRONLY',
+      exchange: 'BSE',
+      bseScripCode: '543210',
+      lastPrice: 542,
+      open: 538,
+      high: 545,
+      low: 536,
+      previousClose: 537,
+      change: 5,
+      changePct: 0.93,
+      volume: 10000,
+      timestamp: '2026-10-20T10:00:00Z',
+      source: 'nse-bse-api:BSE',
+    });
+
+    assert.ok(mapped.sources.includes('Screener.in (Secondary)'));
+    assert.ok(mapped.sources.includes('BSE Live Quote'));
+    assert.equal(mapped.bseFilingVerified, false);
+    assert.equal(mapped.bseQuoteMapped, true);
+    assert.equal(mapped.reportingBasis, 'CONSOLIDATED');
+    // Zero-interest must stay null rather than fabricated 999
+    assert.equal(mapped.interestCoverage, null);
+
+    const report = verifyFundamentalIntegrity(mapped);
+    assert.equal(report.officialSourceVerified, false);
+    assert.equal(report.secondarySourceVerified, true);
+    assert.equal(report.bseFilingVerified, false);
+    assert.equal(report.bseQuoteMapped, true);
+    // 6 of 7 metrics available -> PARTIAL_DATA separated from BLOCKED financial status
+    assert.equal(report.availabilityStatus, 'PARTIAL_DATA');
+    assert.equal(report.financialStatus, 'BLOCKED');
+    assert.equal(report.verifiedFieldsCount, 6);
+
+    const rev = report.metricChecks.find((c) => c.key === 'revenueGrowthPct')!;
+    const roe = report.metricChecks.find((c) => c.key === 'roePct')!;
+    const de = report.metricChecks.find((c) => c.key === 'debtToEquity')!;
+    const ic = report.metricChecks.find((c) => c.key === 'interestCoverage')!;
+    const ocf = report.metricChecks.find((c) => c.key === 'operatingCashFlowInr')!;
+
+    assert.equal(rev.period, '2026-09-30');
+    assert.equal(rev.periodType, 'QUARTERLY');
+    assert.equal(rev.source, 'Screener.in (Secondary)');
+    assert.equal(rev.basis, 'CONSOLIDATED');
+    assert.equal(roe.period, '2026-03-31');
+    assert.equal(roe.periodType, 'ANNUAL');
+    assert.equal(de.period, '2026-09-30');
+    assert.equal(de.periodType, 'POINT_IN_TIME');
+    assert.equal(ocf.period, '2026-03-31');
+    assert.equal(ocf.periodType, 'ANNUAL');
+    assert.equal(ocf.units, 'INR');
+    assert.equal(ic.status, 'BLOCKED');
+    assert.equal(ic.value, null);
+  });
+
+  it('Yahoo-only records are never treated as verified fundamentals while preserving entity metadata', () => {
+    const yahooPayload = makeBasePayload({
+      symbol: 'YFONLY',
+      source: 'Yahoo Finance via yfinance',
+      sourceUrl: 'https://finance.yahoo.com/quote/YFONLY.NS',
+      sources: ['YFinance (.NS)'],
+    });
+
+    const report = verifyFundamentalIntegrity(yahooPayload);
+    assert.equal(report.trustedIndianSource, false);
+    assert.equal(report.officialSourceVerified, false);
+    assert.equal(report.secondarySourceVerified, false);
+    assert.equal(report.status, 'BLOCKED');
+    assert.equal(report.financialStatus, 'BLOCKED');
+    assert.equal(report.availabilityStatus, 'MISSING');
+    assert.equal(report.verifiedFieldsCount, 0);
+    assert.ok(report.anomalies.some((a) => /Yahoo Finance/i.test(a)));
+    assert.ok(report.metricChecks.every((c) => c.status === 'BLOCKED' && c.value === null));
+
+    const root = createIsolatedFundRoot({
+      symbols: ['YFONLY'],
+      csvRows: [
+        'YFONLY,2026-10-15,Yahoo Finance via yfinance,2026-09-30,Yahoo Price Only Corp,EQUITY,IT Services,25.0,30.0,22.0,26.0,0.1,999,5000000000,120000000000',
+      ],
+      overrides: {
+        YFONLY: {
+          symbol: 'YFONLY',
+          asOfDate: '2026-10-18',
+          source: 'YFinance (.NS)',
+          sourceUrl: 'https://finance.yahoo.com/quote/YFONLY.NS',
+          sources: ['YFinance (.NS)'],
+          companyName: 'Yahoo Price Only Corp',
+          instrumentType: 'EQUITY',
+          providerSector: 'IT Services',
+          revenueGrowthPct: 25,
+          profitGrowthPct: 30,
+          roePct: 22,
+          rocePct: 26,
+          debtToEquity: 0,
+          interestCoverage: 999,
+          operatingCashFlowInr: 5e9,
+        },
+      },
+    });
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const detail = engine.getStockDetail('YFONLY');
+    assert.ok(detail, 'Entity must remain in Main Board universe with EQUITY metadata preserved');
+    assert.equal(detail.summary.companyName, 'Yahoo Price Only Corp');
+    assert.equal(detail.summary.fundamentalVerified, false);
+    assert.equal(detail.summary.fundamentalFreshness, 'NOT_AVAILABLE');
+    assert.equal(detail.fundamentals?.availabilityStatus, 'MISSING');
+    assert.equal(detail.fundamentals?.financialAuditStatus, 'BLOCKED');
+    assert.equal(detail.fundamentals?.passCount, 0);
+    assert.equal(detail.fundamentals?.blockedCount, 7);
+    assert.equal(detail.fundamentals?.interestCoverage, null);
+    assert.ok(detail.fundamentals?.checks.every((c) => c.status === 'BLOCKED' && c.value === null));
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('prevents silent merging of CONSOLIDATED and STANDALONE payloads across caches', () => {
+    const root = createIsolatedFundRoot({
+      symbols: ['BASISTEST'],
+      overrides: {
+        BASISTEST: {
+          symbol: 'BASISTEST',
+          asOfDate: '2026-10-18',
+          source: 'NSE XBRL',
+          sources: ['NSE XBRL'],
+          reportingBasis: 'STANDALONE',
+          financialPeriodEnd: '2026-06-30',
+          companyName: 'Basis Test Corp',
+          instrumentType: 'EQUITY',
+          providerSector: 'Chemicals',
+          revenueGrowthPct: 12,
+          profitGrowthPct: 15,
+          roePct: 14,
+          rocePct: 16,
+          debtToEquity: 0.4,
+          interestCoverage: 5.5,
+          operatingCashFlowInr: 2e9,
+        },
+      },
+      indianCache: {
+        BASISTEST: {
+          symbol: 'BASISTEST',
+          asOfDate: '2026-10-20',
+          source: 'Screener.in (Secondary)',
+          sourceUrl: 'https://www.screener.in/company/BASISTEST/consolidated/',
+          sources: ['Screener.in (Secondary)'],
+          reportingBasis: 'CONSOLIDATED',
+          financialPeriodEnd: '2026-09-30',
+          companyName: 'Basis Test Corp',
+          providerSector: 'Chemicals',
+          revenueGrowthPct: 28,
+          profitGrowthPct: 35,
+          roePct: 24,
+          rocePct: null, // missing on consolidated -> must NOT pull standalone 16!
+          debtToEquity: 0.15,
+          interestCoverage: 11.0,
+          operatingCashFlowInr: 5e9,
+          fetchedAtUtc: '2026-10-20T09:00:00.000Z',
+        },
+      },
+    });
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const detail = engine.getStockDetail('BASISTEST');
+    assert.ok(detail?.fundamentals);
+    assert.equal(detail.fundamentals.reportingBasis, 'CONSOLIDATED');
+    assert.equal(detail.fundamentals.revenueGrowthPct, 28);
+    assert.equal(detail.fundamentals.rocePct, null, 'Must not silently merge STANDALONE rocePct into CONSOLIDATED payload');
+    const roceChk = detail.fundamentals.checks.find((c) => c.key === 'rocePct')!;
+    assert.equal(roceChk.status, 'BLOCKED');
+    assert.equal(detail.fundamentals.availabilityStatus, 'PARTIAL_DATA');
+    assert.equal(detail.fundamentals.financialAuditStatus, 'BLOCKED');
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+});

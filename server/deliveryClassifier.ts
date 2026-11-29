@@ -30,7 +30,7 @@ export function isDeliveryAB(category: DeliveryCategory): boolean {
 }
 
 function isValidDelivPer(val: number | null | undefined): val is number {
-  return typeof val === 'number' && Number.isFinite(val);
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 100;
 }
 
 /**
@@ -366,3 +366,93 @@ export function computeDynamicDeliveryStreak(
     latestCategory,
   };
 }
+
+export interface DeliveryQuantityInput {
+  readonly date: string;
+  readonly delivQty: number | null;
+}
+
+/**
+ * Computes delivery quantity ratio (`latest.delivQty / avg(prior 20 NSE sessions)`) anchored strictly
+ * to the NSE trading session calendar ending immediately before `asOfDate`.
+ *
+ * - Missing stock rows or `delivQty === null` / corrupted entries stay unknown (excluded) and are
+ *   NEVER converted into `0`, nor do they stretch the baseline past 20 prior NSE market sessions.
+ * - Valid zero delivery quantities (`delivQty === 0`) ARE included in the baseline average.
+ * - Requires at least 10 valid prior observations (or 2 for recent IPOs) within the prior NSE window,
+ *   a valid `latest.delivQty >= 0`, and a positive baseline mean.
+ */
+export function computeDeliveryQuantityRatio(
+  rows: ReadonlyArray<DeliveryQuantityInput>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate: string,
+  isIpo: boolean,
+  lookback = 20,
+  listingDateIso?: string
+): number | null {
+  if (!Number.isInteger(lookback) || lookback < 1) {
+    throw new RangeError(
+      `Delivery quantity ratio lookback must be a positive integer, received ${lookback}`
+    );
+  }
+  const sessions = Array.from(new Set(marketSessionDates.filter(Boolean))).sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0
+  );
+  let asOfIdx = -1;
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    if (sessions[i] === asOfDate) {
+      asOfIdx = i;
+      break;
+    }
+  }
+  if (asOfIdx < 1) return null;
+
+  const byDate = new Map<string, number | null>();
+  let earliestRowDate = '';
+  for (const row of rows) {
+    if (!row.date || row.date > asOfDate) continue;
+    if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
+    const q = row.delivQty;
+    byDate.set(
+      row.date,
+      typeof q === 'number' && Number.isFinite(q) && q >= 0 ? q : null
+    );
+  }
+
+  const latestQty = byDate.get(asOfDate) ?? null;
+  if (latestQty === null) return null;
+
+  let priorStartIdx = asOfIdx - lookback;
+  if (isIpo) {
+    const anchorDate =
+      listingDateIso && listingDateIso <= asOfDate ? listingDateIso : earliestRowDate;
+    let firstActiveIdx = 0;
+    if (anchorDate) {
+      const idx = sessions.findIndex((d) => d >= anchorDate);
+      if (idx >= 0) firstActiveIdx = idx;
+    }
+    priorStartIdx = Math.max(0, asOfIdx - lookback, firstActiveIdx);
+    if (asOfIdx - priorStartIdx < 2) return null;
+  } else if (priorStartIdx < 0) {
+    return null;
+  }
+
+  const priorWindowDates = sessions.slice(priorStartIdx, asOfIdx);
+  const validPrevDeliv: number[] = [];
+  for (const dt of priorWindowDates) {
+    if (!byDate.has(dt)) continue;
+    const q = byDate.get(dt);
+    if (q === null || q === undefined) continue;
+    validPrevDeliv.push(q);
+  }
+
+  const minDelivCount = isIpo ? 2 : 10;
+  if (validPrevDeliv.length < minDelivCount) return null;
+
+  const avgDelivQty = validPrevDeliv.reduce((sum, q) => sum + q, 0) / validPrevDeliv.length;
+  if (!Number.isFinite(avgDelivQty) || avgDelivQty <= 0) return null;
+
+  const ratio = latestQty / avgDelivQty;
+  return Number.isFinite(ratio) ? ratio : null;
+}
+

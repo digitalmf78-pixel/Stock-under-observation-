@@ -286,7 +286,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           await onReloadOverview();
           setSyncNotice({
             tone: 'ok',
-            text: `Multi-source collection finished (${st.scope}): ${st.succeeded}/${st.total} updated (NSE XBRL ${st.nseXbrlHits} · Screener.in ${st.yahooNsHits} · BSE Official ${st.bseBoHits}).`,
+            text: `Multi-source collection finished (${st.scope}): ${st.succeeded}/${st.total} updated (NSE XBRL ${st.nseXbrlHits} · Screener.in (Secondary) ${st.yahooNsHits} · BSE Official Filing ${st.bseBoHits}).`,
           });
         }
       } catch {
@@ -900,7 +900,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     : `Last Collector Run (${collectStatus.scope}) Complete`}
                 </span>
                 <span className="text-slate-600 tabular-nums">
-                  {collectStatus.processed}/{collectStatus.total} · OK {collectStatus.succeeded} · N/A {collectStatus.failed} · NSE XBRL {collectStatus.nseXbrlHits} · Screener.in {collectStatus.yahooNsHits} · BSE Official {collectStatus.bseBoHits}
+                  {collectStatus.processed}/{collectStatus.total} · OK {collectStatus.succeeded} · N/A {collectStatus.failed} · NSE XBRL {collectStatus.nseXbrlHits} · Screener.in (Secondary) {collectStatus.yahooNsHits} · BSE Official Filing {collectStatus.bseBoHits}
                 </span>
               </div>
               <div className="h-1.5 w-full bg-slate-200 rounded-sm overflow-hidden">
@@ -993,7 +993,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] font-mono text-slate-600">
             <div>
               Sources Active: NSE XBRL Filings ({fundamentalAudit.withXbrlFilingsCount.toLocaleString()} stocks,{' '}
-              {fundamentalAudit.recentFiling90dCount.toLocaleString()} &lt;= 90d) · Screener.in ({fundamentalAudit.sourcesBreakdown.yahooNs}) · BSE Official ({fundamentalAudit.sourcesBreakdown.bseBo}) · CSV Baseline ({fundamentalAudit.sourcesBreakdown.csvBaseline})
+              {fundamentalAudit.recentFiling90dCount.toLocaleString()} &lt;= 90d) · Screener.in (Secondary) ({fundamentalAudit.sourcesBreakdown.yahooNs}) · BSE Official Filing ({fundamentalAudit.sourcesBreakdown.bseBo}) · CSV Baseline ({fundamentalAudit.sourcesBreakdown.csvBaseline})
             </div>
             <button
               type="button"
@@ -1831,8 +1831,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       }`}
                     >
                       {sig.evalReturnPct !== null
-                        ? `${sig.evalReturnPct >= 0 ? '+' : ''}${sig.evalReturnPct.toFixed(2)}% (${sig.evalSessionsAfter}d)`
-                        : '0 sess (Latest EOD)'}
+                        ? `${sig.evalReturnPct >= 0 ? '+' : ''}${sig.evalReturnPct.toFixed(2)}% (5D)`
+                        : `PENDING (${sig.evalHorizons?.['5D']?.availableSessions ?? 0}/5d)`}
                     </td>
                     <td className="py-2.5 px-4 font-mono text-slate-500">
                       {sig.skipReasons.length > 0 ? sig.skipReasons.join(' · ') : 'All Gates Passed'}

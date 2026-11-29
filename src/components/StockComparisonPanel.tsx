@@ -36,12 +36,15 @@ function buildRvolSeries(history: StockDetailData['history']): Map<string, numbe
       out.set(row.date, row.rvol);
       continue;
     }
-    if (i >= 3 && row.volume > 0) {
+    if (i >= 3 && row.volume !== null && row.volume > 0) {
       const prior = history.slice(Math.max(0, i - 20), i);
-      const avgVol =
-        prior.reduce((sum, item) => sum + (item.volume > 0 ? item.volume : 0), 0) /
-        prior.length;
-      out.set(row.date, avgVol > 0 ? Number((row.volume / avgVol).toFixed(2)) : null);
+      if (prior.every((item) => item.volume !== null && item.volume >= 0)) {
+        const avgVol =
+          prior.reduce((sum, item) => sum + (item.volume ?? 0), 0) / prior.length;
+        out.set(row.date, avgVol > 0 ? Number((row.volume / avgVol).toFixed(2)) : null);
+      } else {
+        out.set(row.date, null);
+      }
     } else {
       out.set(row.date, null);
     }

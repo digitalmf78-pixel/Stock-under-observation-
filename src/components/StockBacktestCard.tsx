@@ -246,9 +246,77 @@ export const StockBacktestCard: React.FC<StockBacktestCardProps> = ({ symbol }) 
               </div>
               <div className="text-[11px] font-mono text-slate-500">
                 {result.metrics.verifiedDelivSignals} Deliv A/B · {result.metrics.proxySignals} 6M RVOL
+                {result.metrics.ipoShortWindowSignals > 0
+                  ? ` · ${result.metrics.ipoShortWindowSignals} IPO`
+                  : ''}
               </div>
             </div>
           </div>
+
+          {/* Signal Basis Separation Strip */}
+          {result.metricsByBasis && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              {(
+                [
+                  {
+                    key: 'VERIFIED_DELIV_AB' as const,
+                    title: 'Verified NSE Delivery A/B',
+                    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+                    m: result.metricsByBasis.VERIFIED_DELIV_AB,
+                  },
+                  {
+                    key: 'OHLCV_6M_PROXY' as const,
+                    title: 'OHLCV Breakout Proxy (Unverified Delivery)',
+                    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+                    m: result.metricsByBasis.OHLCV_6M_PROXY,
+                  },
+                ] as const
+              ).map(({ key, title, badgeClass, m }) => (
+                <div
+                  key={key}
+                  className="bg-slate-50/70 border border-slate-200/80 rounded-md px-3.5 py-2.5 flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`px-2 py-0.5 rounded border text-[11px] font-medium ${badgeClass}`}>
+                      {title}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-500">
+                      {m.totalSignals} signals ({m.closedTrades} closed)
+                      {m.ipoShortWindowSignals > 0 ? ` · ${m.ipoShortWindowSignals} IPO` : ''}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-700">
+                    <span>
+                      Win:{' '}
+                      <strong>
+                        {m.winRatePct !== null ? `${m.winRatePct.toFixed(1)}%` : '—'}
+                      </strong>{' '}
+                      ({m.wins}W/{m.losses}L)
+                    </span>
+                    <span>
+                      Exp:{' '}
+                      <strong>
+                        {m.expectancyR !== null
+                          ? `${m.expectancyR >= 0 ? '+' : ''}${m.expectancyR.toFixed(2)}R`
+                          : '—'}
+                      </strong>
+                    </span>
+                    <span>
+                      PF: <strong>{m.profitFactor !== null ? m.profitFactor.toFixed(2) : '—'}</strong>
+                    </span>
+                    <span>
+                      Ret:{' '}
+                      <strong>
+                        {m.compoundedReturnPct !== null
+                          ? `${m.compoundedReturnPct >= 0 ? '+' : ''}${m.compoundedReturnPct.toFixed(2)}%`
+                          : '—'}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Cumulative R Equity Strip */}
           {equityCurve && (
@@ -327,8 +395,8 @@ export const StockBacktestCard: React.FC<StockBacktestCardProps> = ({ symbol }) 
                           }
                         >
                           {t.signalBasis === 'VERIFIED_DELIV_AB'
-                            ? `DELIV ${t.deliveryCategory}`
-                            : '6M RVOL PROXY'}
+                            ? `DELIV ${t.deliveryCategory}${t.series ? ` (${t.series})` : ''}${t.isIpoShortWindow ? ' [IPO]' : ''}`
+                            : '6M OHLCV PROXY'}
                         </span>
                       </td>
                       <td className="py-2 px-3 text-right font-mono text-slate-700 whitespace-nowrap">

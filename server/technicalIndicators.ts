@@ -287,3 +287,172 @@ export function calculateRvolSeries(
 
   return out;
 }
+
+export interface MarketVolumeRow {
+  readonly date: string;
+  readonly volume: NumericInput;
+}
+
+export interface MarketTurnoverRow {
+  readonly date: string;
+  readonly turnoverLacs: NumericInput;
+}
+
+function normalizeMarketSessionDates(marketSessionDates: ReadonlyArray<string>): string[] {
+  const unique = new Set<string>();
+  for (const d of marketSessionDates) {
+    if (d) unique.add(d);
+  }
+  return Array.from(unique).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function resolveAsOfSessionIndex(
+  sortedSessions: ReadonlyArray<string>,
+  asOfDate: string
+): number {
+  for (let i = sortedSessions.length - 1; i >= 0; i--) {
+    if (sortedSessions[i] === asOfDate) return i;
+  }
+  return -1;
+}
+
+/**
+ * Computes latest RVOL aligned strictly to the actual NSE trading session calendar (`lookback + 1`
+ * consecutive market sessions ending on `asOfDate`), rather than raw per-symbol rows.
+ *
+ * - Missing stock rows inside the 20-session prior window stay `null` (so RVOL never stretches past
+ *   20 market sessions to backfill missing dates).
+ * - Corrupted/negative/missing volume fields stay `null`.
+ * - Valid zero-volume sessions (`volume === 0`) are included in the 20-session baseline average.
+ */
+export function calculateMarketAlignedLatestRvol(
+  rows: ReadonlyArray<MarketVolumeRow>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate: string,
+  lookback = 20
+): number | null {
+  assertValidPeriod(lookback, 'RVOL');
+  const sessions = normalizeMarketSessionDates(marketSessionDates);
+  const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
+  if (asOfIdx < lookback) return null;
+
+  const byDate = new Map<string, number | null>();
+  for (const row of rows) {
+    if (!row.date || row.date > asOfDate) continue;
+    const v = row.volume;
+    byDate.set(row.date, isFiniteNumber(v) && v >= 0 ? v : null);
+  }
+
+  const windowDates = sessions.slice(asOfIdx - lookback, asOfIdx + 1);
+  const alignedVolumes = windowDates.map((dt) =>
+    byDate.has(dt) ? (byDate.get(dt) ?? null) : null
+  );
+  return calculateLatestRvol(alignedVolumes, lookback);
+}
+
+/**
+ * Computes RVOL per traded date aligned to the actual NSE trading session grid from the stock's
+ * first observed date through its latest observed date.
+ */
+export function calculateMarketAlignedRvolSeries(
+  rows: ReadonlyArray<MarketVolumeRow>,
+  marketSessionDates: ReadonlyArray<string>,
+  lookback = 20
+): Map<string, number | null> {
+  assertValidPeriod(lookback, 'RVOL');
+  const out = new Map<string, number | null>();
+  if (rows.length === 0) return out;
+
+  const byDate = new Map<string, number | null>();
+  let minDate = '';
+  let maxDate = '';
+  for (const row of rows) {
+    if (!row.date) continue;
+    if (!minDate || row.date < minDate) minDate = row.date;
+    if (!maxDate || row.date > maxDate) maxDate = row.date;
+    const v = row.volume;
+    byDate.set(row.date, isFiniteNumber(v) && v >= 0 ? v : null);
+  }
+  if (!minDate || !maxDate) return out;
+
+  const sessions = normalizeMarketSessionDates(marketSessionDates).filter(
+    (dt) => dt >= minDate && dt <= maxDate
+  );
+  if (sessions.length === 0) return out;
+
+  const alignedVolumes = sessions.map((dt) =>
+    byDate.has(dt) ? (byDate.get(dt) ?? null) : null
+  );
+  const series = calculateRvolSeries(alignedVolumes, lookback);
+  for (let i = 0; i < sessions.length; i++) {
+    if (byDate.has(sessions[i])) {
+      out.set(sessions[i], series[i] ?? null);
+    }
+  }
+  return out;
+}
+
+/**
+ * Computes 20-session average turnover (in Cr) anchored strictly to actual NSE trading sessions
+ * ending on `asOfDate` (or adaptive `2..20` sessions since listing for recent IPOs).
+ *
+ * - Missing stock rows inside the NSE window contribute `0` over the full NSE session count
+ *   denominator (preventing older sessions from leaking in or missing sessions from inflating average).
+ * - Present Bhavcopy rows with missing/corrupted/negative `turnoverLacs` (`null`) invalidate the
+ *   window and return `null` rather than masking corruption as `0`.
+ * - Valid zero-turnover sessions (`turnoverLacs === 0`) are included cleanly in the baseline.
+ */
+export function calculateMarketAlignedAvgTurnover20DCr(
+  rows: ReadonlyArray<MarketTurnoverRow>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate: string,
+  isIpo: boolean,
+  lookback = 20,
+  listingDateIso?: string
+): number | null {
+  assertValidPeriod(lookback, 'Turnover');
+  const sessions = normalizeMarketSessionDates(marketSessionDates);
+  const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
+  if (asOfIdx < 0) return null;
+
+  const byDate = new Map<string, number | null>();
+  let earliestRowDate = '';
+  for (const row of rows) {
+    if (!row.date || row.date > asOfDate) continue;
+    if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
+    const t = row.turnoverLacs;
+    byDate.set(row.date, isFiniteNumber(t) && t >= 0 ? t : null);
+  }
+  if (!byDate.has(asOfDate)) return null;
+
+  let startIdx = asOfIdx - lookback + 1;
+  if (isIpo) {
+    const anchorDate =
+      listingDateIso && listingDateIso <= asOfDate ? listingDateIso : earliestRowDate;
+    let firstActiveIdx = 0;
+    if (anchorDate) {
+      const idx = sessions.findIndex((d) => d >= anchorDate);
+      if (idx >= 0) firstActiveIdx = idx;
+    }
+    startIdx = Math.max(0, asOfIdx - lookback + 1, firstActiveIdx);
+    if (asOfIdx - startIdx + 1 < 2) return null;
+  } else if (startIdx < 0) {
+    return null;
+  }
+
+  const windowDates = sessions.slice(startIdx, asOfIdx + 1);
+  let sumLacs = 0;
+  for (const dt of windowDates) {
+    if (byDate.has(dt)) {
+      const val = byDate.get(dt);
+      if (val === null || val === undefined) {
+        return null;
+      }
+      sumLacs += val;
+    }
+  }
+
+  const avgLacs = sumLacs / windowDates.length;
+  return Number.isFinite(avgLacs) ? avgLacs / 100 : null;
+}
+

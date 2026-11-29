@@ -70,6 +70,7 @@ export interface ScreenerFundamentals {
   symbol: string;
   companyName: string;
   mode: CompanyMode;
+  reportingBasis: 'CONSOLIDATED' | 'STANDALONE' | 'UNKNOWN';
   sourceUrl: string;
   fetchedAtUtc: string;
   topRatios: {
@@ -506,10 +507,21 @@ export function transformScreenerCompanyData(
     .replace(/\s+share\s+price$/i, '')
     .trim();
 
+  const rawMode = data.mode || 'consolidated';
+  const hasStandalonePeriodTag = quarterlyResults.periods.some((p) => /\(\s*S\s*\)/i.test(p)) ||
+    balanceSheet.periods.some((p) => /\(\s*S\s*\)/i.test(p));
+  const reportingBasis: 'CONSOLIDATED' | 'STANDALONE' | 'UNKNOWN' =
+    rawMode === 'default' || hasStandalonePeriodTag
+      ? 'STANDALONE'
+      : rawMode === 'consolidated'
+        ? 'CONSOLIDATED'
+        : 'UNKNOWN';
+
   return {
     symbol: normalizeSymbol(data.symbol || symbol),
     companyName: cleanName || normalizeSymbol(symbol),
-    mode: data.mode || 'consolidated',
+    mode: reportingBasis === 'STANDALONE' ? 'default' : rawMode,
+    reportingBasis,
     sourceUrl: response.meta?.sourceUrl || `https://www.screener.in/company/${normalizeSymbol(symbol)}/`,
     fetchedAtUtc: response.meta?.fetchedAt || new Date().toISOString(),
     topRatios: {

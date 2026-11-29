@@ -1,7 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { Calculator, Search } from 'lucide-react';
-import type { SignalLogEntry, SignalSummaryStats } from '../types/trading';
+import type {
+  SignalHorizonBucketStats,
+  SignalHorizonKey,
+  SignalHorizonOutcome,
+  SignalLogEntry,
+  SignalSummaryStats,
+} from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
+
+const HORIZON_OPTIONS: SignalHorizonKey[] = ['5D', '10D', '20D'];
+
+function getSignalHorizonOutcome(
+  sig: SignalLogEntry,
+  horizon: SignalHorizonKey
+): SignalHorizonOutcome {
+  if (sig.evalHorizons?.[horizon]) {
+    return sig.evalHorizons[horizon];
+  }
+  const horizonSessions = horizon === '5D' ? 5 : horizon === '10D' ? 10 : 20;
+  if (horizon === '5D' && sig.evalReturnPct !== null && sig.evalStatus === 'MATURED') {
+    return {
+      horizonSessions: 5,
+      status: 'MATURED',
+      availableSessions: 5,
+      returnPct: sig.evalReturnPct,
+      mfePct: sig.evalMfePct,
+      maePct: sig.evalMaePct,
+    };
+  }
+  return {
+    horizonSessions,
+    status: 'PENDING',
+    availableSessions: 0,
+    returnPct: null,
+    mfePct: null,
+    maePct: null,
+  };
+}
 
 interface SignalsViewProps {
   onSelectSymbol: (symbol: string) => void;
@@ -18,6 +54,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
   const [date, setDate] = useState('ALL');
   const [setup, setSetup] = useState('ALL');
   const [delivery, setDelivery] = useState('ALL');
+  const [activeHorizon, setActiveHorizon] = useState<SignalHorizonKey>('5D');
   const [rows, setRows] = useState<SignalLogEntry[]>([]);
   const [dates, setDates] = useState<string[]>([]);
   const [setups, setSetups] = useState<string[]>([]);
@@ -57,55 +94,117 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
     };
   }, [q, date, setup, delivery, externalReloadSeq]);
 
+  const watchBucket: SignalHorizonBucketStats | null =
+    summary?.watch?.horizons?.[activeHorizon] ?? null;
+  const skipBucket: SignalHorizonBucketStats | null =
+    summary?.skip?.horizons?.[activeHorizon] ?? null;
+
+  const renderCohortPanel = (
+    title: string,
+    badgeClass: string,
+    bucket: SignalHorizonBucketStats | null
+  ) => (
+    <div className="p-3 bg-slate-50 border border-slate-200 rounded-md space-y-2.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${badgeClass}`}>
+          {title}
+        </span>
+        <span className="font-mono text-[11px] text-slate-600">
+          {bucket ? `${bucket.maturedCount} / ${bucket.totalCount} matured` : '0 / 0 matured'}
+          {bucket && bucket.pendingCount > 0 ? ` · ${bucket.pendingCount} pending` : ''}
+        </span>
+      </div>
+      <div className="grid grid-cols-3 gap-2.5">
+        <div>
+          <div className="text-[11px] text-slate-500">{activeHorizon} Win Rate</div>
+          <div className="mt-0.5 text-base font-semibold font-mono text-blue-700">
+            {bucket && bucket.winRatePct !== null ? `${bucket.winRatePct.toFixed(1)}%` : '—'}
+          </div>
+          <div className="text-[10px] text-slate-500 font-mono">
+            {bucket ? `${bucket.positiveReturnCount}/${bucket.maturedCount} pos` : '0/0 pos'}
+          </div>
+        </div>
+        <div>
+          <div className="text-[11px] text-slate-500">Avg Return</div>
+          <div
+            className={`mt-0.5 text-base font-semibold font-mono ${
+              bucket?.avgReturnPct === null || bucket?.avgReturnPct === undefined
+                ? 'text-slate-400'
+                : bucket.avgReturnPct >= 0
+                  ? 'text-emerald-700'
+                  : 'text-rose-700'
+            }`}
+          >
+            {bucket && bucket.avgReturnPct !== null
+              ? `${bucket.avgReturnPct >= 0 ? '+' : ''}${bucket.avgReturnPct.toFixed(2)}%`
+              : '—'}
+          </div>
+        </div>
+        <div>
+          <div className="text-[11px] text-slate-500">Avg MFE / MAE</div>
+          <div className="mt-0.5 text-xs font-semibold font-mono text-slate-800 whitespace-nowrap">
+            {bucket && bucket.avgMfePct !== null ? `+${bucket.avgMfePct.toFixed(1)}%` : '—'} /{' '}
+            {bucket && bucket.avgMaePct !== null ? `${bucket.avgMaePct.toFixed(1)}%` : '—'}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       {/* Signal Outcome & Rejection Audit Strip */}
       {summary && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="bg-white border border-slate-200 rounded-lg p-4 grid grid-cols-2 gap-3 text-xs">
-            <div>
-              <div className="text-slate-500">Evaluated Signals</div>
-              <div className="mt-1 text-lg font-semibold font-mono text-slate-900">
-                {summary.evaluatedCount} / {summary.total}
+          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold text-slate-900">
+                  Fixed-Horizon Signal Outcomes ({activeHorizon} Forward Sessions)
+                </div>
+                <div className="text-[11px] text-slate-500 font-mono">
+                  WATCH ({summary.watchTotal}) and SKIP ({summary.skipTotal}) cohorts evaluated separately
+                  {summary.waitTotal > 0 ? ` · ${summary.waitTotal} WAIT_FOR_DATA` : ''}
+                </div>
               </div>
-              <div className="text-[11px] text-slate-500">With post-signal sessions</div>
+              <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs font-mono">
+                {HORIZON_OPTIONS.map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => setActiveHorizon(h)}
+                    className={`px-2.5 py-1 rounded transition-colors ${
+                      activeHorizon === h
+                        ? 'bg-blue-600 text-white font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {h}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div>
-              <div className="text-slate-500">Forward Win Rate</div>
-              <div className="mt-1 text-lg font-semibold font-mono text-blue-700">
-                {summary.winRatePct !== null ? `${summary.winRatePct.toFixed(1)}%` : '—'}
-              </div>
-              <div className="text-[11px] text-slate-500 font-mono">
-                {summary.positiveReturnCount} positive
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500">Avg Fwd Return</div>
-              <div
-                className={`mt-1 text-base font-semibold font-mono ${
-                  (summary.avgReturnPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
-                }`}
-              >
-                {summary.avgReturnPct !== null
-                  ? `${summary.avgReturnPct >= 0 ? '+' : ''}${summary.avgReturnPct.toFixed(2)}%`
-                  : '—'}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500">Avg MFE / MAE</div>
-              <div className="mt-1 text-base font-semibold font-mono text-slate-800">
-                {summary.avgMfePct !== null ? `+${summary.avgMfePct.toFixed(1)}%` : '—'} /{' '}
-                {summary.avgMaePct !== null ? `${summary.avgMaePct.toFixed(1)}%` : '—'}
-              </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {renderCohortPanel(
+                'WATCH',
+                'bg-emerald-50 text-emerald-800 border-emerald-200',
+                watchBucket
+              )}
+              {renderCohortPanel(
+                'SKIP',
+                'bg-slate-100 text-slate-700 border-slate-300',
+                skipBucket
+              )}
             </div>
           </div>
 
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-4">
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
             <div className="text-xs font-semibold text-slate-900 mb-2">
               Why Signals Were Marked SKIP (Gate Rejection Breakdown)
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              {summary.rejectionBreakdown.slice(0, 8).map((item) => (
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              {summary.rejectionBreakdown.slice(0, 6).map((item) => (
                 <div key={item.reason} className="p-2 bg-slate-50 border border-slate-200 rounded">
                   <div className="text-slate-600 truncate">{item.reason}</div>
                   <div className="font-mono font-semibold text-slate-900 mt-0.5">
@@ -189,8 +288,8 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                 <th className="py-2.5 px-3 text-right">Score</th>
                 <th className="py-2.5 px-3 text-right">RVOL</th>
                 <th className="py-2.5 px-3 text-right">Stop %</th>
-                <th className="py-2.5 px-3 text-right">Fwd Return</th>
-                <th className="py-2.5 px-3 text-right">MFE / MAE</th>
+                <th className="py-2.5 px-3 text-right">Fwd Return ({activeHorizon})</th>
+                <th className="py-2.5 px-3 text-right">MFE / MAE ({activeHorizon})</th>
                 <th className="py-2.5 px-3">Gate Rejection Reasons</th>
                 <th className="py-2.5 px-4 text-right">Risk Sizer</th>
               </tr>
@@ -211,7 +310,10 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                rows.map((sig, i) => (
+                rows.map((sig, i) => {
+                  const outcome = getSignalHorizonOutcome(sig, activeHorizon);
+                  const isPending = outcome.status === 'PENDING' || outcome.returnPct === null;
+                  return (
                   <tr
                     key={`${sig.eodDate}-${sig.symbol}-${i}`}
                     className="hover:bg-slate-50 transition-colors"
@@ -248,7 +350,18 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         ) : null}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500">
-                        {sig.deliveryCategory} · {sig.liquidityTier}
+                        <span
+                          className={
+                            sig.watchlistStatus === 'WATCH'
+                              ? 'font-semibold text-emerald-700'
+                              : sig.watchlistStatus === 'SKIP'
+                                ? 'text-slate-600'
+                                : 'text-amber-700'
+                          }
+                        >
+                          {sig.watchlistStatus}
+                        </span>{' '}
+                        · {sig.deliveryCategory} · {sig.liquidityTier}
                       </div>
                     </td>
                     <td className="py-2.5 px-3">
@@ -265,22 +378,26 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                       {sig.stopDistancePct !== null ? `${sig.stopDistancePct.toFixed(1)}%` : '—'}
                     </td>
                     <td
-                      className={`py-2.5 px-3 text-right font-mono font-semibold ${
-                        sig.evalReturnPct === null
+                      className={`py-2.5 px-3 text-right font-mono font-semibold whitespace-nowrap ${
+                        isPending
                           ? 'text-slate-400'
-                          : sig.evalReturnPct >= 0
+                          : outcome.returnPct! >= 0
                             ? 'text-emerald-700'
                             : 'text-rose-700'
                       }`}
                     >
-                      {sig.evalReturnPct !== null
-                        ? `${sig.evalReturnPct >= 0 ? '+' : ''}${sig.evalReturnPct.toFixed(2)}%`
-                        : '—'}
+                      {!isPending ? (
+                        `${outcome.returnPct! >= 0 ? '+' : ''}${outcome.returnPct!.toFixed(2)}%`
+                      ) : (
+                        <span className="px-1.5 py-0.5 text-[10px] bg-slate-100 text-slate-600 border border-slate-200 rounded">
+                          PENDING ({outcome.availableSessions}/{outcome.horizonSessions}d)
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
-                      {sig.evalMfePct !== null && sig.evalMaePct !== null
-                        ? `+${sig.evalMfePct.toFixed(1)}% / ${sig.evalMaePct.toFixed(1)}%`
-                        : '—'}
+                      {!isPending && outcome.mfePct !== null && outcome.maePct !== null
+                        ? `+${outcome.mfePct.toFixed(1)}% / ${outcome.maePct.toFixed(1)}%`
+                        : 'PENDING'}
                     </td>
                     <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 max-w-[220px]">
                       {sig.skipReasons.length > 0
@@ -298,7 +415,8 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                       </button>
                     </td>
                   </tr>
-                ))
+                );
+              })
               )}
             </tbody>
           </table>

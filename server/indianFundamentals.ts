@@ -5,7 +5,13 @@ import {
   readJsonSafe,
   withFileLock,
 } from './filePersistence.ts';
-import type { XbrlFiling } from '../src/types/trading.ts';
+import type {
+  FundamentalMetricEvidence,
+  FundamentalPeriodType,
+  FundamentalReportingBasis,
+  SevenMetricKey,
+  XbrlFiling,
+} from '../src/types/trading.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -43,11 +49,17 @@ export interface IndianFundamentalsPayload {
   source: string;
   sourceUrl: string;
   sources: string[];
+  reportingBasis?: FundamentalReportingBasis;
   financialPeriodEnd: string;
   publicationDate?: string;
   officialFilingUrl?: string;
   officialFilingSource?: string;
+  bseFilingVerified?: boolean;
+  bseQuoteMapped?: boolean;
+  bseFilingUrl?: string;
+  bseFilingPeriod?: string;
   companyName: string;
+  instrumentType?: string;
   providerSector: string;
   bseScripCode?: string;
   nextEarningsDate?: string;
@@ -81,11 +93,13 @@ export interface IndianFundamentalsPayload {
   publicHoldingPct: number | null;
   shareholdingQuarters: ScreenerShareholdingQuarter[];
   annualYears: AnnualStatementYear[];
+  metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
   fetchedAtUtc: string;
 }
 
 export interface ParsedXbrlMetrics {
   periodEnd: string;
+  basis: FundamentalReportingBasis;
   revenueGrowthPct: number | null;
   profitGrowthPct: number | null;
   roePct: number | null;
@@ -207,7 +221,15 @@ function isPlainObjectRecord<T>(val: unknown): val is Record<string, T> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
-export function loadIndianFundamentalsCache(): Record<string, IndianFundamentalsPayload> {
+export function loadIndianFundamentalsCache(
+  rootDir?: string
+): Record<string, IndianFundamentalsPayload> {
+  if (rootDir) {
+    const isolatedFile = path.join(rootDir, 'data', 'research', 'indian_fundamentals_cache.json');
+    return readJsonSafe<Record<string, IndianFundamentalsPayload>>(isolatedFile, {}, {
+      validate: isPlainObjectRecord<IndianFundamentalsPayload>,
+    });
+  }
   if (memoryFundCache) return memoryFundCache;
   const file = indianCachePath();
   memoryFundCache = readJsonSafe<Record<string, IndianFundamentalsPayload>>(file, {}, {
@@ -605,6 +627,10 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   let revenueGrowthPct: number | null = null;
   let profitGrowthPct: number | null = null;
 
+  let growthPeriod = '';
+  let growthPeriodType: FundamentalPeriodType = 'UNKNOWN';
+  let growthPriorPeriod = '';
+
   if (qtrTable) {
     const qHeaders = qtrTable.headers;
     const qSales = findRow(qtrTable, ['sales', 'revenue']);
@@ -657,11 +683,19 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
         const sPrev = qSales ? parseIndianNum(qSales[yIdx]) : null;
         if (sCurr !== null && sPrev !== null && Math.abs(sPrev) > 0) {
           revenueGrowthPct = Number((((sCurr - sPrev) / Math.abs(sPrev)) * 100).toFixed(2));
+          growthPeriod = latestQCol.iso;
+          growthPeriodType = 'QUARTERLY';
+          growthPriorPeriod = yoyQCol.iso;
         }
         const pCurr = qProfit ? parseIndianNum(qProfit[cIdx]) : null;
         const pPrev = qProfit ? parseIndianNum(qProfit[yIdx]) : null;
         if (pCurr !== null && pPrev !== null && Math.abs(pPrev) > 0) {
           profitGrowthPct = Number((((pCurr - pPrev) / Math.abs(pPrev)) * 100).toFixed(2));
+          if (!growthPeriod) {
+            growthPeriod = latestQCol.iso;
+            growthPeriodType = 'QUARTERLY';
+            growthPriorPeriod = yoyQCol.iso;
+          }
         }
       }
     }
@@ -689,7 +723,7 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   // Build maps by period header label (e.g. "Mar 2026")
   const fyHeaders = (plTable?.headers || [])
     .slice(1)
-    .filter((h) => /^[A-Za-z]{3}\s+\d{4}$/.test(h))
+    .filter((h) => Boolean(periodHeaderToIso(h)))
     .slice(-5)
     .reverse(); // newest first
 
@@ -827,12 +861,22 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     });
   }
 
+  let revGrowthPeriod = growthPeriod;
+  let revGrowthType: FundamentalPeriodType = growthPeriodType;
+  let revPriorPeriod = growthPriorPeriod;
+  let profGrowthPeriod = growthPeriod;
+  let profGrowthType: FundamentalPeriodType = growthPeriodType;
+  let profPriorPeriod = growthPriorPeriod;
+
   // Fallback annual revenue/profit growth if quarterly growth unavailable
   if (revenueGrowthPct === null && annualYears.length >= 2) {
     const r0 = annualYears[0].revenue;
     const r1 = annualYears[1].revenue;
     if (r0 !== null && r1 !== null && Math.abs(r1) > 0) {
       revenueGrowthPct = Number((((r0 - r1) / Math.abs(r1)) * 100).toFixed(2));
+      revGrowthPeriod = annualYears[0].asOfDate;
+      revGrowthType = 'ANNUAL';
+      revPriorPeriod = annualYears[1].asOfDate;
     }
   }
   if (profitGrowthPct === null && annualYears.length >= 2) {
@@ -840,6 +884,9 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     const p1 = annualYears[1].netIncome;
     if (p0 !== null && p1 !== null && Math.abs(p1) > 0) {
       profitGrowthPct = Number((((p0 - p1) / Math.abs(p1)) * 100).toFixed(2));
+      profGrowthPeriod = annualYears[0].asOfDate;
+      profGrowthType = 'ANNUAL';
+      profPriorPeriod = annualYears[1].asOfDate;
     }
   }
   if (epsTtmCurr === null) {
@@ -856,17 +903,22 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
 
   // Latest Balance Sheet D/E (prefer Sep/latest BS column if newer than Mar; treat all-blank cells as null)
   const latestBsCol = bsTable && bsTable.headers.length > 1 ? bsTable.headers.length - 1 : -1;
+  const latestBsHeader = latestBsCol > 0 && bsTable ? bsTable.headers[latestBsCol] : '';
+  const latestBsIso = latestBsHeader ? periodHeaderToIso(latestBsHeader) : '';
   const bsEqVal = latestBsCol > 0 && bsEqCapRow ? parseIndianNum(bsEqCapRow[latestBsCol]) : null;
   const bsResVal = latestBsCol > 0 && bsResRow ? parseIndianNum(bsResRow[latestBsCol]) : null;
   let latestEquityCr: number | null =
     bsEqVal !== null || bsResVal !== null ? (bsEqVal ?? 0) + (bsResVal ?? 0) : null;
   let latestDebtCr =
     latestBsCol > 0 && bsBorrowRow ? parseIndianNum(bsBorrowRow[latestBsCol]) : null;
+  let dePeriodIso = latestBsIso;
   if (latestEquityCr === null && annualYears[0]?.equity !== null && annualYears[0]?.equity !== undefined) {
     latestEquityCr = annualYears[0].equity / 1e7;
+    dePeriodIso = dePeriodIso || annualYears[0].asOfDate;
   }
   if (latestDebtCr === null && annualYears[0]?.totalDebt !== null && annualYears[0]?.totalDebt !== undefined) {
     latestDebtCr = annualYears[0].totalDebt / 1e7;
+    dePeriodIso = dePeriodIso || annualYears[0].asOfDate;
   }
   const debtToEquity =
     latestDebtCr !== null && latestEquityCr !== null && latestEquityCr > 0
@@ -875,8 +927,10 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
         ? topDebtToEquity
         : null;
 
-  // Interest coverage from TTM or latest FY
+  // Interest coverage from TTM or latest FY (NEVER fabricate synthetic 999 when interest is near zero)
   let interestCoverage: number | null = null;
+  let icPeriodType: FundamentalPeriodType = 'UNKNOWN';
+  let icPeriod = '';
   const ttmCol = plColMap.get('TTM');
   const ttmOp = ttmCol !== undefined && plOpProfitRow ? parseIndianNum(plOpProfitRow[ttmCol]) : null;
   const ttmDep = ttmCol !== undefined && plDepRow ? parseIndianNum(plDepRow[ttmCol]) : null;
@@ -895,18 +949,21 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
           : annualYears[0]?.ebit !== null && annualYears[0]?.ebit !== undefined
             ? annualYears[0].ebit / 1e7
             : null;
+  const usedTtmForIc =
+    ttmInt !== null &&
+    ((isFinFormatGlobal && ttmPbt !== null) ||
+      (ttmOp !== null && ttmDep !== null) ||
+      (ttmPbt !== null && ttmInt !== null));
   const effInt =
     ttmInt !== null
       ? ttmInt
       : annualYears[0]?.interestExpense !== null && annualYears[0]?.interestExpense !== undefined
         ? annualYears[0].interestExpense / 1e7
         : null;
-  if (ttmEbit !== null && effInt !== null) {
-    if (Math.abs(effInt) > 0.05) {
-      interestCoverage = Number((ttmEbit / Math.abs(effInt)).toFixed(2));
-    } else if (debtToEquity !== null && debtToEquity <= 0.02 && ttmEbit > 0) {
-      interestCoverage = 999;
-    }
+  if (ttmEbit !== null && effInt !== null && Math.abs(effInt) > 0.05) {
+    interestCoverage = Number((ttmEbit / Math.abs(effInt)).toFixed(2));
+    icPeriodType = usedTtmForIc ? 'TTM' : 'ANNUAL';
+    icPeriod = usedTtmForIc ? epsCurrPeriod || annualYears[0]?.asOfDate || '' : annualYears[0]?.asOfDate || '';
   }
 
   const yr0 = annualYears[0] ?? null;
@@ -970,12 +1027,114 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   periodCandidates.sort((a, b) => b.localeCompare(a));
   const financialPeriodEnd = periodCandidates[0] || '';
 
+  const hasStandaloneHeaderTag =
+    (qtrTable?.headers.some((h) => /\(\s*S\s*\)/i.test(h)) ?? false) ||
+    (plTable?.headers.some((h) => /\(\s*S\s*\)/i.test(h)) ?? false);
+  const reportingBasis: FundamentalReportingBasis =
+    isConsolidated && !hasStandaloneHeaderTag ? 'CONSOLIDATED' : 'STANDALONE';
+  const scrSourceLabel = 'Screener.in (Secondary)';
+  const annualIso = yr0?.asOfDate || '';
+
+  const metricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
+    revenueGrowthPct: {
+      period: revGrowthPeriod,
+      periodType: revGrowthType,
+      source: revenueGrowthPct !== null ? scrSourceLabel : '',
+      sourceUrl: revenueGrowthPct !== null ? usedUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        revGrowthType === 'QUARTERLY'
+          ? `YoY Quarterly Sales Growth (${revGrowthPeriod} vs ${revPriorPeriod})`
+          : revGrowthType === 'ANNUAL'
+            ? `YoY Annual Sales Growth (${revGrowthPeriod} vs ${revPriorPeriod})`
+            : 'Unavailable on Screener statements',
+    },
+    profitGrowthPct: {
+      period: profGrowthPeriod,
+      periodType: profGrowthType,
+      source: profitGrowthPct !== null ? scrSourceLabel : '',
+      sourceUrl: profitGrowthPct !== null ? usedUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        profGrowthType === 'QUARTERLY'
+          ? `YoY Quarterly Net Profit Growth (${profGrowthPeriod} vs ${profPriorPeriod})`
+          : profGrowthType === 'ANNUAL'
+            ? `YoY Annual Net Profit Growth (${profGrowthPeriod} vs ${profPriorPeriod})`
+            : 'Unavailable on Screener statements',
+    },
+    roePct: {
+      period: annualIso,
+      periodType: roePct !== null && annualIso ? 'ANNUAL' : 'UNKNOWN',
+      source: roePct !== null ? scrSourceLabel : '',
+      sourceUrl: roePct !== null ? usedUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        roePct !== null
+          ? `Screener ROE Ratio (${annualIso ? `FY ${annualIso}` : 'Latest Financial Year'})`
+          : 'Unavailable on Screener',
+    },
+    rocePct: {
+      period: annualIso,
+      periodType: rocePct !== null && annualIso ? 'ANNUAL' : 'UNKNOWN',
+      source: rocePct !== null ? scrSourceLabel : '',
+      sourceUrl: rocePct !== null ? usedUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        rocePct !== null
+          ? `Screener ROCE Ratio (${annualIso ? `FY ${annualIso}` : 'Latest Financial Year'})`
+          : 'Unavailable on Screener',
+    },
+    debtToEquity: {
+      period: dePeriodIso || annualIso,
+      periodType: debtToEquity !== null && (dePeriodIso || annualIso) ? 'POINT_IN_TIME' : 'UNKNOWN',
+      source: debtToEquity !== null ? scrSourceLabel : '',
+      sourceUrl: debtToEquity !== null ? usedUrl : '',
+      units: 'Ratio',
+      basis: reportingBasis,
+      calculationBasis:
+        debtToEquity !== null
+          ? `Balance Sheet Borrowings / Equity (${dePeriodIso || annualIso || 'Latest BS'})`
+          : 'Unavailable on Screener Balance Sheet',
+    },
+    interestCoverage: {
+      period: icPeriod,
+      periodType: icPeriodType,
+      source: interestCoverage !== null ? scrSourceLabel : '',
+      sourceUrl: interestCoverage !== null ? usedUrl : '',
+      units: 'x',
+      basis: reportingBasis,
+      calculationBasis:
+        interestCoverage !== null
+          ? `${icPeriodType === 'TTM' ? 'TTM' : 'FY'} EBIT / Finance Costs (${icPeriod || 'Latest'})`
+          : effInt !== null && Math.abs(effInt) <= 0.05
+            ? 'Not computed: near-zero finance cost (no synthetic cap)'
+            : 'Unavailable on Screener P&L',
+    },
+    operatingCashFlowInr: {
+      period: annualIso,
+      periodType: operatingCashFlowInr !== null && annualIso ? 'ANNUAL' : 'UNKNOWN',
+      source: operatingCashFlowInr !== null ? scrSourceLabel : '',
+      sourceUrl: operatingCashFlowInr !== null ? usedUrl : '',
+      units: 'INR',
+      basis: reportingBasis,
+      calculationBasis:
+        operatingCashFlowInr !== null
+          ? `Annual Cash from Operating Activities (${annualIso || 'Latest FY'})`
+          : 'Unavailable on Screener Cash Flow',
+    },
+  };
+
   return {
     symbol: sym,
     asOfDate: toIstDateIso(),
-    source: 'Screener.in',
+    source: scrSourceLabel,
     sourceUrl: usedUrl,
-    sources: ['Screener.in'],
+    sources: [scrSourceLabel],
+    reportingBasis,
     financialPeriodEnd,
     companyName,
     providerSector,
@@ -1009,6 +1168,7 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     publicHoldingPct: lastPub,
     shareholdingQuarters: trimmedSh,
     annualYears,
+    metricEvidence,
   };
 }
 
@@ -1063,6 +1223,10 @@ async function resolveBseScripCode(sym: string, hintCode?: string): Promise<stri
 
 interface BseOfficialData {
   scripCode: string;
+  hasFilingEvidence: boolean;
+  hasQuoteEvidence: boolean;
+  basis: FundamentalReportingBasis;
+  filingReference: string;
   mktCapFullInr: number | null;
   mktCapFfInr: number | null;
   epsCurr: number | null;
@@ -1115,13 +1279,19 @@ async function fetchBseOfficialData(sym: string, hintCode?: string): Promise<Bse
   let epsPrev: number | null = null;
   let epsCurrPeriod = '';
   let epsPrevPeriod = '';
+  let basis: FundamentalReportingBasis = 'UNKNOWN';
 
   if (tabRes.status === 'fulfilled' && tabRes.value) {
     const t = tabRes.value as {
       col2?: string;
       col3?: string;
+      Consolidate?: string;
+      resultType?: string;
       resultinCr?: Array<{ title?: string; v1?: string; v2?: string }>;
     };
+    const natureRaw = String(t.Consolidate || t.resultType || '').toUpperCase();
+    if (natureRaw.includes('CONSOL')) basis = 'CONSOLIDATED';
+    else if (natureRaw.includes('STAND')) basis = 'STANDALONE';
     epsCurrPeriod = parseBseShortPeriod(t.col2);
     epsPrevPeriod = parseBseShortPeriod(t.col3);
     const epsRow = (t.resultinCr || []).find((r) => (r.title || '').trim().toUpperCase() === 'EPS');
@@ -1164,12 +1334,23 @@ async function fetchBseOfficialData(sym: string, hintCode?: string): Promise<Bse
     }
   }
 
-  if (epsCurr === null && mktCapFullInr === null && mktCapFfInr === null && !nextEarningsDate) {
+  const hasFilingEvidence = Boolean(epsCurr !== null || epsPrev !== null || epsCurrPeriod);
+  const hasQuoteEvidence = Boolean(
+    mktCapFullInr !== null || mktCapFfInr !== null || Boolean(nextEarningsDate)
+  );
+
+  if (!hasFilingEvidence && !hasQuoteEvidence) {
     return null;
   }
 
   return {
     scripCode,
+    hasFilingEvidence,
+    hasQuoteEvidence,
+    basis,
+    filingReference: hasFilingEvidence
+      ? `BSE TabResults_New · Scrip ${scripCode}${epsCurrPeriod ? ` · ${epsCurrPeriod}` : ''}`
+      : '',
     mktCapFullInr,
     mktCapFfInr,
     epsCurr,
@@ -1363,8 +1544,20 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     return null;
   }
 
+  const natureMatch = xml.match(
+    /<(?:in-capmkt|in-bse-fin):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
+  )?.[1]?.toLowerCase();
+  const descLower = (filing.filingDescription || '').toLowerCase();
+  const basis: FundamentalReportingBasis =
+    natureMatch?.includes('consol') || descLower.includes('consolidated')
+      ? 'CONSOLIDATED'
+      : natureMatch?.includes('stand') || descLower.includes('standalone')
+        ? 'STANDALONE'
+        : 'UNKNOWN';
+
   return {
     periodEnd,
+    basis,
     revenueGrowthPct,
     profitGrowthPct,
     roePct,
@@ -1391,24 +1584,28 @@ export async function fetchTrustedIndianFundamentals(
     !forceRefresh &&
     existing &&
     Date.now() - Date.parse(existing.fetchedAtUtc) < CACHE_TTL_MS &&
-    existing.sources.includes('Screener.in')
+    existing.sources.some((s) => s === 'Screener.in' || s === 'Screener.in (Secondary)')
   ) {
     return existing;
   }
 
-  const latestFiling =
-    xbrlFilings && xbrlFilings.length > 0
-      ? xbrlFilings.find((f) => f.filingDescription.toLowerCase().includes('consolidated')) ||
-        xbrlFilings[0]
-      : null;
+  const latestConsolidatedXbrl =
+    xbrlFilings?.find((f) => f.filingDescription.toLowerCase().includes('consolidated')) ?? null;
+  const latestStandaloneXbrl =
+    xbrlFilings?.find((f) => f.filingDescription.toLowerCase().includes('standalone')) ?? null;
+  const preferredFiling = latestConsolidatedXbrl || xbrlFilings?.[0] || null;
 
-  const [screenerRes, xbrlRes] = await Promise.allSettled([
-    fetchScreenerFullData(sym),
-    latestFiling ? fetchAndParseNseXbrl(latestFiling) : Promise.resolve(null),
-  ]);
+  const scr = await fetchScreenerFullData(sym).catch(() => null);
+  const desiredBasis: FundamentalReportingBasis = scr?.reportingBasis || 'UNKNOWN';
 
-  const scr = screenerRes.status === 'fulfilled' ? screenerRes.value : null;
-  const xbrl = xbrlRes.status === 'fulfilled' ? xbrlRes.value : null;
+  const chosenFiling =
+    desiredBasis === 'STANDALONE'
+      ? latestStandaloneXbrl || preferredFiling
+      : desiredBasis === 'CONSOLIDATED'
+        ? latestConsolidatedXbrl || preferredFiling
+        : preferredFiling;
+
+  const xbrl = chosenFiling ? await fetchAndParseNseXbrl(chosenFiling).catch(() => null) : null;
 
   let bse: BseOfficialData | null = null;
   if (options?.forceBseProbe !== false || !scr || scr.epsCurr === null || scr.marketCapInr === null) {
@@ -1421,72 +1618,188 @@ export async function fetchTrustedIndianFundamentals(
 
   if (!scr && !xbrl && !bse) {
     if (existing) return existing;
-    throw new Error(`Unavailable on Screener.in, BSE Official, and NSE XBRL for ${sym}`);
+    throw new Error(`Unavailable on Screener.in, BSE Official Filing, and NSE XBRL for ${sym}`);
   }
 
+  const xbrlBasisMatches = Boolean(
+    xbrl &&
+      (desiredBasis === 'UNKNOWN' ||
+        xbrl.basis === 'UNKNOWN' ||
+        xbrl.basis === desiredBasis)
+  );
+  const bseBasisMatches = Boolean(
+    bse &&
+      bse.hasFilingEvidence &&
+      (desiredBasis === 'UNKNOWN' ||
+        bse.basis === 'UNKNOWN' ||
+        bse.basis === desiredBasis)
+  );
+
+  const primaryBasis: FundamentalReportingBasis =
+    scr?.reportingBasis ||
+    (xbrl?.basis && xbrl.basis !== 'UNKNOWN' ? xbrl.basis : undefined) ||
+    (bse?.hasFilingEvidence && bse.basis !== 'UNKNOWN' ? bse.basis : undefined) ||
+    'UNKNOWN';
+
   const sources: string[] = [];
-  if (scr) sources.push('Screener.in');
-  if (bse) sources.push('BSE Official');
-  if (xbrl && latestFiling) sources.push('NSE XBRL');
+  if (scr) sources.push('Screener.in (Secondary)');
+  if (bse?.hasFilingEvidence) sources.push('BSE Official Filing');
+  else if (bse?.hasQuoteEvidence) sources.push('BSE Live Quote');
+  if (xbrl && chosenFiling) sources.push('NSE XBRL');
 
   const sourceUrl =
     scr?.sourceUrl ||
-    latestFiling?.officialFilingUrl ||
-    (bse?.scripCode ? `https://www.bseindia.com/stock-share-price/x/x/${bse.scripCode}/` : '');
+    chosenFiling?.officialFilingUrl ||
+    '';
 
   const scrPeriod = scr?.financialPeriodEnd || '';
-  const xbrlPeriod = xbrl?.periodEnd || latestFiling?.financialPeriodEnd || '';
-  const bsePeriod = bse?.epsCurrPeriod || '';
-  const allPeriods = [scrPeriod, xbrlPeriod, bsePeriod].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  const xbrlPeriod = xbrl?.periodEnd || chosenFiling?.financialPeriodEnd || '';
+  const bsePeriod = bse?.hasFilingEvidence ? bse.epsCurrPeriod || '' : '';
+  const allPeriods = [
+    scrPeriod,
+    xbrlBasisMatches ? xbrlPeriod : '',
+    bseBasisMatches ? bsePeriod : '',
+  ].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
   allPeriods.sort((a, b) => b.localeCompare(a));
   const financialPeriodEnd = allPeriods[0] || '';
 
-  const xbrlIsNewerOrEq = Boolean(xbrl && xbrlPeriod && (!scrPeriod || xbrlPeriod >= scrPeriod));
-  const bseIsNewerOrEq = Boolean(bse && bsePeriod && (!scrPeriod || bsePeriod >= scrPeriod));
+  const xbrlIsNewerOrEq = Boolean(
+    xbrl && xbrlBasisMatches && xbrlPeriod && (!scrPeriod || xbrlPeriod >= scrPeriod)
+  );
+  const bseIsNewerOrEq = Boolean(
+    bse && bseBasisMatches && bsePeriod && (!scrPeriod || bsePeriod >= scrPeriod)
+  );
 
   const epsCurr =
-    (scr?.epsCurr !== null && scr?.epsCurr !== undefined ? scr.epsCurr : null) ??
-    (bseIsNewerOrEq && bse ? bse.epsCurr : null) ??
-    (xbrlIsNewerOrEq && xbrl ? xbrl.epsCurr : null) ??
-    bse?.epsCurr ??
-    xbrl?.epsCurr ??
+    scr?.epsCurr ??
+    (bseIsNewerOrEq ? bse?.epsCurr : null) ??
+    (xbrlIsNewerOrEq ? xbrl?.epsCurr : null) ??
+    (bseBasisMatches ? bse?.epsCurr : null) ??
+    (xbrlBasisMatches ? xbrl?.epsCurr : null) ??
     null;
 
   const epsPrev =
-    (scr?.epsPrev !== null && scr?.epsPrev !== undefined ? scr.epsPrev : null) ??
-    (bseIsNewerOrEq && bse ? bse.epsPrev : null) ??
-    (xbrlIsNewerOrEq && xbrl ? xbrl.epsPrev : null) ??
-    bse?.epsPrev ??
-    xbrl?.epsPrev ??
+    scr?.epsPrev ??
+    (bseIsNewerOrEq ? bse?.epsPrev : null) ??
+    (xbrlIsNewerOrEq ? xbrl?.epsPrev : null) ??
+    (bseBasisMatches ? bse?.epsPrev : null) ??
+    (xbrlBasisMatches ? xbrl?.epsPrev : null) ??
     null;
 
   const epsCurrPeriod =
     scr?.epsCurrPeriod ||
     (bseIsNewerOrEq ? bse?.epsCurrPeriod : '') ||
     (xbrlIsNewerOrEq ? xbrl?.epsCurrPeriod : '') ||
+    (bseBasisMatches ? bse?.epsCurrPeriod : '') ||
+    (xbrlBasisMatches ? xbrl?.epsCurrPeriod : '') ||
     '';
 
   const epsPrevPeriod =
     scr?.epsPrevPeriod ||
     (bseIsNewerOrEq ? bse?.epsPrevPeriod : '') ||
     (xbrlIsNewerOrEq ? xbrl?.epsPrevPeriod : '') ||
+    (bseBasisMatches ? bse?.epsPrevPeriod : '') ||
+    (xbrlBasisMatches ? xbrl?.epsPrevPeriod : '') ||
     '';
 
-  // Prefer Screener D/E & IC when valid (Screener avoids unit-scaling stubs); supplement with XBRL if missing
-  const debtToEquity =
-    (scr?.debtToEquity !== null && scr?.debtToEquity !== undefined ? scr.debtToEquity : null) ??
-    (xbrl?.debtToEquity !== null && xbrl?.debtToEquity !== undefined ? xbrl.debtToEquity : null);
+  // Prefer Screener D/E & IC when valid on matching basis; supplement with XBRL only when basis aligns
+  const useXbrlDe =
+    (scr?.debtToEquity === null || scr?.debtToEquity === undefined) &&
+    xbrlBasisMatches &&
+    xbrl?.debtToEquity !== null &&
+    xbrl?.debtToEquity !== undefined;
+  const debtToEquity = useXbrlDe
+    ? xbrl!.debtToEquity!
+    : scr?.debtToEquity ?? null;
 
-  const interestCoverage =
-    (scr?.interestCoverage !== null && scr?.interestCoverage !== undefined
-      ? scr.interestCoverage
-      : null) ??
-    (xbrl?.interestCoverage !== null && xbrl?.interestCoverage !== undefined
-      ? xbrl.interestCoverage
-      : null);
+  const useXbrlIc =
+    (scr?.interestCoverage === null || scr?.interestCoverage === undefined) &&
+    xbrlBasisMatches &&
+    xbrl?.interestCoverage !== null &&
+    xbrl?.interestCoverage !== undefined;
+  const interestCoverage = useXbrlIc
+    ? xbrl!.interestCoverage!
+    : scr?.interestCoverage ?? null;
+
+  const useXbrlRev = Boolean(
+    xbrl && xbrlBasisMatches && xbrlIsNewerOrEq && xbrl.revenueGrowthPct !== null
+  );
+  const useXbrlProf = Boolean(
+    xbrl && xbrlBasisMatches && xbrlIsNewerOrEq && xbrl.profitGrowthPct !== null
+  );
+  const useXbrlRoe =
+    (scr?.roePct === null || scr?.roePct === undefined) &&
+    xbrlBasisMatches &&
+    xbrl?.roePct !== null &&
+    xbrl?.roePct !== undefined;
 
   const marketCapInr = scr?.marketCapInr ?? bse?.mktCapFullInr ?? null;
   const freeFloatMcapInr = bse?.mktCapFfInr ?? null;
+
+  const metricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
+    ...(scr?.metricEvidence ?? {}),
+  };
+
+  if (useXbrlRev && xbrl && chosenFiling) {
+    metricEvidence.revenueGrowthPct = {
+      period: xbrlPeriod,
+      periodType: 'QUARTERLY',
+      source: 'NSE XBRL',
+      sourceUrl: chosenFiling.officialFilingUrl,
+      filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
+      units: '%',
+      basis: xbrl.basis,
+      calculationBasis: `NSE XBRL YoY Quarterly Revenue Growth (${xbrlPeriod})`,
+    };
+  }
+  if (useXbrlProf && xbrl && chosenFiling) {
+    metricEvidence.profitGrowthPct = {
+      period: xbrlPeriod,
+      periodType: 'QUARTERLY',
+      source: 'NSE XBRL',
+      sourceUrl: chosenFiling.officialFilingUrl,
+      filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
+      units: '%',
+      basis: xbrl.basis,
+      calculationBasis: `NSE XBRL YoY Quarterly Net Profit Growth (${xbrlPeriod})`,
+    };
+  }
+  if (useXbrlRoe && xbrl && chosenFiling) {
+    metricEvidence.roePct = {
+      period: xbrlPeriod,
+      periodType: 'QUARTERLY',
+      source: 'NSE XBRL',
+      sourceUrl: chosenFiling.officialFilingUrl,
+      filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
+      units: '%',
+      basis: xbrl.basis,
+      calculationBasis: `NSE XBRL Annualized Quarterly ROE (${xbrlPeriod})`,
+    };
+  }
+  if (useXbrlDe && xbrl && chosenFiling) {
+    metricEvidence.debtToEquity = {
+      period: xbrlPeriod,
+      periodType: 'POINT_IN_TIME',
+      source: 'NSE XBRL',
+      sourceUrl: chosenFiling.officialFilingUrl,
+      filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
+      units: 'Ratio',
+      basis: xbrl.basis,
+      calculationBasis: `NSE XBRL Debt / Equity Ratio (${xbrlPeriod})`,
+    };
+  }
+  if (useXbrlIc && xbrl && chosenFiling) {
+    metricEvidence.interestCoverage = {
+      period: xbrlPeriod,
+      periodType: 'QUARTERLY',
+      source: 'NSE XBRL',
+      sourceUrl: chosenFiling.officialFilingUrl,
+      filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
+      units: 'x',
+      basis: xbrl.basis,
+      calculationBasis: `NSE XBRL Interest Service Coverage (${xbrlPeriod})`,
+    };
+  }
 
   const payload: IndianFundamentalsPayload = {
     symbol: sym,
@@ -1494,10 +1807,14 @@ export async function fetchTrustedIndianFundamentals(
     source: sources.join(' + '),
     sourceUrl,
     sources,
+    reportingBasis: primaryBasis,
     financialPeriodEnd,
-    publicationDate: latestFiling?.publicationDate || undefined,
-    officialFilingUrl: latestFiling?.officialFilingUrl || undefined,
-    officialFilingSource: latestFiling?.officialSource || undefined,
+    publicationDate: chosenFiling?.publicationDate || undefined,
+    officialFilingUrl: chosenFiling?.officialFilingUrl || undefined,
+    officialFilingSource: chosenFiling?.officialSource || undefined,
+    bseFilingVerified: Boolean(bse?.hasFilingEvidence),
+    bseQuoteMapped: Boolean(bse?.hasQuoteEvidence || bse?.hasFilingEvidence),
+    bseFilingPeriod: bse?.hasFilingEvidence ? bse.epsCurrPeriod || '' : undefined,
     companyName: scr?.companyName || '',
     providerSector: scr?.providerSector || '',
     bseScripCode: scr?.bseScripCode || bse?.scripCode || '',
@@ -1510,16 +1827,10 @@ export async function fetchTrustedIndianFundamentals(
     bookValuePerShare: scr?.bookValuePerShare ?? null,
     priceToBook: scr?.priceToBook ?? null,
     dividendYieldPct: scr?.dividendYieldPct ?? null,
-    roePct: scr?.roePct ?? xbrl?.roePct ?? null,
+    roePct: useXbrlRoe ? xbrl!.roePct : scr?.roePct ?? null,
     rocePct: scr?.rocePct ?? null,
-    revenueGrowthPct:
-      (xbrlIsNewerOrEq && xbrl ? xbrl.revenueGrowthPct : null) ??
-      scr?.revenueGrowthPct ??
-      null,
-    profitGrowthPct:
-      (xbrlIsNewerOrEq && xbrl ? xbrl.profitGrowthPct : null) ??
-      scr?.profitGrowthPct ??
-      null,
+    revenueGrowthPct: useXbrlRev ? xbrl!.revenueGrowthPct : scr?.revenueGrowthPct ?? null,
+    profitGrowthPct: useXbrlProf ? xbrl!.profitGrowthPct : scr?.profitGrowthPct ?? null,
     debtToEquity,
     interestCoverage,
     operatingCashFlowInr: scr?.operatingCashFlowInr ?? null,
@@ -1538,6 +1849,7 @@ export async function fetchTrustedIndianFundamentals(
     publicHoldingPct: scr?.publicHoldingPct ?? null,
     shareholdingQuarters: scr?.shareholdingQuarters ?? [],
     annualYears: scr?.annualYears ?? [],
+    metricEvidence,
     fetchedAtUtc: new Date().toISOString(),
   };
 

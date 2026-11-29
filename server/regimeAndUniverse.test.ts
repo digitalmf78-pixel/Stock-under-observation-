@@ -1,0 +1,558 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
+import { NsePipelineEngine } from './nsePipeline.ts';
+
+const CSV_HEADER =
+  'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function isoToBhavDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}-${MONTHS_SHORT[Number(m) - 1]}-${y}`;
+}
+
+function isoToFilename(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `sec_bhavdata_full_${d}${m}${y}.csv`;
+}
+
+function listTradingDaysInRange(startIso: string, endIso: string): string[] {
+  const cal = loadNseTradingCalendar(process.cwd());
+  const out: string[] = [];
+  for (let ms = Date.parse(`${startIso}T00:00:00Z`); ms <= Date.parse(`${endIso}T00:00:00Z`); ms += 86_400_000) {
+    const iso = new Date(ms).toISOString().slice(0, 10);
+    if (isNseTradingDay(iso, cal)) out.push(iso);
+  }
+  return out;
+}
+
+interface SyntheticRowSpec {
+  symbol: string;
+  series?: string;
+  prevClose: number;
+  close: number;
+  volume: number;
+  turnoverLacs: number;
+  delivQty: number;
+  delivPer: number;
+}
+
+function createTempPipelineRoot(
+  tradingDays: string[],
+  rowBuilder: (iso: string, dayIdx: number, totalDays: number) => SyntheticRowSpec[],
+  overrides: Record<string, Record<string, unknown>>
+): string {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-regime-univ-'));
+  const inputsDir = path.join(tmpRoot, 'data', 'inputs');
+  const researchDir = path.join(tmpRoot, 'data', 'research');
+  const deliveryDir = path.join(tmpRoot, 'data', 'cache', 'delivery');
+  fs.mkdirSync(inputsDir, { recursive: true });
+  fs.mkdirSync(researchDir, { recursive: true });
+  fs.mkdirSync(deliveryDir, { recursive: true });
+
+  fs.copyFileSync(
+    path.join(process.cwd(), 'data', 'inputs', 'nse_trading_calendar.json'),
+    path.join(inputsDir, 'nse_trading_calendar.json')
+  );
+  fs.writeFileSync(
+    path.join(researchDir, 'live_fundamental_overrides.json'),
+    JSON.stringify(overrides, null, 2),
+    'utf-8'
+  );
+
+  for (let dayIdx = 0; dayIdx < tradingDays.length; dayIdx++) {
+    const iso = tradingDays[dayIdx];
+    const bhavDate = isoToBhavDate(iso);
+    const specs = rowBuilder(iso, dayIdx, tradingDays.length);
+    const lines = [CSV_HEADER];
+    for (const s of specs) {
+      const series = s.series ?? 'EQ';
+      const high = Math.max(s.prevClose, s.close) * 1.01;
+      const low = Math.min(s.prevClose, s.close) * 0.99;
+      lines.push(
+        `${s.symbol}, ${series}, ${bhavDate}, ${s.prevClose.toFixed(2)}, ${s.prevClose.toFixed(2)}, ${high.toFixed(2)}, ${low.toFixed(2)}, ${s.close.toFixed(2)}, ${s.close.toFixed(2)}, ${s.close.toFixed(2)}, ${Math.round(s.volume)}, ${s.turnoverLacs.toFixed(2)}, 2000, ${Math.round(s.delivQty)}, ${s.delivPer.toFixed(2)}`
+      );
+    }
+    fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
+  }
+
+  return tmpRoot;
+}
+
+function makeOverride(
+  symbol: string,
+  companyName: string,
+  providerSector: string,
+  extra: Record<string, unknown> = {}
+): Record<string, unknown> {
+  return {
+    symbol,
+    asOfDate: '2026-11-27',
+    source: 'TestFixture',
+    sourceUrl: 'https://example.invalid',
+    financialPeriodEnd: '2026-09-30',
+    providerSector,
+    companyName,
+    revenueGrowthPct: 15,
+    profitGrowthPct: 18,
+    roePct: 16,
+    rocePct: 18,
+    debtToEquity: 0.2,
+    interestCoverage: 8,
+    operatingCashFlowInr: 1e9,
+    freeCashFlowInr: 5e8,
+    trailingPE: 20,
+    priceToBook: 3,
+    marketCapInr: 5e10,
+    enterpriseValueInr: 5e10,
+    dividendYieldPct: 1,
+    fetchedAtUtc: '2026-11-27T12:00:00Z',
+    sources: ['Screener.in'],
+    ...extra,
+  };
+}
+
+describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentiment Wording', () => {
+  const tradingDays = listTradingDaysInRange('2026-10-01', '2026-11-27');
+  const latestIso = tradingDays[tradingDays.length - 1];
+
+  it('rejects missing or insufficient sector metadata as UNKNOWN with 0 V8 sector points (never PASS)', () => {
+    const overrides: Record<string, Record<string, unknown>> = {
+      NOSECTOR_HERO: makeOverride('NOSECTOR_HERO', 'No Sector Hero Ltd', ''),
+      TINYSEC_HERO: makeOverride('TINYSEC_HERO', 'Tiny Sector Hero Ltd', 'Specialty Chemicals'),
+      TINYSEC_PEER: makeOverride('TINYSEC_PEER', 'Tiny Sector Peer Ltd', 'Specialty Chemicals'),
+    };
+    for (let i = 1; i <= 10; i++) {
+      const sym = `MKT${String(i).padStart(2, '0')}`;
+      overrides[sym] = makeOverride(sym, `Market Stock ${i} Ltd`, 'Capital Goods');
+    }
+
+    const tmpRoot = createTempPipelineRoot(
+      tradingDays,
+      (_iso, dayIdx, total) => {
+        const isLast = dayIdx === total - 1;
+        const rows: SyntheticRowSpec[] = [];
+        // Both heroes qualify strictly on Delivery A+B, Liquidity, EMA21, RSI (around 60), RVOL (>2x), DelivQtyRatio (>=1.5x)
+        for (const hero of ['NOSECTOR_HERO', 'TINYSEC_HERO']) {
+          const prev = 100 + dayIdx * 0.4;
+          const close = isLast ? prev * 1.015 : prev + 0.4;
+          rows.push({
+            symbol: hero,
+            prevClose: prev,
+            close,
+            volume: isLast ? 500000 : 150000,
+            turnoverLacs: isLast ? 1500 : 1200,
+            delivQty: isLast ? 400000 : 110000,
+            delivPer: 75,
+          });
+        }
+        rows.push({
+          symbol: 'TINYSEC_PEER',
+          prevClose: 100,
+          close: 103,
+          volume: 150000,
+          turnoverLacs: 300,
+          delivQty: 80000,
+          delivPer: 55,
+        });
+        for (let i = 1; i <= 10; i++) {
+          const sym = `MKT${String(i).padStart(2, '0')}`;
+          rows.push({
+            symbol: sym,
+            prevClose: 100,
+            close: 102,
+            volume: 120000,
+            turnoverLacs: 250,
+            delivQty: 50000,
+            delivPer: 42,
+          });
+        }
+        return rows;
+      },
+      overrides
+    );
+
+    try {
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 10,
+        minSessions: tradingDays.length,
+      });
+      engine.ensureLoaded();
+
+      const sigNoSec = engine.querySignals({ q: 'NOSECTOR_HERO', date: latestIso }).rows[0];
+      assert.ok(sigNoSec, 'Expected signal entry for NOSECTOR_HERO');
+      assert.equal(sigNoSec.marketRegimeStatus, 'PASS');
+      assert.equal(sigNoSec.sectorStrengthStatus, 'UNKNOWN');
+      assert.equal(sigNoSec.watchlistStatus, 'SKIP');
+      assert.ok(sigNoSec.skipReasons.includes('Sector UNKNOWN'));
+      // Max score without sector +5 is 95 (25+15+15+10+15+10 + 0 sector + 5 market = 95, never 100)
+      assert.ok((sigNoSec.v8Score ?? 0) <= 95, `Expected 0 sector points, got v8Score=${sigNoSec.v8Score}`);
+
+      const sigTinySec = engine.querySignals({ q: 'TINYSEC_HERO', date: latestIso }).rows[0];
+      assert.ok(sigTinySec, 'Expected signal entry for TINYSEC_HERO (<3 sector peers)');
+      assert.equal(sigTinySec.sectorStrengthStatus, 'UNKNOWN');
+      assert.equal(sigTinySec.watchlistStatus, 'SKIP');
+      assert.ok(sigTinySec.skipReasons.includes('Sector UNKNOWN'));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('sets marketRegimeStatus and sectorStrengthStatus to UNKNOWN on zero advancers/decliners or tiny market sample (never 50/PASS)', () => {
+    const overrides: Record<string, Record<string, unknown>> = {};
+    for (let i = 1; i <= 6; i++) {
+      const sym = `FLAT${i}`;
+      overrides[sym] = makeOverride(sym, `Flat Equity ${i} Ltd`, 'Metals & Mining');
+    }
+
+    const tmpRoot = createTempPipelineRoot(
+      tradingDays,
+      (_iso, dayIdx, total) => {
+        const isLast = dayIdx === total - 1;
+        return Array.from({ length: 6 }, (_, idx) => {
+          const sym = `FLAT${idx + 1}`;
+          // Zero price change on every session (prevClose === close) -> marketAdv === 0 && marketDec === 0!
+          // FLAT1 has strong delivery A+B & high RVOL on the last session
+          return {
+            symbol: sym,
+            prevClose: 100,
+            close: 100,
+            volume: idx === 0 && isLast ? 450000 : 120000,
+            turnoverLacs: idx === 0 ? 1200 : 250,
+            delivQty: idx === 0 && isLast ? 340000 : 85000,
+            delivPer: idx === 0 ? 75 : 50,
+          };
+        });
+      },
+      overrides
+    );
+
+    try {
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+      });
+      engine.ensureLoaded();
+
+      const flatSig = engine.querySignals({ q: 'FLAT1', date: latestIso }).rows[0];
+      assert.ok(flatSig, 'Expected signal for FLAT1');
+      assert.equal(flatSig.marketRegimeStatus, 'UNKNOWN');
+      assert.equal(flatSig.sectorStrengthStatus, 'UNKNOWN');
+      assert.equal(flatSig.watchlistStatus, 'SKIP');
+      assert.ok(flatSig.skipReasons.includes('Regime UNKNOWN'));
+      assert.ok(flatSig.skipReasons.includes('Sector UNKNOWN'));
+      // Neither market (+5) nor sector (+5) may grant points
+      assert.ok((flatSig.v8Score ?? 0) <= 90, `Expected 0 regime/sector points, got ${flatSig.v8Score}`);
+
+      // Also test insufficient market sample (< 5 A/D stocks)
+      const tinyOverrides: Record<string, Record<string, unknown>> = {
+        SOLO1: makeOverride('SOLO1', 'Solo One Ltd', 'IT Services'),
+        SOLO2: makeOverride('SOLO2', 'Solo Two Ltd', 'IT Services'),
+        SOLO3: makeOverride('SOLO3', 'Solo Three Ltd', 'IT Services'),
+      };
+      const tinyRoot = createTempPipelineRoot(
+        tradingDays,
+        (_iso, dayIdx, total) => {
+          const isLast = dayIdx === total - 1;
+          return ['SOLO1', 'SOLO2', 'SOLO3'].map((sym, idx) => ({
+            symbol: sym,
+            prevClose: 100 + dayIdx * 0.3,
+            close: 100 + dayIdx * 0.3 + (isLast ? 1.5 : 0.3),
+            volume: idx === 0 && isLast ? 450000 : 120000,
+            turnoverLacs: 1200,
+            delivQty: idx === 0 && isLast ? 340000 : 85000,
+            delivPer: 74,
+          }));
+        },
+        tinyOverrides
+      );
+      try {
+        const tinyEngine = new NsePipelineEngine({
+          rootDir: tinyRoot,
+          referenceIsoDate: latestIso,
+          asOfEodClosed: true,
+          minRows: 3,
+          minSessions: tradingDays.length,
+        });
+        tinyEngine.ensureLoaded();
+        const soloSig = tinyEngine.querySignals({ q: 'SOLO1', date: latestIso }).rows[0];
+        assert.ok(soloSig);
+        assert.equal(soloSig.marketRegimeStatus, 'UNKNOWN');
+        assert.equal(soloSig.sectorStrengthStatus, 'PASS');
+        assert.equal(soloSig.watchlistStatus, 'SKIP');
+        assert.ok(soloSig.skipReasons.includes('Regime UNKNOWN'));
+      } finally {
+        fs.rmSync(tinyRoot, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('passes valid market & sector gates cleanly, qualifies WATCH, and blocks WAIT_FOR_DATA on incomplete history or stale CSV WATCH rows', () => {
+    const overrides: Record<string, Record<string, unknown>> = {};
+    for (let i = 1; i <= 6; i++) {
+      const sym = `GOOD${i}`;
+      overrides[sym] = makeOverride(sym, `Good Stock ${i} Ltd`, 'Pharmaceuticals');
+    }
+
+    const tmpRoot = createTempPipelineRoot(
+      tradingDays,
+      (_iso, dayIdx, total) => {
+        const isLast = dayIdx === total - 1;
+        return Array.from({ length: 6 }, (_, idx) => {
+          const sym = `GOOD${idx + 1}`;
+          const prev = 100 + dayIdx * 0.4;
+          const close = isLast ? prev * 1.015 : prev + 0.4;
+          return {
+            symbol: sym,
+            prevClose: prev,
+            close,
+            volume: idx === 0 && isLast ? 500000 : 150000,
+            turnoverLacs: 1400,
+            delivQty: idx === 0 && isLast ? 400000 : 110000,
+            delivPer: 75,
+          };
+        });
+      },
+      overrides
+    );
+
+    try {
+      // 1. Valid data -> PASS + PASS -> WATCH (and V8 score includes both +5 gates)
+      const validEngine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+      });
+      validEngine.ensureLoaded();
+      const goodSig = validEngine.querySignals({ q: 'GOOD1', date: latestIso }).rows[0];
+      assert.ok(goodSig, 'Expected GOOD1 signal');
+      assert.equal(goodSig.marketRegimeStatus, 'PASS');
+      assert.equal(goodSig.sectorStrengthStatus, 'PASS');
+      assert.equal(goodSig.watchlistStatus, 'WATCH');
+      assert.equal(goodSig.skipReasons.length, 0);
+      assert.ok((goodSig.v8Score ?? 0) >= 85);
+
+      // 2. Stale CSV row marked WATCH with UNKNOWN gate must be downgraded and rejected by loadRawSignals
+      const sigDir = path.join(tmpRoot, 'data', 'signal_history');
+      fs.mkdirSync(sigDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(sigDir, 'signal_log.csv'),
+        [
+          'EODDate,TckrSymb,EODWatchlistStatus,DeliveryCategory,LiquidityTier,RVOL,SetupType,TrendClassification,RelativeStrengthNifty,V8Score,EntryZoneLow,EntryZoneHigh,StopLoss,Target/RiskReward,StopDistancePct,SectorStrengthStatus,MarketRegimeStatus,ClsPric',
+          `${tradingDays[tradingDays.length - 2]},GOOD2,WATCH,A_AND_B,STRONG,2.1,Breakout,Bullish (Close > EMA21),,85,100,101,96,110 / 2.0R,4.0,UNKNOWN,PASS,101`,
+        ].join('\n'),
+        'utf-8'
+      );
+      validEngine.reload();
+      const coerced = validEngine
+        .querySignals({ q: 'GOOD2', date: tradingDays[tradingDays.length - 2] })
+        .rows[0];
+      assert.ok(coerced);
+      assert.equal(coerced.sectorStrengthStatus, 'UNKNOWN');
+      assert.equal(coerced.watchlistStatus, 'SKIP');
+      assert.ok(coerced.skipReasons.includes('Sector UNKNOWN'));
+
+      // 3. Remove latest Bhavcopy file -> incomplete recent history triggers WAIT_FOR_DATA & blocks silent signals/classifications
+      fs.unlinkSync(path.join(tmpRoot, 'data', 'cache', 'delivery', isoToFilename(latestIso)));
+      const incompleteEngine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+      });
+      incompleteEngine.ensureLoaded();
+      assert.equal(incompleteEngine.isRecentHistoryComplete(), false);
+      assert.equal(
+        incompleteEngine.querySignals({ date: tradingDays[tradingDays.length - 2] }).rows.filter((r) => r.watchlistStatus === 'WATCH').length,
+        0
+      );
+      const incompleteRow = incompleteEngine.getAllScreenerRows().find((r) => r.symbol === 'GOOD1');
+      assert.ok(incompleteRow);
+      assert.equal(incompleteRow.deliveryCategory, 'WAIT_FOR_DATA');
+      assert.equal(incompleteRow.swingTier, 'NONE');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces Mainboard universe validation: preserves valid EQ/BE/BZ equities, rejects ETF/SME/REIT/InvIT/RE and unknown classifications', () => {
+    const overrides: Record<string, Record<string, unknown>> = {
+      VALID_EQ: makeOverride('VALID_EQ', 'Valid Engineering Ltd', 'Industrials', { instrumentType: 'EQUITY' }),
+      VALID_TRUST_CORP: makeOverride('VALID_TRUST_CORP', 'Master Corporate Trust Limited', 'Financial Services'),
+      VALID_BE: makeOverride('VALID_BE', 'Valid Trade To Trade Ltd', 'Chemicals'),
+      VALID_BZ: makeOverride('VALID_BZ', 'Valid Z Category Ltd', 'Textiles'),
+      AUTH_ETF: makeOverride('AUTH_ETF', 'Sample Broad Market Index', 'Financial Services', { instrumentType: 'ETF' }),
+      AUTH_SME: makeOverride('AUTH_SME', 'Sample Emerge Small Co Ltd', 'Industrials', { instrumentType: 'SME' }),
+      NAME_REIT: makeOverride('NAME_REIT', 'Sample Commercial REIT', 'Real Estate'),
+      NAME_INVIT: makeOverride('NAME_INVIT', 'Sample Highway InvIT', 'Infrastructure'),
+      INST_UNKNOWN: makeOverride('INST_UNKNOWN', 'Explicit Unknown Ltd', 'Industrials', { instrumentType: 'UNKNOWN' }),
+      // NO_META_EQ intentionally omitted from overrides/XBRL/BSE -> unknown classification!
+      // UNLISTED_RE3 intentionally omitted + -RE3 rights entitlement suffix
+    };
+
+    const tmpRoot = createTempPipelineRoot(
+      tradingDays,
+      (_iso, dayIdx, total) => {
+        const isLast = dayIdx === total - 1;
+        const baseSpec = (symbol: string, series = 'EQ'): SyntheticRowSpec => ({
+          symbol,
+          series,
+          prevClose: 100 + dayIdx * 0.4,
+          close: isLast ? (100 + dayIdx * 0.4) * 1.02 : 100 + dayIdx * 0.4 + 0.4,
+          volume: isLast ? 500000 : 140000,
+          turnoverLacs: 1400,
+          delivQty: isLast ? 390000 : 105000,
+          delivPer: 74,
+        });
+        return [
+          baseSpec('VALID_EQ', 'EQ'),
+          baseSpec('VALID_TRUST_CORP', 'EQ'),
+          baseSpec('VALID_BE', 'BE'),
+          baseSpec('VALID_BZ', 'BZ'),
+          baseSpec('AUTH_ETF', 'EQ'),
+          baseSpec('AUTH_SME', 'EQ'),
+          baseSpec('NAME_REIT', 'EQ'),
+          baseSpec('NAME_INVIT', 'EQ'),
+          baseSpec('INST_UNKNOWN', 'EQ'),
+          baseSpec('NO_META_EQ', 'EQ'),
+          baseSpec('UNLISTED-RE3', 'BE'),
+          baseSpec('SERIES_SM', 'SM'),
+          baseSpec('SERIES_RR', 'RR'),
+          baseSpec('SERIES_IV', 'IV'),
+          baseSpec('SERIES_GS', 'GS'),
+        ];
+      },
+      overrides
+    );
+
+    try {
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 10,
+        minSessions: tradingDays.length,
+      });
+      engine.ensureLoaded();
+
+      const screenerSymbols = new Set(engine.getAllScreenerRows().map((r) => r.symbol));
+      assert.deepEqual(
+        Array.from(screenerSymbols).sort(),
+        ['VALID_BE', 'VALID_BZ', 'VALID_EQ', 'VALID_TRUST_CORP']
+      );
+
+      // Unknown / non-equity symbols must NOT leak into signals or T1/T2 snapshot either
+      const signalSymbols = new Set(engine.querySignals({ limit: 500 }).rows.map((r) => r.symbol));
+      for (const excluded of [
+        'AUTH_ETF',
+        'AUTH_SME',
+        'NAME_REIT',
+        'NAME_INVIT',
+        'INST_UNKNOWN',
+        'NO_META_EQ',
+        'UNLISTED-RE3',
+        'SERIES_SM',
+        'SERIES_RR',
+        'SERIES_IV',
+        'SERIES_GS',
+      ]) {
+        assert.equal(signalSymbols.has(excluded), false, `${excluded} leaked into signals`);
+      }
+
+      const snapSymbols = new Set(engine.getT1T2SnapshotForDate(latestIso).map((r) => r.symbol));
+      assert.equal(snapSymbols.has('NO_META_EQ'), false);
+      assert.equal(snapSymbols.has('AUTH_ETF'), false);
+      assert.equal(snapSymbols.has('VALID_EQ'), true);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('uses factual Market Sentiment and IPO wording without unsupported institutional/smart-money/operator claims', () => {
+    const buildScenario = (direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL') => {
+      const overrides: Record<string, Record<string, unknown>> = {};
+      for (let i = 1; i <= 6; i++) {
+        const sym = `SENT${i}`;
+        overrides[sym] = makeOverride(sym, `Sentiment Equity ${i} Ltd`, 'Industrials', {
+          firstTradeDateIso: '2026-09-01', // Also triggers IPO cohort (<1Y)
+        });
+      }
+      const tmpRoot = createTempPipelineRoot(
+        tradingDays,
+        (_iso, dayIdx, total) => {
+          const isLast = dayIdx === total - 1;
+          return Array.from({ length: 6 }, (_, idx) => {
+            const sym = `SENT${idx + 1}`;
+            const stepSign =
+              direction === 'BULLISH' ? 1 : direction === 'BEARISH' ? -1 : idx % 2 === 0 ? 1 : -1;
+            const prev = 100 + dayIdx * 0.4 * stepSign;
+            const isUp = stepSign > 0;
+            const close = isLast
+              ? isUp
+                ? prev * 1.03
+                : prev * 0.97
+              : prev + 0.4 * stepSign;
+            return {
+              symbol: sym,
+              prevClose: prev,
+              close,
+              volume: isLast ? 500000 : 120000,
+              turnoverLacs: 1500,
+              delivQty: isLast ? 350000 : 90000,
+              delivPer: 70,
+            };
+          });
+        },
+        overrides
+      );
+      return tmpRoot;
+    };
+
+    for (const dir of ['BULLISH', 'BEARISH', 'NEUTRAL'] as const) {
+      const tmpRoot = buildScenario(dir);
+      try {
+        const engine = new NsePipelineEngine({
+          rootDir: tmpRoot,
+          referenceIsoDate: latestIso,
+          asOfEodClosed: true,
+          minRows: 5,
+          minSessions: tradingDays.length,
+        });
+        const overview = engine.getOverview();
+        const ipoOverview = engine.getIpoOverview();
+        assert.equal(overview.marketSentiment.status, dir);
+
+        const forbidden = /\b(institutional|smart[- ]?money|operator)\b/i;
+        assert.equal(
+          forbidden.test(overview.marketSentiment.summary),
+          false,
+          `Unsupported wording in MarketSentiment (${dir}): ${overview.marketSentiment.summary}`
+        );
+        assert.equal(
+          forbidden.test(ipoOverview.sentiment.summary),
+          false,
+          `Unsupported wording in IPO Sentiment (${dir}): ${ipoOverview.sentiment.summary}`
+        );
+        assert.match(overview.marketSentiment.summary, /Market breadth/i);
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    }
+  });
+});

@@ -1,0 +1,406 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  auditBhavcopyArchiveContinuity,
+  backfillNseBhavcopiesToMinSessions,
+  downloadAndValidateBhavcopyForDate,
+  getCachedBhavcopyDates,
+  isNseTradingDay,
+  loadNseTradingCalendar,
+  syncLatestBhavcopiesCatchup,
+  validateBhavcopyCsvText,
+  validateBhavcopyFile,
+} from './liveFetcher.ts';
+import { NsePipelineEngine } from './nsePipeline.ts';
+
+const CSV_HEADER =
+  'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function isoToBhavDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}-${MONTHS_SHORT[Number(m) - 1]}-${y}`;
+}
+
+function isoToFilename(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `sec_bhavdata_full_${d}${m}${y}.csv`;
+}
+
+function buildValidBhavcopyCsv(iso: string, rowCount = 110, dateOverride?: string): string {
+  const dateStr = dateOverride ?? isoToBhavDate(iso);
+  const lines = [CSV_HEADER];
+
+  // Stock 0: Strong Cycle A+B, RVOL-capable, liquid stock (for pipeline classification test)
+  lines.push(
+    `ALPHA, EQ, ${dateStr}, 100.00, 101.00, 105.00, 99.50, 104.00, 104.00, 102.50, 500000, 512.50, 4200, 380000, 76.00`
+  );
+
+  for (let i = 1; i < rowCount; i++) {
+    const sym = `STK${String(i).padStart(4, '0')}`;
+    const px = 150 + (i % 50);
+    lines.push(
+      `${sym}, EQ, ${dateStr}, ${px.toFixed(2)}, ${px.toFixed(2)}, ${(px + 2).toFixed(2)}, ${(px - 1).toFixed(2)}, ${(px + 1).toFixed(2)}, ${(px + 1).toFixed(2)}, ${(px + 0.5).toFixed(2)}, 250000, 380.00, 1800, 110000, 44.00`
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function copyCalendarIntoTempRoot(tmpRoot: string): string {
+  const srcCal = path.join(process.cwd(), 'data', 'inputs', 'nse_trading_calendar.json');
+  const destDir = path.join(tmpRoot, 'data', 'inputs');
+  fs.mkdirSync(destDir, { recursive: true });
+  fs.copyFileSync(srcCal, path.join(destDir, 'nse_trading_calendar.json'));
+
+  const metaLines = [
+    'TckrSymb,CompanyName,InstrumentType,ProviderSector,AsOfDate,Source',
+    'ALPHA,Alpha Synthetic Industries Ltd,EQUITY,Industrials,2026-11-27,TestFixture',
+  ];
+  for (let i = 1; i < 110; i++) {
+    const sym = `STK${String(i).padStart(4, '0')}`;
+    metaLines.push(`${sym},${sym} Synthetic Manufacturing Ltd,EQUITY,Industrials,2026-11-27,TestFixture`);
+  }
+  fs.writeFileSync(path.join(destDir, 'fundamental_metrics.csv'), `${metaLines.join('\n')}\n`, 'utf-8');
+
+  const deliveryDir = path.join(tmpRoot, 'data', 'cache', 'delivery');
+  fs.mkdirSync(deliveryDir, { recursive: true });
+  return deliveryDir;
+}
+
+function listTradingDaysInRange(rootDir: string, startIso: string, endIso: string): string[] {
+  const cal = loadNseTradingCalendar(rootDir);
+  const out: string[] = [];
+  for (let ms = Date.parse(`${startIso}T00:00:00Z`); ms <= Date.parse(`${endIso}T00:00:00Z`); ms += 86_400_000) {
+    const iso = new Date(ms).toISOString().slice(0, 10);
+    if (isNseTradingDay(iso, cal)) out.push(iso);
+  }
+  return out;
+}
+
+test('validateBhavcopyCsvText rejects empty, HTML, missing columns, wrong DATE1, duplicate headers/rows, and corrupt >1000B payloads', () => {
+  const validIso = '2026-11-27';
+  const validCsv = buildValidBhavcopyCsv(validIso, 110);
+  const okRes = validateBhavcopyCsvText(validCsv, validIso);
+  assert.equal(okRes.valid, true);
+  assert.equal(okRes.rowsCount, 110);
+  assert.deepEqual(okRes.parsedIsoDates, [validIso]);
+
+  // Empty
+  assert.equal(validateBhavcopyCsvText('   \n  ', validIso).errorCode, 'EMPTY');
+
+  // HTML saved as CSV (>1000 bytes)
+  const htmlPayload = `<!DOCTYPE html><html><head><title>403 Forbidden</title></head><body>${'Access Denied '.repeat(120)}</body></html>`;
+  assert.ok(htmlPayload.length > 1000);
+  assert.equal(validateBhavcopyCsvText(htmlPayload, validIso).errorCode, 'HTML_RESPONSE');
+
+  // Missing required columns (>1000 bytes)
+  const withoutDelivPer = validCsv
+    .split('\n')
+    .map((line) => {
+      if (!line.trim()) return '';
+      const cols = line.split(',');
+      cols.pop();
+      return cols.join(',');
+    })
+    .join('\n');
+  assert.ok(withoutDelivPer.length > 1000);
+  assert.equal(validateBhavcopyCsvText(withoutDelivPer, validIso).errorCode, 'MISSING_COLUMNS');
+
+  // Wrong internal DATE1 (>1000 bytes)
+  const wrongDateCsv = buildValidBhavcopyCsv(validIso, 110, '26-Nov-2026');
+  assert.ok(wrongDateCsv.length > 1000);
+  assert.equal(validateBhavcopyCsvText(wrongDateCsv, validIso).errorCode, 'DATE_MISMATCH');
+
+  // Corrupted numeric/garbage CSV (>1000 bytes)
+  const corruptedLines = [CSV_HEADER];
+  for (let i = 0; i < 110; i++) {
+    corruptedLines.push(`STK${i}, EQ, 27-Nov-2026, BAD, BAD, BAD, BAD, BAD, CORRUPT, NaN, NaN, NaN, 0, 0, ???`);
+  }
+  const corruptedCsv = `${corruptedLines.join('\n')}\n`;
+  assert.ok(corruptedCsv.length > 1000);
+  assert.equal(validateBhavcopyCsvText(corruptedCsv, validIso).errorCode, 'MALFORMED_ROWS');
+
+  // Duplicate (SYMBOL, SERIES) rows inside CSV
+  const lines = validCsv.trim().split('\n');
+  lines.push(lines[1]);
+  assert.equal(validateBhavcopyCsvText(`${lines.join('\n')}\n`, validIso).errorCode, 'DUPLICATE_ROWS');
+
+  // Duplicate header inside CSV body
+  const dupHeaderLines = [...validCsv.trim().split('\n'), CSV_HEADER];
+  assert.equal(validateBhavcopyCsvText(`${dupHeaderLines.join('\n')}\n`, validIso).errorCode, 'DUPLICATE_HEADER');
+});
+
+test('Detects internal date gap even when cached files > 220 and repairs only missing sessions without deleting valid history', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-gap220-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    const tradingDays = listTradingDaysInRange(tmpRoot, '2026-01-01', '2026-11-27');
+    assert.ok(tradingDays.length === 223, `Expected 223 trading days, got ${tradingDays.length}`);
+
+    // Remove 1 historical date (2026-06-15) and 1 recent 30D date (2026-11-12) -> 221 files (>220!)
+    const missingGapDates = ['2026-06-15', '2026-11-12'];
+    for (const iso of tradingDays) {
+      if (missingGapDates.includes(iso)) continue;
+      fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), buildValidBhavcopyCsv(iso), 'utf-8');
+    }
+    // Unrelated state file that must never be touched
+    const stateFile = path.join(deliveryDir, 'v8_delivery_scan_streak_state.csv');
+    fs.writeFileSync(stateFile, 'SYMBOL,STREAK\nRELIANCE,5\n', 'utf-8');
+
+    const preAudit = auditBhavcopyArchiveContinuity({
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      useValidationCache: false,
+    });
+
+    assert.equal(preAudit.filenameCount, 221);
+    assert.equal(preAudit.validatedFileCount, 221);
+    assert.equal(preAudit.expectedTradingSessionCount, 223);
+    assert.equal(preAudit.missingSessionCount, 2);
+    assert.deepEqual(preAudit.missingSessionDates, missingGapDates);
+    assert.deepEqual(preAudit.recentMissingSessionDates, ['2026-11-12']);
+    assert.equal(preAudit.recentHistoryComplete, false);
+    assert.equal(preAudit.dataContinuityStatus, 'INCOMPLETE_RECENT_HISTORY');
+
+    // Backfill must NOT short-circuit despite 221 (>220) cached files, and must request ONLY missing dates
+    const fetchedUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      fetchedUrls.push(url);
+      const m = url.match(/sec_bhavdata_full_(\d{2})(\d{2})(\d{4})\.csv$/);
+      if (!m) return new Response('Not Found', { status: 404 });
+      const iso = `${m[3]}-${m[2]}-${m[1]}`;
+      return new Response(buildValidBhavcopyCsv(iso), { status: 200 });
+    };
+
+    const existingSamplePath = path.join(deliveryDir, isoToFilename('2026-01-01'));
+    const beforeSampleMtime = fs.statSync(existingSamplePath).mtimeMs;
+
+    const res = await backfillNseBhavcopiesToMinSessions({
+      minSessions: 200,
+      targetSessions: 220,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      deliveryDir,
+      rootDir: tmpRoot,
+      fetchImpl: mockFetch,
+    });
+
+    assert.deepEqual(res.downloadedDates, missingGapDates);
+    assert.equal(fetchedUrls.length, 2);
+    assert.equal(res.finalCachedCount, 223);
+    assert.equal(res.audit.missingSessionCount, 0);
+    assert.equal(res.audit.dataContinuityStatus, 'COMPLETE');
+    assert.equal(fs.statSync(existingSamplePath).mtimeMs, beforeSampleMtime);
+    assert.equal(fs.readFileSync(stateFile, 'utf-8'), 'SYMBOL,STREAK\nRELIANCE,5\n');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Detects and repairs corrupted >1000B CSV, wrong DATE1, missing columns, HTML saved as CSV, and duplicate files safely', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-invalid-repair-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    const tradingDays = listTradingDaysInRange(tmpRoot, '2026-10-01', '2026-11-27');
+
+    for (const iso of tradingDays) {
+      fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), buildValidBhavcopyCsv(iso), 'utf-8');
+    }
+
+    // Inject 4 distinct invalid files (>1000 bytes each!)
+    const corruptIso = '2026-11-18';
+    const wrongDateIso = '2026-11-19';
+    const missingColsIso = '2026-11-20';
+    const htmlIso = '2026-11-27'; // latest expected EOD!
+
+    fs.writeFileSync(
+      path.join(deliveryDir, isoToFilename(corruptIso)),
+      `${CSV_HEADER}\n${'BAD,EQ,18-Nov-2026,x,x,x,x,x,bad,nan,nan,nan,0,0,oops\n'.repeat(110)}`,
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(deliveryDir, isoToFilename(wrongDateIso)),
+      buildValidBhavcopyCsv(wrongDateIso, 110, '18-Nov-2026'),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(deliveryDir, isoToFilename(missingColsIso)),
+      buildValidBhavcopyCsv(missingColsIso)
+        .split('\n')
+        .map((l) => (l.trim() ? l.split(',').slice(0, -1).join(',') : ''))
+        .join('\n'),
+      'utf-8'
+    );
+    fs.writeFileSync(
+      path.join(deliveryDir, isoToFilename(htmlIso)),
+      `<!DOCTYPE html><html><body><h1>NSE Rate Limit</h1>${'<p>Retry later</p>'.repeat(100)}</body></html>`,
+      'utf-8'
+    );
+
+    // Non-canonical duplicate filename on disk
+    const dupFilename = 'sec_bhavdata_full_17112026 (1).csv';
+    fs.writeFileSync(path.join(deliveryDir, dupFilename), buildValidBhavcopyCsv('2026-11-17'), 'utf-8');
+
+    // Verify validateBhavcopyFile & getCachedBhavcopyDates reject all 4 invalid files
+    assert.equal(validateBhavcopyFile(path.join(deliveryDir, isoToFilename(corruptIso)), corruptIso).valid, false);
+    assert.equal(validateBhavcopyFile(path.join(deliveryDir, isoToFilename(wrongDateIso)), wrongDateIso).valid, false);
+    assert.equal(validateBhavcopyFile(path.join(deliveryDir, isoToFilename(missingColsIso)), missingColsIso).valid, false);
+    assert.equal(validateBhavcopyFile(path.join(deliveryDir, isoToFilename(htmlIso)), htmlIso).valid, false);
+
+    const preAudit = auditBhavcopyArchiveContinuity({
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      minSessions: tradingDays.length,
+      useValidationCache: false,
+    });
+
+    assert.equal(preAudit.filenameCount, tradingDays.length + 1);
+    assert.equal(preAudit.validatedFileCount, tradingDays.length - 4);
+    assert.equal(preAudit.invalidFileCount, 5); // 4 corrupt canonical + 1 duplicate copy
+    assert.equal(preAudit.duplicateFileCount, 1);
+    assert.equal(preAudit.missingSessionCount, 4);
+    assert.equal(preAudit.latestValidatedEodDate, '2026-11-26');
+    assert.equal(preAudit.latestExpectedEodDate, '2026-11-27');
+    assert.equal(preAudit.recentHistoryComplete, false);
+    assert.equal(preAudit.dataContinuityStatus, 'INCOMPLETE_RECENT_HISTORY');
+
+    const cachedValidDates = getCachedBhavcopyDates(deliveryDir, { useValidationCache: false });
+    assert.equal(cachedValidDates.includes(htmlIso), false);
+    assert.equal(cachedValidDates[cachedValidDates.length - 1], '2026-11-26');
+
+    // Verify valid sibling file is untouched while invalid files are safely repaired
+    const validSiblingPath = path.join(deliveryDir, isoToFilename('2026-11-17'));
+    const validSiblingMtime = fs.statSync(validSiblingPath).mtimeMs;
+    const validSiblingContent = fs.readFileSync(validSiblingPath, 'utf-8');
+
+    const requestedDates: string[] = [];
+    const repairFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      const m = url.match(/sec_bhavdata_full_(\d{2})(\d{2})(\d{4})\.csv$/);
+      if (!m) return new Response('Not found', { status: 404 });
+      const iso = `${m[3]}-${m[2]}-${m[1]}`;
+      requestedDates.push(iso);
+      return new Response(buildValidBhavcopyCsv(iso), { status: 200 });
+    };
+
+    const catchup = await syncLatestBhavcopiesCatchup(30, {
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      fetchImpl: repairFetch,
+    });
+
+    assert.deepEqual(catchup.repairedDates, [corruptIso, wrongDateIso, missingColsIso, htmlIso]);
+    assert.deepEqual(requestedDates.sort(), [corruptIso, wrongDateIso, missingColsIso, htmlIso]);
+    assert.equal(catchup.latestCachedDate, '2026-11-27');
+    assert.equal(catchup.audit.missingSessionCount, 0);
+    assert.equal(catchup.audit.recentHistoryComplete, true);
+
+    // Valid historical sibling untouched
+    assert.equal(fs.statSync(validSiblingPath).mtimeMs, validSiblingMtime);
+    assert.equal(fs.readFileSync(validSiblingPath, 'utf-8'), validSiblingContent);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Handles unavailable latest NSE session safely without deleting valid history and withholds silent stock classification until complete', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-unavail-latest-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    // 2026-10-01 .. 2026-11-27 has > 35 trading sessions; leave out latest 2026-11-27
+    const tradingDays = listTradingDaysInRange(tmpRoot, '2026-10-01', '2026-11-27');
+    const latestIso = '2026-11-27';
+
+    for (const iso of tradingDays) {
+      if (iso === latestIso) continue;
+      fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), buildValidBhavcopyCsv(iso), 'utf-8');
+    }
+
+    // Attempt download when NSE returns 404 for latest session (and even test HTML rejection on download!)
+    const failFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('27112026')) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const syncRes = await syncLatestBhavcopiesCatchup(30, {
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: latestIso,
+      asOfEodClosed: true,
+      fetchImpl: failFetch,
+    });
+
+    assert.deepEqual(syncRes.downloadedDates, []);
+    assert.deepEqual(syncRes.unavailableDates, [latestIso]);
+    assert.equal(syncRes.latestCachedDate, '2026-11-26');
+    assert.equal(syncRes.latestExpectedEodDate, latestIso);
+    assert.equal(syncRes.audit.missingSessionCount, 1);
+    assert.deepEqual(syncRes.audit.missingSessionDates, [latestIso]);
+    assert.equal(syncRes.audit.recentHistoryComplete, false);
+    assert.equal(syncRes.audit.dataContinuityStatus, 'INCOMPLETE_RECENT_HISTORY');
+
+    // Valid older history must still be 100% present on disk
+    assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename('2026-10-01'))), true);
+    assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename('2026-11-26'))), true);
+
+    // Pipeline MUST NOT silently classify ALPHA when recent history (latest session 2026-11-27) is incomplete!
+    const incompleteEngine = new NsePipelineEngine({
+      rootDir: tmpRoot,
+      referenceIsoDate: latestIso,
+      asOfEodClosed: true,
+      minSessions: tradingDays.length,
+    });
+    incompleteEngine.ensureLoaded();
+    const health = incompleteEngine.getBhavcopyHealthReport();
+    assert.equal(health.recentHistoryComplete, false);
+    assert.equal(health.missingSessionCount, 1);
+    assert.equal(health.latestValidatedEodDate, '2026-11-26');
+
+    const screenerIncomplete = incompleteEngine.queryScreener({ limit: 500 });
+    const alphaIncomplete = screenerIncomplete.rows.find((r) => r.symbol === 'ALPHA');
+    assert.ok(alphaIncomplete, 'Expected ALPHA row to exist');
+    assert.equal(alphaIncomplete.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(alphaIncomplete.swingTier, 'NONE');
+    assert.equal(alphaIncomplete.rvolBand, 'WAIT_FOR_DATA');
+    assert.equal(alphaIncomplete.liquidityTier, 'WAIT_FOR_DATA');
+    assert.equal(
+      screenerIncomplete.rows.filter((r) => r.swingTier !== 'NONE').length,
+      0,
+      'No stock may be silently classified into Tier 1-3 when required recent history is incomplete'
+    );
+
+    // Now download valid 2026-11-27 and ensure pipeline classifies cleanly
+    const dlRes = await downloadAndValidateBhavcopyForDate(latestIso, deliveryDir, {
+      fetchImpl: async () => new Response(buildValidBhavcopyCsv(latestIso), { status: 200 }),
+    });
+    assert.equal(dlRes.status, 'DOWNLOADED');
+
+    const completeEngine = new NsePipelineEngine({
+      rootDir: tmpRoot,
+      referenceIsoDate: latestIso,
+      asOfEodClosed: true,
+      minSessions: tradingDays.length,
+    });
+    completeEngine.ensureLoaded();
+    assert.equal(completeEngine.getBhavcopyHealthReport().dataContinuityStatus, 'COMPLETE');
+    const alphaComplete = completeEngine.queryScreener({ q: 'ALPHA' }).rows.find((r) => r.symbol === 'ALPHA');
+    assert.ok(alphaComplete);
+    assert.equal(alphaComplete.deliveryCategory, 'A_AND_B');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

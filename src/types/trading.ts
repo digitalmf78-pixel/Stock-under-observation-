@@ -29,6 +29,39 @@ export interface ScreenerFilterPatch {
   dir?: 'asc' | 'desc';
 }
 
+export type FundamentalReportingBasis = 'CONSOLIDATED' | 'STANDALONE' | 'UNKNOWN';
+export type FundamentalPeriodType =
+  | 'ANNUAL'
+  | 'QUARTERLY'
+  | 'TTM'
+  | 'POINT_IN_TIME'
+  | 'UNKNOWN';
+export type SevenMetricKey =
+  | 'revenueGrowthPct'
+  | 'profitGrowthPct'
+  | 'roePct'
+  | 'rocePct'
+  | 'debtToEquity'
+  | 'interestCoverage'
+  | 'operatingCashFlowInr';
+export type FundamentalFinancialStatus = 'PASS' | 'FAIL' | 'BLOCKED';
+export type FundamentalSourceTier =
+  | 'OFFICIAL_FILING'
+  | 'SECONDARY_ONLY'
+  | 'UNVERIFIED_PRICE_ONLY'
+  | 'NONE';
+
+export interface FundamentalMetricEvidence {
+  period: string;
+  periodType: FundamentalPeriodType;
+  source: string;
+  sourceUrl: string;
+  filingReference?: string;
+  units: string;
+  basis: FundamentalReportingBasis;
+  calculationBasis: string;
+}
+
 export interface FundamentalAuditEntry {
   symbol: string;
   series: string;
@@ -38,14 +71,20 @@ export interface FundamentalAuditEntry {
   nseXbrlCount: number;
   nseLatestFilingDate: string;
   bseMapped: boolean;
+  bseFilingVerified: boolean;
+  bseQuoteMapped: boolean;
   bseTicker: string;
+  reportingBasis: FundamentalReportingBasis;
+  sourceTier: FundamentalSourceTier;
   financialPeriodEnd: string;
   lastUpdatedUtc: string;
   verifiedAgeDays: number | null;
   periodAgeDays: number | null;
   freshnessTier: AuditFreshnessTier;
   coverage: FundamentalCoverage;
+  financialAuditStatus: FundamentalFinancialStatus;
   passCount: number;
+  blockedCount: number;
   sources: string[];
 }
 
@@ -75,20 +114,28 @@ export interface DailyBhavRow {
   low: number | null;
   close: number | null;
   avgPrice: number | null;
-  volume: number;
-  turnoverLacs: number;
-  trades: number;
+  volume: number | null;
+  turnoverLacs: number | null;
+  trades: number | null;
   delivQty: number | null;
   delivPer: number | null;
 }
 
 export interface FundamentalMetricCheck {
-  key: string;
+  key: SevenMetricKey | string;
   label: string;
   value: number | null;
   formattedValue: string;
   thresholdLabel: string;
-  status: 'PASS' | 'FAIL' | 'MISSING';
+  status: 'PASS' | 'FAIL' | 'BLOCKED' | 'MISSING';
+  period: string;
+  periodType: FundamentalPeriodType;
+  source: string;
+  sourceUrl: string;
+  filingReference?: string;
+  units: string;
+  basis: FundamentalReportingBasis;
+  calculationBasis: string;
 }
 
 export interface FundamentalProfile {
@@ -96,11 +143,17 @@ export interface FundamentalProfile {
   asOfDate: string;
   source: string;
   sourceUrl: string;
+  reportingBasis?: FundamentalReportingBasis;
   financialPeriodEnd: string;
   publicationDate: string;
   publicationDateStatus: string;
   officialFilingUrl: string;
   officialFilingSource: string;
+  bseFilingVerified?: boolean;
+  bseQuoteMapped?: boolean;
+  bseScripCode?: string;
+  bseFilingUrl?: string;
+  bseFilingPeriod?: string;
   periodAlignmentStatus: string;
   providerSector: string;
   revenueGrowthPct: number | null;
@@ -129,6 +182,8 @@ export interface FundamentalProfile {
   epsTtmPrev: number | null;
   epsTtmCurr: number | null;
   coverage: FundamentalCoverage;
+  availabilityStatus?: FundamentalCoverage;
+  financialAuditStatus?: FundamentalFinancialStatus;
   fundamentalFreshness: FundamentalFreshness;
   fundamentalAgeDays: number | null;
   fundamentalRemark: string;
@@ -138,10 +193,13 @@ export interface FundamentalProfile {
   firstTradeDateIso?: string;
   nextEarningsDate?: string;
   companyName?: string;
+  instrumentType?: string;
+  metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
   checks: FundamentalMetricCheck[];
   passCount: number;
   failCount: number;
   missingCount: number;
+  blockedCount: number;
 }
 
 export interface XbrlFiling {
@@ -153,6 +211,18 @@ export interface XbrlFiling {
   officialFilingUrl: string;
   officialSource: string;
   retrievedAtUtc: string;
+}
+
+export type SignalHorizonKey = '5D' | '10D' | '20D';
+export type SignalHorizonStatus = 'MATURED' | 'PENDING';
+
+export interface SignalHorizonOutcome {
+  horizonSessions: 5 | 10 | 20;
+  status: SignalHorizonStatus;
+  availableSessions: number;
+  returnPct: number | null;
+  mfePct: number | null;
+  maePct: number | null;
 }
 
 export interface SignalLogEntry {
@@ -178,6 +248,12 @@ export interface SignalLogEntry {
   evalReturnPct: number | null;
   evalMfePct: number | null;
   evalMaePct: number | null;
+  evalStatus?: SignalHorizonStatus;
+  evalHorizons?: {
+    '5D': SignalHorizonOutcome;
+    '10D': SignalHorizonOutcome;
+    '20D': SignalHorizonOutcome;
+  };
   skipReasons: string[];
   marketCapCr?: number | null;
   marketCapCategory?: MarketCapCategory;
@@ -185,8 +261,35 @@ export interface SignalLogEntry {
   ema21Cross44Bullish?: boolean | null;
 }
 
+export interface SignalHorizonBucketStats {
+  horizonSessions: 5 | 10 | 20;
+  totalCount: number;
+  maturedCount: number;
+  pendingCount: number;
+  positiveReturnCount: number;
+  winRatePct: number | null;
+  avgReturnPct: number | null;
+  avgMfePct: number | null;
+  avgMaePct: number | null;
+}
+
+export interface SignalGroupHorizonStats {
+  totalCount: number;
+  horizons: {
+    '5D': SignalHorizonBucketStats;
+    '10D': SignalHorizonBucketStats;
+    '20D': SignalHorizonBucketStats;
+  };
+}
+
 export interface SignalSummaryStats {
   total: number;
+  watchTotal: number;
+  skipTotal: number;
+  waitTotal: number;
+  defaultHorizon: SignalHorizonKey;
+  watch: SignalGroupHorizonStats;
+  skip: SignalGroupHorizonStats;
   evaluatedCount: number;
   positiveReturnCount: number;
   winRatePct: number | null;
@@ -194,6 +297,30 @@ export interface SignalSummaryStats {
   avgMfePct: number | null;
   avgMaePct: number | null;
   rejectionBreakdown: Array<{ reason: string; count: number }>;
+}
+
+export type SignalSessionProcessingState = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
+
+export interface SignalSessionProcessingRecord {
+  eodDate: string;
+  status: SignalSessionProcessingState;
+  expectedUniverseSize: number;
+  processedSymbolCount: number;
+  processedSymbols?: string[];
+  generatedSignalCount: number;
+  source: 'PIPELINE' | 'LEGACY_SIGNAL_LOG_CSV';
+  startedAtUtc: string;
+  updatedAtUtc: string;
+  completedAtUtc?: string;
+}
+
+export interface SignalSessionStatusSummary {
+  trackedSessionCount: number;
+  completedSessionCount: number;
+  inProgressSessionCount: number;
+  pendingSessionCount: number;
+  zeroSignalSessionCount: number;
+  incompleteSessionDates: string[];
 }
 
 export type UTurnStatus =
@@ -363,8 +490,8 @@ export interface ScreenerRow {
   closePrice: number;
   prevClose: number | null;
   changePct: number | null;
-  volume: number;
-  turnoverCr: number;
+  volume: number | null;
+  turnoverCr: number | null;
   avgTurnover20DCr: number | null;
   delivQty: number | null;
   delivPer: number | null;
@@ -392,6 +519,9 @@ export interface ScreenerRow {
   fundamentalRemark: string;
   fundamentalSources: string[];
   fundamentalVerified?: boolean;
+  bseFilingVerified?: boolean;
+  bseQuoteMapped?: boolean;
+  reportingBasis?: FundamentalReportingBasis;
   latestFilingDate: string;
   lastUpdatedUtc: string;
   providerSector: string;
@@ -509,10 +639,42 @@ export interface SectorSentimentItem {
   regime: 'LEADING' | 'IMPROVING' | 'NEUTRAL' | 'LAGGING';
 }
 
+export type BhavcopyDataContinuityStatus =
+  | 'COMPLETE'
+  | 'INCOMPLETE_RECENT_HISTORY'
+  | 'MISSING_HISTORICAL_SESSIONS'
+  | 'INVALID_FILES_DETECTED'
+  | 'INSUFFICIENT_HISTORY';
+
+export interface BhavcopyInvalidFileEntry {
+  filename: string;
+  fileDate: string | null;
+  errorCode: string;
+  reason: string;
+}
+
+export interface BhavcopyHealthReport {
+  filenameCount: number;
+  validatedFileCount: number;
+  expectedTradingSessionCount: number;
+  missingSessionCount: number;
+  invalidFileCount: number;
+  duplicateFileCount: number;
+  latestValidatedEodDate: string;
+  latestExpectedEodDate: string;
+  dataContinuityStatus: BhavcopyDataContinuityStatus;
+  recentHistoryComplete: boolean;
+  missingSessionDates: string[];
+  recentMissingSessionDates: string[];
+  invalidFiles: BhavcopyInvalidFileEntry[];
+  duplicateFiles: string[];
+}
+
 export interface OverviewData {
   latestSessionDate: string;
   sessionsLoaded: number;
   sessionDateRange: { from: string; to: string };
+  bhavcopyHealth?: BhavcopyHealthReport;
   marketSentiment: MarketSentiment;
   sectorSentiment: SectorSentimentItem[];
   funnel: {
@@ -753,14 +915,17 @@ export interface GeminiResearchResult {
 
 export type BacktestStopMode = 'ATR_1_5' | 'PCT_5' | 'PCT_7';
 export type BacktestSignalScope = 'ALL_6M' | 'DELIV_AB_ONLY';
+export type BacktestSignalBasis = 'VERIFIED_DELIV_AB' | 'OHLCV_6M_PROXY';
 
 export interface BacktestTrade {
   id: number;
   signalDate: string;
   entryDate: string;
   exitDate: string;
-  signalBasis: 'VERIFIED_DELIV_AB' | 'OHLCV_6M_PROXY';
+  signalBasis: BacktestSignalBasis;
+  series: string | null;
   deliveryCategory: DeliveryCategory | 'UNVERIFIED_6M';
+  isIpoShortWindow?: boolean;
   delivPer: number | null;
   rvol: number | null;
   entryPrice: number;
@@ -776,6 +941,27 @@ export interface BacktestTrade {
   barsHeld: number;
   cumReturnPct: number;
   cumR: number;
+}
+
+export interface BacktestBasisMetrics {
+  signalBasis: BacktestSignalBasis;
+  totalSignals: number;
+  closedTrades: number;
+  openTrades: number;
+  wins: number;
+  losses: number;
+  winRatePct: number | null;
+  avgWinPct: number | null;
+  avgLossPct: number | null;
+  avgWinR: number | null;
+  avgLossR: number | null;
+  avgRiskRewardRatio: number | null;
+  expectancyR: number | null;
+  profitFactor: number | null;
+  compoundedReturnPct: number | null;
+  maxDrawdownPct: number | null;
+  avgHoldDays: number | null;
+  ipoShortWindowSignals: number;
 }
 
 export interface BacktestResult {
@@ -812,6 +998,11 @@ export interface BacktestResult {
     avgHoldDays: number | null;
     verifiedDelivSignals: number;
     proxySignals: number;
+    ipoShortWindowSignals: number;
+  };
+  metricsByBasis: {
+    VERIFIED_DELIV_AB: BacktestBasisMetrics;
+    OHLCV_6M_PROXY: BacktestBasisMetrics;
   };
   trades: BacktestTrade[];
 }

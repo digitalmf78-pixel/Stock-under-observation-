@@ -12,7 +12,16 @@ import {
   type AnnualStatementYear,
   type IndianFundamentalsPayload,
 } from '../indianFundamentals.ts';
-import type { XbrlFiling } from '../../src/types/trading.ts';
+import type {
+  FundamentalCoverage,
+  FundamentalFinancialStatus,
+  FundamentalMetricCheck,
+  FundamentalMetricEvidence,
+  FundamentalPeriodType,
+  FundamentalReportingBasis,
+  SevenMetricKey,
+  XbrlFiling,
+} from '../../src/types/trading.ts';
 import {
   defaultIndianStockDataService,
   IndianStockDataService,
@@ -36,11 +45,14 @@ export {
 export type FundamentalVerificationStatus =
   | 'VERIFIED'
   | 'PARTIAL'
+  | 'BLOCKED'
   | 'STALE_CACHE'
   | 'UNAVAILABLE';
 
 export interface FundamentalVerificationReport {
   status: FundamentalVerificationStatus;
+  availabilityStatus: FundamentalCoverage;
+  financialStatus: FundamentalFinancialStatus;
   scorePct: number;
   verifiedFieldsCount: number;
   totalCoreFields: number;
@@ -48,6 +60,12 @@ export interface FundamentalVerificationReport {
   anomalies: string[];
   periodAgeDays: number | null;
   trustedIndianSource: boolean;
+  officialSourceVerified: boolean;
+  secondarySourceVerified: boolean;
+  bseFilingVerified: boolean;
+  bseQuoteMapped: boolean;
+  reportingBasis: FundamentalReportingBasis;
+  metricChecks: FundamentalMetricCheck[];
 }
 
 export interface FundamentalCacheMeta {
@@ -274,7 +292,12 @@ export function mapScreenerToIndianPayload(
 
   const latestAnnual = annualYears[annualYears.length - 1];
   const prevAnnual = annualYears.length >= 2 ? annualYears[annualYears.length - 2] : undefined;
+  const latestQPeriodIso = latestQ ? periodLabelToEndDate(latestQ.period) : '';
+  const yoyPrevQPeriodIso = yoyPrevQ ? periodLabelToEndDate(yoyPrevQ.period) : '';
+  const annualPeriodIso = latestAnnual?.asOfDate || '';
+  const prevAnnualPeriodIso = prevAnnual?.asOfDate || '';
 
+  const usedQtrRev = Boolean(latestQ && yoyPrevQ);
   const latestQuarterlyRevGrowth =
     latestQ && yoyPrevQ
       ? computeYoYPct(latestQ.salesCr, yoyPrevQ.salesCr)
@@ -298,17 +321,19 @@ export function mapScreenerToIndianPayload(
           : null
     : null;
 
+  // Compute Interest Coverage ONLY when interest expense is meaningfully non-zero (never fabricate 999)
   let interestCoverage: number | null = null;
-  if (latestQEbitCr !== null && latestQ?.interestCr !== null && latestQ?.interestCr !== undefined) {
-    if (Math.abs(latestQ.interestCr) > 0.05) {
-      interestCoverage = Number((latestQEbitCr / Math.abs(latestQ.interestCr)).toFixed(2));
-    } else if (
-      screener.debtToEquity !== null &&
-      screener.debtToEquity <= 0.02 &&
-      latestQEbitCr > 0
-    ) {
-      interestCoverage = 999;
-    }
+  let icPeriodType: FundamentalPeriodType = 'UNKNOWN';
+  let icPeriod = '';
+  if (
+    latestQEbitCr !== null &&
+    latestQ?.interestCr !== null &&
+    latestQ?.interestCr !== undefined &&
+    Math.abs(latestQ.interestCr) > 0.05
+  ) {
+    interestCoverage = Number((latestQEbitCr / Math.abs(latestQ.interestCr)).toFixed(2));
+    icPeriodType = 'QUARTERLY';
+    icPeriod = latestQPeriodIso;
   }
   if (
     interestCoverage === null &&
@@ -322,14 +347,16 @@ export function mapScreenerToIndianPayload(
       interestCoverage = Number(
         (latestAnnual.ebit / Math.abs(latestAnnual.interestExpense)).toFixed(2)
       );
-    } else if (
-      screener.debtToEquity !== null &&
-      screener.debtToEquity <= 0.02 &&
-      latestAnnual.ebit > 0
-    ) {
-      interestCoverage = 999;
+      icPeriodType = 'ANNUAL';
+      icPeriod = annualPeriodIso;
     }
   }
+
+  const latestBsRec =
+    screener.balanceSheet.records.length > 0
+      ? screener.balanceSheet.records[screener.balanceSheet.records.length - 1]
+      : null;
+  const bsPeriodIso = latestBsRec ? periodLabelToEndDate(latestBsRec.period) : '';
 
   const currentPrice = liveQuote?.lastPrice ?? screener.topRatios.currentPrice;
   const marketCapInr =
@@ -343,10 +370,118 @@ export function mapScreenerToIndianPayload(
       : null;
 
   const latestSh = screener.shareholding[screener.shareholding.length - 1];
-  const sources = ['Screener.in'];
+  const scrSourceLabel = 'Screener.in (Secondary)';
+  const sources: string[] = [scrSourceLabel];
+  const bseQuoteMapped = Boolean(liveQuote?.exchange === 'BSE' || liveQuote?.bseScripCode);
   if (liveQuote) {
-    sources.push(liveQuote.exchange === 'BSE' ? 'BSE Official' : 'NSE Live Quote');
+    sources.push(liveQuote.exchange === 'BSE' ? 'BSE Live Quote' : 'NSE Live Quote');
   }
+
+  const reportingBasis: FundamentalReportingBasis = screener.reportingBasis || 'UNKNOWN';
+  const metricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
+    revenueGrowthPct: {
+      period: usedQtrRev ? latestQPeriodIso : annualPeriodIso,
+      periodType:
+        latestQuarterlyRevGrowth === null
+          ? 'UNKNOWN'
+          : usedQtrRev
+            ? 'QUARTERLY'
+            : 'ANNUAL',
+      source: latestQuarterlyRevGrowth !== null ? scrSourceLabel : '',
+      sourceUrl: latestQuarterlyRevGrowth !== null ? screener.sourceUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        latestQuarterlyRevGrowth !== null
+          ? usedQtrRev
+            ? `YoY Quarterly Sales Growth (${latestQPeriodIso} vs ${yoyPrevQPeriodIso})`
+            : `YoY Annual Sales Growth (${annualPeriodIso} vs ${prevAnnualPeriodIso})`
+          : 'Unavailable on Screener statements',
+    },
+    profitGrowthPct: {
+      period: usedQtrRev ? latestQPeriodIso : annualPeriodIso,
+      periodType:
+        latestQuarterlyProfitGrowth === null
+          ? 'UNKNOWN'
+          : usedQtrRev
+            ? 'QUARTERLY'
+            : 'ANNUAL',
+      source: latestQuarterlyProfitGrowth !== null ? scrSourceLabel : '',
+      sourceUrl: latestQuarterlyProfitGrowth !== null ? screener.sourceUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        latestQuarterlyProfitGrowth !== null
+          ? usedQtrRev
+            ? `YoY Quarterly Net Profit Growth (${latestQPeriodIso} vs ${yoyPrevQPeriodIso})`
+            : `YoY Annual Net Profit Growth (${annualPeriodIso} vs ${prevAnnualPeriodIso})`
+          : 'Unavailable on Screener statements',
+    },
+    roePct: {
+      period: annualPeriodIso,
+      periodType: screener.roePct !== null && annualPeriodIso ? 'ANNUAL' : 'UNKNOWN',
+      source: screener.roePct !== null ? scrSourceLabel : '',
+      sourceUrl: screener.roePct !== null ? screener.sourceUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        screener.roePct !== null
+          ? `Screener ROE Ratio (${annualPeriodIso ? `FY ${annualPeriodIso}` : 'Latest FY'})`
+          : 'Unavailable on Screener',
+    },
+    rocePct: {
+      period: annualPeriodIso,
+      periodType: screener.rocePct !== null && annualPeriodIso ? 'ANNUAL' : 'UNKNOWN',
+      source: screener.rocePct !== null ? scrSourceLabel : '',
+      sourceUrl: screener.rocePct !== null ? screener.sourceUrl : '',
+      units: '%',
+      basis: reportingBasis,
+      calculationBasis:
+        screener.rocePct !== null
+          ? `Screener ROCE Ratio (${annualPeriodIso ? `FY ${annualPeriodIso}` : 'Latest FY'})`
+          : 'Unavailable on Screener',
+    },
+    debtToEquity: {
+      period: bsPeriodIso || annualPeriodIso,
+      periodType:
+        screener.debtToEquity !== null && (bsPeriodIso || annualPeriodIso)
+          ? 'POINT_IN_TIME'
+          : 'UNKNOWN',
+      source: screener.debtToEquity !== null ? scrSourceLabel : '',
+      sourceUrl: screener.debtToEquity !== null ? screener.sourceUrl : '',
+      units: 'Ratio',
+      basis: reportingBasis,
+      calculationBasis:
+        screener.debtToEquity !== null
+          ? `Balance Sheet Borrowings / Equity (${bsPeriodIso || annualPeriodIso || 'Latest BS'})`
+          : 'Unavailable on Screener Balance Sheet',
+    },
+    interestCoverage: {
+      period: icPeriod,
+      periodType: icPeriodType,
+      source: interestCoverage !== null ? scrSourceLabel : '',
+      sourceUrl: interestCoverage !== null ? screener.sourceUrl : '',
+      units: 'x',
+      basis: reportingBasis,
+      calculationBasis:
+        interestCoverage !== null
+          ? `${icPeriodType === 'QUARTERLY' ? 'Latest Quarter' : 'Latest FY'} EBIT / Finance Costs (${icPeriod})`
+          : 'Not computed: finance cost missing or near zero (no synthetic cap)',
+    },
+    operatingCashFlowInr: {
+      period: annualPeriodIso,
+      periodType:
+        (latestAnnual?.ocf ?? null) !== null && annualPeriodIso ? 'ANNUAL' : 'UNKNOWN',
+      source: (latestAnnual?.ocf ?? null) !== null ? scrSourceLabel : '',
+      sourceUrl: (latestAnnual?.ocf ?? null) !== null ? screener.sourceUrl : '',
+      units: 'INR',
+      basis: reportingBasis,
+      calculationBasis:
+        (latestAnnual?.ocf ?? null) !== null
+          ? `Annual Cash from Operating Activities (${annualPeriodIso || 'Latest FY'})`
+          : 'Unavailable on Screener Cash Flow',
+    },
+  };
 
   return {
     symbol: screener.symbol,
@@ -354,10 +489,13 @@ export function mapScreenerToIndianPayload(
     source: sources.join(' + '),
     sourceUrl: screener.sourceUrl,
     sources,
+    reportingBasis,
     financialPeriodEnd:
-      [latestQ ? periodLabelToEndDate(latestQ.period) : '', latestAnnual?.asOfDate || '']
+      [latestQPeriodIso, annualPeriodIso]
         .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
         .sort((a, b) => b.localeCompare(a))[0] || '',
+    bseFilingVerified: false,
+    bseQuoteMapped,
     companyName: liveQuote?.companyName || screener.companyName,
     providerSector: '',
     bseScripCode: liveQuote?.bseScripCode,
@@ -387,8 +525,10 @@ export function mapScreenerToIndianPayload(
     evToEbitda: null,
     epsCurr: latestQ?.eps ?? null,
     epsPrev: prevConsecutiveQ?.eps ?? null,
-    epsCurrPeriod: latestQ?.period ?? '',
-    epsPrevPeriod: prevConsecutiveQ?.period ?? '',
+    epsCurrPeriod: latestQPeriodIso || (latestQ?.period ?? ''),
+    epsPrevPeriod:
+      (prevConsecutiveQ ? periodLabelToEndDate(prevConsecutiveQ.period) : '') ||
+      (prevConsecutiveQ?.period ?? ''),
     epsTtmCurr,
     epsTtmPrev,
     promoterHoldingPct: latestSh?.promoterPct ?? null,
@@ -402,56 +542,190 @@ export function mapScreenerToIndianPayload(
       diiPct: s.diiPct,
     })),
     annualYears,
+    metricEvidence,
     fetchedAtUtc: screener.fetchedAtUtc,
   };
+}
+
+interface LoadedThresholds {
+  min_revenue_growth_pct: number;
+  min_profit_growth_pct: number;
+  min_roe_pct: number;
+  min_roce_pct: number;
+  max_debt_to_equity: number;
+  min_interest_coverage: number;
+  require_positive_operating_cash_flow: boolean;
+}
+
+const DEFAULT_SEVEN_THRESHOLDS: LoadedThresholds = {
+  min_revenue_growth_pct: 0,
+  min_profit_growth_pct: 10,
+  min_roe_pct: 12,
+  min_roce_pct: 12,
+  max_debt_to_equity: 1,
+  min_interest_coverage: 3,
+  require_positive_operating_cash_flow: true,
+};
+
+let cachedAuditThresholds: LoadedThresholds | null = null;
+function loadSevenMetricThresholds(): LoadedThresholds {
+  if (cachedAuditThresholds) return cachedAuditThresholds;
+  try {
+    const p = path.join(process.cwd(), 'data', 'inputs', 'fundamental_thresholds.json');
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf-8')) as Partial<LoadedThresholds>;
+      cachedAuditThresholds = { ...DEFAULT_SEVEN_THRESHOLDS, ...parsed };
+      return cachedAuditThresholds;
+    }
+  } catch {
+    // fallback to canonical thresholds
+  }
+  cachedAuditThresholds = DEFAULT_SEVEN_THRESHOLDS;
+  return cachedAuditThresholds;
+}
+
+export function isYahooFundamentalSourceLabel(sourceLabel: string): boolean {
+  const s = (sourceLabel || '').toLowerCase();
+  return s.includes('yahoo') || s.includes('yfinance') || s.includes('finance.yahoo.com');
+}
+
+export function isOfficialIndianSourceLabel(sourceLabel: string): boolean {
+  const s = (sourceLabel || '').toLowerCase();
+  return s === 'nse xbrl' || s === 'bse official filing' || s === 'nse official shareholding xbrl';
+}
+
+export function isScreenerSourceLabel(sourceLabel: string): boolean {
+  const s = (sourceLabel || '').toLowerCase();
+  return s === 'screener.in' || s === 'screener.in (secondary)';
+}
+
+function resolvePayloadBseProvenance(payload: IndianFundamentalsPayload): {
+  bseFilingVerified: boolean;
+  bseQuoteMapped: boolean;
+} {
+  if (typeof payload.bseFilingVerified === 'boolean') {
+    return {
+      bseFilingVerified: payload.bseFilingVerified,
+      bseQuoteMapped: Boolean(
+        payload.bseQuoteMapped ||
+          payload.bseFilingVerified ||
+          payload.bseScripCode ||
+          payload.sources.some((s) => s === 'BSE Live Quote' || s === 'BSE (.BO)')
+      ),
+    };
+  }
+  const hasExplicitBseFiling = Boolean(
+    payload.sources.includes('BSE Official Filing') ||
+      (payload.officialFilingSource || '').toLowerCase().includes('bse') ||
+      (payload.bseFilingPeriod && /^\d{4}-\d{2}-\d{2}$/.test(payload.bseFilingPeriod)) ||
+      (payload.bseFilingUrl && payload.bseFilingUrl.startsWith('http')) ||
+      (payload.sources.includes('BSE Official') &&
+        !isYahooFundamentalSourceLabel(payload.source) &&
+        !(payload.sourceUrl || '').includes('screener.in'))
+  );
+  const bseQuoteMapped = Boolean(
+    hasExplicitBseFiling ||
+      payload.bseScripCode ||
+      payload.sources.some(
+        (s) => s === 'BSE Live Quote' || s === 'BSE Official' || s === 'BSE (.BO)'
+      )
+  );
+  return { bseFilingVerified: hasExplicitBseFiling, bseQuoteMapped };
 }
 
 export function verifyFundamentalIntegrity(
   payload: IndianFundamentalsPayload | null,
   staleFallback = false
 ): FundamentalVerificationReport {
+  const t = loadSevenMetricThresholds();
+  const sevenKeys: SevenMetricKey[] = [
+    'revenueGrowthPct',
+    'profitGrowthPct',
+    'roePct',
+    'rocePct',
+    'debtToEquity',
+    'interestCoverage',
+    'operatingCashFlowInr',
+  ];
+
+  const makeEmptyBlockedChecks = (reason: string): FundamentalMetricCheck[] =>
+    [
+      ['revenueGrowthPct', 'Revenue Growth (YoY)', `>= ${t.min_revenue_growth_pct}%`, '%'],
+      ['profitGrowthPct', 'Profit Growth (YoY)', `>= ${t.min_profit_growth_pct}%`, '%'],
+      ['roePct', 'ROE', `>= ${t.min_roe_pct}%`, '%'],
+      ['rocePct', 'ROCE', `>= ${t.min_roce_pct}%`, '%'],
+      ['debtToEquity', 'Debt / Equity', `<= ${t.max_debt_to_equity}`, 'Ratio'],
+      ['interestCoverage', 'Interest Coverage', `>= ${t.min_interest_coverage}x`, 'x'],
+      [
+        'operatingCashFlowInr',
+        'Operating Cash Flow',
+        t.require_positive_operating_cash_flow ? '> 0' : 'Optional',
+        'INR',
+      ],
+    ].map(([key, label, thresholdLabel, units]) => ({
+      key: key as SevenMetricKey,
+      label,
+      value: null,
+      formattedValue: 'Blocked',
+      thresholdLabel,
+      status: 'BLOCKED' as const,
+      period: '',
+      periodType: 'UNKNOWN' as const,
+      source: reason,
+      sourceUrl: '',
+      units,
+      basis: 'UNKNOWN' as const,
+      calculationBasis: reason,
+    }));
+
   if (!payload) {
     return {
-      status: 'UNAVAILABLE',
+      status: 'BLOCKED',
+      availabilityStatus: 'MISSING',
+      financialStatus: 'BLOCKED',
       scorePct: 0,
       verifiedFieldsCount: 0,
-      totalCoreFields: 8,
-      missingCoreFields: [
-        'marketCapInr',
-        'trailingPE',
-        'roePct',
-        'debtToEquity',
-        'epsCurr',
-        'epsTtmCurr',
-        'revenueGrowthPct',
-        'promoterHoldingPct',
-      ],
-      anomalies: ['No fundamental record available from upstream sources or cache.'],
+      totalCoreFields: 7,
+      missingCoreFields: [...sevenKeys],
+      anomalies: ['No fundamental record available from verified sources or cache.'],
       periodAgeDays: null,
       trustedIndianSource: false,
+      officialSourceVerified: false,
+      secondarySourceVerified: false,
+      bseFilingVerified: false,
+      bseQuoteMapped: false,
+      reportingBasis: 'UNKNOWN',
+      metricChecks: makeEmptyBlockedChecks('No verified fundamental record available'),
     };
   }
 
-  const coreChecks: Array<[string, boolean]> = [
-    ['marketCapInr', payload.marketCapInr !== null && payload.marketCapInr > 0],
-    ['trailingPE', payload.trailingPE !== null && payload.trailingPE > 0 && payload.trailingPE < 1000],
-    ['roePct', payload.roePct !== null && Number.isFinite(payload.roePct)],
-    ['debtToEquity', payload.debtToEquity !== null && payload.debtToEquity >= 0],
-    ['epsCurr', payload.epsCurr !== null && Number.isFinite(payload.epsCurr)],
-    ['epsTtmCurr', payload.epsTtmCurr !== null && Number.isFinite(payload.epsTtmCurr)],
-    ['revenueGrowthPct', payload.revenueGrowthPct !== null && Number.isFinite(payload.revenueGrowthPct)],
-    ['promoterHoldingPct', payload.promoterHoldingPct !== null && payload.promoterHoldingPct >= 0],
-  ];
+  const { bseFilingVerified, bseQuoteMapped } = resolvePayloadBseProvenance(payload);
+  const hasNseXbrl =
+    payload.sources.includes('NSE XBRL') ||
+    (Boolean(payload.officialFilingUrl) &&
+      (payload.officialFilingSource || '').toLowerCase().includes('nse'));
+  const secondarySourceVerified = payload.sources.some((s) => isScreenerSourceLabel(s));
+  const officialSourceVerified = hasNseXbrl || bseFilingVerified;
+  const trustedIndianSource = officialSourceVerified || secondarySourceVerified;
 
-  const verifiedFieldsCount = coreChecks.filter(([, ok]) => ok).length;
-  const missingCoreFields = coreChecks.filter(([, ok]) => !ok).map(([name]) => name);
+  const yahooOnlyOrUntrusted =
+    !trustedIndianSource &&
+    (payload.sources.some((s) => isYahooFundamentalSourceLabel(s)) ||
+      isYahooFundamentalSourceLabel(payload.source) ||
+      isYahooFundamentalSourceLabel(payload.sourceUrl));
 
   const anomalies: string[] = [];
+  if (yahooOnlyOrUntrusted) {
+    anomalies.push('Yahoo Finance is permitted for live price only and is not a verified fundamental source.');
+  } else if (!trustedIndianSource) {
+    anomalies.push(
+      bseQuoteMapped
+        ? 'BSE Live Quote alone does not constitute BSE Official Filing or verified financial statement evidence.'
+        : 'Missing verified fundamental source (NSE XBRL, BSE Official Filing, or Screener.in Secondary).'
+    );
+  }
   if (payload.trailingPE !== null && (payload.trailingPE <= 0 || payload.trailingPE >= 1000)) {
     anomalies.push(`Outlier P/E detected (${payload.trailingPE}).`);
-  }
-  if (payload.marketCapInr !== null && payload.marketCapInr <= 0) {
-    anomalies.push(`Invalid Market Cap (${payload.marketCapInr}).`);
   }
   const shSum =
     (payload.promoterHoldingPct ?? 0) +
@@ -461,6 +735,152 @@ export function verifyFundamentalIntegrity(
     anomalies.push(`Shareholding total exceeds 105% (${shSum.toFixed(1)}%).`);
   }
 
+  const defaultBasis: FundamentalReportingBasis = payload.reportingBasis || 'UNKNOWN';
+  const defaultSourceLabel = officialSourceVerified
+    ? hasNseXbrl && secondarySourceVerified
+      ? 'NSE XBRL / Screener.in (Secondary)'
+      : hasNseXbrl
+        ? 'NSE XBRL'
+        : 'BSE Official Filing'
+    : secondarySourceVerified
+      ? 'Screener.in (Secondary)'
+      : yahooOnlyOrUntrusted
+        ? 'Unverified (Yahoo Finance — Price Only)'
+        : bseQuoteMapped
+          ? 'Unverified (BSE Live Quote Only)'
+          : 'Missing Source';
+
+  const defs: Array<{
+    key: SevenMetricKey;
+    label: string;
+    rawValue: number | null;
+    formatFn: (v: number | null) => string;
+    thresholdLabel: string;
+    units: string;
+    passFn: (v: number) => boolean;
+  }> = [
+    {
+      key: 'revenueGrowthPct',
+      label: 'Revenue Growth (YoY)',
+      rawValue: payload.revenueGrowthPct,
+      formatFn: (v) => (v !== null ? `${v.toFixed(2)}%` : 'Blocked'),
+      thresholdLabel: `>= ${t.min_revenue_growth_pct}%`,
+      units: '%',
+      passFn: (v) => v >= t.min_revenue_growth_pct,
+    },
+    {
+      key: 'profitGrowthPct',
+      label: 'Profit Growth (YoY)',
+      rawValue: payload.profitGrowthPct,
+      formatFn: (v) => (v !== null ? `${v.toFixed(2)}%` : 'Blocked'),
+      thresholdLabel: `>= ${t.min_profit_growth_pct}%`,
+      units: '%',
+      passFn: (v) => v >= t.min_profit_growth_pct,
+    },
+    {
+      key: 'roePct',
+      label: 'ROE',
+      rawValue: payload.roePct,
+      formatFn: (v) => (v !== null ? `${v.toFixed(2)}%` : 'Blocked'),
+      thresholdLabel: `>= ${t.min_roe_pct}%`,
+      units: '%',
+      passFn: (v) => v >= t.min_roe_pct,
+    },
+    {
+      key: 'rocePct',
+      label: 'ROCE',
+      rawValue: payload.rocePct,
+      formatFn: (v) => (v !== null ? `${v.toFixed(2)}%` : 'Blocked'),
+      thresholdLabel: `>= ${t.min_roce_pct}%`,
+      units: '%',
+      passFn: (v) => v >= t.min_roce_pct,
+    },
+    {
+      key: 'debtToEquity',
+      label: 'Debt / Equity',
+      rawValue:
+        payload.debtToEquity !== null && payload.debtToEquity >= 0 ? payload.debtToEquity : null,
+      formatFn: (v) => (v !== null ? v.toFixed(2) : 'Blocked'),
+      thresholdLabel: `<= ${t.max_debt_to_equity}`,
+      units: 'Ratio',
+      passFn: (v) => v <= t.max_debt_to_equity,
+    },
+    {
+      key: 'interestCoverage',
+      label: 'Interest Coverage',
+      rawValue: payload.interestCoverage,
+      formatFn: (v) => (v !== null ? `${v.toFixed(2)}x` : 'Blocked'),
+      thresholdLabel: `>= ${t.min_interest_coverage}x`,
+      units: 'x',
+      passFn: (v) => v >= t.min_interest_coverage,
+    },
+    {
+      key: 'operatingCashFlowInr',
+      label: 'Operating Cash Flow',
+      rawValue: payload.operatingCashFlowInr,
+      formatFn: (v) => {
+        if (v === null) return 'Blocked';
+        const cr = v / CRORE_IN_INR;
+        return `₹${cr.toFixed(2)} Cr`;
+      },
+      thresholdLabel: t.require_positive_operating_cash_flow ? '> 0' : 'Optional',
+      units: 'INR',
+      passFn: (v) => !t.require_positive_operating_cash_flow || v > 0,
+    },
+  ];
+
+  const metricChecks: FundamentalMetricCheck[] = defs.map((d) => {
+    const ev = payload.metricEvidence?.[d.key];
+    const finiteVal =
+      typeof d.rawValue === 'number' && Number.isFinite(d.rawValue) ? d.rawValue : null;
+    const metricSrc = ev?.source || defaultSourceLabel;
+    const metricIsYahoo = isYahooFundamentalSourceLabel(metricSrc);
+    const metricHasEvidence = Boolean(
+      trustedIndianSource && !metricIsYahoo && finiteVal !== null
+    );
+    const status: FundamentalMetricCheck['status'] = !metricHasEvidence
+      ? 'BLOCKED'
+      : d.passFn(finiteVal!)
+        ? 'PASS'
+        : 'FAIL';
+
+    return {
+      key: d.key,
+      label: d.label,
+      value: metricHasEvidence ? finiteVal : null,
+      formattedValue: metricHasEvidence ? d.formatFn(finiteVal) : 'Blocked',
+      thresholdLabel: d.thresholdLabel,
+      status,
+      period: ev?.period || '',
+      periodType: ev?.periodType || 'UNKNOWN',
+      source: metricHasEvidence ? metricSrc : metricIsYahoo ? 'Unverified (Yahoo Finance)' : ev?.source || defaultSourceLabel,
+      sourceUrl: metricHasEvidence ? ev?.sourceUrl || payload.sourceUrl || '' : '',
+      filingReference: ev?.filingReference,
+      units: ev?.units || d.units,
+      basis: ev?.basis || defaultBasis,
+      calculationBasis:
+        ev?.calculationBasis ||
+        (metricHasEvidence
+          ? 'Verified Indian fundamental payload'
+          : 'Blocked: missing verified fundamental source or metric value'),
+    };
+  });
+
+  const verifiedFieldsCount = metricChecks.filter((c) => c.status !== 'BLOCKED').length;
+  const failCount = metricChecks.filter((c) => c.status === 'FAIL').length;
+  const blockedCount = metricChecks.filter((c) => c.status === 'BLOCKED').length;
+  const missingCoreFields = metricChecks.filter((c) => c.status === 'BLOCKED').map((c) => c.key);
+
+  const availabilityStatus: FundamentalCoverage =
+    !trustedIndianSource || verifiedFieldsCount === 0
+      ? 'MISSING'
+      : verifiedFieldsCount === sevenKeys.length
+        ? 'COMPLETE'
+        : 'PARTIAL_DATA';
+
+  const financialStatus: FundamentalFinancialStatus =
+    blockedCount > 0 || !trustedIndianSource ? 'BLOCKED' : failCount > 0 ? 'FAIL' : 'PASS';
+
   let periodAgeDays: number | null = null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(payload.financialPeriodEnd)) {
     const ts = Date.parse(`${payload.financialPeriodEnd}T00:00:00Z`);
@@ -469,31 +889,34 @@ export function verifyFundamentalIntegrity(
     }
   }
 
-  const trustedIndianSource =
-    payload.sources.includes('Screener.in') ||
-    payload.sources.includes('BSE Official') ||
-    payload.sources.includes('NSE XBRL');
-
   let status: FundamentalVerificationStatus;
-  if (staleFallback) {
+  if (!trustedIndianSource || blockedCount === sevenKeys.length || anomalies.some((a) => a.includes('Yahoo') || a.includes('BSE Live Quote'))) {
+    status = 'BLOCKED';
+  } else if (staleFallback) {
     status = 'STALE_CACHE';
-  } else if (verifiedFieldsCount >= 6 && trustedIndianSource && anomalies.length === 0) {
+  } else if (blockedCount === 0 && anomalies.length === 0) {
     status = 'VERIFIED';
-  } else if (verifiedFieldsCount >= 3) {
-    status = 'PARTIAL';
   } else {
-    status = 'UNAVAILABLE';
+    status = 'BLOCKED';
   }
 
   return {
     status,
-    scorePct: Math.round((verifiedFieldsCount / coreChecks.length) * 100),
+    availabilityStatus,
+    financialStatus,
+    scorePct: Math.round((verifiedFieldsCount / sevenKeys.length) * 100),
     verifiedFieldsCount,
-    totalCoreFields: coreChecks.length,
+    totalCoreFields: sevenKeys.length,
     missingCoreFields,
     anomalies,
     periodAgeDays,
     trustedIndianSource,
+    officialSourceVerified,
+    secondarySourceVerified,
+    bseFilingVerified,
+    bseQuoteMapped,
+    reportingBasis: defaultBasis,
+    metricChecks,
   };
 }
 
@@ -532,9 +955,12 @@ export async function getVerifiedFundamentals(
   // 1. Fresh LRU / disk cache hit
   if (!forceRefresh && cachedEntry) {
     const ageMs = Date.now() - Date.parse(cachedEntry.fetchedAtUtc);
-    const hasTrusted =
-      cachedEntry.sources.includes('Screener.in') ||
-      cachedEntry.sources.includes('BSE Official');
+    const hasTrusted = cachedEntry.sources.some(
+      (s) =>
+        isScreenerSourceLabel(s) ||
+        isOfficialIndianSourceLabel(s) ||
+        resolvePayloadBseProvenance(cachedEntry).bseFilingVerified
+    );
     if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < ttlMs && hasTrusted) {
       payloadLruCache.set(sym, cachedEntry);
       serviceMetrics.cacheHits += 1;
@@ -627,7 +1053,7 @@ export async function getVerifiedFundamentals(
       warnings.push(`screener-india failed: ${upstreamError}`);
     }
 
-    // Optional NSE XBRL / BSE filing merge if XBRL filings were passed or Screener failed
+    // Optional NSE XBRL / BSE Official Filing merge if XBRL filings were passed or Screener failed
     if ((options.xbrlFilings && options.xbrlFilings.length > 0) || !payload) {
       try {
         const legacyIndian = await fetchTrustedIndianFundamentals(sym, options.xbrlFilings, {
@@ -637,24 +1063,67 @@ export async function getVerifiedFundamentals(
         if (!payload) {
           payload = legacyIndian;
         } else {
+          const pBasis = payload.reportingBasis || 'UNKNOWN';
+          const lBasis = legacyIndian.reportingBasis || 'UNKNOWN';
+          const basisCompatible =
+            pBasis === 'UNKNOWN' || lBasis === 'UNKNOWN' || pBasis === lBasis;
           const mergedSources = Array.from(new Set([...payload.sources, ...legacyIndian.sources]));
+          if (!basisCompatible) {
+            warnings.push(
+              `Skipped cross-basis ratio merge (${pBasis} vs ${lBasis}); preserved filing link only.`
+            );
+          }
+          const mergedEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
+            ...(payload.metricEvidence ?? {}),
+          };
+          if (basisCompatible && legacyIndian.metricEvidence) {
+            for (const k of [
+              'revenueGrowthPct',
+              'profitGrowthPct',
+              'roePct',
+              'rocePct',
+              'debtToEquity',
+              'interestCoverage',
+              'operatingCashFlowInr',
+            ] as SevenMetricKey[]) {
+              if (payload[k] === null && legacyIndian[k] !== null && legacyIndian.metricEvidence[k]) {
+                mergedEvidence[k] = legacyIndian.metricEvidence[k];
+              }
+            }
+          }
           payload = {
             ...payload,
             sources: mergedSources,
             source: mergedSources.join(' + '),
-            financialPeriodEnd: payload.financialPeriodEnd || legacyIndian.financialPeriodEnd,
+            reportingBasis: pBasis !== 'UNKNOWN' ? pBasis : lBasis,
+            financialPeriodEnd: payload.financialPeriodEnd || (basisCompatible ? legacyIndian.financialPeriodEnd : ''),
             publicationDate: legacyIndian.publicationDate ?? payload.publicationDate,
             officialFilingUrl: legacyIndian.officialFilingUrl ?? payload.officialFilingUrl,
             officialFilingSource: legacyIndian.officialFilingSource ?? payload.officialFilingSource,
+            bseFilingVerified: Boolean(payload.bseFilingVerified || legacyIndian.bseFilingVerified),
+            bseQuoteMapped: Boolean(payload.bseQuoteMapped || legacyIndian.bseQuoteMapped),
+            bseFilingPeriod: payload.bseFilingPeriod || legacyIndian.bseFilingPeriod,
             providerSector: payload.providerSector || legacyIndian.providerSector,
             bseScripCode: payload.bseScripCode || legacyIndian.bseScripCode,
             nextEarningsDate: legacyIndian.nextEarningsDate ?? payload.nextEarningsDate,
-            revenueGrowthPct: payload.revenueGrowthPct ?? legacyIndian.revenueGrowthPct,
-            profitGrowthPct: payload.profitGrowthPct ?? legacyIndian.profitGrowthPct,
-            roePct: payload.roePct ?? legacyIndian.roePct,
-            rocePct: payload.rocePct ?? legacyIndian.rocePct,
-            debtToEquity: payload.debtToEquity ?? legacyIndian.debtToEquity,
-            interestCoverage: payload.interestCoverage ?? legacyIndian.interestCoverage,
+            revenueGrowthPct: basisCompatible
+              ? payload.revenueGrowthPct ?? legacyIndian.revenueGrowthPct
+              : payload.revenueGrowthPct,
+            profitGrowthPct: basisCompatible
+              ? payload.profitGrowthPct ?? legacyIndian.profitGrowthPct
+              : payload.profitGrowthPct,
+            roePct: basisCompatible ? payload.roePct ?? legacyIndian.roePct : payload.roePct,
+            rocePct: basisCompatible ? payload.rocePct ?? legacyIndian.rocePct : payload.rocePct,
+            debtToEquity: basisCompatible
+              ? payload.debtToEquity ?? legacyIndian.debtToEquity
+              : payload.debtToEquity,
+            interestCoverage: basisCompatible
+              ? payload.interestCoverage ?? legacyIndian.interestCoverage
+              : payload.interestCoverage,
+            operatingCashFlowInr: basisCompatible
+              ? payload.operatingCashFlowInr ?? legacyIndian.operatingCashFlowInr
+              : payload.operatingCashFlowInr,
+            metricEvidence: mergedEvidence,
           };
         }
       } catch (err) {

@@ -334,7 +334,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       await loadStock(data.summary.symbol);
       if (json.saved) {
         setFundNotice(
-          `Verified & saved fundamentals from Screener.in + BSE Official + NSE XBRL (${json.totalSavedCount} cached).`
+          `Verified & saved fundamentals from Screener.in (Secondary) + BSE Official Filing + NSE XBRL (${json.totalSavedCount} cached).`
         );
       } else {
         const failMsg = json.error || 'No additional metrics returned.';
@@ -471,7 +471,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     const maxVolP = Math.max(...allVolPrices) * 1.015;
     const volPRange = Math.max(maxVolP - minVolP, 0.01);
 
-    const maxVol = Math.max(...h.map((d) => d.volume), 1);
+    const maxVol = Math.max(...h.map((d) => d.volume ?? 0), 1);
 
     const atrVals = [
       ...volMetrics.map((m) => m.atrPct),
@@ -1530,7 +1530,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   <span className="text-blue-700">
                     Deliv {activePoint.delivPer !== null ? `${activePoint.delivPer.toFixed(1)}%` : '—'}
                   </span>
-                  <span>Turn ₹{(activePoint.turnoverLacs / 100).toFixed(2)}Cr</span>
+                  <span>Turn {activePoint.turnoverLacs !== null ? `₹${(activePoint.turnoverLacs / 100).toFixed(2)}Cr` : '—'}</span>
                 </div>
               ) : chartOverlayMode === 'RSI_DIVERGENCE' ? (
                 (() => {
@@ -2070,7 +2070,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
                         {data.history.map((d, i) => {
                           const x = chartModel.xFor(i);
-                          const barH = (d.volume / chartModel.maxVol) * (chartModel.volHeight - 22);
+                          const barH = ((d.volume ?? 0) / chartModel.maxVol) * (chartModel.volHeight - 22);
                           const y = chartModel.volHeight - 10 - barH;
                           const isHighDeliv = (d.delivPer ?? 0) >= 60;
                           return (
@@ -2462,14 +2462,17 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   </h3>
                   <p className="text-xs text-slate-500">
                     {data.fundamentals
-                      ? `${data.fundamentals.source || 'Cached'} · Period End ${data.fundamentals.financialPeriodEnd || '—'} · Pub ${data.fundamentals.publicationDate || data.summary.latestFilingDate || '—'}`
+                      ? `${data.fundamentals.source || 'Unverified / Cached'} · Basis ${data.fundamentals.reportingBasis || 'UNKNOWN'} · Latest Stmt ${data.fundamentals.financialPeriodEnd || '—'} · Pub ${data.fundamentals.publicationDate || data.summary.latestFilingDate || '—'}`
                       : 'No fundamental ratio record cached for this symbol yet'}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
                   {data.fundamentals && (
                     <span className="font-mono text-xs text-slate-700">
-                      {data.fundamentals.coverage} ({data.fundamentals.passCount}/7 Pass)
+                      {data.fundamentals.availabilityStatus || data.fundamentals.coverage} ·{' '}
+                      {data.fundamentals.financialAuditStatus ||
+                        (data.fundamentals.blockedCount > 0 ? 'BLOCKED' : 'PASS')}{' '}
+                      ({data.fundamentals.passCount}/7 Pass)
                     </span>
                   )}
                   {data.summary.swingTier === 'NONE' ? (
@@ -2486,7 +2489,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${fundFetching ? 'animate-spin' : ''}`} />
-                      {fundFetching ? 'Collecting...' : 'Collect Live (NSE+BSE+YF)'}
+                      {fundFetching ? 'Collecting...' : 'Collect Live (NSE+BSE+Screener)'}
                     </button>
                   )}
                 </div>
@@ -2540,40 +2543,89 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {data.fundamentals.checks.map((c) => (
-                      <tr key={c.key}>
-                        <td className="py-2.5 px-4 text-slate-800 font-medium">{c.label}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-900">
-                          {c.formattedValue}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-500">
-                          {c.thresholdLabel}
-                        </td>
-                        <td className="py-2.5 px-4 text-right font-mono">
-                          {c.status === 'PASS' ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              PASS
-                            </span>
-                          ) : c.status === 'FAIL' ? (
-                            <span className="inline-flex items-center gap-1 text-rose-700 font-medium">
-                              <XCircle className="w-3.5 h-3.5" />
-                              FAIL
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                              MISSING
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                    {data.fundamentals.checks.map((c) => {
+                      const hasValidUrl = Boolean(c.sourceUrl && /^https?:\/\//i.test(c.sourceUrl));
+                      return (
+                        <tr key={c.key}>
+                          <td className="py-2.5 px-4 align-top">
+                            <div className="text-slate-800 font-medium">{c.label}</div>
+                            <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              <span className="font-mono">
+                                {c.period || 'Period N/A'}
+                                {c.periodType && c.periodType !== 'UNKNOWN' ? ` (${c.periodType})` : ''}
+                              </span>
+                              <span>·</span>
+                              <span>{c.basis && c.basis !== 'UNKNOWN' ? c.basis : 'Basis N/A'}</span>
+                              <span>·</span>
+                              {hasValidUrl ? (
+                                <a
+                                  href={c.sourceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-blue-700 hover:underline inline-flex items-center gap-0.5"
+                                >
+                                  {c.source || 'Source'}
+                                  <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                              ) : (
+                                <span>{c.source || 'No Verified Source'}</span>
+                              )}
+                              {c.filingReference && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-mono">{c.filingReference}</span>
+                                </>
+                              )}
+                              {c.units && (
+                                <>
+                                  <span>·</span>
+                                  <span className="font-mono">{c.units}</span>
+                                </>
+                              )}
+                            </div>
+                            {c.calculationBasis && (
+                              <div className="text-[11px] text-slate-400 mt-0.5">
+                                {c.calculationBasis}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-900 align-top">
+                            {c.formattedValue}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-500 align-top">
+                            {c.thresholdLabel}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono align-top">
+                            {c.status === 'PASS' ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                PASS
+                              </span>
+                            ) : c.status === 'FAIL' ? (
+                              <span className="inline-flex items-center gap-1 text-rose-700 font-medium">
+                                <XCircle className="w-3.5 h-3.5" />
+                                FAIL
+                              </span>
+                            ) : c.status === 'BLOCKED' ? (
+                              <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                BLOCKED
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                MISSING
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               ) : (
                 <div className="p-6 text-xs text-slate-500">
-                  Click &ldquo;Verify &amp; Save Fundamentals&rdquo; above to retrieve live Screener.in + BSE Official + NSE XBRL statements and ratios for {data.summary.symbol}.
+                  Click &ldquo;Verify &amp; Save Fundamentals&rdquo; above to retrieve live Screener.in (Secondary) + BSE Official Filing + NSE XBRL statements and ratios for {data.summary.symbol}.
                 </div>
               )}
             </div>

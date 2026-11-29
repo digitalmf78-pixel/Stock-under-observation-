@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 let tmpSeq = 0;
@@ -28,9 +29,16 @@ export function withFileLock<T>(filePath: string, fn: () => T | Promise<T>): Pro
   return next;
 }
 
-function nextTmpPath(filePath: string): string {
+function getStagingDir(): string {
+  const dir = path.join(os.tmpdir(), 'nse-atomic-staging');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function nextStagingTmpPath(filePath: string): string {
   tmpSeq += 1;
-  return `${filePath}.tmp.${process.pid}.${Date.now()}.${tmpSeq}`;
+  const base = path.basename(filePath).replace(/[^a-zA-Z0-9._-]/g, '_') || 'file';
+  return path.join(getStagingDir(), `${base}.tmp.${process.pid}.${Date.now()}.${tmpSeq}`);
 }
 
 function writeAndSyncFile(targetPath: string, content: string): void {
@@ -44,42 +52,63 @@ function writeAndSyncFile(targetPath: string, content: string): void {
 }
 
 /**
- * Atomically writes text content to disk via a unique temp file + fsync + rename.
- * Optionally preserves a `.bak` copy of the prior non-empty file before replacing.
+ * Persists text content safely with fsync and optional `.bak` preservation.
+ * Stages temporary files strictly in `os.tmpdir()` (never creating transient `.tmp`
+ * files inside the target directory, which avoids ENOENT races with workspace directory scanners).
+ * When `os.tmpdir()` is on a different mount (`EXDEV`), writes directly after `.bak` preservation.
  */
 export function atomicWriteFileSync(
   filePath: string,
   content: string,
   options?: { preserveBackup?: boolean }
 ): void {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const targetDir = path.dirname(filePath);
+  fs.mkdirSync(targetDir, { recursive: true });
 
   if (options?.preserveBackup && fs.existsSync(filePath)) {
     try {
       const stat = fs.statSync(filePath);
       if (stat.size > 0) {
         const bakPath = `${filePath}.bak`;
-        const bakTmp = nextTmpPath(bakPath);
-        fs.copyFileSync(filePath, bakTmp);
-        fs.renameSync(bakTmp, bakPath);
+        fs.copyFileSync(filePath, bakPath);
       }
     } catch {
-      // Non-fatal backup failure; proceed with atomic primary write
+      // Non-fatal backup failure; proceed with primary write
     }
   }
 
-  const tmp = nextTmpPath(filePath);
+  let sameDevice = false;
   try {
-    writeAndSyncFile(tmp, content);
-    fs.renameSync(tmp, filePath);
-  } catch (err) {
-    try {
-      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
-    } catch {
-      // ignore cleanup error
-    }
-    throw err;
+    const stagingDir = getStagingDir();
+    sameDevice = fs.statSync(stagingDir).dev === fs.statSync(targetDir).dev;
+  } catch {
+    sameDevice = false;
   }
+
+  if (sameDevice) {
+    const tmp = nextStagingTmpPath(filePath);
+    try {
+      writeAndSyncFile(tmp, content);
+      try {
+        fs.renameSync(tmp, filePath);
+        return;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code !== 'EXDEV') throw err;
+        // Cross-device fallback: write directly without creating transient workspace .tmp files
+        writeAndSyncFile(filePath, content);
+        return;
+      }
+    } finally {
+      try {
+        if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+  }
+
+  writeAndSyncFile(filePath, content);
 }
 
 export function atomicWriteJsonSync(

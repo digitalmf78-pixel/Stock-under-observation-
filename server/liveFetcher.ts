@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseBhavDateToIso } from './csvParser.ts';
+import { parseBhavDateToIso, toNum } from './csvParser.ts';
 import {
   atomicWriteFileSync,
   atomicWriteJsonSync,
@@ -11,11 +11,20 @@ import type { IndianFundamentalsPayload } from './indianFundamentals.ts';
 import {
   getVerifiedFundamentals,
   getVerifiedFundamentalsBatch,
+  isOfficialIndianSourceLabel,
+  isScreenerSourceLabel,
+  isYahooFundamentalSourceLabel,
 } from './services/fundamentalService.ts';
 
 import type {
+  BhavcopyDataContinuityStatus,
+  BhavcopyHealthReport,
+  BhavcopyInvalidFileEntry,
   FundamentalCollectionStatus,
+  FundamentalMetricEvidence,
+  FundamentalReportingBasis,
   MarketCapCategory,
+  SevenMetricKey,
   XbrlFiling,
 } from '../src/types/trading.ts';
 
@@ -94,10 +103,15 @@ export interface LiveFundamentalRecord {
   asOfDate: string;
   source: string;
   sourceUrl: string;
+  reportingBasis?: FundamentalReportingBasis;
   financialPeriodEnd: string;
   publicationDate?: string;
   officialFilingUrl?: string;
   officialFilingSource?: string;
+  bseFilingVerified?: boolean;
+  bseQuoteMapped?: boolean;
+  bseScripCode?: string;
+  bseFilingPeriod?: string;
   sources?: string[];
   providerSector: string;
   revenueGrowthPct: number | null;
@@ -123,23 +137,27 @@ export interface LiveFundamentalRecord {
   firstTradeDateIso?: string;
   nextEarningsDate?: string;
   companyName?: string;
+  instrumentType?: string;
+  metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
   fetchedAtUtc: string;
 }
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-function overridesPath(): string {
-  return path.join(process.cwd(), 'data', 'research', 'live_fundamental_overrides.json');
+function overridesPath(rootDir = process.cwd()): string {
+  return path.join(rootDir, 'data', 'research', 'live_fundamental_overrides.json');
 }
 
 function isPlainRecord(val: unknown): val is Record<string, LiveFundamentalRecord> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
-export function loadLiveFundamentalOverrides(): Record<string, LiveFundamentalRecord> {
+export function loadLiveFundamentalOverrides(
+  rootDir?: string
+): Record<string, LiveFundamentalRecord> {
   return readJsonSafe<Record<string, LiveFundamentalRecord>>(
-    overridesPath(),
+    overridesPath(rootDir),
     {},
     { validate: isPlainRecord }
   );
@@ -151,7 +169,9 @@ function saveLiveFundamentalOverrides(map: Record<string, LiveFundamentalRecord>
 
 function isTrustedIndianSourceList(sources: string[] | undefined): boolean {
   if (!sources || sources.length === 0) return false;
-  return sources.includes('Screener.in') || sources.includes('BSE Official');
+  return sources.some(
+    (s) => isScreenerSourceLabel(s) || isOfficialIndianSourceLabel(s)
+  );
 }
 
 function mergeFundamentalRecords(
@@ -161,52 +181,71 @@ function mergeFundamentalRecords(
   if (!prev) return next;
   const nextIsTrusted = isTrustedIndianSourceList(next.sources);
   const prevCleanSources = nextIsTrusted
-    ? (prev.sources || []).filter((s) => s !== 'YFinance (.NS)' && s !== 'BSE (.BO)')
+    ? (prev.sources || []).filter(
+        (s) => !isYahooFundamentalSourceLabel(s) && s !== 'BSE (.BO)'
+      )
     : prev.sources || [];
   const mergedSources = Array.from(new Set([...prevCleanSources, ...(next.sources || [])]));
+  const prevBasis: FundamentalReportingBasis = prev.reportingBasis || 'UNKNOWN';
+  const nextBasis: FundamentalReportingBasis = next.reportingBasis || 'UNKNOWN';
+  const basisCompatible =
+    prevBasis === 'UNKNOWN' || nextBasis === 'UNKNOWN' || prevBasis === nextBasis;
+  const effectivePrev = nextIsTrusted && !basisCompatible ? null : prev;
   const isIsoDate = (v: string | undefined): boolean => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
+  const prevPeriod = effectivePrev?.financialPeriodEnd;
   const bestPeriod =
     isIsoDate(next.financialPeriodEnd) &&
-    (!isIsoDate(prev.financialPeriodEnd) || next.financialPeriodEnd >= prev.financialPeriodEnd)
+    (!isIsoDate(prevPeriod) || next.financialPeriodEnd >= (prevPeriod || ''))
       ? next.financialPeriodEnd
-      : isIsoDate(prev.financialPeriodEnd)
-        ? prev.financialPeriodEnd
-        : next.financialPeriodEnd || prev.financialPeriodEnd;
+      : isIsoDate(prevPeriod)
+        ? prevPeriod!
+        : next.financialPeriodEnd || prevPeriod || '';
   return {
-    ...prev,
+    ...(effectivePrev || {}),
     ...next,
     asOfDate: next.asOfDate || prev.asOfDate,
     source: next.source || prev.source,
     sourceUrl: next.sourceUrl || prev.sourceUrl,
+    reportingBasis: nextBasis !== 'UNKNOWN' ? nextBasis : prevBasis,
     financialPeriodEnd: bestPeriod,
     publicationDate: next.publicationDate || prev.publicationDate,
     officialFilingUrl: next.officialFilingUrl || prev.officialFilingUrl,
     officialFilingSource: next.officialFilingSource || prev.officialFilingSource,
+    bseFilingVerified: Boolean(next.bseFilingVerified || effectivePrev?.bseFilingVerified),
+    bseQuoteMapped: Boolean(
+      next.bseQuoteMapped || prev.bseQuoteMapped || next.bseFilingVerified || effectivePrev?.bseFilingVerified
+    ),
+    bseScripCode: next.bseScripCode || prev.bseScripCode,
+    bseFilingPeriod: next.bseFilingPeriod || effectivePrev?.bseFilingPeriod,
     sources: mergedSources,
     providerSector: next.providerSector || prev.providerSector,
     companyName: next.companyName || prev.companyName,
     firstTradeDateIso: next.firstTradeDateIso || prev.firstTradeDateIso,
     nextEarningsDate: next.nextEarningsDate || prev.nextEarningsDate,
-    revenueGrowthPct: next.revenueGrowthPct ?? prev.revenueGrowthPct,
-    profitGrowthPct: next.profitGrowthPct ?? prev.profitGrowthPct,
-    roePct: next.roePct ?? prev.roePct,
-    rocePct: next.rocePct ?? prev.rocePct,
-    debtToEquity: next.debtToEquity ?? prev.debtToEquity,
-    interestCoverage: next.interestCoverage ?? prev.interestCoverage,
-    operatingCashFlowInr: next.operatingCashFlowInr ?? prev.operatingCashFlowInr,
-    freeCashFlowInr: next.freeCashFlowInr ?? prev.freeCashFlowInr,
-    trailingPE: next.trailingPE ?? prev.trailingPE,
-    priceToBook: next.priceToBook ?? prev.priceToBook,
+    revenueGrowthPct: next.revenueGrowthPct ?? effectivePrev?.revenueGrowthPct ?? null,
+    profitGrowthPct: next.profitGrowthPct ?? effectivePrev?.profitGrowthPct ?? null,
+    roePct: next.roePct ?? effectivePrev?.roePct ?? null,
+    rocePct: next.rocePct ?? effectivePrev?.rocePct ?? null,
+    debtToEquity: next.debtToEquity ?? effectivePrev?.debtToEquity ?? null,
+    interestCoverage: next.interestCoverage ?? effectivePrev?.interestCoverage ?? null,
+    operatingCashFlowInr: next.operatingCashFlowInr ?? effectivePrev?.operatingCashFlowInr ?? null,
+    freeCashFlowInr: next.freeCashFlowInr ?? effectivePrev?.freeCashFlowInr ?? null,
+    trailingPE: next.trailingPE ?? effectivePrev?.trailingPE ?? null,
+    priceToBook: next.priceToBook ?? effectivePrev?.priceToBook ?? null,
     marketCapInr: next.marketCapInr ?? prev.marketCapInr,
-    enterpriseValueInr: next.enterpriseValueInr ?? prev.enterpriseValueInr,
-    dividendYieldPct: next.dividendYieldPct ?? prev.dividendYieldPct,
-    promoterHoldingPct: next.promoterHoldingPct ?? prev.promoterHoldingPct,
-    epsPrev: next.epsPrev ?? prev.epsPrev,
-    epsCurr: next.epsCurr ?? prev.epsCurr,
-    epsPrevPeriod: next.epsPrevPeriod || prev.epsPrevPeriod,
-    epsCurrPeriod: next.epsCurrPeriod || prev.epsCurrPeriod,
-    epsTtmPrev: next.epsTtmPrev ?? prev.epsTtmPrev,
-    epsTtmCurr: next.epsTtmCurr ?? prev.epsTtmCurr,
+    enterpriseValueInr: next.enterpriseValueInr ?? effectivePrev?.enterpriseValueInr ?? null,
+    dividendYieldPct: next.dividendYieldPct ?? effectivePrev?.dividendYieldPct ?? null,
+    promoterHoldingPct: next.promoterHoldingPct ?? effectivePrev?.promoterHoldingPct ?? null,
+    epsPrev: next.epsPrev ?? effectivePrev?.epsPrev ?? null,
+    epsCurr: next.epsCurr ?? effectivePrev?.epsCurr ?? null,
+    epsPrevPeriod: next.epsPrevPeriod || effectivePrev?.epsPrevPeriod || '',
+    epsCurrPeriod: next.epsCurrPeriod || effectivePrev?.epsCurrPeriod || '',
+    epsTtmPrev: next.epsTtmPrev ?? effectivePrev?.epsTtmPrev ?? null,
+    epsTtmCurr: next.epsTtmCurr ?? effectivePrev?.epsTtmCurr ?? null,
+    metricEvidence:
+      next.metricEvidence || effectivePrev?.metricEvidence
+        ? { ...(effectivePrev?.metricEvidence ?? {}), ...(next.metricEvidence ?? {}) }
+        : undefined,
     fetchedAtUtc: next.fetchedAtUtc || new Date().toISOString(),
   };
 }
@@ -237,10 +276,15 @@ function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalR
     asOfDate: p.asOfDate,
     source: p.source,
     sourceUrl: p.sourceUrl,
+    reportingBasis: p.reportingBasis,
     financialPeriodEnd: p.financialPeriodEnd,
     publicationDate: p.publicationDate,
     officialFilingUrl: p.officialFilingUrl,
     officialFilingSource: p.officialFilingSource,
+    bseFilingVerified: p.bseFilingVerified,
+    bseQuoteMapped: p.bseQuoteMapped,
+    bseScripCode: p.bseScripCode,
+    bseFilingPeriod: p.bseFilingPeriod,
     sources: p.sources,
     providerSector: p.providerSector,
     companyName: p.companyName,
@@ -265,6 +309,7 @@ function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalR
     epsCurrPeriod: p.epsCurrPeriod,
     epsTtmPrev: p.epsTtmPrev,
     epsTtmCurr: p.epsTtmCurr,
+    metricEvidence: p.metricEvidence,
     fetchedAtUtc: p.fetchedAtUtc,
   };
 }
@@ -490,8 +535,10 @@ export function startFullFundamentalCollection(
             collectionStatus.succeeded += 1;
             const srcs = rec.sources || [];
             if (srcs.includes('NSE XBRL')) collectionStatus.nseXbrlHits += 1;
-            if (srcs.includes('Screener.in')) collectionStatus.yahooNsHits += 1;
-            if (srcs.includes('BSE Official')) collectionStatus.bseBoHits += 1;
+            if (srcs.some((s) => isScreenerSourceLabel(s))) collectionStatus.yahooNsHits += 1;
+            if (srcs.includes('BSE Official Filing') && rec.bseFilingVerified !== false) {
+              collectionStatus.bseBoHits += 1;
+            }
           } else {
             collectionStatus.failed += 1;
             collectionStatus.lastError = `${chunk[idx]}: ${(res.reason as Error).message}`;
@@ -579,49 +626,761 @@ export function isNseTradingDay(isoDate: string, calendar?: NseTradingCalendarDa
   return true;
 }
 
-export function getCachedBhavcopyDates(deliveryDir?: string): string[] {
-  const dir = deliveryDir ?? path.join(process.cwd(), 'data', 'cache', 'delivery');
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .map((f) => {
-      const m = f.match(/^sec_bhavdata_full_(\d{2})(\d{2})(\d{4})\.csv$/);
-      if (!m) return '';
-      const fullPath = path.join(dir, f);
-      try {
-        if (fs.statSync(fullPath).size <= 1000) return '';
-      } catch {
-        return '';
-      }
-      return `${m[3]}-${m[2]}-${m[1]}`;
-    })
-    .filter(Boolean)
-    .sort();
+export const REQUIRED_BHAVCOPY_COLUMNS = [
+  'SYMBOL',
+  'SERIES',
+  'DATE1',
+  'PREV_CLOSE',
+  'OPEN_PRICE',
+  'HIGH_PRICE',
+  'LOW_PRICE',
+  'CLOSE_PRICE',
+  'TTL_TRD_QNTY',
+  'TURNOVER_LACS',
+  'DELIV_QTY',
+  'DELIV_PER',
+] as const;
+
+export const DEFAULT_MIN_BHAVCOPY_ROWS = 100;
+
+export type BhavcopyValidationErrorCode =
+  | 'EMPTY'
+  | 'HTML_RESPONSE'
+  | 'TOO_FEW_ROWS'
+  | 'MISSING_COLUMNS'
+  | 'DUPLICATE_HEADER'
+  | 'DUPLICATE_ROWS'
+  | 'DATE_MISMATCH'
+  | 'MALFORMED_ROWS';
+
+export interface BhavcopyValidationResult {
+  valid: boolean;
+  errorCode?: BhavcopyValidationErrorCode;
+  reason?: string;
+  rowsCount: number;
+  parsedIsoDates: string[];
+  columns: string[];
 }
 
-async function downloadAndValidateBhavcopyForDate(
+export interface ValidatedBhavcopyFileEntry {
+  dir: string;
+  f: string;
+  iso: string;
+  rowsCount: number;
+}
+
+export interface BhavcopyArchiveAudit extends BhavcopyHealthReport {
+  validFiles: ValidatedBhavcopyFileEntry[];
+  validDates: string[];
+  expectedTradingSessionDates: string[];
+  earliestExpectedDate: string;
+}
+
+const VALIDATED_FILE_STAT_CACHE = new Map<
+  string,
+  {
+    sig: string;
+    result: BhavcopyValidationResult;
+  }
+>();
+
+function isValidCalendarIso(iso: string): boolean {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return Number.isFinite(dt.getTime()) && dt.toISOString().slice(0, 10) === iso;
+}
+
+export function parseBhavcopyFilenameDate(filename: string): string | null {
+  const m = filename.match(/^sec_bhavdata_full_(\d{2})(\d{2})(\d{4})\.csv$/);
+  if (!m) return null;
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  return isValidCalendarIso(iso) ? iso : null;
+}
+
+function isHtmlPayload(text: string): boolean {
+  const head = text.trimStart().slice(0, 8192).toLowerCase();
+  if (!head) return false;
+  if (head.startsWith('<')) return true;
+  return (
+    head.includes('<!doctype html') ||
+    head.includes('<html') ||
+    head.includes('<head>') ||
+    head.includes('<body') ||
+    head.includes('<script') ||
+    head.includes('<title>')
+  );
+}
+
+function isBlankOrDashNumeric(raw: string | undefined): boolean {
+  const trimmed = (raw ?? '').trim().toLowerCase();
+  return trimmed === '' || trimmed === '-' || trimmed === 'nan' || trimmed === 'none';
+}
+
+export function validateBhavcopyCsvText(
+  text: string,
+  expectedIso?: string,
+  options?: { minRows?: number }
+): BhavcopyValidationResult {
+  const minRows = Math.max(1, options?.minRows ?? DEFAULT_MIN_BHAVCOPY_ROWS);
+
+  if (!text || text.trim().length === 0) {
+    return {
+      valid: false,
+      errorCode: 'EMPTY',
+      reason: 'Bhavcopy CSV content is empty',
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns: [],
+    };
+  }
+
+  if (isHtmlPayload(text)) {
+    return {
+      valid: false,
+      errorCode: 'HTML_RESPONSE',
+      reason: 'HTML document detected instead of NSE Bhavcopy CSV',
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns: [],
+    };
+  }
+
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) {
+    return {
+      valid: false,
+      errorCode: 'TOO_FEW_ROWS',
+      reason: `Bhavcopy CSV has only ${lines.length} non-empty line(s)`,
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns: [],
+    };
+  }
+
+  const headerRaw = lines[0].replace(/^\uFEFF/, '');
+  const columns = headerRaw.split(',').map((h) => h.trim().toUpperCase());
+
+  const headerSeen = new Set<string>();
+  for (const col of columns) {
+    if (!col) {
+      return {
+        valid: false,
+        errorCode: 'MISSING_COLUMNS',
+        reason: 'Blank column name in Bhavcopy CSV header',
+        rowsCount: 0,
+        parsedIsoDates: [],
+        columns,
+      };
+    }
+    if (headerSeen.has(col)) {
+      return {
+        valid: false,
+        errorCode: 'DUPLICATE_HEADER',
+        reason: `Duplicate column '${col}' in Bhavcopy CSV header`,
+        rowsCount: 0,
+        parsedIsoDates: [],
+        columns,
+      };
+    }
+    headerSeen.add(col);
+  }
+
+  const missingCols = REQUIRED_BHAVCOPY_COLUMNS.filter((col) => !headerSeen.has(col));
+  if (missingCols.length > 0) {
+    return {
+      valid: false,
+      errorCode: 'MISSING_COLUMNS',
+      reason: `Required Bhavcopy columns missing: ${missingCols.join(', ')}`,
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns,
+    };
+  }
+
+  const rowsCount = lines.length - 1;
+  if (rowsCount < minRows) {
+    return {
+      valid: false,
+      errorCode: 'TOO_FEW_ROWS',
+      reason: `Bhavcopy CSV row count ${rowsCount} is below minimum required ${minRows}`,
+      rowsCount,
+      parsedIsoDates: [],
+      columns,
+    };
+  }
+
+  const symIdx = columns.indexOf('SYMBOL');
+  const serIdx = columns.indexOf('SERIES');
+  const dateIdx = columns.indexOf('DATE1');
+  const prevIdx = columns.indexOf('PREV_CLOSE');
+  const openIdx = columns.indexOf('OPEN_PRICE');
+  const highIdx = columns.indexOf('HIGH_PRICE');
+  const lowIdx = columns.indexOf('LOW_PRICE');
+  const closeIdx = columns.indexOf('CLOSE_PRICE');
+  const qtyIdx = columns.indexOf('TTL_TRD_QNTY');
+  const turnIdx = columns.indexOf('TURNOVER_LACS');
+  const delivQtyIdx = columns.indexOf('DELIV_QTY');
+  const delivPerIdx = columns.indexOf('DELIV_PER');
+
+  const requiredMaxIdx = Math.max(
+    symIdx,
+    serIdx,
+    dateIdx,
+    prevIdx,
+    openIdx,
+    highIdx,
+    lowIdx,
+    closeIdx,
+    qtyIdx,
+    turnIdx,
+    delivQtyIdx,
+    delivPerIdx
+  );
+
+  const distinctDates = new Set<string>();
+  const seenSymbolSeries = new Set<string>();
+  let malformedCount = 0;
+  let validNumericRows = 0;
+  let validDeliveryRows = 0;
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',');
+    if (cols.length <= requiredMaxIdx) {
+      malformedCount++;
+      if (malformedCount > 5) {
+        return {
+          valid: false,
+          errorCode: 'MALFORMED_ROWS',
+          reason: `Malformed/truncated Bhavcopy CSV rows (expected >= ${requiredMaxIdx + 1} columns, got ${cols.length} on line ${i + 1})`,
+          rowsCount,
+          parsedIsoDates: Array.from(distinctDates).sort(),
+          columns,
+        };
+      }
+      continue;
+    }
+
+    const sym = (cols[symIdx] || '').trim().toUpperCase();
+    const series = (cols[serIdx] || '').trim().toUpperCase();
+    if (!sym || !series) {
+      malformedCount++;
+      if (malformedCount > 5) {
+        return {
+          valid: false,
+          errorCode: 'MALFORMED_ROWS',
+          reason: `Missing SYMBOL or SERIES on line ${i + 1}`,
+          rowsCount,
+          parsedIsoDates: Array.from(distinctDates).sort(),
+          columns,
+        };
+      }
+      continue;
+    }
+
+    if (sym === 'SYMBOL' && series === 'SERIES') {
+      return {
+        valid: false,
+        errorCode: 'DUPLICATE_HEADER',
+        reason: `Duplicate CSV header row encountered on line ${i + 1}`,
+        rowsCount,
+        parsedIsoDates: Array.from(distinctDates).sort(),
+        columns,
+      };
+    }
+
+    const symSerKey = `${sym}|${series}`;
+    if (seenSymbolSeries.has(symSerKey)) {
+      return {
+        valid: false,
+        errorCode: 'DUPLICATE_ROWS',
+        reason: `Duplicate (SYMBOL, SERIES) entry '${symSerKey}' on line ${i + 1}`,
+        rowsCount,
+        parsedIsoDates: Array.from(distinctDates).sort(),
+        columns,
+      };
+    }
+    seenSymbolSeries.add(symSerKey);
+
+    const parsedDate = parseBhavDateToIso(cols[dateIdx] || '');
+    if (!isValidCalendarIso(parsedDate)) {
+      return {
+        valid: false,
+        errorCode: 'DATE_MISMATCH',
+        reason: `Invalid DATE1 '${(cols[dateIdx] || '').trim()}' on line ${i + 1}`,
+        rowsCount,
+        parsedIsoDates: Array.from(distinctDates).sort(),
+        columns,
+      };
+    }
+
+    if (expectedIso && parsedDate !== expectedIso) {
+      return {
+        valid: false,
+        errorCode: 'DATE_MISMATCH',
+        reason: `Internal DATE1 (${parsedDate}) mismatches filename date (${expectedIso}) on line ${i + 1}`,
+        rowsCount,
+        parsedIsoDates: Array.from(distinctDates).sort(),
+        columns,
+      };
+    }
+
+    distinctDates.add(parsedDate);
+    if (distinctDates.size > 1) {
+      return {
+        valid: false,
+        errorCode: 'DATE_MISMATCH',
+        reason: `Multiple DATE1 values found inside CSV (${Array.from(distinctDates).join(', ')})`,
+        rowsCount,
+        parsedIsoDates: Array.from(distinctDates).sort(),
+        columns,
+      };
+    }
+
+    const close = toNum(cols[closeIdx]);
+    const qty = toNum(cols[qtyIdx]);
+    const turn = toNum(cols[turnIdx]);
+    const delivPerRaw = cols[delivPerIdx];
+    const delivPer = toNum(delivPerRaw);
+
+    if (close === null || close <= 0 || qty === null || qty < 0 || turn === null || turn < 0) {
+      malformedCount++;
+      if (malformedCount > 5) {
+        return {
+          valid: false,
+          errorCode: 'MALFORMED_ROWS',
+          reason: `Corrupted numeric OHLCV/turnover values in Bhavcopy CSV (line ${i + 1})`,
+          rowsCount,
+          parsedIsoDates: Array.from(distinctDates).sort(),
+          columns,
+        };
+      }
+      continue;
+    }
+
+    if (!isBlankOrDashNumeric(delivPerRaw) && (delivPer === null || delivPer < 0 || delivPer > 100)) {
+      malformedCount++;
+      if (malformedCount > 5) {
+        return {
+          valid: false,
+          errorCode: 'MALFORMED_ROWS',
+          reason: `Invalid DELIV_PER '${(delivPerRaw || '').trim()}' on line ${i + 1}`,
+          rowsCount,
+          parsedIsoDates: Array.from(distinctDates).sort(),
+          columns,
+        };
+      }
+      continue;
+    }
+
+    validNumericRows++;
+    if (delivPer !== null && (series === 'EQ' || series === 'BE' || series === 'BZ')) {
+      validDeliveryRows++;
+    }
+  }
+
+  const parsedIsoDates = Array.from(distinctDates).sort();
+  const minValidRequired = Math.min(minRows, Math.max(10, Math.floor(minRows * 0.8)));
+  if (malformedCount > 0 || validNumericRows < minValidRequired || validDeliveryRows === 0) {
+    return {
+      valid: false,
+      errorCode: 'MALFORMED_ROWS',
+      reason: `Bhavcopy CSV contains ${malformedCount} malformed rows (${validNumericRows} valid numeric rows, ${validDeliveryRows} valid EQ/BE/BZ delivery rows)`,
+      rowsCount,
+      parsedIsoDates,
+      columns,
+    };
+  }
+
+  return {
+    valid: true,
+    rowsCount,
+    parsedIsoDates,
+    columns,
+  };
+}
+
+export function validateBhavcopyFile(
+  filePath: string,
+  expectedIso?: string,
+  options?: { minRows?: number; useCache?: boolean }
+): BhavcopyValidationResult {
+  const minRows = Math.max(1, options?.minRows ?? DEFAULT_MIN_BHAVCOPY_ROWS);
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(filePath);
+    if (!st.isFile()) {
+      return {
+        valid: false,
+        errorCode: 'EMPTY',
+        reason: 'Target path is not a regular file',
+        rowsCount: 0,
+        parsedIsoDates: [],
+        columns: [],
+      };
+    }
+  } catch {
+    return {
+      valid: false,
+      errorCode: 'EMPTY',
+      reason: 'Bhavcopy file does not exist',
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns: [],
+    };
+  }
+
+  if (st.size === 0) {
+    return {
+      valid: false,
+      errorCode: 'EMPTY',
+      reason: 'Bhavcopy CSV file is 0 bytes',
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns: [],
+    };
+  }
+
+  const cacheKey = `${filePath}|${expectedIso ?? ''}|${minRows}`;
+  const sig = `${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+  if (options?.useCache) {
+    const cached = VALIDATED_FILE_STAT_CACHE.get(cacheKey);
+    if (cached && cached.sig === sig) {
+      return cached.result;
+    }
+  }
+
+  let content = '';
+  try {
+    content = fs.readFileSync(filePath, 'utf-8');
+  } catch (err) {
+    return {
+      valid: false,
+      errorCode: 'EMPTY',
+      reason: `Failed to read Bhavcopy file: ${(err as Error).message}`,
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns: [],
+    };
+  }
+
+  const result = validateBhavcopyCsvText(content, expectedIso, { minRows });
+  if (options?.useCache) {
+    VALIDATED_FILE_STAT_CACHE.set(cacheKey, { sig, result });
+  }
+  return result;
+}
+
+function addDaysIso(iso: string, deltaDays: number): string {
+  const ms = Date.parse(`${iso}T00:00:00Z`);
+  if (!Number.isFinite(ms)) return iso;
+  return new Date(ms + deltaDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+function resolveLatestExpectedEodDate(
+  calendar: NseTradingCalendarData,
+  validDatesSet: Set<string>,
+  options?: { referenceIsoDate?: string; asOfEodClosed?: boolean }
+): string {
+  let refIso = options?.referenceIsoDate;
+  let includeRefDayIfTrading = options?.asOfEodClosed ?? true;
+
+  if (!refIso || !isValidCalendarIso(refIso)) {
+    const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    refIso = nowIst.toISOString().slice(0, 10);
+    const istMinutes = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
+    if (options?.asOfEodClosed === undefined) {
+      // On an active NSE trading day before ~18:30 IST post-close Bhavcopy release,
+      // today's EOD file is not overdue yet unless already cached/validated.
+      includeRefDayIfTrading = istMinutes >= 18 * 60 + 30 || validDatesSet.has(refIso);
+    }
+  }
+
+  const startOffset = includeRefDayIfTrading || !isNseTradingDay(refIso, calendar) ? 0 : 1;
+  for (let offset = startOffset; offset <= 20; offset++) {
+    const candidate = addDaysIso(refIso, -offset);
+    if (isNseTradingDay(candidate, calendar)) {
+      return candidate;
+    }
+  }
+  return '';
+}
+
+export function auditBhavcopyArchiveContinuity(options?: {
+  deliveryDir?: string;
+  rootDir?: string;
+  referenceIsoDate?: string;
+  asOfEodClosed?: boolean;
+  minSessions?: number;
+  minRows?: number;
+  recentLookbackCalendarDays?: number;
+  useValidationCache?: boolean;
+}): BhavcopyArchiveAudit {
+  const rootDir = options?.rootDir ?? process.cwd();
+  const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
+  const minSessions = Math.max(1, options?.minSessions ?? 200);
+  const minRows = Math.max(1, options?.minRows ?? DEFAULT_MIN_BHAVCOPY_ROWS);
+  const recentLookbackCalendarDays = Math.max(7, options?.recentLookbackCalendarDays ?? 30);
+  const useCache = options?.useValidationCache ?? true;
+
+  const calendar = loadNseTradingCalendar(rootDir);
+  const validFiles: ValidatedBhavcopyFileEntry[] = [];
+  const invalidFiles: BhavcopyInvalidFileEntry[] = [];
+  const duplicateFiles: string[] = [];
+  const canonicalDatesOnDisk: string[] = [];
+  const seenInternalDates = new Map<string, string>();
+  let filenameCount = 0;
+
+  if (fs.existsSync(deliveryDir)) {
+    const entries = fs.readdirSync(deliveryDir).sort();
+    for (const f of entries) {
+      // Preserve unrelated operational files such as v8_delivery_scan_streak_state.csv
+      if (!/^sec_bhavdata_full_/i.test(f)) continue;
+      const fullPath = path.join(deliveryDir, f);
+      let isRegularFile = false;
+      try {
+        isRegularFile = fs.statSync(fullPath).isFile();
+      } catch {
+        isRegularFile = false;
+      }
+      if (!isRegularFile) continue;
+
+      filenameCount++;
+      const parsedIso = parseBhavcopyFilenameDate(f);
+      if (!parsedIso) {
+        const looksDuplicate = /\(\d+\)|copy|dup|\.bak/i.test(f);
+        if (looksDuplicate) {
+          duplicateFiles.push(f);
+        }
+        invalidFiles.push({
+          filename: f,
+          fileDate: null,
+          errorCode: looksDuplicate ? 'DUPLICATE_FILENAME' : 'INVALID_FILENAME_DATE',
+          reason: looksDuplicate
+            ? `Non-canonical duplicate Bhavcopy filename '${f}'`
+            : `Filename '${f}' does not encode a valid DDMMYYYY calendar date`,
+        });
+        continue;
+      }
+
+      canonicalDatesOnDisk.push(parsedIso);
+      const check = validateBhavcopyFile(fullPath, parsedIso, { minRows, useCache });
+      if (!check.valid) {
+        invalidFiles.push({
+          filename: f,
+          fileDate: parsedIso,
+          errorCode: check.errorCode || 'MALFORMED_ROWS',
+          reason: check.reason || 'Bhavcopy validation failed',
+        });
+        continue;
+      }
+
+      const internalIso = check.parsedIsoDates[0] || parsedIso;
+      if (seenInternalDates.has(internalIso)) {
+        duplicateFiles.push(f);
+        invalidFiles.push({
+          filename: f,
+          fileDate: parsedIso,
+          errorCode: 'DUPLICATE_DATE',
+          reason: `Duplicate Bhavcopy date '${internalIso}' already provided by '${seenInternalDates.get(internalIso)}'`,
+        });
+        continue;
+      }
+
+      seenInternalDates.set(internalIso, f);
+      validFiles.push({
+        dir: deliveryDir,
+        f,
+        iso: parsedIso,
+        rowsCount: check.rowsCount,
+      });
+    }
+  }
+
+  validFiles.sort((a, b) => a.iso.localeCompare(b.iso));
+  const validDates = validFiles.map((x) => x.iso);
+  const validDatesSet = new Set(validDates);
+  const latestValidatedEodDate = validDates[validDates.length - 1] || '';
+
+  const latestExpectedEodDate = resolveLatestExpectedEodDate(calendar, validDatesSet, {
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+  });
+
+  const allCandidateDates = [...canonicalDatesOnDisk].sort();
+  const earliestCandidate = validDates[0] || allCandidateDates[0] || '';
+
+  const expectedTradingSessionDates: string[] = [];
+  if (latestExpectedEodDate) {
+    if (earliestCandidate && earliestCandidate <= latestExpectedEodDate) {
+      let cur = earliestCandidate;
+      while (cur <= latestExpectedEodDate) {
+        if (isNseTradingDay(cur, calendar)) {
+          expectedTradingSessionDates.push(cur);
+        }
+        cur = addDaysIso(cur, 1);
+      }
+    }
+
+    // If archive has fewer expected trading sessions than minSessions (e.g. brand-new or partial cache),
+    // extend expected range backwards using the NSE calendar until minSessions trading days are covered.
+    if (expectedTradingSessionDates.length < minSessions) {
+      let cursor =
+        expectedTradingSessionDates[0]
+          ? addDaysIso(expectedTradingSessionDates[0], -1)
+          : latestExpectedEodDate;
+      let guard = 0;
+      while (expectedTradingSessionDates.length < minSessions && guard < minSessions * 3) {
+        if (isNseTradingDay(cursor, calendar)) {
+          expectedTradingSessionDates.unshift(cursor);
+        }
+        cursor = addDaysIso(cursor, -1);
+        guard++;
+      }
+    }
+  }
+
+  const expectedSet = new Set(expectedTradingSessionDates);
+  const missingSessionDates = expectedTradingSessionDates.filter((d) => !validDatesSet.has(d));
+
+  const recentWindowStart = latestExpectedEodDate
+    ? addDaysIso(latestExpectedEodDate, -(recentLookbackCalendarDays - 1))
+    : '';
+  const recentExpectedDates = recentWindowStart
+    ? expectedTradingSessionDates.filter((d) => d >= recentWindowStart && d <= latestExpectedEodDate)
+    : [];
+  const recentMissingSessionDates = recentExpectedDates.filter((d) => !validDatesSet.has(d));
+  const invalidRecentFiles = recentWindowStart
+    ? invalidFiles.filter(
+        (inv) =>
+          inv.fileDate !== null &&
+          inv.fileDate >= recentWindowStart &&
+          inv.fileDate <= latestExpectedEodDate
+      )
+    : [];
+
+  // Any invalid file whose date is expected inside the archive also represents an unmet session
+  const unmetInvalidInExpected = invalidFiles.filter(
+    (inv) => inv.fileDate !== null && expectedSet.has(inv.fileDate) && !validDatesSet.has(inv.fileDate)
+  ).length;
+  void unmetInvalidInExpected;
+
+  const latestExpectedMissing =
+    Boolean(latestExpectedEodDate) && !validDatesSet.has(latestExpectedEodDate);
+  const recentHistoryComplete =
+    validFiles.length > 0 &&
+    recentExpectedDates.length > 0 &&
+    recentMissingSessionDates.length === 0 &&
+    invalidRecentFiles.length === 0 &&
+    !latestExpectedMissing;
+
+  let dataContinuityStatus: BhavcopyDataContinuityStatus;
+  if (!recentHistoryComplete) {
+    dataContinuityStatus = 'INCOMPLETE_RECENT_HISTORY';
+  } else if (invalidFiles.length > 0) {
+    dataContinuityStatus = 'INVALID_FILES_DETECTED';
+  } else if (missingSessionDates.length > 0) {
+    dataContinuityStatus = 'MISSING_HISTORICAL_SESSIONS';
+  } else if (validFiles.length < minSessions) {
+    dataContinuityStatus = 'INSUFFICIENT_HISTORY';
+  } else {
+    dataContinuityStatus = 'COMPLETE';
+  }
+
+  return {
+    filenameCount,
+    validatedFileCount: validFiles.length,
+    expectedTradingSessionCount: expectedTradingSessionDates.length,
+    missingSessionCount: missingSessionDates.length,
+    invalidFileCount: invalidFiles.length,
+    duplicateFileCount: duplicateFiles.length,
+    latestValidatedEodDate,
+    latestExpectedEodDate,
+    dataContinuityStatus,
+    recentHistoryComplete,
+    missingSessionDates,
+    recentMissingSessionDates,
+    invalidFiles,
+    duplicateFiles,
+    validFiles,
+    validDates,
+    expectedTradingSessionDates,
+    earliestExpectedDate: expectedTradingSessionDates[0] || earliestCandidate || '',
+  };
+}
+
+export function getCachedBhavcopyDates(
+  deliveryDir?: string,
+  options?: { minRows?: number; useValidationCache?: boolean }
+): string[] {
+  const dir = deliveryDir ?? path.join(process.cwd(), 'data', 'cache', 'delivery');
+  if (!fs.existsSync(dir)) return [];
+  const minRows = Math.max(1, options?.minRows ?? DEFAULT_MIN_BHAVCOPY_ROWS);
+  const useCache = options?.useValidationCache ?? true;
+
+  const dates: string[] = [];
+  for (const f of fs.readdirSync(dir)) {
+    const iso = parseBhavcopyFilenameDate(f);
+    if (!iso) continue;
+    const fullPath = path.join(dir, f);
+    const validation = validateBhavcopyFile(fullPath, iso, { minRows, useCache });
+    if (validation.valid) {
+      dates.push(iso);
+    }
+  }
+  return Array.from(new Set(dates)).sort();
+}
+
+export async function downloadAndValidateBhavcopyForDate(
   iso: string,
-  deliveryDir: string
+  deliveryDir: string,
+  options?: { minRows?: number; fetchImpl?: typeof fetch }
 ): Promise<{
-  status: 'DOWNLOADED' | 'ALREADY_CACHED' | 'UNAVAILABLE';
+  status: 'DOWNLOADED' | 'REPAIRED' | 'ALREADY_CACHED' | 'UNAVAILABLE';
   filePath: string;
   filename: string;
   rowsCount?: number;
+  hadInvalidExistingFile?: boolean;
   error?: string;
 }> {
+  if (!isValidCalendarIso(iso)) {
+    return {
+      status: 'UNAVAILABLE',
+      filePath: path.join(deliveryDir, `sec_bhavdata_full_invalid.csv`),
+      filename: '',
+      error: `Invalid ISO trading date '${iso}'`,
+    };
+  }
+
   const [yyyy, mm, dd] = iso.split('-');
   const token = `${dd}${mm}${yyyy}`;
   const filename = `sec_bhavdata_full_${token}.csv`;
   const filePath = path.join(deliveryDir, filename);
+  const minRows = Math.max(1, options?.minRows ?? DEFAULT_MIN_BHAVCOPY_ROWS);
+  const fetchFn = options?.fetchImpl ?? fetch;
 
-  // Never overwrite or delete already-cached historical Bhavcopy files
-  if (fs.existsSync(filePath) && fs.statSync(filePath).size > 1000) {
-    return { status: 'ALREADY_CACHED', filePath, filename };
+  const existedBefore = fs.existsSync(filePath);
+  if (existedBefore) {
+    const existingValidation = validateBhavcopyFile(filePath, iso, { minRows, useCache: false });
+    if (existingValidation.valid) {
+      // Never overwrite or delete already-valid cached historical Bhavcopy files
+      return {
+        status: 'ALREADY_CACHED',
+        filePath,
+        filename,
+        rowsCount: existingValidation.rowsCount,
+      };
+    }
   }
 
+  fs.mkdirSync(deliveryDir, { recursive: true });
   const url = `https://nsearchives.nseindia.com/products/content/${filename}`;
   try {
-    const res = await fetch(url, {
+    const res = await fetchFn(url, {
       headers: {
         'User-Agent': UA,
         Accept: 'text/csv,text/plain,*/*',
@@ -630,72 +1389,66 @@ async function downloadAndValidateBhavcopyForDate(
       signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) {
-      return { status: 'UNAVAILABLE', filePath, filename, error: `${iso}: HTTP ${res.status}` };
-    }
-    const text = await res.text();
-    const trimmed = text.trimStart();
-    if (!trimmed || trimmed.toLowerCase().startsWith('<html') || trimmed.startsWith('<!')) {
-      return { status: 'UNAVAILABLE', filePath, filename, error: `${iso}: NSE returned HTML instead of CSV` };
-    }
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length < 100) {
-      return { status: 'UNAVAILABLE', filePath, filename, error: `${iso}: CSV too short (${lines.length} lines)` };
-    }
-    const headers = lines[0].split(',').map((h) => h.trim().toUpperCase());
-    const dateIdx = headers.indexOf('DATE1');
-    if (
-      dateIdx < 0 ||
-      !headers.includes('SYMBOL') ||
-      !headers.includes('CLOSE_PRICE') ||
-      !headers.includes('DELIV_PER')
-    ) {
-      return { status: 'UNAVAILABLE', filePath, filename, error: `${iso}: Required Bhavcopy columns missing` };
-    }
-    const firstDateRaw = lines[1].split(',')[dateIdx] || '';
-    const lastDateRaw = lines[lines.length - 1].split(',')[dateIdx] || '';
-    const parsedFirst = parseBhavDateToIso(firstDateRaw);
-    const parsedLast = parseBhavDateToIso(lastDateRaw);
-    if (parsedFirst !== iso || (parsedLast && parsedLast !== iso)) {
       return {
         status: 'UNAVAILABLE',
         filePath,
         filename,
-        error: `${iso}: Internal DATE1 (${parsedFirst}/${parsedLast}) mismatches filename date`,
+        hadInvalidExistingFile: existedBefore,
+        error: `${iso}: HTTP ${res.status}`,
+      };
+    }
+    const text = await res.text();
+    const validation = validateBhavcopyCsvText(text, iso, { minRows });
+    if (!validation.valid) {
+      return {
+        status: 'UNAVAILABLE',
+        filePath,
+        filename,
+        hadInvalidExistingFile: existedBefore,
+        error: `${iso}: ${validation.reason || validation.errorCode || 'Invalid CSV payload'}`,
       };
     }
 
     atomicWriteFileSync(filePath, text);
     return {
-      status: 'DOWNLOADED',
+      status: existedBefore ? 'REPAIRED' : 'DOWNLOADED',
       filePath,
       filename,
-      rowsCount: lines.length - 1,
+      rowsCount: validation.rowsCount,
+      hadInvalidExistingFile: existedBefore,
     };
   } catch (err) {
     return {
       status: 'UNAVAILABLE',
       filePath,
       filename,
+      hadInvalidExistingFile: existedBefore,
       error: `${iso}: ${(err as Error).message}`,
     };
   }
 }
 
 export async function fetchNseBhavcopyForDate(
-  targetIsoDate?: string
+  targetIsoDate?: string,
+  options?: {
+    deliveryDir?: string;
+    rootDir?: string;
+    minRows?: number;
+    fetchImpl?: typeof fetch;
+  }
 ): Promise<{
-  status: 'DOWNLOADED' | 'ALREADY_CACHED' | 'UNAVAILABLE';
+  status: 'DOWNLOADED' | 'REPAIRED' | 'ALREADY_CACHED' | 'UNAVAILABLE';
   date: string;
   filePath?: string;
   rowsCount?: number;
   message: string;
 }> {
-  const calendar = loadNseTradingCalendar();
+  const rootDir = options?.rootDir ?? process.cwd();
+  const calendar = loadNseTradingCalendar(rootDir);
   const candidates: string[] = [];
-  if (targetIsoDate && /^\d{4}-\d{2}-\d{2}$/.test(targetIsoDate)) {
+  if (targetIsoDate && isValidCalendarIso(targetIsoDate)) {
     candidates.push(targetIsoDate);
   } else {
-    // Check IST today and walk back up to 7 calendar days for latest trading session
     const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
     for (let offset = 0; offset < 7; offset++) {
       const d = new Date(nowIst.getTime() - offset * 24 * 60 * 60 * 1000);
@@ -705,28 +1458,35 @@ export async function fetchNseBhavcopyForDate(
     }
   }
 
-  const deliveryDir = path.join(process.cwd(), 'data', 'cache', 'delivery');
+  const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
   fs.mkdirSync(deliveryDir, { recursive: true });
 
   const errors: string[] = [];
 
   for (const iso of candidates) {
-    const res = await downloadAndValidateBhavcopyForDate(iso, deliveryDir);
+    const res = await downloadAndValidateBhavcopyForDate(iso, deliveryDir, {
+      minRows: options?.minRows,
+      fetchImpl: options?.fetchImpl,
+    });
     if (res.status === 'ALREADY_CACHED') {
       return {
         status: 'ALREADY_CACHED',
         date: iso,
         filePath: res.filename,
-        message: `Latest available NSE Bhavcopy (${iso}) is already cached locally.`,
+        rowsCount: res.rowsCount,
+        message: `Latest available NSE Bhavcopy (${iso}) is validated and cached locally.`,
       };
     }
-    if (res.status === 'DOWNLOADED') {
+    if (res.status === 'DOWNLOADED' || res.status === 'REPAIRED') {
       return {
-        status: 'DOWNLOADED',
+        status: res.status,
         date: iso,
         filePath: res.filename,
         rowsCount: res.rowsCount,
-        message: `Downloaded and validated NSE Bhavcopy for ${iso} (${res.rowsCount} rows).`,
+        message:
+          res.status === 'REPAIRED'
+            ? `Repaired invalid NSE Bhavcopy for ${iso} (${res.rowsCount} rows).`
+            : `Downloaded and validated NSE Bhavcopy for ${iso} (${res.rowsCount} rows).`,
       };
     }
     if (res.error) errors.push(res.error);
@@ -744,123 +1504,223 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
   targetSessions?: number;
   maxLookbackCalendarDays?: number;
   referenceIsoDate?: string;
+  asOfEodClosed?: boolean;
   concurrency?: number;
+  deliveryDir?: string;
+  rootDir?: string;
+  minRows?: number;
+  fetchImpl?: typeof fetch;
 }): Promise<{
   initialCachedCount: number;
   finalCachedCount: number;
   downloadedDates: string[];
+  repairedDates: string[];
+  unavailableDates: string[];
   meetsMinSessions: boolean;
   minSessions: number;
+  audit: BhavcopyArchiveAudit;
   message: string;
 }> {
   const minSessions = Math.max(1, options?.minSessions ?? 200);
   const targetSessions = Math.max(minSessions, options?.targetSessions ?? 220);
   const maxLookback = Math.max(minSessions, options?.maxLookbackCalendarDays ?? 400);
   const concurrency = Math.min(8, Math.max(1, options?.concurrency ?? 5));
-
-  const deliveryDir = path.join(process.cwd(), 'data', 'cache', 'delivery');
+  const rootDir = options?.rootDir ?? process.cwd();
+  const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
   fs.mkdirSync(deliveryDir, { recursive: true });
 
-  const existingDates = getCachedBhavcopyDates(deliveryDir);
-  const initialCachedCount = existingDates.length;
-  if (initialCachedCount >= targetSessions) {
+  const initialAudit = auditBhavcopyArchiveContinuity({
+    deliveryDir,
+    rootDir,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+    minSessions,
+    minRows: options?.minRows,
+    useValidationCache: false,
+  });
+
+  const initialCachedCount = initialAudit.validatedFileCount;
+  const calendar = loadNseTradingCalendar(rootDir);
+
+  // Never short-circuit merely on file count > 220: inspect all missing calendar gaps,
+  // invalid cached files, and missing recent 30D sessions first.
+  const repairAndGapDates = new Set<string>(initialAudit.missingSessionDates);
+  for (const inv of initialAudit.invalidFiles) {
+    if (inv.fileDate && isNseTradingDay(inv.fileDate, calendar)) {
+      repairAndGapDates.add(inv.fileDate);
+    }
+  }
+
+  const orderedTargets = Array.from(repairAndGapDates).sort((a, b) => b.localeCompare(a));
+
+  if (initialCachedCount < targetSessions) {
+    const existingSet = new Set(initialAudit.validDates);
+    const refIso =
+      initialAudit.latestExpectedEodDate || options?.referenceIsoDate || toIstDateIso();
+    const refMs = Date.parse(`${refIso}T00:00:00Z`);
+    const neededAdditional = targetSessions - initialCachedCount;
+    let queuedHistorical = 0;
+
+    for (let offset = 0; offset <= maxLookback && queuedHistorical < neededAdditional; offset++) {
+      const iso = new Date(refMs - offset * 86_400_000).toISOString().slice(0, 10);
+      if (!isNseTradingDay(iso, calendar)) continue;
+      if (!existingSet.has(iso) && !repairAndGapDates.has(iso)) {
+        orderedTargets.push(iso);
+        repairAndGapDates.add(iso);
+        queuedHistorical++;
+      }
+    }
+  }
+
+  if (orderedTargets.length === 0 && initialCachedCount >= targetSessions) {
     return {
       initialCachedCount,
       finalCachedCount: initialCachedCount,
       downloadedDates: [],
+      repairedDates: [],
+      unavailableDates: [],
       meetsMinSessions: initialCachedCount >= minSessions,
       minSessions,
-      message: `Local Bhavcopy archive already holds ${initialCachedCount} actual trading sessions (>= ${minSessions}).`,
+      audit: initialAudit,
+      message: `Local Bhavcopy archive validated ${initialCachedCount} continuous NSE sessions (>= ${minSessions}).`,
     };
   }
 
-  const existingSet = new Set(existingDates);
-  const calendar = loadNseTradingCalendar();
-  const refIso = options?.referenceIsoDate || toIstDateIso();
-  const refMs = Date.parse(`${refIso}T00:00:00Z`);
-
-  const missingCandidates: string[] = [];
-  for (let offset = 0; offset <= maxLookback; offset++) {
-    const iso = new Date(refMs - offset * 86_400_000).toISOString().slice(0, 10);
-    if (!isNseTradingDay(iso, calendar)) continue;
-    if (!existingSet.has(iso)) {
-      missingCandidates.push(iso);
-    }
-  }
-
   const downloadedDates: string[] = [];
-  let currentCount = initialCachedCount;
+  const repairedDates: string[] = [];
+  const unavailableDates: string[] = [];
 
-  for (let i = 0; i < missingCandidates.length && currentCount < targetSessions; i += concurrency) {
-    const needed = targetSessions - currentCount;
-    const batch = missingCandidates.slice(i, i + Math.min(concurrency, needed + 1));
+  for (let i = 0; i < orderedTargets.length; i += concurrency) {
+    const batch = orderedTargets.slice(i, i + concurrency);
     const settled = await Promise.all(
       batch.map(async (iso) => ({
         iso,
-        res: await downloadAndValidateBhavcopyForDate(iso, deliveryDir),
+        res: await downloadAndValidateBhavcopyForDate(iso, deliveryDir, {
+          minRows: options?.minRows,
+          fetchImpl: options?.fetchImpl,
+        }),
       }))
     );
 
     for (const item of settled) {
       if (item.res.status === 'DOWNLOADED') {
         downloadedDates.push(item.iso);
-        currentCount += 1;
+      } else if (item.res.status === 'REPAIRED') {
+        downloadedDates.push(item.iso);
+        repairedDates.push(item.iso);
+      } else if (item.res.status === 'UNAVAILABLE') {
+        unavailableDates.push(item.iso);
       }
     }
 
-    if (currentCount < targetSessions && i + batch.length < missingCandidates.length) {
+    if (i + batch.length < orderedTargets.length) {
       await new Promise((r) => setTimeout(r, 100));
     }
   }
 
   downloadedDates.sort();
-  const finalDates = getCachedBhavcopyDates(deliveryDir);
-  const finalCachedCount = finalDates.length;
+  repairedDates.sort();
+  unavailableDates.sort();
+
+  const finalAudit = auditBhavcopyArchiveContinuity({
+    deliveryDir,
+    rootDir,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+    minSessions,
+    minRows: options?.minRows,
+    useValidationCache: false,
+  });
+  const finalCachedCount = finalAudit.validatedFileCount;
 
   return {
     initialCachedCount,
     finalCachedCount,
     downloadedDates,
+    repairedDates,
+    unavailableDates,
     meetsMinSessions: finalCachedCount >= minSessions,
     minSessions,
+    audit: finalAudit,
     message:
       downloadedDates.length > 0
-        ? `Backfilled ${downloadedDates.length} NSE Bhavcopy session(s) (${downloadedDates[0]} to ${downloadedDates[downloadedDates.length - 1]}). Total cached sessions: ${finalCachedCount}.`
-        : `Cached ${finalCachedCount} NSE Bhavcopy sessions (target ${minSessions}).`,
+        ? `Validated/fetched ${downloadedDates.length} NSE Bhavcopy session(s) (${repairedDates.length} repaired, ${unavailableDates.length} unavailable). Validated sessions: ${finalCachedCount}.`
+        : `Validated ${finalCachedCount} NSE Bhavcopy sessions (missing=${finalAudit.missingSessionCount}, invalid=${finalAudit.invalidFileCount}).`,
   };
 }
 
-export async function syncLatestBhavcopiesCatchup(lookbackCalendarDays = 10): Promise<{
+export async function syncLatestBhavcopiesCatchup(
+  lookbackCalendarDays = 30,
+  options?: {
+    deliveryDir?: string;
+    rootDir?: string;
+    referenceIsoDate?: string;
+    asOfEodClosed?: boolean;
+    minSessions?: number;
+    minRows?: number;
+    fetchImpl?: typeof fetch;
+  }
+): Promise<{
   downloadedDates: string[];
+  repairedDates: string[];
+  unavailableDates: string[];
   latestCachedDate: string;
+  latestExpectedEodDate: string;
   todayIstIso: string;
   todayPublishedYet: boolean;
   checkedDates: string[];
+  audit: BhavcopyArchiveAudit;
   message: string;
 }> {
-  const deliveryDir = path.join(process.cwd(), 'data', 'cache', 'delivery');
+  const rootDir = options?.rootDir ?? process.cwd();
+  const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
   fs.mkdirSync(deliveryDir, { recursive: true });
 
-  const calendar = loadNseTradingCalendar();
+  const calendar = loadNseTradingCalendar(rootDir);
   const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-  const todayIstIso = nowIst.toISOString().slice(0, 10);
+  const todayIstIso =
+    options?.referenceIsoDate && isValidCalendarIso(options.referenceIsoDate)
+      ? options.referenceIsoDate
+      : nowIst.toISOString().slice(0, 10);
 
-  // Build trading-day candidates ordered oldest -> newest using NSE calendar (includes Muhurat special sessions)
-  const candidates: string[] = [];
-  for (let offset = lookbackCalendarDays; offset >= 0; offset--) {
-    const d = new Date(nowIst.getTime() - offset * 24 * 60 * 60 * 1000);
-    const iso = d.toISOString().slice(0, 10);
-    if (!isNseTradingDay(iso, calendar)) continue;
-    candidates.push(iso);
+  const preAudit = auditBhavcopyArchiveContinuity({
+    deliveryDir,
+    rootDir,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+    minSessions: options?.minSessions ?? 1,
+    minRows: options?.minRows,
+    recentLookbackCalendarDays: Math.max(30, lookbackCalendarDays),
+    useValidationCache: false,
+  });
+
+  // Check trading sessions in the lookback window PLUS any historical missing/invalid dates across the archive
+  const effectiveLookback = Math.max(30, lookbackCalendarDays);
+  const candidateSet = new Set<string>(preAudit.missingSessionDates);
+  for (const inv of preAudit.invalidFiles) {
+    if (inv.fileDate && isNseTradingDay(inv.fileDate, calendar)) {
+      candidateSet.add(inv.fileDate);
+    }
   }
+  for (let offset = effectiveLookback; offset >= 0; offset--) {
+    const iso = addDaysIso(todayIstIso, -offset);
+    if (!isNseTradingDay(iso, calendar)) continue;
+    candidateSet.add(iso);
+  }
+  const candidates = Array.from(candidateSet).sort();
 
   const downloadedDates: string[] = [];
+  const repairedDates: string[] = [];
+  const unavailableDates: string[] = [];
   const checkedDates: string[] = [];
   let todayPublishedYet = false;
 
   for (const iso of candidates) {
     checkedDates.push(iso);
-    const res = await downloadAndValidateBhavcopyForDate(iso, deliveryDir);
+    const res = await downloadAndValidateBhavcopyForDate(iso, deliveryDir, {
+      minRows: options?.minRows,
+      fetchImpl: options?.fetchImpl,
+    });
     if (res.status === 'ALREADY_CACHED') {
       if (iso === todayIstIso) todayPublishedYet = true;
       continue;
@@ -868,12 +1728,27 @@ export async function syncLatestBhavcopiesCatchup(lookbackCalendarDays = 10): Pr
     if (res.status === 'DOWNLOADED') {
       downloadedDates.push(iso);
       if (iso === todayIstIso) todayPublishedYet = true;
+    } else if (res.status === 'REPAIRED') {
+      downloadedDates.push(iso);
+      repairedDates.push(iso);
+      if (iso === todayIstIso) todayPublishedYet = true;
+    } else if (res.status === 'UNAVAILABLE') {
+      unavailableDates.push(iso);
     }
   }
 
-  const cachedIsos = getCachedBhavcopyDates(deliveryDir);
-  const latestCachedDate = cachedIsos[cachedIsos.length - 1] || '';
+  const postAudit = auditBhavcopyArchiveContinuity({
+    deliveryDir,
+    rootDir,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+    minSessions: options?.minSessions ?? 1,
+    minRows: options?.minRows,
+    recentLookbackCalendarDays: Math.max(30, lookbackCalendarDays),
+    useValidationCache: false,
+  });
 
+  const latestCachedDate = postAudit.latestValidatedEodDate;
   const isTradingToday = isNseTradingDay(todayIstIso, calendar);
   const pendingNote =
     isTradingToday && !todayPublishedYet && latestCachedDate < todayIstIso
@@ -882,15 +1757,21 @@ export async function syncLatestBhavcopiesCatchup(lookbackCalendarDays = 10): Pr
 
   const message =
     downloadedDates.length > 0
-      ? `Downloaded ${downloadedDates.length} new Bhavcopy session(s): ${downloadedDates.join(', ')}. Latest EOD: ${latestCachedDate}.${pendingNote}`
-      : `Scanner synced to latest available NSE Bhavcopy (${latestCachedDate}).${pendingNote}`;
+      ? `Synced ${downloadedDates.length} Bhavcopy session(s): ${downloadedDates.join(', ')}${
+          repairedDates.length > 0 ? ` (${repairedDates.length} repaired)` : ''
+        }. Latest validated EOD: ${latestCachedDate}.${pendingNote}`
+      : `Scanner synced to latest validated NSE Bhavcopy (${latestCachedDate}). Continuity: ${postAudit.dataContinuityStatus}.${pendingNote}`;
 
   return {
     downloadedDates,
+    repairedDates,
+    unavailableDates,
     latestCachedDate,
+    latestExpectedEodDate: postAudit.latestExpectedEodDate,
     todayIstIso,
     todayPublishedYet,
     checkedDates,
+    audit: postAudit,
     message,
   };
 }

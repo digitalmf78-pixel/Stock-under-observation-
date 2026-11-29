@@ -1,6 +1,1236 @@
 {
-  "lastSyncedUtc": "2026-11-27T08:23:31.339Z",
+  "lastSyncedUtc": "2026-11-29T08:32:54.021Z",
   "deals": [
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "BCP ASIA II TOPCO PTE. LTD.",
+      "buySell": "SELL",
+      "quantity": 3358016,
+      "tradePrice": 417,
+      "valueCr": 140.0293
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "BCP ASIA II TOPCO PTE . LTD .",
+      "buySell": "SELL",
+      "quantity": 3358015,
+      "tradePrice": 417,
+      "valueCr": 140.0292
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "OLD BRIDGE MUTUAL FUND",
+      "buySell": "BUY",
+      "quantity": 2400000,
+      "tradePrice": 417,
+      "valueCr": 100.08
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SGMART",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 685337,
+      "tradePrice": 918.47,
+      "valueCr": 62.9461
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SGMART",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 680645,
+      "tradePrice": 919.41,
+      "valueCr": 62.5792
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 756095,
+      "tradePrice": 774.17,
+      "valueCr": 58.5346
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 759232,
+      "tradePrice": 768.77,
+      "valueCr": 58.3675
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 737975,
+      "tradePrice": 775.12,
+      "valueCr": 57.2019
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 737852,
+      "tradePrice": 774.86,
+      "valueCr": 57.1732
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 645395,
+      "tradePrice": 781.89,
+      "valueCr": 50.4628
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 644965,
+      "tradePrice": 781.31,
+      "valueCr": 50.3918
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "STALLION ASSET PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 1198522,
+      "tradePrice": 417,
+      "valueCr": 49.9784
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 547031,
+      "tradePrice": 776.22,
+      "valueCr": 42.4616
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WAAREERTL",
+      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 545924,
+      "tradePrice": 776.66,
+      "valueCr": 42.3997
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RATNAVEER",
+      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
+      "buySell": "BUY",
+      "quantity": 1008383,
+      "tradePrice": 416.13,
+      "valueCr": 41.9618
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RATNAVEER",
+      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
+      "buySell": "SELL",
+      "quantity": 929156,
+      "tradePrice": 424.8,
+      "valueCr": 39.4705
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "AGIIL",
+      "clientName": "THAKKAR NILESHKUMAR FARSHURAM HUF",
+      "buySell": "BUY",
+      "quantity": 1150000,
+      "tradePrice": 307.77,
+      "valueCr": 35.3935
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "AGIIL",
+      "clientName": "CRAFT EMERGING MARKET FUND PCC- ELITE CAPITAL FUND",
+      "buySell": "SELL",
+      "quantity": 1094339,
+      "tradePrice": 306,
+      "valueCr": 33.4868
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAJIND",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 1250288,
+      "tradePrice": 250.49,
+      "valueCr": 31.3185
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAJIND",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 1207911,
+      "tradePrice": 249.98,
+      "valueCr": 30.1954
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "CITIGROUP GLOBAL MARKETS SINGAPORE PTE LIMITED",
+      "buySell": "BUY",
+      "quantity": 719425,
+      "tradePrice": 417,
+      "valueCr": 30
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "VIKRAMSOLR",
+      "clientName": "GIRIA SANJAY KUMAR",
+      "buySell": "SELL",
+      "quantity": 1967710,
+      "tradePrice": 140.67,
+      "valueCr": 27.6798
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 3715121,
+      "tradePrice": 68.48,
+      "valueCr": 25.4411
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 3715121,
+      "tradePrice": 68.44,
+      "valueCr": 25.4263
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RATNAVEER",
+      "clientName": "THAKKAR NILESHKUMAR FARSHURAM HUF",
+      "buySell": "SELL",
+      "quantity": 600000,
+      "tradePrice": 423.57,
+      "valueCr": 25.4142
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAJIND",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 998921,
+      "tradePrice": 253.17,
+      "valueCr": 25.2897
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAJIND",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 998921,
+      "tradePrice": 252.95,
+      "valueCr": 25.2677
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "INDGN",
+      "clientName": "AARABHI PARTNERS CONSULTANTS LLP",
+      "buySell": "SELL",
+      "quantity": 373150,
+      "tradePrice": 670,
+      "valueCr": 25.001
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "INDGN",
+      "clientName": "RAJESH BHASKARAN NAIR",
+      "buySell": "BUY",
+      "quantity": 373150,
+      "tradePrice": 670,
+      "valueCr": 25.001
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "ASHOKA INDIA EQUITY INVESTMENT TRUST PLC",
+      "buySell": "BUY",
+      "quantity": 599521,
+      "tradePrice": 417,
+      "valueCr": 25
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "MORGAN STANLEY ASIA SINGAPORE PTE",
+      "buySell": "BUY",
+      "quantity": 599521,
+      "tradePrice": 417,
+      "valueCr": 25
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "SUSQUEHANNA PACIFIC PTY LTD",
+      "buySell": "BUY",
+      "quantity": 599521,
+      "tradePrice": 417,
+      "valueCr": 25
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BLOCK",
+      "symbol": "IGIL",
+      "clientName": "WHITEOAK CAPITAL MUTUAL FUND",
+      "buySell": "BUY",
+      "quantity": 599521,
+      "tradePrice": 417,
+      "valueCr": 25
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAJIND",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 962429,
+      "tradePrice": 254.82,
+      "valueCr": 24.5246
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAJIND",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 962429,
+      "tradePrice": 254.5,
+      "valueCr": 24.4938
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RATNAVEER",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 550340,
+      "tradePrice": 412.2,
+      "valueCr": 22.685
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RATNAVEER",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 516526,
+      "tradePrice": 415.67,
+      "valueCr": 21.4704
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 1100228,
+      "tradePrice": 189,
+      "valueCr": 20.7943
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 1060615,
+      "tradePrice": 187.26,
+      "valueCr": 19.8611
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RATNAVEER",
+      "clientName": "HRTI PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 470540,
+      "tradePrice": 412.71,
+      "valueCr": 19.4197
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 2818584,
+      "tradePrice": 68.52,
+      "valueCr": 19.3129
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 2818584,
+      "tradePrice": 68.5,
+      "valueCr": 19.3073
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "GEOJITFSL",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 2387136,
+      "tradePrice": 77.81,
+      "valueCr": 18.5743
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "GEOJITFSL",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 2387136,
+      "tradePrice": 77.72,
+      "valueCr": 18.5528
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "HUBTOWN",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 863554,
+      "tradePrice": 214.79,
+      "valueCr": 18.5483
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "HUBTOWN",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 851697,
+      "tradePrice": 214.84,
+      "valueCr": 18.2979
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RATNAVEER",
+      "clientName": "HRTI PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 428321,
+      "tradePrice": 414.39,
+      "valueCr": 17.7492
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "HMAAGRO",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 3776373,
+      "tradePrice": 45.89,
+      "valueCr": 17.3298
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "HMAAGRO",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 3751711,
+      "tradePrice": 45.49,
+      "valueCr": 17.0665
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "HMAAGRO",
+      "clientName": "HRTI PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 3633899,
+      "tradePrice": 45.86,
+      "valueCr": 16.6651
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "MANAKCOAT",
+      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
+      "buySell": "SELL",
+      "quantity": 928287,
+      "tradePrice": 165.21,
+      "valueCr": 15.3362
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "MARSONS",
+      "clientName": "ANUPRIYA CONSULTANTS PVT LTD",
+      "buySell": "SELL",
+      "quantity": 1000000,
+      "tradePrice": 152.51,
+      "valueCr": 15.251
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "MANAKCOAT",
+      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
+      "buySell": "BUY",
+      "quantity": 903008,
+      "tradePrice": 162.34,
+      "valueCr": 14.6594
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "HMAAGRO",
+      "clientName": "HRTI PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 3079945,
+      "tradePrice": 46.52,
+      "valueCr": 14.3279
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "GEOJITFSL",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 1735221,
+      "tradePrice": 77.68,
+      "valueCr": 13.4792
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "GEOJITFSL",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 1735221,
+      "tradePrice": 77.65,
+      "valueCr": 13.474
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "GEOJITFSL",
+      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 1549673,
+      "tradePrice": 77.73,
+      "valueCr": 12.0456
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "GEOJITFSL",
+      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 1549673,
+      "tradePrice": 77.69,
+      "valueCr": 12.0394
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 1730806,
+      "tradePrice": 69,
+      "valueCr": 11.9426
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 1730806,
+      "tradePrice": 68.95,
+      "valueCr": 11.9339
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SHALPAINTS",
+      "clientName": "TIGER STRATEGIES FUND -I",
+      "buySell": "SELL",
+      "quantity": 1100000,
+      "tradePrice": 108.01,
+      "valueCr": 11.8811
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 587476,
+      "tradePrice": 188.54,
+      "valueCr": 11.0763
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 587476,
+      "tradePrice": 188.33,
+      "valueCr": 11.0639
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 920529,
+      "tradePrice": 115,
+      "valueCr": 10.5861
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 920529,
+      "tradePrice": 114.95,
+      "valueCr": 10.5815
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "IMC INDIA SECURITIES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 1406314,
+      "tradePrice": 68.59,
+      "valueCr": 9.6459
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "SELL",
+      "quantity": 1350815,
+      "tradePrice": 69.23,
+      "valueCr": 9.3517
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 495559,
+      "tradePrice": 188.48,
+      "valueCr": 9.3403
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 817211,
+      "tradePrice": 114.2,
+      "valueCr": 9.3325
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 815036,
+      "tradePrice": 114.15,
+      "valueCr": 9.3036
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 494034,
+      "tradePrice": 188.26,
+      "valueCr": 9.3007
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "QE SECURITIES LLP",
+      "buySell": "BUY",
+      "quantity": 1343400,
+      "tradePrice": 68.42,
+      "valueCr": 9.1915
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "IMC INDIA SECURITIES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 1316645,
+      "tradePrice": 68.57,
+      "valueCr": 9.0282
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "MIIL",
+      "clientName": "BAAHUBALI ENTERPRISE",
+      "buySell": "SELL",
+      "quantity": 120000,
+      "tradePrice": 661.25,
+      "valueCr": 7.935
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "JAGRAN",
+      "clientName": "AEGIS INVESTMENT FUND",
+      "buySell": "BUY",
+      "quantity": 1100000,
+      "tradePrice": 69.19,
+      "valueCr": 7.6109
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 401661,
+      "tradePrice": 189.21,
+      "valueCr": 7.5998
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 401661,
+      "tradePrice": 189.06,
+      "valueCr": 7.5938
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "PLUTUS WEALTH MANAGEMENT LLP",
+      "buySell": "SELL",
+      "quantity": 402925,
+      "tradePrice": 188.43,
+      "valueCr": 7.5923
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "PLUTUS WEALTH MANAGEMENT LLP",
+      "buySell": "BUY",
+      "quantity": 402925,
+      "tradePrice": 188.42,
+      "valueCr": 7.5919
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "CLT RESEARCH TECH PRIVATE LTD",
+      "buySell": "SELL",
+      "quantity": 366668,
+      "tradePrice": 190.41,
+      "valueCr": 6.9817
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "CLT RESEARCH TECH PRIVATE LTD",
+      "buySell": "BUY",
+      "quantity": 366668,
+      "tradePrice": 190.39,
+      "valueCr": 6.981
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "UNITECH",
+      "clientName": "ANKITA VISHAL SHAH",
+      "buySell": "BUY",
+      "quantity": 14182347,
+      "tradePrice": 4.72,
+      "valueCr": 6.6941
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 571134,
+      "tradePrice": 115.66,
+      "valueCr": 6.6057
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "ELIXIR WEALTH MANAGEMENT PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 343944,
+      "tradePrice": 191.81,
+      "valueCr": 6.5972
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 570560,
+      "tradePrice": 115.6,
+      "valueCr": 6.5957
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "DHAMPURSUG",
+      "clientName": "ELIXIR WEALTH MANAGEMENT PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 343944,
+      "tradePrice": 191.75,
+      "valueCr": 6.5951
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 544928,
+      "tradePrice": 114.34,
+      "valueCr": 6.2307
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 543739,
+      "tradePrice": 114.48,
+      "valueCr": 6.2247
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "J4S FINANCIAL SOLUTIONS LLP",
+      "buySell": "SELL",
+      "quantity": 449811,
+      "tradePrice": 114.73,
+      "valueCr": 5.1607
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "SOLARWORLD",
+      "clientName": "J4S FINANCIAL SOLUTIONS LLP",
+      "buySell": "BUY",
+      "quantity": 449811,
+      "tradePrice": 114.72,
+      "valueCr": 5.1602
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "UNITECH",
+      "clientName": "ANKITA VISHAL SHAH",
+      "buySell": "SELL",
+      "quantity": 10765964,
+      "tradePrice": 4.71,
+      "valueCr": 5.0708
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WATRANA",
+      "clientName": "ASSATRA CAPITAL VENTURES PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 165600,
+      "tradePrice": 244.68,
+      "valueCr": 4.0519
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "MANOMAY",
+      "clientName": "VISTAAR TRADING SERVICE PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 109857,
+      "tradePrice": 281.35,
+      "valueCr": 3.0908
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "MANOMAY",
+      "clientName": "VISTAAR TRADING SERVICE PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 105406,
+      "tradePrice": 281.39,
+      "valueCr": 2.966
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "RFBL",
+      "clientName": "L7 HITECH PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 216000,
+      "tradePrice": 128.54,
+      "valueCr": 2.7765
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "BRACEPORT",
+      "clientName": "CORE INC",
+      "buySell": "BUY",
+      "quantity": 198400,
+      "tradePrice": 118.76,
+      "valueCr": 2.3562
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "WATRANA",
+      "clientName": "SHRIPAL V VORA (HUF)",
+      "buySell": "BUY",
+      "quantity": 94200,
+      "tradePrice": 237.83,
+      "valueCr": 2.2404
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "NECCLTD",
+      "clientName": "N E C C AUTOMOBILES PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 750000,
+      "tradePrice": 26.27,
+      "valueCr": 1.9703
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "KSHITIJPOL",
+      "clientName": "BHAVISHYA ECOMMERCE PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 3269592,
+      "tradePrice": 4.22,
+      "valueCr": 1.3798
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "VIJAYPD",
+      "clientName": "YASH HITESH PATEL",
+      "buySell": "SELL",
+      "quantity": 162000,
+      "tradePrice": 80.69,
+      "valueCr": 1.3072
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "KSHITIJPOL",
+      "clientName": "BHAVISHYA ECOMMERCE PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 2759016,
+      "tradePrice": 4.23,
+      "valueCr": 1.1671
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "AJAY MAKHIJA",
+      "buySell": "SELL",
+      "quantity": 400000,
+      "tradePrice": 21,
+      "valueCr": 0.84
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "VIJAYPD",
+      "clientName": "FINVESTA FIRST",
+      "buySell": "BUY",
+      "quantity": 100000,
+      "tradePrice": 80.4,
+      "valueCr": 0.804
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "AKG",
+      "clientName": "KALAPI VINIT NAGADA",
+      "buySell": "SELL",
+      "quantity": 890004,
+      "tradePrice": 8.44,
+      "valueCr": 0.7512
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "BCPL",
+      "clientName": "ORION STOCKS LTD",
+      "buySell": "SELL",
+      "quantity": 100649,
+      "tradePrice": 65.27,
+      "valueCr": 0.6569
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "EVENTIONS",
+      "clientName": "L7 HITECH PRIVATE LIMITED",
+      "buySell": "SELL",
+      "quantity": 102000,
+      "tradePrice": 60.35,
+      "valueCr": 0.6156
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "BCPL",
+      "clientName": "IRAGE BROKING SERVICES LLP",
+      "buySell": "BUY",
+      "quantity": 86031,
+      "tradePrice": 65.35,
+      "valueCr": 0.5622
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "EVENTIONS",
+      "clientName": "L7 HITECH PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 70800,
+      "tradePrice": 60.11,
+      "valueCr": 0.4256
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "SACHIN GOVINDLAL MODI",
+      "buySell": "BUY",
+      "quantity": 104000,
+      "tradePrice": 21,
+      "valueCr": 0.2184
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "RATHOD MANOJ CHHAGANLAL HUF",
+      "buySell": "SELL",
+      "quantity": 102000,
+      "tradePrice": 21.13,
+      "valueCr": 0.2155
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "RATHOD MANOJ CHHAGANLAL HUF",
+      "buySell": "BUY",
+      "quantity": 102000,
+      "tradePrice": 21,
+      "valueCr": 0.2142
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "7SEA INVESTMENTS",
+      "buySell": "BUY",
+      "quantity": 100000,
+      "tradePrice": 21,
+      "valueCr": 0.21
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "PRAJAL BHANDARI",
+      "buySell": "BUY",
+      "quantity": 82000,
+      "tradePrice": 21,
+      "valueCr": 0.1722
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "INDUS WORLD TRADE LIMITED",
+      "buySell": "SELL",
+      "quantity": 80000,
+      "tradePrice": 21,
+      "valueCr": 0.168
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "MANSI SHARE AND STOCK BROKING PRIVATE LIMITED",
+      "buySell": "BUY",
+      "quantity": 76000,
+      "tradePrice": 21,
+      "valueCr": 0.1596
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "AKG",
+      "clientName": "SHRI MUKTA SHARES",
+      "buySell": "SELL",
+      "quantity": 163495,
+      "tradePrice": 8.65,
+      "valueCr": 0.1414
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "AKG",
+      "clientName": "SHRI MUKTA SHARES",
+      "buySell": "BUY",
+      "quantity": 167495,
+      "tradePrice": 8.3,
+      "valueCr": 0.139
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "BCPL",
+      "clientName": "ORION STOCKS LTD",
+      "buySell": "BUY",
+      "quantity": 15453,
+      "tradePrice": 65.34,
+      "valueCr": 0.101
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "BCPL",
+      "clientName": "IRAGE BROKING SERVICES LLP",
+      "buySell": "SELL",
+      "quantity": 8731,
+      "tradePrice": 65.35,
+      "valueCr": 0.0571
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "VIKRAMSOLR",
+      "clientName": "GIRIA SANJAY KUMAR",
+      "buySell": "BUY",
+      "quantity": 1644,
+      "tradePrice": 137.5,
+      "valueCr": 0.0226
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "ITALIANE",
+      "clientName": "SACHIN GOVINDLAL MODI",
+      "buySell": "SELL",
+      "quantity": 6000,
+      "tradePrice": 21,
+      "valueCr": 0.0126
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAXIS-RE3",
+      "clientName": "BENNETT COLEMAN & CO. LTD",
+      "buySell": "SELL",
+      "quantity": 1715144,
+      "tradePrice": 0.02,
+      "valueCr": 0.0034
+    },
+    {
+      "date": "2026-11-27",
+      "dealType": "BULK",
+      "symbol": "PRAXIS-RE3",
+      "clientName": "GLASTON MARIO MENEZES",
+      "buySell": "BUY",
+      "quantity": 830039,
+      "tradePrice": 0.02,
+      "valueCr": 0.0017
+    },
     {
       "date": "2026-11-26",
       "dealType": "BLOCK",
@@ -22010,1306 +23240,6 @@
       "quantity": 218,
       "tradePrice": 19.1,
       "valueCr": 0.0004
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "IIFLCAPS",
-      "clientName": "THELEME INDIA MASTER FUND LIMITED",
-      "buySell": "SELL",
-      "quantity": 3124131,
-      "tradePrice": 348.01,
-      "valueCr": 108.7229
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "PCJEWELLER",
-      "clientName": "JUMP TRADING FINANCIAL INDIA PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 56805595,
-      "tradePrice": 16.01,
-      "valueCr": 90.9458
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "PCJEWELLER",
-      "clientName": "JUMP TRADING FINANCIAL INDIA PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 56805595,
-      "tradePrice": 15.99,
-      "valueCr": 90.8321
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "BSOFT",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 2577981,
-      "tradePrice": 342.04,
-      "valueCr": 88.1773
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "BSOFT",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 2577981,
-      "tradePrice": 341.8,
-      "valueCr": 88.1154
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "BUY",
-      "quantity": 1400910,
-      "tradePrice": 554,
-      "valueCr": 77.6104
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1374174,
-      "tradePrice": 556.24,
-      "valueCr": 76.4371
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 1372566,
-      "tradePrice": 556.19,
-      "valueCr": 76.3407
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "BSOFT",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "SELL",
-      "quantity": 2244119,
-      "tradePrice": 338.7,
-      "valueCr": 76.0083
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "SELL",
-      "quantity": 1379804,
-      "tradePrice": 550.75,
-      "valueCr": 75.9927
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "BSOFT",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "BUY",
-      "quantity": 2148577,
-      "tradePrice": 339.16,
-      "valueCr": 72.8711
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1315179,
-      "tradePrice": 553.64,
-      "valueCr": 72.8136
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 1315179,
-      "tradePrice": 551.93,
-      "valueCr": 72.5887
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "BSOFT",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 2118846,
-      "tradePrice": 339.84,
-      "valueCr": 72.0069
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "BSOFT",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 2118846,
-      "tradePrice": 339.66,
-      "valueCr": 71.9687
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "BSOFT",
-      "clientName": "SOCIETE GENERALE",
-      "buySell": "BUY",
-      "quantity": 1647762,
-      "tradePrice": 341.78,
-      "valueCr": 56.3172
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "MONEYVIEW",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 10420885,
-      "tradePrice": 50.11,
-      "valueCr": 52.2191
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "MONEYVIEW",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 10420885,
-      "tradePrice": 50.01,
-      "valueCr": 52.1148
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "MONEYVIEW",
-      "clientName": "PLUTUS WEALTH MANAGEMENT LLP",
-      "buySell": "SELL",
-      "quantity": 9577042,
-      "tradePrice": 50.49,
-      "valueCr": 48.3545
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "MONEYVIEW",
-      "clientName": "PLUTUS WEALTH MANAGEMENT LLP",
-      "buySell": "BUY",
-      "quantity": 9577042,
-      "tradePrice": 50.46,
-      "valueCr": 48.3258
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 867992,
-      "tradePrice": 553.59,
-      "valueCr": 48.0512
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 866034,
-      "tradePrice": 553.73,
-      "valueCr": 47.9549
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "HRTI PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 705798,
-      "tradePrice": 554.31,
-      "valueCr": 39.1231
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "RAIN",
-      "clientName": "MATRUCHHAYA MERCANTILE PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1800000,
-      "tradePrice": 208.34,
-      "valueCr": 37.5012
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AEROFLEX",
-      "clientName": "HRTI PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 672075,
-      "tradePrice": 550.69,
-      "valueCr": 37.0105
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "EQUITASBNK",
-      "clientName": "SSPL SECURITIES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 6300000,
-      "tradePrice": 57.2,
-      "valueCr": 36.036
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "HUBTOWN",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "BUY",
-      "quantity": 1199476,
-      "tradePrice": 185.78,
-      "valueCr": 22.2839
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "HUBTOWN",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "SELL",
-      "quantity": 1116335,
-      "tradePrice": 190.4,
-      "valueCr": 21.255
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "HUBTOWN",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1127521,
-      "tradePrice": 188.23,
-      "valueCr": 21.2233
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "HUBTOWN",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 1127521,
-      "tradePrice": 188.14,
-      "valueCr": 21.2132
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "SHUKRAPHAR",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "BUY",
-      "quantity": 2699471,
-      "tradePrice": 76.33,
-      "valueCr": 20.6051
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "SHUKRAPHAR",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "SELL",
-      "quantity": 2692287,
-      "tradePrice": 76.4,
-      "valueCr": 20.5691
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "SIRCA",
-      "clientName": "ACME CAPITAL MARKET LIMITED",
-      "buySell": "BUY",
-      "quantity": 434228,
-      "tradePrice": 413.75,
-      "valueCr": 17.9662
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "SIRCA",
-      "clientName": "ACME CAPITAL MARKET LIMITED",
-      "buySell": "SELL",
-      "quantity": 434228,
-      "tradePrice": 413.56,
-      "valueCr": 17.9579
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "TECHNOCRAF",
-      "clientName": "ACME CAPITAL MARKET LIMITED",
-      "buySell": "SELL",
-      "quantity": 325769,
-      "tradePrice": 476,
-      "valueCr": 15.5066
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "TECHNOCRAF",
-      "clientName": "ACME CAPITAL MARKET LIMITED",
-      "buySell": "BUY",
-      "quantity": 325769,
-      "tradePrice": 473.12,
-      "valueCr": 15.4128
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "MUFIN",
-      "clientName": "AAKANKSHA SATYEN MAMTORA",
-      "buySell": "BUY",
-      "quantity": 1120000,
-      "tradePrice": 131.59,
-      "valueCr": 14.7381
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "MUFIN",
-      "clientName": "THREE WORDS CAPITAL PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 1090000,
-      "tradePrice": 131.51,
-      "valueCr": 14.3346
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "TECHNOCRAF",
-      "clientName": "GOVIND JI GUPTA",
-      "buySell": "BUY",
-      "quantity": 250000,
-      "tradePrice": 475.94,
-      "valueCr": 11.8985
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "STLNETWORK",
-      "clientName": "RAMDOOT REALTORS PVT LTD",
-      "buySell": "BUY",
-      "quantity": 2747100,
-      "tradePrice": 34.96,
-      "valueCr": 9.6039
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "ASIANTILES",
-      "clientName": "GOLDENDUNES BUILDHOME PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1891482,
-      "tradePrice": 46.72,
-      "valueCr": 8.837
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "ASIANTILES",
-      "clientName": "GOLDENDUNES BUILDERS AND DEVELOPERS PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 1891482,
-      "tradePrice": 46.71,
-      "valueCr": 8.8351
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCMSRIND",
-      "clientName": "MUGI CONSTRUCTIONS PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1394740,
-      "tradePrice": 58.86,
-      "valueCr": 8.2094
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "STLNETWORK",
-      "clientName": "RAMDOOT REALTORS PVT LTD",
-      "buySell": "SELL",
-      "quantity": 2245601,
-      "tradePrice": 35.25,
-      "valueCr": 7.9157
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "COMSYN",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "SELL",
-      "quantity": 253959,
-      "tradePrice": 211.21,
-      "valueCr": 5.3639
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCMSRIND",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 495665,
-      "tradePrice": 61.35,
-      "valueCr": 3.0409
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCMSRIND",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 483628,
-      "tradePrice": 60.88,
-      "valueCr": 2.9443
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "RAIN",
-      "clientName": "MATRUCHHAYA MERCANTILE PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 140896,
-      "tradePrice": 205.92,
-      "valueCr": 2.9013
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCMSRIND",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "BUY",
-      "quantity": 465511,
-      "tradePrice": 60.49,
-      "valueCr": 2.8159
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCMSRIND",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "SELL",
-      "quantity": 465498,
-      "tradePrice": 60.29,
-      "valueCr": 2.8065
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "VOLERCAR",
-      "clientName": "WEALTHWISE CAPITAL",
-      "buySell": "SELL",
-      "quantity": 61600,
-      "tradePrice": 299.33,
-      "valueCr": 1.8439
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "VNL",
-      "clientName": "SUNCITY SHARE BROKER PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 176404,
-      "tradePrice": 103.12,
-      "valueCr": 1.8191
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "COMSYN",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "BUY",
-      "quantity": 53071,
-      "tradePrice": 212.68,
-      "valueCr": 1.1287
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "MOS",
-      "clientName": "MONEYCREW FINTEC PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1484000,
-      "tradePrice": 7.51,
-      "valueCr": 1.1145
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "LAMOSAIC",
-      "clientName": "NOPEA CAPITAL SERVICES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 202200,
-      "tradePrice": 49.51,
-      "valueCr": 1.0011
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "LAMOSAIC",
-      "clientName": "KESAR TRACOM INDIA LLP",
-      "buySell": "SELL",
-      "quantity": 171000,
-      "tradePrice": 49.5,
-      "valueCr": 0.8465
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AMBANIORGO",
-      "clientName": "AVIRA INVESTMENT PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 50000,
-      "tradePrice": 158.5,
-      "valueCr": 0.7925
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AMBANIORGO",
-      "clientName": "U.K.VORA",
-      "buySell": "BUY",
-      "quantity": 50000,
-      "tradePrice": 158.5,
-      "valueCr": 0.7925
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "RKFAL",
-      "clientName": "NEO APEX SHARE BROKING SERVICES LLP",
-      "buySell": "BUY",
-      "quantity": 198400,
-      "tradePrice": 32.31,
-      "valueCr": 0.641
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "RKFAL",
-      "clientName": "ANUJ AGARWAL",
-      "buySell": "BUY",
-      "quantity": 126400,
-      "tradePrice": 32.3,
-      "valueCr": 0.4083
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AUSL",
-      "clientName": "L7 HITECH PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 160000,
-      "tradePrice": 22,
-      "valueCr": 0.352
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AUSL",
-      "clientName": "MAYANK JAIN",
-      "buySell": "BUY",
-      "quantity": 160000,
-      "tradePrice": 22,
-      "valueCr": 0.352
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCCL",
-      "clientName": "L7 HITECH PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 100000,
-      "tradePrice": 35,
-      "valueCr": 0.35
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCCL",
-      "clientName": "MAYANK JAIN",
-      "buySell": "BUY",
-      "quantity": 100000,
-      "tradePrice": 35,
-      "valueCr": 0.35
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AGUL",
-      "clientName": "SADRAVYA MONEY PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 50000,
-      "tradePrice": 46,
-      "valueCr": 0.23
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "RKFAL",
-      "clientName": "NEO APEX SHARE BROKING SERVICES LLP",
-      "buySell": "SELL",
-      "quantity": 67200,
-      "tradePrice": 32.3,
-      "valueCr": 0.2171
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "DCMSRIND",
-      "clientName": "MUGI CONSTRUCTIONS PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 25000,
-      "tradePrice": 64.07,
-      "valueCr": 0.1602
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AGUL",
-      "clientName": "AUM SECURITIES PVT. LTD.",
-      "buySell": "SELL",
-      "quantity": 34000,
-      "tradePrice": 46.24,
-      "valueCr": 0.1572
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "NIRMAN",
-      "clientName": "YASH DASHARATH GOTARANE",
-      "buySell": "SELL",
-      "quantity": 45300,
-      "tradePrice": 27.45,
-      "valueCr": 0.1243
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "NIRMAN",
-      "clientName": "YASH DASHARATH GOTARANE",
-      "buySell": "BUY",
-      "quantity": 45300,
-      "tradePrice": 27.28,
-      "valueCr": 0.1236
-    },
-    {
-      "date": "2026-10-29",
-      "dealType": "BULK",
-      "symbol": "AGUL",
-      "clientName": "AUM SECURITIES PVT. LTD.",
-      "buySell": "BUY",
-      "quantity": 2000,
-      "tradePrice": 50.05,
-      "valueCr": 0.01
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "KAYNES",
-      "clientName": "GRAVITON RESEARCH CAPITAL LLP",
-      "buySell": "BUY",
-      "quantity": 368083,
-      "tradePrice": 3186.39,
-      "valueCr": 117.2856
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "KAYNES",
-      "clientName": "GRAVITON RESEARCH CAPITAL LLP",
-      "buySell": "SELL",
-      "quantity": 367065,
-      "tradePrice": 3190.29,
-      "valueCr": 117.1044
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PGEL",
-      "clientName": "GRAVITON RESEARCH CAPITAL LLP",
-      "buySell": "BUY",
-      "quantity": 1689378,
-      "tradePrice": 528.54,
-      "valueCr": 89.2904
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PGEL",
-      "clientName": "GRAVITON RESEARCH CAPITAL LLP",
-      "buySell": "SELL",
-      "quantity": 1683244,
-      "tradePrice": 528.3,
-      "valueCr": 88.9258
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "OLAELEC",
-      "clientName": "JUMP TRADING FINANCIAL INDIA PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 24266211,
-      "tradePrice": 36.08,
-      "valueCr": 87.5525
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "OLAELEC",
-      "clientName": "JUMP TRADING FINANCIAL INDIA PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 24153106,
-      "tradePrice": 36.16,
-      "valueCr": 87.3376
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "CARTRADE",
-      "clientName": "HRTI PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 262447,
-      "tradePrice": 2466.86,
-      "valueCr": 64.742
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BLOCK",
-      "symbol": "STLTECH",
-      "clientName": "POONAWALLA AVIATION PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 601900,
-      "tradePrice": 887,
-      "valueCr": 53.3885
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BLOCK",
-      "symbol": "STLTECH",
-      "clientName": "SERUM INSTITUTE OF INDIA PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 601900,
-      "tradePrice": 887,
-      "valueCr": 53.3885
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "CARTRADE",
-      "clientName": "HRTI PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 180922,
-      "tradePrice": 2478.16,
-      "valueCr": 44.8354
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SMT",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 719743,
-      "tradePrice": 509.43,
-      "valueCr": 36.6659
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SMT",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 719743,
-      "tradePrice": 508.15,
-      "valueCr": 36.5737
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SMT",
-      "clientName": "JUMP TRADING FINANCIAL INDIA PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 569867,
-      "tradePrice": 515.65,
-      "valueCr": 29.3852
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SMT",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 575186,
-      "tradePrice": 502.01,
-      "valueCr": 28.8749
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SMT",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 575186,
-      "tradePrice": 501.64,
-      "valueCr": 28.8536
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SMT",
-      "clientName": "JUMP TRADING FINANCIAL INDIA PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 555833,
-      "tradePrice": 508.54,
-      "valueCr": 28.2663
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 386964,
-      "tradePrice": 657.92,
-      "valueCr": 25.4591
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "ALPHAGREP SECURITIES PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 386964,
-      "tradePrice": 657,
-      "valueCr": 25.4235
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 365614,
-      "tradePrice": 657.2,
-      "valueCr": 24.0282
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 365347,
-      "tradePrice": 656.95,
-      "valueCr": 24.0015
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "AARTIDRUGS",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 504724,
-      "tradePrice": 446.6,
-      "valueCr": 22.541
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "AARTIDRUGS",
-      "clientName": "JUNOMONETA FINSOL PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 504419,
-      "tradePrice": 446.29,
-      "valueCr": 22.5117
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 281574,
-      "tradePrice": 659.8,
-      "valueCr": 18.5783
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "MICROCURVES TRADING PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 281574,
-      "tradePrice": 659.19,
-      "valueCr": 18.5611
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "RATNAVEER",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "BUY",
-      "quantity": 482490,
-      "tradePrice": 349.86,
-      "valueCr": 16.8804
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "RATNAVEER",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "SELL",
-      "quantity": 438744,
-      "tradePrice": 351.14,
-      "valueCr": 15.4061
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "BUY",
-      "quantity": 226020,
-      "tradePrice": 656.51,
-      "valueCr": 14.8384
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "QE SECURITIES LLP",
-      "buySell": "SELL",
-      "quantity": 225901,
-      "tradePrice": 654.61,
-      "valueCr": 14.7877
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "HRTI PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 203763,
-      "tradePrice": 651.82,
-      "valueCr": 13.2817
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "HRTI PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 196390,
-      "tradePrice": 651.34,
-      "valueCr": 12.7917
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "MOTISONS",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "SELL",
-      "quantity": 8368892,
-      "tradePrice": 15.24,
-      "valueCr": 12.7542
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 177282,
-      "tradePrice": 659.36,
-      "valueCr": 11.6893
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "PNGSREVA",
-      "clientName": "NK SECURITIES RESEARCH PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 177282,
-      "tradePrice": 659.05,
-      "valueCr": 11.6838
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "MOTISONS",
-      "clientName": "ARIHANT CAPITAL MARKETS LIMITED",
-      "buySell": "BUY",
-      "quantity": 7588855,
-      "tradePrice": 15.25,
-      "valueCr": 11.573
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "STLNETWORK",
-      "clientName": "UNO METALS LTD",
-      "buySell": "SELL",
-      "quantity": 2790000,
-      "tradePrice": 31.87,
-      "valueCr": 8.8917
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "ASIANTILES",
-      "clientName": "GOLDENDUNES BUILDERS AND DEVELOPERS PRIVATE LIMITED",
-      "buySell": "SELL",
-      "quantity": 1708518,
-      "tradePrice": 45.97,
-      "valueCr": 7.8541
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "ASIANTILES",
-      "clientName": "GOLDENDUNES BUILDHOME PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 1708518,
-      "tradePrice": 45.97,
-      "valueCr": 7.8541
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SHIVAUM",
-      "clientName": "VENKATESHWARA INDUSTRIAL PROMOTION CO LIMITED",
-      "buySell": "SELL",
-      "quantity": 141500,
-      "tradePrice": 540,
-      "valueCr": 7.641
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "SHIVAUM",
-      "clientName": "MOKSH TRADING PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 75000,
-      "tradePrice": 540,
-      "valueCr": 4.05
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "VOLERCAR",
-      "clientName": "PROGNOSIS SECURITIES PVT. LTD",
-      "buySell": "SELL",
-      "quantity": 62400,
-      "tradePrice": 294.5,
-      "valueCr": 1.8377
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "VNL",
-      "clientName": "SETU SECURITIES PVT LTD",
-      "buySell": "SELL",
-      "quantity": 175836,
-      "tradePrice": 95.72,
-      "valueCr": 1.6831
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "JAKHARIA",
-      "clientName": "AJAY NARENDRA BANSAL",
-      "buySell": "SELL",
-      "quantity": 283200,
-      "tradePrice": 56,
-      "valueCr": 1.5859
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "JAKHARIA",
-      "clientName": "VENKATESHWARA INDUSTRIAL PROMOTION CO LIMITED",
-      "buySell": "BUY",
-      "quantity": 280800,
-      "tradePrice": 56,
-      "valueCr": 1.5725
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "CPS",
-      "clientName": "MANSI CHANDAK",
-      "buySell": "BUY",
-      "quantity": 15150,
-      "tradePrice": 1000,
-      "valueCr": 1.515
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "CPS",
-      "clientName": "SHRUTI CHANDAK",
-      "buySell": "SELL",
-      "quantity": 15150,
-      "tradePrice": 1000,
-      "valueCr": 1.515
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "COREIN",
-      "clientName": "ANISH RAMJI SHAH",
-      "buySell": "BUY",
-      "quantity": 131200,
-      "tradePrice": 112.49,
-      "valueCr": 1.4759
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "VOLERCAR",
-      "clientName": "PROGNOSIS SECURITIES PVT. LTD",
-      "buySell": "BUY",
-      "quantity": 53600,
-      "tradePrice": 270.16,
-      "valueCr": 1.4481
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "AAATECH",
-      "clientName": "VAIBHAV RAJENDRA DOSHI",
-      "buySell": "BUY",
-      "quantity": 115017,
-      "tradePrice": 119.65,
-      "valueCr": 1.3762
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "AAATECH",
-      "clientName": "VAIBHAV RAJENDRA DOSHI",
-      "buySell": "SELL",
-      "quantity": 115017,
-      "tradePrice": 119.37,
-      "valueCr": 1.373
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "VNL",
-      "clientName": "PROGNOSIS SECURITIES PVT. LTD",
-      "buySell": "SELL",
-      "quantity": 149505,
-      "tradePrice": 89.19,
-      "valueCr": 1.3334
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "EMPOWER",
-      "clientName": "NEO APEX SHARE BROKING SERVICES LLP",
-      "buySell": "BUY",
-      "quantity": 9667256,
-      "tradePrice": 1.23,
-      "valueCr": 1.1891
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "LAMOSAIC",
-      "clientName": "NOPEA CAPITAL SERVICES PRIVATE LIMITED",
-      "buySell": "BUY",
-      "quantity": 204000,
-      "tradePrice": 48.9,
-      "valueCr": 0.9976
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "EMPOWER",
-      "clientName": "NEO APEX SHARE BROKING SERVICES LLP",
-      "buySell": "SELL",
-      "quantity": 7913577,
-      "tradePrice": 1.23,
-      "valueCr": 0.9734
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "VNL",
-      "clientName": "SETU SECURITIES PVT LTD",
-      "buySell": "BUY",
-      "quantity": 106836,
-      "tradePrice": 89.26,
-      "valueCr": 0.9536
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "COREIN",
-      "clientName": "PJS SECURITIES LLP",
-      "buySell": "SELL",
-      "quantity": 81600,
-      "tradePrice": 112.69,
-      "valueCr": 0.9196
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "LAMOSAIC",
-      "clientName": "KUBER EQUITY SERVICES LLP",
-      "buySell": "SELL",
-      "quantity": 158400,
-      "tradePrice": 48.9,
-      "valueCr": 0.7746
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "RCDL",
-      "clientName": "FIVEX CAPITAL VCC - FIVEX EMERGING STAR FUND",
-      "buySell": "SELL",
-      "quantity": 363000,
-      "tradePrice": 16.86,
-      "valueCr": 0.612
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "RCDL",
-      "clientName": "CRAFT EMERGING MARKET FUND PCC-ELITE CAPITAL FUND",
-      "buySell": "SELL",
-      "quantity": 288000,
-      "tradePrice": 16.9,
-      "valueCr": 0.4867
-    },
-    {
-      "date": "2026-10-28",
-      "dealType": "BULK",
-      "symbol": "RAJTV",
-      "clientName": "MOOLCHAND KIRAN KUMAR JAIN",
-      "buySell": "SELL",
-      "quantity": 458760,
-      "tradePrice": 6.85,
-      "valueCr": 0.3143
     }
   ]
 }
