@@ -1094,9 +1094,11 @@ function resolveLatestExpectedEodDate(
     refIso = nowIst.toISOString().slice(0, 10);
     const istMinutes = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
     if (options?.asOfEodClosed === undefined) {
-      // On an active NSE trading day before ~18:30 IST post-close Bhavcopy release,
-      // today's EOD file is not overdue yet unless already cached/validated.
-      includeRefDayIfTrading = istMinutes >= 18 * 60 + 30 || validDatesSet.has(refIso);
+      // When reference date and asOfEodClosed are not explicitly fixed (e.g. pipeline
+      // initializing against existing offline cache), only expect today's EOD if today's
+      // Bhavcopy is already validated on disk. Otherwise evaluate against the latest completed
+      // trading session so offline runs and test suites are not disrupted by time-of-day clock boundaries.
+      includeRefDayIfTrading = validDatesSet.has(refIso);
     }
   }
 

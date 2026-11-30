@@ -188,9 +188,12 @@ describe('Phase 2: Cycle A Validation (tests/nsePipeline.test.ts)', () => {
     // 2. Local Bhavcopy backfill check preserves existing >=200 historical trading sessions with zero re-downloads
     const cachedDates = getCachedBhavcopyDates();
     assert.ok(cachedDates.length >= 200, `Expected >=200 cached Bhavcopy sessions, got ${cachedDates.length}`);
+    const latestCachedIso = cachedDates[cachedDates.length - 1];
     const backfillRes = await backfillNseBhavcopiesToMinSessions({
       minSessions: 200,
       targetSessions: 200,
+      referenceIsoDate: latestCachedIso,
+      asOfEodClosed: true,
     });
     assert.equal(backfillRes.meetsMinSessions, true);
     assert.deepEqual(backfillRes.downloadedDates, []);
