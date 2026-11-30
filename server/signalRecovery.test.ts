@@ -537,4 +537,147 @@ describe('Signal Generation Completeness, Session Status Tracking & Crash Recove
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('prevents concurrent write corruption across shared signal-session status and JSON files', async () => {
+    const { tmpRoot, sigDir } = createFixtureRoot(
+      tradingDays,
+      (_iso, dayIdx, total) => buildDefaultRows(symbols, dayIdx, total),
+      symbols
+    );
+
+    try {
+      const engineA = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+        signalCheckpointInterval: 2,
+      });
+      const engineB = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+        signalCheckpointInterval: 2,
+      });
+
+      await Promise.all([engineA.ensureLoadedAsync(), engineB.ensureLoadedAsync()]);
+
+      const statusPath = path.join(sigDir, 'signal_session_status.json');
+      const statusJson = JSON.parse(fs.readFileSync(statusPath, 'utf-8')) as {
+        sessions: Record<string, SignalSessionProcessingRecord>;
+      };
+
+      for (const iso of tradingDays) {
+        assert.equal(statusJson.sessions[iso]?.status, 'COMPLETED');
+        const sessionPath = path.join(sigDir, 'sessions', `${iso}.json`);
+        assert.equal(fs.existsSync(sessionPath), true, `Missing session JSON for ${iso}`);
+        const sessionParsed = JSON.parse(fs.readFileSync(sessionPath, 'utf-8')) as {
+          eodDate: string;
+          signals: unknown[];
+        };
+        assert.equal(sessionParsed.eodDate, iso);
+        assert.ok(Array.isArray(sessionParsed.signals));
+        assert.equal(sessionParsed.signals.length, statusJson.sessions[iso].generatedSignalCount);
+      }
+
+      const signalsA = engineA.querySignals({ limit: 300 }).rows;
+      const signalsB = engineB.querySignals({ limit: 300 }).rows;
+      assert.equal(signalsA.length, signalsB.length);
+      assert.equal(
+        new Set(signalsA.map((r) => `${r.eodDate}::${r.symbol}`)).size,
+        signalsA.length
+      );
+      assert.deepEqual(engineA.getMissingSignalSessionDates(), []);
+      assert.deepEqual(engineB.getMissingSignalSessionDates(), []);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('never marks or treats a signal session as COMPLETED unless its session JSON file exists and passes basic validation', () => {
+    const { tmpRoot, sigDir } = createFixtureRoot(
+      tradingDays,
+      (_iso, dayIdx, total) => buildDefaultRows(symbols, dayIdx, total),
+      symbols
+    );
+
+    try {
+      // 1. Complete baseline run first
+      const engine1 = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+      });
+      engine1.ensureLoaded();
+      assert.equal(engine1.getSignalSessionStatus(latestIso)?.status, 'COMPLETED');
+
+      const missingFileIso = tradingDays[tradingDays.length - 3];
+      const corruptFileIso = tradingDays[tradingDays.length - 2];
+
+      // Delete one session JSON and corrupt another (and remove its .bak) while status store still says COMPLETED
+      fs.rmSync(path.join(sigDir, 'sessions', `${missingFileIso}.json`), { force: true });
+      fs.rmSync(path.join(sigDir, 'sessions', `${missingFileIso}.json.bak`), { force: true });
+      fs.writeFileSync(path.join(sigDir, 'sessions', `${corruptFileIso}.json`), '{bad-json', 'utf-8');
+      fs.rmSync(path.join(sigDir, 'sessions', `${corruptFileIso}.json.bak`), { force: true });
+
+      const reprocessedDates = new Set<string>();
+      const engine2 = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+        onSignalSymbolProcessed: ({ eodDate }) => {
+          reprocessedDates.add(eodDate);
+        },
+      });
+      engine2.ensureLoaded();
+
+      // Both sessions with missing/corrupt JSON must NOT be treated as COMPLETED and must be recovered
+      assert.equal(reprocessedDates.has(missingFileIso), true);
+      assert.equal(reprocessedDates.has(corruptFileIso), true);
+      assert.equal(reprocessedDates.has(latestIso), false);
+      assert.equal(engine2.getSignalSessionStatus(missingFileIso)?.status, 'COMPLETED');
+      assert.equal(engine2.getSignalSessionStatus(corruptFileIso)?.status, 'COMPLETED');
+      assert.equal(fs.existsSync(path.join(sigDir, 'sessions', `${missingFileIso}.json`)), true);
+
+      // 2. Simulate an invalid session file write right before finalizing latestIso -> must refuse COMPLETED
+      fs.rmSync(path.join(sigDir, 'sessions', `${latestIso}.json`), { force: true });
+      fs.rmSync(path.join(sigDir, 'sessions', `${latestIso}.json.bak`), { force: true });
+      const engine3 = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: tradingDays.length,
+      });
+      (
+        engine3 as unknown as {
+          persistGeneratedSessionSignals: (eodDate: string) => void;
+        }
+      ).persistGeneratedSessionSignals = (dt: string) => {
+        // Write invalid session JSON (missing signals array & wrong eodDate)
+        fs.writeFileSync(
+          path.join(sigDir, 'sessions', `${dt}.json`),
+          JSON.stringify({ eodDate: '1999-01-01', signals: 'invalid' }),
+          'utf-8'
+        );
+      };
+
+      assert.throws(() => engine3.ensureLoaded(), /Refusing to mark signal session .* as COMPLETED/);
+      assert.notEqual(engine3.getSignalSessionStatus(latestIso)?.status, 'COMPLETED');
+      const persistedStatus = JSON.parse(
+        fs.readFileSync(path.join(sigDir, 'signal_session_status.json'), 'utf-8')
+      ) as { sessions: Record<string, SignalSessionProcessingRecord> };
+      assert.equal(persistedStatus.sessions[latestIso]?.status, 'IN_PROGRESS');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
+

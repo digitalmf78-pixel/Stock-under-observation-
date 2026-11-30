@@ -29,16 +29,11 @@ export function withFileLock<T>(filePath: string, fn: () => T | Promise<T>): Pro
   return next;
 }
 
-function getStagingDir(): string {
-  const dir = path.join(os.tmpdir(), 'nse-atomic-staging');
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-function nextStagingTmpPath(filePath: string): string {
+function nextLocalTmpPath(filePath: string): string {
   tmpSeq += 1;
+  const targetDir = path.dirname(filePath);
   const base = path.basename(filePath).replace(/[^a-zA-Z0-9._-]/g, '_') || 'file';
-  return path.join(getStagingDir(), `${base}.tmp.${process.pid}.${Date.now()}.${tmpSeq}`);
+  return path.join(targetDir, `.${base}.tmp.${process.pid}.${Date.now()}.${tmpSeq}`);
 }
 
 function writeAndSyncFile(targetPath: string, content: string): void {
@@ -51,55 +46,17 @@ function writeAndSyncFile(targetPath: string, content: string): void {
   }
 }
 
-/**
- * Persists text content safely with fsync and optional `.bak` preservation.
- * Stages temporary files strictly in `os.tmpdir()` (never creating transient `.tmp`
- * files inside the target directory, which avoids ENOENT races with workspace directory scanners).
- * When `os.tmpdir()` is on a different mount (`EXDEV`), writes directly after `.bak` preservation.
- */
-export function atomicWriteFileSync(
-  filePath: string,
-  content: string,
-  options?: { preserveBackup?: boolean }
-): void {
-  const targetDir = path.dirname(filePath);
+function atomicWriteViaTempRename(targetPath: string, content: string): void {
+  const targetDir = path.dirname(targetPath);
   fs.mkdirSync(targetDir, { recursive: true });
-
-  if (options?.preserveBackup && fs.existsSync(filePath)) {
-    try {
-      const stat = fs.statSync(filePath);
-      if (stat.size > 0) {
-        const bakPath = `${filePath}.bak`;
-        fs.copyFileSync(filePath, bakPath);
-      }
-    } catch {
-      // Non-fatal backup failure; proceed with primary write
-    }
-  }
-
-  let sameDevice = false;
+  const tmp = nextLocalTmpPath(targetPath);
+  let renamed = false;
   try {
-    const stagingDir = getStagingDir();
-    sameDevice = fs.statSync(stagingDir).dev === fs.statSync(targetDir).dev;
-  } catch {
-    sameDevice = false;
-  }
-
-  if (sameDevice) {
-    const tmp = nextStagingTmpPath(filePath);
-    try {
-      writeAndSyncFile(tmp, content);
-      try {
-        fs.renameSync(tmp, filePath);
-        return;
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException)?.code;
-        if (code !== 'EXDEV') throw err;
-        // Cross-device fallback: write directly without creating transient workspace .tmp files
-        writeAndSyncFile(filePath, content);
-        return;
-      }
-    } finally {
+    writeAndSyncFile(tmp, content);
+    fs.renameSync(tmp, targetPath);
+    renamed = true;
+  } finally {
+    if (!renamed) {
       try {
         if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
       } catch {
@@ -107,8 +64,59 @@ export function atomicWriteFileSync(
       }
     }
   }
+}
 
-  writeAndSyncFile(filePath, content);
+function isJsonPath(filePath: string): boolean {
+  return filePath.toLowerCase().endsWith('.json');
+}
+
+function isValidJsonContent(raw: string): boolean {
+  if (raw.trim().length === 0) return false;
+  try {
+    JSON.parse(raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Persists text content safely using a same-directory temporary file, fsync, and atomic rename.
+ * Preserves `.bak` only when the existing primary file passes validation (for `.json` files or
+ * custom validator), so a corrupted primary file NEVER overwrites a valid `.bak` backup.
+ */
+export function atomicWriteFileSync(
+  filePath: string,
+  content: string,
+  options?: {
+    preserveBackup?: boolean;
+    validateContent?: (raw: string) => boolean;
+  }
+): void {
+  const targetDir = path.dirname(filePath);
+  fs.mkdirSync(targetDir, { recursive: true });
+
+  const validator =
+    options?.validateContent ?? (isJsonPath(filePath) ? isValidJsonContent : undefined);
+  if (validator && !validator(content)) {
+    throw new Error(`Refusing to write invalid content to ${path.basename(filePath)}`);
+  }
+
+  if (options?.preserveBackup && fs.existsSync(filePath)) {
+    try {
+      const existingRaw = fs.readFileSync(filePath, 'utf-8');
+      const existingIsValid =
+        existingRaw.trim().length > 0 && (!validator || validator(existingRaw));
+      if (existingIsValid) {
+        const bakPath = `${filePath}.bak`;
+        atomicWriteViaTempRename(bakPath, existingRaw);
+      }
+    } catch {
+      // Non-fatal backup read/copy failure; never overwrite valid .bak with unreadable/corrupt primary
+    }
+  }
+
+  atomicWriteViaTempRename(filePath, content);
 }
 
 export function atomicWriteJsonSync(
@@ -119,7 +127,13 @@ export function atomicWriteJsonSync(
   const payload = options?.pretty
     ? JSON.stringify(data, null, 2) + '\n'
     : JSON.stringify(data);
-  atomicWriteFileSync(filePath, payload, { preserveBackup: options?.preserveBackup });
+  if (typeof payload !== 'string' || !isValidJsonContent(payload)) {
+    throw new Error(`Refusing to write non-JSON payload to ${path.basename(filePath)}`);
+  }
+  atomicWriteFileSync(filePath, payload, {
+    preserveBackup: options?.preserveBackup,
+    validateContent: isValidJsonContent,
+  });
 }
 
 /**
@@ -135,7 +149,9 @@ export function readJsonSafe<T>(
     throwOnCorruptWithoutBackup?: boolean;
   }
 ): T {
-  const tryParse = (candidate: string): { ok: true; value: T } | { ok: false; existsNonEmpty: boolean; err?: Error } => {
+  const tryParse = (
+    candidate: string
+  ): { ok: true; value: T } | { ok: false; existsNonEmpty: boolean; err?: Error } => {
     if (!fs.existsSync(candidate)) {
       return { ok: false, existsNonEmpty: false };
     }

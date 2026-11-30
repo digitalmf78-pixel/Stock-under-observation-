@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseBhavDateToIso, parseCsvRecords, toNum } from './csvParser.ts';
-import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
+import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import {
   auditBhavcopyArchiveContinuity,
   classifyMarketCap,
@@ -238,6 +238,7 @@ export class NsePipelineEngine {
   private latestBhavcopySeriesBySymbol = new Map<string, { date: string; series: string }>();
   private yahooEma200BySymbol = new Map<string, number>();
   private warmupPromise: Promise<void> | null = null;
+  private reloadPromise: Promise<void> | null = null;
 
   constructor(options: NsePipelineEngineOptions = {}) {
     this.engineOptions = options;
@@ -282,11 +283,19 @@ export class NsePipelineEngine {
   }
 
   public async reloadAsync(): Promise<void> {
-    if (this.warmupPromise) {
-      await this.warmupPromise.catch(() => undefined);
-    }
-    this.resetState();
-    await this.ensureLoadedAsync();
+    if (this.reloadPromise) return this.reloadPromise;
+    this.reloadPromise = (async () => {
+      try {
+        if (this.warmupPromise) {
+          await this.warmupPromise.catch(() => undefined);
+        }
+        this.resetState();
+        await this.ensureLoadedAsync();
+      } finally {
+        this.reloadPromise = null;
+      }
+    })();
+    return this.reloadPromise;
   }
 
   private loadYahooEma200Cache(root: string): void {
@@ -399,8 +408,10 @@ export class NsePipelineEngine {
         await this.yieldToEventLoop();
         await this.loadBhavcopiesAndBuildScreenerAsync(root);
         await this.yieldToEventLoop();
-        this.loadRawSignals(root);
-        await this.generateSignalsForMissingSessionsAsync();
+        await withFileLock(this.getSignalStatusFilePath(root), async () => {
+          this.loadRawSignals(root);
+          await this.generateSignalsForMissingSessionsAsync();
+        });
         this.attachLatestSignalsToScreener();
         this.evaluateSignalOutcomes();
         this.initialized = true;
@@ -1596,17 +1607,108 @@ export class NsePipelineEngine {
     return path.join(this.getSignalSessionsDirPath(root), `${eodDate}.json`);
   }
 
+  private validatePersistedSessionFile(
+    eodDate: string,
+    root = this.getRootDir(),
+    expectedSignalCount?: number
+  ): { valid: boolean; reason?: string } {
+    const sessionPath = this.getSignalSessionFilePath(eodDate, root);
+    if (!fs.existsSync(sessionPath)) {
+      return { valid: false, reason: `Session file missing (${sessionPath})` };
+    }
+    try {
+      const stat = fs.statSync(sessionPath);
+      if (!stat.isFile() || stat.size === 0) {
+        return { valid: false, reason: `Session file empty or not a regular file (${sessionPath})` };
+      }
+      const raw = fs.readFileSync(sessionPath, 'utf-8');
+      if (raw.trim().length === 0) {
+        return { valid: false, reason: `Session file blank (${sessionPath})` };
+      }
+      const parsed = JSON.parse(raw) as {
+        eodDate?: unknown;
+        signals?: unknown;
+      };
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { valid: false, reason: 'Session JSON root must be an object' };
+      }
+      if (parsed.eodDate !== eodDate) {
+        return { valid: false, reason: `Session eodDate mismatch (${String(parsed.eodDate)} !== ${eodDate})` };
+      }
+      if (!Array.isArray(parsed.signals)) {
+        return { valid: false, reason: 'Session JSON signals field must be an array' };
+      }
+      if (expectedSignalCount !== undefined && parsed.signals.length !== expectedSignalCount) {
+        return {
+          valid: false,
+          reason: `Session signal count mismatch (${parsed.signals.length} !== ${expectedSignalCount})`,
+        };
+      }
+      for (const item of parsed.signals) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          return { valid: false, reason: 'Session signal entry is not an object' };
+        }
+        const rec = item as { symbol?: unknown; eodDate?: unknown };
+        if (typeof rec.symbol !== 'string' || rec.symbol.trim().length === 0) {
+          return { valid: false, reason: 'Session signal entry missing valid symbol' };
+        }
+        if (rec.eodDate !== undefined && rec.eodDate !== eodDate) {
+          return { valid: false, reason: 'Session signal entry eodDate mismatch' };
+        }
+      }
+      return { valid: true };
+    } catch (err) {
+      return {
+        valid: false,
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
   private persistSignalSessionStatusStore(root = this.getRootDir(), preserveBackup = true): void {
+    const statusPath = this.getSignalStatusFilePath(root);
+    const mergedStatuses = new Map<string, SignalSessionProcessingRecord>();
+    const onDisk = readJsonSafe<{
+      sessions?: Record<string, SignalSessionProcessingRecord>;
+    } | null>(statusPath, null);
+    if (
+      onDisk &&
+      typeof onDisk === 'object' &&
+      onDisk.sessions &&
+      typeof onDisk.sessions === 'object'
+    ) {
+      for (const [dateKey, rawRec] of Object.entries(onDisk.sessions)) {
+        if (!rawRec || typeof rawRec !== 'object') continue;
+        const dt = (rawRec.eodDate || dateKey || '').trim();
+        if (!this.isValidIsoDate(dt)) continue;
+        mergedStatuses.set(dt, rawRec);
+      }
+    }
+
+    for (const [dt, rec] of this.signalSessionStatuses.entries()) {
+      const diskRec = mergedStatuses.get(dt);
+      if (
+        diskRec &&
+        diskRec.status === 'COMPLETED' &&
+        rec.status !== 'COMPLETED' &&
+        diskRec.expectedUniverseSize === rec.expectedUniverseSize &&
+        (diskRec.source === 'LEGACY_SIGNAL_LOG_CSV' ||
+          this.validatePersistedSessionFile(dt, root, diskRec.generatedSignalCount).valid)
+      ) {
+        this.signalSessionStatuses.set(dt, diskRec);
+        continue;
+      }
+      mergedStatuses.set(dt, rec);
+    }
+
     const orderedSessions: Record<string, SignalSessionProcessingRecord> = {};
-    const sortedDates = Array.from(this.signalSessionStatuses.keys()).sort((a, b) =>
-      a.localeCompare(b)
-    );
+    const sortedDates = Array.from(mergedStatuses.keys()).sort((a, b) => a.localeCompare(b));
     for (const dt of sortedDates) {
-      const rec = this.signalSessionStatuses.get(dt);
+      const rec = mergedStatuses.get(dt);
       if (rec) orderedSessions[dt] = rec;
     }
     atomicWriteJsonSync(
-      this.getSignalStatusFilePath(root),
+      statusPath,
       {
         version: 1,
         updatedAtUtc: new Date().toISOString(),
@@ -1757,17 +1859,28 @@ export class NsePipelineEngine {
             ).sort()
           : undefined;
 
+        const source =
+          rawRec.source === 'LEGACY_SIGNAL_LOG_CSV' ? 'LEGACY_SIGNAL_LOG_CSV' : 'PIPELINE';
+        const effectiveStatus =
+          status === 'COMPLETED' &&
+          source === 'PIPELINE' &&
+          !this.validatePersistedSessionFile(eodDate, root, generatedSignalCount).valid
+            ? 'IN_PROGRESS'
+            : status;
+
         this.signalSessionStatuses.set(eodDate, {
           eodDate,
-          status,
+          status: effectiveStatus,
           expectedUniverseSize,
           processedSymbolCount,
           ...(processedSymbols ? { processedSymbols } : {}),
           generatedSignalCount,
-          source: rawRec.source === 'LEGACY_SIGNAL_LOG_CSV' ? 'LEGACY_SIGNAL_LOG_CSV' : 'PIPELINE',
+          source,
           startedAtUtc: typeof rawRec.startedAtUtc === 'string' ? rawRec.startedAtUtc : '',
           updatedAtUtc: typeof rawRec.updatedAtUtc === 'string' ? rawRec.updatedAtUtc : '',
-          ...(typeof rawRec.completedAtUtc === 'string' && rawRec.completedAtUtc
+          ...(effectiveStatus === 'COMPLETED' &&
+          typeof rawRec.completedAtUtc === 'string' &&
+          rawRec.completedAtUtc
             ? { completedAtUtc: rawRec.completedAtUtc }
             : {}),
         });
@@ -2025,6 +2138,12 @@ export class NsePipelineEngine {
     ) {
       return false;
     }
+    if (
+      rec.source !== 'LEGACY_SIGNAL_LOG_CSV' &&
+      !this.validatePersistedSessionFile(eodDate, this.getRootDir(), rec.generatedSignalCount).valid
+    ) {
+      return false;
+    }
     return true;
   }
 
@@ -2219,22 +2338,39 @@ export class NsePipelineEngine {
       this.generatedSignalsByDate.set(eodDate, orderedSignals);
       this.persistGeneratedSessionSignals(eodDate, orderedSignals, root, preserveBackup);
 
+      let resolvedStatus: 'IN_PROGRESS' | 'COMPLETED' = status;
+      let validationFailureReason: string | undefined;
+      if (status === 'COMPLETED') {
+        const validation = this.validatePersistedSessionFile(eodDate, root, orderedSignals.length);
+        if (!validation.valid) {
+          resolvedStatus = 'IN_PROGRESS';
+          validationFailureReason =
+            validation.reason || 'Signal session JSON file failed basic validation';
+        }
+      }
+
       const record: SignalSessionProcessingRecord = {
         eodDate,
-        status,
+        status: resolvedStatus,
         expectedUniverseSize,
         processedSymbolCount: processedSet.size,
-        ...(status === 'COMPLETED'
+        ...(resolvedStatus === 'COMPLETED'
           ? {}
           : { processedSymbols: Array.from(processedSet).sort() }),
         generatedSignalCount: orderedSignals.length,
         source: 'PIPELINE',
         startedAtUtc,
         updatedAtUtc: nowIso,
-        ...(status === 'COMPLETED' ? { completedAtUtc: nowIso } : {}),
+        ...(resolvedStatus === 'COMPLETED' ? { completedAtUtc: nowIso } : {}),
       };
       this.signalSessionStatuses.set(eodDate, record);
       this.persistSignalSessionStatusStore(root, preserveBackup);
+
+      if (validationFailureReason) {
+        throw new Error(
+          `Refusing to mark signal session ${eodDate} as COMPLETED: ${validationFailureReason}`
+        );
+      }
     };
 
     const eodSessionIdx = this.sessionDates.indexOf(eodDate);

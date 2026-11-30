@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  atomicWriteFileSync,
   atomicWriteJsonSync,
   readJsonSafe,
   withFileLock,
@@ -31,7 +32,48 @@ test('filePersistence: atomic writes, .bak recovery, corruption refusal, and con
     const recovered = readJsonSafe(target, { count: 0 });
     assert.deepEqual(recovered, { count: 1 });
 
+    // Writing invalid JSON must refuse before touching primary or .bak
+    assert.throws(
+      () => atomicWriteFileSync(target, '{still corrupt', { preserveBackup: true }),
+      /Refusing to write invalid content/
+    );
+    assert.throws(
+      () => atomicWriteJsonSync(target, undefined, { preserveBackup: true }),
+      /Refusing to write non-JSON payload/
+    );
+    assert.deepEqual(readJsonSafe(target, { count: 0 }), { count: 1 });
+
+    // Subsequent valid write after recovering from .bak MUST NOT copy corrupt primary into .bak
+    atomicWriteJsonSync(target, { count: 3 }, { pretty: true, preserveBackup: true });
+    assert.deepEqual(JSON.parse(fs.readFileSync(target, 'utf-8')), { count: 3 });
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(`${target}.bak`, 'utf-8')),
+      { count: 1 },
+      'Valid .bak must not be overwritten with corrupted primary data'
+    );
+
+    // Verify atomicWriteFileSync writes via a same-directory temp file + fs.renameSync (never direct target overwrite)
+    const stagedTarget = path.join(tmpDir, 'staged-rename.json');
+    const origRenameSync = fs.renameSync;
+    const renameCalls: Array<{ from: string; to: string }> = [];
+    fs.renameSync = ((from: fs.PathLike, to: fs.PathLike) => {
+      renameCalls.push({ from: String(from), to: String(to) });
+      return origRenameSync(from, to);
+    }) as typeof fs.renameSync;
+    try {
+      atomicWriteJsonSync(stagedTarget, { ok: true }, { preserveBackup: true });
+      atomicWriteJsonSync(stagedTarget, { ok: true, seq: 2 }, { preserveBackup: true });
+    } finally {
+      fs.renameSync = origRenameSync;
+    }
+    assert.ok(renameCalls.length >= 3, 'Expected atomic rename for primary and .bak writes');
+    for (const call of renameCalls) {
+      assert.equal(path.dirname(call.from), tmpDir, 'Temp file must be staged inside target directory');
+      assert.ok(path.basename(call.from).includes('.tmp.'), 'Expected temporary filename');
+    }
+
     // Remove backup and ensure throwOnCorruptWithoutBackup refuses silent empty fallback
+    fs.writeFileSync(target, '{corrupt json', 'utf-8');
     fs.unlinkSync(`${target}.bak`);
     assert.throws(
       () => readJsonSafe(target, { count: 0 }, { throwOnCorruptWithoutBackup: true }),
