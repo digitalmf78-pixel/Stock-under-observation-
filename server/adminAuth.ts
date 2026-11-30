@@ -17,19 +17,84 @@ export interface AdminAuthStatus {
   authenticated: boolean;
 }
 
-const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
-const FALLBACK_SIGNING_KEY = crypto.randomBytes(32);
+export interface AdminAuthManagerOptions {
+  storePath?: string;
+  revocationStorePath?: string;
+  getEnvPasscode?: () => string | undefined;
+  getEnvSetupToken?: () => string | undefined;
+  getSessionSecret?: () => string | undefined;
+  isProduction?: boolean;
+}
 
-function defaultClaimStorePath(): string {
+const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const DEV_FALLBACK_SIGNING_KEY = crypto.randomBytes(32);
+const activeClaimLocks = new Set<string>();
+
+const WEAK_PLACEHOLDER_SECRETS = new Set([
+  'secret',
+  'default',
+  'changeme',
+  'change-me',
+  'change_me',
+  'development',
+  'sessionsecret',
+  'session_secret',
+  '12345678901234567890123456789012',
+  'abcdefghijklmnopqrstuvwxyz123456',
+]);
+
+export function defaultClaimStorePath(): string {
   return path.join(process.cwd(), 'data', 'research', '.admin_auth.json');
 }
 
-function getSigningKey(): Buffer {
-  const envKey = process.env.SESSION_SECRET?.trim();
-  if (envKey) {
-    return crypto.createHash('sha256').update(envKey).digest();
+export function defaultRevocationStorePath(): string {
+  return path.join(process.cwd(), 'data', 'research', '.revoked_tokens.json');
+}
+
+export function validateSessionSecret(
+  secret: string | undefined,
+  isProduction = process.env.NODE_ENV === 'production'
+): { valid: boolean; error?: string } {
+  const s = secret?.trim();
+  if (!s) {
+    if (isProduction) {
+      return {
+        valid: false,
+        error:
+          'SESSION_SECRET environment variable is missing in production. A strong secret of at least 32 characters is required.',
+      };
+    }
+    return { valid: true };
   }
-  return FALLBACK_SIGNING_KEY;
+
+  if (s.length < 32) {
+    return {
+      valid: false,
+      error: `SESSION_SECRET must be at least 32 characters long (received ${s.length} characters).`,
+    };
+  }
+
+  const normalized = s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const placeholder of WEAK_PLACEHOLDER_SECRETS) {
+    if (normalized === placeholder || normalized.includes(placeholder)) {
+      return {
+        valid: false,
+        error: 'SESSION_SECRET must not use insecure default or placeholder values.',
+      };
+    }
+  }
+
+  return { valid: true };
+}
+
+export function assertProductionSecurityConfig(env: NodeJS.ProcessEnv = process.env): void {
+  const isProduction = env.NODE_ENV === 'production';
+  if (!isProduction) return;
+
+  const check = validateSessionSecret(env.SESSION_SECRET, true);
+  if (!check.valid) {
+    throw new Error(`Fatal Production Security Error: ${check.error}`);
+  }
 }
 
 function sha256Buffer(value: string): Buffer {
@@ -73,14 +138,87 @@ function readClaimedStore(storePath: string): ClaimedAdminStore | null {
   return null;
 }
 
-export function createAdminAuthManager(options?: {
-  storePath?: string;
-  getEnvPasscode?: () => string | undefined;
-}) {
+export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
   const storePath = options?.storePath ?? defaultClaimStorePath();
+  const revocationStorePath =
+    options?.revocationStorePath ?? defaultRevocationStorePath();
   const getEnvPasscode =
     options?.getEnvPasscode ?? (() => process.env.ADMIN_PASSCODE);
-  const revokedTokens = new Set<string>();
+  const getEnvSetupToken =
+    options?.getEnvSetupToken ??
+    (() => process.env.ADMIN_SETUP_TOKEN ?? process.env.SETUP_KEY);
+  const getSessionSecret =
+    options?.getSessionSecret ?? (() => process.env.SESSION_SECRET);
+  const isProduction =
+    options?.isProduction ?? (process.env.NODE_ENV === 'production');
+
+  const revokedTokens = new Map<string, { exp: number; revokedAt: string }>();
+
+  function loadRevocationStore(): void {
+    if (!fs.existsSync(revocationStorePath)) return;
+    try {
+      const raw = JSON.parse(fs.readFileSync(revocationStorePath, 'utf-8')) as Record<
+        string,
+        { exp?: number; revokedAt?: string }
+      >;
+      const now = Date.now();
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        for (const [key, val] of Object.entries(raw)) {
+          if (val && typeof val.exp === 'number' && val.exp > now) {
+            revokedTokens.set(key, {
+              exp: val.exp,
+              revokedAt: val.revokedAt || new Date().toISOString(),
+            });
+          }
+        }
+      }
+    } catch {
+      // ignore malformed revocation store
+    }
+  }
+
+  // Load existing persistent revocation state on startup
+  loadRevocationStore();
+
+  function saveRevocationStore(): void {
+    const now = Date.now();
+    const cleanStore: Record<string, { exp: number; revokedAt: string }> = {};
+    for (const [key, val] of revokedTokens.entries()) {
+      if (val.exp > now) {
+        cleanStore[key] = val;
+      } else {
+        revokedTokens.delete(key);
+      }
+    }
+    try {
+      atomicWriteJsonSync(revocationStorePath, cleanStore, {
+        pretty: false,
+        preserveBackup: false,
+      });
+      try {
+        fs.chmodSync(revocationStorePath, 0o600);
+      } catch {
+        // ignore chmod errors if unsupported by filesystem
+      }
+    } catch {
+      // ignore persistence errors if path is unwritable in test fixtures
+    }
+  }
+
+  function getSigningKey(): Buffer {
+    const raw = (getSessionSecret() ?? '').trim();
+    if (isProduction) {
+      const check = validateSessionSecret(raw, true);
+      if (!check.valid) {
+        throw new Error(`Fatal Production Security Error: ${check.error}`);
+      }
+      return crypto.createHash('sha256').update(raw).digest();
+    }
+    if (raw.length >= 32 && validateSessionSecret(raw, false).valid) {
+      return crypto.createHash('sha256').update(raw).digest();
+    }
+    return DEV_FALLBACK_SIGNING_KEY;
+  }
 
   function getConfiguredSource(): 'env' | 'claimed' | 'unclaimed' {
     const envPass = (getEnvPasscode() ?? '').trim();
@@ -93,7 +231,7 @@ export function createAdminAuthManager(options?: {
     const now = Date.now();
     const payloadObj = {
       role: 'admin',
-      jti: crypto.randomBytes(12).toString('hex'),
+      jti: crypto.randomBytes(16).toString('hex'),
       iat: now,
       exp: now + TOKEN_TTL_MS,
     };
@@ -107,15 +245,21 @@ export function createAdminAuthManager(options?: {
 
   function verifyToken(token: string | null | undefined): boolean {
     if (!token || typeof token !== 'string') return false;
-    if (revokedTokens.has(token)) return false;
     const dot = token.indexOf('.');
     if (dot <= 0) return false;
     const payloadB64 = token.slice(0, dot);
     const sigB64 = token.slice(dot + 1);
     if (!payloadB64 || !sigB64) return false;
 
+    let signingKey: Buffer;
+    try {
+      signingKey = getSigningKey();
+    } catch {
+      return false;
+    }
+
     const expectedSigB64 = crypto
-      .createHmac('sha256', getSigningKey())
+      .createHmac('sha256', signingKey)
       .update(payloadB64)
       .digest('base64url');
 
@@ -128,9 +272,17 @@ export function createAdminAuthManager(options?: {
     try {
       const parsed = JSON.parse(
         Buffer.from(payloadB64, 'base64url').toString('utf8')
-      ) as { role?: string; exp?: number };
+      ) as { role?: string; jti?: string; exp?: number; iat?: number };
+
       if (parsed.role !== 'admin') return false;
-      if (typeof parsed.exp !== 'number' || Date.now() > parsed.exp) return false;
+      if (typeof parsed.exp !== 'number' || typeof parsed.iat !== 'number') return false;
+      const now = Date.now();
+      if (now > parsed.exp || now < parsed.iat - 60_000) return false;
+
+      // Check token revocation by token string or jti
+      if (revokedTokens.has(token)) return false;
+      if (typeof parsed.jti === 'string' && revokedTokens.has(parsed.jti)) return false;
+
       return true;
     } catch {
       return false;
@@ -155,42 +307,110 @@ export function createAdminAuthManager(options?: {
     };
   }
 
-  function claimFirstPasscode(passcode: string): {
+  function claimFirstPasscode(
+    passcode: string,
+    optionsOrToken?: string | { setupToken?: string }
+  ): {
     ok: boolean;
     statusCode: number;
     token?: string;
     error?: string;
   } {
-    const source = getConfiguredSource();
-    if (source !== 'unclaimed') {
+    // Prevent concurrent claims across threads/requests targeting the same store
+    if (activeClaimLocks.has(storePath)) {
       return {
         ok: false,
         statusCode: 409,
-        error: 'Admin passcode is already configured. Please sign in instead.',
+        error: 'Admin setup is already in progress.',
       };
     }
 
-    const trimmed = typeof passcode === 'string' ? passcode.trim() : '';
-    if (trimmed.length < 6 || trimmed.length > 128) {
+    activeClaimLocks.add(storePath);
+    try {
+      const source = getConfiguredSource();
+      if (source !== 'unclaimed') {
+        return {
+          ok: false,
+          statusCode: 409,
+          error: 'Admin passcode is already configured. Please sign in instead.',
+        };
+      }
+
+      const configuredSetupToken = (getEnvSetupToken() ?? '').trim();
+      const providedToken = (
+        typeof optionsOrToken === 'string' ? optionsOrToken : optionsOrToken?.setupToken ?? ''
+      ).trim();
+
+      // In production: enforce that setup is explicitly authorized via ADMIN_SETUP_TOKEN
+      if (isProduction) {
+        if (!configuredSetupToken) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error:
+              'First-run admin setup is locked in production. Configure ADMIN_PASSCODE or ADMIN_SETUP_TOKEN in the deployment environment.',
+          };
+        }
+        if (!providedToken) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'Admin setup token is required to authorize initial setup in production.',
+          };
+        }
+        const provBuf = Buffer.from(providedToken, 'utf8');
+        const confBuf = Buffer.from(configuredSetupToken, 'utf8');
+        if (provBuf.length !== confBuf.length || !crypto.timingSafeEqual(provBuf, confBuf)) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'Invalid admin setup token.',
+          };
+        }
+      } else if (configuredSetupToken) {
+        // In development/test with configured setup token: enforce authorization
+        const provBuf = Buffer.from(providedToken, 'utf8');
+        const confBuf = Buffer.from(configuredSetupToken, 'utf8');
+        if (provBuf.length !== confBuf.length || !crypto.timingSafeEqual(provBuf, confBuf)) {
+          return {
+            ok: false,
+            statusCode: 403,
+            error: 'Invalid admin setup token.',
+          };
+        }
+      }
+
+      const trimmed = typeof passcode === 'string' ? passcode.trim() : '';
+      if (trimmed.length < 6 || trimmed.length > 128) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'Choose an admin passcode between 6 and 128 characters.',
+        };
+      }
+
+      const { salt, hash } = hashPasscodeScrypt(trimmed);
+      const payload: ClaimedAdminStore = {
+        salt,
+        hash,
+        claimedAtUtc: new Date().toISOString(),
+      };
+
+      atomicWriteJsonSync(storePath, payload, { pretty: true, preserveBackup: false });
+      try {
+        fs.chmodSync(storePath, 0o600);
+      } catch {
+        // ignore chmod errors on unsupported filesystems
+      }
+
       return {
-        ok: false,
-        statusCode: 400,
-        error: 'Choose an admin passcode between 6 and 128 characters.',
+        ok: true,
+        statusCode: 201,
+        token: signToken(),
       };
+    } finally {
+      activeClaimLocks.delete(storePath);
     }
-
-    const { salt, hash } = hashPasscodeScrypt(trimmed);
-    const payload: ClaimedAdminStore = {
-      salt,
-      hash,
-      claimedAtUtc: new Date().toISOString(),
-    };
-    atomicWriteJsonSync(storePath, payload, { pretty: true, preserveBackup: false });
-    return {
-      ok: true,
-      statusCode: 201,
-      token: signToken(),
-    };
   }
 
   function loginWithPasscode(passcode: string): {
@@ -233,15 +453,37 @@ export function createAdminAuthManager(options?: {
     return { ok: true, statusCode: 200, token: signToken() };
   }
 
-  function revokeToken(req: Pick<Request, 'headers'>): void {
-    const token = extractBearerToken(req);
-    if (token) {
-      revokedTokens.add(token);
-      if (revokedTokens.size > 500) {
-        const first = revokedTokens.values().next().value;
-        if (first) revokedTokens.delete(first);
+  function revokeToken(reqOrToken: string | Pick<Request, 'headers'>): void {
+    const token =
+      typeof reqOrToken === 'string'
+        ? reqOrToken
+        : extractBearerToken(reqOrToken);
+
+    if (!token) return;
+
+    const dot = token.indexOf('.');
+    let exp = Date.now() + TOKEN_TTL_MS;
+    let jti: string | undefined;
+
+    if (dot > 0) {
+      try {
+        const parsed = JSON.parse(
+          Buffer.from(token.slice(0, dot), 'base64url').toString('utf8')
+        ) as { jti?: string; exp?: number };
+        if (typeof parsed.exp === 'number') exp = parsed.exp;
+        if (typeof parsed.jti === 'string') jti = parsed.jti;
+      } catch {
+        // keep default exp
       }
     }
+
+    const entry = { exp, revokedAt: new Date().toISOString() };
+    revokedTokens.set(token, entry);
+    if (jti) {
+      revokedTokens.set(jti, entry);
+    }
+
+    saveRevocationStore();
   }
 
   function requireAdminAuth(req: Request, res: Response, next: NextFunction): void {
@@ -268,6 +510,7 @@ export function createAdminAuthManager(options?: {
     revokeToken,
     verifyToken,
     requireAdminAuth,
+    getSigningKey,
   };
 }
 

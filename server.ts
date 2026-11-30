@@ -67,12 +67,14 @@ import {
   getVerifiedFundamentals,
 } from './server/services/fundamentalService.ts';
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
-import { adminAuth } from './server/adminAuth.ts';
+import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
+import { authRateLimiter } from './server/authRateLimiter.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
 async function startServer() {
+  assertProductionSecurityConfig();
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -128,9 +130,15 @@ async function startServer() {
     res.json(adminAuth.getStatus(req));
   });
 
-  app.post('/api/auth/setup', (req, res) => {
+  app.post('/api/auth/setup', authRateLimiter.setupRateLimiter, (req, res) => {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
-    const result = adminAuth.claimFirstPasscode(passcode);
+    const setupToken =
+      typeof req.body?.setupToken === 'string'
+        ? req.body.setupToken
+        : typeof req.headers['x-admin-setup-token'] === 'string'
+          ? req.headers['x-admin-setup-token']
+          : undefined;
+    const result = adminAuth.claimFirstPasscode(passcode, { setupToken });
     if (!result.ok || !result.token) {
       return res.status(result.statusCode).json({ error: result.error });
     }
@@ -140,12 +148,15 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', authRateLimiter.loginRateLimiter, (req, res) => {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode : '';
     const result = adminAuth.loginWithPasscode(passcode);
+    const clientIp = authRateLimiter.getClientIp(req);
     if (!result.ok || !result.token) {
+      authRateLimiter.recordFailedLogin(clientIp);
       return res.status(result.statusCode).json({ error: result.error });
     }
+    authRateLimiter.recordSuccessfulLogin(clientIp);
     return res.status(result.statusCode).json({
       token: result.token,
       ...adminAuth.getStatus({ headers: { authorization: `Bearer ${result.token}` } }),
