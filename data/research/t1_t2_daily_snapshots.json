@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-11-30T14:42:08.868Z",
+  "updatedAtUtc": "2026-11-30T15:27:35.156Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -17661,8 +17661,8 @@
       },
       {
         "symbol": "TATACONSUM",
-        "companyName": "Tata Consumer Products Limited",
-        "sector": "Consumer Defensive",
+        "companyName": "Tata Consumer Products Ltd",
+        "sector": "Tea & Coffee",
         "isIpo": false,
         "listingDate": "1996-01-01",
         "sessionsCount": 224,
@@ -17949,8 +17949,8 @@
       },
       {
         "symbol": "PIDILITIND",
-        "companyName": "Pidilite Industries Limited",
-        "sector": "Basic Materials",
+        "companyName": "Pidilite Industries Ltd",
+        "sector": "Specialty Chemicals",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -18237,8 +18237,8 @@
       },
       {
         "symbol": "CSM",
-        "companyName": "CSM Technologies Limited",
-        "sector": "Technology",
+        "companyName": "CSM Technologies Ltd",
+        "sector": "Computers - Software & Consulting",
         "isIpo": true,
         "listingDate": "2026-07-02",
         "sessionsCount": 104,
@@ -18273,7 +18273,7 @@
       },
       {
         "symbol": "AMBIKCO",
-        "companyName": "Ambika Cotton Mills Limited",
+        "companyName": "Ambika Cotton Mills Ltd",
         "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "2008-01-29",
@@ -18399,7 +18399,7 @@
       },
       {
         "symbol": "DRREDDY",
-        "companyName": "Dr. Reddy's Laboratories Limited",
+        "companyName": "Dr Reddys Laboratories Ltd",
         "sector": "Healthcare",
         "isIpo": false,
         "listingDate": "1996-01-01",
@@ -18453,7 +18453,7 @@
       },
       {
         "symbol": "ASHIKAG",
-        "companyName": "Ashika Global Securities Limited",
+        "companyName": "Ashika Global Securities Ltd.",
         "sector": "Financial Services",
         "isIpo": false,
         "listingDate": "2026-08-18",
@@ -18507,7 +18507,7 @@
       },
       {
         "symbol": "MARICO",
-        "companyName": "Marico Limited",
+        "companyName": "Marico Ltd",
         "sector": "Consumer Defensive",
         "isIpo": false,
         "listingDate": "1996-05-01",
@@ -18597,8 +18597,8 @@
       },
       {
         "symbol": "MEDANTA",
-        "companyName": "Global Health Limited",
-        "sector": "Healthcare",
+        "companyName": "Global Health Ltd",
+        "sector": "Hospital",
         "isIpo": false,
         "listingDate": "2022-11-18",
         "sessionsCount": 224,
@@ -18615,7 +18615,7 @@
       },
       {
         "symbol": "ONIXSOLAR",
-        "companyName": "Onix Solar Energy Limited",
+        "companyName": "Onix Solar Energy Ltd",
         "sector": "Technology",
         "isIpo": false,
         "listingDate": "2026-08-18",
@@ -18669,8 +18669,8 @@
       },
       {
         "symbol": "RAMCOIND",
-        "companyName": "Ramco Industries Limited",
-        "sector": "Industrials",
+        "companyName": "Ramco Industries Ltd",
+        "sector": "Other Construction Materials",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -18723,7 +18723,7 @@
       },
       {
         "symbol": "EIDPARRY",
-        "companyName": "E.I.D.- Parry (India) Limited",
+        "companyName": "EID Parry (India) Ltd",
         "sector": "Basic Materials",
         "isIpo": false,
         "listingDate": "2002-07-01",
@@ -18741,8 +18741,8 @@
       },
       {
         "symbol": "APOLLOHOSP",
-        "companyName": "Apollo Hospitals Enterprise Limited",
-        "sector": "Healthcare",
+        "companyName": "Apollo Hospitals Enterprise Ltd",
+        "sector": "Hospital",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -18777,7 +18777,7 @@
       },
       {
         "symbol": "SEIL",
-        "companyName": "Shanti Educational Initiatives Limited",
+        "companyName": "Shanti Educational Initiatives Ltd",
         "sector": "Consumer Defensive",
         "isIpo": false,
         "listingDate": "2026-08-18",
@@ -18903,8 +18903,8 @@
       },
       {
         "symbol": "KOTAKBANK",
-        "companyName": "Kotak Mahindra Bank Limited",
-        "sector": "Financial Services",
+        "companyName": "Kotak Mahindra Bank Ltd",
+        "sector": "Private Sector Bank",
         "isIpo": false,
         "listingDate": "2001-07-02",
         "sessionsCount": 224,
@@ -18921,8 +18921,8 @@
       },
       {
         "symbol": "ETERNAL",
-        "companyName": "Eternal Limited",
-        "sector": "Consumer Cyclical",
+        "companyName": "Eternal Ltd",
+        "sector": "E-Retail/ E-Commerce",
         "isIpo": false,
         "listingDate": "2021-07-23",
         "sessionsCount": 224,
@@ -18957,8 +18957,8 @@
       },
       {
         "symbol": "SOMANYCERA",
-        "companyName": "Somany Ceramics Limited",
-        "sector": "Industrials",
+        "companyName": "Somany Ceramics Ltd",
+        "sector": "Ceramics",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -18993,7 +18993,7 @@
       },
       {
         "symbol": "LALPATHLAB",
-        "companyName": "Dr. Lal PathLabs Limited",
+        "companyName": "Dr Lal Pathlabs Ltd",
         "sector": "Healthcare",
         "isIpo": false,
         "listingDate": "2015-12-23",
@@ -19011,8 +19011,8 @@
       },
       {
         "symbol": "BHARTIARTL",
-        "companyName": "Bharti Airtel Limited",
-        "sector": "Communication Services",
+        "companyName": "Bharti Airtel Ltd",
+        "sector": "Telecom - Cellular & Fixed line services",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -19047,8 +19047,8 @@
       },
       {
         "symbol": "YUKEN",
-        "companyName": "Yuken India Limited",
-        "sector": "Industrials",
+        "companyName": "Yuken India Ltd",
+        "sector": "Compressors, Pumps & Diesel Engines",
         "isIpo": false,
         "listingDate": "2021-09-02",
         "sessionsCount": 224,
@@ -19083,8 +19083,8 @@
       },
       {
         "symbol": "INDHOTEL",
-        "companyName": "The Indian Hotels Company Limited",
-        "sector": "Consumer Cyclical",
+        "companyName": "Indian Hotels Co Ltd",
+        "sector": "Hotels & Resorts",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -19137,8 +19137,8 @@
       },
       {
         "symbol": "ULTRACEMCO",
-        "companyName": "UltraTech Cement Limited",
-        "sector": "Basic Materials",
+        "companyName": "UltraTech Cement Ltd",
+        "sector": "Cement & Cement Products",
         "isIpo": false,
         "listingDate": "2002-08-12",
         "sessionsCount": 224,
@@ -19173,8 +19173,8 @@
       },
       {
         "symbol": "BIL",
-        "companyName": "Bhartiya International Ltd.",
-        "sector": "Consumer Cyclical",
+        "companyName": "Bhartiya International Ltd",
+        "sector": "Leather And Leather Products",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -19191,7 +19191,7 @@
       },
       {
         "symbol": "ICICIBANK",
-        "companyName": "ICICI Bank Limited",
+        "companyName": "ICICI Bank Ltd",
         "sector": "Financial Services",
         "isIpo": false,
         "listingDate": "2002-07-01",
@@ -19227,8 +19227,8 @@
       },
       {
         "symbol": "PRIVISCL",
-        "companyName": "Privi Speciality Chemicals Limited",
-        "sector": "Basic Materials",
+        "companyName": "Privi Speciality Chemicals Ltd",
+        "sector": "Specialty Chemicals",
         "isIpo": false,
         "listingDate": "2015-05-08",
         "sessionsCount": 224,
@@ -19245,8 +19245,8 @@
       },
       {
         "symbol": "DIVISLAB",
-        "companyName": "Divi's Laboratories Limited",
-        "sector": "Healthcare",
+        "companyName": "Divis Laboratories Ltd",
+        "sector": "Pharmaceuticals",
         "isIpo": false,
         "listingDate": "2003-03-12",
         "sessionsCount": 224,
@@ -19263,8 +19263,8 @@
       },
       {
         "symbol": "UGROCAP",
-        "companyName": "UGRO Capital Limited",
-        "sector": "Financial Services",
+        "companyName": "Ugro Capital Ltd",
+        "sector": "Non Banking Financial Company (NBFC)",
         "isIpo": false,
         "listingDate": "2021-08-11",
         "sessionsCount": 224,
@@ -19281,8 +19281,8 @@
       },
       {
         "symbol": "ICICILIFE",
-        "companyName": "ICICI Life Insurance Limited",
-        "sector": "Financial Services",
+        "companyName": "ICICI Life Insurance Ltd",
+        "sector": "Life Insurance",
         "isIpo": false,
         "listingDate": "2016-09-29",
         "sessionsCount": 26,
@@ -19299,8 +19299,8 @@
       },
       {
         "symbol": "MAXHEALTH",
-        "companyName": "Max Healthcare Institute Limited",
-        "sector": "Healthcare",
+        "companyName": "Max Healthcare Institute Ltd",
+        "sector": "Hospital",
         "isIpo": false,
         "listingDate": "2020-08-21",
         "sessionsCount": 224,
@@ -19389,8 +19389,8 @@
       },
       {
         "symbol": "ASTERDM",
-        "companyName": "Aster DM Quality Care Limited",
-        "sector": "Healthcare",
+        "companyName": "Aster DM Quality Care Ltd",
+        "sector": "Hospital",
         "isIpo": false,
         "listingDate": "2018-02-26",
         "sessionsCount": 224,
@@ -19407,8 +19407,8 @@
       },
       {
         "symbol": "VBL",
-        "companyName": "Varun Beverages Limited",
-        "sector": "Consumer Defensive",
+        "companyName": "Varun Beverages Ltd",
+        "sector": "Other Beverages",
         "isIpo": false,
         "listingDate": "2016-11-08",
         "sessionsCount": 224,
@@ -19425,7 +19425,7 @@
       },
       {
         "symbol": "KAMAHOLD",
-        "companyName": "KAMA Holdings Limited",
+        "companyName": "Kama Holdings Ltd",
         "sector": "Industrials",
         "isIpo": true,
         "listingDate": "2026-08-18",

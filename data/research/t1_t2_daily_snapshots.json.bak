@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-11-30T14:39:08.970Z",
+  "updatedAtUtc": "2026-11-30T14:42:08.868Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -17463,7 +17463,7 @@
     "2026-11-30": [
       {
         "symbol": "CENTENKA",
-        "companyName": "Century Enka Limited",
+        "companyName": "Century Enka Ltd",
         "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "1999-01-01",
@@ -17500,7 +17500,7 @@
       {
         "symbol": "LICI",
         "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
+        "sector": "Life Insurance",
         "isIpo": false,
         "listingDate": "2022-05-17",
         "sessionsCount": 224,
@@ -17517,7 +17517,7 @@
       },
       {
         "symbol": "OMAXAUTO",
-        "companyName": "Omax Autos Limited",
+        "companyName": "Omax Autos Ltd",
         "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "2003-02-24",
@@ -17535,8 +17535,8 @@
       },
       {
         "symbol": "LENSKART",
-        "companyName": "Lenskart Solutions Limited",
-        "sector": "Healthcare",
+        "companyName": "Lenskart Solutions Ltd",
+        "sector": "Speciality Retail",
         "isIpo": false,
         "listingDate": "2025-11-10",
         "sessionsCount": 224,
@@ -17643,7 +17643,7 @@
       },
       {
         "symbol": "EVEREADY",
-        "companyName": "Eveready Industries India Limited",
+        "companyName": "Eveready Industries India Ltd",
         "sector": "Industrials",
         "isIpo": false,
         "listingDate": "2002-07-01",
@@ -17679,8 +17679,8 @@
       },
       {
         "symbol": "JSWSTEEL",
-        "companyName": "JSW Steel Limited",
-        "sector": "Basic Materials",
+        "companyName": "JSW Steel Ltd",
+        "sector": "Iron & Steel",
         "isIpo": false,
         "listingDate": "2003-05-08",
         "sessionsCount": 224,
@@ -17697,7 +17697,7 @@
       },
       {
         "symbol": "VAML",
-        "companyName": "Vedanta Aluminium Metal Limited",
+        "companyName": "Vedanta Aluminium Metal Ltd",
         "sector": "Basic Materials",
         "isIpo": false,
         "listingDate": "2026-06-15",
@@ -17733,7 +17733,7 @@
       },
       {
         "symbol": "ICICIGI",
-        "companyName": "ICICI Lombard General Insurance Company Limited",
+        "companyName": "ICICI Lombard General Insurance Company Ltd",
         "sector": "Financial Services",
         "isIpo": false,
         "listingDate": "2017-09-27",
@@ -17751,8 +17751,8 @@
       },
       {
         "symbol": "NYKAA",
-        "companyName": "FSN E-Commerce Ventures Limited",
-        "sector": "Consumer Cyclical",
+        "companyName": "FSN E",
+        "sector": "E-Retail/ E-Commerce",
         "isIpo": false,
         "listingDate": "2021-11-10",
         "sessionsCount": 224,
@@ -17805,7 +17805,7 @@
       },
       {
         "symbol": "EIHOTEL",
-        "companyName": "EIH Limited",
+        "companyName": "EIH Ltd",
         "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "1996-01-01",
@@ -17895,7 +17895,7 @@
       },
       {
         "symbol": "NAVKARCORP",
-        "companyName": "Navkar Corporation Limited",
+        "companyName": "Navkar Corporation Ltd",
         "sector": "Industrials",
         "isIpo": false,
         "listingDate": "2015-09-09",
@@ -17931,7 +17931,7 @@
       },
       {
         "symbol": "GMRAIRPORT",
-        "companyName": "GMR Airports Limited",
+        "companyName": "GMR Airports Ltd",
         "sector": "Industrials",
         "isIpo": false,
         "listingDate": "2006-08-21",
@@ -17985,8 +17985,8 @@
       },
       {
         "symbol": "GAIL",
-        "companyName": "GAIL (India) Limited",
-        "sector": "Utilities",
+        "companyName": "GAIL (India) Ltd",
+        "sector": "Gas Transmission/Marketing",
         "isIpo": false,
         "listingDate": "1997-04-02",
         "sessionsCount": 224,
@@ -18003,7 +18003,7 @@
       },
       {
         "symbol": "PHOENIXLTD",
-        "companyName": "The Phoenix Mills Limited",
+        "companyName": "Phoenix Mills Ltd",
         "sector": "Real Estate",
         "isIpo": false,
         "listingDate": "2007-04-23",
@@ -18057,7 +18057,7 @@
       },
       {
         "symbol": "JSL",
-        "companyName": "Jindal Stainless Limited",
+        "companyName": "Jindal Stainless Ltd",
         "sector": "Basic Materials",
         "isIpo": false,
         "listingDate": "2003-11-17",
@@ -18093,8 +18093,8 @@
       },
       {
         "symbol": "NTPC",
-        "companyName": "NTPC Limited",
-        "sector": "Utilities",
+        "companyName": "NTPC Ltd",
+        "sector": "Power Generation",
         "isIpo": false,
         "listingDate": "2004-11-05",
         "sessionsCount": 224,
@@ -18147,7 +18147,7 @@
       },
       {
         "symbol": "GSPLTRANS",
-        "companyName": "GSPL Transmission Limited",
+        "companyName": "GSPL Transmission Ltd",
         "sector": "Energy",
         "isIpo": true,
         "listingDate": "2026-09-30",
@@ -18165,7 +18165,7 @@
       },
       {
         "symbol": "CIPLA",
-        "companyName": "Cipla Limited",
+        "companyName": "Cipla Ltd",
         "sector": "Healthcare",
         "isIpo": false,
         "listingDate": "1996-01-01",
@@ -18183,7 +18183,7 @@
       },
       {
         "symbol": "BPCL",
-        "companyName": "Bharat Petroleum Corporation Limited",
+        "companyName": "Bharat Petroleum Corporation Ltd",
         "sector": "Energy",
         "isIpo": false,
         "listingDate": "1996-01-02",
@@ -18201,7 +18201,7 @@
       },
       {
         "symbol": "VSTIND",
-        "companyName": "VST Industries Limited",
+        "companyName": "VST Industries Ltd",
         "sector": "Consumer Defensive",
         "isIpo": false,
         "listingDate": "2002-07-01",
@@ -18219,8 +18219,8 @@
       },
       {
         "symbol": "POWERGRID",
-        "companyName": "Power Grid Corporation of India Limited",
-        "sector": "Utilities",
+        "companyName": "Power Grid Corporation of India Ltd",
+        "sector": "Power - Transmission",
         "isIpo": false,
         "listingDate": "2007-10-05",
         "sessionsCount": 224,
@@ -18255,7 +18255,7 @@
       },
       {
         "symbol": "THELEELA",
-        "companyName": "Leela Palaces Hotels & Resorts Limited",
+        "companyName": "Leela Palaces Hotels & Resorts Ltd",
         "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "2025-06-02",
@@ -18327,7 +18327,7 @@
       },
       {
         "symbol": "KAPSTON",
-        "companyName": "Kapston Services Limited",
+        "companyName": "Kapston Services Ltd",
         "sector": "Industrials",
         "isIpo": false,
         "listingDate": "2018-04-18",
@@ -18345,8 +18345,8 @@
       },
       {
         "symbol": "EICHERMOT",
-        "companyName": "Eicher Motors Limited",
-        "sector": "Consumer Cyclical",
+        "companyName": "Eicher Motors Ltd",
+        "sector": "2/3 Wheelers",
         "isIpo": false,
         "listingDate": "1996-01-01",
         "sessionsCount": 224,
@@ -18381,7 +18381,7 @@
       },
       {
         "symbol": "PETRONET",
-        "companyName": "Petronet LNG Limited",
+        "companyName": "Petronet LNG Ltd",
         "sector": "Energy",
         "isIpo": false,
         "listingDate": "2004-03-26",
@@ -18417,8 +18417,8 @@
       },
       {
         "symbol": "GRASIM",
-        "companyName": "Grasim Industries Limited",
-        "sector": "Basic Materials",
+        "companyName": "Grasim Industries Ltd",
+        "sector": "Cement & Cement Products",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -18471,8 +18471,8 @@
       },
       {
         "symbol": "WIPRO",
-        "companyName": "Wipro Limited",
-        "sector": "Technology",
+        "companyName": "Wipro Ltd",
+        "sector": "Computers - Software & Consulting",
         "isIpo": false,
         "listingDate": "1996-01-01",
         "sessionsCount": 224,
@@ -18489,8 +18489,8 @@
       },
       {
         "symbol": "TVSMOTOR",
-        "companyName": "TVS Motor Company Limited",
-        "sector": "Consumer Cyclical",
+        "companyName": "TVS Motor Company Ltd",
+        "sector": "2/3 Wheelers",
         "isIpo": false,
         "listingDate": "2000-08-02",
         "sessionsCount": 224,
@@ -18525,8 +18525,8 @@
       },
       {
         "symbol": "SUNPHARMA",
-        "companyName": "Sun Pharmaceutical Industries Limited",
-        "sector": "Healthcare",
+        "companyName": "Sun Pharmaceutical Industries Ltd",
+        "sector": "Pharmaceuticals",
         "isIpo": false,
         "listingDate": "1996-01-01",
         "sessionsCount": 224,
@@ -18543,7 +18543,7 @@
       },
       {
         "symbol": "TATACOMM",
-        "companyName": "Tata Communications Limited",
+        "companyName": "Tata Communications Ltd",
         "sector": "Communication Services",
         "isIpo": false,
         "listingDate": "2002-07-01",
@@ -18561,7 +18561,7 @@
       },
       {
         "symbol": "SBILIFE",
-        "companyName": "SBI Life Insurance Company Limited",
+        "companyName": "SBI Life Insurance Company Ltd",
         "sector": "Financial Services",
         "isIpo": false,
         "listingDate": "2017-10-03",
@@ -18633,7 +18633,7 @@
       },
       {
         "symbol": "COROMANDEL",
-        "companyName": "Coromandel International Limited",
+        "companyName": "Coromandel International Ltd",
         "sector": "Basic Materials",
         "isIpo": false,
         "listingDate": "2002-08-12",
@@ -18651,7 +18651,7 @@
       },
       {
         "symbol": "BALKRISIND",
-        "companyName": "Balkrishna Industries Limited",
+        "companyName": "Balkrishna Industries Ltd",
         "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "2006-01-27",
@@ -18687,7 +18687,7 @@
       },
       {
         "symbol": "SKFINDUS",
-        "companyName": "SKF India (Industrial) Limited",
+        "companyName": "SKF India (Industrial) Ltd",
         "sector": "Industrials",
         "isIpo": true,
         "listingDate": "2025-12-08",
@@ -18705,8 +18705,8 @@
       },
       {
         "symbol": "BAJAJFINSV",
-        "companyName": "Bajaj Finserv Ltd.",
-        "sector": "Financial Services",
+        "companyName": "Bajaj Finserv Ltd",
+        "sector": "Holding Company",
         "isIpo": false,
         "listingDate": "2002-08-12",
         "sessionsCount": 224,
@@ -18759,7 +18759,7 @@
       },
       {
         "symbol": "FORTIS",
-        "companyName": "Fortis Healthcare Limited",
+        "companyName": "Fortis Healthcare Ltd",
         "sector": "Healthcare",
         "isIpo": false,
         "listingDate": "2007-05-09",
@@ -18795,8 +18795,8 @@
       },
       {
         "symbol": "CHOLAFIN",
-        "companyName": "Cholamandalam Investment and Finance Company Limited",
-        "sector": "Financial Services",
+        "companyName": "Cholamandalam Investment & Finance Company Ltd",
+        "sector": "Non Banking Financial Company (NBFC)",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -18831,7 +18831,7 @@
       },
       {
         "symbol": "MEDPLUS",
-        "companyName": "MedPlus Health Services Limited",
+        "companyName": "Medplus Health Services Ltd",
         "sector": "Healthcare",
         "isIpo": false,
         "listingDate": "2021-12-23",
@@ -18849,7 +18849,7 @@
       },
       {
         "symbol": "GLAND",
-        "companyName": "Gland Pharma Limited",
+        "companyName": "Gland Pharma Ltd",
         "sector": "Healthcare",
         "isIpo": false,
         "listingDate": "2020-11-20",
@@ -18867,7 +18867,7 @@
       },
       {
         "symbol": "GUJENERGY",
-        "companyName": "Gujarat Energy Limited",
+        "companyName": "Gujarat Energy Ltd",
         "sector": "Utilities",
         "isIpo": false,
         "listingDate": "2015-09-15",

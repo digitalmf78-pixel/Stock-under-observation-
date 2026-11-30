@@ -4394,7 +4394,7 @@ export class NsePipelineEngine {
     });
 
     const offset = Math.max(0, params.offset ?? 0);
-    const limit = Math.min(200, Math.max(1, params.limit ?? 50));
+    const limit = Math.min(5000, Math.max(1, params.limit ?? 50));
 
     return {
       total: sorted.length,
@@ -4622,7 +4622,7 @@ export class NsePipelineEngine {
     });
 
     const offset = Math.max(0, params.offset ?? 0);
-    const limit = Math.min(200, Math.max(1, params.limit ?? 30));
+    const limit = Math.min(5000, Math.max(1, params.limit ?? 30));
 
     return {
       total: sorted.length,

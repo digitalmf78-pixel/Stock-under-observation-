@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAtUtc": "2026-11-30T15:09:25.897Z",
+  "updatedAtUtc": "2026-11-30T15:27:32.101Z",
   "sessions": {
     "2026-01-01": {
       "eodDate": "2026-01-01",
@@ -703,8 +703,8 @@
       "generatedSignalCount": 683,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:17.535Z",
-      "updatedAtUtc": "2026-11-30T15:09:13.836Z",
-      "completedAtUtc": "2026-11-30T15:09:13.836Z"
+      "updatedAtUtc": "2026-11-30T15:27:22.550Z",
+      "completedAtUtc": "2026-11-30T15:27:22.550Z"
     },
     "2026-04-09": {
       "eodDate": "2026-04-09",
@@ -714,8 +714,8 @@
       "generatedSignalCount": 544,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:17.774Z",
-      "updatedAtUtc": "2026-11-30T15:09:14.309Z",
-      "completedAtUtc": "2026-11-30T15:09:14.309Z"
+      "updatedAtUtc": "2026-11-30T15:27:23.028Z",
+      "completedAtUtc": "2026-11-30T15:27:23.028Z"
     },
     "2026-04-10": {
       "eodDate": "2026-04-10",
@@ -2177,8 +2177,8 @@
       "generatedSignalCount": 477,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:47.746Z",
-      "updatedAtUtc": "2026-11-30T15:09:15.001Z",
-      "completedAtUtc": "2026-11-30T15:09:15.001Z"
+      "updatedAtUtc": "2026-11-30T15:27:25.395Z",
+      "completedAtUtc": "2026-11-30T15:27:25.395Z"
     },
     "2026-10-23": {
       "eodDate": "2026-10-23",
@@ -2199,8 +2199,8 @@
       "generatedSignalCount": 450,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:48.435Z",
-      "updatedAtUtc": "2026-11-30T15:09:15.697Z",
-      "completedAtUtc": "2026-11-30T15:09:15.697Z"
+      "updatedAtUtc": "2026-11-30T15:27:26.303Z",
+      "completedAtUtc": "2026-11-30T15:27:26.303Z"
     },
     "2026-10-27": {
       "eodDate": "2026-10-27",
@@ -2276,8 +2276,8 @@
       "generatedSignalCount": 549,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:50.118Z",
-      "updatedAtUtc": "2026-11-30T15:09:20.945Z",
-      "completedAtUtc": "2026-11-30T15:09:20.945Z"
+      "updatedAtUtc": "2026-11-30T15:27:27.169Z",
+      "completedAtUtc": "2026-11-30T15:27:27.169Z"
     },
     "2026-11-05": {
       "eodDate": "2026-11-05",
@@ -2287,8 +2287,8 @@
       "generatedSignalCount": 640,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:50.328Z",
-      "updatedAtUtc": "2026-11-30T15:09:21.667Z",
-      "completedAtUtc": "2026-11-30T15:09:21.667Z"
+      "updatedAtUtc": "2026-11-30T15:27:28.079Z",
+      "completedAtUtc": "2026-11-30T15:27:28.079Z"
     },
     "2026-11-06": {
       "eodDate": "2026-11-06",
@@ -2298,8 +2298,8 @@
       "generatedSignalCount": 519,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:50.524Z",
-      "updatedAtUtc": "2026-11-30T15:09:22.368Z",
-      "completedAtUtc": "2026-11-30T15:09:22.368Z"
+      "updatedAtUtc": "2026-11-30T15:27:28.863Z",
+      "completedAtUtc": "2026-11-30T15:27:28.863Z"
     },
     "2026-11-08": {
       "eodDate": "2026-11-08",
@@ -2375,8 +2375,8 @@
       "generatedSignalCount": 495,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:51.679Z",
-      "updatedAtUtc": "2026-11-30T15:09:23.049Z",
-      "completedAtUtc": "2026-11-30T15:09:23.049Z"
+      "updatedAtUtc": "2026-11-30T15:27:29.665Z",
+      "completedAtUtc": "2026-11-30T15:27:29.665Z"
     },
     "2026-11-18": {
       "eodDate": "2026-11-18",
@@ -2386,8 +2386,8 @@
       "generatedSignalCount": 470,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:51.870Z",
-      "updatedAtUtc": "2026-11-30T15:09:23.742Z",
-      "completedAtUtc": "2026-11-30T15:09:23.742Z"
+      "updatedAtUtc": "2026-11-30T15:27:30.436Z",
+      "completedAtUtc": "2026-11-30T15:27:30.436Z"
     },
     "2026-11-19": {
       "eodDate": "2026-11-19",
@@ -2397,8 +2397,8 @@
       "generatedSignalCount": 502,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:52.043Z",
-      "updatedAtUtc": "2026-11-30T15:09:24.446Z",
-      "completedAtUtc": "2026-11-30T15:09:24.446Z"
+      "updatedAtUtc": "2026-11-30T15:27:31.204Z",
+      "completedAtUtc": "2026-11-30T15:27:31.204Z"
     },
     "2026-11-20": {
       "eodDate": "2026-11-20",
@@ -2408,8 +2408,8 @@
       "generatedSignalCount": 522,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:52.218Z",
-      "updatedAtUtc": "2026-11-30T15:09:25.129Z",
-      "completedAtUtc": "2026-11-30T15:09:25.129Z"
+      "updatedAtUtc": "2026-11-30T15:27:32.071Z",
+      "completedAtUtc": "2026-11-30T15:27:32.071Z"
     },
     "2026-11-23": {
       "eodDate": "2026-11-23",
