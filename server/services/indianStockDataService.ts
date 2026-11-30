@@ -14,7 +14,11 @@ import {
 import { BSE, NSEClient } from 'nse-bse-api';
 import type { QuoteData as BseQuoteData } from 'nse-bse-api/bse';
 import type { EquityQuoteData, EquityHistoricalParams } from 'nse-bse-api/nse';
-import { evaluateQuoteFreshness } from '../../src/utils/quoteFreshness.ts';
+import {
+  evaluateQuoteFreshness,
+  NSE_SPECIAL_SESSIONS,
+  NSE_TRADING_CALENDAR_HOLIDAYS,
+} from '../../src/utils/quoteFreshness.ts';
 
 // ============================================================================
 // Strictly Typed Domain Models
@@ -126,8 +130,12 @@ export interface LiveQuote {
   lastUpdated?: string | null;
   quoteDateIst?: string | null;
   systemDateIst?: string;
+  isLive?: boolean;
   isStale?: boolean;
+  isMarketClosed?: boolean;
+  quoteAgeMinutes?: number | null;
   staleReason?: string | null;
+  marketState?: string | null;
   source: 'nse-bse-api:NSE' | 'nse-bse-api:BSE';
 }
 
@@ -258,7 +266,19 @@ export function parseNumericValue(raw: unknown): number | null {
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (!cleaned || cleaned === '-' || cleaned === '--' || cleaned === 'N/A' || cleaned === 'NA') {
+  const upper = cleaned.toUpperCase();
+  if (
+    !cleaned ||
+    cleaned === '-' ||
+    cleaned === '--' ||
+    cleaned === '—' ||
+    cleaned === '–' ||
+    upper === 'N/A' ||
+    upper === 'NA' ||
+    upper === 'NULL' ||
+    upper === 'UNDEFINED' ||
+    upper === 'NAN'
+  ) {
     return null;
   }
 
@@ -354,11 +374,13 @@ function findRowMetric(
   rows: ParsedTableRow[],
   period: string,
   matchers: string[],
-  exactFirst = false
+  exactFirst = false,
+  excludeMatchers: string[] = []
 ): number | null {
   if (exactFirst) {
     for (const row of rows) {
       const norm = normalizeLabel(row.label);
+      if (excludeMatchers.some((ex) => norm.includes(ex))) continue;
       if (matchers.some((m) => norm === m)) {
         return row.valuesByPeriod[period] ?? null;
       }
@@ -367,6 +389,7 @@ function findRowMetric(
 
   for (const row of rows) {
     const norm = normalizeLabel(row.label);
+    if (excludeMatchers.some((ex) => norm.includes(ex))) continue;
     if (matchers.some((m) => norm.includes(m))) {
       return row.valuesByPeriod[period] ?? null;
     }
@@ -384,17 +407,28 @@ function parseQuarterlyResults(table?: FinancialTable): {
 
   const records: QuarterlyResultPeriod[] = periods.map((period) => ({
     period,
-    salesCr: findRowMetric(rawRows, period, ['sales', 'revenue', 'interest earned']),
-    expensesCr: findRowMetric(rawRows, period, ['expenses']),
-    operatingProfitCr: findRowMetric(rawRows, period, ['operating profit', 'financing profit']),
-    opmPct: findRowMetric(rawRows, period, ['opm %', 'financing margin %']),
-    otherIncomeCr: findRowMetric(rawRows, period, ['other income']),
-    interestCr: findRowMetric(rawRows, period, ['interest'], true),
-    depreciationCr: findRowMetric(rawRows, period, ['depreciation']),
+    salesCr: findRowMetric(rawRows, period, ['sales', 'revenue', 'interest earned'], true),
+    expensesCr: findRowMetric(rawRows, period, ['expenses'], true),
+    operatingProfitCr: findRowMetric(
+      rawRows,
+      period,
+      ['operating profit', 'financing profit'],
+      true
+    ),
+    opmPct: findRowMetric(rawRows, period, ['opm %', 'financing margin %'], true),
+    otherIncomeCr: findRowMetric(rawRows, period, ['other income'], true),
+    interestCr: findRowMetric(
+      rawRows,
+      period,
+      ['interest', 'finance cost', 'finance costs', 'interest expense', 'interest expenses'],
+      true,
+      ['interest earned', 'interest income', 'interest received']
+    ),
+    depreciationCr: findRowMetric(rawRows, period, ['depreciation'], true),
     pbtCr: findRowMetric(rawRows, period, ['profit before tax']),
     taxPct: findRowMetric(rawRows, period, ['tax %']),
-    netProfitCr: findRowMetric(rawRows, period, ['net profit']),
-    eps: findRowMetric(rawRows, period, ['eps in rs', 'eps']),
+    netProfitCr: findRowMetric(rawRows, period, ['net profit'], true),
+    eps: findRowMetric(rawRows, period, ['eps in rs', 'eps'], true),
   }));
 
   return { periods, records, rawRows };
@@ -664,6 +698,36 @@ function readNestedRecord(obj: unknown, key: string): Record<string, unknown> | 
   if (!obj || typeof obj !== 'object') return null;
   const val = (obj as Record<string, unknown>)[key];
   return val && typeof val === 'object' ? (val as Record<string, unknown>) : null;
+}
+
+let cachedCalendarSets: { holidays: string[]; specialSessions: string[] } | null = null;
+function loadNseCalendarSets(): { holidays: string[]; specialSessions: string[] } {
+  if (cachedCalendarSets) return cachedCalendarSets;
+  const holidaySet = new Set<string>(NSE_TRADING_CALENDAR_HOLIDAYS);
+  const specialSet = new Set<string>(NSE_SPECIAL_SESSIONS);
+  try {
+    const calPath = path.join(process.cwd(), 'data', 'inputs', 'nse_trading_calendar.json');
+    if (fs.existsSync(calPath)) {
+      const parsed = JSON.parse(fs.readFileSync(calPath, 'utf-8')) as {
+        years?: Record<string, { holidays?: string[]; special_sessions?: Record<string, string> }>;
+      };
+      for (const yearInfo of Object.values(parsed?.years ?? {})) {
+        for (const h of yearInfo?.holidays ?? []) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(h)) holidaySet.add(h);
+        }
+        for (const sp of Object.keys(yearInfo?.special_sessions ?? {})) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(sp)) specialSet.add(sp);
+        }
+      }
+    }
+  } catch {
+    // fallback to embedded NSE trading calendar
+  }
+  cachedCalendarSets = {
+    holidays: Array.from(holidaySet),
+    specialSessions: Array.from(specialSet),
+  };
+  return cachedCalendarSets;
 }
 
 // ============================================================================
@@ -958,7 +1022,13 @@ export class IndianStockDataService {
    */
   async getLiveQuote(
     symbol: string,
-    options: { exchange?: 'AUTO' | ExchangeCode; bseScripCode?: string; forceRefresh?: boolean } = {}
+    options: {
+      exchange?: 'AUTO' | ExchangeCode;
+      bseScripCode?: string;
+      forceRefresh?: boolean;
+      now?: Date;
+      maxQuoteAgeMinutes?: number;
+    } = {}
   ): Promise<ServiceResult<LiveQuote>> {
     const sym = normalizeSymbol(symbol);
     if (!sym) {
@@ -977,6 +1047,7 @@ export class IndianStockDataService {
       };
     }
 
+    const calendarSets = loadNseCalendarSets();
     const exchangePref = options.exchange ?? 'AUTO';
     const cacheKey = `quote:${sym}:${exchangePref}:${options.bseScripCode ?? ''}`;
 
@@ -987,13 +1058,21 @@ export class IndianStockDataService {
         const freshness = evaluateQuoteFreshness({
           lastUpdated: cached.value.lastUpdated ?? cached.value.timestamp,
           timestamp: cached.value.timestamp,
+          marketState: cached.value.marketState,
+          now: options.now,
+          maxQuoteAgeMinutes: options.maxQuoteAgeMinutes,
+          holidays: calendarSets.holidays,
+          specialSessions: calendarSets.specialSessions,
         });
         const checkedValue: LiveQuote = {
           ...cached.value,
           lastUpdated: cached.value.lastUpdated ?? (cached.value.timestamp || null),
           quoteDateIst: freshness.quoteDateIst,
           systemDateIst: freshness.systemDateIst,
+          isLive: freshness.isLive,
           isStale: freshness.isStale,
+          isMarketClosed: freshness.isMarketClosed,
+          quoteAgeMinutes: freshness.quoteAgeMinutes,
           staleReason: freshness.reason,
         };
         return {
@@ -1065,13 +1144,21 @@ export class IndianStockDataService {
         const freshness = evaluateQuoteFreshness({
           lastUpdated: quoteResult.lastUpdated ?? quoteResult.timestamp,
           timestamp: quoteResult.timestamp,
+          marketState: quoteResult.marketState,
+          now: options.now,
+          maxQuoteAgeMinutes: options.maxQuoteAgeMinutes,
+          holidays: calendarSets.holidays,
+          specialSessions: calendarSets.specialSessions,
         });
         const checkedQuote: LiveQuote = {
           ...quoteResult,
           lastUpdated: quoteResult.lastUpdated ?? (quoteResult.timestamp || null),
           quoteDateIst: freshness.quoteDateIst,
           systemDateIst: freshness.systemDateIst,
+          isLive: freshness.isLive,
           isStale: freshness.isStale,
+          isMarketClosed: freshness.isMarketClosed,
+          quoteAgeMinutes: freshness.quoteAgeMinutes,
           staleReason: freshness.reason,
         };
         if (freshness.reason) {
@@ -1106,12 +1193,20 @@ export class IndianStockDataService {
           const staleFreshness = evaluateQuoteFreshness({
             lastUpdated: stale.value.lastUpdated ?? stale.value.timestamp,
             timestamp: stale.value.timestamp,
+            marketState: stale.value.marketState,
+            now: options.now,
+            maxQuoteAgeMinutes: options.maxQuoteAgeMinutes,
+            holidays: calendarSets.holidays,
+            specialSessions: calendarSets.specialSessions,
           });
           const checkedStale: LiveQuote = {
             ...stale.value,
             quoteDateIst: staleFreshness.quoteDateIst,
             systemDateIst: staleFreshness.systemDateIst,
+            isLive: false,
             isStale: true,
+            isMarketClosed: staleFreshness.isMarketClosed,
+            quoteAgeMinutes: staleFreshness.quoteAgeMinutes,
             staleReason: staleFreshness.reason || 'Serving stale cached quote after upstream failure.',
           };
           return {

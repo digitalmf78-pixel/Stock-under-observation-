@@ -46,6 +46,7 @@ import {
   computeDeliveryCategoryAtSlice,
   computeDeliveryQuantityRatio,
   computeDynamicDeliveryStreak,
+  evaluateDeliveryQuantityRatio,
 } from './deliveryClassifier.ts';
 import {
   classifyFundamentalFreshness,
@@ -569,7 +570,17 @@ export class NsePipelineEngine {
     const t = this.thresholds;
     const hasVerifiedSource = this.hasVerifiedFundamentalSource(profile);
     const revenueGrowthPct = hasVerifiedSource ? this.finiteOrNull(profile.revenueGrowthPct) : null;
-    const profitGrowthPct = hasVerifiedSource ? this.finiteOrNull(profile.profitGrowthPct) : null;
+    const profitStatusDetail = profile.metricEvidence?.profitGrowthPct?.statusDetail;
+    const isNonComparableProfit =
+      profitStatusDetail === 'TURNAROUND' ||
+      profitStatusDetail === 'LOSS_REDUCTION' ||
+      profitStatusDetail === 'LOSS_EXPANSION' ||
+      profitStatusDetail === 'LOSS_UNCHANGED' ||
+      profitStatusDetail === 'ZERO_PRIOR';
+    const profitGrowthPct =
+      hasVerifiedSource && !isNonComparableProfit
+        ? this.finiteOrNull(profile.profitGrowthPct)
+        : null;
     const roePct = hasVerifiedSource ? this.finiteOrNull(profile.roePct) : null;
     const rocePct = hasVerifiedSource ? this.finiteOrNull(profile.rocePct) : null;
     const rawDe = hasVerifiedSource ? this.finiteOrNull(profile.debtToEquity) : null;
@@ -3081,7 +3092,7 @@ export class NsePipelineEngine {
             : 'LOW';
 
       // 20-Session Delivery Quantity Ratio aligned to prior 20 NSE trading sessions (includes valid 0s, preserves nulls)
-      const delivQtyRatio = computeDeliveryQuantityRatio(
+      const delivQtyEval = evaluateDeliveryQuantityRatio(
         history,
         this.sessionDates,
         this.latestSessionDate,
@@ -3089,6 +3100,7 @@ export class NsePipelineEngine {
         20,
         listingDate
       );
+      const delivQtyRatio = delivQtyEval.ratio;
 
       const delivValueCr =
         latest.delivQty !== null && latest.close !== null
@@ -3362,6 +3374,7 @@ export class NsePipelineEngine {
         delivPer: latest.delivPer,
         avgDeliv5D,
         delivQtyRatio,
+        delivQtyRatioStatus: delivQtyEval.status,
         delivValueCr,
         deliveryCategory,
         deliveryStatus: !this.isRecentHistoryComplete()

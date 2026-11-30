@@ -3,6 +3,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LRUCache } from 'lru-cache';
 import {
+  computeYoYPct,
+  evaluateProfitGrowth,
   evictIndianFundamentalsCacheStore,
   fetchTrustedIndianFundamentals,
   getScreenerRateLimitState,
@@ -11,7 +13,16 @@ import {
   saveIndianFundamentalsEntry,
   type AnnualStatementYear,
   type IndianFundamentalsPayload,
+  type ProfitGrowthClassification,
+  type ProfitGrowthResult,
 } from '../indianFundamentals.ts';
+
+export {
+  computeYoYPct,
+  evaluateProfitGrowth,
+  type ProfitGrowthClassification,
+  type ProfitGrowthResult,
+};
 import type {
   FundamentalCoverage,
   FundamentalFinancialStatus,
@@ -44,6 +55,7 @@ export {
 
 export type FundamentalVerificationStatus =
   | 'VERIFIED'
+  | 'SECONDARY_ONLY'
   | 'PARTIAL'
   | 'BLOCKED'
   | 'STALE_CACHE'
@@ -144,13 +156,29 @@ export function periodLabelToEndDate(periodLabel: string): string {
   return periodHeaderToIso(periodLabel);
 }
 
+function normalizeStatementLabel(label: string): string {
+  return label.replace(/\+/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 function findRowNumber(
   rows: ParsedTableRow[],
   period: string,
-  matchers: string[]
+  matchers: string[],
+  exactFirst = false,
+  excludeMatchers: string[] = []
 ): number | null {
+  if (exactFirst) {
+    for (const row of rows) {
+      const norm = normalizeStatementLabel(row.label);
+      if (excludeMatchers.some((ex) => norm.includes(ex))) continue;
+      if (matchers.some((m) => norm === m)) {
+        return row.valuesByPeriod[period] ?? null;
+      }
+    }
+  }
   for (const row of rows) {
-    const norm = row.label.replace(/\+/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const norm = normalizeStatementLabel(row.label);
+    if (excludeMatchers.some((ex) => norm.includes(ex))) continue;
     if (matchers.some((m) => norm.includes(m))) {
       return row.valuesByPeriod[period] ?? null;
     }
@@ -163,9 +191,210 @@ function extractPeriodsFromRows(rows: ParsedTableRow[]): string[] {
   return Object.keys(rows[0].valuesByPeriod);
 }
 
-function computeYoYPct(curr: number | null, prev: number | null): number | null {
-  if (curr === null || prev === null || prev === 0) return null;
-  return Number((((curr - prev) / Math.abs(prev)) * 100).toFixed(2));
+function isStandalonePeriodLabel(period: string): boolean {
+  return /\(\s*S\s*\)/i.test(period);
+}
+
+function isAggregateOrTtmPeriod(period: string): boolean {
+  const trimmed = period.trim();
+  return /^\s*(TTM|12M|9M|6M|3M|FY)\b/i.test(trimmed) || /\bTTM\b/i.test(trimmed);
+}
+
+// Profit growth & YoY percentage helpers imported from `../indianFundamentals.ts` and re-exported above.
+
+export type InterestCoverageStatus =
+  | 'COMPUTED'
+  | 'DEBT_FREE'
+  | 'ZERO_INTEREST'
+  | 'MISSING_EBIT'
+  | 'MISSING_INTEREST'
+  | 'MISSING_DATA';
+
+export interface InterestCoverageResult {
+  ratio: number | null;
+  status: InterestCoverageStatus;
+  statusDetail: string;
+  formattedValue: string;
+  calculationBasis: string;
+  ebitCr: number | null;
+  interestCr: number | null;
+  period: string;
+  periodType: FundamentalPeriodType;
+}
+
+const IMMATERIAL_INTEREST_CR = 0.05;
+
+export function computePeriodEbitCr(params: {
+  operatingProfitCr: number | null;
+  depreciationCr: number | null;
+  pbtCr: number | null;
+  interestCr: number | null;
+  isFinFormat?: boolean;
+}): { ebitCr: number | null; ebitMethod: string | null } {
+  const { operatingProfitCr, depreciationCr, pbtCr, interestCr, isFinFormat } = params;
+
+  if (
+    isFinFormat &&
+    pbtCr !== null &&
+    Number.isFinite(pbtCr) &&
+    interestCr !== null &&
+    Number.isFinite(interestCr) &&
+    interestCr >= 0
+  ) {
+    return {
+      ebitCr: pbtCr + interestCr,
+      ebitMethod: 'PBT + Interest (Financing Format)',
+    };
+  }
+
+  // Standard corporate P&L: Screener Operating Profit is EBITDA; actual Depreciation is required for EBIT
+  if (
+    operatingProfitCr !== null &&
+    Number.isFinite(operatingProfitCr) &&
+    depreciationCr !== null &&
+    Number.isFinite(depreciationCr)
+  ) {
+    return {
+      ebitCr: operatingProfitCr - depreciationCr,
+      ebitMethod: 'Operating Profit - Depreciation',
+    };
+  }
+
+  if (
+    pbtCr !== null &&
+    Number.isFinite(pbtCr) &&
+    interestCr !== null &&
+    Number.isFinite(interestCr) &&
+    interestCr >= 0
+  ) {
+    return {
+      ebitCr: pbtCr + interestCr,
+      ebitMethod: 'PBT + Interest',
+    };
+  }
+
+  return { ebitCr: null, ebitMethod: null };
+}
+
+export function computeInterestCoverage(params: {
+  ebitCr: number | null;
+  interestCr: number | null;
+  totalDebtCr?: number | null;
+  debtToEquity?: number | null;
+  period?: string;
+  periodType?: FundamentalPeriodType;
+  ebitMethod?: string | null;
+}): InterestCoverageResult {
+  const {
+    ebitCr,
+    interestCr,
+    totalDebtCr = null,
+    debtToEquity = null,
+    period = '',
+    periodType = 'UNKNOWN',
+    ebitMethod = null,
+  } = params;
+  const hasValidEbit = ebitCr !== null && Number.isFinite(ebitCr);
+  const hasValidInterest = interestCr !== null && Number.isFinite(interestCr);
+  const periodPrefix =
+    periodType === 'QUARTERLY'
+      ? `Latest Quarter (${period || 'Unknown'})`
+      : periodType === 'ANNUAL'
+        ? `Latest FY (${period || 'Unknown'})`
+        : period
+          ? `Period (${period})`
+          : 'Statement period';
+
+  const isDebtFree =
+    (totalDebtCr !== null && Number.isFinite(totalDebtCr) && totalDebtCr <= 0.05) ||
+    (debtToEquity !== null && Number.isFinite(debtToEquity) && debtToEquity <= 0.05);
+
+  if (!hasValidInterest) {
+    if (!hasValidEbit) {
+      return {
+        ratio: null,
+        status: 'MISSING_DATA',
+        statusDetail: 'MISSING_DATA',
+        formattedValue: 'Unavailable',
+        calculationBasis: `${periodPrefix}: EBIT and finance cost both unavailable`,
+        ebitCr: null,
+        interestCr: null,
+        period,
+        periodType,
+      };
+    }
+    return {
+      ratio: null,
+      status: 'MISSING_INTEREST',
+      statusDetail: 'MISSING_INTEREST',
+      formattedValue: 'Missing Interest',
+      calculationBasis: `${periodPrefix}: finance cost unavailable (never fabricated as positive or 999)`,
+      ebitCr,
+      interestCr: null,
+      period,
+      periodType,
+    };
+  }
+
+  if (interestCr < 0) {
+    return {
+      ratio: null,
+      status: isDebtFree ? 'DEBT_FREE' : 'ZERO_INTEREST',
+      statusDetail: isDebtFree ? 'DEBT_FREE' : 'ZERO_INTEREST',
+      formattedValue: isDebtFree ? 'Debt-Free (Zero Interest)' : 'Zero / Net-Credit Interest',
+      calculationBasis: `${periodPrefix}: reported negative/net-credit finance cost (₹${interestCr.toFixed(2)} Cr); ratio not computed`,
+      ebitCr: hasValidEbit ? ebitCr : null,
+      interestCr,
+      period,
+      periodType,
+    };
+  }
+
+  if (interestCr <= IMMATERIAL_INTEREST_CR) {
+    const status: InterestCoverageStatus = isDebtFree ? 'DEBT_FREE' : 'ZERO_INTEREST';
+    return {
+      ratio: null,
+      status,
+      statusDetail: status,
+      formattedValue: isDebtFree
+        ? 'Debt-Free (Zero Interest)'
+        : interestCr === 0
+          ? 'Zero Interest'
+          : 'Zero / Negligible Interest',
+      calculationBasis: `${periodPrefix}: ${isDebtFree ? 'debt-free / ' : ''}zero or immaterial finance cost (₹${interestCr.toFixed(2)} Cr; no synthetic 999)`,
+      ebitCr: hasValidEbit ? ebitCr : null,
+      interestCr,
+      period,
+      periodType,
+    };
+  }
+
+  if (!hasValidEbit) {
+    return {
+      ratio: null,
+      status: 'MISSING_EBIT',
+      statusDetail: 'MISSING_EBIT',
+      formattedValue: 'Missing EBIT',
+      calculationBasis: `${periodPrefix}: EBIT unavailable (depreciation or PBT missing; EBITDA not substituted)`,
+      ebitCr: null,
+      interestCr,
+      period,
+      periodType,
+    };
+  }
+
+  const ratio = Number((ebitCr / interestCr).toFixed(2));
+  return {
+    ratio,
+    status: 'COMPUTED',
+    statusDetail: 'COMPUTED',
+    formattedValue: `${ratio.toFixed(2)}x`,
+    calculationBasis: `${periodType === 'QUARTERLY' ? 'Latest Quarter' : 'Latest FY'} EBIT${ebitMethod ? ` (${ebitMethod})` : ''} / Finance Costs (${period})`,
+    ebitCr,
+    interestCr,
+    period,
+    periodType,
+  };
 }
 
 function findYoYPrevQuarter<T extends { period: string }>(records: T[]): T | null {
@@ -175,8 +404,10 @@ function findYoYPrevQuarter<T extends { period: string }>(records: T[]): T | nul
   if (!/^\d{4}-\d{2}-\d{2}$/.test(latestIso)) return null;
   const latestMs = Date.parse(`${latestIso}T00:00:00Z`);
   if (!Number.isFinite(latestMs)) return null;
+  const latestStandalone = isStandalonePeriodLabel(latest.period);
 
   for (let i = records.length - 2; i >= 0; i--) {
+    if (isStandalonePeriodLabel(records[i].period) !== latestStandalone) continue;
     const candidateIso = periodLabelToEndDate(records[i].period);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(candidateIso)) continue;
     const diffDays = (latestMs - Date.parse(`${candidateIso}T00:00:00Z`)) / 86400000;
@@ -191,16 +422,46 @@ export function mapScreenerToIndianPayload(
   screener: ScreenerFundamentals,
   liveQuote: LiveQuote | null = null
 ): IndianFundamentalsPayload {
-  const qRecords = screener.quarterlyResults.records;
+  const datedQuarters = screener.quarterlyResults.records
+    .map((rec, idx) => {
+      const iso = periodLabelToEndDate(rec.period);
+      const ms = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Date.parse(`${iso}T00:00:00Z`) : NaN;
+      return { rec, iso, ms, idx };
+    })
+    .filter((entry) => !isAggregateOrTtmPeriod(entry.rec.period) && Number.isFinite(entry.ms))
+    .sort((a, b) => (a.ms !== b.ms ? a.ms - b.ms : a.idx - b.idx));
+
+  const qRecords = datedQuarters.map((d) => d.rec);
   const qCount = qRecords.length;
   const latestQ = qCount >= 1 ? qRecords[qCount - 1] : null;
-  const prevConsecutiveQ = qCount >= 2 ? qRecords[qCount - 2] : null;
   const yoyPrevQ = findYoYPrevQuarter(qRecords);
 
-  // Compute TTM EPS (sum of last 4 quarters) & prior TTM EPS where available
-  const epsVals = qRecords.map((r) => r.eps);
+  const latestQIso = latestQ ? periodLabelToEndDate(latestQ.period) : '';
+  const latestQMs = /^\d{4}-\d{2}-\d{2}$/.test(latestQIso)
+    ? Date.parse(`${latestQIso}T00:00:00Z`)
+    : NaN;
+  const latestQStandalone = latestQ ? isStandalonePeriodLabel(latestQ.period) : false;
+  let prevConsecutiveQ = null;
+  if (latestQ && Number.isFinite(latestQMs)) {
+    for (let i = qCount - 2; i >= 0; i--) {
+      if (isStandalonePeriodLabel(qRecords[i].period) !== latestQStandalone) continue;
+      const candIso = periodLabelToEndDate(qRecords[i].period);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(candIso)) continue;
+      const gap = (latestQMs - Date.parse(`${candIso}T00:00:00Z`)) / 86400000;
+      if (gap >= 60 && gap <= 125) {
+        prevConsecutiveQ = qRecords[i];
+        break;
+      }
+    }
+  }
+
+  // Compute TTM EPS (sum of last 4 matching-basis quarters) & prior TTM EPS where available
+  const sameBasisQuarters = latestQ
+    ? qRecords.filter((r) => isStandalonePeriodLabel(r.period) === latestQStandalone)
+    : qRecords;
+  const epsVals = sameBasisQuarters.map((r) => r.eps);
   let epsTtmCurr: number | null = null;
-  if (qCount >= 4) {
+  if (epsVals.length >= 4) {
     const last4 = epsVals.slice(-4);
     if (last4.every((v): v is number => v !== null)) {
       epsTtmCurr = Number(last4.reduce((a, b) => a + b, 0).toFixed(2));
@@ -208,7 +469,7 @@ export function mapScreenerToIndianPayload(
   }
 
   let epsTtmPrev: number | null = null;
-  if (qCount >= 8) {
+  if (epsVals.length >= 8) {
     const prev4 = epsVals.slice(-8, -4);
     if (prev4.every((v): v is number => v !== null)) {
       epsTtmPrev = Number(prev4.reduce((a, b) => a + b, 0).toFixed(2));
@@ -221,23 +482,43 @@ export function mapScreenerToIndianPayload(
       r.label.toLowerCase().includes('financing profit')
     );
 
-  // Annual Profit & Loss + Cash Flow + Balance Sheet mapping
-  const plPeriods = extractPeriodsFromRows(screener.profitLossRows).filter(
-    (p) => p.toUpperCase() !== 'TTM'
-  );
+  // Annual Profit & Loss + Cash Flow + Balance Sheet mapping (chronologically sorted, excluding TTM/partial)
+  const datedPlPeriods = extractPeriodsFromRows(screener.profitLossRows)
+    .map((period, idx) => {
+      const iso = periodLabelToEndDate(period);
+      const ms = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? Date.parse(`${iso}T00:00:00Z`) : NaN;
+      return { period, iso, ms, idx, standalone: isStandalonePeriodLabel(period) };
+    })
+    .filter((entry) => !isAggregateOrTtmPeriod(entry.period) && Number.isFinite(entry.ms))
+    .sort((a, b) => (a.ms !== b.ms ? a.ms - b.ms : a.idx - b.idx));
+
   const bsByPeriod = new Map(screener.balanceSheet.records.map((r) => [r.period, r]));
 
-  const annualYears: AnnualStatementYear[] = plPeriods.slice(-5).map((period) => {
-    const salesCr = findRowNumber(screener.profitLossRows, period, ['sales', 'revenue']);
-    const opProfitCr = findRowNumber(screener.profitLossRows, period, [
-      'operating profit',
-      'financing profit',
-    ]);
-    const interestCr = findRowNumber(screener.profitLossRows, period, ['interest']);
-    const depCr = findRowNumber(screener.profitLossRows, period, ['depreciation']);
+  const mappedAnnualEntries = datedPlPeriods.slice(-5).map((entry) => {
+    const period = entry.period;
+    const salesCr = findRowNumber(
+      screener.profitLossRows,
+      period,
+      ['sales', 'revenue', 'interest earned'],
+      true
+    );
+    const opProfitCr = findRowNumber(
+      screener.profitLossRows,
+      period,
+      ['operating profit', 'financing profit'],
+      true
+    );
+    const interestCr = findRowNumber(
+      screener.profitLossRows,
+      period,
+      ['interest', 'finance cost', 'finance costs', 'interest expense', 'interest expenses'],
+      true,
+      ['interest earned', 'interest income', 'interest received']
+    );
+    const depCr = findRowNumber(screener.profitLossRows, period, ['depreciation'], true);
     const pbtCr = findRowNumber(screener.profitLossRows, period, ['profit before tax']);
-    const netProfitCr = findRowNumber(screener.profitLossRows, period, ['net profit']);
-    const eps = findRowNumber(screener.profitLossRows, period, ['eps']);
+    const netProfitCr = findRowNumber(screener.profitLossRows, period, ['net profit'], true);
+    const eps = findRowNumber(screener.profitLossRows, period, ['eps in rs', 'eps'], true);
     const ocfCr = findRowNumber(screener.cashFlowRows, period, ['cash from operating activit']);
     const fixedAssetsPurchasedCr = findRowNumber(screener.cashFlowRows, period, [
       'fixed assets purchased',
@@ -247,17 +528,20 @@ export function mapScreenerToIndianPayload(
       bs && bs.equityCapitalCr !== null && bs.reservesCr !== null
         ? bs.equityCapitalCr + bs.reservesCr
         : null;
-    const ebitCr =
-      isFinFormat && pbtCr !== null && interestCr !== null
-        ? pbtCr + interestCr
-        : opProfitCr !== null && depCr !== null
-          ? opProfitCr - depCr
-          : pbtCr !== null && interestCr !== null
-            ? pbtCr + interestCr
-            : opProfitCr;
+    const { ebitCr, ebitMethod } = computePeriodEbitCr({
+      operatingProfitCr: opProfitCr,
+      depreciationCr: depCr,
+      pbtCr,
+      interestCr,
+      isFinFormat,
+    });
     const ebitdaCr =
-      isFinFormat && pbtCr !== null && interestCr !== null
-        ? pbtCr + interestCr + (depCr ?? 0)
+      isFinFormat &&
+      pbtCr !== null &&
+      interestCr !== null &&
+      interestCr >= 0 &&
+      depCr !== null
+        ? pbtCr + interestCr + depCr
         : opProfitCr;
     const fcfCr =
       ocfCr !== null && fixedAssetsPurchasedCr !== null
@@ -265,98 +549,216 @@ export function mapScreenerToIndianPayload(
         : null;
 
     return {
-      asOfDate: periodLabelToEndDate(period),
-      revenue: salesCr !== null ? Math.round(salesCr * CRORE_IN_INR) : null,
-      grossProfit: null,
-      netIncome: netProfitCr !== null ? Math.round(netProfitCr * CRORE_IN_INR) : null,
-      ebit: ebitCr !== null ? Math.round(ebitCr * CRORE_IN_INR) : null,
-      ebitda: ebitdaCr !== null ? Math.round(ebitdaCr * CRORE_IN_INR) : null,
-      interestExpense: interestCr !== null ? Math.round(interestCr * CRORE_IN_INR) : null,
-      totalAssets:
-        bs?.totalAssetsCr !== null && bs?.totalAssetsCr !== undefined
-          ? Math.round(bs.totalAssetsCr * CRORE_IN_INR)
-          : null,
-      currentAssets: null,
-      currentLiabilities: null,
-      equity: equityCr !== null ? Math.round(equityCr * CRORE_IN_INR) : null,
-      totalDebt:
-        bs?.borrowingsCr !== null && bs?.borrowingsCr !== undefined
-          ? Math.round(bs.borrowingsCr * CRORE_IN_INR)
-          : null,
-      ocf: ocfCr !== null ? Math.round(ocfCr * CRORE_IN_INR) : null,
-      fcf: fcfCr !== null ? Math.round(fcfCr * CRORE_IN_INR) : null,
-      shares: null,
-      dilutedEps: eps,
+      period,
+      iso: entry.iso,
+      ms: entry.ms,
+      standalone: entry.standalone,
+      ebitMethod,
+      annualYear: {
+        asOfDate: entry.iso,
+        revenue: salesCr !== null ? Math.round(salesCr * CRORE_IN_INR) : null,
+        grossProfit: null,
+        netIncome: netProfitCr !== null ? Math.round(netProfitCr * CRORE_IN_INR) : null,
+        ebit: ebitCr !== null ? Math.round(ebitCr * CRORE_IN_INR) : null,
+        ebitda: ebitdaCr !== null ? Math.round(ebitdaCr * CRORE_IN_INR) : null,
+        interestExpense: interestCr !== null ? Math.round(interestCr * CRORE_IN_INR) : null,
+        totalAssets:
+          bs?.totalAssetsCr !== null && bs?.totalAssetsCr !== undefined
+            ? Math.round(bs.totalAssetsCr * CRORE_IN_INR)
+            : null,
+        currentAssets: null,
+        currentLiabilities: null,
+        equity: equityCr !== null ? Math.round(equityCr * CRORE_IN_INR) : null,
+        totalDebt:
+          bs?.borrowingsCr !== null && bs?.borrowingsCr !== undefined
+            ? Math.round(bs.borrowingsCr * CRORE_IN_INR)
+            : null,
+        ocf: ocfCr !== null ? Math.round(ocfCr * CRORE_IN_INR) : null,
+        fcf: fcfCr !== null ? Math.round(fcfCr * CRORE_IN_INR) : null,
+        shares: null,
+        dilutedEps: eps,
+      } satisfies AnnualStatementYear,
     };
   });
 
-  const latestAnnual = annualYears[annualYears.length - 1];
-  const prevAnnual = annualYears.length >= 2 ? annualYears[annualYears.length - 2] : undefined;
-  const latestQPeriodIso = latestQ ? periodLabelToEndDate(latestQ.period) : '';
+  const annualYears: AnnualStatementYear[] = mappedAnnualEntries.map((m) => m.annualYear);
+
+  const latestAnnualEntry =
+    mappedAnnualEntries.length >= 1 ? mappedAnnualEntries[mappedAnnualEntries.length - 1] : undefined;
+  let prevAnnualEntry: (typeof mappedAnnualEntries)[number] | undefined;
+  if (latestAnnualEntry) {
+    for (let i = mappedAnnualEntries.length - 2; i >= 0; i--) {
+      const candidate = mappedAnnualEntries[i];
+      if (candidate.standalone !== latestAnnualEntry.standalone) continue;
+      const diffDays = (latestAnnualEntry.ms - candidate.ms) / 86400000;
+      if (diffDays >= 340 && diffDays <= 390) {
+        prevAnnualEntry = candidate;
+        break;
+      }
+    }
+  }
+
+  const latestAnnual = latestAnnualEntry?.annualYear;
+  const prevAnnual = prevAnnualEntry?.annualYear;
+  const latestQPeriodIso = latestQIso;
   const yoyPrevQPeriodIso = yoyPrevQ ? periodLabelToEndDate(yoyPrevQ.period) : '';
   const annualPeriodIso = latestAnnual?.asOfDate || '';
   const prevAnnualPeriodIso = prevAnnual?.asOfDate || '';
 
-  const usedQtrRev = Boolean(latestQ && yoyPrevQ);
+  // Revenue Growth: strictly match comparable YoY quarters first; only fall back to annual YoY (~12m) when quarterly sales pair is missing.
+  const hasQtrRevInputs = Boolean(
+    latestQ && yoyPrevQ && latestQ.salesCr !== null && yoyPrevQ.salesCr !== null
+  );
+  const hasAnnualRevInputs = Boolean(
+    latestAnnual &&
+      prevAnnual &&
+      latestAnnual.revenue !== null &&
+      prevAnnual.revenue !== null
+  );
+  const revPeriodType: FundamentalPeriodType = hasQtrRevInputs
+    ? 'QUARTERLY'
+    : hasAnnualRevInputs
+      ? 'ANNUAL'
+      : 'UNKNOWN';
+  const revPeriod =
+    revPeriodType === 'QUARTERLY'
+      ? latestQPeriodIso
+      : revPeriodType === 'ANNUAL'
+        ? annualPeriodIso
+        : '';
   const latestQuarterlyRevGrowth =
-    latestQ && yoyPrevQ
-      ? computeYoYPct(latestQ.salesCr, yoyPrevQ.salesCr)
-      : latestAnnual && prevAnnual
-        ? computeYoYPct(latestAnnual.revenue, prevAnnual.revenue)
+    revPeriodType === 'QUARTERLY'
+      ? computeYoYPct(latestQ!.salesCr, yoyPrevQ!.salesCr)
+      : revPeriodType === 'ANNUAL'
+        ? computeYoYPct(latestAnnual!.revenue, prevAnnual!.revenue)
         : null;
-  const latestQuarterlyProfitGrowth =
-    latestQ && yoyPrevQ
-      ? computeYoYPct(latestQ.netProfitCr, yoyPrevQ.netProfitCr)
-      : latestAnnual && prevAnnual
-        ? computeYoYPct(latestAnnual.netIncome, prevAnnual.netIncome)
-        : null;
+  const revCalcBasis =
+    revPeriodType === 'QUARTERLY'
+      ? latestQuarterlyRevGrowth !== null
+        ? `YoY Quarterly Sales Growth (${latestQPeriodIso} vs ${yoyPrevQPeriodIso})`
+        : `Non-comparable Quarterly Sales (prior ${yoyPrevQPeriodIso} <= 0)`
+      : revPeriodType === 'ANNUAL'
+        ? latestQuarterlyRevGrowth !== null
+          ? `YoY Annual Sales Growth (${annualPeriodIso} vs ${prevAnnualPeriodIso})`
+          : `Non-comparable Annual Sales (prior ${prevAnnualPeriodIso} <= 0)`
+        : 'Unavailable on Screener statements';
 
-  const latestQEbitCr = latestQ
-    ? isFinFormat && latestQ.pbtCr !== null && latestQ.interestCr !== null
-      ? latestQ.pbtCr + latestQ.interestCr
-      : latestQ.operatingProfitCr !== null
-        ? latestQ.operatingProfitCr - (latestQ.depreciationCr ?? 0)
-        : latestQ.pbtCr !== null && latestQ.interestCr !== null
-          ? latestQ.pbtCr + latestQ.interestCr
-          : null
-    : null;
+  // Profit Growth: evaluate all sign combinations cleanly without fabricating positive % on loss reduction or turnaround.
+  // Never fall back to annual profit growth when a comparable quarterly period pair already exists (even if turnaround/loss-reduction).
+  const hasQtrProfitInputs = Boolean(
+    latestQ && yoyPrevQ && latestQ.netProfitCr !== null && yoyPrevQ.netProfitCr !== null
+  );
+  const hasAnnualProfitInputs = Boolean(
+    latestAnnual &&
+      prevAnnual &&
+      latestAnnual.netIncome !== null &&
+      prevAnnual.netIncome !== null
+  );
+  const profitPeriodType: FundamentalPeriodType = hasQtrProfitInputs
+    ? 'QUARTERLY'
+    : hasAnnualProfitInputs
+      ? 'ANNUAL'
+      : 'UNKNOWN';
+  const profitPeriod =
+    profitPeriodType === 'QUARTERLY'
+      ? latestQPeriodIso
+      : profitPeriodType === 'ANNUAL'
+        ? annualPeriodIso
+        : '';
+  const profitGrowthEval =
+    profitPeriodType === 'QUARTERLY'
+      ? evaluateProfitGrowth(latestQ!.netProfitCr, yoyPrevQ!.netProfitCr)
+      : profitPeriodType === 'ANNUAL'
+        ? evaluateProfitGrowth(latestAnnual!.netIncome, prevAnnual!.netIncome)
+        : evaluateProfitGrowth(null, null);
+  const latestQuarterlyProfitGrowth = profitGrowthEval.pct;
+  const profitCalcBasis =
+    profitPeriodType === 'UNKNOWN'
+      ? 'Unavailable on Screener statements'
+      : profitGrowthEval.comparable
+        ? profitPeriodType === 'QUARTERLY'
+          ? `YoY Quarterly Net Profit Growth (${latestQPeriodIso} vs ${yoyPrevQPeriodIso})`
+          : `YoY Annual Net Profit Growth (${annualPeriodIso} vs ${prevAnnualPeriodIso})`
+        : `${profitGrowthEval.label} (${profitPeriod} vs ${profitPeriodType === 'QUARTERLY' ? yoyPrevQPeriodIso : prevAnnualPeriodIso})`;
 
-  // Compute Interest Coverage ONLY when interest expense is meaningfully non-zero (never fabricate 999)
-  let interestCoverage: number | null = null;
-  let icPeriodType: FundamentalPeriodType = 'UNKNOWN';
-  let icPeriod = '';
-  if (
-    latestQEbitCr !== null &&
-    latestQ?.interestCr !== null &&
-    latestQ?.interestCr !== undefined &&
-    Math.abs(latestQ.interestCr) > 0.05
-  ) {
-    interestCoverage = Number((latestQEbitCr / Math.abs(latestQ.interestCr)).toFixed(2));
-    icPeriodType = 'QUARTERLY';
-    icPeriod = latestQPeriodIso;
-  }
-  if (
-    interestCoverage === null &&
-    latestAnnual?.ebit !== null &&
-    latestAnnual?.ebit !== undefined &&
-    latestAnnual?.interestExpense !== null &&
-    latestAnnual?.interestExpense !== undefined
-  ) {
-    const absIntCr = Math.abs(latestAnnual.interestExpense) / CRORE_IN_INR;
-    if (absIntCr > 0.05) {
-      interestCoverage = Number(
-        (latestAnnual.ebit / Math.abs(latestAnnual.interestExpense)).toFixed(2)
-      );
-      icPeriodType = 'ANNUAL';
-      icPeriod = annualPeriodIso;
-    }
-  }
-
+  // Interest Coverage: computed from actual EBIT & actual positive interest expense in an identified period (never 999)
   const latestBsRec =
     screener.balanceSheet.records.length > 0
       ? screener.balanceSheet.records[screener.balanceSheet.records.length - 1]
       : null;
   const bsPeriodIso = latestBsRec ? periodLabelToEndDate(latestBsRec.period) : '';
+
+  const qEbit = latestQ
+    ? computePeriodEbitCr({
+        operatingProfitCr: latestQ.operatingProfitCr,
+        depreciationCr: latestQ.depreciationCr,
+        pbtCr: latestQ.pbtCr,
+        interestCr: latestQ.interestCr,
+        isFinFormat,
+      })
+    : { ebitCr: null, ebitMethod: null };
+
+  const qIcResult = latestQ
+    ? computeInterestCoverage({
+        ebitCr: qEbit.ebitCr,
+        interestCr: latestQ.interestCr,
+        totalDebtCr: latestBsRec?.borrowingsCr ?? null,
+        debtToEquity: screener.debtToEquity,
+        period: latestQPeriodIso,
+        periodType: 'QUARTERLY',
+        ebitMethod: qEbit.ebitMethod,
+      })
+    : null;
+
+  const annualIcResult = latestAnnual
+    ? computeInterestCoverage({
+        ebitCr:
+          latestAnnual.ebit !== null && latestAnnual.ebit !== undefined
+            ? latestAnnual.ebit / CRORE_IN_INR
+            : null,
+        interestCr:
+          latestAnnual.interestExpense !== null && latestAnnual.interestExpense !== undefined
+            ? latestAnnual.interestExpense / CRORE_IN_INR
+            : null,
+        totalDebtCr:
+          latestAnnual.totalDebt !== null && latestAnnual.totalDebt !== undefined
+            ? latestAnnual.totalDebt / CRORE_IN_INR
+            : latestBsRec?.borrowingsCr ?? null,
+        debtToEquity: screener.debtToEquity,
+        period: annualPeriodIso,
+        periodType: 'ANNUAL',
+        ebitMethod: latestAnnualEntry?.ebitMethod ?? null,
+      })
+    : null;
+
+  let icResult: InterestCoverageResult;
+  if (
+    qIcResult &&
+    (qIcResult.status === 'COMPUTED' ||
+      qIcResult.status === 'DEBT_FREE' ||
+      qIcResult.status === 'ZERO_INTEREST')
+  ) {
+    icResult = qIcResult;
+  } else if (
+    annualIcResult &&
+    (annualIcResult.status === 'COMPUTED' ||
+      annualIcResult.status === 'DEBT_FREE' ||
+      annualIcResult.status === 'ZERO_INTEREST' ||
+      annualIcResult.status === 'MISSING_EBIT' ||
+      annualIcResult.status === 'MISSING_INTEREST')
+  ) {
+    icResult = annualIcResult;
+  } else if (qIcResult) {
+    icResult = qIcResult;
+  } else if (annualIcResult) {
+    icResult = annualIcResult;
+  } else {
+    icResult = computeInterestCoverage({ ebitCr: null, interestCr: null });
+  }
+
+  const interestCoverage = icResult.ratio;
+  const icPeriodType = icResult.periodType;
+  const icPeriod = icResult.period;
 
   const currentPrice = liveQuote?.lastPrice ?? screener.topRatios.currentPrice;
   const marketCapInr =
@@ -380,42 +782,29 @@ export function mapScreenerToIndianPayload(
   const reportingBasis: FundamentalReportingBasis = screener.reportingBasis || 'UNKNOWN';
   const metricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
     revenueGrowthPct: {
-      period: usedQtrRev ? latestQPeriodIso : annualPeriodIso,
-      periodType:
-        latestQuarterlyRevGrowth === null
-          ? 'UNKNOWN'
-          : usedQtrRev
-            ? 'QUARTERLY'
-            : 'ANNUAL',
+      period: revPeriod,
+      periodType: revPeriodType,
       source: latestQuarterlyRevGrowth !== null ? scrSourceLabel : '',
       sourceUrl: latestQuarterlyRevGrowth !== null ? screener.sourceUrl : '',
       units: '%',
       basis: reportingBasis,
-      calculationBasis:
-        latestQuarterlyRevGrowth !== null
-          ? usedQtrRev
-            ? `YoY Quarterly Sales Growth (${latestQPeriodIso} vs ${yoyPrevQPeriodIso})`
-            : `YoY Annual Sales Growth (${annualPeriodIso} vs ${prevAnnualPeriodIso})`
-          : 'Unavailable on Screener statements',
+      calculationBasis: revCalcBasis,
     },
     profitGrowthPct: {
-      period: usedQtrRev ? latestQPeriodIso : annualPeriodIso,
-      periodType:
-        latestQuarterlyProfitGrowth === null
-          ? 'UNKNOWN'
-          : usedQtrRev
-            ? 'QUARTERLY'
-            : 'ANNUAL',
-      source: latestQuarterlyProfitGrowth !== null ? scrSourceLabel : '',
-      sourceUrl: latestQuarterlyProfitGrowth !== null ? screener.sourceUrl : '',
+      period: profitPeriod,
+      periodType: profitPeriodType,
+      source:
+        latestQuarterlyProfitGrowth !== null || profitGrowthEval.classification !== 'MISSING'
+          ? scrSourceLabel
+          : '',
+      sourceUrl:
+        latestQuarterlyProfitGrowth !== null || profitGrowthEval.classification !== 'MISSING'
+          ? screener.sourceUrl
+          : '',
       units: '%',
       basis: reportingBasis,
-      calculationBasis:
-        latestQuarterlyProfitGrowth !== null
-          ? usedQtrRev
-            ? `YoY Quarterly Net Profit Growth (${latestQPeriodIso} vs ${yoyPrevQPeriodIso})`
-            : `YoY Annual Net Profit Growth (${annualPeriodIso} vs ${prevAnnualPeriodIso})`
-          : 'Unavailable on Screener statements',
+      calculationBasis: profitCalcBasis,
+      statusDetail: profitGrowthEval.classification,
     },
     roePct: {
       period: annualPeriodIso,
@@ -459,14 +848,12 @@ export function mapScreenerToIndianPayload(
     interestCoverage: {
       period: icPeriod,
       periodType: icPeriodType,
-      source: interestCoverage !== null ? scrSourceLabel : '',
-      sourceUrl: interestCoverage !== null ? screener.sourceUrl : '',
+      source: scrSourceLabel,
+      sourceUrl: screener.sourceUrl,
       units: 'x',
       basis: reportingBasis,
-      calculationBasis:
-        interestCoverage !== null
-          ? `${icPeriodType === 'QUARTERLY' ? 'Latest Quarter' : 'Latest FY'} EBIT / Finance Costs (${icPeriod})`
-          : 'Not computed: finance cost missing or near zero (no synthetic cap)',
+      calculationBasis: icResult.calculationBasis,
+      statusDetail: icResult.status,
     },
     operatingCashFlowInr: {
       period: annualPeriodIso,
@@ -514,8 +901,10 @@ export function mapScreenerToIndianPayload(
     rocePct: screener.rocePct,
     revenueGrowthPct: latestQuarterlyRevGrowth,
     profitGrowthPct: latestQuarterlyProfitGrowth,
+    profitGrowthClassification: profitGrowthEval.classification,
     debtToEquity: screener.debtToEquity,
     interestCoverage,
+    interestCoverageStatus: icResult.status,
     operatingCashFlowInr: latestAnnual?.ocf ?? null,
     freeCashFlowInr: latestAnnual?.fcf ?? null,
     sharesOutstanding:
@@ -831,10 +1220,26 @@ export function verifyFundamentalIntegrity(
 
   const metricChecks: FundamentalMetricCheck[] = defs.map((d) => {
     const ev = payload.metricEvidence?.[d.key];
+    const statusDetail =
+      ev?.statusDetail ??
+      (d.key === 'interestCoverage'
+        ? payload.interestCoverageStatus
+        : d.key === 'profitGrowthPct'
+          ? payload.profitGrowthClassification
+          : undefined);
+    const nonComparableProfit =
+      d.key === 'profitGrowthPct' &&
+      (statusDetail === 'TURNAROUND' ||
+        statusDetail === 'LOSS_REDUCTION' ||
+        statusDetail === 'LOSS_EXPANSION' ||
+        statusDetail === 'LOSS_UNCHANGED' ||
+        statusDetail === 'ZERO_PRIOR');
     const finiteVal =
-      typeof d.rawValue === 'number' && Number.isFinite(d.rawValue) ? d.rawValue : null;
+      !nonComparableProfit && typeof d.rawValue === 'number' && Number.isFinite(d.rawValue)
+        ? d.rawValue
+        : null;
     const metricSrc = ev?.source || defaultSourceLabel;
-    const metricIsYahoo = isYahooFundamentalSourceLabel(metricSrc);
+    const metricIsYahoo = isYahooFundamentalSourceLabel(metricSrc) || isYahooFundamentalSourceLabel(ev?.sourceUrl || '');
     const metricHasEvidence = Boolean(
       trustedIndianSource && !metricIsYahoo && finiteVal !== null
     );
@@ -844,17 +1249,92 @@ export function verifyFundamentalIntegrity(
         ? 'PASS'
         : 'FAIL';
 
+    let blockedFormatted = 'Blocked';
+    if (!metricHasEvidence && trustedIndianSource && !metricIsYahoo) {
+      if (d.key === 'interestCoverage') {
+        if (statusDetail === 'DEBT_FREE') blockedFormatted = 'Debt-Free (Zero Interest)';
+        else if (statusDetail === 'ZERO_INTEREST') blockedFormatted = 'Zero Interest';
+        else if (statusDetail === 'MISSING_EBIT') blockedFormatted = 'Missing EBIT';
+        else if (statusDetail === 'MISSING_INTEREST') blockedFormatted = 'Missing Interest';
+      } else if (d.key === 'profitGrowthPct') {
+        if (statusDetail === 'TURNAROUND') blockedFormatted = 'Turnaround (Loss to Profit)';
+        else if (statusDetail === 'LOSS_REDUCTION') blockedFormatted = 'Loss Narrowed (Non-comparable)';
+        else if (statusDetail === 'LOSS_EXPANSION') blockedFormatted = 'Loss Widened (Non-comparable)';
+        else if (statusDetail === 'LOSS_UNCHANGED') blockedFormatted = 'Unchanged Loss (Non-comparable)';
+        else if (statusDetail === 'ZERO_PRIOR') blockedFormatted = 'Non-comparable (Zero Prior)';
+      }
+    }
+
+    const fallbackPeriod =
+      d.key === 'revenueGrowthPct' || d.key === 'profitGrowthPct' || d.key === 'interestCoverage'
+        ? payload.epsCurrPeriod || payload.financialPeriodEnd || ''
+        : payload.financialPeriodEnd || '';
+    const fallbackPeriodType: FundamentalPeriodType =
+      d.key === 'debtToEquity'
+        ? fallbackPeriod
+          ? 'POINT_IN_TIME'
+          : 'UNKNOWN'
+        : d.key === 'revenueGrowthPct' || d.key === 'profitGrowthPct' || d.key === 'interestCoverage'
+          ? payload.epsCurrPeriod
+            ? 'QUARTERLY'
+            : payload.financialPeriodEnd
+              ? 'ANNUAL'
+              : 'UNKNOWN'
+          : fallbackPeriod
+            ? 'ANNUAL'
+            : 'UNKNOWN';
+
+    const preserveBlockedPeriod = Boolean(
+      !metricHasEvidence &&
+        trustedIndianSource &&
+        !metricIsYahoo &&
+        ev?.period &&
+        statusDetail &&
+        statusDetail !== 'MISSING' &&
+        statusDetail !== 'MISSING_DATA'
+    );
+
+    const resolvedPeriod = metricHasEvidence
+      ? ev?.period || fallbackPeriod
+      : preserveBlockedPeriod
+        ? ev!.period
+        : '';
+    const resolvedPeriodType: FundamentalPeriodType = metricHasEvidence
+      ? ev?.periodType && ev.periodType !== 'UNKNOWN'
+        ? ev.periodType
+        : resolvedPeriod
+          ? fallbackPeriodType
+          : 'UNKNOWN'
+      : preserveBlockedPeriod && ev?.periodType
+        ? ev.periodType
+        : 'UNKNOWN';
+
+    const fallbackUrlForMetric = isOfficialIndianSourceLabel(metricSrc)
+      ? payload.officialFilingUrl ||
+        payload.bseFilingUrl ||
+        (!(payload.sourceUrl || '').includes('screener.in') ? payload.sourceUrl || '' : '')
+      : !(payload.sourceUrl || '').includes('yahoo')
+        ? payload.sourceUrl || ''
+        : '';
+
     return {
       key: d.key,
       label: d.label,
       value: metricHasEvidence ? finiteVal : null,
-      formattedValue: metricHasEvidence ? d.formatFn(finiteVal) : 'Blocked',
+      formattedValue: metricHasEvidence ? d.formatFn(finiteVal) : blockedFormatted,
       thresholdLabel: d.thresholdLabel,
       status,
-      period: ev?.period || '',
-      periodType: ev?.periodType || 'UNKNOWN',
-      source: metricHasEvidence ? metricSrc : metricIsYahoo ? 'Unverified (Yahoo Finance)' : ev?.source || defaultSourceLabel,
-      sourceUrl: metricHasEvidence ? ev?.sourceUrl || payload.sourceUrl || '' : '',
+      ...(statusDetail ? { statusDetail } : {}),
+      period: resolvedPeriod,
+      periodType: resolvedPeriodType,
+      source: metricHasEvidence
+        ? metricSrc
+        : metricIsYahoo
+          ? 'Unverified (Yahoo Finance)'
+          : preserveBlockedPeriod && ev?.source
+            ? ev.source
+            : defaultSourceLabel,
+      sourceUrl: metricHasEvidence ? ev?.sourceUrl || fallbackUrlForMetric : '',
       filingReference: ev?.filingReference,
       units: ev?.units || d.units,
       basis: ev?.basis || defaultBasis,
@@ -890,14 +1370,22 @@ export function verifyFundamentalIntegrity(
   }
 
   let status: FundamentalVerificationStatus;
-  if (!trustedIndianSource || blockedCount === sevenKeys.length || anomalies.some((a) => a.includes('Yahoo') || a.includes('BSE Live Quote'))) {
+  if (
+    !trustedIndianSource ||
+    blockedCount === sevenKeys.length ||
+    anomalies.some((a) => a.includes('Yahoo') || a.includes('BSE Live Quote')) ||
+    anomalies.length > 0
+  ) {
     status = 'BLOCKED';
   } else if (staleFallback) {
     status = 'STALE_CACHE';
-  } else if (blockedCount === 0 && anomalies.length === 0) {
+  } else if (!officialSourceVerified) {
+    // Screener.in secondary-only evidence can NEVER produce 'VERIFIED'
+    status = blockedCount === 0 ? 'SECONDARY_ONLY' : 'PARTIAL';
+  } else if (blockedCount === 0) {
     status = 'VERIFIED';
   } else {
-    status = 'BLOCKED';
+    status = 'PARTIAL';
   }
 
   return {

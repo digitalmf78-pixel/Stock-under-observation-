@@ -370,31 +370,139 @@ export function computeDynamicDeliveryStreak(
 export interface DeliveryQuantityInput {
   readonly date: string;
   readonly delivQty: number | null;
+  readonly volume?: number | null;
+  readonly trades?: number | null;
+}
+
+export type DeliveryQuantityBaselineStatus =
+  | 'OK'
+  | 'INSUFFICIENT_DATA'
+  | 'NO_TRADE_SESSION'
+  | 'CORRUPT_DATA'
+  | 'MISSING_LATEST_ROW'
+  | 'ZERO_BASELINE';
+
+export interface DeliveryQuantityEvaluation {
+  readonly ratio: number | null;
+  readonly status: DeliveryQuantityBaselineStatus;
+  readonly reason: string | null;
+  readonly latestDelivQty: number | null;
+  readonly baselineAvgDelivQty: number | null;
+  readonly windowSessionCount: number;
+  readonly minRequiredCount: number;
+  readonly validCount: number;
+  readonly activeValidCount: number;
+  readonly validZeroCount: number;
+  readonly noTradeCount: number;
+  readonly missingRowCount: number;
+  readonly unknownCount: number;
+  readonly corruptCount: number;
+}
+
+type ClassifiedDeliveryRow =
+  | { readonly kind: 'VALID_POS'; readonly qty: number }
+  | { readonly kind: 'VALID_ZERO'; readonly qty: 0 }
+  | { readonly kind: 'NO_TRADE_ZERO'; readonly qty: 0 }
+  | { readonly kind: 'NO_TRADE_UNKNOWN' }
+  | { readonly kind: 'UNKNOWN' }
+  | { readonly kind: 'CORRUPT' };
+
+function isInvalidNonNegativeNumber(val: unknown): boolean {
+  return typeof val !== 'number' || !Number.isFinite(val) || val < 0;
+}
+
+function classifyDeliveryQuantityRow(row: DeliveryQuantityInput): ClassifiedDeliveryRow {
+  const hasVol = row.volume !== undefined && row.volume !== null;
+  const hasTrades = row.trades !== undefined && row.trades !== null;
+  const hasQty = row.delivQty !== undefined && row.delivQty !== null;
+
+  if (hasVol && isInvalidNonNegativeNumber(row.volume)) {
+    return { kind: 'CORRUPT' };
+  }
+  if (hasTrades && isInvalidNonNegativeNumber(row.trades)) {
+    return { kind: 'CORRUPT' };
+  }
+  if (hasQty && isInvalidNonNegativeNumber(row.delivQty)) {
+    return { kind: 'CORRUPT' };
+  }
+  if (
+    hasVol &&
+    hasQty &&
+    (row.delivQty as number) > (row.volume as number)
+  ) {
+    return { kind: 'CORRUPT' };
+  }
+
+  const isNoTrade = row.volume === 0 || (!hasVol && row.trades === 0);
+  if (isNoTrade) {
+    if (row.delivQty === 0) {
+      return { kind: 'NO_TRADE_ZERO', qty: 0 };
+    }
+    return { kind: 'NO_TRADE_UNKNOWN' };
+  }
+
+  if (!hasQty) {
+    return { kind: 'UNKNOWN' };
+  }
+
+  const qty = row.delivQty as number;
+  if (qty === 0) {
+    return { kind: 'VALID_ZERO', qty: 0 };
+  }
+  return { kind: 'VALID_POS', qty };
 }
 
 /**
- * Computes delivery quantity ratio (`latest.delivQty / avg(prior 20 NSE sessions)`) anchored strictly
- * to the NSE trading session calendar ending immediately before `asOfDate`.
+ * Evaluates delivery quantity ratio (`latest.delivQty / avg(prior 20 NSE sessions)`) anchored
+ * strictly to the NSE trading session calendar ending immediately before `asOfDate`.
  *
- * - Missing stock rows or `delivQty === null` / corrupted entries stay unknown (excluded) and are
- *   NEVER converted into `0`, nor do they stretch the baseline past 20 prior NSE market sessions.
- * - Valid zero delivery quantities (`delivQty === 0`) ARE included in the baseline average.
- * - Requires at least 10 valid prior observations (or 2 for recent IPOs) within the prior NSE window,
- *   a valid `latest.delivQty >= 0`, and a positive baseline mean.
+ * Explicitly distinguishes:
+ * - Valid zero delivery quantity (`delivQty === 0` on traded or volume-unspecified sessions)
+ * - No-trade sessions (`volume === 0`, or `volume` absent and `trades === 0`)
+ * - Missing rows (NSE session date absent from `rows`)
+ * - Unknown delivery values (`delivQty === null`)
+ * - Corrupt records (`delivQty < 0`, `NaN`, `Infinity`, `volume < 0`, or `delivQty > volume`)
+ *
+ * Unknown/missing rows are NEVER converted to `0` and NEVER stretch the baseline past `lookback`
+ * prior NSE sessions; corrupt records or insufficient active baseline coverage return explicit
+ * non-trustworthy statuses with `ratio: null`.
  */
-export function computeDeliveryQuantityRatio(
+export function evaluateDeliveryQuantityRatio(
   rows: ReadonlyArray<DeliveryQuantityInput>,
   marketSessionDates: ReadonlyArray<string>,
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
   listingDateIso?: string
-): number | null {
+): DeliveryQuantityEvaluation {
   if (!Number.isInteger(lookback) || lookback < 1) {
     throw new RangeError(
       `Delivery quantity ratio lookback must be a positive integer, received ${lookback}`
     );
   }
+  const minRequiredCount = isIpo ? 2 : 10;
+  const emptyResult = (
+    status: DeliveryQuantityBaselineStatus,
+    reason: string,
+    overrides: Partial<DeliveryQuantityEvaluation> = {}
+  ): DeliveryQuantityEvaluation => ({
+    ratio: null,
+    status,
+    reason,
+    latestDelivQty: null,
+    baselineAvgDelivQty: null,
+    windowSessionCount: 0,
+    minRequiredCount,
+    validCount: 0,
+    activeValidCount: 0,
+    validZeroCount: 0,
+    noTradeCount: 0,
+    missingRowCount: 0,
+    unknownCount: 0,
+    corruptCount: 0,
+    ...overrides,
+  });
+
   const sessions = Array.from(new Set(marketSessionDates.filter(Boolean))).sort((a, b) =>
     a < b ? -1 : a > b ? 1 : 0
   );
@@ -405,22 +513,47 @@ export function computeDeliveryQuantityRatio(
       break;
     }
   }
-  if (asOfIdx < 1) return null;
+  if (asOfIdx < 1) {
+    return emptyResult('INSUFFICIENT_DATA', 'Insufficient NSE session history before asOfDate.');
+  }
 
-  const byDate = new Map<string, number | null>();
+  const byDate = new Map<string, ClassifiedDeliveryRow>();
   let earliestRowDate = '';
   for (const row of rows) {
     if (!row.date || row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
-    const q = row.delivQty;
-    byDate.set(
-      row.date,
-      typeof q === 'number' && Number.isFinite(q) && q >= 0 ? q : null
-    );
+    byDate.set(row.date, classifyDeliveryQuantityRow(row));
   }
 
-  const latestQty = byDate.get(asOfDate) ?? null;
-  if (latestQty === null) return null;
+  const latestClassified = byDate.get(asOfDate);
+  if (!latestClassified) {
+    return emptyResult('MISSING_LATEST_ROW', `Missing Bhavcopy row on ${asOfDate}.`);
+  }
+  if (latestClassified.kind === 'CORRUPT') {
+    return emptyResult(
+      'CORRUPT_DATA',
+      `Corrupt delivery/volume data on latest session ${asOfDate}.`,
+      { corruptCount: 1 }
+    );
+  }
+  if (
+    latestClassified.kind === 'NO_TRADE_ZERO' ||
+    latestClassified.kind === 'NO_TRADE_UNKNOWN'
+  ) {
+    return emptyResult(
+      'NO_TRADE_SESSION',
+      `Latest session ${asOfDate} had zero traded volume (no-trade session).`,
+      { noTradeCount: 1 }
+    );
+  }
+  if (latestClassified.kind === 'UNKNOWN') {
+    return emptyResult(
+      'INSUFFICIENT_DATA',
+      `Latest session ${asOfDate} lacks delivery quantity.`,
+      { unknownCount: 1 }
+    );
+  }
+  const latestQty = latestClassified.qty;
 
   let priorStartIdx = asOfIdx - lookback;
   if (isIpo) {
@@ -432,27 +565,147 @@ export function computeDeliveryQuantityRatio(
       if (idx >= 0) firstActiveIdx = idx;
     }
     priorStartIdx = Math.max(0, asOfIdx - lookback, firstActiveIdx);
-    if (asOfIdx - priorStartIdx < 2) return null;
+    if (asOfIdx - priorStartIdx < 2) {
+      return emptyResult(
+        'INSUFFICIENT_DATA',
+        `IPO history has fewer than 2 prior NSE sessions (${asOfIdx - priorStartIdx}).`,
+        { latestDelivQty: latestQty, windowSessionCount: Math.max(0, asOfIdx - priorStartIdx) }
+      );
+    }
   } else if (priorStartIdx < 0) {
-    return null;
+    return emptyResult(
+      'INSUFFICIENT_DATA',
+      `Fewer than ${lookback} prior NSE sessions available (${asOfIdx}).`,
+      { latestDelivQty: latestQty, windowSessionCount: asOfIdx }
+    );
   }
 
   const priorWindowDates = sessions.slice(priorStartIdx, asOfIdx);
-  const validPrevDeliv: number[] = [];
+  const baselineSamples: number[] = [];
+  let validCount = 0;
+  let activeValidCount = 0;
+  let validZeroCount = 0;
+  let noTradeCount = 0;
+  let missingRowCount = 0;
+  let unknownCount = 0;
+  let corruptCount = 0;
+
   for (const dt of priorWindowDates) {
-    if (!byDate.has(dt)) continue;
-    const q = byDate.get(dt);
-    if (q === null || q === undefined) continue;
-    validPrevDeliv.push(q);
+    const classified = byDate.get(dt);
+    if (!classified) {
+      missingRowCount++;
+      continue;
+    }
+    switch (classified.kind) {
+      case 'CORRUPT':
+        corruptCount++;
+        break;
+      case 'MISSING_LATEST_ROW' as never:
+        break;
+      case 'NO_TRADE_ZERO':
+        noTradeCount++;
+        validCount++;
+        baselineSamples.push(0);
+        break;
+      case 'NO_TRADE_UNKNOWN':
+        noTradeCount++;
+        break;
+      case 'UNKNOWN':
+        unknownCount++;
+        break;
+      case 'VALID_ZERO':
+        validZeroCount++;
+        activeValidCount++;
+        validCount++;
+        baselineSamples.push(0);
+        break;
+      case 'VALID_POS':
+        activeValidCount++;
+        validCount++;
+        baselineSamples.push(classified.qty);
+        break;
+    }
   }
 
-  const minDelivCount = isIpo ? 2 : 10;
-  if (validPrevDeliv.length < minDelivCount) return null;
+  const windowSessionCount = priorWindowDates.length;
+  const countsSnapshot = {
+    latestDelivQty: latestQty,
+    windowSessionCount,
+    minRequiredCount,
+    validCount,
+    activeValidCount,
+    validZeroCount,
+    noTradeCount,
+    missingRowCount,
+    unknownCount,
+    corruptCount,
+  };
 
-  const avgDelivQty = validPrevDeliv.reduce((sum, q) => sum + q, 0) / validPrevDeliv.length;
-  if (!Number.isFinite(avgDelivQty) || avgDelivQty <= 0) return null;
+  if (corruptCount > 0) {
+    return emptyResult(
+      'CORRUPT_DATA',
+      `Corrupt delivery or volume record(s) (${corruptCount}) detected inside the ${windowSessionCount}-session baseline window.`,
+      countsSnapshot
+    );
+  }
+
+  if (activeValidCount < minRequiredCount || baselineSamples.length < minRequiredCount) {
+    return emptyResult(
+      'INSUFFICIENT_DATA',
+      `Only ${activeValidCount} active traded delivery observation(s) in the ${windowSessionCount}-session window (requires >= ${minRequiredCount}; missing=${missingRowCount}, unknown=${unknownCount}, noTrade=${noTradeCount}).`,
+      countsSnapshot
+    );
+  }
+
+  const avgDelivQty =
+    baselineSamples.reduce((sum, q) => sum + q, 0) / baselineSamples.length;
+  if (!Number.isFinite(avgDelivQty) || avgDelivQty <= 0) {
+    return emptyResult(
+      'ZERO_BASELINE',
+      `Baseline average delivery quantity is zero across ${baselineSamples.length} observations.`,
+      { ...countsSnapshot, baselineAvgDelivQty: 0 }
+    );
+  }
 
   const ratio = latestQty / avgDelivQty;
-  return Number.isFinite(ratio) ? ratio : null;
+  if (!Number.isFinite(ratio)) {
+    return emptyResult('INSUFFICIENT_DATA', 'Computed non-finite delivery quantity ratio.', {
+      ...countsSnapshot,
+      baselineAvgDelivQty: avgDelivQty,
+    });
+  }
+
+  return {
+    ratio,
+    status: 'OK',
+    reason: null,
+    baselineAvgDelivQty: avgDelivQty,
+    ...countsSnapshot,
+  };
+}
+
+/**
+ * Computes delivery quantity ratio (`latest.delivQty / avg(prior 20 NSE sessions)`) anchored strictly
+ * to the NSE trading session calendar ending immediately before `asOfDate`.
+ *
+ * Returns `null` whenever baseline data is insufficient, missing on `asOfDate`, no-trade on `asOfDate`,
+ * corrupt, or has a zero baseline mean.
+ */
+export function computeDeliveryQuantityRatio(
+  rows: ReadonlyArray<DeliveryQuantityInput>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate: string,
+  isIpo: boolean,
+  lookback = 20,
+  listingDateIso?: string
+): number | null {
+  return evaluateDeliveryQuantityRatio(
+    rows,
+    marketSessionDates,
+    asOfDate,
+    isIpo,
+    lookback,
+    listingDateIso
+  ).ratio;
 }
 

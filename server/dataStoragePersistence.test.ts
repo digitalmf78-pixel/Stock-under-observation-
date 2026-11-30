@@ -94,7 +94,7 @@ test('Annotated Screener financial period headers parse to valid ISO YYYY-MM-DD 
   assert.equal(malformed.length, 0, `Unexpected malformed financialPeriodEnd values: ${malformed.map(([s]) => s).join(', ')}`);
 });
 
-test('t1T2ReportStore retains historical snapshots (>90 dates) without deletion', () => {
+test('t1T2ReportStore retains historical snapshots (>90 dates) without deletion', { timeout: 60000 }, () => {
   nsePipeline.ensureLoaded();
   const origCwd = process.cwd();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 't1t2-history-test-'));

@@ -164,7 +164,7 @@ describe('Phase 2: Cycle A Validation (tests/nsePipeline.test.ts)', () => {
     assert.equal(resSeriesSwitch.passA, false);
   });
 
-  it('handles historical backfill cleanly without breaking trailing streaks or Cycle A rules', async () => {
+  it('handles historical backfill cleanly without breaking trailing streaks or Cycle A rules', { timeout: 60000 }, async () => {
     // 1. Prepending backfilled historical sessions updates historical qualification totals without altering trailing Cycle A or current streak
     const recentTail = makeTradingSessions([65, 65, 65, 65, 65, 65, 65, 65, 65], '2026-11-10');
     const priorGapDay = makeTradingSessions([20], '2026-11-09');

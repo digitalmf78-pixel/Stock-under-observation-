@@ -75,8 +75,10 @@ export interface IndianFundamentalsPayload {
   rocePct: number | null;
   revenueGrowthPct: number | null;
   profitGrowthPct: number | null;
+  profitGrowthClassification?: string;
   debtToEquity: number | null;
   interestCoverage: number | null;
+  interestCoverageStatus?: string;
   operatingCashFlowInr: number | null;
   freeCashFlowInr: number | null;
   sharesOutstanding: number | null;
@@ -109,6 +111,153 @@ export interface ParsedXbrlMetrics {
   epsPrev: number | null;
   epsCurrPeriod: string;
   epsPrevPeriod: string;
+}
+
+export type ProfitGrowthClassification =
+  | 'COMPARABLE_GROWTH'
+  | 'COMPARABLE_DECLINE'
+  | 'COMPARABLE_FLAT'
+  | 'SWUNG_TO_LOSS'
+  | 'TURNAROUND'
+  | 'LOSS_REDUCTION'
+  | 'LOSS_EXPANSION'
+  | 'LOSS_UNCHANGED'
+  | 'ZERO_PRIOR'
+  | 'MISSING';
+
+export interface ProfitGrowthResult {
+  pct: number | null;
+  classification: ProfitGrowthClassification;
+  comparable: boolean;
+  label: string;
+}
+
+/**
+ * Evaluate YoY Net Profit change across all sign combinations (+/+, -/+, +/-, -/-, 0 prior).
+ * Never reports a reduction in losses (-/-) or turnaround (-/+) as a positive YoY percentage.
+ */
+export function evaluateProfitGrowth(
+  curr: number | null,
+  prev: number | null
+): ProfitGrowthResult {
+  if (
+    curr === null ||
+    prev === null ||
+    !Number.isFinite(curr) ||
+    !Number.isFinite(prev)
+  ) {
+    return {
+      pct: null,
+      classification: 'MISSING',
+      comparable: false,
+      label: 'Missing profit period data',
+    };
+  }
+
+  if (prev === 0) {
+    return {
+      pct: null,
+      classification: 'ZERO_PRIOR',
+      comparable: false,
+      label:
+        curr > 0
+          ? 'Non-comparable (Zero prior profit to positive profit)'
+          : curr < 0
+            ? 'Non-comparable (Zero prior profit to loss)'
+            : 'Non-comparable (Zero profit in both periods)',
+    };
+  }
+
+  if (prev < 0) {
+    if (curr > 0) {
+      return {
+        pct: null,
+        classification: 'TURNAROUND',
+        comparable: false,
+        label: 'Turnaround (Loss to Profit)',
+      };
+    }
+    if (curr === 0) {
+      return {
+        pct: null,
+        classification: 'TURNAROUND',
+        comparable: false,
+        label: 'Break-even from Prior Loss',
+      };
+    }
+    if (curr > prev) {
+      return {
+        pct: null,
+        classification: 'LOSS_REDUCTION',
+        comparable: false,
+        label: 'Loss Narrowed (Non-comparable)',
+      };
+    }
+    if (curr < prev) {
+      return {
+        pct: null,
+        classification: 'LOSS_EXPANSION',
+        comparable: false,
+        label: 'Loss Widened (Non-comparable)',
+      };
+    }
+    return {
+      pct: null,
+      classification: 'LOSS_UNCHANGED',
+      comparable: false,
+      label: 'Unchanged Loss (Non-comparable)',
+    };
+  }
+
+  const pct = Number((((curr - prev) / prev) * 100).toFixed(2));
+  if (curr < 0) {
+    return {
+      pct,
+      classification: 'SWUNG_TO_LOSS',
+      comparable: true,
+      label: `Swung to Loss (${pct.toFixed(2)}%)`,
+    };
+  }
+  if (curr > prev) {
+    return {
+      pct,
+      classification: 'COMPARABLE_GROWTH',
+      comparable: true,
+      label: 'Profit Growth',
+    };
+  }
+  if (curr < prev) {
+    return {
+      pct,
+      classification: 'COMPARABLE_DECLINE',
+      comparable: true,
+      label: 'Profit Decline',
+    };
+  }
+  return {
+    pct: 0,
+    classification: 'COMPARABLE_FLAT',
+    comparable: true,
+    label: 'Flat Profit',
+  };
+}
+
+/**
+ * Compute comparable YoY percentage change.
+ * Returns null whenever prior period value is <= 0 (non-comparable / turnaround / loss-reduction)
+ * or either input is missing/non-finite.
+ */
+export function computeYoYPct(curr: number | null, prev: number | null): number | null {
+  if (
+    curr === null ||
+    prev === null ||
+    !Number.isFinite(curr) ||
+    !Number.isFinite(prev) ||
+    prev <= 0
+  ) {
+    return null;
+  }
+  return Number((((curr - prev) / prev) * 100).toFixed(2));
 }
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
@@ -626,10 +775,16 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   let epsTtmPrev: number | null = null;
   let revenueGrowthPct: number | null = null;
   let profitGrowthPct: number | null = null;
+  let profitGrowthClassification: ProfitGrowthClassification = 'MISSING';
+  let hasQtrRevPair = false;
+  let hasQtrProfitPair = false;
 
   let growthPeriod = '';
   let growthPeriodType: FundamentalPeriodType = 'UNKNOWN';
   let growthPriorPeriod = '';
+  let profGrowthPeriod = '';
+  let profGrowthType: FundamentalPeriodType = 'UNKNOWN';
+  let profPriorPeriod = '';
 
   if (qtrTable) {
     const qHeaders = qtrTable.headers;
@@ -681,21 +836,23 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
         const yIdx = yoyQCol.col;
         const sCurr = qSales ? parseIndianNum(qSales[cIdx]) : null;
         const sPrev = qSales ? parseIndianNum(qSales[yIdx]) : null;
-        if (sCurr !== null && sPrev !== null && Math.abs(sPrev) > 0) {
-          revenueGrowthPct = Number((((sCurr - sPrev) / Math.abs(sPrev)) * 100).toFixed(2));
+        if (sCurr !== null && sPrev !== null) {
+          hasQtrRevPair = true;
+          revenueGrowthPct = computeYoYPct(sCurr, sPrev);
           growthPeriod = latestQCol.iso;
           growthPeriodType = 'QUARTERLY';
           growthPriorPeriod = yoyQCol.iso;
         }
         const pCurr = qProfit ? parseIndianNum(qProfit[cIdx]) : null;
         const pPrev = qProfit ? parseIndianNum(qProfit[yIdx]) : null;
-        if (pCurr !== null && pPrev !== null && Math.abs(pPrev) > 0) {
-          profitGrowthPct = Number((((pCurr - pPrev) / Math.abs(pPrev)) * 100).toFixed(2));
-          if (!growthPeriod) {
-            growthPeriod = latestQCol.iso;
-            growthPeriodType = 'QUARTERLY';
-            growthPriorPeriod = yoyQCol.iso;
-          }
+        if (pCurr !== null && pPrev !== null) {
+          hasQtrProfitPair = true;
+          const profEval = evaluateProfitGrowth(pCurr, pPrev);
+          profitGrowthPct = profEval.pct;
+          profitGrowthClassification = profEval.classification;
+          profGrowthPeriod = latestQCol.iso;
+          profGrowthType = 'QUARTERLY';
+          profPriorPeriod = yoyQCol.iso;
         }
       }
     }
@@ -864,26 +1021,25 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   let revGrowthPeriod = growthPeriod;
   let revGrowthType: FundamentalPeriodType = growthPeriodType;
   let revPriorPeriod = growthPriorPeriod;
-  let profGrowthPeriod = growthPeriod;
-  let profGrowthType: FundamentalPeriodType = growthPeriodType;
-  let profPriorPeriod = growthPriorPeriod;
 
-  // Fallback annual revenue/profit growth if quarterly growth unavailable
-  if (revenueGrowthPct === null && annualYears.length >= 2) {
+  // Fallback annual revenue/profit growth only when comparable quarterly period pair is unavailable
+  if (!hasQtrRevPair && annualYears.length >= 2) {
     const r0 = annualYears[0].revenue;
     const r1 = annualYears[1].revenue;
-    if (r0 !== null && r1 !== null && Math.abs(r1) > 0) {
-      revenueGrowthPct = Number((((r0 - r1) / Math.abs(r1)) * 100).toFixed(2));
+    if (r0 !== null && r1 !== null) {
+      revenueGrowthPct = computeYoYPct(r0, r1);
       revGrowthPeriod = annualYears[0].asOfDate;
       revGrowthType = 'ANNUAL';
       revPriorPeriod = annualYears[1].asOfDate;
     }
   }
-  if (profitGrowthPct === null && annualYears.length >= 2) {
+  if (!hasQtrProfitPair && annualYears.length >= 2) {
     const p0 = annualYears[0].netIncome;
     const p1 = annualYears[1].netIncome;
-    if (p0 !== null && p1 !== null && Math.abs(p1) > 0) {
-      profitGrowthPct = Number((((p0 - p1) / Math.abs(p1)) * 100).toFixed(2));
+    if (p0 !== null && p1 !== null) {
+      const annProfEval = evaluateProfitGrowth(p0, p1);
+      profitGrowthPct = annProfEval.pct;
+      profitGrowthClassification = annProfEval.classification;
       profGrowthPeriod = annualYears[0].asOfDate;
       profGrowthType = 'ANNUAL';
       profPriorPeriod = annualYears[1].asOfDate;
@@ -960,8 +1116,8 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
       : annualYears[0]?.interestExpense !== null && annualYears[0]?.interestExpense !== undefined
         ? annualYears[0].interestExpense / 1e7
         : null;
-  if (ttmEbit !== null && effInt !== null && Math.abs(effInt) > 0.05) {
-    interestCoverage = Number((ttmEbit / Math.abs(effInt)).toFixed(2));
+  if (ttmEbit !== null && effInt !== null && effInt > 0.05) {
+    interestCoverage = Number((ttmEbit / effInt).toFixed(2));
     icPeriodType = usedTtmForIc ? 'TTM' : 'ANNUAL';
     icPeriod = usedTtmForIc ? epsCurrPeriod || annualYears[0]?.asOfDate || '' : annualYears[0]?.asOfDate || '';
   }
@@ -1053,16 +1209,25 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     profitGrowthPct: {
       period: profGrowthPeriod,
       periodType: profGrowthType,
-      source: profitGrowthPct !== null ? scrSourceLabel : '',
-      sourceUrl: profitGrowthPct !== null ? usedUrl : '',
+      source:
+        profitGrowthPct !== null || profitGrowthClassification !== 'MISSING'
+          ? scrSourceLabel
+          : '',
+      sourceUrl:
+        profitGrowthPct !== null || profitGrowthClassification !== 'MISSING'
+          ? usedUrl
+          : '',
       units: '%',
       basis: reportingBasis,
       calculationBasis:
-        profGrowthType === 'QUARTERLY'
-          ? `YoY Quarterly Net Profit Growth (${profGrowthPeriod} vs ${profPriorPeriod})`
-          : profGrowthType === 'ANNUAL'
-            ? `YoY Annual Net Profit Growth (${profGrowthPeriod} vs ${profPriorPeriod})`
-            : 'Unavailable on Screener statements',
+        profGrowthType === 'UNKNOWN'
+          ? 'Unavailable on Screener statements'
+          : profitGrowthPct !== null
+            ? profGrowthType === 'QUARTERLY'
+              ? `YoY Quarterly Net Profit Growth (${profGrowthPeriod} vs ${profPriorPeriod})`
+              : `YoY Annual Net Profit Growth (${profGrowthPeriod} vs ${profPriorPeriod})`
+            : `${profitGrowthClassification} (${profGrowthPeriod} vs ${profPriorPeriod})`,
+      statusDetail: profitGrowthClassification,
     },
     roePct: {
       period: annualIso,
@@ -1110,8 +1275,8 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
       calculationBasis:
         interestCoverage !== null
           ? `${icPeriodType === 'TTM' ? 'TTM' : 'FY'} EBIT / Finance Costs (${icPeriod || 'Latest'})`
-          : effInt !== null && Math.abs(effInt) <= 0.05
-            ? 'Not computed: near-zero finance cost (no synthetic cap)'
+          : effInt !== null && effInt <= 0.05
+            ? 'Not computed: zero, negative, or immaterial finance cost (no synthetic cap)'
             : 'Unavailable on Screener P&L',
     },
     operatingCashFlowInr: {
@@ -1150,6 +1315,7 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     rocePct,
     revenueGrowthPct,
     profitGrowthPct,
+    profitGrowthClassification,
     debtToEquity,
     interestCoverage,
     operatingCashFlowInr,
@@ -1483,13 +1649,13 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     if (yoyCtx) {
       const revC = revMap.get(currQtr.id);
       const revP = revMap.get(yoyCtx.id);
-      if (revC !== undefined && revP !== undefined && Math.abs(revP) > 0) {
-        revenueGrowthPct = Number((((revC - revP) / Math.abs(revP)) * 100).toFixed(2));
+      if (revC !== undefined && revP !== undefined) {
+        revenueGrowthPct = computeYoYPct(revC, revP);
       }
       const patC = patMap.get(currQtr.id);
       const patP = patMap.get(yoyCtx.id);
-      if (patC !== undefined && patP !== undefined && Math.abs(patP) > 0) {
-        profitGrowthPct = Number((((patC - patP) / Math.abs(patP)) * 100).toFixed(2));
+      if (patC !== undefined && patP !== undefined) {
+        profitGrowthPct = evaluateProfitGrowth(patC, patP).pct;
       }
     }
   }
@@ -1831,6 +1997,7 @@ export async function fetchTrustedIndianFundamentals(
     rocePct: scr?.rocePct ?? null,
     revenueGrowthPct: useXbrlRev ? xbrl!.revenueGrowthPct : scr?.revenueGrowthPct ?? null,
     profitGrowthPct: useXbrlProf ? xbrl!.profitGrowthPct : scr?.profitGrowthPct ?? null,
+    profitGrowthClassification: useXbrlProf ? undefined : scr?.profitGrowthClassification,
     debtToEquity,
     interestCoverage,
     operatingCashFlowInr: scr?.operatingCashFlowInr ?? null,

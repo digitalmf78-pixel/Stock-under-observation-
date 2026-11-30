@@ -12,9 +12,13 @@ import {
   readJsonSafe,
   withFileLock,
 } from './filePersistence.ts';
-import { toIstDateIso } from './liveFetcher.ts';
+import { loadNseTradingCalendar, toIstDateIso } from './liveFetcher.ts';
 import { nsePipeline } from './nsePipeline.ts';
-import { evaluateQuoteFreshness } from '../src/utils/quoteFreshness.ts';
+import {
+  evaluateQuoteFreshness,
+  NSE_SPECIAL_SESSIONS,
+  NSE_TRADING_CALENDAR_HOLIDAYS,
+} from '../src/utils/quoteFreshness.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -61,9 +65,27 @@ function loadPaperTradesFile(throwOnCorruptWithoutBackup = false): PaperTradesFi
 }
 
 function formatIstTimestamp(unixSec: number | undefined): string {
-  if (!unixSec || !Number.isFinite(unixSec)) return '';
+  if (!unixSec || !Number.isFinite(unixSec) || unixSec <= 0) return '';
   const d = new Date((unixSec + 19800) * 1000);
-  return d.toISOString().replace('T', ' ').slice(0, 16) + ' IST';
+  return d.toISOString().replace('T', ' ').slice(0, 19) + ' IST';
+}
+
+function getNseCalendarSets(): { holidays: string[]; specialSessions: string[] } {
+  const cal = loadNseTradingCalendar();
+  if (cal.holidaysByYear.size === 0 && cal.specialSessions.size === 0) {
+    return {
+      holidays: [...NSE_TRADING_CALENDAR_HOLIDAYS],
+      specialSessions: [...NSE_SPECIAL_SESSIONS],
+    };
+  }
+  const holidays = new Set<string>();
+  for (const yearSet of cal.holidaysByYear.values()) {
+    for (const d of yearSet) holidays.add(d);
+  }
+  return {
+    holidays: Array.from(holidays),
+    specialSessions: Array.from(cal.specialSessions),
+  };
 }
 
 async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStockQuote | null> {
@@ -108,18 +130,23 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
       prev !== null ? Number((((price - prev) / prev) * 100).toFixed(2)) : null;
 
     const marketTimeSec =
-      typeof meta?.regularMarketTime === 'number' && Number.isFinite(meta.regularMarketTime)
+      typeof meta?.regularMarketTime === 'number' &&
+      Number.isFinite(meta.regularMarketTime) &&
+      meta.regularMarketTime > 0
         ? meta.regularMarketTime
         : null;
     const lastUpdated =
       marketTimeSec !== null ? new Date(marketTimeSec * 1000).toISOString() : null;
     const marketTimeIst = formatIstTimestamp(marketTimeSec ?? undefined);
     const marketState = String(meta?.marketState || '');
+    const calSets = getNseCalendarSets();
     const freshness = evaluateQuoteFreshness({
       lastUpdated,
       marketTimeUnixSec: marketTimeSec,
       marketTimeIst,
       marketState,
+      holidays: calSets.holidays,
+      specialSessions: calSets.specialSessions,
     });
 
     return {
@@ -147,7 +174,10 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
       marketTimestampSec: marketTimeSec,
       marketDateIst: freshness.quoteDateIst,
       systemDateIst: freshness.systemDateIst,
+      isLive: freshness.isLive,
       isStale: freshness.isStale,
+      isMarketClosed: freshness.isMarketClosed,
+      quoteAgeMinutes: freshness.quoteAgeMinutes,
       staleReason: freshness.reason,
       source: `Yahoo Finance (${tickerWithSuffix})`,
       note: 'Checking / Paper Trading Reference Quote (Yahoo Finance free feed)',
@@ -159,9 +189,17 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
 
 export function applyLiveQuoteFreshness(
   quote: LiveStockQuote,
-  now: Date = new Date()
+  now: Date = new Date(),
+  options?: {
+    maxQuoteAgeMinutes?: number;
+    holidays?: Iterable<string>;
+    specialSessions?: Iterable<string>;
+    isHoliday?: boolean;
+    isTradingDay?: boolean;
+  }
 ): LiveStockQuote {
   if (!quote.available) return quote;
+  const calSets = getNseCalendarSets();
   const freshness = evaluateQuoteFreshness({
     lastUpdated: quote.lastUpdated ?? quote.marketTimeIst,
     marketTimeUnixSec: quote.marketTimestampSec,
@@ -169,19 +207,28 @@ export function applyLiveQuoteFreshness(
     marketDateIst: quote.marketDateIst,
     marketState: quote.marketState,
     now,
+    maxQuoteAgeMinutes: options?.maxQuoteAgeMinutes,
+    holidays: options?.holidays ?? calSets.holidays,
+    specialSessions: options?.specialSessions ?? calSets.specialSessions,
+    isHoliday: options?.isHoliday,
+    isTradingDay: options?.isTradingDay,
   });
   return {
     ...quote,
     marketDateIst: freshness.quoteDateIst,
     systemDateIst: freshness.systemDateIst,
+    isLive: freshness.isLive,
     isStale: freshness.isStale,
+    isMarketClosed: freshness.isMarketClosed,
+    quoteAgeMinutes: freshness.quoteAgeMinutes,
     staleReason: freshness.reason,
   };
 }
 
 export async function fetchLiveYahooQuote(
   symbol: string,
-  forceRefresh = false
+  forceRefresh = false,
+  now?: Date
 ): Promise<LiveStockQuote> {
   const sym = symbol.trim().toUpperCase();
   if (!sym) {
@@ -200,8 +247,11 @@ export async function fetchLiveYahooQuote(
       lastUpdated: null,
       marketTimestampSec: null,
       marketDateIst: null,
-      systemDateIst: toIstDateIso(),
+      systemDateIst: toIstDateIso(now),
+      isLive: false,
       isStale: true,
+      isMarketClosed: false,
+      quoteAgeMinutes: null,
       staleReason: 'Empty symbol',
       source: 'Yahoo Finance',
       note: 'DATA NOT AVAILABLE',
@@ -210,13 +260,13 @@ export async function fetchLiveYahooQuote(
 
   const cached = liveQuoteCache.get(sym);
   if (!forceRefresh && cached && Date.now() - cached.fetchedAt < LIVE_QUOTE_TTL_MS) {
-    return applyLiveQuoteFreshness(cached.quote);
+    return applyLiveQuoteFreshness(cached.quote, now);
   }
 
   const nsQuote = await fetchSingleYahooQuote(`${sym}.NS`);
   const resolved = nsQuote ?? (await fetchSingleYahooQuote(`${sym}.BO`));
   if (resolved) {
-    const checked = applyLiveQuoteFreshness(resolved);
+    const checked = applyLiveQuoteFreshness(resolved, now);
     liveQuoteCache.set(sym, { fetchedAt: Date.now(), quote: checked });
     return checked;
   }
@@ -236,8 +286,11 @@ export async function fetchLiveYahooQuote(
     lastUpdated: null,
     marketTimestampSec: null,
     marketDateIst: null,
-    systemDateIst: toIstDateIso(),
+    systemDateIst: toIstDateIso(now),
+    isLive: false,
     isStale: true,
+    isMarketClosed: false,
+    quoteAgeMinutes: null,
     staleReason: 'Quote unreachable',
     source: 'Yahoo Finance',
     note: 'DATA NOT AVAILABLE (Yahoo live quote unreachable — using EOD or manual check)',
@@ -391,13 +444,26 @@ export async function listPaperPortfolioSummary(options?: {
     const eodRow = nsePipeline.getStockDetail(t.symbol)?.summary ?? null;
     let currentPrice: number | null = null;
     let currentPriceSource: PaperTradeMarked['currentPriceSource'] = 'DATA NOT AVAILABLE';
+    let currentPriceTimestamp: string | null = null;
+    let currentPriceIsStale = false;
 
-    if (liveQ?.available && liveQ.livePrice !== null) {
+    const eodIsNewerThanStaleLive = Boolean(
+      liveQ?.isStale &&
+        eodRow &&
+        eodRow.closePrice > 0 &&
+        (!liveQ.marketDateIst || (eodRow.latestDate && liveQ.marketDateIst < eodRow.latestDate))
+    );
+
+    if (liveQ?.available && liveQ.livePrice !== null && !eodIsNewerThanStaleLive) {
       currentPrice = liveQ.livePrice;
       currentPriceSource = 'LIVE_YAHOO';
+      currentPriceTimestamp = liveQ.lastUpdated ?? (liveQ.marketTimeIst || null);
+      currentPriceIsStale = Boolean(liveQ.isStale);
     } else if (eodRow && eodRow.closePrice > 0) {
       currentPrice = eodRow.closePrice;
       currentPriceSource = 'NSE_EOD';
+      currentPriceTimestamp = eodRow.latestDate || null;
+      currentPriceIsStale = false;
     }
 
     const unrealizedPnlInr =
@@ -413,6 +479,8 @@ export async function listPaperPortfolioSummary(options?: {
       ...t,
       currentPrice,
       currentPriceSource,
+      currentPriceTimestamp,
+      currentPriceIsStale,
       unrealizedPnlInr,
       unrealizedPnlPct,
     };
@@ -527,7 +595,13 @@ export async function createPaperBuyTrade(input: {
   if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
     if (input.preferLive !== false) {
       const liveQ = await fetchLiveYahooQuote(sym, false);
-      if (liveQ.available && liveQ.livePrice !== null) {
+      const eodSuperseded = Boolean(
+        liveQ.isStale &&
+          detail &&
+          detail.summary.closePrice > 0 &&
+          (!liveQ.marketDateIst || (detail.summary.latestDate && liveQ.marketDateIst < detail.summary.latestDate))
+      );
+      if (liveQ.available && liveQ.livePrice !== null && !eodSuperseded) {
         entryPrice = liveQ.livePrice;
         entryPriceSource = 'LIVE_YAHOO';
       }
@@ -627,11 +701,18 @@ export async function closePaperSellTrade(
 
   if (!Number.isFinite(exitPrice) || exitPrice <= 0) {
     const liveQ = await fetchLiveYahooQuote(cur.symbol, true);
-    if (liveQ.available && liveQ.livePrice !== null) {
+    const eodDetail = nsePipeline.getStockDetail(cur.symbol)?.summary;
+    const eodSuperseded = Boolean(
+      liveQ.isStale &&
+        eodDetail &&
+        eodDetail.closePrice > 0 &&
+        (!liveQ.marketDateIst || (eodDetail.latestDate && liveQ.marketDateIst < eodDetail.latestDate))
+    );
+    if (liveQ.available && liveQ.livePrice !== null && !eodSuperseded) {
       exitPrice = liveQ.livePrice;
       exitPriceSource = 'LIVE_YAHOO';
     } else {
-      const eod = nsePipeline.getStockDetail(cur.symbol)?.summary.closePrice;
+      const eod = eodDetail?.closePrice;
       if (eod && eod > 0) {
         exitPrice = eod;
         exitPriceSource = 'NSE_EOD';

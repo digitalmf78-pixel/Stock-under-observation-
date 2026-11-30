@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type { IndianFundamentalsPayload } from './indianFundamentals.ts';
 import {
+  computeYoYPct,
+  evaluateProfitGrowth,
   mapScreenerToIndianPayload,
   verifyFundamentalIntegrity,
   type ScreenerFundamentals,
@@ -515,7 +517,9 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     assert.equal(report.secondarySourceVerified, true);
     assert.equal(report.bseFilingVerified, false);
     assert.equal(report.bseQuoteMapped, true);
-    // 6 of 7 metrics available -> PARTIAL_DATA separated from BLOCKED financial status
+    // 6 of 7 metrics available -> PARTIAL_DATA separated from BLOCKED financial status, and never VERIFIED
+    assert.notEqual(report.status, 'VERIFIED');
+    assert.equal(report.status, 'PARTIAL');
     assert.equal(report.availabilityStatus, 'PARTIAL_DATA');
     assert.equal(report.financialStatus, 'BLOCKED');
     assert.equal(report.verifiedFieldsCount, 6);
@@ -668,5 +672,130 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     assert.equal(detail.fundamentals.availabilityStatus, 'PARTIAL_DATA');
     assert.equal(detail.fundamentals.financialAuditStatus, 'BLOCKED');
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('never marks Screener-only 7/7 payloads VERIFIED, keeps per-metric evidence independent, and keeps missing evidence BLOCKED', () => {
+    // 1. Negative/zero prior profit and negative-to-negative classification checks
+    assert.equal(computeYoYPct(-20, -100), null);
+    assert.equal(computeYoYPct(50, -100), null);
+    assert.equal(computeYoYPct(50, 0), null);
+    const negToNeg = evaluateProfitGrowth(-20, -100);
+    assert.equal(negToNeg.pct, null);
+    assert.equal(negToNeg.classification, 'LOSS_REDUCTION');
+    assert.equal(negToNeg.comparable, false);
+
+    // 2. Complete 7/7 Screener-only payload must NEVER receive VERIFIED status
+    const screenerComplete = makeBasePayload({
+      symbol: 'SCRFULL',
+      source: 'Screener.in (Secondary)',
+      sourceUrl: 'https://www.screener.in/company/SCRFULL/consolidated/',
+      sources: ['Screener.in (Secondary)'],
+      reportingBasis: 'CONSOLIDATED',
+      bseFilingVerified: false,
+    });
+    const scrReport = verifyFundamentalIntegrity(screenerComplete);
+    assert.equal(scrReport.officialSourceVerified, false);
+    assert.equal(scrReport.secondarySourceVerified, true);
+    assert.equal(scrReport.verifiedFieldsCount, 7);
+    assert.equal(scrReport.status, 'SECONDARY_ONLY');
+    assert.notEqual(scrReport.status, 'VERIFIED');
+
+    // 3. Mixed NSE XBRL + Screener secondary + missing metric: each of 7 metrics keeps its own provenance, and missing remains BLOCKED
+    const mixedOfficial = makeBasePayload({
+      symbol: 'MIXEDPROV',
+      source: 'NSE XBRL + Screener.in (Secondary)',
+      sourceUrl: 'https://www.screener.in/company/MIXEDPROV/',
+      officialFilingUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_Q2.xml',
+      officialFilingSource: 'NSE XBRL',
+      sources: ['NSE XBRL', 'Screener.in (Secondary)'],
+      reportingBasis: 'STANDALONE',
+      rocePct: null, // missing evidence -> must remain BLOCKED without fabricated value/period/URL
+      profitGrowthPct: 80, // stale positive value alongside LOSS_REDUCTION classification -> must stay BLOCKED
+      profitGrowthClassification: 'LOSS_REDUCTION',
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_Q2.xml',
+          units: '%',
+          basis: 'STANDALONE',
+          calculationBasis: 'NSE XBRL Q2 FY27 YoY Revenue',
+        },
+        profitGrowthPct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_Q2.xml',
+          units: '%',
+          basis: 'STANDALONE',
+          calculationBasis: 'Loss Narrowed (-100 Cr to -20 Cr; non-comparable)',
+          statusDetail: 'LOSS_REDUCTION',
+        },
+        roePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL',
+          source: 'Screener.in (Secondary)',
+          sourceUrl: 'https://www.screener.in/company/MIXEDPROV/',
+          units: '%',
+          basis: 'STANDALONE',
+          calculationBasis: 'Screener FY26 ROE',
+        },
+        debtToEquity: {
+          period: '2026-09-30',
+          periodType: 'POINT_IN_TIME',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_BS.xml',
+          units: 'Ratio',
+          basis: 'STANDALONE',
+          calculationBasis: 'Sep-2026 Balance Sheet Borrowings / Equity',
+        },
+        interestCoverage: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_Q2.xml',
+          units: 'x',
+          basis: 'STANDALONE',
+          calculationBasis: 'Q2 FY27 EBIT / Interest',
+        },
+        operatingCashFlowInr: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL',
+          source: 'Screener.in (Secondary)',
+          sourceUrl: 'https://www.screener.in/company/MIXEDPROV/',
+          units: 'INR',
+          basis: 'STANDALONE',
+          calculationBasis: 'FY26 Cash from Operations',
+        },
+      },
+    });
+    const mixedReport = verifyFundamentalIntegrity(mixedOfficial);
+    assert.equal(mixedReport.officialSourceVerified, true);
+    assert.equal(mixedReport.status, 'PARTIAL');
+    assert.equal(mixedReport.financialStatus, 'BLOCKED');
+    assert.equal(mixedReport.availabilityStatus, 'PARTIAL_DATA');
+
+    const byKey = new Map(mixedReport.metricChecks.map((c) => [c.key, c]));
+    assert.equal(byKey.get('revenueGrowthPct')?.source, 'NSE XBRL');
+    assert.equal(byKey.get('revenueGrowthPct')?.periodType, 'QUARTERLY');
+    assert.equal(byKey.get('roePct')?.source, 'Screener.in (Secondary)');
+    assert.equal(byKey.get('roePct')?.periodType, 'ANNUAL');
+    assert.equal(byKey.get('debtToEquity')?.periodType, 'POINT_IN_TIME');
+    assert.equal(byKey.get('debtToEquity')?.sourceUrl, 'https://archives.nseindia.com/xbrl/MIXEDPROV_BS.xml');
+
+    // Missing rocePct must stay BLOCKED without fabricated period/URL/value
+    const roceChk = byKey.get('rocePct')!;
+    assert.equal(roceChk.status, 'BLOCKED');
+    assert.equal(roceChk.value, null);
+    assert.equal(roceChk.period, '');
+    assert.equal(roceChk.periodType, 'UNKNOWN');
+    assert.equal(roceChk.sourceUrl, '');
+
+    // Non-comparable LOSS_REDUCTION must stay BLOCKED with null value even if cached payload had numeric profitGrowthPct
+    const pgChk = byKey.get('profitGrowthPct')!;
+    assert.equal(pgChk.status, 'BLOCKED');
+    assert.equal(pgChk.value, null);
+    assert.equal(pgChk.statusDetail, 'LOSS_REDUCTION');
   });
 });

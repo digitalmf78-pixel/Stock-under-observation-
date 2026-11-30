@@ -4,7 +4,14 @@ import {
   deduplicateFilings,
   getCatalystNewsWithAiSummary,
 } from './catalystNewsService.ts';
-import type { CorporateFilingHeadline } from '../../src/types/trading.ts';
+import {
+  buildStableNewsItemId,
+  ensureUniqueNewsItemIds,
+} from '../stockNewsFetcher.ts';
+import type {
+  CorporateFilingHeadline,
+  StockLiveNewsItem,
+} from '../../src/types/trading.ts';
 
 test('deduplicateFilings sorts newest-first and removes duplicate headlines', () => {
   const filings: CorporateFilingHeadline[] = [
@@ -147,3 +154,78 @@ test('getCatalystNewsWithAiSummary preserves fetched filings and exposes explici
   assert.equal(result.sentimentBullets.length, 0);
   assert.match(result.aiError ?? '', /GEMINI_API_KEY/);
 });
+
+test('buildStableNewsItemId and ensureUniqueNewsItemIds prevent duplicate gn-/bse- React keys', () => {
+  const gnId1 = buildStableNewsItemId('gn', [
+    'Economic Times',
+    '2026-11-13T10:00:00Z',
+    'Jagran Prakashan Q2 profit rises 18% YoY',
+    'https://example.com/1',
+  ]);
+  const gnId2 = buildStableNewsItemId('gn', [
+    'Business Standard',
+    '2026-11-13T11:00:00Z',
+    'Jagran Prakashan board approves interim dividend',
+    'https://example.com/2',
+  ]);
+  assert.notEqual(gnId1, gnId2);
+
+  const bseId1 = buildStableNewsItemId('bse', [
+    '2026-11-13',
+    'Outcome of Board Meeting',
+    'https://bseindia.com/a.pdf',
+  ]);
+  const bseId2 = buildStableNewsItemId('bse', [
+    '2026-11-13',
+    'Press Release - Q2 Financial Results',
+    'https://bseindia.com/b.pdf',
+  ]);
+  assert.notEqual(bseId1, bseId2);
+
+  // Also ensure legacy cached duplicate IDs are disambiguated
+  const legacyItems: StockLiveNewsItem[] = [
+    {
+      id: 'gn-SmFncmFuIFByYW',
+      headline: 'Jagran Prakashan Q2 profit rises 18% YoY',
+      source: 'ET',
+      publishedAt: '2026-11-13T10:00:00Z',
+      dateIso: '2026-11-13',
+      url: 'https://example.com/1',
+      kind: 'NEWS',
+      isRiskAlert: false,
+    },
+    {
+      id: 'gn-SmFncmFuIFByYW',
+      headline: 'Jagran Prakashan board approves interim dividend',
+      source: 'BS',
+      publishedAt: '2026-11-13T11:00:00Z',
+      dateIso: '2026-11-13',
+      url: 'https://example.com/2',
+      kind: 'NEWS',
+      isRiskAlert: false,
+    },
+    {
+      id: 'bse-MjAyNi0xMS0xMy',
+      headline: 'Outcome of Board Meeting',
+      source: 'BSE Corporate Announcement',
+      publishedAt: '2026-11-13',
+      dateIso: '2026-11-13',
+      url: 'https://bseindia.com/a.pdf',
+      kind: 'ANNOUNCEMENT',
+      isRiskAlert: false,
+    },
+    {
+      id: 'bse-MjAyNi0xMS0xMy',
+      headline: 'Press Release',
+      source: 'BSE Corporate Announcement',
+      publishedAt: '2026-11-13',
+      dateIso: '2026-11-13',
+      url: 'https://bseindia.com/b.pdf',
+      kind: 'ANNOUNCEMENT',
+      isRiskAlert: false,
+    },
+  ];
+  const unique = ensureUniqueNewsItemIds(legacyItems);
+  assert.equal(new Set(unique.map((i) => i.id)).size, legacyItems.length);
+});
+

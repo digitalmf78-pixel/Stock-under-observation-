@@ -2764,7 +2764,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               <div className="divide-y divide-slate-100">
                 {stockNews.items.map((item, idx) => (
                   <div
-                    key={item.id || `${item.source}-${idx}`}
+                    key={`${item.id || item.source}-${idx}`}
                     className={`px-5 py-3 transition-colors ${
                       item.isRiskAlert
                         ? 'bg-rose-50/90 border-l-4 border-l-rose-600'

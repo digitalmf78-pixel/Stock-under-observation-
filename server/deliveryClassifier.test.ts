@@ -4,7 +4,10 @@ import {
   buildSeriesDeliveryTimeline,
   computeAverageDelivery5D,
   computeDeliveryCategoryAtSlice,
+  computeDeliveryQuantityRatio,
   computeDynamicDeliveryStreak,
+  evaluateDeliveryQuantityRatio,
+  type DeliveryQuantityInput,
   type DeliverySessionInput,
 } from './deliveryClassifier.ts';
 
@@ -201,4 +204,195 @@ describe('Dynamic Streak Calculation (no hardcoded date overrides)', () => {
     assert.equal(gapRes.passA, false);
   });
 });
+
+describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio & computeDeliveryQuantityRatio)', () => {
+  const sessions25 = Array.from({ length: 25 }, (_, i) =>
+    new Date(Date.parse('2026-10-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  );
+  const asOfDate = sessions25[24];
+  const prior20Dates = sessions25.slice(4, 24);
+
+  it('includes valid zero-delivery traded sessions in baseline and returns ratio 0 when latest traded session has zero delivery', () => {
+    const rows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date, idx) => ({
+        date,
+        delivQty: idx < 2 ? 0 : 1000,
+        volume: 5000,
+      })),
+      { date: asOfDate, delivQty: 0, volume: 4000 },
+    ];
+
+    const evalRes = evaluateDeliveryQuantityRatio(rows, sessions25, asOfDate, false);
+    assert.equal(evalRes.status, 'OK');
+    assert.equal(evalRes.validZeroCount, 2);
+    assert.equal(evalRes.activeValidCount, 20);
+    // Mean across 20 traded sessions: (18 * 1000 + 2 * 0) / 20 = 900
+    assert.equal(evalRes.baselineAvgDelivQty, 900);
+    assert.equal(evalRes.ratio, 0);
+    assert.equal(computeDeliveryQuantityRatio(rows, sessions25, asOfDate, false), 0);
+  });
+
+  it('distinguishes no-trade latest session from zero delivery and rejects baselines dominated by no-trade sessions', () => {
+    // Case A: latest session has volume=0, delivQty=0 -> NO_TRADE_SESSION (ratio null)
+    const noTradeLatestRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 0, volume: 0 },
+    ];
+    const noTradeLatest = evaluateDeliveryQuantityRatio(noTradeLatestRows, sessions25, asOfDate, false);
+    assert.equal(noTradeLatest.status, 'NO_TRADE_SESSION');
+    assert.equal(noTradeLatest.ratio, null);
+    assert.equal(computeDeliveryQuantityRatio(noTradeLatestRows, sessions25, asOfDate, false), null);
+
+    // Case B: 12 no-trade sessions in prior 20 leaves only 8 active traded sessions (< minRequiredCount = 10)
+    // Must return INSUFFICIENT_DATA instead of letting 12 zeros drag down the average and inflate ratio
+    const mostlyNoTradeRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date, idx) =>
+        idx < 12
+          ? { date, delivQty: 0, volume: 0 }
+          : { date, delivQty: 1000, volume: 5000 }
+      ),
+      { date: asOfDate, delivQty: 2000, volume: 6000 },
+    ];
+    const deadBaseline = evaluateDeliveryQuantityRatio(mostlyNoTradeRows, sessions25, asOfDate, false);
+    assert.equal(deadBaseline.status, 'INSUFFICIENT_DATA');
+    assert.equal(deadBaseline.noTradeCount, 12);
+    assert.equal(deadBaseline.activeValidCount, 8);
+    assert.equal(deadBaseline.ratio, null);
+
+    // Case C: bounded no-trade sessions (e.g. 2 out of 20) still allow baseline when >= 10 active sessions exist
+    const twoNoTradeRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date, idx) =>
+        idx < 2
+          ? { date, delivQty: 0, volume: 0 }
+          : { date, delivQty: 1000, volume: 5000 }
+      ),
+      { date: asOfDate, delivQty: 1800, volume: 6000 },
+    ];
+    const boundedRes = evaluateDeliveryQuantityRatio(twoNoTradeRows, sessions25, asOfDate, false);
+    assert.equal(boundedRes.status, 'OK');
+    assert.equal(boundedRes.noTradeCount, 2);
+    assert.equal(boundedRes.activeValidCount, 18);
+    assert.equal(boundedRes.baselineAvgDelivQty, 900);
+    assert.equal(boundedRes.ratio, 2);
+  });
+
+  it('never converts missing rows to zero and returns INSUFFICIENT_DATA or MISSING_LATEST_ROW', () => {
+    // Missing latest row on asOfDate -> MISSING_LATEST_ROW
+    const missingLatestRows: DeliveryQuantityInput[] = prior20Dates.map((date) => ({
+      date,
+      delivQty: 1000,
+      volume: 5000,
+    }));
+    const latestMissingRes = evaluateDeliveryQuantityRatio(missingLatestRows, sessions25, asOfDate, false);
+    assert.equal(latestMissingRes.status, 'MISSING_LATEST_ROW');
+    assert.equal(latestMissingRes.ratio, null);
+
+    // 11 missing rows inside the strict 20-NSE-session window leaves only 9 active sessions (< 10)
+    // Even if earlier rows exist outside the 20-session window (sessions25[0..3]), lookback must stay 20
+    const sparse20Rows: DeliveryQuantityInput[] = [
+      ...sessions25.slice(0, 4).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      ...prior20Dates.slice(11).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 5000 },
+    ];
+    const sparseRes = evaluateDeliveryQuantityRatio(sparse20Rows, sessions25, asOfDate, false);
+    assert.equal(sparseRes.status, 'INSUFFICIENT_DATA');
+    assert.equal(sparseRes.windowSessionCount, 20);
+    assert.equal(sparseRes.missingRowCount, 11);
+    assert.equal(sparseRes.activeValidCount, 9);
+    assert.equal(sparseRes.ratio, null);
+
+    // 5 missing rows leaves 15 valid observations -> divided by 15 (not diluted by 5 fabricated zeros)
+    const partialRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.slice(5).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 6000 },
+    ];
+    const partialRes = evaluateDeliveryQuantityRatio(partialRows, sessions25, asOfDate, false);
+    assert.equal(partialRes.status, 'OK');
+    assert.equal(partialRes.missingRowCount, 5);
+    assert.equal(partialRes.activeValidCount, 15);
+    assert.equal(partialRes.baselineAvgDelivQty, 1000);
+    assert.equal(partialRes.ratio, 2);
+  });
+
+  it('rejects corrupt delivery/volume values instead of silently dropping them or clamping to zero', () => {
+    const corruptCases: DeliveryQuantityInput[] = [
+      { date: prior20Dates[5], delivQty: -10, volume: 5000 },
+      { date: prior20Dates[5], delivQty: Number.NaN, volume: 5000 },
+      { date: prior20Dates[5], delivQty: 6000, volume: 5000 }, // delivQty > volume
+      { date: prior20Dates[5], delivQty: 1000, volume: -5 },
+    ];
+
+    for (const badRow of corruptCases) {
+      const rows: DeliveryQuantityInput[] = [
+        ...prior20Dates.map((date) => (date === badRow.date ? badRow : { date, delivQty: 1000, volume: 5000 })),
+        { date: asOfDate, delivQty: 2000, volume: 5000 },
+      ];
+      const res = evaluateDeliveryQuantityRatio(rows, sessions25, asOfDate, false);
+      assert.equal(res.status, 'CORRUPT_DATA');
+      assert.equal(res.corruptCount, 1);
+      assert.equal(res.ratio, null);
+    }
+
+    // Corrupt latest session also yields CORRUPT_DATA
+    const corruptLatestRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 7000, volume: 5000 },
+    ];
+    const latestRes = evaluateDeliveryQuantityRatio(corruptLatestRows, sessions25, asOfDate, false);
+    assert.equal(latestRes.status, 'CORRUPT_DATA');
+    assert.equal(latestRes.ratio, null);
+  });
+
+  it('returns ZERO_BASELINE when valid baseline average is 0 and enforces IPO vs standard insufficient-data cutoffs', () => {
+    // Valid traded sessions with zero delivery across all 20 days -> ZERO_BASELINE (never divides by zero)
+    const allZeroRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date) => ({ date, delivQty: 0, volume: 2000 })),
+      { date: asOfDate, delivQty: 500, volume: 2000 },
+    ];
+    const zeroBaseRes = evaluateDeliveryQuantityRatio(allZeroRows, sessions25, asOfDate, false);
+    assert.equal(zeroBaseRes.status, 'ZERO_BASELINE');
+    assert.equal(zeroBaseRes.baselineAvgDelivQty, 0);
+    assert.equal(zeroBaseRes.ratio, null);
+
+    // Fewer than 20 NSE market sessions available for non-IPO -> INSUFFICIENT_DATA
+    const shortSessions = sessions25.slice(0, 15);
+    const shortRows = shortSessions.map((date) => ({ date, delivQty: 1000, volume: 5000 }));
+    const shortNonIpo = evaluateDeliveryQuantityRatio(
+      shortRows,
+      shortSessions,
+      shortSessions[shortSessions.length - 1],
+      false
+    );
+    assert.equal(shortNonIpo.status, 'INSUFFICIENT_DATA');
+    assert.equal(shortNonIpo.ratio, null);
+
+    // IPO with 1 prior session -> INSUFFICIENT_DATA; IPO with 2 prior sessions -> OK
+    const ipo1Prior = evaluateDeliveryQuantityRatio(
+      shortRows.slice(0, 2),
+      shortSessions.slice(0, 2),
+      shortSessions[1],
+      true,
+      20,
+      shortSessions[0]
+    );
+    assert.equal(ipo1Prior.status, 'INSUFFICIENT_DATA');
+    assert.equal(ipo1Prior.ratio, null);
+
+    const ipo2Prior = evaluateDeliveryQuantityRatio(
+      [
+        { date: shortSessions[0], delivQty: 1000, volume: 5000 },
+        { date: shortSessions[1], delivQty: 1000, volume: 5000 },
+        { date: shortSessions[2], delivQty: 2500, volume: 5000 },
+      ],
+      shortSessions.slice(0, 3),
+      shortSessions[2],
+      true,
+      20,
+      shortSessions[0]
+    );
+    assert.equal(ipo2Prior.status, 'OK');
+    assert.equal(ipo2Prior.ratio, 2.5);
+  });
+});
+
 

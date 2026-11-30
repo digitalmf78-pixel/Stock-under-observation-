@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import Parser from 'rss-parser';
 import { fetchBseCorporateAnnouncements } from './catalystFetcher.ts';
@@ -25,6 +26,46 @@ const rssParser = new Parser({
 });
 
 const RISK_ALERT_REGEX = /\b(fraud|penalty|penalties|downgrade|downgraded|downgrades)\b/i;
+
+export function buildStableNewsItemId(
+  prefix: string,
+  parts: ReadonlyArray<string | number | undefined | null>
+): string {
+  const hash = crypto
+    .createHash('sha256')
+    .update(parts.map((p) => String(p ?? '')).join('|'))
+    .digest('hex')
+    .slice(0, 16);
+  return `${prefix}-${hash}`;
+}
+
+export function ensureUniqueNewsItemIds(
+  items: ReadonlyArray<StockLiveNewsItem>
+): StockLiveNewsItem[] {
+  const seenIds = new Set<string>();
+  return items.map((item, idx) => {
+    const baseId =
+      item.id && item.id.trim().length > 0
+        ? item.id.trim()
+        : buildStableNewsItemId(item.kind === 'ANNOUNCEMENT' ? 'bse' : 'news', [
+            item.dateIso,
+            item.source,
+            item.headline,
+            item.url,
+            idx,
+          ]);
+    let uniqueId = baseId;
+    if (seenIds.has(uniqueId)) {
+      let suffix = 2;
+      while (seenIds.has(`${baseId}-${suffix}`)) {
+        suffix++;
+      }
+      uniqueId = `${baseId}-${suffix}`;
+    }
+    seenIds.add(uniqueId);
+    return uniqueId === item.id ? item : { ...item, id: uniqueId };
+  });
+}
 
 const GENERIC_COMPANY_WORDS = new Set([
   'INDIA',
@@ -273,7 +314,12 @@ async function tryEthosIndiaNewsPackage(
               if (!headline || !matcher(headline)) continue;
               const { publishedAt, dateIso } = normalizeDateFields(a.publishedAt || a.date);
               items.push({
-                id: `ethos-${Buffer.from(headline).toString('base64').slice(0, 14)}`,
+                id: buildStableNewsItemId('ethos', [
+                  a.source || 'India News',
+                  publishedAt,
+                  headline,
+                  a.url || a.link || '',
+                ]),
                 headline,
                 source: a.source || 'India News',
                 publishedAt,
@@ -328,7 +374,12 @@ async function fetchSymbolGoogleNewsRss(
 
       const { publishedAt, dateIso } = normalizeDateFields(item.isoDate || item.pubDate);
       out.push({
-        id: `gn-${Buffer.from(headline).toString('base64').slice(0, 14)}`,
+        id: buildStableNewsItemId('gn', [
+          extractedSource || 'Google News India',
+          publishedAt,
+          headline,
+          item.link || '',
+        ]),
         headline,
         source: extractedSource || 'Google News India',
         publishedAt,
@@ -382,7 +433,10 @@ export async function fetchStockNews(
   const existing = cache.entries[sym];
 
   if (!forceRefresh && existing && existing.cacheDateIst === todayIst) {
-    return existing;
+    return {
+      ...existing,
+      items: ensureUniqueNewsItemIds(existing.items ?? []),
+    };
   }
 
   const [ethosRes, bseRes, sharedRssRes] = await Promise.allSettled([
@@ -407,7 +461,7 @@ export async function fetchStockNews(
       if (!matcher(r.title)) continue;
       rssMatched++;
       rawItems.push({
-        id: `rss-${Buffer.from(r.title).toString('base64').slice(0, 14)}`,
+        id: buildStableNewsItemId('rss', [r.source, r.publishedAt, r.title, r.link]),
         headline: r.title,
         source: r.source,
         publishedAt: r.publishedAt,
@@ -426,7 +480,7 @@ export async function fetchStockNews(
       const tag = mapBseAnnouncementTag(ann);
       const { publishedAt, dateIso } = normalizeDateFields(ann.date);
       rawItems.push({
-        id: `bse-${Buffer.from(`${ann.date}-${ann.subject}`).toString('base64').slice(0, 14)}`,
+        id: buildStableNewsItemId('bse', [ann.date, ann.subject, ann.attachmentUrl]),
         headline: ann.subject,
         source: 'BSE Corporate Announcement',
         publishedAt,
@@ -483,6 +537,8 @@ export async function fetchStockNews(
     : '';
   const hasRiskAlert = deduped.some((i) => i.isRiskAlert);
 
+  const uniqueItems = ensureUniqueNewsItemIds(deduped);
+
   const response: StockLiveNewsResponse = {
     symbol: sym,
     companyName: companyName || sym,
@@ -493,7 +549,7 @@ export async function fetchStockNews(
     hasRecentAnnouncement,
     recentAnnouncementLabel,
     hasRiskAlert,
-    items: deduped,
+    items: uniqueItems,
   };
 
   await saveDailyNewsEntry(response);

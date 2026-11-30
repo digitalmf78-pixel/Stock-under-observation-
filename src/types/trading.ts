@@ -60,6 +60,7 @@ export interface FundamentalMetricEvidence {
   units: string;
   basis: FundamentalReportingBasis;
   calculationBasis: string;
+  statusDetail?: string;
 }
 
 export interface FundamentalAuditEntry {
@@ -136,6 +137,7 @@ export interface FundamentalMetricCheck {
   units: string;
   basis: FundamentalReportingBasis;
   calculationBasis: string;
+  statusDetail?: string;
 }
 
 export interface FundamentalProfile {
@@ -483,6 +485,14 @@ export interface TurnaroundTopEvaluation {
   chartPoints: TurnaroundTopChartPoint[];
 }
 
+export type DeliveryQuantityBaselineStatus =
+  | 'OK'
+  | 'INSUFFICIENT_DATA'
+  | 'NO_TRADE_SESSION'
+  | 'CORRUPT_DATA'
+  | 'MISSING_LATEST_ROW'
+  | 'ZERO_BASELINE';
+
 export interface ScreenerRow {
   symbol: string;
   series: string;
@@ -497,6 +507,7 @@ export interface ScreenerRow {
   delivPer: number | null;
   avgDeliv5D: number | null;
   delivQtyRatio: number | null;
+  delivQtyRatioStatus?: DeliveryQuantityBaselineStatus;
   delivValueCr: number | null;
   deliveryCategory: DeliveryCategory;
   deliveryStatus: string;
@@ -1706,7 +1717,10 @@ export interface LiveStockQuote {
   marketTimestampSec?: number | null;
   marketDateIst?: string | null;
   systemDateIst?: string;
+  isLive?: boolean;
   isStale?: boolean;
+  isMarketClosed?: boolean;
+  quoteAgeMinutes?: number | null;
   staleReason?: string | null;
   source: string;
   note: string;
@@ -1740,6 +1754,8 @@ export interface PaperTrade {
 export interface PaperTradeMarked extends PaperTrade {
   currentPrice: number | null;
   currentPriceSource: 'LIVE_YAHOO' | 'NSE_EOD' | 'DATA NOT AVAILABLE';
+  currentPriceTimestamp?: string | null;
+  currentPriceIsStale?: boolean;
   unrealizedPnlInr: number | null;
   unrealizedPnlPct: number | null;
 }
