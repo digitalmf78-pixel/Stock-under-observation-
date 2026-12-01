@@ -12,6 +12,7 @@ import type {
   CatalystNewsResponse,
   CatalystSentimentLabel,
 } from '../types/trading';
+import { authFetch } from '../utils/authClient';
 
 interface CatalystNewsCardProps {
   symbol: string;
@@ -60,7 +61,8 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(
+        const fetcher = forceRefresh ? authFetch : fetch;
+        const res = await fetcher(
           `/api/stock/${encodeURIComponent(symbol)}/catalyst-news${
             forceRefresh ? '?refresh=1' : ''
           }`,

@@ -107,7 +107,8 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
     setInspectLoading(true);
     try {
       const url = `/api/stock/${encodeURIComponent(sym)}/catalysts${refresh ? '?refresh=1' : ''}`;
-      const res = await fetch(url);
+      const fetcher = refresh ? authFetch : fetch;
+      const res = await fetcher(url);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
       setInspectedProfile(json);
@@ -400,8 +401,10 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
             {loading ? (
               <div className="p-8 text-center text-xs text-slate-500">Loading catalyst gate...</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
                       <th className="py-2.5 px-4">Symbol</th>
@@ -550,7 +553,151 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                   </tbody>
                 </table>
               </div>
-            )}
+
+              {/* Mobile Cards View */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {data.rows.length === 0 ? (
+                  <div className="py-10 px-4 text-center text-xs text-slate-500">
+                    No stocks match this Priority &amp; Gate filter.
+                  </div>
+                ) : (
+                  data.rows.map((p) => (
+                    <div key={`m-${p.symbol}`} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onSelectSymbol(p.symbol)}
+                              className="font-mono text-sm font-bold text-blue-700 hover:underline min-h-[36px] flex items-center"
+                            >
+                              {p.symbol}
+                            </button>
+                            {getCapShortLabel(p.marketCapCategory) && (
+                              <span
+                                title={formatMarketCapCr(p.marketCapCr)}
+                                className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                                  p.marketCapCategory
+                                )}`}
+                              >
+                                {getCapShortLabel(p.marketCapCategory)}
+                              </span>
+                            )}
+                            {p.ema21Cross44Bullish ? (
+                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                                21×44
+                              </span>
+                            ) : p.ema21AboveEma44 ? (
+                              <span className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
+                                21&gt;44
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[240px]">
+                            {p.companyName || p.sector}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          {renderGateVerdict(p.rejectionGate)}
+                        </div>
+                      </div>
+
+                      <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>{renderPriorityLabel(p.resultPriority, p.daysToResult)}</div>
+                          <div className="text-[11px] font-mono text-slate-500">
+                            {p.nextResultDate || 'No date'}
+                            {p.isResultEstimate && p.nextResultDate ? ' (Est)' : ''}
+                          </div>
+                        </div>
+
+                        <div className="pt-1 border-t border-slate-200/60 space-y-1">
+                          <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                            <span className="text-slate-500">3M Result Polarity:</span>
+                            <span
+                              className={`font-semibold ${
+                                p.resultPolarity3M === 'POSITIVE'
+                                  ? 'text-emerald-700'
+                                  : p.resultPolarity3M === 'NEGATIVE'
+                                    ? 'text-rose-700'
+                                    : 'text-amber-700'
+                              }`}
+                            >
+                              {p.resultPolarity3M}
+                            </span>
+                          </div>
+                          {p.result3MReason && (
+                            <div className="text-[11px] text-slate-500">
+                              {p.result3MReason}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60 font-mono text-[11px]">
+                          <div>
+                            <div className="text-slate-500">30D Bulk/Block</div>
+                            {p.bulkBlock30D.totalDeals > 0 ? (
+                              <div
+                                className={`font-semibold ${
+                                  p.bulkBlock30D.sentiment === 'POSITIVE'
+                                    ? 'text-emerald-700'
+                                    : p.bulkBlock30D.sentiment === 'NEGATIVE'
+                                      ? 'text-rose-700'
+                                      : 'text-slate-700'
+                                }`}
+                              >
+                                {p.bulkBlock30D.netValueCr >= 0 ? '+' : '-'}₹
+                                {Math.abs(p.bulkBlock30D.netValueCr).toFixed(2)} Cr
+                                <span className="font-normal text-slate-500 block text-[10px]">
+                                  {p.bulkBlock30D.buyCount}B / {p.bulkBlock30D.sellCount}S
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="text-slate-400">0 deals</div>
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-slate-500">Strategy / RVOL</div>
+                            <div className="font-semibold text-slate-800">
+                              {p.deliveryCategory} · {p.rvol !== null ? `${p.rvol.toFixed(2)}x` : 'WAIT'}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              {p.swingTier}{p.uTurnStatus ? ` · ${p.uTurnStatus}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        {p.rejectionReasons[0] && (
+                          <div className="pt-1 border-t border-slate-200/60 text-[11px] text-slate-600 font-mono">
+                            <span className="text-slate-400">Rejection note:</span> {p.rejectionReasons[0]}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleInspectStockCatalysts(p.symbol, false)}
+                          className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md border border-blue-200 transition-colors"
+                        >
+                          <Newspaper className="w-3.5 h-3.5" />
+                          Fetch 7D News &amp; Orders
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelectSymbol(p.symbol)}
+                          className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md border border-slate-200 transition-colors inline-flex items-center justify-center gap-1 shrink-0"
+                        >
+                          Detail
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
           </div>
         </>
       )}

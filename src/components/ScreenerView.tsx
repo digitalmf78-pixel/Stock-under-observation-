@@ -238,7 +238,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       setLiveLoading(true);
       setLiveError(null);
       try {
-        const res = await fetch('/api/stocks/live-quotes', {
+        const fetcher = forceRefresh ? authFetch : fetch;
+        const res = await fetcher('/api/stocks/live-quotes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ symbols, refresh: forceRefresh }),
@@ -1849,7 +1850,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                         ? 'TOP_ZONE'
                                         : row.topTurnStatus === 'TOP_BREAKOUT'
                                           ? 'TOP_BRK'
-                                          : 'BELOW_TOP'}
+                                          : row.topTurnStatus === 'INSUFFICIENT_DATA'
+                                            ? 'NO_DATA'
+                                            : 'BELOW_TOP'}
                                 </div>
                                 {row.topTurnTarget !== null && (
                                   <div className="text-[10px] text-slate-400">
@@ -1892,7 +1895,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                           ? 'IN_ZONE'
                                           : row.uTurnStatus === 'BROKEN_DOWN'
                                             ? 'BROKEN'
-                                            : 'ABOVE'}
+                                            : row.uTurnStatus === 'INSUFFICIENT_DATA'
+                                              ? 'NO_DATA'
+                                              : 'ABOVE'}
                                 </div>
                                 {row.uTurnTarget !== null && (
                                   <div className="text-[10px] text-slate-400">

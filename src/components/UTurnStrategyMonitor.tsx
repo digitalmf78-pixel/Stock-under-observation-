@@ -106,6 +106,11 @@ const STATUS_STYLE: Record<
     text: 'text-slate-800',
     labelCls: 'text-slate-700',
   },
+  INSUFFICIENT_DATA: {
+    surface: 'bg-slate-50 border-slate-200',
+    text: 'text-slate-700',
+    labelCls: 'text-slate-500',
+  },
 };
 
 const TOP_STATUS_STYLE: Record<
@@ -136,6 +141,11 @@ const TOP_STATUS_STYLE: Record<
     surface: 'bg-slate-50 border-slate-200',
     text: 'text-slate-800',
     labelCls: 'text-slate-700',
+  },
+  INSUFFICIENT_DATA: {
+    surface: 'bg-slate-50 border-slate-200',
+    text: 'text-slate-700',
+    labelCls: 'text-slate-500',
   },
 };
 

@@ -159,7 +159,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const loadLiveQuote = useCallback(async (sym: string, forceRefresh = false) => {
     setLiveQuoteLoading(true);
     try {
-      const res = await fetch(
+      const fetcher = forceRefresh ? authFetch : fetch;
+      const res = await fetcher(
         `/api/stock/${encodeURIComponent(sym)}/live-quote${forceRefresh ? '?refresh=1' : ''}`
       );
       if (!res.ok) return;
@@ -177,7 +178,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setCatalystError(null);
     try {
       const url = `/api/stock/${encodeURIComponent(sym)}/catalysts${forceRefresh ? '?refresh=1' : ''}`;
-      const res = await fetch(url);
+      const fetcher = forceRefresh ? authFetch : fetch;
+      const res = await fetcher(url);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
       setCatalystData(json);
@@ -193,7 +195,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setStockNewsError(null);
     try {
       const url = `/api/stock/${encodeURIComponent(sym)}/news${forceRefresh ? '?refresh=1' : ''}`;
-      const res = await fetch(url);
+      const fetcher = forceRefresh ? authFetch : fetch;
+      const res = await fetcher(url);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
       setStockNews(json);
@@ -353,7 +356,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setGeminiLoading(true);
     setGeminiError(null);
     try {
-      const res = await fetch('/api/ecms/gemini-research', {
+      const res = await authFetch('/api/ecms/gemini-research', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -10,6 +10,13 @@ export interface RateLimiterOptions {
   loginMaxAttempts?: number;
   setupWindowMs?: number;
   setupMaxAttempts?: number;
+  trustProxy?: boolean;
+}
+
+function normalizeClientIp(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return trimmed.startsWith('::ffff:') ? trimmed.slice(7) : trimmed;
 }
 
 export class AuthRateLimiter {
@@ -19,25 +26,43 @@ export class AuthRateLimiter {
   private readonly loginMaxAttempts: number;
   private readonly setupWindowMs: number;
   private readonly setupMaxAttempts: number;
+  private readonly trustProxy?: boolean;
 
   constructor(options?: RateLimiterOptions) {
     this.loginWindowMs = options?.loginWindowMs ?? 15 * 60 * 1000; // 15 minutes
     this.loginMaxAttempts = options?.loginMaxAttempts ?? 5; // 5 failed attempts
     this.setupWindowMs = options?.setupWindowMs ?? 15 * 60 * 1000; // 15 minutes
     this.setupMaxAttempts = options?.setupMaxAttempts ?? 3; // 3 setup attempts
+    this.trustProxy = options?.trustProxy;
   }
 
   public getClientIp(req: Request): string {
-    const xff = req.headers['x-forwarded-for'];
-    if (typeof xff === 'string' && xff.trim()) {
-      const first = xff.split(',')[0].trim();
-      if (first) return first;
+    const appTrustProxy =
+      typeof req.app?.get === 'function' ? Boolean(req.app.get('trust proxy')) : false;
+    const proxyTrusted = this.trustProxy ?? appTrustProxy;
+
+    if (proxyTrusted) {
+      if (typeof req.ip === 'string' && req.ip.trim()) {
+        return normalizeClientIp(req.ip);
+      }
+      const xff = req.headers['x-forwarded-for'];
+      const rawXff = Array.isArray(xff) ? xff[xff.length - 1] : xff;
+      if (typeof rawXff === 'string' && rawXff.trim()) {
+        const hops = rawXff
+          .split(',')
+          .map((h) => normalizeClientIp(h))
+          .filter(Boolean);
+        if (hops.length > 0) {
+          return hops[hops.length - 1];
+        }
+      }
     }
-    if (Array.isArray(xff) && xff.length > 0 && typeof xff[0] === 'string') {
-      const first = xff[0].split(',')[0].trim();
-      if (first) return first;
-    }
-    return req.ip || req.socket?.remoteAddress || '127.0.0.1';
+
+    const directIp =
+      (typeof req.socket?.remoteAddress === 'string' && req.socket.remoteAddress.trim()) ||
+      (typeof req.ip === 'string' && req.ip.trim()) ||
+      '127.0.0.1';
+    return normalizeClientIp(directIp) || '127.0.0.1';
   }
 
   private pruneStore(store: Map<string, RateLimitEntry>, windowMs: number, now: number): void {

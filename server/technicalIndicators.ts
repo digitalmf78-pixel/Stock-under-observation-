@@ -456,3 +456,280 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   return Number.isFinite(avgLacs) ? avgLacs / 100 : null;
 }
 
+export interface MarketObvRow {
+  readonly date: string;
+  readonly close: number | null;
+  readonly volume: number | null;
+}
+
+export interface MarketObvSnapshot {
+  readonly latestObv: number | null;
+  readonly obvLookback: number | null;
+  readonly obvChange: number | null;
+  readonly obvTrend: 'RISING' | 'FALLING' | 'FLAT' | 'DATA NOT AVAILABLE';
+  readonly validSessions: number;
+}
+
+/**
+ * Computes cumulative On-Balance Volume (OBV) aligned strictly to the NSE trading session
+ * calendar (`marketSessionDates`) from the stock's first observed date through its latest date.
+ *
+ * - Missing sessions or null/corrupted close/volume rows hold the prior OBV unchanged without
+ *   collapsing calendar gaps or corrupting the reference close.
+ * - First valid close initializes OBV at `0` so directional change is comparable across windows.
+ */
+export function calculateMarketAlignedObvSeries(
+  rows: ReadonlyArray<MarketObvRow>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate?: string
+): Map<string, number | null> {
+  const out = new Map<string, number | null>();
+  if (rows.length === 0) return out;
+
+  const byDate = new Map<string, { close: number | null; volume: number | null }>();
+  let minDate = '';
+  let maxDate = '';
+
+  for (const row of rows) {
+    if (!row.date) continue;
+    if (asOfDate && row.date > asOfDate) continue;
+    if (!minDate || row.date < minDate) minDate = row.date;
+    if (!maxDate || row.date > maxDate) maxDate = row.date;
+    const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
+    const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : null;
+    byDate.set(row.date, { close, volume });
+  }
+  if (!minDate || !maxDate) return out;
+
+  const sessions = normalizeMarketSessionDates(marketSessionDates).filter(
+    (dt) => dt >= minDate && dt <= maxDate
+  );
+  if (sessions.length === 0) return out;
+
+  let prevValidClose: number | null = null;
+  let runningObv: number | null = null;
+
+  for (const dt of sessions) {
+    const entry = byDate.get(dt);
+    if (!entry || entry.close === null || entry.volume === null) {
+      if (runningObv !== null) {
+        out.set(dt, runningObv);
+      }
+      continue;
+    }
+
+    if (prevValidClose === null || runningObv === null) {
+      runningObv = 0;
+      prevValidClose = entry.close;
+      out.set(dt, runningObv);
+      continue;
+    }
+
+    if (entry.close > prevValidClose) {
+      runningObv += entry.volume;
+    } else if (entry.close < prevValidClose) {
+      runningObv -= entry.volume;
+    }
+    prevValidClose = entry.close;
+    out.set(dt, runningObv);
+  }
+
+  return out;
+}
+
+/**
+ * Summarizes calendar-aligned OBV change over the trailing `lookback` NSE sessions ending on `asOfDate`.
+ */
+export function summarizeMarketAlignedObv(
+  rows: ReadonlyArray<MarketObvRow>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate: string,
+  lookback = 20
+): MarketObvSnapshot {
+  assertValidPeriod(lookback, 'OBV');
+  const sessions = normalizeMarketSessionDates(marketSessionDates);
+  const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
+  if (asOfIdx < 0) {
+    return {
+      latestObv: null,
+      obvLookback: null,
+      obvChange: null,
+      obvTrend: 'DATA NOT AVAILABLE',
+      validSessions: 0,
+    };
+  }
+
+  const obvSeries = calculateMarketAlignedObvSeries(rows, sessions, asOfDate);
+  const latestObv = obvSeries.get(asOfDate) ?? null;
+
+  let validSessions = 0;
+  for (const row of rows) {
+    if (
+      row.date &&
+      row.date <= asOfDate &&
+      isFiniteNumber(row.close) &&
+      row.close > 0 &&
+      isFiniteNumber(row.volume) &&
+      row.volume >= 0
+    ) {
+      validSessions++;
+    }
+  }
+
+  const lookbackIdx = asOfIdx - lookback;
+  const obvLookback = lookbackIdx >= 0 ? (obvSeries.get(sessions[lookbackIdx]) ?? null) : null;
+
+  if (latestObv === null || obvLookback === null) {
+    return {
+      latestObv,
+      obvLookback,
+      obvChange: null,
+      obvTrend: 'DATA NOT AVAILABLE',
+      validSessions,
+    };
+  }
+
+  const obvChange = latestObv - obvLookback;
+  const obvTrend: MarketObvSnapshot['obvTrend'] =
+    obvChange > 0 ? 'RISING' : obvChange < 0 ? 'FALLING' : 'FLAT';
+
+  return {
+    latestObv,
+    obvLookback,
+    obvChange,
+    obvTrend,
+    validSessions,
+  };
+}
+
+export interface MarketVwapRow {
+  readonly date: string;
+  readonly high?: number | null;
+  readonly low?: number | null;
+  readonly close: number | null;
+  readonly avgPrice?: number | null;
+  readonly turnoverLacs?: number | null;
+  readonly volume: number | null;
+}
+
+function resolveSessionTradedValueAndVolume(
+  row: MarketVwapRow
+): { tradedValue: number; volume: number } | null {
+  if (!isFiniteNumber(row.volume) || row.volume <= 0) return null;
+  const volume = row.volume;
+
+  if (isFiniteNumber(row.turnoverLacs) && row.turnoverLacs > 0) {
+    return { tradedValue: row.turnoverLacs * 1e5, volume };
+  }
+  if (isFiniteNumber(row.avgPrice) && row.avgPrice > 0) {
+    return { tradedValue: row.avgPrice * volume, volume };
+  }
+  if (isFiniteNumber(row.close) && row.close > 0) {
+    const high = isFiniteNumber(row.high) && row.high > 0 ? row.high : row.close;
+    const low = isFiniteNumber(row.low) && row.low > 0 ? row.low : row.close;
+    const typicalPrice = (high + low + row.close) / 3;
+    return { tradedValue: typicalPrice * volume, volume };
+  }
+  return null;
+}
+
+/**
+ * Computes multi-day rolling VWAP aligned strictly to NSE `marketSessionDates`:
+ * `sum(sessionTurnover) / sum(sessionVolume)` across the trailing `lookback` NSE sessions.
+ * Unlike single-day `avgPrice`, this reflects multi-session volume-weighted fair value.
+ */
+export function calculateMarketAlignedRollingVwapSeries(
+  rows: ReadonlyArray<MarketVwapRow>,
+  marketSessionDates: ReadonlyArray<string>,
+  lookback = 20,
+  minValidBars?: number
+): Map<string, number | null> {
+  assertValidPeriod(lookback, 'Rolling VWAP');
+  const out = new Map<string, number | null>();
+  if (rows.length === 0) return out;
+
+  const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
+  let minDate = '';
+  let maxDate = '';
+
+  for (const row of rows) {
+    if (!row.date) continue;
+    if (!minDate || row.date < minDate) minDate = row.date;
+    if (!maxDate || row.date > maxDate) maxDate = row.date;
+    byDate.set(row.date, resolveSessionTradedValueAndVolume(row));
+  }
+  if (!minDate || !maxDate) return out;
+
+  const sessions = normalizeMarketSessionDates(marketSessionDates).filter(
+    (dt) => dt >= minDate && dt <= maxDate
+  );
+  if (sessions.length === 0) return out;
+
+  const requiredBars = minValidBars ?? Math.min(lookback, Math.max(2, Math.ceil(lookback * 0.6)));
+
+  for (let i = 0; i < sessions.length; i++) {
+    const dt = sessions[i];
+    if (!byDate.has(dt)) continue;
+    if (i < lookback - 1) {
+      out.set(dt, null);
+      continue;
+    }
+
+    let sumVal = 0;
+    let sumVol = 0;
+    let validCount = 0;
+    for (let j = i - lookback + 1; j <= i; j++) {
+      const entry = byDate.get(sessions[j]);
+      if (entry && entry.volume > 0) {
+        sumVal += entry.tradedValue;
+        sumVol += entry.volume;
+        validCount++;
+      }
+    }
+
+    if (validCount >= requiredBars && sumVol > 0) {
+      out.set(dt, Number((sumVal / sumVol).toFixed(4)));
+    } else {
+      out.set(dt, null);
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Computes anchored VWAP from `anchorDate` (inclusive) through `asOfDate` (inclusive)
+ * strictly along NSE `marketSessionDates`.
+ */
+export function calculateAnchoredVwap(
+  rows: ReadonlyArray<MarketVwapRow>,
+  marketSessionDates: ReadonlyArray<string>,
+  anchorDate: string,
+  asOfDate: string
+): number | null {
+  if (!anchorDate || !asOfDate || anchorDate > asOfDate) return null;
+  const sessions = normalizeMarketSessionDates(marketSessionDates).filter(
+    (dt) => dt >= anchorDate && dt <= asOfDate
+  );
+  if (sessions.length === 0) return null;
+
+  const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
+  for (const row of rows) {
+    if (!row.date || row.date < anchorDate || row.date > asOfDate) continue;
+    byDate.set(row.date, resolveSessionTradedValueAndVolume(row));
+  }
+
+  let sumVal = 0;
+  let sumVol = 0;
+  for (const dt of sessions) {
+    const entry = byDate.get(dt);
+    if (entry && entry.volume > 0) {
+      sumVal += entry.tradedValue;
+      sumVol += entry.volume;
+    }
+  }
+
+  return sumVol > 0 ? Number((sumVal / sumVol).toFixed(4)) : null;
+}
+
+

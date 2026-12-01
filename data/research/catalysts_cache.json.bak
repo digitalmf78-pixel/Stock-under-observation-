@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-11-21T10:44:37.588Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-01T09:21:53.793Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -1185,6 +1185,125 @@
         }
       ],
       "fetchedAtUtc": "2026-11-21T11:05:42.857Z"
+    },
+    "CENTENKA": {
+      "symbol": "CENTENKA",
+      "companyName": "Century Enka Ltd",
+      "bseScripCode": "500280",
+      "nextResultDate": "2025-08-08",
+      "isResultEstimate": true,
+      "resultSource": "Yahoo Finance Calendar",
+      "news7D": [
+        {
+          "title": "Volume Gainers Today, November 30, 2026 at 3:30 PM IST: Century Enka Ltd Leads Volume Surge - HDFC Sky",
+          "url": "https://news.google.com/rss/articles/CBMidkFVX3lxTE9JMzd1d2ticG9MZHM4b1dCQkI2eUdhcUdQSzdBbVRVTFB0VUg4M25RVHR3V2N0aGl0dUVhN1JvM3JiLXR6dW55Sjg5a2tucHlHQVhvdFhBbmZ1MnJLbHhKRlVjTjFfUi1STlRCVkYtQXZsUkctMlE?oc=5",
+          "source": "HDFC Sky",
+          "publishedAtUtc": "2026-11-30T10:32:21.000Z",
+          "ageDays": 1,
+          "sentiment": "POSITIVE"
+        },
+        {
+          "title": "Century Enka acquires 37,00,000 shares in ABRELCEL to retain captive power status - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMitwFBVV95cUxOaDhqRlNlMFVhdVE1X2NKT2w1LUw2SnNhX0p0dEw3UC16V1hHcEpqMGd5d0RLTWNRRmN3aHdGVlFPdU9QUmoxUmk4bS1IM2pQQTBZMU1fSEZjdVFxeUlLNl8xTWY1bWtzdXYzV2pSODU4RTZCcnpfeWxvU0dTX3doSmpsMHJXSTFranJCUFRGY0d0UlJ4M3YxQVJXcFNhaE1RYWk3RkNtNUlueTdtcHh4NTM3YWhPMEU?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-11-29T09:22:10.000Z",
+          "ageDays": 2,
+          "sentiment": "NEUTRAL"
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-11-17",
+          "symbol": "CENTENKA",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Regarding Special Window for Re-lodgement of transfer requests for physical shares.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f374f7a3-54c0-4a37-9990-1ed59127778e.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-31",
+          "symbol": "CENTENKA",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Earnings Call Transcript",
+          "details": "Earnings Call Transcript attached.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/70fb956e-0b1c-4eff-9112-f46e91a3474b.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-29",
+          "symbol": "CENTENKA",
+          "category": "GENERAL",
+          "subject": "Receipt Of Approval Under The Production Linked Incentive (PLI) Scheme For Textiles",
+          "details": "Century Enka Limited has informed the exchange regarding  Receipt of approval under the Production Linked Incentive (PLI) Scheme for Textiles",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/37e440b1-cbd9-4d5b-8ebf-27b7448fde35.pdf",
+          "sentiment": "POSITIVE"
+        },
+        {
+          "date": "2026-10-28",
+          "symbol": "CENTENKA",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Audio Recording of the Earnings Conference Call held on 28.10.2026 at 04:00 p.m. (IST).",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c2fc79c6-f1ec-4624-a5bd-bca304cf3e85.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-28",
+          "symbol": "CENTENKA",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper publication for Unaudited Financial Results for quarter and half year ended 30th September 2026 attached",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/4c15abff-db81-4272-a94b-c1c1ca34e9f3.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-28",
+          "symbol": "CENTENKA",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Investor Presentation",
+          "details": "Earnings Conference Call Presentation -Q2/H1-FY27 attached",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/5bbc419e-f040-4651-b37b-f368075c82ff.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-27",
+          "symbol": "CENTENKA",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Results- Unaudited Financial Results For The Quarter And Half Year Ended 30Th September 2026",
+          "details": "Unaudited financial results for the quarter and half year ended 30th September 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/626611fc-1be8-40e1-a75a-4531359bdb85.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-27",
+          "symbol": "CENTENKA",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Unaudited Financial  Results (Standalone & Consolidated) For The Quarter And Half Year Ended 30Th September 2026",
+          "details": "Unaudited financial  results (standalone & consolidated) for the quarter and half year ended 30th September 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e5df4264-2fa6-46d0-ae6b-d807bc0c7c1f.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-17",
+          "symbol": "CENTENKA",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Intimation of Earnings Conference Call attached",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/a76b0450-0f97-461d-8ebc-d9e72395f536.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-17",
+          "symbol": "CENTENKA",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Intimation for Considering And Approving The Unaudited Standalone And Consolidated Financial Results Of The Company For The Quarter And Half Year Ended 30Th September 2026",
+          "details": "Century Enka Ltdhas informed BSE that the meeting of the Board of Directors of the Company is scheduled on 27/10/2026 ,inter alia, to consider and approve the Unaudited Standalone and Consolidated ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1997a196-3fcc-42ed-b39b-01cc1faaa59e.pdf",
+          "sentiment": "NEUTRAL"
+        }
+      ],
+      "fetchedAtUtc": "2026-12-01T09:23:39.593Z"
     }
   }
 }

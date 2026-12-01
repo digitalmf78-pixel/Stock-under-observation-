@@ -2,11 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildSeriesDeliveryTimeline,
+  classifySettlementSeries,
   computeAverageDelivery5D,
   computeDeliveryCategoryAtSlice,
   computeDeliveryQuantityRatio,
   computeDynamicDeliveryStreak,
+  describeSeriesDeliveryContext,
   evaluateDeliveryQuantityRatio,
+  isTradeToTradeSeries,
   type DeliveryQuantityInput,
   type DeliverySessionInput,
 } from './deliveryClassifier.ts';
@@ -394,5 +397,32 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(ipo2Prior.ratio, 2.5);
   });
 });
+
+describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarity', () => {
+  it('explicitly flags BE and BZ series as T2T_MANDATORY with explanatory note while leaving EQ clean', () => {
+    assert.equal(isTradeToTradeSeries('BE'), true);
+    assert.equal(isTradeToTradeSeries('bz'), true);
+    assert.equal(isTradeToTradeSeries('EQ'), false);
+    assert.equal(isTradeToTradeSeries(null), false);
+
+    assert.equal(classifySettlementSeries('EQ'), 'EQ_NORMAL');
+    assert.equal(classifySettlementSeries('BE'), 'T2T_MANDATORY');
+    assert.equal(classifySettlementSeries('BZ'), 'T2T_MANDATORY');
+    assert.equal(classifySettlementSeries('SM'), 'OTHER');
+
+    const beCtx = describeSeriesDeliveryContext('be');
+    assert.equal(beCtx.series, 'BE');
+    assert.equal(beCtx.isT2tSeries, true);
+    assert.equal(beCtx.settlementSeriesType, 'T2T_MANDATORY');
+    assert.ok(beCtx.t2tDeliveryNote?.includes('100% gross delivery settlement'));
+
+    const eqCtx = describeSeriesDeliveryContext('EQ');
+    assert.equal(eqCtx.series, 'EQ');
+    assert.equal(eqCtx.isT2tSeries, false);
+    assert.equal(eqCtx.settlementSeriesType, 'EQ_NORMAL');
+    assert.equal(eqCtx.t2tDeliveryNote, null);
+  });
+});
+
 
 

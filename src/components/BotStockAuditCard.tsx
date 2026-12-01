@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { BotStockAnalysis, CheckGateStatus } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
+import { authFetch } from '../utils/authClient';
 
 interface BotStockAuditCardProps {
   symbol: string;
@@ -64,7 +65,8 @@ export const BotStockAuditCard: React.FC<BotStockAuditCardProps> = ({
     setError(null);
     try {
       const url = `/api/bot/stock/${encodeURIComponent(sym)}${forceRefresh ? '?refresh=1' : ''}`;
-      const res = await fetch(url);
+      const fetcher = forceRefresh ? authFetch : fetch;
+      const res = await fetcher(url);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
       setData(json);

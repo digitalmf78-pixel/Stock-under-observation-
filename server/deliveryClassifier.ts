@@ -29,6 +29,42 @@ export function isDeliveryAB(category: DeliveryCategory): boolean {
   return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
+export type SettlementSeriesType = 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+
+export const TRADE_TO_TRADE_SERIES = new Set<string>(['BE', 'BZ']);
+
+export function isTradeToTradeSeries(series?: string | null): boolean {
+  const norm = String(series ?? '').trim().toUpperCase();
+  return TRADE_TO_TRADE_SERIES.has(norm);
+}
+
+export function classifySettlementSeries(series?: string | null): SettlementSeriesType {
+  const norm = String(series ?? '').trim().toUpperCase();
+  if (norm === 'EQ') return 'EQ_NORMAL';
+  if (TRADE_TO_TRADE_SERIES.has(norm)) return 'T2T_MANDATORY';
+  return 'OTHER';
+}
+
+export function describeSeriesDeliveryContext(series?: string | null): {
+  series: string;
+  isT2tSeries: boolean;
+  settlementSeriesType: SettlementSeriesType;
+  t2tDeliveryNote: string | null;
+} {
+  const norm = String(series ?? '').trim().toUpperCase();
+  const isT2tSeries = TRADE_TO_TRADE_SERIES.has(norm);
+  const settlementSeriesType = classifySettlementSeries(norm);
+  const t2tDeliveryNote = isT2tSeries
+    ? `Series ${norm} (Trade-to-Trade): NSE mandates 100% gross delivery settlement (no intraday squaring off); high delivery % reflects exchange settlement rules rather than discretionary EQ institutional accumulation.`
+    : null;
+  return {
+    series: norm,
+    isT2tSeries,
+    settlementSeriesType,
+    t2tDeliveryNote,
+  };
+}
+
 function isValidDelivPer(val: number | null | undefined): val is number {
   return typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 100;
 }

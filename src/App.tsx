@@ -561,7 +561,33 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="p-3 border-t border-slate-200 space-y-2.5 bg-slate-50/70">
+            <div className="p-3 border-t border-slate-200 space-y-2 bg-slate-50/70">
+              {/* Admin Lock / Unlock button for mobile */}
+              {authState.authenticated ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    void logoutAdmin();
+                  }}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors"
+                >
+                  <Unlock className="w-4 h-4 text-emerald-700" />
+                  <span>Admin Session Unlocked (Tap to Lock)</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openAuthModal();
+                  }}
+                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-md transition-colors"
+                >
+                  <Lock className="w-4 h-4 text-slate-600" />
+                  <span>{authState.needsSetup ? 'Set Admin Passcode' : 'Unlock Admin Controls'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -569,7 +595,7 @@ export default function App() {
                   void handleReloadFullScanner();
                 }}
                 disabled={scannerReloading}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 rounded-md"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-60 rounded-md transition-colors"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${scannerReloading ? 'animate-spin' : ''}`} />
                 <span>{scannerReloading ? 'Reloading Scanner...' : 'Reload Full Scanner'}</span>
@@ -592,7 +618,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-md shrink-0"
+              className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-md shrink-0"
               aria-label="Open navigation"
             >
               <Menu className="w-4 h-4" />
@@ -604,7 +630,7 @@ export default function App() {
                 disabled={navIndex <= 0}
                 title="Go Back"
                 aria-label="Go Back"
-                className="inline-flex items-center justify-center gap-1 min-w-[34px] min-h-[34px] sm:min-w-0 sm:min-h-0 px-2 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none border border-slate-200 rounded-md transition-colors"
+                className="inline-flex items-center justify-center gap-1 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none border border-slate-200 rounded-md transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Back</span>
@@ -674,7 +700,7 @@ export default function App() {
                     onClick={() => setSentimentOpen((v) => !v)}
                     aria-expanded={sentimentOpen}
                     aria-label="Market Sentiment EOD breakdown"
-                    className={`flex items-center gap-2 px-2.5 py-1.5 border rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${toneBox}`}
+                    className={`flex items-center gap-2 px-2.5 py-1.5 min-h-[38px] sm:min-h-0 border rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${toneBox}`}
                   >
                     <StatusIcon className={`w-3.5 h-3.5 shrink-0 ${toneLabel}`} />
                     <span className="hidden md:inline text-[11px] font-medium text-slate-600">
@@ -709,7 +735,7 @@ export default function App() {
 
                   {sentimentOpen && (
                     <div className="fixed inset-x-3 top-14 sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-96 max-h-[78vh] overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl z-50 p-4 text-xs">
-                      <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                      <div className="flex items-start justify-between pb-2.5 border-b border-slate-100 gap-2">
                         <div>
                           <div className="text-[11px] font-medium text-slate-500">
                             NSE Mainboard Market Sentiment
@@ -721,9 +747,19 @@ export default function App() {
                             </span>
                           </div>
                         </div>
-                        <span className="font-mono text-[11px] text-slate-400">
-                          EOD {ms.asOfDate}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-mono text-[11px] text-slate-400">
+                            EOD {ms.asOfDate}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSentimentOpen(false)}
+                            aria-label="Close Market Sentiment details"
+                            className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
 
                       <div className="mt-3 grid grid-cols-2 gap-2.5">
@@ -800,7 +836,7 @@ export default function App() {
                                 dir: 'desc',
                               });
                             }}
-                            className="px-2 py-1 text-[10px] font-mono font-semibold bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded"
+                            className="min-h-[32px] sm:min-h-0 px-2.5 py-1.5 sm:px-2 sm:py-1 text-[11px] sm:text-[10px] font-mono font-semibold bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded transition-colors"
                           >
                             21&gt;44
                           </button>
@@ -816,7 +852,7 @@ export default function App() {
                                 dir: 'desc',
                               });
                             }}
-                            className="px-2 py-1 text-[10px] font-mono font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded"
+                            className="min-h-[32px] sm:min-h-0 px-2.5 py-1.5 sm:px-2 sm:py-1 text-[11px] sm:text-[10px] font-mono font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded transition-colors"
                           >
                             5D Cross
                           </button>
@@ -839,7 +875,7 @@ export default function App() {
                 onClick={() => setWatchlistOpen((v) => !v)}
                 aria-expanded={watchlistOpen}
                 aria-label={`Watchlist notifications: ${watchlistData.triggeredCount} U-Turn entry triggers`}
-                className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 border rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] sm:min-h-0 border rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${
                   watchlistData.triggeredCount > 0
                     ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100/70 text-emerald-900'
                     : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -866,7 +902,7 @@ export default function App() {
 
               {watchlistOpen && (
                 <div className="fixed inset-x-3 top-14 sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 w-auto sm:w-96 max-h-[78vh] overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl z-50 text-xs">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                  <div className="px-4 py-3 border-b border-slate-100 flex items-start justify-between gap-2 bg-slate-50/70">
                     <div>
                       <div className="font-semibold text-slate-900 flex items-center gap-1.5">
                         <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
@@ -878,6 +914,14 @@ export default function App() {
                           : 'No active U-Turn entry triggers among starred stocks'}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setWatchlistOpen(false)}
+                      aria-label="Close Watchlist"
+                      className="min-w-[44px] min-h-[44px] -mr-2 -mt-1.5 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-md transition-colors shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
 
                   {watchlistData.triggered.length > 0 && (
@@ -917,7 +961,8 @@ export default function App() {
                             type="button"
                             onClick={() => void handleToggleWatchlist(item.symbol)}
                             title="Remove from Watchlist"
-                            className="p-1 text-amber-500 hover:text-slate-500 shrink-0"
+                            aria-label={`Remove ${item.symbol} from Watchlist`}
+                            className="min-w-[44px] min-h-[44px] -mr-1 flex items-center justify-center text-amber-500 hover:text-slate-500 hover:bg-emerald-100/60 rounded-md transition-colors shrink-0"
                           >
                             <Star className="w-3.5 h-3.5 fill-amber-400" />
                           </button>
@@ -967,7 +1012,8 @@ export default function App() {
                               type="button"
                               onClick={() => void handleToggleWatchlist(item.symbol)}
                               title="Unstar from Watchlist"
-                              className="p-1 text-amber-500 hover:text-slate-500 shrink-0"
+                              aria-label={`Unstar ${item.symbol} from Watchlist`}
+                              className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-amber-500 hover:text-slate-500 hover:bg-slate-100 rounded-md transition-colors shrink-0"
                             >
                               <Star className="w-3.5 h-3.5 fill-amber-400" />
                             </button>
@@ -990,10 +1036,10 @@ export default function App() {
                   : 'Download missing NSE Bhavcopies & reload full scanner'
               }
               aria-label="Reload Full Scanner"
-              className="inline-flex items-center justify-center gap-1.5 min-w-[36px] min-h-[36px] sm:min-w-0 sm:min-h-0 px-2 sm:px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${scannerReloading ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{scannerReloading ? 'Reloading...' : 'Reload Scanner'}</span>
+              <span>{scannerReloading ? 'Reloading...' : 'Reload Scanner'}</span>
             </button>
 
             <button
@@ -1034,7 +1080,7 @@ export default function App() {
                 type="button"
                 onClick={() => void logoutAdmin()}
                 title="Admin controls unlocked — click to lock session"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 <Unlock className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">Unlocked</span>
@@ -1048,7 +1094,7 @@ export default function App() {
                     ? 'Set admin passcode to unlock write controls'
                     : 'Unlock admin write controls'
                 }
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">

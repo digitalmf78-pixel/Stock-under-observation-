@@ -287,7 +287,7 @@ async function startServer() {
   });
 
   // Direct 30-Day NSE Bulk & Block Deals Explorer (supports symbol, dealType, buySell, days, limit, refresh=1)
-  app.get('/api/bulk-block-deals', async (req, res) => {
+  app.get('/api/bulk-block-deals', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const refIso = nsePipeline.getLatestSessionRefIso();
       if (req.query.refresh === '1' || req.query.refresh === 'true') {
@@ -343,7 +343,7 @@ async function startServer() {
   });
 
   // Per-Stock 7D Google News + BSE Corporate Announcements/Orders + 30D Bulk/Block Deals + Rejection Gate
-  app.get('/api/stock/:symbol/catalysts', async (req, res) => {
+  app.get('/api/stock/:symbol/catalysts', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const sym = req.params.symbol.trim().toUpperCase();
       const detail = nsePipeline.getStockDetail(sym);
@@ -366,7 +366,7 @@ async function startServer() {
   });
 
   // Live Open-Source Stock News & BSE Corporate Announcements (Daily Cached)
-  app.get('/api/stock/:symbol/news', async (req, res) => {
+  app.get('/api/stock/:symbol/news', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const sym = req.params.symbol.trim().toUpperCase();
       const detail = nsePipeline.getStockDetail(sym);
@@ -386,7 +386,7 @@ async function startServer() {
   });
 
   // Catalyst News: Recent Corporate Filings + Gemini 3-Bullet Bull/Bear/Neutral Sentiment Summary
-  app.get('/api/stock/:symbol/catalyst-news', async (req, res) => {
+  app.get('/api/stock/:symbol/catalyst-news', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const sym = req.params.symbol.trim().toUpperCase();
       const detail = nsePipeline.getStockDetail(sym);
@@ -453,7 +453,7 @@ async function startServer() {
   });
 
   // 5-Year Dividend Payout Ratio & Long-Term Stock Performance History
-  app.get('/api/stock/:symbol/dividends', async (req, res) => {
+  app.get('/api/stock/:symbol/dividends', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const sym = req.params.symbol.trim().toUpperCase();
       const detail = nsePipeline.getStockDetail(sym);
@@ -853,7 +853,7 @@ async function startServer() {
   });
 
   // Verified Fundamental Data Service (Restricted Strictly to Tier 1-3 Selected Stocks)
-  app.get('/api/fundamentals/verified/:symbol', async (req, res) => {
+  app.get('/api/fundamentals/verified/:symbol', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const sym = String(req.params.symbol || '').trim().toUpperCase();
       if (!sym) {
@@ -1074,7 +1074,7 @@ async function startServer() {
   });
 
   // Open-Source v3 Swing Trading Bot (Zero API Keys, Zero Fake Data, Paper Trading Default)
-  app.get('/api/bot/macro-news', async (req, res) => {
+  app.get('/api/bot/macro-news', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const overview = nsePipeline.getOverview();
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -1090,7 +1090,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/bot/daily-scan', async (req, res) => {
+  app.get('/api/bot/daily-scan', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const rawScope =
         typeof req.query.scope === 'string' ? req.query.scope.toUpperCase() : 'LIQUID_TIERS';
@@ -1114,7 +1114,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/bot/stock/:symbol', async (req, res) => {
+  app.get('/api/bot/stock/:symbol', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const analysis = await analyzeStockWithV3Bot(req.params.symbol, { forceRefresh });
@@ -1160,7 +1160,7 @@ async function startServer() {
   });
 
   // Live Checking Price Quote (Yahoo Finance .NS/.BO open-source feed — DATA NOT AVAILABLE if unreachable)
-  app.get('/api/stock/:symbol/live-quote', async (req, res) => {
+  app.get('/api/stock/:symbol/live-quote', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const quote = await fetchLiveYahooQuote(req.params.symbol, forceRefresh);
@@ -1171,7 +1171,7 @@ async function startServer() {
   });
 
   // Batch Live Checking Quotes for Screener Page (max 50 symbols; preserves EOD Bhavcopy scanner)
-  app.post('/api/stocks/live-quotes', async (req, res) => {
+  app.post('/api/stocks/live-quotes', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const symbols = Array.isArray(req.body?.symbols)
         ? req.body.symbols.filter((s: unknown): s is string => typeof s === 'string')
@@ -1188,7 +1188,7 @@ async function startServer() {
   });
 
   // Daily T1 & T2 Report (All Stocks + IPO Sector + Yesterday/Today Memory + Daily Repeaters)
-  app.get('/api/reports/t1-t2', async (req, res) => {
+  app.get('/api/reports/t1-t2', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const includeLive = req.query.live === '1' || req.query.live === 'true';
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -1199,7 +1199,7 @@ async function startServer() {
     }
   });
 
-  app.get('/api/reports/t1-t2/csv', async (req, res) => {
+  app.get('/api/reports/t1-t2/csv', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const includeLive = req.query.live !== '0';
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -1280,7 +1280,7 @@ async function startServer() {
   });
 
   // ECMS Gemini Evidence-Aware Research (Untouched ECMS Workflow)
-  app.post('/api/ecms/gemini-research', async (req, res) => {
+  app.post('/api/ecms/gemini-research', adminAuth.requireAdminAuth, async (req, res) => {
     try {
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol : '';
       const useSearchGrounding = Boolean(req.body?.useSearchGrounding);

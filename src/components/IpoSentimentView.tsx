@@ -73,7 +73,10 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
     setBotIpoLoading(true);
     setBotIpoError(null);
     try {
-      const res = await fetch(`/api/bot/daily-scan?scope=IPO&limit=12${forceRefresh ? '&refresh=1' : ''}`);
+      const fetcher = forceRefresh ? authFetch : fetch;
+      const res = await fetcher(
+        `/api/bot/daily-scan?scope=IPO&limit=12${forceRefresh ? '&refresh=1' : ''}`
+      );
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
       setBotIpoItems(json.items || []);
@@ -192,6 +195,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
       IN_ZONE: 2,
       ABOVE_ZONE: 1,
       BROKEN_DOWN: 0,
+      INSUFFICIENT_DATA: -1,
     };
 
     return [...list].sort((a, b) => {
@@ -459,30 +463,161 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
             No active &lt;1Y IPO candidates returned from v3 Bot scan yet. Click &ldquo;Scan All NSE IPOs (&lt;1Y)&rdquo; above first.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                  <th className="py-2 px-4">IPO Symbol</th>
-                  <th className="py-2 px-3 text-right">Bot Score / Verdict</th>
-                  <th className="py-2 px-3 text-right">Entry / SL / Target</th>
-                  <th className="py-2 px-3">F-Score &amp; Burst % (Up/Dn)</th>
-                  <th className="py-2 px-3">30D Bulk/Block Sentiment</th>
-                  <th className="py-2 px-4 text-right">Inspect</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {botIpoItems.map((item) => {
-                  const bb = item.phase5Accumulation.bulkBlockConfirmation;
-                  return (
-                    <tr
-                      key={item.symbol}
-                      onClick={() => onSelectSymbol(item.symbol)}
-                      className="hover:bg-slate-50 cursor-pointer transition-colors"
-                    >
-                      <td className="py-2.5 px-4">
+          <>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
+                    <th className="py-2 px-4">IPO Symbol</th>
+                    <th className="py-2 px-3 text-right">Bot Score / Verdict</th>
+                    <th className="py-2 px-3 text-right">Entry / SL / Target</th>
+                    <th className="py-2 px-3">F-Score &amp; Burst % (Up/Dn)</th>
+                    <th className="py-2 px-3">30D Bulk/Block Sentiment</th>
+                    <th className="py-2 px-4 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {botIpoItems.map((item) => {
+                    const bb = item.phase5Accumulation.bulkBlockConfirmation;
+                    return (
+                      <tr
+                        key={item.symbol}
+                        onClick={() => onSelectSymbol(item.symbol)}
+                        className="hover:bg-slate-50 cursor-pointer transition-colors"
+                      >
+                        <td className="py-2.5 px-4">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono font-bold text-blue-700">{item.symbol}</span>
+                            {getCapShortLabel(item.marketCapCategory) && (
+                              <span
+                                title={formatMarketCapCr(item.marketCapCr)}
+                                className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                                  item.marketCapCategory
+                                )}`}
+                              >
+                                {getCapShortLabel(item.marketCapCategory)}
+                              </span>
+                            )}
+                            {item.phase6EntryTriggers.ema21Cross44Bullish ? (
+                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                                21×44 Cross
+                              </span>
+                            ) : item.phase6EntryTriggers.ema21AboveEma44 ? (
+                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-medium bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
+                                21&gt;44
+                              </span>
+                            ) : null}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                            {item.companyName || item.sector}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono">
+                          <div className="font-bold text-slate-900">{item.scoring.totalScore}/100</div>
+                          <span
+                            className={`inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded border ${
+                              item.scoring.verdict === 'STRONG BUY'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : item.scoring.verdict.startsWith('BUY')
+                                  ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                  : item.scoring.verdict === 'HARD REJECT'
+                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                    : 'bg-slate-100 text-slate-700 border-slate-200'
+                            }`}
+                          >
+                            {item.scoring.verdict}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono">
+                          <div className="font-semibold text-slate-900">
+                            ₹{item.phase7Risk.entryPrice.toFixed(2)}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            SL ₹{item.phase7Risk.stopLoss.toFixed(0)} · T ₹{item.phase7Risk.target15Pct.toFixed(0)}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[11px]">
+                          <div className="text-slate-800">
+                            F:{' '}
+                            {item.phase3Fundamentals.piotroskiScore !== null
+                              ? `${item.phase3Fundamentals.piotroskiScore}/${item.phase3Fundamentals.piotroskiAvailable}`
+                              : 'N/A'}{' '}
+                            ({item.phase3Fundamentals.hardRejectPassCount}/7)
+                          </div>
+                          <div
+                            className="text-slate-600"
+                            title="Upward Burst % vs Downward Burst % over 252D (e.g., Up 20% / Dn 20% = equal chop; Up 25% / Dn 5% = bullish dominance)"
+                          >
+                            Burst:{' '}
+                            <span className="text-emerald-700 font-semibold">
+                              {item.phase4Movement.burstPowerNormalized !== null
+                                ? `Up ${item.phase4Movement.burstPowerNormalized.toFixed(1)}%`
+                                : '—'}
+                            </span>
+                            {' / '}
+                            <span className="text-rose-700 font-semibold">
+                              {item.phase4Movement.downwardBurstNormalized !== null
+                                ? `Dn ${item.phase4Movement.downwardBurstNormalized.toFixed(1)}%`
+                                : '—'}
+                            </span>
+                            {item.phase4Movement.upwardBurstSharePct !== undefined &&
+                              item.phase4Movement.upwardBurstSharePct !== null && (
+                                <span className="text-slate-400">
+                                  {' '}
+                                  ({item.phase4Movement.upwardBurstSharePct}%/{item.phase4Movement.downwardBurstSharePct}%)
+                                </span>
+                              )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[11px]">
+                          {bb.totalDeals30d > 0 ? (
+                            <>
+                              <div
+                                className={
+                                  bb.confirmationStatus === 'CONFIRMED'
+                                    ? 'text-emerald-700 font-semibold'
+                                    : bb.confirmationStatus === 'SELL_PRESSURE'
+                                      ? 'text-rose-700 font-semibold'
+                                      : 'text-blue-700'
+                                }
+                              >
+                                {bb.confirmationStatus.replace(/_/g, ' ')} ·{' '}
+                                {bb.netValueCr >= 0 ? '+' : ''}₹{bb.netValueCr}Cr
+                                {bb.buyPct !== undefined ? ` (${bb.buyPct}% Buy)` : ''}
+                              </div>
+                              <div className="text-[10px] font-sans text-slate-500 truncate max-w-[230px]" title={bb.confirmationReason}>
+                                {bb.confirmationReason}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="text-slate-400">No 30D deals</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
+                            Audit <ArrowUpRight className="w-3 h-3" />
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards View */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {botIpoItems.map((item) => {
+                const bb = item.phase5Accumulation.bulkBlockConfirmation;
+                return (
+                  <div
+                    key={`m-${item.symbol}`}
+                    className="p-4 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono font-bold text-blue-700">{item.symbol}</span>
+                          <span className="font-mono text-sm font-bold text-blue-700">{item.symbol}</span>
                           {getCapShortLabel(item.marketCapCategory) && (
                             <span
                               title={formatMarketCapCr(item.marketCapCr)}
@@ -503,11 +638,11 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                        <div className="text-[11px] text-slate-500 truncate max-w-[220px]">
                           {item.companyName || item.sector}
                         </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono">
+                      </div>
+                      <div className="shrink-0 text-right font-mono">
                         <div className="font-bold text-slate-900">{item.scoring.totalScore}/100</div>
                         <span
                           className={`inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded border ${
@@ -522,28 +657,34 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                         >
                           {item.scoring.verdict}
                         </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono">
-                        <div className="font-semibold text-slate-900">
-                          ₹{item.phase7Risk.entryPrice.toFixed(2)}
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-1.5 font-mono text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Entry → Target:</span>
+                        <span className="font-semibold text-slate-900">
+                          ₹{item.phase7Risk.entryPrice.toFixed(2)} → ₹{item.phase7Risk.target15Pct.toFixed(0)}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60">
+                        <div>
+                          <span className="text-slate-500">SL:</span>{' '}
+                          <span className="text-rose-700 font-semibold">₹{item.phase7Risk.stopLoss.toFixed(0)}</span>
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          SL ₹{item.phase7Risk.stopLoss.toFixed(0)} · T ₹{item.phase7Risk.target15Pct.toFixed(0)}
+                        <div className="text-right">
+                          <span className="text-slate-500">F-Score:</span>{' '}
+                          <span className="text-slate-800">
+                            {item.phase3Fundamentals.piotroskiScore !== null
+                              ? `${item.phase3Fundamentals.piotroskiScore}/${item.phase3Fundamentals.piotroskiAvailable}`
+                              : 'N/A'}{' '}
+                            ({item.phase3Fundamentals.hardRejectPassCount}/7)
+                          </span>
                         </div>
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-[11px]">
-                        <div className="text-slate-800">
-                          F:{' '}
-                          {item.phase3Fundamentals.piotroskiScore !== null
-                            ? `${item.phase3Fundamentals.piotroskiScore}/${item.phase3Fundamentals.piotroskiAvailable}`
-                            : 'N/A'}{' '}
-                          ({item.phase3Fundamentals.hardRejectPassCount}/7)
-                        </div>
-                        <div
-                          className="text-slate-600"
-                          title="Upward Burst % vs Downward Burst % over 252D (e.g., Up 20% / Dn 20% = equal chop; Up 25% / Dn 5% = bullish dominance)"
-                        >
-                          Burst:{' '}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 text-[11px]">
+                        <span className="text-slate-500">Burst:</span>
+                        <span>
                           <span className="text-emerald-700 font-semibold">
                             {item.phase4Movement.burstPowerNormalized !== null
                               ? `Up ${item.phase4Movement.burstPowerNormalized.toFixed(1)}%`
@@ -555,50 +696,41 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                               ? `Dn ${item.phase4Movement.downwardBurstNormalized.toFixed(1)}%`
                               : '—'}
                           </span>
-                          {item.phase4Movement.upwardBurstSharePct !== undefined &&
-                            item.phase4Movement.upwardBurstSharePct !== null && (
-                              <span className="text-slate-400">
-                                {' '}
-                                ({item.phase4Movement.upwardBurstSharePct}%/{item.phase4Movement.downwardBurstSharePct}%)
-                              </span>
-                            )}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-[11px]">
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 text-[11px]">
+                        <span className="text-slate-500">30D Bulk/Block:</span>
                         {bb.totalDeals30d > 0 ? (
-                          <>
-                            <div
-                              className={
-                                bb.confirmationStatus === 'CONFIRMED'
-                                  ? 'text-emerald-700 font-semibold'
-                                  : bb.confirmationStatus === 'SELL_PRESSURE'
-                                    ? 'text-rose-700 font-semibold'
-                                    : 'text-blue-700'
-                              }
-                            >
-                              {bb.confirmationStatus.replace(/_/g, ' ')} ·{' '}
-                              {bb.netValueCr >= 0 ? '+' : ''}₹{bb.netValueCr}Cr
-                              {bb.buyPct !== undefined ? ` (${bb.buyPct}% Buy)` : ''}
-                            </div>
-                            <div className="text-[10px] font-sans text-slate-500 truncate max-w-[230px]" title={bb.confirmationReason}>
-                              {bb.confirmationReason}
-                            </div>
-                          </>
+                          <span
+                            className={
+                              bb.confirmationStatus === 'CONFIRMED'
+                                ? 'text-emerald-700 font-semibold'
+                                : bb.confirmationStatus === 'SELL_PRESSURE'
+                                  ? 'text-rose-700 font-semibold'
+                                  : 'text-blue-700'
+                            }
+                          >
+                            {bb.confirmationStatus.replace(/_/g, ' ')} · {bb.netValueCr >= 0 ? '+' : ''}₹{bb.netValueCr}Cr
+                          </span>
                         ) : (
                           <span className="text-slate-400">No 30D deals</span>
                         )}
-                      </td>
-                      <td className="py-2.5 px-4 text-right">
-                        <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
-                          Audit <ArrowUpRight className="w-3 h-3" />
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onSelectSymbol(item.symbol)}
+                      className="w-full min-h-[42px] px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                    >
+                      <span>Inspect Bot Audit</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
@@ -681,63 +813,178 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                <th className="py-2.5 px-4">IPO Symbol &amp; Company</th>
-                <th
-                  className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
-                  onClick={() => toggleSort('ipoAge')}
+        {filteredRows.length === 0 ? (
+          <div className="py-10 px-4 text-center text-xs text-slate-500">
+            No IPO stocks match the active filters. Click &ldquo;Scan All NSE IPOs (&lt;1Y)&rdquo; above to index recent listings across all NSE symbols.
+          </div>
+        ) : (
+          <>
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
+                    <th className="py-2.5 px-4">IPO Symbol &amp; Company</th>
+                    <th
+                      className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
+                      onClick={() => toggleSort('ipoAge')}
+                    >
+                      Listing / Age
+                    </th>
+                    <th
+                      className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                      onClick={() => toggleSort('close')}
+                    >
+                      Close / Chg
+                    </th>
+                    <th className="py-2.5 px-3">Delivery A/B</th>
+                    <th
+                      className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                      onClick={() => toggleSort('delivPer')}
+                    >
+                      Deliv % / Ratio
+                    </th>
+                    <th
+                      className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                      onClick={() => toggleSort('rvol')}
+                    >
+                      RVOL
+                    </th>
+                    <th
+                      className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
+                      onClick={() => toggleSort('uTurn')}
+                    >
+                      U-Turn &amp; Target
+                    </th>
+                    <th className="py-2.5 px-3">Fundamental Audit</th>
+                    <th className="py-2.5 px-4 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredRows.slice(0, 150).map((row) => (
+                    <tr
+                      key={row.symbol}
+                      onClick={() => onSelectSymbol(row.symbol)}
+                      className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    >
+                      <td className="py-2.5 px-4 align-top">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-semibold text-blue-700">{row.symbol}</span>
+                          {getCapShortLabel(row.marketCapCategory) && (
+                            <span
+                              title={formatMarketCapCr(row.marketCapCr)}
+                              className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                                row.marketCapCategory
+                              )}`}
+                            >
+                              {getCapShortLabel(row.marketCapCategory)}
+                            </span>
+                          )}
+                          {row.ema21Cross44Bullish ? (
+                            <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                              21×44
+                            </span>
+                          ) : row.ema21AboveEma44 ? (
+                            <span className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
+                              21&gt;44
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-[190px]">
+                          {row.companyName || row.providerSector || 'Mainboard IPO'}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-top font-mono tabular-nums">
+                        <div className="text-slate-800">{row.listingDate || '—'}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {row.ipoAgeDays !== null && row.ipoAgeDays !== undefined
+                            ? `${row.ipoAgeDays}d old`
+                            : `${row.sessionsCount} sess`}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-top text-right font-mono tabular-nums">
+                        <div className="text-slate-900 font-medium">₹{row.closePrice.toFixed(2)}</div>
+                        <div
+                          className={`text-[11px] ${
+                            (row.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          {row.changePct !== null
+                            ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
+                            : '—'}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-top font-mono">
+                        <div className="font-medium text-slate-800">{row.deliveryCategory}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          5D {row.avgDeliv5D !== null ? `${row.avgDeliv5D.toFixed(0)}%` : '—'} ·{' '}
+                          {row.swingTier}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-top text-right font-mono tabular-nums">
+                        <div className="text-slate-900">
+                          {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
+                        </div>
+                        <div className="text-[11px] text-blue-700">
+                          {row.delivQtyRatio !== null ? `${row.delivQtyRatio.toFixed(2)}x` : '—'}
+                        </div>
+                      </td>
+                      <td
+                        className={`py-2.5 px-3 align-top text-right font-mono tabular-nums font-semibold ${
+                          row.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-600'
+                        }`}
+                      >
+                        {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
+                      </td>
+                      <td className="py-2.5 px-3 align-top font-mono">
+                        <div
+                          className={`font-medium ${
+                            row.uTurnStatus === 'CONFIRMED_SUPPORT' ||
+                            row.uTurnStatus === 'ACTIVE_TRIGGER'
+                              ? 'text-emerald-700'
+                              : row.uTurnStatus === 'BROKEN_DOWN'
+                                ? 'text-rose-700'
+                                : 'text-slate-800'
+                          }`}
+                        >
+                          {row.uTurnStatus || '—'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {row.uTurnTarget !== null ? `Zone ₹${row.uTurnTarget.toFixed(1)}` : '—'}
+                          {row.topTurnStatus === 'CONFIRMED_TOP' ||
+                          row.topTurnStatus === 'ACTIVE_TOP_TRIGGER'
+                            ? ` · TOP ${row.topTurnStatus}`
+                            : ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-top font-mono">
+                        <div className="text-slate-800">
+                          {row.fundamentalCoverage} ({row.fundamentalPassCount}/7)
+                        </div>
+                        <div className="text-[11px]">{renderAuditStatusText(row)}</div>
+                      </td>
+                      <td className="py-2.5 px-4 align-top text-right">
+                        <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
+                          Deep-Dive
+                          <ArrowUpRight className="w-3 h-3" />
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards View */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredRows.slice(0, 150).map((row) => (
+                <div
+                  key={`m-strat-${row.symbol}`}
+                  className="p-4 space-y-2.5"
                 >
-                  Listing / Age
-                </th>
-                <th
-                  className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
-                  onClick={() => toggleSort('close')}
-                >
-                  Close / Chg
-                </th>
-                <th className="py-2.5 px-3">Delivery A/B</th>
-                <th
-                  className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
-                  onClick={() => toggleSort('delivPer')}
-                >
-                  Deliv % / Ratio
-                </th>
-                <th
-                  className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
-                  onClick={() => toggleSort('rvol')}
-                >
-                  RVOL
-                </th>
-                <th
-                  className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
-                  onClick={() => toggleSort('uTurn')}
-                >
-                  U-Turn &amp; Target
-                </th>
-                <th className="py-2.5 px-3">Fundamental Audit</th>
-                <th className="py-2.5 px-4 text-right">Inspect</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredRows.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-500">
-                    No IPO stocks match the active filters. Click &ldquo;Scan All NSE IPOs (&lt;1Y)&rdquo; above to index recent listings across all NSE symbols.
-                  </td>
-                </tr>
-              ) : (
-                filteredRows.slice(0, 150).map((row) => (
-                  <tr
-                    key={row.symbol}
-                    onClick={() => onSelectSymbol(row.symbol)}
-                    className="hover:bg-slate-50 cursor-pointer transition-colors"
-                  >
-                    <td className="py-2.5 px-4 align-top">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-semibold text-blue-700">{row.symbol}</span>
+                        <span className="font-mono text-sm font-bold text-blue-700">{row.symbol}</span>
                         {getCapShortLabel(row.marketCapCategory) && (
                           <span
                             title={formatMarketCapCr(row.marketCapCr)}
@@ -758,20 +1005,12 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                           </span>
                         ) : null}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-[190px]">
+                      <div className="text-[11px] text-slate-500 truncate max-w-[220px]">
                         {row.companyName || row.providerSector || 'Mainboard IPO'}
                       </div>
-                    </td>
-                    <td className="py-2.5 px-3 align-top font-mono tabular-nums">
-                      <div className="text-slate-800">{row.listingDate || '—'}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {row.ipoAgeDays !== null && row.ipoAgeDays !== undefined
-                          ? `${row.ipoAgeDays}d old`
-                          : `${row.sessionsCount} sess`}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 align-top text-right font-mono tabular-nums">
-                      <div className="text-slate-900 font-medium">₹{row.closePrice.toFixed(2)}</div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono">
+                      <div className="text-slate-900 font-semibold">₹{row.closePrice.toFixed(2)}</div>
                       <div
                         className={`text-[11px] ${
                           (row.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
@@ -781,34 +1020,38 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                           ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
                           : '—'}
                       </div>
-                    </td>
-                    <td className="py-2.5 px-3 align-top font-mono">
-                      <div className="font-medium text-slate-800">{row.deliveryCategory}</div>
-                      <div className="text-[11px] text-slate-500 tabular-nums">
-                        5D {row.avgDeliv5D !== null ? `${row.avgDeliv5D.toFixed(0)}%` : '—'} ·{' '}
-                        {row.swingTier}
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-1.5 font-mono text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Listing / Age:</span>
+                      <span className="text-slate-800">
+                        {row.listingDate || '—'} ({row.ipoAgeDays !== null && row.ipoAgeDays !== undefined ? `${row.ipoAgeDays}d` : `${row.sessionsCount} sess`})
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60">
+                      <div>
+                        <span className="text-slate-500">Delivery:</span>{' '}
+                        <span className="font-semibold text-slate-800">{row.deliveryCategory}</span>
+                        <span className="text-slate-500"> · {row.swingTier}</span>
                       </div>
-                    </td>
-                    <td className="py-2.5 px-3 align-top text-right font-mono tabular-nums">
-                      <div className="text-slate-900">
-                        {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
+                      <div className="text-right">
+                        <span className="text-slate-500">Deliv / RVOL:</span>{' '}
+                        <span className="text-slate-900">
+                          {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
+                        </span>
+                        {' · '}
+                        <span className={row.rvolBand === 'HIGH' ? 'text-blue-700 font-semibold' : 'text-slate-700'}>
+                          {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
+                        </span>
                       </div>
-                      <div className="text-[11px] text-blue-700">
-                        {row.delivQtyRatio !== null ? `${row.delivQtyRatio.toFixed(2)}x` : '—'}
-                      </div>
-                    </td>
-                    <td
-                      className={`py-2.5 px-3 align-top text-right font-mono tabular-nums font-semibold ${
-                        row.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-600'
-                      }`}
-                    >
-                      {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
-                    </td>
-                    <td className="py-2.5 px-3 align-top font-mono">
-                      <div
-                        className={`font-medium ${
-                          row.uTurnStatus === 'CONFIRMED_SUPPORT' ||
-                          row.uTurnStatus === 'ACTIVE_TRIGGER'
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60">
+                      <span className="text-slate-500">U-Turn:</span>
+                      <span
+                        className={`font-semibold text-right ${
+                          row.uTurnStatus === 'CONFIRMED_SUPPORT' || row.uTurnStatus === 'ACTIVE_TRIGGER'
                             ? 'text-emerald-700'
                             : row.uTurnStatus === 'BROKEN_DOWN'
                               ? 'text-rose-700'
@@ -816,33 +1059,30 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                         }`}
                       >
                         {row.uTurnStatus || '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-500 tabular-nums">
-                        {row.uTurnTarget !== null ? `Zone ₹${row.uTurnTarget.toFixed(1)}` : '—'}
-                        {row.topTurnStatus === 'CONFIRMED_TOP' ||
-                        row.topTurnStatus === 'ACTIVE_TOP_TRIGGER'
-                          ? ` · TOP ${row.topTurnStatus}`
-                          : ''}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-3 align-top font-mono">
-                      <div className="text-slate-800">
-                        {row.fundamentalCoverage} ({row.fundamentalPassCount}/7)
-                      </div>
-                      <div className="text-[11px]">{renderAuditStatusText(row)}</div>
-                    </td>
-                    <td className="py-2.5 px-4 align-top text-right">
-                      <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
-                        Deep-Dive
-                        <ArrowUpRight className="w-3 h-3" />
+                        {row.uTurnTarget !== null ? ` · Zone ₹${row.uTurnTarget.toFixed(1)}` : ''}
                       </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 text-[11px]">
+                      <span className="text-slate-500">Audit:</span>
+                      <span className="text-right text-slate-800">
+                        {row.fundamentalCoverage} ({row.fundamentalPassCount}/7) · {renderAuditStatusText(row)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectSymbol(row.symbol)}
+                    className="w-full min-h-[42px] px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                  >
+                    <span>Inspect Deep-Dive</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

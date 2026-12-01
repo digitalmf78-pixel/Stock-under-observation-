@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   buildSeriesDeliveryTimeline,
   computeAverageDelivery5D,
@@ -7,8 +10,13 @@ import {
   computeDynamicDeliveryStreak,
   type DeliverySessionInput,
 } from '../server/deliveryClassifier.ts';
-import { backfillNseBhavcopiesToMinSessions, getCachedBhavcopyDates } from '../server/liveFetcher.ts';
-import { nsePipeline } from '../server/nsePipeline.ts';
+import {
+  backfillNseBhavcopiesToMinSessions,
+  getCachedBhavcopyDates,
+  isNseTradingDay,
+  loadNseTradingCalendar,
+} from '../server/liveFetcher.ts';
+import { NsePipelineEngine, nsePipeline } from '../server/nsePipeline.ts';
 
 function makeTradingSessions(
   values: Array<number | null>,
@@ -243,6 +251,134 @@ describe('Phase 2: Cycle A Validation (tests/nsePipeline.test.ts)', () => {
           `${row.symbol} marked ${row.deliveryCategory} but had maxConsecutiveRolling5dGt60=${slice.maxConsecutiveRolling5dGt60}`
         );
       }
+    }
+  });
+
+  it('reconciles Screener and getStockDetail EMA21/RSI14 for short/IPO histories (< 21 and < 15 sessions)', () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ipo-indicator-parity-'));
+    try {
+      const inputsDir = path.join(tmpRoot, 'data', 'inputs');
+      const researchDir = path.join(tmpRoot, 'data', 'research');
+      const cacheDir = path.join(tmpRoot, 'data', 'cache', 'delivery');
+      fs.mkdirSync(inputsDir, { recursive: true });
+      fs.mkdirSync(researchDir, { recursive: true });
+      fs.mkdirSync(cacheDir, { recursive: true });
+
+      const calPath = path.join(process.cwd(), 'data', 'inputs', 'nse_trading_calendar.json');
+      if (fs.existsSync(calPath)) {
+        fs.copyFileSync(calPath, path.join(inputsDir, 'nse_trading_calendar.json'));
+      }
+
+      const cal = loadNseTradingCalendar(process.cwd());
+      const sessions: string[] = [];
+      let ms = Date.parse('2026-10-01T00:00:00Z');
+      while (sessions.length < 25) {
+        const iso = new Date(ms).toISOString().slice(0, 10);
+        if (isNseTradingDay(iso, cal)) sessions.push(iso);
+        ms += 86_400_000;
+      }
+
+      const ipoListingDate = sessions[sessions.length - 10]; // 10 traded bars (< 15 & < 21)
+      const overrides: Record<string, unknown> = {
+        SHORTIPOTEST: {
+          symbol: 'SHORTIPOTEST',
+          asOfDate: sessions[sessions.length - 1],
+          source: 'TestFixture',
+          sourceUrl: 'https://example.invalid',
+          financialPeriodEnd: '2026-09-30',
+          providerSector: 'IT',
+          companyName: 'Short IPO Test Ltd',
+          firstTradeDateIso: ipoListingDate,
+          instrumentType: 'EQUITY',
+          checks: [],
+          passCount: 0,
+          failCount: 0,
+          missingCount: 7,
+          blockedCount: 7,
+          coverage: 'MISSING',
+        },
+      };
+      for (let i = 1; i <= 60; i++) {
+        const sym = `FILL${String(i).padStart(3, '0')}`;
+        overrides[sym] = {
+          symbol: sym,
+          asOfDate: sessions[sessions.length - 1],
+          source: 'TestFixture',
+          sourceUrl: 'https://example.invalid',
+          financialPeriodEnd: '2026-09-30',
+          providerSector: 'IT',
+          companyName: sym,
+          firstTradeDateIso: '2019-01-01',
+          instrumentType: 'EQUITY',
+          checks: [],
+          passCount: 0,
+          failCount: 0,
+          missingCount: 7,
+          blockedCount: 7,
+          coverage: 'MISSING',
+        };
+      }
+      fs.writeFileSync(
+        path.join(researchDir, 'live_fundamental_overrides.json'),
+        JSON.stringify(overrides),
+        'utf-8'
+      );
+
+      const monthsShort = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      const csvHeader =
+        'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
+
+      for (let idx = 0; idx < sessions.length; idx++) {
+        const iso = sessions[idx];
+        const [y, m, d] = iso.split('-');
+        const bhavDate = `${d}-${monthsShort[Number(m) - 1]}-${y}`;
+        const lines: string[] = [csvHeader];
+
+        if (idx >= sessions.length - 10) {
+          const close = 150 + (idx - (sessions.length - 10)) * 3;
+          lines.push(
+            `SHORTIPOTEST, EQ, ${bhavDate}, ${close - 2}, ${close - 1}, ${close + 1}, ${close - 2}, ${close}, ${close}, ${close}, 250000, ${((close * 250000) / 100000).toFixed(2)}, 1200, 175000, 70.00`
+          );
+        }
+        for (let i = 1; i <= 60; i++) {
+          const sym = `FILL${String(i).padStart(3, '0')}`;
+          lines.push(
+            `${sym}, EQ, ${bhavDate}, 100, 100, 102, 99, 101, 101, 101, 50000, 50.5, 500, 30000, 60.00`
+          );
+        }
+        fs.writeFileSync(
+          path.join(cacheDir, `sec_bhavdata_full_${d}${m}${y}.csv`),
+          lines.join('\n'),
+          'utf-8'
+        );
+      }
+
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: sessions[sessions.length - 1],
+        asOfEodClosed: true,
+        minRows: 40,
+        minSessions: 25,
+      });
+
+      const detail = engine.getStockDetail('SHORTIPOTEST');
+      assert.ok(detail);
+      assert.equal(detail.summary.isIpo, true);
+      assert.equal(detail.history.length, 10);
+      assert.notEqual(detail.summary.ema21, null);
+      assert.notEqual(detail.summary.rsi14, null);
+
+      const latestHist = detail.history[detail.history.length - 1];
+      assert.equal(latestHist.ema21, detail.summary.ema21);
+      assert.equal(
+        latestHist.rsi14,
+        Number((detail.summary.rsi14 as number).toFixed(2))
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });

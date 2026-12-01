@@ -182,7 +182,10 @@ test('parses Screener.in fundamentals (P/E, ROE, ROCE, Debt/Equity, quarterly re
   assert.notEqual(integrity.status, 'VERIFIED');
   assert.equal(integrity.officialSourceVerified, false);
   assert.equal(integrity.secondarySourceVerified, true);
-  assert.equal(integrity.scorePct, 100);
+  assert.equal(integrity.financialStatus, 'BLOCKED');
+  assert.equal(integrity.verifiedFieldsCount, 0);
+  assert.equal(integrity.scorePct, 0);
+  assert.ok(integrity.metricChecks.every((c) => c.status === 'BLOCKED' && c.value === null));
 });
 
 test('fetches live quotes (NSE with BSE fallback) and historical prices strictly via nse-bse-api', async () => {

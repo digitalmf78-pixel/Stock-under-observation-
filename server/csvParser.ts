@@ -66,11 +66,22 @@ export function toNum(val: string | undefined | null): number | null {
 }
 
 export function parseBhavDateToIso(raw: string): string {
-  // Converts "31-Aug-2026" or "13-Nov-2026" or "2026-11-13" to "YYYY-MM-DD"
+  // Converts "31-Aug-2026" or "13-Nov-2026" or "2026-11-13" to "YYYY-MM-DD".
+  // Returns '' on invalid formats, unknown month names, or invalid calendar dates.
   const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [yStr, mStr, dStr] = trimmed.split('-');
+    const y = Number(yStr);
+    const m = Number(mStr);
+    const d = Number(dStr);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+      ? trimmed
+      : '';
+  }
   const match = trimmed.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
-  if (!match) return trimmed;
+  if (!match) return '';
   const months: Record<string, string> = {
     jan: '01',
     feb: '02',
@@ -85,7 +96,15 @@ export function parseBhavDateToIso(raw: string): string {
     nov: '11',
     dec: '12',
   };
-  const m = months[match[2].toLowerCase()] ?? '01';
+  const m = months[match[2].toLowerCase()];
+  if (!m) return '';
   const d = match[1].padStart(2, '0');
+  const yNum = Number(match[3]);
+  const mNum = Number(m);
+  const dNum = Number(d);
+  const dt = new Date(Date.UTC(yNum, mNum - 1, dNum));
+  if (dt.getUTCFullYear() !== yNum || dt.getUTCMonth() !== mNum - 1 || dt.getUTCDate() !== dNum) {
+    return '';
+  }
   return `${match[3]}-${m}-${d}`;
 }

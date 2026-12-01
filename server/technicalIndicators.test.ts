@@ -1,14 +1,18 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  calculateAnchoredVwap,
   calculateEmaRibbonLatest,
   calculateEmaRibbonSeries,
   calculateEmaSeries,
   calculateLatestEma,
   calculateLatestRvol,
   calculateLatestWilderRsi,
+  calculateMarketAlignedObvSeries,
+  calculateMarketAlignedRollingVwapSeries,
   calculateRvolSeries,
   calculateWilderRsiSeries,
+  summarizeMarketAlignedObv,
   type NumericInput,
 } from './technicalIndicators.ts';
 
@@ -212,3 +216,61 @@ describe('RVOL (Relative Volume) - 21-point guard clause & NaN/Infinity preventi
     assert.equal(calculateLatestRvol(withNull), null);
   });
 });
+
+describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
+  const sessions = Array.from({ length: 10 }, (_, i) =>
+    new Date(Date.parse('2026-10-05T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  );
+
+  it('computes calendar-aligned OBV preserving missing NSE sessions without corrupting reference close', () => {
+    // Session[2] is intentionally missing (holiday/no data gap); close rises across gap from 105 -> 110
+    const rows = [
+      { date: sessions[0], close: 100, volume: 1000 },
+      { date: sessions[1], close: 105, volume: 2000 }, // +2000 -> OBV = 2000
+      // sessions[2] missing -> OBV holds 2000
+      { date: sessions[3], close: 110, volume: 1500 }, // 110 > 105 -> +1500 -> OBV = 3500
+      { date: sessions[4], close: 108, volume: 500 },  // 108 < 110 -> -500 -> OBV = 3000
+      { date: sessions[5], close: 108, volume: 900 },  // flat -> OBV = 3000
+    ];
+
+    const series = calculateMarketAlignedObvSeries(rows, sessions);
+    assert.equal(series.get(sessions[0]), 0);
+    assert.equal(series.get(sessions[1]), 2000);
+    assert.equal(series.get(sessions[2]), 2000);
+    assert.equal(series.get(sessions[3]), 3500);
+    assert.equal(series.get(sessions[4]), 3000);
+    assert.equal(series.get(sessions[5]), 3000);
+
+    const snap = summarizeMarketAlignedObv(rows, sessions, sessions[5], 5);
+    assert.equal(snap.latestObv, 3000);
+    assert.equal(snap.obvLookback, 0);
+    assert.equal(snap.obvChange, 3000);
+    assert.equal(snap.obvTrend, 'RISING');
+    assert.equal(snap.validSessions, 5);
+  });
+
+  it('computes true volume-weighted multi-day rolling VWAP distinct from single-day avgPrice', () => {
+    // 5 sessions: Day 0..3 heavy volume at ~100, Day 4 light volume at 120 (singleDay avgPrice = 120!)
+    // Rolling 5D VWAP must stay volume-weighted near ~100.49, NOT equal 120!
+    const rows = [
+      { date: sessions[0], close: 100, avgPrice: 100, volume: 100_000, turnoverLacs: 100 },
+      { date: sessions[1], close: 100, avgPrice: 100, volume: 100_000, turnoverLacs: 100 },
+      { date: sessions[2], close: 100, avgPrice: 100, volume: 100_000, turnoverLacs: 100 },
+      { date: sessions[3], close: 100, avgPrice: 100, volume: 100_000, turnoverLacs: 100 },
+      { date: sessions[4], close: 120, avgPrice: 120, volume: 10_000, turnoverLacs: 12 },
+    ];
+
+    const rolling5 = calculateMarketAlignedRollingVwapSeries(rows, sessions, 5);
+    // Warm-up days return null
+    assert.equal(rolling5.get(sessions[0]), null);
+    assert.equal(rolling5.get(sessions[3]), null);
+
+    // Total value = 412 Lacs = 41,200,000; Total volume = 410,000 -> 41,200,000 / 410,000 = 100.4878
+    assertClose(rolling5.get(sessions[4]) ?? null, 100.4878, 1e-4);
+
+    // Anchored VWAP from sessions[1] through sessions[4]: value=312 Lacs, vol=310,000 -> 100.6452
+    const anchored = calculateAnchoredVwap(rows, sessions, sessions[1], sessions[4]);
+    assertClose(anchored, 100.6452, 1e-4);
+  });
+});
+

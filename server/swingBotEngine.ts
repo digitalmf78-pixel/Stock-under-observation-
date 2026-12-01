@@ -29,9 +29,18 @@ import {
 } from './indianFundamentals.ts';
 import { getVerifiedFundamentals } from './services/fundamentalService.ts';
 import {
+  calculateAnchoredVwap,
   calculateEmaSeries as computeEmaSeries,
+  calculateMarketAlignedRollingVwapSeries,
   calculateWilderRsiSeries as computeRsiSeries,
+  summarizeMarketAlignedObv,
 } from './technicalIndicators.ts';
+import {
+  detectAndAdjustYahooBhavcopyBars,
+  inspectIntraSeriesSplitSeams,
+  type CorporateActionSeamMetadata,
+} from './corporateActionSeam.ts';
+import { describeSeriesDeliveryContext } from './deliveryClassifier.ts';
 import { getOpenMacroAndNewsDashboard } from './openMacroNewsEngine.ts';
 import { fetchLiveYahooQuote } from './paperTradeStore.ts';
 import { fetchStockNews } from './stockNewsFetcher.ts';
@@ -385,6 +394,110 @@ function formatCr(inr: number | null): string {
   return `₹${(inr / 1e7).toFixed(0)} Cr`;
 }
 
+export type BotInterestCoverageStatus =
+  | 'COMPUTED'
+  | 'DEBT_FREE'
+  | 'ZERO_INTEREST'
+  | 'UNAVAILABLE';
+
+export interface BotInterestCoverageResolution {
+  interestCoverage: number | null;
+  status: BotInterestCoverageStatus;
+  valueText: string;
+}
+
+export function resolveBotInterestCoverage(params: {
+  yr0?: { ebit: number | null; interestExpense: number | null } | null;
+  de0: number | null;
+  indianFund?: { interestCoverage?: number | null; interestCoverageStatus?: string } | null;
+  fund?: { interestCoverage?: number | null } | null;
+}): BotInterestCoverageResolution {
+  const { yr0, de0, indianFund, fund } = params;
+  const isDebtFree = de0 !== null && Number.isFinite(de0) && de0 <= 0.05;
+
+  const sanitizeStoredIc = (raw: number | null | undefined): number | null => {
+    if (raw === null || raw === undefined || !Number.isFinite(raw)) return null;
+    if (raw === 999 && isDebtFree) return null;
+    return raw;
+  };
+
+  let yr0Ic: number | null = null;
+  let yr0ZeroInterest = false;
+  if (yr0 && yr0.ebit !== null && Number.isFinite(yr0.ebit)) {
+    if (yr0.interestExpense !== null && Number.isFinite(yr0.interestExpense)) {
+      const absInt = Math.abs(yr0.interestExpense);
+      if (absInt > 0) {
+        yr0Ic = Number((yr0.ebit / absInt).toFixed(2));
+      } else if (yr0.ebit > 0) {
+        yr0ZeroInterest = true;
+      }
+    }
+  }
+
+  const indianIc = sanitizeStoredIc(indianFund?.interestCoverage);
+  const fundIc = sanitizeStoredIc(fund?.interestCoverage);
+
+  if (indianIc !== null && (indianIc !== 0 || !isDebtFree)) {
+    return {
+      interestCoverage: indianIc,
+      status: 'COMPUTED',
+      valueText: `${indianIc.toFixed(1)}x`,
+    };
+  }
+
+  if (
+    indianFund?.interestCoverageStatus === 'DEBT_FREE' ||
+    indianFund?.interestCoverageStatus === 'ZERO_INTEREST'
+  ) {
+    return {
+      interestCoverage: null,
+      status: indianFund.interestCoverageStatus,
+      valueText:
+        indianFund.interestCoverageStatus === 'DEBT_FREE'
+          ? 'Debt-Free (Zero Interest)'
+          : 'Zero Interest',
+    };
+  }
+
+  if (yr0Ic !== null) {
+    return {
+      interestCoverage: yr0Ic,
+      status: 'COMPUTED',
+      valueText: `${yr0Ic.toFixed(1)}x`,
+    };
+  }
+
+  if (yr0ZeroInterest) {
+    return {
+      interestCoverage: null,
+      status: isDebtFree ? 'DEBT_FREE' : 'ZERO_INTEREST',
+      valueText: isDebtFree ? 'Debt-Free (Zero Interest)' : 'Zero Interest',
+    };
+  }
+
+  if (fundIc !== null && (fundIc > 0 || fundIc < 0 || (fundIc === 0 && !isDebtFree))) {
+    return {
+      interestCoverage: fundIc,
+      status: 'COMPUTED',
+      valueText: `${fundIc.toFixed(1)}x`,
+    };
+  }
+
+  if ((indianFund?.interestCoverage === 999 || fund?.interestCoverage === 999) && isDebtFree) {
+    return {
+      interestCoverage: null,
+      status: 'DEBT_FREE',
+      valueText: 'Debt-Free (Zero Interest)',
+    };
+  }
+
+  return {
+    interestCoverage: null,
+    status: 'UNAVAILABLE',
+    valueText: 'DATA NOT AVAILABLE',
+  };
+}
+
 function evaluatePhase3Fundamentals(params: {
   closePrice: number;
   summary: ScreenerRow;
@@ -571,30 +684,14 @@ function evaluatePhase3Fundamentals(params: {
         ? Number(roe0.toFixed(2))
         : null;
 
-  // Interest coverage: prefer Screener/NSE XBRL exact EBIT/Interest
-  let yr0Ic: number | null = null;
-  if (yr0 && yr0.ebit !== null && yr0.ebit > 0) {
-    if (yr0.interestExpense !== null) {
-      const absInt = Math.abs(yr0.interestExpense);
-      yr0Ic = absInt > 0 ? Number((yr0.ebit / absInt).toFixed(2)) : 999;
-    } else if (de0 !== null && de0 <= 0.01) {
-      yr0Ic = 999;
-    }
-  }
-  let interestCoverage: number | null = null;
-  if (indianFund?.interestCoverage !== null && indianFund?.interestCoverage !== undefined && indianFund.interestCoverage > 0) {
-    interestCoverage = indianFund.interestCoverage;
-  } else if (yr0Ic !== null) {
-    interestCoverage = yr0Ic;
-  } else if (
-    fund?.interestCoverage !== undefined &&
-    fund?.interestCoverage !== null &&
-    fund.interestCoverage > 0
-  ) {
-    interestCoverage = fund.interestCoverage;
-  } else if (fund?.interestCoverage === 0 && (de0 === null || de0 > 0.05)) {
-    interestCoverage = 0;
-  }
+  // Interest coverage: prefer Screener/NSE XBRL exact EBIT/Interest without fabricating synthetic 999
+  const icResolved = resolveBotInterestCoverage({
+    yr0,
+    de0,
+    indianFund,
+    fund,
+  });
+  const interestCoverage = icResolved.interestCoverage;
 
   // Earnings Quality (OCF / Net Income)
   const earningsQualityOcfNi =
@@ -669,19 +766,16 @@ function evaluatePhase3Fundamentals(params: {
     },
     {
       label: 'Interest Coverage (EBIT/Int)',
-      valueText:
-        interestCoverage !== null
-          ? interestCoverage >= 999
-            ? 'Debt-Free'
-            : `${interestCoverage.toFixed(1)}x`
-          : 'DATA NOT AVAILABLE',
+      valueText: icResolved.valueText,
       threshold: '> 3.0x',
       status:
-        interestCoverage === null
-          ? 'DATA NOT AVAILABLE'
-          : interestCoverage > 3
-            ? 'PASS'
-            : 'FAIL',
+        icResolved.status === 'DEBT_FREE' || icResolved.status === 'ZERO_INTEREST'
+          ? 'PASS'
+          : interestCoverage === null
+            ? 'DATA NOT AVAILABLE'
+            : interestCoverage > 3
+              ? 'PASS'
+              : 'FAIL',
     },
     {
       label: 'Earnings Quality (OCF/NI)',
@@ -934,31 +1028,26 @@ function computeUniverseRsRank(symbol: string, allRows: ScreenerRow[]): number |
   return Number(((idx / Math.max(1, returns.length - 1)) * 100).toFixed(1));
 }
 
-function mergeOhlcvWithBhav(yfBars: OhlcvBar[], bhavHistory: DailyBhavRow[]): OhlcvBar[] {
-  const byDate = new Map<string, OhlcvBar>();
-  for (const b of yfBars) {
-    if (b.date && b.close > 0 && b.high > 0 && b.low > 0) {
-      byDate.set(b.date, b);
-    }
-  }
-  for (const row of bhavHistory) {
-    const close = row.close ?? 0;
-    const high = row.high ?? close;
-    const low = row.low ?? close;
-    const open = row.open ?? row.prevClose ?? close;
-    if (!row.date || close <= 0 || high <= 0 || low <= 0) continue;
-    if (!byDate.has(row.date)) {
-      byDate.set(row.date, {
-        date: row.date,
-        open,
-        high,
-        low,
-        close,
-        volume: Math.max(0, row.volume || 0),
-      });
-    }
-  }
-  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+function mergeOhlcvWithBhav(
+  yfBars: OhlcvBar[],
+  bhavHistory: DailyBhavRow[]
+): { bars: OhlcvBar[]; seamMeta: CorporateActionSeamMetadata } {
+  const { bars, seamMeta } = detectAndAdjustYahooBhavcopyBars({
+    bhavHistory,
+    yahooBars: yfBars,
+    preferBhavcopyOnOverlap: true,
+  });
+  return {
+    bars: bars.map((b) => ({
+      date: b.date,
+      open: b.open,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+      volume: b.volume,
+    })),
+    seamMeta,
+  };
 }
 
 function evaluatePhase4MovementPotential(
@@ -1693,8 +1782,18 @@ function evaluatePhase5Accumulation(params: {
   bhavHistory: DailyBhavRow[];
   bulkDeals: BulkBlockDealItem[];
   indianFund: IndianFundamentalsPayload | null;
+  marketSessionDates?: ReadonlyArray<string>;
 }): BotStockAnalysis['phase5Accumulation'] {
-  const { symbol, summary, fund, bars, bhavHistory, bulkDeals, indianFund } = params;
+  const {
+    symbol,
+    summary,
+    fund,
+    bars,
+    bhavHistory,
+    bulkDeals,
+    indianFund,
+    marketSessionDates,
+  } = params;
 
   let wyckoffSellingClimax: boolean | null = null;
   let wyckoffSecondaryTest: boolean | null = null;
@@ -1776,11 +1875,81 @@ function evaluatePhase5Accumulation(params: {
       : `Ranges ${r1.toFixed(1)}% → ${r2.toFixed(1)}% → ${r3.toFixed(1)}%`;
   }
 
-  // Official NSE VWAP from latest Bhavcopy avgPrice
+  // Single-day NSE Bhavcopy avgPrice (ATP) + multi-day calendar-aligned Rolling/Anchored VWAP & OBV
   const latestBhav = bhavHistory[bhavHistory.length - 1];
-  const vwapPrice = latestBhav?.avgPrice ?? null;
+  const singleDayAvgPrice =
+    latestBhav?.avgPrice !== null && latestBhav?.avgPrice !== undefined && latestBhav.avgPrice > 0
+      ? Number(latestBhav.avgPrice.toFixed(2))
+      : null;
   const aboveVwap =
-    vwapPrice !== null && vwapPrice > 0 ? summary.closePrice >= vwapPrice : null;
+    singleDayAvgPrice !== null && singleDayAvgPrice > 0
+      ? summary.closePrice >= singleDayAvgPrice
+      : null;
+
+  const seriesContext = describeSeriesDeliveryContext(summary.series);
+  const asOfDate = summary.latestDate || bars[bars.length - 1]?.date || '';
+  const sessionCalendarSet = new Set<string>(marketSessionDates ?? []);
+  for (const b of bars) {
+    if (b.date) sessionCalendarSet.add(b.date);
+  }
+  const alignedSessions = Array.from(sessionCalendarSet).sort((a, b) =>
+    a < b ? -1 : a > b ? 1 : 0
+  );
+
+  // Overlay Bhavcopy avgPrice & turnoverLacs onto aligned bars so multi-day VWAP uses official turnover where available
+  const bhavByDate = new Map<string, DailyBhavRow>(
+    bhavHistory.map((row) => [row.date, row])
+  );
+  const vwapInputRows = bars.map((b) => {
+    const nb = bhavByDate.get(b.date);
+    return {
+      date: b.date,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+      volume: b.volume,
+      avgPrice: nb?.avgPrice ?? null,
+      turnoverLacs: nb?.turnoverLacs ?? null,
+    };
+  });
+
+  const rollingVwap5Series = asOfDate
+    ? calculateMarketAlignedRollingVwapSeries(vwapInputRows, alignedSessions, 5)
+    : new Map<string, number | null>();
+  const rollingVwap20Series = asOfDate
+    ? calculateMarketAlignedRollingVwapSeries(vwapInputRows, alignedSessions, 20)
+    : new Map<string, number | null>();
+
+  const rollingVwap5Raw = asOfDate ? (rollingVwap5Series.get(asOfDate) ?? null) : null;
+  const rollingVwap20Raw = asOfDate ? (rollingVwap20Series.get(asOfDate) ?? null) : null;
+  const rollingVwap5D =
+    rollingVwap5Raw !== null ? Number(rollingVwap5Raw.toFixed(2)) : null;
+  const rollingVwap20D =
+    rollingVwap20Raw !== null ? Number(rollingVwap20Raw.toFixed(2)) : null;
+
+  const asOfSessionIdx = alignedSessions.indexOf(asOfDate);
+  const anchorIdx = asOfSessionIdx >= 0 ? Math.max(0, asOfSessionIdx - 19) : -1;
+  const anchorDate = anchorIdx >= 0 ? alignedSessions[anchorIdx] : '';
+  const anchoredVwapRaw =
+    anchorDate && asOfDate
+      ? calculateAnchoredVwap(vwapInputRows, alignedSessions, anchorDate, asOfDate)
+      : null;
+  const anchoredVwap20D =
+    anchoredVwapRaw !== null ? Number(anchoredVwapRaw.toFixed(2)) : null;
+  const aboveRollingVwap20D =
+    rollingVwap20D !== null && rollingVwap20D > 0
+      ? summary.closePrice >= rollingVwap20D
+      : null;
+
+  const obvSnapshot = asOfDate
+    ? summarizeMarketAlignedObv(bars, alignedSessions, asOfDate, 20)
+    : {
+        latestObv: null,
+        obvLookback: null,
+        obvChange: null,
+        obvTrend: 'DATA NOT AVAILABLE' as const,
+        validSessions: 0,
+      };
 
   // Section 6D: Bulk & Block Deal Confirmation (30D NSE Archive)
   const allSymDeals = bulkDeals
@@ -2014,6 +2183,17 @@ function evaluatePhase5Accumulation(params: {
     delivery5dAvgPct: summary.avgDeliv5D,
     rvol: summary.rvol,
     aboveVwap,
+    singleDayAvgPrice,
+    rollingVwap5D,
+    rollingVwap20D,
+    anchoredVwap20D,
+    aboveRollingVwap20D,
+    obvLatest: obvSnapshot.latestObv,
+    obvChange20D: obvSnapshot.obvChange,
+    obvTrend20D: obvSnapshot.obvTrend,
+    isT2tSeries: seriesContext.isT2tSeries,
+    settlementSeriesType: seriesContext.settlementSeriesType,
+    t2tDeliveryNote: seriesContext.t2tDeliveryNote,
     bulkDealRepeatedPrints,
     bulkBlockConfirmation,
     promoterHoldingPct:
@@ -2265,7 +2445,9 @@ export async function analyzeStockWithV3Bot(
   ]);
   const closePrice = detail.summary.closePrice;
   const bhavHistory = detail.history;
-  const effectiveBars = mergeOhlcvWithBhav(yf.bars, bhavHistory);
+  const { bars: effectiveBars, seamMeta } = mergeOhlcvWithBhav(yf.bars, bhavHistory);
+  const marketSessionDates = nsePipeline.getTradingSessionDates();
+  const seriesContext = describeSeriesDeliveryContext(detail.summary.series);
 
   const phase2SectorMacroNews = evaluatePhase2SectorMacroNews({
     sector: detail.summary.providerSector || indianFund?.providerSector || '',
@@ -2309,6 +2491,7 @@ export async function analyzeStockWithV3Bot(
     bhavHistory,
     bulkDeals,
     indianFund,
+    marketSessionDates,
   });
 
   const phase6EntryTriggers = evaluatePhase6EntryTriggers(
@@ -2316,10 +2499,10 @@ export async function analyzeStockWithV3Bot(
     phase5Accumulation.aboveVwap
   );
 
-  // Phase 7: Risk Management
+  // Phase 7: Risk Management (using corporate-action-aligned effectiveBars so swing low shares closePrice basis)
   const recentSwingLow =
-    yf.bars.length >= 10
-      ? Math.min(...yf.bars.slice(-10).map((b) => b.low))
+    effectiveBars.length >= 10
+      ? Math.min(...effectiveBars.slice(-10).map((b) => b.low))
       : Math.min(...bhavHistory.slice(-10).map((b) => b.low ?? closePrice));
   const swingStop = recentSwingLow * 0.99;
   const stop8 = closePrice * 0.92;
@@ -2393,6 +2576,10 @@ export async function analyzeStockWithV3Bot(
       asOfDate: detail.summary.latestDate,
       closePrice,
       isIpo: detail.summary.isIpo,
+      series: detail.summary.series,
+      isT2tSeries: seriesContext.isT2tSeries,
+      settlementSeriesType: seriesContext.settlementSeriesType,
+      t2tDeliveryNote: seriesContext.t2tDeliveryNote,
       marketCapCr: capInfo.marketCapCr,
       marketCapCategory: capInfo.marketCapCategory,
       paperTradingMode: true,
@@ -2401,8 +2588,11 @@ export async function analyzeStockWithV3Bot(
         ...(detail.summary.isIpo
           ? ['IPO Sector (<1Y Cohort): Evaluated with newly listed allowance for sparse multi-year history.']
           : []),
+        ...(seriesContext.t2tDeliveryNote ? [seriesContext.t2tDeliveryNote] : []),
+        ...(seamMeta.summaryNote ? [seamMeta.summaryNote] : []),
         'Any unavailable field is explicitly marked DATA NOT AVAILABLE.',
       ],
+      corporateActionSeam: seamMeta,
       phase1Regime: {
         verdict: dashboard.regime.regimeVerdict,
         reasons: dashboard.regime.regimeReasons,
@@ -2575,6 +2765,10 @@ export async function analyzeStockWithV3Bot(
     asOfDate: detail.summary.latestDate,
     closePrice,
     isIpo: detail.summary.isIpo,
+    series: detail.summary.series,
+    isT2tSeries: seriesContext.isT2tSeries,
+    settlementSeriesType: seriesContext.settlementSeriesType,
+    t2tDeliveryNote: seriesContext.t2tDeliveryNote,
     swingTier: detail.summary.swingTier,
     delivPer: detail.summary.delivPer,
     marketCapCr: capInfo.marketCapCr,
@@ -2585,8 +2779,11 @@ export async function analyzeStockWithV3Bot(
       ...(detail.summary.isIpo
         ? ['IPO Sector (<1Y Cohort): Evaluated with adaptive Bar/Fundamental gates for newly listed companies.']
         : []),
+      ...(seriesContext.t2tDeliveryNote ? [seriesContext.t2tDeliveryNote] : []),
+      ...(seamMeta.summaryNote ? [seamMeta.summaryNote] : []),
       'Any unverified metric (such as Promoter Pledge %) remains explicitly marked DATA NOT AVAILABLE.',
     ],
+    corporateActionSeam: seamMeta,
     phase1Regime: {
       verdict: dashboard.regime.regimeVerdict,
       reasons: dashboard.regime.regimeReasons,
@@ -2821,7 +3018,9 @@ function summarizeBacktestTrades(
   };
 }
 
-function simulateTradesOnSeries(params: {
+export const BOT_BACKTEST_ROUND_TRIP_COST_PCT = 0.4;
+
+export function simulateTradesOnSeries(params: {
   bars: OhlcvBar[];
   splitIdx: number;
   holdDays: number;
@@ -2856,10 +3055,11 @@ function simulateTradesOnSeries(params: {
 
     for (let j = i + 1; j <= exitIdx; j++) {
       const b = bars[j];
-      if (b.low <= trailingStop) {
+      const hasGapDownStop = b.open > 0 && b.open <= trailingStop;
+      if (hasGapDownStop || b.low <= trailingStop) {
         exitIdx = j;
-        exitPrice = trailingStop;
-        outcome = trailingStop >= entryPrice ? 'TARGET' : 'STOP';
+        exitPrice = b.open > 0 && b.open < trailingStop ? b.open : trailingStop;
+        outcome = exitPrice >= entryPrice ? 'TARGET' : 'STOP';
         break;
       }
       if (b.high >= targetPrice) {
@@ -2874,7 +3074,8 @@ function simulateTradesOnSeries(params: {
       }
     }
 
-    const retPct = ((exitPrice - entryPrice) / entryPrice) * 100;
+    const rawRetPct = ((exitPrice - entryPrice) / entryPrice) * 100;
+    const retPct = rawRetPct - BOT_BACKTEST_ROUND_TRIP_COST_PCT;
     trades.push({
       entryDate: nextBar.date,
       exitDate: bars[exitIdx].date,
@@ -3034,6 +3235,8 @@ export async function runBotBacktestFramework(
 
   const activePrimary = fullTrades.length >= 3 ? fullTrades : trendTrades.length >= 3 ? trendTrades : baselineTrades;
 
+  const botSeamMeta = inspectIntraSeriesSplitSeams(bars);
+
   return {
     symbol: sym,
     paperTradingMode: true,
@@ -3060,6 +3263,7 @@ export async function runBotBacktestFramework(
       summarizeBacktestTrades('5. Full Filter (Trend + Burst>=10 + 1.25x Vol)', fullTrades),
     ],
     recentTrades: [...activePrimary].reverse().slice(0, 12),
+    corporateActionSeam: botSeamMeta,
   };
 }
 

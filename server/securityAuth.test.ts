@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Request, Response } from 'express';
 import { createAdminAuthManager } from './adminAuth.ts';
+import { AuthRateLimiter } from './authRateLimiter.ts';
 
 function createMockRes() {
   const resState = {
@@ -138,4 +139,115 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
     assert.equal(catalystFetcherSrc.includes("os.tmpdir(), 'nse-bse-api-cache'"), true);
     assert.equal(catalystFetcherSrc.includes("cookieDir: path.join(process.cwd(), 'data')"), false);
   });
+
+  it('enforces requireAdminOnRefresh only when refresh is requested and protects Gemini research in server.ts', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-refresh-test-'));
+    const storePath = path.join(tmpDir, '.admin_auth.json');
+
+    try {
+      const auth = createAdminAuthManager({
+        storePath,
+        getEnvPasscode: () => 'RefreshSecret!2026',
+      });
+      const login = auth.loginWithPasscode('RefreshSecret!2026');
+      assert.equal(login.ok, true);
+      assert.ok(login.token);
+
+      // Unauthenticated cached read (no refresh) must pass
+      let nextCalled = false;
+      const cachedRes = createMockRes();
+      auth.requireAdminOnRefresh(
+        { headers: {}, query: {}, body: {} } as unknown as Request,
+        cachedRes.res,
+        () => {
+          nextCalled = true;
+        }
+      );
+      assert.equal(nextCalled, true);
+
+      // Unauthenticated ?refresh=1, ?refresh=true, and body.refresh=true must be blocked with 401
+      for (const reqShape of [
+        { headers: {}, query: { refresh: '1' }, body: {} },
+        { headers: {}, query: { refresh: 'true' }, body: {} },
+        { headers: {}, query: {}, body: { refresh: true } },
+      ]) {
+        nextCalled = false;
+        const blocked = createMockRes();
+        auth.requireAdminOnRefresh(reqShape as unknown as Request, blocked.res, () => {
+          nextCalled = true;
+        });
+        assert.equal(nextCalled, false);
+        assert.equal(blocked.resState.statusCode, 401);
+      }
+
+      // Authenticated ?refresh=1 passes cleanly
+      nextCalled = false;
+      const allowed = createMockRes();
+      auth.requireAdminOnRefresh(
+        {
+          headers: { authorization: `Bearer ${login.token}` },
+          query: { refresh: '1' },
+          body: {},
+        } as unknown as Request,
+        allowed.res,
+        () => {
+          nextCalled = true;
+        }
+      );
+      assert.equal(nextCalled, true);
+
+      // Verify server.ts routes wire auth middleware cleanly
+      const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
+      assert.equal(
+        serverSrc.includes("app.post('/api/ecms/gemini-research', adminAuth.requireAdminAuth"),
+        true
+      );
+      assert.equal(
+        serverSrc.includes("app.get('/api/stock/:symbol/live-quote', adminAuth.requireAdminOnRefresh"),
+        true
+      );
+      assert.equal(
+        serverSrc.includes("app.post('/api/stocks/live-quotes', adminAuth.requireAdminOnRefresh"),
+        true
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores spoofable X-Forwarded-For headers when trustProxy is disabled in AuthRateLimiter', () => {
+    const directLimiter = new AuthRateLimiter({
+      loginMaxAttempts: 2,
+      loginWindowMs: 60_000,
+    });
+
+    const spoofedReq1 = {
+      headers: { 'x-forwarded-for': '198.51.100.1' },
+      socket: { remoteAddress: '::ffff:203.0.113.9' },
+      app: { get: () => false },
+    } as unknown as Request;
+    const spoofedReq2 = {
+      headers: { 'x-forwarded-for': '198.51.100.2' },
+      socket: { remoteAddress: '::ffff:203.0.113.9' },
+      app: { get: () => false },
+    } as unknown as Request;
+
+    assert.equal(directLimiter.getClientIp(spoofedReq1), '203.0.113.9');
+    assert.equal(directLimiter.getClientIp(spoofedReq2), '203.0.113.9');
+
+    // Rotating X-Forwarded-For cannot bypass brute-force throttling on the real client IP
+    directLimiter.recordFailedLogin(directLimiter.getClientIp(spoofedReq1), 1000);
+    directLimiter.recordFailedLogin(directLimiter.getClientIp(spoofedReq2), 1100);
+    const blocked = directLimiter.checkLoginRateLimit(directLimiter.getClientIp(spoofedReq2), 1200);
+    assert.equal(blocked.allowed, false);
+
+    // When trustProxy is enabled, use Express-resolved req.ip or rightmost proxy hop
+    const proxiedLimiter = new AuthRateLimiter({ trustProxy: true });
+    const proxiedReq = {
+      headers: { 'x-forwarded-for': '1.2.3.4, 198.51.100.77' },
+      socket: { remoteAddress: '10.0.0.1' },
+    } as unknown as Request;
+    assert.equal(proxiedLimiter.getClientIp(proxiedReq), '198.51.100.77');
+  });
 });
+

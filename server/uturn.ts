@@ -9,7 +9,8 @@ import type {
   UTurnSessionCheck,
   UTurnStatus,
 } from '../src/types/trading.ts';
-import { calculateRvolSeries } from './technicalIndicators.ts';
+import { calculateMarketAlignedRvolSeries } from './technicalIndicators.ts';
+import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 
 export interface UTurnOptions {
   symbol?: string;
@@ -23,10 +24,38 @@ export interface UTurnOptions {
   correctionPct?: number;
   correctionInr?: number;
   zoneTolerancePct?: number;
+  marketSessionDates?: ReadonlyArray<string>;
 }
+
+const DAY_MS = 86_400_000;
 
 function round2(n: number): number {
   return Number(n.toFixed(2));
+}
+
+function resolveUturnMarketSessionDates(
+  history: ReadonlyArray<DailyBhavRow>,
+  providedDates?: ReadonlyArray<string>
+): string[] {
+  if (providedDates && providedDates.length > 0) {
+    return Array.from(new Set(providedDates.filter(Boolean))).sort();
+  }
+  const observed = history.map((r) => r.date).filter(Boolean).sort();
+  if (observed.length === 0) return [];
+  const startIso = observed[0];
+  const endIso = observed[observed.length - 1];
+  const startMs = Date.parse(`${startIso}T00:00:00Z`);
+  const endMs = Date.parse(`${endIso}T00:00:00Z`);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
+    return Array.from(new Set(observed));
+  }
+  const cal = loadNseTradingCalendar();
+  const out = new Set<string>(observed);
+  for (let ms = startMs; ms <= endMs; ms += DAY_MS) {
+    const iso = new Date(ms).toISOString().slice(0, 10);
+    if (isNseTradingDay(iso, cal)) out.add(iso);
+  }
+  return Array.from(out).sort();
 }
 
 export function evaluateUTurnConfirmation(
@@ -47,11 +76,13 @@ export function evaluateUTurnConfirmation(
     typeof options?.zoneTolerancePct === 'number' && options.zoneTolerancePct === 3 ? 3 : 2;
   const tolFrac = zoneTolerancePct / 100;
 
-  // Precompute RVOL per session (strict 21-point minimum: 20 prior sessions + 1 current day)
-  const rvolSeries: Array<number | null> = calculateRvolSeries(
-    valid.map((b) => b.volume),
-    20
+  // Precompute NSE calendar-aligned RVOL per session (strict 21-session window)
+  const marketSessionDates = resolveUturnMarketSessionDates(
+    history,
+    options?.marketSessionDates
   );
+  const rvolMap = calculateMarketAlignedRvolSeries(history, marketSessionDates, 20);
+  const rvolSeries: Array<number | null> = valid.map((b) => rvolMap.get(b.date) ?? null);
 
   // Auto-detect Peak Price & Date from cached window (take latest occurrence if tied)
   let autoPeakIdx = 0;
@@ -163,7 +194,7 @@ export function evaluateUTurnConfirmation(
   const zoneLow = uTurnTarget * (1 - tolFrac);
   const zoneHigh = uTurnTarget * (1 + tolFrac);
   const distFromTargetPct = ((latestClose - uTurnTarget) / uTurnTarget) * 100;
-  const inTargetZoneNow = latestClose >= zoneLow && latestClose <= zoneHigh;
+  const inTargetZoneNow = !noEpsDropInData && latestClose >= zoneLow && latestClose <= zoneHigh;
 
   const barTouchesZone = (b: DailyBhavRow & { close: number }): boolean => {
     const lo = b.low ?? b.close;
@@ -171,16 +202,18 @@ export function evaluateUTurnConfirmation(
     return (b.close >= zoneLow && b.close <= zoneHigh) || (lo <= zoneHigh && hi >= zoneLow);
   };
 
-  // Scan sessions after Peak to locate first entry into Target Zone
+  // Scan sessions after Peak to locate first entry into Target Zone (only when a valid target exists)
   let zoneTouchIdx: number | null = null;
-  for (let i = Math.min(scanStartIdx, valid.length); i < valid.length; i++) {
-    if (barTouchesZone(valid[i])) {
-      zoneTouchIdx = i;
-      break;
+  if (!noEpsDropInData) {
+    for (let i = Math.min(scanStartIdx, valid.length); i < valid.length; i++) {
+      if (barTouchesZone(valid[i])) {
+        zoneTouchIdx = i;
+        break;
+      }
     }
   }
 
-  const touchedTargetZone = zoneTouchIdx !== null;
+  const touchedTargetZone = !noEpsDropInData && zoneTouchIdx !== null;
   const latestRvol = rvolSeries[lastIdx];
   const latestDelivPer = latestBar.delivPer;
 
@@ -188,7 +221,7 @@ export function evaluateUTurnConfirmation(
   const subsequentSessions: UTurnSessionCheck[] = [];
   let triggerIdx: number | null = null;
 
-  if (zoneTouchIdx !== null) {
+  if (!noEpsDropInData && zoneTouchIdx !== null) {
     for (let i = zoneTouchIdx; i < valid.length; i++) {
       const b = valid[i];
       const prevC = i > 0 ? valid[i - 1].close : b.prevClose;
@@ -267,7 +300,7 @@ export function evaluateUTurnConfirmation(
   let verdictDetail: string;
 
   if (noEpsDropInData) {
-    status = 'ABOVE_ZONE';
+    status = 'INSUFFICIENT_DATA';
     if (epsPrev === null || epsCurr === null || avgPeRatio === null) {
       verdictLabel = 'EPS / PE Data Unavailable for Valuation Formula';
       verdictDetail =
@@ -399,6 +432,7 @@ export interface TurnaroundTopOptions {
   liveTrailingPE?: number | null;
   customEffectiveEps?: number | null;
   customPeakPe?: number | null;
+  marketSessionDates?: ReadonlyArray<string>;
 }
 
 export function evaluateTurnaroundTopConfirmation(
@@ -415,10 +449,12 @@ export function evaluateTurnaroundTopConfirmation(
   const latestBar = valid[lastIdx];
   const latestClose = latestBar.close;
 
-  const rvolSeries: Array<number | null> = calculateRvolSeries(
-    valid.map((b) => b.volume),
-    20
+  const marketSessionDates = resolveUturnMarketSessionDates(
+    history,
+    options?.marketSessionDates
   );
+  const rvolMap = calculateMarketAlignedRvolSeries(history, marketSessionDates, 20);
+  const rvolSeries: Array<number | null> = valid.map((b) => rvolMap.get(b.date) ?? null);
 
   const avgDelivSeries: Array<number | null> = valid.map((_b, i) => {
     if (i < 2) return null;
@@ -578,7 +614,7 @@ export function evaluateTurnaroundTopConfirmation(
       subsequentSessionsCount: 0,
       rejectedSessionsCount: 0,
       breakoutSessionsCount: 0,
-      status: 'BELOW_TOP_ZONE',
+      status: 'INSUFFICIENT_DATA',
       verdictLabel: reasonLabel,
       verdictDetail: reasonDetail,
       subsequentSessions: [],

@@ -15,6 +15,7 @@ import {
   validateBhavcopyFile,
 } from './liveFetcher.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { parseBhavDateToIso } from './csvParser.ts';
 
 const CSV_HEADER =
   'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
@@ -404,3 +405,85 @@ test('Handles unavailable latest NSE session safely without deleting valid histo
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('parseBhavDateToIso rejects unknown month names and impossible calendar dates without falling back to Jan', () => {
+  assert.equal(parseBhavDateToIso('13-Nov-2026'), '2026-11-13');
+  assert.equal(parseBhavDateToIso('2026-11-13'), '2026-11-13');
+  assert.equal(parseBhavDateToIso('31-Foo-2026'), '');
+  assert.equal(parseBhavDateToIso('31-Feb-2026'), '');
+  assert.equal(parseBhavDateToIso('2026-02-30'), '');
+  assert.equal(parseBhavDateToIso('not-a-date'), '');
+  assert.equal(parseBhavDateToIso(''), '');
+});
+
+test('NsePipelineEngine uses quoted CSV parsing in parseBhavcopyFileIntoHistory and rejects/skips invalid DATE1', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-csvquote-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    const iso = '2026-11-27';
+    const bhavDate = isoToBhavDate(iso);
+
+    // Header includes an extra quoted descriptive column containing commas before DELIV_PER
+    const header =
+      'SYMBOL, "META,NOTE", SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
+    const lines = [header];
+    lines.push(
+      `ALPHA, "Manufacturing, India", EQ, ${bhavDate}, 100.00, 101.00, 105.00, 99.50, 104.00, 102.50, 500000, 512.50, 4200, 380000, 76.00`
+    );
+    for (let i = 1; i < 110; i++) {
+      const sym = `STK${String(i).padStart(4, '0')}`;
+      lines.push(
+        `${sym}, "Sector, India", EQ, ${bhavDate}, 150.00, 150.00, 152.00, 149.00, 151.00, 150.50, 250000, 380.00, 1800, 110000, 44.00`
+      );
+    }
+    fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
+
+    const engine = new NsePipelineEngine({
+      rootDir: tmpRoot,
+      referenceIsoDate: iso,
+      asOfEodClosed: true,
+      minSessions: 1,
+    });
+    engine.ensureLoaded();
+
+    const alpha = engine.queryScreener({ q: 'ALPHA' }).rows.find((r) => r.symbol === 'ALPHA');
+    assert.ok(alpha, 'Expected ALPHA row parsed accurately across quoted CSV column with comma');
+    assert.equal(alpha.delivPer, 76);
+    assert.equal(alpha.closePrice, 104);
+
+    // Unknown month '15-Foo-2026' must be caught by validator (never treated as 2026-01-15)
+    const corruptLines = [...lines];
+    corruptLines[1] = `BETA, "Manufacturing, India", EQ, 15-Foo-2026, 100.00, 101.00, 105.00, 99.50, 104.00, 102.50, 500000, 512.50, 4200, 380000, 76.00`;
+    const badRes = validateBhavcopyCsvText(`${corruptLines.join('\n')}\n`, iso);
+    assert.equal(badRes.valid, false);
+    assert.equal(badRes.errorCode, 'DATE_MISMATCH');
+
+    // parseBhavcopyFileIntoHistory skips individual invalid-DATE1 rows even if invoked directly
+    const directFile = 'sec_bhavdata_full_badrow.csv';
+    fs.writeFileSync(
+      path.join(deliveryDir, directFile),
+      [
+        header,
+        `GAMMA, "Quoted, Note", EQ, 15-Foo-2026, 150.00, 150.00, 152.00, 149.00, 151.00, 150.50, 250000, 380.00, 1800, 110000, 44.00`,
+      ].join('\n'),
+      'utf-8'
+    );
+    (
+      engine as unknown as {
+        parseBhavcopyFileIntoHistory: (
+          dir: string,
+          f: string,
+          isoDate: string,
+          allowed: Set<string>
+        ) => void;
+      }
+    ).parseBhavcopyFileIntoHistory(deliveryDir, directFile, iso, new Set(['EQ', 'BE', 'BZ']));
+    const gammaHistory = (
+      engine as unknown as { historyBySymbol: Map<string, unknown[]> }
+    ).historyBySymbol.get('GAMMA');
+    assert.equal(gammaHistory, undefined);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+

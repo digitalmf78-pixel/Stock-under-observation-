@@ -163,13 +163,13 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
       }
     }
 
-    // Negative finite interestCoverage must be preserved as FAIL (never dropped to MISSING)
+    // Negative finite interestCoverage must be preserved as FAIL (never dropped to MISSING) when official evidence is complete
     const { verifyFundamentalIntegrity } = await import('./services/fundamentalService.ts');
     const negPayload = {
       symbol: 'TESTNEG',
       asOfDate: '2026-11-29',
       source: 'NSE XBRL',
-      sourceUrl: '',
+      sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_FY26.xml',
       sources: ['NSE XBRL'],
       reportingBasis: 'STANDALONE' as const,
       financialPeriodEnd: '2026-03-31',
@@ -207,11 +207,84 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
       publicHoldingPct: 30,
       shareholdingQuarters: [],
       annualYears: [],
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-03-31',
+          periodType: 'QUARTERLY' as const,
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_Q4.xml',
+          filingReference: 'NSE-XBRL-TESTNEG-Q4-2026',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'Q4 FY26 YoY Revenue Growth',
+        },
+        profitGrowthPct: {
+          period: '2026-03-31',
+          periodType: 'QUARTERLY' as const,
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_Q4.xml',
+          filingReference: 'NSE-XBRL-TESTNEG-Q4-2026',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'Q4 FY26 YoY Net Profit Growth',
+        },
+        roePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL' as const,
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_FY26.xml',
+          filingReference: 'NSE-XBRL-TESTNEG-FY26',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Return on Equity',
+        },
+        rocePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL' as const,
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_FY26.xml',
+          filingReference: 'NSE-XBRL-TESTNEG-FY26',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Return on Capital Employed',
+        },
+        debtToEquity: {
+          period: '2026-03-31',
+          periodType: 'POINT_IN_TIME' as const,
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_FY26.xml',
+          filingReference: 'NSE-XBRL-TESTNEG-FY26',
+          units: 'Ratio',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Total Debt / Shareholders Equity',
+        },
+        interestCoverage: {
+          period: '2026-03-31',
+          periodType: 'QUARTERLY' as const,
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_Q4.xml',
+          filingReference: 'NSE-XBRL-TESTNEG-Q4-2026',
+          units: 'x',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'Q4 FY26 EBIT / Finance Costs (-1.50x)',
+        },
+        operatingCashFlowInr: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL' as const,
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/TESTNEG_FY26.xml',
+          filingReference: 'NSE-XBRL-TESTNEG-FY26',
+          units: 'INR',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Cash Flow from Operating Activities',
+        },
+      },
       fetchedAtUtc: '2026-11-29T00:00:00Z',
     };
     const negReport = verifyFundamentalIntegrity(negPayload);
     const icCheck = negReport.metricChecks.find((c: { key: string }) => c.key === 'interestCoverage');
     assert.equal(icCheck?.status, 'FAIL');
+    assert.equal(negReport.status, 'VERIFIED');
     assert.equal(negReport.financialStatus, 'FAIL');
   });
 
@@ -309,8 +382,8 @@ describe('Fundamental Source Provenance & Seven-Metric Evidence Audit', async ()
     }
   });
 
-  it('handles BSE filing records with true verification', () => {
-    const payload = {
+  it('handles BSE filing records only when each metric carries independent official evidence (rejecting global fallbacks)', () => {
+    const baseBse = {
       symbol: 'TESTBSE',
       asOfDate: '2026-11-29',
       source: 'BSE Official Filing',
@@ -357,19 +430,105 @@ describe('Fundamental Source Provenance & Seven-Metric Evidence Audit', async ()
       fetchedAtUtc: '2026-11-29T00:00:00Z',
     };
 
-    const report = verifyFundamentalIntegrity(payload);
+    // Without per-metric evidence, global bseFilingUrl / financialPeriodEnd must NOT verify the 7 metrics
+    const noMetricEvidenceReport = verifyFundamentalIntegrity(baseBse);
+    assert.equal(noMetricEvidenceReport.financialStatus, 'BLOCKED');
+    assert.equal(noMetricEvidenceReport.availabilityStatus, 'MISSING');
+    assert.equal(noMetricEvidenceReport.verifiedFieldsCount, 0);
+    assert.ok(noMetricEvidenceReport.metricChecks.every((c) => c.status === 'BLOCKED'));
+
+    const completeBse = {
+      ...baseBse,
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-03-31',
+          periodType: 'QUARTERLY' as const,
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/filing/123',
+          filingReference: 'BSE-FILING-123-Q4',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'Q4 FY26 YoY Revenue Growth',
+        },
+        profitGrowthPct: {
+          period: '2026-03-31',
+          periodType: 'QUARTERLY' as const,
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/filing/123',
+          filingReference: 'BSE-FILING-123-Q4',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'Q4 FY26 YoY Net Profit Growth',
+        },
+        roePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL' as const,
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/filing/123',
+          filingReference: 'BSE-FILING-123-AR',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Return on Equity',
+        },
+        rocePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL' as const,
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/filing/123',
+          filingReference: 'BSE-FILING-123-AR',
+          units: '%',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Return on Capital Employed',
+        },
+        debtToEquity: {
+          period: '2026-03-31',
+          periodType: 'POINT_IN_TIME' as const,
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/filing/123',
+          filingReference: 'BSE-FILING-123-BS',
+          units: 'Ratio',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Debt / Equity',
+        },
+        interestCoverage: {
+          period: '2026-03-31',
+          periodType: 'QUARTERLY' as const,
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/filing/123',
+          filingReference: 'BSE-FILING-123-Q4',
+          units: 'x',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'Q4 FY26 EBIT / Interest Expense',
+        },
+        operatingCashFlowInr: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL' as const,
+          source: 'BSE Official Filing',
+          sourceUrl: 'https://www.bseindia.com/filing/123',
+          filingReference: 'BSE-FILING-123-CF',
+          units: 'INR',
+          basis: 'STANDALONE' as const,
+          calculationBasis: 'FY26 Cash from Operating Activities',
+        },
+      },
+    };
+
+    const report = verifyFundamentalIntegrity(completeBse);
     assert.equal(report.bseFilingVerified, true);
+    assert.equal(report.officialSourceVerified, true);
     assert.equal(report.trustedIndianSource, true);
+    assert.equal(report.status, 'VERIFIED');
     assert.equal(report.financialStatus, 'PASS');
     assert.equal(report.availabilityStatus, 'COMPLETE');
     for (const chk of report.metricChecks) {
       assert.equal(chk.status, 'PASS');
       assert.ok(chk.period);
       assert.ok(chk.source);
+      assert.ok(chk.filingReference);
     }
   });
 
-  it('handles Screener-only records as secondary verified source', () => {
+  it('keeps Screener-only records visible as SECONDARY_ONLY and BLOCKED (never VERIFIED or PASS)', () => {
     const payload = {
       symbol: 'TESTSCR',
       asOfDate: '2026-11-29',
@@ -410,14 +569,45 @@ describe('Fundamental Source Provenance & Seven-Metric Evidence Audit', async ()
       publicHoldingPct: 20,
       shareholdingQuarters: [],
       annualYears: [],
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-03-31',
+          periodType: 'QUARTERLY' as const,
+          source: 'Screener.in (Secondary)',
+          sourceUrl: 'https://www.screener.in/company/TESTSCR/',
+          units: '%',
+          basis: 'CONSOLIDATED' as const,
+          calculationBasis: 'Screener Q4 YoY Sales Growth',
+        },
+        roePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL' as const,
+          source: 'Screener.in (Secondary)',
+          sourceUrl: 'https://www.screener.in/company/TESTSCR/',
+          units: '%',
+          basis: 'CONSOLIDATED' as const,
+          calculationBasis: 'Screener FY26 ROE',
+        },
+      },
       fetchedAtUtc: '2026-11-29T00:00:00Z',
     };
 
     const report = verifyFundamentalIntegrity(payload);
     assert.equal(report.secondarySourceVerified, true);
-    assert.equal(report.trustedIndianSource, true);
-    assert.equal(report.financialStatus, 'PASS');
-    assert.equal(report.availabilityStatus, 'COMPLETE');
+    assert.equal(report.officialSourceVerified, false);
+    assert.equal(report.status, 'SECONDARY_ONLY');
+    assert.notEqual(report.status, 'VERIFIED');
+    assert.equal(report.financialStatus, 'BLOCKED');
+    assert.equal(report.availabilityStatus, 'MISSING');
+    assert.equal(report.verifiedFieldsCount, 0);
+    for (const chk of report.metricChecks) {
+      assert.equal(chk.status, 'BLOCKED');
+      assert.equal(chk.value, null);
+    }
+    const rev = report.metricChecks.find((c) => c.key === 'revenueGrowthPct')!;
+    assert.equal(rev.source, 'Screener.in (Secondary)');
+    assert.equal(rev.secondaryValue, 12);
+    assert.ok(rev.formattedValue.includes('Secondary Only'));
   });
 
   it('handles Yahoo-only records as unverified fundamental source', () => {
@@ -472,6 +662,156 @@ describe('Fundamental Source Provenance & Seven-Metric Evidence Audit', async ()
     for (const chk of report.metricChecks) {
       assert.equal(chk.status, 'BLOCKED');
     }
+  });
+
+  it('validates each of the 7 metrics independently across all 9 required evidence fields with zero global fallback', async () => {
+    const { auditSevenMetricProfile } = await import('./fundamentalAudit.ts');
+    const makeOfficialEv = (filingRef: string) => ({
+      period: '2026-03-31',
+      periodType: 'ANNUAL' as 'ANNUAL' | 'QUARTERLY' | 'TTM' | 'POINT_IN_TIME' | 'UNKNOWN',
+      source: 'NSE XBRL',
+      sourceUrl: 'https://archives.nseindia.com/xbrl/STRICT_FY26.xml',
+      filingReference: filingRef,
+      units: '%',
+      basis: 'CONSOLIDATED' as 'CONSOLIDATED' | 'STANDALONE' | 'UNKNOWN',
+      calculationBasis: 'FY26 Official XBRL statement',
+    });
+
+    const fullInput = {
+      revenueGrowthPct: 15,
+      profitGrowthPct: 22,
+      roePct: 18,
+      rocePct: 21,
+      debtToEquity: 0.25,
+      interestCoverage: 8,
+      operatingCashFlowInr: 120e7,
+      metricEvidence: {
+        revenueGrowthPct: { ...makeOfficialEv('REF-REV'), periodType: 'QUARTERLY' as const },
+        profitGrowthPct: { ...makeOfficialEv('REF-PROF'), periodType: 'QUARTERLY' as const },
+        roePct: makeOfficialEv('REF-ROE'),
+        rocePct: makeOfficialEv('REF-ROCE'),
+        debtToEquity: { ...makeOfficialEv('REF-DE'), periodType: 'POINT_IN_TIME' as const, units: 'Ratio' },
+        interestCoverage: { ...makeOfficialEv('REF-IC'), periodType: 'QUARTERLY' as const, units: 'x' },
+        operatingCashFlowInr: { ...makeOfficialEv('REF-OCF'), units: 'INR' },
+      },
+    };
+
+    const fullOk = auditSevenMetricProfile(fullInput);
+    assert.equal(fullOk.financialStatus, 'PASS');
+    assert.equal(fullOk.passCount, 7);
+    assert.equal(fullOk.blockedCount, 0);
+
+    // Fail each required dimension independently on roePct while keeping the other 6 valid:
+    const faultCases: Array<{ label: string; mutate: () => typeof fullInput }> = [
+      {
+        label: 'non-finite value',
+        mutate: () => ({ ...fullInput, roePct: Number.NaN }),
+      },
+      {
+        label: 'non-official source',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: { ...fullInput.metricEvidence.roePct, source: 'BSE Live Quote' },
+          },
+        }),
+      },
+      {
+        label: 'invalid/Screener sourceUrl',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: {
+              ...fullInput.metricEvidence.roePct,
+              sourceUrl: 'https://www.screener.in/company/FOO/',
+            },
+          },
+        }),
+      },
+      {
+        label: 'missing filingReference',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: { ...fullInput.metricEvidence.roePct, filingReference: '' },
+          },
+        }),
+      },
+      {
+        label: 'missing reporting period',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: { ...fullInput.metricEvidence.roePct, period: 'Period N/A' },
+          },
+        }),
+      },
+      {
+        label: 'UNKNOWN periodType',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: { ...fullInput.metricEvidence.roePct, periodType: 'UNKNOWN' as const },
+          },
+        }),
+      },
+      {
+        label: 'UNKNOWN basis',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: { ...fullInput.metricEvidence.roePct, basis: 'UNKNOWN' as const },
+          },
+        }),
+      },
+      {
+        label: 'missing units',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: { ...fullInput.metricEvidence.roePct, units: '' },
+          },
+        }),
+      },
+      {
+        label: 'missing calculationBasis',
+        mutate: () => ({
+          ...fullInput,
+          metricEvidence: {
+            ...fullInput.metricEvidence,
+            roePct: { ...fullInput.metricEvidence.roePct, calculationBasis: '' },
+          },
+        }),
+      },
+    ];
+
+    for (const fc of faultCases) {
+      const res = auditSevenMetricProfile(fc.mutate());
+      const roe = res.metricChecks.find((c) => c.key === 'roePct')!;
+      assert.equal(roe.status, 'BLOCKED', `${fc.label} must BLOCK roePct`);
+      assert.equal(roe.value, null, `${fc.label} must null roePct verified value`);
+      assert.equal(res.financialStatus, 'BLOCKED', `${fc.label} must BLOCK overall financialStatus`);
+      assert.equal(res.passCount, 6, `${fc.label} must leave the other 6 independent metrics PASS`);
+      assert.equal(res.blockedCount, 1);
+    }
+
+    // One filing on revenueGrowthPct must never verify the remaining 6 metrics
+    const singleMetricOnly = auditSevenMetricProfile({
+      ...fullInput,
+      metricEvidence: {
+        revenueGrowthPct: fullInput.metricEvidence.revenueGrowthPct,
+      },
+    });
+    assert.equal(singleMetricOnly.passCount, 1);
+    assert.equal(singleMetricOnly.blockedCount, 6);
+    assert.equal(singleMetricOnly.financialStatus, 'BLOCKED');
   });
 });
 

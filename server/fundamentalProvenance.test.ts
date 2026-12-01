@@ -13,6 +13,7 @@ import {
 } from './services/fundamentalService.ts';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { resolveBotInterestCoverage } from './swingBotEngine.ts';
 
 const CSV_HEADER =
   'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
@@ -267,6 +268,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'ANNUAL',
           source: 'BSE Official Filing',
           sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          filingReference: 'BSE AR · Scrip 500999 · 2026-03-31',
           units: '%',
           basis: 'CONSOLIDATED',
           calculationBasis: 'FY26 Return on Equity',
@@ -276,6 +278,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'ANNUAL',
           source: 'BSE Official Filing',
           sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          filingReference: 'BSE AR · Scrip 500999 · 2026-03-31',
           units: '%',
           basis: 'CONSOLIDATED',
           calculationBasis: 'FY26 Return on Capital Employed',
@@ -285,6 +288,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'POINT_IN_TIME',
           source: 'BSE Official Filing',
           sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          filingReference: 'BSE BS · Scrip 500999 · 2026-09-30',
           units: 'Ratio',
           basis: 'CONSOLIDATED',
           calculationBasis: 'Sep-2026 Debt / Equity',
@@ -294,6 +298,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'QUARTERLY',
           source: 'BSE Official Filing',
           sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          filingReference: 'BSE TabResults_New · Scrip 500999 · 2026-09-30',
           units: 'x',
           basis: 'CONSOLIDATED',
           calculationBasis: 'Q2 FY27 EBIT / Interest Expense',
@@ -303,6 +308,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'ANNUAL',
           source: 'BSE Official Filing',
           sourceUrl: 'https://www.bseindia.com/stock-share-price/bsefiled/bsefiled/500999/financials-results/',
+          filingReference: 'BSE CF · Scrip 500999 · 2026-03-31',
           units: 'INR',
           basis: 'CONSOLIDATED',
           calculationBasis: 'FY26 Cash Flow from Operations',
@@ -517,12 +523,12 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     assert.equal(report.secondarySourceVerified, true);
     assert.equal(report.bseFilingVerified, false);
     assert.equal(report.bseQuoteMapped, true);
-    // 6 of 7 metrics available -> PARTIAL_DATA separated from BLOCKED financial status, and never VERIFIED
+    // Screener-only records stay SECONDARY_ONLY + BLOCKED and never promote to VERIFIED or PASS
     assert.notEqual(report.status, 'VERIFIED');
-    assert.equal(report.status, 'PARTIAL');
-    assert.equal(report.availabilityStatus, 'PARTIAL_DATA');
+    assert.equal(report.status, 'SECONDARY_ONLY');
+    assert.equal(report.availabilityStatus, 'MISSING');
     assert.equal(report.financialStatus, 'BLOCKED');
-    assert.equal(report.verifiedFieldsCount, 6);
+    assert.equal(report.verifiedFieldsCount, 0);
 
     const rev = report.metricChecks.find((c) => c.key === 'revenueGrowthPct')!;
     const roe = report.metricChecks.find((c) => c.key === 'roePct')!;
@@ -530,14 +536,21 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     const ic = report.metricChecks.find((c) => c.key === 'interestCoverage')!;
     const ocf = report.metricChecks.find((c) => c.key === 'operatingCashFlowInr')!;
 
+    assert.equal(rev.status, 'BLOCKED');
+    assert.equal(rev.value, null);
+    assert.equal(rev.secondaryValue, 20);
+    assert.ok(rev.formattedValue.includes('Secondary Only'));
     assert.equal(rev.period, '2026-09-30');
     assert.equal(rev.periodType, 'QUARTERLY');
     assert.equal(rev.source, 'Screener.in (Secondary)');
     assert.equal(rev.basis, 'CONSOLIDATED');
+    assert.equal(roe.status, 'BLOCKED');
     assert.equal(roe.period, '2026-03-31');
     assert.equal(roe.periodType, 'ANNUAL');
+    assert.equal(de.status, 'BLOCKED');
     assert.equal(de.period, '2026-09-30');
     assert.equal(de.periodType, 'POINT_IN_TIME');
+    assert.equal(ocf.status, 'BLOCKED');
     assert.equal(ocf.period, '2026-03-31');
     assert.equal(ocf.periodType, 'ANNUAL');
     assert.equal(ocf.units, 'INR');
@@ -637,9 +650,9 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
         BASISTEST: {
           symbol: 'BASISTEST',
           asOfDate: '2026-10-20',
-          source: 'Screener.in (Secondary)',
-          sourceUrl: 'https://www.screener.in/company/BASISTEST/consolidated/',
-          sources: ['Screener.in (Secondary)'],
+          source: 'NSE XBRL',
+          sourceUrl: 'https://archives.nseindia.com/xbrl/BASISTEST_CONSOL.xml',
+          sources: ['NSE XBRL'],
           reportingBasis: 'CONSOLIDATED',
           financialPeriodEnd: '2026-09-30',
           companyName: 'Basis Test Corp',
@@ -651,6 +664,68 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           debtToEquity: 0.15,
           interestCoverage: 11.0,
           operatingCashFlowInr: 5e9,
+          metricEvidence: {
+            revenueGrowthPct: {
+              period: '2026-09-30',
+              periodType: 'QUARTERLY',
+              source: 'NSE XBRL',
+              sourceUrl: 'https://archives.nseindia.com/xbrl/BASISTEST_CONSOL.xml',
+              filingReference: 'NSE-XBRL-BASIS-Q2',
+              units: '%',
+              basis: 'CONSOLIDATED',
+              calculationBasis: 'Consolidated Q2 YoY Revenue',
+            },
+            profitGrowthPct: {
+              period: '2026-09-30',
+              periodType: 'QUARTERLY',
+              source: 'NSE XBRL',
+              sourceUrl: 'https://archives.nseindia.com/xbrl/BASISTEST_CONSOL.xml',
+              filingReference: 'NSE-XBRL-BASIS-Q2',
+              units: '%',
+              basis: 'CONSOLIDATED',
+              calculationBasis: 'Consolidated Q2 YoY Profit',
+            },
+            roePct: {
+              period: '2026-03-31',
+              periodType: 'ANNUAL',
+              source: 'NSE XBRL',
+              sourceUrl: 'https://archives.nseindia.com/xbrl/BASISTEST_FY26.xml',
+              filingReference: 'NSE-XBRL-BASIS-FY26',
+              units: '%',
+              basis: 'CONSOLIDATED',
+              calculationBasis: 'Consolidated FY26 ROE',
+            },
+            debtToEquity: {
+              period: '2026-09-30',
+              periodType: 'POINT_IN_TIME',
+              source: 'NSE XBRL',
+              sourceUrl: 'https://archives.nseindia.com/xbrl/BASISTEST_CONSOL.xml',
+              filingReference: 'NSE-XBRL-BASIS-BS',
+              units: 'Ratio',
+              basis: 'CONSOLIDATED',
+              calculationBasis: 'Consolidated Sep-2026 Debt/Equity',
+            },
+            interestCoverage: {
+              period: '2026-09-30',
+              periodType: 'QUARTERLY',
+              source: 'NSE XBRL',
+              sourceUrl: 'https://archives.nseindia.com/xbrl/BASISTEST_CONSOL.xml',
+              filingReference: 'NSE-XBRL-BASIS-Q2',
+              units: 'x',
+              basis: 'CONSOLIDATED',
+              calculationBasis: 'Consolidated Q2 Interest Coverage',
+            },
+            operatingCashFlowInr: {
+              period: '2026-03-31',
+              periodType: 'ANNUAL',
+              source: 'NSE XBRL',
+              sourceUrl: 'https://archives.nseindia.com/xbrl/BASISTEST_FY26.xml',
+              filingReference: 'NSE-XBRL-BASIS-FY26',
+              units: 'INR',
+              basis: 'CONSOLIDATED',
+              calculationBasis: 'Consolidated FY26 Operating Cash Flow',
+            },
+          },
           fetchedAtUtc: '2026-10-20T09:00:00.000Z',
         },
       },
@@ -674,7 +749,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('never marks Screener-only 7/7 payloads VERIFIED, keeps per-metric evidence independent, and keeps missing evidence BLOCKED', () => {
+  it('never marks Screener-only 7/7 payloads VERIFIED, keeps per-metric evidence independent, and keeps missing/secondary metrics BLOCKED', () => {
     // 1. Negative/zero prior profit and negative-to-negative classification checks
     assert.equal(computeYoYPct(-20, -100), null);
     assert.equal(computeYoYPct(50, -100), null);
@@ -684,7 +759,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     assert.equal(negToNeg.classification, 'LOSS_REDUCTION');
     assert.equal(negToNeg.comparable, false);
 
-    // 2. Complete 7/7 Screener-only payload must NEVER receive VERIFIED status
+    // 2. Complete 7/7 Screener-only payload must NEVER receive VERIFIED or PASS status
     const screenerComplete = makeBasePayload({
       symbol: 'SCRFULL',
       source: 'Screener.in (Secondary)',
@@ -696,11 +771,13 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     const scrReport = verifyFundamentalIntegrity(screenerComplete);
     assert.equal(scrReport.officialSourceVerified, false);
     assert.equal(scrReport.secondarySourceVerified, true);
-    assert.equal(scrReport.verifiedFieldsCount, 7);
+    assert.equal(scrReport.verifiedFieldsCount, 0);
     assert.equal(scrReport.status, 'SECONDARY_ONLY');
+    assert.equal(scrReport.financialStatus, 'BLOCKED');
     assert.notEqual(scrReport.status, 'VERIFIED');
+    assert.ok(scrReport.metricChecks.every((c) => c.status === 'BLOCKED' && c.value === null));
 
-    // 3. Mixed NSE XBRL + Screener secondary + missing metric: each of 7 metrics keeps its own provenance, and missing remains BLOCKED
+    // 3. Mixed NSE XBRL + Screener secondary + missing metric: each of 7 metrics keeps its own provenance; Screener & missing remain BLOCKED
     const mixedOfficial = makeBasePayload({
       symbol: 'MIXEDPROV',
       source: 'NSE XBRL + Screener.in (Secondary)',
@@ -718,6 +795,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'QUARTERLY',
           source: 'NSE XBRL',
           sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_Q2.xml',
+          filingReference: 'NSE-XBRL-MIXED-Q2',
           units: '%',
           basis: 'STANDALONE',
           calculationBasis: 'NSE XBRL Q2 FY27 YoY Revenue',
@@ -727,6 +805,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'QUARTERLY',
           source: 'NSE XBRL',
           sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_Q2.xml',
+          filingReference: 'NSE-XBRL-MIXED-Q2',
           units: '%',
           basis: 'STANDALONE',
           calculationBasis: 'Loss Narrowed (-100 Cr to -20 Cr; non-comparable)',
@@ -746,6 +825,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'POINT_IN_TIME',
           source: 'NSE XBRL',
           sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_BS.xml',
+          filingReference: 'NSE-XBRL-MIXED-BS',
           units: 'Ratio',
           basis: 'STANDALONE',
           calculationBasis: 'Sep-2026 Balance Sheet Borrowings / Equity',
@@ -755,6 +835,7 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
           periodType: 'QUARTERLY',
           source: 'NSE XBRL',
           sourceUrl: 'https://archives.nseindia.com/xbrl/MIXEDPROV_Q2.xml',
+          filingReference: 'NSE-XBRL-MIXED-Q2',
           units: 'x',
           basis: 'STANDALONE',
           calculationBasis: 'Q2 FY27 EBIT / Interest',
@@ -772,17 +853,34 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     });
     const mixedReport = verifyFundamentalIntegrity(mixedOfficial);
     assert.equal(mixedReport.officialSourceVerified, true);
+    assert.equal(mixedReport.secondarySourceVerified, true);
     assert.equal(mixedReport.status, 'PARTIAL');
     assert.equal(mixedReport.financialStatus, 'BLOCKED');
     assert.equal(mixedReport.availabilityStatus, 'PARTIAL_DATA');
+    assert.equal(mixedReport.verifiedFieldsCount, 3);
 
     const byKey = new Map(mixedReport.metricChecks.map((c) => [c.key, c]));
+    assert.equal(byKey.get('revenueGrowthPct')?.status, 'PASS');
     assert.equal(byKey.get('revenueGrowthPct')?.source, 'NSE XBRL');
     assert.equal(byKey.get('revenueGrowthPct')?.periodType, 'QUARTERLY');
-    assert.equal(byKey.get('roePct')?.source, 'Screener.in (Secondary)');
-    assert.equal(byKey.get('roePct')?.periodType, 'ANNUAL');
+    assert.equal(byKey.get('revenueGrowthPct')?.filingReference, 'NSE-XBRL-MIXED-Q2');
+    assert.equal(byKey.get('debtToEquity')?.status, 'PASS');
     assert.equal(byKey.get('debtToEquity')?.periodType, 'POINT_IN_TIME');
     assert.equal(byKey.get('debtToEquity')?.sourceUrl, 'https://archives.nseindia.com/xbrl/MIXEDPROV_BS.xml');
+    assert.equal(byKey.get('interestCoverage')?.status, 'PASS');
+
+    // Screener-only metrics in mixed payload stay visible as secondary info AND BLOCKED
+    const roeChk = byKey.get('roePct')!;
+    assert.equal(roeChk.status, 'BLOCKED');
+    assert.equal(roeChk.value, null);
+    assert.equal(roeChk.source, 'Screener.in (Secondary)');
+    assert.equal(roeChk.periodType, 'ANNUAL');
+    assert.equal(roeChk.secondaryValue, mixedOfficial.roePct);
+
+    const ocfChk = byKey.get('operatingCashFlowInr')!;
+    assert.equal(ocfChk.status, 'BLOCKED');
+    assert.equal(ocfChk.value, null);
+    assert.equal(ocfChk.source, 'Screener.in (Secondary)');
 
     // Missing rocePct must stay BLOCKED without fabricated period/URL/value
     const roceChk = byKey.get('rocePct')!;
@@ -797,5 +895,64 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     assert.equal(pgChk.status, 'BLOCKED');
     assert.equal(pgChk.value, null);
     assert.equal(pgChk.statusDetail, 'LOSS_REDUCTION');
+
+    // Verify NsePipelineEngine matches exact same mixed-source blocking rules
+    const mixedRoot = createIsolatedFundRoot({
+      symbols: ['MIXEDPROV'],
+      overrides: {
+        MIXEDPROV: mixedOfficial as unknown as Record<string, unknown>,
+      },
+    });
+    const mixedEngine = new NsePipelineEngine({
+      rootDir: mixedRoot,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const mixedDetail = mixedEngine.getStockDetail('MIXEDPROV');
+    assert.ok(mixedDetail?.fundamentals);
+    assert.equal(mixedDetail.fundamentals.passCount, 3);
+    assert.equal(mixedDetail.fundamentals.blockedCount, 4);
+    assert.equal(mixedDetail.fundamentals.financialAuditStatus, 'BLOCKED');
+    assert.equal(mixedDetail.fundamentals.availabilityStatus, 'PARTIAL_DATA');
+    fs.rmSync(mixedRoot, { recursive: true, force: true });
+  });
+
+  it('resolveBotInterestCoverage never emits synthetic 999 for zero or missing interest', () => {
+    // 1) Zero interest expense + positive EBIT + debt-free -> ratio null with DEBT_FREE status (no 999)
+    const debtFree = resolveBotInterestCoverage({
+      yr0: { ebit: 120, interestExpense: 0 },
+      de0: 0,
+    });
+    assert.equal(debtFree.interestCoverage, null);
+    assert.equal(debtFree.status, 'DEBT_FREE');
+    assert.notEqual(debtFree.interestCoverage, 999);
+
+    // 2) Missing interest expense even when D/E is low -> UNAVAILABLE (no synthetic 999)
+    const missingInt = resolveBotInterestCoverage({
+      yr0: { ebit: 120, interestExpense: null },
+      de0: 0.01,
+    });
+    assert.equal(missingInt.interestCoverage, null);
+    assert.equal(missingInt.status, 'UNAVAILABLE');
+
+    // 3) Negative EBIT with positive interest -> computes negative ratio accurately
+    const negEbit = resolveBotInterestCoverage({
+      yr0: { ebit: -25, interestExpense: 10 },
+      de0: 1.2,
+    });
+    assert.equal(negEbit.interestCoverage, -2.5);
+    assert.equal(negEbit.status, 'COMPUTED');
+
+    // 4) Legacy cached 999 on a debt-free stock is sanitized to null / DEBT_FREE
+    const sanitizedLegacy = resolveBotInterestCoverage({
+      yr0: null,
+      de0: 0.0,
+      indianFund: { interestCoverage: 999 },
+    });
+    assert.equal(sanitizedLegacy.interestCoverage, null);
+    assert.equal(sanitizedLegacy.status, 'DEBT_FREE');
   });
 });
+

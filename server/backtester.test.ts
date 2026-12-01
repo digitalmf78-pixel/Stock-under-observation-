@@ -11,6 +11,10 @@ import {
   type BacktestYahooBar,
 } from './backtester.ts';
 import {
+  BOT_BACKTEST_ROUND_TRIP_COST_PCT,
+  simulateTradesOnSeries,
+} from './swingBotEngine.ts';
+import {
   buildSeriesDeliveryTimeline,
   computeDeliveryCategoryAtSlice,
 } from './deliveryClassifier.ts';
@@ -565,4 +569,173 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     assert.equal(delivOnlyResult.metricsByBasis.OHLCV_6M_PROXY.totalSignals, 0);
     assert.equal(delivOnlyResult.metricsByBasis.OHLCV_6M_PROXY.winRatePct, null);
   });
+
+  it('fills gap-down stop exits at bar.open in runDeliveryBacktestSimulation and removes dead Pre-Breakout filter', () => {
+    const sessions = listTradingDaysInRange('2026-07-01', '2026-11-27');
+    assert.ok(sessions.length >= 45);
+
+    const bhavHistory: DailyBhavRow[] = [];
+    for (let i = 0; i < 40; i++) {
+      const base = 100;
+      let prevClose = base;
+      let open = base;
+      let high = 102;
+      let low = 99;
+      let close = base;
+      let volume = 100_000;
+
+      if (i === 25) {
+        // Verified high-deliv breakout
+        prevClose = 100;
+        open = 101;
+        high = 112;
+        low = 100;
+        close = 110;
+        volume = 500_000;
+      } else if (i === 26) {
+        // Entry bar opens cleanly at 110
+        prevClose = 110;
+        open = 110;
+        high = 112;
+        low = 108;
+        close = 109;
+        volume = 150_000;
+      } else if (i === 27) {
+        // Gap-down below 5% stopLoss (104.50) opening at 92.00
+        prevClose = 109;
+        open = 92;
+        high = 95;
+        low = 90;
+        close = 93;
+        volume = 300_000;
+      }
+
+      bhavHistory.push({
+        symbol: 'GAPSTOP',
+        date: sessions[i],
+        series: 'EQ',
+        prevClose,
+        open,
+        high,
+        low,
+        close,
+        avgPrice: close,
+        volume,
+        turnoverLacs: Number(((close * volume) / 100_000).toFixed(2)),
+        trades: 1200,
+        delivQty: Math.round(volume * 0.72),
+        delivPer: 72,
+      });
+    }
+
+    const res = runDeliveryBacktestSimulation({
+      symbol: 'GAPSTOP',
+      bhavHistory,
+      marketSessionDates: sessions.slice(0, 40),
+      isIpo: false,
+      options: { holdDays: 10, targetR: 2, stopMode: 'PCT_5', signalScope: 'DELIV_AB_ONLY' },
+    });
+
+    assert.equal(res.trades.length, 1);
+    const trade = res.trades[0];
+    assert.equal(trade.outcome, 'STOP_HIT');
+    assert.equal(trade.entryPrice, 110);
+    assert.equal(trade.stopLoss, 104.5);
+    assert.equal(trade.exitPrice, 92, 'Gap-down stop must exit at bar.open (92), not stopLoss (104.5)');
+    // Raw return = (92 - 110)/110 = -16.3636%, minus 0.4% cost = -16.76%
+    assert.equal(trade.returnPct, -16.76);
+  });
+
+  it('fills gap-down trailing stops at b.open and deducts 0.4% round-trip cost in bot backtest', () => {
+    const sessions = listTradingDaysInRange('2025-01-01', '2026-11-27').slice(0, 230);
+    assert.equal(sessions.length, 230);
+
+    // 1) Gap-down stop-loss on bar 212 (open=85 < stopPrice=90)
+    const barsGapStop = sessions.map((date, idx) => {
+      if (idx === 210) return { date, open: 100, high: 101, low: 99, close: 100, volume: 100_000 };
+      if (idx === 211) return { date, open: 100, high: 103, low: 99, close: 102, volume: 100_000 }; // entry=100, stop=90
+      if (idx === 212) return { date, open: 85, high: 88, low: 84, close: 86, volume: 120_000 }; // gaps below 90!
+      return { date, open: 100, high: 101, low: 99, close: 100, volume: 100_000 };
+    });
+
+    const gapTrades = simulateTradesOnSeries({
+      bars: barsGapStop,
+      splitIdx: 215,
+      holdDays: 10,
+      stopPct: 10,
+      targetPct: 30,
+      phaseSet: 'TestGapStop',
+      signalFn: (idx) => idx === 210,
+    });
+
+    assert.equal(gapTrades.length, 1);
+    assert.equal(gapTrades[0].outcome, 'STOP');
+    assert.equal(gapTrades[0].exitPrice, 85, 'Bot stop gap-down must exit at bar.open (85)');
+    assert.equal(
+      gapTrades[0].returnPct,
+      Number((-15 - BOT_BACKTEST_ROUND_TRIP_COST_PCT).toFixed(2)),
+      'Bot backtest must deduct 0.4% round-trip transaction cost'
+    );
+
+    // 2) Breakeven trailing stop triggered at +20%, then gaps down below entryPrice -> exitPrice=b.open & outcome='STOP'
+    const barsBreakevenGap = sessions.map((date, idx) => {
+      if (idx === 210) return { date, open: 100, high: 101, low: 99, close: 100, volume: 100_000 };
+      if (idx === 211) return { date, open: 100, high: 122, low: 99, close: 118, volume: 100_000 }; // hits +20% -> trailingStop=100
+      if (idx === 212) return { date, open: 94, high: 96, low: 93, close: 95, volume: 100_000 }; // gaps open at 94 (< 100)
+      return { date, open: 100, high: 101, low: 99, close: 100, volume: 100_000 };
+    });
+
+    const beTrades = simulateTradesOnSeries({
+      bars: barsBreakevenGap,
+      splitIdx: 215,
+      holdDays: 10,
+      stopPct: 10,
+      targetPct: 30,
+      phaseSet: 'TestBreakevenGap',
+      signalFn: (idx) => idx === 210,
+    });
+    assert.equal(beTrades.length, 1);
+    assert.equal(beTrades[0].exitPrice, 94);
+    assert.equal(beTrades[0].outcome, 'STOP');
+    assert.equal(beTrades[0].returnPct, Number((-6 - BOT_BACKTEST_ROUND_TRIP_COST_PCT).toFixed(2)));
+  });
+
+  it('surfaces explicit T2T (BE/BZ) settlement metadata and clean corporateActionMeta on BacktestResult.coverage', () => {
+    const sessions = listTradingDaysInRange('2026-08-03', '2026-10-15').slice(0, 35);
+    const bhavHistory: DailyBhavRow[] = sessions.map((date, idx) => ({
+      symbol: 'T2TBE',
+      date,
+      series: 'BE',
+      prevClose: 100,
+      open: 100,
+      high: idx === 28 ? 112 : 101,
+      low: 99,
+      close: idx === 28 ? 111 : 100,
+      avgPrice: 100,
+      volume: idx === 28 ? 300_000 : 100_000,
+      turnoverLacs: idx === 28 ? 330 : 100,
+      trades: 800,
+      delivQty: idx === 28 ? 300_000 : 100_000,
+      delivPer: 100,
+    }));
+
+    const res = runDeliveryBacktestSimulation({
+      symbol: 'T2TBE',
+      bhavHistory,
+      marketSessionDates: sessions,
+      isIpo: false,
+      options: { holdDays: 5, targetR: 2, stopMode: 'PCT_5', signalScope: 'DELIV_AB_ONLY' },
+    });
+
+    assert.equal(res.coverage.series, 'BE');
+    assert.equal(res.coverage.isT2tSeries, true);
+    assert.equal(res.coverage.settlementSeriesType, 'T2T_MANDATORY');
+    assert.ok(res.coverage.t2tDeliveryNote?.includes('Trade-to-Trade'));
+    assert.equal(res.coverage.corporateActionMeta?.seamCount, 0);
+    assert.equal(res.coverage.corporateActionMeta?.hasUnadjustedSeamWarning, false);
+    if (res.trades.length > 0) {
+      assert.equal(res.trades[0].isT2tSeries, true);
+    }
+  });
 });
+

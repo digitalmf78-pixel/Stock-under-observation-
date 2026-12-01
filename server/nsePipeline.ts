@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseBhavDateToIso, parseCsvRecords, toNum } from './csvParser.ts';
+import { parseBhavDateToIso, parseCsvLine, parseCsvRecords, toNum } from './csvParser.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import {
   auditBhavcopyArchiveContinuity,
@@ -46,17 +46,17 @@ import {
   computeDeliveryCategoryAtSlice,
   computeDeliveryQuantityRatio,
   computeDynamicDeliveryStreak,
+  describeSeriesDeliveryContext,
   evaluateDeliveryQuantityRatio,
 } from './deliveryClassifier.ts';
 import {
+  auditSevenMetricProfile,
   classifyFundamentalFreshness,
   DEFAULT_MAX_DATA_AGE_DAYS,
-} from './fundamentalAudit.ts';
-import {
   isOfficialIndianSourceLabel,
   isScreenerSourceLabel,
   isYahooFundamentalSourceLabel,
-} from './services/fundamentalService.ts';
+} from './fundamentalAudit.ts';
 import type {
   AuditFreshnessTier,
   BhavcopyHealthReport,
@@ -65,10 +65,7 @@ import type {
   DailyBhavRow,
   DeliveryCategory,
   FundamentalAuditEntry,
-  FundamentalCoverage,
-  FundamentalFinancialStatus,
   FundamentalFreshness,
-  FundamentalMetricCheck,
   FundamentalMetricEvidence,
   FundamentalPeriodType,
   FundamentalProfile,
@@ -492,273 +489,52 @@ export class NsePipelineEngine {
     );
   }
 
-  private resolveEvidenceForMetric(
-    profile: FundamentalProfile,
-    key: SevenMetricKey,
-    value: number | null,
-    units: string,
-    defaultSourceLabel: string
-  ): FundamentalMetricEvidence {
-    const explicit = profile.metricEvidence?.[key];
-    const basis: FundamentalReportingBasis =
-      explicit?.basis && explicit.basis !== 'UNKNOWN'
-        ? explicit.basis
-        : profile.reportingBasis || 'UNKNOWN';
-    if (explicit) {
-      return {
-        period: explicit.period || '',
-        periodType: explicit.periodType || 'UNKNOWN',
-        source: explicit.source || (value !== null ? defaultSourceLabel : ''),
-        sourceUrl: explicit.sourceUrl || '',
-        filingReference: explicit.filingReference,
-        units: explicit.units || units,
-        basis,
-        calculationBasis: explicit.calculationBasis || '',
-      };
-    }
-
-    const validIso = (d: string | undefined): string =>
-      d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
-    const qIso = validIso(profile.epsCurrPeriod) || validIso(profile.financialPeriodEnd);
-    const annIso =
-      (validIso(profile.financialPeriodEnd) && profile.financialPeriodEnd.endsWith('-03-31')
-        ? profile.financialPeriodEnd
-        : '') || validIso(profile.financialPeriodEnd);
-
-    let period = '';
-    let periodType: FundamentalPeriodType = 'UNKNOWN';
-    let calculationBasis = '';
-
-    if (value === null) {
-      return {
-        period: '',
-        periodType: 'UNKNOWN',
-        source: defaultSourceLabel,
-        sourceUrl: '',
-        units,
-        basis,
-        calculationBasis: 'Missing metric evidence or unverified source',
-      };
-    }
-
-    if (key === 'revenueGrowthPct' || key === 'profitGrowthPct') {
-      period = qIso || annIso;
-      periodType = qIso ? 'QUARTERLY' : annIso ? 'ANNUAL' : 'UNKNOWN';
-      calculationBasis =
-        periodType === 'QUARTERLY'
-          ? `YoY Quarterly ${key === 'revenueGrowthPct' ? 'Revenue' : 'Net Profit'} Growth (${period})`
-          : `YoY Annual ${key === 'revenueGrowthPct' ? 'Revenue' : 'Net Profit'} Growth (${period || 'Latest'})`;
-    } else if (key === 'roePct' || key === 'rocePct') {
-      period = annIso || qIso;
-      periodType = period ? 'ANNUAL' : 'UNKNOWN';
-      calculationBasis = `${key === 'roePct' ? 'Return on Equity' : 'Return on Capital Employed'} (${period ? `FY ${period}` : 'Latest FY'})`;
-    } else if (key === 'debtToEquity') {
-      period = qIso || annIso;
-      periodType = period ? 'POINT_IN_TIME' : 'UNKNOWN';
-      calculationBasis = `Balance Sheet Borrowings / Equity (${period || 'Latest BS'})`;
-    } else if (key === 'interestCoverage') {
-      period = qIso || annIso;
-      periodType = qIso ? 'TTM' : annIso ? 'ANNUAL' : 'UNKNOWN';
-      calculationBasis = `${periodType === 'TTM' ? 'TTM / Quarterly' : 'Latest FY'} EBIT / Finance Costs (${period || 'Latest'})`;
-    } else {
-      period = annIso;
-      periodType = annIso ? 'ANNUAL' : 'UNKNOWN';
-      calculationBasis = `Annual Cash from Operating Activities (${annIso || 'Latest FY'})`;
-    }
-
-    return {
-      period,
-      periodType,
-      source: defaultSourceLabel,
-      sourceUrl: profile.officialFilingUrl || profile.sourceUrl || '',
-      units,
-      basis,
-      calculationBasis,
-    };
-  }
-
   private recomputeChecks(profile: FundamentalProfile): FundamentalProfile {
     const t = this.thresholds;
     const hasVerifiedSource = this.hasVerifiedFundamentalSource(profile);
-    const revenueGrowthPct = hasVerifiedSource ? this.finiteOrNull(profile.revenueGrowthPct) : null;
-    const profitStatusDetail = profile.metricEvidence?.profitGrowthPct?.statusDetail;
-    const isNonComparableProfit =
-      profitStatusDetail === 'TURNAROUND' ||
-      profitStatusDetail === 'LOSS_REDUCTION' ||
-      profitStatusDetail === 'LOSS_EXPANSION' ||
-      profitStatusDetail === 'LOSS_UNCHANGED' ||
-      profitStatusDetail === 'ZERO_PRIOR';
-    const profitGrowthPct =
-      hasVerifiedSource && !isNonComparableProfit
-        ? this.finiteOrNull(profile.profitGrowthPct)
-        : null;
-    const roePct = hasVerifiedSource ? this.finiteOrNull(profile.roePct) : null;
-    const rocePct = hasVerifiedSource ? this.finiteOrNull(profile.rocePct) : null;
-    const rawDe = hasVerifiedSource ? this.finiteOrNull(profile.debtToEquity) : null;
-    const debtToEquity = rawDe !== null && rawDe >= 0 ? rawDe : null;
-    const rawIc = hasVerifiedSource ? this.finiteOrNull(profile.interestCoverage) : null;
-    const isSynthetic999 =
-      rawIc === 999 &&
-      debtToEquity !== null &&
-      debtToEquity <= 0.02 &&
-      !profile.metricEvidence?.interestCoverage;
-    const interestCoverage = isSynthetic999 ? null : rawIc;
-    const operatingCashFlowInr = hasVerifiedSource
-      ? this.finiteOrNull(profile.operatingCashFlowInr)
-      : null;
-
-    const cleanSrcs = (profile.fundamentalSources || []).filter(
-      (s) => !isYahooFundamentalSourceLabel(s) && s !== 'BSE (.BO)' && s !== 'BSE Live Quote' && s !== 'NSE Live Quote'
-    );
-    const defaultSourceLabel = !hasVerifiedSource
-      ? isYahooFundamentalSourceLabel(profile.source) ||
-        (profile.fundamentalSources || []).some((s) => isYahooFundamentalSourceLabel(s))
+    const untrustedFallbackReason =
+      isYahooFundamentalSourceLabel(profile.source) ||
+      (profile.fundamentalSources || []).some((s) => isYahooFundamentalSourceLabel(s))
         ? 'Unverified (Yahoo Finance — Price Only)'
-        : profile.bseQuoteMapped
+        : profile.bseQuoteMapped && !profile.bseFilingVerified
           ? 'Unverified (BSE Live Quote Only)'
-          : 'Missing Source'
-      : cleanSrcs.length > 0
-        ? cleanSrcs
-            .map((s) => (s === 'Screener.in' ? 'Screener.in (Secondary)' : s))
-            .join(' + ')
-        : profile.source || 'Verified Source';
+          : 'Missing Source';
 
-    const buildCheck = (
-      key: SevenMetricKey,
-      label: string,
-      value: number | null,
-      formattedValue: string,
-      thresholdLabel: string,
-      units: string,
-      pass: boolean
-    ): FundamentalMetricCheck => {
-      const ev = this.resolveEvidenceForMetric(profile, key, value, units, defaultSourceLabel);
-      const metricIsYahoo = isYahooFundamentalSourceLabel(ev.source);
-      const effectiveValid = Boolean(hasVerifiedSource && !metricIsYahoo && value !== null);
-      return {
-        key,
-        label,
-        value: effectiveValid ? value : null,
-        formattedValue: effectiveValid ? formattedValue : 'Blocked',
-        thresholdLabel,
-        status: !effectiveValid ? 'BLOCKED' : pass ? 'PASS' : 'FAIL',
-        period: effectiveValid ? ev.period : '',
-        periodType: effectiveValid ? ev.periodType : 'UNKNOWN',
-        source: effectiveValid ? ev.source : defaultSourceLabel,
-        sourceUrl: effectiveValid ? ev.sourceUrl : '',
-        filingReference: ev.filingReference,
-        units: ev.units || units,
-        basis: ev.basis,
-        calculationBasis: effectiveValid
-          ? ev.calculationBasis
-          : !hasVerifiedSource
-            ? `Blocked: ${defaultSourceLabel}`
-            : 'Blocked: missing metric evidence',
-      };
-    };
+    const forceAllBlockedReason = !hasVerifiedSource
+      ? `Blocked: ${untrustedFallbackReason}`
+      : undefined;
 
-    const checks: FundamentalMetricCheck[] = [
-      buildCheck(
-        'revenueGrowthPct',
-        'Revenue Growth (YoY)',
-        revenueGrowthPct,
-        revenueGrowthPct !== null ? `${revenueGrowthPct.toFixed(2)}%` : 'Blocked',
-        `>= ${t.min_revenue_growth_pct}%`,
-        '%',
-        revenueGrowthPct !== null && revenueGrowthPct >= t.min_revenue_growth_pct
-      ),
-      buildCheck(
-        'profitGrowthPct',
-        'Profit Growth (YoY)',
-        profitGrowthPct,
-        profitGrowthPct !== null ? `${profitGrowthPct.toFixed(2)}%` : 'Blocked',
-        `>= ${t.min_profit_growth_pct}%`,
-        '%',
-        profitGrowthPct !== null && profitGrowthPct >= t.min_profit_growth_pct
-      ),
-      buildCheck(
-        'roePct',
-        'ROE',
-        roePct,
-        roePct !== null ? `${roePct.toFixed(2)}%` : 'Blocked',
-        `>= ${t.min_roe_pct}%`,
-        '%',
-        roePct !== null && roePct >= t.min_roe_pct
-      ),
-      buildCheck(
-        'rocePct',
-        'ROCE',
-        rocePct,
-        rocePct !== null ? `${rocePct.toFixed(2)}%` : 'Blocked',
-        `>= ${t.min_roce_pct}%`,
-        '%',
-        rocePct !== null && rocePct >= t.min_roce_pct
-      ),
-      buildCheck(
-        'debtToEquity',
-        'Debt / Equity',
-        debtToEquity,
-        debtToEquity !== null ? debtToEquity.toFixed(2) : 'Blocked',
-        `<= ${t.max_debt_to_equity}`,
-        'Ratio',
-        debtToEquity !== null && debtToEquity <= t.max_debt_to_equity
-      ),
-      buildCheck(
-        'interestCoverage',
-        'Interest Coverage',
-        interestCoverage,
-        interestCoverage !== null ? `${interestCoverage.toFixed(2)}x` : 'Blocked',
-        `>= ${t.min_interest_coverage}x`,
-        'x',
-        interestCoverage !== null && interestCoverage >= t.min_interest_coverage
-      ),
-      buildCheck(
-        'operatingCashFlowInr',
-        'Operating Cash Flow',
-        operatingCashFlowInr,
-        operatingCashFlowInr !== null ? this.formatInrCompact(operatingCashFlowInr) : 'Blocked',
-        t.require_positive_operating_cash_flow ? '> 0' : 'Optional',
-        'INR',
-        operatingCashFlowInr !== null &&
-          (!t.require_positive_operating_cash_flow || operatingCashFlowInr > 0)
-      ),
-    ];
-
-    const passCount = checks.filter((c) => c.status === 'PASS').length;
-    const failCount = checks.filter((c) => c.status === 'FAIL').length;
-    const blockedCount = checks.filter(
-      (c) => c.status === 'BLOCKED' || c.status === 'MISSING'
-    ).length;
-    const coverage: FundamentalCoverage =
-      !hasVerifiedSource || blockedCount === checks.length
-        ? 'MISSING'
-        : blockedCount === 0
-          ? 'COMPLETE'
-          : 'PARTIAL_DATA';
-    const financialAuditStatus: FundamentalFinancialStatus =
-      blockedCount > 0 || !hasVerifiedSource
-        ? 'BLOCKED'
-        : failCount > 0
-          ? 'FAIL'
-          : 'PASS';
+    const audit = auditSevenMetricProfile({
+      revenueGrowthPct: hasVerifiedSource ? this.finiteOrNull(profile.revenueGrowthPct) : null,
+      profitGrowthPct: hasVerifiedSource ? this.finiteOrNull(profile.profitGrowthPct) : null,
+      roePct: hasVerifiedSource ? this.finiteOrNull(profile.roePct) : null,
+      rocePct: hasVerifiedSource ? this.finiteOrNull(profile.rocePct) : null,
+      debtToEquity: hasVerifiedSource ? this.finiteOrNull(profile.debtToEquity) : null,
+      interestCoverage: hasVerifiedSource ? this.finiteOrNull(profile.interestCoverage) : null,
+      operatingCashFlowInr: hasVerifiedSource ? this.finiteOrNull(profile.operatingCashFlowInr) : null,
+      metricEvidence: profile.metricEvidence,
+      thresholds: t,
+      untrustedFallbackReason,
+      forceAllBlockedReason,
+    });
 
     return {
       ...profile,
-      revenueGrowthPct,
-      profitGrowthPct,
-      roePct,
-      rocePct,
-      debtToEquity,
-      interestCoverage,
-      operatingCashFlowInr,
-      checks,
-      passCount,
-      failCount,
-      missingCount: blockedCount,
-      blockedCount,
-      coverage,
-      availabilityStatus: coverage,
-      financialAuditStatus,
+      revenueGrowthPct: audit.verifiedValues.revenueGrowthPct,
+      profitGrowthPct: audit.verifiedValues.profitGrowthPct,
+      roePct: audit.verifiedValues.roePct,
+      rocePct: audit.verifiedValues.rocePct,
+      debtToEquity: audit.verifiedValues.debtToEquity,
+      interestCoverage: audit.verifiedValues.interestCoverage,
+      operatingCashFlowInr: audit.verifiedValues.operatingCashFlowInr,
+      checks: audit.metricChecks,
+      passCount: audit.passCount,
+      failCount: audit.failCount,
+      missingCount: audit.blockedCount,
+      blockedCount: audit.blockedCount,
+      coverage: audit.availabilityStatus,
+      availabilityStatus: audit.availabilityStatus,
+      financialAuditStatus: audit.financialStatus,
     };
   }
 
@@ -2986,7 +2762,7 @@ export class NsePipelineEngine {
     const lines = content.split(/\r?\n/);
     if (lines.length < 2) return;
 
-    const headerCols = lines[0].split(',').map((h) => h.trim());
+    const headerCols = parseCsvLine(lines[0].replace(/^\uFEFF/, '')).map((h) => h.trim());
     const idx = {
       SYMBOL: headerCols.indexOf('SYMBOL'),
       SERIES: headerCols.indexOf('SERIES'),
@@ -3008,12 +2784,18 @@ export class NsePipelineEngine {
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
       if (!line || line.trim() === '') continue;
-      const cols = line.split(',');
+      const cols = parseCsvLine(line);
       const sym = (cols[idx.SYMBOL] || '').trim().toUpperCase();
       const series = (cols[idx.SERIES] || '').trim().toUpperCase();
       if (!sym || !series) continue;
 
-      const rowIso = idx.DATE1 >= 0 && cols[idx.DATE1] ? parseBhavDateToIso(cols[idx.DATE1]) : iso;
+      const rawDateCell = idx.DATE1 >= 0 ? (cols[idx.DATE1] || '').trim() : '';
+      let rowIso = iso;
+      if (rawDateCell) {
+        const parsedDate = parseBhavDateToIso(rawDateCell);
+        if (!parsedDate) continue;
+        rowIso = parsedDate;
+      }
       const prevObs = this.latestBhavcopySeriesBySymbol.get(sym);
       if (
         !prevObs ||
@@ -3430,6 +3212,7 @@ export class NsePipelineEngine {
         epsCurrPeriod: fund?.epsCurrPeriod ?? '',
         avgPeRatio: fund?.trailingPE ?? null,
         correctionPct: 10,
+        marketSessionDates: this.sessionDates,
       });
 
       const hasEpsJump =
@@ -3454,6 +3237,7 @@ export class NsePipelineEngine {
             epsTtmPrev: fund?.epsTtmPrev ?? null,
             epsTtmCurr: fund?.epsTtmCurr ?? null,
             liveTrailingPE: fund?.trailingPE ?? null,
+            marketSessionDates: this.sessionDates,
           })
         : null;
 
@@ -3482,6 +3266,7 @@ export class NsePipelineEngine {
       const fundamentalVerified = Boolean(
         fund &&
           this.hasVerifiedFundamentalSource(fund) &&
+          fund.blockedCount === 0 &&
           (fund.coverage === 'COMPLETE' || fund.coverage === 'PARTIAL_DATA') &&
           (freshnessInfo.fundamentalFreshness === 'LATEST' ||
             freshnessInfo.fundamentalFreshness === 'OLD_3M') &&
@@ -3489,12 +3274,11 @@ export class NsePipelineEngine {
           fund.epsCurr !== null &&
           fund.trailingPE !== null &&
           fund.trailingPE > 0 &&
-          freshnessInfo.fundamentalSources.some(
-            (s) => isScreenerSourceLabel(s) || isOfficialIndianSourceLabel(s)
-          )
+          freshnessInfo.fundamentalSources.some((s) => isOfficialIndianSourceLabel(s))
       );
 
       const capInfo = classifyMarketCap(fund?.marketCapInr ?? null);
+      const seriesContext = describeSeriesDeliveryContext(latest.series);
 
       const row: ScreenerRow = {
         symbol: sym,
@@ -3588,6 +3372,9 @@ export class NsePipelineEngine {
         topTurnTarget: topTurnEval?.topTargetPrice ?? null,
         topTurnDistPct: topTurnEval?.distFromTopPct ?? null,
         topTurnStatus: topTurnEval?.status ?? null,
+        isT2tSeries: seriesContext.isT2tSeries,
+        settlementSeriesType: seriesContext.settlementSeriesType,
+        t2tDeliveryNote: seriesContext.t2tDeliveryNote,
       };
 
       return row;
@@ -4318,6 +4105,7 @@ export class NsePipelineEngine {
       IN_ZONE: 2,
       ABOVE_ZONE: 1,
       BROKEN_DOWN: 0,
+      INSUFFICIENT_DATA: -1,
     };
     const sorted = [...list].sort((a, b) => {
       let va = 0;
@@ -4418,6 +4206,7 @@ export class NsePipelineEngine {
       epsCurrPeriod: fund?.epsCurrPeriod ?? '',
       avgPeRatio:
         options?.avgPeRatio !== undefined ? options.avgPeRatio : (fund?.trailingPE ?? null),
+      marketSessionDates: this.sessionDates,
     });
   }
 
@@ -4440,6 +4229,7 @@ export class NsePipelineEngine {
       epsTtmPrev: fund?.epsTtmPrev ?? null,
       epsTtmCurr: fund?.epsTtmCurr ?? null,
       liveTrailingPE: fund?.trailingPE ?? null,
+      marketSessionDates: this.sessionDates,
     });
   }
 
@@ -4648,9 +4438,21 @@ export class NsePipelineEngine {
       }
     }
 
-    const ema21Traded = this.computeEmaSeries(tradedCloses, 21);
+    const ema21Period =
+      tradedCloses.length >= 21
+        ? 21
+        : summary.isIpo && tradedCloses.length >= 3
+          ? tradedCloses.length
+          : 21;
+    const rsi14Period =
+      tradedCloses.length >= 15
+        ? 14
+        : summary.isIpo && tradedCloses.length >= 4
+          ? tradedCloses.length - 1
+          : 14;
+    const ema21Traded = this.computeEmaSeries(tradedCloses, ema21Period);
     const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
-    const rsi14Traded = calculateWilderRsiSeries(tradedCloses, 14);
+    const rsi14Traded = calculateWilderRsiSeries(tradedCloses, rsi14Period);
     const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.sessionDates, 20);
 
     const historyWithMa = rawHistory.map((row, idx) => {

@@ -503,6 +503,14 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     });
   }
 
+  function requireAdminOnRefresh(req: Request, res: Response, next: NextFunction): void {
+    if (isTruthyRefreshFlag(req.query?.refresh) || isTruthyRefreshFlag(req.body?.refresh)) {
+      requireAdminAuth(req, res, next);
+      return;
+    }
+    next();
+  }
+
   return {
     getStatus,
     claimFirstPasscode,
@@ -510,8 +518,14 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     revokeToken,
     verifyToken,
     requireAdminAuth,
+    requireAdminOnRefresh,
     getSigningKey,
   };
 }
 
+export function isTruthyRefreshFlag(val: unknown): boolean {
+  return val === '1' || val === 'true' || val === true;
+}
+
 export const adminAuth = createAdminAuthManager();
+

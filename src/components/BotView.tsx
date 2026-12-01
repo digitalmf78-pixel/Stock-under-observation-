@@ -24,6 +24,7 @@ import type {
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { RecommendedPicksPanel } from './RecommendedPicksPanel';
 import { PaperTradingPanel } from './PaperTradingPanel';
+import { authFetch } from '../utils/authClient';
 
 type ScanScope = 'LIQUID_TIERS' | 'TOP_SECTORS' | 'DELIV_HIGH' | 'WATCHLIST' | 'IPO';
 
@@ -84,7 +85,8 @@ export const BotView: React.FC<BotViewProps> = ({
         if (qVal) params.set('q', qVal);
         if (opts?.forceRefresh) params.set('refresh', '1');
 
-        const res = await fetch(`/api/bot/daily-scan?${params.toString()}`);
+        const fetcher = opts?.forceRefresh ? authFetch : fetch;
+        const res = await fetcher(`/api/bot/daily-scan?${params.toString()}`);
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
         setMacroData(json.dashboard);

@@ -138,6 +138,8 @@ export interface FundamentalMetricCheck {
   basis: FundamentalReportingBasis;
   calculationBasis: string;
   statusDetail?: string;
+  secondaryValue?: number | null;
+  secondarySource?: string;
 }
 
 export interface FundamentalProfile {
@@ -331,7 +333,8 @@ export type UTurnStatus =
   | 'SUPPORT_HOLD'
   | 'IN_ZONE'
   | 'BROKEN_DOWN'
-  | 'ABOVE_ZONE';
+  | 'ABOVE_ZONE'
+  | 'INSUFFICIENT_DATA';
 
 export interface UTurnSessionCheck {
   date: string;
@@ -414,7 +417,8 @@ export type TurnaroundTopStatus =
   | 'ACTIVE_TOP_TRIGGER'
   | 'TOP_ZONE_WATCH'
   | 'TOP_BREAKOUT'
-  | 'BELOW_TOP_ZONE';
+  | 'BELOW_TOP_ZONE'
+  | 'INSUFFICIENT_DATA';
 
 export interface TurnaroundTopSessionCheck {
   date: string;
@@ -577,6 +581,9 @@ export interface ScreenerRow {
   topTurnTarget: number | null;
   topTurnDistPct: number | null;
   topTurnStatus: TurnaroundTopStatus | null;
+  isT2tSeries?: boolean;
+  settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+  t2tDeliveryNote?: string | null;
 }
 
 export interface MarketSentiment {
@@ -928,6 +935,30 @@ export type BacktestStopMode = 'ATR_1_5' | 'PCT_5' | 'PCT_7';
 export type BacktestSignalScope = 'ALL_6M' | 'DELIV_AB_ONLY';
 export type BacktestSignalBasis = 'VERIFIED_DELIV_AB' | 'OHLCV_6M_PROXY';
 
+export interface CorporateActionSeamSummary {
+  seamCount: number;
+  adjustedCount: number;
+  hasUnadjustedSeamWarning: boolean;
+  overlapSampleCount: number;
+  overlapScaleFactorApplied: number | null;
+  seams: Array<{
+    date: string;
+    prevDate: string | null;
+    kind:
+      | 'BHAVCOPY_EX_DATE'
+      | 'YAHOO_BHAVCOPY_OVERLAP'
+      | 'YAHOO_TO_BHAVCOPY_SEAM'
+      | 'INTRA_SERIES_DISCONTINUITY';
+    prevClose: number;
+    nextReferencePrice: number;
+    impliedFactor: number;
+    canonicalFactor: number | null;
+    adjusted: boolean;
+    note: string;
+  }>;
+  summaryNote: string | null;
+}
+
 export interface BacktestTrade {
   id: number;
   signalDate: string;
@@ -935,6 +966,7 @@ export interface BacktestTrade {
   exitDate: string;
   signalBasis: BacktestSignalBasis;
   series: string | null;
+  isT2tSeries?: boolean;
   deliveryCategory: DeliveryCategory | 'UNVERIFIED_6M';
   isIpoShortWindow?: boolean;
   delivPer: number | null;
@@ -989,6 +1021,11 @@ export interface BacktestResult {
     totalTradingSessions: number;
     nseDeliverySessions: number;
     sourceLabel: string;
+    series?: string | null;
+    isT2tSeries?: boolean;
+    settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+    t2tDeliveryNote?: string | null;
+    corporateActionMeta?: CorporateActionSeamSummary;
   };
   metrics: {
     totalSignals: number;
@@ -1369,12 +1406,17 @@ export interface BotStockAnalysis {
   asOfDate: string;
   closePrice: number;
   isIpo?: boolean;
+  series?: string;
+  isT2tSeries?: boolean;
+  settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+  t2tDeliveryNote?: string | null;
   swingTier?: string;
   delivPer?: number | null;
   marketCapCr?: number | null;
   marketCapCategory?: MarketCapCategory;
   paperTradingMode: boolean;
   dataCoverageNotes: string[];
+  corporateActionSeam?: CorporateActionSeamSummary;
   phase1Regime: {
     verdict: MarketRegimeSnapshot['regimeVerdict'];
     reasons: string[];
@@ -1539,6 +1581,17 @@ export interface BotStockAnalysis {
     delivery5dAvgPct: number | null;
     rvol: number | null;
     aboveVwap: boolean | null;
+    singleDayAvgPrice?: number | null;
+    rollingVwap5D?: number | null;
+    rollingVwap20D?: number | null;
+    anchoredVwap20D?: number | null;
+    aboveRollingVwap20D?: boolean | null;
+    obvLatest?: number | null;
+    obvChange20D?: number | null;
+    obvTrend20D?: 'RISING' | 'FALLING' | 'FLAT' | 'DATA NOT AVAILABLE';
+    isT2tSeries?: boolean;
+    settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+    t2tDeliveryNote?: string | null;
     bulkDealRepeatedPrints: number;
     bulkBlockConfirmation: {
       totalDeals30d: number;
@@ -1699,6 +1752,7 @@ export interface BotBacktestReport {
   outOfSample: BotBacktestPhaseMetrics;
   phaseAblation: BotBacktestPhaseMetrics[];
   recentTrades: BotBacktestTrade[];
+  corporateActionSeam?: CorporateActionSeamSummary;
 }
 
 export interface LiveStockQuote {

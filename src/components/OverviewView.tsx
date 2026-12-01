@@ -132,7 +132,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       setLiveLoading(true);
       setLiveError(null);
       try {
-        const res = await fetch('/api/stocks/live-quotes', {
+        const fetcher = forceRefresh ? authFetch : fetch;
+        const res = await fetcher('/api/stocks/live-quotes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ symbols, refresh: forceRefresh }),
@@ -1239,7 +1240,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
@@ -1397,6 +1398,92 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </tbody>
               </table>
             </div>
+
+            {/* Mobile Cards View */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {sectors.map((sec) => (
+                <div
+                  key={`m-sec-${sec.sector}`}
+                  className="p-4 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-sm text-slate-900">{sec.sector}</span>
+                        {sec.sector === 'IPO / Recent Listings' && (
+                          <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
+                            IPO
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-400">
+                        {sec.stockCount} stocks · {sec.liquidCount} liquid
+                      </div>
+                    </div>
+                    <span className={`shrink-0 px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded border ${
+                      sec.regime === 'LEADING'
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : sec.regime === 'IMPROVING'
+                          ? 'bg-blue-50 text-blue-800 border-blue-200'
+                          : sec.regime === 'NEUTRAL'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-rose-50 text-rose-800 border-rose-200'
+                    }`}>
+                      {sec.regime} ({sec.rotationScore})
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-1.5 font-mono text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-slate-500">5D Return:</span>{' '}
+                        <span className={(sec.avg5dReturnPct ?? 0) >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                          {sec.avg5dReturnPct !== null
+                            ? `${sec.avg5dReturnPct >= 0 ? '+' : ''}${sec.avg5dReturnPct.toFixed(2)}%`
+                            : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">EOD Chg:</span>{' '}
+                        <span className={(sec.avgChangePct ?? 0) >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                          {(sec.avgChangePct ?? 0) >= 0 ? '+' : ''}{(sec.avgChangePct ?? 0).toFixed(2)}%
+                        </span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60">
+                      <div>
+                        <span className="text-slate-500">Breadth:</span>{' '}
+                        <span className="text-slate-800">{sec.advancers}↑/{sec.decliners}↓ ({sec.breadthPct.toFixed(0)}%)</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Avg Deliv:</span>{' '}
+                        <span className="text-slate-800">{sec.avgDeliveryPct.toFixed(1)}%</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60">
+                      <div>
+                        <span className="text-slate-500">&gt;EMA21:</span>{' '}
+                        <span className="text-slate-800">{sec.aboveEma21Pct.toFixed(0)}%</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">T1+T2:</span>{' '}
+                        <span className="text-blue-700 font-semibold">{sec.tier1Count + sec.tier2Count}</span>
+                        <span className="text-slate-400"> ({sec.tier1Count} T1)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onFilterBySector(sec.sector)}
+                    className="w-full min-h-[42px] px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                  >
+                    <span>Filter Screener by Sector</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         );
       })()}
@@ -1505,7 +1592,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         )}
 
-        <div className="overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
@@ -1690,6 +1777,166 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </tbody>
           </table>
         </div>
+
+        {/* Mobile Cards View */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {data.topDeliveryMovers.map((row) => {
+            const lq = liveQuotes[row.symbol];
+            const hasLive = Boolean(lq?.available && lq.livePrice !== null);
+            const liveDiffPct =
+              hasLive && row.closePrice > 0
+                ? (((lq!.livePrice as number) - row.closePrice) / row.closePrice) * 100
+                : null;
+            const freshness = hasLive
+              ? evaluateQuoteFreshness({
+                  lastUpdated: lq!.lastUpdated,
+                  marketTimeUnixSec: lq!.marketTimestampSec,
+                  marketTimeIst: lq!.marketTimeIst,
+                  marketDateIst: lq!.marketDateIst,
+                  marketState: lq!.marketState,
+                })
+              : null;
+
+            return (
+              <div
+                key={`m-mover-${row.symbol}`}
+                className="p-4 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-sm font-bold text-blue-700">{row.symbol}</span>
+                      {getCapShortLabel(row.marketCapCategory) && (
+                        <span
+                          title={row.marketCapCr ? `MCap ₹${row.marketCapCr.toLocaleString('en-IN')} Cr` : undefined}
+                          className={`px-1 py-0.2 text-[9px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                            row.marketCapCategory
+                          )}`}
+                        >
+                          {getCapShortLabel(row.marketCapCategory)}
+                        </span>
+                      )}
+                      {row.ema21Cross44Bullish && (
+                        <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded">
+                          21×44
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                      <span
+                        className={
+                          row.swingTier === 'TIER_1_READY'
+                            ? 'text-emerald-700 font-semibold'
+                            : row.swingTier === 'TIER_2_ACCUMULATION'
+                              ? 'text-blue-700 font-medium'
+                              : row.swingTier === 'TIER_3_RVOL_WATCH'
+                                ? 'text-amber-700'
+                                : 'text-slate-400'
+                        }
+                      >
+                        {row.swingTier}
+                      </span>
+                      {' · '}
+                      {row.deliveryCategory}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono">
+                    <div className="text-slate-900 font-semibold">₹{row.closePrice.toFixed(2)}</div>
+                    <div className={`text-[11px] ${(row.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      {row.changePct !== null
+                        ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-1.5 font-mono text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-slate-500">RVOL:</span>{' '}
+                      <span className={row.rvolBand === 'HIGH' ? 'text-blue-700 font-semibold' : 'text-slate-700'}>
+                        {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Deliv Ratio:</span>{' '}
+                      <span className="text-slate-800">{row.delivQtyRatio !== null ? `${row.delivQtyRatio.toFixed(2)}x` : '—'}</span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60">
+                    <div>
+                      <span className="text-slate-500">RSI / ATR:</span>{' '}
+                      <span className="text-slate-700">
+                        {row.rsi14 !== null ? row.rsi14.toFixed(1) : '—'} / {row.atrPct !== null ? `${row.atrPct.toFixed(1)}%` : '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">Fund:</span>{' '}
+                      <span
+                        className={
+                          row.fundamentalCoverage === 'COMPLETE'
+                            ? 'text-emerald-700 font-medium'
+                            : row.fundamentalCoverage === 'PARTIAL_DATA'
+                              ? 'text-amber-700'
+                              : 'text-slate-400'
+                        }
+                      >
+                        {row.fundamentalCoverage}
+                        {row.fundamentalCoverage !== 'MISSING' ? ` (${row.fundamentalPassCount}/7)` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  {(hasLive || (!lq && liveLoading) || (lq && (!lq.available || lq.livePrice === null))) && (
+                    <div className="pt-1 border-t border-slate-200/60 flex items-center justify-between gap-2">
+                      <span className="text-slate-500">Live vs EOD:</span>
+                      {!lq && liveLoading ? (
+                        <span className="text-[11px] text-slate-400">Checking...</span>
+                      ) : lq && (!lq.available || lq.livePrice === null) ? (
+                        <span className="text-[10px] font-medium text-amber-700">DATA NOT AVAILABLE</span>
+                      ) : hasLive && freshness ? (
+                        <span className="inline-flex items-center gap-1 font-semibold">
+                          {freshness.isLive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />}
+                          <span className="text-slate-900">₹{(lq!.livePrice as number).toFixed(2)}</span>
+                          {freshness.badgeLabel && (
+                            <span
+                              className={`px-1 py-0.2 rounded text-[9px] font-bold uppercase text-white ${
+                                freshness.isStale ? 'bg-rose-600' : 'bg-slate-600'
+                              }`}
+                            >
+                              {freshness.badgeLabel}
+                            </span>
+                          )}
+                          {liveDiffPct !== null && (
+                            <span
+                              className={
+                                freshness.isStale
+                                  ? 'text-slate-500'
+                                  : liveDiffPct >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-700'
+                              }
+                            >
+                              ({liveDiffPct >= 0 ? '+' : ''}{liveDiffPct.toFixed(2)}%)
+                            </span>
+                          )}
+                        </span>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectSymbol(row.symbol)}
+                  className="w-full min-h-[42px] px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                >
+                  <span>Inspect Detail Audit</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Recent Signal History Snapshot */}
@@ -1712,7 +1959,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </button>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
@@ -1842,6 +2089,86 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               })}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile Cards View */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {data.recentSignals.map((sig, i) => {
+            const lq = liveQuotes[sig.symbol];
+            const hasLive = Boolean(lq?.available && lq.livePrice !== null && sig.closePrice && sig.closePrice > 0);
+            const liveDiffPct =
+              hasLive && sig.closePrice
+                ? (((lq!.livePrice as number) - sig.closePrice) / sig.closePrice) * 100
+                : null;
+            return (
+              <div
+                key={`m-sig-${sig.eodDate}-${sig.symbol}-${i}`}
+                className="p-4 space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono text-sm font-bold text-blue-700">{sig.symbol}</span>
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${
+                          sig.watchlistStatus === 'WATCH'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {sig.watchlistStatus}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">{sig.eodDate}</span>
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                      {sig.setupType} · {sig.deliveryCategory} · {sig.liquidityTier}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono">
+                    <div className="text-slate-900 font-semibold">₹{sig.closePrice?.toFixed(2) ?? '—'}</div>
+                    <div className="text-[11px] text-slate-500">V8 Score {sig.v8Score ?? '—'}</div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-1.5 font-mono text-xs">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-slate-500">RVOL:</span>{' '}
+                      <span className="text-slate-700">{sig.rvol !== null ? `${sig.rvol.toFixed(2)}x` : '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">5D Return:</span>{' '}
+                      <span className={sig.evalReturnPct === null ? 'text-slate-400' : sig.evalReturnPct >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                        {sig.evalReturnPct !== null
+                          ? `${sig.evalReturnPct >= 0 ? '+' : ''}${sig.evalReturnPct.toFixed(2)}%`
+                          : `PENDING (${sig.evalHorizons?.['5D']?.availableSessions ?? 0}/5d)`}
+                      </span>
+                    </div>
+                  </div>
+                  {hasLive && (
+                    <div className="pt-1 border-t border-slate-200/60 flex items-center justify-between">
+                      <span className="text-slate-500">Live Price:</span>
+                      <span className="font-semibold text-slate-900">
+                        ₹{(lq!.livePrice as number).toFixed(2)} {liveDiffPct !== null ? `(${liveDiffPct >= 0 ? '+' : ''}${liveDiffPct.toFixed(2)}%)` : ''}
+                      </span>
+                    </div>
+                  )}
+                  <div className="pt-1 border-t border-slate-200/60 text-[11px] text-slate-500">
+                    {sig.skipReasons.length > 0 ? sig.skipReasons.join(' · ') : 'All Gates Passed'}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onSelectSymbol(sig.symbol)}
+                  className="w-full min-h-[42px] px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                >
+                  <span>Inspect Signal Symbol</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -2025,7 +2352,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
+        <div className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
               <tr>
@@ -2222,6 +2549,132 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile Cards View */}
+        <div className="md:hidden divide-y divide-slate-100 max-h-[500px] overflow-y-auto">
+          {upcomingLoading ? (
+            <div className="p-8 text-center text-xs text-slate-500">Loading upcoming results...</div>
+          ) : !upcomingData || upcomingData.items.length === 0 ? (
+            <div className="py-8 px-4 text-center text-xs text-slate-500">
+              No upcoming result stocks match the selected filter ({upcomingWindow}). Note: NSE Q3 results typically start in early Jan; try &ldquo;All Upcoming&rdquo;.
+            </div>
+          ) : (
+            upcomingData.items.map((item) => {
+              const lq = liveQuotes[item.symbol];
+              const hasLive = Boolean(lq?.available && lq.livePrice !== null && item.closePrice > 0);
+              const liveDiffPct =
+                hasLive && item.closePrice > 0
+                  ? (((lq!.livePrice as number) - item.closePrice) / item.closePrice) * 100
+                  : null;
+              const freshness = hasLive
+                ? evaluateQuoteFreshness({
+                    lastUpdated: lq!.lastUpdated,
+                    marketTimeUnixSec: lq!.marketTimestampSec,
+                    marketTimeIst: lq!.marketTimeIst,
+                    marketDateIst: lq!.marketDateIst,
+                    marketState: lq!.marketState,
+                  })
+                : null;
+
+              return (
+                <div
+                  key={`m-up-${item.symbol}`}
+                  className="p-4 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-sm font-bold text-blue-700">{item.symbol}</span>
+                        {getCapShortLabel(item.marketCapCategory) && (
+                          <span
+                            title={item.marketCapCr ? `MCap ₹${item.marketCapCr.toLocaleString('en-IN')} Cr` : undefined}
+                            className={`px-1 py-0.2 text-[9px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                              item.marketCapCategory
+                            )}`}
+                          >
+                            {getCapShortLabel(item.marketCapCategory)}
+                          </span>
+                        )}
+                        {item.isIpo && (
+                          <span className="px-1 py-0.2 text-[9px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
+                            IPO
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-mono font-semibold text-indigo-800 mt-0.5">
+                        {item.nextResultDate} (in {item.daysToResult}d {item.isResultEstimate ? '· Est' : '· BSE'})
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 truncate max-w-[220px]">
+                        {item.companyName || item.sector}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right font-mono">
+                      <div className="text-slate-900 font-semibold">₹{item.closePrice.toFixed(2)}</div>
+                      <span className={`inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded border ${
+                        item.resultPolarity3M === 'POSITIVE'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : item.resultPolarity3M === 'NEGATIVE'
+                            ? 'bg-rose-50 text-rose-800 border-rose-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}>
+                        {item.resultPolarity3M}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-1.5 font-mono text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-slate-500">Tier / Deliv:</span>{' '}
+                        <span className="font-semibold text-slate-800">{item.swingTier}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">RVOL / Deliv%:</span>{' '}
+                        <span className={item.rvol !== null && item.rvol > 1.5 ? 'text-blue-700 font-semibold' : 'text-slate-700'}>
+                          {item.rvol !== null ? `${item.rvol.toFixed(2)}x` : '—'}
+                        </span>
+                        <span className="text-slate-500">
+                          {' '}· {item.delivPer !== null ? `${item.delivPer.toFixed(1)}%` : '—'}
+                        </span>
+                      </div>
+                    </div>
+                    {item.bulkBlockDealsCount > 0 && (
+                      <div className="pt-1 border-t border-slate-200/60 flex items-center justify-between">
+                        <span className="text-slate-500">30D Bulk/Block:</span>
+                        <span className={item.bulkBlockNetCr >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                          {item.bulkBlockNetCr >= 0 ? '+' : ''}₹{item.bulkBlockNetCr.toFixed(1)}Cr ({item.bulkBlockDealsCount})
+                        </span>
+                      </div>
+                    )}
+                    {hasLive && freshness && (
+                      <div className="pt-1 border-t border-slate-200/60 flex items-center justify-between gap-2">
+                        <span className="text-slate-500">Live Price:</span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-900">
+                          {freshness.isLive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />}
+                          <span>₹{(lq!.livePrice as number).toFixed(2)}</span>
+                          {liveDiffPct !== null && (
+                            <span className={freshness.isStale ? 'text-slate-500' : liveDiffPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                              ({liveDiffPct >= 0 ? '+' : ''}{liveDiffPct.toFixed(2)}%)
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onSelectSymbol(item.symbol)}
+                    className="w-full min-h-[42px] px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                  >
+                    <span>Inspect Stock Detail</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 

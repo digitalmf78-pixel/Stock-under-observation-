@@ -59,6 +59,11 @@ const STATUS_STYLE: Record<
     text: 'text-slate-800',
     badge: 'text-slate-600',
   },
+  INSUFFICIENT_DATA: {
+    banner: 'bg-slate-50 border-slate-200',
+    text: 'text-slate-700',
+    badge: 'text-slate-500',
+  },
 };
 
 const TOP_STATUS_STYLE: Record<
@@ -89,6 +94,11 @@ const TOP_STATUS_STYLE: Record<
     banner: 'bg-slate-50 border-slate-200',
     text: 'text-slate-800',
     badge: 'text-slate-600',
+  },
+  INSUFFICIENT_DATA: {
+    banner: 'bg-slate-50 border-slate-200',
+    text: 'text-slate-700',
+    badge: 'text-slate-500',
   },
 };
 

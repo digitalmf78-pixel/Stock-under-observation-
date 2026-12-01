@@ -10,3 +10,11 @@ data/nse_cookies*.json
 *cookies*.json
 *.cookie
 **/.admin_auth*
+**/paper_trades.json
+**/paper_trades.json.bak
+**/trade_journal.json
+**/trade_journal.json.bak
+**/watchlist.json
+**/watchlist.json.bak
+**/.revoked_tokens.json
+**/.revoked_tokens.json.bak

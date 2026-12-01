@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-11-30T15:27:35.156Z",
+  "updatedAtUtc": "2026-12-01T10:44:30.927Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -17518,7 +17518,7 @@
       {
         "symbol": "OMAXAUTO",
         "companyName": "Omax Autos Ltd",
-        "sector": "Consumer Cyclical",
+        "sector": "Auto Components & Equipments",
         "isIpo": false,
         "listingDate": "2003-02-24",
         "sessionsCount": 224,
@@ -17572,7 +17572,7 @@
       {
         "symbol": "SCHAEFFLER",
         "companyName": "Schaeffler India Ltd",
-        "sector": "Auto Components & Equipments",
+        "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "2002-07-01",
         "sessionsCount": 224,
@@ -17698,7 +17698,7 @@
       {
         "symbol": "VAML",
         "companyName": "Vedanta Aluminium Metal Ltd",
-        "sector": "Basic Materials",
+        "sector": "Aluminium",
         "isIpo": false,
         "listingDate": "2026-06-15",
         "sessionsCount": 116,
@@ -17932,7 +17932,7 @@
       {
         "symbol": "GMRAIRPORT",
         "companyName": "GMR Airports Ltd",
-        "sector": "Industrials",
+        "sector": "Airport & Airport services",
         "isIpo": false,
         "listingDate": "2006-08-21",
         "sessionsCount": 224,
@@ -18004,7 +18004,7 @@
       {
         "symbol": "PHOENIXLTD",
         "companyName": "Phoenix Mills Ltd",
-        "sector": "Real Estate",
+        "sector": "Residential, Commercial Projects",
         "isIpo": false,
         "listingDate": "2007-04-23",
         "sessionsCount": 224,
@@ -18058,7 +18058,7 @@
       {
         "symbol": "JSL",
         "companyName": "Jindal Stainless Ltd",
-        "sector": "Basic Materials",
+        "sector": "Iron & Steel",
         "isIpo": false,
         "listingDate": "2003-11-17",
         "sessionsCount": 224,
@@ -18166,7 +18166,7 @@
       {
         "symbol": "CIPLA",
         "companyName": "Cipla Ltd",
-        "sector": "Healthcare",
+        "sector": "Pharmaceuticals",
         "isIpo": false,
         "listingDate": "1996-01-01",
         "sessionsCount": 224,
@@ -18382,7 +18382,7 @@
       {
         "symbol": "PETRONET",
         "companyName": "Petronet LNG Ltd",
-        "sector": "Energy",
+        "sector": "LPG/CNG/PNG/LNG Supplier",
         "isIpo": false,
         "listingDate": "2004-03-26",
         "sessionsCount": 224,
@@ -18634,7 +18634,7 @@
       {
         "symbol": "COROMANDEL",
         "companyName": "Coromandel International Ltd",
-        "sector": "Basic Materials",
+        "sector": "Fertilizers",
         "isIpo": false,
         "listingDate": "2002-08-12",
         "sessionsCount": 224,
@@ -18760,7 +18760,7 @@
       {
         "symbol": "FORTIS",
         "companyName": "Fortis Healthcare Ltd",
-        "sector": "Healthcare",
+        "sector": "Hospital",
         "isIpo": false,
         "listingDate": "2007-05-09",
         "sessionsCount": 224,
@@ -18814,7 +18814,7 @@
       {
         "symbol": "ENDURANCE",
         "companyName": "Endurance Technologies Ltd",
-        "sector": "Auto Components & Equipments",
+        "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "2016-10-19",
         "sessionsCount": 224,
@@ -18850,7 +18850,7 @@
       {
         "symbol": "GLAND",
         "companyName": "Gland Pharma Ltd",
-        "sector": "Healthcare",
+        "sector": "Pharmaceuticals",
         "isIpo": false,
         "listingDate": "2020-11-20",
         "sessionsCount": 224,

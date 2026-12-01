@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseBhavDateToIso, toNum } from './csvParser.ts';
+import { parseBhavDateToIso, parseCsvLine, toNum } from './csvParser.ts';
 import {
   atomicWriteFileSync,
   atomicWriteJsonSync,
@@ -763,7 +763,7 @@ export function validateBhavcopyCsvText(
   }
 
   const headerRaw = lines[0].replace(/^\uFEFF/, '');
-  const columns = headerRaw.split(',').map((h) => h.trim().toUpperCase());
+  const columns = parseCsvLine(headerRaw).map((h) => h.trim().toUpperCase());
 
   const headerSeen = new Set<string>();
   for (const col of columns) {
@@ -849,7 +849,7 @@ export function validateBhavcopyCsvText(
   let validDeliveryRows = 0;
 
   for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',');
+    const cols = parseCsvLine(lines[i]);
     if (cols.length <= requiredMaxIdx) {
       malformedCount++;
       if (malformedCount > 5) {
