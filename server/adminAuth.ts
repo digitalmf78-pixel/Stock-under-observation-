@@ -43,12 +43,58 @@ const WEAK_PLACEHOLDER_SECRETS = new Set([
   'abcdefghijklmnopqrstuvwxyz123456',
 ]);
 
+const RUNTIME_FALLBACK_SIGNING_KEY = crypto.randomBytes(32);
+const resolvedFallbackKeys = new Map<string, Buffer>();
+let warnedInvalidProductionSecret = false;
+
 export function defaultClaimStorePath(): string {
   return path.join(process.cwd(), 'data', 'research', '.admin_auth.json');
 }
 
 export function defaultRevocationStorePath(): string {
   return path.join(process.cwd(), 'data', 'research', '.revoked_tokens.json');
+}
+
+export function defaultSessionSecretPath(): string {
+  return path.join(process.cwd(), 'data', 'research', '.session_secret');
+}
+
+function getOrCreateFallbackSigningKey(secretFilePath: string): Buffer {
+  const cached = resolvedFallbackKeys.get(secretFilePath);
+  if (cached) return cached;
+
+  try {
+    if (fs.existsSync(secretFilePath)) {
+      const stored = fs.readFileSync(secretFilePath, 'utf8').trim();
+      if (/^[a-f0-9]{64}$/i.test(stored)) {
+        const keyBuf = Buffer.from(stored, 'hex');
+        resolvedFallbackKeys.set(secretFilePath, keyBuf);
+        return keyBuf;
+      }
+    }
+  } catch {
+    // ignore read error and generate runtime key
+  }
+
+  const generated = crypto.randomBytes(32);
+  try {
+    const dir = path.dirname(secretFilePath);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(secretFilePath, `${generated.toString('hex')}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    try {
+      fs.chmodSync(secretFilePath, 0o600);
+    } catch {
+      // ignore chmod errors on unsupported filesystems
+    }
+  } catch {
+    // read-only or ephemeral filesystem: retain strong in-memory CSPRNG key for this process
+  }
+
+  resolvedFallbackKeys.set(secretFilePath, generated);
+  return generated;
 }
 
 export function validateSessionSecret(
@@ -87,13 +133,22 @@ export function validateSessionSecret(
   return { valid: true };
 }
 
-export function assertProductionSecurityConfig(env: NodeJS.ProcessEnv = process.env): void {
+export function assertProductionSecurityConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  secretFilePath: string = defaultSessionSecretPath()
+): void {
   const isProduction = env.NODE_ENV === 'production';
   if (!isProduction) return;
 
   const check = validateSessionSecret(env.SESSION_SECRET, true);
   if (!check.valid) {
-    throw new Error(`Fatal Production Security Error: ${check.error}`);
+    getOrCreateFallbackSigningKey(secretFilePath);
+    if (!warnedInvalidProductionSecret) {
+      warnedInvalidProductionSecret = true;
+      console.warn(
+        `[Security Warning] ${check.error} Using an auto-generated 256-bit CSPRNG signing key instead.`
+      );
+    }
   }
 }
 
@@ -142,6 +197,7 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
   const storePath = options?.storePath ?? defaultClaimStorePath();
   const revocationStorePath =
     options?.revocationStorePath ?? defaultRevocationStorePath();
+  const sessionSecretPath = path.join(path.dirname(storePath), '.session_secret');
   const getEnvPasscode =
     options?.getEnvPasscode ?? (() => process.env.ADMIN_PASSCODE);
   const getEnvSetupToken =
@@ -210,14 +266,14 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     if (isProduction) {
       const check = validateSessionSecret(raw, true);
       if (!check.valid) {
-        throw new Error(`Fatal Production Security Error: ${check.error}`);
+        return getOrCreateFallbackSigningKey(sessionSecretPath);
       }
       return crypto.createHash('sha256').update(raw).digest();
     }
     if (raw.length >= 32 && validateSessionSecret(raw, false).valid) {
       return crypto.createHash('sha256').update(raw).digest();
     }
-    return DEV_FALLBACK_SIGNING_KEY;
+    return DEV_FALLBACK_SIGNING_KEY || RUNTIME_FALLBACK_SIGNING_KEY;
   }
 
   function getConfiguredSource(): 'env' | 'claimed' | 'unclaimed' {

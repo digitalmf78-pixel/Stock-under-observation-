@@ -103,6 +103,99 @@ test('filePersistence: atomic writes, .bak recovery, corruption refusal, and con
   }
 });
 
+test('filePersistence: schema-invalid primary recovers from .bak without overwriting .bak and locks canonical paths', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-schema-bak-test-'));
+  try {
+    interface SampleStore {
+      version: number;
+      items: string[];
+    }
+    const isSampleStore = (p: unknown): p is SampleStore => {
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+      const obj = p as { version?: unknown; items?: unknown };
+      return obj.version === 1 && Array.isArray(obj.items);
+    };
+
+    const schemaTarget = path.join(tmpDir, 'schema-store.json');
+    atomicWriteJsonSync(
+      schemaTarget,
+      { version: 1, items: ['a'] },
+      { pretty: true, preserveBackup: true, validate: isSampleStore }
+    );
+    atomicWriteJsonSync(
+      schemaTarget,
+      { version: 1, items: ['a', 'b'] },
+      { pretty: true, preserveBackup: true, validate: isSampleStore }
+    );
+
+    // Corrupt primary with syntactically valid JSON that fails schema validation
+    fs.writeFileSync(
+      schemaTarget,
+      JSON.stringify({ version: 1, items: 'not-an-array' }),
+      'utf-8'
+    );
+
+    const recovered = readJsonSafe(schemaTarget, { version: 1, items: [] }, { validate: isSampleStore });
+    assert.deepEqual(recovered, { version: 1, items: ['a'] });
+
+    // Writing schema-invalid data must throw and leave both primary and .bak untouched
+    assert.throws(
+      () =>
+        atomicWriteJsonSync(
+          schemaTarget,
+          { version: 1, items: 'bad-payload' },
+          { preserveBackup: true, validate: isSampleStore }
+        ),
+      /Refusing to write invalid content/
+    );
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(`${schemaTarget}.bak`, 'utf-8')),
+      { version: 1, items: ['a'] }
+    );
+
+    // Subsequent valid write recovers primary cleanly WITHOUT backing up schema-invalid primary into .bak
+    atomicWriteJsonSync(
+      schemaTarget,
+      { version: 1, items: ['a', 'b', 'c'] },
+      { pretty: true, preserveBackup: true, validate: isSampleStore }
+    );
+    assert.deepEqual(JSON.parse(fs.readFileSync(schemaTarget, 'utf-8')), {
+      version: 1,
+      items: ['a', 'b', 'c'],
+    });
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(`${schemaTarget}.bak`, 'utf-8')),
+      { version: 1, items: ['a'] },
+      'Valid .bak must not be overwritten with schema-corrupted primary JSON'
+    );
+
+    // Canonical path locking across real vs symlinked directory paths
+    const realSub = path.join(tmpDir, 'real-sub');
+    const linkSub = path.join(tmpDir, 'link-sub');
+    fs.mkdirSync(realSub, { recursive: true });
+    fs.symlinkSync(realSub, linkSub, 'dir');
+
+    const realCounter = path.join(realSub, 'counter.json');
+    const linkCounter = path.join(linkSub, 'counter.json');
+    atomicWriteJsonSync(realCounter, { value: 0 }, { preserveBackup: true });
+
+    await Promise.all(
+      Array.from({ length: 10 }, (_, idx) =>
+        withFileLock(idx % 2 === 0 ? realCounter : linkCounter, async () => {
+          const cur = readJsonSafe(realCounter, { value: 0 }, { throwOnCorruptWithoutBackup: true });
+          if (idx % 3 === 0) await new Promise((r) => setTimeout(r, 4));
+          atomicWriteJsonSync(linkCounter, { value: cur.value + 1 }, { preserveBackup: true });
+        })
+      )
+    );
+
+    const finalShared = readJsonSafe(realCounter, { value: -1 });
+    assert.equal(finalShared.value, 10);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('NSE trading calendar and >=200 cached actual trading sessions integrity', () => {
   const calendar = loadNseTradingCalendar();
   assert.equal(isNseTradingDay('2026-11-08', calendar), true, 'Diwali Muhurat session should count as trading day');

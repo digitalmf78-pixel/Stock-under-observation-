@@ -855,6 +855,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                       <tbody className="divide-y divide-slate-100">
                         {inspectedProfile.bulkBlock30D.deals.slice(0, 15).map((d, idx) => {
                           const isBuy = d.buySell === 'BUY';
+                          const isSell = d.buySell === 'SELL';
                           const valLabel =
                             Math.abs(d.valueCr) > 0 && Math.abs(d.valueCr) < 0.01
                               ? `₹${(Math.abs(d.valueCr) * 100).toFixed(2)} L`
@@ -864,11 +865,11 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               <td className="py-1.5 px-2.5 font-mono text-slate-600 whitespace-nowrap">{d.date}</td>
                               <td className="py-1.5 px-2.5 font-mono text-slate-700">{d.dealType}</td>
                               <td className="py-1.5 px-2.5 text-slate-900 max-w-[220px] truncate" title={d.clientName}>{d.clientName}</td>
-                              <td className={`py-1.5 px-2.5 font-mono font-semibold ${isBuy ? 'text-emerald-700' : 'text-rose-700'}`}>{d.buySell}</td>
+                              <td className={`py-1.5 px-2.5 font-mono font-semibold ${isBuy ? 'text-emerald-700' : isSell ? 'text-rose-700' : 'text-amber-700'}`}>{d.buySell}</td>
                               <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">{d.quantity.toLocaleString()}</td>
                               <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">₹{d.tradePrice.toFixed(2)}</td>
-                              <td className={`py-1.5 px-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${isBuy ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                {isBuy ? '+' : '-'}{valLabel}
+                              <td className={`py-1.5 px-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${isBuy ? 'text-emerald-700' : isSell ? 'text-rose-700' : 'text-amber-700'}`}>
+                                {isBuy ? '+' : isSell ? '-' : ''}{valLabel}
                               </td>
                             </tr>
                           );

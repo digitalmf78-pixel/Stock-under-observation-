@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAtUtc": "2026-12-01T09:36:11.849Z",
+  "updatedAtUtc": "2026-12-02T10:04:37.400Z",
   "sessions": {
     "2026-01-01": {
       "eodDate": "2026-01-01",
@@ -472,8 +472,8 @@
       "generatedSignalCount": 513,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:12.711Z",
-      "updatedAtUtc": "2026-12-01T09:34:19.826Z",
-      "completedAtUtc": "2026-12-01T09:34:19.826Z"
+      "updatedAtUtc": "2026-12-02T10:03:59.641Z",
+      "completedAtUtc": "2026-12-02T10:03:59.641Z"
     },
     "2026-03-06": {
       "eodDate": "2026-03-06",
@@ -483,8 +483,8 @@
       "generatedSignalCount": 491,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:12.845Z",
-      "updatedAtUtc": "2026-12-01T09:34:20.235Z",
-      "completedAtUtc": "2026-12-01T09:34:20.235Z"
+      "updatedAtUtc": "2026-12-02T10:04:00.028Z",
+      "completedAtUtc": "2026-12-02T10:04:00.028Z"
     },
     "2026-03-09": {
       "eodDate": "2026-03-09",
@@ -494,8 +494,8 @@
       "generatedSignalCount": 516,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:12.967Z",
-      "updatedAtUtc": "2026-12-01T09:34:20.657Z",
-      "completedAtUtc": "2026-12-01T09:34:20.657Z"
+      "updatedAtUtc": "2026-12-02T10:04:00.449Z",
+      "completedAtUtc": "2026-12-02T10:04:00.449Z"
     },
     "2026-03-10": {
       "eodDate": "2026-03-10",
@@ -637,8 +637,8 @@
       "generatedSignalCount": 804,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:16.536Z",
-      "updatedAtUtc": "2026-12-01T09:34:26.744Z",
-      "completedAtUtc": "2026-12-01T09:34:26.744Z"
+      "updatedAtUtc": "2026-12-02T10:04:00.935Z",
+      "completedAtUtc": "2026-12-02T10:04:00.935Z"
     },
     "2026-03-30": {
       "eodDate": "2026-03-30",
@@ -648,8 +648,8 @@
       "generatedSignalCount": 740,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:16.675Z",
-      "updatedAtUtc": "2026-12-01T09:34:27.234Z",
-      "completedAtUtc": "2026-12-01T09:34:27.234Z"
+      "updatedAtUtc": "2026-12-02T10:04:01.478Z",
+      "completedAtUtc": "2026-12-02T10:04:01.478Z"
     },
     "2026-04-01": {
       "eodDate": "2026-04-01",
@@ -659,8 +659,8 @@
       "generatedSignalCount": 608,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:16.823Z",
-      "updatedAtUtc": "2026-12-01T09:34:27.704Z",
-      "completedAtUtc": "2026-12-01T09:34:27.704Z"
+      "updatedAtUtc": "2026-12-02T10:04:01.941Z",
+      "completedAtUtc": "2026-12-02T10:04:01.941Z"
     },
     "2026-04-02": {
       "eodDate": "2026-04-02",
@@ -670,8 +670,8 @@
       "generatedSignalCount": 544,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:16.978Z",
-      "updatedAtUtc": "2026-12-01T09:34:28.186Z",
-      "completedAtUtc": "2026-12-01T09:34:28.186Z"
+      "updatedAtUtc": "2026-12-02T10:04:02.378Z",
+      "completedAtUtc": "2026-12-02T10:04:02.378Z"
     },
     "2026-04-06": {
       "eodDate": "2026-04-06",
@@ -681,8 +681,8 @@
       "generatedSignalCount": 508,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:17.144Z",
-      "updatedAtUtc": "2026-12-01T09:34:28.699Z",
-      "completedAtUtc": "2026-12-01T09:34:28.699Z"
+      "updatedAtUtc": "2026-12-02T10:04:02.818Z",
+      "completedAtUtc": "2026-12-02T10:04:02.818Z"
     },
     "2026-04-07": {
       "eodDate": "2026-04-07",
@@ -692,8 +692,8 @@
       "generatedSignalCount": 500,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:17.319Z",
-      "updatedAtUtc": "2026-12-01T09:34:29.145Z",
-      "completedAtUtc": "2026-12-01T09:34:29.145Z"
+      "updatedAtUtc": "2026-12-02T10:04:03.228Z",
+      "completedAtUtc": "2026-12-02T10:04:03.228Z"
     },
     "2026-04-08": {
       "eodDate": "2026-04-08",
@@ -725,8 +725,8 @@
       "generatedSignalCount": 577,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:17.950Z",
-      "updatedAtUtc": "2026-12-01T09:34:30.655Z",
-      "completedAtUtc": "2026-12-01T09:34:30.655Z"
+      "updatedAtUtc": "2026-12-02T10:04:03.664Z",
+      "completedAtUtc": "2026-12-02T10:04:03.664Z"
     },
     "2026-04-13": {
       "eodDate": "2026-04-13",
@@ -736,8 +736,8 @@
       "generatedSignalCount": 495,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:18.120Z",
-      "updatedAtUtc": "2026-12-01T09:34:31.141Z",
-      "completedAtUtc": "2026-12-01T09:34:31.141Z"
+      "updatedAtUtc": "2026-12-02T10:04:04.093Z",
+      "completedAtUtc": "2026-12-02T10:04:04.093Z"
     },
     "2026-04-15": {
       "eodDate": "2026-04-15",
@@ -747,8 +747,8 @@
       "generatedSignalCount": 579,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:18.292Z",
-      "updatedAtUtc": "2026-12-01T09:34:31.627Z",
-      "completedAtUtc": "2026-12-01T09:34:31.627Z"
+      "updatedAtUtc": "2026-12-02T10:04:04.534Z",
+      "completedAtUtc": "2026-12-02T10:04:04.534Z"
     },
     "2026-04-16": {
       "eodDate": "2026-04-16",
@@ -758,8 +758,8 @@
       "generatedSignalCount": 537,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:18.442Z",
-      "updatedAtUtc": "2026-12-01T09:34:32.125Z",
-      "completedAtUtc": "2026-12-01T09:34:32.125Z"
+      "updatedAtUtc": "2026-12-02T10:04:04.961Z",
+      "completedAtUtc": "2026-12-02T10:04:04.961Z"
     },
     "2026-04-17": {
       "eodDate": "2026-04-17",
@@ -890,8 +890,8 @@
       "generatedSignalCount": 437,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:20.609Z",
-      "updatedAtUtc": "2026-12-01T09:34:38.086Z",
-      "completedAtUtc": "2026-12-01T09:34:38.086Z"
+      "updatedAtUtc": "2026-12-02T10:04:05.420Z",
+      "completedAtUtc": "2026-12-02T10:04:05.420Z"
     },
     "2026-05-06": {
       "eodDate": "2026-05-06",
@@ -901,8 +901,8 @@
       "generatedSignalCount": 496,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:20.755Z",
-      "updatedAtUtc": "2026-12-01T09:34:38.563Z",
-      "completedAtUtc": "2026-12-01T09:34:38.563Z"
+      "updatedAtUtc": "2026-12-02T10:04:05.877Z",
+      "completedAtUtc": "2026-12-02T10:04:05.877Z"
     },
     "2026-05-07": {
       "eodDate": "2026-05-07",
@@ -912,8 +912,8 @@
       "generatedSignalCount": 541,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:20.938Z",
-      "updatedAtUtc": "2026-12-01T09:34:39.058Z",
-      "completedAtUtc": "2026-12-01T09:34:39.058Z"
+      "updatedAtUtc": "2026-12-02T10:04:06.357Z",
+      "completedAtUtc": "2026-12-02T10:04:06.357Z"
     },
     "2026-05-08": {
       "eodDate": "2026-05-08",
@@ -923,8 +923,8 @@
       "generatedSignalCount": 522,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:21.108Z",
-      "updatedAtUtc": "2026-12-01T09:34:39.541Z",
-      "completedAtUtc": "2026-12-01T09:34:39.541Z"
+      "updatedAtUtc": "2026-12-02T10:04:06.804Z",
+      "completedAtUtc": "2026-12-02T10:04:06.804Z"
     },
     "2026-05-11": {
       "eodDate": "2026-05-11",
@@ -934,8 +934,8 @@
       "generatedSignalCount": 436,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:21.316Z",
-      "updatedAtUtc": "2026-12-01T09:34:40.051Z",
-      "completedAtUtc": "2026-12-01T09:34:40.051Z"
+      "updatedAtUtc": "2026-12-02T10:04:07.261Z",
+      "completedAtUtc": "2026-12-02T10:04:07.261Z"
     },
     "2026-05-12": {
       "eodDate": "2026-05-12",
@@ -956,8 +956,8 @@
       "generatedSignalCount": 426,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:21.607Z",
-      "updatedAtUtc": "2026-12-01T09:34:41.021Z",
-      "completedAtUtc": "2026-12-01T09:34:41.021Z"
+      "updatedAtUtc": "2026-12-02T10:04:07.703Z",
+      "completedAtUtc": "2026-12-02T10:04:07.703Z"
     },
     "2026-05-14": {
       "eodDate": "2026-05-14",
@@ -967,8 +967,8 @@
       "generatedSignalCount": 431,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:21.754Z",
-      "updatedAtUtc": "2026-12-01T09:34:41.852Z",
-      "completedAtUtc": "2026-12-01T09:34:41.852Z"
+      "updatedAtUtc": "2026-12-02T10:04:08.164Z",
+      "completedAtUtc": "2026-12-02T10:04:08.164Z"
     },
     "2026-05-15": {
       "eodDate": "2026-05-15",
@@ -978,8 +978,8 @@
       "generatedSignalCount": 425,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:21.891Z",
-      "updatedAtUtc": "2026-12-01T09:34:42.334Z",
-      "completedAtUtc": "2026-12-01T09:34:42.334Z"
+      "updatedAtUtc": "2026-12-02T10:04:08.603Z",
+      "completedAtUtc": "2026-12-02T10:04:08.603Z"
     },
     "2026-05-18": {
       "eodDate": "2026-05-18",
@@ -989,8 +989,8 @@
       "generatedSignalCount": 389,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:22.053Z",
-      "updatedAtUtc": "2026-12-01T09:34:42.803Z",
-      "completedAtUtc": "2026-12-01T09:34:42.803Z"
+      "updatedAtUtc": "2026-12-02T10:04:09.060Z",
+      "completedAtUtc": "2026-12-02T10:04:09.060Z"
     },
     "2026-05-19": {
       "eodDate": "2026-05-19",
@@ -1000,8 +1000,8 @@
       "generatedSignalCount": 407,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:22.255Z",
-      "updatedAtUtc": "2026-12-01T09:34:43.633Z",
-      "completedAtUtc": "2026-12-01T09:34:43.633Z"
+      "updatedAtUtc": "2026-12-02T10:04:09.500Z",
+      "completedAtUtc": "2026-12-02T10:04:09.500Z"
     },
     "2026-05-20": {
       "eodDate": "2026-05-20",
@@ -1011,8 +1011,8 @@
       "generatedSignalCount": 391,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:22.393Z",
-      "updatedAtUtc": "2026-12-01T09:34:44.131Z",
-      "completedAtUtc": "2026-12-01T09:34:44.131Z"
+      "updatedAtUtc": "2026-12-02T10:04:09.974Z",
+      "completedAtUtc": "2026-12-02T10:04:09.974Z"
     },
     "2026-05-21": {
       "eodDate": "2026-05-21",
@@ -1022,8 +1022,8 @@
       "generatedSignalCount": 426,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:22.530Z",
-      "updatedAtUtc": "2026-12-01T09:34:44.622Z",
-      "completedAtUtc": "2026-12-01T09:34:44.622Z"
+      "updatedAtUtc": "2026-12-02T10:04:10.570Z",
+      "completedAtUtc": "2026-12-02T10:04:10.570Z"
     },
     "2026-05-22": {
       "eodDate": "2026-05-22",
@@ -1033,8 +1033,8 @@
       "generatedSignalCount": 410,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:22.678Z",
-      "updatedAtUtc": "2026-12-01T09:34:45.114Z",
-      "completedAtUtc": "2026-12-01T09:34:45.114Z"
+      "updatedAtUtc": "2026-12-02T10:04:11.069Z",
+      "completedAtUtc": "2026-12-02T10:04:11.069Z"
     },
     "2026-05-25": {
       "eodDate": "2026-05-25",
@@ -1044,8 +1044,8 @@
       "generatedSignalCount": 444,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:22.810Z",
-      "updatedAtUtc": "2026-12-01T09:34:45.651Z",
-      "completedAtUtc": "2026-12-01T09:34:45.651Z"
+      "updatedAtUtc": "2026-12-02T10:04:11.589Z",
+      "completedAtUtc": "2026-12-02T10:04:11.589Z"
     },
     "2026-05-26": {
       "eodDate": "2026-05-26",
@@ -1055,8 +1055,8 @@
       "generatedSignalCount": 455,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:22.952Z",
-      "updatedAtUtc": "2026-12-01T09:34:46.204Z",
-      "completedAtUtc": "2026-12-01T09:34:46.204Z"
+      "updatedAtUtc": "2026-12-02T10:04:12.078Z",
+      "completedAtUtc": "2026-12-02T10:04:12.078Z"
     },
     "2026-05-27": {
       "eodDate": "2026-05-27",
@@ -1066,8 +1066,8 @@
       "generatedSignalCount": 447,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:23.128Z",
-      "updatedAtUtc": "2026-12-01T09:34:46.726Z",
-      "completedAtUtc": "2026-12-01T09:34:46.726Z"
+      "updatedAtUtc": "2026-12-02T10:04:12.568Z",
+      "completedAtUtc": "2026-12-02T10:04:12.568Z"
     },
     "2026-05-29": {
       "eodDate": "2026-05-29",
@@ -1077,8 +1077,8 @@
       "generatedSignalCount": 636,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:23.290Z",
-      "updatedAtUtc": "2026-12-01T09:34:47.298Z",
-      "completedAtUtc": "2026-12-01T09:34:47.298Z"
+      "updatedAtUtc": "2026-12-02T10:04:13.062Z",
+      "completedAtUtc": "2026-12-02T10:04:13.062Z"
     },
     "2026-06-01": {
       "eodDate": "2026-06-01",
@@ -1660,8 +1660,8 @@
       "generatedSignalCount": 653,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:35.596Z",
-      "updatedAtUtc": "2026-12-01T09:35:20.510Z",
-      "completedAtUtc": "2026-12-01T09:35:20.510Z"
+      "updatedAtUtc": "2026-12-02T10:04:13.701Z",
+      "completedAtUtc": "2026-12-02T10:04:13.701Z"
     },
     "2026-08-14": {
       "eodDate": "2026-08-14",
@@ -1671,8 +1671,8 @@
       "generatedSignalCount": 638,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:35.799Z",
-      "updatedAtUtc": "2026-12-01T09:35:24.295Z",
-      "completedAtUtc": "2026-12-01T09:35:24.295Z"
+      "updatedAtUtc": "2026-12-02T10:04:14.344Z",
+      "completedAtUtc": "2026-12-02T10:04:14.344Z"
     },
     "2026-08-17": {
       "eodDate": "2026-08-17",
@@ -1693,8 +1693,8 @@
       "generatedSignalCount": 620,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:36.225Z",
-      "updatedAtUtc": "2026-12-01T09:35:26.163Z",
-      "completedAtUtc": "2026-12-01T09:35:26.163Z"
+      "updatedAtUtc": "2026-12-02T10:04:15.006Z",
+      "completedAtUtc": "2026-12-02T10:04:15.006Z"
     },
     "2026-08-19": {
       "eodDate": "2026-08-19",
@@ -1704,8 +1704,8 @@
       "generatedSignalCount": 623,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:36.422Z",
-      "updatedAtUtc": "2026-12-01T09:35:27.091Z",
-      "completedAtUtc": "2026-12-01T09:35:27.091Z"
+      "updatedAtUtc": "2026-12-02T10:04:15.672Z",
+      "completedAtUtc": "2026-12-02T10:04:15.672Z"
     },
     "2026-08-20": {
       "eodDate": "2026-08-20",
@@ -1715,8 +1715,8 @@
       "generatedSignalCount": 606,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:36.624Z",
-      "updatedAtUtc": "2026-12-01T09:35:27.822Z",
-      "completedAtUtc": "2026-12-01T09:35:27.822Z"
+      "updatedAtUtc": "2026-12-02T10:04:16.342Z",
+      "completedAtUtc": "2026-12-02T10:04:16.342Z"
     },
     "2026-08-21": {
       "eodDate": "2026-08-21",
@@ -1726,8 +1726,8 @@
       "generatedSignalCount": 632,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:36.820Z",
-      "updatedAtUtc": "2026-12-01T09:35:28.570Z",
-      "completedAtUtc": "2026-12-01T09:35:28.570Z"
+      "updatedAtUtc": "2026-12-02T10:04:16.999Z",
+      "completedAtUtc": "2026-12-02T10:04:16.999Z"
     },
     "2026-08-24": {
       "eodDate": "2026-08-24",
@@ -1737,8 +1737,8 @@
       "generatedSignalCount": 637,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:37.002Z",
-      "updatedAtUtc": "2026-12-01T09:35:29.329Z",
-      "completedAtUtc": "2026-12-01T09:35:29.329Z"
+      "updatedAtUtc": "2026-12-02T10:04:17.655Z",
+      "completedAtUtc": "2026-12-02T10:04:17.655Z"
     },
     "2026-08-25": {
       "eodDate": "2026-08-25",
@@ -1748,8 +1748,8 @@
       "generatedSignalCount": 620,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:37.223Z",
-      "updatedAtUtc": "2026-12-01T09:35:30.090Z",
-      "completedAtUtc": "2026-12-01T09:35:30.090Z"
+      "updatedAtUtc": "2026-12-02T10:04:18.303Z",
+      "completedAtUtc": "2026-12-02T10:04:18.303Z"
     },
     "2026-08-26": {
       "eodDate": "2026-08-26",
@@ -1759,8 +1759,8 @@
       "generatedSignalCount": 629,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:37.412Z",
-      "updatedAtUtc": "2026-12-01T09:35:31.075Z",
-      "completedAtUtc": "2026-12-01T09:35:31.075Z"
+      "updatedAtUtc": "2026-12-02T10:04:18.987Z",
+      "completedAtUtc": "2026-12-02T10:04:18.987Z"
     },
     "2026-08-27": {
       "eodDate": "2026-08-27",
@@ -1770,8 +1770,8 @@
       "generatedSignalCount": 619,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:37.608Z",
-      "updatedAtUtc": "2026-12-01T09:35:31.856Z",
-      "completedAtUtc": "2026-12-01T09:35:31.856Z"
+      "updatedAtUtc": "2026-12-02T10:04:19.649Z",
+      "completedAtUtc": "2026-12-02T10:04:19.649Z"
     },
     "2026-08-28": {
       "eodDate": "2026-08-28",
@@ -1781,8 +1781,8 @@
       "generatedSignalCount": 651,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:37.817Z",
-      "updatedAtUtc": "2026-12-01T09:35:32.602Z",
-      "completedAtUtc": "2026-12-01T09:35:32.602Z"
+      "updatedAtUtc": "2026-12-02T10:04:20.334Z",
+      "completedAtUtc": "2026-12-02T10:04:20.334Z"
     },
     "2026-08-31": {
       "eodDate": "2026-08-31",
@@ -1803,8 +1803,8 @@
       "generatedSignalCount": 655,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:38.294Z",
-      "updatedAtUtc": "2026-12-01T09:35:34.190Z",
-      "completedAtUtc": "2026-12-01T09:35:34.190Z"
+      "updatedAtUtc": "2026-12-02T10:04:20.999Z",
+      "completedAtUtc": "2026-12-02T10:04:20.999Z"
     },
     "2026-09-02": {
       "eodDate": "2026-09-02",
@@ -1814,8 +1814,8 @@
       "generatedSignalCount": 652,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:38.511Z",
-      "updatedAtUtc": "2026-12-01T09:35:35.005Z",
-      "completedAtUtc": "2026-12-01T09:35:35.005Z"
+      "updatedAtUtc": "2026-12-02T10:04:21.688Z",
+      "completedAtUtc": "2026-12-02T10:04:21.688Z"
     },
     "2026-09-03": {
       "eodDate": "2026-09-03",
@@ -1825,8 +1825,8 @@
       "generatedSignalCount": 661,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:38.731Z",
-      "updatedAtUtc": "2026-12-01T09:35:35.809Z",
-      "completedAtUtc": "2026-12-01T09:35:35.809Z"
+      "updatedAtUtc": "2026-12-02T10:04:22.372Z",
+      "completedAtUtc": "2026-12-02T10:04:22.372Z"
     },
     "2026-09-04": {
       "eodDate": "2026-09-04",
@@ -1836,8 +1836,8 @@
       "generatedSignalCount": 648,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:38.925Z",
-      "updatedAtUtc": "2026-12-01T09:35:36.629Z",
-      "completedAtUtc": "2026-12-01T09:35:36.629Z"
+      "updatedAtUtc": "2026-12-02T10:04:23.056Z",
+      "completedAtUtc": "2026-12-02T10:04:23.056Z"
     },
     "2026-09-07": {
       "eodDate": "2026-09-07",
@@ -1847,8 +1847,8 @@
       "generatedSignalCount": 627,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:39.155Z",
-      "updatedAtUtc": "2026-12-01T09:35:37.450Z",
-      "completedAtUtc": "2026-12-01T09:35:37.450Z"
+      "updatedAtUtc": "2026-12-02T10:04:23.765Z",
+      "completedAtUtc": "2026-12-02T10:04:23.765Z"
     },
     "2026-09-08": {
       "eodDate": "2026-09-08",
@@ -1858,8 +1858,8 @@
       "generatedSignalCount": 641,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:39.377Z",
-      "updatedAtUtc": "2026-12-01T09:35:38.258Z",
-      "completedAtUtc": "2026-12-01T09:35:38.258Z"
+      "updatedAtUtc": "2026-12-02T10:04:24.442Z",
+      "completedAtUtc": "2026-12-02T10:04:24.442Z"
     },
     "2026-09-09": {
       "eodDate": "2026-09-09",
@@ -1869,8 +1869,8 @@
       "generatedSignalCount": 647,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:39.598Z",
-      "updatedAtUtc": "2026-12-01T09:35:39.038Z",
-      "completedAtUtc": "2026-12-01T09:35:39.038Z"
+      "updatedAtUtc": "2026-12-02T10:04:25.125Z",
+      "completedAtUtc": "2026-12-02T10:04:25.125Z"
     },
     "2026-09-10": {
       "eodDate": "2026-09-10",
@@ -1880,8 +1880,8 @@
       "generatedSignalCount": 622,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:39.797Z",
-      "updatedAtUtc": "2026-12-01T09:35:39.839Z",
-      "completedAtUtc": "2026-12-01T09:35:39.839Z"
+      "updatedAtUtc": "2026-12-02T10:04:25.810Z",
+      "completedAtUtc": "2026-12-02T10:04:25.810Z"
     },
     "2026-09-11": {
       "eodDate": "2026-09-11",
@@ -1891,8 +1891,8 @@
       "generatedSignalCount": 604,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:40.024Z",
-      "updatedAtUtc": "2026-12-01T09:35:40.626Z",
-      "completedAtUtc": "2026-12-01T09:35:40.626Z"
+      "updatedAtUtc": "2026-12-02T10:04:26.505Z",
+      "completedAtUtc": "2026-12-02T10:04:26.505Z"
     },
     "2026-09-15": {
       "eodDate": "2026-09-15",
@@ -1902,8 +1902,8 @@
       "generatedSignalCount": 615,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:40.379Z",
-      "updatedAtUtc": "2026-12-01T09:35:41.429Z",
-      "completedAtUtc": "2026-12-01T09:35:41.429Z"
+      "updatedAtUtc": "2026-12-02T10:04:27.182Z",
+      "completedAtUtc": "2026-12-02T10:04:27.182Z"
     },
     "2026-09-16": {
       "eodDate": "2026-09-16",
@@ -1913,8 +1913,8 @@
       "generatedSignalCount": 586,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:40.673Z",
-      "updatedAtUtc": "2026-12-01T09:35:42.241Z",
-      "completedAtUtc": "2026-12-01T09:35:42.241Z"
+      "updatedAtUtc": "2026-12-02T10:04:27.864Z",
+      "completedAtUtc": "2026-12-02T10:04:27.864Z"
     },
     "2026-09-17": {
       "eodDate": "2026-09-17",
@@ -1924,8 +1924,8 @@
       "generatedSignalCount": 557,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:41.071Z",
-      "updatedAtUtc": "2026-12-01T09:35:43.066Z",
-      "completedAtUtc": "2026-12-01T09:35:43.066Z"
+      "updatedAtUtc": "2026-12-02T10:04:28.534Z",
+      "completedAtUtc": "2026-12-02T10:04:28.534Z"
     },
     "2026-09-18": {
       "eodDate": "2026-09-18",
@@ -1935,8 +1935,8 @@
       "generatedSignalCount": 677,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:41.382Z",
-      "updatedAtUtc": "2026-12-01T09:35:43.903Z",
-      "completedAtUtc": "2026-12-01T09:35:43.903Z"
+      "updatedAtUtc": "2026-12-02T10:04:29.295Z",
+      "completedAtUtc": "2026-12-02T10:04:29.295Z"
     },
     "2026-09-21": {
       "eodDate": "2026-09-21",
@@ -1946,8 +1946,8 @@
       "generatedSignalCount": 562,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:41.632Z",
-      "updatedAtUtc": "2026-12-01T09:35:47.011Z",
-      "completedAtUtc": "2026-12-01T09:35:47.011Z"
+      "updatedAtUtc": "2026-12-02T10:04:30.066Z",
+      "completedAtUtc": "2026-12-02T10:04:30.066Z"
     },
     "2026-09-22": {
       "eodDate": "2026-09-22",
@@ -1968,8 +1968,8 @@
       "generatedSignalCount": 615,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:42.553Z",
-      "updatedAtUtc": "2026-12-01T09:35:48.461Z",
-      "completedAtUtc": "2026-12-01T09:35:48.461Z"
+      "updatedAtUtc": "2026-12-02T10:04:30.864Z",
+      "completedAtUtc": "2026-12-02T10:04:30.864Z"
     },
     "2026-09-24": {
       "eodDate": "2026-09-24",
@@ -1979,8 +1979,8 @@
       "generatedSignalCount": 567,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:43.028Z",
-      "updatedAtUtc": "2026-12-01T09:35:49.166Z",
-      "completedAtUtc": "2026-12-01T09:35:49.166Z"
+      "updatedAtUtc": "2026-12-02T10:04:31.639Z",
+      "completedAtUtc": "2026-12-02T10:04:31.639Z"
     },
     "2026-09-25": {
       "eodDate": "2026-09-25",
@@ -1990,8 +1990,8 @@
       "generatedSignalCount": 544,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:43.278Z",
-      "updatedAtUtc": "2026-12-01T09:35:49.849Z",
-      "completedAtUtc": "2026-12-01T09:35:49.849Z"
+      "updatedAtUtc": "2026-12-02T10:04:32.324Z",
+      "completedAtUtc": "2026-12-02T10:04:32.324Z"
     },
     "2026-09-28": {
       "eodDate": "2026-09-28",
@@ -2001,8 +2001,8 @@
       "generatedSignalCount": 533,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:43.463Z",
-      "updatedAtUtc": "2026-12-01T09:35:50.587Z",
-      "completedAtUtc": "2026-12-01T09:35:50.587Z"
+      "updatedAtUtc": "2026-12-02T10:04:33.038Z",
+      "completedAtUtc": "2026-12-02T10:04:33.038Z"
     },
     "2026-09-29": {
       "eodDate": "2026-09-29",
@@ -2012,8 +2012,8 @@
       "generatedSignalCount": 652,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:43.683Z",
-      "updatedAtUtc": "2026-12-01T09:35:51.334Z",
-      "completedAtUtc": "2026-12-01T09:35:51.334Z"
+      "updatedAtUtc": "2026-12-02T10:04:33.744Z",
+      "completedAtUtc": "2026-12-02T10:04:33.744Z"
     },
     "2026-09-30": {
       "eodDate": "2026-09-30",
@@ -2023,8 +2023,8 @@
       "generatedSignalCount": 576,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:43.870Z",
-      "updatedAtUtc": "2026-12-01T09:35:52.052Z",
-      "completedAtUtc": "2026-12-01T09:35:52.052Z"
+      "updatedAtUtc": "2026-12-02T10:04:34.439Z",
+      "completedAtUtc": "2026-12-02T10:04:34.439Z"
     },
     "2026-10-01": {
       "eodDate": "2026-10-01",
@@ -2045,8 +2045,8 @@
       "generatedSignalCount": 507,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:44.258Z",
-      "updatedAtUtc": "2026-12-01T09:35:53.490Z",
-      "completedAtUtc": "2026-12-01T09:35:53.490Z"
+      "updatedAtUtc": "2026-12-02T10:04:35.147Z",
+      "completedAtUtc": "2026-12-02T10:04:35.147Z"
     },
     "2026-10-06": {
       "eodDate": "2026-10-06",
@@ -2419,8 +2419,8 @@
       "generatedSignalCount": 484,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:52.402Z",
-      "updatedAtUtc": "2026-11-30T10:00:14.183Z",
-      "completedAtUtc": "2026-11-30T10:00:14.183Z"
+      "updatedAtUtc": "2026-12-02T10:04:35.874Z",
+      "completedAtUtc": "2026-12-02T10:04:35.874Z"
     },
     "2026-11-25": {
       "eodDate": "2026-11-25",
@@ -2430,8 +2430,8 @@
       "generatedSignalCount": 510,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-28T15:12:52.573Z",
-      "updatedAtUtc": "2026-11-30T10:00:15.261Z",
-      "completedAtUtc": "2026-11-30T10:00:15.261Z"
+      "updatedAtUtc": "2026-12-02T10:04:36.617Z",
+      "completedAtUtc": "2026-12-02T10:04:36.617Z"
     },
     "2026-11-26": {
       "eodDate": "2026-11-26",
@@ -2463,8 +2463,8 @@
       "generatedSignalCount": 620,
       "source": "PIPELINE",
       "startedAtUtc": "2026-11-30T15:09:25.168Z",
-      "updatedAtUtc": "2026-11-30T15:09:25.882Z",
-      "completedAtUtc": "2026-11-30T15:09:25.882Z"
+      "updatedAtUtc": "2026-12-02T10:04:37.383Z",
+      "completedAtUtc": "2026-12-02T10:04:37.383Z"
     }
   }
 }

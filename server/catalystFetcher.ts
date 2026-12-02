@@ -27,6 +27,10 @@ import {
   toIstDateIso,
   upsertAndSaveFundamentalOverrides,
 } from './liveFetcher.ts';
+import {
+  classifyNewsHeadline,
+  deduplicateNewsItems,
+} from './newsIntelligence.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -256,9 +260,37 @@ function splitCsvLine(line: string): string[] {
   return out;
 }
 
+function buildBatchTrancheKey(params: {
+  exchange: 'NSE' | 'BSE';
+  date: string;
+  symbol: string;
+  clientName: string;
+  buySell: 'BUY' | 'SELL' | 'UNVERIFIED';
+  quantity: number;
+  tradePrice: number;
+}): string {
+  const priceBucket = Math.round(params.tradePrice * 100);
+  return `${params.exchange}|${params.date}|${params.symbol}|${params.clientName.toUpperCase()}|${params.buySell}|${params.quantity}|${priceBucket}`;
+}
+
+export function buildReverseBseScripMap(
+  scripMap: Record<string, string> = loadBseScripMap()
+): Map<string, string> {
+  const rev = new Map<string, string>();
+  for (const [sym, code] of Object.entries(scripMap)) {
+    const cleanCode = String(code || '').trim();
+    const cleanSym = normalizeDealSymbol(sym);
+    if (cleanCode && cleanSym) {
+      rev.set(cleanCode, cleanSym);
+    }
+  }
+  return rev;
+}
+
 export function parseNseDealsCsv(
   csvText: string,
-  dealType: 'BULK' | 'BLOCK'
+  dealType: 'BULK' | 'BLOCK',
+  options?: { exchange?: 'NSE' | 'BSE' }
 ): BulkBlockDealItem[] {
   const cleanText = String(csvText || '').replace(/^\uFEFF/, '');
   const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
@@ -268,13 +300,16 @@ export function parseNseDealsCsv(
   const symIdx = header.findIndex((h) => h === 'SYMBOL' || h.includes('SYMBOL'));
   const clientIdx = header.findIndex((h) => h.includes('CLIENT'));
   const sideIdx = header.findIndex(
-    (h) => h.includes('BUY') || h.includes('SELL') || h === 'SIDE' || h.includes('TRANSACTION')
+    (h) => h.includes('BUY') || h.includes('SELL') || h === 'SIDE' || h.includes('TRANSACTION') || h === 'DEAL TYPE'
   );
   const qtyIdx = header.findIndex((h) => h.includes('QUANTITY') || h === 'QTY');
   const priceIdx = header.findIndex((h) => h.includes('PRICE') || h.includes('WATP'));
+  const remarksIdx = header.findIndex((h) => h.includes('REMARK') || h.includes('DEAL ID') || h.includes('ORDER'));
 
   if (symIdx < 0 || sideIdx < 0 || qtyIdx < 0) return [];
 
+  const exchange = options?.exchange === 'BSE' ? 'BSE' : 'NSE';
+  const batchTrancheCounts = new Map<string, number>();
   const deals: BulkBlockDealItem[] = [];
   for (let i = 1; i < lines.length; i++) {
     const cols = splitCsvLine(lines[i]);
@@ -283,14 +318,31 @@ export function parseNseDealsCsv(
     const qty = Number((cols[qtyIdx] || '').replace(/,/g, ''));
     const price = priceIdx >= 0 ? Number((cols[priceIdx] || '').replace(/,/g, '')) : 0;
     const dateIso = dateIdx >= 0 ? parseNseDealDateToIso(cols[dateIdx] || '') : '';
-    const clientName =
-      clientIdx >= 0 ? normalizeDealClientName(cols[clientIdx] || '') : 'Institutional / Client';
+    const rawClient = clientIdx >= 0 ? (cols[clientIdx] || '').replace(/\s+/g, ' ').trim() : '';
+    const clientName = normalizeDealClientName(rawClient);
+    const remarksRaw = remarksIdx >= 0 ? (cols[remarksIdx] || '').trim() : '';
 
     if (!symbol || !dateIso || !Number.isFinite(qty) || qty <= 0) continue;
-    if (!rawSide.startsWith('S') && !rawSide.startsWith('B')) continue;
-    const buySell: 'BUY' | 'SELL' = rawSide.startsWith('S') ? 'SELL' : 'BUY';
+    let buySell: 'BUY' | 'SELL' | 'UNVERIFIED' = 'UNVERIFIED';
+    if (rawSide.startsWith('S')) buySell = 'SELL';
+    else if (rawSide.startsWith('B') || rawSide === 'P' || rawSide.startsWith('PURCHASE')) buySell = 'BUY';
+    else continue;
+
     const tradePrice = Number.isFinite(price) && price >= 0 ? price : 0;
     const valueCr = Number(((qty * tradePrice) / 1e7).toFixed(4));
+    const isVerified = tradePrice > 0 && Boolean(rawClient);
+    const baseKey = buildBatchTrancheKey({
+      exchange,
+      date: dateIso,
+      symbol,
+      clientName,
+      buySell,
+      quantity: qty,
+      tradePrice,
+    });
+    const trancheSeq = (batchTrancheCounts.get(baseKey) ?? 0) + 1;
+    batchTrancheCounts.set(baseKey, trancheSeq);
+
     deals.push({
       date: dateIso,
       dealType,
@@ -300,8 +352,175 @@ export function parseNseDealsCsv(
       quantity: qty,
       tradePrice,
       valueCr,
+      exchange,
+      verificationStatus: isVerified ? 'VERIFIED' : 'UNVERIFIED',
+      ...(isVerified ? {} : { verificationNote: 'Missing trade price or client name in exchange disclosure.' }),
+      ...(remarksRaw && remarksRaw !== '-' && remarksRaw !== 'NA' ? { dealId: remarksRaw } : {}),
+      trancheSeq,
     });
   }
+  return deals;
+}
+
+export function parseBseDealsCsv(
+  csvText: string,
+  dealType: 'BULK' | 'BLOCK',
+  scripToSymbolMap: Map<string, string> = buildReverseBseScripMap()
+): BulkBlockDealItem[] {
+  const cleanText = String(csvText || '').replace(/^\uFEFF/, '');
+  const lines = cleanText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return [];
+  const header = splitCsvLine(lines[0]).map((h) => h.replace(/^\uFEFF/, '').trim().toUpperCase());
+
+  const dateIdx = header.findIndex((h) => h.includes('DATE'));
+  const codeIdx = header.findIndex((h) => h.includes('SCRIP') || h.includes('SECURITY CODE') || h === 'CODE');
+  const secNameIdx = header.findIndex((h) => h.includes('SECURITY NAME') || h.includes('COMPANY'));
+  const symIdx = header.findIndex((h) => h === 'SYMBOL' || h.includes('SYMBOL'));
+  const clientIdx = header.findIndex((h) => h.includes('CLIENT'));
+  const sideIdx = header.findIndex(
+    (h) => h.includes('DEAL TYPE') || h.includes('BUY') || h.includes('SELL') || h === 'SIDE' || h.includes('TRANSACTION')
+  );
+  const qtyIdx = header.findIndex((h) => h.includes('QUANTITY') || h === 'QTY');
+  const priceIdx = header.findIndex((h) => h.includes('PRICE') || h.includes('RATE'));
+
+  if (qtyIdx < 0 || (codeIdx < 0 && symIdx < 0 && secNameIdx < 0)) return [];
+
+  const batchTrancheCounts = new Map<string, number>();
+  const deals: BulkBlockDealItem[] = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = splitCsvLine(lines[i]);
+    const rawCode = codeIdx >= 0 ? String(cols[codeIdx] || '').trim() : '';
+    const mappedSym = rawCode ? scripToSymbolMap.get(rawCode) || '' : '';
+    const rawSym = symIdx >= 0 ? normalizeDealSymbol(cols[symIdx] || '') : '';
+    const rawSecName = secNameIdx >= 0 ? String(cols[secNameIdx] || '').trim() : '';
+    const symbol =
+      mappedSym ||
+      rawSym ||
+      (rawCode ? `BSE:${rawCode}` : normalizeDealSymbol(rawSecName));
+    const dateIso = dateIdx >= 0 ? parseNseDealDateToIso(cols[dateIdx] || '') : '';
+    const qty = Number((cols[qtyIdx] || '').replace(/,/g, ''));
+    const price = priceIdx >= 0 ? Number((cols[priceIdx] || '').replace(/,/g, '')) : 0;
+    const rawSide = sideIdx >= 0 ? (cols[sideIdx] || '').trim().toUpperCase() : '';
+    const rawClient = clientIdx >= 0 ? (cols[clientIdx] || '').replace(/\s+/g, ' ').trim() : '';
+    const clientName = normalizeDealClientName(rawClient);
+
+    if (!symbol || !dateIso || !Number.isFinite(qty) || qty <= 0) continue;
+
+    let buySell: 'BUY' | 'SELL' | 'UNVERIFIED' = 'UNVERIFIED';
+    if (rawSide.startsWith('S')) buySell = 'SELL';
+    else if (rawSide.startsWith('B') || rawSide === 'P' || rawSide.startsWith('PURCHASE')) buySell = 'BUY';
+
+    const tradePrice = Number.isFinite(price) && price >= 0 ? price : 0;
+    const valueCr = Number(((qty * tradePrice) / 1e7).toFixed(4));
+
+    const missingReasons: string[] = [];
+    if (buySell === 'UNVERIFIED') missingReasons.push('missing BUY/SELL side');
+    if (!rawClient) missingReasons.push('missing client attribution');
+    if (tradePrice <= 0) missingReasons.push('missing trade price');
+    if (!mappedSym && !rawSym) missingReasons.push('unmapped BSE scrip code');
+
+    const verificationStatus: 'VERIFIED' | 'UNVERIFIED' =
+      missingReasons.length === 0 ? 'VERIFIED' : 'UNVERIFIED';
+
+    const baseKey = buildBatchTrancheKey({
+      exchange: 'BSE',
+      date: dateIso,
+      symbol,
+      clientName,
+      buySell,
+      quantity: qty,
+      tradePrice,
+    });
+    const trancheSeq = (batchTrancheCounts.get(baseKey) ?? 0) + 1;
+    batchTrancheCounts.set(baseKey, trancheSeq);
+
+    deals.push({
+      date: dateIso,
+      dealType,
+      symbol,
+      clientName,
+      buySell,
+      quantity: qty,
+      tradePrice,
+      valueCr,
+      exchange: 'BSE',
+      verificationStatus,
+      ...(missingReasons.length > 0
+        ? { verificationNote: `BSE disclosure unverified: ${missingReasons.join(', ')}` }
+        : {}),
+      trancheSeq,
+    });
+  }
+
+  return deals;
+}
+
+export function parseBseLiveBlockDealsJson(
+  payload: unknown,
+  scripToSymbolMap: Map<string, string> = buildReverseBseScripMap()
+): BulkBlockDealItem[] {
+  if (!isPlainRecord(payload)) return [];
+  const rows = [
+    ...(Array.isArray(payload.Table1) ? payload.Table1 : []),
+    ...(Array.isArray(payload.Table) ? payload.Table : []),
+  ];
+  const seenRowFingerprint = new Set<string>();
+  const batchTrancheCounts = new Map<string, number>();
+  const deals: BulkBlockDealItem[] = [];
+
+  for (const r of rows) {
+    if (!isPlainRecord(r)) continue;
+    const rawCode = String(r.ScripCode ?? r.SCRIPCODE ?? '').trim();
+    const secName = String(r.Security_Name ?? '').replace(/\s+/g, ' ').trim();
+    const mappedSym = rawCode ? scripToSymbolMap.get(rawCode) || '' : '';
+    const symbol = mappedSym || (rawCode ? `BSE:${rawCode}` : normalizeDealSymbol(secName));
+    const dateRaw = String(r.TRANDATE ?? r.DT_TM ?? r.InstDttm ?? r.PostGre_TimeStamp ?? '').slice(0, 10);
+    const dateIso = parseNseDealDateToIso(dateRaw);
+    const qty = Number(String(r.QTY ?? r.volume ?? '0').replace(/,/g, ''));
+    const price = Number(String(r.Rate ?? r.price ?? r.CloseVal ?? '0').replace(/,/g, ''));
+    const session = String(r.SessionNO ?? r.Session ?? '1').trim();
+    const tsKey = String(r.InstDttm ?? r.PostGre_TimeStamp ?? '').trim();
+
+    if (!symbol || !dateIso || !Number.isFinite(qty) || qty <= 0) continue;
+    const tradePrice = Number.isFinite(price) && price >= 0 ? price : 0;
+    const valueCr = Number(((qty * tradePrice) / 1e7).toFixed(4));
+
+    const printFingerprint = `${rawCode}|${dateIso}|${session}|${qty}|${Math.round(tradePrice * 100)}|${tsKey}`;
+    if (seenRowFingerprint.has(printFingerprint)) continue;
+    seenRowFingerprint.add(printFingerprint);
+
+    const clientName = 'BSE Block Window (Client/Side Undisclosed)';
+    const baseKey = buildBatchTrancheKey({
+      exchange: 'BSE',
+      date: dateIso,
+      symbol,
+      clientName,
+      buySell: 'UNVERIFIED',
+      quantity: qty,
+      tradePrice,
+    });
+    const trancheSeq = (batchTrancheCounts.get(baseKey) ?? 0) + 1;
+    batchTrancheCounts.set(baseKey, trancheSeq);
+
+    deals.push({
+      date: dateIso,
+      dealType: 'BLOCK',
+      symbol,
+      clientName,
+      buySell: 'UNVERIFIED',
+      quantity: qty,
+      tradePrice,
+      valueCr,
+      exchange: 'BSE',
+      verificationStatus: 'UNVERIFIED',
+      verificationNote:
+        'BSE intraday block tape reports print size & price without buyer/seller attribution.',
+      dealId: tsKey ? `BSE-S${session}-${tsKey}` : undefined,
+      trancheSeq,
+    });
+  }
+
   return deals;
 }
 
@@ -327,8 +546,11 @@ export function mergeAndDeduplicateBulkBlockDeals(
   fetchedDeals: BulkBlockDealItem[],
   refIsoDate?: string
 ): BulkBlockDealItem[] {
-  // Collapse exact cross-reported BLOCK + BULK duplicate prints (NSE reports block-window prints
-  // exceeding 0.5% equity in both bulk_deals and block_deals), preferring 'BLOCK' attribution.
+  // Collapse exact cross-reported BLOCK + BULK duplicate prints on the same exchange
+  // (NSE reports block-window prints exceeding 0.5% equity in both bulk_deals and block_deals),
+  // preferring 'BLOCK' attribution and 'VERIFIED' over 'UNVERIFIED', while preserving:
+  // - distinct exchange prints (NSE vs BSE)
+  // - distinct legitimate tranches (via dealId or trancheSeq)
   const dedup = new Map<string, BulkBlockDealItem>();
   const withinWindow = filterDealsWithin30Days([...existingDeals, ...fetchedDeals], refIsoDate, 30);
 
@@ -339,11 +561,27 @@ export function mergeAndDeduplicateBulkBlockDeals(
     const quantity = Number(raw.quantity);
     const tradePrice = Number.isFinite(raw.tradePrice) && raw.tradePrice >= 0 ? raw.tradePrice : 0;
     if (!symbol || !date || !Number.isFinite(quantity) || quantity <= 0) continue;
-    const buySell: 'BUY' | 'SELL' = String(raw.buySell || '').toUpperCase().startsWith('S')
+
+    const rawSide = String(raw.buySell || '').trim().toUpperCase();
+    const buySell: 'BUY' | 'SELL' | 'UNVERIFIED' = rawSide.startsWith('S')
       ? 'SELL'
-      : 'BUY';
+      : rawSide.startsWith('B')
+        ? 'BUY'
+        : 'UNVERIFIED';
     const dealType: 'BULK' | 'BLOCK' = raw.dealType === 'BLOCK' ? 'BLOCK' : 'BULK';
+    const exchange: 'NSE' | 'BSE' = raw.exchange === 'BSE' ? 'BSE' : 'NSE';
+    const verificationStatus: 'VERIFIED' | 'UNVERIFIED' =
+      raw.verificationStatus === 'UNVERIFIED' ||
+      buySell === 'UNVERIFIED' ||
+      tradePrice <= 0 ||
+      symbol.startsWith('BSE:')
+        ? 'UNVERIFIED'
+        : 'VERIFIED';
     const valueCr = Number(((quantity * tradePrice) / 1e7).toFixed(4));
+    const trancheSeq =
+      typeof raw.trancheSeq === 'number' && Number.isFinite(raw.trancheSeq) && raw.trancheSeq >= 1
+        ? Math.floor(raw.trancheSeq)
+        : 1;
 
     const item: BulkBlockDealItem = {
       date,
@@ -354,13 +592,34 @@ export function mergeAndDeduplicateBulkBlockDeals(
       quantity,
       tradePrice,
       valueCr,
+      exchange,
+      verificationStatus,
+      ...(raw.verificationNote ? { verificationNote: raw.verificationNote } : {}),
+      ...(raw.dealId ? { dealId: raw.dealId } : {}),
+      ...(trancheSeq > 1 ? { trancheSeq } : {}),
     };
 
-    const priceBucket = Math.round(tradePrice * 100);
-    const key = `${date}|${symbol}|${clientName.toUpperCase()}|${buySell}|${quantity}|${priceBucket}`;
+    const baseKey = buildBatchTrancheKey({
+      exchange,
+      date,
+      symbol,
+      clientName,
+      buySell,
+      quantity,
+      tradePrice,
+    });
+    const key = raw.dealId
+      ? `${exchange}|ID:${raw.dealId}|${symbol}`
+      : `${baseKey}|t${trancheSeq}`;
     const prev = dedup.get(key);
-    if (!prev || (prev.dealType === 'BULK' && item.dealType === 'BLOCK')) {
+    if (!prev) {
       dedup.set(key, item);
+    } else {
+      const prevVerified = prev.verificationStatus !== 'UNVERIFIED';
+      const itemVerified = item.verificationStatus !== 'UNVERIFIED';
+      if ((!prevVerified && itemVerified) || (prev.dealType === 'BULK' && item.dealType === 'BLOCK')) {
+        dedup.set(key, item);
+      }
     }
   }
 
@@ -476,18 +735,32 @@ export async function syncNseBulkBlockDeals(
           arr: Array<Record<string, unknown>> | undefined,
           dealType: 'BULK' | 'BLOCK'
         ) => {
+          const snapTrancheCounts = new Map<string, number>();
           for (const r of Array.isArray(arr) ? arr : []) {
             const symbol = normalizeDealSymbol(String(r.symbol || ''));
             const rawSide = String(r.buySell || '').trim().toUpperCase();
             const qty = Number(String(r.qty || '0').replace(/,/g, ''));
             const price = Number(String(r.watp || '0').replace(/,/g, ''));
             const dateIso = parseNseDealDateToIso(String(r.date || ''));
-            const clientName = normalizeDealClientName(String(r.clientName || ''));
+            const rawClient = String(r.clientName || '').replace(/\s+/g, ' ').trim();
+            const clientName = normalizeDealClientName(rawClient);
             if (!symbol || !dateIso || !Number.isFinite(qty) || qty <= 0) continue;
             if (!rawSide.startsWith('S') && !rawSide.startsWith('B')) continue;
             const buySell: 'BUY' | 'SELL' = rawSide.startsWith('S') ? 'SELL' : 'BUY';
             const tradePrice = Number.isFinite(price) && price >= 0 ? price : 0;
             const valueCr = Number(((qty * tradePrice) / 1e7).toFixed(4));
+            const isVerified = tradePrice > 0 && Boolean(rawClient);
+            const baseKey = buildBatchTrancheKey({
+              exchange: 'NSE',
+              date: dateIso,
+              symbol,
+              clientName,
+              buySell,
+              quantity: qty,
+              tradePrice,
+            });
+            const trancheSeq = (snapTrancheCounts.get(baseKey) ?? 0) + 1;
+            snapTrancheCounts.set(baseKey, trancheSeq);
             fetched.push({
               date: dateIso,
               dealType,
@@ -497,6 +770,9 @@ export async function syncNseBulkBlockDeals(
               quantity: qty,
               tradePrice,
               valueCr,
+              exchange: 'NSE',
+              verificationStatus: isVerified ? 'VERIFIED' : 'UNVERIFIED',
+              trancheSeq,
             });
           }
         };
@@ -505,6 +781,28 @@ export async function syncNseBulkBlockDeals(
       }
     } catch {
       // non-fatal fallback
+    }
+
+    // 4) Live BSE Block Deal Tape disclosure (non-fatal if BSE endpoint is unavailable)
+    try {
+      const bseRes = await fetch(
+        'https://api.bseindia.com/BseIndiaAPI/api/HomeBulkblockDealNew/w?scripcode=',
+        {
+          headers: {
+            'User-Agent': UA,
+            Accept: 'application/json,text/plain,*/*',
+            Referer: 'https://www.bseindia.com/',
+            Origin: 'https://www.bseindia.com',
+          },
+          signal: AbortSignal.timeout(6000),
+        }
+      );
+      if (bseRes.ok) {
+        const bseJson = (await bseRes.json()) as unknown;
+        fetched.push(...parseBseLiveBlockDealsJson(bseJson));
+      }
+    } catch {
+      // non-fatal BSE fallback
     }
 
     const merged: BulkBlockStoreFile = await withFileLock(bulkBlockStorePath(), () => {
@@ -554,10 +852,16 @@ export function getBulkBlock30DSummaryForSymbol(
       netValueCr: 0,
       sentiment: 'NONE',
       sentimentLabel: 'No 30D Deals',
-      sentimentReason: 'No NSE Bulk or Block deals recorded for this symbol in the rolling 30D archive.',
+      sentimentReason: 'No NSE/BSE Bulk or Block deals recorded for this symbol in the rolling 30D archive.',
       buyPct: 0,
       topBuyClients: [],
       topSellClients: [],
+      unverifiedCount: 0,
+      unverifiedValueCr: 0,
+      twoWayOffsetting: false,
+      sameClientTwoWayNames: [],
+      exchanges: [],
+      neverSoloBuyTrigger: true,
       deals: [],
     };
   }
@@ -565,27 +869,73 @@ export function getBulkBlock30DSummaryForSymbol(
   let sellCount = 0;
   let buyValueCr = 0;
   let sellValueCr = 0;
+  let unverifiedCount = 0;
+  let unverifiedValueCr = 0;
   const buyerVals = new Map<string, number>();
   const sellerVals = new Map<string, number>();
+  const dayFlow = new Map<string, { buyCr: number; sellCr: number }>();
+  const exchangeSet = new Set<'NSE' | 'BSE'>();
 
   for (const d of deals) {
+    exchangeSet.add(d.exchange === 'BSE' ? 'BSE' : 'NSE');
     const client = normalizeDealClientName(d.clientName);
     const valCr = Number.isFinite(d.valueCr) ? d.valueCr : 0;
+    const isUnverified =
+      d.verificationStatus === 'UNVERIFIED' ||
+      (d.buySell !== 'BUY' && d.buySell !== 'SELL');
+    if (isUnverified) {
+      unverifiedCount++;
+      unverifiedValueCr += valCr;
+      continue;
+    }
+
+    const dayCur = dayFlow.get(d.date) ?? { buyCr: 0, sellCr: 0 };
     if (d.buySell === 'BUY') {
       buyCount++;
       buyValueCr += valCr;
+      dayCur.buyCr += valCr;
       buyerVals.set(client, (buyerVals.get(client) || 0) + valCr);
     } else {
       sellCount++;
       sellValueCr += valCr;
+      dayCur.sellCr += valCr;
       sellerVals.set(client, (sellerVals.get(client) || 0) + valCr);
     }
+    dayFlow.set(d.date, dayCur);
   }
+
   const buyCr = Number(buyValueCr.toFixed(2));
   const sellCr = Number(sellValueCr.toFixed(2));
   const netValueCr = Number((buyValueCr - sellValueCr).toFixed(2));
+  const unverifiedCr = Number(unverifiedValueCr.toFixed(2));
   const grossCr = buyValueCr + sellValueCr;
   const buyPct = grossCr > 0 ? Number(((buyValueCr / grossCr) * 100).toFixed(1)) : buyCount > 0 ? 100 : 0;
+  const exchanges = Array.from(exchangeSet);
+
+  const buyerKeys = new Set(Array.from(buyerVals.keys()).map((n) => n.toUpperCase()));
+  const sameClientTwoWayNames = Array.from(sellerVals.keys()).filter((n) =>
+    buyerKeys.has(n.toUpperCase())
+  );
+  const hasSameDayOffsetting = Array.from(dayFlow.values()).some(
+    (f) => f.buyCr > 0 && f.sellCr > 0 && Math.min(f.buyCr, f.sellCr) >= 0.25 * Math.max(f.buyCr, f.sellCr)
+  );
+  const hasWindowOffsetting =
+    buyCount > 0 &&
+    sellCount > 0 &&
+    Math.min(buyValueCr, sellValueCr) >= 0.25 * Math.max(buyValueCr, sellValueCr);
+  const twoWayOffsetting =
+    sameClientTwoWayNames.length > 0 || hasSameDayOffsetting || hasWindowOffsetting;
+
+  const twoWayReasons: string[] = [];
+  if (sameClientTwoWayNames.length > 0) {
+    twoWayReasons.push(`same-client two-way activity (${sameClientTwoWayNames.slice(0, 2).join(', ')})`);
+  }
+  if (hasSameDayOffsetting) {
+    twoWayReasons.push('same-day offsetting buy & sell prints');
+  } else if (hasWindowOffsetting) {
+    twoWayReasons.push('balanced 30D buy/sell turnover');
+  }
+  const twoWayReason = twoWayReasons.length > 0 ? twoWayReasons.join('; ') : undefined;
 
   const topBuyClients = Array.from(buyerVals.entries())
     .sort((a, b) => b[1] - a[1])
@@ -596,19 +946,31 @@ export function getBulkBlock30DSummaryForSymbol(
     .slice(0, 3)
     .map(([name, val]) => `${name} (${formatCompactCrOrLakhs(val)})`);
 
-  const sentiment: BulkBlock30DSummary['sentiment'] =
+  let sentiment: BulkBlock30DSummary['sentiment'] =
     netValueCr > 0.25 ? 'POSITIVE' : netValueCr < -0.25 ? 'NEGATIVE' : 'NEUTRAL';
 
-  let sentimentLabel = 'Balanced Two-Way Flow';
+  let sentimentLabel = twoWayOffsetting ? 'Two-Way / Offsetting Flow' : 'Balanced Two-Way Flow';
   let sentimentReason = `Buy ₹${buyCr.toFixed(2)} Cr (${buyCount} deals, ${buyPct}%) vs Sell ₹${sellCr.toFixed(2)} Cr (${sellCount} deals) · Net ${netValueCr >= 0 ? '+' : '-'}₹${Math.abs(netValueCr).toFixed(2)} Cr`;
 
-  if (sentiment === 'POSITIVE') {
-    sentimentLabel = buyPct >= 75 ? 'Strong Institutional Accumulation' : 'Net Institutional Buying';
+  if (buyCount === 0 && sellCount === 0 && unverifiedCount > 0) {
+    sentiment = 'NEUTRAL';
+    sentimentLabel = 'Unverified Disclosures Only';
+    sentimentReason = `${unverifiedCount} unverified deal disclosure(s) totaling ₹${unverifiedCr.toFixed(2)} Cr (missing side/client attribution — excluded from directional flow).`;
+  } else if (sentiment === 'POSITIVE') {
+    sentimentLabel = twoWayOffsetting
+      ? 'Net Positive · Two-Way Offsetting Flow'
+      : buyPct >= 75
+        ? 'Strong Institutional Accumulation'
+        : 'Net Institutional Buying';
     sentimentReason = `Buy ₹${buyCr.toFixed(2)} Cr (${buyCount} deals, ${buyPct}% share) vs Sell ₹${sellCr.toFixed(2)} Cr (${sellCount} deals) · Net +₹${netValueCr.toFixed(2)} Cr inflow${
       topBuyClients.length > 0 ? ` · Key buyers: ${topBuyClients.slice(0, 2).join(', ')}` : ''
     }`;
   } else if (sentiment === 'NEGATIVE') {
-    sentimentLabel = buyPct <= 25 ? 'Heavy Institutional Distribution' : 'Net Institutional Selling';
+    sentimentLabel = twoWayOffsetting
+      ? 'Net Negative · Two-Way Offsetting Flow'
+      : buyPct <= 25
+        ? 'Heavy Institutional Distribution'
+        : 'Net Institutional Selling';
     sentimentReason = `Sell ₹${sellCr.toFixed(2)} Cr (${sellCount} deals) vs Buy ₹${buyCr.toFixed(2)} Cr (${buyCount} deals, ${buyPct}% share) · Net -₹${Math.abs(netValueCr).toFixed(2)} Cr outflow${
       topSellClients.length > 0 ? ` · Key sellers: ${topSellClients.slice(0, 2).join(', ')}` : ''
     }`;
@@ -616,6 +978,13 @@ export function getBulkBlock30DSummaryForSymbol(
     sentimentReason += `${topBuyClients.length > 0 ? ` · Buy: ${topBuyClients[0]}` : ''}${
       topSellClients.length > 0 ? ` · Sell: ${topSellClients[0]}` : ''
     }`;
+  }
+
+  if (twoWayReason && (buyCount > 0 || sellCount > 0)) {
+    sentimentReason += ` · Flagged: ${twoWayReason}`;
+  }
+  if (unverifiedCount > 0 && (buyCount > 0 || sellCount > 0)) {
+    sentimentReason += ` · +${unverifiedCount} unverified print(s) (₹${unverifiedCr.toFixed(2)} Cr) excluded`;
   }
 
   return {
@@ -631,6 +1000,13 @@ export function getBulkBlock30DSummaryForSymbol(
     buyPct,
     topBuyClients,
     topSellClients,
+    unverifiedCount,
+    unverifiedValueCr: unverifiedCr,
+    twoWayOffsetting,
+    ...(twoWayReason ? { twoWayReason } : {}),
+    sameClientTwoWayNames,
+    exchanges,
+    neverSoloBuyTrigger: true,
     deals: deals.slice(0, 60),
   };
 }
@@ -880,57 +1256,7 @@ export async function syncUniverseQuoteCalendarAndIpo(
 }
 
 function classifyTextSentiment(text: string): 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' {
-  const lower = text.toLowerCase();
-  const posHits = [
-    'order win',
-    'wins order',
-    'bags order',
-    'bagged',
-    'awarded',
-    'letter of award',
-    'loa',
-    'contract win',
-    'work order',
-    'profit rises',
-    'profit jumps',
-    'net profit up',
-    'pat up',
-    'surge',
-    'growth',
-    'expansion',
-    'acquisition',
-    'dividend',
-    'buyback',
-    'upgrade',
-    'outperform',
-    'approval',
-  ];
-  const negHits = [
-    'loss',
-    'profit falls',
-    'profit drops',
-    'profit declines',
-    'net profit down',
-    'penalty',
-    'fine',
-    'sebi notice',
-    'default',
-    'downgrade',
-    'resign',
-    'termination',
-    'cancel',
-    'raid',
-    'investigation',
-    'fraud',
-    'slump',
-    'weak results',
-  ];
-  let score = 0;
-  for (const w of posHits) if (lower.includes(w)) score++;
-  for (const w of negHits) if (lower.includes(w)) score--;
-  if (score > 0) return 'POSITIVE';
-  if (score < 0) return 'NEGATIVE';
-  return 'NEUTRAL';
+  return classifyNewsHeadline(text).sentiment;
 }
 
 function decodeHtmlEntities(str: string): string {
@@ -1027,18 +1353,32 @@ export async function fetch7DayGoogleNews(
       if (diffMs > maxAgeMs) continue;
       const ageDays = Number((diffMs / 86400000).toFixed(1));
 
+      const assessed = classifyNewsHeadline(title, { source, kind: 'NEWS' });
       items.push({
         title,
         url: urlClean,
         source,
         publishedAtUtc: new Date(pubMs).toISOString(),
         ageDays,
-        sentiment: classifyTextSentiment(title),
+        sentiment: assessed.sentiment,
+        classification: assessed.classification,
+        verificationStatus: assessed.verificationStatus,
+        negatedRiskCleared: assessed.negatedRiskCleared,
       });
-      if (items.length >= 12) break;
+      if (items.length >= 16) break;
     }
 
-    return items.sort((a, b) => b.publishedAtUtc.localeCompare(a.publishedAtUtc));
+    const deduped = deduplicateNewsItems(
+      items.map((item) => ({
+        ...item,
+        headline: item.title,
+        dateIso: item.publishedAtUtc.slice(0, 10),
+        publishedAt: item.publishedAtUtc,
+        kind: 'NEWS' as const,
+      })),
+      { limit: 12, maxDateGapDays: 2 }
+    );
+    return deduped.map(({ headline: _h, dateIso: _d, publishedAt: _p, kind: _k, ...rest }) => rest);
   } catch {
     return [];
   }
@@ -1182,6 +1522,11 @@ export async function fetchBseCorporateAnnouncements(
       }
 
       if (subject) {
+        const assessed = classifyNewsHeadline(`${subject}. ${details}`, {
+          source: 'BSE Filing',
+          kind: 'ANNOUNCEMENT',
+          categoryHint: category,
+        });
         items.push({
           date: dtRaw,
           symbol: sym,
@@ -1189,7 +1534,11 @@ export async function fetchBseCorporateAnnouncements(
           subject,
           details,
           attachmentUrl,
-          sentiment: category === 'ORDER_WIN' ? 'POSITIVE' : classifyTextSentiment(combined),
+          sentiment: assessed.sentiment,
+          classification: assessed.classification,
+          verificationStatus: assessed.verificationStatus,
+          negatedRiskCleared: assessed.negatedRiskCleared,
+          isRiskAlert: assessed.isRiskAlert,
         });
       }
     }

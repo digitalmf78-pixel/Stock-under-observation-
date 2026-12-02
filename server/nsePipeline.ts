@@ -420,14 +420,22 @@ export class NsePipelineEngine {
     return this.warmupPromise;
   }
 
+  private isValidThresholdsPayload(parsed: unknown): parsed is Thresholds {
+    return (
+      Boolean(parsed) &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      Object.keys(parsed as Record<string, unknown>).length > 0
+    );
+  }
+
   private loadThresholds(root: string): void {
     const file = path.join(root, 'data', 'inputs', 'fundamental_thresholds.json');
-    if (fs.existsSync(file)) {
-      try {
-        this.thresholds = JSON.parse(fs.readFileSync(file, 'utf-8'));
-      } catch {
-        // retain defaults
-      }
+    const loaded = readJsonSafe<Thresholds | null>(file, null, {
+      validate: (p): p is Thresholds => this.isValidThresholdsPayload(p),
+    });
+    if (loaded) {
+      this.thresholds = loaded;
     }
   }
 
@@ -436,7 +444,11 @@ export class NsePipelineEngine {
     this.thresholds = { ...this.thresholds, ...newThresholds };
     const file = path.join(root, 'data', 'inputs', 'fundamental_thresholds.json');
     try {
-      atomicWriteJsonSync(file, this.thresholds, { pretty: true, preserveBackup: true });
+      atomicWriteJsonSync(file, this.thresholds, {
+        pretty: true,
+        preserveBackup: true,
+        validate: (p) => this.isValidThresholdsPayload(p),
+      });
     } catch (err) {
       console.error('Failed to write fundamental_thresholds.json:', err);
     }
@@ -1383,6 +1395,58 @@ export class NsePipelineEngine {
     return path.join(this.getSignalSessionsDirPath(root), `${eodDate}.json`);
   }
 
+  private isValidSignalStatusStore(parsed: unknown): parsed is {
+    version?: number;
+    updatedAtUtc?: string;
+    sessions: Record<string, SignalSessionProcessingRecord>;
+  } {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const obj = parsed as { sessions?: unknown };
+    return Boolean(obj.sessions && typeof obj.sessions === 'object' && !Array.isArray(obj.sessions));
+  }
+
+  private validateSignalSessionPayloadObject(
+    parsed: unknown,
+    eodDate: string,
+    expectedSignalCount?: number
+  ): { valid: boolean; reason?: string } {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { valid: false, reason: 'Session JSON root must be an object' };
+    }
+    const obj = parsed as { eodDate?: unknown; signals?: unknown };
+    if (obj.eodDate !== eodDate) {
+      return { valid: false, reason: `Session eodDate mismatch (${String(obj.eodDate)} !== ${eodDate})` };
+    }
+    if (!Array.isArray(obj.signals)) {
+      return { valid: false, reason: 'Session JSON signals field must be an array' };
+    }
+    if (expectedSignalCount !== undefined && obj.signals.length !== expectedSignalCount) {
+      return {
+        valid: false,
+        reason: `Session signal count mismatch (${obj.signals.length} !== ${expectedSignalCount})`,
+      };
+    }
+    const seenSymbols = new Set<string>();
+    for (const item of obj.signals) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return { valid: false, reason: 'Session signal entry is not an object' };
+      }
+      const rec = item as { symbol?: unknown; eodDate?: unknown };
+      if (typeof rec.symbol !== 'string' || rec.symbol.trim().length === 0) {
+        return { valid: false, reason: 'Session signal entry missing valid symbol' };
+      }
+      const normSym = rec.symbol.trim().toUpperCase();
+      if (seenSymbols.has(normSym)) {
+        return { valid: false, reason: `Duplicate symbol entry in session JSON (${normSym})` };
+      }
+      seenSymbols.add(normSym);
+      if (rec.eodDate !== undefined && rec.eodDate !== eodDate) {
+        return { valid: false, reason: 'Session signal entry eodDate mismatch' };
+      }
+    }
+    return { valid: true };
+  }
+
   private validatePersistedSessionFile(
     eodDate: string,
     root = this.getRootDir(),
@@ -1401,38 +1465,8 @@ export class NsePipelineEngine {
       if (raw.trim().length === 0) {
         return { valid: false, reason: `Session file blank (${sessionPath})` };
       }
-      const parsed = JSON.parse(raw) as {
-        eodDate?: unknown;
-        signals?: unknown;
-      };
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return { valid: false, reason: 'Session JSON root must be an object' };
-      }
-      if (parsed.eodDate !== eodDate) {
-        return { valid: false, reason: `Session eodDate mismatch (${String(parsed.eodDate)} !== ${eodDate})` };
-      }
-      if (!Array.isArray(parsed.signals)) {
-        return { valid: false, reason: 'Session JSON signals field must be an array' };
-      }
-      if (expectedSignalCount !== undefined && parsed.signals.length !== expectedSignalCount) {
-        return {
-          valid: false,
-          reason: `Session signal count mismatch (${parsed.signals.length} !== ${expectedSignalCount})`,
-        };
-      }
-      for (const item of parsed.signals) {
-        if (!item || typeof item !== 'object' || Array.isArray(item)) {
-          return { valid: false, reason: 'Session signal entry is not an object' };
-        }
-        const rec = item as { symbol?: unknown; eodDate?: unknown };
-        if (typeof rec.symbol !== 'string' || rec.symbol.trim().length === 0) {
-          return { valid: false, reason: 'Session signal entry missing valid symbol' };
-        }
-        if (rec.eodDate !== undefined && rec.eodDate !== eodDate) {
-          return { valid: false, reason: 'Session signal entry eodDate mismatch' };
-        }
-      }
-      return { valid: true };
+      const parsed: unknown = JSON.parse(raw);
+      return this.validateSignalSessionPayloadObject(parsed, eodDate, expectedSignalCount);
     } catch (err) {
       return {
         valid: false,
@@ -1445,14 +1479,13 @@ export class NsePipelineEngine {
     const statusPath = this.getSignalStatusFilePath(root);
     const mergedStatuses = new Map<string, SignalSessionProcessingRecord>();
     const onDisk = readJsonSafe<{
-      sessions?: Record<string, SignalSessionProcessingRecord>;
-    } | null>(statusPath, null);
-    if (
-      onDisk &&
-      typeof onDisk === 'object' &&
-      onDisk.sessions &&
-      typeof onDisk.sessions === 'object'
-    ) {
+      sessions: Record<string, SignalSessionProcessingRecord>;
+    } | null>(statusPath, null, {
+      validate: (p): p is { sessions: Record<string, SignalSessionProcessingRecord> } =>
+        this.isValidSignalStatusStore(p),
+      throwOnCorruptWithoutBackup: true,
+    });
+    if (onDisk) {
       for (const [dateKey, rawRec] of Object.entries(onDisk.sessions)) {
         if (!rawRec || typeof rawRec !== 'object') continue;
         const dt = (rawRec.eodDate || dateKey || '').trim();
@@ -1474,6 +1507,32 @@ export class NsePipelineEngine {
         this.signalSessionStatuses.set(dt, diskRec);
         continue;
       }
+      if (
+        diskRec &&
+        rec.status === 'IN_PROGRESS' &&
+        diskRec.status === 'IN_PROGRESS' &&
+        diskRec.expectedUniverseSize === rec.expectedUniverseSize &&
+        diskRec.processedSymbolCount > rec.processedSymbolCount &&
+        Array.isArray(diskRec.processedSymbols)
+      ) {
+        const unionSymbols = Array.from(
+          new Set([
+            ...(rec.processedSymbols ?? []),
+            ...diskRec.processedSymbols.map((s) => s.trim().toUpperCase()).filter(Boolean),
+          ])
+        ).sort();
+        const mergedRec: SignalSessionProcessingRecord = {
+          ...rec,
+          processedSymbols: unionSymbols,
+          processedSymbolCount: Math.max(
+            rec.processedSymbolCount,
+            diskRec.processedSymbolCount,
+            unionSymbols.length
+          ),
+        };
+        mergedStatuses.set(dt, mergedRec);
+        continue;
+      }
       mergedStatuses.set(dt, rec);
     }
 
@@ -1490,7 +1549,11 @@ export class NsePipelineEngine {
         updatedAtUtc: new Date().toISOString(),
         sessions: orderedSessions,
       },
-      { pretty: true, preserveBackup }
+      {
+        pretty: true,
+        preserveBackup,
+        validate: (p) => this.isValidSignalStatusStore(p),
+      }
     );
   }
 
@@ -1507,7 +1570,11 @@ export class NsePipelineEngine {
         updatedAtUtc: new Date().toISOString(),
         signals,
       },
-      { pretty: false, preserveBackup }
+      {
+        pretty: false,
+        preserveBackup,
+        validate: (p) => this.validateSignalSessionPayloadObject(p, eodDate).valid,
+      }
     );
   }
 
@@ -1593,14 +1660,12 @@ export class NsePipelineEngine {
     // Load independent session processing statuses
     const statusFile = this.getSignalStatusFilePath(root);
     const parsedStatusStore = readJsonSafe<{
-      sessions?: Record<string, SignalSessionProcessingRecord>;
-    } | null>(statusFile, null);
-    if (
-      parsedStatusStore &&
-      typeof parsedStatusStore === 'object' &&
-      parsedStatusStore.sessions &&
-      typeof parsedStatusStore.sessions === 'object'
-    ) {
+      sessions: Record<string, SignalSessionProcessingRecord>;
+    } | null>(statusFile, null, {
+      validate: (p): p is { sessions: Record<string, SignalSessionProcessingRecord> } =>
+        this.isValidSignalStatusStore(p),
+    });
+    if (parsedStatusStore) {
       for (const [dateKey, rawRec] of Object.entries(parsedStatusStore.sessions)) {
         if (!rawRec || typeof rawRec !== 'object') continue;
         const eodDate = (rawRec.eodDate || dateKey || '').trim();
@@ -1640,7 +1705,8 @@ export class NsePipelineEngine {
         const effectiveStatus =
           status === 'COMPLETED' &&
           source === 'PIPELINE' &&
-          !this.validatePersistedSessionFile(eodDate, root, generatedSignalCount).valid
+          (processedSymbolCount < expectedUniverseSize ||
+            !this.validatePersistedSessionFile(eodDate, root, generatedSignalCount).valid)
             ? 'IN_PROGRESS'
             : status;
 
@@ -1671,11 +1737,14 @@ export class NsePipelineEngine {
         .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
         .sort();
       for (const f of files) {
-        const parsedSession = readJsonSafe<{
-          eodDate?: string;
-          signals?: SignalLogEntry[];
-        } | null>(path.join(sessionsDir, f), null);
         const fileDate = f.slice(0, 10);
+        const parsedSession = readJsonSafe<{
+          eodDate: string;
+          signals: SignalLogEntry[];
+        } | null>(path.join(sessionsDir, f), null, {
+          validate: (p): p is { eodDate: string; signals: SignalLogEntry[] } =>
+            this.validateSignalSessionPayloadObject(p, fileDate).valid,
+        });
         if (!parsedSession || !Array.isArray(parsedSession.signals)) continue;
         const dedupForDate = new Map<string, SignalLogEntry>();
         for (const sig of parsedSession.signals) {
@@ -2107,6 +2176,37 @@ export class NsePipelineEngine {
       status: 'IN_PROGRESS' | 'COMPLETED',
       preserveBackup: boolean
     ): void => {
+      if (status !== 'COMPLETED') {
+        const statusPath = this.getSignalStatusFilePath(root);
+        const onDisk = readJsonSafe<{
+          sessions: Record<string, SignalSessionProcessingRecord>;
+        } | null>(statusPath, null, {
+          validate: (p): p is { sessions: Record<string, SignalSessionProcessingRecord> } =>
+            this.isValidSignalStatusStore(p),
+        });
+        const diskRec = onDisk?.sessions?.[eodDate];
+        if (
+          diskRec &&
+          diskRec.status === 'COMPLETED' &&
+          diskRec.expectedUniverseSize === expectedUniverseSize &&
+          (diskRec.source === 'LEGACY_SIGNAL_LOG_CSV' ||
+            this.validatePersistedSessionFile(eodDate, root, diskRec.generatedSignalCount).valid)
+        ) {
+          this.signalSessionStatuses.set(eodDate, diskRec);
+          const diskSession = readJsonSafe<{
+            eodDate: string;
+            signals: SignalLogEntry[];
+          } | null>(this.getSignalSessionFilePath(eodDate, root), null, {
+            validate: (p): p is { eodDate: string; signals: SignalLogEntry[] } =>
+              this.validateSignalSessionPayloadObject(p, eodDate).valid,
+          });
+          if (diskSession) {
+            this.generatedSignalsByDate.set(eodDate, diskSession.signals);
+          }
+          return;
+        }
+      }
+
       const nowIso = new Date().toISOString();
       const orderedSignals = Array.from(sessionSignalMap.values()).sort((a, b) =>
         a.symbol.localeCompare(b.symbol)
@@ -2117,11 +2217,16 @@ export class NsePipelineEngine {
       let resolvedStatus: 'IN_PROGRESS' | 'COMPLETED' = status;
       let validationFailureReason: string | undefined;
       if (status === 'COMPLETED') {
-        const validation = this.validatePersistedSessionFile(eodDate, root, orderedSignals.length);
-        if (!validation.valid) {
+        if (processedSet.size < expectedUniverseSize) {
           resolvedStatus = 'IN_PROGRESS';
-          validationFailureReason =
-            validation.reason || 'Signal session JSON file failed basic validation';
+          validationFailureReason = `Processed symbol count ${processedSet.size} < expected ${expectedUniverseSize}`;
+        } else {
+          const validation = this.validatePersistedSessionFile(eodDate, root, orderedSignals.length);
+          if (!validation.valid) {
+            resolvedStatus = 'IN_PROGRESS';
+            validationFailureReason =
+              validation.reason || 'Signal session JSON file failed basic validation';
+          }
         }
       }
 

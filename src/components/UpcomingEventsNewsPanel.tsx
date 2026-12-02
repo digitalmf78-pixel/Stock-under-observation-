@@ -456,13 +456,16 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                     <tbody className="divide-y divide-slate-100">
                       {(showAllDeals ? filteredDeals : filteredDeals.slice(0, 12)).map((d, idx) => {
                         const isBuy = d.buySell === 'BUY';
+                        const isSell = d.buySell === 'SELL';
                         return (
                           <tr
                             key={`${d.date}-${d.dealType}-${d.clientName}-${idx}`}
                             className={
                               isBuy
                                 ? 'bg-emerald-50/30 hover:bg-emerald-50/60'
-                                : 'bg-rose-50/30 hover:bg-rose-50/60'
+                                : isSell
+                                  ? 'bg-rose-50/30 hover:bg-rose-50/60'
+                                  : 'bg-amber-50/30 hover:bg-amber-50/60'
                             }
                           >
                             <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
@@ -477,14 +480,16 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold ${
                                   isBuy
                                     ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-rose-100 text-rose-800'
+                                    : isSell
+                                      ? 'bg-rose-100 text-rose-800'
+                                      : 'bg-amber-100 text-amber-800'
                                 }`}
                               >
                                 {isBuy ? (
                                   <ArrowUpRight className="w-3 h-3" />
-                                ) : (
+                                ) : isSell ? (
                                   <ArrowDownRight className="w-3 h-3" />
-                                )}
+                                ) : null}
                                 {d.buySell}
                               </span>
                             </td>
@@ -496,10 +501,10 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                             </td>
                             <td
                               className={`py-2 px-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
-                                isBuy ? 'text-emerald-700' : 'text-rose-700'
+                                isBuy ? 'text-emerald-700' : isSell ? 'text-rose-700' : 'text-amber-700'
                               }`}
                             >
-                              {isBuy ? '+' : '-'}{formatDealCr(d.valueCr)}
+                              {isBuy ? '+' : isSell ? '-' : ''}{formatDealCr(d.valueCr)}
                             </td>
                           </tr>
                         );

@@ -1091,6 +1091,18 @@ export type RejectionGateVerdict =
   | 'REJECT_NEGATIVE_DEALS'
   | 'PENDING_VERIFICATION';
 
+export type NewsClassificationLabel =
+  | 'POSITIVE'
+  | 'NEGATIVE'
+  | 'NEUTRAL'
+  | 'MIXED'
+  | 'UNVERIFIED';
+
+export type NewsVerificationStatus =
+  | 'OFFICIAL_FILING'
+  | 'SECONDARY_MEDIA'
+  | 'UNVERIFIED';
+
 export interface StockNewsItem {
   title: string;
   url: string;
@@ -1098,6 +1110,10 @@ export interface StockNewsItem {
   publishedAtUtc: string;
   ageDays: number;
   sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+  classification?: NewsClassificationLabel;
+  verificationStatus?: NewsVerificationStatus;
+  negatedRiskCleared?: boolean;
+  deduplicatedSources?: string[];
 }
 
 export interface CorporateAnnouncementItem {
@@ -1113,6 +1129,10 @@ export interface CorporateAnnouncementItem {
   details: string;
   attachmentUrl: string;
   sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+  classification?: NewsClassificationLabel;
+  verificationStatus?: NewsVerificationStatus;
+  negatedRiskCleared?: boolean;
+  isRiskAlert?: boolean;
 }
 
 export interface BulkBlockDealItem {
@@ -1120,10 +1140,15 @@ export interface BulkBlockDealItem {
   dealType: 'BULK' | 'BLOCK';
   symbol: string;
   clientName: string;
-  buySell: 'BUY' | 'SELL';
+  buySell: 'BUY' | 'SELL' | 'UNVERIFIED';
   quantity: number;
   tradePrice: number;
   valueCr: number;
+  exchange?: 'NSE' | 'BSE';
+  verificationStatus?: 'VERIFIED' | 'UNVERIFIED';
+  verificationNote?: string;
+  dealId?: string;
+  trancheSeq?: number;
 }
 
 export interface BulkBlock30DSummary {
@@ -1139,6 +1164,13 @@ export interface BulkBlock30DSummary {
   buyPct?: number;
   topBuyClients?: string[];
   topSellClients?: string[];
+  unverifiedCount?: number;
+  unverifiedValueCr?: number;
+  twoWayOffsetting?: boolean;
+  twoWayReason?: string;
+  sameClientTwoWayNames?: string[];
+  exchanges?: Array<'NSE' | 'BSE'>;
+  neverSoloBuyTrigger?: boolean;
   deals: BulkBlockDealItem[];
 }
 
@@ -1616,6 +1648,12 @@ export interface BotStockAnalysis {
       buyPct?: number;
       topBuyClients?: string[];
       topSellClients?: string[];
+      unverifiedCount?: number;
+      twoWayOffsetting?: boolean;
+      twoWayReason?: string;
+      sameClientTwoWayNames?: string[];
+      exchanges?: Array<'NSE' | 'BSE'>;
+      neverSoloBuyTrigger?: boolean;
       recentDeals: Array<{
         date: string;
         dealType: string;
@@ -1623,6 +1661,8 @@ export interface BotStockAnalysis {
         buySell: string;
         tradePrice: number;
         valueCr: number;
+        exchange?: 'NSE' | 'BSE';
+        verificationStatus?: 'VERIFIED' | 'UNVERIFIED';
       }>;
     };
     promoterHoldingPct: number | null;
@@ -1698,6 +1738,10 @@ export interface StockLiveNewsItem {
   kind: 'NEWS' | 'ANNOUNCEMENT';
   announcementTag?: string;
   isRiskAlert: boolean;
+  classification?: NewsClassificationLabel;
+  verificationStatus?: NewsVerificationStatus;
+  negatedRiskCleared?: boolean;
+  deduplicatedSources?: string[];
 }
 
 export interface StockLiveNewsResponse {
@@ -2040,6 +2084,10 @@ export interface CorporateFilingHeadline {
   headline: string;
   details: string;
   url: string;
+  classification?: NewsClassificationLabel;
+  isRiskAlert?: boolean;
+  negatedRiskCleared?: boolean;
+  deduplicatedSources?: string[];
 }
 
 export interface CatalystSentimentBullet {

@@ -9,6 +9,7 @@ import type {
   SectorNewsImpactSummary,
 } from '../src/types/trading.ts';
 import { getCachedBhavcopyDates } from './liveFetcher.ts';
+import { areHeadlinesDuplicate, classifyNewsHeadline } from './newsIntelligence.ts';
 import { calculateLatestEma } from './technicalIndicators.ts';
 
 const UA =
@@ -485,7 +486,7 @@ const NEWS_IMPACT_RULES: NewsRule[] = [
     sentiment: 'NEGATIVE',
   },
   {
-    pattern: /\b(rbi.*rate hike|repo rate hike|rbi hawkish|tightening)\b/i,
+    pattern: /\b(rbi.*rate\s+hike|rbi.*hikes?\s+(?:key\s+|policy\s+|repo\s+)?rate|repo\s+rate\s+hike|rbi\s+hawkish|tightening)\b/i,
     category: 'RBI_POLICY',
     horizon: 'STRUCTURAL',
     matchedRule: 'RBI Rate Hike',
@@ -549,17 +550,25 @@ const NEWS_IMPACT_RULES: NewsRule[] = [
   },
 ];
 
-function classifyMacroHeadline(title: string): Omit<MacroNewsItem, 'title' | 'url' | 'source' | 'publishedAtUtc'> {
-  for (const rule of NEWS_IMPACT_RULES) {
-    if (rule.pattern.test(title)) {
-      return {
-        category: rule.category,
-        horizon: rule.horizon,
-        matchedRule: rule.matchedRule,
-        negativeSectors: rule.negativeSectors,
-        positiveSectors: rule.positiveSectors,
-        sentiment: rule.sentiment,
-      };
+const MACRO_NEGATION_REGEX =
+  /\b(?:no\s+(?:rate\s+hike|recession|slowdown|tariff\s+war|trade\s+war|default|downgrade|crash|crisis|border\s+tension|escalation)|avoids?\s+(?:recession|hard\s+landing|rate\s+hike|downgrade)|ruled\s+out|eases?\s+(?:tension|fear|fears|inflation|concern)|de[- ]?escalat(?:e|es|ed|ion)|ceasefire|den(?:y|ies|ied)|dismissed|quashed)\b/i;
+
+export function classifyMacroHeadline(
+  title: string
+): Omit<MacroNewsItem, 'title' | 'url' | 'source' | 'publishedAtUtc'> {
+  const isMacroNegated = MACRO_NEGATION_REGEX.test(title);
+  if (!isMacroNegated) {
+    for (const rule of NEWS_IMPACT_RULES) {
+      if (rule.pattern.test(title)) {
+        return {
+          category: rule.category,
+          horizon: rule.horizon,
+          matchedRule: rule.matchedRule,
+          negativeSectors: rule.negativeSectors,
+          positiveSectors: rule.positiveSectors,
+          sentiment: rule.sentiment,
+        };
+      }
     }
   }
 
@@ -572,17 +581,25 @@ function classifyMacroHeadline(title: string): Omit<MacroNewsItem, 'title' | 'ur
   else if (/\b(q1|q2|q3|q4|profit|ebitda|sebi|merger|acquisition|order)\b/i.test(title))
     category = 'CORPORATE';
 
-  const posWords = /\b(rally|surge|record high|beat|upgrade|stimulus|growth|inflow|gain)\b/i.test(title);
-  const negWords = /\b(crash|slump|plunge|outflow|selloff|warning|miss|downgrade|risk|loss)\b/i.test(title);
-  const sentiment: MacroNewsItem['sentiment'] =
-    posWords && !negWords ? 'POSITIVE' : negWords && !posWords ? 'NEGATIVE' : 'NEUTRAL';
+  const assessed = classifyNewsHeadline(title);
+  let sentiment: MacroNewsItem['sentiment'] = assessed.sentiment;
+  if (sentiment === 'NEUTRAL') {
+    const posWords =
+      /\b(rally|surge|record high|beat|upgrade|stimulus|growth|inflow|gain|ceasefire|de[- ]?escalat(?:e|ion))\b/i.test(
+        title
+      );
+    const negWords =
+      !isMacroNegated &&
+      /\b(crash|slump|plunge|outflow|selloff|warning|miss|downgrade|risk|loss)\b/i.test(title);
+    sentiment = posWords && !negWords ? 'POSITIVE' : negWords && !posWords ? 'NEGATIVE' : 'NEUTRAL';
+  }
 
   return {
     category,
     horizon: /\b(sebi|policy|war|structural|regulatory|reform)\b/i.test(title)
       ? 'STRUCTURAL'
       : 'TEMPORARY',
-    matchedRule: 'Keyword Sentiment Scan',
+    matchedRule: isMacroNegated ? 'Negated Risk / Relief Scan' : 'Keyword Sentiment Scan',
     negativeSectors: [],
     positiveSectors: [],
     sentiment,
@@ -882,13 +899,19 @@ export async function getOpenMacroAndNewsDashboard(params: {
     count: rssResults[idx]?.items.length ?? 0,
   }));
 
-  const seenTitles = new Set<string>();
   const allNews: MacroNewsItem[] = [];
   for (const res of rssResults) {
     for (const item of res?.items ?? []) {
-      const k = item.title.toLowerCase();
-      if (seenTitles.has(k)) continue;
-      seenTitles.add(k);
+      const isDup = allNews.some((existing) =>
+        areHeadlinesDuplicate(
+          existing.title,
+          item.title,
+          existing.publishedAtUtc?.slice(0, 10),
+          item.publishedAtUtc?.slice(0, 10),
+          2
+        )
+      );
+      if (isDup) continue;
       allNews.push(item);
     }
   }

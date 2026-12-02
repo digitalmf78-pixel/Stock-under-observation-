@@ -16,7 +16,7 @@ import {
   isNseTradingDay,
   loadNseTradingCalendar,
 } from '../server/liveFetcher.ts';
-import { NsePipelineEngine, nsePipeline } from '../server/nsePipeline.ts';
+import { NsePipelineEngine } from '../server/nsePipeline.ts';
 
 function makeTradingSessions(
   values: Array<number | null>,
@@ -208,31 +208,35 @@ describe('Phase 2: Cycle A Validation (tests/nsePipeline.test.ts)', () => {
     assert.equal(backfillRes.finalCachedCount, cachedDates.length);
 
     // 3. Verify live pipeline historical slice evaluation (no future data leak) & Cycle A invariant on real NSE data
-    nsePipeline.ensureLoaded();
-    const meta = nsePipeline.getScreenerSessionMeta();
+    const liveCachedPipeline = new NsePipelineEngine({
+      referenceIsoDate: latestCachedIso,
+      asOfEodClosed: true,
+    });
+    liveCachedPipeline.ensureLoaded();
+    const meta = liveCachedPipeline.getScreenerSessionMeta();
     assert.ok(meta.sessionDates.length >= 200);
 
     const midHistoricalDate = meta.sessionDates[Math.max(40, meta.sessionDates.length - 15)];
-    const historicalSnapshot = nsePipeline.getT1T2SnapshotForDate(midHistoricalDate);
+    const historicalSnapshot = liveCachedPipeline.getT1T2SnapshotForDate(midHistoricalDate);
     assert.ok(historicalSnapshot.length > 0);
     for (const snap of historicalSnapshot.slice(0, 20)) {
       assert.ok(
         snap.swingTier === 'TIER_1_READY' || snap.swingTier === 'TIER_2_ACCUMULATION',
         `Unexpected swingTier ${snap.swingTier} for ${snap.symbol}`
       );
-      const hist = nsePipeline.getHistoryForSymbol(snap.symbol);
+      const hist = liveCachedPipeline.getHistoryForSymbol(snap.symbol);
       const exactRow = hist.find((h) => h.date === midHistoricalDate);
       assert.ok(exactRow, `Missing historical row at ${midHistoricalDate} for ${snap.symbol}`);
       assert.equal(snap.closePrice, exactRow.close);
     }
 
-    const allRows = nsePipeline.getAllScreenerRows();
+    const allRows = liveCachedPipeline.getAllScreenerRows();
     const cycleARows = allRows.filter(
       (r) => r.deliveryCategory === 'A_ONLY' || r.deliveryCategory === 'A_AND_B'
     );
     assert.ok(cycleARows.length > 0);
     for (const row of cycleARows) {
-      const history = nsePipeline.getHistoryForSymbol(row.symbol);
+      const history = liveCachedPipeline.getHistoryForSymbol(row.symbol);
       assert.ok(history.length > 0, `Missing history for Cycle A stock ${row.symbol}`);
       const seriesTimeline = buildSeriesDeliveryTimeline(
         history,

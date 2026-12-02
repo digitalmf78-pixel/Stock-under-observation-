@@ -18,3 +18,4 @@ data/nse_cookies*.json
 **/watchlist.json.bak
 **/.revoked_tokens.json
 **/.revoked_tokens.json.bak
+**/.session_secret*

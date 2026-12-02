@@ -1304,6 +1304,178 @@
         }
       ],
       "fetchedAtUtc": "2026-12-01T09:23:39.593Z"
+    },
+    "JSL": {
+      "symbol": "JSL",
+      "companyName": "Jindal Stainless Ltd",
+      "bseScripCode": "504080",
+      "nextResultDate": "2027-01-21",
+      "isResultEstimate": true,
+      "resultSource": "Yahoo Finance Calendar",
+      "news7D": [
+        {
+          "title": "TC-JSL - Airbus A321-231 - Turkish Airlines - Flightradar24",
+          "url": "https://news.google.com/rss/articles/CBMiX0FVX3lxTFBIdDd2N3hMbG5DeUdFTmdFeUl0cDUzWjdsbTJsMUxqckxkc0NpNlY0V2JtUXphY29yUEF2ZTVpc29zZUpKVEFyVmZ3akRGM3hyd3BKQktIa192aWZIdEg4?oc=5",
+          "source": "Flightradar24",
+          "publishedAtUtc": "2026-11-30T20:37:51.000Z",
+          "ageDays": 0.6,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Jindal Stainless Jajpur unit gets Zero Waste to Landfill Platinum rating - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxQS1lnd3oxdEJoMlhKd3poUWp2WTVUNjlJTzFGZEpkWXAwWWcwNVo2Wjd1UFRJOHlQRDZ4OEtZLXM5alVqWDZlUnJwdWkyb0NVbldiWXBCOFoyTFcxUGJLdFVuY25HYlVfRndVOUw1VmVrLU43REdtdlJVZGsxOXlMb1JVVDBjMWItUlcyNmI0RGViNnVZcW5sdndUR2RrYXpGWG11eElLSUhBaXlZR0xNYkM0SkIzb3c1ell3ZkdJR1Vvb2VI?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-11-30T10:59:32.000Z",
+          "ageDays": 1,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Jindal Stainless Jajpur achieves Zero Waste to Landfill certification with platinum rating for commendable waste diversion practices - EquityBulls",
+          "url": "https://news.google.com/rss/articles/CBMilwFBVV95cUxPVkxfM2UxdTEtamVjaVhTTzRNcGo4SGIxZWMzNUFLVEswS0c1NzY5OUdJMUJzeG1SSHJFdDdUa0RZalMtZnE3aUM1aXlVUDlDTnlPaUNydXJVNzVhY2luaVZLSDNPZlphMzc5Ump3WVk5Yk1iTkZLVDQwR2kwMzRpS1l0aERVNlUzTzlhZnVUamxZLUo2czhJ?oc=5",
+          "source": "EquityBulls",
+          "publishedAtUtc": "2026-11-30T10:53:47.000Z",
+          "ageDays": 1,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Stocks To Watch: Ambuja Cement, Cipla, DHFL, Emami, Jindal Stainless - NDTV Profit",
+          "url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxNbWJsNWJ4OWRKUUpySW1HXzRuRTk2MTluSk9mQjhqZjkyR0xrTk1lS1N2SjR3QTU1VTNZVEpIMWhnMmNJejhfVDROeERxQXF2bW8xYW9oUFNnRlpEb2xtelR4WHc2d2VLR01KblRITWpnanhYT3VpYnFXNkxmLWtETEpyWmg3ZE5MT01DYjNqT0Z6RWtwTTBPT0d0Tl9RTkIwS2dvU2hyYlNla05f?oc=5",
+          "source": "NDTV Profit",
+          "publishedAtUtc": "2026-11-30T09:31:09.000Z",
+          "ageDays": 1,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "JINDAL STAINLESS INR2 (JSL-BE.NS) insider ownership and holdings - Yahoo Finance UK",
+          "url": "https://news.google.com/rss/articles/CBMibEFVX3lxTFBJOVdvSWZLV0tqYk5aVjQ2TC1iM01VN3piNkgtUEFqMXMzM1N2dWtXWkVxb2Zxa1NuTHVZVWVRVkJiWEZZbm5oVWNiazlzTW5KVE1melRoWmtDUDN2enlEdW9kOEFuYUw2YXNuNA?oc=5",
+          "source": "Yahoo Finance UK",
+          "publishedAtUtc": "2026-11-30T08:16:01.000Z",
+          "ageDays": 1.1,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Building India’s Stainless Steel Growth Story by Developing a Stronger Skill Ecosystem - Firstpost",
+          "url": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxOV0x3ZERSSkttR014SlBudm95UnFSUmcwUmFOWlJVLXppU01ZUXJTZ09MekxTa3Vvc3BseHZrek9UaG9RcWNrcmstVGJza3I0el80UjAwX3pHVnlGX2ZreGNmNkJVZ3V4ZnZMbmMtQ2dPbEVEZWFzLWRsclMzWFd3eGZlQlBYY1ppWmpCM3h6YkFUSHBIQWJGaWNTLXZZeE9JN1dpZml4SmVzbENybWhnd2xJTk9rQmZNNE5NbVI4a0QyWGRoSlRQbWlBOXVjeXRIT1Nhbk1n0gHbAUFVX3lxTE5DX2JnX3BXbThLM0E3QXFwalp2VnpPa2d2cml6TWhDR0ZBVmIwR242a19rYi1VTk1YRHdJMUY4VmJKQi0tb0JUSlBqeWdfYTBTeUxOLWtFTFV0TEgxTGg5Q2JabEU2MXNvcHVheVNfZ1dydHdIZDlzVlk5Tng1eWFDWXVXTk1KdkJnLUtZamJjWlZsUTNwSlpqYXpFeXh1dmVOcEloSndneVRuTjV5ZGRkdWlucHpFVlM1cmJBX29tMzNmMlpIX3RScDNoNG9rb2NrdUwxSlo0RzJ5SQ?oc=5",
+          "source": "Firstpost",
+          "publishedAtUtc": "2026-11-30T07:59:28.000Z",
+          "ageDays": 1.1,
+          "sentiment": "POSITIVE"
+        },
+        {
+          "title": "JSL Construction Chairman Warns Taiwan Stock Market's \"AI Dragon\" Streak May Break as Foreign Selling Persists and Retail \"Holding Losers\" Risk Grows - BigGo Finance",
+          "url": "https://news.google.com/rss/articles/CBMidkFVX3lxTE00UDBJMlJiOGxGektDTVhSWGpuczNnZVdtNDRWdzhZQ19aMlNUN2JESFlJQk1WZkdMRTd3X2I1b0NieS1hTnBFNHBtYndOV3FnczlScDJpa0I2TU4tRlVWdTJ0RThyNnlxVGpBMlJValQ5RnpueGc?oc=5",
+          "source": "BigGo Finance",
+          "publishedAtUtc": "2026-11-30T05:35:00.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Jindal Stainless bats for more women in technical, operational roles in stainless steel sector - Daily Excelsior",
+          "url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxOaTlyQlhSRl9XbG93WGlLSlJsMEJDX1drSWFGUEZGS0ZsU3A3YV8zWnE3Q0dYaFlDaU5HS1Q4bjdwYmo0YVdHQi05ZDdnV040S0FIb1diYlRWcW5LVU94NnlMS0ZMSXo2WFV6WWJvOVJvaTZiSUtRc0d3cDhZeXZicnFsR0VwX2wxSTdNMXRhNDlBZDhhZk1QcjdrWTJhRGNwdmN2aHBIcEFkV2l2RUJod25SdUxzTWZTMkV6WDc1VWgwMUJaVUhR0gHHAUFVX3lxTE5pOXJCWFJGX1dsb3dYaUtKUmwwQkNfV2tJYUZQRkZLRmxTcDdhXzNacTdDR1hoWUNpTkdLVDhuN3BiajRhV0dCLTlkN2dXTjRLQUhvV2JiVFZxbktVT3g2eUxLRkxJejZYVXpZYm85Um9pNmJJS1FzR3dwOFl5dmJycWxHRXBfbDFJN00xdGE0OUFkOGFmTVByN2tZMmFEY3B2Y3ZocEhwQWRXaXZFQmh3blJ1THNNZlMyRXpYNzVVaDAxQlpVSFE?oc=5",
+          "source": "Daily Excelsior",
+          "publishedAtUtc": "2026-11-27T22:33:25.000Z",
+          "ageDays": 3.5,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Jindal Stainless JSL CRISIL AA+ Credit Rating Upgrade 2026 - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxNR1dlT3RhaVh3dGtka2R6QmNQSFlqMkFFbWNwd3B2UmVlOXFDc1pVTms3OFZ3dFpUbHZpVHpubnBnZ3pyZElPWlEzQ0x3NUlkWE0xQTZ1WWY5NGdhLWZtb3VZbklOUm5PSXNBWHRvNW1pMGp2YVJPMnJjQ01ZU01VR3NFQ0k0VDlHeXZldDlxaVp1aE9oTjhsMy14ejhmczMtLUdzR0lQUGgtY0IxX3lPRFpXTDBfb1NXVkE?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-11-27T07:43:00.000Z",
+          "ageDays": 4.1,
+          "sentiment": "POSITIVE"
+        },
+        {
+          "title": "COP31 will have commercial implications for Indian steel exports, says Abhyuday Jindal, MD, Jindal Stainle - The Economic Times",
+          "url": "https://news.google.com/rss/articles/CBMi_wFBVV95cUxNOVhCVGJvSUJmYmJqSGl6V3ZxaDN0b2lSeF9IdjN2TlJNeTlROWNCeWYySlpTLTRkVW8tX0JVcmFvZWw0WXh4bEVVRk5kaWU1ZmRlb01kN09aV2phQ2dGcENDemItTm8tN2FzdjZvYTJSUjdZb3liSlJSWjFRdXJDYko5NnRSNFgyck56aG1RWHNoVTg3bjRkaGxULWZ2VmZvcjNubmVuWkRacVJTQmROem04TnNrVHZzMzJrd00wMXExT1pPZkJmZHRWdzIyVUJDTTRuRHNYdWdQT3dLYWpPUG13SXItNFd0UzgwcUFSQWYtRFoycl9NRE54U2hXaVXSAYQCQVVfeXFMTk1ka0hDTUVrZ1VCRy1pVGF1N3ZaNTJvSnVCYVB3eGplWmJHckdlNDI2TE5BaEdTTDM0WkZ6bnNtQlU2YlN4b1VBdGFodFFtU01PMVJBdmdKNTR4RVNQNE9rS1ZXSk1wX0RmZ3ZZTU14aDJiNWUxdWlqbWRSR01UY2dUNUxBZkJZWlNrSlotVUpsT2lqQ0pGODJhV2tmeDNCSlhIMjJkT1d1SHhacEFoM1ZGRjJkVmp2MFFjVkt2REY2eFJwamVuZlc5cTB4YzFtM2Ftc1F0SVpZOUFsZGlhN0syR2h6Ni1oekRVYmtSejQ2VnRLM2sxakdLd2FzMUpIN0pCQ0M?oc=5",
+          "source": "The Economic Times",
+          "publishedAtUtc": "2026-11-26T10:30:58.000Z",
+          "ageDays": 5,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Jindal Stainless Share Price update: JSL trades at Rs 725.15 - Univest",
+          "url": "https://news.google.com/rss/articles/CBMigwFBVV95cUxPUWlhUUNkMDNHUDh4a014T0R6Q1JaY1VTLXgxN0pUU3BMQzFYXzI3N2dWeVMzX2pHQ0Qtb09kVjN1N3pBeHJjeV9SZU1ZWDFWeXBqOFIyRkpNdFpSWEF2dUl4RFdvYUVaSTlaR1ZxaVRBdlZtdHpVNVFCUDA0N3BETXgyQQ?oc=5",
+          "source": "Univest",
+          "publishedAtUtc": "2026-11-26T08:00:00.000Z",
+          "ageDays": 5.1,
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "title": "Jindal Stainless Shares: Volume, Earnings and Technical Readings - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMi2wFBVV95cUxOSHBWWHpjUjVFc3ItLW0zY3RoUC1YQUtTMlBESXhpR1JZeEF1Q0tqTUJoRG50SWZJMW9FZGROdUxqSmxlalE4emVNbGdvMVZTcF8zNFBQY2dIUmNzbW9SWDA2dUFfeFpCd2hEblltY3YxY2xPUVVlOGNPODdmRzd5UXYxQ1YxVWpyUHY5aHR3a2gtbjFqVDc3R1Z2RUlJODJDR1loVmNFLVZ2dF90LU9TNUlaZ2Rkc20xNVRoUW05S2Z0cXo3NVNFWXlJSDZiT0Vtb1ZEOVdVamhhdUk?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-11-24T12:36:00.000Z",
+          "ageDays": 6.9,
+          "sentiment": "NEUTRAL"
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-11-17",
+          "symbol": "JSL",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Notice with respect to special window for transfer and dematerialization of physical shares",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/98dac914-8f12-4a3e-861f-6a08ce4f5833.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-11-06",
+          "symbol": "JSL",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper Publication",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/6e3a4544-543b-4407-8507-f17b6e62ce82.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-11-05",
+          "symbol": "JSL",
+          "category": "GENERAL",
+          "subject": "Announcement Under Reuglation 30 LODR Updates",
+          "details": "Intimation Under Regulation 30(5) of SEBI (LODR) Regualtions, 2015",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1655a4d9-4c89-4b9c-81bd-3df37cadb93a.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-11-05",
+          "symbol": "JSL",
+          "category": "GENERAL",
+          "subject": "Appointment of Company Secretary and Compliance Officer",
+          "details": "Appointment of Mr. Dhiraj Ramkishor Vaishnav as the Company Secretary & Compliance Officer of the Company.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/497d7d74-7b65-430a-bb0c-08af0698b306.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-11-05",
+          "symbol": "JSL",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Unaudited Financial Results For The Quarter And Half Year Ended As On 30.09.2026",
+          "details": "Unaudited financial results for the quarter and half year ended as on 30.09.2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f97b73f9-03f4-4253-ac2b-029270bf0d6c.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-11-05",
+          "symbol": "JSL",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Unaudited Financial Results Of The Company For The Quarter And Half Year Ended As On 30.09.2026",
+          "details": "Unaudited Financial Results of the Company for the quarter and half year ended as on 30.09.2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/be3a969e-c445-46ca-824f-c7b3cb451912.pdf",
+          "sentiment": "NEUTRAL"
+        },
+        {
+          "date": "2026-10-29",
+          "symbol": "JSL",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Intimation for  To Consider, Approve And Take On Record The Unaudited Financial Results Of The Company For The Quarter And Half Year Ended As On September 30, 2026.",
+          "details": "JSL Industries Ltdhas informed BSE that the meeting of the Board of Directors of the Company is scheduled on 05/11/2026 ,inter alia, to consider and approve  and take on record the unaudited ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1f29f039-13f7-498a-a657-ae9c15a3a423.pdf",
+          "sentiment": "NEUTRAL"
+        }
+      ],
+      "fetchedAtUtc": "2026-12-01T10:01:26.787Z"
     }
   }
 }

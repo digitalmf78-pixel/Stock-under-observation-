@@ -492,7 +492,9 @@ export const BotStockAuditCard: React.FC<BotStockAuditCardProps> = ({
                                 className={`py-1 px-2 font-semibold ${
                                   d.buySell.toUpperCase().includes('BUY')
                                     ? 'text-emerald-700'
-                                    : 'text-rose-700'
+                                    : d.buySell.toUpperCase().includes('SELL')
+                                      ? 'text-rose-700'
+                                      : 'text-amber-700'
                                 }`}
                               >
                                 {d.buySell}

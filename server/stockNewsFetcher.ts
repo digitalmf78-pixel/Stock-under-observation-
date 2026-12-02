@@ -8,6 +8,10 @@ import {
   withFileLock,
 } from './filePersistence.ts';
 import { toIstDateIso } from './liveFetcher.ts';
+import {
+  classifyNewsHeadline,
+  deduplicateNewsItems,
+} from './newsIntelligence.ts';
 import type {
   CorporateAnnouncementItem,
   StockLiveNewsItem,
@@ -25,7 +29,24 @@ const rssParser = new Parser({
   },
 });
 
-const RISK_ALERT_REGEX = /\b(fraud|penalty|penalties|downgrade|downgraded|downgrades)\b/i;
+export function assessStockNewsHeadline(
+  headline: string,
+  options?: { source?: string; kind?: 'NEWS' | 'ANNOUNCEMENT'; details?: string; categoryHint?: string }
+) {
+  const combined = options?.details ? `${headline}. ${options.details}` : headline;
+  return classifyNewsHeadline(combined, {
+    source: options?.source,
+    kind: options?.kind,
+    categoryHint: options?.categoryHint,
+  });
+}
+
+export function deduplicateStockLiveNewsItems(
+  items: ReadonlyArray<StockLiveNewsItem>,
+  limit = 10
+): StockLiveNewsItem[] {
+  return deduplicateNewsItems(items, { limit, maxDateGapDays: 2 });
+}
 
 export function buildStableNewsItemId(
   prefix: string,
@@ -313,20 +334,28 @@ async function tryEthosIndiaNewsPackage(
               const headline = (a.title || '').trim();
               if (!headline || !matcher(headline)) continue;
               const { publishedAt, dateIso } = normalizeDateFields(a.publishedAt || a.date);
+              const sourceName = a.source || 'India News';
+              const assessed = assessStockNewsHeadline(headline, {
+                source: sourceName,
+                kind: 'NEWS',
+              });
               items.push({
                 id: buildStableNewsItemId('ethos', [
-                  a.source || 'India News',
+                  sourceName,
                   publishedAt,
                   headline,
                   a.url || a.link || '',
                 ]),
                 headline,
-                source: a.source || 'India News',
+                source: sourceName,
                 publishedAt,
                 dateIso,
                 url: a.url || a.link || '',
                 kind: 'NEWS',
-                isRiskAlert: RISK_ALERT_REGEX.test(headline),
+                isRiskAlert: assessed.isRiskAlert,
+                classification: assessed.classification,
+                verificationStatus: assessed.verificationStatus,
+                negatedRiskCleared: assessed.negatedRiskCleared,
               });
             }
           } catch {
@@ -373,20 +402,28 @@ async function fetchSymbolGoogleNewsRss(
       if (!matcher(headline)) continue;
 
       const { publishedAt, dateIso } = normalizeDateFields(item.isoDate || item.pubDate);
+      const sourceName = extractedSource || 'Google News India';
+      const assessed = assessStockNewsHeadline(headline, {
+        source: sourceName,
+        kind: 'NEWS',
+      });
       out.push({
         id: buildStableNewsItemId('gn', [
-          extractedSource || 'Google News India',
+          sourceName,
           publishedAt,
           headline,
           item.link || '',
         ]),
         headline,
-        source: extractedSource || 'Google News India',
+        source: sourceName,
         publishedAt,
         dateIso,
         url: (item.link || '').trim(),
         kind: 'NEWS',
-        isRiskAlert: RISK_ALERT_REGEX.test(headline),
+        isRiskAlert: assessed.isRiskAlert,
+        classification: assessed.classification,
+        verificationStatus: assessed.verificationStatus,
+        negatedRiskCleared: assessed.negatedRiskCleared,
       });
       if (out.length >= 10) break;
     }
@@ -460,6 +497,10 @@ export async function fetchStockNews(
     for (const r of sharedRssRes.value) {
       if (!matcher(r.title)) continue;
       rssMatched++;
+      const assessed = assessStockNewsHeadline(r.title, {
+        source: r.source,
+        kind: 'NEWS',
+      });
       rawItems.push({
         id: buildStableNewsItemId('rss', [r.source, r.publishedAt, r.title, r.link]),
         headline: r.title,
@@ -468,7 +509,10 @@ export async function fetchStockNews(
         dateIso: r.dateIso,
         url: r.link,
         kind: 'NEWS',
-        isRiskAlert: RISK_ALERT_REGEX.test(r.title),
+        isRiskAlert: assessed.isRiskAlert,
+        classification: assessed.classification,
+        verificationStatus: assessed.verificationStatus,
+        negatedRiskCleared: assessed.negatedRiskCleared,
       });
     }
     if (rssMatched > 0) providers.push('Moneycontrol/ET/BS RSS');
@@ -479,6 +523,12 @@ export async function fetchStockNews(
     for (const ann of bseRes.value.items.slice(0, 6)) {
       const tag = mapBseAnnouncementTag(ann);
       const { publishedAt, dateIso } = normalizeDateFields(ann.date);
+      const assessed = assessStockNewsHeadline(ann.subject, {
+        source: 'BSE Corporate Announcement',
+        kind: 'ANNOUNCEMENT',
+        details: ann.details,
+        categoryHint: ann.category,
+      });
       rawItems.push({
         id: buildStableNewsItemId('bse', [ann.date, ann.subject, ann.attachmentUrl]),
         headline: ann.subject,
@@ -488,7 +538,10 @@ export async function fetchStockNews(
         url: ann.attachmentUrl,
         kind: 'ANNOUNCEMENT',
         announcementTag: tag,
-        isRiskAlert: RISK_ALERT_REGEX.test(`${ann.subject} ${ann.details}`),
+        isRiskAlert: assessed.isRiskAlert,
+        classification: assessed.classification,
+        verificationStatus: assessed.verificationStatus,
+        negatedRiskCleared: assessed.negatedRiskCleared,
       });
     }
   }
@@ -503,19 +556,8 @@ export async function fetchStockNews(
     }
   }
 
-  // Deduplicate by normalized headline prefix and sort newest first (cap 10)
-  const seen = new Set<string>();
-  const deduped: StockLiveNewsItem[] = [];
-  for (const item of rawItems.sort((a, b) => b.dateIso.localeCompare(a.dateIso))) {
-    const key = item.headline
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '')
-      .slice(0, 48);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    deduped.push(item);
-    if (deduped.length >= 10) break;
-  }
+  // Deduplicate repeated/syndicated headlines across sources (preferring official NSE/BSE filings)
+  const deduped = deduplicateStockLiveNewsItems(rawItems, 10);
 
   const recentAnn = deduped.find(
     (i) => i.kind === 'ANNOUNCEMENT' && isRecentWithinDays(i.dateIso, 21)

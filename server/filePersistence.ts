@@ -1,16 +1,36 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 let tmpSeq = 0;
 const fileLocks = new Map<string, Promise<unknown>>();
 
+function canonicalLockKey(filePath: string): string {
+  const resolved = path.resolve(filePath);
+  let probe = path.dirname(resolved);
+  const trailing: string[] = [path.basename(resolved)];
+  while (true) {
+    try {
+      if (fs.existsSync(probe)) {
+        const realProbe = fs.realpathSync(probe);
+        return path.join(realProbe, ...trailing.reverse());
+      }
+    } catch {
+      return resolved;
+    }
+    const parent = path.dirname(probe);
+    if (parent === probe) return resolved;
+    trailing.push(path.basename(probe));
+    probe = parent;
+  }
+}
+
 /**
- * Serializes read-modify-write operations targeting the same file path so
+ * Serializes read-modify-write operations targeting the same canonical file path so
  * concurrent requests or cross-module writers cannot clobber each other.
  */
 export function withFileLock<T>(filePath: string, fn: () => T | Promise<T>): Promise<T> {
-  const key = path.resolve(filePath);
+  const key = canonicalLockKey(filePath);
   const prev = fileLocks.get(key) ?? Promise.resolve();
   const next = prev.then(
     () => fn(),
@@ -33,11 +53,12 @@ function nextLocalTmpPath(filePath: string): string {
   tmpSeq += 1;
   const targetDir = path.dirname(filePath);
   const base = path.basename(filePath).replace(/[^a-zA-Z0-9._-]/g, '_') || 'file';
-  return path.join(targetDir, `.${base}.tmp.${process.pid}.${Date.now()}.${tmpSeq}`);
+  const nonce = crypto.randomBytes(4).toString('hex');
+  return path.join(targetDir, `.${base}.tmp.${process.pid}.${Date.now()}.${tmpSeq}.${nonce}`);
 }
 
 function writeAndSyncFile(targetPath: string, content: string): void {
-  const fd = fs.openSync(targetPath, 'w', 0o666);
+  const fd = fs.openSync(targetPath, 'wx', 0o666);
   try {
     fs.writeFileSync(fd, content, 'utf-8');
     fs.fsyncSync(fd);
@@ -55,6 +76,16 @@ function atomicWriteViaTempRename(targetPath: string, content: string): void {
     writeAndSyncFile(tmp, content);
     fs.renameSync(tmp, targetPath);
     renamed = true;
+    try {
+      const dirFd = fs.openSync(targetDir, 'r');
+      try {
+        fs.fsyncSync(dirFd);
+      } finally {
+        fs.closeSync(dirFd);
+      }
+    } catch {
+      // Directory fsync is best-effort (unsupported on some virtual/Windows filesystems)
+    }
   } finally {
     if (!renamed) {
       try {
@@ -122,17 +153,35 @@ export function atomicWriteFileSync(
 export function atomicWriteJsonSync(
   filePath: string,
   data: unknown,
-  options?: { pretty?: boolean; preserveBackup?: boolean }
+  options?: {
+    pretty?: boolean;
+    preserveBackup?: boolean;
+    validate?: (parsed: unknown) => boolean;
+  }
 ): void {
+  if (options?.validate && !options.validate(data)) {
+    throw new Error(`Refusing to write invalid content to ${path.basename(filePath)}`);
+  }
   const payload = options?.pretty
     ? JSON.stringify(data, null, 2) + '\n'
     : JSON.stringify(data);
   if (typeof payload !== 'string' || !isValidJsonContent(payload)) {
     throw new Error(`Refusing to write non-JSON payload to ${path.basename(filePath)}`);
   }
+  const validateContent = options?.validate
+    ? (raw: string): boolean => {
+        if (raw.trim().length === 0) return false;
+        try {
+          const parsed: unknown = JSON.parse(raw);
+          return Boolean(options.validate?.(parsed));
+        } catch {
+          return false;
+        }
+      }
+    : isValidJsonContent;
   atomicWriteFileSync(filePath, payload, {
     preserveBackup: options?.preserveBackup,
-    validateContent: isValidJsonContent,
+    validateContent,
   });
 }
 

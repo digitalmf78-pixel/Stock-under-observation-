@@ -5,6 +5,10 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { LRUCache } from 'lru-cache';
 import { NSEClient } from 'nse-bse-api';
 import { fetchBseCorporateAnnouncements } from '../catalystFetcher.ts';
+import {
+  classifyNewsHeadline,
+  deduplicateNewsItems,
+} from '../newsIntelligence.ts';
 import type {
   CatalystNewsResponse,
   CatalystSentimentBullet,
@@ -150,18 +154,28 @@ export function deduplicateFilings(
   filings: CorporateFilingHeadline[],
   limit = 12
 ): CorporateFilingHeadline[] {
-  const seen = new Set<string>();
-  const sorted = [...filings].sort((a, b) => b.date.localeCompare(a.date));
-  const out: CorporateFilingHeadline[] = [];
+  const mapped = filings
+    .filter((item) => item && item.headline && item.headline.trim().length > 0)
+    .map((item) => {
+      const assessed = classifyNewsHeadline(
+        item.details ? `${item.headline}. ${item.details}` : item.headline,
+        {
+          source: item.source,
+          kind: 'ANNOUNCEMENT',
+        }
+      );
+      return {
+        ...item,
+        dateIso: item.date,
+        kind: 'ANNOUNCEMENT' as const,
+        classification: item.classification ?? assessed.classification,
+        isRiskAlert: item.isRiskAlert ?? assessed.isRiskAlert,
+        negatedRiskCleared: item.negatedRiskCleared ?? assessed.negatedRiskCleared,
+      };
+    });
 
-  for (const item of sorted) {
-    const norm = `${item.date}:${item.headline.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 56)}`;
-    if (!item.headline.trim() || seen.has(norm)) continue;
-    seen.add(norm);
-    out.push(item);
-    if (out.length >= limit) break;
-  }
-  return out;
+  const deduped = deduplicateNewsItems(mapped, { limit, maxDateGapDays: 2 });
+  return deduped.map(({ dateIso: _d, kind: _k, ...rest }) => rest);
 }
 
 async function generateGeminiCatalystSummary(params: {

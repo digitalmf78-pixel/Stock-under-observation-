@@ -5,7 +5,14 @@ import {
   getCatalystNewsWithAiSummary,
 } from './catalystNewsService.ts';
 import {
+  classifyNewsHeadline,
+  deduplicateNewsItems,
+} from '../newsIntelligence.ts';
+import { classifyMacroHeadline } from '../openMacroNewsEngine.ts';
+import {
+  assessStockNewsHeadline,
   buildStableNewsItemId,
+  deduplicateStockLiveNewsItems,
   ensureUniqueNewsItemIds,
 } from '../stockNewsFetcher.ts';
 import type {
@@ -13,7 +20,7 @@ import type {
   StockLiveNewsItem,
 } from '../../src/types/trading.ts';
 
-test('deduplicateFilings sorts newest-first and removes duplicate headlines', () => {
+test('deduplicateFilings sorts newest-first, removes syndicated duplicates, and prefers NSE/BSE official filings', () => {
   const filings: CorporateFilingHeadline[] = [
     {
       id: '1',
@@ -48,6 +55,7 @@ test('deduplicateFilings sorts newest-first and removes duplicate headlines', ()
   assert.equal(deduped.length, 2);
   assert.equal(deduped[0].date, '2026-11-22');
   assert.equal(deduped[1].date, '2026-11-18');
+  assert.equal(deduped[1].source, 'NSE Filing');
 });
 
 test('getCatalystNewsWithAiSummary returns 3-bullet Bull/Bear/Neutral sentiment list with corporate filings', async () => {
@@ -228,4 +236,143 @@ test('buildStableNewsItemId and ensureUniqueNewsItemIds prevent duplicate gn-/bs
   const unique = ensureUniqueNewsItemIds(legacyItems);
   assert.equal(new Set(unique.map((i) => i.id)).size, legacyItems.length);
 });
+
+test('negation-aware news classification does not misclassify denials or dismissed notices as negative risk', () => {
+  const deniedFraud = assessStockNewsHeadline('Company denies fraud allegations in media report');
+  assert.equal(deniedFraud.isRiskAlert, false);
+  assert.equal(deniedFraud.negatedRiskCleared, true);
+  assert.notEqual(deniedFraud.classification, 'NEGATIVE');
+  assert.notEqual(deniedFraud.sentiment, 'NEGATIVE');
+
+  const quashedPenalty = assessStockNewsHeadline('SEBI penalty notice quashed and dismissed by SAT', {
+    source: 'BSE Corporate Announcement',
+    kind: 'ANNOUNCEMENT',
+  });
+  assert.equal(quashedPenalty.isRiskAlert, false);
+  assert.equal(quashedPenalty.negatedRiskCleared, true);
+  assert.equal(quashedPenalty.classification, 'POSITIVE');
+  assert.equal(quashedPenalty.verificationStatus, 'OFFICIAL_FILING');
+
+  const cleanChit = classifyNewsHeadline('Audit finds no irregularity or wrongdoing; clean chit given');
+  assert.equal(cleanChit.isRiskAlert, false);
+  assert.equal(cleanChit.negatedRiskCleared, true);
+  assert.notEqual(cleanChit.classification, 'NEGATIVE');
+
+  // Active un-negated risk still triggers risk alert cleanly
+  const activePenalty = assessStockNewsHeadline('Company receives SEBI show-cause notice and Rs 5 Cr penalty');
+  assert.equal(activePenalty.isRiskAlert, true);
+  assert.equal(activePenalty.negatedRiskCleared, false);
+  assert.equal(activePenalty.classification, 'NEGATIVE');
+
+  // Mixed positive + active risk clause classifies cleanly as MIXED
+  const mixed = classifyNewsHeadline('Q2 profit surges 28%, but tax penalty notice issued');
+  assert.equal(mixed.classification, 'MIXED');
+  assert.equal(mixed.isRiskAlert, true);
+
+  // Negated positive catalyst becomes NEGATIVE
+  const cancelledOrder = classifyNewsHeadline('Rs 250 Cr railway order cancelled by client');
+  assert.equal(cancelledOrder.classification, 'NEGATIVE');
+  assert.equal(cancelledOrder.sentiment, 'NEGATIVE');
+
+  // Unconfirmed media speculation stays UNVERIFIED
+  const rumor = classifyNewsHeadline('Sources say company may acquire European rival', {
+    source: 'Google News',
+  });
+  assert.equal(rumor.verificationStatus, 'UNVERIFIED');
+  assert.equal(rumor.classification, 'UNVERIFIED');
+});
+
+test('deduplicateStockLiveNewsItems collapses syndicated outlets and keeps official NSE/BSE filings first', () => {
+  const items: StockLiveNewsItem[] = [
+    {
+      id: 'gn-1',
+      headline: 'PTI: Acme Corp wins Rs 300 crore railway signaling order - Economic Times',
+      source: 'Google News',
+      publishedAt: '2026-11-20T12:00:00Z',
+      dateIso: '2026-11-20',
+      url: 'https://news.google.com/1',
+      kind: 'NEWS',
+      isRiskAlert: false,
+    },
+    {
+      id: 'bs-1',
+      headline: 'Acme Corp bags Rs 300 Cr railway signaling order',
+      source: 'Business Standard',
+      publishedAt: '2026-11-20T11:30:00Z',
+      dateIso: '2026-11-20',
+      url: 'https://business-standard.com/1',
+      kind: 'NEWS',
+      isRiskAlert: false,
+    },
+    {
+      id: 'bse-1',
+      headline: 'Acme Corp Ltd wins Rs 300 Cr railway signaling order',
+      source: 'BSE Corporate Announcement',
+      publishedAt: '2026-11-20T09:00:00Z',
+      dateIso: '2026-11-20',
+      url: 'https://bseindia.com/order.pdf',
+      kind: 'ANNOUNCEMENT',
+      isRiskAlert: false,
+      verificationStatus: 'OFFICIAL_FILING',
+    },
+    {
+      id: 'nse-1',
+      headline: 'Acme Corp Limited bags Rs 300 Cr railway signaling order',
+      source: 'NSE Filing',
+      publishedAt: '2026-11-20T09:05:00Z',
+      dateIso: '2026-11-20',
+      url: 'https://nseindia.com/order.pdf',
+      kind: 'ANNOUNCEMENT',
+      isRiskAlert: false,
+      verificationStatus: 'OFFICIAL_FILING',
+    },
+    {
+      id: 'bse-2',
+      headline: 'Outcome of Board Meeting - Q2 net profit rises 24% YoY',
+      source: 'BSE Corporate Announcement',
+      publishedAt: '2026-11-19T18:00:00Z',
+      dateIso: '2026-11-19',
+      url: 'https://bseindia.com/results.pdf',
+      kind: 'ANNOUNCEMENT',
+      isRiskAlert: false,
+    },
+  ];
+
+  const deduped = deduplicateStockLiveNewsItems(items, 10);
+  assert.equal(deduped.length, 2);
+  assert.equal(deduped[0].source, 'NSE Filing');
+  assert.ok(deduped[0].deduplicatedSources?.includes('Google News'));
+  assert.ok(deduped[0].deduplicatedSources?.includes('Business Standard'));
+  assert.ok(deduped[0].deduplicatedSources?.includes('BSE Corporate Announcement'));
+  assert.equal(deduped[1].id, 'bse-2');
+});
+
+test('macro headline classifier respects negations like no rate hike and avoids recession', () => {
+  const relief = classifyMacroHeadline(
+    'RBI keeps repo steady, signals no rate hike and avoids recession risk'
+  );
+  assert.notEqual(relief.sentiment, 'NEGATIVE');
+
+  const hike = classifyMacroHeadline('RBI hikes repo rate by 25 bps to curb inflation');
+  assert.equal(hike.sentiment, 'NEGATIVE');
+
+  const macroDedup = deduplicateNewsItems(
+    [
+      {
+        headline: 'RBI keeps repo rate unchanged at 6.5% - Economic Times',
+        source: 'Economic Times',
+        dateIso: '2026-11-20',
+      },
+      {
+        headline: 'Reuters: RBI keeps repo rate unchanged at 6.5 pct',
+        source: 'Google News',
+        dateIso: '2026-11-20',
+      },
+    ],
+    { limit: 10 }
+  );
+  assert.equal(macroDedup.length, 1);
+  assert.equal(macroDedup[0].source, 'Economic Times');
+});
+
 

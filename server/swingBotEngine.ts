@@ -273,6 +273,27 @@ export function computeWeightedAvgBuyDealPrice(buyDeals: BulkBlockDealItem[]): n
   return Number((validPrices.reduce((a, b) => a + b, 0) / validPrices.length).toFixed(2));
 }
 
+export function resolveBotScoringVerdict(params: {
+  totalScore: number;
+  breakdown: ReadonlyArray<{ label: string; points: number; active: boolean }>;
+}): BotStockAnalysis['scoring']['verdict'] {
+  const { totalScore, breakdown } = params;
+  // Rule: A bulk/block deal disclosure alone must never promote a stock to BUY.
+  const hasNonDealBullishTrigger = breakdown.some(
+    (item) => item.active && item.points > 0 && item.label !== 'Bulk Deal Repeated Prints'
+  );
+  if (!hasNonDealBullishTrigger) {
+    return 'WATCHLIST';
+  }
+  return totalScore >= 85
+    ? 'STRONG BUY'
+    : totalScore >= 70
+      ? 'BUY (75% SIZE)'
+      : totalScore >= 60
+        ? 'BUY (50% SIZE)'
+        : 'WATCHLIST';
+}
+
 function hasRecentPromoterBuyingInCatalystCache(symbol: string): boolean {
   const file = path.join(process.cwd(), 'data', 'research', 'catalysts_cache.json');
   if (!fs.existsSync(file)) return false;
@@ -1951,12 +1972,22 @@ function evaluatePhase5Accumulation(params: {
         validSessions: 0,
       };
 
-  // Section 6D: Bulk & Block Deal Confirmation (30D NSE Archive)
+  // Section 6D: Bulk & Block Deal Confirmation (30D NSE + BSE Archive)
   const allSymDeals = bulkDeals
     .filter((d) => d.symbol === symbol)
     .sort((a, b) => b.date.localeCompare(a.date));
-  const symBuyDeals = allSymDeals.filter((d) => d.buySell.toUpperCase().includes('BUY'));
-  const symSellDeals = allSymDeals.filter((d) => d.buySell.toUpperCase().includes('SELL'));
+  const verifiedDeals = allSymDeals.filter(
+    (d) =>
+      d.verificationStatus !== 'UNVERIFIED' &&
+      (d.buySell.toUpperCase() === 'BUY' || d.buySell.toUpperCase() === 'SELL')
+  );
+  const unverifiedDeals = allSymDeals.filter(
+    (d) =>
+      d.verificationStatus === 'UNVERIFIED' ||
+      (d.buySell.toUpperCase() !== 'BUY' && d.buySell.toUpperCase() !== 'SELL')
+  );
+  const symBuyDeals = verifiedDeals.filter((d) => d.buySell.toUpperCase().includes('BUY'));
+  const symSellDeals = verifiedDeals.filter((d) => d.buySell.toUpperCase().includes('SELL'));
 
   const bulkBuyCount = symBuyDeals.filter((d) => d.dealType === 'BULK').length;
   const blockBuyCount = symBuyDeals.filter((d) => d.dealType === 'BLOCK').length;
@@ -1966,6 +1997,9 @@ function evaluatePhase5Accumulation(params: {
   const totalBuyVal = symBuyDeals.reduce((a, d) => a + (d.valueCr || 0), 0);
   const totalSellVal = symSellDeals.reduce((a, d) => a + (d.valueCr || 0), 0);
   const netValueCr = Number((totalBuyVal - totalSellVal).toFixed(2));
+  const exchanges = Array.from(
+    new Set<'NSE' | 'BSE'>(allSymDeals.map((d) => (d.exchange === 'BSE' ? 'BSE' : 'NSE')))
+  );
 
   const clientCounts = new Map<string, number>();
   for (const d of symBuyDeals) {
@@ -2061,30 +2095,69 @@ function evaluatePhase5Accumulation(params: {
     .slice(0, 3)
     .map(([name, val]) => `${name} (${formatClientVal(val)})`);
 
+  const buyerKeySet = new Set([...clientVolBuy.keys()].map((n) => n.toUpperCase()));
+  const sameClientTwoWayNames = [...clientVolSell.keys()].filter((n) =>
+    buyerKeySet.has(n.toUpperCase())
+  );
+  const dayFlow = new Map<string, { buy: number; sell: number }>();
+  for (const d of verifiedDeals) {
+    const cur = dayFlow.get(d.date) ?? { buy: 0, sell: 0 };
+    if (d.buySell.toUpperCase().includes('BUY')) cur.buy += d.valueCr || 0;
+    else cur.sell += d.valueCr || 0;
+    dayFlow.set(d.date, cur);
+  }
+  const hasSameDayOffsetting = [...dayFlow.values()].some(
+    (f) => f.buy > 0 && f.sell > 0 && Math.min(f.buy, f.sell) >= 0.25 * Math.max(f.buy, f.sell)
+  );
+  const hasWindowOffsetting =
+    symBuyDeals.length > 0 &&
+    symSellDeals.length > 0 &&
+    Math.min(totalBuyVal, totalSellVal) >= 0.25 * Math.max(totalBuyVal, totalSellVal);
+  const twoWayOffsetting =
+    sameClientTwoWayNames.length > 0 || hasSameDayOffsetting || hasWindowOffsetting;
+  const twoWayParts: string[] = [];
+  if (sameClientTwoWayNames.length > 0) {
+    twoWayParts.push(`same-client two-way (${sameClientTwoWayNames.slice(0, 2).join(', ')})`);
+  }
+  if (hasSameDayOffsetting) twoWayParts.push('same-day offsetting buy/sell');
+  else if (hasWindowOffsetting) twoWayParts.push('balanced 30D two-way flow');
+  const twoWayReason = twoWayParts.length > 0 ? twoWayParts.join('; ') : undefined;
+
   let confirmationStatus: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation']['confirmationStatus'] =
     'NO_30D_DEALS';
-  let confirmationReason = 'No Bulk/Block deals recorded in last 30D NSE archive.';
+  let confirmationReason = 'No Bulk/Block deals recorded in last 30D NSE/BSE archive.';
 
   if (allSymDeals.length > 0) {
-    const flowSummary = `Buy ₹${totalBuyValCr} Cr (${symBuyDeals.length} deals) vs Sell ₹${totalSellValCr} Cr (${symSellDeals.length} deals) · Net ${netValueCr >= 0 ? '+' : ''}₹${netValueCr} Cr${buyPct !== undefined ? ` · ${buyPct}% Buy Share` : ''}`;
-    if (
-      symBuyDeals.length > 0 &&
-      netValueCr > 0 &&
-      (bulkDealRepeatedPrints >= 2 || largePrintFlag || priceContext === 'ABOVE_RANGE')
-    ) {
-      confirmationStatus = 'CONFIRMED';
-      const reasons: string[] = [flowSummary];
-      if (bulkDealRepeatedPrints >= 2) reasons.push(`${bulkDealRepeatedPrints}x repeated buyer (${repeatedBuyClientName})`);
-      if (largePrintFlag) reasons.push(`Large print ₹${largestBuyDealCr} Cr (${sizeVsAdvPct ?? '—'}% ADV)`);
-      if (priceContext === 'ABOVE_RANGE') reasons.push('Accumulated above 20D high');
-      if (topBuyClients.length > 0) reasons.push(`Top Buyer: ${topBuyClients[0]}`);
-      confirmationReason = reasons.join(' · ');
-    } else if (netValueCr < 0 && symSellDeals.length >= symBuyDeals.length) {
-      confirmationStatus = 'SELL_PRESSURE';
-      confirmationReason = `Distribution Pressure: ${flowSummary}${topSellClients.length > 0 ? ` · Top Seller: ${topSellClients[0]}` : ''}`;
-    } else {
+    if (verifiedDeals.length === 0 && unverifiedDeals.length > 0) {
       confirmationStatus = 'ACTIVE_WATCH';
-      confirmationReason = `Active Institutional Flow: ${flowSummary}${topBuyClients.length > 0 ? ` · Key Buyer: ${topBuyClients[0]}` : ''}`;
+      confirmationReason = `${unverifiedDeals.length} unverified deal disclosure(s) (${exchanges.join('+')}) missing side/client attribution — excluded from directional confirmation (never solo BUY trigger).`;
+    } else {
+      const flowSummary = `Buy ₹${totalBuyValCr} Cr (${symBuyDeals.length} deals) vs Sell ₹${totalSellValCr} Cr (${symSellDeals.length} deals) · Net ${netValueCr >= 0 ? '+' : ''}₹${netValueCr} Cr${buyPct !== undefined ? ` · ${buyPct}% Buy Share` : ''}`;
+      const isBalancedChurn =
+        twoWayOffsetting && totalValCr > 0 && Math.abs(netValueCr) <= 0.15 * totalValCr;
+
+      if (
+        !isBalancedChurn &&
+        symBuyDeals.length > 0 &&
+        netValueCr > 0 &&
+        (bulkDealRepeatedPrints >= 2 || largePrintFlag || priceContext === 'ABOVE_RANGE')
+      ) {
+        confirmationStatus = 'CONFIRMED';
+        const reasons: string[] = [flowSummary];
+        if (bulkDealRepeatedPrints >= 2) reasons.push(`${bulkDealRepeatedPrints}x repeated buyer (${repeatedBuyClientName})`);
+        if (largePrintFlag) reasons.push(`Large print ₹${largestBuyDealCr} Cr (${sizeVsAdvPct ?? '—'}% ADV)`);
+        if (priceContext === 'ABOVE_RANGE') reasons.push('Accumulated above 20D high');
+        if (topBuyClients.length > 0) reasons.push(`Top Buyer: ${topBuyClients[0]}`);
+        if (twoWayReason) reasons.push(`Two-Way Flag: ${twoWayReason}`);
+        if (unverifiedDeals.length > 0) reasons.push(`${unverifiedDeals.length} unverified excluded`);
+        confirmationReason = reasons.join(' · ');
+      } else if (netValueCr < 0 && symSellDeals.length >= symBuyDeals.length) {
+        confirmationStatus = 'SELL_PRESSURE';
+        confirmationReason = `Distribution Pressure: ${flowSummary}${topSellClients.length > 0 ? ` · Top Seller: ${topSellClients[0]}` : ''}${twoWayReason ? ` · ${twoWayReason}` : ''}`;
+      } else {
+        confirmationStatus = 'ACTIVE_WATCH';
+        confirmationReason = `${twoWayOffsetting ? 'Two-Way / Offsetting Flow' : 'Active Institutional Flow'}: ${flowSummary}${topBuyClients.length > 0 ? ` · Key Buyer: ${topBuyClients[0]}` : ''}${twoWayReason ? ` · Flagged: ${twoWayReason}` : ''}${unverifiedDeals.length > 0 ? ` · ${unverifiedDeals.length} unverified excluded` : ''}`;
+      }
     }
   }
 
@@ -2100,6 +2173,12 @@ function evaluatePhase5Accumulation(params: {
     buyPct,
     topBuyClients,
     topSellClients,
+    unverifiedCount: unverifiedDeals.length,
+    twoWayOffsetting,
+    ...(twoWayReason ? { twoWayReason } : {}),
+    sameClientTwoWayNames,
+    exchanges,
+    neverSoloBuyTrigger: true,
     largestBuyDealCr,
     avgTurnover20DCr,
     sizeVsAdvPct,
@@ -2118,6 +2197,8 @@ function evaluatePhase5Accumulation(params: {
       buySell: d.buySell,
       tradePrice: d.tradePrice,
       valueCr: d.valueCr,
+      exchange: d.exchange,
+      verificationStatus: d.verificationStatus,
     })),
   };
 
@@ -2749,14 +2830,7 @@ export async function analyzeStockWithV3Bot(
   );
 
   totalScore = Math.max(0, Math.min(100, totalScore));
-  const verdict: BotStockAnalysis['scoring']['verdict'] =
-    totalScore >= 85
-      ? 'STRONG BUY'
-      : totalScore >= 70
-        ? 'BUY (75% SIZE)'
-        : totalScore >= 60
-          ? 'BUY (50% SIZE)'
-          : 'WATCHLIST';
+  const verdict = resolveBotScoringVerdict({ totalScore, breakdown });
 
   return {
     symbol: sym,
@@ -2781,6 +2855,9 @@ export async function analyzeStockWithV3Bot(
         : []),
       ...(seriesContext.t2tDeliveryNote ? [seriesContext.t2tDeliveryNote] : []),
       ...(seamMeta.summaryNote ? [seamMeta.summaryNote] : []),
+      ...(totalScore >= 60 && verdict === 'WATCHLIST'
+        ? ['Bulk/Block deal prints alone never trigger a BUY signal; non-deal technical/accumulation confirmation is required.']
+        : []),
       'Any unverified metric (such as Promoter Pledge %) remains explicitly marked DATA NOT AVAILABLE.',
     ],
     corporateActionSeam: seamMeta,
