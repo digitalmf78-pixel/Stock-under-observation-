@@ -385,4 +385,69 @@ describe('Phase 2: Cycle A Validation (tests/nsePipeline.test.ts)', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('strictly validates Mainboard equity verification for EQ, BE, BZ, SME, unknown, conflict, and missing series', () => {
+    const engine = new NsePipelineEngine();
+    const verify = (sym: string, series?: string) => (engine as any).isVerifiedMainboardEquity(sym, series);
+
+    const latestMap = (engine as any).latestBhavcopySeriesBySymbol as Map<string, { date: string; series: string }>;
+    const fundMap = (engine as any).fundamentalsBySymbol as Map<string, any>;
+
+    // 1. Verified EQ with valid NSE evidence
+    latestMap.set('TESTEQ', { date: '2026-12-01', series: 'EQ' });
+    fundMap.set('TESTEQ', { symbol: 'TESTEQ', instrumentType: 'EQUITY' });
+    assert.equal(verify('TESTEQ', 'EQ'), true);
+
+    // 2. Verified BE with valid NSE evidence
+    latestMap.set('TESTBE', { date: '2026-12-01', series: 'BE' });
+    fundMap.set('TESTBE', { symbol: 'TESTBE', instrumentType: 'EQUITY' });
+    assert.equal(verify('TESTBE', 'BE'), true);
+
+    // 3. Verified BZ with valid NSE evidence
+    latestMap.set('TESTBZ', { date: '2026-12-01', series: 'BZ' });
+    fundMap.set('TESTBZ', { symbol: 'TESTBZ', instrumentType: 'EQUITY' });
+    assert.equal(verify('TESTBZ', 'BZ'), true);
+
+    // 4. SM and ST exclusion
+    latestMap.set('TESTSM', { date: '2026-12-01', series: 'SM' });
+    assert.equal(verify('TESTSM', 'SM'), false);
+    latestMap.set('TESTST', { date: '2026-12-01', series: 'ST' });
+    assert.equal(verify('TESTST', 'ST'), false);
+
+    // 5. UNKNOWN series
+    latestMap.set('TESTUNKN', { date: '2026-12-01', series: 'UNKNOWN' });
+    assert.equal(verify('TESTUNKN', 'UNKNOWN'), false);
+
+    // 6. CONFLICT series
+    latestMap.set('TESTCONF', { date: '2026-12-01', series: 'CONFLICT' });
+    assert.equal(verify('TESTCONF', 'CONFLICT'), false);
+
+    // 7. Missing series
+    assert.equal(verify('TESTMISSING'), false);
+
+    // 8. Unsupported series
+    latestMap.set('TESTUNSUPPORTED', { date: '2026-12-01', series: 'IL' });
+    assert.equal(verify('TESTUNSUPPORTED', 'IL'), false);
+
+    // 9. Unverified function argument (passing EQ when bhavcopy has SM)
+    latestMap.set('TESTUNVERIFIEDARG', { date: '2026-12-01', series: 'SM' });
+    assert.equal(verify('TESTUNVERIFIEDARG', 'EQ'), false);
+
+    // 10. Conflicting argument and Bhavcopy series
+    latestMap.set('TESTCONFLICTARG', { date: '2026-12-01', series: 'BE' });
+    assert.equal(verify('TESTCONFLICTARG', 'EQ'), false);
+
+    // 11. Sector/market-cap information without NSE Mainboard evidence
+    fundMap.set('TESTMETADATAONLY', { symbol: 'TESTMETADATAONLY', providerSector: 'IT', marketCapInr: 5000000000, coverage: 'PARTIAL' });
+    assert.equal(verify('TESTMETADATAONLY'), false);
+
+    // 12. BSE listing without NSE Mainboard evidence
+    fundMap.set('TESTBSEONLY', { symbol: 'TESTBSEONLY', bseScripCode: '500112', bseQuoteMapped: true, coverage: 'MISSING' });
+    assert.equal(verify('TESTBSEONLY'), false);
+
+    // 13. Valid Mainboard stock with missing fundamental data (has verified EQ series)
+    latestMap.set('TESTVALIDSRAMMISSINGFUND', { date: '2026-12-01', series: 'EQ' });
+    fundMap.set('TESTVALIDSRAMMISSINGFUND', { symbol: 'TESTVALIDSRAMMISSINGFUND', coverage: 'MISSING', instrumentType: 'EQUITY' });
+    assert.equal(verify('TESTVALIDSRAMMISSINGFUND', 'EQ'), true);
+  });
 });

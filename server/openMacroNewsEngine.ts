@@ -8,8 +8,15 @@ import type {
   ScreenerRow,
   SectorNewsImpactSummary,
 } from '../src/types/trading.ts';
-import { getCachedBhavcopyDates } from './liveFetcher.ts';
+import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
+import { getCachedBhavcopyDates, toIstDateIso } from './liveFetcher.ts';
 import { areHeadlinesDuplicate, classifyNewsHeadline } from './newsIntelligence.ts';
+import {
+  getNiftyReturn1mPctForDate,
+  normalizeNiftyBenchmarkBars,
+  type NiftyBenchmarkBar,
+  type NiftyBenchmarkSeriesCache,
+} from './niftyRelativeStrength.ts';
 import { calculateLatestEma } from './technicalIndicators.ts';
 
 const UA =
@@ -29,31 +36,137 @@ interface YahooMacroSeries {
 }
 
 const MACRO_CACHE_TTL_MS = 10 * 60 * 1000;
+const NIFTY_BENCHMARK_SYNC_TTL_MS = 15 * 60 * 1000;
 let cachedDashboard: { fetchedAt: number; data: MacroNewsDashboardResponse } | null = null;
+let cachedNiftyBars: NiftyBenchmarkBar[] = [];
 
-export function getCachedNifty50Return1mPct(): number | null {
-  const nifty = cachedDashboard?.data?.regime?.nifty50;
-  if (!nifty || !nifty.available) return null;
-  return typeof nifty.return1mPct === 'number' && Number.isFinite(nifty.return1mPct)
-    ? nifty.return1mPct
-    : null;
+export function getNiftyBenchmarkCachePath(rootDir: string = process.cwd()): string {
+  return path.join(rootDir, 'data', 'research', 'nifty50_benchmark_cache.json');
+}
+
+function isValidNiftyBenchmarkPayload(raw: unknown): raw is NiftyBenchmarkSeriesCache {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const candidate = raw as Partial<NiftyBenchmarkSeriesCache>;
+  if (candidate.symbol !== '^NSEI') return false;
+  if (!Array.isArray(candidate.bars)) return false;
+  return normalizeNiftyBenchmarkBars(candidate.bars).length > 0;
+}
+
+export function loadNiftyBenchmarkCache(
+  rootDir: string = process.cwd()
+): NiftyBenchmarkSeriesCache | null {
+  const filePath = getNiftyBenchmarkCachePath(rootDir);
+  const loaded = readJsonSafe<NiftyBenchmarkSeriesCache | null>(filePath, null, {
+    validate: isValidNiftyBenchmarkPayload,
+  });
+  if (!loaded) return null;
+  const bars = normalizeNiftyBenchmarkBars(loaded.bars);
+  if (bars.length === 0) return null;
+  return {
+    symbol: '^NSEI',
+    source: typeof loaded.source === 'string' && loaded.source ? loaded.source : 'Yahoo Finance (^NSEI)',
+    fetchedAtUtc: typeof loaded.fetchedAtUtc === 'string' ? loaded.fetchedAtUtc : '',
+    latestDate: bars[bars.length - 1].date,
+    bars,
+  };
+}
+
+export function saveNiftyBenchmarkCache(
+  payload: NiftyBenchmarkSeriesCache,
+  rootDir: string = process.cwd()
+): NiftyBenchmarkSeriesCache {
+  const bars = normalizeNiftyBenchmarkBars(payload.bars).slice(-400);
+  const normalizedPayload: NiftyBenchmarkSeriesCache = {
+    symbol: '^NSEI',
+    source: payload.source || 'Yahoo Finance (^NSEI)',
+    fetchedAtUtc: payload.fetchedAtUtc || new Date().toISOString(),
+    latestDate: bars[bars.length - 1]?.date || payload.latestDate || '',
+    bars,
+  };
+  const filePath = getNiftyBenchmarkCachePath(rootDir);
+  atomicWriteJsonSync(filePath, normalizedPayload, {
+    pretty: true,
+    preserveBackup: true,
+    validate: isValidNiftyBenchmarkPayload,
+  });
+  if (rootDir === process.cwd()) {
+    cachedNiftyBars = normalizedPayload.bars;
+  }
+  return normalizedPayload;
+}
+
+function mergeNiftyBenchmarkBars(
+  existing: NiftyBenchmarkBar[],
+  incoming: NiftyBenchmarkBar[]
+): NiftyBenchmarkBar[] {
+  return normalizeNiftyBenchmarkBars([...existing, ...incoming]).slice(-400);
+}
+
+export function getCachedNifty50Return1mPct(
+  targetDate?: string,
+  rootDir: string = process.cwd()
+): number | null {
+  const cleanTargetDate = typeof targetDate === 'string' ? targetDate.trim() : '';
+  const diskCache = loadNiftyBenchmarkCache(rootDir);
+  const bars =
+    diskCache?.bars && diskCache.bars.length > 0
+      ? diskCache.bars
+      : rootDir === process.cwd()
+        ? cachedNiftyBars
+        : [];
+
+  if (cleanTargetDate) {
+    const matched = getNiftyReturn1mPctForDate({
+      bars,
+      targetDate: cleanTargetDate,
+    });
+    if (matched !== null) return matched;
+
+    if (rootDir === process.cwd()) {
+      const nifty = cachedDashboard?.data?.regime?.nifty50;
+      if (
+        nifty &&
+        nifty.available &&
+        nifty.asOfDate === cleanTargetDate &&
+        typeof nifty.return1mPct === 'number' &&
+        Number.isFinite(nifty.return1mPct)
+      ) {
+        return nifty.return1mPct;
+      }
+    }
+    return null;
+  }
+
+  if (rootDir === process.cwd()) {
+    const nifty = cachedDashboard?.data?.regime?.nifty50;
+    if (nifty && nifty.available && typeof nifty.return1mPct === 'number' && Number.isFinite(nifty.return1mPct)) {
+      return nifty.return1mPct;
+    }
+  }
+
+  if (bars.length > 0) {
+    const latestDate = bars[bars.length - 1].date;
+    return getNiftyReturn1mPctForDate({ bars, targetDate: latestDate });
+  }
+  return null;
 }
 
 function toIso(unixSec: number): string {
   return new Date((unixSec + 19800) * 1000).toISOString().slice(0, 10);
 }
 
-export async function fetchYahooMacroSeries(
+async function fetchYahooMacroSeriesWithPoints(
   ticker: string,
   label: string,
-  fetchFn: typeof fetch = fetch
-): Promise<YahooMacroSeries> {
+  fetchFn: typeof fetch = fetch,
+  range: string = '3mo'
+): Promise<{ series: YahooMacroSeries; points: NiftyBenchmarkBar[] }> {
   const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
   let lastError = '';
 
   for (const host of hosts) {
     try {
-      const url = `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}?range=3mo&interval=1d`;
+      const url = `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}?range=${encodeURIComponent(range)}&interval=1d`;
       const res = await fetchFn(url, {
         headers: { 'User-Agent': UA, Accept: 'application/json' },
         signal: AbortSignal.timeout(7000),
@@ -74,13 +187,14 @@ export async function fetchYahooMacroSeries(
       const result = json.chart?.result?.[0];
       const ts = result?.timestamp ?? [];
       const rawCloses = result?.indicators?.quote?.[0]?.close ?? [];
-      const points: Array<{ date: string; close: number }> = [];
+      const rawPoints: NiftyBenchmarkBar[] = [];
       for (let i = 0; i < ts.length; i++) {
         const c = rawCloses[i];
         if (typeof c === 'number' && Number.isFinite(c) && c > 0) {
-          points.push({ date: toIso(ts[i]), close: c });
+          rawPoints.push({ date: toIso(ts[i]), close: c });
         }
       }
+      const points = normalizeNiftyBenchmarkBars(rawPoints);
 
       const metaPrice =
         typeof result?.meta?.regularMarketPrice === 'number' &&
@@ -119,15 +233,18 @@ export async function fetchYahooMacroSeries(
       const aboveEma20 = ema20 !== null ? latestPrice > ema20 : null;
 
       return {
-        available: true,
-        latestPrice: Number(latestPrice.toFixed(2)),
-        prevClose: prevClose !== null ? Number(prevClose.toFixed(2)) : null,
-        changePct: changePct !== null ? Number(changePct.toFixed(2)) : null,
-        return1mPct: return1mPct !== null ? Number(return1mPct.toFixed(2)) : null,
-        return1wPct: return1wPct !== null ? Number(return1wPct.toFixed(2)) : null,
-        aboveEma20,
-        asOfDate: latestBar?.date || new Date().toISOString().slice(0, 10),
-        source: `Yahoo Finance (${ticker})`,
+        series: {
+          available: true,
+          latestPrice: Number(latestPrice.toFixed(2)),
+          prevClose: prevClose !== null ? Number(prevClose.toFixed(2)) : null,
+          changePct: changePct !== null ? Number(changePct.toFixed(2)) : null,
+          return1mPct: return1mPct !== null ? Number(return1mPct.toFixed(2)) : null,
+          return1wPct: return1wPct !== null ? Number(return1wPct.toFixed(2)) : null,
+          aboveEma20,
+          asOfDate: latestBar?.date || toIstDateIso(),
+          source: `Yahoo Finance (${ticker})`,
+        },
+        points,
       };
     } catch (err) {
       lastError = (err as Error).message;
@@ -135,24 +252,63 @@ export async function fetchYahooMacroSeries(
   }
 
   return {
-    available: false,
-    latestPrice: null,
-    prevClose: null,
-    changePct: null,
-    return1mPct: null,
-    return1wPct: null,
-    aboveEma20: null,
-    asOfDate: '',
-    source: `${label} (Yahoo Finance ${ticker})`,
-    error: lastError || 'Unavailable',
+    series: {
+      available: false,
+      latestPrice: null,
+      prevClose: null,
+      changePct: null,
+      return1mPct: null,
+      return1wPct: null,
+      aboveEma20: null,
+      asOfDate: '',
+      source: `${label} (Yahoo Finance ${ticker})`,
+      error: lastError || 'Unavailable',
+    },
+    points: [],
   };
 }
 
-export async function fetchNifty50MacroSeries(
-  fetchFn: typeof fetch = fetch
+export async function fetchYahooMacroSeries(
+  ticker: string,
+  label: string,
+  fetchFn: typeof fetch = fetch,
+  range: string = '3mo'
 ): Promise<YahooMacroSeries> {
-  const yahoo = await fetchYahooMacroSeries('^NSEI', 'Nifty 50', fetchFn);
+  const { series } = await fetchYahooMacroSeriesWithPoints(ticker, label, fetchFn, range);
+  return series;
+}
+
+export async function fetchNifty50MacroSeries(
+  fetchFn: typeof fetch = fetch,
+  options?: { persistCache?: boolean; rootDir?: string; range?: string }
+): Promise<YahooMacroSeries> {
+  const shouldPersist = options?.persistCache ?? fetchFn === fetch;
+  const rootDir = options?.rootDir ?? process.cwd();
+  const range = options?.range ?? '6mo';
+
+  const { series: yahoo, points } = await fetchYahooMacroSeriesWithPoints(
+    '^NSEI',
+    'Nifty 50',
+    fetchFn,
+    range
+  );
   if (yahoo.available && yahoo.latestPrice !== null && yahoo.latestPrice > 0) {
+    if (points.length > 0 && shouldPersist) {
+      const existing = loadNiftyBenchmarkCache(rootDir);
+      const mergedBars = mergeNiftyBenchmarkBars(existing?.bars ?? [], points);
+      saveNiftyBenchmarkCache(
+        {
+          symbol: '^NSEI',
+          source: yahoo.source,
+          fetchedAtUtc: new Date().toISOString(),
+          latestDate: mergedBars[mergedBars.length - 1]?.date || yahoo.asOfDate,
+          bars: mergedBars,
+        },
+        rootDir
+      );
+    } else if (points.length > 0 && rootDir === process.cwd()) {
+      cachedNiftyBars = mergeNiftyBenchmarkBars(cachedNiftyBars, points);
+    }
     return yahoo;
   }
 
@@ -181,6 +337,7 @@ export async function fetchNifty50MacroSeries(
           (d.indexSymbol || '').trim().toUpperCase() === 'NIFTY 50'
       );
       if (row && typeof row.last === 'number' && Number.isFinite(row.last) && row.last > 0) {
+        const latestPrice = Number(row.last.toFixed(2));
         const prev =
           typeof row.previousClose === 'number' && Number.isFinite(row.previousClose)
             ? row.previousClose
@@ -191,15 +348,55 @@ export async function fetchNifty50MacroSeries(
             : prev && prev > 0
               ? ((row.last - prev) / prev) * 100
               : null;
+        const asOfDate = toIstDateIso();
+
+        let return1mPct: number | null = null;
+        let return1wPct: number | null = null;
+        let aboveEma20: boolean | null = null;
+
+        if (shouldPersist) {
+          const existing = loadNiftyBenchmarkCache(rootDir);
+          if (existing && existing.bars.length > 0) {
+            const mergedBars = mergeNiftyBenchmarkBars(existing.bars, [
+              { date: asOfDate, close: latestPrice },
+            ]);
+            saveNiftyBenchmarkCache(
+              {
+                symbol: '^NSEI',
+                source: 'NSE India (allIndices NIFTY 50) + Cached History',
+                fetchedAtUtc: new Date().toISOString(),
+                latestDate: asOfDate,
+                bars: mergedBars,
+              },
+              rootDir
+            );
+            return1mPct = getNiftyReturn1mPctForDate({
+              bars: mergedBars,
+              targetDate: asOfDate,
+            });
+            const base1w =
+              mergedBars.length >= 6 ? mergedBars[mergedBars.length - 6].close : null;
+            return1wPct =
+              base1w && base1w > 0
+                ? Number((((latestPrice - base1w) / base1w) * 100).toFixed(2))
+                : null;
+            const ema20 = calculateLatestEma(
+              mergedBars.map((p) => p.close),
+              20
+            );
+            aboveEma20 = ema20 !== null ? latestPrice > ema20 : null;
+          }
+        }
+
         return {
           available: true,
-          latestPrice: Number(row.last.toFixed(2)),
+          latestPrice,
           prevClose: prev !== null ? Number(prev.toFixed(2)) : null,
           changePct: chg !== null ? Number(chg.toFixed(2)) : null,
-          return1mPct: null,
-          return1wPct: null,
-          aboveEma20: null,
-          asOfDate: new Date().toISOString().slice(0, 10),
+          return1mPct,
+          return1wPct,
+          aboveEma20,
+          asOfDate,
           source: 'NSE India (allIndices NIFTY 50)',
         };
       }
@@ -209,6 +406,41 @@ export async function fetchNifty50MacroSeries(
   }
 
   return yahoo;
+}
+
+export async function syncNifty50BenchmarkCache(options?: {
+  rootDir?: string;
+  forceRefresh?: boolean;
+  fetchFn?: typeof fetch;
+  referenceIsoDate?: string;
+}): Promise<NiftyBenchmarkSeriesCache | null> {
+  const rootDir = options?.rootDir ?? process.cwd();
+  const fetchFn = options?.fetchFn ?? fetch;
+  const existing = loadNiftyBenchmarkCache(rootDir);
+
+  if (!options?.forceRefresh && existing) {
+    const fetchedMs = existing.fetchedAtUtc ? Date.parse(existing.fetchedAtUtc) : 0;
+    const isRecent = Number.isFinite(fetchedMs) && Date.now() - fetchedMs < NIFTY_BENCHMARK_SYNC_TTL_MS;
+    const coversRef = !options?.referenceIsoDate || existing.latestDate >= options.referenceIsoDate;
+    if (isRecent && coversRef) {
+      if (rootDir === process.cwd()) {
+        cachedNiftyBars = existing.bars;
+      }
+      return existing;
+    }
+  }
+
+  try {
+    await fetchNifty50MacroSeries(fetchFn, {
+      persistCache: true,
+      rootDir,
+      range: '6mo',
+    });
+  } catch {
+    // fallback to existing cache on disk if network unavailable
+  }
+
+  return loadNiftyBenchmarkCache(rootDir) ?? existing;
 }
 
 async function fetchNseFiiDiiAggregate(): Promise<MarketRegimeSnapshot['fiiDiiDaily']> {

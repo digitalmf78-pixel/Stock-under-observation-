@@ -63,8 +63,12 @@ import {
   isScreenerSourceLabel,
   isYahooFundamentalSourceLabel,
 } from './fundamentalAudit.ts';
-import { computeNiftyRelativeStrength } from './niftyRelativeStrength.ts';
-import { getCachedNifty50Return1mPct } from './openMacroNewsEngine.ts';
+import {
+  computeNiftyRelativeStrength,
+  getNiftyReturn1mPctForDate,
+  type NiftyBenchmarkBar,
+} from './niftyRelativeStrength.ts';
+import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import type {
   AuditFreshnessTier,
   BhavcopyHealthReport,
@@ -244,6 +248,7 @@ export class NsePipelineEngine {
   private latestBhavcopySeriesBySymbol = new Map<string, { date: string; series: string }>();
   private seriesConflictBySymbol = new Map<string, { date: string; series: string[] }>();
   private yahooEma200BySymbol = new Map<string, number>();
+  private niftyBenchmarkBars: NiftyBenchmarkBar[] = [];
   private warmupPromise: Promise<void> | null = null;
   private reloadPromise: Promise<void> | null = null;
 
@@ -278,6 +283,7 @@ export class NsePipelineEngine {
     this.latestBhavcopySeriesBySymbol.clear();
     this.seriesConflictBySymbol.clear();
     this.yahooEma200BySymbol.clear();
+    this.niftyBenchmarkBars = [];
     this.signalSummaryStats = createEmptySignalSummaryStats();
   }
 
@@ -374,6 +380,86 @@ export class NsePipelineEngine {
     };
   }
 
+  private loadNiftyBenchmarkCache(root: string): void {
+    const cache = loadNiftyBenchmarkCache(root);
+    this.niftyBenchmarkBars = cache?.bars ?? [];
+  }
+
+  public getNiftyReturn1mPctForDate(eodDate: string): number | null {
+    return getNiftyReturn1mPctForDate({
+      bars: this.niftyBenchmarkBars,
+      targetDate: eodDate,
+    });
+  }
+
+  public refreshNiftyRelativeStrengthFromCache(persistUpdatedSessions = true): {
+    updatedSignals: number;
+    updatedScreenerRows: number;
+  } {
+    const root = this.getRootDir();
+    this.loadNiftyBenchmarkCache(root);
+
+    let updatedSignals = 0;
+    for (const [eodDate, sessionSignals] of this.generatedSignalsByDate.entries()) {
+      const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(eodDate);
+      if (niftyReturn1mPct === null) continue;
+
+      let sessionChanged = false;
+      for (const sig of sessionSignals) {
+        const hist = this.historyBySymbol.get(sig.symbol);
+        if (!hist || hist.length === 0) continue;
+        const closes = hist
+          .filter((b) => b.date <= eodDate && isTradedPriceBar(b))
+          .map((b) => b.close as number);
+        const niftyRs = computeNiftyRelativeStrength({
+          stockCloses: closes,
+          niftyReturn1mPct,
+        });
+        const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
+        const nextStatus = niftyRs.statusLabel;
+        if (sig.relativeStrengthNifty !== nextRs || sig.niftyRsStatus !== nextStatus) {
+          sig.relativeStrengthNifty = nextRs;
+          sig.niftyRsStatus = nextStatus;
+          sessionChanged = true;
+          updatedSignals++;
+        }
+      }
+
+      if (sessionChanged && persistUpdatedSessions) {
+        this.persistGeneratedSessionSignals(eodDate, sessionSignals, root, true);
+      }
+    }
+
+    let updatedScreenerRows = 0;
+    for (const row of this.screenerRows) {
+      const hist = this.historyBySymbol.get(row.symbol);
+      if (!hist || hist.length === 0) continue;
+      const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
+      const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
+      const niftyRs = computeNiftyRelativeStrength({
+        stockCloses: closes,
+        niftyReturn1mPct,
+      });
+      const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
+      const nextStatus = niftyRs.statusLabel;
+      if (row.relativeStrengthNifty !== nextRs || row.niftyRsStatus !== nextStatus) {
+        row.relativeStrengthNifty = nextRs;
+        row.niftyRsStatus = nextStatus;
+        updatedScreenerRows++;
+      }
+    }
+
+    if (updatedSignals > 0) {
+      this.rebuildMergedSignalsFromStores();
+      this.attachLatestSignalsToScreener();
+      this.evaluateSignalOutcomes();
+    } else if (updatedScreenerRows > 0) {
+      this.overviewCache = null;
+    }
+
+    return { updatedSignals, updatedScreenerRows };
+  }
+
   public ensureLoaded(): void {
     if (this.initialized) return;
     const root = this.getRootDir();
@@ -385,10 +471,14 @@ export class NsePipelineEngine {
     this.mergeScreenerShareholding(root);
     this.loadBseScripSymbols(root);
     this.loadYahooEma200Cache(root);
+    this.loadNiftyBenchmarkCache(root);
     this.loadXbrlFilings(root);
     this.loadBhavcopiesAndBuildScreener(root);
     this.loadRawSignals(root);
     this.generateSignalsForMissingSessions();
+    if (this.niftyBenchmarkBars.length > 0) {
+      this.refreshNiftyRelativeStrengthFromCache(true);
+    }
     this.attachLatestSignalsToScreener();
     this.evaluateSignalOutcomes();
     this.initialized = true;
@@ -411,6 +501,7 @@ export class NsePipelineEngine {
         this.mergeScreenerShareholding(root);
         this.loadBseScripSymbols(root);
         this.loadYahooEma200Cache(root);
+        this.loadNiftyBenchmarkCache(root);
         await this.yieldToEventLoop();
         this.loadXbrlFilings(root);
         await this.yieldToEventLoop();
@@ -419,6 +510,9 @@ export class NsePipelineEngine {
         await withFileLock(this.getSignalStatusFilePath(root), async () => {
           this.loadRawSignals(root);
           await this.generateSignalsForMissingSessionsAsync();
+          if (this.niftyBenchmarkBars.length > 0) {
+            this.refreshNiftyRelativeStrengthFromCache(true);
+          }
         });
         this.attachLatestSignalsToScreener();
         this.evaluateSignalOutcomes();
@@ -1637,6 +1731,16 @@ export class NsePipelineEngine {
           if (watchlistStatus === 'WAIT_FOR_DATA') skipReasons.push('Risk Config WAIT_FOR_DATA');
         }
 
+        const csvRs = toNum(r.RelativeStrengthNifty);
+        const csvRsStatus: SignalLogEntry['niftyRsStatus'] =
+          csvRs === null
+            ? 'NOT AVAILABLE'
+            : csvRs > 0.5
+              ? 'OUTPERFORMING'
+              : csvRs < -0.5
+                ? 'UNDERPERFORMING'
+                : 'NEUTRAL';
+
         const entry: SignalLogEntry = {
           eodDate,
           symbol: sym,
@@ -1646,7 +1750,8 @@ export class NsePipelineEngine {
           rvol: toNum(r.RVOL),
           setupType,
           trendClassification,
-          relativeStrengthNifty: toNum(r.RelativeStrengthNifty),
+          relativeStrengthNifty: csvRs,
+          niftyRsStatus: csvRsStatus,
           v8Score,
           entryZoneLow: toNum(r.EntryZoneLow),
           entryZoneHigh: toNum(r.EntryZoneHigh),
@@ -1824,44 +1929,43 @@ export class NsePipelineEngine {
     const normalizedSym = (sym || '').trim().toUpperCase();
     if (!normalizedSym) return false;
 
-    const hasArgSeries = series !== undefined && String(series).trim() !== '';
-    const argSeriesNorm = hasArgSeries ? normalizeSeriesCode(series) : '';
-    if (
-      hasArgSeries &&
-      argSeriesNorm !== 'UNKNOWN' &&
-      argSeriesNorm !== CONFLICT_SERIES_TOKEN &&
-      (isSmeSeries(argSeriesNorm) || !NsePipelineEngine.VALID_MAINBOARD_SERIES.has(argSeriesNorm))
-    ) {
-      return false;
-    }
-
-    const latestObserved = this.latestBhavcopySeriesBySymbol.get(normalizedSym);
-    if (
-      latestObserved &&
-      latestObserved.series !== 'UNKNOWN' &&
-      latestObserved.series !== CONFLICT_SERIES_TOKEN &&
-      (isSmeSeries(latestObserved.series) ||
-        !NsePipelineEngine.VALID_MAINBOARD_SERIES.has(latestObserved.series))
-    ) {
-      return false;
-    }
-
     const fund = this.fundamentalsBySymbol.get(normalizedSym);
     if (this.isEtfOrFundSymbol(normalizedSym, fund?.companyName || '', fund)) {
       return false;
     }
 
     const instType = (fund?.instrumentType || '').trim().toUpperCase();
-    if (instType === 'UNKNOWN') {
+    if (instType === 'UNKNOWN' || instType === 'SME' || instType === 'SME_IPO' || instType === 'SME_EQUITY') {
       return false;
     }
 
-    // Mainboard eligibility requires NSE series verification (EQ/BE/BZ) or explicit Mainboard
-    // security-master/filing verification — never company name alone.
-    const hasVerifiedNseSeries =
-      (hasArgSeries && NsePipelineEngine.VALID_MAINBOARD_SERIES.has(argSeriesNorm)) ||
-      (latestObserved !== undefined &&
-        NsePipelineEngine.VALID_MAINBOARD_SERIES.has(latestObserved.series));
+    const hasArgSeries = series !== undefined && String(series).trim() !== '';
+    const argSeriesNorm = hasArgSeries ? normalizeSeriesCode(series) : '';
+    if (hasArgSeries) {
+      if (isSmeSeries(argSeriesNorm)) {
+        return false;
+      }
+    }
+
+    const latestObserved = this.latestBhavcopySeriesBySymbol.get(normalizedSym);
+    if (latestObserved && isSmeSeries(latestObserved.series)) {
+      return false;
+    }
+
+    const effectiveSeries = hasArgSeries ? argSeriesNorm : (latestObserved?.series || '');
+    const isAllowedSeries =
+      NsePipelineEngine.VALID_MAINBOARD_SERIES.has(effectiveSeries) ||
+      effectiveSeries === 'UNKNOWN' ||
+      effectiveSeries === CONFLICT_SERIES_TOKEN;
+
+    if (!isAllowedSeries) {
+      return false;
+    }
+
+    if (hasArgSeries && latestObserved && latestObserved.series !== argSeriesNorm) {
+      return false;
+    }
+
     const hasExplicitMainboardType =
       instType === 'EQUITY' || instType === 'MAINBOARD' || instType === 'MAINBOARD_EQUITY';
     const hasSectorOrCoverage = Boolean(
@@ -1873,19 +1977,13 @@ export class NsePipelineEngine {
     const hasCorporateFilings =
       this.xbrlBySymbol.has(normalizedSym) ||
       this.multiYearCsvSymbols.has(normalizedSym) ||
-      this.bseScripSymbols.has(normalizedSym);
+      this.bseScripSymbols.has(normalizedSym) ||
+      Boolean(fund && (fund.bseFilingVerified || fund.bseQuoteMapped));
 
     const hasSecurityMasterSupport =
       hasExplicitMainboardType || hasSectorOrCoverage || hasCorporateFilings;
-    if (!hasSecurityMasterSupport) {
-      return false;
-    }
 
-    const isTrackedUnknownOrConflictSeries = isUnknownOrConflictingSeries(
-      hasArgSeries ? argSeriesNorm : latestObserved?.series
-    );
-
-    return hasVerifiedNseSeries || hasExplicitMainboardType || isTrackedUnknownOrConflictSeries;
+    return hasSecurityMasterSupport;
   }
 
   private pickFutureDate(dateStr: string | undefined, refIso: string): string {
@@ -2536,7 +2634,7 @@ export class NsePipelineEngine {
 
                 const niftyRs = computeNiftyRelativeStrength({
                   stockCloses: closes,
-                  niftyReturn1mPct: getCachedNifty50Return1mPct(),
+                  niftyReturn1mPct: this.getNiftyReturn1mPctForDate(eodDate),
                 });
 
                 const entry: SignalLogEntry = {
@@ -3562,7 +3660,7 @@ export class NsePipelineEngine {
 
       const niftyRs = computeNiftyRelativeStrength({
         stockCloses: closes,
-        niftyReturn1mPct: getCachedNifty50Return1mPct(),
+        niftyReturn1mPct: this.getNiftyReturn1mPctForDate(latest.date),
       });
 
       const row: ScreenerRow = {

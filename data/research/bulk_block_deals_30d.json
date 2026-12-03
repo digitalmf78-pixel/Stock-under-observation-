@@ -1,5 +1,5 @@
 {
-  "lastSyncedUtc": "2026-12-03T09:26:16.396Z",
+  "lastSyncedUtc": "2026-12-03T10:36:06.121Z",
   "deals": [
     {
       "date": "2026-12-02",
@@ -36,7 +36,7 @@
       "valueCr": 1849.939,
       "exchange": "BSE",
       "verificationStatus": "UNVERIFIED",
-      "verificationNote": "BSE intraday block tape reports print size & price without buyer/seller attribution.; missing BUY/SELL side attribution",
+      "verificationNote": "BSE intraday block tape reports print size & price without buyer/seller attribution.; missing BUY/SELL side attribution; missing BUY/SELL side attribution; missing BUY/SELL side attribution",
       "dealId": "BSE-S1-2026-12-02T09:04:00.343"
     },
     {
@@ -50,7 +50,7 @@
       "valueCr": 1849.939,
       "exchange": "BSE",
       "verificationStatus": "UNVERIFIED",
-      "verificationNote": "BSE intraday block tape reports print size & price without buyer/seller attribution.; missing BUY/SELL side attribution",
+      "verificationNote": "BSE intraday block tape reports print size & price without buyer/seller attribution.; missing BUY/SELL side attribution; missing BUY/SELL side attribution; missing BUY/SELL side attribution",
       "dealId": "BSE-S1-2026-12-02T09:04:00.843"
     },
     {
@@ -64,7 +64,7 @@
       "valueCr": 1849.939,
       "exchange": "BSE",
       "verificationStatus": "UNVERIFIED",
-      "verificationNote": "BSE intraday block tape reports print size & price without buyer/seller attribution.; missing BUY/SELL side attribution",
+      "verificationNote": "BSE intraday block tape reports print size & price without buyer/seller attribution.; missing BUY/SELL side attribution; missing BUY/SELL side attribution; missing BUY/SELL side attribution",
       "trancheSeq": 2
     },
     {

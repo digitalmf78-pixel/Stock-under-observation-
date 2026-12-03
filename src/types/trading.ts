@@ -1555,7 +1555,8 @@ export interface BotStockAnalysis {
         | 'NEAR_RESISTANCE'
         | 'MID_RANGE'
         | 'BELOW_SUPPORT'
-        | 'DATA NOT AVAILABLE';
+        | 'DATA NOT AVAILABLE'
+        | 'WAIT / UNVERIFIED_DISCONTINUITY';
       swingSupports: Array<{ price: number; date: string; label: string }>;
       swingResistances: Array<{ price: number; date: string; label: string }>;
     };
@@ -1741,7 +1742,7 @@ export interface BotStockAnalysis {
   };
   scoring: {
     totalScore: number;
-    verdict: 'STRONG BUY' | 'BUY (75% SIZE)' | 'BUY (50% SIZE)' | 'WATCHLIST' | 'HARD REJECT';
+    verdict: 'STRONG BUY' | 'BUY (75% SIZE)' | 'BUY (50% SIZE)' | 'WATCHLIST' | 'HARD REJECT' | 'WAIT';
     baseScore: number;
     breakdown: Array<{ label: string; points: number; active: boolean; note: string }>;
   };

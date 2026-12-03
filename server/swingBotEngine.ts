@@ -46,7 +46,10 @@ import {
   isUnknownOrConflictingSeries,
 } from './deliveryClassifier.ts';
 import { computeNiftyRelativeStrength } from './niftyRelativeStrength.ts';
-import { getOpenMacroAndNewsDashboard } from './openMacroNewsEngine.ts';
+import {
+  getCachedNifty50Return1mPct,
+  getOpenMacroAndNewsDashboard,
+} from './openMacroNewsEngine.ts';
 import { fetchLiveYahooQuote } from './paperTradeStore.ts';
 import { fetchStockNews } from './stockNewsFetcher.ts';
 import { loadWatchlistSymbols } from './watchlistStore.ts';
@@ -2641,6 +2644,225 @@ export async function analyzeStockWithV3Bot(
   const marketSessionDates = nsePipeline.getTradingSessionDates();
   const seriesContext = describeSeriesDeliveryContext(detail.summary.series);
 
+  if (seamMeta.hasUnadjustedSeamWarning) {
+    const breakdown: BotStockAnalysis['scoring']['breakdown'] = [
+      {
+        label: 'Unverified Price Discontinuity Quarantine',
+        points: 0,
+        active: true,
+        note: 'Quarantined: Unverified price discontinuity detected; raw stored bars preserved untouched. Status: WAIT / UNVERIFIED_DISCONTINUITY.',
+      },
+    ];
+    const capInfo = classifyMarketCap(
+      indianFund?.marketCapInr ??
+        detail.fundamentals?.marketCapInr ??
+        (indianFund?.sharesOutstanding ? indianFund.sharesOutstanding * closePrice : null)
+    );
+    const recentSwingLow =
+      effectiveBars.length >= 10
+        ? Math.min(...effectiveBars.slice(-10).map((b) => b.low))
+        : Math.min(...bhavHistory.slice(-10).map((b) => b.low ?? closePrice));
+    const swingStop = recentSwingLow * 0.99;
+    const stop8 = closePrice * 0.92;
+    const stop12 = closePrice * 0.88;
+    const stopLoss = Number(Math.max(stop12, Math.min(swingStop, stop8)).toFixed(2));
+    const stopPct = Number((((closePrice - stopLoss) / closePrice) * 100).toFixed(2));
+
+    return {
+      symbol: sym,
+      companyName: indianFund?.companyName || detail.fundamentals?.companyName || sym,
+      sector: detail.summary.providerSector || indianFund?.providerSector || 'Unclassified',
+      asOfDate: detail.summary.latestDate,
+      closePrice,
+      isIpo: detail.summary.isIpo,
+      series: detail.summary.series,
+      isT2tSeries: seriesContext.isT2tSeries,
+      settlementSeriesType: seriesContext.settlementSeriesType,
+      t2tDeliveryNote: seriesContext.t2tDeliveryNote,
+      marketCapCr: capInfo.marketCapCr,
+      marketCapCategory: capInfo.marketCapCategory,
+      paperTradingMode: true,
+      dataCoverageNotes: [
+        'Quarantine: Unverified price discontinuity detected; raw stored bars preserved untouched (WAIT / UNVERIFIED_DISCONTINUITY).',
+        ...(seamMeta.summaryNote ? [seamMeta.summaryNote] : []),
+      ],
+      corporateActionSeam: seamMeta,
+      phase1Regime: {
+        verdict: dashboard.regime.regimeVerdict,
+        reasons: dashboard.regime.regimeReasons,
+      },
+      phase2SectorMacroNews: evaluatePhase2SectorMacroNews({
+        sector: detail.summary.providerSector || indianFund?.providerSector || '',
+        dashboard,
+        sector1mMap,
+      }),
+      phase3Fundamentals: evaluatePhase3Fundamentals({
+        closePrice,
+        summary: detail.summary,
+        fund: detail.fundamentals,
+        bars: effectiveBars,
+        indianFund,
+      }),
+      phase4Movement: {
+        lookbackDays: effectiveBars.length,
+        days5To10Pct: 0,
+        days10To19Pct: 0,
+        days19PlusPct: 0,
+        downDays5To10Pct: 0,
+        downDays10To19Pct: 0,
+        downDays19PlusPct: 0,
+        burstPowerRaw: null,
+        burstPowerNormalized: null,
+        downwardBurstRaw: null,
+        downwardBurstNormalized: null,
+        netBurstRaw: null,
+        netBurstNormalized: null,
+        burstBias: 'DATA NOT AVAILABLE',
+        burstPass: null,
+        high52W: null,
+        distFrom52wHighPct: null,
+        within25PctOf52wHigh: null,
+        relativeStrengthPctRank: null,
+        rsPass: null,
+        niftyRsStatus: 'NOT AVAILABLE',
+      },
+      periodicAnalysis: {
+        supportResistance: {
+          nearestSupport: null,
+          nearestSupportLabel: 'WAIT / UNVERIFIED_DISCONTINUITY',
+          supportDistPct: null,
+          secondarySupport: null,
+          secondarySupportLabel: 'WAIT / UNVERIFIED_DISCONTINUITY',
+          nearestResistance: null,
+          nearestResistanceLabel: 'WAIT / UNVERIFIED_DISCONTINUITY',
+          resistanceDistPct: null,
+          secondaryResistance: null,
+          secondaryResistanceLabel: 'WAIT / UNVERIFIED_DISCONTINUITY',
+          pivot: null,
+          pivotS1: null,
+          pivotR1: null,
+          riskRewardToR1: null,
+          low52W: null,
+          high52W: null,
+          positionStatus: 'WAIT / UNVERIFIED_DISCONTINUITY',
+          swingSupports: [],
+          swingResistances: [],
+        },
+        sentiment: {
+          daily: {
+            timeframe: 'DAILY',
+            status: 'DATA NOT AVAILABLE',
+            score: null,
+            candlesCount: 0,
+            returnPct: null,
+            returnLabel: 'WAIT / UNVERIFIED_DISCONTINUITY',
+            emaShort: null,
+            emaLong: null,
+            emaShortLabel: 'EMA(9)',
+            emaLongLabel: 'EMA(21)',
+            aboveEmaShort: null,
+            aboveEmaLong: null,
+            rsi: null,
+            reasons: ['Quarantined: Unverified price discontinuity detected; indicators isolated.'],
+          },
+          weekly: {
+            timeframe: 'WEEKLY',
+            status: 'DATA NOT AVAILABLE',
+            score: null,
+            candlesCount: 0,
+            returnPct: null,
+            returnLabel: 'WAIT / UNVERIFIED_DISCONTINUITY',
+            emaShort: null,
+            emaLong: null,
+            emaShortLabel: 'EMA(9)',
+            emaLongLabel: 'EMA(21)',
+            aboveEmaShort: null,
+            aboveEmaLong: null,
+            rsi: null,
+            reasons: ['Quarantined: Unverified price discontinuity detected; indicators isolated.'],
+          },
+          monthly: {
+            timeframe: 'MONTHLY',
+            status: 'DATA NOT AVAILABLE',
+            score: null,
+            candlesCount: 0,
+            returnPct: null,
+            returnLabel: 'WAIT / UNVERIFIED_DISCONTINUITY',
+            emaShort: null,
+            emaLong: null,
+            emaShortLabel: 'EMA(9)',
+            emaLongLabel: 'EMA(21)',
+            aboveEmaShort: null,
+            aboveEmaLong: null,
+            rsi: null,
+            reasons: ['Quarantined: Unverified price discontinuity detected; indicators isolated.'],
+          },
+          bullishTimeframesCount: 0,
+          availableTimeframesCount: 0,
+          mtfAlignment: 'WAIT / UNVERIFIED_DISCONTINUITY',
+        },
+        periodicScore: {
+          score: null,
+          grade: 'DATA NOT AVAILABLE',
+          formulaText: 'Quarantined due to unverified price discontinuity',
+          definitionSummary: 'Indicators quarantined from unverified price discontinuity',
+          thresholdGuide: 'N/A',
+          breakdown: [],
+        },
+      },
+      phase5Accumulation: evaluatePhase5Accumulation({
+        symbol: sym,
+        summary: detail.summary,
+        fund: detail.fundamentals,
+        bars: effectiveBars,
+        bhavHistory,
+        bulkDeals,
+        indianFund,
+        marketSessionDates,
+      }),
+      phase6EntryTriggers: {
+        ema9: null,
+        ema20: null,
+        ema21: null,
+        ema44: null,
+        ema50: null,
+        ema200: null,
+        ema21AboveEma44: null,
+        ema21Cross44Bullish: null,
+        ema21Cross44DaysAgo: null,
+        rsi14: null,
+        macdHistogram: null,
+        bbLower: null,
+        trendAligned20_50_200: null,
+        fastSignalsTriggered: [],
+        anyFastEntryTriggered: false,
+        gapUpPct: null,
+        gapUpSkip: false,
+      },
+      phase7Risk: {
+        entryPrice: closePrice,
+        stopLoss,
+        stopPct,
+        target15Pct: Number((closePrice * 1.15).toFixed(2)),
+        target25Pct: Number((closePrice * 1.25).toFixed(2)),
+        suggestedPositionSizePct: 0,
+        trailingBreakevenTriggerPrice: Number((closePrice * 1.2).toFixed(2)),
+      },
+      phase8TopWarnings: {
+        fundamentalOvervalued: false,
+        technicalOverheated: false,
+        distributionFlatHighDeliv: false,
+        warnings: ['Quarantined due to unverified price discontinuity.'],
+      },
+      scoring: {
+        totalScore: 0,
+        verdict: 'WAIT',
+        baseScore: 0,
+        breakdown,
+      },
+    };
+  }
+
   const phase2SectorMacroNews = evaluatePhase2SectorMacroNews({
     sector: detail.summary.providerSector || indianFund?.providerSector || '',
     dashboard,
@@ -2661,13 +2883,27 @@ export async function analyzeStockWithV3Bot(
       (indianFund?.sharesOutstanding ? indianFund.sharesOutstanding * closePrice : null)
   );
 
+  const latestStockBarDate = effectiveBars[effectiveBars.length - 1]?.date || '';
+  const cachedNifty1mForDate = latestStockBarDate
+    ? getCachedNifty50Return1mPct(latestStockBarDate)
+    : null;
+  const dashboardNifty1m =
+    dashboard.regime.nifty50.available &&
+    typeof dashboard.regime.nifty50.return1mPct === 'number' &&
+    Number.isFinite(dashboard.regime.nifty50.return1mPct) &&
+    (!latestStockBarDate ||
+      !dashboard.regime.nifty50.asOfDate ||
+      dashboard.regime.nifty50.asOfDate === latestStockBarDate)
+      ? dashboard.regime.nifty50.return1mPct
+      : null;
+
   const phase4Movement = evaluatePhase4MovementPotential(
     sym,
     closePrice,
     effectiveBars,
     allRows,
     detail.summary.isIpo,
-    dashboard.regime.nifty50.available ? dashboard.regime.nifty50.return1mPct : null
+    cachedNifty1mForDate ?? dashboardNifty1m
   );
 
   const periodicAnalysis = evaluatePeriodicAnalysis({

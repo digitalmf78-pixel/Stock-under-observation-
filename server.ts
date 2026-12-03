@@ -39,7 +39,10 @@ import {
   removeWatchlistSymbol,
   toggleWatchlistSymbol,
 } from './server/watchlistStore.ts';
-import { getOpenMacroAndNewsDashboard } from './server/openMacroNewsEngine.ts';
+import {
+  getOpenMacroAndNewsDashboard,
+  syncNifty50BenchmarkCache,
+} from './server/openMacroNewsEngine.ts';
 import {
   analyzeStockWithV3Bot,
   recommendStocksWithOpenAnalysis,
@@ -1086,6 +1089,9 @@ async function startServer() {
         ema21BreadthPct: overview.marketSentiment.aboveEma21Pct,
         forceRefresh,
       });
+      if (data.regime.nifty50.available) {
+        nsePipeline.refreshNiftyRelativeStrengthFromCache(true);
+      }
       return res.json(data);
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
@@ -1352,6 +1358,13 @@ async function startServer() {
                   console.log(backfill.message);
                 }
               }
+              const niftySync = await syncNifty50BenchmarkCache({
+                referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
+              });
+              if (niftySync && niftySync.bars.length > 0) {
+                nsePipeline.refreshNiftyRelativeStrengthFromCache(true);
+              }
+
               const catchup = await syncLatestBhavcopiesCatchup(30);
               if (
                 catchup.downloadedDates.length > 0 ||
@@ -1367,6 +1380,11 @@ async function startServer() {
                 );
                 await nsePipeline.reloadAsync();
                 syncT1T2DailySnapshots();
+                await syncNifty50BenchmarkCache({
+                  referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
+                  forceRefresh: true,
+                });
+                nsePipeline.refreshNiftyRelativeStrengthFromCache(true);
               }
 
               const refIso = nsePipeline.getLatestSessionRefIso();

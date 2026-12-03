@@ -479,11 +479,11 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         high = close + 1;
         low = prevClose;
         volume = 650_000;
-      } else if (rallyAfterVerified) {
-        // Strong rally hits target
-        close = prevClose + 55;
-        open = prevClose + 45;
-        high = close + 10;
+      } else if (i > 68) {
+        // Keep price sustained high so target is hit
+        close = prevClose + 35;
+        open = prevClose + 30;
+        high = close + 20;
         low = open - 1;
         volume = 200_000;
       }

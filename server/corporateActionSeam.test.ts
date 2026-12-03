@@ -5,7 +5,7 @@ import {
   detectAndAdjustYahooBhavcopyBars,
   inspectIntraSeriesSplitSeams,
 } from './corporateActionSeam.ts';
-import { evaluateBacktestDeliveryTimeline } from './backtester.ts';
+import { evaluateBacktestDeliveryTimeline, runDeliveryBacktestSimulation } from './backtester.ts';
 
 function makeSessions(count: number, startIso = '2026-06-01'): string[] {
   const out: string[] = [];
@@ -324,5 +324,46 @@ describe('Corporate-action split/bonus seam detection & normalization', () => {
     assert.equal(meta.seams[0].adjusted, false);
     assert.equal(meta.seams[0].adjustedPrice, null);
     assert.ok(meta.seams[0].note.includes('raw OHLCV preserved untouched'));
+  });
+
+  it('P0-2: quarantines backtest signals and marks state as WAIT / UNVERIFIED_DISCONTINUITY when unverified price discontinuity is present, while preserving raw stored bars untouched', () => {
+    const sessions = makeSessions(30);
+    const yahooBars = sessions.map((date, idx) => ({
+      date,
+      open: idx < 15 ? 400 : 100,
+      high: idx < 15 ? 405 : 102,
+      low: idx < 15 ? 395 : 98,
+      close: idx < 15 ? 400 : 100,
+      volume: 100_000,
+    }));
+    const bhavHistory: DailyBhavRow[] = sessions.slice(15).map((date) => ({
+      symbol: 'QUARANTINETEST',
+      date,
+      series: 'EQ',
+      prevClose: 100,
+      open: 100,
+      high: 102,
+      low: 98,
+      close: 100,
+      avgPrice: 100,
+      volume: 100_000,
+      turnoverLacs: 100,
+      trades: 500,
+      delivQty: 70_000,
+      delivPer: 70,
+    }));
+
+    const result = runDeliveryBacktestSimulation({
+      symbol: 'QUARANTINETEST',
+      bhavHistory,
+      yahooBars,
+      marketSessionDates: sessions,
+      isIpo: false,
+    });
+
+    assert.equal(result.coverage.corporateActionMeta?.hasUnadjustedSeamWarning, true);
+    assert.ok(result.coverage.sourceLabel.includes('WAIT / UNVERIFIED_DISCONTINUITY (Quarantined)'));
+    assert.equal(result.metrics.closedTrades, 0);
+    assert.equal(result.metrics.totalSignals, 0);
   });
 });

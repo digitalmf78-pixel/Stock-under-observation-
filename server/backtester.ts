@@ -714,13 +714,12 @@ export function runDeliveryBacktestSimulation(
 
   const opts = { holdDays, targetR, stopMode, signalScope };
 
-  const verifiedSim = simulateTrades(
-    bars,
-    evalCutoffMs,
-    loggedSignalsByDate,
-    opts,
-    'VERIFIED_DELIV_AB'
-  );
+  const isQuarantined = seamMeta.hasUnadjustedSeamWarning;
+  const emptySim = { trades: [], equityFactor: 1.0, maxDrawdownPct: 0 };
+
+  const verifiedSim = isQuarantined
+    ? emptySim
+    : simulateTrades(bars, evalCutoffMs, loggedSignalsByDate, opts, 'VERIFIED_DELIV_AB');
   const verifiedMetrics = computeBasisMetrics(
     'VERIFIED_DELIV_AB',
     verifiedSim.trades,
@@ -729,7 +728,7 @@ export function runDeliveryBacktestSimulation(
   );
 
   const proxySim =
-    signalScope === 'ALL_6M'
+    !isQuarantined && signalScope === 'ALL_6M'
       ? simulateTrades(bars, evalCutoffMs, loggedSignalsByDate, opts, 'OHLCV_6M_PROXY')
       : null;
   const proxyMetrics = proxySim
@@ -741,8 +740,9 @@ export function runDeliveryBacktestSimulation(
       )
     : emptyBasisMetrics('OHLCV_6M_PROXY');
 
-  const combinedSim =
-    signalScope === 'DELIV_AB_ONLY'
+  const combinedSim = isQuarantined
+    ? emptySim
+    : signalScope === 'DELIV_AB_ONLY'
       ? verifiedSim
       : simulateTrades(bars, evalCutoffMs, loggedSignalsByDate, opts, 'ALL');
   const combinedBasisMetrics = computeBasisMetrics(
@@ -766,12 +766,11 @@ export function runDeliveryBacktestSimulation(
     yahooEvalBars > 0 || (input.yahooBars?.length ?? 0) > 0
       ? `Yahoo 6M OHLCV (${evalBars.length}d) + NSE Bhavcopy Delivery (${nseDeliverySessions}d)`
       : `NSE Bhavcopy Cached (${nseDeliverySessions}d)`;
-  const sourceLabel =
-    seamMeta.adjustedCount > 0
+  const sourceLabel = isQuarantined
+    ? `${baseSourceLabel} · WAIT / UNVERIFIED_DISCONTINUITY (Quarantined)`
+    : seamMeta.adjustedCount > 0
       ? `${baseSourceLabel} · ${seamMeta.adjustedCount} Split/Bonus Seam Normalized`
-      : seamMeta.hasUnadjustedSeamWarning
-        ? `${baseSourceLabel} · Split/Seam Warning`
-        : baseSourceLabel;
+      : baseSourceLabel;
 
   return {
     symbol: sym,

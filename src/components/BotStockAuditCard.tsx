@@ -94,6 +94,7 @@ export const BotStockAuditCard: React.FC<BotStockAuditCardProps> = ({
     if (v === 'BUY (75% SIZE)' || v === 'BUY (50% SIZE)')
       return 'bg-blue-50 text-blue-800 border-blue-200';
     if (v === 'HARD REJECT') return 'bg-rose-50 text-rose-800 border-rose-200';
+    if (v === 'WAIT') return 'bg-amber-50 text-amber-800 border-amber-200';
     return 'bg-slate-100 text-slate-800 border-slate-200';
   };
 

@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-03T09:25:58.781Z",
+  "updatedAtUtc": "2026-12-03T10:51:21.756Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -21392,8 +21392,8 @@
     "2026-12-02": [
       {
         "symbol": "HATSUN",
-        "companyName": "Hatsun Agro Product Limited",
-        "sector": "Consumer Defensive",
+        "companyName": "Hatsun Agro Product Ltd",
+        "sector": "Dairy Products",
         "isIpo": false,
         "listingDate": "2014-06-20",
         "sessionsCount": 226,
@@ -21428,7 +21428,7 @@
       },
       {
         "symbol": "AYMSYNTEX",
-        "companyName": "AYM Syntex Limited",
+        "companyName": "AYM Syntex Ltd",
         "sector": "Consumer Cyclical",
         "isIpo": false,
         "listingDate": "2015-08-14",
@@ -21483,7 +21483,7 @@
       {
         "symbol": "CORDELIA",
         "companyName": "Waterways Leisure Tourism Limited",
-        "sector": "Industrials",
+        "sector": "Tour, Travel Related Services",
         "isIpo": true,
         "listingDate": "2026-07-01",
         "sessionsCount": 107,
@@ -21500,8 +21500,8 @@
       },
       {
         "symbol": "PERNIASPOP",
-        "companyName": "PURPLE STYLE LABS LIMITED",
-        "sector": "Consumer Cyclical",
+        "companyName": "Purple Style Labs Ltd",
+        "sector": "Speciality Retail",
         "isIpo": false,
         "listingDate": "2026-09-07",
         "sessionsCount": 59,
@@ -21518,8 +21518,8 @@
       },
       {
         "symbol": "AMRUTANJAN",
-        "companyName": "Amrutanjan Health Care Limited",
-        "sector": "Healthcare",
+        "companyName": "Amrutanjan Health Care Ltd",
+        "sector": "Pharmaceuticals",
         "isIpo": false,
         "listingDate": "2009-11-05",
         "sessionsCount": 226,
@@ -21536,8 +21536,8 @@
       },
       {
         "symbol": "GOYALALUM",
-        "companyName": "Goyal Aluminiums Limited",
-        "sector": "Basic Materials",
+        "companyName": "Goyal Aluminiums Ltd",
+        "sector": "Trading & Distributors",
         "isIpo": false,
         "listingDate": "2022-11-04",
         "sessionsCount": 226,
@@ -21573,7 +21573,7 @@
       {
         "symbol": "CARRARO",
         "companyName": "Carraro India Ltd",
-        "sector": "Consumer Cyclical",
+        "sector": "Auto Components & Equipments",
         "isIpo": false,
         "listingDate": "2024-12-30",
         "sessionsCount": 226,
@@ -21663,7 +21663,7 @@
       {
         "symbol": "THELEELA",
         "companyName": "Leela Palaces Hotels & Resorts Ltd",
-        "sector": "Consumer Cyclical",
+        "sector": "Hotels & Resorts",
         "isIpo": false,
         "listingDate": "2025-06-02",
         "sessionsCount": 226,
@@ -21698,8 +21698,8 @@
       },
       {
         "symbol": "STEELXIND",
-        "companyName": "Steel Exchange India Limited",
-        "sector": "Basic Materials",
+        "companyName": "Steel Exchange India Ltd",
+        "sector": "Iron & Steel Products",
         "isIpo": false,
         "listingDate": "2017-07-20",
         "sessionsCount": 226,
@@ -21716,7 +21716,7 @@
       },
       {
         "symbol": "SUNTECK",
-        "companyName": "Sunteck Realty Limited",
+        "companyName": "Sunteck Realty Ltd",
         "sector": "Residential, Commercial Projects",
         "isIpo": false,
         "listingDate": "2009-11-13",
@@ -21752,8 +21752,8 @@
       },
       {
         "symbol": "MANIPALHOS",
-        "companyName": "Manipal Health Enterprises Limited",
-        "sector": "Healthcare",
+        "companyName": "Manipal Health Enterprises Ltd",
+        "sector": "Hospital",
         "isIpo": false,
         "listingDate": "2026-08-05",
         "sessionsCount": 82,
@@ -21806,8 +21806,8 @@
       },
       {
         "symbol": "APCOTEXIND",
-        "companyName": "Apcotex Industries Limited",
-        "sector": "",
+        "companyName": "Apcotex Industries Ltd",
+        "sector": "Rubber",
         "isIpo": false,
         "listingDate": "2002-08-12",
         "sessionsCount": 226,
@@ -21860,8 +21860,8 @@
       },
       {
         "symbol": "INDGN",
-        "companyName": "Indegene Limited",
-        "sector": "Healthcare",
+        "companyName": "Indegene Ltd",
+        "sector": "Healthcare Research, Analytics & Technology",
         "isIpo": false,
         "listingDate": "2024-05-13",
         "sessionsCount": 226,
@@ -21951,7 +21951,7 @@
       {
         "symbol": "NAVKARCORP",
         "companyName": "Navkar Corporation Ltd",
-        "sector": "Industrials",
+        "sector": "Logistics Solution Provider",
         "isIpo": false,
         "listingDate": "2015-09-09",
         "sessionsCount": 226,
@@ -21968,7 +21968,7 @@
       },
       {
         "symbol": "GHCL",
-        "companyName": "GHCL Limited",
+        "companyName": "GHCL Ltd",
         "sector": "Basic Materials",
         "isIpo": false,
         "listingDate": "1996-01-01",
@@ -22077,7 +22077,7 @@
       {
         "symbol": "ASTERDM",
         "companyName": "Aster DM Quality Care Ltd",
-        "sector": "Hospital",
+        "sector": "Healthcare",
         "isIpo": false,
         "listingDate": "2018-02-26",
         "sessionsCount": 226,
@@ -22094,8 +22094,8 @@
       },
       {
         "symbol": "RUNWALENTR",
-        "companyName": "Runwal Enterprises Limited",
-        "sector": "Real Estate",
+        "companyName": "Runwal Enterprises Ltd",
+        "sector": "Residential, Commercial Projects",
         "isIpo": false,
         "listingDate": "2026-10-05",
         "sessionsCount": 41,
@@ -22112,8 +22112,8 @@
       },
       {
         "symbol": "JKCEMENT",
-        "companyName": "J.K. Cement Limited",
-        "sector": "Basic Materials",
+        "companyName": "J K Cements Ltd",
+        "sector": "Cement & Cement Products",
         "isIpo": false,
         "listingDate": "2006-03-14",
         "sessionsCount": 226,

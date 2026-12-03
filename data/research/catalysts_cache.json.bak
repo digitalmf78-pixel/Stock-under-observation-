@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-02T09:57:31.428Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-03T09:26:22.456Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -1912,6 +1912,153 @@
         }
       ],
       "fetchedAtUtc": "2026-12-02T10:49:08.130Z"
+    },
+    "HATSUN": {
+      "symbol": "HATSUN",
+      "companyName": "Hatsun Agro Product Ltd",
+      "bseScripCode": "531531",
+      "nextResultDate": "2027-01-18",
+      "isResultEstimate": true,
+      "resultSource": "Yahoo Finance Calendar",
+      "news7D": [
+        {
+          "title": "Hatsun Agro Product NSE:HATSUN Volume Query Response - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMitwFBVV95cUxPc1pObmF6LXBIcy1FbFhiODBSRjhkNE1NRzE2MnZFeVJLcWN5RWh2akpLSWJGdHNuQnBRelpVd0pLSUdYdFd2dV9QdmNRcmZuYVFOd2tOdkVjc0lCc09lSzZsSWROalprbGlTcjNRZTJId3NIcjVZeTk1SC1zUTkweFYtZmxEZjZrd0RPLTdBUEdwZTBqek1wcG9POTB2cGFvYU1hdTJ5WmQ1a0VYdC1Bd180NHp3Rlk?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-12-03T05:16:00.000Z",
+          "ageDays": 0.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "Hatsun Agro Product Ltd. Share Price Rise Streak, valuation - Univest",
+          "url": "https://news.google.com/rss/articles/CBMijwFBVV95cUxOckRTeTB1WEt3TzhiWUV6ejJtT0tRYko0X3FCcG9iQkRMQjU1YkVUSGxwdklYamQ1YzNkOWhpSnFXTHNURDlJdWJrRG1VYTBmbzVMWnd5VEVpaHNRcU1teGpxOWdZeTZUaTBYaXlVZVM3RGstUVI5Nnh6bjlWQUlXN05WWjI0UFdqU0lmTDlJcw?oc=5",
+          "source": "Univest",
+          "publishedAtUtc": "2026-12-03T04:17:00.000Z",
+          "ageDays": 0.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Univest"
+          ]
+        },
+        {
+          "title": "Pre market block deals today: Inventurus Knowledge Solutions ₹113.96 crore, Hatsun Agro ₹27.64 crore - Business Upturn",
+          "url": "https://news.google.com/rss/articles/CBMi-gFBVV95cUxQRFMxbnYxNm9RcUFpWkV5bDBfbUJpYlZXazNWUWNNb1BHRHF5SUpwZzhFZHJuLWhjbzRDempHM1d4VzJWeHFZbFkwNU9TbW9Mb3lJMUJmWU16SUlSd2RuZzBxZW9nUHdPWENCMDRmMnI2VEhQWVNubEY2UGV0dEk2a0xENHlUR2Q4bWd2SDg1YnFScnpscDN6X3J3TUFjRUhpaTlOeVc5MlY3RlJUYWNuQm10N3lOcS1qRGdUbnBob3ZacEh3TTYyU1JKTDFHRWRaRVVGc0JHUmNmcGNJa0dTcDM0UWxtRXdXQ1ZPc25GR1l3VTVrR2ZTbGp3?oc=5",
+          "source": "Business Upturn",
+          "publishedAtUtc": "2026-12-03T03:37:44.000Z",
+          "ageDays": 0.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Upturn"
+          ]
+        },
+        {
+          "title": "Hatsun Agro Product Ltd is Rated Hold by MarketsMOJO - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMitAFBVV95cUxNTDhteWl5TE5ZNy11R2VkR1VOaVNqQ2xKVV9Sa3huQnlIYzUzcEc2c3Z2SUdLd0hVdmZsd3ZqSTlJYVQ0QUVUVHFrdHV4ci1oOU5SaE05c2VYbnp5Q1YtMXZtSm1vbGR5cTFueS1qamJjOENXb3lCTFlLZWlUUFhkZENLcEhXYTVUYy1LU0I0MU52VXRCM1pURXVwVkk5MHV1SDNUcjQ3Q3JFZU9RMURYMWlBUFQ?oc=5",
+          "source": "MarketsMojo",
+          "publishedAtUtc": "2026-11-27T13:39:32.000Z",
+          "ageDays": 5.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketsMojo"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-12-03",
+          "symbol": "HATSUN",
+          "category": "GENERAL",
+          "subject": "Response In Respect Of Query On Increase In Volume",
+          "details": "Response in respect of Query on Increase in volume",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e38cb939-3078-48bb-a101-d5dc6f71d84b.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-03",
+          "symbol": "HATSUN",
+          "category": "GENERAL",
+          "subject": "Clarification sought from Hatsun Agro Product Ltd",
+          "details": "The Exchange has sought clarification from Hatsun Agro Product Ltd on December 03, 2026, with reference to Movement in Volume. <BR><BR>The reply is awaited.",
+          "attachmentUrl": "https://www.bseindia.com/stock-share-price/hatsun-agro-product-ltd/hatsun/531531/",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-25",
+          "symbol": "HATSUN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Notice to shareholders with regard to Special window for Transfer and Dematerialisation of Physical Securities - Newspaper Advertisement",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/cdf2f7cd-1a9f-41f9-9eb7-11ac11c44d62.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-22",
+          "symbol": "HATSUN",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
+          "details": "Press Release about Unaudited Financial Results for the quarter and half year ended 30th September, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/d278857d-f9f2-40a0-a16d-04f2f1fa510d.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-22",
+          "symbol": "HATSUN",
+          "category": "GENERAL",
+          "subject": "Financial Results For The Quarter And Half Year Ended 30Th September, 2026",
+          "details": "Financial Results for the quarter and half year ended 30th September, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c9e144f3-2c30-4cb3-b3ae-d12f46ffa716.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-22",
+          "symbol": "HATSUN",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Outcome Of Board Meeting Held On 22Nd October, 2026",
+          "details": "Outcome of Board Meeting held on 22nd October, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/6767d99a-71f2-41cd-8fed-01fe1828d439.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-03T10:45:45.731Z"
     }
   }
 }

@@ -1,3 +1,72 @@
+export interface NiftyBenchmarkBar {
+  date: string; // YYYY-MM-DD
+  close: number;
+}
+
+export interface NiftyBenchmarkSeriesCache {
+  symbol: '^NSEI';
+  source: string;
+  fetchedAtUtc: string;
+  latestDate: string;
+  bars: NiftyBenchmarkBar[];
+}
+
+export function normalizeNiftyBenchmarkBars(bars: NiftyBenchmarkBar[]): NiftyBenchmarkBar[] {
+  const byDate = new Map<string, number>();
+  for (const bar of bars || []) {
+    if (!bar || typeof bar.date !== 'string') continue;
+    const d = bar.date.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    if (typeof bar.close !== 'number' || !Number.isFinite(bar.close) || bar.close <= 0) continue;
+    byDate.set(d, Number(bar.close.toFixed(2)));
+  }
+  return Array.from(byDate.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, close]) => ({ date, close }));
+}
+
+/**
+ * Resolves verified 20-session (~1 month) NIFTY 50 return for an exact EOD date.
+ *
+ * Rules:
+ * - Requires an exact matching date bar in verified NIFTY history (rejects stale/unmatched dates).
+ * - Requires at least `lookback` (20) prior verified sessions before `targetDate`.
+ * - Rejects corrupted/gapped windows spanning more than `maxCalendarSpanDays` (45 calendar days).
+ * - Returns `null` when missing or stale (never fabricates or defaults to 0).
+ */
+export function getNiftyReturn1mPctForDate(params: {
+  bars: NiftyBenchmarkBar[];
+  targetDate: string;
+  lookback?: number;
+  maxCalendarSpanDays?: number;
+}): number | null {
+  const targetDate = (params.targetDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return null;
+
+  const lookback = params.lookback ?? 20;
+  const maxSpan = params.maxCalendarSpanDays ?? 45;
+  if (lookback < 1) return null;
+
+  const normalized = normalizeNiftyBenchmarkBars(params.bars);
+  const idx = normalized.findIndex((b) => b.date === targetDate);
+  if (idx === -1) return null;
+
+  const baseIdx = idx - lookback;
+  if (baseIdx < 0) return null;
+
+  const baseBar = normalized[baseIdx];
+  const latestBar = normalized[idx];
+  const latestMs = Date.parse(`${latestBar.date}T00:00:00Z`);
+  const baseMs = Date.parse(`${baseBar.date}T00:00:00Z`);
+  const spanDays = (latestMs - baseMs) / (1000 * 60 * 60 * 24);
+  if (!Number.isFinite(spanDays) || spanDays < lookback || spanDays > maxSpan) {
+    return null;
+  }
+
+  if (baseBar.close <= 0 || latestBar.close <= 0) return null;
+  return Number((((latestBar.close - baseBar.close) / baseBar.close) * 100).toFixed(2));
+}
+
 export interface NiftyRelativeStrengthResult {
   available: boolean;
   relativeStrength: number | null; // e.g. +3.42 or -1.15 (% outperformance)
