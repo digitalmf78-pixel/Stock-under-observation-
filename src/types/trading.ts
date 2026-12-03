@@ -1,6 +1,19 @@
 export type DeliveryCategory = 'A_AND_B' | 'A_ONLY' | 'B_ONLY' | 'NONE' | 'WAIT_FOR_DATA';
 export type RvolBand = 'HIGH' | 'LOW' | 'WAIT_FOR_DATA';
 export type LiquidityTier = 'STRONG' | 'MODERATE' | 'LOW' | 'BELOW_MIN' | 'WAIT_FOR_DATA';
+
+export type AccumulationStageCategory =
+  | 'EARLY ACCUMULATION'
+  | 'BREAKOUT CONFIRMATION'
+  | 'WAIT / INSUFFICIENT DATA';
+
+export interface AccumulationStageEvaluation {
+  category: AccumulationStageCategory;
+  supportingEvidence: string[];
+  missingOrContradictingEvidence: string[];
+  waitReason: string | null;
+  summary: string;
+}
 export type FundamentalCoverage = 'COMPLETE' | 'PARTIAL_DATA' | 'MISSING';
 export type FundamentalFreshness = 'LATEST' | 'OLD_3M' | 'STALE' | 'NOT_AVAILABLE';
 export type AuditFreshnessTier = 'UNDER_1M' | 'ONE_TO_3M' | 'OVER_3M' | 'UNVERIFIED';
@@ -239,6 +252,7 @@ export interface SignalLogEntry {
   setupType: string;
   trendClassification: string;
   relativeStrengthNifty: number | null;
+  niftyRsStatus?: 'OUTPERFORMING' | 'UNDERPERFORMING' | 'NEUTRAL' | 'NOT AVAILABLE';
   v8Score: number | null;
   entryZoneLow: number | null;
   entryZoneHigh: number | null;
@@ -263,6 +277,7 @@ export interface SignalLogEntry {
   marketCapCategory?: MarketCapCategory;
   ema21AboveEma44?: boolean | null;
   ema21Cross44Bullish?: boolean | null;
+  accumulationStage?: AccumulationStageEvaluation;
 }
 
 export interface SignalHorizonBucketStats {
@@ -582,8 +597,11 @@ export interface ScreenerRow {
   topTurnDistPct: number | null;
   topTurnStatus: TurnaroundTopStatus | null;
   isT2tSeries?: boolean;
-  settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+  settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'UNKNOWN' | 'OTHER';
   t2tDeliveryNote?: string | null;
+  accumulationStage?: AccumulationStageEvaluation;
+  relativeStrengthNifty?: number | null;
+  niftyRsStatus?: 'OUTPERFORMING' | 'UNDERPERFORMING' | 'NEUTRAL' | 'NOT AVAILABLE';
 }
 
 export interface MarketSentiment {
@@ -949,8 +967,13 @@ export interface CorporateActionSeamSummary {
       | 'YAHOO_BHAVCOPY_OVERLAP'
       | 'YAHOO_TO_BHAVCOPY_SEAM'
       | 'INTRA_SERIES_DISCONTINUITY';
-    prevClose: number;
-    nextReferencePrice: number;
+    rawPrevClose: number;
+    rawNextPrice: number;
+    adjustedPrice: number | null;
+    actionType: 'SPLIT' | 'BONUS' | 'RIGHTS' | 'OTHER' | 'NONE';
+    effectiveDate: string;
+    source: string;
+    verificationStatus: 'VERIFIED' | 'UNVERIFIED PRICE DISCONTINUITY';
     impliedFactor: number;
     canonicalFactor: number | null;
     adjusted: boolean;
@@ -1023,7 +1046,7 @@ export interface BacktestResult {
     sourceLabel: string;
     series?: string | null;
     isT2tSeries?: boolean;
-    settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+    settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'UNKNOWN' | 'OTHER';
     t2tDeliveryNote?: string | null;
     corporateActionMeta?: CorporateActionSeamSummary;
   };
@@ -1440,7 +1463,7 @@ export interface BotStockAnalysis {
   isIpo?: boolean;
   series?: string;
   isT2tSeries?: boolean;
-  settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+  settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'UNKNOWN' | 'OTHER';
   t2tDeliveryNote?: string | null;
   swingTier?: string;
   delivPer?: number | null;
@@ -1505,6 +1528,8 @@ export interface BotStockAnalysis {
     within25PctOf52wHigh: boolean | null;
     relativeStrengthPctRank: number | null;
     rsPass: boolean | null;
+    relativeStrengthNifty?: number | null;
+    niftyRsStatus?: 'OUTPERFORMING' | 'UNDERPERFORMING' | 'NEUTRAL' | 'NOT AVAILABLE';
   };
   periodicAnalysis: {
     supportResistance: {
@@ -1622,7 +1647,7 @@ export interface BotStockAnalysis {
     obvChange20D?: number | null;
     obvTrend20D?: 'RISING' | 'FALLING' | 'FLAT' | 'DATA NOT AVAILABLE';
     isT2tSeries?: boolean;
-    settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+    settlementSeriesType?: 'EQ_NORMAL' | 'T2T_MANDATORY' | 'UNKNOWN' | 'OTHER';
     t2tDeliveryNote?: string | null;
     bulkDealRepeatedPrints: number;
     bulkBlockConfirmation: {
@@ -1728,12 +1753,18 @@ export interface BotStockAnalysis {
   };
 }
 
+export type NewsDateStatus = 'VERIFIED' | 'UNDATED' | 'UNVERIFIED';
+
 export interface StockLiveNewsItem {
   id: string;
   headline: string;
   source: string;
-  publishedAt: string;
+  publishedAt: string | null;
   dateIso: string;
+  fetchedAtUtc?: string;
+  dateStatus?: NewsDateStatus;
+  ageDays?: number | null;
+  isFresh?: boolean;
   url: string;
   kind: 'NEWS' | 'ANNOUNCEMENT';
   announcementTag?: string;
@@ -2079,6 +2110,10 @@ export type CatalystSentimentLabel = 'BULL' | 'BEAR' | 'NEUTRAL';
 export interface CorporateFilingHeadline {
   id: string;
   date: string;
+  publishedAt?: string | null;
+  dateStatus?: NewsDateStatus;
+  ageDays?: number | null;
+  isFresh?: boolean;
   source: 'BSE Filing' | 'NSE Filing' | 'NSE XBRL';
   category: string;
   headline: string;

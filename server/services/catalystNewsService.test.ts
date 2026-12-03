@@ -7,6 +7,7 @@ import {
 import {
   classifyNewsHeadline,
   deduplicateNewsItems,
+  validateAndNormalizeNewsDate,
 } from '../newsIntelligence.ts';
 import { classifyMacroHeadline } from '../openMacroNewsEngine.ts';
 import {
@@ -374,5 +375,76 @@ test('macro headline classifier respects negations like no rate hike and avoids 
   assert.equal(macroDedup.length, 1);
   assert.equal(macroDedup[0].source, 'Economic Times');
 });
+
+test('Phase 3: news publication date validation and deduplication rules', () => {
+  const today = '2026-12-02';
+
+  // 1. Fresh verified news (within 7 days)
+  const fresh = validateAndNormalizeNewsDate('2026-11-28', today);
+  assert.equal(fresh.dateStatus, 'VERIFIED');
+  assert.equal(fresh.isFresh, true);
+  assert.equal(fresh.dateIso, '2026-11-28');
+  assert.equal(fresh.publishedAt, '2026-11-28');
+
+  // 2. Old news (>7 days)
+  const oldNews = validateAndNormalizeNewsDate('2026-11-10', today);
+  assert.equal(oldNews.dateStatus, 'VERIFIED');
+  assert.equal(oldNews.isFresh, false);
+  assert.equal(oldNews.dateIso, '2026-11-10');
+
+  // 3. Missing date (UNDATED) - never default to current date or fetch timestamp
+  const undated = validateAndNormalizeNewsDate('', today);
+  assert.equal(undated.dateStatus, 'UNDATED');
+  assert.equal(undated.publishedAt, null);
+  assert.equal(undated.dateIso, '');
+  assert.equal(undated.isFresh, false);
+
+  // 4. Invalid / unparseable date (UNVERIFIED)
+  const invalid = validateAndNormalizeNewsDate('some-unknown-date', today);
+  assert.equal(invalid.dateStatus, 'UNVERIFIED');
+  assert.equal(invalid.publishedAt, 'some-unknown-date');
+  assert.equal(invalid.dateIso, '');
+  assert.equal(invalid.isFresh, false);
+
+  // 5. Duplicate headlines deduplication across sources with official filing preference
+  const items: StockLiveNewsItem[] = [
+    {
+      id: '1',
+      headline: 'Company wins Rs 500 Cr order from railways - Economic Times',
+      source: 'Google News',
+      publishedAt: '2026-12-01',
+      dateIso: '2026-12-01',
+      url: 'https://example.com/1',
+      kind: 'NEWS',
+      isRiskAlert: false,
+    },
+    {
+      id: '2',
+      headline: 'Company wins Rs 500 Cr order from railways',
+      source: 'Business Standard',
+      publishedAt: '2026-12-01',
+      dateIso: '2026-12-01',
+      url: 'https://example.com/2',
+      kind: 'NEWS',
+      isRiskAlert: false,
+    },
+    {
+      id: '3',
+      headline: 'Company Ltd wins Rs 500 Cr order from railways',
+      source: 'BSE Corporate Announcement',
+      publishedAt: '2026-12-01',
+      dateIso: '2026-12-01',
+      url: 'https://example.com/3',
+      kind: 'ANNOUNCEMENT',
+      isRiskAlert: false,
+    },
+  ];
+  const deduped = deduplicateStockLiveNewsItems(items);
+  assert.equal(deduped.length, 1);
+  assert.equal(deduped[0].source, 'BSE Corporate Announcement');
+  assert.ok(deduped[0].deduplicatedSources?.includes('Google News'));
+  assert.ok(deduped[0].deduplicatedSources?.includes('Business Standard'));
+});
+
 
 

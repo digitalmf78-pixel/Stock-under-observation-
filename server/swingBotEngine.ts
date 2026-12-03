@@ -40,7 +40,12 @@ import {
   inspectIntraSeriesSplitSeams,
   type CorporateActionSeamMetadata,
 } from './corporateActionSeam.ts';
-import { describeSeriesDeliveryContext } from './deliveryClassifier.ts';
+import {
+  describeSeriesDeliveryContext,
+  isDeliveryAB,
+  isUnknownOrConflictingSeries,
+} from './deliveryClassifier.ts';
+import { computeNiftyRelativeStrength } from './niftyRelativeStrength.ts';
 import { getOpenMacroAndNewsDashboard } from './openMacroNewsEngine.ts';
 import { fetchLiveYahooQuote } from './paperTradeStore.ts';
 import { fetchStockNews } from './stockNewsFetcher.ts';
@@ -1076,10 +1081,15 @@ function evaluatePhase4MovementPotential(
   closePrice: number,
   bars: OhlcvBar[],
   allRows: ScreenerRow[],
-  isIpo = false
+  isIpo = false,
+  niftyReturn1mPct: number | null = null
 ): BotStockAnalysis['phase4Movement'] {
   const rsRank = computeUniverseRsRank(symbol, allRows);
   const rsPass = rsRank !== null ? rsRank > 80 : null;
+  const niftyRs = computeNiftyRelativeStrength({
+    stockCloses: bars.map((b) => b.close),
+    niftyReturn1mPct,
+  });
 
   if (bars.length < (isIpo ? 5 : 15)) {
     return {
@@ -1107,6 +1117,8 @@ function evaluatePhase4MovementPotential(
       within25PctOf52wHigh: null,
       relativeStrengthPctRank: rsRank,
       rsPass,
+      relativeStrengthNifty: niftyRs.available ? niftyRs.relativeStrength : null,
+      niftyRsStatus: niftyRs.statusLabel,
     };
   }
 
@@ -1193,6 +1205,8 @@ function evaluatePhase4MovementPotential(
     within25PctOf52wHigh: distFrom52wHighPct !== null ? distFrom52wHighPct <= 25 : null,
     relativeStrengthPctRank: rsRank,
     rsPass,
+    relativeStrengthNifty: niftyRs.available ? niftyRs.relativeStrength : null,
+    niftyRsStatus: niftyRs.statusLabel,
   };
 }
 
@@ -1795,6 +1809,324 @@ function evaluatePeriodicAnalysis(params: {
 // PHASE 5: ACCUMULATION DETECTION (WYCKOFF + VCP + DELIVERY + BULK)
 // =========================================================================
 
+export function evaluateBulkBlockConfirmationSection(params: {
+  symbol: string;
+  summary: Pick<
+    ScreenerRow,
+    'closePrice' | 'avgTurnover20DCr' | 'aboveEma21' | 'deliveryCategory' | 'delivQtyRatio' | 'isT2tSeries'
+  >;
+  bhavHistory: Array<Pick<DailyBhavRow, 'date' | 'high' | 'low' | 'close' | 'delivPer'>>;
+  bulkDeals: BulkBlockDealItem[];
+}): {
+  bulkDealRepeatedPrints: number;
+  bulkBlockConfirmation: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation'];
+} {
+  const { symbol, summary, bhavHistory, bulkDeals } = params;
+  const allSymDeals = bulkDeals
+    .filter((d) => d.symbol === symbol)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const isUnknownParticipant = (name?: string | null): boolean => {
+    const norm = String(name ?? '').trim().toUpperCase();
+    return !norm || norm === '-' || norm === 'NA' || norm === 'N/A' || norm === 'UNKNOWN' || norm === 'INSTITUTIONAL / CLIENT';
+  };
+
+  const verifiedDeals = allSymDeals.filter(
+    (d) =>
+      d.verificationStatus !== 'UNVERIFIED' &&
+      !isUnknownParticipant(d.clientName) &&
+      (d.buySell.toUpperCase() === 'BUY' || d.buySell.toUpperCase() === 'SELL')
+  );
+  const unverifiedDeals = allSymDeals.filter(
+    (d) =>
+      d.verificationStatus === 'UNVERIFIED' ||
+      isUnknownParticipant(d.clientName) ||
+      (d.buySell.toUpperCase() !== 'BUY' && d.buySell.toUpperCase() !== 'SELL')
+  );
+  const symBuyDeals = verifiedDeals.filter((d) => d.buySell.toUpperCase().includes('BUY'));
+  const symSellDeals = verifiedDeals.filter((d) => d.buySell.toUpperCase().includes('SELL'));
+
+  const bulkBuyCount = symBuyDeals.filter((d) => d.dealType === 'BULK').length;
+  const blockBuyCount = symBuyDeals.filter((d) => d.dealType === 'BLOCK').length;
+  const bulkSellCount = symSellDeals.filter((d) => d.dealType === 'BULK').length;
+  const blockSellCount = symSellDeals.filter((d) => d.dealType === 'BLOCK').length;
+
+  const totalBuyVal = symBuyDeals.reduce((a, d) => a + (d.valueCr || 0), 0);
+  const totalSellVal = symSellDeals.reduce((a, d) => a + (d.valueCr || 0), 0);
+  const netValueCr = Number((totalBuyVal - totalSellVal).toFixed(2));
+  const exchanges = Array.from(
+    new Set<'NSE' | 'BSE'>(allSymDeals.map((d) => (d.exchange === 'BSE' ? 'BSE' : 'NSE')))
+  );
+
+  // Track multi-session repeats strictly by distinct trading dates (so same-day tranches don't inflate repeat count)
+  const clientBuyDates = new Map<string, Set<string>>();
+  const distinctBuyDates = new Set<string>();
+  for (const d of symBuyDeals) {
+    distinctBuyDates.add(d.date);
+    const c = d.clientName.trim().toUpperCase();
+    if (!c) continue;
+    const set = clientBuyDates.get(c) ?? new Set<string>();
+    set.add(d.date);
+    clientBuyDates.set(c, set);
+  }
+  let repeatedBuyClientName: string | null = null;
+  let multiSessionBuyerCount = 0;
+  for (const [client, dates] of clientBuyDates.entries()) {
+    if (dates.size > multiSessionBuyerCount) {
+      multiSessionBuyerCount = dates.size;
+      repeatedBuyClientName = client;
+    }
+  }
+  const hasMultiSessionBuyRepeat = distinctBuyDates.size >= 2;
+  const bulkDealRepeatedPrints =
+    multiSessionBuyerCount >= 2
+      ? multiSessionBuyerCount
+      : hasMultiSessionBuyRepeat
+        ? distinctBuyDates.size
+        : symBuyDeals.length > 0
+          ? 1
+          : 0;
+
+  const largestBuyDealCr =
+    symBuyDeals.length > 0
+      ? Number(Math.max(...symBuyDeals.map((d) => d.valueCr || 0)).toFixed(2))
+      : null;
+  const avgTurnover20DCr =
+    summary.avgTurnover20DCr !== null && summary.avgTurnover20DCr > 0
+      ? Number(summary.avgTurnover20DCr.toFixed(2))
+      : null;
+  const sizeVsAdvPct =
+    largestBuyDealCr !== null && avgTurnover20DCr !== null && avgTurnover20DCr > 0
+      ? Number(((largestBuyDealCr / avgTurnover20DCr) * 100).toFixed(1))
+      : null;
+  const largePrintFlag =
+    largestBuyDealCr !== null &&
+    (largestBuyDealCr >= 20 || (sizeVsAdvPct !== null && sizeVsAdvPct >= 50));
+
+  const recent20 = bhavHistory.slice(-20);
+  const recentRange20dHigh =
+    recent20.length > 0
+      ? Number(
+          Math.max(...recent20.map((b) => b.high ?? b.close ?? 0)).toFixed(2)
+        )
+      : null;
+  const recentRange20dLow =
+    recent20.length > 0
+      ? Number(
+          Math.min(
+            ...recent20.map((b) => b.low ?? b.close ?? Infinity).filter((v) => v > 0)
+          ).toFixed(2)
+        )
+      : null;
+
+  const avgBuyDealPrice = computeWeightedAvgBuyDealPrice(symBuyDeals);
+
+  let priceContext: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation']['priceContext'] =
+    'NO_BUY_DEALS';
+  if (avgBuyDealPrice !== null && recentRange20dHigh !== null && recentRange20dHigh > 0) {
+    if (avgBuyDealPrice >= recentRange20dHigh * 0.99) {
+      priceContext = 'ABOVE_RANGE';
+    } else if (
+      recentRange20dLow !== null &&
+      Number.isFinite(recentRange20dLow) &&
+      avgBuyDealPrice <= recentRange20dLow * 1.01
+    ) {
+      priceContext = 'BELOW_RANGE';
+    } else {
+      priceContext = 'INSIDE_RANGE';
+    }
+  }
+
+  // Subsequent delivery & price follow-through after the latest verified buy deal
+  const latestBuyDate =
+    symBuyDeals.length > 0
+      ? symBuyDeals.map((d) => d.date).sort().slice(-1)[0]
+      : null;
+  const postDealSessions = latestBuyDate
+    ? bhavHistory.filter(
+        (b) => b.date > latestBuyDate && typeof b.close === 'number' && b.close > 0
+      )
+    : [];
+  const dealDateBar = latestBuyDate
+    ? bhavHistory.find((b) => b.date === latestBuyDate)
+    : undefined;
+  const priceFollowThrough =
+    postDealSessions.length > 0 &&
+    (avgBuyDealPrice === null || summary.closePrice >= avgBuyDealPrice * 0.99) &&
+    (summary.aboveEma21 === true ||
+      (typeof dealDateBar?.close === 'number' && dealDateBar.close > 0
+        ? summary.closePrice >= dealDateBar.close
+        : false));
+  const deliveryFollowThrough =
+    !summary.isT2tSeries &&
+    (isDeliveryAB(summary.deliveryCategory) ||
+      (summary.delivQtyRatio !== null &&
+        summary.delivQtyRatio !== undefined &&
+        summary.delivQtyRatio >= 1.2) ||
+      postDealSessions.some((s) => (s.delivPer ?? 0) >= 55));
+  const hasSubsequentFollowThrough = priceFollowThrough && deliveryFollowThrough;
+
+  const totalBuyValCr = Number(totalBuyVal.toFixed(2));
+  const totalSellValCr = Number(totalSellVal.toFixed(2));
+  const totalValCr = totalBuyValCr + totalSellValCr;
+  const buyPct =
+    totalValCr > 0 ? Number(((totalBuyValCr / totalValCr) * 100).toFixed(1)) : undefined;
+
+  const formatClientVal = (val: number) =>
+    val > 0 && val < 0.1 ? `₹${(val * 100).toFixed(1)} L` : `₹${val.toFixed(2)} Cr`;
+
+  const clientVolBuy = new Map<string, number>();
+  for (const d of symBuyDeals) {
+    const c = d.clientName.trim();
+    if (c) clientVolBuy.set(c, (clientVolBuy.get(c) ?? 0) + (d.valueCr || 0));
+  }
+  const topBuyClients = [...clientVolBuy.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name, val]) => `${name} (${formatClientVal(val)})`);
+
+  const clientVolSell = new Map<string, number>();
+  for (const d of symSellDeals) {
+    const c = d.clientName.trim();
+    if (c) clientVolSell.set(c, (clientVolSell.get(c) ?? 0) + (d.valueCr || 0));
+  }
+  const topSellClients = [...clientVolSell.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name, val]) => `${name} (${formatClientVal(val)})`);
+
+  const buyerKeySet = new Set([...clientVolBuy.keys()].map((n) => n.toUpperCase()));
+  const sameClientTwoWayNames = [...clientVolSell.keys()].filter((n) =>
+    buyerKeySet.has(n.toUpperCase())
+  );
+  const dayFlow = new Map<string, { buy: number; sell: number }>();
+  for (const d of verifiedDeals) {
+    const cur = dayFlow.get(d.date) ?? { buy: 0, sell: 0 };
+    if (d.buySell.toUpperCase().includes('BUY')) cur.buy += d.valueCr || 0;
+    else cur.sell += d.valueCr || 0;
+    dayFlow.set(d.date, cur);
+  }
+  const hasSameDayOffsetting = [...dayFlow.values()].some(
+    (f) => f.buy > 0 && f.sell > 0 && Math.min(f.buy, f.sell) >= 0.25 * Math.max(f.buy, f.sell)
+  );
+  const hasWindowOffsetting =
+    symBuyDeals.length > 0 &&
+    symSellDeals.length > 0 &&
+    Math.min(totalBuyVal, totalSellVal) >= 0.25 * Math.max(totalBuyVal, totalSellVal);
+  const twoWayOffsetting =
+    sameClientTwoWayNames.length > 0 || hasSameDayOffsetting || hasWindowOffsetting;
+  const twoWayParts: string[] = [];
+  if (sameClientTwoWayNames.length > 0) {
+    twoWayParts.push(`same-client two-way (${sameClientTwoWayNames.slice(0, 2).join(', ')})`);
+  }
+  if (hasSameDayOffsetting) twoWayParts.push('same-day offsetting buy/sell');
+  else if (hasWindowOffsetting) twoWayParts.push('balanced 30D two-way flow');
+  const twoWayReason = twoWayParts.length > 0 ? twoWayParts.join('; ') : undefined;
+
+  let confirmationStatus: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation']['confirmationStatus'] =
+    'NO_30D_DEALS';
+  let confirmationReason = 'No Bulk/Block deals recorded in last 30D NSE/BSE archive.';
+
+  if (allSymDeals.length > 0) {
+    if (verifiedDeals.length === 0 && unverifiedDeals.length > 0) {
+      confirmationStatus = 'ACTIVE_WATCH';
+      confirmationReason = `${unverifiedDeals.length} unverified deal disclosure(s) (${exchanges.join('+')}) missing side/client attribution — excluded from directional confirmation (never solo BUY trigger).`;
+    } else {
+      const flowSummary = `Buy ₹${totalBuyValCr} Cr (${symBuyDeals.length} deals) vs Sell ₹${totalSellValCr} Cr (${symSellDeals.length} deals) · Net ${netValueCr >= 0 ? '+' : ''}₹${netValueCr} Cr${buyPct !== undefined ? ` · ${buyPct}% Buy Share` : ''}`;
+      const isBalancedChurn =
+        twoWayOffsetting && totalValCr > 0 && Math.abs(netValueCr) <= 0.15 * totalValCr;
+      const hasMultiSessionOrFollowThrough =
+        hasMultiSessionBuyRepeat || hasSubsequentFollowThrough;
+
+      if (
+        !isBalancedChurn &&
+        symBuyDeals.length > 0 &&
+        netValueCr > 0 &&
+        hasMultiSessionOrFollowThrough &&
+        (bulkDealRepeatedPrints >= 2 ||
+          hasSubsequentFollowThrough ||
+          largePrintFlag ||
+          priceContext === 'ABOVE_RANGE')
+      ) {
+        confirmationStatus = 'CONFIRMED';
+        const reasons: string[] = [flowSummary];
+        if (multiSessionBuyerCount >= 2) {
+          reasons.push(`${multiSessionBuyerCount}x multi-session buyer (${repeatedBuyClientName})`);
+        } else if (hasMultiSessionBuyRepeat) {
+          reasons.push(`Multi-session buying across ${distinctBuyDates.size} sessions`);
+        }
+        if (hasSubsequentFollowThrough) {
+          reasons.push(`Post-deal delivery & price follow-through verified`);
+        }
+        if (largePrintFlag) reasons.push(`Large print ₹${largestBuyDealCr} Cr (${sizeVsAdvPct ?? '—'}% ADV)`);
+        if (priceContext === 'ABOVE_RANGE') reasons.push('Accumulated above 20D high');
+        if (topBuyClients.length > 0) reasons.push(`Top Buyer: ${topBuyClients[0]}`);
+        if (twoWayReason) reasons.push(`Two-Way Flag: ${twoWayReason}`);
+        if (unverifiedDeals.length > 0) reasons.push(`${unverifiedDeals.length} unverified excluded`);
+        confirmationReason = reasons.join(' · ');
+      } else if (netValueCr < 0 && symSellDeals.length >= symBuyDeals.length) {
+        confirmationStatus = 'SELL_PRESSURE';
+        confirmationReason = `Distribution Pressure: ${flowSummary}${topSellClients.length > 0 ? ` · Top Seller: ${topSellClients[0]}` : ''}${twoWayReason ? ` · ${twoWayReason}` : ''}`;
+      } else {
+        confirmationStatus = 'ACTIVE_WATCH';
+        const singlePrintNote =
+          symBuyDeals.length > 0 && netValueCr > 0 && !hasMultiSessionOrFollowThrough
+            ? 'Single-session deal unconfirmed (requires multi-session repeat or subsequent delivery/price follow-through)'
+            : twoWayOffsetting
+              ? 'Two-Way / Offsetting Flow'
+              : 'Active Institutional Flow';
+        confirmationReason = `${singlePrintNote}: ${flowSummary}${topBuyClients.length > 0 ? ` · Key Buyer: ${topBuyClients[0]}` : ''}${twoWayReason ? ` · Flagged: ${twoWayReason}` : ''}${unverifiedDeals.length > 0 ? ` · ${unverifiedDeals.length} unverified excluded` : ''}`;
+      }
+    }
+  }
+
+  const bulkBlockConfirmation: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation'] = {
+    totalDeals30d: allSymDeals.length,
+    bulkBuyCount,
+    bulkSellCount,
+    blockBuyCount,
+    blockSellCount,
+    netValueCr,
+    totalBuyCr: totalBuyValCr,
+    totalSellCr: totalSellValCr,
+    buyPct,
+    topBuyClients,
+    topSellClients,
+    unverifiedCount: unverifiedDeals.length,
+    twoWayOffsetting,
+    ...(twoWayReason ? { twoWayReason } : {}),
+    sameClientTwoWayNames,
+    exchanges,
+    neverSoloBuyTrigger: true,
+    largestBuyDealCr,
+    avgTurnover20DCr,
+    sizeVsAdvPct,
+    largePrintFlag,
+    repeatedBuyClientName,
+    repeatedBuyPrints: bulkDealRepeatedPrints,
+    avgBuyDealPrice,
+    recentRange20dHigh,
+    priceContext,
+    confirmationStatus,
+    confirmationReason,
+    recentDeals: allSymDeals.slice(0, 8).map((d) => ({
+      date: d.date,
+      dealType: d.dealType,
+      clientName: d.clientName,
+      buySell: d.buySell,
+      tradePrice: d.tradePrice,
+      valueCr: d.valueCr,
+      exchange: d.exchange,
+      verificationStatus: d.verificationStatus,
+    })),
+  };
+
+  return {
+    bulkDealRepeatedPrints,
+    bulkBlockConfirmation,
+  };
+}
+
 function evaluatePhase5Accumulation(params: {
   symbol: string;
   summary: ScreenerRow;
@@ -1973,234 +2305,13 @@ function evaluatePhase5Accumulation(params: {
       };
 
   // Section 6D: Bulk & Block Deal Confirmation (30D NSE + BSE Archive)
-  const allSymDeals = bulkDeals
-    .filter((d) => d.symbol === symbol)
-    .sort((a, b) => b.date.localeCompare(a.date));
-  const verifiedDeals = allSymDeals.filter(
-    (d) =>
-      d.verificationStatus !== 'UNVERIFIED' &&
-      (d.buySell.toUpperCase() === 'BUY' || d.buySell.toUpperCase() === 'SELL')
-  );
-  const unverifiedDeals = allSymDeals.filter(
-    (d) =>
-      d.verificationStatus === 'UNVERIFIED' ||
-      (d.buySell.toUpperCase() !== 'BUY' && d.buySell.toUpperCase() !== 'SELL')
-  );
-  const symBuyDeals = verifiedDeals.filter((d) => d.buySell.toUpperCase().includes('BUY'));
-  const symSellDeals = verifiedDeals.filter((d) => d.buySell.toUpperCase().includes('SELL'));
-
-  const bulkBuyCount = symBuyDeals.filter((d) => d.dealType === 'BULK').length;
-  const blockBuyCount = symBuyDeals.filter((d) => d.dealType === 'BLOCK').length;
-  const bulkSellCount = symSellDeals.filter((d) => d.dealType === 'BULK').length;
-  const blockSellCount = symSellDeals.filter((d) => d.dealType === 'BLOCK').length;
-
-  const totalBuyVal = symBuyDeals.reduce((a, d) => a + (d.valueCr || 0), 0);
-  const totalSellVal = symSellDeals.reduce((a, d) => a + (d.valueCr || 0), 0);
-  const netValueCr = Number((totalBuyVal - totalSellVal).toFixed(2));
-  const exchanges = Array.from(
-    new Set<'NSE' | 'BSE'>(allSymDeals.map((d) => (d.exchange === 'BSE' ? 'BSE' : 'NSE')))
-  );
-
-  const clientCounts = new Map<string, number>();
-  for (const d of symBuyDeals) {
-    const c = d.clientName.trim().toUpperCase();
-    if (!c) continue;
-    clientCounts.set(c, (clientCounts.get(c) ?? 0) + 1);
-  }
-  let repeatedBuyClientName: string | null = null;
-  let bulkDealRepeatedPrints = 0;
-  for (const [client, count] of clientCounts.entries()) {
-    if (count > bulkDealRepeatedPrints) {
-      bulkDealRepeatedPrints = count;
-      repeatedBuyClientName = client;
-    }
-  }
-
-  const largestBuyDealCr =
-    symBuyDeals.length > 0
-      ? Number(Math.max(...symBuyDeals.map((d) => d.valueCr || 0)).toFixed(2))
-      : null;
-  const avgTurnover20DCr =
-    summary.avgTurnover20DCr !== null && summary.avgTurnover20DCr > 0
-      ? Number(summary.avgTurnover20DCr.toFixed(2))
-      : null;
-  const sizeVsAdvPct =
-    largestBuyDealCr !== null && avgTurnover20DCr !== null && avgTurnover20DCr > 0
-      ? Number(((largestBuyDealCr / avgTurnover20DCr) * 100).toFixed(1))
-      : null;
-  const largePrintFlag =
-    largestBuyDealCr !== null &&
-    (largestBuyDealCr >= 20 || (sizeVsAdvPct !== null && sizeVsAdvPct >= 50));
-
-  const recent20 = bhavHistory.slice(-20);
-  const recentRange20dHigh =
-    recent20.length > 0
-      ? Number(
-          Math.max(...recent20.map((b) => b.high ?? b.close ?? 0)).toFixed(2)
-        )
-      : null;
-  const recentRange20dLow =
-    recent20.length > 0
-      ? Number(
-          Math.min(
-            ...recent20.map((b) => b.low ?? b.close ?? Infinity).filter((v) => v > 0)
-          ).toFixed(2)
-        )
-      : null;
-
-  const avgBuyDealPrice = computeWeightedAvgBuyDealPrice(symBuyDeals);
-
-  let priceContext: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation']['priceContext'] =
-    'NO_BUY_DEALS';
-  if (avgBuyDealPrice !== null && recentRange20dHigh !== null && recentRange20dHigh > 0) {
-    if (avgBuyDealPrice >= recentRange20dHigh * 0.99) {
-      priceContext = 'ABOVE_RANGE';
-    } else if (
-      recentRange20dLow !== null &&
-      Number.isFinite(recentRange20dLow) &&
-      avgBuyDealPrice <= recentRange20dLow * 1.01
-    ) {
-      priceContext = 'BELOW_RANGE';
-    } else {
-      priceContext = 'INSIDE_RANGE';
-    }
-  }
-
-  const totalBuyValCr = Number(totalBuyVal.toFixed(2));
-  const totalSellValCr = Number(totalSellVal.toFixed(2));
-  const totalValCr = totalBuyValCr + totalSellValCr;
-  const buyPct =
-    totalValCr > 0 ? Number(((totalBuyValCr / totalValCr) * 100).toFixed(1)) : undefined;
-
-  const formatClientVal = (val: number) =>
-    val > 0 && val < 0.1 ? `₹${(val * 100).toFixed(1)} L` : `₹${val.toFixed(2)} Cr`;
-
-  const clientVolBuy = new Map<string, number>();
-  for (const d of symBuyDeals) {
-    const c = d.clientName.trim();
-    if (c) clientVolBuy.set(c, (clientVolBuy.get(c) ?? 0) + (d.valueCr || 0));
-  }
-  const topBuyClients = [...clientVolBuy.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([name, val]) => `${name} (${formatClientVal(val)})`);
-
-  const clientVolSell = new Map<string, number>();
-  for (const d of symSellDeals) {
-    const c = d.clientName.trim();
-    if (c) clientVolSell.set(c, (clientVolSell.get(c) ?? 0) + (d.valueCr || 0));
-  }
-  const topSellClients = [...clientVolSell.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
-    .map(([name, val]) => `${name} (${formatClientVal(val)})`);
-
-  const buyerKeySet = new Set([...clientVolBuy.keys()].map((n) => n.toUpperCase()));
-  const sameClientTwoWayNames = [...clientVolSell.keys()].filter((n) =>
-    buyerKeySet.has(n.toUpperCase())
-  );
-  const dayFlow = new Map<string, { buy: number; sell: number }>();
-  for (const d of verifiedDeals) {
-    const cur = dayFlow.get(d.date) ?? { buy: 0, sell: 0 };
-    if (d.buySell.toUpperCase().includes('BUY')) cur.buy += d.valueCr || 0;
-    else cur.sell += d.valueCr || 0;
-    dayFlow.set(d.date, cur);
-  }
-  const hasSameDayOffsetting = [...dayFlow.values()].some(
-    (f) => f.buy > 0 && f.sell > 0 && Math.min(f.buy, f.sell) >= 0.25 * Math.max(f.buy, f.sell)
-  );
-  const hasWindowOffsetting =
-    symBuyDeals.length > 0 &&
-    symSellDeals.length > 0 &&
-    Math.min(totalBuyVal, totalSellVal) >= 0.25 * Math.max(totalBuyVal, totalSellVal);
-  const twoWayOffsetting =
-    sameClientTwoWayNames.length > 0 || hasSameDayOffsetting || hasWindowOffsetting;
-  const twoWayParts: string[] = [];
-  if (sameClientTwoWayNames.length > 0) {
-    twoWayParts.push(`same-client two-way (${sameClientTwoWayNames.slice(0, 2).join(', ')})`);
-  }
-  if (hasSameDayOffsetting) twoWayParts.push('same-day offsetting buy/sell');
-  else if (hasWindowOffsetting) twoWayParts.push('balanced 30D two-way flow');
-  const twoWayReason = twoWayParts.length > 0 ? twoWayParts.join('; ') : undefined;
-
-  let confirmationStatus: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation']['confirmationStatus'] =
-    'NO_30D_DEALS';
-  let confirmationReason = 'No Bulk/Block deals recorded in last 30D NSE/BSE archive.';
-
-  if (allSymDeals.length > 0) {
-    if (verifiedDeals.length === 0 && unverifiedDeals.length > 0) {
-      confirmationStatus = 'ACTIVE_WATCH';
-      confirmationReason = `${unverifiedDeals.length} unverified deal disclosure(s) (${exchanges.join('+')}) missing side/client attribution — excluded from directional confirmation (never solo BUY trigger).`;
-    } else {
-      const flowSummary = `Buy ₹${totalBuyValCr} Cr (${symBuyDeals.length} deals) vs Sell ₹${totalSellValCr} Cr (${symSellDeals.length} deals) · Net ${netValueCr >= 0 ? '+' : ''}₹${netValueCr} Cr${buyPct !== undefined ? ` · ${buyPct}% Buy Share` : ''}`;
-      const isBalancedChurn =
-        twoWayOffsetting && totalValCr > 0 && Math.abs(netValueCr) <= 0.15 * totalValCr;
-
-      if (
-        !isBalancedChurn &&
-        symBuyDeals.length > 0 &&
-        netValueCr > 0 &&
-        (bulkDealRepeatedPrints >= 2 || largePrintFlag || priceContext === 'ABOVE_RANGE')
-      ) {
-        confirmationStatus = 'CONFIRMED';
-        const reasons: string[] = [flowSummary];
-        if (bulkDealRepeatedPrints >= 2) reasons.push(`${bulkDealRepeatedPrints}x repeated buyer (${repeatedBuyClientName})`);
-        if (largePrintFlag) reasons.push(`Large print ₹${largestBuyDealCr} Cr (${sizeVsAdvPct ?? '—'}% ADV)`);
-        if (priceContext === 'ABOVE_RANGE') reasons.push('Accumulated above 20D high');
-        if (topBuyClients.length > 0) reasons.push(`Top Buyer: ${topBuyClients[0]}`);
-        if (twoWayReason) reasons.push(`Two-Way Flag: ${twoWayReason}`);
-        if (unverifiedDeals.length > 0) reasons.push(`${unverifiedDeals.length} unverified excluded`);
-        confirmationReason = reasons.join(' · ');
-      } else if (netValueCr < 0 && symSellDeals.length >= symBuyDeals.length) {
-        confirmationStatus = 'SELL_PRESSURE';
-        confirmationReason = `Distribution Pressure: ${flowSummary}${topSellClients.length > 0 ? ` · Top Seller: ${topSellClients[0]}` : ''}${twoWayReason ? ` · ${twoWayReason}` : ''}`;
-      } else {
-        confirmationStatus = 'ACTIVE_WATCH';
-        confirmationReason = `${twoWayOffsetting ? 'Two-Way / Offsetting Flow' : 'Active Institutional Flow'}: ${flowSummary}${topBuyClients.length > 0 ? ` · Key Buyer: ${topBuyClients[0]}` : ''}${twoWayReason ? ` · Flagged: ${twoWayReason}` : ''}${unverifiedDeals.length > 0 ? ` · ${unverifiedDeals.length} unverified excluded` : ''}`;
-      }
-    }
-  }
-
-  const bulkBlockConfirmation: BotStockAnalysis['phase5Accumulation']['bulkBlockConfirmation'] = {
-    totalDeals30d: allSymDeals.length,
-    bulkBuyCount,
-    bulkSellCount,
-    blockBuyCount,
-    blockSellCount,
-    netValueCr,
-    totalBuyCr: totalBuyValCr,
-    totalSellCr: totalSellValCr,
-    buyPct,
-    topBuyClients,
-    topSellClients,
-    unverifiedCount: unverifiedDeals.length,
-    twoWayOffsetting,
-    ...(twoWayReason ? { twoWayReason } : {}),
-    sameClientTwoWayNames,
-    exchanges,
-    neverSoloBuyTrigger: true,
-    largestBuyDealCr,
-    avgTurnover20DCr,
-    sizeVsAdvPct,
-    largePrintFlag,
-    repeatedBuyClientName,
-    repeatedBuyPrints: bulkDealRepeatedPrints,
-    avgBuyDealPrice,
-    recentRange20dHigh,
-    priceContext,
-    confirmationStatus,
-    confirmationReason,
-    recentDeals: allSymDeals.slice(0, 8).map((d) => ({
-      date: d.date,
-      dealType: d.dealType,
-      clientName: d.clientName,
-      buySell: d.buySell,
-      tradePrice: d.tradePrice,
-      valueCr: d.valueCr,
-      exchange: d.exchange,
-      verificationStatus: d.verificationStatus,
-    })),
-  };
+  const { bulkDealRepeatedPrints, bulkBlockConfirmation } =
+    evaluateBulkBlockConfirmationSection({
+      symbol,
+      summary,
+      bhavHistory,
+      bulkDeals,
+    });
 
   const promoterHoldingPct =
     indianFund?.promoterHoldingPct ??
@@ -2555,7 +2666,8 @@ export async function analyzeStockWithV3Bot(
     closePrice,
     effectiveBars,
     allRows,
-    detail.summary.isIpo
+    detail.summary.isIpo,
+    dashboard.regime.nifty50.available ? dashboard.regime.nifty50.return1mPct : null
   );
 
   const periodicAnalysis = evaluatePeriodicAnalysis({
@@ -2613,6 +2725,8 @@ export async function analyzeStockWithV3Bot(
     phase6EntryTriggers.rsi14 > 80 &&
     (detail.summary.rvol ?? 0) >= 2.0;
   const distributionFlatHighDeliv =
+    !seriesContext.isT2tSeries &&
+    !isUnknownOrConflictingSeries(detail.summary.series) &&
     (detail.summary.delivPer ?? 0) >= 70 &&
     detail.summary.changePct !== null &&
     Math.abs(detail.summary.changePct) <= 1.2;
@@ -2739,13 +2853,18 @@ export async function analyzeStockWithV3Bot(
         ? '20D undercut + reclaim on >=1.5x vol'
         : 'Not triggered'
   );
+  const isEqNormalSeries = phase5Accumulation.settlementSeriesType === 'EQ_NORMAL';
   addItem(
     'Delivery 5D Avg > 60%',
     10,
-    (phase5Accumulation.delivery5dAvgPct ?? 0) > 60,
-    phase5Accumulation.delivery5dAvgPct !== null
-      ? `${phase5Accumulation.delivery5dAvgPct.toFixed(1)}%`
-      : 'DATA NOT AVAILABLE'
+    isEqNormalSeries && (phase5Accumulation.delivery5dAvgPct ?? 0) > 60,
+    phase5Accumulation.isT2tSeries
+      ? `T2T (${detail.summary.series}) mandatory 100% settlement — excluded from EQ delivery accumulation`
+      : !isEqNormalSeries
+        ? `Series ${detail.summary.series || 'UNKNOWN'} — non-EQ delivery not counted`
+        : phase5Accumulation.delivery5dAvgPct !== null
+          ? `${phase5Accumulation.delivery5dAvgPct.toFixed(1)}%`
+          : 'DATA NOT AVAILABLE'
   );
   addItem(
     'Fast Entry Trigger Confirmed',

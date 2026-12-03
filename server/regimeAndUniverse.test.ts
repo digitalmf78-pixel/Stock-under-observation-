@@ -555,4 +555,215 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       }
     }
   });
+
+  it('Phase 1: separates BE/BZ T2T delivery, handles missing/conflicting series as UNKNOWN/WAIT, and filters SME without relying on company name', () => {
+    const overrides: Record<string, Record<string, unknown>> = {
+      EQ_ACCUM: makeOverride('EQ_ACCUM', 'Valid Normal Equity Ltd', 'Industrials', {
+        instrumentType: 'EQUITY',
+      }),
+      T2T_BE_RVOL: makeOverride('T2T_BE_RVOL', 'Surveillance BE Stock Ltd', 'Chemicals', {
+        instrumentType: 'EQUITY',
+      }),
+      T2T_BZ_FLAT: makeOverride('T2T_BZ_FLAT', 'Surveillance BZ Stock Ltd', 'Textiles', {
+        instrumentType: 'EQUITY',
+      }),
+      SER_UNKNOWN: makeOverride('SER_UNKNOWN', 'Missing Series Equity Ltd', 'Industrials', {
+        instrumentType: 'EQUITY',
+      }),
+      SER_CONFLICT: makeOverride('SER_CONFLICT', 'Conflict Series Equity Ltd', 'Industrials', {
+        instrumentType: 'EQUITY',
+      }),
+      // Generic company names WITHOUT "SME" in name, identified strictly via SM/ST series or SME instrumentType
+      GENERIC_SM: makeOverride('GENERIC_SM', 'Precision Components India Limited', 'Industrials'),
+      GENERIC_ST: makeOverride('GENERIC_ST', 'Apex Precision Castings Limited', 'Industrials'),
+      META_SME_EQ: makeOverride('META_SME_EQ', 'Horizon Micro Systems Ltd', 'Industrials', {
+        instrumentType: 'SME_EQUITY',
+      }),
+      MAINBOARD_TRUST: makeOverride('MAINBOARD_TRUST', 'Sovereign Commercial Trust Ltd', 'Financial Services', {
+        instrumentType: 'EQUITY',
+      }),
+    };
+    // Add peer stocks in Industrials/Chemicals so sector strength/breadth can pass cleanly
+    for (let i = 1; i <= 5; i++) {
+      const sym = `INDP${i}`;
+      overrides[sym] = makeOverride(sym, `Industrial Peer ${i} Ltd`, 'Industrials', {
+        instrumentType: 'EQUITY',
+      });
+    }
+
+    const tmpRoot = createTempPipelineRoot(
+      tradingDays,
+      (_iso, dayIdx, total) => {
+        const isLast = dayIdx === total - 1;
+        const basePrev = 100 + (dayIdx % 2 === 0 ? 0.6 : -0.6);
+        const baseClose = isLast
+          ? basePrev * 1.02
+          : 100 + ((dayIdx + 1) % 2 === 0 ? 0.6 : -0.6);
+        const trendRow = (symbol: string, series: string, highRvolLast: boolean, delivPer = 75): SyntheticRowSpec => ({
+          symbol,
+          series,
+          prevClose: basePrev,
+          close: baseClose,
+          volume: highRvolLast && isLast ? 500000 : 140000,
+          turnoverLacs: 1400,
+          delivQty: highRvolLast && isLast ? Math.round(500000 * (delivPer / 100)) : Math.round(140000 * (delivPer / 100)),
+          delivPer,
+        });
+
+        const specs: SyntheticRowSpec[] = [
+          trendRow('EQ_ACCUM', 'EQ', true, 75),
+          trendRow('T2T_BE_RVOL', 'BE', true, 100),
+          trendRow('T2T_BZ_FLAT', 'BZ', false, 100),
+          // Missing series token '-' (no default to EQ!)
+          trendRow('SER_UNKNOWN', '-', true, 85),
+          // Conflicting same-day EQ + BE rows on latest session
+          trendRow('SER_CONFLICT', 'EQ', true, 85),
+          ...(isLast ? [trendRow('SER_CONFLICT', 'BE', true, 100)] : []),
+          // SME board stocks with non-SME generic company names
+          trendRow('GENERIC_SM', 'SM', true, 80),
+          trendRow('GENERIC_ST', 'ST', true, 80),
+          trendRow('META_SME_EQ', 'EQ', true, 80),
+          // Name-only stock with no overrides/XBRL/BSE security-master support
+          trendRow('NAME_ONLY_EQ', 'EQ', true, 80),
+          trendRow('MAINBOARD_TRUST', 'EQ', true, 75),
+        ];
+        for (let i = 1; i <= 5; i++) {
+          specs.push(trendRow(`INDP${i}`, 'EQ', true, 72));
+        }
+        return specs;
+      },
+      overrides
+    );
+
+    // Inject NAME_ONLY_EQ with ONLY companyName (no instrumentType, no sector, no financial coverage)
+    const overridesPath = path.join(tmpRoot, 'data', 'research', 'live_fundamental_overrides.json');
+    const parsedOverrides = JSON.parse(fs.readFileSync(overridesPath, 'utf-8')) as Record<string, unknown>;
+    parsedOverrides.NAME_ONLY_EQ = {
+      symbol: 'NAME_ONLY_EQ',
+      companyName: 'Alpha Industrial Holdings Ltd',
+      asOfDate: '2026-11-27',
+    };
+    fs.writeFileSync(overridesPath, JSON.stringify(parsedOverrides, null, 2), 'utf-8');
+
+    try {
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 10,
+        minSessions: tradingDays.length,
+      });
+      engine.ensureLoaded();
+
+      const rows = engine.getAllScreenerRows();
+      const bySym = new Map(rows.map((r) => [r.symbol, r]));
+
+      // 1. SME and name-only entries must be strictly excluded
+      assert.equal(bySym.has('GENERIC_SM'), false, 'SM series must be excluded even with Mainboard-like name');
+      assert.equal(bySym.has('GENERIC_ST'), false, 'ST series must be excluded even with Mainboard-like name');
+      assert.equal(bySym.has('META_SME_EQ'), false, 'SME_EQUITY instrumentType must be excluded even with EQ series');
+      assert.equal(bySym.has('NAME_ONLY_EQ'), false, 'Company name alone must not verify Mainboard eligibility');
+      assert.equal(bySym.has('MAINBOARD_TRUST'), true, 'Verified EQUITY with Trust in name must stay included');
+
+      // 2. Valid EQ passes delivery A_AND_B and T1
+      const eqRow = bySym.get('EQ_ACCUM')!;
+      assert.equal(eqRow.series, 'EQ');
+      assert.equal(eqRow.isT2tSeries, false);
+      assert.equal(eqRow.settlementSeriesType, 'EQ_NORMAL');
+      assert.equal(eqRow.deliveryCategory, 'A_AND_B');
+      assert.equal(eqRow.swingTier, 'TIER_1_READY');
+
+      // 3. BE & BZ with 100% delivery are flagged T2T, NEVER A/B or T1/T2, while T2T_BE_RVOL tracks T3 RVOL
+      const beRow = bySym.get('T2T_BE_RVOL')!;
+      assert.equal(beRow.series, 'BE');
+      assert.equal(beRow.isT2tSeries, true);
+      assert.equal(beRow.settlementSeriesType, 'T2T_MANDATORY');
+      assert.equal(beRow.deliveryCategory, 'NONE');
+      assert.equal(beRow.deliveryStatus, 'T2T_MANDATORY_DELIVERY');
+      assert.equal(beRow.swingTier, 'TIER_3_RVOL_WATCH');
+      assert.ok((beRow.rvol ?? 0) > 1.5);
+      assert.equal(beRow.aboveEma21, true);
+
+      const bzRow = bySym.get('T2T_BZ_FLAT')!;
+      assert.equal(bzRow.series, 'BZ');
+      assert.equal(bzRow.isT2tSeries, true);
+      assert.equal(bzRow.settlementSeriesType, 'T2T_MANDATORY');
+      assert.equal(bzRow.deliveryCategory, 'NONE');
+      assert.equal(bzRow.swingTier, 'NONE');
+
+      // 4. Missing series -> UNKNOWN / WAIT_FOR_DATA / NONE (never defaulted to EQ)
+      const unkRow = bySym.get('SER_UNKNOWN')!;
+      assert.equal(unkRow.series, 'UNKNOWN');
+      assert.equal(unkRow.settlementSeriesType, 'UNKNOWN');
+      assert.equal(unkRow.deliveryCategory, 'WAIT_FOR_DATA');
+      assert.equal(unkRow.deliveryStatus, 'UNKNOWN_SERIES_WAIT');
+      assert.equal(unkRow.swingTier, 'NONE');
+      assert.equal(unkRow.delivPer, null);
+
+      // 5. Conflicting same-day EQ+BE series -> CONFLICT / WAIT_FOR_DATA / NONE (EQ never silently wins)
+      const confRow = bySym.get('SER_CONFLICT')!;
+      assert.equal(confRow.series, 'CONFLICT');
+      assert.equal(confRow.settlementSeriesType, 'UNKNOWN');
+      assert.equal(confRow.deliveryCategory, 'WAIT_FOR_DATA');
+      assert.equal(confRow.deliveryStatus, 'SERIES_CONFLICT_WAIT');
+      assert.equal(confRow.swingTier, 'NONE');
+      assert.equal(confRow.delivPer, null);
+
+      // 6. Signals and T1/T2 snapshot: EQ_ACCUM in T1/T2 & WATCH; BE/BZ/UNKNOWN/CONFLICT/SME excluded from WATCH & T1/T2
+      const snapSet = new Set(engine.getT1T2SnapshotForDate(latestIso).map((r) => r.symbol));
+      assert.equal(snapSet.has('EQ_ACCUM'), true);
+      assert.equal(snapSet.has('T2T_BE_RVOL'), false);
+      assert.equal(snapSet.has('T2T_BZ_FLAT'), false);
+      assert.equal(snapSet.has('SER_UNKNOWN'), false);
+      assert.equal(snapSet.has('SER_CONFLICT'), false);
+
+      const beSignals = engine.querySignals({ q: 'T2T_BE_RVOL', date: latestIso }).rows;
+      for (const s of beSignals) {
+        assert.notEqual(s.watchlistStatus, 'WATCH');
+        assert.notEqual(s.setupType, 'Delivery Accumulation');
+      }
+      assert.equal(engine.querySignals({ q: 'SER_UNKNOWN', date: latestIso }).rows.length, 0);
+      assert.equal(engine.querySignals({ q: 'SER_CONFLICT', date: latestIso }).rows.length, 0);
+
+      // 7. Direct parseBhavcopyFileIntoHistory check: blank SERIES -> UNKNOWN, EQ+N3 -> EQ (non-conflicting), EQ+SM -> CONFLICT
+      const directFile = path.join(tmpRoot, 'direct_series_test.csv');
+      const bhavDt = isoToBhavDate(latestIso);
+      fs.writeFileSync(
+        directFile,
+        [
+          CSV_HEADER,
+          `BLANK_SER, , ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 80000, 80.00`,
+          `ANC_EQ_N3, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`,
+          `ANC_EQ_N3, N3, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 5000, 5, 10, 5000, 100.00`,
+          `CONF_EQ_SM, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`,
+          `CONF_EQ_SM, SM, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 20000, 20, 20, 20000, 100.00`,
+        ].join('\n'),
+        'utf-8'
+      );
+      const internal = engine as unknown as {
+        historyBySymbol: Map<string, Array<{ series: string; delivPer: number | null }>>;
+        parseBhavcopyFileIntoHistory: (
+          dir: string,
+          f: string,
+          iso: string,
+          allowed: Set<string>
+        ) => void;
+      };
+      internal.parseBhavcopyFileIntoHistory(
+        tmpRoot,
+        'direct_series_test.csv',
+        latestIso,
+        new Set(['EQ', 'BE', 'BZ'])
+      );
+      assert.equal(internal.historyBySymbol.get('BLANK_SER')?.[0]?.series, 'UNKNOWN');
+      assert.equal(internal.historyBySymbol.get('BLANK_SER')?.[0]?.delivPer, null);
+      assert.equal(internal.historyBySymbol.get('ANC_EQ_N3')?.[0]?.series, 'EQ');
+      assert.equal(internal.historyBySymbol.get('ANC_EQ_N3')?.[0]?.delivPer, 75);
+      assert.equal(internal.historyBySymbol.get('CONF_EQ_SM')?.[0]?.series, 'CONFLICT');
+      assert.equal(internal.historyBySymbol.get('CONF_EQ_SM')?.[0]?.delivPer, null);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
+

@@ -20,10 +20,12 @@ import {
   describeSeriesDeliveryContext,
   isDeliveryAB,
   isTradeToTradeSeries,
+  isUnknownOrConflictingSeries,
 } from './deliveryClassifier.ts';
 import {
   detectAndAdjustYahooBhavcopyBars,
   type CorporateActionSeamMetadata,
+  type VerifiedCorporateAction,
 } from './corporateActionSeam.ts';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 
@@ -82,6 +84,7 @@ export interface BacktestSimulationInput {
   latestDate?: string;
   bhavHistory: ReadonlyArray<DailyBhavRow>;
   yahooBars?: ReadonlyArray<BacktestYahooBar>;
+  verifiedCorporateActions?: ReadonlyArray<VerifiedCorporateAction>;
   signals?: ReadonlyArray<SignalLogEntry>;
   marketSessionDates?: ReadonlyArray<string>;
   rootDir?: string;
@@ -248,11 +251,13 @@ export function buildNseMarketSessionDates(
 
 function mergeYahooAndBhavcopyBars(
   bhavHistory: ReadonlyArray<DailyBhavRow>,
-  yahooBars: ReadonlyArray<BacktestYahooBar> = []
+  yahooBars: ReadonlyArray<BacktestYahooBar> = [],
+  verifiedCorporateActions?: ReadonlyArray<VerifiedCorporateAction>
 ): { bars: RawMergedBar[]; seamMeta: CorporateActionSeamMetadata } {
   const { bars, seamMeta } = detectAndAdjustYahooBhavcopyBars({
     bhavHistory,
     yahooBars,
+    verifiedCorporateActions,
     preferBhavcopyOnOverlap: true,
   });
   return {
@@ -281,6 +286,7 @@ function mergeYahooAndBhavcopyBars(
 export function evaluateBacktestDeliveryTimeline(input: {
   bhavHistory: ReadonlyArray<DailyBhavRow>;
   yahooBars?: ReadonlyArray<BacktestYahooBar>;
+  verifiedCorporateActions?: ReadonlyArray<VerifiedCorporateAction>;
   marketSessionDates?: ReadonlyArray<string>;
   rootDir?: string;
   isIpo?: boolean | ((isoDate: string) => boolean);
@@ -291,7 +297,8 @@ export function evaluateBacktestDeliveryTimeline(input: {
 } {
   const { bars: rawBars, seamMeta } = mergeYahooAndBhavcopyBars(
     input.bhavHistory,
-    input.yahooBars ?? []
+    input.yahooBars ?? [],
+    input.verifiedCorporateActions
   );
   if (rawBars.length === 0) {
     return { bars: [], marketSessionDates: [], seamMeta };
@@ -336,7 +343,10 @@ export function evaluateBacktestDeliveryTimeline(input: {
     let deliveryCategory: DeliveryCategory | 'UNVERIFIED_6M' = 'UNVERIFIED_6M';
     let isIpoShortWindow = false;
 
-    if (b.isNseBhavcopy && b.delivPer !== null && b.series) {
+    if (b.isNseBhavcopy && isUnknownOrConflictingSeries(b.series)) {
+      deliveryCategory = 'WAIT_FOR_DATA';
+      isIpoShortWindow = false;
+    } else if (b.isNseBhavcopy && b.delivPer !== null && b.series) {
       // 45 deduplicated dates guarantees >= 45 calendar days, covering the full 30-day rolling window
       const sliceStart = Math.max(0, i - 45);
       const seriesTimeline = buildSeriesDeliveryTimeline(
@@ -503,7 +513,13 @@ function simulateTrades(
     const range = Math.max(b.high - b.low, 0.0001);
     const clv = (b.close - b.low) / range;
 
-    const hasVerifiedDeliv = b.isNseBhavcopy && b.delivPer !== null && b.series !== null;
+    const hasUnknownOrConflictSeries =
+      b.isNseBhavcopy && isUnknownOrConflictingSeries(b.series);
+    const hasVerifiedDeliv =
+      b.isNseBhavcopy &&
+      b.delivPer !== null &&
+      b.series !== null &&
+      !hasUnknownOrConflictSeries;
     const isDelivAB =
       b.deliveryCategory !== 'UNVERIFIED_6M' && isDeliveryAB(b.deliveryCategory);
     const isLoggedSignal = loggedSignalsByDate.has(b.date);
@@ -521,7 +537,7 @@ function simulateTrades(
       if (isDelivAB && breakoutTrigger) {
         signalBasis = 'VERIFIED_DELIV_AB';
       }
-    } else if (opts.signalScope === 'ALL_6M') {
+    } else if (!hasUnknownOrConflictSeries && opts.signalScope === 'ALL_6M') {
       // Non-Bhavcopy / missing-delivery session: strict OHLCV proxy breakout (never labeled verified delivery)
       const proxyBreakout =
         b.close > ema21 &&
@@ -665,6 +681,7 @@ export function runDeliveryBacktestSimulation(
   const { bars, seamMeta } = evaluateBacktestDeliveryTimeline({
     bhavHistory: input.bhavHistory,
     yahooBars: input.yahooBars,
+    verifiedCorporateActions: input.verifiedCorporateActions,
     marketSessionDates: input.marketSessionDates,
     rootDir: input.rootDir,
     isIpo: input.isIpo,
@@ -744,6 +761,7 @@ export function runDeliveryBacktestSimulation(
 
   const latestSeriesBar = [...bars].reverse().find((b) => Boolean(b.series));
   const seriesContext = describeSeriesDeliveryContext(latestSeriesBar?.series ?? null);
+  const hasBhavBarSeries = Boolean(latestSeriesBar?.series);
   const baseSourceLabel =
     yahooEvalBars > 0 || (input.yahooBars?.length ?? 0) > 0
       ? `Yahoo 6M OHLCV (${evalBars.length}d) + NSE Bhavcopy Delivery (${nseDeliverySessions}d)`
@@ -769,7 +787,7 @@ export function runDeliveryBacktestSimulation(
       totalTradingSessions: evalBars.length,
       nseDeliverySessions,
       sourceLabel,
-      series: seriesContext.series || null,
+      series: hasBhavBarSeries ? seriesContext.series : null,
       isT2tSeries: seriesContext.isT2tSeries,
       settlementSeriesType: seriesContext.settlementSeriesType,
       t2tDeliveryNote: seriesContext.t2tDeliveryNote,

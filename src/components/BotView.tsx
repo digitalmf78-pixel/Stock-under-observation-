@@ -993,7 +993,11 @@ export const BotView: React.FC<BotViewProps> = ({
                             {' · '}RS:{' '}
                             {item.phase4Movement.relativeStrengthPctRank !== null
                               ? `${item.phase4Movement.relativeStrengthPctRank}%ile`
-                              : 'N/A'}
+                              : 'NOT AVAILABLE'}
+                            {' · '}NIFTY RS:{' '}
+                            {typeof item.phase4Movement.relativeStrengthNifty === 'number'
+                              ? `${item.phase4Movement.relativeStrengthNifty >= 0 ? '+' : ''}${item.phase4Movement.relativeStrengthNifty}%`
+                              : 'NOT AVAILABLE'}
                           </div>
                           {item.periodicAnalysis && (
                             <div className="font-mono text-[10px] text-slate-600 mt-0.5">

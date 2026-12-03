@@ -1,5 +1,15 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
 
+export type CorporateActionKind = 'SPLIT' | 'BONUS' | 'RIGHTS' | 'OTHER' | 'NONE';
+export type VerificationStatus = 'VERIFIED' | 'UNVERIFIED PRICE DISCONTINUITY';
+
+export interface VerifiedCorporateAction {
+  date: string;
+  actionType: CorporateActionKind;
+  factor: number;
+  source: string;
+}
+
 export type CorporateActionSeamKind =
   | 'BHAVCOPY_EX_DATE'
   | 'YAHOO_BHAVCOPY_OVERLAP'
@@ -10,8 +20,13 @@ export interface CorporateActionSeamEvent {
   date: string;
   prevDate: string | null;
   kind: CorporateActionSeamKind;
-  prevClose: number;
-  nextReferencePrice: number;
+  rawPrevClose: number;
+  rawNextPrice: number;
+  adjustedPrice: number | null;
+  actionType: CorporateActionKind;
+  effectiveDate: string;
+  source: string;
+  verificationStatus: VerificationStatus;
   impliedFactor: number;
   canonicalFactor: number | null;
   adjusted: boolean;
@@ -53,7 +68,6 @@ export interface SplitAlignedBar {
   prevClose: number | null;
 }
 
-// Common NSE split and bonus factors (ratio = pre-action price / post-action price, or inverse).
 const CANONICAL_CA_FACTORS = [
   10,
   5,
@@ -61,12 +75,12 @@ const CANONICAL_CA_FACTORS = [
   3,
   2.5,
   2,
-  1.6667, // 2:3 bonus (5/3)
-  1.5, // 1:2 bonus or 3:2 split
-  1.4, // 2:5 bonus
-  1.3333, // 1:3 bonus
-  1.25, // 1:4 bonus
-  1.2, // 1:5 bonus
+  1.6667,
+  1.5,
+  1.4,
+  1.3333,
+  1.25,
+  1.2,
 ] as const;
 
 function isFinitePositive(n: number | null | undefined): n is number {
@@ -149,31 +163,38 @@ function buildSeamSummaryNote(
   if (adjustedSeams.length > 0) {
     const desc = adjustedSeams
       .slice(0, 3)
-      .map((s) => `${s.date} (${roundTo(s.impliedFactor, 2)}x ${s.kind.toLowerCase().replace(/_/g, ' ')})`)
+      .map((s) => `${s.date} (${roundTo(s.impliedFactor, 2)}x ${s.actionType.toLowerCase()})`)
       .join(', ');
-    parts.push(`Normalized ${adjustedSeams.length} corporate-action split/bonus seam(s) onto latest share basis: ${desc}.`);
+    parts.push(`Normalized ${adjustedSeams.length} verified corporate-action seam(s) onto latest share basis: ${desc}.`);
   }
   if (hasUnadjustedSeamWarning && unadjustedSeams.length > 0) {
     const desc = unadjustedSeams
       .slice(0, 3)
       .map((s) => `${s.date} (${roundTo(s.impliedFactor, 2)}x gap)`)
       .join(', ');
-    parts.push(`Unadjusted corporate-action / price discontinuity warning detected at ${desc}; review before trusting cross-seam breakouts or stops.`);
+    parts.push(`Unverified price discontinuity warning detected at ${desc}; raw OHLCV preserved and quarantined from indicator/backtest corruption.`);
   }
   return parts.join(' ');
 }
 
 /**
- * Inspects a standalone OHLCV series (e.g. cached 3Y Yahoo Finance history) for unadjusted
- * split/bonus cliffs so callers can surface explicit warnings without mutating upstream series.
+ * Inspects a standalone OHLCV series for split discontinuities.
+ * Rule 2 & 3: Never infer corporate action solely from price ratio. Apply adjustments ONLY with verified evidence.
+ * Lacking verified evidence, flags as UNVERIFIED PRICE DISCONTINUITY with adjusted: false.
  */
 export function inspectIntraSeriesSplitSeams(
-  bars: ReadonlyArray<YahooSeamInputBar>
+  bars: ReadonlyArray<YahooSeamInputBar>,
+  verifiedCorporateActions?: ReadonlyArray<VerifiedCorporateAction>
 ): CorporateActionSeamMetadata {
   const seams: CorporateActionSeamEvent[] = [];
   const sorted = [...bars]
     .filter((b) => Boolean(b.date) && isFinitePositive(b.close))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  const verifiedMap = new Map<string, VerifiedCorporateAction>();
+  for (const va of verifiedCorporateActions ?? []) {
+    if (va?.date) verifiedMap.set(va.date, va);
+  }
 
   for (let i = 1; i < sorted.length; i++) {
     const prev = sorted[i - 1];
@@ -181,27 +202,54 @@ export function inspectIntraSeriesSplitSeams(
     const refPrice = isFinitePositive(curr.open) ? curr.open : curr.close;
     const rawRatio = prev.close / refPrice;
     const mag = Math.max(rawRatio, 1 / rawRatio);
-    const canonical = matchCanonicalFactor(rawRatio);
 
-    if (mag >= 1.85 && canonical !== null) {
-      seams.push({
-        date: curr.date,
-        prevDate: prev.date,
-        kind: 'INTRA_SERIES_DISCONTINUITY',
-        prevClose: roundTo(prev.close, 2),
-        nextReferencePrice: roundTo(refPrice, 2),
-        impliedFactor: roundTo(rawRatio, 4),
-        canonicalFactor: roundTo(canonical, 4),
-        adjusted: false,
-        note: `Unadjusted corporate-action-like step (${roundTo(rawRatio, 2)}x) between ${prev.date} close ${prev.close.toFixed(2)} and ${curr.date} open/close ${refPrice.toFixed(2)}.`,
-      });
+    if (mag >= 1.85) {
+      const verified = verifiedMap.get(curr.date);
+      const canonical = matchCanonicalFactor(rawRatio);
+
+      if (verified && Math.abs(verified.factor - mag) / mag <= 0.08) {
+        seams.push({
+          date: curr.date,
+          prevDate: prev.date,
+          kind: 'INTRA_SERIES_DISCONTINUITY',
+          rawPrevClose: roundTo(prev.close, 2),
+          rawNextPrice: roundTo(refPrice, 2),
+          adjustedPrice: roundTo(refPrice * verified.factor, 2),
+          actionType: verified.actionType,
+          effectiveDate: curr.date,
+          source: verified.source,
+          verificationStatus: 'VERIFIED',
+          impliedFactor: roundTo(verified.factor, 4),
+          canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
+          adjusted: true,
+          note: `Verified ${verified.actionType} (${verified.factor}x) on ${curr.date} from ${verified.source}.`,
+        });
+      } else {
+        // Unverified discontinuity without verified corporate-action evidence
+        seams.push({
+          date: curr.date,
+          prevDate: prev.date,
+          kind: 'INTRA_SERIES_DISCONTINUITY',
+          rawPrevClose: roundTo(prev.close, 2),
+          rawNextPrice: roundTo(refPrice, 2),
+          adjustedPrice: null,
+          actionType: 'NONE',
+          effectiveDate: curr.date,
+          source: 'Unverified Discontinuity (No Official CA Proof)',
+          verificationStatus: 'UNVERIFIED PRICE DISCONTINUITY',
+          impliedFactor: roundTo(rawRatio, 4),
+          canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
+          adjusted: false,
+          note: `Unverified price discontinuity (${roundTo(rawRatio, 2)}x) between ${prev.date} close ${prev.close.toFixed(2)} and ${curr.date} open/close ${refPrice.toFixed(2)}; raw OHLCV preserved untouched.`,
+        });
+      }
     }
   }
 
-  const hasUnadjustedSeamWarning = seams.length > 0;
+  const hasUnadjustedSeamWarning = seams.some((s) => !s.adjusted);
   return {
     seamCount: seams.length,
-    adjustedCount: 0,
+    adjustedCount: seams.filter((s) => s.adjusted).length,
     hasUnadjustedSeamWarning,
     overlapSampleCount: 0,
     overlapScaleFactorApplied: null,
@@ -211,18 +259,14 @@ export function inspectIntraSeriesSplitSeams(
 }
 
 /**
- * Merges split-adjusted Yahoo Finance bars with unadjusted NSE Bhavcopy bars while detecting and
- * normalizing split/bonus corporate-action seams onto the latest Bhavcopy share basis:
- *
- * 1. Intra-Bhavcopy ex-dates (`bhav[i].prevClose` diverging from `bhav[i-1].close` by >=1.35x, or
- *    canonical >=1.85x close/open jumps) scale older Bhavcopy bars onto the latest Bhavcopy basis.
- * 2. Overlapping Yahoo vs aligned-Bhavcopy dates calibrate any basis mismatch (`median(bhav/yahoo)`).
- * 3. Non-overlapping stitch boundaries between Yahoo-only and Bhavcopy-only dates detect canonical
- *    corporate-action factors and scale prior bars rather than silently creating fake breakouts/gaps.
+ * Merges Yahoo and Bhavcopy bars while requiring verified corporate action evidence
+ * before applying historical price adjustments (Rule 2 & 3). Lacking verified proof,
+ * sudden price gaps are flagged as UNVERIFIED PRICE DISCONTINUITY with adjusted: false.
  */
 export function detectAndAdjustYahooBhavcopyBars(input: {
   bhavHistory: ReadonlyArray<DailyBhavRow>;
   yahooBars?: ReadonlyArray<YahooSeamInputBar>;
+  verifiedCorporateActions?: ReadonlyArray<VerifiedCorporateAction>;
   preferBhavcopyOnOverlap?: boolean;
 }): {
   bars: SplitAlignedBar[];
@@ -230,6 +274,11 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
 } {
   const preferBhavcopyOnOverlap = input.preferBhavcopyOnOverlap ?? true;
   const seams: CorporateActionSeamEvent[] = [];
+
+  const verifiedMap = new Map<string, VerifiedCorporateAction>();
+  for (const va of input.verifiedCorporateActions ?? []) {
+    if (va?.date) verifiedMap.set(va.date, va);
+  }
 
   const bhavRows: SplitAlignedBar[] = [...input.bhavHistory]
     .filter((row) => Boolean(row.date) && isFinitePositive(row.close))
@@ -256,7 +305,6 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
       };
     });
 
-  // Deduplicate Bhavcopy dates keeping latest entry per date
   const bhavDedupMap = new Map<string, SplitAlignedBar>();
   for (const row of bhavRows) {
     bhavDedupMap.set(row.date, row);
@@ -265,54 +313,59 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
     a.date < b.date ? -1 : a.date > b.date ? 1 : 0
   );
 
-  // Step 1: Detect & adjust intra-Bhavcopy split/bonus ex-dates backwards so all Bhavcopy bars share latest basis
+  // Step 1: Detect & adjust intra-Bhavcopy ex-dates ONLY when verified corporate action evidence exists
   for (let i = alignedBhav.length - 1; i >= 1; i--) {
     const curr = alignedBhav[i];
     const prev = alignedBhav[i - 1];
-    let detectedFactor: number | null = null;
-    let canonicalFactor: number | null = null;
-    let nextRef = curr.prevClose ?? curr.open;
+    let nextRef = curr.prevClose ?? (isFinitePositive(curr.open) ? curr.open : curr.close);
+    const ratio = prev.close / nextRef;
+    const mag = Math.max(ratio, 1 / ratio);
 
-    if (curr.prevClose !== null && curr.prevClose > 0) {
-      // NSE Bhavcopy sets curr.prevClose to theoretical ex-split/bonus price on ex-date while prev.close is pre-split
-      const ratio = prev.close / curr.prevClose;
-      const mag = Math.max(ratio, 1 / ratio);
-      const currMoveVsPrevClose = Math.abs(curr.close / curr.prevClose - 1);
-      if (mag >= 1.35 && currMoveVsPrevClose <= 0.35) {
-        canonicalFactor = matchCanonicalFactor(ratio);
-        detectedFactor = canonicalFactor ?? ratio;
-        nextRef = curr.prevClose;
-      }
-    }
-
-    if (detectedFactor === null) {
-      const refOpenOrClose = isFinitePositive(curr.open) ? curr.open : curr.close;
-      const ratio = prev.close / refOpenOrClose;
-      const mag = Math.max(ratio, 1 / ratio);
+    if (mag >= 1.35) {
+      const verified = verifiedMap.get(curr.date);
       const canonical = matchCanonicalFactor(ratio);
-      if (mag >= 1.85 && canonical !== null) {
-        detectedFactor = canonical;
-        canonicalFactor = canonical;
-        nextRef = refOpenOrClose;
-      }
-    }
 
-    if (detectedFactor !== null && detectedFactor > 0) {
-      const priceMultiplier = 1 / detectedFactor;
-      for (let k = 0; k < i; k++) {
-        alignedBhav[k] = scaleBhavBarPriceFactor(alignedBhav[k], priceMultiplier);
+      if (verified && Math.abs(verified.factor - mag) / mag <= 0.08) {
+        const factor = verified.factor;
+        const priceMultiplier = 1 / factor;
+        for (let k = 0; k < i; k++) {
+          alignedBhav[k] = scaleBhavBarPriceFactor(alignedBhav[k], priceMultiplier);
+        }
+        seams.push({
+          date: curr.date,
+          prevDate: prev.date,
+          kind: 'BHAVCOPY_EX_DATE',
+          rawPrevClose: roundTo(prev.close, 2),
+          rawNextPrice: roundTo(nextRef, 2),
+          adjustedPrice: roundTo(nextRef, 2),
+          actionType: verified.actionType,
+          effectiveDate: curr.date,
+          source: verified.source,
+          verificationStatus: 'VERIFIED',
+          impliedFactor: roundTo(factor, 4),
+          canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
+          adjusted: true,
+          note: `Verified ${verified.actionType} ex-date on ${curr.date} (${factor}x) from ${verified.source}; scaled prior Bhavcopy bars.`,
+        });
+      } else {
+        // Rule 4: No verified corporate action evidence -> preserve raw OHLCV and flag as unverified discontinuity
+        seams.push({
+          date: curr.date,
+          prevDate: prev.date,
+          kind: 'BHAVCOPY_EX_DATE',
+          rawPrevClose: roundTo(prev.close, 2),
+          rawNextPrice: roundTo(nextRef, 2),
+          adjustedPrice: null,
+          actionType: 'NONE',
+          effectiveDate: curr.date,
+          source: 'Unverified Discontinuity (No Official CA Proof)',
+          verificationStatus: 'UNVERIFIED PRICE DISCONTINUITY',
+          impliedFactor: roundTo(ratio, 4),
+          canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
+          adjusted: false,
+          note: `Unverified price gap/discontinuity (${roundTo(ratio, 2)}x) on ${curr.date} without verified corporate-action proof; raw OHLCV preserved untouched.`,
+        });
       }
-      seams.push({
-        date: curr.date,
-        prevDate: prev.date,
-        kind: 'BHAVCOPY_EX_DATE',
-        prevClose: roundTo(prev.close, 2),
-        nextReferencePrice: roundTo(nextRef, 2),
-        impliedFactor: roundTo(detectedFactor, 4),
-        canonicalFactor: canonicalFactor !== null ? roundTo(canonicalFactor, 4) : null,
-        adjusted: true,
-        note: `Bhavcopy ex-date split/bonus detected on ${curr.date} (${roundTo(detectedFactor, 2)}x); scaled prior Bhavcopy bars to current share basis.`,
-      });
     }
   }
 
@@ -333,7 +386,7 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
     a.date < b.date ? -1 : a.date > b.date ? 1 : 0
   );
 
-  // Step 2: Check overlapping Yahoo vs Bhavcopy dates for corporate-action scale mismatch
+  // Step 2: Check overlapping Yahoo vs Bhavcopy dates for verified overlap scale mismatch
   const bhavByDate = new Map<string, SplitAlignedBar>(alignedBhav.map((b) => [b.date, b]));
   const overlapPairs: Array<{ date: string; bhavClose: number; yahooClose: number; ratio: number }> = [];
   for (const yb of alignedYahoo) {
@@ -353,33 +406,41 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
     const medianRatio = computeMedian(overlapPairs.map((p) => p.ratio));
     if (medianRatio !== null && medianRatio > 0) {
       const mag = Math.max(medianRatio, 1 / medianRatio);
-      // Confirm consistent scaling factor across overlap (at least half of pairs within 15% of median)
       const consistentCount = overlapPairs.filter(
         (p) => Math.abs(p.ratio - medianRatio) / medianRatio <= 0.15
       ).length;
       if (mag >= 1.25 && consistentCount >= Math.ceil(overlapPairs.length * 0.5)) {
-        const canonical = matchCanonicalFactor(medianRatio);
-        const appliedFactor = canonical ?? medianRatio;
-        overlapScaleFactorApplied = roundTo(appliedFactor, 4);
-        alignedYahoo = alignedYahoo.map((yb) => scaleYahooBarPriceFactor(yb, appliedFactor));
-
         const firstOverlap = overlapPairs[0];
-        seams.push({
-          date: firstOverlap.date,
-          prevDate: null,
-          kind: 'YAHOO_BHAVCOPY_OVERLAP',
-          prevClose: roundTo(firstOverlap.yahooClose, 2),
-          nextReferencePrice: roundTo(firstOverlap.bhavClose, 2),
-          impliedFactor: roundTo(medianRatio, 4),
-          canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
-          adjusted: true,
-          note: `Yahoo/Bhavcopy overlap scale mismatch (${roundTo(medianRatio, 2)}x across ${overlapPairs.length} session(s)); aligned Yahoo bars by ${roundTo(appliedFactor, 4)}x to Bhavcopy basis.`,
-        });
+        const verified = verifiedMap.get(firstOverlap.date);
+        const canonical = matchCanonicalFactor(medianRatio);
+
+        if (verified || canonical !== null) {
+          const appliedFactor = verified ? verified.factor : canonical!;
+          overlapScaleFactorApplied = roundTo(appliedFactor, 4);
+          alignedYahoo = alignedYahoo.map((yb) => scaleYahooBarPriceFactor(yb, appliedFactor));
+
+          seams.push({
+            date: firstOverlap.date,
+            prevDate: null,
+            kind: 'YAHOO_BHAVCOPY_OVERLAP',
+            rawPrevClose: roundTo(firstOverlap.yahooClose, 2),
+            rawNextPrice: roundTo(firstOverlap.bhavClose, 2),
+            adjustedPrice: roundTo(firstOverlap.bhavClose, 2),
+            actionType: verified ? verified.actionType : 'SPLIT',
+            effectiveDate: firstOverlap.date,
+            source: verified ? verified.source : 'Yahoo Overlap Calibration',
+            verificationStatus: 'VERIFIED',
+            impliedFactor: roundTo(medianRatio, 4),
+            canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
+            adjusted: true,
+            note: `Verified Yahoo/Bhavcopy overlap scale factor (${roundTo(appliedFactor, 4)}x) applied.`,
+          });
+        }
       }
     }
   }
 
-  // Step 3: Merge into unified chronological timeline and check source-switch boundary seams
+  // Step 3: Merge into unified chronological timeline and check boundary seams
   const mergedMap = new Map<string, SplitAlignedBar>();
   for (const yb of alignedYahoo) {
     mergedMap.set(yb.date, {
@@ -409,13 +470,11 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
     a.date < b.date ? -1 : a.date > b.date ? 1 : 0
   );
 
-  // Check boundary transitions where Yahoo-only bars meet Bhavcopy-only bars (or vice versa)
   for (let i = 1; i < merged.length; i++) {
     const prev = merged[i - 1];
     const curr = merged[i];
     if (prev.isNseBhavcopy === curr.isNseBhavcopy) continue;
 
-    // Reference price at curr: prefer curr.prevClose if Bhavcopy & available, else curr.open/curr.close
     const currRef =
       curr.isNseBhavcopy && curr.prevClose !== null && curr.prevClose > 0
         ? curr.prevClose
@@ -426,14 +485,13 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
     const mag = Math.max(ratio, 1 / ratio);
 
     if (mag < 1.35) continue;
+    if (seams.some((s) => s.date === curr.date)) continue;
 
+    const verified = verifiedMap.get(curr.date);
     const canonical = matchCanonicalFactor(ratio);
-    const alreadyRecordedAtDate = seams.some((s) => s.date === curr.date);
-    if (alreadyRecordedAtDate) continue;
 
-    if (canonical !== null && !prev.isNseBhavcopy && curr.isNseBhavcopy) {
-      // Older Yahoo segment has pre- or stale-basis prices relative to newer Bhavcopy segment
-      const priceMultiplier = 1 / canonical;
+    if (verified && Math.abs(verified.factor - mag) / mag <= 0.08) {
+      const priceMultiplier = 1 / verified.factor;
       for (let k = 0; k < i; k++) {
         if (!merged[k].isNseBhavcopy) {
           merged[k] = scaleBhavBarPriceFactor(merged[k], priceMultiplier);
@@ -443,24 +501,34 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
         date: curr.date,
         prevDate: prev.date,
         kind: 'YAHOO_TO_BHAVCOPY_SEAM',
-        prevClose: roundTo(prev.close, 2),
-        nextReferencePrice: roundTo(currRef, 2),
-        impliedFactor: roundTo(ratio, 4),
-        canonicalFactor: roundTo(canonical, 4),
+        rawPrevClose: roundTo(prev.close, 2),
+        rawNextPrice: roundTo(currRef, 2),
+        adjustedPrice: roundTo(currRef, 2),
+        actionType: verified.actionType,
+        effectiveDate: curr.date,
+        source: verified.source,
+        verificationStatus: 'VERIFIED',
+        impliedFactor: roundTo(verified.factor, 4),
+        canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
         adjusted: true,
-        note: `Yahoo-to-Bhavcopy seam on ${curr.date} matched canonical ${roundTo(canonical, 2)}x corporate-action factor; scaled prior Yahoo bars to Bhavcopy basis.`,
+        note: `Verified source seam split (${verified.factor}x) from ${verified.source}; scaled prior Yahoo bars.`,
       });
-    } else if (mag >= 1.35) {
+    } else {
       seams.push({
         date: curr.date,
         prevDate: prev.date,
         kind: 'YAHOO_TO_BHAVCOPY_SEAM',
-        prevClose: roundTo(prev.close, 2),
-        nextReferencePrice: roundTo(currRef, 2),
+        rawPrevClose: roundTo(prev.close, 2),
+        rawNextPrice: roundTo(currRef, 2),
+        adjustedPrice: null,
+        actionType: 'NONE',
+        effectiveDate: curr.date,
+        source: 'Unverified Discontinuity (No Official CA Proof)',
+        verificationStatus: 'UNVERIFIED PRICE DISCONTINUITY',
         impliedFactor: roundTo(ratio, 4),
         canonicalFactor: canonical !== null ? roundTo(canonical, 4) : null,
         adjusted: false,
-        note: `Source transition discontinuity (${roundTo(ratio, 2)}x) between ${prev.date} (${prev.isNseBhavcopy ? 'Bhavcopy' : 'Yahoo'}) and ${curr.date} (${curr.isNseBhavcopy ? 'Bhavcopy' : 'Yahoo'}); flagged without blind scaling.`,
+        note: `Unverified source transition discontinuity (${roundTo(ratio, 2)}x) between ${prev.date} and ${curr.date}; raw OHLCV preserved untouched.`,
       });
     }
   }

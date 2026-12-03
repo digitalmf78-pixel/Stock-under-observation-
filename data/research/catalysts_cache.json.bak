@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-01T09:21:53.793Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-02T09:57:31.428Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -299,39 +299,240 @@
       "resultSource": "Yahoo Finance Calendar",
       "news7D": [
         {
-          "title": "360 One Wam Investor Analysis | StockIQ - The Economic Times",
-          "url": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxNMXdPWmZQZHRUUGtNNTVDMF9XUjJrZXN6dXZCZmh2Z3Y0TEV2ZUw4NTNDRDdnb2wyLWMtR0ZjdWViVExReVNuUU1DLUtMaUdlVURWY1RyN05nZjg2cjJDV3I5d2R0d1dtODNPYjhHbWdnUXB1bTRkTWlBLVJFd2dCVUFtUHJVNWRVbDI4?oc=5",
-          "source": "The Economic Times",
-          "publishedAtUtc": "2026-11-17T17:04:03.000Z",
-          "ageDays": 0.7,
-          "sentiment": "NEUTRAL"
+          "title": "Broad-Based Technical Strength Lifts 360 ONE WAM Ltd to 52-Week High of Rs 1255.5 - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPajlfSmdkdGZYUzJhdnIyQ21Dc0hHbmRlbUwyM1A3eWp1Q1g1c1Z1UU1jZk56b1JMTmh5WmxkOGhLdTZIc2pkU2RPWEpXR0JFOG00c2lrME4yeUVhQnAxRkp0QUlMM0JMOFZJbmk3YWpvdGhtVmZVN08xWDBVVnFCc1NGTFlZY2YtTVFzNDRGWWFFMlVTdkgxVVpoMWo1bG1IXzFCdHp4U0tPQQ?oc=5",
+          "source": "MarketsMojo",
+          "publishedAtUtc": "2026-12-01T13:16:48.000Z",
+          "ageDays": 0.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketsMojo"
+          ]
         },
         {
-          "title": "360 One Wam rises 2.02% in Tuesday's session - Global Banking & Finance Review",
-          "url": "https://news.google.com/rss/articles/CBMihgFBVV95cUxQMFJOa0I5R2V3XzVpZEtiNmExZXZ0ZXVJR3BVZEdEeVB6YVk0TGdnZTN1T1ZSZHVBTlZQUmx6aVpDcUZSbllHS2tJU3BNT1VXekNNbWZQRHNLNDFiejl3MHB4azF0bWtweE80UWotVi1iaUFRcXdJQTlZOW1CRS1EX3hzNGZJQQ?oc=5",
-          "source": "Global Banking & Finance Review",
-          "publishedAtUtc": "2026-11-17T14:30:33.000Z",
-          "ageDays": 0.8,
-          "sentiment": "NEUTRAL"
+          "title": "360 ONE WAM receives '70' ESG rating from NSE Sustainability Ratings and Analytics - Business Upturn",
+          "url": "https://news.google.com/rss/articles/CBMiuAFBVV95cUxOTnpkcUdMQ0huTVlRVTdyZTBJS1VCcUhLNUNDZXdVR1U1MkNsQUpqeHBFN21pVW9TZ3RraU5TaW9XN3hENUhuZ1Itd0gwTGpnamo2ZV9UVTFyLXlXWXctdDdRNGRNaWJoWGVTenhvSWthdENTZVR3bW91M056ckV0WXhSN2U0OVl5bDk2Y2JlN2p3V25YYkhZOXVrUDg2aEVKT3FyR1hOY21IR1M5Z01VVjFUemNGS2cz?oc=5",
+          "source": "Business Upturn",
+          "publishedAtUtc": "2026-12-01T09:32:13.000Z",
+          "ageDays": 1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Upturn"
+          ]
         },
         {
-          "title": "360 One Wam Share Price - Live NSE: 360ONE Stock Price & Chart - Upstox",
-          "url": "https://news.google.com/rss/articles/CBMiakFVX3lxTE5veGhDNDBFdW56M2V2OW9acjkzUUJNMkhSdmVENEtMeUItSkZ4UThCVzRuRkljNlpPa19GVEN0dGJMeUdJMl8zSVFWWDcxeVNoODFvdFZsRWllTjN2ZHgzbnkwNEczUTNVS2c?oc=5",
-          "source": "Upstox",
-          "publishedAtUtc": "2026-11-13T08:00:00.000Z",
-          "ageDays": 5.1,
-          "sentiment": "NEUTRAL"
+          "title": "360 ONE WAM Ltd Technical Momentum Shifts Amid Mixed Indicator Signals - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxNeURLVDQxTUJtREJQTVQwY1UzUFdlQXBONk9ud2c0UTQ3UktvalFlLTY2R0pYTnYzYzhrdWhDY0xYaTdGclJjUXU0eGNreWM1YW43ZS1Cd00yTzFMOG5JVFdnX0lpWFp6R2VEVzZCRk05YzNCQ25qV3U0X0JWRVBVaU1wTHVfUWwxNnlObWVoQVFwaGdWcjJia1gxa0phTHR5dnRJa3A2MERLVDYwV3pNWGM5cEQ2dnBhRVlteXFUMnNMZTY4S0Nv?oc=5",
+          "source": "MarketsMojo",
+          "publishedAtUtc": "2026-12-01T07:19:35.000Z",
+          "ageDays": 1.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketsMojo"
+          ]
         },
         {
-          "title": "360 ONE WAM LIMITED Option Chain - Live 360 ONE WAM LIMITED Option Chain Data, OI & Price - Upstox",
-          "url": "https://news.google.com/rss/articles/CBMiYkFVX3lxTE93d3Nva3oxUk1yRzNpVGNvUGNBZFVhcXZwTXZNQjBRUWVLM1daVnpuc182bmRKX1BLZ0xUYzhXcVU5cUJQM2Z6SE5BS2g1VjZ3Z2loRkNzVlEwQU80eE1OaUNn?oc=5",
-          "source": "Upstox",
-          "publishedAtUtc": "2026-11-13T08:00:00.000Z",
-          "ageDays": 5.1,
-          "sentiment": "NEUTRAL"
+          "title": "360 one wam schedules investor meetings for dec 8 and 16 - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxOWnE3MHd6WVE5NktIUkUwM05vMWRlYmozWGdTYnVOV2ZHelhvZ01kNlFsRmlOLUVseGxMNWZNWWZmWGZheVpkLXNFSjNqX2t1eXVkUFNhb2F0WDVoTnRwcGRqMHFvQ0tFLVFyNzNLa0xCeS1XczBWX2NEcko4WWt0SHh4ZFN4Sm5Dd0J1eklPb2lvWHdHNHJBUkNwRklyNjBsOEpndzNIeFI?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-11-30T07:25:29.000Z",
+          "ageDays": 2.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "360 ONE WAM (NSE:360ONE): Why Is It Meeting Analysts and Institutions in December 2026? - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMiygFBVV95cUxPWnBJZXc4WGNWNV9zYU1yd2xOV2xva3VxUUNGUG44ZUVqdG1icmVoYm8wWnVZN0pBVTNnRngtSUNLQTVVUDg4S1NrSkJZWDlNSFAzYzdZNDBoLTJ6WnlGdUlfRzlldXRsUE9EeDVsNGRZNzgyQTRydjZLNHNDVUpXQy1LbHd4UXR5M0xsZjF1U0hDZ1k2VmZrclExM0s2X294VldDQnE2bTRJWDRydEpWNElGUHZuNllnRW1rSjM2RHR0c3RTNEhDM0pB?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-11-30T07:19:00.000Z",
+          "ageDays": 2.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "360 ONE WAM (NSE:360ONE) to Engage Analysts and Institutional Investors in December 2026 Conferences - Kalkine Media",
+          "url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxPaFlYUkI2YWd4YzN3S25heVdvUVhNM3E1M2g5MDRuZXBscFlWMnlTbWF5OUhKdW9qNURMbFU2Y1dUNXVnTmlRVjVnUVc1eC1xbEdGWmtneU9HMHZucG82TjA5LTlQRXM1VHVwUXpDRDhteXR2ckZscU5DVFljdHluN1FORWJqZE9fX1oxTmF1bVE2cWpNT0NrMFM2MjdkelFqbFNCLXcyek8xaDhUWTBaLUJaWDBpNzRoZzlPTzkxa05OWFB2M0oxQWxkZ2I3TkRBN3ZBZUY2enpyT2RQ?oc=5",
+          "source": "Kalkine Media",
+          "publishedAtUtc": "2026-11-30T07:19:00.000Z",
+          "ageDays": 2.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine Media"
+          ]
+        },
+        {
+          "title": "360 One Wam Share Price at fresh 52-week high - Univest",
+          "url": "https://news.google.com/rss/articles/CBMihwFBVV95cUxNU3Y1VkJpeGphcjh3OFZ3OFVMOUVNNzNTZERQQ1lPSkZ3T3ZHc2p5MlhQaXZvM2xCQ1J0eXV2bS1aTElJNVVHTm52VkJXUVI0X1ltVmlDTkw3b3JwRGFjdUY1YnlMVzV2RzZXSlhrLXRNUURVUVhxbFVrSUtZYnVnUWNtMFp0akE?oc=5",
+          "source": "Univest",
+          "publishedAtUtc": "2026-11-30T04:03:00.000Z",
+          "ageDays": 2.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Univest"
+          ]
+        },
+        {
+          "title": "Trade Spotlight: How should you trade 360 ONE WAM, ACME Solar, Ather Industries, HPCL, Angel One, SRF, and others on November 30? - TradingView",
+          "url": "https://news.google.com/rss/articles/CBMikgJBVV95cUxPZXRteFUxRTg2dXkwbHhiWDZ0UUhsTWd6cGJBQWVUZldpejVlRWVQQXFqWUVIa2NCSHQyNGxoSFkxU1ZKLUZLUVl0bVdOVTB5b3ZpVjVMUFhJMmhOclp1Q012TEFKbXBra0dmZlhKLWwyQThVb1BiZVBjT2N5dm9CU0VwdTl0c0U5NHlsVUV1QXRjR0syZTgxSW9kZnhSVlRmcnk5a2JMYVZWS1FlbmloNWNpZzgzVlA0SzdkMEEyYUlUazA2Sk5faWVKdWdlZElqeDRCQmRCcFQ4THhWM2N6RktnT19BbTNkcmRjdzNxMzBfQ0pZeUFMMDl4WWMzY1Q1VThobUI2ZVJycUxRT1RVc2Nn?oc=5",
+          "source": "TradingView",
+          "publishedAtUtc": "2026-11-30T02:33:00.000Z",
+          "ageDays": 2.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "TradingView"
+          ]
+        },
+        {
+          "title": "360 ONE WAM Q2FY27 results: PAT down 4.4%; ARR AUM up 19.7% - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxNWk9uc0VoOWUya0FDYVJOd05JbjNwZkIxV1dkSHhVQS1fYlJIYy1TRlVWT3Z4b1VDX2lFSTUtbFg1TFNtZF9TSWVzSmU5V1BhLXZiUHFFOG54S0llckxvX01MUkJHSG1zbHVkNllGaEZuUHlYZmdxZlRKczBQMU5PclpjZklYWVk4eEVfaUhyeExaaUVtV1pYYXB3TnJ2cEhvcmRMdGFMaFFfendxa1JDLUtONXRFLWJpTXRZbTdMTFdHUQ?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-11-29T14:47:11.000Z",
+          "ageDays": 2.8,
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "360 One Wam Limited (360ONE.NS) company profile and facts - Yahoo Finance - Yahoo Finance Singapore",
+          "url": "https://news.google.com/rss/articles/CBMiY0FVX3lxTFB5TFNZcGZNWE51SU5uem13OERvSkc1UFhZWlhEZHBvbGhtZ3BVRWwwbE5LUlljemhlX3FTUnQ2M0N1SWNJQi1UR3pJbGV2WDEtNmF6SGJ4XzVCd2UybFBlTWVsdw?oc=5",
+          "source": "Yahoo Finance Singapore",
+          "publishedAtUtc": "2026-11-27T09:59:15.000Z",
+          "ageDays": 5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Yahoo Finance Singapore"
+          ]
+        },
+        {
+          "title": "Top stock picks: Analysts recommend BDL, 360 One WAM, Lupin, Apollo Hospitals, Zen Tech, BEML - CNBC TV18",
+          "url": "https://news.google.com/rss/articles/CBMiowFBVV95cUxOSFBiNXB1Y2lLRGV6X2g1REdsMU9sYWN1VWVZMG9VR184cUxSMHJwUXdZRGxabHdaOVVrTERjRmVRWjBFX3BRblBPaG1SYWZ6SkRhMXhpaER2LU15S0JQNHRiQzFGcDdMZDhmZ01xMk90R19mZGlDcDlNeDNPZWd6alQtWUNyODJSZTZPaGVsZUZlbXNsbGpMZGo5WUViTUxJcGZB0gGoAUFVX3lxTFBnWjl1LXNqM3BHY1VnaGF6TU5pZ2JzM3JmdUlMZnFqVXgtZUFsSExkQmRWUEg4YW8tZTMyb2VIcUFPSzhNc0VFNUNCdmhhUVp4YnVka2I2WFphQk43aGVGeGFRNlVLcjNycU12X3VLbVQ2SXVfRVhLNTJpMGVKa1BWS0x0c2Nkc0tuR2hqekVzUXBmY1dmcWstek9qSjhudW9zbDNhZ0hSVA?oc=5",
+          "source": "CNBC TV18",
+          "publishedAtUtc": "2026-11-27T04:49:30.000Z",
+          "ageDays": 5.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "CNBC TV18"
+          ]
+        },
+        {
+          "title": "360 One Wam Ltd. Share Price Rise Streak: Sector Context - Univest",
+          "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxQLXJSaGowbHRFVDBJOGVJM2x1U1d4S0taX1M4d3dJZEp0bk01M0loMGIzck9VZ24tRkhEYkZ2UkFmNkFYcUp3M1BTYWo4VDVZX2NDSDZhd2dzZDJDMFVRa25PWjN5WGNDZ0hvVF9tazZzaVVrVUdMX0FYMmhfOFlhR2ZYMzU?oc=5",
+          "source": "Univest",
+          "publishedAtUtc": "2026-11-26T07:30:00.000Z",
+          "ageDays": 6.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Univest"
+          ]
         }
       ],
       "announcements": [
+        {
+          "date": "2026-12-01",
+          "symbol": "360ONE",
+          "category": "GENERAL",
+          "subject": "Intimation Under Regulation 30 Of The SEBI (Listing Obligations And Disclosure Requirements) Regulations, 2015",
+          "details": "360 ONE WAM LIMITED has informed the Exchange about ESG rating",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/b7aee2dd-77b5-4d09-962e-673d953f75f1.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-30",
+          "symbol": "360ONE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c21a6c80-2248-4fda-9b65-9b174b19314b.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-30",
+          "symbol": "360ONE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/73c742dd-be9f-4359-92a1-21f77a6f88e7.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-30",
+          "symbol": "360ONE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/bc24cf59-56d0-4b2e-9a32-97e4824b0fdd.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-25",
+          "symbol": "360ONE",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Announcement under Regulation 30 (LODR)-Allotment",
+          "details": "Allotment of Equity Shares upon conversion of Warrants",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1971e4d6-652f-4977-ad14-3bee118f8ff6.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
         {
           "date": "2026-11-09",
           "symbol": "360ONE",
@@ -339,7 +540,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/a7f7b57a-2cdc-4753-b9ce-089e946e6573.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-11-09",
@@ -348,7 +553,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/cbb4d31a-24b5-4c29-891e-f736922d24a8.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-11-09",
@@ -357,7 +566,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/49d0d035-bc2f-4e88-8762-8db1cbce1b47.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-11-09",
@@ -366,7 +579,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/5b7fe719-7496-4cb0-9490-86461e3638f4.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-31",
@@ -375,7 +592,11 @@
           "subject": "Receipt Of Certificate Of Registration From International Financial Services Centres Authority ('IFSCA')",
           "details": "360 ONE WAM LIMITED has informed the Exchange that 360 ONE Distribution Services Limited (IFSC Branch), a branch of 360 ONE Distribution Services Limited, a wholly owned subsidiary of the ....",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/006aba8b-d6d3-4d61-9cf3-0400760a9ca1.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-26",
@@ -384,7 +605,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/376b475e-c8a7-41f1-832d-3e661b6fa838.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-26",
@@ -393,7 +618,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/06aa3b44-d191-4427-a25c-9de78b92e130.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-26",
@@ -402,7 +631,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/7bfbc611-5ac7-4d42-ad5b-e5122f9d2f23.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-26",
@@ -411,7 +644,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
           "details": "Please find enclosed Intimation of Schedule of Analysts / Institutional Investor Meeting.",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/6dab740a-d007-4f97-bd16-4e3d33f6c4c2.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-22",
@@ -420,7 +657,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Allotment of ESOP / ESPS",
           "details": "360 ONE WAM LIMITED has informed the Exchange regarding allotment of 4,61,384 Equity Shares upon exercise of ESOPs",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/cb047dce-061f-4db1-b6cb-a867ec9ba876.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-22",
@@ -429,7 +670,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
           "details": "Press Release dated October 22, 2026",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/db362202-3312-4ff9-9f47-2aceb1612c4f.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-22",
@@ -438,7 +683,11 @@
           "subject": "Announcement under Regulation 30 (LODR)-Allotment",
           "details": "Allotment of Equity Shares upon conversion of warrants by UBS AG",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/067e45fa-c9ee-40a9-a6a8-b712a00be867.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
           "date": "2026-10-21",
@@ -447,73 +696,14 @@
           "subject": "Announcement under Regulation 30 (LODR)-Earnings Call Transcript",
           "details": "360 ONE WAM LIMITED has informed the Exchange about Transcript of Earnings Call held on October 15, 2026",
           "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/8f2076b5-bfcf-41d6-a215-abae55aacba1.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-16",
-          "symbol": "360ONE",
-          "category": "CORPORATE_ACTION",
-          "subject": "Communication To Equity Shareholders Of The Company For Tax Deduction On Dividend",
-          "details": "please find attached herewith e-mail communication sent to equity shareholders of the Company with respect to withholding of tax on second interim dividend for the FY 26-27.",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3707f548-5703-4fca-ab9f-9050e474d8ff.pdf",
-          "sentiment": "POSITIVE"
-        },
-        {
-          "date": "2026-10-15",
-          "symbol": "360ONE",
-          "category": "GENERAL",
-          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
-          "details": "Please find attached intimation for audio and video recordings of earnings call held on October 15, 2026",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3ca5bf41-6387-4124-9c15-fa9c995f45a6.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-15",
-          "symbol": "360ONE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Announcement under Regulation 30 (LODR)-Monitoring Agency Report",
-          "details": "Please find enclosed herewith Monitoring Agency Reports for the quarter ended September 30, 2026",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3d0d66cd-dd99-436a-b030-d5df1c0c6285.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-15",
-          "symbol": "360ONE",
-          "category": "CORPORATE_ACTION",
-          "subject": "Fixation Of Record Date For Interim Dividend - 23/10/2026",
-          "details": "Fixation of Record Date for Interim Dividend- 23/10/2026",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/12c55d13-eefe-4f85-9c7d-6197beaed2f7.pdf",
-          "sentiment": "POSITIVE"
-        },
-        {
-          "date": "2026-10-15",
-          "symbol": "360ONE",
-          "category": "CORPORATE_ACTION",
-          "subject": "Corporate Action-Board approves Dividend",
-          "details": "Please find enclosed intimation",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/40b6a9ed-a6b3-4fb4-835c-1010610cf806.pdf",
-          "sentiment": "POSITIVE"
-        },
-        {
-          "date": "2026-10-15",
-          "symbol": "360ONE",
-          "category": "GENERAL",
-          "subject": "Announcement under Regulation 30 (LODR)-Investor Presentation",
-          "details": "Please find attached herewith Investor Presentation",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/35750efd-7f60-4538-9db8-73989fff9482.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-15",
-          "symbol": "360ONE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Board Meeting Outcome For The Meeting Of The Board Of Directors Of 360 ONE WAM LIMITED Held On Thursday, October 15, 2026",
-          "details": "Outcome of the meeting of the Board of Directors of 360 ONE WAM Limited held on Thursday, October 15, 2026",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/765abd5b-44ab-49c0-9566-b1e441484623.pdf",
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         }
       ],
-      "fetchedAtUtc": "2026-11-18T09:43:30.156Z"
+      "fetchedAtUtc": "2026-12-02T10:42:16.253Z"
     },
     "ALKEM": {
       "symbol": "ALKEM",
@@ -1476,6 +1666,252 @@
         }
       ],
       "fetchedAtUtc": "2026-12-01T10:01:26.787Z"
+    },
+    "GILLETTE": {
+      "symbol": "GILLETTE",
+      "companyName": "Gillette India Ltd",
+      "bseScripCode": "507815",
+      "nextResultDate": "2025-09-01",
+      "isResultEstimate": true,
+      "resultSource": "Yahoo Finance Calendar",
+      "news7D": [
+        {
+          "title": "Warm, sunny days in Gillette’s forecast ahead of weekend snow chances - County 17",
+          "url": "https://news.google.com/rss/articles/CBMiogFBVV95cUxNWmtNdEZ6aEMwRE15X25HN2VzZWVOVTRZdWhHWjhMU21mM2JYeVBBUGVqNzJoTDZmNGtWbTRHTU5USEpYNnBfY2hKdlZBWDhJRUtidnp6VTVOWnNHbXdmTzZrRzZHQ1BMWENOQlI4cDZ3ZDczU09FUFUtVXVsdlR6dzRDOHhtd19Hc0kwcE40a05jMDV1LTNwMk1YRFVQaFZUVmc?oc=5",
+          "source": "County 17",
+          "publishedAtUtc": "2026-12-01T14:34:06.000Z",
+          "ageDays": 0.8,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "County 17"
+          ]
+        },
+        {
+          "title": "Community dons plaid for some local shopping Friday and Saturday - Gillette News Record",
+          "url": "https://news.google.com/rss/articles/CBMimwFBVV95cUxNUi1RMWRzQXlrWGc5TjF2VnZ0OTM2ZVZHOENUc3JOZ0Q3SE9pSjJORExTeUtQaGtqZkdBR2JQYm8za3R3RmZXU3dtWEM4ZEFVV3h1cC1maU1nYV9KX3pOTDFDTV9HMlQ5MVA4NmptOHRLWW53elVMRldGMnE2RXlTNFNiVzMzR1JEdDhwNmlLZnZIV25xTVA0d2FNNA?oc=5",
+          "source": "Gillette News Record",
+          "publishedAtUtc": "2026-12-01T13:00:00.000Z",
+          "ageDays": 0.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Gillette News Record"
+          ]
+        },
+        {
+          "title": "Other community colleges would be hurt by Gillette College accessing state funding, experts say - Jackson Hole News&Guide",
+          "url": "https://news.google.com/rss/articles/CBMiwwJBVV95cUxNUzV4U1ItQUpRSi1rb0NlSF9QeUpwbkNoYjhZRzZnTG9vV2NBTUllT2FQa0dtYkxvNjRGQzl5XzFhSEJhQVB3UWxuM3J2SGFFZ0EwcjJEdjFQbDhDZmV0MzItSEZKOGJGTC1lVEkzQ1V5aWpYeE52bW9OZkpQLU8tTGJVcW5vTzNwb0JEcktfR1BuOERyQVFzV2V1eWxqcmxUbnBEMVRqb3duRS1SRlBHdEZqdE5tZVB2ZWhNcnFzSHNTVENPdWNVVWE2aURIMUR0cXNoMHN6X0VBd0JpVWNoU0Z3NE9SNW1OQWt5YkxwQ2VMS2xMdlRjaTRxWnJBcEVxZDhTMEtlMkZFWGdyYmdGa1R4Wmo3c0IweTRPb1BnUEUwTDlkLTBhU2pha1BSSEh0WUZLMi1fdjFvU3U1SWVoMlgtUQ?oc=5",
+          "source": "Jackson Hole News&Guide",
+          "publishedAtUtc": "2026-12-01T07:00:00.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Jackson Hole News&Guide"
+          ]
+        },
+        {
+          "title": "Blotter: Man arrested for trying to attack man with a cue ball at Sundance Lounge - Gillette News Record",
+          "url": "https://news.google.com/rss/articles/CBMiqgFBVV95cUxQQlFFUlJYQnBCVVNBMTN0Y0h5X05OV3lRWWhkOU12bEg3V1J5aU42Z2lyZnpUWGdlZEVzNXNrU3NISXIyOXFkYkxPZWFsYnM0eDQtUTFtMVVoRzBfU2FXNjVDSVZLSWlKTXpMMEJNZHJmZURMOU1KZGxrZHNNR3hyeUxuZXVDXy1SN2k2UEh5b0JhMjdzREZGSktLNHQ1YUo4U1g3dkxsenJwdw?oc=5",
+          "source": "Gillette News Record",
+          "publishedAtUtc": "2026-11-30T18:00:00.000Z",
+          "ageDays": 1.7,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Gillette News Record"
+          ]
+        },
+        {
+          "title": "Mike Vrabel joins live at Gillette Stadium 11/30 on The Greg Hill Show - Audacy",
+          "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxPRnhzNEd6endCTUI2ZlV0Mm8wRlNjWklXU1V6RXZaaDBoTjJtWktvZVpIMXFCVkhLVEN5THhqUkdRN0hWXzZDcFJlVzBXSXAtVUlibTBRY1dORVUtdWFLbzVKYkpqOHVDOHJzQW8yQ2RyYklMSUo4eXE5a01DUWh0VnpsS0FITUVncjRuSlhGU24zRHo4Z3BhLVZqVDR4MFliTzhGMmpwN3d2RFBPcWVFWTMzZEhiUUhENzlkTw?oc=5",
+          "source": "Audacy",
+          "publishedAtUtc": "2026-11-30T15:34:34.000Z",
+          "ageDays": 1.8,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Audacy"
+          ]
+        },
+        {
+          "title": "Gillette’s Thanksgiving weekend snow to melt as warmth arrives - County 17",
+          "url": "https://news.google.com/rss/articles/CBMimgFBVV95cUxOOUt2bDF1Z0VNbzVtM25RNnozVW52N3NjMTljb0NPa1dPYWZqOU5LYUV0ZldjOTUzeTJYUlB4dU1kR1pTeEZRWnR4OWY0R3JkaEx6SmFBcFFnMGdrQ0htNWwwQkFoWG05ZHFyT1dBMUJIUC1zbHIzZFdsZE9oamwxaXZNWlNaVFZ4amN4c1RJMUF0YjNFN2RrRndn?oc=5",
+          "source": "County 17",
+          "publishedAtUtc": "2026-11-30T14:04:52.000Z",
+          "ageDays": 1.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "County 17"
+          ]
+        },
+        {
+          "title": "Inside the Locker Room and Warm-Ups ahead of the Week 12 game against the Chargers presented by Gillette | Pregame - New England Patriots",
+          "url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxOR1NPd2c0S1kwUnpVcDVUQXpmWGEtcUZ4SVRRN05kcHI3akhwbGFqN3lQVFFwZ2NTZ29iWm9SZ3NNVkNqeXlkUjVIdnpoeDd5VkEtajNTNjNKQzktN1Fva1VEVlJsakt1d2MxVE1sY043bUpzYzVNQWRSUW5sRjNBaHhleDViZnVNbDhkMXEzX214NVdXdThCUHhvOUlFdm85Ty1Zd0hnMWR1SVluR2diN2lkRS1NRVdIeEIweXNVbkFVUlN1b0szZW01c1ZKZkdoQWFTUkdad0ZkWk1S?oc=5",
+          "source": "New England Patriots",
+          "publishedAtUtc": "2026-11-30T00:40:30.000Z",
+          "ageDays": 2.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "New England Patriots"
+          ]
+        },
+        {
+          "title": "How A Trash-Talking Pro Wrestler Found His Dream Job As A Gillette Garbage Man - Cowboy State Daily",
+          "url": "https://news.google.com/rss/articles/CBMiuwFBVV95cUxPb0R5YnV1NXRSTjNRYk1fYmhWbUdYTWdmcWFPZE8wTUlMSDJrV1UxbVNpdkNnZnZ3U3gtNy1qS1BZeDM5dC1aTUxyUVFFQnd5cE5iY1pkVWxtOFpzX2VZM1I2QzE2RWVGSnBQTmhBR3FWbjA0cnhpVzFkUjIweUdiN0lMNjFxRjV2UmdqdmdTTFRwcFctclU5V01jVmJYRjdtQkdscmNqd1RFTHRHMWZFU1ZXU0Jzei1zSm9v?oc=5",
+          "source": "Cowboy State Daily",
+          "publishedAtUtc": "2026-11-29T16:33:00.000Z",
+          "ageDays": 2.8,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Cowboy State Daily"
+          ]
+        },
+        {
+          "title": "Top executive leads Gillette shaving brand after 30 years at Procter & Gamble — Fortune - UA.NEWS",
+          "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxQSjBGNk94R1NpeXctYTlDUEd0Q01WNXVweEZzdUhRVzkzZzRrTG55MzQyQk5GdlJ0TEQwaDR4cDZqUUJQWF9ndEhRR1dYZXc4dUk0YWdHRHphUnZEWUI0akR1aEFEMm13RmdoeXlMeEg4cDYyLUFIVG5TeTlQQXZRSTdkVExKamJOYzQwa2NvSGhwRV9OeEVZYTdTRndOMG5ra1JqZFZBSEtXdWdQa2dqM1ZIUXlGWWotejFLY2lOQnA5a1ZH?oc=5",
+          "source": "UA.NEWS",
+          "publishedAtUtc": "2026-11-29T12:22:49.000Z",
+          "ageDays": 2.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "UA.NEWS"
+          ]
+        },
+        {
+          "title": "The leader of billion-dollar Gillette planned to stick around for only two years—instead she spent 30 years climbing the ladder from intern to CEO - Yahoo Finance",
+          "url": "https://news.google.com/rss/articles/CBMiogFBVV95cUxPS193WGdrUHlCSkE4OTEyS284QjhNNWdvXzk3YmMySUdiOWRhc2ZzbnZHOTBoZmlzV2dQdVNBYk13Yl9fYTZXVmRad2tPOVJLUzgySHRMWE5KNHpJSmdTZjlvWUZGQmpwdW0yWnNPY0hsR0x6djgtNHJvZF9zUHkxdmhBYmlMb3RiV3VkMlFaUUJwNk4zLTZISy1LX01nclQzU0E?oc=5",
+          "source": "Yahoo Finance",
+          "publishedAtUtc": "2026-11-29T11:48:00.000Z",
+          "ageDays": 3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Yahoo Finance"
+          ]
+        },
+        {
+          "title": "Stephen C. Gillette - Cummings Funeral Service, Inc.",
+          "url": "https://news.google.com/rss/articles/CBMiaEFVX3lxTE5ZS0h5TEZKb0FhemRqRG9hNHdsc2ZzcWVIVWUzMU50UzE4VUdJV0MwY3dCNjJoQm9LSWNXN1NBSWd1YXpPN3FUVUZMRTZGRG5QOTI5YXBqck81ZEpLcW5rREJxU2R1bGlD?oc=5",
+          "source": "Cummings Funeral Service, Inc.",
+          "publishedAtUtc": "2026-11-29T08:00:00.000Z",
+          "ageDays": 3.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Cummings Funeral Service, Inc."
+          ]
+        },
+        {
+          "title": "Other community colleges would be hurt by Gillette College accessing state funding, experts say - Gillette News Record",
+          "url": "https://news.google.com/rss/articles/CBMimwFBVV95cUxPbzd2c29IT1gwTDVxZTZiZnVhYld6TUUwa0dXYlFDd0xqaUtwQ0dLRDlRdENON2NoNkxpZHdHS1lSeXlub2JMaThJZEpTb0pmeW9uQ1FuVGE5dVdjcGY3Rm12OTlGUEw4a25veXR2UWN3N0d1WGhoXzY0RF9TMUg2b29sRHpsd3F0cWQyaUZPNXV0VTFEcEJKRXdvTQ?oc=5",
+          "source": "Gillette News Record",
+          "publishedAtUtc": "2026-11-28T13:00:00.000Z",
+          "ageDays": 3.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Gillette News Record"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-11-17",
+          "symbol": "GILLETTE",
+          "category": "GENERAL",
+          "subject": "Intimation Regarding Ease Of Doing Business - Special Window For Transfer And Dematerialization Of Physical Securities",
+          "details": "Gillette India Limited has informed the Exchange regarding the update on Special Window for transfer and dematerialization of physical securities.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/515454e6-c42e-4c2b-a1e9-2037087d8247.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-17",
+          "symbol": "GILLETTE",
+          "category": "GENERAL",
+          "subject": "Announcement Under Regulation 30 Of The SEBI (LODR) Regulations, 2015 - General Update",
+          "details": "Gillette India Limited has informed the Exchange about the disclosure under Regulation 30 of the SEBI (LODR) Regulations, 2015",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1d8d5c28-6d2b-40d1-a9b9-56921bc4b904.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "GILLETTE",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
+          "details": "The Company has informed Exchange regarding press release on unaudited financial results for the quarter and half year ended September 30, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/2608f4fe-ea45-4bf4-9c8c-5e92d9aa06f5.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "GILLETTE",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Approval Of Unaudited Financial Results For The Quarter And Half Year Ended September 30, 2026",
+          "details": "Approval of Unaudited Financial Results for the Quarter and Half Year Ended September 30, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/93acb6fb-ae03-4592-9772-e50d7ea64f58.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "GILLETTE",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Approval Of Unaudited Financial Results For The Quarter And Half Year Ended September 30, 2026",
+          "details": "The Company has informed the Exchange regarding Unaudited Financial Results for Quarter and Half Year Ended September 30, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/ced8724e-5bdf-4b24-9e3f-105740d7b135.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-02T10:49:08.130Z"
     }
   }
 }

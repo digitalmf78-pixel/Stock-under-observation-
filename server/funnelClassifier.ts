@@ -1,7 +1,15 @@
 import type { DeliveryCategory, RvolBand, ScreenerRow, SwingTier } from '../src/types/trading.ts';
+import {
+  isTradeToTradeSeries,
+  isUnknownOrConflictingSeries,
+} from './deliveryClassifier.ts';
 
 export interface DeliverySequenceValidationInput {
   readonly deliveryCategory: DeliveryCategory;
+  /** NSE Bhavcopy series code when known (EQ, BE, BZ, UNKNOWN, CONFLICT, etc.). */
+  readonly series?: string | null;
+  /** True when the security settles on a Trade-to-Trade (BE/BZ) series. */
+  readonly isT2tSeries?: boolean;
   /** Validated maximum consecutive qualifying rolling 5-session windows (>= 5 required for Cycle A). */
   readonly maxConsecutiveRolling5dGt60?: number | null;
   /** Individual >= 60% delivery sessions in the 30-day window (>= 5 required for Cycle B). */
@@ -61,7 +69,18 @@ export function isDeliveryABCategory(category: DeliveryCategory): boolean {
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
 ): DeliveryCategory {
+  if (input.series !== undefined && isUnknownOrConflictingSeries(input.series)) {
+    return 'WAIT_FOR_DATA';
+  }
+
   const raw = input.deliveryCategory;
+  if (
+    input.isT2tSeries === true ||
+    (input.series !== undefined && isTradeToTradeSeries(input.series))
+  ) {
+    return raw === 'WAIT_FOR_DATA' ? 'WAIT_FOR_DATA' : 'NONE';
+  }
+
   if (raw === 'NONE' || raw === 'WAIT_FOR_DATA') {
     return raw;
   }
@@ -121,6 +140,10 @@ export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): b
  *    when not already qualified for T1 or T2 (e.g. missing Delivery A/B, EMA21, or DelivQty >= 1.20).
  */
 export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
+  if (input.series !== undefined && isUnknownOrConflictingSeries(input.series)) {
+    return 'NONE';
+  }
+
   const hasLiquidTurnover =
     typeof input.avgTurnover20DCr === 'number' &&
     Number.isFinite(input.avgTurnover20DCr) &&
@@ -214,6 +237,10 @@ function hasFullTierCriteria(row: TierCountRowInput): row is TierCountRowInput &
 }
 
 function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
+  if (row.series !== undefined && isUnknownOrConflictingSeries(row.series)) {
+    return 'NONE';
+  }
+
   if (hasFullTierCriteria(row)) {
     return classifySwingTier(row);
   }
@@ -254,16 +281,24 @@ function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
     return 'TIER_3_RVOL_WATCH';
   }
 
-  if (typeof row.deliveryCategory === 'string') {
-    const validated = isValidatedDeliveryAB({
-      deliveryCategory: row.deliveryCategory,
-      maxConsecutiveRolling5dGt60: row.maxConsecutiveRolling5dGt60,
-      dailyGt60Count: row.dailyGt60Count,
-      valid30dCount: row.valid30dCount,
-      valid30dSessions: row.valid30dSessions,
-      isIpo: row.isIpo,
-      rolling5dGt60Count: row.rolling5dGt60Count,
-    });
+  const isT2tRow =
+    row.isT2tSeries === true ||
+    (row.series !== undefined && isTradeToTradeSeries(row.series));
+
+  if (typeof row.deliveryCategory === 'string' || isT2tRow) {
+    const validated = isT2tRow
+      ? false
+      : isValidatedDeliveryAB({
+          deliveryCategory: row.deliveryCategory as DeliveryCategory,
+          series: row.series,
+          isT2tSeries: row.isT2tSeries,
+          maxConsecutiveRolling5dGt60: row.maxConsecutiveRolling5dGt60,
+          dailyGt60Count: row.dailyGt60Count,
+          valid30dCount: row.valid30dCount,
+          valid30dSessions: row.valid30dSessions,
+          isIpo: row.isIpo,
+          rolling5dGt60Count: row.rolling5dGt60Count,
+        });
     if (!validated) {
       const hasKnownLiquidity =
         row.liquidityPass === true ||

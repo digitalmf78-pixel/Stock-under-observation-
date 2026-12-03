@@ -733,9 +733,44 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     assert.ok(res.coverage.t2tDeliveryNote?.includes('Trade-to-Trade'));
     assert.equal(res.coverage.corporateActionMeta?.seamCount, 0);
     assert.equal(res.coverage.corporateActionMeta?.hasUnadjustedSeamWarning, false);
-    if (res.trades.length > 0) {
-      assert.equal(res.trades[0].isT2tSeries, true);
-    }
+    assert.equal(
+      res.metricsByBasis.VERIFIED_DELIV_AB.totalSignals,
+      0,
+      '100% BE T2T delivery must NOT generate VERIFIED_DELIV_AB trades'
+    );
+
+    const evalT2t = evaluateBacktestDeliveryTimeline({
+      bhavHistory,
+      marketSessionDates: sessions,
+      isIpo: false,
+    });
+    assert.equal(evalT2t.bars[28].deliveryCategory, 'NONE');
+    assert.equal(evalT2t.bars[28].isT2tSeries, true);
+
+    // Missing/conflicting Bhavcopy series bar must stay WAIT_FOR_DATA and never fire proxy/EQ trades
+    const conflictHistory: DailyBhavRow[] = bhavHistory.map((r, idx) => ({
+      ...r,
+      symbol: 'CONFLICTBK',
+      series: idx === 28 ? 'CONFLICT' : 'UNKNOWN',
+      delivPer: idx === 28 ? null : 100,
+    }));
+    const conflictEval = evaluateBacktestDeliveryTimeline({
+      bhavHistory: conflictHistory,
+      marketSessionDates: sessions,
+      isIpo: false,
+    });
+    assert.equal(conflictEval.bars[28].deliveryCategory, 'WAIT_FOR_DATA');
+    const conflictRes = runDeliveryBacktestSimulation({
+      symbol: 'CONFLICTBK',
+      bhavHistory: conflictHistory,
+      marketSessionDates: sessions,
+      isIpo: false,
+      options: { holdDays: 5, targetR: 2, stopMode: 'PCT_5', signalScope: 'ALL_6M' },
+    });
+    assert.equal(conflictRes.trades.length, 0);
+    assert.equal(conflictRes.coverage.series, 'UNKNOWN');
+    assert.equal(conflictRes.coverage.settlementSeriesType, 'UNKNOWN');
   });
 });
+
 

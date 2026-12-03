@@ -76,6 +76,14 @@ describe('Corporate-action split/bonus seam detection & normalization', () => {
     const { bars, seamMeta } = detectAndAdjustYahooBhavcopyBars({
       bhavHistory,
       yahooBars,
+      verifiedCorporateActions: [
+        {
+          date: sessions[20],
+          actionType: 'SPLIT',
+          factor: 5,
+          source: 'NSE Filing',
+        },
+      ],
     });
 
     assert.equal(bars.length, 25);
@@ -84,7 +92,7 @@ describe('Corporate-action split/bonus seam detection & normalization', () => {
     assert.equal(seamMeta.seams[0].kind, 'BHAVCOPY_EX_DATE');
     assert.equal(seamMeta.seams[0].date, sessions[20]);
     assert.equal(seamMeta.seams[0].impliedFactor, 5);
-    assert.ok(seamMeta.summaryNote?.includes('Normalized 1 corporate-action'));
+    assert.ok(seamMeta.summaryNote?.includes('Normalized 1 verified corporate-action'));
 
     // Every bar across the seam must share post-split ~100 close & ~500k volume (no 500 -> 100 cliff)
     for (const b of bars) {
@@ -174,7 +182,7 @@ describe('Corporate-action split/bonus seam detection & normalization', () => {
     assert.equal(seamMeta.adjustedCount, 0);
     assert.equal(seamMeta.hasUnadjustedSeamWarning, true);
     assert.equal(seamMeta.seams[0].adjusted, false);
-    assert.ok(seamMeta.summaryNote?.includes('Unadjusted corporate-action'));
+    assert.ok(seamMeta.summaryNote?.includes('Unverified price discontinuity'));
   });
 
   it('inspects standalone 3Y OHLCV arrays for intra-series split discontinuities', () => {
@@ -233,6 +241,14 @@ describe('Corporate-action split/bonus seam detection & normalization', () => {
       yahooBars,
       marketSessionDates: sessions,
       isIpo: false,
+      verifiedCorporateActions: [
+        {
+          date: sessions[25],
+          actionType: 'SPLIT',
+          factor: 5,
+          source: 'NSE Filing',
+        },
+      ],
     });
 
     assert.equal(evaluated.seamMeta.adjustedCount, 1);
@@ -244,5 +260,69 @@ describe('Corporate-action split/bonus seam detection & normalization', () => {
         assert.ok(bar.prior20High <= 102, `Fake prior20High spike detected: ${bar.prior20High}`);
       }
     }
+  });
+
+  it('Phase 2: applies historical adjustment ONLY when verified corporate-action evidence exists with complete audit record', () => {
+    const sessions = makeSessions(10);
+    const bars = sessions.map((date, idx) => ({
+      date,
+      open: idx < 5 ? 500 : 100,
+      high: idx < 5 ? 505 : 102,
+      low: idx < 5 ? 495 : 98,
+      close: idx < 5 ? 500 : 100,
+      volume: 100_000,
+    }));
+    const verifiedCorporateActions = [
+      {
+        date: sessions[5],
+        actionType: 'SPLIT' as const,
+        factor: 5,
+        source: 'NSE Official Announcement / Filing',
+      },
+    ];
+    const meta = inspectIntraSeriesSplitSeams(bars, verifiedCorporateActions);
+    assert.equal(meta.seamCount, 1);
+    assert.equal(meta.adjustedCount, 1);
+    assert.equal(meta.seams[0].verificationStatus, 'VERIFIED');
+    assert.equal(meta.seams[0].actionType, 'SPLIT');
+    assert.equal(meta.seams[0].impliedFactor, 5);
+    assert.equal(meta.seams[0].source, 'NSE Official Announcement / Filing');
+    assert.equal(meta.seams[0].adjusted, true);
+  });
+
+  it('Phase 2: preserves normal price gap without corporate action without misclassification', () => {
+    const sessions = makeSessions(10);
+    const bars = sessions.map((date, idx) => ({
+      date,
+      open: idx < 5 ? 115 : 100,
+      high: idx < 5 ? 118 : 102,
+      low: idx < 5 ? 112 : 98,
+      close: idx < 5 ? 115 : 100,
+      volume: 100_000,
+    }));
+    const meta = inspectIntraSeriesSplitSeams(bars);
+    assert.equal(meta.seamCount, 0);
+    assert.equal(meta.adjustedCount, 0);
+    assert.equal(meta.hasUnadjustedSeamWarning, false);
+  });
+
+  it('Phase 2: flags unverified price discontinuity without verified proof and preserves raw OHLCV', () => {
+    const sessions = makeSessions(10);
+    const bars = sessions.map((date, idx) => ({
+      date,
+      open: idx < 5 ? 300 : 100,
+      high: idx < 5 ? 305 : 102,
+      low: idx < 5 ? 295 : 98,
+      close: idx < 5 ? 300 : 100,
+      volume: 100_000,
+    }));
+    const meta = inspectIntraSeriesSplitSeams(bars, []);
+    assert.equal(meta.seamCount, 1);
+    assert.equal(meta.adjustedCount, 0);
+    assert.equal(meta.hasUnadjustedSeamWarning, true);
+    assert.equal(meta.seams[0].verificationStatus, 'UNVERIFIED PRICE DISCONTINUITY');
+    assert.equal(meta.seams[0].adjusted, false);
+    assert.equal(meta.seams[0].adjustedPrice, null);
+    assert.ok(meta.seams[0].note.includes('raw OHLCV preserved untouched'));
   });
 });

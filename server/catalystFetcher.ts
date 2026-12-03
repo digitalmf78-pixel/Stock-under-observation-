@@ -211,7 +211,14 @@ function normalizeDealClientName(raw: string): string {
     .replace(/^\uFEFF/, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return cleaned || 'Institutional / Client';
+  if (
+    !cleaned ||
+    cleaned === '-' ||
+    /^(NA|N\/A|NULL|UNDEFINED|UNKNOWN|NONE|-)$/i.test(cleaned)
+  ) {
+    return 'UNKNOWN';
+  }
+  return cleaned;
 }
 
 function formatCompactCrOrLakhs(valCr: number): string {
@@ -326,11 +333,14 @@ export function parseNseDealsCsv(
     let buySell: 'BUY' | 'SELL' | 'UNVERIFIED' = 'UNVERIFIED';
     if (rawSide.startsWith('S')) buySell = 'SELL';
     else if (rawSide.startsWith('B') || rawSide === 'P' || rawSide.startsWith('PURCHASE')) buySell = 'BUY';
-    else continue;
 
     const tradePrice = Number.isFinite(price) && price >= 0 ? price : 0;
     const valueCr = Number(((qty * tradePrice) / 1e7).toFixed(4));
-    const isVerified = tradePrice > 0 && Boolean(rawClient);
+    const missingReasons: string[] = [];
+    if (buySell === 'UNVERIFIED') missingReasons.push('missing BUY/SELL side');
+    if (clientName === 'UNKNOWN') missingReasons.push('missing participant name');
+    if (tradePrice <= 0) missingReasons.push('missing trade price');
+    const isVerified = missingReasons.length === 0;
     const baseKey = buildBatchTrancheKey({
       exchange,
       date: dateIso,
@@ -354,7 +364,7 @@ export function parseNseDealsCsv(
       valueCr,
       exchange,
       verificationStatus: isVerified ? 'VERIFIED' : 'UNVERIFIED',
-      ...(isVerified ? {} : { verificationNote: 'Missing trade price or client name in exchange disclosure.' }),
+      ...(isVerified ? {} : { verificationNote: `NSE disclosure unverified: ${missingReasons.join(', ')}.` }),
       ...(remarksRaw && remarksRaw !== '-' && remarksRaw !== 'NA' ? { dealId: remarksRaw } : {}),
       trancheSeq,
     });
@@ -416,7 +426,7 @@ export function parseBseDealsCsv(
 
     const missingReasons: string[] = [];
     if (buySell === 'UNVERIFIED') missingReasons.push('missing BUY/SELL side');
-    if (!rawClient) missingReasons.push('missing client attribution');
+    if (clientName === 'UNKNOWN') missingReasons.push('missing client attribution');
     if (tradePrice <= 0) missingReasons.push('missing trade price');
     if (!mappedSym && !rawSym) missingReasons.push('unmapped BSE scrip code');
 
@@ -570,13 +580,33 @@ export function mergeAndDeduplicateBulkBlockDeals(
         : 'UNVERIFIED';
     const dealType: 'BULK' | 'BLOCK' = raw.dealType === 'BLOCK' ? 'BLOCK' : 'BULK';
     const exchange: 'NSE' | 'BSE' = raw.exchange === 'BSE' ? 'BSE' : 'NSE';
+    const isClientUnknown =
+      !raw.clientName ||
+      clientName === 'UNKNOWN' ||
+      clientName === 'Institutional / Client' ||
+      clientName === '-';
+    const missingReasons: string[] = [];
+    if (raw.verificationStatus === 'UNVERIFIED') {
+      missingReasons.push(raw.verificationNote || 'unverified source disclosure');
+    }
+    if (buySell === 'UNVERIFIED') {
+      missingReasons.push('missing BUY/SELL side attribution');
+    }
+    if (tradePrice <= 0) {
+      missingReasons.push('missing or non-positive trade price');
+    }
+    if (symbol.startsWith('BSE:')) {
+      missingReasons.push('unmapped BSE symbol');
+    }
+    if (isClientUnknown) {
+      missingReasons.push('missing or UNKNOWN participant disclosure');
+    }
+
     const verificationStatus: 'VERIFIED' | 'UNVERIFIED' =
-      raw.verificationStatus === 'UNVERIFIED' ||
-      buySell === 'UNVERIFIED' ||
-      tradePrice <= 0 ||
-      symbol.startsWith('BSE:')
-        ? 'UNVERIFIED'
-        : 'VERIFIED';
+      missingReasons.length === 0 ? 'VERIFIED' : 'UNVERIFIED';
+    const verificationNote =
+      missingReasons.length > 0 ? missingReasons.join('; ') : raw.verificationNote;
+
     const valueCr = Number(((quantity * tradePrice) / 1e7).toFixed(4));
     const trancheSeq =
       typeof raw.trancheSeq === 'number' && Number.isFinite(raw.trancheSeq) && raw.trancheSeq >= 1
@@ -594,7 +624,7 @@ export function mergeAndDeduplicateBulkBlockDeals(
       valueCr,
       exchange,
       verificationStatus,
-      ...(raw.verificationNote ? { verificationNote: raw.verificationNote } : {}),
+      ...(verificationNote ? { verificationNote } : {}),
       ...(raw.dealId ? { dealId: raw.dealId } : {}),
       ...(trancheSeq > 1 ? { trancheSeq } : {}),
     };
@@ -608,22 +638,39 @@ export function mergeAndDeduplicateBulkBlockDeals(
       quantity,
       tradePrice,
     });
-    const key = raw.dealId
-      ? `${exchange}|ID:${raw.dealId}|${symbol}`
-      : `${baseKey}|t${trancheSeq}`;
-    const prev = dedup.get(key);
-    if (!prev) {
-      dedup.set(key, item);
+    const contentKey = `${baseKey}|t${trancheSeq}`;
+    const idKey = raw.dealId ? `${exchange}|ID:${raw.dealId}|${symbol}` : null;
+
+    let matchedKey: string | null = null;
+    if (idKey && dedup.has(idKey)) {
+      matchedKey = idKey;
+    } else if (dedup.has(contentKey)) {
+      matchedKey = contentKey;
+    }
+
+    if (!matchedKey) {
+      const primaryKey = idKey || contentKey;
+      dedup.set(primaryKey, item);
+      if (idKey) dedup.set(contentKey, item);
     } else {
+      const prev = dedup.get(matchedKey)!;
       const prevVerified = prev.verificationStatus !== 'UNVERIFIED';
       const itemVerified = item.verificationStatus !== 'UNVERIFIED';
-      if ((!prevVerified && itemVerified) || (prev.dealType === 'BULK' && item.dealType === 'BLOCK')) {
-        dedup.set(key, item);
-      }
+      const enriched: BulkBlockDealItem = {
+        ...prev,
+        ...(itemVerified ? item : {}),
+        dealType: prev.dealType === 'BLOCK' || item.dealType === 'BLOCK' ? 'BLOCK' : 'BULK',
+        verificationStatus: prevVerified || itemVerified ? 'VERIFIED' : 'UNVERIFIED',
+        dealId: item.dealId || prev.dealId,
+      };
+      dedup.set(matchedKey, enriched);
+      if (idKey) dedup.set(idKey, enriched);
+      dedup.set(contentKey, enriched);
     }
   }
 
-  return Array.from(dedup.values()).sort((a, b) => {
+  const uniqueDeals = Array.from(new Set(dedup.values()));
+  return uniqueDeals.sort((a, b) => {
     const dateDiff = b.date.localeCompare(a.date);
     if (dateDiff !== 0) return dateDiff;
     return (b.valueCr || 0) - (a.valueCr || 0);
@@ -745,11 +792,14 @@ export async function syncNseBulkBlockDeals(
             const rawClient = String(r.clientName || '').replace(/\s+/g, ' ').trim();
             const clientName = normalizeDealClientName(rawClient);
             if (!symbol || !dateIso || !Number.isFinite(qty) || qty <= 0) continue;
-            if (!rawSide.startsWith('S') && !rawSide.startsWith('B')) continue;
-            const buySell: 'BUY' | 'SELL' = rawSide.startsWith('S') ? 'SELL' : 'BUY';
+            const buySell: 'BUY' | 'SELL' | 'UNVERIFIED' = rawSide.startsWith('S')
+              ? 'SELL'
+              : rawSide.startsWith('B')
+                ? 'BUY'
+                : 'UNVERIFIED';
             const tradePrice = Number.isFinite(price) && price >= 0 ? price : 0;
             const valueCr = Number(((qty * tradePrice) / 1e7).toFixed(4));
-            const isVerified = tradePrice > 0 && Boolean(rawClient);
+            const isVerified = buySell !== 'UNVERIFIED' && tradePrice > 0 && clientName !== 'UNKNOWN';
             const baseKey = buildBatchTrancheKey({
               exchange: 'NSE',
               date: dateIso,
@@ -772,6 +822,7 @@ export async function syncNseBulkBlockDeals(
               valueCr,
               exchange: 'NSE',
               verificationStatus: isVerified ? 'VERIFIED' : 'UNVERIFIED',
+              ...(isVerified ? {} : { verificationNote: 'Missing side, trade price, or participant name in live snapshot.' }),
               trancheSeq,
             });
           }
@@ -874,6 +925,7 @@ export function getBulkBlock30DSummaryForSymbol(
   const buyerVals = new Map<string, number>();
   const sellerVals = new Map<string, number>();
   const dayFlow = new Map<string, { buyCr: number; sellCr: number }>();
+  const distinctBuyDates = new Set<string>();
   const exchangeSet = new Set<'NSE' | 'BSE'>();
 
   for (const d of deals) {
@@ -882,6 +934,8 @@ export function getBulkBlock30DSummaryForSymbol(
     const valCr = Number.isFinite(d.valueCr) ? d.valueCr : 0;
     const isUnverified =
       d.verificationStatus === 'UNVERIFIED' ||
+      client === 'UNKNOWN' ||
+      client === 'Institutional / Client' ||
       (d.buySell !== 'BUY' && d.buySell !== 'SELL');
     if (isUnverified) {
       unverifiedCount++;
@@ -894,6 +948,7 @@ export function getBulkBlock30DSummaryForSymbol(
       buyCount++;
       buyValueCr += valCr;
       dayCur.buyCr += valCr;
+      distinctBuyDates.add(d.date);
       buyerVals.set(client, (buyerVals.get(client) || 0) + valCr);
     } else {
       sellCount++;
@@ -957,14 +1012,17 @@ export function getBulkBlock30DSummaryForSymbol(
     sentimentLabel = 'Unverified Disclosures Only';
     sentimentReason = `${unverifiedCount} unverified deal disclosure(s) totaling ₹${unverifiedCr.toFixed(2)} Cr (missing side/client attribution — excluded from directional flow).`;
   } else if (sentiment === 'POSITIVE') {
+    const hasMultiSessionBuy = distinctBuyDates.size >= 2;
     sentimentLabel = twoWayOffsetting
       ? 'Net Positive · Two-Way Offsetting Flow'
-      : buyPct >= 75
-        ? 'Strong Institutional Accumulation'
-        : 'Net Institutional Buying';
+      : !hasMultiSessionBuy
+        ? 'Single-Session Institutional Print (Unconfirmed)'
+        : buyPct >= 75
+          ? 'Strong Institutional Accumulation'
+          : 'Net Institutional Buying';
     sentimentReason = `Buy ₹${buyCr.toFixed(2)} Cr (${buyCount} deals, ${buyPct}% share) vs Sell ₹${sellCr.toFixed(2)} Cr (${sellCount} deals) · Net +₹${netValueCr.toFixed(2)} Cr inflow${
       topBuyClients.length > 0 ? ` · Key buyers: ${topBuyClients.slice(0, 2).join(', ')}` : ''
-    }`;
+    }${!hasMultiSessionBuy ? ' · Single-session print only (requires multi-session repeat or delivery/price follow-through)' : ''}`;
   } else if (sentiment === 'NEGATIVE') {
     sentimentLabel = twoWayOffsetting
       ? 'Net Negative · Two-Way Offsetting Flow'

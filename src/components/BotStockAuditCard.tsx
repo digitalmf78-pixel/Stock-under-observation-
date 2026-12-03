@@ -269,7 +269,13 @@ export const BotStockAuditCard: React.FC<BotStockAuditCardProps> = ({
                     <span className={data.phase4Movement.rsPass ? 'text-emerald-700 font-bold' : 'text-slate-700'}>
                       {data.phase4Movement.relativeStrengthPctRank !== null
                         ? `${data.phase4Movement.relativeStrengthPctRank}%ile`
-                        : 'N/A'}
+                        : 'NOT AVAILABLE'}
+                    </span>
+                    {' · '}NIFTY RS:{' '}
+                    <span className={typeof data.phase4Movement.relativeStrengthNifty === 'number' && data.phase4Movement.relativeStrengthNifty > 0 ? 'text-emerald-700 font-bold' : 'text-amber-700'}>
+                      {typeof data.phase4Movement.relativeStrengthNifty === 'number'
+                        ? `${data.phase4Movement.relativeStrengthNifty >= 0 ? '+' : ''}${data.phase4Movement.relativeStrengthNifty}%`
+                        : 'NOT AVAILABLE'}
                     </span>
                   </div>
                 </div>
@@ -892,7 +898,11 @@ export const BotStockAuditCard: React.FC<BotStockAuditCardProps> = ({
                   · RS{' '}
                   {data.phase4Movement.relativeStrengthPctRank !== null
                     ? `${data.phase4Movement.relativeStrengthPctRank}%ile`
-                    : 'N/A'}
+                    : 'NOT AVAILABLE'}
+                  {' · '}NIFTY RS{' '}
+                  {typeof data.phase4Movement.relativeStrengthNifty === 'number'
+                    ? `${data.phase4Movement.relativeStrengthNifty >= 0 ? '+' : ''}${data.phase4Movement.relativeStrengthNifty}%`
+                    : 'NOT AVAILABLE'}
                 </span>
               </div>
             </div>

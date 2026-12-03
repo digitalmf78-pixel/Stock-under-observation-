@@ -11,6 +11,7 @@ import { toIstDateIso } from './liveFetcher.ts';
 import {
   classifyNewsHeadline,
   deduplicateNewsItems,
+  validateAndNormalizeNewsDate,
 } from './newsIntelligence.ts';
 import type {
   CorporateAnnouncementItem,
@@ -195,8 +196,12 @@ interface SharedRssEntry {
   title: string;
   link: string;
   source: string;
-  publishedAt: string;
+  publishedAt: string | null;
   dateIso: string;
+  dateStatus?: 'VERIFIED' | 'UNDATED' | 'UNVERIFIED';
+  ageDays?: number | null;
+  isFresh?: boolean;
+  fetchedAtUtc?: string;
 }
 
 let sharedRssCache: { fetchedAtMs: number; items: SharedRssEntry[] } | null = null;
@@ -215,24 +220,17 @@ const PUBLIC_RSS_FEEDS: Array<{ url: string; source: string }> = [
   },
 ];
 
-function normalizeDateFields(rawDate?: string): { publishedAt: string; dateIso: string } {
-  if (!rawDate) {
-    const iso = toIstDateIso();
-    return { publishedAt: iso, dateIso: iso };
-  }
-  const parsed = Date.parse(rawDate);
-  if (Number.isFinite(parsed)) {
-    const dt = new Date(parsed);
-    const istIso = toIstDateIso(dt);
-    return { publishedAt: dt.toISOString(), dateIso: istIso };
-  }
-  const ymd = rawDate.match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (ymd) {
-    const iso = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
-    return { publishedAt: iso, dateIso: iso };
-  }
-  const iso = toIstDateIso();
-  return { publishedAt: rawDate, dateIso: iso };
+function normalizeDateFields(rawDate?: string) {
+  const refDate = toIstDateIso();
+  const res = validateAndNormalizeNewsDate(rawDate, refDate);
+  return {
+    publishedAt: res.publishedAt,
+    dateIso: res.dateIso,
+    dateStatus: res.dateStatus,
+    ageDays: res.ageDays,
+    isFresh: res.isFresh,
+    fetchedAtUtc: new Date().toISOString(),
+  };
 }
 
 async function getSharedIndianFinancialRss(): Promise<SharedRssEntry[]> {
@@ -248,8 +246,18 @@ async function getSharedIndianFinancialRss(): Promise<SharedRssEntry[]> {
         const title = (item.title || '').replace(/\s+/g, ' ').trim();
         const link = (item.link || '').trim();
         if (!title) continue;
-        const { publishedAt, dateIso } = normalizeDateFields(item.isoDate || item.pubDate);
-        out.push({ title, link, source: f.source, publishedAt, dateIso });
+        const norm = normalizeDateFields(item.isoDate || item.pubDate);
+        out.push({
+          title,
+          link,
+          source: f.source,
+          publishedAt: norm.publishedAt,
+          dateIso: norm.dateIso,
+          dateStatus: norm.dateStatus,
+          ageDays: norm.ageDays,
+          isFresh: norm.isFresh,
+          fetchedAtUtc: norm.fetchedAtUtc,
+        });
       }
       return out;
     })
@@ -333,7 +341,7 @@ async function tryEthosIndiaNewsPackage(
             for (const a of arr) {
               const headline = (a.title || '').trim();
               if (!headline || !matcher(headline)) continue;
-              const { publishedAt, dateIso } = normalizeDateFields(a.publishedAt || a.date);
+              const norm = normalizeDateFields(a.publishedAt || a.date);
               const sourceName = a.source || 'India News';
               const assessed = assessStockNewsHeadline(headline, {
                 source: sourceName,
@@ -342,14 +350,18 @@ async function tryEthosIndiaNewsPackage(
               items.push({
                 id: buildStableNewsItemId('ethos', [
                   sourceName,
-                  publishedAt,
+                  norm.publishedAt,
                   headline,
                   a.url || a.link || '',
                 ]),
                 headline,
                 source: sourceName,
-                publishedAt,
-                dateIso,
+                publishedAt: norm.publishedAt,
+                dateIso: norm.dateIso,
+                fetchedAtUtc: norm.fetchedAtUtc,
+                dateStatus: norm.dateStatus,
+                ageDays: norm.ageDays,
+                isFresh: norm.isFresh,
                 url: a.url || a.link || '',
                 kind: 'NEWS',
                 isRiskAlert: assessed.isRiskAlert,
@@ -401,7 +413,7 @@ async function fetchSymbolGoogleNewsRss(
       const extractedSource = dashIdx > 20 ? rawTitle.slice(dashIdx + 3).trim() : '';
       if (!matcher(headline)) continue;
 
-      const { publishedAt, dateIso } = normalizeDateFields(item.isoDate || item.pubDate);
+      const norm = normalizeDateFields(item.isoDate || item.pubDate);
       const sourceName = extractedSource || 'Google News India';
       const assessed = assessStockNewsHeadline(headline, {
         source: sourceName,
@@ -410,14 +422,18 @@ async function fetchSymbolGoogleNewsRss(
       out.push({
         id: buildStableNewsItemId('gn', [
           sourceName,
-          publishedAt,
+          norm.publishedAt,
           headline,
           item.link || '',
         ]),
         headline,
         source: sourceName,
-        publishedAt,
-        dateIso,
+        publishedAt: norm.publishedAt,
+        dateIso: norm.dateIso,
+        fetchedAtUtc: norm.fetchedAtUtc,
+        dateStatus: norm.dateStatus,
+        ageDays: norm.ageDays,
+        isFresh: norm.isFresh,
         url: (item.link || '').trim(),
         kind: 'NEWS',
         isRiskAlert: assessed.isRiskAlert,
@@ -522,7 +538,7 @@ export async function fetchStockNews(
     providers.push('BSE Announcements');
     for (const ann of bseRes.value.items.slice(0, 6)) {
       const tag = mapBseAnnouncementTag(ann);
-      const { publishedAt, dateIso } = normalizeDateFields(ann.date);
+      const norm = normalizeDateFields(ann.date);
       const assessed = assessStockNewsHeadline(ann.subject, {
         source: 'BSE Corporate Announcement',
         kind: 'ANNOUNCEMENT',
@@ -533,8 +549,12 @@ export async function fetchStockNews(
         id: buildStableNewsItemId('bse', [ann.date, ann.subject, ann.attachmentUrl]),
         headline: ann.subject,
         source: 'BSE Corporate Announcement',
-        publishedAt,
-        dateIso,
+        publishedAt: norm.publishedAt,
+        dateIso: norm.dateIso,
+        fetchedAtUtc: norm.fetchedAtUtc,
+        dateStatus: norm.dateStatus,
+        ageDays: norm.ageDays,
+        isFresh: norm.isFresh,
         url: ann.attachmentUrl,
         kind: 'ANNOUNCEMENT',
         announcementTag: tag,

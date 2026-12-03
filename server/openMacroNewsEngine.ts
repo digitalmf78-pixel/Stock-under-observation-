@@ -31,6 +31,14 @@ interface YahooMacroSeries {
 const MACRO_CACHE_TTL_MS = 10 * 60 * 1000;
 let cachedDashboard: { fetchedAt: number; data: MacroNewsDashboardResponse } | null = null;
 
+export function getCachedNifty50Return1mPct(): number | null {
+  const nifty = cachedDashboard?.data?.regime?.nifty50;
+  if (!nifty || !nifty.available) return null;
+  return typeof nifty.return1mPct === 'number' && Number.isFinite(nifty.return1mPct)
+    ? nifty.return1mPct
+    : null;
+}
+
 function toIso(unixSec: number): string {
   return new Date((unixSec + 19800) * 1000).toISOString().slice(0, 10);
 }

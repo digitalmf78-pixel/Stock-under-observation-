@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CONFLICT_SERIES_TOKEN,
   buildSeriesDeliveryTimeline,
   classifySettlementSeries,
   computeAverageDelivery5D,
@@ -10,9 +11,16 @@ import {
   describeSeriesDeliveryContext,
   evaluateDeliveryQuantityRatio,
   isTradeToTradeSeries,
+  isUnknownOrConflictingSeries,
+  normalizeSeriesCode,
   type DeliveryQuantityInput,
   type DeliverySessionInput,
 } from './deliveryClassifier.ts';
+import {
+  classifySwingTier,
+  computeFunnelTierCounts,
+  resolveValidatedDeliveryCategory,
+} from './funnelClassifier.ts';
 
 function makeSessions(
   values: Array<number | null>,
@@ -422,7 +430,177 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
     assert.equal(eqCtx.settlementSeriesType, 'EQ_NORMAL');
     assert.equal(eqCtx.t2tDeliveryNote, null);
   });
+
+  it('never promotes 100% BE/BZ T2T delivery to confirmed EQ accumulation (A/B or T1/T2) while permitting T3 RVOL tracking', () => {
+    for (const t2tSeries of ['BE', 'BZ'] as const) {
+      const sessions = makeSessions(new Array(15).fill(100), '2026-11-01', t2tSeries);
+      const asOfDate = sessions[sessions.length - 1].date;
+
+      const slice = computeDeliveryCategoryAtSlice(sessions, asOfDate, false);
+      assert.equal(slice.passA, false);
+      assert.equal(slice.passB, false);
+      assert.equal(slice.deliveryCategory, 'NONE');
+
+      const streak = computeDynamicDeliveryStreak(sessions, false, asOfDate);
+      assert.equal(streak.latestCategory, 'NONE');
+      assert.equal(streak.consecutiveStreak, 0);
+      assert.equal(streak.totalQualifyingSessions, 0);
+      assert.equal(streak.deliveryStatus, 'T2T_MANDATORY_DELIVERY');
+
+      // Funnel classification blocks T1_READY and T2_ACCUMULATION even with A_AND_B input,
+      // while allowing T3_RVOL_WATCH for liquid high-RVOL green candles.
+      assert.equal(
+        resolveValidatedDeliveryCategory({
+          deliveryCategory: 'A_AND_B',
+          series: t2tSeries,
+          isT2tSeries: true,
+          maxConsecutiveRolling5dGt60: 10,
+          dailyGt60Count: 15,
+        }),
+        'NONE'
+      );
+
+      assert.equal(
+        classifySwingTier({
+          deliveryCategory: 'A_AND_B',
+          series: t2tSeries,
+          isT2tSeries: true,
+          maxConsecutiveRolling5dGt60: 10,
+          dailyGt60Count: 15,
+          avgTurnover20DCr: 12,
+          liquidityPass: true,
+          aboveEma21: true,
+          delivQtyRatio: 2.0,
+          rvol: 2.2,
+          rvolBand: 'HIGH',
+          changePct: 2.5,
+          rsi14: 60,
+        }),
+        'TIER_3_RVOL_WATCH'
+      );
+
+      assert.equal(
+        classifySwingTier({
+          deliveryCategory: 'A_AND_B',
+          series: t2tSeries,
+          isT2tSeries: true,
+          avgTurnover20DCr: 12,
+          liquidityPass: true,
+          aboveEma21: true,
+          delivQtyRatio: 2.0,
+          rvol: 1.1,
+          rvolBand: 'LOW',
+          changePct: 0.5,
+          rsi14: 60,
+        }),
+        'NONE'
+      );
+    }
+
+    // Valid EQ control with same 70% metrics qualifies cleanly as A_AND_B and TIER_1_READY
+    const eqSessions = makeSessions(new Array(15).fill(70), '2026-11-01', 'EQ');
+    const eqSlice = computeDeliveryCategoryAtSlice(
+      eqSessions,
+      eqSessions[eqSessions.length - 1].date,
+      false
+    );
+    assert.equal(eqSlice.deliveryCategory, 'A_AND_B');
+    assert.equal(
+      classifySwingTier({
+        deliveryCategory: eqSlice.deliveryCategory,
+        series: 'EQ',
+        isT2tSeries: false,
+        maxConsecutiveRolling5dGt60: eqSlice.maxConsecutiveRolling5dGt60,
+        dailyGt60Count: eqSlice.dailyGt60Count,
+        avgTurnover20DCr: 12,
+        liquidityPass: true,
+        aboveEma21: true,
+        delivQtyRatio: 2.0,
+        rvol: 2.2,
+        rvolBand: 'HIGH',
+        changePct: 2.5,
+        rsi14: 60,
+      }),
+      'TIER_1_READY'
+    );
+  });
+
+  it('never defaults missing series to EQ and marks missing or conflicting series as UNKNOWN / WAIT', () => {
+    for (const missing of [undefined, null, '', '-', 'NA', 'UNKNOWN']) {
+      assert.equal(normalizeSeriesCode(missing), 'UNKNOWN');
+      assert.equal(isUnknownOrConflictingSeries(missing), true);
+      assert.equal(classifySettlementSeries(missing), 'UNKNOWN');
+      const ctx = describeSeriesDeliveryContext(missing);
+      assert.equal(ctx.series, 'UNKNOWN');
+      assert.equal(ctx.isT2tSeries, false);
+      assert.equal(ctx.settlementSeriesType, 'UNKNOWN');
+    }
+
+    assert.equal(isUnknownOrConflictingSeries(CONFLICT_SERIES_TOKEN), true);
+    assert.equal(classifySettlementSeries(CONFLICT_SERIES_TOKEN), 'UNKNOWN');
+
+    // Timeline with missing series values never promotes to EQ
+    const missingSeriesSessions: DeliverySessionInput[] = Array.from({ length: 12 }, (_, idx) => ({
+      date: new Date(Date.parse('2026-11-01T00:00:00Z') + idx * 86_400_000).toISOString().slice(0, 10),
+      series: idx === 11 ? undefined : 'EQ',
+      delivPer: 85,
+    }));
+    const missingTimeline = buildSeriesDeliveryTimeline(missingSeriesSessions, 'UNKNOWN');
+    assert.ok(missingTimeline.every((d) => d.delivPer === null));
+    const missingSlice = computeDeliveryCategoryAtSlice(
+      missingSeriesSessions,
+      missingSeriesSessions[11].date,
+      false
+    );
+    assert.equal(missingSlice.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(missingSlice.passA, false);
+    assert.equal(missingSlice.passB, false);
+
+    const missingStreak = computeDynamicDeliveryStreak(missingSeriesSessions, false);
+    assert.equal(missingStreak.latestCategory, 'WAIT_FOR_DATA');
+    assert.equal(missingStreak.deliveryStatus, 'UNKNOWN_SERIES_WAIT');
+
+    // Conflicting series endpoint yields WAIT_FOR_DATA / SERIES_CONFLICT_WAIT & NONE tier
+    const conflictSessions: DeliverySessionInput[] = Array.from({ length: 12 }, (_, idx) => ({
+      date: new Date(Date.parse('2026-11-01T00:00:00Z') + idx * 86_400_000).toISOString().slice(0, 10),
+      series: idx === 11 ? CONFLICT_SERIES_TOKEN : 'EQ',
+      delivPer: idx === 11 ? null : 85,
+    }));
+    const conflictSlice = computeDeliveryCategoryAtSlice(
+      conflictSessions,
+      conflictSessions[11].date,
+      false
+    );
+    assert.equal(conflictSlice.deliveryCategory, 'WAIT_FOR_DATA');
+    const conflictStreak = computeDynamicDeliveryStreak(conflictSessions, false);
+    assert.equal(conflictStreak.deliveryStatus, 'SERIES_CONFLICT_WAIT');
+
+    const counts = computeFunnelTierCounts([
+      {
+        symbol: 'CONF1',
+        series: CONFLICT_SERIES_TOKEN,
+        deliveryCategory: 'A_AND_B',
+        swingTier: 'TIER_1_READY',
+        avgTurnover20DCr: 20,
+        liquidityPass: true,
+        aboveEma21: true,
+        delivQtyRatio: 2,
+        rvol: 3,
+        changePct: 2,
+        rsi14: 60,
+      },
+      {
+        symbol: 'MISS1',
+        series: 'UNKNOWN',
+        deliveryCategory: 'A_AND_B',
+        swingTier: 'TIER_2_ACCUMULATION',
+      },
+    ]);
+    assert.equal(counts.tieredWatchlistCount, 0);
+    assert.equal(counts.noneCount, 2);
+  });
 });
+
 
 
 

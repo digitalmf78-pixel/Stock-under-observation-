@@ -909,12 +909,14 @@ async function startServer() {
         const result = await fetchNseBhavcopyForDate(targetDate);
         if (result.status === 'DOWNLOADED' || result.status === 'REPAIRED') {
           nsePipeline.reload();
+          syncT1T2DailySnapshots();
         }
         return res.json(result);
       }
       const catchup = await syncLatestBhavcopiesCatchup(30);
       if (catchup.downloadedDates.length > 0 || catchup.repairedDates.length > 0) {
         nsePipeline.reload();
+        syncT1T2DailySnapshots();
       }
       const overview = nsePipeline.getOverview();
       return res.json({

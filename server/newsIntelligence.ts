@@ -345,7 +345,7 @@ export interface DeduplicatableNewsLike {
   headline: string;
   source: string;
   dateIso: string;
-  publishedAt?: string;
+  publishedAt?: string | null;
   kind?: 'NEWS' | 'ANNOUNCEMENT';
   details?: string;
   url?: string;
@@ -417,3 +417,102 @@ export function deduplicateNewsItems<T extends DeduplicatableNewsLike>(
 
   return accepted.slice(0, limit);
 }
+
+export type NewsDateStatus = 'VERIFIED' | 'UNDATED' | 'UNVERIFIED';
+
+export interface NewsDateValidationResult {
+  dateStatus: NewsDateStatus;
+  publishedAt: string | null;
+  dateIso: string;
+  ageDays: number | null;
+  isFresh: boolean;
+  validationNote?: string;
+}
+
+export function validateAndNormalizeNewsDate(
+  rawDate?: string | null,
+  refDateIso?: string
+): NewsDateValidationResult {
+  const refIso =
+    refDateIso && /^\d{4}-\d{2}-\d{2}$/.test(refDateIso)
+      ? refDateIso
+      : new Date().toISOString().slice(0, 10);
+
+  const clean = String(rawDate || '').trim();
+  if (!clean || clean.toUpperCase() === 'NA' || clean === '-' || clean === 'N/A') {
+    return {
+      dateStatus: 'UNDATED',
+      publishedAt: null,
+      dateIso: '',
+      ageDays: null,
+      isFresh: false,
+      validationNote: 'Missing publication date in source disclosure.',
+    };
+  }
+
+  const parsedMs = Date.parse(clean);
+  let resolvedIso = '';
+  if (Number.isFinite(parsedMs)) {
+    const dt = new Date(parsedMs);
+    resolvedIso = dt.toISOString().slice(0, 10);
+  } else {
+    const ymd =
+      clean.match(/(\d{4})-(\d{2})-(\d{2})/) ||
+      clean.match(/(\d{2})[-/](\d{2})[-/](\d{4})/);
+    if (ymd) {
+      if (ymd[1].length === 4) {
+        resolvedIso = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+      } else {
+        resolvedIso = `${ymd[3]}-${ymd[2]}-${ymd[1]}`;
+      }
+    }
+  }
+
+  if (!resolvedIso || !/^\d{4}-\d{2}-\d{2}$/.test(resolvedIso)) {
+    return {
+      dateStatus: 'UNVERIFIED',
+      publishedAt: clean,
+      dateIso: '',
+      ageDays: null,
+      isFresh: false,
+      validationNote: `Unparseable or doubtful publication date: "${clean}"`,
+    };
+  }
+
+  const refMs = Date.parse(`${refIso}T00:00:00Z`);
+  const itemMs = Date.parse(`${resolvedIso}T00:00:00Z`);
+  if (!Number.isFinite(refMs) || !Number.isFinite(itemMs)) {
+    return {
+      dateStatus: 'UNVERIFIED',
+      publishedAt: clean,
+      dateIso: '',
+      ageDays: null,
+      isFresh: false,
+      validationNote: 'Invalid calendar date calculation.',
+    };
+  }
+
+  const diffMs = refMs - itemMs;
+  const ageDays = Math.round(diffMs / 86_400_000);
+
+  if (ageDays < -2 || ageDays > 3650) {
+    return {
+      dateStatus: 'UNVERIFIED',
+      publishedAt: clean,
+      dateIso: resolvedIso,
+      ageDays,
+      isFresh: false,
+      validationNote: `Doubtful publication date range (age: ${ageDays} days relative to ${refIso}).`,
+    };
+  }
+
+  const isFresh = ageDays >= 0 && ageDays <= 7;
+  return {
+    dateStatus: 'VERIFIED',
+    publishedAt: clean,
+    dateIso: resolvedIso,
+    ageDays,
+    isFresh,
+  };
+}
+

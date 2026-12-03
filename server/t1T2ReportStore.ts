@@ -99,16 +99,29 @@ export function syncT1T2DailySnapshots(): T1T2SnapshotsFile {
   const { latestDate, sessionDates } = nsePipeline.getScreenerSessionMeta();
   const store = loadSnapshotsFile(true);
   let dirty = false;
+  const recentComplete = nsePipeline.isRecentHistoryComplete();
 
-  // Backfill recent Bhavcopy sessions if not yet memorized, and always refresh latestDate.
+  // Backfill recent Bhavcopy sessions if not yet memorized, and refresh latestDate or
+  // previously empty recent snapshots when recent history is complete.
+  // Never overwrite saved T1/T2 snapshots with empty [] while recent history is incomplete.
   // Historical snapshot dates already persisted are strictly preserved (never deleted).
   const recentDates = sessionDates.slice(-10);
   for (const dt of recentDates) {
-    if (!store.snapshotsByDate[dt] || dt === latestDate) {
+    const existing = store.snapshotsByDate[dt];
+    const shouldEvaluate =
+      !existing ||
+      (recentComplete && (dt === latestDate || existing.length === 0));
+    if (shouldEvaluate) {
       const snap = nsePipeline.getT1T2SnapshotForDate(dt);
-      const prevLen = store.snapshotsByDate[dt]?.length ?? -1;
+      if (!recentComplete && snap.length === 0 && dt === latestDate) {
+        continue;
+      }
+      if (!recentComplete && snap.length === 0 && existing && existing.length > 0) {
+        continue;
+      }
+      const prevLen = existing?.length ?? -1;
       const newStr = JSON.stringify(snap);
-      const oldStr = store.snapshotsByDate[dt] ? JSON.stringify(store.snapshotsByDate[dt]) : '';
+      const oldStr = existing ? JSON.stringify(existing) : '';
       if (prevLen === -1 || newStr !== oldStr) {
         store.snapshotsByDate[dt] = snap;
         dirty = true;

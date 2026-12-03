@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import https from 'node:https';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { parseBhavDateToIso, parseCsvLine, toNum } from './csvParser.ts';
 import {
   atomicWriteFileSync,
@@ -1363,7 +1365,6 @@ export async function downloadAndValidateBhavcopyForDate(
   const filename = `sec_bhavdata_full_${token}.csv`;
   const filePath = path.join(deliveryDir, filename);
   const minRows = Math.max(1, options?.minRows ?? DEFAULT_MIN_BHAVCOPY_ROWS);
-  const fetchFn = options?.fetchImpl ?? fetch;
 
   const existedBefore = fs.existsSync(filePath);
   if (existedBefore) {
@@ -1381,25 +1382,49 @@ export async function downloadAndValidateBhavcopyForDate(
 
   fs.mkdirSync(deliveryDir, { recursive: true });
   const url = `https://nsearchives.nseindia.com/products/content/${filename}`;
+  const headers = {
+    'User-Agent': UA,
+    Accept: 'text/csv,text/plain,*/*',
+    Referer: 'https://www.nseindia.com/all-reports',
+  };
   try {
-    const res = await fetchFn(url, {
-      headers: {
-        'User-Agent': UA,
-        Accept: 'text/csv,text/plain,*/*',
-        Referer: 'https://www.nseindia.com/all-reports',
-      },
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!res.ok) {
+    let statusCode = 0;
+    let text = '';
+    if (options?.fetchImpl) {
+      const res = await options.fetchImpl(url, {
+        headers,
+        signal: AbortSignal.timeout(12000),
+      });
+      statusCode = res.status;
+      if (res.ok) {
+        text = await res.text();
+      }
+    } else {
+      try {
+        const ipv4Res = await fetchTextIpv4Http1(url, headers, 12000);
+        statusCode = ipv4Res.status;
+        text = ipv4Res.text;
+      } catch {
+        const res = await fetch(url, {
+          headers,
+          signal: AbortSignal.timeout(12000),
+        });
+        statusCode = res.status;
+        if (res.ok) {
+          text = await res.text();
+        }
+      }
+    }
+
+    if (statusCode < 200 || statusCode >= 300) {
       return {
         status: 'UNAVAILABLE',
         filePath,
         filename,
         hadInvalidExistingFile: existedBefore,
-        error: `${iso}: HTTP ${res.status}`,
+        error: `${iso}: HTTP ${statusCode}`,
       };
     }
-    const text = await res.text();
     const validation = validateBhavcopyCsvText(text, iso, { minRows });
     if (!validation.valid) {
       return {
@@ -1428,6 +1453,52 @@ export async function downloadAndValidateBhavcopyForDate(
       error: `${iso}: ${(err as Error).message}`,
     };
   }
+}
+
+function fetchTextIpv4Http1(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs = 12000
+): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const req = https.get(
+      url,
+      {
+        family: 4,
+        headers: {
+          ...headers,
+          'Accept-Encoding': 'gzip, deflate',
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          const rawBuf = Buffer.concat(chunks);
+          const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+          try {
+            let decoded: Buffer = rawBuf;
+            if (enc.includes('gzip')) {
+              decoded = zlib.gunzipSync(rawBuf);
+            } else if (enc.includes('deflate')) {
+              decoded = zlib.inflateSync(rawBuf);
+            }
+            resolve({
+              status: res.statusCode ?? 0,
+              text: decoded.toString('utf-8'),
+            });
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error(`Request timeout after ${timeoutMs}ms`));
+    });
+    req.on('error', reject);
+  });
 }
 
 export async function fetchNseBhavcopyForDate(

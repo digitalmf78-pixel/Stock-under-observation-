@@ -29,19 +29,51 @@ export function isDeliveryAB(category: DeliveryCategory): boolean {
   return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
-export type SettlementSeriesType = 'EQ_NORMAL' | 'T2T_MANDATORY' | 'OTHER';
+export type SettlementSeriesType =
+  | 'EQ_NORMAL'
+  | 'T2T_MANDATORY'
+  | 'UNKNOWN'
+  | 'OTHER';
 
 export const TRADE_TO_TRADE_SERIES = new Set<string>(['BE', 'BZ']);
+export const SME_BOARD_SERIES = new Set<string>(['SM', 'ST']);
+export const UNKNOWN_SERIES_TOKENS = new Set<string>([
+  '',
+  '-',
+  'NA',
+  'N/A',
+  'NULL',
+  'NONE',
+  'UNDEFINED',
+  'UNKNOWN',
+]);
+export const CONFLICT_SERIES_TOKEN = 'CONFLICT';
+
+export function normalizeSeriesCode(series?: string | null): string {
+  const norm = String(series ?? '').trim().toUpperCase();
+  if (UNKNOWN_SERIES_TOKENS.has(norm)) return 'UNKNOWN';
+  return norm;
+}
+
+export function isUnknownOrConflictingSeries(series?: string | null): boolean {
+  const norm = normalizeSeriesCode(series);
+  return norm === 'UNKNOWN' || norm === CONFLICT_SERIES_TOKEN;
+}
+
+export function isSmeSeries(series?: string | null): boolean {
+  return SME_BOARD_SERIES.has(normalizeSeriesCode(series));
+}
 
 export function isTradeToTradeSeries(series?: string | null): boolean {
-  const norm = String(series ?? '').trim().toUpperCase();
+  const norm = normalizeSeriesCode(series);
   return TRADE_TO_TRADE_SERIES.has(norm);
 }
 
 export function classifySettlementSeries(series?: string | null): SettlementSeriesType {
-  const norm = String(series ?? '').trim().toUpperCase();
+  const norm = normalizeSeriesCode(series);
   if (norm === 'EQ') return 'EQ_NORMAL';
   if (TRADE_TO_TRADE_SERIES.has(norm)) return 'T2T_MANDATORY';
+  if (norm === 'UNKNOWN' || norm === CONFLICT_SERIES_TOKEN) return 'UNKNOWN';
   return 'OTHER';
 }
 
@@ -51,7 +83,7 @@ export function describeSeriesDeliveryContext(series?: string | null): {
   settlementSeriesType: SettlementSeriesType;
   t2tDeliveryNote: string | null;
 } {
-  const norm = String(series ?? '').trim().toUpperCase();
+  const norm = normalizeSeriesCode(series);
   const isT2tSeries = TRADE_TO_TRADE_SERIES.has(norm);
   const settlementSeriesType = classifySettlementSeries(norm);
   const t2tDeliveryNote = isT2tSeries
@@ -97,13 +129,53 @@ function evaluateDeliveryWindowRange(
   isIpo: boolean
 ): DeliverySliceResult {
   const total30dSessions = endIdx >= startIdx ? endIdx - startIdx + 1 : 0;
+  if (total30dSessions <= 0) {
+    return {
+      deliveryCategory: 'WAIT_FOR_DATA',
+      passA: false,
+      passB: false,
+      rolling5dGt60Count: 0,
+      maxConsecutiveRolling5dGt60: 0,
+      dailyGt60Count: 0,
+      valid30dCount: 0,
+      total30dSessions: 0,
+    };
+  }
+
+  // Determine the series at the evaluation endpoint; never default missing/conflicting series to EQ.
+  const endpointRawSeries = sessions[endIdx]?.series;
+  const endpointSeries =
+    endpointRawSeries === undefined && sessions[endIdx]?.delivPer === null
+      ? 'GAP'
+      : normalizeSeriesCode(endpointRawSeries);
+
+  if (endpointSeries === 'UNKNOWN' || endpointSeries === CONFLICT_SERIES_TOKEN) {
+    return {
+      deliveryCategory: 'WAIT_FOR_DATA',
+      passA: false,
+      passB: false,
+      rolling5dGt60Count: 0,
+      maxConsecutiveRolling5dGt60: 0,
+      dailyGt60Count: 0,
+      valid30dCount: 0,
+      total30dSessions,
+    };
+  }
+
+  const isValidSessionForDelivery = (row: DeliverySessionInput): boolean => {
+    if (!isValidDelivPer(row.delivPer)) return false;
+    const ser = normalizeSeriesCode(row.series);
+    return ser !== 'UNKNOWN' && ser !== CONFLICT_SERIES_TOKEN;
+  };
+
   let valid30dCount = 0;
   let dailyGt60Count = 0;
   let sumValid = 0;
 
   for (let i = startIdx; i <= endIdx; i++) {
-    const val = sessions[i].delivPer;
-    if (isValidDelivPer(val)) {
+    const row = sessions[i];
+    if (isValidSessionForDelivery(row)) {
+      const val = row.delivPer as number;
       valid30dCount++;
       sumValid += val;
       if (val >= 60.0) {
@@ -121,12 +193,12 @@ function evaluateDeliveryWindowRange(
     let windowSum = 0;
     let windowComplete = true;
     for (let j = i - 4; j <= i; j++) {
-      const val = sessions[j].delivPer;
-      if (!isValidDelivPer(val)) {
+      const row = sessions[j];
+      if (!isValidSessionForDelivery(row)) {
         windowComplete = false;
         break;
       }
-      windowSum += val;
+      windowSum += row.delivPer as number;
     }
 
     if (windowComplete) {
@@ -143,6 +215,35 @@ function evaluateDeliveryWindowRange(
     } else {
       currentConsecutive = 0;
     }
+  }
+
+  // Trade-to-Trade (BE/BZ) mandates 100% delivery by exchange settlement rules.
+  // Separate T2T from normal EQ delivery: never promote BE/BZ 100% delivery to confirmed accumulation (A/B).
+  if (isTradeToTradeSeries(endpointSeries)) {
+    return {
+      deliveryCategory: valid30dCount < 5 && !isIpo ? 'WAIT_FOR_DATA' : 'NONE',
+      passA: false,
+      passB: false,
+      rolling5dGt60Count,
+      maxConsecutiveRolling5dGt60,
+      dailyGt60Count,
+      valid30dCount,
+      total30dSessions,
+    };
+  }
+
+  // Only normal EQ series can confirm EQ institutional delivery accumulation.
+  if (endpointSeries !== 'EQ') {
+    return {
+      deliveryCategory: valid30dCount === 0 ? 'WAIT_FOR_DATA' : 'NONE',
+      passA: false,
+      passB: false,
+      rolling5dGt60Count: 0,
+      maxConsecutiveRolling5dGt60: 0,
+      dailyGt60Count: 0,
+      valid30dCount,
+      total30dSessions,
+    };
   }
 
   let passA = false;
@@ -182,22 +283,28 @@ function evaluateDeliveryWindowRange(
 
 /**
  * Builds a delivery timeline across all trading dates in `fullHistory` while enforcing
- * series integrity: sessions belonging to a different series than `targetSeries` stay in the
- * chronological grid with `delivPer = null` so missing/different-series gaps NEVER falsely
- * bridge consecutive 5-trading-session windows or streaks.
+ * series integrity: sessions belonging to a different, missing, or conflicting series
+ * stay in the chronological grid with `delivPer = null` so missing/different-series gaps
+ * NEVER default to `EQ` and NEVER falsely bridge consecutive 5-trading-session windows or streaks.
  */
 export function buildSeriesDeliveryTimeline(
   fullHistory: ReadonlyArray<DeliverySessionInput>,
   targetSeries: string,
   marketSessionDates?: ReadonlyArray<string>
 ): DeliverySessionInput[] {
+  const targetNorm = normalizeSeriesCode(targetSeries);
+  const validTarget = targetNorm !== 'UNKNOWN' && targetNorm !== CONFLICT_SERIES_TOKEN;
   const byDate = new Map<string, DeliverySessionInput>();
+
   for (const row of fullHistory) {
     if (!row.date) continue;
-    const isTargetSeries = row.series === undefined || row.series === targetSeries;
+    const rowNorm = normalizeSeriesCode(row.series);
+    const isRowUnknownOrConflict =
+      rowNorm === 'UNKNOWN' || rowNorm === CONFLICT_SERIES_TOKEN;
+    const isTargetSeries = validTarget && !isRowUnknownOrConflict && rowNorm === targetNorm;
     const mapped: DeliverySessionInput = {
       date: row.date,
-      series: row.series,
+      series: isRowUnknownOrConflict ? rowNorm : row.series,
       delivPer: isTargetSeries
         ? isValidDelivPer(row.delivPer)
           ? row.delivPer
@@ -208,8 +315,22 @@ export function buildSeriesDeliveryTimeline(
     if (!prev) {
       byDate.set(row.date, mapped);
     } else {
-      const prevWasTarget = prev.series === undefined || prev.series === targetSeries;
-      if (isTargetSeries && !prevWasTarget) {
+      const prevNorm = normalizeSeriesCode(prev.series);
+      const prevWasUnknownOrConflict =
+        prevNorm === 'UNKNOWN' || prevNorm === CONFLICT_SERIES_TOKEN;
+      const prevWasTarget =
+        validTarget && !prevWasUnknownOrConflict && prevNorm === targetNorm;
+      if (isRowUnknownOrConflict || prevWasUnknownOrConflict) {
+        // Never allow valid series assumptions to mask an explicit missing/conflicting row
+        byDate.set(row.date, {
+          date: row.date,
+          series:
+            rowNorm === CONFLICT_SERIES_TOKEN || prevNorm === CONFLICT_SERIES_TOKEN
+              ? CONFLICT_SERIES_TOKEN
+              : 'UNKNOWN',
+          delivPer: null,
+        });
+      } else if (isTargetSeries && !prevWasTarget) {
         byDate.set(row.date, mapped);
       } else if (isTargetSeries === prevWasTarget && isValidDelivPer(mapped.delivPer)) {
         byDate.set(row.date, mapped);
@@ -299,16 +420,18 @@ export function computeAverageDelivery5D(
   asOfDate?: string
 ): number | null {
   const timeline = normalizeTimeline(seriesRows, asOfDate);
+  const isValidTailRow = (d: DeliverySessionInput) =>
+    isValidDelivPer(d.delivPer) && !isUnknownOrConflictingSeries(d.series);
   if (timeline.length >= 5) {
     const tail5 = timeline.slice(-5);
-    if (tail5.every((d) => isValidDelivPer(d.delivPer))) {
+    if (tail5.every(isValidTailRow)) {
       return tail5.reduce((acc, d) => acc + (d.delivPer as number), 0) / 5;
     }
     return null;
   }
 
   if (isIpo && timeline.length >= 2) {
-    if (timeline.every((d) => isValidDelivPer(d.delivPer))) {
+    if (timeline.every(isValidTailRow)) {
       return timeline.reduce((acc, d) => acc + (d.delivPer as number), 0) / timeline.length;
     }
   }
@@ -349,6 +472,7 @@ export function computeDynamicDeliveryStreak(
   let firstStreakDate = '';
   let streakOpen = true;
   let latestCategory: DeliveryCategory = 'NONE';
+  const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
   const windowDaysMs = 29 * 24 * 60 * 60 * 1000;
   let startPtr = timeline.length - 1;
 
@@ -388,11 +512,21 @@ export function computeDynamicDeliveryStreak(
     }
   }
 
-  const deliveryStatus = isDeliveryAB(latestCategory)
-    ? consecutiveStreak > 1
-      ? `ACTIVE_STREAK_${consecutiveStreak}D`
-      : 'NEW_QUALIFIER'
-    : latestCategory;
+  let deliveryStatus: string;
+  if (latestSeriesNorm === CONFLICT_SERIES_TOKEN) {
+    deliveryStatus = 'SERIES_CONFLICT_WAIT';
+  } else if (latestSeriesNorm === 'UNKNOWN') {
+    deliveryStatus = 'UNKNOWN_SERIES_WAIT';
+  } else if (isTradeToTradeSeries(latestSeriesNorm)) {
+    deliveryStatus =
+      latestCategory === 'WAIT_FOR_DATA' ? 'WAIT_FOR_DATA' : 'T2T_MANDATORY_DELIVERY';
+  } else {
+    deliveryStatus = isDeliveryAB(latestCategory)
+      ? consecutiveStreak > 1
+        ? `ACTIVE_STREAK_${consecutiveStreak}D`
+        : 'NEW_QUALIFIER'
+      : latestCategory;
+  }
 
   return {
     consecutiveStreak,
@@ -745,3 +879,11 @@ export function computeDeliveryQuantityRatio(
   ).ratio;
 }
 
+export {
+  evaluateAccumulationBreakoutStage,
+} from './accumulationClassifier.ts';
+export type {
+  AccumulationClassificationInput,
+  AccumulationStageCategory,
+  AccumulationStageEvaluation,
+} from './accumulationClassifier.ts';

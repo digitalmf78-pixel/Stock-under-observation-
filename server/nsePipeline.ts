@@ -41,13 +41,19 @@ import {
   resolveValidatedDeliveryCategory,
 } from './funnelClassifier.ts';
 import {
+  CONFLICT_SERIES_TOKEN,
   buildSeriesDeliveryTimeline,
   computeAverageDelivery5D,
   computeDeliveryCategoryAtSlice,
   computeDeliveryQuantityRatio,
   computeDynamicDeliveryStreak,
   describeSeriesDeliveryContext,
+  evaluateAccumulationBreakoutStage,
   evaluateDeliveryQuantityRatio,
+  isSmeSeries,
+  isTradeToTradeSeries,
+  isUnknownOrConflictingSeries,
+  normalizeSeriesCode,
 } from './deliveryClassifier.ts';
 import {
   auditSevenMetricProfile,
@@ -57,6 +63,8 @@ import {
   isScreenerSourceLabel,
   isYahooFundamentalSourceLabel,
 } from './fundamentalAudit.ts';
+import { computeNiftyRelativeStrength } from './niftyRelativeStrength.ts';
+import { getCachedNifty50Return1mPct } from './openMacroNewsEngine.ts';
 import type {
   AuditFreshnessTier,
   BhavcopyHealthReport,
@@ -224,6 +232,7 @@ export class NsePipelineEngine {
   private signalSessionStatuses = new Map<string, SignalSessionProcessingRecord>();
   private signalSummaryStats: SignalSummaryStats = createEmptySignalSummaryStats();
   private static readonly VALID_MAINBOARD_SERIES = new Set(['EQ', 'BE', 'BZ']);
+  private static readonly COMPETING_BOARD_SERIES = new Set(['EQ', 'BE', 'BZ', 'SM', 'ST']);
   private static readonly MIN_MARKET_REGIME_SAMPLES = 5;
   private static readonly MIN_SECTOR_REGIME_SAMPLES = 3;
   private static readonly DEFAULT_SIGNAL_CHECKPOINT_INTERVAL = 500;
@@ -233,6 +242,7 @@ export class NsePipelineEngine {
   private multiYearCsvSymbols = new Set<string>();
   private bseScripSymbols = new Set<string>();
   private latestBhavcopySeriesBySymbol = new Map<string, { date: string; series: string }>();
+  private seriesConflictBySymbol = new Map<string, { date: string; series: string[] }>();
   private yahooEma200BySymbol = new Map<string, number>();
   private warmupPromise: Promise<void> | null = null;
   private reloadPromise: Promise<void> | null = null;
@@ -266,6 +276,7 @@ export class NsePipelineEngine {
     this.multiYearCsvSymbols.clear();
     this.bseScripSymbols.clear();
     this.latestBhavcopySeriesBySymbol.clear();
+    this.seriesConflictBySymbol.clear();
     this.yahooEma200BySymbol.clear();
     this.signalSummaryStats = createEmptySignalSummaryStats();
   }
@@ -1773,7 +1784,7 @@ export class NsePipelineEngine {
     const instType = (resolvedFund?.instrumentType || '').trim().toUpperCase();
     if (
       instType &&
-      /^(ETF|FUND|MUTUAL_FUND|MUTUAL FUND|INDEX|INDEX_FUND|LIQUID_FUND|REIT|INVIT|BOND|DEBT|GSEC|G-SEC|SGB|SME|EMERGE|RIGHTS|RIGHTS_ENTITLEMENT|WARRANT|PREF|NON_EQUITY)$/.test(
+      /^(ETF|FUND|MUTUAL_FUND|MUTUAL FUND|INDEX|INDEX_FUND|LIQUID_FUND|REIT|INVIT|BOND|DEBT|GSEC|G-SEC|SGB|SME|SME_EQUITY|SME_BOARD|NSE_SME|BSE_SME|SME_IPO|EMERGE|EMERGE_SME|RIGHTS|RIGHTS_ENTITLEMENT|WARRANT|PREF|PREFERENCE|DEBENTURE|NON_EQUITY)$/.test(
         instType
       )
     ) {
@@ -1813,16 +1824,24 @@ export class NsePipelineEngine {
     const normalizedSym = (sym || '').trim().toUpperCase();
     if (!normalizedSym) return false;
 
-    const normalizedSeries = (series || '').trim().toUpperCase();
-    if (normalizedSeries && !NsePipelineEngine.VALID_MAINBOARD_SERIES.has(normalizedSeries)) {
+    const hasArgSeries = series !== undefined && String(series).trim() !== '';
+    const argSeriesNorm = hasArgSeries ? normalizeSeriesCode(series) : '';
+    if (
+      hasArgSeries &&
+      argSeriesNorm !== 'UNKNOWN' &&
+      argSeriesNorm !== CONFLICT_SERIES_TOKEN &&
+      (isSmeSeries(argSeriesNorm) || !NsePipelineEngine.VALID_MAINBOARD_SERIES.has(argSeriesNorm))
+    ) {
       return false;
     }
 
     const latestObserved = this.latestBhavcopySeriesBySymbol.get(normalizedSym);
     if (
       latestObserved &&
-      (!this.latestSessionDate || latestObserved.date === this.latestSessionDate) &&
-      !NsePipelineEngine.VALID_MAINBOARD_SERIES.has(latestObserved.series)
+      latestObserved.series !== 'UNKNOWN' &&
+      latestObserved.series !== CONFLICT_SERIES_TOKEN &&
+      (isSmeSeries(latestObserved.series) ||
+        !NsePipelineEngine.VALID_MAINBOARD_SERIES.has(latestObserved.series))
     ) {
       return false;
     }
@@ -1837,9 +1856,14 @@ export class NsePipelineEngine {
       return false;
     }
 
+    // Mainboard eligibility requires NSE series verification (EQ/BE/BZ) or explicit Mainboard
+    // security-master/filing verification — never company name alone.
+    const hasVerifiedNseSeries =
+      (hasArgSeries && NsePipelineEngine.VALID_MAINBOARD_SERIES.has(argSeriesNorm)) ||
+      (latestObserved !== undefined &&
+        NsePipelineEngine.VALID_MAINBOARD_SERIES.has(latestObserved.series));
     const hasExplicitMainboardType =
       instType === 'EQUITY' || instType === 'MAINBOARD' || instType === 'MAINBOARD_EQUITY';
-    const hasCompanyName = Boolean(fund?.companyName && fund.companyName.trim().length > 0);
     const hasSectorOrCoverage = Boolean(
       fund &&
         ((fund.providerSector && fund.providerSector.trim().length > 0) ||
@@ -1851,7 +1875,17 @@ export class NsePipelineEngine {
       this.multiYearCsvSymbols.has(normalizedSym) ||
       this.bseScripSymbols.has(normalizedSym);
 
-    return hasExplicitMainboardType || hasCompanyName || hasSectorOrCoverage || hasCorporateFilings;
+    const hasSecurityMasterSupport =
+      hasExplicitMainboardType || hasSectorOrCoverage || hasCorporateFilings;
+    if (!hasSecurityMasterSupport) {
+      return false;
+    }
+
+    const isTrackedUnknownOrConflictSeries = isUnknownOrConflictingSeries(
+      hasArgSeries ? argSeriesNorm : latestObserved?.series
+    );
+
+    return hasVerifiedNseSeries || hasExplicitMainboardType || isTrackedUnknownOrConflictSeries;
   }
 
   private pickFutureDate(dateStr: string | undefined, refIso: string): string {
@@ -2271,6 +2305,7 @@ export class NsePipelineEngine {
         const key = this.signalKey(sym, eodDate);
         if (
           !this.historicalCsvKeys.has(key) &&
+          !isUnknownOrConflictingSeries(latest.series) &&
           latest.close !== null &&
           latest.close > 0 &&
           isTradedPriceBar(latest)
@@ -2294,6 +2329,7 @@ export class NsePipelineEngine {
           );
 
           if (avgTurnover20DCr !== null && avgTurnover20DCr >= 1.5) {
+            const isT2tSeries = isTradeToTradeSeries(latest.series);
             const delivHistSlice = hist.length > 45 ? hist.slice(-45) : hist;
             const seriesHistory = buildSeriesDeliveryTimeline(
               delivHistSlice,
@@ -2302,9 +2338,10 @@ export class NsePipelineEngine {
             );
             const delivInfo = this.computeDeliveryAtSlice(seriesHistory, eodDate, isIpo);
             const isDeliveryAB =
-              delivInfo.deliveryCategory === 'A_AND_B' ||
-              delivInfo.deliveryCategory === 'A_ONLY' ||
-              delivInfo.deliveryCategory === 'B_ONLY';
+              !isT2tSeries &&
+              (delivInfo.deliveryCategory === 'A_AND_B' ||
+                delivInfo.deliveryCategory === 'A_ONLY' ||
+                delivInfo.deliveryCategory === 'B_ONLY');
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
@@ -2429,13 +2466,18 @@ export class NsePipelineEngine {
                 if (rsi14 !== null && rsi14 >= 45 && rsi14 <= 78) score += 10;
                 if (rvol !== null && rvol > 2.0) score += 15;
                 else if (rvol !== null && rvol > 1.5) score += 10;
-                if ((delivQtyRatio ?? 0) >= 1.5) score += 10;
-                else if ((delivQtyRatio ?? 0) >= 1.2) score += 6;
+                if (!isT2tSeries) {
+                  if ((delivQtyRatio ?? 0) >= 1.5) score += 10;
+                  else if ((delivQtyRatio ?? 0) >= 1.2) score += 6;
+                }
                 if (sectorStrengthStatus === 'PASS') score += 5;
                 if (marketRegimeStatus === 'PASS') score += 5;
                 const v8Score = Math.min(100, Math.round(score));
 
                 const skipReasons: string[] = [];
+                if (isT2tSeries) {
+                  skipReasons.push(`T2T Mandatory Delivery (${latest.series})`);
+                }
                 if (sectorStrengthStatus !== 'PASS') {
                   skipReasons.push(`Sector ${sectorStrengthStatus}`);
                 }
@@ -2446,7 +2488,9 @@ export class NsePipelineEngine {
                 if (!aboveEma21) skipReasons.push('Bearish Trend');
                 if (setupType === 'No Clear Setup') skipReasons.push('No Setup');
                 if (!isDeliveryAB) skipReasons.push('No Deliv A/B');
-                if (!isHighRvol) skipReasons.push('RVOL <= 1.5x');
+                if (setupType !== 'Delivery Accumulation' && !isHighRvol) {
+                  skipReasons.push('RVOL <= 1.5x');
+                }
                 if (v8Score < 70) skipReasons.push('Score < 70');
 
                 const watchlistStatus =
@@ -2455,12 +2499,45 @@ export class NsePipelineEngine {
                   marketRegimeStatus === 'WAIT_FOR_DATA'
                     ? 'WAIT_FOR_DATA'
                     : skipReasons.length === 0 &&
+                        !isT2tSeries &&
                         sectorStrengthStatus === 'PASS' &&
                         marketRegimeStatus === 'PASS' &&
                         v8Score >= 70 &&
                         isDeliveryAB
                       ? 'WATCH'
                       : 'SKIP';
+
+                const avgDeliv5D = computeAverageDelivery5D(seriesHistory, isIpo, eodDate);
+                const accumulationStage = evaluateAccumulationBreakoutStage({
+                  symbol: sym,
+                  series: latest.series,
+                  isT2tSeries,
+                  closePrice: latest.close,
+                  prevClose: latest.prevClose,
+                  changePct,
+                  delivPer: latest.delivPer,
+                  avgDeliv5D,
+                  delivQtyRatio,
+                  deliveryCategory: delivInfo.deliveryCategory,
+                  valid30dCount: delivInfo.valid30dCount,
+                  dailyGt60Count: delivInfo.dailyGt60Count,
+                  maxConsecutiveRolling5dGt60: delivInfo.maxConsecutiveRolling5dGt60,
+                  rvol,
+                  rvolBand: isHighRvol ? 'HIGH' : 'LOW',
+                  avgTurnover20DCr,
+                  liquidityPass: avgTurnover20DCr >= 1.5,
+                  ema21,
+                  aboveEma21,
+                  rsi14,
+                  distFromHighPct,
+                  stopDistancePct,
+                  recentHistoryComplete,
+                });
+
+                const niftyRs = computeNiftyRelativeStrength({
+                  stockCloses: closes,
+                  niftyReturn1mPct: getCachedNifty50Return1mPct(),
+                });
 
                 const entry: SignalLogEntry = {
                   eodDate,
@@ -2471,7 +2548,8 @@ export class NsePipelineEngine {
                   rvol: rvol !== null ? Number(rvol.toFixed(2)) : null,
                   setupType,
                   trendClassification,
-                  relativeStrengthNifty: null,
+                  relativeStrengthNifty: niftyRs.available ? niftyRs.relativeStrength : null,
+                  niftyRsStatus: niftyRs.statusLabel,
                   v8Score,
                   entryZoneLow,
                   entryZoneHigh,
@@ -2487,6 +2565,7 @@ export class NsePipelineEngine {
                   evalMaePct: null,
                   evalStatus: 'PENDING',
                   skipReasons,
+                  accumulationStage,
                 };
                 sessionSignalMap.set(sym, entry);
               }
@@ -2886,13 +2965,18 @@ export class NsePipelineEngine {
     };
 
     const seenToday = new Map<string, DailyBhavRow>();
+    const competingBoardBySym = new Map<string, Set<string>>();
+    const unknownObsBySym = new Set<string>();
+    const conflictedToday = new Set<string>();
+
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
       if (!line || line.trim() === '') continue;
       const cols = parseCsvLine(line);
       const sym = (cols[idx.SYMBOL] || '').trim().toUpperCase();
-      const series = (cols[idx.SERIES] || '').trim().toUpperCase();
-      if (!sym || !series) continue;
+      if (!sym) continue;
+      const rawSeries = (cols[idx.SERIES] || '').trim().toUpperCase();
+      const series = normalizeSeriesCode(rawSeries);
 
       const rawDateCell = idx.DATE1 >= 0 ? (cols[idx.DATE1] || '').trim() : '';
       let rowIso = iso;
@@ -2901,22 +2985,77 @@ export class NsePipelineEngine {
         if (!parsedDate) continue;
         rowIso = parsedDate;
       }
+
+      if (series === 'UNKNOWN') {
+        unknownObsBySym.add(sym);
+      } else if (NsePipelineEngine.COMPETING_BOARD_SERIES.has(series)) {
+        let boardSet = competingBoardBySym.get(sym);
+        if (!boardSet) {
+          boardSet = new Set<string>();
+          competingBoardBySym.set(sym, boardSet);
+        }
+        boardSet.add(series);
+      }
+
+      const boardSet = competingBoardBySym.get(sym);
+      const hasBoardConflict =
+        (boardSet !== undefined && boardSet.size > 1) ||
+        (boardSet !== undefined && boardSet.size >= 1 && unknownObsBySym.has(sym));
+
+      if (hasBoardConflict) {
+        conflictedToday.add(sym);
+        const conflictList = Array.from(
+          new Set([
+            ...(boardSet ? Array.from(boardSet) : []),
+            ...(unknownObsBySym.has(sym) ? ['UNKNOWN'] : []),
+          ])
+        ).sort();
+        this.seriesConflictBySymbol.set(sym, { date: rowIso, series: conflictList });
+        this.latestBhavcopySeriesBySymbol.set(sym, {
+          date: rowIso,
+          series: CONFLICT_SERIES_TOKEN,
+        });
+        const prev = seenToday.get(sym);
+        seenToday.set(sym, {
+          date: rowIso,
+          symbol: sym,
+          series: CONFLICT_SERIES_TOKEN,
+          prevClose: prev?.prevClose ?? parsePositiveBhavPrice(cols[idx.PREV_CLOSE]),
+          open: prev?.open ?? parsePositiveBhavPrice(cols[idx.OPEN_PRICE]),
+          high: prev?.high ?? parsePositiveBhavPrice(cols[idx.HIGH_PRICE]),
+          low: prev?.low ?? parsePositiveBhavPrice(cols[idx.LOW_PRICE]),
+          close: prev?.close ?? parsePositiveBhavPrice(cols[idx.CLOSE_PRICE]),
+          avgPrice: prev?.avgPrice ?? parsePositiveBhavPrice(cols[idx.AVG_PRICE]),
+          volume: prev?.volume ?? parseNonNegativeBhavNum(cols[idx.TTL_TRD_QNTY]),
+          turnoverLacs: prev?.turnoverLacs ?? parseNonNegativeBhavNum(cols[idx.TURNOVER_LACS]),
+          trades: prev?.trades ?? parseNonNegativeBhavNum(cols[idx.NO_OF_TRADES]),
+          delivQty: null,
+          delivPer: null,
+        });
+        continue;
+      }
+
       const prevObs = this.latestBhavcopySeriesBySymbol.get(sym);
       if (
         !prevObs ||
         rowIso > prevObs.date ||
         (rowIso === prevObs.date &&
+          prevObs.series !== CONFLICT_SERIES_TOKEN &&
           !NsePipelineEngine.VALID_MAINBOARD_SERIES.has(prevObs.series) &&
           NsePipelineEngine.VALID_MAINBOARD_SERIES.has(series)) ||
-        (rowIso === prevObs.date && series === 'EQ')
+        (rowIso === prevObs.date &&
+          prevObs.series !== CONFLICT_SERIES_TOKEN &&
+          series === 'EQ')
       ) {
         this.latestBhavcopySeriesBySymbol.set(sym, { date: rowIso, series });
       }
 
-      if (!allowedSeries.has(series)) continue;
+      const allowRowSeries = allowedSeries.has(series) || series === 'UNKNOWN';
+      if (!allowRowSeries || conflictedToday.has(sym)) continue;
 
       const prev = seenToday.get(sym);
-      if (prev && prev.series === 'EQ') continue;
+      if (prev && prev.series === CONFLICT_SERIES_TOKEN) continue;
+      if (prev && prev.series === 'EQ' && series !== 'UNKNOWN') continue;
 
       const row: DailyBhavRow = {
         date: rowIso,
@@ -2931,8 +3070,8 @@ export class NsePipelineEngine {
         volume: parseNonNegativeBhavNum(cols[idx.TTL_TRD_QNTY]),
         turnoverLacs: parseNonNegativeBhavNum(cols[idx.TURNOVER_LACS]),
         trades: parseNonNegativeBhavNum(cols[idx.NO_OF_TRADES]),
-        delivQty: parseNonNegativeBhavNum(cols[idx.DELIV_QTY]),
-        delivPer: parseBhavDeliveryPct(cols[idx.DELIV_PER]),
+        delivQty: series === 'UNKNOWN' ? null : parseNonNegativeBhavNum(cols[idx.DELIV_QTY]),
+        delivPer: series === 'UNKNOWN' ? null : parseBhavDeliveryPct(cols[idx.DELIV_PER]),
       };
       seenToday.set(sym, row);
     }
@@ -3073,6 +3212,9 @@ export class NsePipelineEngine {
         return isRecentBhavIpo;
       };
 
+      const hasSeriesIssue = isUnknownOrConflictingSeries(latest.series);
+      const isT2tSeries = isTradeToTradeSeries(latest.series);
+
       const recentHistoryComplete = this.bhavcopyAudit?.recentHistoryComplete ?? false;
 
       const delivSlice = this.computeDeliveryAtSlice(
@@ -3080,12 +3222,13 @@ export class NsePipelineEngine {
         this.latestSessionDate,
         isIpo
       );
-      const rolling5dGt60Count = delivSlice.rolling5dGt60Count;
-      const dailyGt60Count = delivSlice.dailyGt60Count;
-      const valid30dCount = delivSlice.valid30dCount;
-      const deliveryCategory: DeliveryCategory = recentHistoryComplete
-        ? delivSlice.deliveryCategory
-        : 'WAIT_FOR_DATA';
+      const rolling5dGt60Count = hasSeriesIssue ? 0 : delivSlice.rolling5dGt60Count;
+      const dailyGt60Count = hasSeriesIssue ? 0 : delivSlice.dailyGt60Count;
+      const valid30dCount = hasSeriesIssue ? 0 : delivSlice.valid30dCount;
+      const deliveryCategory: DeliveryCategory =
+        hasSeriesIssue || !recentHistoryComplete
+          ? 'WAIT_FOR_DATA'
+          : delivSlice.deliveryCategory;
 
       const dynamicStreak = this.computeDynamicStreak(
         seriesTimeline,
@@ -3093,11 +3236,13 @@ export class NsePipelineEngine {
         this.latestSessionDate
       );
 
-      const avgDeliv5D = computeAverageDelivery5D(
-        seriesTimeline,
-        isIpo,
-        this.latestSessionDate
-      );
+      const avgDeliv5D = hasSeriesIssue
+        ? null
+        : computeAverageDelivery5D(
+            seriesTimeline,
+            isIpo,
+            this.latestSessionDate
+          );
 
       // 20-Session RVOL aligned to actual NSE trading sessions (requires >=21 sessions: 20 prior + 1 current)
       const rvol = calculateMarketAlignedLatestRvol(
@@ -3106,13 +3251,14 @@ export class NsePipelineEngine {
         this.latestSessionDate,
         20
       );
-      const rvolBand: RvolBand = !recentHistoryComplete
-        ? 'WAIT_FOR_DATA'
-        : rvol === null
+      const rvolBand: RvolBand =
+        hasSeriesIssue || !recentHistoryComplete
           ? 'WAIT_FOR_DATA'
-          : rvol > 1.5
-            ? 'HIGH'
-            : 'LOW';
+          : rvol === null
+            ? 'WAIT_FOR_DATA'
+            : rvol > 1.5
+              ? 'HIGH'
+              : 'LOW';
 
       // 20-Session Delivery Quantity Ratio aligned to prior 20 NSE trading sessions (includes valid 0s, preserves nulls)
       const delivQtyEval = evaluateDeliveryQuantityRatio(
@@ -3123,10 +3269,10 @@ export class NsePipelineEngine {
         20,
         listingDate
       );
-      const delivQtyRatio = delivQtyEval.ratio;
+      const delivQtyRatio = hasSeriesIssue ? null : delivQtyEval.ratio;
 
       const delivValueCr =
-        latest.delivQty !== null && latest.close !== null
+        !hasSeriesIssue && latest.delivQty !== null && latest.close !== null
           ? (latest.delivQty * latest.close) / 1e7
           : null;
 
@@ -3141,7 +3287,7 @@ export class NsePipelineEngine {
       );
       let liquidityTier: LiquidityTier = 'WAIT_FOR_DATA';
       let liquidityPass = false;
-      if (avgTurnover20DCr !== null && recentHistoryComplete) {
+      if (avgTurnover20DCr !== null && recentHistoryComplete && !hasSeriesIssue) {
         if (avgTurnover20DCr >= 10) {
           liquidityTier = 'STRONG';
           liquidityPass = true;
@@ -3277,24 +3423,27 @@ export class NsePipelineEngine {
           ? ((latest.close - latest.prevClose) / latest.prevClose) * 100
           : null;
 
-      const swingTier: SwingTier = !recentHistoryComplete
-        ? 'NONE'
-        : classifySwingTier({
-            avgTurnover20DCr,
-            liquidityPass,
-            deliveryCategory,
-            maxConsecutiveRolling5dGt60: delivSlice.maxConsecutiveRolling5dGt60,
-            dailyGt60Count: delivSlice.dailyGt60Count,
-            valid30dCount: delivSlice.valid30dCount,
-            isIpo,
-            rolling5dGt60Count: delivSlice.rolling5dGt60Count,
-            aboveEma21,
-            delivQtyRatio,
-            rvol,
-            rvolBand,
-            changePct,
-            rsi14,
-          });
+      const swingTier: SwingTier =
+        hasSeriesIssue || !recentHistoryComplete
+          ? 'NONE'
+          : classifySwingTier({
+              avgTurnover20DCr,
+              liquidityPass,
+              deliveryCategory,
+              series: latest.series,
+              isT2tSeries,
+              maxConsecutiveRolling5dGt60: delivSlice.maxConsecutiveRolling5dGt60,
+              dailyGt60Count: delivSlice.dailyGt60Count,
+              valid30dCount: delivSlice.valid30dCount,
+              isIpo,
+              rolling5dGt60Count: delivSlice.rolling5dGt60Count,
+              aboveEma21,
+              delivQtyRatio,
+              rvol,
+              rvolBand,
+              changePct,
+              rsi14,
+            });
 
       const fund = this.fundamentalsBySymbol.get(sym);
       const symSignals = this.signalsBySymbol.get(sym);
@@ -3385,6 +3534,37 @@ export class NsePipelineEngine {
       const capInfo = classifyMarketCap(fund?.marketCapInr ?? null);
       const seriesContext = describeSeriesDeliveryContext(latest.series);
 
+      const accumulationStage = evaluateAccumulationBreakoutStage({
+        symbol: sym,
+        series: latest.series,
+        isT2tSeries: seriesContext.isT2tSeries,
+        closePrice: latest.close,
+        prevClose: latest.prevClose,
+        changePct,
+        delivPer: latest.delivPer,
+        avgDeliv5D,
+        delivQtyRatio,
+        deliveryCategory,
+        valid30dCount: delivSlice.valid30dCount,
+        dailyGt60Count: delivSlice.dailyGt60Count,
+        maxConsecutiveRolling5dGt60: delivSlice.maxConsecutiveRolling5dGt60,
+        rvol,
+        rvolBand,
+        avgTurnover20DCr,
+        liquidityPass,
+        ema21,
+        aboveEma21,
+        rsi14,
+        distFromHighPct: distFrom35dHighPct,
+        stopDistancePct: suggestedStopPct,
+        recentHistoryComplete: this.isRecentHistoryComplete(),
+      });
+
+      const niftyRs = computeNiftyRelativeStrength({
+        stockCloses: closes,
+        niftyReturn1mPct: getCachedNifty50Return1mPct(),
+      });
+
       const row: ScreenerRow = {
         symbol: sym,
         series: latest.series,
@@ -3402,11 +3582,16 @@ export class NsePipelineEngine {
         delivQtyRatioStatus: delivQtyEval.status,
         delivValueCr,
         deliveryCategory,
-        deliveryStatus: !this.isRecentHistoryComplete()
-          ? (this.bhavcopyAudit?.dataContinuityStatus || 'INCOMPLETE_RECENT_HISTORY')
-          : dynamicStreak.deliveryStatus || deliveryCategory,
+        deliveryStatus: hasSeriesIssue
+          ? dynamicStreak.deliveryStatus ||
+            (latest.series === CONFLICT_SERIES_TOKEN
+              ? 'SERIES_CONFLICT_WAIT'
+              : 'UNKNOWN_SERIES_WAIT')
+          : !this.isRecentHistoryComplete()
+            ? (this.bhavcopyAudit?.dataContinuityStatus || 'INCOMPLETE_RECENT_HISTORY')
+            : dynamicStreak.deliveryStatus || deliveryCategory,
         rolling5dGt60Count,
-        maxConsecutiveRolling5dGt60: delivSlice.maxConsecutiveRolling5dGt60,
+        maxConsecutiveRolling5dGt60: hasSeriesIssue ? 0 : delivSlice.maxConsecutiveRolling5dGt60,
         dailyGt60Count,
         valid30dSessions: valid30dCount,
         consecutiveStreak: dynamicStreak.consecutiveStreak,
@@ -3480,6 +3665,9 @@ export class NsePipelineEngine {
         isT2tSeries: seriesContext.isT2tSeries,
         settlementSeriesType: seriesContext.settlementSeriesType,
         t2tDeliveryNote: seriesContext.t2tDeliveryNote,
+        accumulationStage,
+        relativeStrengthNifty: niftyRs.available ? niftyRs.relativeStrength : null,
+        niftyRsStatus: niftyRs.statusLabel,
       };
 
       return row;
@@ -5398,6 +5586,9 @@ export class NsePipelineEngine {
             ((knownFirstTradeAge !== null && knownFirstTradeAge <= 365) || isRecentBhavIpo)
         );
 
+      if (isUnknownOrConflictingSeries(latest.series) || isTradeToTradeSeries(latest.series)) {
+        continue;
+      }
       const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.sessionDates);
       const delivSlice = this.computeDeliveryAtSlice(seriesTimeline, targetDate, isIpo);
       if (!isDeliveryABCategory(delivSlice.deliveryCategory)) continue;
@@ -5454,6 +5645,8 @@ export class NsePipelineEngine {
         avgTurnover20DCr,
         liquidityPass: true,
         deliveryCategory: delivSlice.deliveryCategory,
+        series: latest.series,
+        isT2tSeries: isTradeToTradeSeries(latest.series),
         maxConsecutiveRolling5dGt60: delivSlice.maxConsecutiveRolling5dGt60,
         dailyGt60Count: delivSlice.dailyGt60Count,
         valid30dCount: delivSlice.valid30dCount,
