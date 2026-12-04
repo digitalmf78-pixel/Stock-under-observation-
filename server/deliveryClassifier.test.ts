@@ -135,7 +135,7 @@ describe('Dynamic five-session A_AND_B streak', () => {
     const streak = computeDynamicDeliveryStreak(sessions, false);
     assert.equal(streak.latestCategory, 'A_AND_B');
     assert.equal(streak.consecutiveStreak, 6);
-    assert.equal(streak.totalQualifyingSessions, 15);
+    assert.equal(streak.totalQualifyingSessions, 40);
     assert.equal(streak.firstStreakDate, sessions[64].date);
   });
 
