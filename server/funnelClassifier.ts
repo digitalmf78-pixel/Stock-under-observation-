@@ -54,7 +54,7 @@ function assertNeverTier(value: never): never {
 }
 
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
+  return category === 'A_AND_B';
 }
 
 /**
@@ -119,7 +119,7 @@ export function resolveValidatedDeliveryCategory(
 }
 
 export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): boolean {
-  return isDeliveryABCategory(resolveValidatedDeliveryCategory(input));
+  return resolveValidatedDeliveryCategory(input) === 'A_AND_B';
 }
 
 /**
