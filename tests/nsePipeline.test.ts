@@ -186,11 +186,14 @@ describe('Historical backfill and live pipeline integration', () => {
     }
 
     const allRows = liveCachedPipeline.getAllScreenerRows();
-    const cycleARows = allRows.filter((r) => r.deliveryCategory === 'A_AND_B');
+    const cycleARows = allRows.filter(
+      (r) => r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
+    );
     assert.ok(cycleARows.length > 0);
     for (const row of cycleARows) {
       const history = liveCachedPipeline.getHistoryForSymbol(row.symbol);
       assert.ok(history.length > 0, `Missing history for Cycle A stock ${row.symbol}`);
+      const asOfDate = history[history.length - 1].date;
       const seriesTimeline = buildSeriesDeliveryTimeline(
         history,
         row.series,
@@ -198,12 +201,12 @@ describe('Historical backfill and live pipeline integration', () => {
       );
       const slice = computeDeliveryCategoryAtSlice(
         seriesTimeline,
-        meta.latestDate,
+        asOfDate,
         row.isIpo
       );
       assert.equal(slice.passA, true, `${row.symbol} failed passA on re-evaluation`);
       assert.equal(slice.passB, true, `${row.symbol} failed passB on re-evaluation`);
-      const streak = computeDynamicDeliveryStreak(seriesTimeline, row.isIpo, meta.latestDate);
+      const streak = computeDynamicDeliveryStreak(seriesTimeline, row.isIpo, asOfDate);
       assert.ok(
         streak.consecutiveStreak >= 5,
         `${row.symbol} marked ${row.deliveryCategory} but had consecutive A/B streak=${streak.consecutiveStreak}`
