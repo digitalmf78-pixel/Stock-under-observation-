@@ -2001,10 +2001,11 @@ export class NsePipelineEngine {
     valid30dCount: number;
   } {
     const res = computeDeliveryCategoryAtSlice(seriesSlice, asOfDate, isIpo);
+    const streak = computeDynamicDeliveryStreak(seriesSlice, isIpo, asOfDate);
     return {
       deliveryCategory: res.deliveryCategory,
       rolling5dGt60Count: res.rolling5dGt60Count,
-      maxConsecutiveRolling5dGt60: res.maxConsecutiveRolling5dGt60,
+      maxConsecutiveRolling5dGt60: streak.consecutiveStreak,
       dailyGt60Count: res.dailyGt60Count,
       valid30dCount: res.valid30dCount,
     };
