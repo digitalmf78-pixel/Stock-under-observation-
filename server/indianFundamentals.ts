@@ -1764,7 +1764,7 @@ export function selectLatestEpsSource(
     if (
       candidate.epsCurr === null ||
       !Number.isFinite(candidate.epsCurr) ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(period)
+      !/^\d{4}-\d{2}-\d{2}$/.test(period)
     ) {
       return false;
     }
@@ -1786,7 +1786,7 @@ export function selectLatestEpsSource(
       ? selected.epsPrev
       : null,
     epsCurrPeriod: selected.epsCurrPeriod || selected.period,
-    epsPrevPeriod: /^\\d{4}-\\d{2}-\\d{2}$/.test(selected.epsPrevPeriod)
+    epsPrevPeriod: /^\d{4}-\d{2}-\d{2}$/.test(selected.epsPrevPeriod)
       ? selected.epsPrevPeriod
       : '',
   };
