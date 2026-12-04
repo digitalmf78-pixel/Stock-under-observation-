@@ -39,7 +39,7 @@ describe('Delivery A/B recent 5 to maximum 30 trading-session rules', () => {
     assert.equal(fiveRes.valid30dCount, 5);
     assert.equal(fiveRes.deliveryCategory, 'A_AND_B');
 
-    const passBOnly = makeTradingSessions([...new Array(5).fill(100), ...new Array(10).fill(50)]);
+    const passBOnly = makeTradingSessions([...new Array(5).fill(80), ...new Array(10).fill(40)]);
     const b = computeDeliveryCategoryAtSlice(passBOnly, passBOnly[14].date, false);
     assert.equal(b.passA, false);
     assert.equal(b.passB, true);
