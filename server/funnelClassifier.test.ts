@@ -305,6 +305,37 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
   });
 });
 
+describe('Strict Delivery A_AND_B eligibility', () => {
+  it('rejects A_ONLY, B_ONLY, and incomplete 30-session evidence from the delivery-qualified funnel', () => {
+    const common = {
+      maxConsecutiveRolling5dGt60: 5,
+      dailyGt60Count: 5,
+      valid30dCount: 30,
+    };
+    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'A_ONLY', ...common, dailyGt60Count: 4 }), false);
+    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'B_ONLY', ...common, maxConsecutiveRolling5dGt60: 4 }), false);
+    assert.equal(
+      resolveValidatedDeliveryCategory({
+        deliveryCategory: 'A_AND_B',
+        maxConsecutiveRolling5dGt60: 5,
+        dailyGt60Count: 5,
+        valid30dCount: 29,
+      }),
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(
+      resolveValidatedDeliveryCategory({
+        deliveryCategory: 'A_AND_B',
+        isIpo: true,
+        maxConsecutiveRolling5dGt60: 5,
+        dailyGt60Count: 5,
+        valid30dCount: 3,
+      }),
+      'WAIT_FOR_DATA'
+    );
+  });
+});
+
 describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt60Count)', () => {
   it('rejects A_ONLY candidates with aggregate rolling5dGt60Count >= 5 but maxConsecutiveRolling5dGt60 < 5 from T1 and T2', () => {
     // Low RVOL -> would have falsely entered TIER_2_ACCUMULATION if aggregate rolling5dGt60Count were trusted
@@ -382,7 +413,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
       'TIER_1_READY'
     );
 
-    // Short IPO rule (isIpo=true, 2 <= valid30dCount < 5) preserves eligibility
+    // IPOs must still provide the full 30-session window; no shortened-window bypass.
     assert.equal(
       classifySwingTier(
         baseT1Candidate({
@@ -446,7 +477,8 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
 
     const seq = computeSequentialFunnelMetrics(mixedRows);
     assert.equal(seq.deliveryAorBUnion, 1);
-    assert.equal(seq.deliveryAOnly, 1);
+    assert.equal(seq.deliveryAOnly, 0);
+    assert.equal(seq.deliveryAAndB, 1);
     assert.equal(seq.sequentialTier2Count, 1);
     assert.equal(seq.sequentialTier3Count, 1);
     assert.equal(seq.sequentialTieredCount, 2);
