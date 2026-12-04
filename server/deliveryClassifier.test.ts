@@ -48,7 +48,7 @@ describe('Delivery A/B over recent 5 to maximum 30 trading sessions', () => {
   });
 
   it('uses the available valid observations up to 30 and reports qualifying-day count', () => {
-    const sessions = makeSessions([...new Array(5).fill(100), ...new Array(10).fill(50)]);
+    const sessions = makeSessions([...new Array(5).fill(80), ...new Array(10).fill(40)]);
     const res = computeDeliveryCategoryAtSlice(sessions, sessions[14].date, false);
     assert.equal(res.total30dSessions, 15);
     assert.equal(res.valid30dCount, 15);
@@ -57,9 +57,9 @@ describe('Delivery A/B over recent 5 to maximum 30 trading sessions', () => {
     assert.equal(res.passB, true);
     assert.equal(res.deliveryCategory, 'B_ONLY');
 
-    const sixOfThirty = makeSessions([...new Array(6).fill(70), ...new Array(24).fill(65)]);
+    const sixOfThirty = makeSessions([...new Array(6).fill(100), ...new Array(24).fill(50)]);
     const six = computeDeliveryCategoryAtSlice(sixOfThirty, sixOfThirty[29].date, false);
-    assert.equal(six.dailyGt60Count, 30);
+    assert.equal(six.dailyGt60Count, 6);
     assert.equal(six.passA, true);
     assert.equal(six.passB, true);
     assert.equal(six.deliveryCategory, 'A_AND_B');
