@@ -131,13 +131,14 @@ describe('Missing NSE sessions and series integrity', () => {
 describe('Historical backfill and live pipeline integration', () => {
   it('handles historical backfill cleanly without breaking trailing streaks or Cycle A rules', { timeout: 60000 }, async () => {
     // 1. Prepending backfilled historical sessions updates historical qualification totals without altering trailing Cycle A or current streak
-    const recentTail = makeTradingSessions(new Array(34).fill(65), '2026-10-01');
+    const recentTail = makeTradingSessions(new Array(33).fill(65), '2026-10-01');
+    const gapDay = makeTradingSessions([null], '2026-09-29');
     const priorGapDay = makeTradingSessions([20], '2026-09-30');
     const backfilledHistory = makeTradingSessions(new Array(34).fill(75), '2026-08-20');
 
-    const beforeBackfill = computeDynamicDeliveryStreak([...priorGapDay, ...recentTail], false);
+    const beforeBackfill = computeDynamicDeliveryStreak([...gapDay, ...priorGapDay, ...recentTail], false);
     const afterBackfill = computeDynamicDeliveryStreak(
-      [...backfilledHistory, ...priorGapDay, ...recentTail],
+      [...backfilledHistory, ...gapDay, ...priorGapDay, ...recentTail],
       false
     );
 
