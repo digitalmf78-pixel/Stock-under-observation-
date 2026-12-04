@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { IndianFundamentalsPayload } from './indianFundamentals.ts';
+import {
+  selectLatestEpsSource,
+  type IndianFundamentalsPayload,
+} from './indianFundamentals.ts';
 import {
   computeYoYPct,
   evaluateProfitGrowth,
@@ -956,3 +959,94 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
   });
 });
 
+
+
+describe('EPS source period consistency', () => {
+  it('selects the newest verified reporting period instead of always preferring Screener', () => {
+    const selected = selectLatestEpsSource([
+      {
+        source: 'Screener.in',
+        period: '2026-06-30',
+        epsCurr: 8.5,
+        epsPrev: 7.2,
+        epsCurrPeriod: '2026-06-30',
+        epsPrevPeriod: '2025-06-30',
+      },
+      {
+        source: 'BSE Official Filing',
+        period: '2026-09-30',
+        epsCurr: 9.4,
+        epsPrev: 8.1,
+        epsCurrPeriod: '2026-09-30',
+        epsPrevPeriod: '2025-09-30',
+      },
+      {
+        source: 'NSE XBRL',
+        period: '2026-03-31',
+        epsCurr: 7.8,
+        epsPrev: 6.9,
+        epsCurrPeriod: '2026-03-31',
+        epsPrevPeriod: '2025-03-31',
+      },
+    ]);
+
+    assert.deepEqual(selected, {
+      source: 'BSE Official Filing',
+      period: '2026-09-30',
+      epsCurr: 9.4,
+      epsPrev: 8.1,
+      epsCurrPeriod: '2026-09-30',
+      epsPrevPeriod: '2025-09-30',
+    });
+  });
+
+  it('keeps current and prior EPS from the same source and reporting pair', () => {
+    const selected = selectLatestEpsSource([
+      {
+        source: 'Screener.in',
+        period: '2026-09-30',
+        epsCurr: 10,
+        epsPrev: 8,
+        epsCurrPeriod: '2026-09-30',
+        epsPrevPeriod: '2025-09-30',
+      },
+      {
+        source: 'BSE Official Filing',
+        period: '2026-09-30',
+        epsCurr: 11,
+        epsPrev: 9,
+        epsCurrPeriod: '2026-09-30',
+        epsPrevPeriod: '2025-09-30',
+      },
+    ]);
+
+    // Same-period tie keeps the established Screener preference.
+    assert.equal(selected?.source, 'Screener.in');
+    assert.equal(selected?.epsCurr, 10);
+    assert.equal(selected?.epsPrev, 8);
+    assert.equal(selected?.epsPrevPeriod, '2025-09-30');
+  });
+
+  it('ignores invalid period dates and non-finite EPS values', () => {
+    const selected = selectLatestEpsSource([
+      {
+        source: 'Screener.in',
+        period: '2026-02-30',
+        epsCurr: 99,
+        epsPrev: 88,
+        epsCurrPeriod: '2026-02-30',
+        epsPrevPeriod: '2025-02-28',
+      },
+      {
+        source: 'NSE XBRL',
+        period: '2026-09-30',
+        epsCurr: Number.NaN,
+        epsPrev: 5,
+        epsCurrPeriod: '2026-09-30',
+        epsPrevPeriod: '2025-09-30',
+      },
+    ]);
+
+    assert.equal(selected, null);
+  });
+});
