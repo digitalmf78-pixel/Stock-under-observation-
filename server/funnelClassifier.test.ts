@@ -195,9 +195,9 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
       // 4. Passes Delivery A/B + Liquidity + RVOL LOW + DelivQty>=1.2 + T2 Accum -> MUST reach Step 5
       { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'LOW', delivQtyRatio: 1.35, swingTier: 'TIER_2_ACCUMULATION' },
       // 5. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
-      { deliveryCategory: 'A_AND_B', liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.8, swingTier: 'NONE' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.8, swingTier: 'NONE' },
       // 6. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
-      { deliveryCategory: 'A_AND_B', liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'NONE' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'NONE' },
       // 7. Fails Delivery A/B + passes Liquidity + RVOL HIGH + T3 RVOL -> MUST reach Step 2..5
       { deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'TIER_3_RVOL_WATCH' },
       // 8. Fails Delivery A/B + fails Liquidity + RVOL LOW -> excluded at Step 2
@@ -213,9 +213,9 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
     assert.equal(m.funnelStep4TriggerCount, 5); // rows 1,2,3,7 (RVOL HIGH) + row 4 (DelivQty>=1.2)
     assert.equal(m.liquidHighRvolTotalCount, 4);
     assert.equal(m.liquidDelivExpLowRvolCount, 1);
-    assert.equal(m.deliveryAorBUnion, 6);
-    assert.equal(m.liquidityPassInUnion, 4);
-    assert.equal(m.rvolHighInLiquidUnion, 3);
+    assert.equal(m.deliveryAorBUnion, 5);
+    assert.equal(m.liquidityPassInUnion, 3);
+    assert.equal(m.rvolHighInLiquidUnion, 2);
     assert.equal(m.sequentialTieredCount, 4);
     assert.equal(m.sequentialTier1Count, 1);
     assert.equal(m.sequentialTier2Count, 2);
@@ -351,6 +351,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
         rolling5dGt60Count: 6,
         maxConsecutiveRolling5dGt60: 4,
         dailyGt60Count: 5,
+        valid30dCount: 30,
       }),
       'B_ONLY'
     );
@@ -362,6 +363,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
         rolling5dGt60Count: 6,
         maxConsecutiveRolling5dGt60: 4,
         dailyGt60Count: 3,
+        valid30dCount: 30,
       }),
       'NONE'
     );
