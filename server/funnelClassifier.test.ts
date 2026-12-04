@@ -313,64 +313,51 @@ describe('Strict Delivery A_AND_B eligibility', () => {
     const common = { dailyGt60Count: 5, valid30dCount: 5, maxConsecutiveRolling5dGt60: 0 };
     assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'A_ONLY', ...common }), false);
     assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'B_ONLY', ...common }), false);
-    assert.equal(
-      resolveValidatedDeliveryCategory({
-        deliveryCategory: 'A_AND_B',
-        ...common,
-        valid30dCount: 29,
-      }),
-      'A_AND_B'
-    );
-    assert.equal(
-      resolveValidatedDeliveryCategory({
-        deliveryCategory: 'A_AND_B',
-        isIpo: true,
-        dailyGt60Count: 5,
-        valid30dCount: 3,
-      }),
-      'WAIT_FOR_DATA'
-    );
+    assert.equal(resolveValidatedDeliveryCategory({
+      deliveryCategory: 'A_AND_B', ...common, valid30dCount: 29,
+    }), 'A_AND_B');
+    assert.equal(resolveValidatedDeliveryCategory({
+      deliveryCategory: 'A_AND_B', isIpo: true, dailyGt60Count: 5, valid30dCount: 3,
+    }), 'WAIT_FOR_DATA');
   });
 });
 
 describe('Delivery A/B minimum evidence validation', () => {
-  it('accepts A_AND_B with five valid observations and five >=60% days without a consecutive streak', () => {
-    const input = baseT1Candidate({
-      deliveryCategory: 'A_AND_B',
-      valid30dCount: 5,
-      dailyGt60Count: 5,
+  it('accepts A_AND_B after five valid observations without any consecutive streak', () => {
+    const candidate = baseT1Candidate({
+      deliveryCategory: 'A_AND_B', valid30dCount: 5, dailyGt60Count: 5,
       maxConsecutiveRolling5dGt60: 0,
     });
-    assert.equal(resolveValidatedDeliveryCategory(input), 'A_AND_B');
-    assert.equal(isValidatedDeliveryAB(input), true);
-    assert.equal(classifySwingTier(input), 'TIER_1_READY');
+    assert.equal(resolveValidatedDeliveryCategory(candidate), 'A_AND_B');
+    assert.equal(isValidatedDeliveryAB(candidate), true);
+    assert.equal(classifySwingTier(candidate), 'TIER_1_READY');
   });
 
-  it('fails closed below five valid observations or when fewer than five qualifying days are supplied', () => {
-    assert.equal(
-      resolveValidatedDeliveryCategory({
-        deliveryCategory: 'A_AND_B',
-        valid30dCount: 4,
-        dailyGt60Count: 5,
-      }),
-      'WAIT_FOR_DATA'
-    );
-    assert.equal(
-      resolveValidatedDeliveryCategory({
-        deliveryCategory: 'A_AND_B',
-        valid30dCount: 12,
-        dailyGt60Count: 4,
-      }),
-      'WAIT_FOR_DATA'
-    );
-  });
-
-  it('keeps A_ONLY and B_ONLY diagnostic categories out of confirmed A_AND_B eligibility', () => {
+  it('rejects insufficient evidence but keeps A_ONLY and B_ONLY as diagnostics', () => {
+    assert.equal(resolveValidatedDeliveryCategory({
+      deliveryCategory: 'A_AND_B', valid30dCount: 4, dailyGt60Count: 5,
+    }), 'WAIT_FOR_DATA');
+    assert.equal(resolveValidatedDeliveryCategory({
+      deliveryCategory: 'A_AND_B', valid30dCount: 12, dailyGt60Count: 4,
+    }), 'WAIT_FOR_DATA');
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'A_ONLY', valid30dCount: 10, dailyGt60Count: 4,
     }), 'A_ONLY');
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'B_ONLY', valid30dCount: 10, dailyGt60Count: 5,
     }), 'B_ONLY');
+  });
+
+  it('preserves strict T3 fallback when delivery A/B is not confirmed', () => {
+    const rejectedToT3 = baseT1Candidate({
+      deliveryCategory: 'B_ONLY', valid30dCount: 10, dailyGt60Count: 5,
+      rvol: 1.9, rvolBand: 'HIGH', changePct: 2.1,
+    });
+    assert.equal(classifySwingTier(rejectedToT3), 'TIER_3_RVOL_WATCH');
+    const noFalseTier = baseT1Candidate({
+      deliveryCategory: 'A_AND_B', valid30dCount: 4, dailyGt60Count: 5,
+      rvol: 1.1, rvolBand: 'LOW',
+    });
+    assert.equal(classifySwingTier(noFalseTier), 'NONE');
   });
 });
