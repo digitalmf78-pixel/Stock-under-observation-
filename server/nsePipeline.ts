@@ -2436,9 +2436,10 @@ export class NsePipelineEngine {
             const delivInfo = this.computeDeliveryAtSlice(seriesHistory, eodDate, isIpo);
             const isDeliveryAB =
               !isT2tSeries &&
-              (delivInfo.deliveryCategory === 'A_AND_B' ||
-                delivInfo.deliveryCategory === 'A_ONLY' ||
-                delivInfo.deliveryCategory === 'B_ONLY');
+              delivInfo.deliveryCategory === 'A_AND_B' &&
+              delivInfo.valid30dCount >= 30 &&
+              delivInfo.dailyGt60Count >= 5 &&
+              delivInfo.maxConsecutiveRolling5dGt60 >= 5;
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
