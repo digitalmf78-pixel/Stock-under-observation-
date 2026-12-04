@@ -358,26 +358,31 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     const sessions = listTradingDaysInRange('2026-08-03', '2026-09-25');
     assert.ok(sessions.length >= 25);
 
-    // 70% delivery on 12 observed rows with one missing NSE session; fewer than 30 complete sessions must WAIT.
+    // Twelve observed rows include one missing NSE session. Only three rows meet the
+    // >=60% delivery threshold, so the B condition must fail even though >=5 observations exist.
     const bhavHistory: DailyBhavRow[] = sessions
       .slice(0, 13)
       .filter((_, idx) => idx !== 6)
-      .map((date) => ({
-        symbol: 'GAPTEST',
-        date,
-        series: 'EQ',
-        prevClose: 100,
-        open: 101,
-        high: 103,
-        low: 100,
-        close: 102,
-        avgPrice: 101.5,
-        volume: 100_000,
-        turnoverLacs: 102,
-        trades: 1000,
-        delivQty: 70_000,
-        delivPer: 70,
-      }));
+      .map((date) => {
+        const sessionIdx = sessions.indexOf(date);
+        const delivPer = sessionIdx < 3 ? 70 : 40;
+        return {
+          symbol: 'GAPTEST',
+          date,
+          series: 'EQ',
+          prevClose: 100,
+          open: 101,
+          high: 103,
+          low: 100,
+          close: 102,
+          avgPrice: 101.5,
+          volume: 100_000,
+          turnoverLacs: 102,
+          trades: 1000,
+          delivQty: delivPer * 1000,
+          delivPer,
+        };
+      });
 
     const { bars, marketSessionDates } = evaluateBacktestDeliveryTimeline({
       bhavHistory,
