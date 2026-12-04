@@ -521,9 +521,9 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
       options: { holdDays: 10, targetR: 2, stopMode: 'PCT_5', signalScope: 'DELIV_AB_ONLY' },
     });
 
-    // 1) Early Bhavcopy breakout at sessions[52] MUST NOT trigger VERIFIED_DELIV_AB or proxy
+    // 1) Early Bhavcopy breakout at sessions[62] MUST NOT trigger VERIFIED_DELIV_AB or proxy
     assert.equal(
-      all6mResult.trades.some((t) => t.signalDate === sessions[52]),
+      all6mResult.trades.some((t) => t.signalDate === sessions[62]),
       false,
       'Early <5 Bhavcopy session must stay WAIT_FOR_DATA and never fire relaxed B_ONLY'
     );
