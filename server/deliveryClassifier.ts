@@ -325,12 +325,12 @@ export function buildSeriesDeliveryTimeline(
 }
 
 /**
- * Evaluates Delivery A and B over the latest 30 NSE trading sessions as of `asOfDate`.
+ * Evaluates Delivery A and B over the latest up to 30 NSE trading sessions as of `asOfDate`.
  *
- * Cycle A: arithmetic mean Delivery % across all 30 trading sessions must be >= 60%.
- * Cycle B: at least 5 of those same 30 sessions must individually have Delivery >= 60%.
- * A and B are both required on each of 5 consecutive evaluation sessions for a confirmed streak.
- * Missing/invalid session data fails closed as WAIT_FOR_DATA; IPOs do not use a shortened window.
+ * A: average Delivery % across available valid EQ observations must be >=60%.
+ * B: at least five of those same observations must individually have Delivery >=60%.
+ * Evaluation begins with five valid observations; the 30-session lookback is a maximum, not a minimum.
+ * No five-consecutive-session streak is required. Unknown/conflicting latest series still fails closed.
  */
 export function computeDeliveryCategoryAtSlice(
   seriesSlice: ReadonlyArray<DeliverySessionInput>,
