@@ -10,11 +10,11 @@ export interface DeliverySequenceValidationInput {
   readonly series?: string | null;
   /** True when the security settles on a Trade-to-Trade (BE/BZ) series. */
   readonly isT2tSeries?: boolean;
-  /** Consecutive evaluation sessions where both 30-trading-session Delivery A and B pass (>= 5 required). */
+  /** Legacy diagnostic only; consecutive A/B streak is not an eligibility requirement. */
   readonly maxConsecutiveRolling5dGt60?: number | null;
-  /** Individual >= 60% delivery sessions in the same 30 trading sessions (>= 5 required for Cycle B). */
+  /** Individual >=60% delivery sessions in the up-to-30-session lookback (>=5 required for B). */
   readonly dailyGt60Count?: number | null;
-  /** Number of valid delivery observations in the 30 trading sessions. */
+  /** Number of valid delivery observations in the up-to-30-session lookback (>=5 required). */
   readonly valid30dCount?: number | null;
   readonly valid30dSessions?: number | null;
   readonly isIpo?: boolean;
@@ -58,11 +58,9 @@ export function isDeliveryABCategory(category: DeliveryCategory): boolean {
 }
 
 /**
- * Validates Cycle A / Cycle B delivery category using the consecutive A_AND_B trading-session streak.
- *
- * - Aggregate `rolling5dGt60Count` is strictly ignored and NEVER qualifies a stock.
- * - Delivery eligibility requires `maxConsecutiveRolling5dGt60 >= 5` (five consecutive sessions where both A and B pass).
- * - Cycle B is calculated over the same 30 trading sessions and requires `dailyGt60Count >= 5`.
+ * Validates the rolling Delivery A/B evidence over up to 30 recent trading sessions.
+ * At least five valid observations and at least five >=60% delivery days are required.
+ * The consecutive-session field is retained only for backward-compatible diagnostics.
  */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
@@ -87,31 +85,23 @@ export function resolveValidatedDeliveryCategory(
   if (
     typeof validCount !== 'number' ||
     !Number.isFinite(validCount) ||
-    validCount < 30
+    validCount < 5
   ) {
     return 'WAIT_FOR_DATA';
   }
 
-  let passA = raw === 'A_AND_B' || raw === 'A_ONLY';
-  if (passA) {
-    passA =
-      typeof input.maxConsecutiveRolling5dGt60 === 'number' &&
-      Number.isFinite(input.maxConsecutiveRolling5dGt60) &&
-      input.maxConsecutiveRolling5dGt60 >= 5;
+  const dailyCount = input.dailyGt60Count;
+  const hasFiveQualifyingDays =
+    typeof dailyCount === 'number' &&
+    Number.isFinite(dailyCount) &&
+    dailyCount >= 5;
+
+  if (raw === 'A_AND_B') {
+    return hasFiveQualifyingDays ? 'A_AND_B' : 'WAIT_FOR_DATA';
   }
 
-  let passB = raw === 'A_AND_B' || raw === 'B_ONLY';
-  if (passB) {
-    passB =
-      typeof input.dailyGt60Count === 'number' &&
-      Number.isFinite(input.dailyGt60Count) &&
-      input.dailyGt60Count >= 5;
-  }
-
-  if (passA && passB) return 'A_AND_B';
-  if (passA) return 'A_ONLY';
-  if (passB) return 'B_ONLY';
-  return 'NONE';
+  // A_ONLY / B_ONLY remain diagnostic categories and never qualify for confirmed A_AND_B.
+  return raw;
 }
 
 export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): boolean {

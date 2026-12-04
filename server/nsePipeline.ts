@@ -2437,9 +2437,8 @@ export class NsePipelineEngine {
             const isDeliveryAB =
               !isT2tSeries &&
               delivInfo.deliveryCategory === 'A_AND_B' &&
-              delivInfo.valid30dCount >= 30 &&
-              delivInfo.dailyGt60Count >= 5 &&
-              delivInfo.maxConsecutiveRolling5dGt60 >= 5;
+              delivInfo.valid30dCount >= 5 &&
+              delivInfo.dailyGt60Count >= 5;
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
@@ -3323,6 +3322,9 @@ export class NsePipelineEngine {
       const rolling5dGt60Count = hasSeriesIssue ? 0 : delivSlice.rolling5dGt60Count;
       const dailyGt60Count = hasSeriesIssue ? 0 : delivSlice.dailyGt60Count;
       const valid30dCount = hasSeriesIssue ? 0 : delivSlice.valid30dCount;
+      // Preserve the archive-wide fail-closed gate: a stock's partial 5–30-session
+      // observations are valid only when the underlying recent NSE Bhavcopy archive
+      // itself is complete. This is separate from the per-symbol 5-session minimum.
       const deliveryCategory: DeliveryCategory =
         hasSeriesIssue || !recentHistoryComplete
           ? 'WAIT_FOR_DATA'

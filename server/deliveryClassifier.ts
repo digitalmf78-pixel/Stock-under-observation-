@@ -211,7 +211,9 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  if (total30dSessions < 30 || valid30dCount < 30) {
+  // Start evaluating once at least five valid EQ trading-session observations exist.
+  // The lookback is capped at the latest 30 trading sessions; it is not required to be full.
+  if (valid30dCount < 5) {
     return {
       deliveryCategory: 'WAIT_FOR_DATA',
       passA: false,
@@ -224,7 +226,7 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  const passA = sumValid / 30 >= 60.0;
+  const passA = sumValid / valid30dCount >= 60.0;
   const passB = dailyGt60Count >= 5;
   const deliveryCategory: DeliveryCategory =
     passA && passB ? 'A_AND_B' : passA ? 'A_ONLY' : passB ? 'B_ONLY' : 'NONE';
@@ -323,12 +325,12 @@ export function buildSeriesDeliveryTimeline(
 }
 
 /**
- * Evaluates Delivery A and B over the latest 30 NSE trading sessions as of `asOfDate`.
+ * Evaluates Delivery A and B over the latest up to 30 NSE trading sessions as of `asOfDate`.
  *
- * Cycle A: arithmetic mean Delivery % across all 30 trading sessions must be >= 60%.
- * Cycle B: at least 5 of those same 30 sessions must individually have Delivery >= 60%.
- * A and B are both required on each of 5 consecutive evaluation sessions for a confirmed streak.
- * Missing/invalid session data fails closed as WAIT_FOR_DATA; IPOs do not use a shortened window.
+ * A: average Delivery % across available valid EQ observations must be >=60%.
+ * B: at least five of those same observations must individually have Delivery >=60%.
+ * Evaluation begins with five valid observations; the 30-session lookback is a maximum, not a minimum.
+ * No five-consecutive-session streak is required. Unknown/conflicting latest series still fails closed.
  */
 export function computeDeliveryCategoryAtSlice(
   seriesSlice: ReadonlyArray<DeliverySessionInput>,
@@ -410,7 +412,7 @@ export function computeDynamicDeliveryStreak(
   const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
   const qualifyingBySession = new Array<boolean>(timeline.length).fill(false);
 
-  // Each point is evaluated against its trailing 30 trading sessions, not calendar days.
+  // Each point is evaluated against up to its trailing 30 trading sessions, not calendar days.
   for (let i = 0; i < timeline.length; i++) {
     const sliceDate = timeline[i].date;
     const isIpoAtDate =

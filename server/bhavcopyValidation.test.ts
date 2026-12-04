@@ -32,14 +32,21 @@ function isoToFilename(iso: string): string {
   return `sec_bhavdata_full_${d}${m}${y}.csv`;
 }
 
-function buildValidBhavcopyCsv(iso: string, rowCount = 110, dateOverride?: string): string {
+function buildValidBhavcopyCsv(
+  iso: string,
+  rowCount = 110,
+  dateOverride?: string,
+  includeAlpha = true
+): string {
   const dateStr = dateOverride ?? isoToBhavDate(iso);
   const lines = [CSV_HEADER];
 
   // Stock 0: Strong Cycle A+B, RVOL-capable, liquid stock (for pipeline classification test)
-  lines.push(
-    `ALPHA, EQ, ${dateStr}, 100.00, 101.00, 105.00, 99.50, 104.00, 104.00, 102.50, 500000, 512.50, 4200, 380000, 76.00`
-  );
+  if (includeAlpha) {
+    lines.push(
+      `ALPHA, EQ, ${dateStr}, 100.00, 101.00, 105.00, 99.50, 104.00, 104.00, 102.50, 500000, 512.50, 4200, 380000, 76.00`
+    );
+  }
 
   for (let i = 1; i < rowCount; i++) {
     const sym = `STK${String(i).padStart(4, '0')}`;
@@ -81,6 +88,42 @@ function listTradingDaysInRange(rootDir: string, startIso: string, endIso: strin
   }
   return out;
 }
+
+test('allows five valid symbol delivery observations when recent market archive continuity is complete', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-five-symbol-observations-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    const tradingDays = listTradingDaysInRange(tmpRoot, '2026-10-01', '2026-11-27');
+    assert.ok(tradingDays.length >= 20);
+
+    const alphaObservationDates = new Set(tradingDays.slice(-5));
+    for (const iso of tradingDays) {
+      fs.writeFileSync(
+        path.join(deliveryDir, isoToFilename(iso)),
+        buildValidBhavcopyCsv(iso, 110, undefined, alphaObservationDates.has(iso)),
+        'utf-8'
+      );
+    }
+
+    const engine = new NsePipelineEngine({
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+    });
+    engine.ensureLoaded();
+
+    const health = engine.getBhavcopyHealthReport();
+    assert.equal(health.recentHistoryComplete, true);
+
+    const alpha = engine.queryScreener({ limit: 500 }).rows.find((row) => row.symbol === 'ALPHA');
+    assert.ok(alpha, 'Expected ALPHA row to exist');
+    assert.equal(alpha.valid30dSessions, 5);
+    assert.equal(alpha.dailyGt60Count, 5);
+    assert.equal(alpha.deliveryCategory, 'A_AND_B');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
 
 test('validateBhavcopyCsvText rejects empty, HTML, missing columns, wrong DATE1, duplicate headers/rows, and corrupt >1000B payloads', () => {
   const validIso = '2026-11-27';
