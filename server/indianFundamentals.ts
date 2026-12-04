@@ -1897,18 +1897,18 @@ export async function fetchTrustedIndianFundamentals(
       ? [{
           source: 'Screener.in' as const,
           period: scrPeriod,
-          epsCurr: scr.epsCurr,
-          epsPrev: scr.epsPrev,
-          epsCurrPeriod: scr.epsCurrPeriod,
-          epsPrevPeriod: scr.epsPrevPeriod,
+          epsCurr: scr.epsCurr ?? null,
+          epsPrev: scr.epsPrev ?? null,
+          epsCurrPeriod: scr.epsCurrPeriod || '',
+          epsPrevPeriod: scr.epsPrevPeriod || '',
         }]
       : []),
     ...(bseBasisMatches && bse
       ? [{
           source: 'BSE Official Filing' as const,
           period: bsePeriod,
-          epsCurr: bse.epsCurr,
-          epsPrev: bse.epsPrev,
+          epsCurr: bse.epsCurr ?? null,
+          epsPrev: bse.epsPrev ?? null,
           epsCurrPeriod: bse.epsCurrPeriod,
           epsPrevPeriod: bse.epsPrevPeriod,
         }]
@@ -1917,8 +1917,8 @@ export async function fetchTrustedIndianFundamentals(
       ? [{
           source: 'NSE XBRL' as const,
           period: xbrlPeriod,
-          epsCurr: xbrl.epsCurr,
-          epsPrev: xbrl.epsPrev,
+          epsCurr: xbrl.epsCurr ?? null,
+          epsPrev: xbrl.epsPrev ?? null,
           epsCurrPeriod: xbrl.epsCurrPeriod,
           epsPrevPeriod: xbrl.epsPrevPeriod,
         }]
