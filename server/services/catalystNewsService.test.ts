@@ -15,6 +15,7 @@ import {
   buildStableNewsItemId,
   deduplicateStockLiveNewsItems,
   ensureUniqueNewsItemIds,
+  isRecentWithinDays,
 } from '../stockNewsFetcher.ts';
 import type {
   CorporateFilingHeadline,
@@ -448,3 +449,17 @@ test('Phase 3: news publication date validation and deduplication rules', () => 
 
 
 
+
+
+test('isRecentWithinDays rejects future dates and invalid calendar dates', () => {
+  const referenceDate = '2026-12-04';
+
+  assert.equal(isRecentWithinDays('2026-12-04', 14, referenceDate), true);
+  assert.equal(isRecentWithinDays('2026-11-20', 14, referenceDate), false);
+  assert.equal(isRecentWithinDays('2026-11-21', 14, referenceDate), true);
+  assert.equal(isRecentWithinDays('2026-12-05', 14, referenceDate), false);
+  assert.equal(isRecentWithinDays('2026-12-06', 14, referenceDate), false);
+  assert.equal(isRecentWithinDays('2026-02-30', 14, referenceDate), false);
+  assert.equal(isRecentWithinDays('not-a-date', 14, referenceDate), false);
+  assert.equal(isRecentWithinDays('2026-12-01', -1, referenceDate), false);
+});
