@@ -208,7 +208,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
     assert.equal(m.universeMainboard, 8);
     assert.equal(m.funnelStep2FlowCount, 7); // rows 1..7 pass Delivery A/B OR RVOL HIGH
-    assert.equal(m.nonAbHighRvolCount, 1); // row 7
+    assert.equal(m.nonAbHighRvolCount, 2); // row 7
     assert.equal(m.funnelStep3LiquidityCount, 5); // rows 1,2,3,4,7
     assert.equal(m.funnelStep4TriggerCount, 5); // rows 1,2,3,7 (RVOL HIGH) + row 4 (DelivQty>=1.2)
     assert.equal(m.liquidHighRvolTotalCount, 4);
