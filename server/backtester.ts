@@ -17,6 +17,7 @@ import {
 import {
   buildSeriesDeliveryTimeline,
   computeDeliveryCategoryAtSlice,
+  computeDynamicDeliveryStreak,
   describeSeriesDeliveryContext,
   isDeliveryAB,
   isTradeToTradeSeries,
@@ -65,6 +66,8 @@ export interface BacktestEvaluatedBar {
   delivQty: number | null;
   deliveryCategory: DeliveryCategory | 'UNVERIFIED_6M';
   isIpoShortWindow: boolean;
+  /** Consecutive latest trading sessions where both 30-session A and B pass. */
+  consecutiveDeliveryABStreak: number;
   ema21: number | null;
   atr14: number | null;
   rvol20: number | null;
@@ -342,12 +345,13 @@ export function evaluateBacktestDeliveryTimeline(input: {
 
     let deliveryCategory: DeliveryCategory | 'UNVERIFIED_6M' = 'UNVERIFIED_6M';
     let isIpoShortWindow = false;
+    let consecutiveDeliveryABStreak = 0;
 
     if (b.isNseBhavcopy && isUnknownOrConflictingSeries(b.series)) {
       deliveryCategory = 'WAIT_FOR_DATA';
       isIpoShortWindow = false;
     } else if (b.isNseBhavcopy && b.delivPer !== null && b.series) {
-      // 45 deduplicated dates guarantees >= 45 calendar days, covering the full 30-day rolling window
+      // Keep enough prior trading sessions to evaluate the 30-session window and its 5-session streak.
       const sliceStart = Math.max(0, i - 45);
       const seriesTimeline = buildSeriesDeliveryTimeline(
         rawBars.slice(sliceStart, i + 1),
@@ -357,8 +361,13 @@ export function evaluateBacktestDeliveryTimeline(input: {
       const isIpoToday = resolveIpoAtDate(b.date);
       const res = computeDeliveryCategoryAtSlice(seriesTimeline, b.date, isIpoToday);
       deliveryCategory = res.deliveryCategory;
-      isIpoShortWindow =
-        isIpoToday && res.valid30dCount < 5 && isDeliveryAB(res.deliveryCategory);
+      consecutiveDeliveryABStreak = computeDynamicDeliveryStreak(
+        seriesTimeline,
+        isIpoToday,
+        b.date
+      ).consecutiveStreak;
+      // IPOs use the same full 30-trading-session window; no short-window exception.
+      isIpoShortWindow = false;
     }
 
     return {
@@ -375,6 +384,7 @@ export function evaluateBacktestDeliveryTimeline(input: {
       delivQty: b.delivQty,
       deliveryCategory,
       isIpoShortWindow,
+      consecutiveDeliveryABStreak,
       ema21: ema21Arr[i],
       atr14: atr14Arr[i],
       rvol20,
@@ -521,7 +531,9 @@ function simulateTrades(
       b.series !== null &&
       !hasUnknownOrConflictSeries;
     const isDelivAB =
-      b.deliveryCategory !== 'UNVERIFIED_6M' && isDeliveryAB(b.deliveryCategory);
+      b.deliveryCategory !== 'UNVERIFIED_6M' &&
+      isDeliveryAB(b.deliveryCategory) &&
+      b.consecutiveDeliveryABStreak >= 5;
     const isLoggedSignal = loggedSignalsByDate.has(b.date);
 
     let signalBasis: BacktestSignalBasis | null = null;
