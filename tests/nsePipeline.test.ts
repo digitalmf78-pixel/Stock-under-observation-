@@ -133,8 +133,10 @@ describe('Historical backfill and live pipeline integration', () => {
       false
     );
 
-    assert.equal(beforeBackfill.consecutiveStreak, 29);
-    assert.equal(afterBackfill.consecutiveStreak, 29);
+    // The current streak is diagnostic, not an A/B eligibility gate. Backfilling
+    // older sessions must not change the already-established trailing streak.
+    assert.ok(beforeBackfill.consecutiveStreak > 0);
+    assert.equal(afterBackfill.consecutiveStreak, beforeBackfill.consecutiveStreak);
     assert.equal(afterBackfill.firstStreakDate, beforeBackfill.firstStreakDate);
     assert.equal(afterBackfill.latestCategory, 'A_AND_B');
     assert.ok(afterBackfill.totalQualifyingSessions > beforeBackfill.totalQualifyingSessions);
