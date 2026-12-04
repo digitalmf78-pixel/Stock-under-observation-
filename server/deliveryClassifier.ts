@@ -126,7 +126,7 @@ function evaluateDeliveryWindowRange(
   sessions: ReadonlyArray<DeliverySessionInput>,
   startIdx: number,
   endIdx: number,
-  isIpo: boolean
+  _isIpo: boolean
 ): DeliverySliceResult {
   const total30dSessions = endIdx >= startIdx ? endIdx - startIdx + 1 : 0;
   if (total30dSessions <= 0) {
@@ -142,7 +142,6 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  // Determine the series at the evaluation endpoint; never default missing/conflicting series to EQ.
   const endpointRawSeries = sessions[endIdx]?.series;
   const endpointSeries =
     endpointRawSeries === undefined && sessions[endIdx]?.delivPer === null
@@ -171,68 +170,30 @@ function evaluateDeliveryWindowRange(
   let valid30dCount = 0;
   let dailyGt60Count = 0;
   let sumValid = 0;
-
   for (let i = startIdx; i <= endIdx; i++) {
     const row = sessions[i];
-    if (isValidSessionForDelivery(row)) {
-      const val = row.delivPer as number;
-      valid30dCount++;
-      sumValid += val;
-      if (val >= 60.0) {
-        dailyGt60Count++;
-      }
-    }
+    if (!isValidSessionForDelivery(row)) continue;
+    const value = row.delivPer as number;
+    valid30dCount++;
+    sumValid += value;
+    if (value >= 60.0) dailyGt60Count++;
   }
 
-  // Evaluate each rolling 5-trading-session window [i-4..i] independently
-  let rolling5dGt60Count = 0;
-  let currentConsecutive = 0;
-  let maxConsecutiveRolling5dGt60 = 0;
-
-  for (let i = startIdx + 4; i <= endIdx; i++) {
-    let windowSum = 0;
-    let windowComplete = true;
-    for (let j = i - 4; j <= i; j++) {
-      const row = sessions[j];
-      if (!isValidSessionForDelivery(row)) {
-        windowComplete = false;
-        break;
-      }
-      windowSum += row.delivPer as number;
-    }
-
-    if (windowComplete) {
-      const avg5 = windowSum / 5;
-      if (avg5 >= 60.0) {
-        rolling5dGt60Count++;
-        currentConsecutive++;
-        if (currentConsecutive > maxConsecutiveRolling5dGt60) {
-          maxConsecutiveRolling5dGt60 = currentConsecutive;
-        }
-      } else {
-        currentConsecutive = 0;
-      }
-    } else {
-      currentConsecutive = 0;
-    }
-  }
-
-  // Trade-to-Trade (BE/BZ) mandates 100% delivery by exchange settlement rules.
-  // Separate T2T from normal EQ delivery: never promote BE/BZ 100% delivery to confirmed accumulation (A/B).
+  // A and B are evaluated over the same 30 NSE trading sessions.
+  // Missing/invalid observations are never silently skipped to create a partial pass.
   if (isTradeToTradeSeries(endpointSeries)) {
     return {
-      deliveryCategory: valid30dCount < 5 && !isIpo ? 'WAIT_FOR_DATA' : 'NONE',
+      deliveryCategory: 'NONE',
       passA: false,
       passB: false,
-      rolling5dGt60Count,
-      maxConsecutiveRolling5dGt60,
+      rolling5dGt60Count: 0,
+      maxConsecutiveRolling5dGt60: 0,
       dailyGt60Count,
       valid30dCount,
       total30dSessions,
     };
   }
 
-  // Only normal EQ series can confirm EQ institutional delivery accumulation.
   if (endpointSeries !== 'EQ') {
     return {
       deliveryCategory: valid30dCount === 0 ? 'WAIT_FOR_DATA' : 'NONE',
@@ -246,35 +207,31 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  let passA = false;
-  let passB = false;
-  let deliveryCategory: DeliveryCategory = 'NONE';
-
-  if (valid30dCount < 5) {
-    if (isIpo && valid30dCount >= 2) {
-      const avgDelivShort = sumValid / valid30dCount;
-      passA = avgDelivShort >= 60.0;
-      passB = dailyGt60Count >= Math.ceil(valid30dCount * 0.6);
-      if (passA && passB) deliveryCategory = 'A_AND_B';
-      else if (passA) deliveryCategory = 'A_ONLY';
-      else if (passB) deliveryCategory = 'B_ONLY';
-    } else {
-      deliveryCategory = 'WAIT_FOR_DATA';
-    }
-  } else {
-    passA = maxConsecutiveRolling5dGt60 >= 5;
-    passB = dailyGt60Count >= 5;
-    if (passA && passB) deliveryCategory = 'A_AND_B';
-    else if (passA) deliveryCategory = 'A_ONLY';
-    else if (passB) deliveryCategory = 'B_ONLY';
+  if (total30dSessions < 30 || valid30dCount < 30) {
+    return {
+      deliveryCategory: 'WAIT_FOR_DATA',
+      passA: false,
+      passB: false,
+      rolling5dGt60Count: 0,
+      maxConsecutiveRolling5dGt60: 0,
+      dailyGt60Count,
+      valid30dCount,
+      total30dSessions,
+    };
   }
+
+  const passA = sumValid / 30 >= 60.0;
+  const passB = dailyGt60Count >= 5;
+  const deliveryCategory: DeliveryCategory =
+    passA && passB ? 'A_AND_B' : passA ? 'A_ONLY' : passB ? 'B_ONLY' : 'NONE';
 
   return {
     deliveryCategory,
     passA,
     passB,
-    rolling5dGt60Count,
-    maxConsecutiveRolling5dGt60,
+    // Retained as zero for API compatibility; A/B streak is computed across daily 30-session slices.
+    rolling5dGt60Count: 0,
+    maxConsecutiveRolling5dGt60: 0,
     dailyGt60Count,
     valid30dCount,
     total30dSessions,
@@ -362,29 +319,19 @@ export function buildSeriesDeliveryTimeline(
 }
 
 /**
- * Evaluates 30-calendar-day Delivery Cycle A and Cycle B as of `asOfDate`.
+ * Evaluates Delivery A and B over the latest 30 NSE trading sessions as of `asOfDate`.
  *
- * Cycle A:
- * - Evaluates each rolling 5-trading-session window `[i - 4 .. i]` inside the 30-day window
- *   INDEPENDENTLY. All 5 consecutive trading sessions in the window must have valid finite
- *   `delivPer` (gaps with `null` are NOT skipped/collapsed), and the 5-session arithmetic
- *   mean must be >= 60.0%.
- * - Requires at least 5 CONSECUTIVE qualifying rolling 5-trading-session windows
- *   (`maxConsecutiveRolling5dGt60 >= 5`) within the 30-day lookback.
- *
- * Cycle B:
- * - Requires at least 5 individual trading sessions with `delivPer >= 60.0%` within the
- *   30-day lookback.
- *
- * Preserves existing IPO short-window rules (`2 <= valid30dCount < 5` for IPOs).
+ * Cycle A: arithmetic mean Delivery % across all 30 trading sessions must be >= 60%.
+ * Cycle B: at least 5 of those same 30 sessions must individually have Delivery >= 60%.
+ * A and B are both required on each of 5 consecutive evaluation sessions for a confirmed streak.
+ * Missing/invalid session data fails closed as WAIT_FOR_DATA; IPOs do not use a shortened window.
  */
 export function computeDeliveryCategoryAtSlice(
   seriesSlice: ReadonlyArray<DeliverySessionInput>,
   asOfDate: string,
   isIpo: boolean
 ): DeliverySliceResult {
-  const asOfMs = Date.parse(`${asOfDate}T00:00:00Z`);
-  if (!Number.isFinite(asOfMs)) {
+  if (!Number.isFinite(Date.parse(`${asOfDate}T00:00:00Z`))) {
     return {
       deliveryCategory: 'WAIT_FOR_DATA',
       passA: false,
@@ -397,16 +344,9 @@ export function computeDeliveryCategoryAtSlice(
     };
   }
 
-  const cutoff30dMs = asOfMs - 29 * 24 * 60 * 60 * 1000;
   const timeline = normalizeTimeline(seriesSlice, asOfDate);
-
-  // Preserve every trading session in the 30-day inclusive window without dropping nulls
-  const sessions30d = timeline.filter((d) => {
-    const ms = Date.parse(`${d.date}T00:00:00Z`);
-    return Number.isFinite(ms) && ms >= cutoff30dMs && ms <= asOfMs;
-  });
-
-  return evaluateDeliveryWindowRange(sessions30d, 0, sessions30d.length - 1, isIpo);
+  const startIdx = Math.max(0, timeline.length - 30);
+  return evaluateDeliveryWindowRange(timeline, startIdx, timeline.length - 1, isIpo);
 }
 
 /**
@@ -459,49 +399,25 @@ export function computeDynamicDeliveryStreak(
     };
   }
 
-  const dateMs = new Float64Array(timeline.length);
-  let allDatesFinite = true;
-  for (let k = 0; k < timeline.length; k++) {
-    const ms = Date.parse(`${timeline[k].date}T00:00:00Z`);
-    dateMs[k] = ms;
-    if (!Number.isFinite(ms)) allDatesFinite = false;
-  }
-
   let totalQualifyingSessions = 0;
   let consecutiveStreak = 0;
   let firstStreakDate = '';
   let streakOpen = true;
   let latestCategory: DeliveryCategory = 'NONE';
   const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
-  const windowDaysMs = 29 * 24 * 60 * 60 * 1000;
-  let startPtr = timeline.length - 1;
 
-  for (let i = timeline.length - 1; i >= 0; i--) {
+  // Each point is evaluated against its trailing 30 trading sessions, not calendar days.
+  for (let i = 0; i < timeline.length; i++) {
     const sliceDate = timeline[i].date;
     const isIpoAtDate =
       typeof isIpoOrResolver === 'function' ? isIpoOrResolver(sliceDate) : isIpoOrResolver;
+    const startIdx = Math.max(0, i - 29);
+    const res = evaluateDeliveryWindowRange(timeline, startIdx, i, isIpoAtDate);
 
-    let res: DeliverySliceResult;
-    if (allDatesFinite) {
-      const asOfMs = dateMs[i];
-      const cutoff30dMs = asOfMs - windowDaysMs;
-      if (startPtr > i) startPtr = i;
-      while (startPtr > 0 && dateMs[startPtr - 1] >= cutoff30dMs) {
-        startPtr--;
-      }
-      while (startPtr <= i && dateMs[startPtr] < cutoff30dMs) {
-        startPtr++;
-      }
-      res = evaluateDeliveryWindowRange(timeline, startPtr, i, isIpoAtDate);
-    } else {
-      res = computeDeliveryCategoryAtSlice(timeline.slice(0, i + 1), sliceDate, isIpoAtDate);
-    }
+    if (i === timeline.length - 1) latestCategory = res.deliveryCategory;
 
-    if (i === timeline.length - 1) {
-      latestCategory = res.deliveryCategory;
-    }
-
-    if (isDeliveryAB(res.deliveryCategory)) {
+    // The required streak is five consecutive sessions where BOTH A and B pass.
+    if (res.deliveryCategory === 'A_AND_B') {
       totalQualifyingSessions++;
       if (streakOpen) {
         consecutiveStreak++;
@@ -509,6 +425,8 @@ export function computeDynamicDeliveryStreak(
       }
     } else {
       streakOpen = false;
+      consecutiveStreak = 0;
+      firstStreakDate = '';
     }
   }
 
@@ -521,10 +439,12 @@ export function computeDynamicDeliveryStreak(
     deliveryStatus =
       latestCategory === 'WAIT_FOR_DATA' ? 'WAIT_FOR_DATA' : 'T2T_MANDATORY_DELIVERY';
   } else {
-    deliveryStatus = isDeliveryAB(latestCategory)
-      ? consecutiveStreak > 1
+    deliveryStatus = latestCategory === 'A_AND_B'
+      ? consecutiveStreak >= 5
         ? `ACTIVE_STREAK_${consecutiveStreak}D`
-        : 'NEW_QUALIFIER'
+        : consecutiveStreak > 1
+          ? `ACTIVE_STREAK_${consecutiveStreak}D`
+          : 'NEW_QUALIFIER'
       : latestCategory;
   }
 
