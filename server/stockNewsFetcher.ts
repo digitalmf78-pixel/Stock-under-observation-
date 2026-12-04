@@ -468,11 +468,33 @@ function mapBseAnnouncementTag(ann: CorporateAnnouncementItem): string {
   return 'Announcement';
 }
 
-function isRecentWithinDays(dateIso: string, maxDays = 14): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return false;
-  const dt = Date.parse(`${dateIso}T00:00:00Z`);
-  if (!Number.isFinite(dt)) return false;
-  return Date.now() - dt <= maxDays * 86400000;
+export function isRecentWithinDays(
+  dateIso: string,
+  maxDays = 14,
+  referenceDateIso = toIstDateIso()
+): boolean {
+  if (
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateIso) ||
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(referenceDateIso) ||
+    !Number.isFinite(maxDays) ||
+    maxDays < 0
+  ) {
+    return false;
+  }
+
+  const itemMs = Date.parse(`${dateIso}T00:00:00Z`);
+  const referenceMs = Date.parse(`${referenceDateIso}T00:00:00Z`);
+  if (
+    !Number.isFinite(itemMs) ||
+    !Number.isFinite(referenceMs) ||
+    new Date(itemMs).toISOString().slice(0, 10) !== dateIso ||
+    new Date(referenceMs).toISOString().slice(0, 10) !== referenceDateIso
+  ) {
+    return false;
+  }
+
+  const ageDays = (referenceMs - itemMs) / 86_400_000;
+  return ageDays >= 0 && ageDays <= maxDays;
 }
 
 export async function fetchStockNews(
