@@ -148,7 +148,11 @@ function evaluateDeliveryWindowRange(
       ? 'GAP'
       : normalizeSeriesCode(endpointRawSeries);
 
-  if (endpointSeries === 'UNKNOWN' || endpointSeries === CONFLICT_SERIES_TOKEN) {
+  if (
+    endpointSeries === 'UNKNOWN' ||
+    endpointSeries === CONFLICT_SERIES_TOKEN ||
+    endpointSeries === 'GAP'
+  ) {
     return {
       deliveryCategory: 'WAIT_FOR_DATA',
       passA: false,
