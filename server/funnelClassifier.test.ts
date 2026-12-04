@@ -285,6 +285,9 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
     const classifiedRows: SequentialFunnelRowInput[] = stocks.map((s) => ({
       symbol: s.symbol,
       deliveryCategory: s.deliveryCategory,
+      maxConsecutiveRolling5dGt60: s.maxConsecutiveRolling5dGt60,
+      dailyGt60Count: s.dailyGt60Count,
+      valid30dCount: s.valid30dCount,
       liquidityPass: s.liquidityPass ?? true,
       liquidityTier: 'STRONG',
       rvolBand: s.rvolBand ?? 'HIGH',
