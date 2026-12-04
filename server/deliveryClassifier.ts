@@ -404,6 +404,7 @@ export function computeDynamicDeliveryStreak(
   let firstStreakDate = '';
   let latestCategory: DeliveryCategory = 'NONE';
   const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
+  const qualifyingBySession = new Array<boolean>(timeline.length).fill(false);
 
   // Each point is evaluated against its trailing 30 trading sessions, not calendar days.
   for (let i = 0; i < timeline.length; i++) {
@@ -414,19 +415,16 @@ export function computeDynamicDeliveryStreak(
     const res = evaluateDeliveryWindowRange(timeline, startIdx, i, isIpoAtDate);
 
     if (i === timeline.length - 1) latestCategory = res.deliveryCategory;
-
-    // The required streak is five consecutive sessions where BOTH A and B pass.
     if (res.deliveryCategory === 'A_AND_B') {
+      qualifyingBySession[i] = true;
       totalQualifyingSessions++;
-      if (streakOpen) {
-        consecutiveStreak++;
-        firstStreakDate = sliceDate;
-      }
-    } else {
-      streakOpen = false;
-      consecutiveStreak = 0;
-      firstStreakDate = '';
     }
+  }
+
+  // The current streak is the unbroken run ending on the latest session.
+  for (let i = timeline.length - 1; i >= 0 && qualifyingBySession[i]; i--) {
+    consecutiveStreak++;
+    firstStreakDate = timeline[i].date;
   }
 
   let deliveryStatus: string;
