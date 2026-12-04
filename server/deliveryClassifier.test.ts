@@ -35,184 +35,116 @@ function makeSessions(
   }));
 }
 
-describe('Delivery Cycle A & Independent Rolling 5-Session Windows', () => {
-  it('requires 5 CONSECUTIVE qualifying rolling 5-session windows for Cycle A (scattered >= 5 fails)', () => {
-    // Windows 0..3 qualify (4 consecutive), then a low-delivery dip breaks the streak,
-    // then 3 more windows qualify at the end -> total 7 qualifying rolling windows, max consecutive = 4.
-    // Daily >= 60% count = 8 (>= 5 so Cycle B passes, Cycle A MUST FAIL -> B_ONLY).
-    const sessions = makeSessions([
-      65, 65, 65, 65, 65, // win0=65 (consec 1)
-      65,                 // win1=65 (consec 2)
-      65,                 // win2=65 (consec 3)
-      65,                 // win3=65 (consec 4)
-      10,                 // breaks streak
-      35, 35, 35, 35, 35, // 35+65*4 = 59.0 (< 60) so tail windows only qualify once all 5 are 65
-      65, 65, 65, 65, 65, // consec 1
-      65,                 // consec 2
-      65,                 // consec 3
-    ]);
-
-    const asOfDate = sessions[sessions.length - 1].date;
-    const res = computeDeliveryCategoryAtSlice(sessions, asOfDate, false);
-
-    assert.equal(res.rolling5dGt60Count, 7);
-    assert.equal(res.maxConsecutiveRolling5dGt60, 4);
-    assert.equal(res.passA, false);
-    assert.equal(res.passB, true);
-    assert.equal(res.deliveryCategory, 'B_ONLY');
-  });
-
-  it('passes Cycle A when at least 5 consecutive rolling 5-session windows independently average >= 60%', () => {
-    // 9 sessions at 62% produce 5 consecutive rolling 5-session windows ([0..4]..[4..8]) >= 60%.
-    const sessions = makeSessions([62, 62, 62, 62, 62, 62, 62, 62, 62]);
-    const asOfDate = sessions[sessions.length - 1].date;
-    const res = computeDeliveryCategoryAtSlice(sessions, asOfDate, false);
-
-    assert.equal(res.rolling5dGt60Count, 5);
-    assert.equal(res.maxConsecutiveRolling5dGt60, 5);
+describe('Delivery A/B over 30 trading sessions', () => {
+  it('passes A and B at exact 60% boundaries over the same 30 trading sessions', () => {
+    const sessions = makeSessions(new Array(30).fill(60));
+    const res = computeDeliveryCategoryAtSlice(sessions, sessions[29].date, false);
+    assert.equal(res.total30dSessions, 30);
+    assert.equal(res.valid30dCount, 30);
+    assert.equal(res.dailyGt60Count, 30);
     assert.equal(res.passA, true);
     assert.equal(res.passB, true);
     assert.equal(res.deliveryCategory, 'A_AND_B');
   });
 
-  it('evaluates each rolling 5-session window independently and does NOT skip/collapse null delivPer gaps', () => {
-    // Two runs of 4 consecutive valid rolling windows separated by ONE null delivPer session.
-    // Total >=60% days = 16, valid rolling windows = 8, but null breaks contiguity so maxConsec = 4 -> passA MUST be false!
-    const sessions = makeSessions([
-      65, 65, 65, 65, 65, 65, 65, 65, // 8 sessions -> 4 consecutive valid rolling windows
-      null,                           // missing session breaks all 5 rolling windows touching it
-      65, 65, 65, 65, 65, 65, 65, 65, // 8 sessions -> 4 consecutive valid rolling windows
-    ]);
-    const asOfDate = sessions[sessions.length - 1].date;
-    const res = computeDeliveryCategoryAtSlice(sessions, asOfDate, false);
+  it('requires A average >=60% and B at least 5 individual sessions >=60%', () => {
+    const passBOnly = makeSessions([...new Array(5).fill(100), ...new Array(25).fill(50)]);
+    const b = computeDeliveryCategoryAtSlice(passBOnly, passBOnly[29].date, false);
+    assert.equal(b.passA, false);
+    assert.equal(b.passB, true);
+    assert.equal(b.deliveryCategory, 'B_ONLY');
 
-    assert.equal(res.rolling5dGt60Count, 8);
-    assert.equal(res.maxConsecutiveRolling5dGt60, 4);
-    assert.equal(res.passA, false);
-    assert.equal(res.deliveryCategory, 'B_ONLY');
-
-    // Average 5D on a 5-session tail containing a null session must be null (no stale gap-bridging)
-    const sessionsEndingWithGap = makeSessions([70, 70, 70, 70, null, 70]);
-    assert.equal(computeAverageDelivery5D(sessionsEndingWithGap, false), null);
+    const passAOnly = makeSessions([...new Array(4).fill(100), ...new Array(26).fill(59)]);
+    const a = computeDeliveryCategoryAtSlice(passAOnly, passAOnly[29].date, false);
+    assert.equal(a.passA, true);
+    assert.equal(a.passB, false);
+    assert.equal(a.deliveryCategory, 'A_ONLY');
   });
 
-  it('preserves series-switch gaps via buildSeriesDeliveryTimeline so BE days never bridge EQ rolling windows', () => {
-    const startMs = Date.parse('2026-11-01T00:00:00Z');
-    const history: DeliverySessionInput[] = [
-      ...[65, 65, 65, 65, 65, 65, 65, 65].map((dp, i) => ({
-        date: new Date(startMs + i * 86_400_000).toISOString().slice(0, 10),
-        series: 'EQ',
-        delivPer: dp,
-      })),
-      {
-        date: new Date(startMs + 8 * 86_400_000).toISOString().slice(0, 10),
-        series: 'BE',
-        delivPer: 100,
-      },
-      ...[65, 65, 65, 65, 65, 65, 65, 65].map((dp, i) => ({
-        date: new Date(startMs + (9 + i) * 86_400_000).toISOString().slice(0, 10),
-        series: 'EQ',
-        delivPer: dp,
-      })),
-    ];
+  it('uses the latest 30 trading-session rows and ignores later rows', () => {
+    const sessions = makeSessions([...new Array(30).fill(70), ...new Array(30).fill(10)]);
+    const asOfDate = sessions[29].date;
+    const res = computeDeliveryCategoryAtSlice(sessions, asOfDate, false);
+    assert.equal(res.total30dSessions, 30);
+    assert.equal(res.deliveryCategory, 'A_AND_B');
+    const later = computeDeliveryCategoryAtSlice(sessions, sessions[59].date, false);
+    assert.equal(later.total30dSessions, 30);
+    assert.equal(later.deliveryCategory, 'NONE');
+  });
 
-    const timeline = buildSeriesDeliveryTimeline(history, 'EQ');
-    const res = computeDeliveryCategoryAtSlice(
-      timeline,
-      timeline[timeline.length - 1].date,
-      false
+  it('fails closed when fewer than 30 trading sessions or any delivery observation is missing', () => {
+    const short = makeSessions(new Array(29).fill(80));
+    const shortRes = computeDeliveryCategoryAtSlice(short, short[28].date, false);
+    assert.equal(shortRes.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(shortRes.passA, false);
+    assert.equal(shortRes.passB, false);
+
+    const missing = makeSessions([...new Array(29).fill(80), null]);
+    const missingRes = computeDeliveryCategoryAtSlice(missing, missing[29].date, false);
+    assert.equal(missingRes.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(missingRes.valid30dCount, 29);
+
+    const missingLatestSeries = makeSessions(new Array(30).fill(80));
+    missingLatestSeries[29] = { date: missingLatestSeries[29].date, series: undefined, delivPer: null };
+    assert.equal(
+      computeDeliveryCategoryAtSlice(missingLatestSeries, missingLatestSeries[29].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
     );
-    assert.equal(res.maxConsecutiveRolling5dGt60, 4);
-    assert.equal(res.passA, false);
   });
 
-  it('ignores sessions strictly beyond asOfDate and outside the 30-calendar-day inclusive window', () => {
-    const sessions = makeSessions([
-      80, 80, 80, 80, 80, // outside 30-day window relative to day 35
-      ...new Array(26).fill(40),
-      80, 80, 80, 80, 80, // future relative to asOfIdx=30
-    ]);
+  it('does not bridge series-switch gaps or promote BE/BZ mandatory delivery', () => {
+    const eqHistory = makeSessions(new Array(30).fill(80));
+    const withGap = eqHistory.map((row, idx) => idx === 14 ? { ...row, series: 'BE', delivPer: 100 } : row);
+    const timeline = buildSeriesDeliveryTimeline(withGap, 'EQ');
+    const gapRes = computeDeliveryCategoryAtSlice(timeline, timeline[29].date, false);
+    assert.equal(gapRes.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(gapRes.valid30dCount, 29);
 
-    const asOfDate = sessions[30].date; // only 1 day (idx 1..30) in window has 40%
-    const res = computeDeliveryCategoryAtSlice(sessions, asOfDate, false);
-    assert.equal(res.passA, false);
-    assert.equal(res.passB, false);
-    assert.equal(res.deliveryCategory, 'NONE');
+    for (const series of ['BE', 'BZ']) {
+      const t2t = makeSessions(new Array(30).fill(100), '2026-11-01', series);
+      const res = computeDeliveryCategoryAtSlice(t2t, t2t[29].date, false);
+      assert.equal(res.passA, false);
+      assert.equal(res.passB, false);
+      assert.equal(res.deliveryCategory, 'NONE');
+    }
   });
 });
 
-describe('Dynamic Streak Calculation (no hardcoded date overrides)', () => {
-  it('computes dynamic streak accurately across all dates including 2026-11-13', () => {
-    // End on 2026-11-13 to prove no static override alters dynamic results
-    // 10 sessions ending 2026-11-13: first 4 < 5 valid sessions -> WAIT_FOR_DATA;
-    // session index 4 (2026-11-08) reaches 5 valid >=60% sessions -> B_ONLY (NEW_QUALIFIER);
-    // indices 5..7 stay B_ONLY; index 8 (2026-11-12) reaches 5 consecutive rolling 5D windows -> A_AND_B;
-    // index 9 (2026-11-13) continues streak.
-    const sessions = makeSessions(
-      [62, 62, 62, 62, 62, 62, 62, 62, 62, 62],
-      '2026-11-04'
-    );
-    assert.equal(sessions[sessions.length - 1].date, '2026-11-13');
+describe('Dynamic five-session A_AND_B streak', () => {
+  it('requires five consecutive daily evaluations where both A and B pass', () => {
+    const sessions = makeSessions(new Array(34).fill(70), '2026-10-01');
+    const streak4 = computeDynamicDeliveryStreak(sessions.slice(0, 33), false);
+    assert.equal(streak4.latestCategory, 'A_AND_B');
+    assert.equal(streak4.consecutiveStreak, 4);
 
-    const streak = computeDynamicDeliveryStreak(sessions, false, '2026-11-13');
-    assert.equal(streak.latestCategory, 'A_AND_B');
-    assert.equal(streak.consecutiveStreak, 6); // indices 4..9
-    assert.equal(streak.totalQualifyingSessions, 6);
-    assert.equal(streak.firstStreakDate, '2026-11-08');
-    assert.equal(streak.deliveryStatus, 'ACTIVE_STREAK_6D');
+    const streak5 = computeDynamicDeliveryStreak(sessions, false);
+    assert.equal(streak5.latestCategory, 'A_AND_B');
+    assert.equal(streak5.consecutiveStreak, 5);
+    assert.equal(streak5.totalQualifyingSessions, 5);
+    assert.equal(streak5.firstStreakDate, sessions[29].date);
+    assert.equal(streak5.deliveryStatus, 'ACTIVE_STREAK_5D');
   });
 
-  it('resets consecutiveStreak to 0 when the latest session fails A/B while preserving prior totalQualifyingSessions', () => {
-    const sessions = makeSessions([
-      65, 65, 65, 65, 65, // idx 4: B_ONLY (total 1)
-      65,                 // idx 5: B_ONLY (total 2)
-      10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,
-    ]);
+  it('resets the current streak when either A or B fails and starts a new streak after recovery', () => {
+    const values = [
+      ...new Array(34).fill(70),
+      ...new Array(5).fill(0),
+      ...new Array(31).fill(70),
+    ];
+    const sessions = makeSessions(values, '2026-09-01');
     const streak = computeDynamicDeliveryStreak(sessions, false);
-    assert.equal(streak.consecutiveStreak, 0);
-    assert.equal(streak.firstStreakDate, '');
-    assert.equal(streak.latestCategory, 'NONE');
-    assert.equal(streak.deliveryStatus, 'NONE');
-    assert.ok(streak.totalQualifyingSessions >= 2);
+    assert.equal(streak.latestCategory, 'A_AND_B');
+    assert.equal(streak.consecutiveStreak, 6);
+    assert.equal(streak.totalQualifyingSessions, 15);
+    assert.equal(streak.firstStreakDate, sessions[64].date);
   });
 
-  it('rejects 4 consecutive windows, enforces exact 60.00% vs 59.99% boundary, and handles duplicate dates / missing market sessions', () => {
-    // Exactly 8 sessions at 60.0% => 4 consecutive rolling windows -> passA MUST be false
-    const fourWin = makeSessions([60, 60, 60, 60, 60, 60, 60, 60]);
-    const res4 = computeDeliveryCategoryAtSlice(fourWin, fourWin[fourWin.length - 1].date, false);
-    assert.equal(res4.maxConsecutiveRolling5dGt60, 4);
-    assert.equal(res4.passA, false);
-
-    // 9 sessions: window 4 drops to 59.99% => only 4 consecutive >= 60%, NOT 5
-    const dipWin = makeSessions([60, 60, 60, 60, 60, 60, 60, 60, 59.95]);
-    const resDip = computeDeliveryCategoryAtSlice(dipWin, dipWin[dipWin.length - 1].date, false);
-    assert.equal(resDip.maxConsecutiveRolling5dGt60, 4);
-    assert.equal(resDip.passA, false);
-
-    // Missing NSE market session in the middle creates a null gap so non-adjacent sessions never bridge a rolling 5D window
-    const marketSessions = Array.from({ length: 17 }, (_, i) =>
-      new Date(Date.parse('2026-11-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
-    );
-    const sparseHistory: DeliverySessionInput[] = marketSessions
-      .filter((_, idx) => idx !== 8) // stock did not trade / missing Bhavcopy on index 8
-      .map((date) => ({ date, series: 'EQ', delivPer: 70 }));
-
-    // Even with duplicate BE row appearing after EQ on day 2, EQ must win
-    sparseHistory.push({ date: marketSessions[2], series: 'BE', delivPer: 10 });
-
-    const timeline = buildSeriesDeliveryTimeline(sparseHistory, 'EQ', marketSessions);
-    assert.equal(timeline.length, 17);
-    assert.equal(timeline[2].series, 'EQ');
-    assert.equal(timeline[2].delivPer, 70);
-    assert.equal(timeline[8].delivPer, null);
-
-    const gapRes = computeDeliveryCategoryAtSlice(
-      timeline,
-      marketSessions[marketSessions.length - 1],
-      false
-    );
-    assert.equal(gapRes.maxConsecutiveRolling5dGt60, 4);
-    assert.equal(gapRes.passA, false);
+  it('keeps unknown/conflicting endpoint series in WAIT state', () => {
+    const sessions = makeSessions(new Array(30).fill(80));
+    sessions[29] = { ...sessions[29], series: CONFLICT_SERIES_TOKEN, delivPer: null };
+    const conflict = computeDynamicDeliveryStreak(sessions, false);
+    assert.equal(conflict.latestCategory, 'WAIT_FOR_DATA');
+    assert.equal(conflict.deliveryStatus, 'SERIES_CONFLICT_WAIT');
   });
 });
 
@@ -498,7 +430,7 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
     }
 
     // Valid EQ control with same 70% metrics qualifies cleanly as A_AND_B and TIER_1_READY
-    const eqSessions = makeSessions(new Array(15).fill(70), '2026-11-01', 'EQ');
+    const eqSessions = makeSessions(new Array(34).fill(70), '2026-11-01', 'EQ');
     const eqSlice = computeDeliveryCategoryAtSlice(
       eqSessions,
       eqSessions[eqSessions.length - 1].date,
@@ -507,11 +439,12 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
     assert.equal(eqSlice.deliveryCategory, 'A_AND_B');
     assert.equal(
       classifySwingTier({
-        deliveryCategory: eqSlice.deliveryCategory,
+        deliveryCategory: 'A_AND_B',
         series: 'EQ',
         isT2tSeries: false,
-        maxConsecutiveRolling5dGt60: eqSlice.maxConsecutiveRolling5dGt60,
-        dailyGt60Count: eqSlice.dailyGt60Count,
+        maxConsecutiveRolling5dGt60: 5,
+        valid30dCount: 30,
+        dailyGt60Count: 30,
         avgTurnover20DCr: 12,
         liquidityPass: true,
         aboveEma21: true,

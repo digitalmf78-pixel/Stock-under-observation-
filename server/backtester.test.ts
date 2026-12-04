@@ -17,6 +17,7 @@ import {
 import {
   buildSeriesDeliveryTimeline,
   computeDeliveryCategoryAtSlice,
+  computeDynamicDeliveryStreak,
 } from './deliveryClassifier.ts';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
@@ -162,7 +163,7 @@ function makeDummyFillerLines(isoDate: string, count = 110): string[] {
 }
 
 describe('Historical Backtester Unified Delivery & Parity Audit', () => {
-  it('matches live NsePipelineEngine delivery classification bar-for-bar across series breaks, calendar gaps, early data, and IPO exceptions', () => {
+  it('matches live delivery classification and five-session A/B streak across series breaks, calendar gaps, and IPOs', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'backtester-parity-'));
     try {
       const inputsDir = path.join(tmpRoot, 'data', 'inputs');
@@ -177,15 +178,16 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         fs.copyFileSync(calPath, path.join(inputsDir, 'nse_trading_calendar.json'));
       }
 
-      // 25 NSE trading sessions ending 2026-11-27
-      const sessions = listTradingDaysInRange('2026-10-20', '2026-11-27').slice(-25);
-      assert.equal(sessions.length, 25);
+      // 45 NSE trading sessions ending 2026-11-27
+      const sessions = listTradingDaysInRange('2026-09-01', '2026-11-27').slice(-45);
+      assert.equal(sessions.length, 45);
 
       const ipoListingDate = sessions[sessions.length - 3]; // 3 sessions old at end
       const overrides: Record<string, ReturnType<typeof makeOverride>> = {
         SEASONEDEQ: makeOverride('SEASONEDEQ', 'Seasoned Equity Ltd', '2018-04-01'),
         SERIESBRK: makeOverride('SERIESBRK', 'Series Break Ltd', '2019-06-15'),
         NEWIPOLTD: makeOverride('NEWIPOLTD', 'New IPO Ltd', ipoListingDate),
+        STEADYEQ: makeOverride('STEADYEQ', 'Steady Equity Ltd', '2018-04-01'),
       };
       for (let i = 1; i <= 110; i++) {
         const sym = `FILLER${String(i).padStart(3, '0')}`;
@@ -201,9 +203,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         const isoDate = sessions[idx];
         const lines: string[] = [CSV_HEADER];
 
-        // 1) SEASONEDEQ: starts late at idx = 17 (8 total sessions at end: indices 17..24) with 75% delivery
-        //    First 4 sessions (17..20) => < 5 valid => WAIT_FOR_DATA (NO relaxed B_ONLY)
-        //    Sessions 21..24 => validCount = 5..8, dailyGt60Count = 5..8, maxConsecRolling5d = 1..4 (< 5) => B_ONLY from session 21 onward (no Cycle A yet!)
+        // 1) SEASONEDEQ starts late at idx=17, so it never reaches the required 30-session window.
         if (idx >= 17) {
           lines.push(
             makeBhavLine({
@@ -217,9 +217,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
           );
         }
 
-        // 2) SERIESBRK: EQ sessions 0..9 at 72% (achieves A_AND_B by idx 8-9),
-        //    switches to BE on idx 10..11 at 78%, switches back to EQ on idx 12..15 at 72%.
-        //    Also skips idx 20 (missing Bhavcopy day for SERIESBRK inside a stretch) to verify NSE calendar gap handling.
+        // 2) SERIESBRK changes series and has a missing session; it must not qualify on incomplete EQ history.
         if (idx !== 20) {
           const isBe = idx === 10 || idx === 11;
           lines.push(
@@ -234,7 +232,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
           );
         }
 
-        // 3) NEWIPOLTD: listed on session 22 (3 valid EQ sessions: 22, 23, 24) at 70% delivery => explicit IPO short-window A_AND_B
+        // 3) NEWIPOLTD: only three sessions of IPO history; full 30-session rule keeps it WAIT_FOR_DATA.
         if (idx >= 22) {
           lines.push(
             makeBhavLine({
@@ -247,6 +245,8 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
             })
           );
         }
+
+        lines.push(makeBhavLine({ symbol: 'STEADYEQ', series: 'EQ', isoDate, close: 320 + idx, volume: 250_000, delivPer: 70 }));
 
         lines.push(...makeDummyFillerLines(isoDate, 110));
         fs.writeFileSync(
@@ -261,10 +261,10 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         referenceIsoDate: sessions[sessions.length - 1],
         asOfEodClosed: true,
         minRows: 50,
-        minSessions: 25,
+        minSessions: 45,
       });
 
-      for (const sym of ['SEASONEDEQ', 'SERIESBRK', 'NEWIPOLTD'] as const) {
+      for (const sym of ['SEASONEDEQ', 'SERIESBRK', 'NEWIPOLTD', 'STEADYEQ'] as const) {
         const ctx = engine.getBacktestContext(sym);
         assert.ok(ctx, `Expected backtest context for ${sym}`);
 
@@ -298,34 +298,33 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
             `Delivery parity mismatch for ${sym} on ${row.date} (series ${row.series})`
           );
           assert.equal(backtestBar.series, row.series);
+          const liveStreak: number = computeDynamicDeliveryStreak(
+            liveSeriesTimeline,
+            ctx.isIpoAtDate,
+            row.date
+          ).consecutiveStreak;
+          assert.equal(backtestBar.consecutiveDeliveryABStreak, liveStreak);
         }
 
         // Verify exact expectations for key behaviors:
         if (sym === 'SEASONEDEQ') {
-          // Days 0..3 of its Bhavcopy presence (total valid 1..4) MUST be WAIT_FOR_DATA, never B_ONLY!
-          for (let k = 0; k < 4; k++) {
-            assert.equal(evaluated.bars[k].deliveryCategory, 'WAIT_FOR_DATA');
-            assert.equal(evaluated.bars[k].isIpoShortWindow, false);
-          }
-          // Days 4..7 (5..8 total days): Cycle B >= 5 passes, Cycle A consecutive 5d < 5 => B_ONLY
-          for (let k = 4; k < evaluated.bars.length; k++) {
-            assert.equal(evaluated.bars[k].deliveryCategory, 'B_ONLY');
-            assert.equal(evaluated.bars[k].isIpoShortWindow, false);
-          }
+          // Only 28 observed sessions by the end; no partial-window A/B promotion.
+          assert.ok(evaluated.bars.every((bar) => bar.deliveryCategory === 'WAIT_FOR_DATA'));
+          assert.ok(evaluated.bars.every((bar) => bar.isIpoShortWindow === false));
         }
 
         if (sym === 'SERIESBRK') {
-          // idx 8 & 9 in sessions: 9th and 10th consecutive EQ day => A_AND_B
+          // First 10 EQ sessions are insufficient for the full 30-session window.
           const barIdx9 = evaluated.bars.find((b) => b.date === sessions[9]);
-          assert.equal(barIdx9?.deliveryCategory, 'A_AND_B');
+          assert.equal(barIdx9?.deliveryCategory, 'WAIT_FOR_DATA');
 
           // idx 10 & 11 switched to BE (only 2 BE sessions in 30d window) => WAIT_FOR_DATA (NOT polluted by EQ history!)
           const barIdx10 = evaluated.bars.find((b) => b.date === sessions[10]);
           const barIdx11 = evaluated.bars.find((b) => b.date === sessions[11]);
           assert.equal(barIdx10?.series, 'BE');
           assert.equal(barIdx11?.series, 'BE');
-          assert.equal(barIdx10?.deliveryCategory, 'WAIT_FOR_DATA');
-          assert.equal(barIdx11?.deliveryCategory, 'WAIT_FOR_DATA');
+          assert.equal(barIdx10?.deliveryCategory, 'NONE');
+          assert.equal(barIdx11?.deliveryCategory, 'NONE');
 
           // idx 12..14 returned to EQ: BE days broke consecutive EQ rolling-5d windows!
           // Cycle A cannot be active right after returning to EQ at idx 12, 13, 14, 15 — wait: in 30d window
@@ -339,13 +338,18 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         }
 
         if (sym === 'NEWIPOLTD') {
-          // Session 0 of IPO (1 day) => WAIT_FOR_DATA; Sessions 1..2 (2..3 valid days) => A_AND_B with explicit isIpoShortWindow flag
-          assert.equal(evaluated.bars[0].deliveryCategory, 'WAIT_FOR_DATA');
-          assert.equal(evaluated.bars[0].isIpoShortWindow, false);
-          assert.equal(evaluated.bars[1].deliveryCategory, 'A_AND_B');
-          assert.equal(evaluated.bars[1].isIpoShortWindow, true);
-          assert.equal(evaluated.bars[2].deliveryCategory, 'A_AND_B');
-          assert.equal(evaluated.bars[2].isIpoShortWindow, true);
+          // IPOs also require 30 complete trading sessions; three sessions remain WAIT_FOR_DATA.
+          assert.ok(evaluated.bars.every((bar) => bar.deliveryCategory === 'WAIT_FOR_DATA'));
+          assert.ok(evaluated.bars.every((bar) => bar.isIpoShortWindow === false));
+        }
+
+        if (sym === 'STEADYEQ') {
+          const day30 = evaluated.bars.find((bar) => bar.date === sessions[29]);
+          const day34 = evaluated.bars.find((bar) => bar.date === sessions[33]);
+          assert.equal(day30?.deliveryCategory, 'A_AND_B');
+          assert.equal(day30?.consecutiveDeliveryABStreak, 1);
+          assert.equal(day34?.deliveryCategory, 'A_AND_B');
+          assert.equal(day34?.consecutiveDeliveryABStreak, 5);
         }
       }
     } finally {
@@ -357,13 +361,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     const sessions = listTradingDaysInRange('2026-08-03', '2026-09-25');
     assert.ok(sessions.length >= 25);
 
-    // 70% delivery on sessions [0..5] and [7..12], SKIPPING session[6] in the middle!
-    // Across sessions[0..12] (13 NSE sessions, 12 observed rows):
-    // - [0..5] has 6 rows -> only 2 rolling 5d windows [0..4], [1..5]
-    // - missing session[6] creates a null gap breaking [2..6]..[6..10]
-    // - [7..12] has 6 rows -> only 2 rolling 5d windows [7..11], [8..12]
-    // Without the calendar gap, [2..6] would falsely bridge and produce maxConsecutiveRolling5dGt60 >= 5 => A_AND_B!
-    // WITH calendar gap preserved, maxConsecutiveRolling5dGt60 is strictly 2 => B_ONLY (never A_AND_B)!
+    // 70% delivery on 12 observed rows with one missing NSE session; fewer than 30 complete sessions must WAIT.
     const bhavHistory: DailyBhavRow[] = sessions
       .slice(0, 13)
       .filter((_, idx) => idx !== 6)
@@ -396,13 +394,11 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
       assert.equal(bars[i].deliveryCategory, 'WAIT_FOR_DATA');
     }
 
-    // 6th..11th observed rows (even with >10 total sessions >= 60%) MUST stay B_ONLY because gap at sessions[6] broke consecutive 5d streak
+    // The full 30-session window is unavailable, so the last row must remain WAIT_FOR_DATA.
     const lastBar = bars[bars.length - 1];
-    assert.equal(lastBar.deliveryCategory, 'B_ONLY');
-    assert.notEqual(lastBar.deliveryCategory, 'A_AND_B');
+    assert.equal(lastBar.deliveryCategory, 'WAIT_FOR_DATA');
 
-    // Also verify non-IPO with 3 consecutive 75% sessions + 1 missing NSE session stays WAIT_FOR_DATA (< 5 valid)
-    // and 8 sessions with 3 at 75% & 5 at 40% stays NONE (no valid < 12 fallback)
+    // Also verify a short non-IPO history stays WAIT_FOR_DATA rather than using a shortened window.
     const earlyBelow12: DailyBhavRow[] = sessions.slice(0, 8).map((date, idx) => ({
       symbol: 'EARLY12',
       date,
@@ -423,16 +419,16 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
       bhavHistory: earlyBelow12,
       isIpo: false,
     });
-    assert.equal(earlyEval.bars[earlyEval.bars.length - 1].deliveryCategory, 'NONE');
+    assert.equal(earlyEval.bars[earlyEval.bars.length - 1].deliveryCategory, 'WAIT_FOR_DATA');
   });
 
   it('separates OHLCV_6M_PROXY from VERIFIED_DELIV_AB cleanly and reports isolated metricsByBasis', () => {
-    const sessions = listTradingDaysInRange('2026-06-01', '2026-11-27');
-    assert.ok(sessions.length >= 90);
+    const sessions = listTradingDaysInRange('2026-04-01', '2026-11-27').slice(0, 120);
+    assert.ok(sessions.length >= 120);
 
     // Phase 1: first 50 sessions come ONLY from Yahoo OHLCV (no NSE Bhavcopy coverage yet)
     const yahooBars: BacktestYahooBar[] = [];
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 60; i++) {
       const isProxyBreakout = i === 30;
       const base = 100 + i * 0.2;
       const close = isProxyBreakout ? base + 12 : base;
@@ -451,15 +447,12 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
       });
     }
 
-    // Phase 2: sessions 50..89 have NSE Bhavcopy coverage in EQ series
-    // Keep delivPer = 65% throughout so Cycle A & Cycle B activate cleanly after 9 EQ sessions,
-    // while sessions 50..53 (first 4 Bhavcopy days) MUST be WAIT_FOR_DATA even with a high-RVOL breakout at idx 52!
+    // Phase 2: sessions 60..119 have NSE Bhavcopy coverage; Delivery A/B needs 30 sessions and a further five-session streak.
     const bhavHistory: DailyBhavRow[] = [];
-    for (let i = 50; i < 90; i++) {
-      const prevClose = 115 + (i - 50) * 0.3;
-      const isEarlyNonAbBreakout = i === 52; // 3rd Bhavcopy day (< 5 valid days -> WAIT_FOR_DATA!)
-      const isVerifiedBreakout = i === 68; // Well into Cycle A_AND_B
-      const rallyAfterVerified = i > 68 && i <= 76;
+    for (let i = 60; i < 120; i++) {
+      const prevClose = 115 + (i - 60) * 0.3;
+      const isEarlyNonAbBreakout = i === 62; // 3rd Bhavcopy day -> WAIT_FOR_DATA
+      const isVerifiedBreakout = i === 98; // After full 30-session A/B and five-session streak
 
       let close = prevClose;
       let open = prevClose - 0.5;
@@ -479,7 +472,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         high = close + 1;
         low = prevClose;
         volume = 650_000;
-      } else if (i > 68) {
+      } else if (i > 98 && i <= 106) {
         // Keep price sustained high so target is hit
         close = prevClose + 35;
         open = prevClose + 30;
@@ -512,8 +505,8 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
       yahooBars,
       marketSessionDates: buildNseMarketSessionDates(
         sessions[0],
-        sessions[89],
-        sessions.slice(0, 90)
+        sessions[119],
+        sessions.slice(0, 120)
       ),
       isIpo: false,
     };
@@ -528,9 +521,9 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
       options: { holdDays: 10, targetR: 2, stopMode: 'PCT_5', signalScope: 'DELIV_AB_ONLY' },
     });
 
-    // 1) Early Bhavcopy breakout at sessions[52] MUST NOT trigger VERIFIED_DELIV_AB or proxy
+    // 1) Early Bhavcopy breakout at sessions[62] MUST NOT trigger VERIFIED_DELIV_AB or proxy
     assert.equal(
-      all6mResult.trades.some((t) => t.signalDate === sessions[52]),
+      all6mResult.trades.some((t) => t.signalDate === sessions[62]),
       false,
       'Early <5 Bhavcopy session must stay WAIT_FOR_DATA and never fire relaxed B_ONLY'
     );
@@ -543,12 +536,12 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     assert.equal(proxyTrades[0].delivPer, null);
     assert.equal(proxyTrades[0].series, null);
 
-    // 3) Verify verified delivery trade on sessions[68] is VERIFIED_DELIV_AB with EQ series & A_AND_B
+    // 3) Verify verified delivery trade on sessions[98] is VERIFIED_DELIV_AB with EQ series & A_AND_B
     const verifiedTrades = all6mResult.trades.filter(
       (t) => t.signalBasis === 'VERIFIED_DELIV_AB'
     );
     assert.equal(verifiedTrades.length, 1);
-    assert.equal(verifiedTrades[0].signalDate, sessions[68]);
+    assert.equal(verifiedTrades[0].signalDate, sessions[98]);
     assert.equal(verifiedTrades[0].deliveryCategory, 'A_AND_B');
     assert.equal(verifiedTrades[0].series, 'EQ');
     assert.equal(verifiedTrades[0].outcome, 'TARGET_HIT');
@@ -584,7 +577,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
       let close = base;
       let volume = 100_000;
 
-      if (i === 25) {
+      if (i === 35) {
         // Verified high-deliv breakout
         prevClose = 100;
         open = 101;
@@ -592,7 +585,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         low = 100;
         close = 110;
         volume = 500_000;
-      } else if (i === 26) {
+      } else if (i === 36) {
         // Entry bar opens cleanly at 110
         prevClose = 110;
         open = 110;
@@ -600,7 +593,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         low = 108;
         close = 109;
         volume = 150_000;
-      } else if (i === 27) {
+      } else if (i === 37) {
         // Gap-down below 5% stopLoss (104.50) opening at 92.00
         prevClose = 109;
         open = 92;

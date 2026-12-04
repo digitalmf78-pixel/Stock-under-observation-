@@ -18,6 +18,9 @@ function baseT1Candidate(
     avgTurnover20DCr: 12.5,
     liquidityPass: true,
     deliveryCategory: 'A_AND_B',
+    maxConsecutiveRolling5dGt60: 5,
+    dailyGt60Count: 5,
+    valid30dCount: 30,
     aboveEma21: true,
     delivQtyRatio: 1.45,
     rvol: 1.85,
@@ -46,7 +49,7 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
       'TIER_1_READY'
     );
     assert.equal(
-      classifySwingTier(baseT1Candidate({ deliveryCategory: 'B_ONLY', rsi14: 78 })),
+      classifySwingTier(baseT1Candidate({ deliveryCategory: 'A_AND_B', rsi14: 78 })),
       'TIER_1_READY'
     );
   });
@@ -184,17 +187,17 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
   it('applies filters strictly sequentially so every subsequent stage is <= previous and no eligible T1/T2/T3 stock is dropped', () => {
     const rows: SequentialFunnelRowInput[] = [
       // 1. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T1 Ready
-      { deliveryCategory: 'A_AND_B', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.5, swingTier: 'TIER_1_READY' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.5, swingTier: 'TIER_1_READY' },
       // 2. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T2 Accum (failed RSI/green)
-      { deliveryCategory: 'B_ONLY', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
       // 3. Passes Delivery A/B + Liquidity + RVOL HIGH + NONE tier (e.g. red candle & below EMA21) -> passes Step 4, excluded from Step 5
-      { deliveryCategory: 'A_ONLY', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.0, swingTier: 'NONE' },
+      { deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.0, swingTier: 'NONE' },
       // 4. Passes Delivery A/B + Liquidity + RVOL LOW + DelivQty>=1.2 + T2 Accum -> MUST reach Step 5
-      { deliveryCategory: 'A_AND_B', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'LOW', delivQtyRatio: 1.35, swingTier: 'TIER_2_ACCUMULATION' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'LOW', delivQtyRatio: 1.35, swingTier: 'TIER_2_ACCUMULATION' },
       // 5. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
-      { deliveryCategory: 'A_AND_B', liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.8, swingTier: 'NONE' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.8, swingTier: 'NONE' },
       // 6. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
-      { deliveryCategory: 'B_ONLY', liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'NONE' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'NONE' },
       // 7. Fails Delivery A/B + passes Liquidity + RVOL HIGH + T3 RVOL -> MUST reach Step 2..5
       { deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'TIER_3_RVOL_WATCH' },
       // 8. Fails Delivery A/B + fails Liquidity + RVOL LOW -> excluded at Step 2
@@ -205,14 +208,14 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
     assert.equal(m.universeMainboard, 8);
     assert.equal(m.funnelStep2FlowCount, 7); // rows 1..7 pass Delivery A/B OR RVOL HIGH
-    assert.equal(m.nonAbHighRvolCount, 1); // row 7
+    assert.equal(m.nonAbHighRvolCount, 2); // row 7
     assert.equal(m.funnelStep3LiquidityCount, 5); // rows 1,2,3,4,7
     assert.equal(m.funnelStep4TriggerCount, 5); // rows 1,2,3,7 (RVOL HIGH) + row 4 (DelivQty>=1.2)
     assert.equal(m.liquidHighRvolTotalCount, 4);
     assert.equal(m.liquidDelivExpLowRvolCount, 1);
-    assert.equal(m.deliveryAorBUnion, 6);
-    assert.equal(m.liquidityPassInUnion, 4);
-    assert.equal(m.rvolHighInLiquidUnion, 3);
+    assert.equal(m.deliveryAorBUnion, 5);
+    assert.equal(m.liquidityPassInUnion, 3);
+    assert.equal(m.rvolHighInLiquidUnion, 2);
     assert.equal(m.sequentialTieredCount, 4);
     assert.equal(m.sequentialTier1Count, 1);
     assert.equal(m.sequentialTier2Count, 2);
@@ -282,6 +285,9 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
     const classifiedRows: SequentialFunnelRowInput[] = stocks.map((s) => ({
       symbol: s.symbol,
       deliveryCategory: s.deliveryCategory,
+      maxConsecutiveRolling5dGt60: s.maxConsecutiveRolling5dGt60,
+      dailyGt60Count: s.dailyGt60Count,
+      valid30dCount: s.valid30dCount,
       liquidityPass: s.liquidityPass ?? true,
       liquidityTier: 'STRONG',
       rvolBand: s.rvolBand ?? 'HIGH',
@@ -302,6 +308,37 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
   });
 });
 
+describe('Strict Delivery A_AND_B eligibility', () => {
+  it('rejects A_ONLY, B_ONLY, and incomplete 30-session evidence from the delivery-qualified funnel', () => {
+    const common = {
+      maxConsecutiveRolling5dGt60: 5,
+      dailyGt60Count: 5,
+      valid30dCount: 30,
+    };
+    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'A_ONLY', ...common, dailyGt60Count: 4 }), false);
+    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'B_ONLY', ...common, maxConsecutiveRolling5dGt60: 4 }), false);
+    assert.equal(
+      resolveValidatedDeliveryCategory({
+        deliveryCategory: 'A_AND_B',
+        maxConsecutiveRolling5dGt60: 5,
+        dailyGt60Count: 5,
+        valid30dCount: 29,
+      }),
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(
+      resolveValidatedDeliveryCategory({
+        deliveryCategory: 'A_AND_B',
+        isIpo: true,
+        maxConsecutiveRolling5dGt60: 5,
+        dailyGt60Count: 5,
+        valid30dCount: 3,
+      }),
+      'WAIT_FOR_DATA'
+    );
+  });
+});
+
 describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt60Count)', () => {
   it('rejects A_ONLY candidates with aggregate rolling5dGt60Count >= 5 but maxConsecutiveRolling5dGt60 < 5 from T1 and T2', () => {
     // Low RVOL -> would have falsely entered TIER_2_ACCUMULATION if aggregate rolling5dGt60Count were trusted
@@ -319,7 +356,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
 
     // High RVOL + green -> CANNOT enter TIER_1_READY or TIER_2_ACCUMULATION; falls back strictly to T3 RVOL Watch
     const rejectedToT3 = baseT1Candidate({
-      deliveryCategory: 'A_ONLY',
+      deliveryCategory: 'A_AND_B',
       rolling5dGt60Count: 7,
       maxConsecutiveRolling5dGt60: 4,
       dailyGt60Count: 4,
@@ -348,6 +385,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
         rolling5dGt60Count: 6,
         maxConsecutiveRolling5dGt60: 4,
         dailyGt60Count: 5,
+        valid30dCount: 30,
       }),
       'B_ONLY'
     );
@@ -359,6 +397,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
         rolling5dGt60Count: 6,
         maxConsecutiveRolling5dGt60: 4,
         dailyGt60Count: 3,
+        valid30dCount: 30,
       }),
       'NONE'
     );
@@ -367,23 +406,25 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
     assert.equal(
       classifySwingTier(
         baseT1Candidate({
-          deliveryCategory: 'A_ONLY',
+          deliveryCategory: 'A_AND_B',
           rolling5dGt60Count: 5,
           maxConsecutiveRolling5dGt60: 5,
-          dailyGt60Count: 4,
+          dailyGt60Count: 5,
+          valid30dCount: 30,
         })
       ),
       'TIER_1_READY'
     );
 
-    // Short IPO rule (isIpo=true, 2 <= valid30dCount < 5) preserves eligibility
+    // IPOs must still provide the full 30-session window; no shortened-window bypass.
     assert.equal(
       classifySwingTier(
         baseT1Candidate({
-          deliveryCategory: 'A_ONLY',
+          deliveryCategory: 'A_AND_B',
           isIpo: true,
-          valid30dCount: 3,
-          maxConsecutiveRolling5dGt60: 0,
+          valid30dCount: 30,
+          maxConsecutiveRolling5dGt60: 5,
+          dailyGt60Count: 5,
         })
       ),
       'TIER_1_READY'
@@ -393,10 +434,11 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
     const mixedRows: SequentialFunnelRowInput[] = [
       {
         symbol: 'VALID_A',
-        deliveryCategory: 'A_ONLY',
+        deliveryCategory: 'A_AND_B',
         rolling5dGt60Count: 5,
         maxConsecutiveRolling5dGt60: 5,
-        dailyGt60Count: 4,
+        dailyGt60Count: 5,
+        valid30dCount: 30,
         liquidityPass: true,
         liquidityTier: 'STRONG',
         rvolBand: 'LOW',
@@ -405,10 +447,11 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
       },
       {
         symbol: 'FAKE_AGG_A',
-        deliveryCategory: 'A_ONLY',
+        deliveryCategory: 'A_AND_B',
         rolling5dGt60Count: 8,
         maxConsecutiveRolling5dGt60: 4,
         dailyGt60Count: 4,
+        valid30dCount: 30,
         liquidityPass: true,
         liquidityTier: 'STRONG',
         rvolBand: 'LOW',
@@ -437,7 +480,8 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
 
     const seq = computeSequentialFunnelMetrics(mixedRows);
     assert.equal(seq.deliveryAorBUnion, 1);
-    assert.equal(seq.deliveryAOnly, 1);
+    assert.equal(seq.deliveryAOnly, 0);
+    assert.equal(seq.deliveryAAndB, 1);
     assert.equal(seq.sequentialTier2Count, 1);
     assert.equal(seq.sequentialTier3Count, 1);
     assert.equal(seq.sequentialTieredCount, 2);
@@ -446,8 +490,10 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
   it('rejects aggregate-only Cycle A without sequence validation and enforces T3 fallback & liquidity gating on partial rows', () => {
     // Providing rolling5dGt60Count without maxConsecutiveRolling5dGt60 must NOT grant Cycle A
     const aggregateWithoutSequence = baseT1Candidate({
-      deliveryCategory: 'A_ONLY',
+      deliveryCategory: 'A_AND_B',
       rolling5dGt60Count: 9,
+      maxConsecutiveRolling5dGt60: undefined,
+      dailyGt60Count: undefined,
       rvol: 1.1,
       rvolBand: 'LOW',
     });

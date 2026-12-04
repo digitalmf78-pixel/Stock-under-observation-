@@ -10,15 +10,15 @@ export interface DeliverySequenceValidationInput {
   readonly series?: string | null;
   /** True when the security settles on a Trade-to-Trade (BE/BZ) series. */
   readonly isT2tSeries?: boolean;
-  /** Validated maximum consecutive qualifying rolling 5-session windows (>= 5 required for Cycle A). */
+  /** Consecutive evaluation sessions where both 30-trading-session Delivery A and B pass (>= 5 required). */
   readonly maxConsecutiveRolling5dGt60?: number | null;
-  /** Individual >= 60% delivery sessions in the 30-day window (>= 5 required for Cycle B). */
+  /** Individual >= 60% delivery sessions in the same 30 trading sessions (>= 5 required for Cycle B). */
   readonly dailyGt60Count?: number | null;
-  /** Number of valid delivery sessions in the 30-day window (for short-IPO window rule). */
+  /** Number of valid delivery observations in the 30 trading sessions. */
   readonly valid30dCount?: number | null;
   readonly valid30dSessions?: number | null;
   readonly isIpo?: boolean;
-  /** Non-consecutive aggregate count is strictly ignored for Cycle A validation. */
+  /** Legacy rolling-window diagnostic; ignored for eligibility. */
   readonly rolling5dGt60Count?: number | null;
 }
 
@@ -54,17 +54,15 @@ function assertNeverTier(value: never): never {
 }
 
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
+  return category === 'A_AND_B';
 }
 
 /**
- * Validates Cycle A / Cycle B delivery category using sequence-validated consecutive rolling
- * window evidence when provided.
+ * Validates Cycle A / Cycle B delivery category using the consecutive A_AND_B trading-session streak.
  *
- * - Aggregate `rolling5dGt60Count` is strictly ignored and NEVER qualifies a stock for Cycle A.
- * - For non-short-IPO horizons, Cycle A (`A_AND_B` / `A_ONLY`) is accepted ONLY if
- *   `maxConsecutiveRolling5dGt60 >= 5` whenever `maxConsecutiveRolling5dGt60` is provided.
- * - Cycle B (`A_AND_B` / `B_ONLY`) requires `dailyGt60Count >= 5` whenever `dailyGt60Count` is provided.
+ * - Aggregate `rolling5dGt60Count` is strictly ignored and NEVER qualifies a stock.
+ * - Delivery eligibility requires `maxConsecutiveRolling5dGt60 >= 5` (five consecutive sessions where both A and B pass).
+ * - Cycle B is calculated over the same 30 trading sessions and requires `dailyGt60Count >= 5`.
  */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
@@ -86,19 +84,16 @@ export function resolveValidatedDeliveryCategory(
   }
 
   const validCount = input.valid30dCount ?? input.valid30dSessions ?? null;
-  const isShortIpo =
-    input.isIpo === true &&
-    typeof validCount === 'number' &&
-    Number.isFinite(validCount) &&
-    validCount >= 2 &&
-    validCount < 5;
+  if (
+    typeof validCount !== 'number' ||
+    !Number.isFinite(validCount) ||
+    validCount < 30
+  ) {
+    return 'WAIT_FOR_DATA';
+  }
 
   let passA = raw === 'A_AND_B' || raw === 'A_ONLY';
-  if (
-    passA &&
-    !isShortIpo &&
-    (input.maxConsecutiveRolling5dGt60 !== undefined || input.rolling5dGt60Count !== undefined)
-  ) {
+  if (passA) {
     passA =
       typeof input.maxConsecutiveRolling5dGt60 === 'number' &&
       Number.isFinite(input.maxConsecutiveRolling5dGt60) &&
@@ -106,7 +101,7 @@ export function resolveValidatedDeliveryCategory(
   }
 
   let passB = raw === 'A_AND_B' || raw === 'B_ONLY';
-  if (passB && !isShortIpo && input.dailyGt60Count !== undefined) {
+  if (passB) {
     passB =
       typeof input.dailyGt60Count === 'number' &&
       Number.isFinite(input.dailyGt60Count) &&
@@ -120,7 +115,7 @@ export function resolveValidatedDeliveryCategory(
 }
 
 export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): boolean {
-  return isDeliveryABCategory(resolveValidatedDeliveryCategory(input));
+  return resolveValidatedDeliveryCategory(input) === 'A_AND_B';
 }
 
 /**

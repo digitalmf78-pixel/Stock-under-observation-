@@ -2001,10 +2001,11 @@ export class NsePipelineEngine {
     valid30dCount: number;
   } {
     const res = computeDeliveryCategoryAtSlice(seriesSlice, asOfDate, isIpo);
+    const streak = computeDynamicDeliveryStreak(seriesSlice, isIpo, asOfDate);
     return {
       deliveryCategory: res.deliveryCategory,
       rolling5dGt60Count: res.rolling5dGt60Count,
-      maxConsecutiveRolling5dGt60: res.maxConsecutiveRolling5dGt60,
+      maxConsecutiveRolling5dGt60: streak.consecutiveStreak,
       dailyGt60Count: res.dailyGt60Count,
       valid30dCount: res.valid30dCount,
     };
@@ -2435,9 +2436,10 @@ export class NsePipelineEngine {
             const delivInfo = this.computeDeliveryAtSlice(seriesHistory, eodDate, isIpo);
             const isDeliveryAB =
               !isT2tSeries &&
-              (delivInfo.deliveryCategory === 'A_AND_B' ||
-                delivInfo.deliveryCategory === 'A_ONLY' ||
-                delivInfo.deliveryCategory === 'B_ONLY');
+              delivInfo.deliveryCategory === 'A_AND_B' &&
+              delivInfo.valid30dCount >= 30 &&
+              delivInfo.dailyGt60Count >= 5 &&
+              delivInfo.maxConsecutiveRolling5dGt60 >= 5;
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
