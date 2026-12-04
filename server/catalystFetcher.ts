@@ -148,6 +148,12 @@ async function getYahooQuoteSession(): Promise<{ cookie: string; crumb: string }
   return { cookie, crumb };
 }
 
+function isStrictIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+
 export function parseNseDealDateToIso(raw: string): string {
   const clean = String(raw || '')
     .replace(/^\uFEFF/, '')
@@ -156,45 +162,32 @@ export function parseNseDealDateToIso(raw: string): string {
   if (!clean) return '';
 
   const months: Record<string, string> = {
-    JAN: '01',
-    FEB: '02',
-    MAR: '03',
-    APR: '04',
-    MAY: '05',
-    JUN: '06',
-    JUL: '07',
-    AUG: '08',
-    SEP: '09',
-    OCT: '10',
-    NOV: '11',
-    DEC: '12',
+    JAN: '01', FEB: '02', MAR: '03', APR: '04', MAY: '05', JUN: '06',
+    JUL: '07', AUG: '08', SEP: '09', OCT: '10', NOV: '11', DEC: '12',
   };
 
-  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) return clean;
+  let resolved = '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    resolved = clean;
+  } else {
+    const named4 = clean.match(/^(\d{1,2})[-/\s]([A-Z]{3})[-/\s](\d{4})$/);
+    const named2 = clean.match(/^(\d{1,2})[-/\s]([A-Z]{3})[-/\s](\d{2})$/);
+    const numeric = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
 
-  // DD-MMM-YYYY or DD/MMM/YYYY or DD MMM YYYY
-  const mNamed4 = clean.match(/^(\d{1,2})[-/\s]([A-Z]{3})[-/\s](\d{4})$/);
-  if (mNamed4 && months[mNamed4[2]]) {
-    return `${mNamed4[3]}-${months[mNamed4[2]]}-${mNamed4[1].padStart(2, '0')}`;
-  }
-
-  // DD-MMM-YY
-  const mNamed2 = clean.match(/^(\d{1,2})[-/\s]([A-Z]{3})[-/\s](\d{2})$/);
-  if (mNamed2 && months[mNamed2[2]]) {
-    return `20${mNamed2[3]}-${months[mNamed2[2]]}-${mNamed2[1].padStart(2, '0')}`;
-  }
-
-  // DD-MM-YYYY or DD/MM/YYYY
-  const mNum = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
-  if (mNum) {
-    const day = Number(mNum[1]);
-    const month = Number(mNum[2]);
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-      return `${mNum[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    if (named4 && months[named4[2]]) {
+      resolved = `${named4[3]}-${months[named4[2]]}-${named4[1].padStart(2, '0')}`;
+    } else if (named2 && months[named2[2]]) {
+      resolved = `20${named2[3]}-${months[named2[2]]}-${named2[1].padStart(2, '0')}`;
+    } else if (numeric) {
+      const day = Number(numeric[1]);
+      const month = Number(numeric[2]);
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        resolved = `${numeric[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
     }
   }
 
-  return '';
+  return isStrictIsoCalendarDate(resolved) ? resolved : '';
 }
 
 function normalizeDealSymbol(raw: string): string {
@@ -539,15 +532,20 @@ export function filterDealsWithin30Days(
   refIsoDate?: string,
   windowDays = 30
 ): BulkBlockDealItem[] {
+  if (refIsoDate && !isStrictIsoCalendarDate(refIsoDate)) return [];
+  if (!Number.isFinite(windowDays) || windowDays < 0) return [];
+
   const activeRefIso = resolveActiveRefIso(refIsoDate);
+  if (!isStrictIsoCalendarDate(activeRefIso)) return [];
   const refMs = Date.parse(`${activeRefIso}T00:00:00Z`);
   const cutoffMs = refMs - windowDays * 24 * 60 * 60 * 1000;
-  const maxFutureMs = refMs + 2 * 24 * 60 * 60 * 1000;
 
-  return deals.filter((d) => {
-    if (!d?.date || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return false;
-    const ms = Date.parse(`${d.date}T00:00:00Z`);
-    return Number.isFinite(ms) && ms >= cutoffMs && ms <= maxFutureMs;
+  return deals.filter((deal) => {
+    if (!deal?.date) return false;
+    const normalizedDate = parseNseDealDateToIso(deal.date);
+    if (!normalizedDate) return false;
+    const dealMs = Date.parse(`${normalizedDate}T00:00:00Z`);
+    return Number.isFinite(dealMs) && dealMs >= cutoffMs && dealMs <= refMs;
   });
 }
 

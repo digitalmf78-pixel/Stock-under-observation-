@@ -21,6 +21,8 @@ test('parseNseDealDateToIso normalizes DD-MMM-YYYY, DD-MMM-YY, DD/MM/YYYY, YYYY-
   assert.equal(parseNseDealDateToIso('03-Nov-26'), '2026-11-03');
   assert.equal(parseNseDealDateToIso('26/10/2026'), '2026-10-26');
   assert.equal(parseNseDealDateToIso('2026-11-20'), '2026-11-20');
+  assert.equal(parseNseDealDateToIso('2026-02-30'), '');
+  assert.equal(parseNseDealDateToIso('31-APR-2026'), '');
   assert.equal(parseNseDealDateToIso('not-a-date'), '');
   assert.equal(parseNseDealDateToIso(''), '');
 });
@@ -150,6 +152,45 @@ test('filterDealsWithin30Days drops expired and invalid dates cleanly', () => {
   const filtered = filterDealsWithin30Days(sample, '2026-11-24', 30);
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].date, '2026-11-23');
+});
+
+test('filterDealsWithin30Days rejects future dates and impossible calendar dates', () => {
+  const deals: BulkBlockDealItem[] = [
+    {
+      date: '2026-12-10',
+      dealType: 'BULK',
+      symbol: 'INFY',
+      clientName: 'TODAY',
+      buySell: 'BUY',
+      quantity: 1000,
+      tradePrice: 1500,
+      valueCr: 0.15,
+    },
+    {
+      date: '2026-12-11',
+      dealType: 'BULK',
+      symbol: 'INFY',
+      clientName: 'FUTURE',
+      buySell: 'BUY',
+      quantity: 1000,
+      tradePrice: 1500,
+      valueCr: 0.15,
+    },
+    {
+      date: '2026-02-30',
+      dealType: 'BULK',
+      symbol: 'INFY',
+      clientName: 'INVALID',
+      buySell: 'BUY',
+      quantity: 1000,
+      tradePrice: 1500,
+      valueCr: 0.15,
+    },
+  ];
+
+  const filtered = filterDealsWithin30Days(deals, '2026-12-10', 30);
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].clientName, 'TODAY');
 });
 
 test('computeWeightedAvgBuyDealPrice computes quantity-weighted VWAP rather than arithmetic mean', () => {
