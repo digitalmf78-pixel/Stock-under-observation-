@@ -46,8 +46,8 @@ function listTradingDaysInRange(startIso: string, endIso: string): string[] {
 
 function buildPipelineFixture(options?: { withNiftyCacheUpToIdx?: number }) {
   const allDays = listTradingDaysInRange('2026-10-05', '2026-11-27');
-  assert.ok(allDays.length >= 30, `Expected >= 30 trading days, got ${allDays.length}`);
-  const days = allDays.slice(allDays.length - 30);
+  assert.ok(allDays.length >= 35, `Expected >= 35 trading days, got ${allDays.length}`);
+  const days = allDays.slice(allDays.length - 35);
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-nifty-rs-'));
   const inputsDir = path.join(tmpRoot, 'data', 'inputs');
@@ -99,11 +99,12 @@ function buildPipelineFixture(options?: { withNiftyCacheUpToIdx?: number }) {
     'utf-8'
   );
 
-  // Build 30 daily Bhavcopy files
-  // At latest session (idx = 29), 20-session base is idx = 9:
-  // OUTPERF: close[9] = 100, close[29] = 115 (+15.00%)
-  // UNDERPERF: close[9] = 100, close[29] = 98 (-2.00%)
-  // FLATCO: close[9] = 100, close[29] = 102 (+2.00%)
+  // Build 35 daily Bhavcopy files; the latest session has a full 30-session A/B window and five-session streak.
+  const baseIdx = days.length - 21;
+  // At latest session, 20-session base is `baseIdx`:
+  // OUTPERF: close[baseIdx] = 100, latest close = 115 (+15.00%)
+  // UNDERPERF: close[baseIdx] = 100, latest close = 98 (-2.00%)
+  // FLATCO: close[baseIdx] = 100, latest close = 102 (+2.00%)
   // SHORTIPO: only last 10 sessions (< 15 required -> NOT AVAILABLE)
   for (let idx = 0; idx < days.length; idx++) {
     const iso = days[idx];
@@ -118,16 +119,16 @@ function buildPipelineFixture(options?: { withNiftyCacheUpToIdx?: number }) {
       );
     };
 
-    const outClose = idx <= 9 ? 100 : 100 + ((idx - 9) * 15) / 20;
-    const outPrev = idx <= 9 ? 100 : 100 + ((idx - 10) * 15) / 20;
+    const outClose = idx <= baseIdx ? 100 : 100 + ((idx - baseIdx) * 15) / 20;
+    const outPrev = idx <= baseIdx ? 100 : 100 + ((idx - baseIdx - 1) * 15) / 20;
     addBar('OUTPERF', Number(outClose.toFixed(2)), Number(outPrev.toFixed(2)));
 
-    const undClose = idx <= 9 ? 100 : 100 - ((idx - 9) * 2) / 20;
-    const undPrev = idx <= 9 ? 100 : 100 - ((idx - 10) * 2) / 20;
+    const undClose = idx <= baseIdx ? 100 : 100 - ((idx - baseIdx) * 2) / 20;
+    const undPrev = idx <= baseIdx ? 100 : 100 - ((idx - baseIdx - 1) * 2) / 20;
     addBar('UNDERPERF', Number(undClose.toFixed(2)), Number(undPrev.toFixed(2)));
 
-    const flatClose = idx <= 9 ? 100 : 100 + ((idx - 9) * 2) / 20;
-    const flatPrev = idx <= 9 ? 100 : 100 + ((idx - 10) * 2) / 20;
+    const flatClose = idx <= baseIdx ? 100 : 100 + ((idx - baseIdx) * 2) / 20;
+    const flatPrev = idx <= baseIdx ? 100 : 100 + ((idx - baseIdx - 1) * 2) / 20;
     addBar('FLATCO', Number(flatClose.toFixed(2)), Number(flatPrev.toFixed(2)));
 
     if (idx >= days.length - 10) {
@@ -139,11 +140,10 @@ function buildPipelineFixture(options?: { withNiftyCacheUpToIdx?: number }) {
     fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
   }
 
-  // NIFTY bars: base idx 9 = 25000, idx 29 = 25500 (+2.00% over 20 sessions)
-  // At idx 28, base idx 8 = 25000, idx 28 = 25400 (+1.60% over 20 sessions)
+  // NIFTY bars: 20-session return is +2.00% on the latest date and +1.90% on the previous date.
   const niftyBars: NiftyBenchmarkBar[] = days.map((date, idx) => ({
     date,
-    close: idx <= 9 ? 25000 : Number((25000 + ((idx - 9) * 500) / 20).toFixed(2)),
+    close: idx <= baseIdx ? 25000 : Number((25000 + ((idx - baseIdx) * 500) / 20).toFixed(2)),
   }));
 
   if (options?.withNiftyCacheUpToIdx !== undefined) {
@@ -289,7 +289,7 @@ describe('P0-3: NIFTY Benchmark Cache & Signal Relative Strength Integration', (
   });
 
   it('populates relativeStrengthNifty & niftyRsStatus in NsePipelineEngine signals and screener rows when verified matching-date benchmark cache exists', () => {
-    const fixture = buildPipelineFixture({ withNiftyCacheUpToIdx: 29 });
+    const fixture = buildPipelineFixture({ withNiftyCacheUpToIdx: 34 });
     try {
       const engine = new NsePipelineEngine({
         rootDir: fixture.tmpRoot,
@@ -362,8 +362,8 @@ describe('P0-3: NIFTY Benchmark Cache & Signal Relative Strength Integration', (
       fs.rmSync(missingFixture.tmpRoot, { recursive: true, force: true });
     }
 
-    // 2. Stale cache (stops at idx 28 = prevDate, missing idx 29 = latestDate)
-    const staleFixture = buildPipelineFixture({ withNiftyCacheUpToIdx: 28 });
+    // 2. Stale cache stops at the previous session (idx 33), missing the latest session (idx 34).
+    const staleFixture = buildPipelineFixture({ withNiftyCacheUpToIdx: 33 });
     try {
       const engine = new NsePipelineEngine({
         rootDir: staleFixture.tmpRoot,
