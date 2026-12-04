@@ -217,7 +217,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
           );
         }
 
-        // 2) SERIESBRK changes series and has a missing session; it must not qualify on incomplete EQ history..
+        // 2) SERIESBRK changes series and has a missing session; it must not qualify on incomplete EQ history.
         if (idx !== 20) {
           const isBe = idx === 10 || idx === 11;
           lines.push(
