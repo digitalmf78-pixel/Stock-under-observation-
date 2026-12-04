@@ -211,7 +211,9 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  if (total30dSessions < 30 || valid30dCount < 30) {
+  // Start evaluating once at least five valid EQ trading-session observations exist.
+  // The lookback is capped at the latest 30 trading sessions; it is not required to be full.
+  if (valid30dCount < 5) {
     return {
       deliveryCategory: 'WAIT_FOR_DATA',
       passA: false,
@@ -224,7 +226,7 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  const passA = sumValid / 30 >= 60.0;
+  const passA = sumValid / valid30dCount >= 60.0;
   const passB = dailyGt60Count >= 5;
   const deliveryCategory: DeliveryCategory =
     passA && passB ? 'A_AND_B' : passA ? 'A_ONLY' : passB ? 'B_ONLY' : 'NONE';
@@ -410,7 +412,7 @@ export function computeDynamicDeliveryStreak(
   const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
   const qualifyingBySession = new Array<boolean>(timeline.length).fill(false);
 
-  // Each point is evaluated against its trailing 30 trading sessions, not calendar days.
+  // Each point is evaluated against up to its trailing 30 trading sessions, not calendar days.
   for (let i = 0; i < timeline.length; i++) {
     const sliceDate = timeline[i].date;
     const isIpoAtDate =
