@@ -255,55 +255,23 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
     assert.equal(proxiedLimiter.getClientIp(proxiedReq), '198.51.100.77');
   });
 
-  it('auto-generates a 256-bit CSPRNG signing key in production when SESSION_SECRET is missing or short instead of crashing', () => {
+  it('throws an explicit error (fails closed) in production when SESSION_SECRET is missing or short', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-auth-secret-'));
-    const storePath = path.join(tmpDir, '.admin_auth.json');
     const secretFilePath = path.join(tmpDir, '.session_secret');
 
     try {
       assert.equal(validateSessionSecret('secret', true).valid, false);
       assert.equal(validateSessionSecret(undefined, true).valid, false);
 
-      // Should NOT throw fatal startup error even when SESSION_SECRET is short/placeholder
-      assert.doesNotThrow(() => {
+      // Must throw fatal startup error when SESSION_SECRET is short/placeholder
+      assert.throws(() => {
         assertProductionSecurityConfig(
           { NODE_ENV: 'production', SESSION_SECRET: 'secret' } as NodeJS.ProcessEnv,
           secretFilePath
         );
-      });
+      }, /Production security configuration error/);
 
-      assert.equal(fs.existsSync(secretFilePath), true);
-      const generatedHex = fs.readFileSync(secretFilePath, 'utf-8').trim();
-      assert.match(generatedHex, /^[a-f0-9]{64}$/);
-
-      // Admin auth manager in production mode with weak env secret signs & verifies tokens with CSPRNG key
-      const auth = createAdminAuthManager({
-        storePath,
-        getEnvPasscode: () => 'ProdSafePass#2026',
-        getSessionSecret: () => '123456',
-        isProduction: true,
-      });
-
-      const login = auth.loginWithPasscode('ProdSafePass#2026');
-      assert.equal(login.ok, true);
-      assert.ok(login.token);
-      assert.equal(auth.verifyToken(login.token), true);
-
-      // Ensure a token forged with the weak '123456' secret is strictly rejected
-      const payloadB64 = Buffer.from(
-        JSON.stringify({
-          role: 'admin',
-          jti: 'forged-jti',
-          iat: Date.now(),
-          exp: Date.now() + 60_000,
-        }),
-        'utf8'
-      ).toString('base64url');
-      const forgedSig = crypto
-        .createHmac('sha256', crypto.createHash('sha256').update('123456').digest())
-        .update(payloadB64)
-        .digest('base64url');
-      assert.equal(auth.verifyToken(`${payloadB64}.${forgedSig}`), false);
+      assert.equal(fs.existsSync(secretFilePath), false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

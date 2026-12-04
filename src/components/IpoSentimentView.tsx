@@ -294,7 +294,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="text-base font-semibold text-slate-900">
@@ -343,7 +343,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
       )}
 
       {/* IPO Sentiment & Strategy KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
             <span>IPO Cohort Sentiment</span>

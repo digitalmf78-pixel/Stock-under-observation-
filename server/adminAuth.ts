@@ -135,20 +135,16 @@ export function validateSessionSecret(
 
 export function assertProductionSecurityConfig(
   env: NodeJS.ProcessEnv = process.env,
-  secretFilePath: string = defaultSessionSecretPath()
+  _secretFilePath: string = defaultSessionSecretPath()
 ): void {
   const isProduction = env.NODE_ENV === 'production';
   if (!isProduction) return;
 
   const check = validateSessionSecret(env.SESSION_SECRET, true);
   if (!check.valid) {
-    getOrCreateFallbackSigningKey(secretFilePath);
-    if (!warnedInvalidProductionSecret) {
-      warnedInvalidProductionSecret = true;
-      console.warn(
-        `[Security Warning] ${check.error} Using an auto-generated 256-bit CSPRNG signing key instead.`
-      );
-    }
+    throw new Error(
+      `[Security Fatal] Production security configuration error: ${check.error}. SESSION_SECRET environment variable is missing, too short, or uses a weak placeholder.`
+    );
   }
 }
 
@@ -266,7 +262,9 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     if (isProduction) {
       const check = validateSessionSecret(raw, true);
       if (!check.valid) {
-        return getOrCreateFallbackSigningKey(sessionSecretPath);
+        throw new Error(
+          `[Security Fatal] Production security configuration error: ${check.error}. SESSION_SECRET environment variable is missing or invalid.`
+        );
       }
       return crypto.createHash('sha256').update(raw).digest();
     }

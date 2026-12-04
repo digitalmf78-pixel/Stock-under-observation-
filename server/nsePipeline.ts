@@ -1954,9 +1954,7 @@ export class NsePipelineEngine {
 
     const effectiveSeries = hasArgSeries ? argSeriesNorm : (latestObserved?.series || '');
     const isAllowedSeries =
-      NsePipelineEngine.VALID_MAINBOARD_SERIES.has(effectiveSeries) ||
-      effectiveSeries === 'UNKNOWN' ||
-      effectiveSeries === CONFLICT_SERIES_TOKEN;
+      NsePipelineEngine.VALID_MAINBOARD_SERIES.has(effectiveSeries);
 
     if (!isAllowedSeries) {
       return false;

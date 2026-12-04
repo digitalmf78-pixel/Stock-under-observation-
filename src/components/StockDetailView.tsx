@@ -64,6 +64,7 @@ interface StockDetailViewProps {
   symbol: string;
   onSelectSymbol: (symbol: string) => void;
   onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number) => void;
+  onAskAiResearch?: (symbol: string) => void;
   isStarred?: boolean;
   onToggleWatchlist?: (symbol: string) => void;
   externalRefreshSeq?: number;
@@ -73,6 +74,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   symbol,
   onSelectSymbol,
   onSendToRisk,
+  onAskAiResearch,
   isStarred = false,
   onToggleWatchlist,
   externalRefreshSeq = 0,
@@ -86,7 +88,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const [fundFetching, setFundFetching] = useState(false);
   const [fundNotice, setFundNotice] = useState<string | null>(null);
 
-  const [useSearchGrounding, setUseSearchGrounding] = useState(false);
+  const [useSearchGrounding, setUseSearchGrounding] = useState(true);
   const [geminiLoading, setGeminiLoading] = useState(false);
   const [geminiError, setGeminiError] = useState<string | null>(null);
   const [geminiReport, setGeminiReport] = useState<GeminiResearchResult | null>(null);
@@ -794,6 +796,16 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
               {geminiLoading ? 'Running...' : 'Gemini Research'}
             </button>
+            {onAskAiResearch && (
+              <button
+                type="button"
+                onClick={() => onAskAiResearch(data.summary.symbol)}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Ask AI Desk</span>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -1506,7 +1518,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
                     <span>RSI Divergence</span>
                     {rsiDivergence && rsiDivergence.divergences.length > 0 && (
-                      <span className="px-1.5 py-0.2 rounded bg-blue-100 text-blue-800 font-mono text-[10px] font-bold">
+                      <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-mono text-[10px] font-bold">
                         {rsiDivergence.divergences.length}
                       </span>
                     )}
@@ -2432,6 +2444,20 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   </div>
                 </div>
 
+                {geminiReport.web_search_queries && geminiReport.web_search_queries.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-semibold text-slate-600">Google Search Queries:</span>
+                    {geminiReport.web_search_queries.map((q, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded font-mono text-[10px] text-slate-600"
+                      >
+                        {q}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {geminiReport.grounding_sources && geminiReport.grounding_sources.length > 0 && (
                   <div className="pt-2 border-t border-slate-100 text-xs">
                     <div className="font-semibold text-slate-700 mb-1">Google Search Sources</div>
@@ -2441,7 +2467,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                           key={i}
                           href={src.url}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-blue-700 hover:underline inline-flex items-center gap-1"
                         >
                           {src.title}

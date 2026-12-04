@@ -155,8 +155,8 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
     <div className="space-y-4">
       {/* Signal Outcome & Rejection Audit Strip */}
       {summary && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div className="xl:col-span-2 bg-white border border-slate-200 rounded-lg p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-semibold text-slate-900">

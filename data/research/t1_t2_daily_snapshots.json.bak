@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-03T10:35:48.428Z",
+  "updatedAtUtc": "2026-12-03T10:51:21.756Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -21483,7 +21483,7 @@
       {
         "symbol": "CORDELIA",
         "companyName": "Waterways Leisure Tourism Limited",
-        "sector": "Industrials",
+        "sector": "Tour, Travel Related Services",
         "isIpo": true,
         "listingDate": "2026-07-01",
         "sessionsCount": 107,
@@ -21536,8 +21536,8 @@
       },
       {
         "symbol": "GOYALALUM",
-        "companyName": "Goyal Aluminiums Limited",
-        "sector": "Basic Materials",
+        "companyName": "Goyal Aluminiums Ltd",
+        "sector": "Trading & Distributors",
         "isIpo": false,
         "listingDate": "2022-11-04",
         "sessionsCount": 226,
@@ -21951,7 +21951,7 @@
       {
         "symbol": "NAVKARCORP",
         "companyName": "Navkar Corporation Ltd",
-        "sector": "Industrials",
+        "sector": "Logistics Solution Provider",
         "isIpo": false,
         "listingDate": "2015-09-09",
         "sessionsCount": 226,
@@ -22094,8 +22094,8 @@
       },
       {
         "symbol": "RUNWALENTR",
-        "companyName": "Runwal Enterprises Limited",
-        "sector": "Real Estate",
+        "companyName": "Runwal Enterprises Ltd",
+        "sector": "Residential, Commercial Projects",
         "isIpo": false,
         "listingDate": "2026-10-05",
         "sessionsCount": 41,

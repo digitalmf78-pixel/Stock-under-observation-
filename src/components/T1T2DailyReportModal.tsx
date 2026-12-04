@@ -408,7 +408,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                               {freshness.badgeLabel && (
                                 <span
                                   title={freshness.reason ?? undefined}
-                                  className={`px-1 py-0.2 rounded text-[9px] font-bold uppercase text-white ${
+                                  className={`px-1 py-0.5 rounded text-[9px] font-bold uppercase text-white ${
                                     freshness.isStale ? 'bg-rose-600' : 'bg-slate-600'
                                   }`}
                                 >

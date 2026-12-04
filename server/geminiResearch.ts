@@ -1,16 +1,20 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import type {
+  AiGroundingSource,
+  AiResearchChatTurn,
+  AiResearchQueryResponse,
   AiStrategyAdvisorResult,
   BotStockAnalysis,
   GeminiResearchResult,
   LiveStockQuote,
+  OverviewData,
   StockDetailData,
   StrategyAdvisorParameterCheck,
   StrategyAdvisorParams,
   UTurnEvaluation,
 } from '../src/types/trading.ts';
 
-const RESEARCH_MODEL = 'gemini-4-hydrogen';
+export const RESEARCH_MODEL = 'gemini-4-hydrogen';
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -25,6 +29,92 @@ function getGeminiClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function extractGroundingMetadata(response: {
+  candidates?: Array<{
+    groundingMetadata?: {
+      groundingChunks?: Array<{ web?: { title?: string; uri?: string } }>;
+      webSearchQueries?: unknown[];
+    };
+  }>;
+}): {
+  groundingSources: AiGroundingSource[];
+  webSearchQueries: string[];
+} {
+  const metadata = response.candidates?.[0]?.groundingMetadata;
+  const chunks = Array.isArray(metadata?.groundingChunks) ? metadata.groundingChunks : [];
+  const seenUrls = new Set<string>();
+  const groundingSources: AiGroundingSource[] = [];
+
+  for (const chunk of chunks) {
+    const rawUri = typeof chunk?.web?.uri === 'string' ? chunk.web.uri.trim() : '';
+    if (!rawUri || !isSafeHttpUrl(rawUri) || seenUrls.has(rawUri)) continue;
+    seenUrls.add(rawUri);
+    const title =
+      typeof chunk?.web?.title === 'string' && chunk.web.title.trim()
+        ? chunk.web.title.trim()
+        : rawUri;
+    groundingSources.push({ title, url: rawUri });
+  }
+
+  const rawQueries = Array.isArray(metadata?.webSearchQueries) ? metadata.webSearchQueries : [];
+  const seenQueries = new Set<string>();
+  const webSearchQueries: string[] = [];
+  for (const q of rawQueries) {
+    if (typeof q !== 'string') continue;
+    const cleaned = q.trim();
+    if (!cleaned || seenQueries.has(cleaned.toLowerCase())) continue;
+    seenQueries.add(cleaned.toLowerCase());
+    webSearchQueries.push(cleaned);
+  }
+
+  return { groundingSources, webSearchQueries };
+}
+
+export function formatGeminiErrorMessage(err: unknown): string {
+  const rawMsg = err instanceof Error ? err.message : String(err || 'Gemini request failed.');
+  if (rawMsg.includes('GEMINI_API_KEY')) {
+    return rawMsg;
+  }
+  try {
+    const parsedErr = JSON.parse(rawMsg) as { error?: { message?: string; code?: number } };
+    if (parsedErr?.error?.message) {
+      return parsedErr.error.code
+        ? `Gemini API (${parsedErr.error.code}): ${parsedErr.error.message}`
+        : parsedErr.error.message;
+    }
+  } catch {
+    // plain error string
+  }
+  return rawMsg;
+}
+
+async function runWithTransientRetry<T>(task: () => Promise<T>): Promise<T> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await task();
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const isTransient = /\b(503|429|UNAVAILABLE|RESOURCE_EXHAUSTED)\b/i.test(msg);
+      if (!isTransient || attempt === 2) {
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 800 * 2 ** attempt));
+    }
+  }
+  throw new Error(formatGeminiErrorMessage(lastErr));
 }
 
 export async function runEcmsGeminiResearch(
@@ -107,13 +197,15 @@ STOCK & PIPELINE DATA:
 ${JSON.stringify(payload, null, 2)}`;
 
   if (useSearchGrounding) {
-    const response = await ai.models.generateContent({
-      model: RESEARCH_MODEL,
-      contents: `${prompt}\n\nReturn ONLY valid JSON with keys: research_classification (STRONG|WATCH|CAUTION|AVOID|INSUFFICIENT_DATA), confidence (HIGH|MEDIUM|LOW), business_quality, financial_strength, growth_and_profitability, debt_and_cashflow, valuation, latest_results_and_announcements, sector_context, positive_factors (string[]), negative_factors (string[]), red_flags (string[]), missing_or_unverified_data (string[]), analyst_conclusion, not_a_trade_signal (boolean true).`,
-      config: {
-        tools: [{ googleSearch: {} }],
-      },
-    });
+    const response = await runWithTransientRetry(() =>
+      ai.models.generateContent({
+        model: RESEARCH_MODEL,
+        contents: `${prompt}\n\nReturn ONLY valid JSON with keys: research_classification (STRONG|WATCH|CAUTION|AVOID|INSUFFICIENT_DATA), confidence (HIGH|MEDIUM|LOW), business_quality, financial_strength, growth_and_profitability, debt_and_cashflow, valuation, latest_results_and_announcements, sector_context, positive_factors (string[]), negative_factors (string[]), red_flags (string[]), missing_or_unverified_data (string[]), analyst_conclusion, not_a_trade_signal (boolean true).`,
+        config: {
+          tools: [{ googleSearch: {} }],
+        },
+      })
+    );
 
     const rawText = (response.text ?? '').trim();
     const cleaned = rawText.replace(/^```(?:json)?\s*|\s*```$/gi, '');
@@ -123,13 +215,7 @@ ${JSON.stringify(payload, null, 2)}`;
       throw new Error('Gemini search-grounded response did not contain a valid JSON object.');
     }
     const parsed = JSON.parse(cleaned.slice(start, end + 1));
-    const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-    const groundingSources = chunks
-      .map((c) => {
-        const web = (c as { web?: { title?: string; uri?: string } }).web;
-        return web?.uri ? { title: web.title || web.uri, url: web.uri } : null;
-      })
-      .filter((x): x is { title: string; url: string } => x !== null);
+    const { groundingSources, webSearchQueries } = extractGroundingMetadata(response);
 
     return {
       symbol: stock.summary.symbol,
@@ -153,6 +239,7 @@ ${JSON.stringify(payload, null, 2)}`;
       research_model: RESEARCH_MODEL,
       research_timestamp_utc: new Date().toISOString(),
       grounding_sources: groundingSources,
+      web_search_queries: webSearchQueries,
     };
   }
 
@@ -583,3 +670,203 @@ ${JSON.stringify(contextPayload, null, 2)}`;
     generatedAtUtc: new Date().toISOString(),
   };
 }
+
+export interface SearchGroundedResearchDeps {
+  generateContent: (args: {
+    model: string;
+    contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>;
+    config: {
+      systemInstruction: string;
+      tools: Array<{ googleSearch: Record<string, never> }>;
+    };
+  }) => Promise<{
+    text?: string;
+    candidates?: Array<{
+      groundingMetadata?: {
+        groundingChunks?: Array<{ web?: { title?: string; uri?: string } }>;
+        webSearchQueries?: unknown[];
+      };
+    }>;
+  }>;
+}
+
+export async function runSearchGroundedMarketResearch(
+  params: {
+    query: string;
+    symbol?: string;
+    stockContext?: StockDetailData | null;
+    overviewContext?: OverviewData | null;
+    history?: AiResearchChatTurn[];
+  },
+  deps?: SearchGroundedResearchDeps
+): Promise<AiResearchQueryResponse> {
+  const cleanedQuery = params.query.trim();
+  if (!cleanedQuery) {
+    throw new Error('Research question is required.');
+  }
+
+  const normalizedSymbol = params.symbol?.trim().toUpperCase() || null;
+  let contextBlock = 'No specific local Bhavcopy snapshot attached.';
+  let attachedContextType: AiResearchQueryResponse['attachedContextType'] = 'NONE';
+  let attachedSymbol: string | null = normalizedSymbol;
+
+  if (params.stockContext) {
+    const s = params.stockContext.summary;
+    attachedContextType = 'STOCK';
+    attachedSymbol = s.symbol;
+    const snapshot = {
+      symbol: s.symbol,
+      companyName: s.companyName || s.symbol,
+      series: s.series,
+      sector: s.providerSector || 'Unmapped',
+      latestEodDate: s.latestDate,
+      closePriceINR: s.closePrice,
+      changePct: s.changePct,
+      rvol20D: s.rvol,
+      rvolBand: s.rvolBand,
+      deliveryPctLatest: s.delivPer,
+      avgDelivery5D: s.avgDeliv5D,
+      deliveryCategory30D: s.deliveryCategory,
+      swingTier: s.swingTier,
+      avgTurnover20DCr: s.avgTurnover20DCr,
+      ema21: s.ema21,
+      ema44: s.ema44,
+      rsi14: s.rsi14,
+      niftyRelativeStrength1M: s.relativeStrengthNifty ?? null,
+      niftyRsStatus: s.niftyRsStatus ?? 'NOT AVAILABLE',
+      uTurnStatus: s.uTurnStatus,
+      uTurnTarget: s.uTurnTarget,
+      fundamentals: params.stockContext.fundamentals
+        ? {
+            coverage: params.stockContext.fundamentals.coverage,
+            source: params.stockContext.fundamentals.source,
+            financialPeriodEnd: params.stockContext.fundamentals.financialPeriodEnd,
+            publicationDate: params.stockContext.fundamentals.publicationDate,
+            revenueGrowthPct: params.stockContext.fundamentals.revenueGrowthPct,
+            profitGrowthPct: params.stockContext.fundamentals.profitGrowthPct,
+            roePct: params.stockContext.fundamentals.roePct,
+            rocePct: params.stockContext.fundamentals.rocePct,
+            debtToEquity: params.stockContext.fundamentals.debtToEquity,
+            trailingPE: params.stockContext.fundamentals.trailingPE,
+            marketCapCr: s.marketCapCr,
+          }
+        : null,
+      recentOfficialXbrlFilings: params.stockContext.xbrlFilings.slice(0, 4).map((f) => ({
+        periodEnd: f.financialPeriodEnd,
+        publicationDate: f.publicationDate,
+        description: f.filingDescription,
+      })),
+    };
+    contextBlock = `VERIFIED LOCAL NSE PIPELINE SNAPSHOT FOR ${s.symbol}:\n${JSON.stringify(
+      snapshot,
+      null,
+      2
+    )}`;
+  } else if (params.overviewContext) {
+    attachedContextType = 'MARKET_OVERVIEW';
+    const o = params.overviewContext;
+    const snapshot = {
+      latestSessionDate: o.latestSessionDate,
+      marketSentiment: o.marketSentiment,
+      funnelCounts: {
+        universeMainboard: o.funnel.universeMainboard,
+        deliveryAorBUnion: o.funnel.deliveryAorBUnion,
+        tier1ReadyCount: o.funnel.tier1ReadyCount,
+        tier2AccumulationCount: o.funnel.tier2AccumulationCount,
+        tier3RvolWatchCount: o.funnel.tier3RvolWatchCount,
+      },
+      topSectors: o.sectorSentiment.slice(0, 6).map((sec) => ({
+        sector: sec.sector,
+        stockCount: sec.stockCount,
+        breadthPct: sec.breadthPct,
+        avgDeliveryPct: sec.avgDeliveryPct,
+        avgChangePct: sec.avgChangePct,
+      })),
+      topDeliveryMovers: o.topDeliveryMovers.slice(0, 8).map((m) => ({
+        symbol: m.symbol,
+        sector: m.providerSector,
+        closePrice: m.closePrice,
+        changePct: m.changePct,
+        delivPer: m.delivPer,
+        rvol: m.rvol,
+        swingTier: m.swingTier,
+      })),
+    };
+    contextBlock = `VERIFIED LOCAL NSE MARKET OVERVIEW SNAPSHOT (EOD ${o.latestSessionDate}):\n${JSON.stringify(
+      snapshot,
+      null,
+      2
+    )}`;
+  } else if (normalizedSymbol) {
+    contextBlock = `User asked specifically about ticker/topic "${normalizedSymbol}" (not present in local Mainboard Bhavcopy snapshot — rely on Google Search for latest verified public data).`;
+  }
+
+  const systemInstruction = `You are an institutional Indian equity (NSE/BSE) & macro research assistant in the NSE V8 & ECMS Research workstation.
+Rules:
+1. Always use Google Search grounding to retrieve up-to-date facts, recent corporate announcements, quarterly earnings, RBI/SEBI policy developments, sector news, and valuation context.
+2. Combine live Google Search findings cleanly with any VERIFIED LOCAL NSE PIPELINE SNAPSHOT supplied below. Never fabricate figures, dates, or order values, and distinguish clearly between verified local Bhavcopy metrics and live web findings.
+3. Provide structured, concise, actionable research prose (headings and crisp bullets) citing concrete dates and metrics.
+4. Keep this strictly as analytical research — include a brief note when relevant that it is research, not automated buy/sell advice.
+
+${contextBlock}`;
+
+  const priorTurns = Array.isArray(params.history)
+    ? params.history
+        .filter(
+          (t): t is AiResearchChatTurn =>
+            Boolean(t) &&
+            (t.role === 'user' || t.role === 'model') &&
+            typeof t.text === 'string' &&
+            t.text.trim().length > 0
+        )
+        .slice(-8)
+        .map((t) => ({
+          role: t.role,
+          parts: [{ text: t.text.trim().slice(0, 4000) }],
+        }))
+    : [];
+
+  const contents = [
+    ...priorTurns,
+    {
+      role: 'user' as const,
+      parts: [{ text: cleanedQuery }],
+    },
+  ];
+
+  const generator =
+    deps?.generateContent ??
+    (async (args) => {
+      const ai = getGeminiClient();
+      return ai.models.generateContent(args);
+    });
+
+  const response = await runWithTransientRetry(() =>
+    generator({
+      model: RESEARCH_MODEL,
+      contents,
+      config: {
+        systemInstruction,
+        tools: [{ googleSearch: {} }],
+      },
+    })
+  );
+
+  const answer = (response.text ?? '').trim();
+  if (!answer) {
+    throw new Error('Gemini returned an empty response for your research query.');
+  }
+
+  const { groundingSources, webSearchQueries } = extractGroundingMetadata(response);
+
+  return {
+    answer,
+    model: RESEARCH_MODEL,
+    generatedAtUtc: new Date().toISOString(),
+    attachedSymbol,
+    attachedContextType,
+    webSearchQueries,
+    groundingSources,
+  };
+}
+

@@ -947,6 +947,7 @@ export interface GeminiResearchResult {
   research_model: string;
   research_timestamp_utc: string;
   grounding_sources?: Array<{ title: string; url: string }>;
+  web_search_queries?: string[];
 }
 
 export type BacktestStopMode = 'ATR_1_5' | 'PCT_5' | 'PCT_7';
@@ -2144,4 +2145,22 @@ export interface CatalystNewsResponse {
   aiError: string | null;
 }
 
+export interface AiGroundingSource {
+  title: string;
+  url: string;
+}
 
+export interface AiResearchChatTurn {
+  role: 'user' | 'model';
+  text: string;
+}
+
+export interface AiResearchQueryResponse {
+  answer: string;
+  model: string;
+  generatedAtUtc: string;
+  attachedSymbol: string | null;
+  attachedContextType: 'STOCK' | 'MARKET_OVERVIEW' | 'NONE';
+  webSearchQueries: string[];
+  groundingSources: AiGroundingSource[];
+}

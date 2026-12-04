@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { nsePipeline } from './server/nsePipeline.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
-import { runEcmsGeminiResearch } from './server/geminiResearch.ts';
+import {
+  runEcmsGeminiResearch,
+  runSearchGroundedMarketResearch,
+} from './server/geminiResearch.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
   auditBhavcopyArchiveContinuity,
@@ -1304,6 +1307,42 @@ async function startServer() {
     } catch (err) {
       const message = (err as Error).message || 'Gemini research failed.';
       const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
+      return res.status(status).json({ error: message });
+    }
+  });
+
+  // Search-Grounded AI Market & Stock Research Desk (gemini-4-hydrogen + Google Search)
+  app.post('/api/ai/research-chat', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+      if (!query) {
+        return res.status(400).json({ error: 'Research question is required.' });
+      }
+      if (query.length > 2000) {
+        return res.status(400).json({ error: 'Research question exceeds 2000 characters.' });
+      }
+
+      const rawSymbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim().toUpperCase() : '';
+      const attachMarketOverview = Boolean(req.body?.attachMarketOverview);
+      const stockContext = rawSymbol ? nsePipeline.getStockDetail(rawSymbol) : null;
+      const overviewContext = !stockContext && attachMarketOverview ? nsePipeline.getOverview() : null;
+      const history = Array.isArray(req.body?.history) ? req.body.history : [];
+
+      const report = await runSearchGroundedMarketResearch({
+        query,
+        symbol: rawSymbol || undefined,
+        stockContext,
+        overviewContext,
+        history,
+      });
+      return res.json(report);
+    } catch (err) {
+      const message = (err as Error).message || 'AI Search-Grounded research failed.';
+      const status = message.includes('GEMINI_API_KEY')
+        ? 503
+        : /\b429\b|RESOURCE_EXHAUSTED/i.test(message)
+          ? 429
+          : 500;
       return res.status(status).json({ error: message });
     }
   });

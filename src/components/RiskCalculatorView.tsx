@@ -69,9 +69,9 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       {/* Configuration Inputs */}
-      <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+      <div className="xl:col-span-2 bg-white border border-slate-200 rounded-lg p-5 space-y-5">
         <div>
           <h2 className="text-base font-semibold text-slate-900">
             Fail-Closed Position Sizing &amp; Portfolio Risk Controls

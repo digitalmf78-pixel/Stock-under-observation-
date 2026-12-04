@@ -3534,16 +3534,35 @@ export async function runBotBacktestFramework(
   }
 
   const yf = await fetchAndCacheYahooForSymbol(sym, false);
-  const bars = yf.bars;
+  const { bars, seamMeta } = mergeOhlcvWithBhav(yf.bars, detail.history);
+  const holdDays = Math.min(60, Math.max(5, opts?.holdDays ?? 25));
+  const stopPct = Math.min(15, Math.max(5, opts?.stopPct ?? 10));
+  const targetPct = Math.min(40, Math.max(10, opts?.targetPct ?? 20));
+
+  if (seamMeta.hasUnadjustedSeamWarning) {
+    return {
+      symbol: sym,
+      paperTradingMode: true,
+      dataSource: `Yahoo Finance 3Y OHLCV (${yf.tickerUsed}) · WAIT / UNVERIFIED_DISCONTINUITY (Quarantined)`,
+      fromDate: bars[0]?.date || '',
+      toDate: bars[bars.length - 1]?.date || '',
+      totalSessions: bars.length,
+      splitDate: '',
+      params: { holdDays, stopPct, targetPct },
+      overall: summarizeBacktestTrades('Overall 3Y Paper Backtest (Quarantined: Unverified Discontinuity)', []),
+      inSample: summarizeBacktestTrades('In-Sample (Quarantined)', []),
+      outOfSample: summarizeBacktestTrades('Out-of-Sample (Quarantined)', []),
+      phaseAblation: [],
+      recentTrades: [],
+      corporateActionSeam: seamMeta,
+    };
+  }
+
   if (bars.length < 240) {
     throw new Error(
       `Insufficient 2-3Y Yahoo Finance daily history for ${sym} (${bars.length} sessions).`
     );
   }
-
-  const holdDays = Math.min(60, Math.max(5, opts?.holdDays ?? 25));
-  const stopPct = Math.min(15, Math.max(5, opts?.stopPct ?? 10));
-  const targetPct = Math.min(40, Math.max(10, opts?.targetPct ?? 20));
 
   const closes = bars.map((b) => b.close);
   const ema9 = computeEmaSeries(closes, 9);

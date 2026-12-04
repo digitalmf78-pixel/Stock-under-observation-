@@ -16,6 +16,7 @@ import {
   Menu,
   Minus,
   RefreshCw,
+  Sparkles,
   Star,
   TrendingDown,
   TrendingUp,
@@ -31,6 +32,7 @@ import { StockDetailView } from './components/StockDetailView';
 import { SignalsView } from './components/SignalsView';
 import { RiskCalculatorView } from './components/RiskCalculatorView';
 import { BotView } from './components/BotView';
+import { AiResearchDeskView } from './components/AiResearchDeskView';
 import { PaperTradingPanel } from './components/PaperTradingPanel';
 import { RecommendedPicksPanel } from './components/RecommendedPicksPanel';
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
@@ -57,7 +59,17 @@ import type {
   WatchlistResponse,
 } from './types/trading';
 
-type TabKey = 'overview' | 'bot' | 'paper' | 'screener' | 'ipo' | 'catalysts' | 'stock' | 'signals' | 'risk';
+type TabKey =
+  | 'overview'
+  | 'bot'
+  | 'paper'
+  | 'screener'
+  | 'ipo'
+  | 'catalysts'
+  | 'stock'
+  | 'ai'
+  | 'signals'
+  | 'risk';
 type BotScopeKey = 'LIQUID_TIERS' | 'TOP_SECTORS' | 'DELIV_HIGH' | 'WATCHLIST' | 'IPO';
 
 interface NavRouteEntry {
@@ -69,6 +81,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [paperTabSeq, setPaperTabSeq] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('360ONE');
+  const [aiResearchSymbol, setAiResearchSymbol] = useState<string>('');
   const [navHistory, setNavHistory] = useState<NavRouteEntry[]>([
     { tab: 'overview', symbol: '360ONE' },
   ]);
@@ -448,6 +461,7 @@ export default function App() {
     { key: 'ipo', label: 'IPO Sentiment & Analysis', icon: Layers },
     { key: 'catalysts', label: '3M Results & Catalyst Gate', icon: CalendarClock },
     { key: 'stock', label: 'Stock Deep-Dive & ECMS', icon: Activity },
+    { key: 'ai', label: 'AI Research Desk', icon: Sparkles },
     { key: 'signals', label: 'Signal History Log', icon: History },
     { key: 'risk', label: 'Risk & Position Sizer', icon: Calculator },
   ];
@@ -460,6 +474,7 @@ export default function App() {
     ipo: 'IPO Sentiment & Analysis (<1Y)',
     catalysts: '3M Results Priority & Rejection Gate',
     stock: `Stock Deep-Dive / ${selectedSymbol}`,
+    ai: 'AI Research Desk (Google Search Grounded)',
     signals: 'Signal History & Watchlist',
     risk: 'Portfolio Risk & Position Sizer',
   };
@@ -472,6 +487,7 @@ export default function App() {
     ipo: 'IPO Analysis',
     catalysts: '3M Catalysts',
     stock: selectedSymbol,
+    ai: 'AI Research',
     signals: 'Signals',
     risk: 'Risk Sizer',
   };
@@ -479,7 +495,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex overflow-x-clip">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-64 bg-white border-r border-slate-200 shrink-0">
+      <aside className="hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto w-64 bg-white border-r border-slate-200 shrink-0">
         <div className="h-14 px-5 flex items-center border-b border-slate-200">
           <span className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
             NSE V8 &amp; ECMS Research
@@ -613,12 +629,12 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar Contract: Compact mobile bar (48px), full desktop bar (56px) */}
-        <header className="sticky top-0 z-30 h-12 lg:h-14 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <header className="sticky top-0 z-30 h-12 lg:h-14 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-md shrink-0"
+              className="lg:hidden min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-md shrink-0"
               aria-label="Open navigation"
             >
               <Menu className="w-4 h-4" />
@@ -630,7 +646,7 @@ export default function App() {
                 disabled={navIndex <= 0}
                 title="Go Back"
                 aria-label="Go Back"
-                className="inline-flex items-center justify-center gap-1 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 px-2.5 py-1.5 sm:px-2 sm:py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none border border-slate-200 rounded-md transition-colors"
+                className="inline-flex items-center justify-center gap-1 min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 px-2 py-1.5 sm:px-2 sm:py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none border border-slate-200 rounded-md transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Back</span>
@@ -647,11 +663,11 @@ export default function App() {
                 <span>Home</span>
               </button>
             </div>
-            <div className="text-xs text-slate-500 truncate min-w-0">
-              <span className="sm:hidden font-semibold text-slate-900 truncate">
+            <div className="text-xs text-slate-500 truncate min-w-0 flex-1">
+              <span className="sm:hidden font-semibold text-slate-900 truncate block">
                 {mobileShortTitles[activeTab]}
               </span>
-              <span className="hidden sm:inline">
+              <span className="hidden sm:inline truncate">
                 <button
                   type="button"
                   onClick={handleGoHome}
@@ -659,11 +675,11 @@ export default function App() {
                 >
                   NSE V8 &amp; ECMS
                 </button>
-                <span className="mx-2 text-slate-300">/</span>
+                <span className="mx-1.5 text-slate-300">/</span>
                 <span className="font-medium text-slate-900">{tabTitles[activeTab]}</span>
               </span>
               {cacheSyncNotice && (
-                <span className="hidden md:inline">
+                <span className="hidden 2xl:inline">
                   <span className="mx-2 text-slate-300">·</span>
                   <span className="font-mono text-[11px] text-blue-700">{cacheSyncNotice}</span>
                 </span>
@@ -700,10 +716,10 @@ export default function App() {
                     onClick={() => setSentimentOpen((v) => !v)}
                     aria-expanded={sentimentOpen}
                     aria-label="Market Sentiment EOD breakdown"
-                    className={`flex items-center gap-2 px-2.5 py-1.5 min-h-[38px] sm:min-h-0 border rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${toneBox}`}
+                    className={`flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 min-h-[36px] sm:min-h-0 border rounded-md text-[11px] sm:text-xs transition-colors whitespace-nowrap shrink-0 ${toneBox}`}
                   >
                     <StatusIcon className={`w-3.5 h-3.5 shrink-0 ${toneLabel}`} />
-                    <span className="hidden md:inline text-[11px] font-medium text-slate-600">
+                    <span className="hidden xl:inline text-[11px] font-medium text-slate-600">
                       Market Sentiment:
                     </span>
                     <span className={`font-semibold tracking-tight ${toneLabel}`}>
@@ -875,7 +891,7 @@ export default function App() {
                 onClick={() => setWatchlistOpen((v) => !v)}
                 aria-expanded={watchlistOpen}
                 aria-label={`Watchlist notifications: ${watchlistData.triggeredCount} U-Turn entry triggers`}
-                className={`relative inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] sm:min-h-0 border rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative inline-flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 min-h-[36px] sm:min-h-0 border rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${
                   watchlistData.triggeredCount > 0
                     ? 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100/70 text-emerald-900'
                     : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -895,7 +911,8 @@ export default function App() {
                     title={`${watchlistData.triggeredCount} starred stock(s) meet U-Turn Entry Trigger criteria`}
                   >
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                    {watchlistData.triggeredCount} U-Turn
+                    <span>{watchlistData.triggeredCount}</span>
+                    <span className="hidden sm:inline">U-Turn</span>
                   </span>
                 )}
               </button>
@@ -1036,16 +1053,17 @@ export default function App() {
                   : 'Download missing NSE Bhavcopies & reload full scanner'
               }
               aria-label="Reload Full Scanner"
-              className="hidden md:inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${scannerReloading ? 'animate-spin' : ''}`} />
-              <span>{scannerReloading ? 'Reloading...' : 'Reload Scanner'}</span>
+              <span className="hidden xl:inline">{scannerReloading ? 'Reloading...' : 'Reload Scanner'}</span>
+              <span className="xl:hidden">{scannerReloading ? 'Sync...' : 'Reload'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => navigateTo('paper')}
-              className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              className={`hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'paper'
                   ? 'bg-slate-900 text-white border-slate-900'
                   : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
@@ -1058,7 +1076,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigateTo('bot')}
-              className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              className={`hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'bot'
                   ? 'bg-emerald-700 text-white border-emerald-700'
                   : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
@@ -1070,7 +1088,7 @@ export default function App() {
 
             <button
               onClick={() => navigateTo('screener')}
-              className="hidden lg:inline-flex px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="hidden 2xl:inline-flex px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               Screen Mainboard
             </button>
@@ -1105,7 +1123,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 px-3 sm:px-6 pt-3 sm:pt-6 pb-20 lg:pb-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 min-w-0 px-3 sm:px-6 pt-3 sm:pt-6 pb-20 lg:pb-6 max-w-[1440px] w-full mx-auto">
           <ErrorBoundary
             resetKeys={[activeTab, selectedSymbol]}
             contextLabel={tabTitles[activeTab]}
@@ -1231,9 +1249,21 @@ export default function App() {
                 symbol={selectedSymbol}
                 onSelectSymbol={handleSelectSymbol}
                 onSendToRisk={handleSendStockToRisk}
+                onAskAiResearch={(sym) => {
+                  setAiResearchSymbol(sym);
+                  navigateTo('ai');
+                }}
                 isStarred={watchlistSet.has(selectedSymbol)}
                 onToggleWatchlist={handleToggleWatchlist}
                 externalRefreshSeq={stockRefreshSeq}
+              />
+            )}
+
+            {activeTab === 'ai' && (
+              <AiResearchDeskView
+                initialSymbol={aiResearchSymbol || selectedSymbol}
+                overview={overview}
+                onSelectSymbol={handleSelectSymbol}
               />
             )}
 

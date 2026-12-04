@@ -211,7 +211,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Rejection Gate Rule Summary */}
-      <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
             <CalendarClock className="w-4 h-4 text-blue-700" />
@@ -252,7 +252,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
       {data && (
         <>
           {/* Priority & Gate KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
             <button
               type="button"
               onClick={() => {

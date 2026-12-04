@@ -2059,6 +2059,274 @@
         }
       ],
       "fetchedAtUtc": "2026-12-03T10:45:45.731Z"
+    },
+    "AYMSYNTEX": {
+      "symbol": "AYMSYNTEX",
+      "companyName": "AYM Syntex Ltd",
+      "bseScripCode": "508933",
+      "nextResultDate": "2025-08-12",
+      "isResultEstimate": true,
+      "resultSource": "Yahoo Finance Calendar",
+      "news7D": [
+        {
+          "title": "AYM Syntex Limited (NSE:AYMSYNTEX) NCLT Sanctions Promoter Entity Merger - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMi0AFBVV95cUxPX21pSkVoUE1KdDVwZGVvM1E4SjU5VEgzRXloTThnRXJLNXRVNk5ZdUZBRFVoazB1RXQ0VWgyck00WGt4czNLTVVhOEt6VE1Qb3E5MzdfeVpvYU9pS0hrU3l3ZkpFWWpTUTFSNG9pZ1RFOU5YUTRIQ0xGcmVMc3B0Yk1LZ1RyOXVGOENqUnhWWXo0N3g4bVhLQ0FCMlZOWUJ5VUUyQ0EyRnBhNHVKOFJXNW9kZDdFR2dvb3RaTEVYNEN2UkNDT3d0WW92UmRQNVA5?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-12-02T11:56:00.000Z",
+          "ageDays": 1,
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "AYM Syntex Transaction Structure and Approvals - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxNdmlvcVNacUxsaVI5enhyaUJyUUk0dmtibklidEExTmlkRjhBQU5SOTBodkdpVEItMW9vc0xmd3E4LTRTZjlDdWhweTFiQzlJc3BwbXZLLWY0c0FKbWUwYWdtMUctWF80ck5JME50OGtocHlvalNoZDJfNWYzdEVMV3I3QzdEb1kxZWhRWElzMTVJN3AzbjR2WWZQbnM3azBTQ0dWLVU1SEVNa2oycVl6MHhVTjVuTTlJSnhRcmFkTmYxeHU0d0I4Yg?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-12-02T09:13:00.000Z",
+          "ageDays": 1.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "AYM Syntex Receives NCLT Mumbai Approval For Merger With Mandawewala Enterprises - Sahi",
+          "url": "https://news.google.com/rss/articles/CBMiqgFBVV95cUxQdG5SQ04zRW1tN1Q1ckVqa2Y3OE5tU0l0Y1dDb1VCQzUxX25NWm5NSjBDM05SODdTTUhDb0ZpbUN6aXhIMW9jNUhxeEszQ0h4SjItSk14MmlBZEh0TWFzUzF6ZGNlQ1lyczVhSmZ4LWZqczhGWWVVWUY4M0pLSXBMeGRrbW9TN0FmTFhkMFhrVkg1bERxeS1uZ3ZaYWp4SzJjMzBnRnExbkREdw?oc=5",
+          "source": "Sahi",
+          "publishedAtUtc": "2026-12-01T12:37:38.000Z",
+          "ageDays": 1.9,
+          "sentiment": "NEGATIVE",
+          "classification": "MIXED",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Sahi"
+          ]
+        },
+        {
+          "title": "AYM Syntex gets NCLT sanction for Mandawewala Enterprises amalgamation - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMiwAFBVV95cUxOTERmYzJpcWNOVUw4YVJiSzFWUW9namZfMUszckFYbVBNRFZLOWVXN0ZicnpmYXl0Vnh2NjdiZ2pZM2RPX01tZEpTU21XMjNJVW96TFlkSG5ENmlhMDR6Z1RGVjk4cGtfMU1WZ0FaZUh3eEFSVWFWMzRLVGo1RVBQbWFTQ3VwMFd0d1o1SHpycTVLRlJRanlXVTktSno3aVpVNnJ5MHB2RjgyUjRUdm5pUExwdk4xYmhwb2VITUV1LUQ?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-12-01T12:16:25.000Z",
+          "ageDays": 1.9,
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "AYM Syntex merger preserves 62.80% promoter ownership structure - Multibagg AI",
+          "url": "https://news.google.com/rss/articles/CBMivwFBVV95cUxPSGthZ0cwMEJCeXhOekpJbW5URVptck84ZFJjSU05VDFxSnFOYmRyTGxNV1VGZXVXMkdnTngyLUJicm1qN1NDeklQdElvRWd3aHgwY1E5ZWZMa0ZLelFGTG9ydkJNTS01LS1YT2Nvd21wR1ZjMmN4RURFLUpPSklRSjVvbVVGeXI0Y1drbXNCT3BSTk1KT3RnclBVZWFuZlBIQjlqMVdObzRnZFVQQU5TS3gtNXNScmp2X1k1TXpPVQ?oc=5",
+          "source": "Multibagg AI",
+          "publishedAtUtc": "2026-12-01T11:52:05.000Z",
+          "ageDays": 2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Multibagg AI"
+          ]
+        },
+        {
+          "title": "AYM Syntex NCLT Sanctions Mandawewala Amalgamation Scheme - Multibagg AI",
+          "url": "https://news.google.com/rss/articles/CBMirAFBVV95cUxNNk9DM2pLSXJ2cW4yX1dvSDVYYmZrbGJZbzVZQWhnUklJXzlBTUp4U1YwWTFzYTZ6eTNDeHBhcDZTbUZlb21TTHIwNDZEd2pzT2QxTUM3SF9ERkJURHhlYnYxUWJEQjByZl90UTVRUlFUSG85T3JxZVo4WXpTUzhSRGJJbXBWcEdMSXl3RmN0R0ZIOUtSUmw2dU9uU0w1RjhfM0EyMFpBazg2REpp?oc=5",
+          "source": "Multibagg AI",
+          "publishedAtUtc": "2026-12-01T11:51:35.000Z",
+          "ageDays": 2,
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Multibagg AI"
+          ]
+        },
+        {
+          "title": "AYM Syntex Share Price rises as valuation stays in focus - Univest",
+          "url": "https://news.google.com/rss/articles/CBMie0FVX3lxTE1iWG9WR1ZLVUFzNnNTZDVVaDhodFVFYmVQdzc4Y29IYklLVzNkdDVJalEzcnFCaHRnMS0wS2VKVVUyWFlOaEg0WjQtbHhBN05TWlBDTzBnWmFiVjFIME9pYnFZUy1rS2xXcllaY1AtOWZGWVJKdVdFbkFPcw?oc=5",
+          "source": "Univest",
+          "publishedAtUtc": "2026-11-30T04:55:00.000Z",
+          "ageDays": 3.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Univest"
+          ]
+        },
+        {
+          "title": "Compare Indo Rama Syn with AYM Syntex - Equitymaster",
+          "url": "https://news.google.com/rss/articles/CBMimgFBVV95cUxPbUZkR3BwVl9rOHdLU2tkZEFULTN6Y3pFUU1lZ2hrUU9DVFNiVXNTLUtzUlJkWE1nc0R5OVBwZGR0TXE4SU5DcFNFeHNXV0FINGtSa2x5VmNiUGRLakpKcUdfUzhIQmdLTko4cFB1Nm5OZXMwSVdxOWxhaEF5ZjZ4TUphLWFRQ2VMQUxOYi1LTjVCMGFVbUg3ZXZn?oc=5",
+          "source": "Equitymaster",
+          "publishedAtUtc": "2026-11-27T09:11:32.000Z",
+          "ageDays": 6.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Equitymaster"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-12-01",
+          "symbol": "AYMSYNTEX",
+          "category": "ORDER_WIN",
+          "subject": "Corporate Action-Updates on Amalgamation/ Merger / Demerger",
+          "details": "Order passed by Hon''ble NCLT, Mumbai Bench sanctioning the Scheme of Amalgamation.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/2a632ca1-ed41-4973-8498-52d7c3c4378e.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "MIXED",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": true
+        },
+        {
+          "date": "2026-12-01",
+          "symbol": "AYMSYNTEX",
+          "category": "ORDER_WIN",
+          "subject": "Announcement under Regulation 30 (LODR)-Scheme of Arrangement",
+          "details": "Order passed by Hon''ble NCLT, Mumbai Bench sanctioning the Scheme of Amalgamation.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/d551d76c-17ff-41dd-a8ea-691d3b1eeb27.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "MIXED",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": true
+        },
+        {
+          "date": "2026-11-18",
+          "symbol": "AYMSYNTEX",
+          "category": "GENERAL",
+          "subject": "Corporate Action-Updates on Amalgamation/ Merger / Demerger",
+          "details": "Updates on Scheme of Amalgamation",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/a8d92ba9-cf00-4b27-b031-566efa787153.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-18",
+          "symbol": "AYMSYNTEX",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Scheme of Arrangement",
+          "details": "Updates on Scheme of Amalgamation",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/61283e6e-a3cf-492c-af9d-428f855e221d.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-16",
+          "symbol": "AYMSYNTEX",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Change in Management",
+          "details": "Appointment of Senior Management Personnel of AYM Syntex Limited.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f19d4c23-d998-4849-930d-8c75cddcb98a.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-31",
+          "symbol": "AYMSYNTEX",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper Publication of the Un-Audited Standalone and Consolidated Financial Results of the Company for the Quarter and Half Year ended September 30, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/b7d27257-62c9-43de-ac7d-59a11b039177.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-29",
+          "symbol": "AYMSYNTEX",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Appointment of Statutory Auditor/s",
+          "details": "Intimation of appointment of BSR & Co. LLP as the Statutory Auditor of the Company, subject to approval of the Members of the Company.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1707d44d-4021-4d42-9ca6-c832c8b3c618.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-29",
+          "symbol": "AYMSYNTEX",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Un-Audited Financial Results Of The Company For The Quarter And Half Year Ended September 30, 2026",
+          "details": "Un-Audited Financial Results of the Company for the Quarter and Half Year ended September 30, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/b1e69b3d-72c6-4127-bdf1-745dee5e89be.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-29",
+          "symbol": "AYMSYNTEX",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Un-Audited Financial Results Of The Company For The Quarter And Half Year Ended September 30, 2026",
+          "details": "Un-Audited Financial Results of the Company for the Quarter and Half Year Ended September 30, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3594a058-6835-4e8b-9a7e-dcd227c15d96.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-28",
+          "symbol": "AYMSYNTEX",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper advertisement regarding Special Window for transfer and dematerialisation of physical shares.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/87a1d877-c26f-450d-9ca8-ad19aa043888.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-22",
+          "symbol": "AYMSYNTEX",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Intimation for Standalone And Consolidated Un-Audited Financial Results For The Quarter And Half Year Ended September 30, 2026",
+          "details": "AYM Syntex Ltdhas informed BSE that the meeting of the Board of Directors of the Company is scheduled on 29/10/2026 ,inter alia, to consider and approve the Standalone and Consolidated ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/57a53db4-10d8-4fd5-b52e-a16a7e878dc1.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-03T10:55:09.231Z"
     }
   }
 }
