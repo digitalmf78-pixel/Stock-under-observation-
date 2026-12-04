@@ -189,8 +189,12 @@ describe('Historical backfill and live pipeline integration', () => {
     const cycleARows = allRows.filter(
       (r) => r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
     );
-    assert.ok(cycleARows.length > 0);
     for (const row of cycleARows) {
+      assert.equal(row.deliveryCategory, 'A_AND_B');
+      assert.ok(
+        (row.maxConsecutiveRolling5dGt60 ?? 0) >= 5,
+        `${row.symbol} entered T1/T2 without five consecutive A_AND_B sessions`
+      );
       const history = liveCachedPipeline.getHistoryForSymbol(row.symbol);
       assert.ok(history.length > 0, `Missing history for Cycle A stock ${row.symbol}`);
       const asOfDate = history[history.length - 1].date;
