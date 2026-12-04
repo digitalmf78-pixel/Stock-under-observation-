@@ -2437,9 +2437,8 @@ export class NsePipelineEngine {
             const isDeliveryAB =
               !isT2tSeries &&
               delivInfo.deliveryCategory === 'A_AND_B' &&
-              delivInfo.valid30dCount >= 30 &&
-              delivInfo.dailyGt60Count >= 5 &&
-              delivInfo.maxConsecutiveRolling5dGt60 >= 5;
+              delivInfo.valid30dCount >= 5 &&
+              delivInfo.dailyGt60Count >= 5;
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
@@ -3324,7 +3323,7 @@ export class NsePipelineEngine {
       const dailyGt60Count = hasSeriesIssue ? 0 : delivSlice.dailyGt60Count;
       const valid30dCount = hasSeriesIssue ? 0 : delivSlice.valid30dCount;
       const deliveryCategory: DeliveryCategory =
-        hasSeriesIssue || !recentHistoryComplete
+        hasSeriesIssue
           ? 'WAIT_FOR_DATA'
           : delivSlice.deliveryCategory;
 
