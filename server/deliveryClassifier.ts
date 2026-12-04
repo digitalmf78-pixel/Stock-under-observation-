@@ -168,7 +168,7 @@ function evaluateDeliveryWindowRange(
   const isValidSessionForDelivery = (row: DeliverySessionInput): boolean => {
     if (!isValidDelivPer(row.delivPer)) return false;
     const ser = normalizeSeriesCode(row.series);
-    return ser !== 'UNKNOWN' && ser !== CONFLICT_SERIES_TOKEN;
+    return ser === 'EQ';
   };
 
   let valid30dCount = 0;
