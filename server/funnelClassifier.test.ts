@@ -187,13 +187,13 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
   it('applies filters strictly sequentially so every subsequent stage is <= previous and no eligible T1/T2/T3 stock is dropped', () => {
     const rows: SequentialFunnelRowInput[] = [
       // 1. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T1 Ready
-      { deliveryCategory: 'A_AND_B', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.5, swingTier: 'TIER_1_READY' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.5, swingTier: 'TIER_1_READY' },
       // 2. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T2 Accum (failed RSI/green)
-      { deliveryCategory: 'A_AND_B', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
       // 3. Passes Delivery A/B + Liquidity + RVOL HIGH + NONE tier (e.g. red candle & below EMA21) -> passes Step 4, excluded from Step 5
       { deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.0, swingTier: 'NONE' },
       // 4. Passes Delivery A/B + Liquidity + RVOL LOW + DelivQty>=1.2 + T2 Accum -> MUST reach Step 5
-      { deliveryCategory: 'A_AND_B', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'LOW', delivQtyRatio: 1.35, swingTier: 'TIER_2_ACCUMULATION' },
+      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'LOW', delivQtyRatio: 1.35, swingTier: 'TIER_2_ACCUMULATION' },
       // 5. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
       { deliveryCategory: 'A_AND_B', liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.8, swingTier: 'NONE' },
       // 6. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
@@ -370,10 +370,11 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
     assert.equal(
       classifySwingTier(
         baseT1Candidate({
-          deliveryCategory: 'A_ONLY',
+          deliveryCategory: 'A_AND_B',
           rolling5dGt60Count: 5,
           maxConsecutiveRolling5dGt60: 5,
-          dailyGt60Count: 4,
+          dailyGt60Count: 5,
+          valid30dCount: 30,
         })
       ),
       'TIER_1_READY'
@@ -401,6 +402,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
         rolling5dGt60Count: 5,
         maxConsecutiveRolling5dGt60: 5,
         dailyGt60Count: 5,
+        valid30dCount: 30,
         liquidityPass: true,
         liquidityTier: 'STRONG',
         rvolBand: 'LOW',
@@ -413,6 +415,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
         rolling5dGt60Count: 8,
         maxConsecutiveRolling5dGt60: 4,
         dailyGt60Count: 4,
+        valid30dCount: 30,
         liquidityPass: true,
         liquidityTier: 'STRONG',
         rvolBand: 'LOW',
@@ -452,6 +455,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
     const aggregateWithoutSequence = baseT1Candidate({
       deliveryCategory: 'A_AND_B',
       rolling5dGt60Count: 9,
+      maxConsecutiveRolling5dGt60: undefined,
       rvol: 1.1,
       rvolBand: 'LOW',
     });
