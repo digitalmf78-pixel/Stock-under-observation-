@@ -691,23 +691,13 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       assert.equal(bzRow.deliveryCategory, 'NONE');
       assert.equal(bzRow.swingTier, 'NONE');
 
-      // 4. Missing series -> UNKNOWN / WAIT_FOR_DATA / NONE (never defaulted to EQ)
-      const unkRow = bySym.get('SER_UNKNOWN')!;
-      assert.equal(unkRow.series, 'UNKNOWN');
-      assert.equal(unkRow.settlementSeriesType, 'UNKNOWN');
-      assert.equal(unkRow.deliveryCategory, 'WAIT_FOR_DATA');
-      assert.equal(unkRow.deliveryStatus, 'UNKNOWN_SERIES_WAIT');
-      assert.equal(unkRow.swingTier, 'NONE');
-      assert.equal(unkRow.delivPer, null);
+      // 4. Missing series must fail closed: it is not a verified Mainboard row
+      // and must never be defaulted to EQ or enter the eligible screener universe.
+      assert.equal(bySym.has('SER_UNKNOWN'), false);
 
-      // 5. Conflicting same-day EQ+BE series -> CONFLICT / WAIT_FOR_DATA / NONE (EQ never silently wins)
-      const confRow = bySym.get('SER_CONFLICT')!;
-      assert.equal(confRow.series, 'CONFLICT');
-      assert.equal(confRow.settlementSeriesType, 'UNKNOWN');
-      assert.equal(confRow.deliveryCategory, 'WAIT_FOR_DATA');
-      assert.equal(confRow.deliveryStatus, 'SERIES_CONFLICT_WAIT');
-      assert.equal(confRow.swingTier, 'NONE');
-      assert.equal(confRow.delivPer, null);
+      // 5. Conflicting same-day EQ+BE series must also fail closed. The conflict
+      // must not silently resolve to EQ or enter the eligible screener universe.
+      assert.equal(bySym.has('SER_CONFLICT'), false);
 
       // 6. Signals and T1/T2 snapshot: EQ_ACCUM in T1/T2 & WATCH; BE/BZ/UNKNOWN/CONFLICT/SME excluded from WATCH & T1/T2
       const snapSet = new Set(engine.getT1T2SnapshotForDate(latestIso).map((r) => r.symbol));
