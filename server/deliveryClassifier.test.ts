@@ -83,6 +83,13 @@ describe('Delivery A/B over 30 trading sessions', () => {
     const missingRes = computeDeliveryCategoryAtSlice(missing, missing[29].date, false);
     assert.equal(missingRes.deliveryCategory, 'WAIT_FOR_DATA');
     assert.equal(missingRes.valid30dCount, 29);
+
+    const missingLatestSeries = makeSessions(new Array(30).fill(80));
+    missingLatestSeries[29] = { date: missingLatestSeries[29].date, series: undefined, delivPer: null };
+    assert.equal(
+      computeDeliveryCategoryAtSlice(missingLatestSeries, missingLatestSeries[29].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
   });
 
   it('does not bridge series-switch gaps or promote BE/BZ mandatory delivery', () => {
