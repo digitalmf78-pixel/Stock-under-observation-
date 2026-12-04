@@ -402,7 +402,6 @@ export function computeDynamicDeliveryStreak(
   let totalQualifyingSessions = 0;
   let consecutiveStreak = 0;
   let firstStreakDate = '';
-  let streakOpen = true;
   let latestCategory: DeliveryCategory = 'NONE';
   const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
 
