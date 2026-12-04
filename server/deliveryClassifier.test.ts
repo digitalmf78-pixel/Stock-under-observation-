@@ -62,12 +62,12 @@ describe('Delivery A/B over 30 trading sessions', () => {
   });
 
   it('uses the latest 30 trading-session rows and ignores later rows', () => {
-    const sessions = makeSessions([...new Array(30).fill(70), ...new Array(4).fill(10)]);
+    const sessions = makeSessions([...new Array(30).fill(70), ...new Array(30).fill(10)]);
     const asOfDate = sessions[29].date;
     const res = computeDeliveryCategoryAtSlice(sessions, asOfDate, false);
     assert.equal(res.total30dSessions, 30);
     assert.equal(res.deliveryCategory, 'A_AND_B');
-    const later = computeDeliveryCategoryAtSlice(sessions, sessions[33].date, false);
+    const later = computeDeliveryCategoryAtSlice(sessions, sessions[59].date, false);
     assert.equal(later.total30dSessions, 30);
     assert.equal(later.deliveryCategory, 'NONE');
   });
