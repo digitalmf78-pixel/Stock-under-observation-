@@ -10,7 +10,7 @@ export interface DeliverySequenceValidationInput {
   readonly series?: string | null;
   /** True when the security settles on a Trade-to-Trade (BE/BZ) series. */
   readonly isT2tSeries?: boolean;
-  /** Validated maximum consecutive qualifying rolling 5-session windows (>= 5 required for Cycle A). */
+  /** Consecutive evaluation sessions where both 30-trading-session Delivery A and B pass (>= 5 required). */
   readonly maxConsecutiveRolling5dGt60?: number | null;
   /** Individual >= 60% delivery sessions in the 30-day window (>= 5 required for Cycle B). */
   readonly dailyGt60Count?: number | null;
@@ -18,7 +18,7 @@ export interface DeliverySequenceValidationInput {
   readonly valid30dCount?: number | null;
   readonly valid30dSessions?: number | null;
   readonly isIpo?: boolean;
-  /** Non-consecutive aggregate count is strictly ignored for Cycle A validation. */
+  /** Legacy rolling-window diagnostic; ignored for eligibility. */
   readonly rolling5dGt60Count?: number | null;
 }
 
@@ -58,13 +58,12 @@ export function isDeliveryABCategory(category: DeliveryCategory): boolean {
 }
 
 /**
- * Validates Cycle A / Cycle B delivery category using sequence-validated consecutive rolling
- * window evidence when provided.
+ * Validates Cycle A / Cycle B delivery category using the consecutive A_AND_B trading-session streak when provided.
  *
- * - Aggregate `rolling5dGt60Count` is strictly ignored and NEVER qualifies a stock for Cycle A.
- * - For non-short-IPO horizons, Cycle A (`A_AND_B` / `A_ONLY`) is accepted ONLY if
- *   `maxConsecutiveRolling5dGt60 >= 5` whenever `maxConsecutiveRolling5dGt60` is provided.
- * - Cycle B (`A_AND_B` / `B_ONLY`) requires `dailyGt60Count >= 5` whenever `dailyGt60Count` is provided.
+ * - Aggregate `rolling5dGt60Count` is strictly ignored and NEVER qualifies a stock.
+ * - For non-short-IPO horizons, Delivery eligibility is accepted ONLY if
+ *   `maxConsecutiveRolling5dGt60 >= 5` whenever the consecutive-streak value is provided.
+ * - Cycle B is calculated over the same 30 trading sessions and requires `dailyGt60Count >= 5`.
  */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
