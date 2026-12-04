@@ -474,8 +474,8 @@ export function isRecentWithinDays(
   referenceDateIso = toIstDateIso()
 ): boolean {
   if (
-    !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateIso) ||
-    !/^\\d{4}-\\d{2}-\\d{2}$/.test(referenceDateIso) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateIso) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(referenceDateIso) ||
     !Number.isFinite(maxDays) ||
     maxDays < 0
   ) {
