@@ -121,15 +121,15 @@ describe('Dynamic five-session A_AND_B streak', () => {
   it('resets the current streak when either A or B fails and starts a new streak after recovery', () => {
     const values = [
       ...new Array(34).fill(70),
-      ...new Array(4).fill(50),
-      ...new Array(5).fill(70),
+      ...new Array(5).fill(0),
+      ...new Array(31).fill(70),
     ];
     const sessions = makeSessions(values, '2026-09-01');
     const streak = computeDynamicDeliveryStreak(sessions, false);
     assert.equal(streak.latestCategory, 'A_AND_B');
-    assert.equal(streak.consecutiveStreak, 5);
-    assert.equal(streak.totalQualifyingSessions, 10);
-    assert.equal(streak.firstStreakDate, sessions[38].date);
+    assert.equal(streak.consecutiveStreak, 6);
+    assert.equal(streak.totalQualifyingSessions, 11);
+    assert.equal(streak.firstStreakDate, sessions[64].date);
   });
 
   it('keeps unknown/conflicting endpoint series in WAIT state', () => {
@@ -423,7 +423,7 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
     }
 
     // Valid EQ control with same 70% metrics qualifies cleanly as A_AND_B and TIER_1_READY
-    const eqSessions = makeSessions(new Array(15).fill(70), '2026-11-01', 'EQ');
+    const eqSessions = makeSessions(new Array(30).fill(70), '2026-11-01', 'EQ');
     const eqSlice = computeDeliveryCategoryAtSlice(
       eqSessions,
       eqSessions[eqSessions.length - 1].date,
