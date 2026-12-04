@@ -490,6 +490,7 @@ describe('Cycle A Sequence Validation Enforcement (ignores aggregate rolling5dGt
       deliveryCategory: 'A_AND_B',
       rolling5dGt60Count: 9,
       maxConsecutiveRolling5dGt60: undefined,
+      dailyGt60Count: undefined,
       rvol: 1.1,
       rvolBand: 'LOW',
     });
