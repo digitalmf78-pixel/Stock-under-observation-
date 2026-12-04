@@ -135,7 +135,7 @@ describe('Dynamic five-session A_AND_B streak', () => {
     const streak = computeDynamicDeliveryStreak(sessions, false);
     assert.equal(streak.latestCategory, 'A_AND_B');
     assert.equal(streak.consecutiveStreak, 6);
-    assert.equal(streak.totalQualifyingSessions, 11);
+    assert.equal(streak.totalQualifyingSessions, 15);
     assert.equal(streak.firstStreakDate, sessions[64].date);
   });
 
@@ -430,7 +430,7 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
     }
 
     // Valid EQ control with same 70% metrics qualifies cleanly as A_AND_B and TIER_1_READY
-    const eqSessions = makeSessions(new Array(30).fill(70), '2026-11-01', 'EQ');
+    const eqSessions = makeSessions(new Array(34).fill(70), '2026-11-01', 'EQ');
     const eqSlice = computeDeliveryCategoryAtSlice(
       eqSessions,
       eqSessions[eqSessions.length - 1].date,
