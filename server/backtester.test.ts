@@ -298,7 +298,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
             `Delivery parity mismatch for ${sym} on ${row.date} (series ${row.series})`
           );
           assert.equal(backtestBar.series, row.series);
-          const liveStreak = computeDynamicDeliveryStreak(
+          const liveStreak: number = computeDynamicDeliveryStreak(
             liveSeriesTimeline,
             ctx.isIpoAtDate,
             row.date
