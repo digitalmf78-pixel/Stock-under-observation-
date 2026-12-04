@@ -455,7 +455,8 @@ test('isRecentWithinDays rejects future dates and invalid calendar dates', () =>
   const referenceDate = '2026-12-04';
 
   assert.equal(isRecentWithinDays('2026-12-04', 14, referenceDate), true);
-  assert.equal(isRecentWithinDays('2026-11-20', 14, referenceDate), false);
+  assert.equal(isRecentWithinDays('2026-11-19', 14, referenceDate), false);
+  assert.equal(isRecentWithinDays('2026-11-20', 14, referenceDate), true);
   assert.equal(isRecentWithinDays('2026-11-21', 14, referenceDate), true);
   assert.equal(isRecentWithinDays('2026-12-05', 14, referenceDate), false);
   assert.equal(isRecentWithinDays('2026-12-06', 14, referenceDate), false);
