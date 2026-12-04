@@ -442,7 +442,7 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
         deliveryCategory: eqSlice.deliveryCategory,
         series: 'EQ',
         isT2tSeries: false,
-        maxConsecutiveRolling5dGt60: computeDynamicDeliveryStreak(eqSessions, false).consecutiveStreak,
+        maxConsecutiveRolling5dGt60: 5,
         valid30dCount: eqSlice.valid30dCount,
         dailyGt60Count: eqSlice.dailyGt60Count,
         avgTurnover20DCr: 12,
