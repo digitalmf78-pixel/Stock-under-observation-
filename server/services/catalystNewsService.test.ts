@@ -400,6 +400,12 @@ test('Phase 3: news publication date validation and deduplication rules', () => 
   assert.equal(undated.dateIso, '');
   assert.equal(undated.isFresh, false);
 
+  // 3b. Any future publication date is unverified, even when only 1-2 days ahead.
+  const future = validateAndNormalizeNewsDate('2026-12-03', today);
+  assert.equal(future.dateStatus, 'UNVERIFIED');
+  assert.equal(future.isFresh, false);
+  assert.equal(future.ageDays, -1);
+
   // 4. Invalid / unparseable date (UNVERIFIED)
   const invalid = validateAndNormalizeNewsDate('some-unknown-date', today);
   assert.equal(invalid.dateStatus, 'UNVERIFIED');
