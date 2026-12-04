@@ -309,28 +309,22 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 });
 
 describe('Strict Delivery A_AND_B eligibility', () => {
-  it('rejects A_ONLY, B_ONLY, and incomplete 30-session evidence from the delivery-qualified funnel', () => {
-    const common = {
-      maxConsecutiveRolling5dGt60: 5,
-      dailyGt60Count: 5,
-      valid30dCount: 30,
-    };
-    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'A_ONLY', ...common, dailyGt60Count: 4 }), false);
-    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'B_ONLY', ...common, maxConsecutiveRolling5dGt60: 4 }), false);
+  it('keeps A_ONLY and B_ONLY diagnostic and accepts partial windows with five valid observations', () => {
+    const common = { dailyGt60Count: 5, valid30dCount: 5, maxConsecutiveRolling5dGt60: 0 };
+    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'A_ONLY', ...common }), false);
+    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'B_ONLY', ...common }), false);
     assert.equal(
       resolveValidatedDeliveryCategory({
         deliveryCategory: 'A_AND_B',
-        maxConsecutiveRolling5dGt60: 5,
-        dailyGt60Count: 5,
+        ...common,
         valid30dCount: 29,
       }),
-      'WAIT_FOR_DATA'
+      'A_AND_B'
     );
     assert.equal(
       resolveValidatedDeliveryCategory({
         deliveryCategory: 'A_AND_B',
         isIpo: true,
-        maxConsecutiveRolling5dGt60: 5,
         dailyGt60Count: 5,
         valid30dCount: 3,
       }),
