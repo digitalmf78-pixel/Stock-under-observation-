@@ -375,8 +375,8 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         volume: 100_000,
         turnoverLacs: 102,
         trades: 1000,
-        delivQty: idx >= 10 ? 70_000 : 40_000,
-        delivPer: idx >= 10 ? 70 : 40,
+        delivQty: 70_000,
+        delivPer: 70,
       }));
 
     const { bars, marketSessionDates } = evaluateBacktestDeliveryTimeline({
