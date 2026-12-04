@@ -85,19 +85,16 @@ export function resolveValidatedDeliveryCategory(
   }
 
   const validCount = input.valid30dCount ?? input.valid30dSessions ?? null;
-  const isShortIpo =
-    input.isIpo === true &&
-    typeof validCount === 'number' &&
-    Number.isFinite(validCount) &&
-    validCount >= 2 &&
-    validCount < 5;
+  if (
+    typeof validCount !== 'number' ||
+    !Number.isFinite(validCount) ||
+    validCount < 30
+  ) {
+    return 'WAIT_FOR_DATA';
+  }
 
   let passA = raw === 'A_AND_B' || raw === 'A_ONLY';
-  if (
-    passA &&
-    !isShortIpo &&
-    (input.maxConsecutiveRolling5dGt60 !== undefined || input.rolling5dGt60Count !== undefined)
-  ) {
+  if (passA) {
     passA =
       typeof input.maxConsecutiveRolling5dGt60 === 'number' &&
       Number.isFinite(input.maxConsecutiveRolling5dGt60) &&
@@ -105,7 +102,7 @@ export function resolveValidatedDeliveryCategory(
   }
 
   let passB = raw === 'A_AND_B' || raw === 'B_ONLY';
-  if (passB && !isShortIpo && input.dailyGt60Count !== undefined) {
+  if (passB) {
     passB =
       typeof input.dailyGt60Count === 'number' &&
       Number.isFinite(input.dailyGt60Count) &&
