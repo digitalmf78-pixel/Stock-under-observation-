@@ -26,7 +26,7 @@ export interface DynamicStreakResult {
 }
 
 export function isDeliveryAB(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
+  return category === 'A_AND_B';
 }
 
 export type SettlementSeriesType =
