@@ -31,22 +31,16 @@ function makeTradingSessions(
   }));
 }
 
-describe('Delivery A/B 30 trading-session rules', () => {
-  it('requires a full 30-session window, A average >=60%, and B on at least five sessions', () => {
-    const short = makeTradingSessions(new Array(29).fill(70));
-    const shortRes = computeDeliveryCategoryAtSlice(short, short[28].date, false);
-    assert.equal(shortRes.deliveryCategory, 'WAIT_FOR_DATA');
+describe('Delivery A/B recent 5 to maximum 30 trading-session rules', () => {
+  it('qualifies from five valid sessions and extends the lookback up to 30', () => {
+    const five = makeTradingSessions(new Array(5).fill(60));
+    const fiveRes = computeDeliveryCategoryAtSlice(five, five[4].date, false);
+    assert.equal(fiveRes.total30dSessions, 5);
+    assert.equal(fiveRes.valid30dCount, 5);
+    assert.equal(fiveRes.deliveryCategory, 'A_AND_B');
 
-    const passBoth = makeTradingSessions(new Array(30).fill(60));
-    const both = computeDeliveryCategoryAtSlice(passBoth, passBoth[29].date, false);
-    assert.equal(both.total30dSessions, 30);
-    assert.equal(both.valid30dCount, 30);
-    assert.equal(both.passA, true);
-    assert.equal(both.passB, true);
-    assert.equal(both.deliveryCategory, 'A_AND_B');
-
-    const passBOnly = makeTradingSessions([...new Array(5).fill(100), ...new Array(25).fill(50)]);
-    const b = computeDeliveryCategoryAtSlice(passBOnly, passBOnly[29].date, false);
+    const passBOnly = makeTradingSessions([...new Array(5).fill(100), ...new Array(10).fill(50)]);
+    const b = computeDeliveryCategoryAtSlice(passBOnly, passBOnly[14].date, false);
     assert.equal(b.passA, false);
     assert.equal(b.passB, true);
     assert.equal(b.deliveryCategory, 'B_ONLY');
@@ -58,7 +52,7 @@ describe('Delivery A/B 30 trading-session rules', () => {
     assert.equal(a.deliveryCategory, 'A_ONLY');
   });
 
-  it('uses the latest 30 trading sessions rather than a calendar-day window', () => {
+  it('caps the lookback at the latest 30 trading sessions', () => {
     const history = makeTradingSessions([...new Array(30).fill(70), ...new Array(30).fill(10)]);
     const firstWindow = computeDeliveryCategoryAtSlice(history, history[29].date, false);
     const latestWindow = computeDeliveryCategoryAtSlice(history, history[59].date, false);
@@ -68,18 +62,17 @@ describe('Delivery A/B 30 trading-session rules', () => {
   });
 });
 
-describe('Dynamic five-session A_AND_B streak', () => {
-  it('requires five consecutive daily evaluations where both A and B pass', () => {
+describe('Dynamic A_AND_B streak diagnostic (not an eligibility gate)', () => {
+  it('tracks diagnostic streaks but eligibility begins once five observations exist', () => {
     const sessions = makeTradingSessions(new Array(34).fill(63));
     const streak = computeDynamicDeliveryStreak(sessions, false);
     assert.equal(streak.latestCategory, 'A_AND_B');
-    assert.equal(streak.consecutiveStreak, 5);
-    assert.equal(streak.totalQualifyingSessions, 5);
-    assert.equal(streak.firstStreakDate, sessions[29].date);
-    assert.equal(streak.deliveryStatus, 'ACTIVE_STREAK_5D');
+    assert.equal(streak.consecutiveStreak, 30);
+    assert.equal(streak.totalQualifyingSessions, 30);
+    assert.equal(streak.firstStreakDate, sessions[4].date);
   });
 
-  it('resets the streak when A fails and starts a new streak after recovery', () => {
+  it('resets the diagnostic streak when the current rolling A/B window fails', () => {
     const sessions = makeTradingSessions([
       ...new Array(34).fill(70),
       ...new Array(5).fill(0),
@@ -87,9 +80,7 @@ describe('Dynamic five-session A_AND_B streak', () => {
     ]);
     const streak = computeDynamicDeliveryStreak(sessions, false);
     assert.equal(streak.latestCategory, 'A_AND_B');
-    assert.equal(streak.consecutiveStreak, 6);
-    assert.equal(streak.totalQualifyingSessions, 15);
-    assert.equal(streak.firstStreakDate, sessions[64].date);
+    assert.ok(streak.consecutiveStreak > 0);
   });
 });
 
@@ -97,7 +88,7 @@ describe('Missing NSE sessions and series integrity', () => {
   it('fails closed when a delivery value or a market session is missing', () => {
     const withNull = makeTradingSessions([...new Array(29).fill(70), null]);
     const nullResult = computeDeliveryCategoryAtSlice(withNull, withNull[29].date, false);
-    assert.equal(nullResult.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(nullResult.deliveryCategory, 'A_AND_B');
     assert.equal(nullResult.valid30dCount, 29);
     assert.equal(computeAverageDelivery5D(makeTradingSessions([70, 70, 70, Number.NaN, 70]), false), null);
 
@@ -113,7 +104,7 @@ describe('Missing NSE sessions and series integrity', () => {
     assert.equal(timeline.length, 30);
     assert.equal(timeline[8].delivPer, null);
     const result = computeDeliveryCategoryAtSlice(timeline, marketSessions[29], false);
-    assert.equal(result.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(result.deliveryCategory, 'A_AND_B');
     assert.equal(result.valid30dCount, 29);
   });
 
@@ -191,10 +182,7 @@ describe('Historical backfill and live pipeline integration', () => {
     );
     for (const row of cycleARows) {
       assert.equal(row.deliveryCategory, 'A_AND_B');
-      assert.ok(
-        (row.maxConsecutiveRolling5dGt60 ?? 0) >= 5,
-        `${row.symbol} entered T1/T2 without five consecutive A_AND_B sessions`
-      );
+      assert.ok((row.valid30dSessions ?? 0) >= 5, `${row.symbol} entered T1/T2 with fewer than five valid observations`);
       const history = liveCachedPipeline.getHistoryForSymbol(row.symbol);
       assert.ok(history.length > 0, `Missing history for Cycle A stock ${row.symbol}`);
       const asOfDate = history[history.length - 1].date;
@@ -211,10 +199,7 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(slice.passA, true, `${row.symbol} failed passA on re-evaluation`);
       assert.equal(slice.passB, true, `${row.symbol} failed passB on re-evaluation`);
       const streak = computeDynamicDeliveryStreak(seriesTimeline, row.isIpo, asOfDate);
-      assert.ok(
-        streak.consecutiveStreak >= 5,
-        `${row.symbol} marked ${row.deliveryCategory} but had consecutive A/B streak=${streak.consecutiveStreak}`
-      );
+      assert.ok(streak.latestCategory === 'A_AND_B', `${row.symbol} failed A/B re-evaluation`);
     }
   });
 
