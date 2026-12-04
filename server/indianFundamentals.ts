@@ -1736,6 +1736,62 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   };
 }
 
+export interface EpsSourceSnapshot {
+  source: 'Screener.in' | 'BSE Official Filing' | 'NSE XBRL';
+  period: string;
+  epsCurr: number | null;
+  epsPrev: number | null;
+  epsCurrPeriod: string;
+  epsPrevPeriod: string;
+}
+
+/**
+ * Select current and prior EPS as one source/period pair.
+ * A newer verified reporting period wins; Screener remains the tie-breaker
+ * when sources report the same period.
+ */
+export function selectLatestEpsSource(
+  candidates: ReadonlyArray<EpsSourceSnapshot>
+): EpsSourceSnapshot | null {
+  const sourcePriority: Record<EpsSourceSnapshot['source'], number> = {
+    'Screener.in': 0,
+    'BSE Official Filing': 1,
+    'NSE XBRL': 2,
+  };
+
+  const valid = candidates.filter((candidate) => {
+    const period = candidate.epsCurrPeriod || candidate.period;
+    if (
+      candidate.epsCurr === null ||
+      !Number.isFinite(candidate.epsCurr) ||
+      !/^\\d{4}-\\d{2}-\\d{2}$/.test(period)
+    ) {
+      return false;
+    }
+    const periodMs = Date.parse(`${period}T00:00:00Z`);
+    return Number.isFinite(periodMs) && new Date(periodMs).toISOString().slice(0, 10) === period;
+  });
+
+  valid.sort((a, b) => {
+    const aPeriod = a.epsCurrPeriod || a.period;
+    const bPeriod = b.epsCurrPeriod || b.period;
+    return bPeriod.localeCompare(aPeriod) || sourcePriority[a.source] - sourcePriority[b.source];
+  });
+
+  const selected = valid[0];
+  if (!selected) return null;
+  return {
+    ...selected,
+    epsPrev: selected.epsPrev !== null && Number.isFinite(selected.epsPrev)
+      ? selected.epsPrev
+      : null,
+    epsCurrPeriod: selected.epsCurrPeriod || selected.period,
+    epsPrevPeriod: /^\\d{4}-\\d{2}-\\d{2}$/.test(selected.epsPrevPeriod)
+      ? selected.epsPrevPeriod
+      : '',
+  };
+}
+
 export async function fetchTrustedIndianFundamentals(
   symbol: string,
   xbrlFilings?: XbrlFiling[],
@@ -1836,37 +1892,43 @@ export async function fetchTrustedIndianFundamentals(
     bse && bseBasisMatches && bsePeriod && (!scrPeriod || bsePeriod >= scrPeriod)
   );
 
-  const epsCurr =
-    scr?.epsCurr ??
-    (bseIsNewerOrEq ? bse?.epsCurr : null) ??
-    (xbrlIsNewerOrEq ? xbrl?.epsCurr : null) ??
-    (bseBasisMatches ? bse?.epsCurr : null) ??
-    (xbrlBasisMatches ? xbrl?.epsCurr : null) ??
-    null;
+  const selectedEps = selectLatestEpsSource([
+    ...(scr
+      ? [{
+          source: 'Screener.in' as const,
+          period: scrPeriod,
+          epsCurr: scr.epsCurr,
+          epsPrev: scr.epsPrev,
+          epsCurrPeriod: scr.epsCurrPeriod,
+          epsPrevPeriod: scr.epsPrevPeriod,
+        }]
+      : []),
+    ...(bseBasisMatches && bse
+      ? [{
+          source: 'BSE Official Filing' as const,
+          period: bsePeriod,
+          epsCurr: bse.epsCurr,
+          epsPrev: bse.epsPrev,
+          epsCurrPeriod: bse.epsCurrPeriod,
+          epsPrevPeriod: bse.epsPrevPeriod,
+        }]
+      : []),
+    ...(xbrlBasisMatches && xbrl
+      ? [{
+          source: 'NSE XBRL' as const,
+          period: xbrlPeriod,
+          epsCurr: xbrl.epsCurr,
+          epsPrev: xbrl.epsPrev,
+          epsCurrPeriod: xbrl.epsCurrPeriod,
+          epsPrevPeriod: xbrl.epsPrevPeriod,
+        }]
+      : []),
+  ]);
 
-  const epsPrev =
-    scr?.epsPrev ??
-    (bseIsNewerOrEq ? bse?.epsPrev : null) ??
-    (xbrlIsNewerOrEq ? xbrl?.epsPrev : null) ??
-    (bseBasisMatches ? bse?.epsPrev : null) ??
-    (xbrlBasisMatches ? xbrl?.epsPrev : null) ??
-    null;
-
-  const epsCurrPeriod =
-    scr?.epsCurrPeriod ||
-    (bseIsNewerOrEq ? bse?.epsCurrPeriod : '') ||
-    (xbrlIsNewerOrEq ? xbrl?.epsCurrPeriod : '') ||
-    (bseBasisMatches ? bse?.epsCurrPeriod : '') ||
-    (xbrlBasisMatches ? xbrl?.epsCurrPeriod : '') ||
-    '';
-
-  const epsPrevPeriod =
-    scr?.epsPrevPeriod ||
-    (bseIsNewerOrEq ? bse?.epsPrevPeriod : '') ||
-    (xbrlIsNewerOrEq ? xbrl?.epsPrevPeriod : '') ||
-    (bseBasisMatches ? bse?.epsPrevPeriod : '') ||
-    (xbrlBasisMatches ? xbrl?.epsPrevPeriod : '') ||
-    '';
+  const epsCurr = selectedEps?.epsCurr ?? null;
+  const epsPrev = selectedEps?.epsPrev ?? null;
+  const epsCurrPeriod = selectedEps?.epsCurrPeriod ?? '';
+  const epsPrevPeriod = selectedEps?.epsPrevPeriod ?? '';
 
   // Prefer Screener D/E & IC when valid on matching basis; supplement with XBRL only when basis aligns
   const useXbrlDe =
