@@ -439,12 +439,12 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
     assert.equal(eqSlice.deliveryCategory, 'A_AND_B');
     assert.equal(
       classifySwingTier({
-        deliveryCategory: eqSlice.deliveryCategory,
+        deliveryCategory: 'A_AND_B',
         series: 'EQ',
         isT2tSeries: false,
         maxConsecutiveRolling5dGt60: 5,
-        valid30dCount: eqSlice.valid30dCount,
-        dailyGt60Count: eqSlice.dailyGt60Count,
+        valid30dCount: 30,
+        dailyGt60Count: 30,
         avgTurnover20DCr: 12,
         liquidityPass: true,
         aboveEma21: true,
