@@ -233,7 +233,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         }
 
         // 3) NEWIPOLTD: only three sessions of IPO history; fewer than five valid sessions keeps it WAIT_FOR_DATA.
-        if (idx >= 22) {
+        if (idx >= sessions.length - 3) {
           lines.push(
             makeBhavLine({
               symbol: 'NEWIPOLTD',
@@ -375,8 +375,8 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         volume: 100_000,
         turnoverLacs: 102,
         trades: 1000,
-        delivQty: 70_000,
-        delivPer: 70,
+        delivQty: idx >= 10 ? 70_000 : 40_000,
+        delivPer: idx >= 10 ? 70 : 40,
       }));
 
     const { bars, marketSessionDates } = evaluateBacktestDeliveryTimeline({
