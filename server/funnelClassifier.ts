@@ -12,9 +12,9 @@ export interface DeliverySequenceValidationInput {
   readonly isT2tSeries?: boolean;
   /** Consecutive evaluation sessions where both 30-trading-session Delivery A and B pass (>= 5 required). */
   readonly maxConsecutiveRolling5dGt60?: number | null;
-  /** Individual >= 60% delivery sessions in the 30-day window (>= 5 required for Cycle B). */
+  /** Individual >= 60% delivery sessions in the same 30 trading sessions (>= 5 required for Cycle B). */
   readonly dailyGt60Count?: number | null;
-  /** Number of valid delivery sessions in the 30-day window (for short-IPO window rule). */
+  /** Number of valid delivery observations in the 30 trading sessions. */
   readonly valid30dCount?: number | null;
   readonly valid30dSessions?: number | null;
   readonly isIpo?: boolean;
@@ -58,11 +58,10 @@ export function isDeliveryABCategory(category: DeliveryCategory): boolean {
 }
 
 /**
- * Validates Cycle A / Cycle B delivery category using the consecutive A_AND_B trading-session streak when provided.
+ * Validates Cycle A / Cycle B delivery category using the consecutive A_AND_B trading-session streak.
  *
  * - Aggregate `rolling5dGt60Count` is strictly ignored and NEVER qualifies a stock.
- * - For non-short-IPO horizons, Delivery eligibility is accepted ONLY if
- *   `maxConsecutiveRolling5dGt60 >= 5` whenever the consecutive-streak value is provided.
+ * - Delivery eligibility requires `maxConsecutiveRolling5dGt60 >= 5` (five consecutive sessions where both A and B pass).
  * - Cycle B is calculated over the same 30 trading sessions and requires `dailyGt60Count >= 5`.
  */
 export function resolveValidatedDeliveryCategory(
