@@ -495,7 +495,7 @@ export function validateAndNormalizeNewsDate(
   const diffMs = refMs - itemMs;
   const ageDays = Math.round(diffMs / 86_400_000);
 
-  if (ageDays < -2 || ageDays > 3650) {
+  if (ageDays < 0 || ageDays > 3650) {
     return {
       dateStatus: 'UNVERIFIED',
       publishedAt: clean,
