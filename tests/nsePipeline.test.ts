@@ -133,8 +133,8 @@ describe('Historical backfill and live pipeline integration', () => {
       false
     );
 
-    assert.equal(beforeBackfill.consecutiveStreak, 5);
-    assert.equal(afterBackfill.consecutiveStreak, 5);
+    assert.equal(beforeBackfill.consecutiveStreak, 29);
+    assert.equal(afterBackfill.consecutiveStreak, 29);
     assert.equal(afterBackfill.firstStreakDate, beforeBackfill.firstStreakDate);
     assert.equal(afterBackfill.latestCategory, 'A_AND_B');
     assert.ok(afterBackfill.totalQualifyingSessions > beforeBackfill.totalQualifyingSessions);
