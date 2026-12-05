@@ -95,6 +95,21 @@ function loadSnapshotsFile(throwOnCorruptWithoutBackup = false): T1T2SnapshotsFi
   };
 }
 
+export function shouldEvaluateT1T2Snapshot(params: {
+  recentHistoryComplete: boolean;
+  existingSnapshot: StoredSnapshotEntry[] | undefined;
+  isLatestDate: boolean;
+}): boolean {
+  // Never calculate or persist a new historical/latest snapshot from an incomplete
+  // Bhavcopy archive. Doing so can turn a missing data day into a false empty report.
+  if (!params.recentHistoryComplete) return false;
+  return (
+    params.existingSnapshot === undefined ||
+    params.isLatestDate ||
+    params.existingSnapshot.length === 0
+  );
+}
+
 export function syncT1T2DailySnapshots(): T1T2SnapshotsFile {
   const { latestDate, sessionDates } = nsePipeline.getScreenerSessionMeta();
   const store = loadSnapshotsFile(true);
@@ -108,17 +123,13 @@ export function syncT1T2DailySnapshots(): T1T2SnapshotsFile {
   const recentDates = sessionDates.slice(-10);
   for (const dt of recentDates) {
     const existing = store.snapshotsByDate[dt];
-    const shouldEvaluate =
-      !existing ||
-      (recentComplete && (dt === latestDate || existing.length === 0));
+    const shouldEvaluate = shouldEvaluateT1T2Snapshot({
+      recentHistoryComplete: recentComplete,
+      existingSnapshot: existing,
+      isLatestDate: dt === latestDate,
+    });
     if (shouldEvaluate) {
       const snap = nsePipeline.getT1T2SnapshotForDate(dt);
-      if (!recentComplete && snap.length === 0 && dt === latestDate) {
-        continue;
-      }
-      if (!recentComplete && snap.length === 0 && existing && existing.length > 0) {
-        continue;
-      }
       const prevLen = existing?.length ?? -1;
       const newStr = JSON.stringify(snap);
       const oldStr = existing ? JSON.stringify(existing) : '';
