@@ -79,14 +79,10 @@ describe('Fundamental Audit Freshness Classification (aligned with fundamental_t
 });
 
 describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', async () => {
-  const { getCachedBhavcopyDates } = await import('./liveFetcher.ts');
-  const { NsePipelineEngine } = await import('./nsePipeline.ts');
-  const cachedDates = getCachedBhavcopyDates();
-  const latestCachedIso = cachedDates[cachedDates.length - 1];
-  const nsePipeline = new NsePipelineEngine({
-    referenceIsoDate: latestCachedIso,
-    asOfEodClosed: true,
-  });
+  // Reuse the repository-wide pipeline singleton. Creating a second engine with
+  // the default rootDir lets parallel test files write the same per-session JSON
+  // files concurrently, producing non-deterministic persisted signal counts.
+  const { nsePipeline } = await import('./nsePipeline.ts');
 
   it('runs Fundamental Deep Audit strictly on Tier 1, Tier 2, and Tier 3 stocks (never Main Board-wide)', { timeout: 60000 }, () => {
     const overview = nsePipeline.getOverview();
@@ -95,11 +91,16 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
       overview.funnel.tier2AccumulationCount +
       overview.funnel.tier3RvolWatchCount;
 
-    assert.ok(tieredExpected > 0, 'Expected at least 1 tiered swing stock');
-    assert.ok(
-      tieredExpected < overview.funnel.universeMainboard,
-      'Tiered watchlist must be strictly smaller than Main Board universe'
-    );
+    // An incomplete recent Bhavcopy archive can legitimately produce zero eligible
+    // swing tiers. The test must validate scope/count consistency without requiring
+    // market data to manufacture at least one candidate.
+    assert.ok(tieredExpected >= 0);
+    if (tieredExpected > 0) {
+      assert.ok(
+        tieredExpected < overview.funnel.universeMainboard,
+        'Tiered watchlist must be strictly smaller than Main Board universe'
+      );
+    }
 
     // 1. Overview Fundamental Audit breakdown must equal Tier 1+2+3 count
     assert.equal(overview.fundamentalAudit.totalStocks, tieredExpected);
@@ -304,8 +305,16 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
     const firstEligible = allRows.find((r) => eligibleSet.has(r.symbol));
     const firstNonTiered = allRows.find((r) => r.swingTier === 'NONE');
 
-    assert.ok(firstEligible, 'Expected at least one eligible tiered symbol');
     assert.ok(firstNonTiered, 'Expected at least one NONE non-tiered symbol');
+
+    if (!firstEligible) {
+      // With incomplete/missing market history, no stock should be allowlisted.
+      assert.equal(eligibleSet.size, 0);
+      assert.ok(allRows.every((r) => r.swingTier === 'NONE'));
+      assert.ok(allRows.every((r) => !nsePipeline.isSymbolEligibleForFundamentalAudit(r.symbol)));
+      assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit('NONEXISTENT_SYM_XYZ'), false);
+      return;
+    }
 
     assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit(firstEligible.symbol), true);
     assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit(firstNonTiered.symbol), false);
@@ -328,6 +337,28 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
     assert.deepEqual(batchRes.succeeded, []);
     assert.equal(batchRes.failed.length, 1);
     assert.equal(batchRes.failed[0].symbol, firstNonTiered.symbol);
+  });
+});
+
+describe('Fundamental allowlist positive-path regression', async () => {
+  const { NsePipelineEngine } = await import('./nsePipeline.ts');
+  it('positively admits Tier 1-3 and excludes NONE using isolated deterministic rows', () => {
+    const engine = new NsePipelineEngine();
+    const rows = [
+      { symbol: 'FIXTURE_T1', swingTier: 'TIER_1_READY', liquidityPass: true, xbrlFilingCount: 0, avgTurnover20DCr: 5, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+      { symbol: 'FIXTURE_T2', swingTier: 'TIER_2_ACCUMULATION', liquidityPass: true, xbrlFilingCount: 0, avgTurnover20DCr: 4, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+      { symbol: 'FIXTURE_T3', swingTier: 'TIER_3_RVOL_WATCH', liquidityPass: false, xbrlFilingCount: 0, avgTurnover20DCr: 2, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+      { symbol: 'FIXTURE_NONE', swingTier: 'NONE', liquidityPass: true, xbrlFilingCount: 0, avgTurnover20DCr: 8, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+    ];
+    const internal = engine as unknown as { initialized: boolean; screenerRows: typeof rows; screenerBySymbol: Map<string, (typeof rows)[number]> };
+    internal.initialized = true;
+    internal.screenerRows = rows;
+    internal.screenerBySymbol = new Map(rows.map((row) => [row.symbol, row]));
+    assert.deepEqual([...engine.getEligibleAuditSymbolSet()].sort(), ['FIXTURE_T1', 'FIXTURE_T2', 'FIXTURE_T3']);
+    for (const symbol of ['FIXTURE_T1', 'FIXTURE_T2', 'FIXTURE_T3']) assert.equal(engine.isSymbolEligibleForFundamentalAudit(symbol), true);
+    assert.equal(engine.isSymbolEligibleForFundamentalAudit('FIXTURE_NONE'), false);
+    assert.equal(engine.isSymbolEligibleForFundamentalAudit('UNKNOWN_FIXTURE'), false);
+    assert.deepEqual(engine.getAuditCollectionTargets('ALL').sort(), ['FIXTURE_T1', 'FIXTURE_T2', 'FIXTURE_T3']);
   });
 });
 

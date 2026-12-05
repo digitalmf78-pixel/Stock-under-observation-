@@ -344,8 +344,8 @@ test('Detects and repairs corrupted >1000B CSV, wrong DATE1, missing columns, HT
       fetchImpl: repairFetch,
     });
 
-    assert.deepEqual(catchup.repairedDates, [corruptIso, wrongDateIso, missingColsIso, htmlIso]);
-    assert.deepEqual(requestedDates.sort(), [corruptIso, wrongDateIso, missingColsIso, htmlIso]);
+    assert.deepEqual(catchup.repairedDates, [htmlIso, missingColsIso, wrongDateIso, corruptIso]);
+    assert.deepEqual(requestedDates, [htmlIso, missingColsIso, wrongDateIso, corruptIso]);
     assert.equal(catchup.latestCachedDate, '2026-11-27');
     assert.equal(catchup.audit.missingSessionCount, 0);
     assert.equal(catchup.audit.recentHistoryComplete, true);
@@ -444,6 +444,61 @@ test('Handles unavailable latest NSE session safely without deleting valid histo
     const alphaComplete = completeEngine.queryScreener({ q: 'ALPHA' }).rows.find((r) => r.symbol === 'ALPHA');
     assert.ok(alphaComplete);
     assert.equal(alphaComplete.deliveryCategory, 'A_AND_B');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('NSE trading calendar fails closed for missing, malformed, invalid-date and uncovered-year inputs', () => {
+  const roots = ['missing', 'malformed', 'invalid', 'uncovered'].map((tag) => fs.mkdtempSync(path.join(os.tmpdir(), `nse-calendar-${tag}-`)));
+  try {
+    assert.ok(loadNseTradingCalendar(roots[0]).errors.length > 0);
+    const calendarPath = (root: string) => { const dir = path.join(root, 'data', 'inputs'); fs.mkdirSync(dir, { recursive: true }); return path.join(dir, 'nse_trading_calendar.json'); };
+    fs.writeFileSync(calendarPath(roots[1]), '{not-json', 'utf-8');
+    assert.ok(loadNseTradingCalendar(roots[1]).errors.length > 0);
+    fs.writeFileSync(calendarPath(roots[2]), JSON.stringify({ years: { '2026': { holidays: ['2026-02-30'], special_sessions: {} } } }), 'utf-8');
+    const invalid = loadNseTradingCalendar(roots[2]);
+    assert.ok(invalid.errors.some((e) => e.includes('2026-02-30')));
+    assert.equal(isNseTradingDay('2026-02-02', invalid), false);
+    const deliveryDir = copyCalendarIntoTempRoot(roots[3]);
+    const audit = auditBhavcopyArchiveContinuity({ deliveryDir, rootDir: roots[3], referenceIsoDate: '2027-01-04', asOfEodClosed: true, minSessions: 1, useValidationCache: false });
+    assert.equal(audit.calendarComplete, false);
+    assert.deepEqual(audit.calendarUncoveredYears, ['2027']);
+    assert.equal(audit.latestExpectedEodDate, '');
+    assert.equal(audit.recentFiveSessionsComplete, false);
+    assert.equal(audit.dataContinuityStatus, 'CALENDAR_INCOMPLETE');
+    assert.equal(isNseTradingDay('2027-01-04', loadNseTradingCalendar(roots[3])), false);
+  } finally { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('EOD catch-up probes and caches an official Bhavcopy for a session absent from the static calendar', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-eod-calendar-gap-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    // The 2027 year is intentionally absent from the bundled calendar. A valid
+    // official dated Bhavcopy is still fetched and cached as positive session evidence.
+    const sessionIso = '2027-01-04';
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('04012027')) {
+        return new Response(buildValidBhavcopyCsv(sessionIso), { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const result = await syncLatestBhavcopiesCatchup(2, {
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: sessionIso,
+      asOfEodClosed: true,
+      fetchImpl,
+    });
+
+    const cachedPath = path.join(deliveryDir, isoToFilename(sessionIso));
+    assert.ok(result.checkedDates.includes(sessionIso));
+    assert.ok(result.downloadedDates.includes(sessionIso));
+    assert.equal(fs.existsSync(cachedPath), true);
+    assert.equal(validateBhavcopyFile(cachedPath, sessionIso, { useCache: false }).valid, true);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
