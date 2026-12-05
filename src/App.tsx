@@ -37,6 +37,7 @@ import { PaperTradingPanel } from './components/PaperTradingPanel';
 import { RecommendedPicksPanel } from './components/RecommendedPicksPanel';
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
+import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
 import {
   authFetch,
   getAuthStateSnapshot,
@@ -89,7 +90,10 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewWarmupNote, setOverviewWarmupNote] = useState<string | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  const overviewRetryTimerRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
   const [riskPrefill, setRiskPrefill] = useState<{
     symbol: string;
     entryPrice: number;
@@ -162,14 +166,24 @@ export default function App() {
     };
   }, []);
 
-  const fetchOverview = async (isInitial = false) => {
+  const clearOverviewRetryTimer = () => {
+    if (overviewRetryTimerRef.current !== null) {
+      window.clearTimeout(overviewRetryTimerRef.current);
+      overviewRetryTimerRef.current = null;
+    }
+  };
+
+  const fetchOverview = async (isInitial = false, retryAttempt = 0) => {
+    clearOverviewRetryTimer();
     if (isInitial) setOverviewLoading(true);
     setOverviewError(null);
+    let scheduledRetry = false;
     try {
       const res = await fetch('/api/overview');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json: OverviewData = await res.json();
+      const json = await parseJsonResponseSafe<OverviewData>(res);
+      if (!isMountedRef.current) return;
       setOverview(json);
+      setOverviewWarmupNote(null);
       const priceSnapshot: Record<string, number> = {};
       for (const row of json.topDeliveryMovers || []) {
         if (row.symbol && typeof row.closePrice === 'number' && row.closePrice > 0) {
@@ -181,18 +195,58 @@ export default function App() {
         setSelectedSymbol(json.topDeliveryMovers[0].symbol);
       }
     } catch (err) {
-      setOverviewError((err as Error).message || 'Failed to load pipeline overview');
+      if (!isMountedRef.current) return;
+      const errMsg = (err as Error).message || 'Failed to load pipeline overview';
+      if (isInitial && retryAttempt < 8) {
+        let warmingUp = false;
+        let sessionsInfo = '';
+        try {
+          const healthRes = await fetch('/api/health');
+          const health = await parseOptionalJsonSafe<{
+            warmingUp?: boolean;
+            sessionsLoaded?: number;
+            minRequiredSessions?: number;
+          }>(healthRes);
+          if (health?.warmingUp) {
+            warmingUp = true;
+            if (typeof health.sessionsLoaded === 'number') {
+              sessionsInfo = ` (${health.sessionsLoaded}/${health.minRequiredSessions ?? 200} sessions indexed)`;
+            }
+          }
+        } catch {
+          warmingUp = true;
+        }
+        const isTransient =
+          warmingUp ||
+          /HTML page|HTTP 50[234]|Failed to fetch|NetworkError|Load failed/i.test(errMsg);
+        if (isTransient && isMountedRef.current) {
+          scheduledRetry = true;
+          const delayMs = Math.min(4000, 1200 + retryAttempt * 600);
+          setOverviewWarmupNote(
+            `Warming up NSE Bhavcopy & V8 pipeline${sessionsInfo} — retrying automatically (${retryAttempt + 1}/8)...`
+          );
+          overviewRetryTimerRef.current = window.setTimeout(() => {
+            if (isMountedRef.current) {
+              void fetchOverview(true, retryAttempt + 1);
+            }
+          }, delayMs);
+          return;
+        }
+      }
+      setOverviewWarmupNote(null);
+      setOverviewError(errMsg);
     } finally {
-      if (isInitial) setOverviewLoading(false);
+      if (isInitial && !scheduledRetry && isMountedRef.current) {
+        setOverviewLoading(false);
+      }
     }
   };
 
   const fetchWatchlist = async () => {
     try {
       const res = await fetch('/api/watchlist');
-      if (!res.ok) return;
-      const json: WatchlistResponse = await res.json();
-      setWatchlistData(json);
+      const json = await parseOptionalJsonSafe<WatchlistResponse>(res);
+      if (json) setWatchlistData(json);
     } catch {
       // ignore transient network errors
     }
@@ -207,8 +261,8 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbol: cleaned }),
       });
-      if (!res.ok) return;
-      const json: WatchlistResponse = await res.json();
+      const json = await parseOptionalJsonSafe<WatchlistResponse>(res);
+      if (!json) return;
       setWatchlistData({
         symbols: json.symbols || [],
         items: json.items || [],
@@ -221,12 +275,17 @@ export default function App() {
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
     const unsub = subscribeAuthState(setAuthState);
     void refreshAuthStatus();
-    fetchOverview(true);
+    void fetchOverview(true);
     void fetchWatchlist();
     void syncAndLoadPaperPortfolio({ live: false }).catch(() => undefined);
-    return unsub;
+    return () => {
+      isMountedRef.current = false;
+      clearOverviewRetryTimer();
+      unsub();
+    };
   }, []);
 
   useEffect(() => {
@@ -251,14 +310,13 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = (await res.json()) as {
+      const json = await parseJsonResponseSafe<{
         reloaded?: boolean;
         latestSessionDate?: string;
         downloadedDates?: string[];
         message?: string;
         error?: string;
-      };
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      }>(res);
       await fetchOverview(false);
       setScannerReloadSeq((n) => n + 1);
       setStockRefreshSeq((n) => n + 1);
@@ -307,8 +365,9 @@ export default function App() {
 
       try {
         const res = await fetch(`/api/stock/${encodeURIComponent(sym)}`);
-        if (!res.ok || cancelled) return;
-        const detail = (await res.json()) as StockDetailData;
+        if (cancelled) return;
+        const detail = await parseOptionalJsonSafe<StockDetailData>(res);
+        if (!detail || cancelled) return;
 
         const swingTier = detail.summary?.swingTier;
         if (!swingTier || swingTier === 'NONE' || cancelled) return;
@@ -333,8 +392,8 @@ export default function App() {
           body: JSON.stringify({ symbol: sym }),
         });
 
-        if (saveRes.ok && !cancelled) {
-          const saveJson = (await saveRes.json()) as { saved?: boolean; totalSavedCount?: number };
+        const saveJson = await parseOptionalJsonSafe<{ saved?: boolean; totalSavedCount?: number }>(saveRes);
+        if (saveJson && !cancelled) {
           if (saveJson.saved) {
             setStockRefreshSeq((n) => n + 1);
             setCacheSyncNotice(`Cached ${sym} (${saveJson.totalSavedCount ?? ''} total)`);
@@ -1164,8 +1223,15 @@ export default function App() {
             {activeTab === 'overview' && (
               <>
                 {overviewLoading ? (
-                  <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-xs text-slate-500">
-                    Loading NSE Bhavcopy &amp; V8 pipeline metrics...
+                  <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-2">
+                    <div className="text-xs font-medium text-slate-700">
+                      Loading NSE Bhavcopy &amp; V8 pipeline metrics...
+                    </div>
+                    {overviewWarmupNote && (
+                      <div className="text-[11px] font-mono text-blue-700">
+                        {overviewWarmupNote}
+                      </div>
+                    )}
                   </div>
                 ) : overview ? (
                   <OverviewView

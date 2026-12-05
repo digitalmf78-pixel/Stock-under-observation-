@@ -398,7 +398,7 @@ export const InstitutionalFlowChart: React.FC<InstitutionalFlowChartProps> = ({
             const x = svgGeom.xFor(i) - svgGeom.sliceW / 2;
             return (
               <rect
-                key={`zone-${p.date}`}
+                key={`zone-${p.date}-${i}`}
                 x={Math.max(svgGeom.padL, x)}
                 y={svgGeom.padT}
                 width={Math.min(svgGeom.sliceW, svgGeom.width - svgGeom.padR - Math.max(svgGeom.padL, x))}
@@ -452,7 +452,7 @@ export const InstitutionalFlowChart: React.FC<InstitutionalFlowChartProps> = ({
             const v = unit === 'VALUE_CR' ? p.cumValCr : p.cumQty;
             return (
               <circle
-                key={`dot-${p.date}`}
+                key={`dot-${p.date}-${i}`}
                 cx={svgGeom.xFor(i)}
                 cy={svgGeom.yFor(v)}
                 r="3"
@@ -493,7 +493,7 @@ export const InstitutionalFlowChart: React.FC<InstitutionalFlowChartProps> = ({
           {/* Invisible hover slices */}
           {model.points.map((p, i) => (
             <rect
-              key={`hit-${p.date}`}
+              key={`hit-${p.date}-${i}`}
               x={svgGeom.xFor(i) - svgGeom.sliceW / 2}
               y={svgGeom.padT}
               width={svgGeom.sliceW}

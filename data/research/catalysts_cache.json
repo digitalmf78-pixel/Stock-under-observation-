@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-04T09:44:42.789Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-04T16:41:01.840Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -2327,6 +2327,285 @@
         }
       ],
       "fetchedAtUtc": "2026-12-03T10:55:09.231Z"
+    },
+    "CMSINFO": {
+      "symbol": "CMSINFO",
+      "companyName": "CMS Info Systems Ltd",
+      "bseScripCode": "543441",
+      "nextResultDate": "",
+      "isResultEstimate": true,
+      "resultSource": "",
+      "news7D": [
+        {
+          "title": "CMS Info Systems schedules virtual investor meet for December 10 - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMiuAFBVV95cUxPRU5paDVyRkF5Y2M3UnQ2aTRtMk80Q0RnYjlvRlRpTGFfRnFILTQ2YnpzR2QwY21yR05ud1JQNThFS3I4QVFZRTBiVHZYUkc4djE0WjVZcmJtdGs3cjZnclpOZVQ4cHN1WWZibF9qU3lkZHc3MkloM3puNl9IckVjbG9nODNHMWVXaFNsTnVXaHRLNVcwWEZJdXJZNWFTVGY3NFQxWm1rcUVwaTRWOVVlbXFhdkFyV3BN?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-12-04T13:28:52.000Z",
+          "ageDays": 0.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "CMS Info Systems (NSE:CMSINFO) Announces Virtual Investor Meeting on 10 December 2026 - Kalkine Media",
+          "url": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxPR2gtUEJJakRabUxramJWd08tWEdPb0t4cXVrME85b1BBanJlYkZPb2VOMmI4c2JiTmtLcG90Xzk5ajJYSW4wd0tJR0R3bWdUWkVUQjIwUk43ZHRNTHcwTDNwTkl1dVNDNW5fR0ozRjYtRzVaRnowUm56VFNOOW5tanlqdmRidzNQcUNPbWhsQnRaR3dtRVRpbzZGTjdqTmNiY0V3am9VME1KVTlFQ0F1N3ktdC0yVzJUeEUtTl9UbVdULXBmTGFTdg?oc=5",
+          "source": "Kalkine Media",
+          "publishedAtUtc": "2026-12-04T11:46:00.000Z",
+          "ageDays": 0.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine Media"
+          ]
+        },
+        {
+          "title": "SBI Mutual Fund cuts CMS Info Systems stake to 6.66% after selling 39 lakh shares - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxOcTVUdTd0OGpNdks1UEVyX2xKbzNqQ081ZHIxeXdYbkRpa2l0WUk3NExfZDJmVUlaaDZvblpPOEd5dkpNMjloZkUzeTNKMnlEbTZwRmdHeDRNenctSFNWbE9QUTJVWDkzNmpqZHlialFjTW5ON0dGZEF3RnVWdVRsQVhfdG4xNkhTc0R6a213bkRlRE5TSFl6SElPNWo5WlRPTEpxM3FxcjhnNE9VUkozYUwzZ1duY28zY2VWTG4xLWFCbE43?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-12-04T05:48:33.000Z",
+          "ageDays": 0.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "CMS Info Systems jumps 8% as HDFC Mutual Fund buys 1 million shares - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxNMjVwYWlRUndyZDRDMW1NeXNOLUlWQUVENWx4dGZpM21Mc0FtM09mU0N0VW0tUFR2dEZmRTVCckVJalJJMVBGUElZNGxGRDdyN0FGTGZZaElYWlc4UlREVVFfQkRac3lyd2V2QnlUTUh1ZGlIbmRZbGgzU1pvY1VoUzV2TjFMdFU2b1Z0MEtOT2NtNkNXZ25fOF9xc2RkQnExczcyRUlGVnM5SVN0NzNvVlBLUldVeF96SkpiYlU0NUszLTNvLVc3R0h4b2tMZ9IB0wFBVV95cUxPclJyMThZYTZOYVRKZTBrQ3g2LU9Xa2RWRS1sR0tsMWlBRnBYLWtkbmdSOE9oVUsxcXltbFBkY00zZWYyVjlRcGtkUVk1bnJ5NlJsRG9mck5xMlNoVVBLMDhmR2RNa19kY0g1TlVYMkk2NDZrVV9yQW4wdlVvcEtVT24tQkV4WEs2ZXpQckpZaDNsZWxXaGRwazZ0M1hSSzVQbEJPNzE0c2xaWGVDYk5IQXpBNG80VGZNbWVXWEtVdXhRbnhHcGdqUHZ4WEgtU3NJX3Bv?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-03T05:10:21.000Z",
+          "ageDays": 1.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "Paytm and CMS Info Systems: What Do Recent Equity Transactions Change? - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMisgFBVV95cUxPOGtqUXpQRUdiSkNySFluX2RSTEVOT2JhTjljOFo5azF1VGtkRGt5a0JZQ3ZXSFpQWnRjSVhqdHhxY0RFUkdZS3hTWldMMmZycktUVFpQbDFHMGFOMFRZOHdBQ1dQWGV0YmhiSjlmQVJTa0dvXzBOb2xRcHptVHU1LVBrM0hRQ0hOX3Z0YmUtSmNiekdlRDVhb3E2Z0hxNFQ3NFFSZ1hxdHNUZFBaMzRfVnRR?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-12-03T09:01:00.000Z",
+          "ageDays": 1.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "CMS Info Systems shares surge 8% after HDFC Mutual Fund buys 10 lakh shares - Business Upturn",
+          "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxNSThUQnpwb1pmc3FlNVcyUTlhOTEwYTdYS1lhU2xfdmZRdEtMNVVLbjF5b3JBa3lWQ3UyYlJVN0FwakxXaTlCVHpieUxCVU5TNC04eXZxbGtsMUdadHh2UXhlczBxeUdaenpHVExLZF9CMGZralRzaHhGY1FyOUVzczgxY0tZUjg3ZllkQTlydXJEOV9vbUFqOVVpSTlHYUMwS1lYN0dPMTM4cDhZZjc3RQ?oc=5",
+          "source": "Business Upturn",
+          "publishedAtUtc": "2026-12-03T04:12:45.000Z",
+          "ageDays": 1.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Upturn"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-12-04",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please find enclosed herewith intimation for Company''s Participation in Investor Meeting through its Authorized Representatives scheduled to be held on Thursday, December 10, 2026, at ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/38c87907-ca8b-4c59-b8c8-fa3d9923738d.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-04",
+          "symbol": "CMSINFO",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Disclosures under Reg. 29(2) of SEBI (SAST) Regulations, 2011",
+          "details": "The Exchange has received the disclosure under Regulation 29(2) of SEBI (Substantial Acquisition of Shares & Takeovers) Regulations, 2011 for SBI Mutual Fund",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/0B6ACF25_91EC_4C9D_AF52_69DB336C35AA_110640.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-18",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Please find enclosed herewith transcript of Earnings Conference Call held on Saturday, November 14, 2026, at 02:00 P.M. (IST) on Company''s Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/2f1d7623-f6be-48e9-9b01-f3d64e879683.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-15",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Please find enclosed herewith copy of newspaper publication on Un-Audited Financial Results (Standalone and Consolidated) for the quarter and half year ended September 30, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1258a43a-d45c-464a-b9f9-36f72410dc75.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-14",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Intimation for Audio Recording of Earnings Conference Call held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/4491b7d6-b4ae-4cb1-b525-f210d617490a.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Investor Presentation",
+          "details": "Please find enclosed herewith Investor Presentation for Earnings Conference Call scheduled to be held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f314ff89-109c-4603-97e4-213038f71afe.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Resignation of Company Secretary / Compliance Officer",
+          "details": "Please find enclosed the Outcome of Board Meeting held on November 13, 2026, noting the resignation of Company Secretary and Compliance Officer.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/14e06258-eb89-45d3-b5cb-2a14d5ade285.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Financial Results For The Quarter And Half Year Ended September 30, 2026",
+          "details": "Please find enclosed herewith Un-Audited Financial Results (Standalone and Consolidated) for the quarter and half year ended September 30, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/d5391d49-d803-4d0d-a3db-b571fe684f59.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
+          "details": "The Company hereby informs the exchange regarding press release dated November 13, 2026, on Un-Audited (Standalone and Consolidated) for the quarter and half year ended September 30, 2026, ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e1571550-a218-4538-b142-611bde6fb601.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please find enclosed herewith Investor Presentation for Earnings Conference Call scheduled to be held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/b9b34d1a-d096-42df-96b6-72319bb3357a.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Outcome Of Board Meeting Held On November 13, 2026",
+          "details": "Please find enclosed herewith the Outcome of Board Meeting held on November 13, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/91a26a5c-b22a-4894-91b3-8da7c423f559.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-12",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Intimation for participation of Company in Investor Conference Titled \"India Xchange 2026\" organized by JM Financial Limited scheduled to be held on Tuesday, November 17, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e0f3e748-359c-4ad7-9d28-4fae0bab1ba2.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-10",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Intimation of Earnings Conference Call scheduled to be held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/8a425db1-8557-47e3-982c-09421f9d0b08.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-04",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Intimation for Consideration And Approval Of Un-Audited Financial Results For The Quarter And Half Year Ended September 30, 2026",
+          "details": "CMS Info Systems Ltdhas informed BSE that the meeting of the Board of Directors of the Company is scheduled on 13/11/2026 ,inter alia, to consider and approve Un-Audited Financial Results ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c3509808-fcfd-4224-8e2f-3920ca4bd133.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-04T16:51:33.805Z"
     }
   }
 }

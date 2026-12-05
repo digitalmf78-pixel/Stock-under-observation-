@@ -17,6 +17,7 @@ import {
 import type { BotStockAnalysis, CheckGateStatus } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface BotStockAuditCardProps {
   symbol: string;
@@ -67,8 +68,7 @@ export const BotStockAuditCard: React.FC<BotStockAuditCardProps> = ({
       const url = `/api/bot/stock/${encodeURIComponent(sym)}${forceRefresh ? '?refresh=1' : ''}`;
       const fetcher = forceRefresh ? authFetch : fetch;
       const res = await fetcher(url);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<BotStockAnalysis>(res);
       setData(json);
       onAnalysisLoaded?.(json);
     } catch (err) {

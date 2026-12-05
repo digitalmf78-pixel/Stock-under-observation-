@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import {
   Activity,
   ArrowUpRight,
@@ -106,8 +107,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           max_data_age_days: Math.max(90, Math.round(Number(ruleMaxDataAgeDays) || 548)),
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      await parseJsonResponseSafe(res);
       setEditRulesOpen(false);
       await onReloadOverview();
       setSyncNotice({ tone: 'ok', text: 'Fundamental filter rules updated successfully!' });
@@ -140,8 +140,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           body: JSON.stringify({ symbols, refresh: forceRefresh }),
           signal,
         });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);
         if (json.quotes && typeof json.quotes === 'object') {
           setLiveQuotes((prev) => ({ ...prev, ...json.quotes }));
           setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false }));
@@ -190,9 +189,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         const res = await fetch(`/api/upcoming-results?${params.toString()}`, {
           signal: controller.signal,
         });
-        if (!res.ok) return;
-        const json: UpcomingResultObservationResponse = await res.json();
-        setUpcomingData(json);
+        const json = await parseOptionalJsonSafe<UpcomingResultObservationResponse>(res);
+        if (json) setUpcomingData(json);
       } catch {
         // ignore abort
       } finally {
@@ -260,13 +258,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   useEffect(() => {
     let active = true;
     fetch('/api/fundamentals/collect-status')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => parseOptionalJsonSafe<FundamentalCollectionStatus>(r))
       .then((s) => {
         if (active && s) setCollectStatus(s);
       })
       .catch(() => {});
     fetch('/api/bot/macro-news')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => parseOptionalJsonSafe<MacroNewsDashboardResponse>(r))
       .then((m) => {
         if (active && m) setBotMacro(m);
       })
@@ -281,8 +279,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     const timer = setInterval(async () => {
       try {
         const res = await fetch('/api/fundamentals/collect-status');
-        if (!res.ok) return;
-        const st: FundamentalCollectionStatus = await res.json();
+        const st = await parseOptionalJsonSafe<FundamentalCollectionStatus>(res);
+        if (!st) return;
         setCollectStatus(st);
         if (!st.running) {
           await onReloadOverview();
@@ -308,8 +306,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ saveAll: true, scope }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<
+        FundamentalCollectionStatus & { started?: boolean; message?: string }
+      >(res);
       setCollectStatus(json);
       setSyncNotice({
         tone: 'ok',
@@ -333,8 +332,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope, limit }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<
+        FundamentalCollectionStatus & { message?: string }
+      >(res);
       setCollectStatus(json);
       if (!json.running && json.message) {
         setSyncNotice({ tone: 'ok', text: json.message });
@@ -353,8 +353,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{
+        message?: string;
+        latestSessionDate?: string;
+      }>(res);
       await onReloadOverview();
       setSyncNotice({
         tone: 'ok',
@@ -376,13 +378,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ batchMissing: true, limit: 20 }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-      if (json.succeeded?.length > 0) {
+      const json = await parseJsonResponseSafe<{
+        succeeded?: string[];
+        message?: string;
+      }>(res);
+      if ((json.succeeded?.length ?? 0) > 0) {
         await onReloadOverview();
       }
       setSyncNotice({
-        tone: json.succeeded?.length > 0 ? 'ok' : 'err',
+        tone: (json.succeeded?.length ?? 0) > 0 ? 'ok' : 'err',
         text: json.message || 'Batch refresh complete.',
       });
     } catch (err) {
@@ -515,7 +519,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <span className="text-sm font-semibold text-slate-900">
               Open-Source v3 Swing Bot (Phases 1–8 · Paper Trading Mode)
             </span>
-            {botMacro && (
+            {botMacro?.regime && (
               <span
                 className={`px-2 py-0.5 text-[11px] font-mono font-bold rounded border ${
                   botMacro.regime.regimeVerdict === 'PROCEED'
@@ -525,18 +529,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       : 'bg-amber-50 text-amber-800 border-amber-200'
                 }`}
               >
-                {botMacro.regime.regimeVerdict} ({(botMacro.regime.positionSizeMultiplier * 100).toFixed(0)}% Size)
+                {botMacro.regime.regimeVerdict} ({((botMacro.regime.positionSizeMultiplier ?? 0) * 100).toFixed(0)}% Size)
               </span>
             )}
           </div>
-          {botMacro ? (
+          {botMacro?.regime ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-700">
-              <span>VIX: {botMacro.regime.indiaVix.available ? botMacro.regime.indiaVix.value : 'DATA NOT AVAILABLE'}</span>
-              <span>DXY: {botMacro.regime.dxy.available ? botMacro.regime.dxy.value : 'DATA NOT AVAILABLE'} ({botMacro.regime.dxy.bias})</span>
-              <span>Brent: {botMacro.regime.brentCrude.available ? `$${botMacro.regime.brentCrude.value}` : 'DATA NOT AVAILABLE'}</span>
+              <span>VIX: {botMacro.regime.indiaVix?.available ? botMacro.regime.indiaVix.value : 'DATA NOT AVAILABLE'}</span>
+              <span>DXY: {botMacro.regime.dxy?.available ? botMacro.regime.dxy.value : 'DATA NOT AVAILABLE'} ({botMacro.regime.dxy?.bias ?? 'NEUTRAL'})</span>
+              <span>Brent: {botMacro.regime.brentCrude?.available ? `$${botMacro.regime.brentCrude.value}` : 'DATA NOT AVAILABLE'}</span>
               <span>
                 Nifty:{' '}
-                {botMacro.regime.nifty50.available && botMacro.regime.nifty50.value !== null
+                {botMacro.regime.nifty50?.available && botMacro.regime.nifty50.value !== null
                   ? `${botMacro.regime.nifty50.value.toLocaleString('en-IN')}${
                       botMacro.regime.nifty50.return1wPct !== null
                         ? ` (${botMacro.regime.nifty50.return1wPct >= 0 ? '+' : ''}${botMacro.regime.nifty50.return1wPct.toFixed(2)}% 1W)`
@@ -544,8 +548,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     }`
                   : 'DATA NOT AVAILABLE'}
               </span>
-              <span>FII/DII Daily: {botMacro.regime.fiiDiiDaily.available ? botMacro.regime.fiiDiiDaily.note : 'DATA NOT AVAILABLE'}</span>
-              <span>RSS: {botMacro.feeds.reduce((a, b) => a + b.count, 0)} live headlines</span>
+              <span>FII/DII Daily: {botMacro.regime.fiiDiiDaily?.available ? botMacro.regime.fiiDiiDaily.note : 'DATA NOT AVAILABLE'}</span>
+              <span>RSS: {Array.isArray(botMacro.feeds) ? botMacro.feeds.reduce((a, b) => a + (b?.count || 0), 0) : 0} live headlines</span>
             </div>
           ) : (
             <div className="text-xs text-slate-500">

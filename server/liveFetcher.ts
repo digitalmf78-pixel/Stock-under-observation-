@@ -10,6 +10,7 @@ import {
   withFileLock,
 } from './filePersistence.ts';
 import type { IndianFundamentalsPayload } from './indianFundamentals.ts';
+import { normalizeUpstreamJsonError, parseJsonResponseSafe } from './safeHttpJson.ts';
 import {
   getVerifiedFundamentals,
   getVerifiedFundamentalsBatch,
@@ -66,15 +67,15 @@ export async function getFxRateToInr(currency: string): Promise<number> {
       { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(6000) }
     );
     if (res.ok) {
-      const json = (await res.json()) as {
+      const parsed = await parseJsonResponseSafe<{
         chart?: {
           result?: Array<{
             meta?: { regularMarketPrice?: number };
             indicators?: { quote?: Array<{ close?: Array<number | null> }> };
           }>;
         };
-      };
-      const entry = json.chart?.result?.[0];
+      }>(res, 'Yahoo FX API');
+      const entry = parsed.ok ? parsed.data?.chart?.result?.[0] : undefined;
       const metaPx = entry?.meta?.regularMarketPrice;
       const closes = (entry?.indicators?.quote?.[0]?.close ?? []).filter(
         (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
@@ -367,7 +368,7 @@ export async function saveSymbolFundamentalsToCache(
     return {
       record: current[sym] ?? null,
       totalSavedCount: Object.keys(current).length,
-      error: (err as Error).message,
+      error: normalizeUpstreamJsonError(err, 'Fundamentals API'),
     };
   }
 }
@@ -543,7 +544,10 @@ export function startFullFundamentalCollection(
             }
           } else {
             collectionStatus.failed += 1;
-            collectionStatus.lastError = `${chunk[idx]}: ${(res.reason as Error).message}`;
+            collectionStatus.lastError = `${chunk[idx]}: ${normalizeUpstreamJsonError(
+              res.reason,
+              'Fundamentals API'
+            )}`;
           }
         });
 
@@ -565,7 +569,7 @@ export function startFullFundamentalCollection(
       }
       onCheckpointReload();
     } catch (err) {
-      collectionStatus.lastError = (err as Error).message;
+      collectionStatus.lastError = normalizeUpstreamJsonError(err, 'Fundamentals API');
     } finally {
       collectionStatus.running = false;
       collectionStatus.currentSymbol = '';

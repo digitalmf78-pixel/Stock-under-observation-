@@ -8,6 +8,7 @@ import type {
   SignalSummaryStats,
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 const HORIZON_OPTIONS: SignalHorizonKey[] = ['5D', '10D', '20D'];
 
@@ -61,11 +62,13 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
   const [total, setTotal] = useState(0);
   const [summary, setSummary] = useState<SignalSummaryStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
+      setError(null);
       try {
         const params = new URLSearchParams({
           q,
@@ -77,15 +80,27 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
         const res = await fetch(`/api/signals?${params.toString()}`, {
           signal: controller.signal,
         });
-        if (!res.ok) return;
-        const json = await res.json();
+        const json = await parseJsonResponseSafe<{
+          rows?: SignalLogEntry[];
+          total?: number;
+          dates?: string[];
+          setups?: string[];
+          summary?: SignalSummaryStats | null;
+        }>(res);
+        if (controller.signal.aborted) return;
         setRows(json.rows || []);
         setTotal(json.total || 0);
         setDates(json.dates || []);
         setSetups(json.setups || []);
         setSummary(json.summary || null);
+      } catch (err) {
+        if ((err as Error).name !== 'AbortError') {
+          setError((err as Error).message || 'Failed to load signal history log');
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     }, 120);
     return () => {
@@ -153,6 +168,11 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
 
   return (
     <div className="space-y-4">
+      {error && (
+        <div className="px-4 py-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800">
+          {error}
+        </div>
+      )}
       {/* Signal Outcome & Rejection Audit Strip */}
       {summary && (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

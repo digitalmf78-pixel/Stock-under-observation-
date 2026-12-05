@@ -17,6 +17,7 @@ import type {
   StrategyAdvisorParams,
 } from '../types/trading';
 import { classifyBurstPowerProfile } from '../utils/burstPowerProfile';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface AiStrategyAdvisorProps {
   stock: StockDetailData;
@@ -73,11 +74,8 @@ export const AiStrategyAdvisor: React.FC<AiStrategyAdvisorProps> = ({
           body: JSON.stringify(params),
         }
       );
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
-      setResult(json as AiStrategyAdvisorResult);
+      const json = await parseJsonResponseSafe<AiStrategyAdvisorResult>(res);
+      setResult(json);
     } catch (err) {
       setError((err as Error).message || 'Failed to generate AI Strategy Advisor analysis.');
     } finally {

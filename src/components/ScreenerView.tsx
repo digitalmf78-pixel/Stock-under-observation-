@@ -20,6 +20,7 @@ import type {
 import { getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { T1T2DailyReportModal } from './T1T2DailyReportModal';
 import { SwingTierSpecPanel } from './SwingTierSpecPanel';
 
@@ -163,8 +164,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         const res = await fetch(`/api/screener?${params.toString()}`, {
           signal: controller.signal,
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
+        const json = await parseJsonResponseSafe<{
+          rows?: ScreenerRow[];
+          total?: number;
+          latestDate?: string;
+        }>(res);
         setRows(json.rows || []);
         setTotal(json.total || 0);
         setLatestDate(json.latestDate || '');
@@ -218,10 +222,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ batchMissing: true, limit: 25 }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{
+        succeeded?: string[];
+        message?: string;
+      }>(res);
       setBatchNotice(json.message || 'Fundamentals updated.');
-      if (json.succeeded?.length > 0) {
+      if ((json.succeeded?.length ?? 0) > 0) {
         setRefreshTick((t) => t + 1);
       }
     } catch (err) {
@@ -245,8 +251,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           body: JSON.stringify({ symbols, refresh: forceRefresh }),
           signal,
         });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);
         if (json.quotes && typeof json.quotes === 'object') {
           setLiveQuotes((prev) => ({ ...prev, ...json.quotes }));
           setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false }));

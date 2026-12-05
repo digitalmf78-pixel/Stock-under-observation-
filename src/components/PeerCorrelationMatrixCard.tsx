@@ -9,6 +9,7 @@ import type {
   CorrelationCellStats,
   PeerCorrelationMatrixData,
 } from '../types/trading';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface PeerCorrelationMatrixCardProps {
   initialData?: PeerCorrelationMatrixData;
@@ -137,11 +138,8 @@ export const PeerCorrelationMatrixCard: React.FC<PeerCorrelationMatrixCardProps>
       const res = await fetch(
         `/api/stock/${encodeURIComponent(symbol)}/correlation?${qs.toString()}`
       );
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
-      setMatrixData(json as PeerCorrelationMatrixData);
+      const json = await parseJsonResponseSafe<PeerCorrelationMatrixData>(res);
+      setMatrixData(json);
       setWindowDays(nextWindow);
       setCustomPeers(nextPeers);
     } catch (err) {

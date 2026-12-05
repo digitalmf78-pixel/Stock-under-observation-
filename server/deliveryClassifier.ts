@@ -803,10 +803,17 @@ export function computeDeliveryQuantityRatio(
 }
 
 export {
+  computeMarketSectorAlignment,
   evaluateAccumulationBreakoutStage,
+  evaluateOverextensionGuard,
+  evaluatePostMortemDiagnostics,
 } from './accumulationClassifier.ts';
 export type {
   AccumulationClassificationInput,
   AccumulationStageCategory,
   AccumulationStageEvaluation,
+  MarketSectorAlignment,
+  OverextensionGuardResult,
+  PostMortemDiagnosticInput,
+  QualitySetupTier,
 } from './accumulationClassifier.ts';

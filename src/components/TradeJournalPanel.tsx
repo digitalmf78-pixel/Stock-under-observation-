@@ -6,6 +6,7 @@ import type {
   TradeJournalSentiment,
 } from '../types/trading';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 
 interface TradeJournalPanelProps {
   symbol: string;
@@ -77,11 +78,10 @@ export const TradeJournalPanel: React.FC<TradeJournalPanelProps> = ({
         fetch(`/api/stock/${encodeURIComponent(symbol)}/journal`),
         fetch('/api/journal'),
       ]);
-      const symJson = await symRes.json();
-      const allJson = await allRes.json();
-      if (!symRes.ok) throw new Error(symJson.error || `HTTP ${symRes.status}`);
+      const symJson = await parseJsonResponseSafe<{ entries?: TradeJournalEntry[] }>(symRes);
+      const allJson = await parseOptionalJsonSafe<{ entries?: TradeJournalEntry[] }>(allRes);
       setEntries(Array.isArray(symJson.entries) ? symJson.entries : []);
-      setAllEntries(Array.isArray(allJson.entries) ? allJson.entries : []);
+      setAllEntries(Array.isArray(allJson?.entries) ? allJson.entries : []);
     } catch (err) {
       setError((err as Error).message || 'Failed to load trade journal');
     } finally {
@@ -191,8 +191,7 @@ export const TradeJournalPanel: React.FC<TradeJournalPanelProps> = ({
           lessonsLearned: form.lessonsLearned,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      await parseJsonResponseSafe(res);
 
       setComposerOpen(false);
       setEditingId(null);
@@ -212,8 +211,7 @@ export const TradeJournalPanel: React.FC<TradeJournalPanelProps> = ({
         `/api/stock/${encodeURIComponent(entry.symbol)}/journal/${encodeURIComponent(entry.id)}`,
         { method: 'DELETE' }
       );
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      await parseJsonResponseSafe(res);
       setConfirmDeleteId(null);
       await loadJournal();
     } catch (err) {

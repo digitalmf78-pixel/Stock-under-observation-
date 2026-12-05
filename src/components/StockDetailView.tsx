@@ -31,6 +31,7 @@ import { classifyBurstPowerProfile } from '../utils/burstPowerProfile';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import { StockBacktestCard } from './StockBacktestCard';
 import { InstitutionalFlowChart } from './InstitutionalFlowChart';
 import { UTurnStrategyMonitor } from './UTurnStrategyMonitor';
@@ -165,9 +166,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       const res = await fetcher(
         `/api/stock/${encodeURIComponent(sym)}/live-quote${forceRefresh ? '?refresh=1' : ''}`
       );
-      if (!res.ok) return;
-      const json: LiveStockQuote = await res.json();
-      setLiveQuote(json);
+      const json = await parseOptionalJsonSafe<LiveStockQuote>(res);
+      if (json) setLiveQuote(json);
     } catch {
       // ignore transient quote error
     } finally {
@@ -182,8 +182,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       const url = `/api/stock/${encodeURIComponent(sym)}/catalysts${forceRefresh ? '?refresh=1' : ''}`;
       const fetcher = forceRefresh ? authFetch : fetch;
       const res = await fetcher(url);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<StockCatalystProfile>(res);
       setCatalystData(json);
     } catch (err) {
       setCatalystError((err as Error).message || 'Failed to load stock catalysts');
@@ -199,8 +198,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       const url = `/api/stock/${encodeURIComponent(sym)}/news${forceRefresh ? '?refresh=1' : ''}`;
       const fetcher = forceRefresh ? authFetch : fetch;
       const res = await fetcher(url);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<StockLiveNewsResponse>(res);
       setStockNews(json);
     } catch (err) {
       setStockNewsError((err as Error).message || 'Failed to load live news & announcements');
@@ -214,10 +212,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setError(null);
     try {
       const res = await fetch(`/api/stock/${encodeURIComponent(sym)}`, { signal });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
+      const json = await parseJsonResponseSafe<StockDetailData>(res);
       setData(json);
       setHoverIdx(null);
     } catch (err) {
@@ -334,8 +329,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbol: data.summary.symbol, force: true }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{
+        saved?: boolean;
+        totalSavedCount?: number;
+        error?: string;
+      }>(res);
       await loadStock(data.summary.symbol);
       if (json.saved) {
         setFundNotice(
@@ -366,10 +364,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           useSearchGrounding,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
+      const json = await parseJsonResponseSafe<GeminiResearchResult>(res);
       setGeminiReport(json);
     } catch (err) {
       setGeminiError((err as Error).message || 'Gemini research failed.');
@@ -1709,7 +1704,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                         );
                         return (
                           <rect
-                            key={`sq-top-${m.date}`}
+                            key={`sq-top-${m.date}-${i}`}
                             x={x}
                             y={14}
                             width={Math.max(1, w)}
@@ -1815,7 +1810,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                           );
                           return (
                             <rect
-                              key={`sq-bot-${m.date}`}
+                              key={`sq-bot-${m.date}-${i}`}
                               x={x}
                               y={10}
                               width={Math.max(1, w)}
@@ -1849,7 +1844,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                           if (!m.isSqueeze || m.atrPct === null) return null;
                           return (
                             <circle
-                              key={`sq-dot-${m.date}`}
+                              key={`sq-dot-${m.date}-${i}`}
                               cx={chartModel.xFor(i)}
                               cy={chartModel.yAtrFor(m.atrPct)}
                               r="3"
@@ -2090,7 +2085,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                           const isHighDeliv = (d.delivPer ?? 0) >= 60;
                           return (
                             <rect
-                              key={d.date}
+                              key={`${d.date}-${i}`}
                               x={x - chartModel.barW / 2}
                               y={y}
                               width={chartModel.barW}
@@ -2116,7 +2111,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     const sliceW = chartModel.plotW / Math.max(data.history.length - 1, 1);
                     return (
                       <rect
-                        key={`hit-${d.date}`}
+                        key={`hit-${d.date}-${i}`}
                         x={x - sliceW / 2}
                         y={0}
                         width={sliceW}

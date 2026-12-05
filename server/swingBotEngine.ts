@@ -5,6 +5,7 @@ import {
   readJsonSafe,
   withFileLock,
 } from './filePersistence.ts';
+import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import type {
   BotBacktestPhaseMetrics,
   BotBacktestReport,
@@ -125,7 +126,7 @@ async function fetchYahoo3YChart(tickerWithSuffix: string): Promise<OhlcvBar[]> 
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
-    const json = (await res.json()) as {
+    const parsed = await parseJsonResponseSafe<{
       chart?: {
         result?: Array<{
           timestamp?: number[];
@@ -140,7 +141,9 @@ async function fetchYahoo3YChart(tickerWithSuffix: string): Promise<OhlcvBar[]> 
           };
         }>;
       };
-    };
+    }>(res, 'Yahoo Bot Chart API');
+    if (!parsed.ok || !parsed.data) return [];
+    const json = parsed.data;
     const result = json.chart?.result?.[0];
     const ts = result?.timestamp ?? [];
     const q = result?.indicators?.quote?.[0];

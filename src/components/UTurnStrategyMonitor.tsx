@@ -27,6 +27,7 @@ import type {
   UTurnSessionCheck,
   UTurnStatus,
 } from '../types/trading';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 export interface UTurnStrategyMonitorProps {
   symbol: string;
@@ -555,7 +556,11 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
         '/api/screener?uTurn=CONFIRMED_SUPPORT&liquidity=ALL&delivery=ALL&limit=30',
         '/api/screener?uTurn=IN_ZONE&liquidity=ALL&delivery=ALL&limit=30',
       ];
-      const responses = await Promise.all(endpoints.map((u) => fetch(u).then((r) => r.json())));
+      const responses = await Promise.all(
+        endpoints.map((u) =>
+          fetch(u).then((r) => parseJsonResponseSafe<{ rows?: ScreenerRow[] }>(r))
+        )
+      );
       const allRows: ScreenerRow[] = [];
       const seen = new Set<string>();
       for (const res of responses) {
@@ -677,8 +682,7 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
           `/api/stock/${encodeURIComponent(symbol)}/uturn?${qs.toString()}`,
           { signal: controller.signal }
         );
-        const json: UTurnEvaluation & { error?: string } = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<UTurnEvaluation & { error?: string }>(res);
         setEvalData(json);
 
         if (
@@ -734,8 +738,7 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
           `/api/stock/${encodeURIComponent(symbol)}/uturn-top?${qs.toString()}`,
           { signal: controller.signal }
         );
-        const json: TurnaroundTopEvaluation & { error?: string } = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<TurnaroundTopEvaluation & { error?: string }>(res);
         setTopData(json);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {

@@ -17,6 +17,7 @@ import type {
   UTurnSessionCheck,
   UTurnStatus,
 } from '../types/trading';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface StockUTurnCardProps {
   symbol: string;
@@ -230,8 +231,7 @@ export const StockUTurnCard: React.FC<StockUTurnCardProps> = ({ symbol, onSendTo
           `/api/stock/${encodeURIComponent(symbol)}/uturn?${qs.toString()}`,
           { signal: controller.signal }
         );
-        const json: UTurnEvaluation & { error?: string } = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<UTurnEvaluation & { error?: string }>(res);
         setData(json);
 
         // If live quarterly EPS actually jumped instead of dropping, auto-switch to Turnaround Top on initial load
@@ -293,8 +293,7 @@ export const StockUTurnCard: React.FC<StockUTurnCardProps> = ({ symbol, onSendTo
           `/api/stock/${encodeURIComponent(symbol)}/uturn-top?${qs.toString()}`,
           { signal: controller.signal }
         );
-        const json: TurnaroundTopEvaluation & { error?: string } = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<TurnaroundTopEvaluation & { error?: string }>(res);
         setTopData(json);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {

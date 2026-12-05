@@ -51,6 +51,7 @@ import {
   type ScreenerFundamentals,
   type ServiceResult,
 } from './indianStockDataService.ts';
+import { normalizeUpstreamJsonError } from '../safeHttpJson.ts';
 
 export {
   defaultIndianStockDataService,
@@ -1276,13 +1277,21 @@ export async function getVerifiedFundamentals(
       warnings.push(...screenerRes.warnings);
     }
     if (!quoteRes.ok && quoteRes.error) {
-      warnings.push(`nse-bse-api live quote unavailable (${quoteRes.error}); using Screener price.`);
+      warnings.push(
+        `nse-bse-api live quote unavailable (${normalizeUpstreamJsonError(
+          quoteRes.error,
+          'NSE/BSE Quote'
+        )}); using Screener price.`
+      );
     }
 
     if (screenerRes.ok && screenerRes.data) {
       payload = mapScreenerToIndianPayload(screenerRes.data, quoteRes.data);
     } else {
-      upstreamError = screenerRes.error || 'screener-india fetch failed';
+      upstreamError = normalizeUpstreamJsonError(
+        screenerRes.error || 'screener-india fetch failed',
+        'Screener.in'
+      );
       warnings.push(`screener-india failed: ${upstreamError}`);
     }
 
@@ -1362,7 +1371,7 @@ export async function getVerifiedFundamentals(
       } catch (err) {
         if (!payload) {
           upstreamError =
-            upstreamError || (err instanceof Error ? err.message : 'Indian sources unavailable');
+            upstreamError || normalizeUpstreamJsonError(err, 'Indian fundamentals');
         }
       }
     }

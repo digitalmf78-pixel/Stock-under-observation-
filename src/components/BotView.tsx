@@ -25,6 +25,7 @@ import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/
 import { RecommendedPicksPanel } from './RecommendedPicksPanel';
 import { PaperTradingPanel } from './PaperTradingPanel';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 type ScanScope = 'LIQUID_TIERS' | 'TOP_SECTORS' | 'DELIV_HIGH' | 'WATCHLIST' | 'IPO';
 
@@ -87,13 +88,16 @@ export const BotView: React.FC<BotViewProps> = ({
 
         const fetcher = opts?.forceRefresh ? authFetch : fetch;
         const res = await fetcher(`/api/bot/daily-scan?${params.toString()}`);
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<{
+          dashboard: MacroNewsDashboardResponse;
+          items?: BotStockAnalysis[];
+          scannedCandidates?: number;
+        }>(res);
         setMacroData(json.dashboard);
         setScanItems(json.items || []);
         setScannedCandidates(json.scannedCandidates || 0);
-        if ((json.items || []).length > 0 && !opts?.customQ && btSymbol === 'BEL') {
-          const first = json.items[0].symbol;
+        if ((json.items?.length ?? 0) > 0 && !opts?.customQ && btSymbol === 'BEL') {
+          const first = json.items?.[0]?.symbol;
           if (first) setBtSymbol(first);
         }
       } catch (err) {
@@ -119,8 +123,7 @@ export const BotView: React.FC<BotViewProps> = ({
           targetPct: String(btTargetPct),
         });
         const res = await fetch(`/api/bot/stock/${encodeURIComponent(sym)}/backtest?${params.toString()}`);
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<BotBacktestReport>(res);
         setBtReport(json);
       } catch (err) {
         setBtError((err as Error).message || 'Backtest failed');

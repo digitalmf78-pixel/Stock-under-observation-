@@ -18,6 +18,7 @@ import {
   type NiftyBenchmarkSeriesCache,
 } from './niftyRelativeStrength.ts';
 import { calculateLatestEma } from './technicalIndicators.ts';
+import { parseJsonResponseSafe } from './safeHttpJson.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -175,7 +176,7 @@ async function fetchYahooMacroSeriesWithPoints(
         lastError = `HTTP ${res.status}`;
         continue;
       }
-      const json = (await res.json()) as {
+      const parsed = await parseJsonResponseSafe<{
         chart?: {
           result?: Array<{
             meta?: { regularMarketPrice?: number; chartPreviousClose?: number; previousClose?: number };
@@ -183,7 +184,12 @@ async function fetchYahooMacroSeriesWithPoints(
             indicators?: { quote?: Array<{ close?: Array<number | null> }> };
           }>;
         };
-      };
+      }>(res, 'Yahoo Macro Chart API');
+      if (!parsed.ok || !parsed.data) {
+        lastError = parsed.error || 'Invalid JSON';
+        continue;
+      }
+      const json = parsed.data;
       const result = json.chart?.result?.[0];
       const ts = result?.timestamp ?? [];
       const rawCloses = result?.indicators?.quote?.[0]?.close ?? [];
@@ -322,7 +328,7 @@ export async function fetchNifty50MacroSeries(
       signal: AbortSignal.timeout(5000),
     });
     if (res.ok) {
-      const json = (await res.json()) as {
+      const parsed = await parseJsonResponseSafe<{
         data?: Array<{
           index?: string;
           indexSymbol?: string;
@@ -330,7 +336,8 @@ export async function fetchNifty50MacroSeries(
           previousClose?: number;
           percentChange?: number;
         }>;
-      };
+      }>(res, 'NSE allIndices API');
+      const json = parsed.ok && parsed.data ? parsed.data : {};
       const row = (json.data || []).find(
         (d) =>
           (d.index || '').trim().toUpperCase() === 'NIFTY 50' ||
@@ -486,7 +493,20 @@ async function fetchNseFiiDiiAggregate(): Promise<MarketRegimeSnapshot['fiiDiiDa
         note: `DATA NOT AVAILABLE (NSE HTTP ${res.status} — no fake values substituted)`,
       };
     }
-    const rows = (await res.json()) as Array<{ category?: string; date?: string; netValue?: string }>;
+    const parsed = await parseJsonResponseSafe<
+      Array<{ category?: string; date?: string; netValue?: string }>
+    >(res, 'NSE fiidiiTradeReact API');
+    if (!parsed.ok || !parsed.data) {
+      return {
+        available: false,
+        fiiNetCr: null,
+        diiNetCr: null,
+        status: 'DATA NOT AVAILABLE',
+        source: 'NSE fiidiiTradeReact',
+        note: `DATA NOT AVAILABLE (${parsed.error || 'invalid response'} — no fake values substituted)`,
+      };
+    }
+    const rows = parsed.data;
     let fiiNet: number | null = null;
     let diiNet: number | null = null;
     let tradeDate = '';

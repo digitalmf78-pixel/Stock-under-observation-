@@ -1,3 +1,5 @@
+import { parseJsonResponseSafe, parseOptionalJsonSafe } from './safeJsonFetch';
+
 export interface ClientAuthState {
   needsSetup: boolean;
   configuredSource: 'env' | 'claimed' | 'unclaimed';
@@ -55,12 +57,12 @@ export async function refreshAuthStatus(): Promise<ClientAuthState> {
     const res = await fetch('/api/auth/status', {
       headers: getAuthHeaders(),
     });
-    if (res.ok) {
-      const json = (await res.json()) as {
-        needsSetup?: boolean;
-        configuredSource?: 'env' | 'claimed' | 'unclaimed';
-        authenticated?: boolean;
-      };
+    const json = await parseOptionalJsonSafe<{
+      needsSetup?: boolean;
+      configuredSource?: 'env' | 'claimed' | 'unclaimed';
+      authenticated?: boolean;
+    }>(res);
+    if (json) {
       if (json.authenticated === false && adminToken) {
         adminToken = null;
       }
@@ -121,14 +123,14 @@ export async function setupAdminPasscode(passcode: string): Promise<ClientAuthSt
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ passcode }),
   });
-  const json = (await res.json()) as {
+  const json = await parseJsonResponseSafe<{
     token?: string;
     needsSetup?: boolean;
     configuredSource?: 'env' | 'claimed' | 'unclaimed';
     authenticated?: boolean;
     error?: string;
-  };
-  if (!res.ok || !json.token) {
+  }>(res);
+  if (!json.token) {
     throw new Error(json.error || `HTTP ${res.status}`);
   }
   adminToken = json.token;
@@ -149,14 +151,14 @@ export async function loginAdminPasscode(passcode: string): Promise<ClientAuthSt
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ passcode }),
   });
-  const json = (await res.json()) as {
+  const json = await parseJsonResponseSafe<{
     token?: string;
     needsSetup?: boolean;
     configuredSource?: 'env' | 'claimed' | 'unclaimed';
     authenticated?: boolean;
     error?: string;
-  };
-  if (!res.ok || !json.token) {
+  }>(res);
+  if (!json.token) {
     throw new Error(json.error || `HTTP ${res.status}`);
   }
   adminToken = json.token;
@@ -208,7 +210,7 @@ export async function authFetch(
   let needsSetupHint: boolean | undefined;
   try {
     const cloned = res.clone();
-    const errBody = (await cloned.json()) as { needsSetup?: boolean };
+    const errBody = await parseOptionalJsonSafe<{ needsSetup?: boolean }>(cloned);
     if (typeof errBody?.needsSetup === 'boolean') {
       needsSetupHint = errBody.needsSetup;
     }

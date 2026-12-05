@@ -16,6 +16,7 @@ import type {
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { SwingTierSpecPanel } from './SwingTierSpecPanel';
 
 interface IpoSentimentViewProps {
@@ -59,8 +60,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
     setError(null);
     try {
       const res = await fetch('/api/ipo/overview');
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<IpoOverviewData>(res);
       setData(json);
     } catch (err) {
       setError((err as Error).message || 'Failed to load IPO Sentiment & Analysis');
@@ -77,8 +77,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
       const res = await fetcher(
         `/api/bot/daily-scan?scope=IPO&limit=12${forceRefresh ? '&refresh=1' : ''}`
       );
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{ items?: BotStockAnalysis[] }>(res);
       setBotIpoItems(json.items || []);
     } catch (err) {
       setBotIpoError((err as Error).message || 'Failed to run v3 IPO Bot scan');
@@ -101,8 +100,9 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ background: false }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{
+        scan?: { total?: number; ipoUnder1yCount?: number };
+      }>(res);
       await fetchIpoOverview();
       await onReloadOverview();
       setNotice(
@@ -124,8 +124,11 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ saveAll: true, scope: 'MISSING_OR_OLD' }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{
+        started?: boolean;
+        total?: number;
+        message?: string;
+      }>(res);
       setNotice(
         json.started
           ? `Started background save-to-cache across ${json.total} missing/old Tier 1–3 selected symbols.`

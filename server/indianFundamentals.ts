@@ -5,6 +5,7 @@ import {
   readJsonSafe,
   withFileLock,
 } from './filePersistence.ts';
+import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import type {
   FundamentalMetricEvidence,
   FundamentalPeriodType,
@@ -573,11 +574,12 @@ function findRow(table: ParsedScreenerTable | null, candidates: string[]): strin
 
 type ScheduleMap = Record<string, Record<string, unknown>>;
 
-async function fetchScreenerSchedule(
+export async function fetchScreenerSchedule(
   companyId: string,
   parent: string,
   section: string,
-  isConsolidated: boolean
+  isConsolidated: boolean,
+  options?: { fetchImpl?: typeof fetch }
 ): Promise<ScheduleMap | null> {
   const consParam = isConsolidated ? '&consolidated=' : '';
   const url = `https://www.screener.in/api/company/${encodeURIComponent(
@@ -586,19 +588,20 @@ async function fetchScreenerSchedule(
     section
   )}${consParam}`;
   try {
-    const res = await rateLimitedScreenerFetch(
-      url,
-      {
-        'User-Agent': UA,
-        Accept: 'application/json',
-        Referer: 'https://www.screener.in/',
-      },
-      5500,
-      1
-    );
+    const reqHeaders = {
+      'User-Agent': UA,
+      Accept: 'application/json',
+      Referer: 'https://www.screener.in/',
+    };
+    const res = options?.fetchImpl
+      ? await options.fetchImpl(url, { headers: reqHeaders, signal: AbortSignal.timeout(5500) })
+      : await rateLimitedScreenerFetch(url, reqHeaders, 5500, 1);
     if (!res || !res.ok) return null;
-    const json = (await res.json()) as ScheduleMap;
-    return json && typeof json === 'object' ? json : null;
+    const parsed = await parseJsonResponseSafe<ScheduleMap>(res, 'Screener.in schedule API');
+    if (!parsed.ok || !parsed.data || typeof parsed.data !== 'object') {
+      return null;
+    }
+    return parsed.data;
   } catch {
     return null;
   }
@@ -673,7 +676,10 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
         1
       );
       if (!res || !res.ok) continue;
+      const resolvedUrl = (res.url || att.url).toLowerCase();
+      if (resolvedUrl.includes('/login') || resolvedUrl.includes('/register')) continue;
       const body = await res.text();
+      if (body.includes('/accounts/login') && !body.includes('id="top-ratios"')) continue;
       const testPl = parseScreenerSectionTable(body, 'profit-loss');
       const testQtr = parseScreenerSectionTable(body, 'quarters');
       const hasPlData = Boolean(
@@ -1409,9 +1415,14 @@ function parseBseShortPeriod(raw: string | undefined): string {
   return periodHeaderToIso(`${m[1]} 20${m[2]}`);
 }
 
-async function fetchBseOfficialData(sym: string, hintCode?: string): Promise<BseOfficialData | null> {
-  const scripCode = await resolveBseScripCode(sym, hintCode);
+export async function fetchBseOfficialData(
+  sym: string,
+  hintCode?: string,
+  options?: { fetchImpl?: typeof fetch; scripCode?: string }
+): Promise<BseOfficialData | null> {
+  const scripCode = options?.scripCode || (await resolveBseScripCode(sym, hintCode));
   if (!scripCode) return null;
+  const fetchFn = options?.fetchImpl ?? fetch;
 
   const headers = {
     'User-Agent': UA,
@@ -1420,25 +1431,32 @@ async function fetchBseOfficialData(sym: string, hintCode?: string): Promise<Bse
     Origin: 'https://www.bseindia.com',
   };
 
+  const readBseJson = async (url: string, label: string): Promise<unknown> => {
+    const r = await fetchFn(url, { headers, signal: AbortSignal.timeout(5500) });
+    if (!r.ok) return null;
+    const parsed = await parseJsonResponseSafe<unknown>(r, label);
+    return parsed.ok ? parsed.data : null;
+  };
+
   const [tabRes, tradeRes, forthRes] = await Promise.allSettled([
-    fetch(
+    readBseJson(
       `https://api.bseindia.com/BseIndiaAPI/api/TabResults_New/w?scripcode=${encodeURIComponent(
         scripCode
       )}&tabtype=RESULTS`,
-      { headers, signal: AbortSignal.timeout(5500) }
-    ).then((r) => (r.ok ? r.json() : null)),
-    fetch(
+      'BSE TabResults_New'
+    ),
+    readBseJson(
       `https://api.bseindia.com/BseIndiaAPI/api/StockTrading/w?flag=&quotetype=EQ&scripcode=${encodeURIComponent(
         scripCode
       )}`,
-      { headers, signal: AbortSignal.timeout(5500) }
-    ).then((r) => (r.ok ? r.json() : null)),
-    fetch(
+      'BSE StockTrading'
+    ),
+    readBseJson(
       `https://api.bseindia.com/BseIndiaAPI/api/Corpforthresults/w?scripcode=${encodeURIComponent(
         scripCode
       )}`,
-      { headers, signal: AbortSignal.timeout(5500) }
-    ).then((r) => (r.ok ? r.json() : null)),
+      'BSE Corpforthresults'
+    ),
   ]);
 
   let epsCurr: number | null = null;

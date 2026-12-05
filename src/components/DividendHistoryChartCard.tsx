@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import type { DividendHistoryResponse, DividendYearPoint } from '../types/trading';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface DividendHistoryChartCardProps {
   symbol: string;
@@ -128,11 +129,8 @@ export const DividendHistoryChartCard: React.FC<DividendHistoryChartCardProps> =
       const res = await fetcher(
         `/api/stock/${encodeURIComponent(sym)}/dividends${qs}`
       );
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
-      setData(json as DividendHistoryResponse);
+      const json = await parseJsonResponseSafe<DividendHistoryResponse>(res);
+      setData(json);
     } catch (err) {
       setError((err as Error).message || 'Failed to load 5-year dividend history.');
     } finally {

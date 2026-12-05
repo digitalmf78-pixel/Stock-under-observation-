@@ -1,4 +1,12 @@
 export function parseCsvLine(line: string): string[] {
+  if (!line.includes('"')) {
+    const parts = line.split(',');
+    for (let i = 0; i < parts.length; i++) {
+      parts[i] = parts[i].trim();
+    }
+    return parts;
+  }
+
   const result: string[] = [];
   let current = '';
   let inQuotes = false;
@@ -65,6 +73,21 @@ export function toNum(val: string | undefined | null): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+const BHAV_MONTH_MAP: Record<string, string> = {
+  jan: '01',
+  feb: '02',
+  mar: '03',
+  apr: '04',
+  may: '05',
+  jun: '06',
+  jul: '07',
+  aug: '08',
+  sep: '09',
+  oct: '10',
+  nov: '11',
+  dec: '12',
+};
+
 export function parseBhavDateToIso(raw: string): string {
   // Converts "31-Aug-2026" or "13-Nov-2026" or "2026-11-13" to "YYYY-MM-DD".
   // Returns '' on invalid formats, unknown month names, or invalid calendar dates.
@@ -82,21 +105,7 @@ export function parseBhavDateToIso(raw: string): string {
   }
   const match = trimmed.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/);
   if (!match) return '';
-  const months: Record<string, string> = {
-    jan: '01',
-    feb: '02',
-    mar: '03',
-    apr: '04',
-    may: '05',
-    jun: '06',
-    jul: '07',
-    aug: '08',
-    sep: '09',
-    oct: '10',
-    nov: '11',
-    dec: '12',
-  };
-  const m = months[match[2].toLowerCase()];
+  const m = BHAV_MONTH_MAP[match[2].toLowerCase()];
   if (!m) return '';
   const d = match[1].padStart(2, '0');
   const yNum = Number(match[3]);

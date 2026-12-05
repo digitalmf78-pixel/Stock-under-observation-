@@ -1,5 +1,6 @@
 import type { PaperPortfolioSummary, PaperTrade, PaperTradeMarked } from '../types/trading';
 import { authFetch, hasAdminToken } from './authClient';
+import { parseJsonResponseSafe } from './safeJsonFetch';
 
 const VAULT_STORAGE_KEY = 'nse_scanner_paper_vault_v1';
 
@@ -188,8 +189,7 @@ export async function syncAndLoadPaperPortfolio(options?: {
 
   if (!hasAdminToken() && !options?.forceSync) {
     const res = await fetch(`/api/paper-trades?live=${liveFlag ? '1' : '0'}`);
-    const portfolio = (await res.json()) as PaperPortfolioSummary & { error?: string };
-    if (!res.ok) throw new Error(portfolio.error || `HTTP ${res.status}`);
+    const portfolio = await parseJsonResponseSafe<PaperPortfolioSummary>(res);
     if (Array.isArray(portfolio.trades)) {
       mergePortfolioIntoVault(portfolio.trades);
     }
@@ -209,8 +209,10 @@ export async function syncAndLoadPaperPortfolio(options?: {
       fetchLive: liveFlag,
     }),
   });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+  const json = await parseJsonResponseSafe<{
+    portfolio: PaperPortfolioSummary;
+    restoredCount?: number;
+  }>(res);
 
   const portfolio = json.portfolio as PaperPortfolioSummary;
   const serverIds = new Set(portfolio.trades.map((t) => t.id));
@@ -242,11 +244,13 @@ export async function executePaperBuy(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+  const json = await parseJsonResponseSafe<{
+    trade: PaperTrade;
+    portfolio: PaperPortfolioSummary;
+  }>(res);
   mergePortfolioIntoVault(json.portfolio?.trades || [], json.trade);
   notifyPortfolioUpdated();
-  return json as { trade: PaperTrade; portfolio: PaperPortfolioSummary };
+  return json;
 }
 
 export async function executePaperSell(
@@ -258,20 +262,21 @@ export async function executePaperSell(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload || {}),
   });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+  const json = await parseJsonResponseSafe<{
+    trade: PaperTrade;
+    portfolio: PaperPortfolioSummary;
+  }>(res);
   mergePortfolioIntoVault(json.portfolio?.trades || [], json.trade);
   notifyPortfolioUpdated();
-  return json as { trade: PaperTrade; portfolio: PaperPortfolioSummary };
+  return json;
 }
 
 export async function executePaperDelete(id: string): Promise<PaperPortfolioSummary> {
   const res = await authFetch(`/api/paper-trades/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+  const json = await parseJsonResponseSafe<PaperPortfolioSummary>(res);
   removeTradeFromVault(id);
   notifyPortfolioUpdated();
-  return json as PaperPortfolioSummary;
+  return json;
 }

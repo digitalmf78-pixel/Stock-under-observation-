@@ -5,6 +5,7 @@ import type {
   BacktestSignalScope,
   BacktestStopMode,
 } from '../types/trading';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface StockBacktestCardProps {
   symbol: string;
@@ -36,16 +37,19 @@ export const StockBacktestCard: React.FC<StockBacktestCardProps> = ({ symbol }) 
           `/api/stock/${encodeURIComponent(symbol)}/backtest?${qs.toString()}`,
           { signal: controller.signal }
         );
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
-        setResult(json);
+        const json = await parseJsonResponseSafe<BacktestResult>(res);
+        if (!controller.signal.aborted) {
+          setResult(json);
+        }
       } catch (err) {
-        if ((err as Error).name !== 'AbortError') {
+        if ((err as Error).name !== 'AbortError' && !controller.signal.aborted) {
           setError((err as Error).message || 'Backtest request failed.');
           setResult(null);
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
     run();

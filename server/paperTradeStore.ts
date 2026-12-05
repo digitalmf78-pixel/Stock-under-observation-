@@ -19,6 +19,7 @@ import {
   NSE_SPECIAL_SESSIONS,
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
+import { parseJsonResponseSafe } from './safeHttpJson.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -98,7 +99,7 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return null;
-    const json = (await res.json()) as {
+    const parsed = await parseJsonResponseSafe<{
       chart?: {
         result?: Array<{
           meta?: {
@@ -114,7 +115,9 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
           };
         }>;
       };
-    };
+    }>(res, 'Yahoo Paper Quote API');
+    if (!parsed.ok || !parsed.data) return null;
+    const json = parsed.data;
     const meta = json.chart?.result?.[0]?.meta;
     const price = meta?.regularMarketPrice;
     if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {

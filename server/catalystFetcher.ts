@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { NSEApi } from 'nse-bse-api';
+import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import type {
   BulkBlock30DSummary,
   BulkBlockDealItem,
@@ -771,7 +772,13 @@ export async function syncNseBulkBlockDeals(
           }
         );
         if (snapRes.ok) {
-          snap = (await snapRes.json()) as NseLargeDealSnapshot;
+          const parsedSnap = await parseJsonResponseSafe<NseLargeDealSnapshot>(
+            snapRes,
+            'NSE LargeDeal Snapshot'
+          );
+          if (parsedSnap.ok && parsedSnap.data) {
+            snap = parsedSnap.data;
+          }
         }
       }
 
@@ -847,8 +854,10 @@ export async function syncNseBulkBlockDeals(
         }
       );
       if (bseRes.ok) {
-        const bseJson = (await bseRes.json()) as unknown;
-        fetched.push(...parseBseLiveBlockDealsJson(bseJson));
+        const parsedBse = await parseJsonResponseSafe<unknown>(bseRes, 'BSE Bulk/Block Deals');
+        if (parsedBse.ok && parsedBse.data) {
+          fetched.push(...parseBseLiveBlockDealsJson(parsedBse.data));
+        }
       }
     } catch {
       // non-fatal BSE fallback
@@ -1218,9 +1227,10 @@ export async function syncUniverseQuoteCalendarAndIpo(
           );
         }
         if (res.ok) {
-          const json = (await res.json()) as {
+          const parsedQuote = await parseJsonResponseSafe<{
             quoteResponse?: { result?: Array<Record<string, unknown>> };
-          };
+          }>(res, 'Yahoo Quote Calendar API');
+          const json = parsedQuote.ok ? parsedQuote.data : null;
           for (const q of json?.quoteResponse?.result ?? []) {
             const rawSym = typeof q.symbol === 'string' ? q.symbol : '';
             const sym = rawSym.replace(/\.(NS|BO)$/i, '').trim().toUpperCase();
@@ -1532,7 +1542,12 @@ export async function fetchBseCorporateAnnouncements(
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return { scripCode, items: [], boardResultDate: '' };
-    const json = (await res.json()) as { Table?: Array<Record<string, unknown>> };
+    const parsed = await parseJsonResponseSafe<{ Table?: Array<Record<string, unknown>> }>(
+      res,
+      'BSE Corporate Announcements'
+    );
+    if (!parsed.ok || !parsed.data) return { scripCode, items: [], boardResultDate: '' };
+    const json = parsed.data;
     const rows = Array.isArray(json?.Table) ? json.Table : [];
 
     const items: CorporateAnnouncementItem[] = [];

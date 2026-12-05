@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { nsePipeline } from './server/nsePipeline.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
 import {
@@ -79,8 +80,15 @@ import { authRateLimiter } from './server/authRateLimiter.ts';
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
-async function startServer() {
-  assertProductionSecurityConfig();
+export interface CreateExpressAppOptions {
+  skipPipelineWarmup?: boolean;
+  serveFrontend?: boolean;
+  rootDir?: string;
+}
+
+export async function createExpressApp(
+  options: CreateExpressAppOptions = {}
+): Promise<express.Express> {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -174,18 +182,20 @@ async function startServer() {
     res.json({ ok: true });
   });
 
-  // Ensure data endpoints await non-blocking async pipeline warmup without blocking Vite or /api/health
-  app.use('/api', async (req, res, next) => {
-    if (req.path === '/health' || req.path.startsWith('/auth/')) {
-      return next();
-    }
-    try {
-      await nsePipeline.ensureLoadedAsync();
-      next();
-    } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
-    }
-  });
+  if (!options.skipPipelineWarmup) {
+    // Ensure data endpoints await non-blocking async pipeline warmup without blocking Vite or /api/health
+    app.use('/api', async (req, res, next) => {
+      if (req.path === '/health' || req.path.startsWith('/auth/')) {
+        return next();
+      }
+      try {
+        await nsePipeline.ensureLoadedAsync();
+        next();
+      } catch (err) {
+        res.status(500).json({ error: (err as Error).message });
+      }
+    });
+  }
 
   // V8 Pipeline Overview & Funnel
   app.get('/api/overview', (_req, res) => {
@@ -323,7 +333,9 @@ async function startServer() {
       const distinctDates = Array.from(new Set(bulkStore.deals.map((d) => d.date))).sort();
 
       if (background) {
-        void syncUniverseQuoteCalendarAndIpo(symbols, refIso, () => nsePipeline.reload());
+        void syncUniverseQuoteCalendarAndIpo(symbols, refIso, () => {
+          void nsePipeline.refreshFundamentalsAndCatalystsAsync();
+        });
         return res.json({
           started: true,
           bulkDeals30D: bulkStore.deals.length,
@@ -334,7 +346,7 @@ async function startServer() {
       }
 
       const scan = await syncUniverseQuoteCalendarAndIpo(symbols, refIso, () =>
-        nsePipeline.reload()
+        nsePipeline.refreshFundamentalsAndCatalystsAsync()
       );
       return res.json({
         completed: true,
@@ -531,7 +543,7 @@ async function startServer() {
           { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
         );
         if (fetched && (fetched.epsCurr !== null || fetched.trailingPE !== null)) {
-          nsePipeline.reload();
+          await nsePipeline.refreshFundamentalsAndCatalystsAsync();
         }
       }
 
@@ -625,7 +637,7 @@ async function startServer() {
           { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
         );
         if (fetched && (fetched.epsCurr !== null || fetched.epsTtmCurr !== null)) {
-          nsePipeline.reload();
+          await nsePipeline.refreshFundamentalsAndCatalystsAsync();
         }
       }
 
@@ -709,7 +721,7 @@ async function startServer() {
           { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
         );
         if (result.record) {
-          nsePipeline.reload();
+          await nsePipeline.refreshFundamentalsAndCatalystsAsync();
         }
         const detail = nsePipeline.getStockDetail(symbol);
         return res.json({
@@ -743,7 +755,9 @@ async function startServer() {
           targets,
           scope,
           nsePipeline.getXbrlBySymbolMap(),
-          () => nsePipeline.reload(),
+          () => {
+            void nsePipeline.refreshFundamentalsAndCatalystsAsync();
+          },
           { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
         );
         return res.json({
@@ -794,7 +808,7 @@ async function startServer() {
         isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s),
       });
       if (result.succeeded.length > 0) {
-        nsePipeline.reload();
+        await nsePipeline.refreshFundamentalsAndCatalystsAsync();
       }
       return res.json({
         ...result,
@@ -845,7 +859,9 @@ async function startServer() {
         targets,
         scope,
         nsePipeline.getXbrlBySymbolMap(),
-        () => nsePipeline.reload(),
+        () => {
+          void nsePipeline.refreshFundamentalsAndCatalystsAsync();
+        },
         { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
       );
       return res.json(status);
@@ -914,14 +930,14 @@ async function startServer() {
       if (targetDate) {
         const result = await fetchNseBhavcopyForDate(targetDate);
         if (result.status === 'DOWNLOADED' || result.status === 'REPAIRED') {
-          nsePipeline.reload();
+          await nsePipeline.reloadAsync();
           syncT1T2DailySnapshots();
         }
         return res.json(result);
       }
       const catchup = await syncLatestBhavcopiesCatchup(30);
       if (catchup.downloadedDates.length > 0 || catchup.repairedDates.length > 0) {
-        nsePipeline.reload();
+        await nsePipeline.reloadAsync();
         syncT1T2DailySnapshots();
       }
       const overview = nsePipeline.getOverview();
@@ -958,7 +974,7 @@ async function startServer() {
         backfilledDates = backfill.downloadedDates;
       }
       const catchup = await syncLatestBhavcopiesCatchup(30);
-      nsePipeline.reload();
+      await nsePipeline.reloadAsync();
       syncT1T2DailySnapshots();
       const refIso = nsePipeline.getLatestSessionRefIso();
       const bulkStore = await syncNseBulkBlockDeals(refIso, { force: true });
@@ -1347,22 +1363,74 @@ async function startServer() {
     }
   });
 
-  const distDir = path.resolve(process.cwd(), 'dist');
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distDir);
+  // Guarantee unmatched /api/* endpoints always return JSON rather than SPA index.html
+  app.use('/api', (req, res) => {
+    res.status(404).type('application/json').json({
+      error: `API route not found: ${req.method} ${req.originalUrl}`,
+    });
+  });
 
-  if (isProd) {
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
-  } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+  // Guarantee /api/* errors (including malformed JSON bodies) return structured JSON instead of HTML
+  app.use(
+    '/api',
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (res.headersSent) {
+        return next(err);
+      }
+      const errObj = err as { status?: number; statusCode?: number; type?: string };
+      const isParseError = errObj?.type === 'entity.parse.failed' || err instanceof SyntaxError;
+      const rawStatus =
+        typeof errObj?.statusCode === 'number'
+          ? errObj.statusCode
+          : typeof errObj?.status === 'number'
+            ? errObj.status
+            : 500;
+      const status = isParseError
+        ? 400
+        : rawStatus >= 400 && rawStatus < 600
+          ? rawStatus
+          : 500;
+      const message = isParseError
+        ? 'Invalid JSON request payload.'
+        : err instanceof Error
+          ? err.message
+          : 'Internal server error.';
+      return res.status(status).type('application/json').json({ error: message });
+    }
+  );
+
+  if (options.serveFrontend !== false) {
+    const rootDir = options.rootDir ?? process.cwd();
+    const distDir = path.resolve(rootDir, 'dist');
+    const distIndexFile = path.join(distDir, 'index.html');
+    const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(distIndexFile);
+
+    if (isProd) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(distIndexFile);
+      });
+    } else {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
   }
+
+  return app;
+}
+
+export async function startServer() {
+  assertProductionSecurityConfig();
+  const app = await createExpressApp();
 
   app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
@@ -1451,7 +1519,7 @@ async function startServer() {
 
               if (!lastQuoteSyncMs || Date.now() - lastQuoteSyncMs > 6 * 60 * 60 * 1000) {
                 await syncUniverseQuoteCalendarAndIpo(nsePipeline.getAllSymbols(), refIso, () => {
-                  void nsePipeline.reloadAsync();
+                  void nsePipeline.refreshFundamentalsAndCatalystsAsync();
                 });
               }
 
@@ -1463,7 +1531,7 @@ async function startServer() {
                     'AUTO_MISSING_OR_OLD',
                     nsePipeline.getXbrlBySymbolMap(),
                     () => {
-                      void nsePipeline.reloadAsync();
+                      void nsePipeline.refreshFundamentalsAndCatalystsAsync();
                     },
                     { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
                   );
@@ -1479,7 +1547,15 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const isDirectExecution =
+  typeof process !== 'undefined' &&
+  Array.isArray(process.argv) &&
+  Boolean(process.argv[1]) &&
+  pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
+
+if (isDirectExecution) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

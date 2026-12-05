@@ -11,6 +11,7 @@ import type { T1T2DailyReportResponse } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface T1T2DailyReportModalProps {
   open: boolean;
@@ -48,8 +49,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
       if (forceRefresh) qs.set('refresh', '1');
       const fetcher = forceRefresh ? authFetch : fetch;
       const res = await fetcher(`/api/reports/t1-t2?${qs.toString()}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<T1T2DailyReportResponse>(res);
       setReport(json);
     } catch (err) {
       setError((err as Error).message || 'Failed to load T1/T2 daily report');

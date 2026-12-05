@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ScreenerRow, StockDetailData } from '../types/trading';
+import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 
 interface StockComparisonPanelProps {
   primaryData: StockDetailData;
@@ -157,8 +158,8 @@ export const StockComparisonPanel: React.FC<StockComparisonPanelProps> = ({
           `/api/screener?q=${encodeURIComponent(q)}&limit=7`,
           { signal: controller.signal }
         );
-        if (!res.ok) return;
-        const json = (await res.json()) as { rows?: ScreenerRow[] };
+        const json = await parseOptionalJsonSafe<{ rows?: ScreenerRow[] }>(res);
+        if (!json) return;
         const filtered = (json.rows || []).filter(
           (r) => r.symbol.toUpperCase() !== primarySymbol
         );
@@ -190,13 +191,10 @@ export const StockComparisonPanel: React.FC<StockComparisonPanelProps> = ({
 
       try {
         const res = await fetch(`/api/stock/${encodeURIComponent(sym)}`);
-        const json = await res.json();
-        if (!res.ok) {
-          throw new Error(json.error || `Symbol ${sym} not found (HTTP ${res.status})`);
-        }
+        const json = await parseJsonResponseSafe<StockDetailData>(res);
         setSecondarySymbol(sym);
         setTickerInput(sym);
-        setSecondaryData(json as StockDetailData);
+        setSecondaryData(json);
       } catch (err) {
         setError((err as Error).message || `Failed to load comparison data for ${sym}.`);
       } finally {

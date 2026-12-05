@@ -14,6 +14,7 @@ import {
   getOpenVaultSymbolCounts,
   syncAndLoadPaperPortfolio,
 } from '../utils/paperTradeClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface RecommendedPicksPanelProps {
   onSelectSymbol: (symbol: string) => void;
@@ -47,8 +48,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
     setError(null);
     try {
       const res = await fetch('/api/bot/recommendations?limit=8');
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<RecommendedStocksResponse>(res);
       setData(json);
     } catch (err) {
       setError((err as Error).message || 'Failed to load recommended stocks');

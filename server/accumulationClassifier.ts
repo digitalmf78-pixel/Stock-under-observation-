@@ -2,6 +2,8 @@ import type {
   AccumulationStageCategory,
   AccumulationStageEvaluation,
   DeliveryCategory,
+  MarketSectorAlignment,
+  QualitySetupTier,
   RvolBand,
 } from '../src/types/trading.ts';
 import {
@@ -10,7 +12,7 @@ import {
   isUnknownOrConflictingSeries,
 } from './deliveryClassifier.ts';
 
-export type { AccumulationStageCategory, AccumulationStageEvaluation };
+export type { AccumulationStageCategory, AccumulationStageEvaluation, MarketSectorAlignment, QualitySetupTier };
 
 export interface AccumulationClassificationInput {
   symbol: string;
@@ -32,10 +34,207 @@ export interface AccumulationClassificationInput {
   liquidityPass?: boolean;
   ema21?: number | null;
   aboveEma21?: boolean | null;
+  ema44?: number | null;
+  aboveEma44?: boolean | null;
+  ema21AboveEma44?: boolean | null;
   rsi14?: number | null;
   distFromHighPct?: number | null;
   stopDistancePct?: number | null;
   recentHistoryComplete?: boolean;
+  consecutiveUpDays?: number | null;
+  gain3dPct?: number | null;
+}
+
+export interface OverextensionGuardResult {
+  isOverextended: boolean;
+  distFromEma21Pct: number | null;
+  distFromEma44Pct: number | null;
+  reason: string | null;
+}
+
+export function evaluateOverextensionGuard(input: {
+  closePrice?: number | null;
+  ema21?: number | null;
+  ema44?: number | null;
+  rsi14?: number | null;
+  gain3dPct?: number | null;
+  consecutiveUpDays?: number | null;
+}): OverextensionGuardResult {
+  const close = input.closePrice;
+  if (typeof close !== 'number' || !Number.isFinite(close) || close <= 0) {
+    return { isOverextended: false, distFromEma21Pct: null, distFromEma44Pct: null, reason: null };
+  }
+
+  let distFromEma21Pct: number | null = null;
+  if (typeof input.ema21 === 'number' && Number.isFinite(input.ema21) && input.ema21 > 0) {
+    distFromEma21Pct = Number((((close - input.ema21) / input.ema21) * 100).toFixed(2));
+  }
+
+  let distFromEma44Pct: number | null = null;
+  if (typeof input.ema44 === 'number' && Number.isFinite(input.ema44) && input.ema44 > 0) {
+    distFromEma44Pct = Number((((close - input.ema44) / input.ema44) * 100).toFixed(2));
+  }
+
+  const rsi = input.rsi14;
+  const reasons: string[] = [];
+
+  // 1. Price stretched > 12% above short-term EMA 21
+  if (distFromEma21Pct !== null && distFromEma21Pct > 12.0) {
+    reasons.push(`Price +${distFromEma21Pct.toFixed(1)}% above EMA21 (> 12% overextended threshold)`);
+  }
+
+  // 2. Price stretched > 18% above EMA 44
+  if (distFromEma44Pct !== null && distFromEma44Pct > 18.0) {
+    reasons.push(`Price +${distFromEma44Pct.toFixed(1)}% above EMA44 (> 18% overextended threshold)`);
+  }
+
+  // 3. RSI >= 78.0 extreme momentum exhaustion / overbought spike
+  if (typeof rsi === 'number' && Number.isFinite(rsi) && rsi >= 78.0) {
+    reasons.push(`RSI(14) ${rsi.toFixed(1)} in extreme overbought territory (>= 78)`);
+  }
+
+  // 4. Parabolic 3-day runup >= 20%
+  if (typeof input.gain3dPct === 'number' && Number.isFinite(input.gain3dPct) && input.gain3dPct >= 20.0) {
+    reasons.push(`3-day price gain +${input.gain3dPct.toFixed(1)}% exceeds parabolic threshold`);
+  }
+
+  const isOverextended = reasons.length > 0;
+  return {
+    isOverextended,
+    distFromEma21Pct,
+    distFromEma44Pct,
+    reason: isOverextended ? `OVEREXTENDED_CHASE: ${reasons.join('; ')}` : null,
+  };
+}
+
+export interface MarketSectorAlignmentInput {
+  marketRegimeStatus?: string | null;
+  sectorStrengthStatus?: string | null;
+  niftyRsStatus?: string | null;
+  relativeStrengthNifty?: number | null;
+}
+
+export function computeMarketSectorAlignment(
+  input: MarketSectorAlignmentInput
+): MarketSectorAlignment {
+  const mStatus = input.marketRegimeStatus ?? 'WAIT_FOR_DATA';
+  const sStatus = input.sectorStrengthStatus ?? 'WAIT_FOR_DATA';
+
+  if (mStatus === 'WAIT_FOR_DATA' || sStatus === 'WAIT_FOR_DATA') {
+    return 'WAIT_FOR_DATA';
+  }
+
+  const isNiftyOutperforming =
+    input.niftyRsStatus === 'OUTPERFORMING' ||
+    (typeof input.relativeStrengthNifty === 'number' &&
+      Number.isFinite(input.relativeStrengthNifty) &&
+      input.relativeStrengthNifty > 0);
+
+  const isNiftyUnderperforming =
+    input.niftyRsStatus === 'UNDERPERFORMING' ||
+    (typeof input.relativeStrengthNifty === 'number' &&
+      Number.isFinite(input.relativeStrengthNifty) &&
+      input.relativeStrengthNifty < -1.0);
+
+  const isMarketPass = mStatus === 'PASS';
+  const isSectorPass = sStatus === 'PASS';
+  const isMarketFail = mStatus === 'FAIL';
+  const isSectorFail = sStatus === 'FAIL';
+
+  // 1. Supportive: Broad market PASS + Sector strength PASS + stock outperforming NIFTY
+  if (isMarketPass && isSectorPass && isNiftyOutperforming) {
+    return 'SUPPORTIVE';
+  }
+
+  // 2. Counter-trend: Both market and sector failing, or market failing and stock underperforming NIFTY
+  if (
+    (isMarketFail && isSectorFail) ||
+    (isMarketFail && isNiftyUnderperforming) ||
+    (isSectorFail && isNiftyUnderperforming)
+  ) {
+    return 'COUNTER_TREND';
+  }
+
+  // 3. Mixed: e.g. Market passes but sector fails, or sector passes but RS neutral/underperforming
+  return 'MIXED';
+}
+
+export interface PostMortemDiagnosticInput {
+  returnPct?: number | null;
+  maePct?: number | null;
+  stopDistancePct?: number | null;
+  outcome?: 'STOP_HIT' | 'TARGET_HIT' | 'TIME_EXIT' | 'OPEN' | string | null;
+  isOverextended?: boolean;
+  distFromEma21Pct?: number | null;
+  rsi14?: number | null;
+  marketSectorAlignment?: MarketSectorAlignment | null;
+  marketRegimeStatus?: string | null;
+  sectorStrengthStatus?: string | null;
+  rvol?: number | null;
+  setupType?: string | null;
+  hasCorporateActionDiscontinuity?: boolean;
+}
+
+export function evaluatePostMortemDiagnostics(
+  input: PostMortemDiagnosticInput
+): string[] {
+  const isLoss =
+    (typeof input.returnPct === 'number' && input.returnPct < 0) ||
+    input.outcome === 'STOP_HIT' ||
+    (typeof input.maePct === 'number' &&
+      typeof input.stopDistancePct === 'number' &&
+      input.stopDistancePct > 0 &&
+      input.maePct <= -Math.abs(input.stopDistancePct));
+
+  if (!isLoss) {
+    return [];
+  }
+
+  const tags: string[] = [];
+
+  // Tag 1: OVEREXTENDED_ENTRY
+  if (
+    input.isOverextended === true ||
+    (typeof input.distFromEma21Pct === 'number' && input.distFromEma21Pct > 12) ||
+    (typeof input.rsi14 === 'number' && input.rsi14 >= 75)
+  ) {
+    tags.push('OVEREXTENDED_ENTRY');
+  }
+
+  // Tag 2: COUNTER_TREND_MARKET_SECTOR
+  if (
+    input.marketSectorAlignment === 'COUNTER_TREND' ||
+    input.marketRegimeStatus === 'FAIL' ||
+    input.sectorStrengthStatus === 'FAIL'
+  ) {
+    tags.push('COUNTER_TREND_MARKET_SECTOR');
+  }
+
+  // Tag 3: LOW_RVOL_NO_BREAKOUT
+  if (
+    (typeof input.rvol === 'number' && input.rvol <= 1.5) ||
+    input.setupType === 'No Clear Setup'
+  ) {
+    tags.push('LOW_RVOL_NO_BREAKOUT');
+  }
+
+  // Tag 4: UNVERIFIED_DISCONTINUITY
+  if (input.hasCorporateActionDiscontinuity === true) {
+    tags.push('UNVERIFIED_DISCONTINUITY');
+  }
+
+  // Tag 5: STOP_LOSS_HIT
+  if (
+    input.outcome === 'STOP_HIT' ||
+    (typeof input.maePct === 'number' &&
+      typeof input.stopDistancePct === 'number' &&
+      input.stopDistancePct > 0 &&
+      input.maePct <= -Math.abs(input.stopDistancePct))
+  ) {
+    tags.push('STOP_LOSS_HIT');
+  }
+
+  return tags;
 }
 
 function buildSummary(
@@ -242,6 +441,16 @@ export function evaluateAccumulationBreakoutStage(
     };
   }
 
+  // Evaluate Overextension Guard (distance from EMA21 > 12%, distance from EMA44 > 18%, RSI >= 78, or gain3d >= 20%)
+  const overext = evaluateOverextensionGuard({
+    closePrice: close,
+    ema21: input.ema21,
+    ema44: input.ema44,
+    rsi14: input.rsi14,
+    gain3dPct: input.gain3dPct,
+    consecutiveUpDays: input.consecutiveUpDays,
+  });
+
   // 6. Evaluate BREAKOUT CONFIRMATION:
   // Actual price + volume/RVOL confirmation with accumulation backing
   const isBreakoutPriceConfirmed = aboveEma21 && (isBreakoutGain || nearRangeHigh);
@@ -255,12 +464,23 @@ export function evaluateAccumulationBreakoutStage(
     if (hasDelivQtyExpansion) supporting.push(`DelivQty Expansion ${delivRatio?.toFixed(2)}x >= 1.2x`);
     supporting.push(`RSI(14): ${rsi?.toFixed(1)} (Constructive 45-78 band)`);
 
+    const missingBreakout: string[] = [];
+    let qualityTier: QualitySetupTier = 'CONFIRMED_BREAKOUT';
+    if (overext.isOverextended && overext.reason) {
+      qualityTier = 'OVEREXTENDED_CHASE';
+      missingBreakout.push(overext.reason);
+    }
+
     return {
       category: 'BREAKOUT CONFIRMATION',
+      qualityTier,
+      isOverextended: overext.isOverextended,
+      overextensionReason: overext.reason,
+      distFromEma21Pct: overext.distFromEma21Pct,
       supportingEvidence: supporting,
-      missingOrContradictingEvidence: [],
+      missingOrContradictingEvidence: missingBreakout,
       waitReason: null,
-      summary: buildSummary('BREAKOUT CONFIRMATION', supporting, [], null),
+      summary: buildSummary('BREAKOUT CONFIRMATION', supporting, missingBreakout, null),
     };
   }
 
@@ -299,6 +519,10 @@ export function evaluateAccumulationBreakoutStage(
 
     return {
       category: 'EARLY ACCUMULATION',
+      qualityTier: 'EARLY_ACCUMULATION',
+      isOverextended: overext.isOverextended,
+      overextensionReason: overext.reason,
+      distFromEma21Pct: overext.distFromEma21Pct,
       supportingEvidence: supporting,
       missingOrContradictingEvidence: missing,
       waitReason: null,
@@ -340,8 +564,25 @@ export function evaluateAccumulationBreakoutStage(
       ? `UNCONFIRMED_SETUP: ${waitReasons.join('; ')}.`
       : 'WAIT_FOR_SETUP: Setup criteria not met.';
 
+  const isPullback =
+    aboveEma21 &&
+    typeof overext.distFromEma21Pct === 'number' &&
+    overext.distFromEma21Pct >= 0 &&
+    overext.distFromEma21Pct <= 3.5 &&
+    isRsiConstructive;
+
+  const waitQualityTier: QualitySetupTier = overext.isOverextended
+    ? 'OVEREXTENDED_CHASE'
+    : isPullback
+      ? 'PULLBACK_SUPPORT'
+      : 'UNCONFIRMED';
+
   return {
     category: 'WAIT / INSUFFICIENT DATA',
+    qualityTier: waitQualityTier,
+    isOverextended: overext.isOverextended,
+    overextensionReason: overext.reason,
+    distFromEma21Pct: overext.distFromEma21Pct,
     supportingEvidence: supporting,
     missingOrContradictingEvidence: missing,
     waitReason,

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { AuditFreshnessTier, FundamentalAuditEntry, SwingTier } from '../types/trading';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface FundamentalAuditTableProps {
   activeSymbol: string;
@@ -111,10 +112,12 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
       qs.set('offset', String(offset));
 
       const res = await fetch(`/api/fundamentals/audit?${qs.toString()}`);
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
+      const json = await parseJsonResponseSafe<{
+        rows?: FundamentalAuditEntry[];
+        total?: number;
+        counts?: AuditCounts;
+        error?: string;
+      }>(res);
       setUniverseRows(json.rows || []);
       setUniverseTotal(json.total ?? 0);
       setUniverseCounts(json.counts || null);
@@ -202,8 +205,12 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ saveAll: true, scope: 'MISSING_OR_OLD' }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{
+        started?: boolean;
+        total?: number;
+        message?: string;
+        error?: string;
+      }>(res);
       setActionNotice(
         json.started
           ? `Saving ${json.total} missing/old Tier 1–3 symbols to cache automatically in background.`
@@ -225,10 +232,11 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbol: sym, force: true }),
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
+      const json = await parseJsonResponseSafe<{
+        saved?: boolean;
+        totalSavedCount?: number;
+        error?: string;
+      }>(res);
       if (!json.saved) {
         setActionNotice(`Verify failed for ${sym}: ${json.error || 'Unavailable'}`);
       } else {

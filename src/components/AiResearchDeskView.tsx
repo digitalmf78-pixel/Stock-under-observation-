@@ -18,6 +18,7 @@ import type {
   ScreenerRow,
 } from '../types/trading';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 
 interface AiResearchDeskViewProps {
   initialSymbol?: string;
@@ -178,34 +179,42 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
       setAttachedSnapshot(null);
       return;
     }
-    let active = true;
-    fetch(`/api/screener?q=${encodeURIComponent(attachedSymbol)}&limit=5`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json: { rows?: ScreenerRow[] } | null) => {
-        if (!active || !json?.rows) return;
+    const controller = new AbortController();
+    fetch(`/api/screener?q=${encodeURIComponent(attachedSymbol)}&limit=5`, {
+      signal: controller.signal,
+    })
+      .then((r) => parseOptionalJsonSafe<{ rows?: ScreenerRow[] }>(r))
+      .then((json) => {
+        if (controller.signal.aborted || !json?.rows) return;
         const exact = json.rows.find((row) => row.symbol === attachedSymbol) ?? null;
         setAttachedSnapshot(exact);
       })
       .catch(() => {
-        if (active) setAttachedSnapshot(null);
+        if (!controller.signal.aborted) setAttachedSnapshot(null);
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [contextMode, attachedSymbol]);
 
   useEffect(() => {
     if (contextMode !== 'STOCK' || !dropdownOpen) return;
     const q = symbolInput.trim();
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`/api/screener?q=${encodeURIComponent(q)}&limit=8&sort=rvol&dir=desc`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((json: { rows?: ScreenerRow[] } | null) => {
-          if (json?.rows) setSymbolMatches(json.rows);
+      fetch(`/api/screener?q=${encodeURIComponent(q)}&limit=8&sort=rvol&dir=desc`, {
+        signal: controller.signal,
+      })
+        .then((r) => parseOptionalJsonSafe<{ rows?: ScreenerRow[] }>(r))
+        .then((json) => {
+          if (!controller.signal.aborted && json?.rows) setSymbolMatches(json.rows);
         })
         .catch(() => {});
     }, 120);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [contextMode, symbolInput, dropdownOpen]);
 
   useEffect(() => {
@@ -278,11 +287,7 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
           history: historyPayload,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || `HTTP ${res.status}`);
-      }
-      const data = json as AiResearchQueryResponse;
+      const data = await parseJsonResponseSafe<AiResearchQueryResponse>(res);
       const modelMessage: ChatMessageItem = {
         id: `model-${Date.now()}`,
         role: 'model',

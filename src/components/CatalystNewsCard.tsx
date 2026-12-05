@@ -13,6 +13,7 @@ import type {
   CatalystSentimentLabel,
 } from '../types/trading';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface CatalystNewsCardProps {
   symbol: string;
@@ -68,17 +69,18 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
           }`,
           { signal }
         );
-        const json = await res.json();
-        if (!res.ok) {
-          throw new Error(json.error || `HTTP ${res.status}`);
+        const json = await parseJsonResponseSafe<CatalystNewsResponse>(res);
+        if (!signal?.aborted) {
+          setData(json);
         }
-        setData(json as CatalystNewsResponse);
       } catch (err) {
-        if ((err as Error).name !== 'AbortError') {
+        if ((err as Error).name !== 'AbortError' && !signal?.aborted) {
           setError((err as Error).message || 'Failed to load catalyst news');
         }
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
     },
     [symbol]

@@ -10,6 +10,7 @@ import type {
   SignalLogEntry,
 } from '../src/types/trading.ts';
 import { nsePipeline } from './nsePipeline.ts';
+import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import {
   calculateEmaSeries,
   calculateMarketAlignedRvolSeries,
@@ -125,7 +126,7 @@ async function fetchYahoo6mHistory(symbol: string): Promise<BacktestYahooBar[]> 
       signal: AbortSignal.timeout(9000),
     });
     if (!res.ok) return [];
-    const json = (await res.json()) as {
+    const parsed = await parseJsonResponseSafe<{
       chart?: {
         result?: Array<{
           timestamp?: number[];
@@ -140,7 +141,9 @@ async function fetchYahoo6mHistory(symbol: string): Promise<BacktestYahooBar[]> 
           };
         }>;
       };
-    };
+    }>(res, 'Yahoo Backtest Chart API');
+    if (!parsed.ok || !parsed.data) return [];
+    const json = parsed.data;
 
     const result = json.chart?.result?.[0];
     const ts = result?.timestamp ?? [];
@@ -634,6 +637,38 @@ function simulateTrades(
       cumR += realizedR;
     }
 
+    const distFromEma21Pct = ema21 > 0 ? ((b.close - ema21) / ema21) * 100 : 0;
+    const isOverextended = distFromEma21Pct > 12.0;
+
+    let forward5dReturnPct: number | null = null;
+    if (entryIdx + 5 < bars.length && bars[entryIdx + 5].close > 0) {
+      forward5dReturnPct = Number(
+        ((((bars[entryIdx + 5].close - entryPrice) / entryPrice) * 100) - 0.4).toFixed(2)
+      );
+    }
+    let forward10dReturnPct: number | null = null;
+    if (entryIdx + 10 < bars.length && bars[entryIdx + 10].close > 0) {
+      forward10dReturnPct = Number(
+        ((((bars[entryIdx + 10].close - entryPrice) / entryPrice) * 100) - 0.4).toFixed(2)
+      );
+    }
+
+    const diagnosticTags: string[] = [];
+    if (returnPct < 0 || outcome === 'STOP_HIT') {
+      if (isOverextended) {
+        diagnosticTags.push('OVEREXTENDED_ENTRY');
+      }
+      if (rvol < 1.5) {
+        diagnosticTags.push('LOW_RVOL_NO_BREAKOUT');
+      }
+      if (signalBasis === 'OHLCV_6M_PROXY') {
+        diagnosticTags.push('PROXY_WITHOUT_DELIV_AB');
+      }
+      if (outcome === 'STOP_HIT') {
+        diagnosticTags.push('STOP_LOSS_HIT');
+      }
+    }
+
     trades.push({
       id: trades.length + 1,
       signalDate: b.date,
@@ -661,6 +696,10 @@ function simulateTrades(
       barsHeld,
       cumReturnPct: Number(((equityFactor - 1) * 100).toFixed(2)),
       cumR: Number(cumR.toFixed(2)),
+      forward5dReturnPct,
+      forward10dReturnPct,
+      isOverextended,
+      diagnosticTags,
     });
 
     // Enforce single active position per stock + 2-bar cooldown
@@ -764,6 +803,55 @@ export function runDeliveryBacktestSimulation(
     combinedSim.maxDrawdownPct
   );
 
+  const tradesWith5d = combinedSim.trades.filter(
+    (t) => t.forward5dReturnPct !== null && t.forward5dReturnPct !== undefined
+  );
+  const wins5d = tradesWith5d.filter((t) => (t.forward5dReturnPct ?? 0) > 0).length;
+  const horizon5d =
+    tradesWith5d.length > 0
+      ? {
+          evaluatedCount: tradesWith5d.length,
+          wins: wins5d,
+          losses: tradesWith5d.length - wins5d,
+          winRatePct: Number(((wins5d / tradesWith5d.length) * 100).toFixed(1)),
+          avgReturnPct: Number(
+            (
+              tradesWith5d.reduce((s, t) => s + (t.forward5dReturnPct ?? 0), 0) /
+              tradesWith5d.length
+            ).toFixed(2)
+          ),
+        }
+      : undefined;
+
+  const tradesWith10d = combinedSim.trades.filter(
+    (t) => t.forward10dReturnPct !== null && t.forward10dReturnPct !== undefined
+  );
+  const wins10d = tradesWith10d.filter((t) => (t.forward10dReturnPct ?? 0) > 0).length;
+  const horizon10d =
+    tradesWith10d.length > 0
+      ? {
+          evaluatedCount: tradesWith10d.length,
+          wins: wins10d,
+          losses: tradesWith10d.length - wins10d,
+          winRatePct: Number(((wins10d / tradesWith10d.length) * 100).toFixed(1)),
+          avgReturnPct: Number(
+            (
+              tradesWith10d.reduce((s, t) => s + (t.forward10dReturnPct ?? 0), 0) /
+              tradesWith10d.length
+            ).toFixed(2)
+          ),
+        }
+      : undefined;
+
+  const postMortemTagCounts: Record<string, number> = {};
+  for (const t of combinedSim.trades) {
+    if (t.diagnosticTags && t.diagnosticTags.length > 0) {
+      for (const tag of t.diagnosticTags) {
+        postMortemTagCounts[tag] = (postMortemTagCounts[tag] ?? 0) + 1;
+      }
+    }
+  }
+
   const verifiedDelivSignals = combinedSim.trades.filter(
     (t) => t.signalBasis === 'VERIFIED_DELIV_AB'
   ).length;
@@ -824,6 +912,9 @@ export function runDeliveryBacktestSimulation(
       verifiedDelivSignals,
       proxySignals,
       ipoShortWindowSignals: combinedBasisMetrics.ipoShortWindowSignals,
+      horizon5d,
+      horizon10d,
+      postMortemTagCounts,
     },
     metricsByBasis: {
       VERIFIED_DELIV_AB: verifiedMetrics,

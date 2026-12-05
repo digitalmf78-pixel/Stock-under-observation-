@@ -5,6 +5,7 @@ import {
   readJsonSafe,
   withFileLock,
 } from './filePersistence.ts';
+import { parseJsonResponseSafe } from './safeHttpJson.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -211,7 +212,7 @@ async function fetchYahoo5YPricesAndDividends(symbol: string): Promise<Yahoo5YDa
       });
       if (!res.ok) continue;
 
-      const json = (await res.json()) as {
+      const parsed = await parseJsonResponseSafe<{
         chart?: {
           result?: Array<{
             meta?: { longName?: string; shortName?: string };
@@ -225,7 +226,9 @@ async function fetchYahoo5YPricesAndDividends(symbol: string): Promise<Yahoo5YDa
             };
           }>;
         };
-      };
+      }>(res, 'Yahoo Dividend Chart API');
+      if (!parsed.ok || !parsed.data) continue;
+      const json = parsed.data;
 
       const result = json.chart?.result?.[0];
       const ts = result?.timestamp ?? [];

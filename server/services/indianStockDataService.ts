@@ -19,6 +19,7 @@ import {
   NSE_SPECIAL_SESSIONS,
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../../src/utils/quoteFreshness.ts';
+import { normalizeUpstreamJsonError } from '../safeHttpJson.ts';
 
 // ============================================================================
 // Strictly Typed Domain Models
@@ -970,7 +971,7 @@ export class IndianStockDataService {
         };
       } catch (err) {
         this.metrics.upstreamErrors += 1;
-        const message = err instanceof Error ? err.message : String(err);
+        const message = normalizeUpstreamJsonError(err, 'Screener.in');
         const stale = this.staleFundamentalsCache.get(cacheKey);
 
         if (stale) {
@@ -1118,7 +1119,7 @@ export class IndianStockDataService {
           try {
             quoteResult = await this.fetchNseLiveQuote(sym);
           } catch (err) {
-            nseError = err instanceof Error ? err.message : String(err);
+            nseError = normalizeUpstreamJsonError(err, 'NSE India');
             if (exchangePref === 'AUTO') {
               warnings.push(`NSE quote failed (${nseError}); attempting BSE fallback.`);
             }
@@ -1129,7 +1130,7 @@ export class IndianStockDataService {
           try {
             quoteResult = await this.fetchBseLiveQuote(sym, options.bseScripCode);
           } catch (err) {
-            bseError = err instanceof Error ? err.message : String(err);
+            bseError = normalizeUpstreamJsonError(err, 'BSE India');
           }
         }
 
@@ -1185,7 +1186,7 @@ export class IndianStockDataService {
         };
       } catch (err) {
         this.metrics.upstreamErrors += 1;
-        const message = err instanceof Error ? err.message : String(err);
+        const message = normalizeUpstreamJsonError(err, 'NSE/BSE Quote');
         const stale = this.staleQuoteCache.get(cacheKey);
 
         if (stale) {
@@ -1359,7 +1360,7 @@ export class IndianStockDataService {
         };
       } catch (err) {
         this.metrics.upstreamErrors += 1;
-        const message = err instanceof Error ? err.message : String(err);
+        const message = normalizeUpstreamJsonError(err, 'NSE Historical API');
         const stale = this.staleHistoricalCache.get(cacheKey);
 
         if (stale) {

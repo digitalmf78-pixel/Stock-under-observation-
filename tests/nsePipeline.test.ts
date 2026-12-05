@@ -16,6 +16,7 @@ import {
   isNseTradingDay,
   loadNseTradingCalendar,
 } from '../server/liveFetcher.ts';
+import { parseCsvLine } from '../server/csvParser.ts';
 import { NsePipelineEngine } from '../server/nsePipeline.ts';
 
 function makeTradingSessions(
@@ -396,5 +397,79 @@ describe('Historical backfill and live pipeline integration', () => {
     latestMap.set('TESTVALIDSRAMMISSINGFUND', { date: '2026-12-01', series: 'EQ' });
     fundMap.set('TESTVALIDSRAMMISSINGFUND', { symbol: 'TESTVALIDSRAMMISSINGFUND', coverage: 'MISSING', instrumentType: 'EQUITY' });
     assert.equal(verify('TESTVALIDSRAMMISSINGFUND', 'EQ'), true);
+  });
+
+  it('refreshFundamentalsAndCatalystsAsync and reloadAsync never duplicate history dates', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-reload-test-'));
+    try {
+      const deliveryDir = path.join(tmpDir, 'data', 'cache', 'delivery');
+      const inputsDir = path.join(tmpDir, 'data', 'inputs');
+      fs.mkdirSync(deliveryDir, { recursive: true });
+      fs.mkdirSync(inputsDir, { recursive: true });
+
+      const header =
+        'SYMBOL,SERIES,DATE1,PREV_CLOSE,OPEN_PRICE,HIGH_PRICE,LOW_PRICE,CLOSE_PRICE,AVG_PRICE,TTL_TRD_QNTY,TURNOVER_LACS,NO_OF_TRADES,DELIV_QTY,DELIV_PER';
+      fs.writeFileSync(
+        path.join(inputsDir, 'fundamental_metrics.csv'),
+        'TckrSymb,CompanyName,InstrumentType,Sector\nTESTSTOCK,Test Stock Ltd,EQUITY,IT\n',
+        'utf-8'
+      );
+      const sessions = [
+        { file: 'sec_bhavdata_full_01122026.csv', dateStr: '01-Dec-2026', close: 100 },
+        { file: 'sec_bhavdata_full_02122026.csv', dateStr: '02-Dec-2026', close: 102 },
+        { file: 'sec_bhavdata_full_03122026.csv', dateStr: '03-Dec-2026', close: 105 },
+      ];
+      for (const s of sessions) {
+        const rows = [
+          header,
+          `TESTSTOCK,EQ,${s.dateStr},${s.close - 1},${s.close},${s.close + 2},${s.close - 2},${s.close},${s.close},100000,1000,500,65000,65.0`,
+        ];
+        fs.writeFileSync(path.join(deliveryDir, s.file), rows.join('\n'), 'utf-8');
+      }
+
+      const engine = new NsePipelineEngine({
+        rootDir: tmpDir,
+        minRows: 1,
+        minSessions: 3,
+      });
+      await engine.ensureLoadedAsync();
+      assert.equal(engine.isLoaded(), true);
+      const initialDetail = engine.getStockDetail('TESTSTOCK');
+      assert.ok(initialDetail);
+      assert.equal(initialDetail.history.length, 3);
+
+      // Lightweight fundamental refresh stays loaded throughout without duplicating history
+      const fundRefreshPromise = engine.refreshFundamentalsAndCatalystsAsync();
+      assert.equal(engine.isLoaded(), true);
+      await fundRefreshPromise;
+      assert.equal(engine.isLoaded(), true);
+      assert.equal(engine.getStockDetail('TESTSTOCK')?.history.length, 3);
+
+      // Full reloadAsync awaits cleanly and never duplicates history rows
+      const reloadPromise = engine.reloadAsync();
+      await Promise.all([reloadPromise, engine.ensureLoadedAsync()]);
+      assert.equal(engine.isLoaded(), true);
+      const afterDetail = engine.getStockDetail('TESTSTOCK');
+      assert.ok(afterDetail);
+      assert.equal(afterDetail.history.length, 3);
+      assert.equal(new Set(afterDetail.history.map((d) => d.date)).size, 3);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('parseCsvLine fast-path handles unquoted and quoted CSV rows identically', () => {
+    assert.deepEqual(parseCsvLine(' SYMBOL , EQ , 03-Dec-2026 , 125.5 '), [
+      'SYMBOL',
+      'EQ',
+      '03-Dec-2026',
+      '125.5',
+    ]);
+    assert.deepEqual(parseCsvLine('"ACME, Ltd.",EQ,"She said ""Hi""",100'), [
+      'ACME, Ltd.',
+      'EQ',
+      'She said "Hi"',
+      '100',
+    ]);
   });
 });

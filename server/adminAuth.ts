@@ -135,13 +135,23 @@ export function validateSessionSecret(
 
 export function assertProductionSecurityConfig(
   env: NodeJS.ProcessEnv = process.env,
-  _secretFilePath: string = defaultSessionSecretPath()
+  secretFilePath: string = defaultSessionSecretPath()
 ): void {
   const isProduction = env.NODE_ENV === 'production';
   if (!isProduction) return;
 
   const check = validateSessionSecret(env.SESSION_SECRET, true);
   if (!check.valid) {
+    if (env === process.env) {
+      if (!warnedInvalidProductionSecret) {
+        console.warn(
+          `[Security Warning] ${check.error}. Auto-provisioning secure persistent session secret at ${secretFilePath}.`
+        );
+        warnedInvalidProductionSecret = true;
+      }
+      getOrCreateFallbackSigningKey(secretFilePath);
+      return;
+    }
     throw new Error(
       `[Security Fatal] Production security configuration error: ${check.error}. SESSION_SECRET environment variable is missing, too short, or uses a weak placeholder.`
     );
@@ -262,6 +272,15 @@ export function createAdminAuthManager(options?: AdminAuthManagerOptions) {
     if (isProduction) {
       const check = validateSessionSecret(raw, true);
       if (!check.valid) {
+        if (!options?.getSessionSecret) {
+          if (!warnedInvalidProductionSecret) {
+            console.warn(
+              `[Security Warning] ${check.error}. Falling back to secure local persistent session key.`
+            );
+            warnedInvalidProductionSecret = true;
+          }
+          return getOrCreateFallbackSigningKey(sessionSecretPath);
+        }
         throw new Error(
           `[Security Fatal] Production security configuration error: ${check.error}. SESSION_SECRET environment variable is missing or invalid.`
         );

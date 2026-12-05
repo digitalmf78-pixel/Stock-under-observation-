@@ -7,8 +7,25 @@ export type AccumulationStageCategory =
   | 'BREAKOUT CONFIRMATION'
   | 'WAIT / INSUFFICIENT DATA';
 
+export type QualitySetupTier =
+  | 'CONFIRMED_BREAKOUT'
+  | 'EARLY_ACCUMULATION'
+  | 'PULLBACK_SUPPORT'
+  | 'OVEREXTENDED_CHASE'
+  | 'UNCONFIRMED';
+
+export type MarketSectorAlignment =
+  | 'SUPPORTIVE'
+  | 'MIXED'
+  | 'COUNTER_TREND'
+  | 'WAIT_FOR_DATA';
+
 export interface AccumulationStageEvaluation {
   category: AccumulationStageCategory;
+  qualityTier?: QualitySetupTier;
+  isOverextended?: boolean;
+  overextensionReason?: string | null;
+  distFromEma21Pct?: number | null;
   supportingEvidence: string[];
   missingOrContradictingEvidence: string[];
   waitReason: string | null;
@@ -278,6 +295,11 @@ export interface SignalLogEntry {
   ema21AboveEma44?: boolean | null;
   ema21Cross44Bullish?: boolean | null;
   accumulationStage?: AccumulationStageEvaluation;
+  marketSectorAlignment?: MarketSectorAlignment;
+  qualityTier?: QualitySetupTier;
+  isOverextended?: boolean;
+  overextensionReason?: string | null;
+  postMortemDiagnostics?: string[];
 }
 
 export interface SignalHorizonBucketStats {
@@ -316,6 +338,7 @@ export interface SignalSummaryStats {
   avgMfePct: number | null;
   avgMaePct: number | null;
   rejectionBreakdown: Array<{ reason: string; count: number }>;
+  postMortemDiagnosticBreakdown?: Array<{ tag: string; count: number }>;
 }
 
 export type SignalSessionProcessingState = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
@@ -602,6 +625,9 @@ export interface ScreenerRow {
   accumulationStage?: AccumulationStageEvaluation;
   relativeStrengthNifty?: number | null;
   niftyRsStatus?: 'OUTPERFORMING' | 'UNDERPERFORMING' | 'NEUTRAL' | 'NOT AVAILABLE';
+  marketSectorAlignment?: MarketSectorAlignment;
+  qualityTier?: QualitySetupTier;
+  isOverextended?: boolean;
 }
 
 export interface MarketSentiment {
@@ -1008,6 +1034,18 @@ export interface BacktestTrade {
   barsHeld: number;
   cumReturnPct: number;
   cumR: number;
+  forward5dReturnPct?: number | null;
+  forward10dReturnPct?: number | null;
+  isOverextended?: boolean;
+  diagnosticTags?: string[];
+}
+
+export interface BacktestHorizonMetrics {
+  evaluatedCount: number;
+  wins: number;
+  losses: number;
+  winRatePct: number | null;
+  avgReturnPct: number | null;
 }
 
 export interface BacktestBasisMetrics {
@@ -1071,6 +1109,9 @@ export interface BacktestResult {
     verifiedDelivSignals: number;
     proxySignals: number;
     ipoShortWindowSignals: number;
+    horizon5d?: BacktestHorizonMetrics;
+    horizon10d?: BacktestHorizonMetrics;
+    postMortemTagCounts?: Record<string, number>;
   };
   metricsByBasis: {
     VERIFIED_DELIV_AB: BacktestBasisMetrics;

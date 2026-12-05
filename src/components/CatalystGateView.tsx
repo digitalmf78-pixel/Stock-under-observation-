@@ -18,6 +18,7 @@ import type {
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { authFetch } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface CatalystGateViewProps {
   onSelectSymbol: (symbol: string) => void;
@@ -61,8 +62,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
       qs.set('limit', '100');
 
       const res = await fetch(`/api/catalysts/screener?${qs.toString()}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<CatalystScreenerResponse>(res);
       setData(json);
     } catch (err) {
       setError((err as Error).message || 'Failed to load 3M Results & Rejection Gate');
@@ -84,8 +84,12 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ background: false }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<{
+        bulkDeals30D?: number;
+        bulkDistinctDates?: number;
+        bulkDateRange?: string;
+        scan?: { total?: number; upcoming3mCount?: number };
+      }>(res);
       await fetchScreener();
       setNotice(
         `Synced 30D Bulk/Block (${json.bulkDeals30D} unique deals${
@@ -109,8 +113,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
       const url = `/api/stock/${encodeURIComponent(sym)}/catalysts${refresh ? '?refresh=1' : ''}`;
       const fetcher = refresh ? authFetch : fetch;
       const res = await fetcher(url);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      const json = await parseJsonResponseSafe<StockCatalystProfile>(res);
       setInspectedProfile(json);
       await fetchScreener();
     } catch (err) {

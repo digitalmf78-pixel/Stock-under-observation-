@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import type { RiskInput, RiskResult } from '../types/trading';
+import { parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 
 interface RiskCalculatorViewProps {
   prefill?: {
@@ -53,11 +54,12 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           body: JSON.stringify(input),
           signal: controller.signal,
         });
-        if (res.ok) {
-          setResult(await res.json());
+        const json = await parseOptionalJsonSafe<RiskResult>(res);
+        if (json && !controller.signal.aborted) {
+          setResult(json);
         }
       } catch {
-        // ignore abort
+        // ignore abort / transient parse failures
       }
     })();
     return () => controller.abort();
