@@ -609,7 +609,7 @@ export function loadNseTradingCalendar(rootDir: string = process.cwd()): NseTrad
     const entries = Object.entries(parsed.years);
     if (!entries.length) errors.push('NSE trading calendar has no covered years');
     for (const [year, info] of entries) {
-      if (!/^\\d{4}$/.test(year) || !info || typeof info !== 'object' || Array.isArray(info)) {
+      if (!/^\d{4}$/.test(year) || !info || typeof info !== 'object' || Array.isArray(info)) {
         errors.push(`Invalid calendar year entry '${year}'`);
         continue;
       }
