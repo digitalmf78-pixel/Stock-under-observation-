@@ -1799,8 +1799,8 @@ export async function syncLatestBhavcopiesCatchup(
   }
   // Repair the newest sessions first. The previous ascending sort processed
   // the oldest archive gaps before the latest market data, delaying today's scan.
-  const latestFourExpectedSessions = new Set(
-    preAudit.expectedTradingSessionDates.slice(-4)
+  const latestFiveExpectedSessions = new Set(
+    preAudit.expectedTradingSessionDates.slice(-5)
   );
   const candidates = Array.from(candidateSet).sort((a, b) => {
     const aRecent = latestFourExpectedSessions.has(a);
