@@ -475,9 +475,9 @@ test('EOD catch-up probes and caches an official Bhavcopy for a session absent f
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-eod-calendar-gap-'));
   try {
     const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
-    // Saturday is intentionally absent from the bundled calendar. The official
-    // dated Bhavcopy response is the positive evidence of this exceptional session.
-    const sessionIso = '2026-11-28';
+    // The 2027 year is intentionally absent from the bundled calendar. A valid
+    // official dated Bhavcopy is still fetched and cached as positive session evidence.
+    const sessionIso = '2027-01-04';
     const fetchImpl: typeof fetch = async (input) => {
       const url = String(input);
       if (url.includes('28112026')) {
