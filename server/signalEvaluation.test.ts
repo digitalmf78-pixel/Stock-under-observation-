@@ -71,8 +71,14 @@ function writeBhavcopyFile(deliveryDir: string, iso: string, bars: BarSpec[]): v
   const bhavDate = isoToBhavDate(iso);
   const lines = [CSV_HEADER];
   for (const b of bars) {
+    // Keep every synthetic candle internally valid: OPEN and CLOSE must sit
+    // inside HIGH/LOW, otherwise the strict Bhavcopy validator correctly
+    // rejects the entire daily fixture file (including unrelated symbols).
+    const open = b.prevClose;
+    const high = Math.max(b.high, open, b.close);
+    const low = Math.min(b.low, open, b.close);
     lines.push(
-      `${b.symbol}, EQ, ${bhavDate}, ${b.prevClose.toFixed(2)}, ${b.prevClose.toFixed(2)}, ${b.high.toFixed(2)}, ${b.low.toFixed(2)}, ${b.close.toFixed(2)}, ${b.close.toFixed(2)}, ${b.close.toFixed(2)}, 300000, 300.00, 2000, 180000, 60.00`
+      `${b.symbol}, EQ, ${bhavDate}, ${b.prevClose.toFixed(2)}, ${open.toFixed(2)}, ${high.toFixed(2)}, ${low.toFixed(2)}, ${b.close.toFixed(2)}, ${b.close.toFixed(2)}, ${b.close.toFixed(2)}, 300000, 300.00, 2000, 180000, 60.00`
     );
   }
   fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
