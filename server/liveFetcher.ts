@@ -1275,6 +1275,16 @@ export function auditBhavcopyArchiveContinuity(options?: {
     ? expectedTradingSessionDates.filter((d) => d >= recentWindowStart && d <= latestExpectedEodDate)
     : [];
   const recentMissingSessionDates = recentExpectedDates.filter((d) => !validDatesSet.has(d));
+  const recentFiveExpectedSessionDates = expectedTradingSessionDates.slice(-5);
+  const recentFiveMissingSessionDates = recentFiveExpectedSessionDates.filter((d) => !validDatesSet.has(d));
+  const recentFiveInvalidFiles = invalidFiles.filter(
+    (inv) => inv.fileDate !== null && recentFiveExpectedSessionDates.includes(inv.fileDate)
+  );
+  const recentFiveSessionsVerified = recentFiveExpectedSessionDates.length - recentFiveMissingSessionDates.length;
+  const recentFiveSessionsComplete =
+    recentFiveExpectedSessionDates.length === 5 &&
+    recentFiveMissingSessionDates.length === 0 &&
+    recentFiveInvalidFiles.length === 0;
   const invalidRecentFiles = recentWindowStart
     ? invalidFiles.filter(
         (inv) =>
@@ -1323,6 +1333,12 @@ export function auditBhavcopyArchiveContinuity(options?: {
     latestExpectedEodDate,
     dataContinuityStatus,
     recentHistoryComplete,
+    recentFiveSessionsRequired: 5,
+    recentFiveSessionsVerified,
+    recentFiveSessionsComplete,
+    recentFiveExpectedSessionDates,
+    recentFiveMissingSessionDates,
+    recentFiveInvalidFiles,
     missingSessionDates,
     recentMissingSessionDates,
     invalidFiles,
@@ -1803,8 +1819,8 @@ export async function syncLatestBhavcopiesCatchup(
     preAudit.expectedTradingSessionDates.slice(-5)
   );
   const candidates = Array.from(candidateSet).sort((a, b) => {
-    const aRecent = latestFourExpectedSessions.has(a);
-    const bRecent = latestFourExpectedSessions.has(b);
+    const aRecent = latestFiveExpectedSessions.has(a);
+    const bRecent = latestFiveExpectedSessions.has(b);
     if (aRecent !== bRecent) return aRecent ? -1 : 1;
     return b.localeCompare(a);
   });
