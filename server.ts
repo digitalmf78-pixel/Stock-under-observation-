@@ -210,6 +210,37 @@ export async function createExpressApp(
     });
   }
 
+  // Fail closed for stock-selection endpoints until the latest five NSE trading sessions are verified.
+  const requireRecentFiveSessions = (
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ): void => {
+    try {
+      const health = nsePipeline.getBhavcopyHealthReport();
+      if (!health.recentFiveSessionsComplete) {
+        res.status(503).json({
+          error: 'Stock selection is paused because the latest five NSE trading sessions are not fully verified.',
+          code: 'DATA_INCOMPLETE',
+          stockSelectionStatus: 'DATA_INCOMPLETE',
+          recentFiveSessionsRequired: health.recentFiveSessionsRequired,
+          recentFiveSessionsVerified: health.recentFiveSessionsVerified,
+          recentFiveExpectedSessionDates: health.recentFiveExpectedSessionDates,
+          recentFiveMissingSessionDates: health.recentFiveMissingSessionDates,
+          recentFiveInvalidFiles: health.recentFiveInvalidFiles,
+        });
+        return;
+      }
+      next();
+    } catch (err) {
+      res.status(503).json({
+        error: 'Stock selection is paused because NSE data health could not be verified.',
+        code: 'DATA_INCOMPLETE',
+        detail: (err as Error).message,
+      });
+    }
+  };
+
   // V8 Pipeline Overview & Funnel
   app.get('/api/overview', (_req, res) => {
     try {
@@ -229,7 +260,7 @@ export async function createExpressApp(
   });
 
   // IPO Sentiment & Analysis (<1 Year Cohort)
-  app.get('/api/ipo/overview', (_req, res) => {
+  app.get('/api/ipo/overview', requireRecentFiveSessions, (_req, res) => {
     try {
       res.json(nsePipeline.getIpoOverview());
     } catch (err) {
@@ -238,7 +269,7 @@ export async function createExpressApp(
   });
 
   // Delivery A/B, RVOL, Liquidity, Fundamental & Swing Tier Screener
-  app.get('/api/screener', (req, res) => {
+  app.get('/api/screener', requireRecentFiveSessions, (req, res) => {
     try {
       const result = nsePipeline.queryScreener({
         q: typeof req.query.q === 'string' ? req.query.q : undefined,
@@ -272,7 +303,7 @@ export async function createExpressApp(
   });
 
   // Dedicated Upcoming Quarterly Result Date Stocks Observation List
-  app.get('/api/upcoming-results', (req, res) => {
+  app.get('/api/upcoming-results', requireRecentFiveSessions, (req, res) => {
     try {
       const result = getUpcomingResultObservationList({
         rows: nsePipeline.getAllScreenerRows(),
@@ -292,7 +323,7 @@ export async function createExpressApp(
   });
 
   // 3-Month Results Priority & Rejection Gate Screener
-  app.get('/api/catalysts/screener', (req, res) => {
+  app.get('/api/catalysts/screener', requireRecentFiveSessions, (req, res) => {
     try {
       const rows = nsePipeline.getAllScreenerRows();
       const fundamentalsBySymbol = nsePipeline.getFundamentalsMap();
@@ -1130,7 +1161,7 @@ export async function createExpressApp(
     }
   });
 
-  app.get('/api/bot/daily-scan', adminAuth.requireAdminOnRefresh, async (req, res) => {
+  app.get('/api/bot/daily-scan', requireRecentFiveSessions, adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const rawScope =
         typeof req.query.scope === 'string' ? req.query.scope.toUpperCase() : 'LIQUID_TIERS';
@@ -1186,7 +1217,7 @@ export async function createExpressApp(
   });
 
   // Multi-Filter Confluence Recommended Stocks + Open-Source Research Briefs
-  app.get('/api/bot/recommendations', async (req, res) => {
+  app.get('/api/bot/recommendations', requireRecentFiveSessions, async (req, res) => {
     try {
       const limit =
         typeof req.query.limit === 'string' && Number.isFinite(Number(req.query.limit))
@@ -1228,7 +1259,7 @@ export async function createExpressApp(
   });
 
   // Daily T1 & T2 Report (All Stocks + IPO Sector + Yesterday/Today Memory + Daily Repeaters)
-  app.get('/api/reports/t1-t2', adminAuth.requireAdminOnRefresh, async (req, res) => {
+  app.get('/api/reports/t1-t2', requireRecentFiveSessions, adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const includeLive = req.query.live === '1' || req.query.live === 'true';
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -1239,7 +1270,7 @@ export async function createExpressApp(
     }
   });
 
-  app.get('/api/reports/t1-t2/csv', adminAuth.requireAdminOnRefresh, async (req, res) => {
+  app.get('/api/reports/t1-t2/csv', requireRecentFiveSessions, adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const includeLive = req.query.live !== '0';
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
