@@ -706,7 +706,8 @@ export type BhavcopyDataContinuityStatus =
   | 'INCOMPLETE_RECENT_HISTORY'
   | 'MISSING_HISTORICAL_SESSIONS'
   | 'INVALID_FILES_DETECTED'
-  | 'INSUFFICIENT_HISTORY';
+  | 'INSUFFICIENT_HISTORY'
+  | 'CALENDAR_INCOMPLETE';
 
 export interface BhavcopyInvalidFileEntry {
   filename: string;
@@ -726,6 +727,9 @@ export interface BhavcopyHealthReport {
   latestExpectedEodDate: string;
   dataContinuityStatus: BhavcopyDataContinuityStatus;
   recentHistoryComplete: boolean;
+  calendarComplete: boolean;
+  calendarErrors: string[];
+  calendarUncoveredYears: string[];
   recentFiveSessionsRequired: number;
   recentFiveSessionsVerified: number;
   recentFiveSessionsComplete: boolean;
