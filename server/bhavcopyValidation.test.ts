@@ -449,6 +449,39 @@ test('Handles unavailable latest NSE session safely without deleting valid histo
   }
 });
 
+test('EOD catch-up probes and caches an official Bhavcopy for a session absent from the static calendar', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-eod-calendar-gap-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    // Saturday is intentionally absent from the bundled calendar. The official
+    // dated Bhavcopy response is the positive evidence of this exceptional session.
+    const sessionIso = '2026-11-28';
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('28112026')) {
+        return new Response(buildValidBhavcopyCsv(sessionIso), { status: 200 });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    const result = await syncLatestBhavcopiesCatchup(2, {
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: sessionIso,
+      asOfEodClosed: true,
+      fetchImpl,
+    });
+
+    const cachedPath = path.join(deliveryDir, isoToFilename(sessionIso));
+    assert.ok(result.checkedDates.includes(sessionIso));
+    assert.ok(result.downloadedDates.includes(sessionIso));
+    assert.equal(fs.existsSync(cachedPath), true);
+    assert.equal(validateBhavcopyFile(cachedPath, sessionIso, { useCache: false }).valid, true);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
 test('parseBhavDateToIso rejects unknown month names and impossible calendar dates without falling back to Jan', () => {
   assert.equal(parseBhavDateToIso('13-Nov-2026'), '2026-11-13');
   assert.equal(parseBhavDateToIso('2026-11-13'), '2026-11-13');
