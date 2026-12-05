@@ -344,8 +344,8 @@ test('Detects and repairs corrupted >1000B CSV, wrong DATE1, missing columns, HT
       fetchImpl: repairFetch,
     });
 
-    assert.deepEqual(catchup.repairedDates, [corruptIso, wrongDateIso, missingColsIso, htmlIso]);
-    assert.deepEqual(requestedDates.sort(), [corruptIso, wrongDateIso, missingColsIso, htmlIso]);
+    assert.deepEqual(catchup.repairedDates, [htmlIso, missingColsIso, wrongDateIso, corruptIso]);
+    assert.deepEqual(requestedDates, [htmlIso, missingColsIso, wrongDateIso, corruptIso]);
     assert.equal(catchup.latestCachedDate, '2026-11-27');
     assert.equal(catchup.audit.missingSessionCount, 0);
     assert.equal(catchup.audit.recentHistoryComplete, true);
