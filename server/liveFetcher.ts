@@ -947,13 +947,26 @@ export function validateBhavcopyCsvText(
       };
     }
 
+    const open = toNum(cols[openIdx]);
+    const high = toNum(cols[highIdx]);
+    const low = toNum(cols[lowIdx]);
     const close = toNum(cols[closeIdx]);
     const qty = toNum(cols[qtyIdx]);
     const turn = toNum(cols[turnIdx]);
     const delivPerRaw = cols[delivPerIdx];
     const delivPer = toNum(delivPerRaw);
 
-    if (close === null || close <= 0 || qty === null || qty < 0 || turn === null || turn < 0) {
+    // Validate the complete OHLC candle, not only CLOSE_PRICE. Bad candles can
+    // distort EMA, ATR, support/resistance and delivery-based stock ranking.
+    const invalidOhlc =
+      open === null || open <= 0 ||
+      high === null || high <= 0 ||
+      low === null || low <= 0 ||
+      close === null || close <= 0 ||
+      (open !== null && high !== null && low !== null && close !== null &&
+        (high < Math.max(open, low, close) || low > Math.min(open, high, close)));
+
+    if (invalidOhlc || qty === null || qty < 0 || turn === null || turn < 0) {
       malformedCount++;
       if (malformedCount > 5) {
         return {
@@ -1784,7 +1797,17 @@ export async function syncLatestBhavcopiesCatchup(
     if (!isNseTradingDay(iso, calendar)) continue;
     candidateSet.add(iso);
   }
-  const candidates = Array.from(candidateSet).sort();
+  // Repair the newest sessions first. The previous ascending sort processed
+  // the oldest archive gaps before the latest market data, delaying today's scan.
+  const latestFourExpectedSessions = new Set(
+    preAudit.expectedTradingSessionDates.slice(-4)
+  );
+  const candidates = Array.from(candidateSet).sort((a, b) => {
+    const aRecent = latestFourExpectedSessions.has(a);
+    const bRecent = latestFourExpectedSessions.has(b);
+    if (aRecent !== bRecent) return aRecent ? -1 : 1;
+    return b.localeCompare(a);
+  });
 
   const downloadedDates: string[] = [];
   const repairedDates: string[] = [];
