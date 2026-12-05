@@ -79,14 +79,10 @@ describe('Fundamental Audit Freshness Classification (aligned with fundamental_t
 });
 
 describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', async () => {
-  const { getCachedBhavcopyDates } = await import('./liveFetcher.ts');
-  const { NsePipelineEngine } = await import('./nsePipeline.ts');
-  const cachedDates = getCachedBhavcopyDates();
-  const latestCachedIso = cachedDates[cachedDates.length - 1];
-  const nsePipeline = new NsePipelineEngine({
-    referenceIsoDate: latestCachedIso,
-    asOfEodClosed: true,
-  });
+  // Reuse the repository-wide pipeline singleton. Creating a second engine with
+  // the default rootDir lets parallel test files write the same per-session JSON
+  // files concurrently, producing non-deterministic persisted signal counts.
+  const { nsePipeline } = await import('./nsePipeline.ts');
 
   it('runs Fundamental Deep Audit strictly on Tier 1, Tier 2, and Tier 3 stocks (never Main Board-wide)', { timeout: 60000 }, () => {
     const overview = nsePipeline.getOverview();
