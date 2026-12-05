@@ -110,6 +110,9 @@ export async function createExpressApp(
             latestExpectedEodDate: audit.latestExpectedEodDate,
             dataContinuityStatus: audit.dataContinuityStatus,
             recentHistoryComplete: audit.recentHistoryComplete,
+            calendarComplete: audit.calendarComplete,
+            calendarErrors: audit.calendarErrors,
+            calendarUncoveredYears: audit.calendarUncoveredYears,
             recentFiveSessionsRequired: audit.recentFiveSessionsRequired,
             recentFiveSessionsVerified: audit.recentFiveSessionsVerified,
             recentFiveSessionsComplete: audit.recentFiveSessionsComplete,
@@ -128,6 +131,9 @@ export async function createExpressApp(
       sessionsLoaded: health.validatedFileCount,
       minRequiredSessions: 200,
       meetsMinSessions: health.validatedFileCount >= 200,
+      calendarComplete: health.calendarComplete,
+      calendarErrors: health.calendarErrors,
+      calendarUncoveredYears: health.calendarUncoveredYears,
       recentFiveSessionsRequired: health.recentFiveSessionsRequired,
       recentFiveSessionsVerified: health.recentFiveSessionsVerified,
       recentFiveSessionsComplete: health.recentFiveSessionsComplete,
@@ -218,11 +224,14 @@ export async function createExpressApp(
   ): void => {
     try {
       const health = nsePipeline.getBhavcopyHealthReport();
-      if (!health.recentFiveSessionsComplete) {
+      if (!health.calendarComplete || !health.recentFiveSessionsComplete) {
         res.status(503).json({
           error: 'Stock selection is paused because the latest five NSE trading sessions are not fully verified.',
           code: 'DATA_INCOMPLETE',
           stockSelectionStatus: 'DATA_INCOMPLETE',
+          calendarComplete: health.calendarComplete,
+          calendarErrors: health.calendarErrors,
+          calendarUncoveredYears: health.calendarUncoveredYears,
           recentFiveSessionsRequired: health.recentFiveSessionsRequired,
           recentFiveSessionsVerified: health.recentFiveSessionsVerified,
           recentFiveExpectedSessionDates: health.recentFiveExpectedSessionDates,
