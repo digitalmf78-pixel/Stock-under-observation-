@@ -449,6 +449,28 @@ test('Handles unavailable latest NSE session safely without deleting valid histo
   }
 });
 
+test('NSE trading calendar fails closed for missing, malformed, invalid-date and uncovered-year inputs', () => {
+  const roots = ['missing', 'malformed', 'invalid', 'uncovered'].map((tag) => fs.mkdtempSync(path.join(os.tmpdir(), `nse-calendar-${tag}-`)));
+  try {
+    assert.ok(loadNseTradingCalendar(roots[0]).errors.length > 0);
+    const calendarPath = (root: string) => { const dir = path.join(root, 'data', 'inputs'); fs.mkdirSync(dir, { recursive: true }); return path.join(dir, 'nse_trading_calendar.json'); };
+    fs.writeFileSync(calendarPath(roots[1]), '{not-json', 'utf-8');
+    assert.ok(loadNseTradingCalendar(roots[1]).errors.length > 0);
+    fs.writeFileSync(calendarPath(roots[2]), JSON.stringify({ years: { '2026': { holidays: ['2026-02-30'], special_sessions: {} } } }), 'utf-8');
+    const invalid = loadNseTradingCalendar(roots[2]);
+    assert.ok(invalid.errors.some((e) => e.includes('2026-02-30')));
+    assert.equal(isNseTradingDay('2026-02-02', invalid), false);
+    const deliveryDir = copyCalendarIntoTempRoot(roots[3]);
+    const audit = auditBhavcopyArchiveContinuity({ deliveryDir, rootDir: roots[3], referenceIsoDate: '2027-01-04', asOfEodClosed: true, minSessions: 1, useValidationCache: false });
+    assert.equal(audit.calendarComplete, false);
+    assert.deepEqual(audit.calendarUncoveredYears, ['2027']);
+    assert.equal(audit.latestExpectedEodDate, '');
+    assert.equal(audit.recentFiveSessionsComplete, false);
+    assert.equal(audit.dataContinuityStatus, 'CALENDAR_INCOMPLETE');
+    assert.equal(isNseTradingDay('2027-01-04', loadNseTradingCalendar(roots[3])), false);
+  } finally { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('EOD catch-up probes and caches an official Bhavcopy for a session absent from the static calendar', async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-eod-calendar-gap-'));
   try {
