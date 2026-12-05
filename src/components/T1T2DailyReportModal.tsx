@@ -51,6 +51,17 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
       const res = await fetcher(`/api/reports/t1-t2?${qs.toString()}`);
       const json = await parseJsonResponseSafe<T1T2DailyReportResponse>(res);
       setReport(json);
+      // If the latest EOD has no verified candidates, surface the last saved
+      // session instead of leaving the report on an empty Today tab.
+      setTab((current) => {
+        if (json.counts.todayTotal === 0 && json.counts.yesterdayTotal > 0) {
+          return current === 'TODAY_ALL' ? 'YESTERDAY_ONLY' : current;
+        }
+        if (json.counts.todayTotal > 0 && current === 'YESTERDAY_ONLY') {
+          return 'TODAY_ALL';
+        }
+        return current;
+      });
     } catch (err) {
       setError((err as Error).message || 'Failed to load T1/T2 daily report');
     } finally {
@@ -220,6 +231,19 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                 {report.memorizedDates[0] || ''} → {report.memorizedDates[report.memorizedDates.length - 1] || ''}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Explicitly identify the last verified session when today's snapshot is empty. */}
+        {report && report.counts.todayTotal === 0 && report.counts.yesterdayTotal > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="px-4 py-2.5 border-b border-amber-200 bg-amber-50 text-xs text-amber-900"
+          >
+            No verified T1/T2 candidates are available for the latest EOD ({report.todayDate}).
+            Showing candidates from the last saved session ({report.yesterdayDate || 'date unavailable'})
+            instead. These are previous-session records, not new signals for today.
           </div>
         )}
 
