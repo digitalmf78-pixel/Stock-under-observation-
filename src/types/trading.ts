@@ -726,6 +726,12 @@ export interface BhavcopyHealthReport {
   latestExpectedEodDate: string;
   dataContinuityStatus: BhavcopyDataContinuityStatus;
   recentHistoryComplete: boolean;
+  recentFiveSessionsRequired: number;
+  recentFiveSessionsVerified: number;
+  recentFiveSessionsComplete: boolean;
+  recentFiveExpectedSessionDates: string[];
+  recentFiveMissingSessionDates: string[];
+  recentFiveInvalidFiles: BhavcopyInvalidFileEntry[];
   missingSessionDates: string[];
   recentMissingSessionDates: string[];
   invalidFiles: BhavcopyInvalidFileEntry[];
