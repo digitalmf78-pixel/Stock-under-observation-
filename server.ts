@@ -1161,7 +1161,7 @@ export async function createExpressApp(
     }
   });
 
-  app.get('/api/bot/daily-scan', requireRecentFiveSessions, adminAuth.requireAdminOnRefresh, async (req, res) => {
+  app.get('/api/bot/daily-scan', adminAuth.requireAdminOnRefresh, requireRecentFiveSessions, async (req, res) => {
     try {
       const rawScope =
         typeof req.query.scope === 'string' ? req.query.scope.toUpperCase() : 'LIQUID_TIERS';
@@ -1259,7 +1259,7 @@ export async function createExpressApp(
   });
 
   // Daily T1 & T2 Report (All Stocks + IPO Sector + Yesterday/Today Memory + Daily Repeaters)
-  app.get('/api/reports/t1-t2', requireRecentFiveSessions, adminAuth.requireAdminOnRefresh, async (req, res) => {
+  app.get('/api/reports/t1-t2', adminAuth.requireAdminOnRefresh, requireRecentFiveSessions, async (req, res) => {
     try {
       const includeLive = req.query.live === '1' || req.query.live === 'true';
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -1270,7 +1270,7 @@ export async function createExpressApp(
     }
   });
 
-  app.get('/api/reports/t1-t2/csv', requireRecentFiveSessions, adminAuth.requireAdminOnRefresh, async (req, res) => {
+  app.get('/api/reports/t1-t2/csv', adminAuth.requireAdminOnRefresh, requireRecentFiveSessions, async (req, res) => {
     try {
       const includeLive = req.query.live !== '0';
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
