@@ -480,7 +480,7 @@ test('EOD catch-up probes and caches an official Bhavcopy for a session absent f
     const sessionIso = '2027-01-04';
     const fetchImpl: typeof fetch = async (input) => {
       const url = String(input);
-      if (url.includes('28112026')) {
+      if (url.includes('04012027')) {
         return new Response(buildValidBhavcopyCsv(sessionIso), { status: 200 });
       }
       return new Response('Not Found', { status: 404 });
