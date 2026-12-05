@@ -1803,11 +1803,14 @@ export async function syncLatestBhavcopiesCatchup(
   // Check trading sessions in the lookback window PLUS any historical missing/invalid dates across the archive
   const effectiveLookback = Math.max(30, lookbackCalendarDays);
   const candidateSet = new Set<string>(preAudit.missingSessionDates);
-  // At EOD, probe the requested date directly even when the static calendar
-  // does not know about it (for example, a newly announced 2027 session or
-  // an exceptional weekend session). A valid official Bhavcopy is positive
-  // evidence that the exchange traded; a 404 remains unavailable/pending.
-  if (options?.asOfEodClosed) {
+  // EOD runs normally omit the explicit asOfEodClosed flag. Detect the normal
+  // NSE cash-market close in IST, while still allowing deterministic callers
+  // and tests to override it. Probe today's dated report even without calendar
+  // coverage: a valid official Bhavcopy is positive evidence of a session.
+  const istMinutes = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
+  const eodProbeEnabled =
+    options?.asOfEodClosed ?? istMinutes >= (15 * 60 + 30);
+  if (eodProbeEnabled) {
     candidateSet.add(todayIstIso);
   }
   for (const inv of preAudit.invalidFiles) {
