@@ -340,6 +340,28 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
   });
 });
 
+describe('Fundamental allowlist positive-path regression', async () => {
+  const { NsePipelineEngine } = await import('./nsePipeline.ts');
+  it('positively admits Tier 1-3 and excludes NONE using isolated deterministic rows', () => {
+    const engine = new NsePipelineEngine();
+    const rows = [
+      { symbol: 'FIXTURE_T1', swingTier: 'TIER_1_READY', liquidityPass: true, xbrlFilingCount: 0, avgTurnover20DCr: 5, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+      { symbol: 'FIXTURE_T2', swingTier: 'TIER_2_ACCUMULATION', liquidityPass: true, xbrlFilingCount: 0, avgTurnover20DCr: 4, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+      { symbol: 'FIXTURE_T3', swingTier: 'TIER_3_RVOL_WATCH', liquidityPass: false, xbrlFilingCount: 0, avgTurnover20DCr: 2, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+      { symbol: 'FIXTURE_NONE', swingTier: 'NONE', liquidityPass: true, xbrlFilingCount: 0, avgTurnover20DCr: 8, fundamentalFreshness: 'NOT_AVAILABLE', fundamentalCoverage: 'MISSING' },
+    ];
+    const internal = engine as unknown as { initialized: boolean; screenerRows: typeof rows; screenerBySymbol: Map<string, (typeof rows)[number]> };
+    internal.initialized = true;
+    internal.screenerRows = rows;
+    internal.screenerBySymbol = new Map(rows.map((row) => [row.symbol, row]));
+    assert.deepEqual([...engine.getEligibleAuditSymbolSet()].sort(), ['FIXTURE_T1', 'FIXTURE_T2', 'FIXTURE_T3']);
+    for (const symbol of ['FIXTURE_T1', 'FIXTURE_T2', 'FIXTURE_T3']) assert.equal(engine.isSymbolEligibleForFundamentalAudit(symbol), true);
+    assert.equal(engine.isSymbolEligibleForFundamentalAudit('FIXTURE_NONE'), false);
+    assert.equal(engine.isSymbolEligibleForFundamentalAudit('UNKNOWN_FIXTURE'), false);
+    assert.deepEqual(engine.getAuditCollectionTargets('ALL').sort(), ['FIXTURE_T1', 'FIXTURE_T2', 'FIXTURE_T3']);
+  });
+});
+
 describe('Fundamental Source Provenance & Seven-Metric Evidence Audit', async () => {
   const { verifyFundamentalIntegrity } = await import('./services/fundamentalService.ts');
 
