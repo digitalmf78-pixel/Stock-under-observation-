@@ -588,48 +588,68 @@ interface NseCalendarYear {
 interface NseTradingCalendarData {
   holidaysByYear: Map<string, Set<string>>;
   specialSessions: Set<string>;
+  errors: string[];
 }
 
 export function loadNseTradingCalendar(rootDir: string = process.cwd()): NseTradingCalendarData {
   const file = path.join(rootDir, 'data', 'inputs', 'nse_trading_calendar.json');
   const holidaysByYear = new Map<string, Set<string>>();
   const specialSessions = new Set<string>();
+  const errors: string[] = [];
   if (!fs.existsSync(file)) {
-    return { holidaysByYear, specialSessions };
+    errors.push('NSE trading calendar file is missing');
+    return { holidaysByYear, specialSessions, errors };
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as {
-      years?: Record<string, NseCalendarYear>;
-    };
-    for (const [year, info] of Object.entries(parsed?.years ?? {})) {
-      holidaysByYear.set(
-        year,
-        new Set((info?.holidays ?? []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))
-      );
-      for (const dt of Object.keys(info?.special_sessions ?? {})) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(dt)) {
-          specialSessions.add(dt);
-        }
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as { years?: Record<string, NseCalendarYear> };
+    if (!parsed || typeof parsed !== 'object' || !parsed.years || typeof parsed.years !== 'object' || Array.isArray(parsed.years)) {
+      errors.push('NSE trading calendar must contain a years object');
+      return { holidaysByYear, specialSessions, errors };
+    }
+    const entries = Object.entries(parsed.years);
+    if (!entries.length) errors.push('NSE trading calendar has no covered years');
+    for (const [year, info] of entries) {
+      if (!/^\\d{4}$/.test(year) || !info || typeof info !== 'object' || Array.isArray(info)) {
+        errors.push(`Invalid calendar year entry '${year}'`);
+        continue;
+      }
+      if (info.holidays !== undefined && (!Array.isArray(info.holidays) || info.holidays.some((d) => typeof d !== 'string'))) {
+        errors.push(`Invalid holidays list for year ${year}`);
+        continue;
+      }
+      if (info.special_sessions !== undefined && (!info.special_sessions || typeof info.special_sessions !== 'object' || Array.isArray(info.special_sessions))) {
+        errors.push(`Invalid special_sessions map for year ${year}`);
+        continue;
+      }
+      const holidays = new Set<string>();
+      for (const dt of info.holidays ?? []) {
+        if (!isValidCalendarIso(dt) || dt.slice(0, 4) !== year) errors.push(`Invalid holiday date '${dt}' in calendar year ${year}`);
+        else holidays.add(dt);
+      }
+      holidaysByYear.set(year, holidays);
+      for (const dt of Object.keys(info.special_sessions ?? {})) {
+        const label = info.special_sessions?.[dt];
+        if (!isValidCalendarIso(dt) || dt.slice(0, 4) !== year || typeof label !== 'string' || !label.trim()) {
+          errors.push(`Invalid special-session entry '${dt}' in calendar year ${year}`);
+        } else specialSessions.add(dt);
       }
     }
-  } catch {
-    // Fallback to weekday-only heuristic when calendar unreadable
+  } catch (err) {
+    errors.push(`NSE trading calendar could not be parsed: ${(err as Error).message}`);
   }
-  return { holidaysByYear, specialSessions };
+  return { holidaysByYear, specialSessions, errors };
 }
 
 export function isNseTradingDay(isoDate: string, calendar?: NseTradingCalendarData): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return false;
+  if (!isValidCalendarIso(isoDate)) return false;
   const cal = calendar ?? loadNseTradingCalendar();
+  if (cal.errors.length > 0) return false;
   if (cal.specialSessions.has(isoDate)) return true;
-  const d = new Date(`${isoDate}T00:00:00Z`);
-  if (!Number.isFinite(d.getTime())) return false;
-  const dow = d.getUTCDay();
+  const dow = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
   if (dow === 0 || dow === 6) return false;
-  const yr = isoDate.slice(0, 4);
-  const yearHolidays = cal.holidaysByYear.get(yr);
-  if (yearHolidays?.has(isoDate)) return false;
-  return true;
+  const yearHolidays = cal.holidaysByYear.get(isoDate.slice(0, 4));
+  if (!yearHolidays) return false;
+  return !yearHolidays.has(isoDate);
 }
 
 export const REQUIRED_BHAVCOPY_COLUMNS = [
@@ -1121,6 +1141,7 @@ function resolveLatestExpectedEodDate(
     }
   }
 
+  if (calendar.errors.length > 0 || !calendar.holidaysByYear.has(refIso.slice(0, 4))) return '';
   const startOffset = includeRefDayIfTrading || !isNseTradingDay(refIso, calendar) ? 0 : 1;
   for (let offset = startOffset; offset <= 20; offset++) {
     const candidate = addDaysIso(refIso, -offset);
@@ -1234,6 +1255,16 @@ export function auditBhavcopyArchiveContinuity(options?: {
 
   const allCandidateDates = [...canonicalDatesOnDisk].sort();
   const earliestCandidate = validDates[0] || allCandidateDates[0] || '';
+  const referenceDate =
+    options?.referenceIsoDate && isValidCalendarIso(options.referenceIsoDate)
+      ? options.referenceIsoDate
+      : toIstDateIso();
+  const calendarRangeStart = earliestCandidate || referenceDate;
+  const calendarUncoveredYears: string[] = [];
+  for (let year = Number(calendarRangeStart.slice(0, 4)); year <= Number(referenceDate.slice(0, 4)); year++) {
+    if (!calendar.holidaysByYear.has(String(year))) calendarUncoveredYears.push(String(year));
+  }
+  const calendarComplete = calendar.errors.length === 0 && calendarUncoveredYears.length === 0;
 
   const expectedTradingSessionDates: string[] = [];
   if (latestExpectedEodDate) {
@@ -1282,6 +1313,7 @@ export function auditBhavcopyArchiveContinuity(options?: {
   );
   const recentFiveSessionsVerified = recentFiveExpectedSessionDates.length - recentFiveMissingSessionDates.length;
   const recentFiveSessionsComplete =
+    calendarComplete &&
     recentFiveExpectedSessionDates.length === 5 &&
     recentFiveMissingSessionDates.length === 0 &&
     recentFiveInvalidFiles.length === 0;
@@ -1310,7 +1342,9 @@ export function auditBhavcopyArchiveContinuity(options?: {
     !latestExpectedMissing;
 
   let dataContinuityStatus: BhavcopyDataContinuityStatus;
-  if (!recentHistoryComplete) {
+  if (!calendarComplete) {
+    dataContinuityStatus = 'CALENDAR_INCOMPLETE';
+  } else if (!recentHistoryComplete) {
     dataContinuityStatus = 'INCOMPLETE_RECENT_HISTORY';
   } else if (invalidFiles.length > 0) {
     dataContinuityStatus = 'INVALID_FILES_DETECTED';
@@ -1332,7 +1366,10 @@ export function auditBhavcopyArchiveContinuity(options?: {
     latestValidatedEodDate,
     latestExpectedEodDate,
     dataContinuityStatus,
-    recentHistoryComplete,
+    recentHistoryComplete: recentHistoryComplete && calendarComplete,
+    calendarComplete,
+    calendarErrors: calendar.errors,
+    calendarUncoveredYears,
     recentFiveSessionsRequired: 5,
     recentFiveSessionsVerified,
     recentFiveSessionsComplete,
