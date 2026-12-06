@@ -581,7 +581,7 @@ export function evaluateDeliveryQuantityRatio(
       `Delivery quantity ratio lookback must be a positive integer, received ${lookback}`
     );
   }
-  const minRequiredCount = isIpo ? 2 : 10;
+  const minRequiredCount = isIpo ? 2 : 15;
   const emptyResult = (
     status: DeliveryQuantityBaselineStatus,
     reason: string,
