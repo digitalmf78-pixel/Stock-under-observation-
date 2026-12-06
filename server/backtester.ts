@@ -535,8 +535,7 @@ function simulateTrades(
       !hasUnknownOrConflictSeries;
     const isDelivAB =
       b.deliveryCategory !== 'UNVERIFIED_6M' &&
-      isDeliveryAB(b.deliveryCategory) &&
-      b.consecutiveDeliveryABStreak >= 5;
+      isDeliveryAB(b.deliveryCategory);
     const isLoggedSignal = loggedSignalsByDate.has(b.date);
 
     let signalBasis: BacktestSignalBasis | null = null;
