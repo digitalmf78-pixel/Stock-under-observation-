@@ -86,7 +86,7 @@ export class InstitutionalFootprintStore {
     for (const row of rows) {
       const sym = row.symbol;
       const history = nsePipeline.getHistoryForSymbol(sym);
-      if (!history || history.length < 20) continue;
+      if (!history || history.length < 21) continue;
 
       const fundamental = fundamentalsBySymbol.get(sym);
       const roe = fundamental?.roePct ?? null;
