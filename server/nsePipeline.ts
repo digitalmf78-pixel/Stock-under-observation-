@@ -6441,8 +6441,9 @@ export class NsePipelineEngine {
       const sec = (r.providerSector || '').trim();
       if (!sec) continue;
       const hist = this.historyBySymbol.get(r.symbol);
-      if (!hist || hist.length < 15) continue;
-      const lookbackIdx = Math.max(0, hist.length - 22);
+      if (!hist || hist.length < 21) continue;
+      // Compare the latest close with the close 20 prior NSE sessions ago.
+      const lookbackIdx = hist.length - 21;
       const baseClose = hist[lookbackIdx]?.close;
       if (!baseClose || baseClose <= 0) continue;
       const ret1m = ((r.closePrice - baseClose) / baseClose) * 100;
