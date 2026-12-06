@@ -84,9 +84,12 @@ export function InstitutionalFootprintDashboard() {
     void fetchScan();
   }, []);
 
-  const finalEntryCandidates = (data?.selectedFinalCandidates || []).filter((rec) =>
+  const finalEntryCandidates = (data?.records || []).filter((rec) =>
     (rec.swingTier === 'TIER_1_READY' || rec.swingTier === 'TIER_2_ACCUMULATION') &&
     !rec.vetoTriggered &&
+    rec.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+    (rec.actionableBucket === 'EARLY_ACCUMULATION' || rec.actionableBucket === 'CONFIRMED_SWING') &&
+    ['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(rec.deliveryEligibility.category) &&
     rec.total100Score >= 65 &&
     rec.riskRewardRatio >= 2
   );
@@ -490,6 +493,13 @@ export function InstitutionalFootprintDashboard() {
                         {activeTab === 'SELECTED' && (
                           <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-100 text-emerald-800 font-bold rounded">
                             Allocated Qty: {rec.positionQuantity} (~₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')})
+                          </span>
+                        )}
+                        {activeTab === 'FINAL_ENTRY' && (
+                          <span className={`px-2 py-0.5 text-[10px] font-mono font-semibold rounded ${rec.positionQuantity > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+                            {rec.positionQuantity > 0
+                              ? `Position Qty: ${rec.positionQuantity} (~₹${rec.estimatedCapitalRequired.toLocaleString('en-IN')})`
+                              : 'WATCH ONLY · exceeds ₹25k allocation or ₹1,000 risk cap'}
                           </span>
                         )}
                       </div>
