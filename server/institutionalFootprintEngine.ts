@@ -806,7 +806,8 @@ export function evaluateInstitutionalFootprintRecord(params: {
           ? 'A PASS: latest 5-session average >=60%; B FAIL: at least one of the latest 5 sessions is below 60%. A is independently eligible.'
           : deliveryResult.deliveryCategory === 'NONE'
             ? 'A and B both fail, or the security is not eligible EQ series.'
-            : 'WAIT: latest EOD session or five consecutive valid EQ delivery observations are missing.';
+            : 'WAIT: latest EOD session or five consecutive valid EQ delivery observations are missing.',
+  };
   const priceStruct = evaluatePriceStructure(params.history);
   const volConf = evaluateVolumeConfirmation(params.history);
   const vol20 = evaluateVolumeProfile(params.history, 20);
