@@ -195,94 +195,32 @@ type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
     >
   >;
 
-function hasFullTierCriteria(row: TierCountRowInput): row is TierCountRowInput & SwingTierCriteriaInput {
-  return (
-    typeof row.deliveryCategory === 'string' &&
-    row.avgTurnover20DCr !== undefined &&
-    row.aboveEma21 !== undefined &&
-    row.delivQtyRatio !== undefined &&
-    row.rvol !== undefined &&
-    row.changePct !== undefined &&
-    row.rsi14 !== undefined
-  );
-}
-
 function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
   if (row.series !== undefined && isUnknownOrConflictingSeries(row.series)) {
     return 'NONE';
   }
 
-  if (hasFullTierCriteria(row)) {
-    return classifySwingTier(row);
-  }
-
-  const tier: SwingTier = row.swingTier;
-  if (tier === 'NONE') {
-    return 'NONE';
-  }
-
-  const failsExplicitLiquidity =
-    row.liquidityPass === false ||
-    (row.avgTurnover20DCr !== undefined &&
-      !(
-        typeof row.avgTurnover20DCr === 'number' &&
-        Number.isFinite(row.avgTurnover20DCr) &&
-        row.avgTurnover20DCr >= 1.5
-      ));
-  if (failsExplicitLiquidity) {
-    return 'NONE';
-  }
-
-  const hasExplicitHighRvol =
-    typeof row.rvol === 'number' && Number.isFinite(row.rvol)
-      ? row.rvol > 1.5
-      : row.rvolBand === 'HIGH';
-  const hasExplicitGreenCandle =
-    typeof row.changePct === 'number' &&
-    Number.isFinite(row.changePct) &&
-    row.changePct > 0;
-
-  if (tier === 'TIER_3_RVOL_WATCH') {
-    if ((row.rvol !== undefined || row.rvolBand !== undefined) && !hasExplicitHighRvol) {
-      return 'NONE';
-    }
-    if (row.changePct !== undefined && !hasExplicitGreenCandle) {
-      return 'NONE';
-    }
-    return 'TIER_3_RVOL_WATCH';
-  }
-
-  const isT2tRow =
-    row.isT2tSeries === true ||
-    (row.series !== undefined && isTradeToTradeSeries(row.series));
-
-  if (typeof row.deliveryCategory === 'string' || isT2tRow) {
-    const validated = isT2tRow
-      ? false
-      : isValidatedDeliveryAB({
-          deliveryCategory: row.deliveryCategory as DeliveryCategory,
-          series: row.series,
-          isT2tSeries: row.isT2tSeries,
-          maxConsecutiveRolling5dGt60: row.maxConsecutiveRolling5dGt60,
-          dailyGt60Count: row.dailyGt60Count,
-          valid30dCount: row.valid30dCount,
-          valid30dSessions: row.valid30dSessions,
-          isIpo: row.isIpo,
-          rolling5dGt60Count: row.rolling5dGt60Count,
-        });
-    if (!validated) {
-      const hasKnownLiquidity =
-        row.liquidityPass === true ||
-        (typeof row.avgTurnover20DCr === 'number' &&
-          Number.isFinite(row.avgTurnover20DCr) &&
-          row.avgTurnover20DCr >= 1.5);
-      if (hasKnownLiquidity && hasExplicitHighRvol && hasExplicitGreenCandle) {
-        return 'TIER_3_RVOL_WATCH';
-      }
-      return 'NONE';
-    }
-  }
-  return tier;
+  // Recompute from explicit criteria. Never trust a cached T1/T2/T3 label when
+  // its underlying data fields are missing or stale.
+  return classifySwingTier({
+    deliveryCategory: row.deliveryCategory ?? 'WAIT_FOR_DATA',
+    series: row.series,
+    isT2tSeries: row.isT2tSeries,
+    maxConsecutiveRolling5dGt60: row.maxConsecutiveRolling5dGt60,
+    dailyGt60Count: row.dailyGt60Count,
+    valid30dCount: row.valid30dCount,
+    valid30dSessions: row.valid30dSessions,
+    isIpo: row.isIpo,
+    rolling5dGt60Count: row.rolling5dGt60Count,
+    avgTurnover20DCr: row.avgTurnover20DCr ?? null,
+    liquidityPass: row.liquidityPass,
+    aboveEma21: row.aboveEma21 ?? null,
+    delivQtyRatio: row.delivQtyRatio ?? null,
+    rvol: row.rvol ?? null,
+    rvolBand: row.rvolBand,
+    changePct: row.changePct ?? null,
+    rsi14: row.rsi14 ?? null,
+  });
 }
 
 /**
