@@ -182,6 +182,18 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(snap.closePrice, exactRow.close);
     }
 
+    const t2tWatch = liveCachedPipeline.getT2TExclusionWatch();
+    assert.equal(t2tWatch.total, t2tWatch.rows.length);
+    for (const row of t2tWatch.rows) {
+      assert.ok(row.series === 'BE' || row.series === 'BZ');
+      assert.equal(row.status, 'EXCLUDED_T2T');
+      assert.ok(row.reason.includes('excluded from the EQ Stock Selection'));
+      assert.ok(row.recentSessions.length <= 5);
+      const history = liveCachedPipeline.getHistoryForSymbol(row.symbol);
+      assert.ok(history.some((bar) => bar.date === row.lastSeenDate && bar.series === row.series));
+      assert.ok(!liveCachedPipeline.getAllSymbols().includes(row.symbol), `${row.symbol} leaked into the EQ screener universe`);
+    }
+
     const allRows = liveCachedPipeline.getAllScreenerRows();
     const cycleARows = allRows.filter(
       (r) => r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
