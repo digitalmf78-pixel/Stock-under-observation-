@@ -8,6 +8,52 @@ import { isDeliveryAB } from './deliveryClassifier.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import { getNiftyReturn1mPctForDate } from './niftyRelativeStrength.ts';
+import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
+import type { FundamentalProfile, SevenMetricKey } from '../src/types/trading.ts';
+
+type FootprintFundamentalProfile = Pick<
+  FundamentalProfile,
+  'roePct' | 'rocePct' | 'debtToEquity' | 'interestCoverage' | 'operatingCashFlowInr' |
+  'financialPeriodEnd' | 'asOfDate' | 'metricEvidence'
+>;
+
+export function extractOfficialFootprintFundamentals(
+  profile: FootprintFundamentalProfile | null | undefined
+): {
+  roe: number | null;
+  roce: number | null;
+  debtToEquity: number | null;
+  interestCoverage: number | null;
+  operatingCashFlowPositive: boolean | null;
+  reportingPeriod: string | null;
+} {
+  const officialValue = (key: SevenMetricKey, rawValue: number | null): number | null => {
+    const source = profile?.metricEvidence?.[key]?.source ?? '';
+    return isOfficialIndianSourceLabel(source) &&
+      typeof rawValue === 'number' &&
+      Number.isFinite(rawValue)
+      ? rawValue
+      : null;
+  };
+  const roe = officialValue('roePct', profile?.roePct ?? null);
+  const roce = officialValue('rocePct', profile?.rocePct ?? null);
+  const debtToEquity = officialValue('debtToEquity', profile?.debtToEquity ?? null);
+  const interestCoverage = officialValue('interestCoverage', profile?.interestCoverage ?? null);
+  const operatingCashFlow = officialValue('operatingCashFlowInr', profile?.operatingCashFlowInr ?? null);
+  const hasOfficialEvidence = [roe, roce, debtToEquity, interestCoverage, operatingCashFlow]
+    .some((value) => value !== null);
+
+  return {
+    roe,
+    roce,
+    debtToEquity,
+    interestCoverage,
+    operatingCashFlowPositive: operatingCashFlow === null ? null : operatingCashFlow > 0,
+    reportingPeriod: hasOfficialEvidence
+      ? profile?.financialPeriodEnd || profile?.asOfDate || null
+      : null,
+  };
+}
 
 export class InstitutionalFootprintStore {
   private cache = new Map<string, InstitutionalFootprintRecord>();
@@ -100,13 +146,7 @@ export class InstitutionalFootprintStore {
       if (!history || history.length < 21) continue;
 
       const fundamental = fundamentalsBySymbol.get(sym);
-      const roe = fundamental?.roePct ?? null;
-      const roce = fundamental?.rocePct ?? null;
-      const debtToEquity = fundamental?.debtToEquity ?? null;
-      const interestCoverage = fundamental?.interestCoverage ?? null;
-      const operatingCashFlowPositive = typeof fundamental?.operatingCashFlowInr === 'number'
-        ? fundamental.operatingCashFlowInr > 0
-        : null;
+      const footprintFundamentals = extractOfficialFootprintFundamentals(fundamental);
       const sectorKey = (row.providerSector || '').trim().toUpperCase();
       const sectorReturn = sectorKey ? sectorReturns.get(sectorKey) ?? null : null;
       const historyCloses = history.map((bar) => bar.close).filter((value): value is number =>
@@ -130,14 +170,7 @@ export class InstitutionalFootprintStore {
         companyName: row.companyName || sym,
         series: row.series || 'UNKNOWN',
         history,
-        fundamentals: fundamental ? {
-          roe,
-          roce,
-          debtToEquity,
-          interestCoverage,
-          operatingCashFlowPositive,
-          reportingPeriod: fundamental.financialPeriodEnd || fundamental.asOfDate || null,
-        } : null,
+        fundamentals: footprintFundamentals,
         bulkDeals: verifiedBulkDeals,
         sectorRs: sectorRelativeStrength,
         niftyRs: stockRelativeStrength,
