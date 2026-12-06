@@ -1026,10 +1026,17 @@ export function evaluateInstitutionalFootprintRecord(params: {
   if (!Number.isFinite(riskPerShare) || riskPerShare <= 0) return null;
   const twoRiskTarget = entryZone.high + riskPerShare * 2;
   const resistance = breakout.resistanceLevel.value;
-  const rawTarget1 = typeof resistance === 'number' && Number.isFinite(resistance) && resistance > entryZone.high
-    ? Math.min(resistance, twoRiskTarget)
-    : twoRiskTarget;
-  const target1 = Number((Math.ceil(rawTarget1 * 100) / 100).toFixed(2));
+  const resistanceCapsTarget = typeof resistance === 'number' &&
+    Number.isFinite(resistance) &&
+    resistance > entryZone.high &&
+    resistance < twoRiskTarget;
+  // Round a binding resistance DOWN so the plan never assumes fills above resistance.
+  // Round the theoretical 2R/3R targets UP to the next paisa.
+  const target1 = Number((
+    resistanceCapsTarget
+      ? Math.floor((resistance as number) * 100) / 100
+      : Math.ceil(twoRiskTarget * 100) / 100
+  ).toFixed(2));
   const target2 = Number((Math.ceil((entryZone.high + riskPerShare * 3) * 100) / 100).toFixed(2));
   const riskRewardRatio = (target1 - entryZone.high) / riskPerShare;
 
