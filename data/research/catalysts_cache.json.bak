@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-04T16:41:01.840Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-05T12:53:53.923Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -292,18 +292,46 @@
     },
     "360ONE": {
       "symbol": "360ONE",
-      "companyName": "360 One Wam Limited",
+      "companyName": "360 ONE WAM Ltd",
       "bseScripCode": "542772",
       "nextResultDate": "2027-01-14",
       "isResultEstimate": true,
       "resultSource": "Yahoo Finance Calendar",
       "news7D": [
         {
-          "title": "Broad-Based Technical Strength Lifts 360 ONE WAM Ltd to 52-Week High of Rs 1255.5 - MarketsMojo",
-          "url": "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPajlfSmdkdGZYUzJhdnIyQ21Dc0hHbmRlbUwyM1A3eWp1Q1g1c1Z1UU1jZk56b1JMTmh5WmxkOGhLdTZIc2pkU2RPWEpXR0JFOG00c2lrME4yeUVhQnAxRkp0QUlMM0JMOFZJbmk3YWpvdGhtVmZVN08xWDBVVnFCc1NGTFlZY2YtTVFzNDRGWWFFMlVTdkgxVVpoMWo1bG1IXzFCdHp4U0tPQQ?oc=5",
+          "title": "360 One Wam Limited Stock Price Prediction: Today, Tomorrow, Next Week (360ONE/INR) - Traders Union",
+          "url": "https://news.google.com/rss/articles/CBMifkFVX3lxTFB2cTVIRmZJOFJXUnF6NFlXYjdpaUhzZTliMnQyZ1NpTUlSUDF1SW1uT2lUNGtwTVpwUFhtSVBGY0hrVnFWbk5ObnR1dEVNdENUbnptUVB0bWRNYXNLVm5XNXpJQU5yUnlvSGR5c0wwTWdwNThZYkVDY1ZiWkVKdw?oc=5",
+          "source": "Traders Union",
+          "publishedAtUtc": "2026-12-05T11:33:13.000Z",
+          "ageDays": 0.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Traders Union"
+          ]
+        },
+        {
+          "title": "360 ONE WAM Ltd Upgraded to Hold on Technical Improvements and Solid Fundamentals - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMi2wFBVV95cUxOcmNMM1dkcTZTV2lxa0tMcW9nLXo1bElOT0lZb3VzVzZxQk5RQ0JId3JuREJ6YS01bVQtckFDdHRUYW0wdGk3Q1lsNXc4SElnYklHS25tTkJRaFJ4MElSS1JEbVk5UWd3VUg0WXZNR0pQdmdvRGJySWhNMk9RdnhYdkdzTzczMklad2ZRYUtTU1ZEbDZzc19xOXRsUGN5cHFId0RiUHkzR1ZHRXVINmpQdTRfdjR0cFdnY29aVDQ2dEtXdjNKNEd0UTVGeGRqVUxuZGlVUHUxbm9faGM?oc=5",
           "source": "MarketsMojo",
-          "publishedAtUtc": "2026-12-01T13:16:48.000Z",
-          "ageDays": 0.9,
+          "publishedAtUtc": "2026-12-04T00:51:53.000Z",
+          "ageDays": 1.5,
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketsMojo"
+          ]
+        },
+        {
+          "title": "360 ONE WAM Ltd Technical Momentum Shifts Signal Mildly Bullish Outlook - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxQV0VhUUVmM1RoTV9iWmV3bnRpR1FvdDFjSjJOM2hKckUtdmJvRXYxRzdaTXNQV0V4dUFzRmR4blZRSlZsWDJiVWRTMFhZR3VEWk8yYjFpSkNfdzRXUGgyaExnaWRVMFFKbU15eF9pWmFla3UyVlR6X2V5TGhXSmRNdDcwdmRkX2g1cVN2MjVCR24zeTlJYTVDTjBHd18yZll2UFJwTlFxNGFvemxmakdpTU03R2tqbmlUc3k5aF9xN1JrTS1iN1lUZw?oc=5",
+          "source": "MarketsMojo",
+          "publishedAtUtc": "2026-12-03T06:48:25.000Z",
+          "ageDays": 2.3,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -313,25 +341,25 @@
           ]
         },
         {
-          "title": "360 ONE WAM receives '70' ESG rating from NSE Sustainability Ratings and Analytics - Business Upturn",
-          "url": "https://news.google.com/rss/articles/CBMiuAFBVV95cUxOTnpkcUdMQ0huTVlRVTdyZTBJS1VCcUhLNUNDZXdVR1U1MkNsQUpqeHBFN21pVW9TZ3RraU5TaW9XN3hENUhuZ1Itd0gwTGpnamo2ZV9UVTFyLXlXWXctdDdRNGRNaWJoWGVTenhvSWthdENTZVR3bW91M056ckV0WXhSN2U0OVl5bDk2Y2JlN2p3V25YYkhZOXVrUDg2aEVKT3FyR1hOY21IR1M5Z01VVjFUemNGS2cz?oc=5",
-          "source": "Business Upturn",
-          "publishedAtUtc": "2026-12-01T09:32:13.000Z",
-          "ageDays": 1,
+          "title": "Golden Cross Confirmed: Do 360 ONE WAM Ltd's Other Technical Indicators Agree? - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMiygFBVV95cUxQTFliSDF3MWRqc1F5MXBmbXY0RmpJb3dWSjVXak9ZVmF3QmdmY3JXaDRfdlFvTWViN1JEYkhXUkFYemNGa045Z1hEcUd3OS1RM1lNTk9zbzZNLWRRRHRTaUc5c0FpWjFTVEdPRWJqZkh0T0RjVWpWenppRU5fMmhieDY0YWlmemxULXFQSFJrei04bEJNQ2o5SjNWamZCSEhjbmY3MjdGcnM2RHQ0NUlqRkl1b1VzR1lSUmYyMnhTenRHMnpueGJwdHR3?oc=5",
+          "source": "MarketsMojo",
+          "publishedAtUtc": "2026-12-02T14:30:06.000Z",
+          "ageDays": 3,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
           "negatedRiskCleared": false,
           "deduplicatedSources": [
-            "Business Upturn"
+            "MarketsMojo"
           ]
         },
         {
-          "title": "360 ONE WAM Ltd Technical Momentum Shifts Amid Mixed Indicator Signals - MarketsMojo",
-          "url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxNeURLVDQxTUJtREJQTVQwY1UzUFdlQXBONk9ud2c0UTQ3UktvalFlLTY2R0pYTnYzYzhrdWhDY0xYaTdGclJjUXU0eGNreWM1YW43ZS1Cd00yTzFMOG5JVFdnX0lpWFp6R2VEVzZCRk05YzNCQ25qV3U0X0JWRVBVaU1wTHVfUWwxNnlObWVoQVFwaGdWcjJia1gxa0phTHR5dnRJa3A2MERLVDYwV3pNWGM5cEQ2dnBhRVlteXFUMnNMZTY4S0Nv?oc=5",
+          "title": "Broad-Based Technical Strength Lifts 360 ONE WAM Ltd to 52-Week High of Rs 1250 - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxOMzFmdDhFTGJ0UGpNcXctbThEZFJHVkpqTVp5a3A3QlBFcUtFeDM3OGhxcG9icUVpbm9fNkNJSEY0YnZjTnRhaVp3N0RXWW5qUm1tdlpLdGFsSVc3SDNwa2V0Tm1yTG56SXpPN3U2Z2dILWY5RXJYWW1Cc0pmSUU4MU43Wk5NaG5YTktrb0RBcHNMUVYyUWQya3JpUzE5ZjJRaXBJaUVUb3A?oc=5",
           "source": "MarketsMojo",
-          "publishedAtUtc": "2026-12-01T07:19:35.000Z",
-          "ageDays": 1.1,
+          "publishedAtUtc": "2026-11-30T09:51:18.000Z",
+          "ageDays": 5.1,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -345,7 +373,7 @@
           "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxOWnE3MHd6WVE5NktIUkUwM05vMWRlYmozWGdTYnVOV2ZHelhvZ01kNlFsRmlOLUVseGxMNWZNWWZmWGZheVpkLXNFSjNqX2t1eXVkUFNhb2F0WDVoTnRwcGRqMHFvQ0tFLVFyNzNLa0xCeS1XczBWX2NEcko4WWt0SHh4ZFN4Sm5Dd0J1eklPb2lvWHdHNHJBUkNwRklyNjBsOEpndzNIeFI?oc=5",
           "source": "scanx.trade",
           "publishedAtUtc": "2026-11-30T07:25:29.000Z",
-          "ageDays": 2.1,
+          "ageDays": 5.2,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -359,7 +387,7 @@
           "url": "https://news.google.com/rss/articles/CBMiygFBVV95cUxPWnBJZXc4WGNWNV9zYU1yd2xOV2xva3VxUUNGUG44ZUVqdG1icmVoYm8wWnVZN0pBVTNnRngtSUNLQTVVUDg4S1NrSkJZWDlNSFAzYzdZNDBoLTJ6WnlGdUlfRzlldXRsUE9EeDVsNGRZNzgyQTRydjZLNHNDVUpXQy1LbHd4UXR5M0xsZjF1U0hDZ1k2VmZrclExM0s2X294VldDQnE2bTRJWDRydEpWNElGUHZuNllnRW1rSjM2RHR0c3RTNEhDM0pB?oc=5",
           "source": "Kalkine India",
           "publishedAtUtc": "2026-11-30T07:19:00.000Z",
-          "ageDays": 2.1,
+          "ageDays": 5.3,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -373,7 +401,7 @@
           "url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxPaFlYUkI2YWd4YzN3S25heVdvUVhNM3E1M2g5MDRuZXBscFlWMnlTbWF5OUhKdW9qNURMbFU2Y1dUNXVnTmlRVjVnUVc1eC1xbEdGWmtneU9HMHZucG82TjA5LTlQRXM1VHVwUXpDRDhteXR2ckZscU5DVFljdHluN1FORWJqZE9fX1oxTmF1bVE2cWpNT0NrMFM2MjdkelFqbFNCLXcyek8xaDhUWTBaLUJaWDBpNzRoZzlPTzkxa05OWFB2M0oxQWxkZ2I3TkRBN3ZBZUY2enpyT2RQ?oc=5",
           "source": "Kalkine Media",
           "publishedAtUtc": "2026-11-30T07:19:00.000Z",
-          "ageDays": 2.1,
+          "ageDays": 5.3,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -387,7 +415,7 @@
           "url": "https://news.google.com/rss/articles/CBMihwFBVV95cUxNU3Y1VkJpeGphcjh3OFZ3OFVMOUVNNzNTZERQQ1lPSkZ3T3ZHc2p5MlhQaXZvM2xCQ1J0eXV2bS1aTElJNVVHTm52VkJXUVI0X1ltVmlDTkw3b3JwRGFjdUY1YnlMVzV2RzZXSlhrLXRNUURVUVhxbFVrSUtZYnVnUWNtMFp0akE?oc=5",
           "source": "Univest",
           "publishedAtUtc": "2026-11-30T04:03:00.000Z",
-          "ageDays": 2.3,
+          "ageDays": 5.4,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -401,7 +429,7 @@
           "url": "https://news.google.com/rss/articles/CBMikgJBVV95cUxPZXRteFUxRTg2dXkwbHhiWDZ0UUhsTWd6cGJBQWVUZldpejVlRWVQQXFqWUVIa2NCSHQyNGxoSFkxU1ZKLUZLUVl0bVdOVTB5b3ZpVjVMUFhJMmhOclp1Q012TEFKbXBra0dmZlhKLWwyQThVb1BiZVBjT2N5dm9CU0VwdTl0c0U5NHlsVUV1QXRjR0syZTgxSW9kZnhSVlRmcnk5a2JMYVZWS1FlbmloNWNpZzgzVlA0SzdkMEEyYUlUazA2Sk5faWVKdWdlZElqeDRCQmRCcFQ4THhWM2N6RktnT19BbTNkcmRjdzNxMzBfQ0pZeUFMMDl4WWMzY1Q1VThobUI2ZVJycUxRT1RVc2Nn?oc=5",
           "source": "TradingView",
           "publishedAtUtc": "2026-11-30T02:33:00.000Z",
-          "ageDays": 2.3,
+          "ageDays": 5.4,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -409,65 +437,22 @@
           "deduplicatedSources": [
             "TradingView"
           ]
-        },
-        {
-          "title": "360 ONE WAM Q2FY27 results: PAT down 4.4%; ARR AUM up 19.7% - scanx.trade",
-          "url": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxNWk9uc0VoOWUya0FDYVJOd05JbjNwZkIxV1dkSHhVQS1fYlJIYy1TRlVWT3Z4b1VDX2lFSTUtbFg1TFNtZF9TSWVzSmU5V1BhLXZiUHFFOG54S0llckxvX01MUkJHSG1zbHVkNllGaEZuUHlYZmdxZlRKczBQMU5PclpjZklYWVk4eEVfaUhyeExaaUVtV1pYYXB3TnJ2cEhvcmRMdGFMaFFfendxa1JDLUtONXRFLWJpTXRZbTdMTFdHUQ?oc=5",
-          "source": "scanx.trade",
-          "publishedAtUtc": "2026-11-29T14:47:11.000Z",
-          "ageDays": 2.8,
-          "sentiment": "NEGATIVE",
-          "classification": "NEGATIVE",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "scanx.trade"
-          ]
-        },
-        {
-          "title": "360 One Wam Limited (360ONE.NS) company profile and facts - Yahoo Finance - Yahoo Finance Singapore",
-          "url": "https://news.google.com/rss/articles/CBMiY0FVX3lxTFB5TFNZcGZNWE51SU5uem13OERvSkc1UFhZWlhEZHBvbGhtZ3BVRWwwbE5LUlljemhlX3FTUnQ2M0N1SWNJQi1UR3pJbGV2WDEtNmF6SGJ4XzVCd2UybFBlTWVsdw?oc=5",
-          "source": "Yahoo Finance Singapore",
-          "publishedAtUtc": "2026-11-27T09:59:15.000Z",
-          "ageDays": 5,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "Yahoo Finance Singapore"
-          ]
-        },
-        {
-          "title": "Top stock picks: Analysts recommend BDL, 360 One WAM, Lupin, Apollo Hospitals, Zen Tech, BEML - CNBC TV18",
-          "url": "https://news.google.com/rss/articles/CBMiowFBVV95cUxOSFBiNXB1Y2lLRGV6X2g1REdsMU9sYWN1VWVZMG9VR184cUxSMHJwUXdZRGxabHdaOVVrTERjRmVRWjBFX3BRblBPaG1SYWZ6SkRhMXhpaER2LU15S0JQNHRiQzFGcDdMZDhmZ01xMk90R19mZGlDcDlNeDNPZWd6alQtWUNyODJSZTZPaGVsZUZlbXNsbGpMZGo5WUViTUxJcGZB0gGoAUFVX3lxTFBnWjl1LXNqM3BHY1VnaGF6TU5pZ2JzM3JmdUlMZnFqVXgtZUFsSExkQmRWUEg4YW8tZTMyb2VIcUFPSzhNc0VFNUNCdmhhUVp4YnVka2I2WFphQk43aGVGeGFRNlVLcjNycU12X3VLbVQ2SXVfRVhLNTJpMGVKa1BWS0x0c2Nkc0tuR2hqekVzUXBmY1dmcWstek9qSjhudW9zbDNhZ0hSVA?oc=5",
-          "source": "CNBC TV18",
-          "publishedAtUtc": "2026-11-27T04:49:30.000Z",
-          "ageDays": 5.2,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "CNBC TV18"
-          ]
-        },
-        {
-          "title": "360 One Wam Ltd. Share Price Rise Streak: Sector Context - Univest",
-          "url": "https://news.google.com/rss/articles/CBMihAFBVV95cUxQLXJSaGowbHRFVDBJOGVJM2x1U1d4S0taX1M4d3dJZEp0bk01M0loMGIzck9VZ24tRkhEYkZ2UkFmNkFYcUp3M1BTYWo4VDVZX2NDSDZhd2dzZDJDMFVRa25PWjN5WGNDZ0hvVF9tazZzaVVrVUdMX0FYMmhfOFlhR2ZYMzU?oc=5",
-          "source": "Univest",
-          "publishedAtUtc": "2026-11-26T07:30:00.000Z",
-          "ageDays": 6.1,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "Univest"
-          ]
         }
       ],
       "announcements": [
+        {
+          "date": "2026-12-04",
+          "symbol": "360ONE",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Announcement under Regulation 30 (LODR)-Allotment of ESOP / ESPS",
+          "details": "360 ONE WAM LIMITED has informed the Exchange regarding allotment of 17,25,036 Equity Share upon exercise of ESOPs",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f6658469-2d33-46eb-bd3c-e86443d06c7b.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
         {
           "date": "2026-12-01",
           "symbol": "360ONE",
@@ -703,7 +688,7 @@
           "isRiskAlert": false
         }
       ],
-      "fetchedAtUtc": "2026-12-02T10:42:16.253Z"
+      "fetchedAtUtc": "2026-12-05T13:20:49.490Z"
     },
     "ALKEM": {
       "symbol": "ALKEM",
@@ -2327,6 +2312,285 @@
         }
       ],
       "fetchedAtUtc": "2026-12-03T10:55:09.231Z"
+    },
+    "CMSINFO": {
+      "symbol": "CMSINFO",
+      "companyName": "CMS Info Systems Ltd",
+      "bseScripCode": "543441",
+      "nextResultDate": "",
+      "isResultEstimate": true,
+      "resultSource": "",
+      "news7D": [
+        {
+          "title": "CMS Info Systems schedules virtual investor meet for December 10 - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMiuAFBVV95cUxPRU5paDVyRkF5Y2M3UnQ2aTRtMk80Q0RnYjlvRlRpTGFfRnFILTQ2YnpzR2QwY21yR05ud1JQNThFS3I4QVFZRTBiVHZYUkc4djE0WjVZcmJtdGs3cjZnclpOZVQ4cHN1WWZibF9qU3lkZHc3MkloM3puNl9IckVjbG9nODNHMWVXaFNsTnVXaHRLNVcwWEZJdXJZNWFTVGY3NFQxWm1rcUVwaTRWOVVlbXFhdkFyV3BN?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-12-04T13:28:52.000Z",
+          "ageDays": 0.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "CMS Info Systems (NSE:CMSINFO) Announces Virtual Investor Meeting on 10 December 2026 - Kalkine Media",
+          "url": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxPR2gtUEJJakRabUxramJWd08tWEdPb0t4cXVrME85b1BBanJlYkZPb2VOMmI4c2JiTmtLcG90Xzk5ajJYSW4wd0tJR0R3bWdUWkVUQjIwUk43ZHRNTHcwTDNwTkl1dVNDNW5fR0ozRjYtRzVaRnowUm56VFNOOW5tanlqdmRidzNQcUNPbWhsQnRaR3dtRVRpbzZGTjdqTmNiY0V3am9VME1KVTlFQ0F1N3ktdC0yVzJUeEUtTl9UbVdULXBmTGFTdg?oc=5",
+          "source": "Kalkine Media",
+          "publishedAtUtc": "2026-12-04T11:46:00.000Z",
+          "ageDays": 0.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine Media"
+          ]
+        },
+        {
+          "title": "SBI Mutual Fund cuts CMS Info Systems stake to 6.66% after selling 39 lakh shares - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMixAFBVV95cUxOcTVUdTd0OGpNdks1UEVyX2xKbzNqQ081ZHIxeXdYbkRpa2l0WUk3NExfZDJmVUlaaDZvblpPOEd5dkpNMjloZkUzeTNKMnlEbTZwRmdHeDRNenctSFNWbE9QUTJVWDkzNmpqZHlialFjTW5ON0dGZEF3RnVWdVRsQVhfdG4xNkhTc0R6a213bkRlRE5TSFl6SElPNWo5WlRPTEpxM3FxcjhnNE9VUkozYUwzZ1duY28zY2VWTG4xLWFCbE43?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-12-04T05:48:33.000Z",
+          "ageDays": 0.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "CMS Info Systems jumps 8% as HDFC Mutual Fund buys 1 million shares - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxNMjVwYWlRUndyZDRDMW1NeXNOLUlWQUVENWx4dGZpM21Mc0FtM09mU0N0VW0tUFR2dEZmRTVCckVJalJJMVBGUElZNGxGRDdyN0FGTGZZaElYWlc4UlREVVFfQkRac3lyd2V2QnlUTUh1ZGlIbmRZbGgzU1pvY1VoUzV2TjFMdFU2b1Z0MEtOT2NtNkNXZ25fOF9xc2RkQnExczcyRUlGVnM5SVN0NzNvVlBLUldVeF96SkpiYlU0NUszLTNvLVc3R0h4b2tMZ9IB0wFBVV95cUxPclJyMThZYTZOYVRKZTBrQ3g2LU9Xa2RWRS1sR0tsMWlBRnBYLWtkbmdSOE9oVUsxcXltbFBkY00zZWYyVjlRcGtkUVk1bnJ5NlJsRG9mck5xMlNoVVBLMDhmR2RNa19kY0g1TlVYMkk2NDZrVV9yQW4wdlVvcEtVT24tQkV4WEs2ZXpQckpZaDNsZWxXaGRwazZ0M1hSSzVQbEJPNzE0c2xaWGVDYk5IQXpBNG80VGZNbWVXWEtVdXhRbnhHcGdqUHZ4WEgtU3NJX3Bv?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-03T05:10:21.000Z",
+          "ageDays": 1.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "Paytm and CMS Info Systems: What Do Recent Equity Transactions Change? - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMisgFBVV95cUxPOGtqUXpQRUdiSkNySFluX2RSTEVOT2JhTjljOFo5azF1VGtkRGt5a0JZQ3ZXSFpQWnRjSVhqdHhxY0RFUkdZS3hTWldMMmZycktUVFpQbDFHMGFOMFRZOHdBQ1dQWGV0YmhiSjlmQVJTa0dvXzBOb2xRcHptVHU1LVBrM0hRQ0hOX3Z0YmUtSmNiekdlRDVhb3E2Z0hxNFQ3NFFSZ1hxdHNUZFBaMzRfVnRR?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-12-03T09:01:00.000Z",
+          "ageDays": 1.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "CMS Info Systems shares surge 8% after HDFC Mutual Fund buys 10 lakh shares - Business Upturn",
+          "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxNSThUQnpwb1pmc3FlNVcyUTlhOTEwYTdYS1lhU2xfdmZRdEtMNVVLbjF5b3JBa3lWQ3UyYlJVN0FwakxXaTlCVHpieUxCVU5TNC04eXZxbGtsMUdadHh2UXhlczBxeUdaenpHVExLZF9CMGZralRzaHhGY1FyOUVzczgxY0tZUjg3ZllkQTlydXJEOV9vbUFqOVVpSTlHYUMwS1lYN0dPMTM4cDhZZjc3RQ?oc=5",
+          "source": "Business Upturn",
+          "publishedAtUtc": "2026-12-03T04:12:45.000Z",
+          "ageDays": 1.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Upturn"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-12-04",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please find enclosed herewith intimation for Company''s Participation in Investor Meeting through its Authorized Representatives scheduled to be held on Thursday, December 10, 2026, at ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/38c87907-ca8b-4c59-b8c8-fa3d9923738d.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-04",
+          "symbol": "CMSINFO",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Disclosures under Reg. 29(2) of SEBI (SAST) Regulations, 2011",
+          "details": "The Exchange has received the disclosure under Regulation 29(2) of SEBI (Substantial Acquisition of Shares & Takeovers) Regulations, 2011 for SBI Mutual Fund",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/0B6ACF25_91EC_4C9D_AF52_69DB336C35AA_110640.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-18",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Please find enclosed herewith transcript of Earnings Conference Call held on Saturday, November 14, 2026, at 02:00 P.M. (IST) on Company''s Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/2f1d7623-f6be-48e9-9b01-f3d64e879683.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-15",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Please find enclosed herewith copy of newspaper publication on Un-Audited Financial Results (Standalone and Consolidated) for the quarter and half year ended September 30, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1258a43a-d45c-464a-b9f9-36f72410dc75.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-14",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Intimation for Audio Recording of Earnings Conference Call held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/4491b7d6-b4ae-4cb1-b525-f210d617490a.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Investor Presentation",
+          "details": "Please find enclosed herewith Investor Presentation for Earnings Conference Call scheduled to be held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f314ff89-109c-4603-97e4-213038f71afe.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Resignation of Company Secretary / Compliance Officer",
+          "details": "Please find enclosed the Outcome of Board Meeting held on November 13, 2026, noting the resignation of Company Secretary and Compliance Officer.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/14e06258-eb89-45d3-b5cb-2a14d5ade285.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Financial Results For The Quarter And Half Year Ended September 30, 2026",
+          "details": "Please find enclosed herewith Un-Audited Financial Results (Standalone and Consolidated) for the quarter and half year ended September 30, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/d5391d49-d803-4d0d-a3db-b571fe684f59.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
+          "details": "The Company hereby informs the exchange regarding press release dated November 13, 2026, on Un-Audited (Standalone and Consolidated) for the quarter and half year ended September 30, 2026, ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e1571550-a218-4538-b142-611bde6fb601.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please find enclosed herewith Investor Presentation for Earnings Conference Call scheduled to be held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/b9b34d1a-d096-42df-96b6-72319bb3357a.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Outcome Of Board Meeting Held On November 13, 2026",
+          "details": "Please find enclosed herewith the Outcome of Board Meeting held on November 13, 2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/91a26a5c-b22a-4894-91b3-8da7c423f559.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-12",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Intimation for participation of Company in Investor Conference Titled \"India Xchange 2026\" organized by JM Financial Limited scheduled to be held on Tuesday, November 17, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e0f3e748-359c-4ad7-9d28-4fae0bab1ba2.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-10",
+          "symbol": "CMSINFO",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Intimation of Earnings Conference Call scheduled to be held on Saturday, November 14, 2026, at 02:00 P.M. (IST) to discuss Q2FY27 earnings.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/8a425db1-8557-47e3-982c-09421f9d0b08.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-04",
+          "symbol": "CMSINFO",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Intimation for Consideration And Approval Of Un-Audited Financial Results For The Quarter And Half Year Ended September 30, 2026",
+          "details": "CMS Info Systems Ltdhas informed BSE that the meeting of the Board of Directors of the Company is scheduled on 13/11/2026 ,inter alia, to consider and approve Un-Audited Financial Results ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c3509808-fcfd-4224-8e2f-3920ca4bd133.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-04T16:51:33.805Z"
     }
   }
 }

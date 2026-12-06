@@ -3,6 +3,7 @@ import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import {
   Activity,
+  AlertTriangle,
   ArrowUpRight,
   Bot,
   CalendarClock,
@@ -13,6 +14,7 @@ import {
   Layers,
   RefreshCw,
   Search,
+  ShieldAlert,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -22,6 +24,9 @@ import type {
   LiveStockQuote,
   MacroNewsDashboardResponse,
   OverviewData,
+  PreResultSetupBucket,
+  PreResultSortBy,
+  ResultDateStatus,
   ScreenerFilterPatch,
   UpcomingResultObservationResponse,
 } from '../types/trading';
@@ -30,6 +35,7 @@ import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
 import { SwingTierSpecPanel } from './SwingTierSpecPanel';
 import { T1T2DailyReportModal } from './T1T2DailyReportModal';
 import { EmaTrendHeatmap } from './EmaTrendHeatmap';
+import { SectorDeliveryTrendChart } from './SectorDeliveryTrendChart';
 import { SectorDeliverySparklines } from './SectorDeliverySparklines';
 
 interface OverviewViewProps {
@@ -123,6 +129,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [upcomingLoading, setUpcomingLoading] = useState(true);
   const [upcomingWindow, setUpcomingWindow] = useState<'ALL' | 'WITHIN_1M' | 'WITHIN_2M' | 'WITHIN_3M' | 'BEYOND_3M'>('ALL');
   const [upcomingPolarity, setUpcomingPolarity] = useState<'ALL' | 'POSITIVE' | 'NEGATIVE' | 'UNKNOWN'>('ALL');
+  const [upcomingBucket, setUpcomingBucket] = useState<'ALL' | PreResultSetupBucket>('ALL');
+  const [upcomingDateStatus, setUpcomingDateStatus] = useState<'ALL' | ResultDateStatus>('ALL');
+  const [upcomingSortBy, setUpcomingSortBy] = useState<PreResultSortBy>('OPPORTUNITY_SCORE');
   const [upcomingSwingOnly, setUpcomingSwingOnly] = useState(false);
   const [upcomingQ, setUpcomingQ] = useState('');
 
@@ -182,8 +191,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         const params = new URLSearchParams({
           window: upcomingWindow,
           polarity: upcomingPolarity,
+          bucket: upcomingBucket,
+          dateStatus: upcomingDateStatus,
+          sortBy: upcomingSortBy,
           limit: '100',
         });
+        if (upcomingDateStatus === 'UNAVAILABLE') params.set('includeUnavailable', '1');
         if (upcomingSwingOnly) params.set('swingOnly', '1');
         if (upcomingQ.trim()) params.set('q', upcomingQ.trim());
         const res = await fetch(`/api/upcoming-results?${params.toString()}`, {
@@ -201,7 +214,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [upcomingWindow, upcomingPolarity, upcomingSwingOnly, upcomingQ, data.latestSessionDate]);
+  }, [
+    upcomingWindow,
+    upcomingPolarity,
+    upcomingBucket,
+    upcomingDateStatus,
+    upcomingSortBy,
+    upcomingSwingOnly,
+    upcomingQ,
+    data.latestSessionDate,
+  ]);
 
   useEffect(() => {
     if (!upcomingData?.items?.length) return;
@@ -1216,6 +1238,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         />
       )}
 
+      {/* 30-Day Cumulative Delivery Volume & RVOL Trend Chart (Top 5 Sectors) */}
+      {data.sectorSentiment && data.sectorSentiment.length > 0 && (
+        <SectorDeliveryTrendChart
+          sectors={data.sectorSentiment}
+          latestSessionDate={data.latestSessionDate}
+          onSelectSector={onFilterBySector}
+        />
+      )}
+
       {/* 30-Day Sector Delivery % Sparkline Rows (Rotation Shifts) */}
       {data.sectorSentiment && data.sectorSentiment.length > 0 && (
         <SectorDeliverySparklines
@@ -2203,7 +2234,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Earliest upcoming quarterly result dates first (as of {upcomingData?.asOfDate || data.latestSessionDate}) · Track Delivery A/B, Swing Tier &amp; 3M Result Polarity ahead of results
+              Pre-Result Swing Opportunity Watch (as of {upcomingData?.asOfDate || data.latestSessionDate}) · Official BSE/NSE dates prioritized over Yahoo estimates · ≤5d results restricted for new entries
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -2231,14 +2262,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   'CompanyName',
                   'Sector',
                   'NextResultDate',
+                  'ResultDateStatus',
+                  'ResultSource',
                   'DaysLeft',
                   'ResultWindow',
+                  'SetupBucket',
+                  'OpportunityScore',
+                  'DataConfidenceScore',
+                  'DataConfidenceLabel',
+                  'FourQuarterTrend',
                   'ResultPolarity3M',
                   'RejectionGate',
+                  'NewEntryRestricted',
+                  'EntryZone',
+                  'StopLoss',
+                  'Target1',
+                  'Target2',
+                  'RewardRiskRatio',
                   'ProfitGrowthPct',
                   'RevenueGrowthPct',
-                  'EpsPrev',
-                  'EpsCurr',
                   'SwingTier',
                   'DeliveryCategory',
                   'DeliveryPct',
@@ -2253,19 +2295,34 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     const lq = liveQuotes[it.symbol];
                     const lp = lq?.available && lq.livePrice !== null ? lq.livePrice : null;
                     const diff = lp !== null && it.closePrice > 0 ? ((lp - it.closePrice) / it.closePrice) * 100 : null;
+                    const entryStr =
+                      it.tradePlan?.entryZoneLow != null && it.tradePlan?.entryZoneHigh != null
+                        ? `${it.tradePlan.entryZoneLow.toFixed(2)}-${it.tradePlan.entryZoneHigh.toFixed(2)}`
+                        : '';
                     return [
                       it.symbol,
                       `"${(it.companyName || '').replace(/"/g, '""')}"`,
                       `"${(it.sector || '').replace(/"/g, '""')}"`,
-                      it.nextResultDate,
-                      it.daysToResult,
+                      it.nextResultDate || 'UNAVAILABLE',
+                      it.resultDateStatus,
+                      `"${(it.resultSource || '').replace(/"/g, '""')}"`,
+                      it.daysToResult !== null ? it.daysToResult : '',
                       it.resultPriority,
+                      it.setupBucket ?? '',
+                      it.opportunityScore ?? '',
+                      it.dataConfidenceScore ?? '',
+                      it.dataConfidenceLabel ?? '',
+                      it.businessTrend?.classification ?? '',
                       it.resultPolarity3M,
                       it.rejectionGate,
+                      it.tradePlan?.newEntryRestricted ? 'YES' : 'NO',
+                      entryStr,
+                      it.tradePlan?.stopLoss != null ? it.tradePlan.stopLoss.toFixed(2) : '',
+                      it.tradePlan?.target1 != null ? it.tradePlan.target1.toFixed(2) : '',
+                      it.tradePlan?.target2 != null ? it.tradePlan.target2.toFixed(2) : '',
+                      it.tradePlan?.rewardRiskRatio != null ? it.tradePlan.rewardRiskRatio.toFixed(2) : '',
                       it.profitGrowthPct !== null ? it.profitGrowthPct.toFixed(2) : '',
                       it.revenueGrowthPct !== null ? it.revenueGrowthPct.toFixed(2) : '',
-                      it.epsPrev !== null ? it.epsPrev.toFixed(2) : '',
-                      it.epsCurr !== null ? it.epsCurr.toFixed(2) : '',
                       it.swingTier,
                       it.deliveryCategory,
                       it.delivPer !== null ? it.delivPer.toFixed(2) : '',
@@ -2301,83 +2358,161 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        {/* Summary & Filter Controls */}
-        <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { key: 'ALL', label: `All Upcoming (${upcomingData?.totalUpcoming ?? 0})` },
-                { key: 'WITHIN_1M', label: `<=30d (${upcomingData?.counts.within1m ?? 0})` },
-                { key: 'WITHIN_2M', label: `<=60d (${(upcomingData?.counts.within1m ?? 0) + (upcomingData?.counts.within2m ?? 0)})` },
-                { key: 'WITHIN_3M', label: `<=90d (${(upcomingData?.counts.within1m ?? 0) + (upcomingData?.counts.within2m ?? 0) + (upcomingData?.counts.within3m ?? 0)})` },
-                { key: 'BEYOND_3M', label: `>90d (${upcomingData?.counts.beyond3m ?? 0})` },
-              ] as const
-            ).map((btn) => (
+        {/* Setup Bucket Tabs + Window & Risk Filter Controls */}
+        <div className="px-5 py-3 bg-slate-50/70 border-b border-slate-200 space-y-2.5">
+          {/* Bucket Tabs */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { key: 'ALL', label: `All Setups (${upcomingData?.totalUpcoming ?? 0})`, activeCls: 'bg-slate-900 text-white border-slate-900' },
+                  {
+                    key: 'PRE_RESULT_BUYING_SETUP',
+                    label: `Pre-Result Buying Setup (${upcomingData?.counts.preResultBuyingSetup ?? 0})`,
+                    activeCls: 'bg-emerald-700 text-white border-emerald-700',
+                  },
+                  {
+                    key: 'EARLY_OPPORTUNITY',
+                    label: `Early Opportunity (${upcomingData?.counts.earlyOpportunity ?? 0})`,
+                    activeCls: 'bg-blue-700 text-white border-blue-700',
+                  },
+                  {
+                    key: 'RESULT_RISK_AVOID',
+                    label: `Result Risk / Avoid (${upcomingData?.counts.resultRiskAvoid ?? 0})`,
+                    activeCls: 'bg-rose-700 text-white border-rose-700',
+                  },
+                ] as const
+              ).map((b) => (
+                <button
+                  key={b.key}
+                  type="button"
+                  onClick={() => setUpcomingBucket(b.key)}
+                  className={`px-2.5 py-1 text-xs rounded border font-medium transition-colors ${
+                    upcomingBucket === b.key
+                      ? `${b.activeCls} font-semibold`
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+              <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                Official: {upcomingData?.counts.officialDateCount ?? 0}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                Estimated: {upcomingData?.counts.estimatedDateCount ?? 0}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                Unavailable: {upcomingData?.counts.unavailableDateCount ?? 0}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { key: 'ALL', label: `All Window (${upcomingData?.totalUpcoming ?? 0})` },
+                  { key: 'WITHIN_1M', label: `<=30d (${upcomingData?.counts.within1m ?? 0})` },
+                  { key: 'WITHIN_2M', label: `<=60d (${(upcomingData?.counts.within1m ?? 0) + (upcomingData?.counts.within2m ?? 0)})` },
+                  { key: 'WITHIN_3M', label: `<=90d (${(upcomingData?.counts.within1m ?? 0) + (upcomingData?.counts.within2m ?? 0) + (upcomingData?.counts.within3m ?? 0)})` },
+                  { key: 'BEYOND_3M', label: `>90d (${upcomingData?.counts.beyond3m ?? 0})` },
+                ] as const
+              ).map((btn) => (
+                <button
+                  key={btn.key}
+                  type="button"
+                  onClick={() => setUpcomingWindow(btn.key)}
+                  className={`px-2.5 py-1 text-xs rounded border font-mono transition-colors ${
+                    upcomingWindow === btn.key
+                      ? 'bg-indigo-700 text-white border-indigo-700 font-semibold'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
+
               <button
-                key={btn.key}
                 type="button"
-                onClick={() => setUpcomingWindow(btn.key)}
-                className={`px-2.5 py-1 text-xs rounded border font-mono transition-colors ${
-                  upcomingWindow === btn.key
-                    ? 'bg-indigo-700 text-white border-indigo-700 font-semibold'
+                onClick={() => setUpcomingSwingOnly((prev) => !prev)}
+                className={`px-2.5 py-1 text-xs rounded border font-medium transition-colors ${
+                  upcomingSwingOnly
+                    ? 'bg-emerald-700 text-white border-emerald-700'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                {btn.label}
+                Swing / Deliv A/B Only ({upcomingData?.counts.swingOrDelivAb ?? 0})
               </button>
-            ))}
+            </div>
 
-            <button
-              type="button"
-              onClick={() => setUpcomingSwingOnly((prev) => !prev)}
-              className={`px-2.5 py-1 text-xs rounded border font-medium transition-colors ${
-                upcomingSwingOnly
-                  ? 'bg-emerald-700 text-white border-emerald-700'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              Swing / Deliv A/B Only ({upcomingData?.counts.swingOrDelivAb ?? 0})
-            </button>
-          </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Filter Date Status"
+                value={upcomingDateStatus}
+                onChange={(e) => setUpcomingDateStatus(e.target.value as 'ALL' | ResultDateStatus)}
+                className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              >
+                <option value="ALL">All Date Provenance</option>
+                <option value="OFFICIAL">Official BSE/NSE Only</option>
+                <option value="ESTIMATED">Estimated (Yahoo) Only</option>
+                <option value="UNAVAILABLE">Date Unavailable Only</option>
+              </select>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={upcomingPolarity}
-              onChange={(e) =>
-                setUpcomingPolarity(e.target.value as 'ALL' | 'POSITIVE' | 'NEGATIVE' | 'UNKNOWN')
-              }
-              className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-600"
-            >
-              <option value="ALL">All 3M Result Polarity</option>
-              <option value="POSITIVE">Positive 3M ({upcomingData?.counts.positive3m ?? 0})</option>
-              <option value="NEGATIVE">Negative 3M ({upcomingData?.counts.negative3m ?? 0})</option>
-              <option value="UNKNOWN">Pending Verify ({upcomingData?.counts.unknown3m ?? 0})</option>
-            </select>
+              <select
+                aria-label="Filter 3M Result Polarity"
+                value={upcomingPolarity}
+                onChange={(e) =>
+                  setUpcomingPolarity(e.target.value as 'ALL' | 'POSITIVE' | 'NEGATIVE' | 'UNKNOWN')
+                }
+                className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              >
+                <option value="ALL">All 3M Result Polarity</option>
+                <option value="POSITIVE">Positive 3M ({upcomingData?.counts.positive3m ?? 0})</option>
+                <option value="NEGATIVE">Negative 3M ({upcomingData?.counts.negative3m ?? 0})</option>
+                <option value="UNKNOWN">Pending Verify ({upcomingData?.counts.unknown3m ?? 0})</option>
+              </select>
 
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={upcomingQ}
-                onChange={(e) => setUpcomingQ(e.target.value)}
-                placeholder="Search upcoming symbol..."
-                className="pl-8 pr-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-600 w-44"
-              />
+              <select
+                aria-label="Sort Upcoming Results"
+                value={upcomingSortBy}
+                onChange={(e) => setUpcomingSortBy(e.target.value as PreResultSortBy)}
+                className="px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              >
+                <option value="OPPORTUNITY_SCORE">Sort: Opportunity Score</option>
+                <option value="DAYS_TO_RESULT">Sort: Earliest Result Date</option>
+                <option value="RR_RATIO">Sort: Highest R:R Ratio</option>
+                <option value="RVOL">Sort: Highest RVOL</option>
+              </select>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={upcomingQ}
+                  onChange={(e) => setUpcomingQ(e.target.value)}
+                  placeholder="Search upcoming symbol..."
+                  className="pl-8 pr-2.5 py-1 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-600 w-44"
+                />
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="hidden md:block overflow-x-auto max-h-[460px] overflow-y-auto">
+        <div className="hidden md:block overflow-x-auto max-h-[520px] overflow-y-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
               <tr>
-                <th className="py-2.5 px-4">Result Date</th>
-                <th className="py-2.5 px-3">Symbol &amp; Sector</th>
-                <th className="py-2.5 px-3">3M Result Polarity</th>
-                <th className="py-2.5 px-3">Swing / Deliv</th>
+                <th className="py-2.5 px-4">Result Date &amp; Provenance</th>
+                <th className="py-2.5 px-3">Symbol &amp; Setup Bucket</th>
+                <th className="py-2.5 px-3">Opportunity vs Confidence</th>
+                <th className="py-2.5 px-3">4Q Trend &amp; Polarity</th>
+                <th className="py-2.5 px-3">Trade Plan (Entry / SL / R:R)</th>
                 <th className="py-2.5 px-3 text-right">RVOL / Deliv%</th>
-                <th className="py-2.5 px-3 text-right">Scanner EOD (₹)</th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">Live Price &amp; Vs EOD</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">EOD &amp; Live Price</th>
                 <th className="py-2.5 px-4 text-right">30D Bulk/Block</th>
               </tr>
             </thead>
@@ -2393,7 +2528,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ) : !upcomingData || upcomingData.items.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-500">
-                    No upcoming result stocks match the selected filter ({upcomingWindow}). Note: NSE Q3 results typically start in early Jan; try &ldquo;All Upcoming&rdquo;.
+                    No upcoming result stocks match the selected filter ({upcomingBucket} / {upcomingDateStatus} / {upcomingWindow}).
                   </td>
                 </tr>
               ) : (
@@ -2405,19 +2540,60 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       ? (((lq!.livePrice as number) - item.closePrice) / item.closePrice) * 100
                       : null;
 
+                  const bucketLabel =
+                    item.setupBucket === 'PRE_RESULT_BUYING_SETUP'
+                      ? 'PRE-RESULT BUYING SETUP'
+                      : item.setupBucket === 'EARLY_OPPORTUNITY'
+                        ? 'EARLY OPPORTUNITY'
+                        : 'RESULT RISK / AVOID';
+                  const bucketCls =
+                    item.setupBucket === 'PRE_RESULT_BUYING_SETUP'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                      : item.setupBucket === 'EARLY_OPPORTUNITY'
+                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                        : 'bg-rose-50 text-rose-800 border-rose-200';
+                  const dateBadgeCls =
+                    item.resultDateStatus === 'OFFICIAL'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : item.resultDateStatus === 'ESTIMATED'
+                        ? 'bg-slate-100 text-slate-700 border-slate-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200';
+                  const confCls =
+                    item.dataConfidenceLabel === 'HIGH'
+                      ? 'text-emerald-700'
+                      : item.dataConfidenceLabel === 'MODERATE'
+                        ? 'text-amber-700'
+                        : 'text-rose-700';
+
                   return (
                     <tr
                       key={item.symbol}
                       onClick={() => onSelectSymbol(item.symbol)}
                       className="hover:bg-slate-50 cursor-pointer transition-colors"
                     >
-                      <td className="py-2.5 px-4 whitespace-nowrap font-mono">
-                        <div className="font-semibold text-indigo-800">{item.nextResultDate}</div>
-                        <div className="text-[10px] text-slate-500">
-                          in {item.daysToResult}d {item.isResultEstimate ? '· Est' : '· BSE'}
+                      <td className="py-2.5 px-4 whitespace-nowrap font-mono align-top">
+                        <div className="font-semibold text-indigo-900">
+                          {item.nextResultDate || 'UNAVAILABLE'}
                         </div>
+                        <div className="mt-0.5 flex items-center gap-1.5">
+                          <span
+                            title={`Source: ${item.resultSource || 'Unknown'}${item.resultDateUpdatedUtc ? ` · Updated ${item.resultDateUpdatedUtc}` : ''}`}
+                            className={`px-1.5 py-0.5 text-[9px] font-semibold border rounded ${dateBadgeCls}`}
+                          >
+                            {item.resultDateStatus}
+                          </span>
+                          {item.daysToResult !== null && (
+                            <span className="text-[10px] text-slate-600">in {item.daysToResult}d</span>
+                          )}
+                        </div>
+                        {item.tradePlan?.newEntryRestricted && (
+                          <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-semibold bg-rose-100 text-rose-800 border border-rose-300 rounded">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            ≤5d GAP RISK
+                          </div>
+                        )}
                       </td>
-                      <td className="py-2.5 px-3">
+                      <td className="py-2.5 px-3 align-top">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-mono font-semibold text-blue-700">{item.symbol}</span>
                           {getCapShortLabel(item.marketCapCategory) && (
@@ -2436,53 +2612,89 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                        <div className="mt-1">
+                          <span className={`inline-block px-1.5 py-0.5 text-[9px] font-mono font-semibold border rounded ${bucketCls}`}>
+                            {bucketLabel}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate max-w-[175px] mt-0.5">
                           {item.companyName || item.sector || '—'}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3">
-                        <span
-                          className={`inline-block px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded border ${
-                            item.resultPolarity3M === 'POSITIVE'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                              : item.resultPolarity3M === 'NEGATIVE'
-                                ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                          }`}
-                        >
-                          {item.resultPolarity3M}
-                        </span>
-                        <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[200px]" title={item.result3MReason}>
-                          {item.result3MReason}
+                      <td className="py-2.5 px-3 font-mono align-top whitespace-nowrap">
+                        <div className="font-semibold text-slate-900">
+                          Opp: {item.opportunityScore ?? 0}/100
+                        </div>
+                        <div className={`text-[10px] font-semibold ${confCls}`}>
+                          Conf: {item.dataConfidenceLabel ?? 'LOW'} ({item.dataConfidenceScore ?? 0}%)
+                        </div>
+                        {item.opportunityBreakdown?.degradedScoring && (
+                          <div
+                            title={item.opportunityBreakdown.missingEvidenceFlags.join(' · ')}
+                            className="text-[9px] text-amber-700 mt-0.5"
+                          >
+                            Degraded ({item.opportunityBreakdown.missingEvidenceFlags.length} missing)
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span
+                            className={`inline-block px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded border ${
+                              item.resultPolarity3M === 'POSITIVE'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : item.resultPolarity3M === 'NEGATIVE'
+                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            {item.resultPolarity3M}
+                          </span>
+                          {item.businessTrend && (
+                            <span className="px-1.5 py-0.5 text-[9px] font-mono bg-slate-100 text-slate-700 border border-slate-200 rounded">
+                              {item.businessTrend.classification}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5 truncate max-w-[195px]" title={item.businessTrend?.summary || item.result3MReason}>
+                          {item.businessTrend?.quartersAvailable
+                            ? `${item.businessTrend.quartersAvailable}Q · ${item.businessTrend.opmDeltaBps !== null ? `OPM ${item.businessTrend.opmDeltaBps >= 0 ? '+' : ''}${item.businessTrend.opmDeltaBps}bps` : item.result3MReason}`
+                            : item.result3MReason}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 font-mono">
-                        <div
-                          className={
-                            item.swingTier === 'TIER_1_READY'
-                              ? 'text-emerald-700 font-semibold'
-                              : item.swingTier === 'TIER_2_ACCUMULATION'
-                                ? 'text-blue-700 font-medium'
-                                : item.swingTier === 'TIER_3_RVOL_WATCH'
-                                  ? 'text-amber-700'
-                                  : 'text-slate-500'
-                          }
-                        >
-                          {item.swingTier}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          Deliv: {item.deliveryCategory}
-                        </div>
+                      <td className="py-2.5 px-3 font-mono align-top whitespace-nowrap">
+                        {item.tradePlan?.newEntryRestricted ? (
+                          <div className="text-[10px] text-rose-700 font-semibold max-w-[155px] whitespace-normal leading-tight">
+                            Entry Restricted (≤5d event gap risk)
+                          </div>
+                        ) : item.tradePlan && item.tradePlan.entryZoneLow !== null && item.tradePlan.stopLoss !== null ? (
+                          <>
+                            <div className="text-slate-900">
+                              E: ₹{item.tradePlan.entryZoneLow.toFixed(1)}–{item.tradePlan.entryZoneHigh?.toFixed(1)}
+                            </div>
+                            <div className="text-[10px] text-slate-600">
+                              SL: ₹{item.tradePlan.stopLoss.toFixed(1)} ({item.tradePlan.stopDistancePct?.toFixed(1)}%)
+                            </div>
+                            <div className={`text-[10px] font-semibold ${item.tradePlan.rrValid ? 'text-emerald-700' : 'text-rose-700'}`}>
+                              T1: ₹{item.tradePlan.target1?.toFixed(1) ?? '—'} · R:R {item.tradePlan.rewardRiskRatio !== null ? `1:${item.tradePlan.rewardRiskRatio.toFixed(2)}` : '—'}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="text-slate-400">Plan unavailable</span>
+                        )}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono">
+                      <td className="py-2.5 px-3 text-right font-mono align-top">
                         <div className={item.rvol !== null && item.rvol > 1.5 ? 'text-blue-700 font-semibold' : 'text-slate-700'}>
                           {item.rvol !== null ? `${item.rvol.toFixed(2)}x` : '—'}
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          {item.delivPer !== null ? `${item.delivPer.toFixed(1)}%` : '—'}
+                          {item.delivPer !== null ? `${item.delivPer.toFixed(1)}%` : '—'} · {item.deliveryCategory}
+                        </div>
+                        <div className="text-[9px] text-slate-400">
+                          {item.swingTier}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono">
+                      <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap align-top">
                         <div className="text-slate-900">₹{item.closePrice.toFixed(2)}</div>
                         {item.changePct !== null && (
                           <div className={`text-[10px] ${item.changePct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
@@ -2490,9 +2702,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             {item.changePct.toFixed(2)}%
                           </div>
                         )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
-                        {hasLive ? (() => {
+                        {hasLive && (() => {
                           const freshness = evaluateQuoteFreshness({
                             lastUpdated: lq!.lastUpdated,
                             marketTimeUnixSec: lq!.marketTimestampSec,
@@ -2501,28 +2711,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             marketState: lq!.marketState,
                           });
                           return (
-                          <div>
-                            <div className="font-semibold text-slate-900 inline-flex items-center gap-1">
+                          <div className="mt-0.5 border-t border-slate-100 pt-0.5">
+                            <div className="font-semibold text-slate-800 inline-flex items-center gap-1 text-[10px]">
                               {freshness.isLive && (
                                 <span
                                   className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
                                   title="Live current session quote"
                                 />
                               )}
-                              <span>₹{(lq!.livePrice as number).toFixed(2)}</span>
-                              {freshness.badgeLabel && (
-                                <span
-                                  className={`px-1 py-0.5 rounded text-[9px] font-bold uppercase text-white ${
-                                    freshness.isStale ? 'bg-rose-600' : 'bg-slate-600'
-                                  }`}
-                                >
-                                  {freshness.badgeLabel}
-                                </span>
-                              )}
+                              <span>Live ₹{(lq!.livePrice as number).toFixed(2)}</span>
                             </div>
                             {liveDiffPct !== null && (
                               <div
-                                className={`text-[10px] font-semibold ${
+                                className={`text-[9px] font-semibold ${
                                   freshness.isStale
                                     ? 'text-slate-500'
                                     : liveDiffPct >= 0
@@ -2536,11 +2737,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             )}
                           </div>
                           );
-                        })() : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        })()}
                       </td>
-                      <td className="py-2.5 px-4 text-right font-mono">
+                      <td className="py-2.5 px-4 text-right font-mono align-top">
                         {item.bulkBlockDealsCount > 0 ? (
                           <div>
                             <span
@@ -2572,7 +2771,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="p-8 text-center text-xs text-slate-500">Loading upcoming results...</div>
           ) : !upcomingData || upcomingData.items.length === 0 ? (
             <div className="py-8 px-4 text-center text-xs text-slate-500">
-              No upcoming result stocks match the selected filter ({upcomingWindow}). Note: NSE Q3 results typically start in early Jan; try &ldquo;All Upcoming&rdquo;.
+              No upcoming result stocks match the selected filter ({upcomingBucket} / {upcomingDateStatus} / {upcomingWindow}).
             </div>
           ) : (
             upcomingData.items.map((item) => {
@@ -2591,6 +2790,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     marketState: lq!.marketState,
                   })
                 : null;
+              const bucketLabel =
+                item.setupBucket === 'PRE_RESULT_BUYING_SETUP'
+                  ? 'PRE-RESULT BUYING SETUP'
+                  : item.setupBucket === 'EARLY_OPPORTUNITY'
+                    ? 'EARLY OPPORTUNITY'
+                    : 'RESULT RISK / AVOID';
 
               return (
                 <div
@@ -2601,6 +2806,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-sm font-bold text-blue-700">{item.symbol}</span>
+                        <span
+                          className={`px-1.5 py-0.5 text-[9px] font-mono font-semibold border rounded ${
+                            item.setupBucket === 'PRE_RESULT_BUYING_SETUP'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : item.setupBucket === 'EARLY_OPPORTUNITY'
+                                ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                : 'bg-rose-50 text-rose-800 border-rose-200'
+                          }`}
+                        >
+                          {bucketLabel}
+                        </span>
                         {getCapShortLabel(item.marketCapCategory) && (
                           <span
                             title={item.marketCapCr ? `MCap ₹${item.marketCapCr.toLocaleString('en-IN')} Cr` : undefined}
@@ -2611,14 +2827,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             {getCapShortLabel(item.marketCapCategory)}
                           </span>
                         )}
-                        {item.isIpo && (
-                          <span className="px-1 py-0.5 text-[9px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
-                            IPO
-                          </span>
-                        )}
                       </div>
-                      <div className="text-xs font-mono font-semibold text-indigo-800 mt-0.5">
-                        {item.nextResultDate} (in {item.daysToResult}d {item.isResultEstimate ? '· Est' : '· BSE'})
+                      <div className="text-xs font-mono font-semibold text-indigo-800 mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span>{item.nextResultDate || 'Date UNAVAILABLE'}</span>
+                        <span className="px-1 py-0.5 text-[9px] border rounded bg-slate-100 text-slate-700 border-slate-200">
+                          {item.resultDateStatus}
+                        </span>
+                        {item.daysToResult !== null && <span>· in {item.daysToResult}d</span>}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500 truncate max-w-[220px]">
                         {item.companyName || item.sector}
@@ -2626,23 +2841,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     </div>
                     <div className="shrink-0 text-right font-mono">
                       <div className="text-slate-900 font-semibold">₹{item.closePrice.toFixed(2)}</div>
-                      <span className={`inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded border ${
-                        item.resultPolarity3M === 'POSITIVE'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : item.resultPolarity3M === 'NEGATIVE'
-                            ? 'bg-rose-50 text-rose-800 border-rose-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}>
-                        {item.resultPolarity3M}
-                      </span>
+                      <div className="text-[10px] font-semibold text-slate-800">
+                        Opp {item.opportunityScore ?? 0}/100 · {item.dataConfidenceLabel ?? 'LOW'} Conf
+                      </div>
                     </div>
                   </div>
+
+                  {item.tradePlan?.newEntryRestricted && (
+                    <div className="px-2.5 py-1.5 bg-rose-50 border border-rose-200 rounded text-[11px] font-semibold text-rose-800 flex items-center gap-1.5">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      <span>{item.tradePlan.eventGapWarning || 'Results within 5 calendar days — New entry restricted.'}</span>
+                    </div>
+                  )}
 
                   <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-1.5 font-mono text-xs">
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <span className="text-slate-500">Tier / Deliv:</span>{' '}
-                        <span className="font-semibold text-slate-800">{item.swingTier}</span>
+                        <span className="text-slate-500">4Q Trend:</span>{' '}
+                        <span className="font-semibold text-slate-800">
+                          {item.businessTrend?.classification ?? item.resultPolarity3M}
+                        </span>
                       </div>
                       <div>
                         <span className="text-slate-500">RVOL / Deliv%:</span>{' '}
@@ -2654,6 +2872,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         </span>
                       </div>
                     </div>
+                    {item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.stopLoss !== null && (
+                      <div className="pt-1 border-t border-slate-200/60 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-slate-600">
+                          Entry ₹{item.tradePlan.entryZoneLow?.toFixed(1)}–{item.tradePlan.entryZoneHigh?.toFixed(1)} · SL ₹{item.tradePlan.stopLoss.toFixed(1)}
+                        </span>
+                        <span className={item.tradePlan.rrValid ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                          R:R {item.tradePlan.rewardRiskRatio !== null ? `1:${item.tradePlan.rewardRiskRatio.toFixed(2)}` : '—'}
+                        </span>
+                      </div>
+                    )}
                     {item.bulkBlockDealsCount > 0 && (
                       <div className="pt-1 border-t border-slate-200/60 flex items-center justify-between">
                         <span className="text-slate-500">30D Bulk/Block:</span>

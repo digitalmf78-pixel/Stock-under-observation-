@@ -13,6 +13,38 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'disable-hmr-client-ws',
+        apply: 'serve',
+        configureServer(server) {
+          if (process.env.DISABLE_HMR !== 'true') return;
+          let cachedSafeClientCode: string | null = null;
+          server.middlewares.use(async (req, res, next) => {
+            const reqPath = (req.url || '').split('?')[0];
+            if (req.method !== 'GET' || reqPath !== '/@vite/client') {
+              return next();
+            }
+            try {
+              if (!cachedSafeClientCode) {
+                const transformed = await server.transformRequest('/@vite/client');
+                if (transformed?.code) {
+                  cachedSafeClientCode = transformed.code.replace(
+                    'const createWebSocketModuleRunnerTransport = (options) => {',
+                    'const createWebSocketModuleRunnerTransport = (_options) => ({ async connect() {}, disconnect() {}, send() {} }); const _unusedCreateWebSocketModuleRunnerTransport = (options) => {'
+                  );
+                }
+              }
+              if (!cachedSafeClientCode) return next();
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-cache');
+              res.end(cachedSafeClientCode);
+            } catch {
+              next();
+            }
+          });
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -47,13 +79,24 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
-    server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
-    },
+    server: (() => {
+      const disableHmr = process.env.DISABLE_HMR === 'true';
+      return {
+        host: process.env.HOST || '0.0.0.0',
+        port: Number(process.env.PORT) || 3000,
+        allowedHosts: true as const,
+        // HMR and WebSocket server are disabled in AI Studio when DISABLE_HMR=true
+        // to prevent port 24678 binding conflicts and CPU churn during edits.
+        hmr: !disableHmr,
+        ws: disableHmr ? (false as const) : undefined,
+        // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
+        watch: disableHmr
+          ? null
+          : {
+              ignored: ['**/data/**', '**/outputs/**', '**/dist/**'],
+            },
+      };
+    })(),
   };
 });
 

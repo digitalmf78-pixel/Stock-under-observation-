@@ -3,12 +3,14 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   CalendarClock,
   Compass,
   Download,
   RefreshCw,
   Search,
   Star,
+  Timer,
 } from 'lucide-react';
 import type {
   FundamentalFreshness,
@@ -88,8 +90,18 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const [liveError, setLiveError] = useState<string | null>(null);
   const [t1T2ReportOpen, setT1T2ReportOpen] = useState(false);
 
+  // 5-minute periodic auto-refresh state (default 300s = 5 minutes)
+  const AUTO_REFRESH_INTERVAL_SEC = 300;
+  const [autoRefreshEnabled, setAutoRefreshEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('screener_auto_refresh_5m') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [countdownSec, setCountdownSec] = useState<number>(AUTO_REFRESH_INTERVAL_SEC);
+
   useEffect(() => {
-    if (freshnessResetSeq > 0) {
       setDelivery('ALL');
       setLiquidity('ALL');
       setSwingTier('ALL');
@@ -274,6 +286,42 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     return () => controller.abort();
   }, [dataRenderSeq, fetchLiveForRows]);
 
+  // 5-minute periodic auto-refresh timer effect
+  useEffect(() => {
+    try {
+      localStorage.setItem('screener_auto_refresh_5m', String(autoRefreshEnabled));
+    } catch {
+      // ignore storage errors
+    }
+
+    if (!autoRefreshEnabled) {
+      setCountdownSec(AUTO_REFRESH_INTERVAL_SEC);
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      setCountdownSec((prev) => {
+        if (prev <= 1) {
+          // Trigger periodic 5-minute refresh of screener data
+          setRefreshTick((t) => t + 1);
+          return AUTO_REFRESH_INTERVAL_SEC;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, [autoRefreshEnabled, AUTO_REFRESH_INTERVAL_SEC]);
+
+  // When a manual or external refresh occurs, reset countdown to full 5 minutes
+  useEffect(() => {
+    if (autoRefreshEnabled) {
+      setCountdownSec(AUTO_REFRESH_INTERVAL_SEC);
+    }
+  }, [refreshTick, autoRefreshEnabled, AUTO_REFRESH_INTERVAL_SEC]);
+
   const liveSummary = useMemo(() => {
     let availableCount = 0;
     let upCount = 0;
@@ -327,7 +375,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       setDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
     } else {
       setSort(col);
-      setDir('desc');
+      setDir(col === 'symbol' ? 'asc' : 'desc');
     }
   };
 
@@ -429,12 +477,23 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  const SortIcon = ({ col }: { col: string }) => {
-    if (sort !== col) return null;
-    return dir === 'desc' ? (
-      <ArrowDown className="w-3 h-3 inline ml-1" />
-    ) : (
-      <ArrowUp className="w-3 h-3 inline ml-1" />
+  const SortIcon = ({ col, align = 'right' }: { col: string; align?: 'left' | 'right' }) => {
+    const isActive = sort === col;
+    return (
+      <span
+        className={`inline-flex items-center shrink-0 ${align === 'right' ? 'ml-1' : 'ml-1'}`}
+        aria-hidden="true"
+      >
+        {isActive ? (
+          dir === 'desc' ? (
+            <ArrowDown className="w-3.5 h-3.5 text-blue-700" />
+          ) : (
+            <ArrowUp className="w-3.5 h-3.5 text-blue-700" />
+          )
+        ) : (
+          <ArrowUpDown className="w-3 h-3 text-slate-400/60 opacity-0 group-hover:opacity-100 transition-opacity" />
+        )}
+      </span>
     );
   };
 
@@ -1274,6 +1333,79 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
         ) : (
           <>
+          {/* Quick Sort Control Bar (Active Column & Asc/Desc Toggle) */}
+          <div className="px-4 py-2 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-slate-500 font-medium">Sort by:</span>
+              <div
+                role="group"
+                aria-label="Sort Column Quick Selector"
+                className="inline-flex items-center gap-1 p-0.5 bg-slate-200/60 rounded text-xs"
+              >
+                {[
+                  { id: 'rvol', label: 'RVOL' },
+                  { id: 'delivPer', label: 'Delivery %' },
+                  { id: 'changePct', label: 'Price Change' },
+                  { id: 'close', label: 'Price' },
+                  { id: 'symbol', label: 'Symbol' },
+                  { id: 'turnover', label: 'Turnover' },
+                  { id: 'swingTier', label: 'Tier' },
+                ].map((col) => {
+                  const isActive = sort === col.id;
+                  return (
+                    <button
+                      key={col.id}
+                      type="button"
+                      onClick={() => handleSort(col.id)}
+                      aria-pressed={isActive}
+                      className={`px-2 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
+                        isActive
+                          ? 'bg-white text-blue-700 shadow-2xs font-semibold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>{col.label}</span>
+                      {isActive && (
+                        dir === 'desc' ? (
+                          <ArrowDown className="w-3 h-3 text-blue-700" />
+                        ) : (
+                          <ArrowUp className="w-3 h-3 text-blue-700" />
+                        )
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Explicit Ascending / Descending Toggle Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setOffset(0);
+                  setDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+                }}
+                title={`Currently sorted ${dir === 'desc' ? 'Descending (High to Low / Z-A)' : 'Ascending (Low to High / A-Z)'} - click to toggle`}
+                className="px-2.5 py-1 text-xs font-medium bg-white hover:bg-slate-100 border border-slate-200 rounded text-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {dir === 'desc' ? (
+                  <>
+                    <ArrowDown className="w-3.5 h-3.5 text-blue-700" />
+                    <span>High → Low</span>
+                  </>
+                ) : (
+                  <>
+                    <ArrowUp className="w-3.5 h-3.5 text-blue-700" />
+                    <span>Low → High</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="text-[11px] font-mono text-slate-500 hidden sm:block">
+              Click table headers or buttons to toggle ascending / descending
+            </div>
+          </div>
+
           {/* Mobile Card List (md:hidden) */}
           <div className="md:hidden divide-y divide-slate-100">
             {loading && rows.length === 0 ? (
@@ -1465,24 +1597,55 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium select-none">
                   <th
                     onClick={() => handleSort('symbol')}
-                    className="py-2.5 px-4 cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'symbol' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-4 cursor-pointer transition-colors group ${
+                      sort === 'symbol' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="Sort by Symbol (A-Z / Z-A) - click to toggle"
                   >
-                    Symbol <SortIcon col="symbol" />
+                    <div className="flex items-center gap-1">
+                      <span>Symbol</span>
+                      <SortIcon col="symbol" align="left" />
+                    </div>
                   </th>
-                  <th className="py-2.5 px-3">Swing Tier</th>
+                  <th
+                    onClick={() => handleSort('swingTier')}
+                    aria-sort={sort === 'swingTier' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 cursor-pointer transition-colors group ${
+                      sort === 'swingTier' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="Sort by Swing Tier (Tier 1 Ready → Tier 2 Accumulation → Watchlist) - click to toggle"
+                  >
+                    <div className="flex items-center gap-1">
+                      <span>Swing Tier</span>
+                      <SortIcon col="swingTier" align="left" />
+                    </div>
+                  </th>
                   <th
                     onClick={() => handleSort('close')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
-                    title="Previous NSE Bhavcopy EOD Close (scanner basis)"
+                    aria-sort={sort === 'close' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'close' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="Previous NSE Bhavcopy EOD Close (scanner basis) - click to toggle high/low"
                   >
-                    Scanner EOD (₹) <SortIcon col="close" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>Scanner EOD (₹)</span>
+                      <SortIcon col="close" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('changePct')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
-                    title="NSE EOD session % change"
+                    aria-sort={sort === 'changePct' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'changePct' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="NSE EOD session % change - click to toggle gainers / losers"
                   >
-                    EOD Chg % <SortIcon col="changePct" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>EOD Chg %</span>
+                      <SortIcon col="changePct" />
+                    </div>
                   </th>
                   <th
                     className="py-2.5 px-3 text-right whitespace-nowrap"
@@ -1492,58 +1655,121 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   </th>
                   <th
                     onClick={() => handleSort('rvol')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'rvol' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'rvol' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="20-session Relative Volume ratio - click to toggle highest/lowest volume expansion"
                   >
-                    RVOL <SortIcon col="rvol" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>RVOL</span>
+                      <SortIcon col="rvol" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('delivPer')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'delivPer' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'delivPer' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="NSE delivery percentage of traded volume - click to toggle highest/lowest delivery %"
                   >
-                    Deliv % <SortIcon col="delivPer" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>Deliv %</span>
+                      <SortIcon col="delivPer" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('delivQtyRatio')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'delivQtyRatio' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'delivQtyRatio' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="Delivery quantity expansion ratio vs 10D SMA - click to toggle"
                   >
-                    DelivQty Ratio <SortIcon col="delivQtyRatio" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>DelivQty Ratio</span>
+                      <SortIcon col="delivQtyRatio" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('rsi14')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'rsi14' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'rsi14' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="14-period Wilder RSI - click to toggle momentum"
                   >
-                    RSI(14) <SortIcon col="rsi14" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>RSI(14)</span>
+                      <SortIcon col="rsi14" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('atrPct')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'atrPct' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'atrPct' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="14-period ATR as % of close - click to toggle volatility"
                   >
-                    ATR % <SortIcon col="atrPct" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>ATR %</span>
+                      <SortIcon col="atrPct" />
+                    </div>
                   </th>
                   <th className="py-2.5 px-3">Trend (EMA 21/44)</th>
                   <th
                     onClick={() => handleSort('turnover')}
-                    className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'turnover' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                      sort === 'turnover' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="20-day median turnover in ₹ Crore - click to toggle liquidity"
                   >
-                    20D Avg Turn <SortIcon col="turnover" />
+                    <div className="flex items-center justify-end gap-1">
+                      <span>20D Avg Turn</span>
+                      <SortIcon col="turnover" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('uTurn')}
-                    className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'uTurn' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 cursor-pointer transition-colors group ${
+                      sort === 'uTurn' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="U-Turn Support / Top structure status - click to toggle"
                   >
-                    U-Turn <SortIcon col="uTurn" />
+                    <div className="flex items-center gap-1">
+                      <span>U-Turn</span>
+                      <SortIcon col="uTurn" align="left" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('fundamental')}
-                    className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'fundamental' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-3 cursor-pointer transition-colors group ${
+                      sort === 'fundamental' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="Fundamental metric pass count (out of 7) - click to toggle"
                   >
-                    Fundamentals <SortIcon col="fundamental" />
+                    <div className="flex items-center gap-1">
+                      <span>Fundamentals</span>
+                      <SortIcon col="fundamental" align="left" />
+                    </div>
                   </th>
                   <th
                     onClick={() => handleSort('freshness')}
-                    className="py-2.5 px-4 cursor-pointer hover:text-slate-900"
+                    aria-sort={sort === 'freshness' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`py-2.5 px-4 cursor-pointer transition-colors group ${
+                      sort === 'freshness' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
+                    }`}
+                    title="Filing freshness and recency - click to toggle"
                   >
-                    Freshness &amp; Remarks <SortIcon col="freshness" />
+                    <div className="flex items-center gap-1">
+                      <span>Freshness &amp; Remarks</span>
+                      <SortIcon col="freshness" align="left" />
+                    </div>
                   </th>
                 </tr>
               </thead>
@@ -1673,11 +1899,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                 : '—'}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-900">
+                      <td className={`py-2.5 px-3 text-right font-mono ${sort === 'close' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
                         {row.closePrice.toFixed(2)}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono font-medium ${
+                        className={`py-2.5 px-3 text-right font-mono font-medium ${sort === 'changePct' ? 'bg-blue-50/30 font-semibold' : ''} ${
                           (row.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
                         }`}
                       >
@@ -1761,13 +1987,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         })()}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono font-semibold ${
+                        className={`py-2.5 px-3 text-right font-mono font-semibold ${sort === 'rvol' ? 'bg-blue-50/30' : ''} ${
                           row.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-600'
                         }`}
                       >
                         {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-900">
+                      <td className={`py-2.5 px-3 text-right font-mono ${sort === 'delivPer' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
                         {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
                       </td>
                       <td

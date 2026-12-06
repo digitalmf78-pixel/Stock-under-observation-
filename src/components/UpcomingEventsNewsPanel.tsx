@@ -213,7 +213,25 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                       : 'bg-slate-50 border-slate-200'
               }`}
             >
-              <div className="text-slate-600 font-medium">Upcoming Result (Next 3M)</div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-slate-600 font-medium">Upcoming Result (Next 3M)</div>
+                {(() => {
+                  const status =
+                    data.resultDateStatus ??
+                    (data.nextResultDate ? (data.isResultEstimate ? 'ESTIMATED' : 'OFFICIAL') : 'UNAVAILABLE');
+                  const cls =
+                    status === 'OFFICIAL'
+                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                      : status === 'ESTIMATED'
+                        ? 'bg-slate-100 text-slate-700 border-slate-200'
+                        : 'bg-amber-100 text-amber-800 border-amber-200';
+                  return (
+                    <span className={`px-1.5 py-0.5 text-[9px] font-mono font-semibold border rounded ${cls}`}>
+                      {status}
+                    </span>
+                  );
+                })()}
+              </div>
               <div
                 className={`mt-1 font-mono font-semibold ${
                   inNext3M ? 'text-slate-900' : 'text-slate-500'
@@ -226,11 +244,14 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                   <>
                     {data.nextResultDate}
                     {data.daysToResult !== null ? ` · in ${data.daysToResult}d` : ''}
-                    {data.isResultEstimate ? ' (Est)' : ' (Official)'}
                   </>
                 ) : (
-                  'No upcoming result date announced'
+                  'Result date UNAVAILABLE'
                 )}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500 truncate" title={data.resultSource}>
+                Source: {data.resultSource || 'Unavailable'}
+                {data.resultDateUpdatedUtc ? ` · ${data.resultDateUpdatedUtc.slice(0, 10)}` : ''}
               </div>
             </div>
 
@@ -344,6 +365,214 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
               </div>
             </div>
           </div>
+
+          {/* Pre-Result Swing Buying Opportunity Setup & 4-Quarter Financial History */}
+          {(data.setupBucket || data.businessTrend || data.tradePlan || (data.quarterlyHistory && data.quarterlyHistory.length > 0)) && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* Left: Setup Verdict, Opportunity vs Confidence Score Breakdown & Trade Plan */}
+              <div className="border border-slate-200 rounded-md p-3.5 bg-slate-50/60 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`px-2 py-0.5 text-[10px] font-mono font-semibold border rounded ${
+                        data.setupBucket === 'PRE_RESULT_BUYING_SETUP'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                          : data.setupBucket === 'EARLY_OPPORTUNITY'
+                            ? 'bg-blue-50 text-blue-800 border-blue-200'
+                            : 'bg-rose-50 text-rose-800 border-rose-200'
+                      }`}
+                    >
+                      {data.setupBucket === 'PRE_RESULT_BUYING_SETUP'
+                        ? 'PRE-RESULT BUYING SETUP'
+                        : data.setupBucket === 'EARLY_OPPORTUNITY'
+                          ? 'EARLY OPPORTUNITY'
+                          : 'RESULT RISK / AVOID'}
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-slate-900">
+                      Opportunity: {data.opportunityScore ?? 0}/100
+                    </span>
+                  </div>
+                  <span
+                    className={`font-mono text-[11px] font-semibold ${
+                      data.dataConfidenceLabel === 'HIGH'
+                        ? 'text-emerald-700'
+                        : data.dataConfidenceLabel === 'MODERATE'
+                          ? 'text-amber-700'
+                          : 'text-rose-700'
+                    }`}
+                  >
+                    Data Confidence: {data.dataConfidenceLabel ?? 'LOW'} ({data.dataConfidenceScore ?? 0}%)
+                  </span>
+                </div>
+
+                {data.tradePlan?.newEntryRestricted && (
+                  <div className="px-2.5 py-2 bg-rose-50 border border-rose-200 rounded text-[11px] font-semibold text-rose-800 flex items-center gap-1.5">
+                    <ShieldAlert className="w-4 h-4 shrink-0" />
+                    <span>
+                      {data.tradePlan.eventGapWarning ||
+                        'Results within 5 calendar days — New entry restricted due to binary event-gap risk.'}
+                    </span>
+                  </div>
+                )}
+
+                {data.opportunityBreakdown && (
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-mono text-[10px]">
+                    <div className="bg-white border border-slate-200 rounded p-1.5">
+                      <div className="text-slate-400">4Q Trend</div>
+                      <div className="font-semibold text-slate-900">
+                        {data.opportunityBreakdown.businessTrendScore}/25
+                      </div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded p-1.5">
+                      <div className="text-slate-400">Accum</div>
+                      <div className="font-semibold text-slate-900">
+                        {data.opportunityBreakdown.institutionalAccumulationScore}/25
+                      </div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded p-1.5">
+                      <div className="text-slate-400">Price/RS</div>
+                      <div className="font-semibold text-slate-900">
+                        {data.opportunityBreakdown.priceStructureRsScore}/25
+                      </div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded p-1.5">
+                      <div className="text-slate-400">Catalyst</div>
+                      <div className="font-semibold text-slate-900">
+                        {data.opportunityBreakdown.catalystDealScore}/15
+                      </div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded p-1.5">
+                      <div className="text-slate-400">Timing</div>
+                      <div className="font-semibold text-slate-900">
+                        {data.opportunityBreakdown.entryTimingDisciplineScore}/10
+                      </div>
+                    </div>
+                    <div className="bg-white border border-slate-200 rounded p-1.5">
+                      <div className="text-slate-400">Penalty</div>
+                      <div className="font-semibold text-rose-700">
+                        -{data.opportunityBreakdown.penaltyPoints}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {data.priceAction && (
+                  <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded p-2">
+                    <span className="font-semibold text-slate-800">Price Structure &amp; RS:</span>{' '}
+                    {data.priceAction.summary}
+                  </div>
+                )}
+
+                {data.tradePlan && (
+                  <div className="bg-white border border-slate-200 rounded p-2.5 font-mono text-[11px] space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-slate-600">
+                        Entry Zone:{' '}
+                        <strong className="text-slate-900">
+                          {data.tradePlan.entryZoneLow !== null
+                            ? `₹${data.tradePlan.entryZoneLow.toFixed(1)}–₹${data.tradePlan.entryZoneHigh?.toFixed(1)}`
+                            : 'UNAVAILABLE'}
+                        </strong>
+                      </span>
+                      <span className="text-slate-600">
+                        Stop Loss:{' '}
+                        <strong className="text-rose-700">
+                          {data.tradePlan.stopLoss !== null
+                            ? `₹${data.tradePlan.stopLoss.toFixed(1)} (${data.tradePlan.stopDistancePct?.toFixed(1)}%)`
+                            : 'UNAVAILABLE'}
+                        </strong>
+                      </span>
+                      <span className="text-slate-600">
+                        T1 / T2:{' '}
+                        <strong className="text-emerald-700">
+                          {data.tradePlan.target1 !== null
+                            ? `₹${data.tradePlan.target1.toFixed(1)} / ₹${data.tradePlan.target2?.toFixed(1)}`
+                            : 'UNAVAILABLE'}
+                        </strong>
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          data.tradePlan.rrValid ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        R:R{' '}
+                        {data.tradePlan.rewardRiskRatio !== null
+                          ? `1:${data.tradePlan.rewardRiskRatio.toFixed(2)}`
+                          : '—'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500">{data.tradePlan.calculationBasis}</div>
+                  </div>
+                )}
+
+                {data.opportunityBreakdown?.degradedScoring && (
+                  <div className="px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-900">
+                    <strong>Degraded Scoring:</strong> Missing evidence ({data.opportunityBreakdown.missingEvidenceFlags.join(', ')}). Missing fields score 0 and never count as positive evidence.
+                  </div>
+                )}
+              </div>
+
+              {/* Right: 4-Quarter Financial History & Business Trend */}
+              <div className="border border-slate-200 rounded-md p-3.5 bg-white space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-slate-900">
+                    4-Quarter Business Trend:{' '}
+                    <span className="font-mono text-blue-700">
+                      {data.businessTrend?.classification ?? 'INSUFFICIENT_QUARTERS'}
+                    </span>
+                  </div>
+                  <span className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-600 border border-slate-200 rounded">
+                    Analyst Consensus Estimates: UNAVAILABLE
+                  </span>
+                </div>
+
+                {data.businessTrend?.summary && (
+                  <div className="text-[11px] text-slate-600">{data.businessTrend.summary}</div>
+                )}
+
+                {data.quarterlyHistory && data.quarterlyHistory.length > 0 ? (
+                  <div className="overflow-x-auto border border-slate-200 rounded max-h-52 overflow-y-auto">
+                    <table className="w-full text-left border-collapse text-[11px] font-mono">
+                      <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <tr>
+                          <th className="py-1.5 px-2">Quarter</th>
+                          <th className="py-1.5 px-2 text-right">Sales (Cr)</th>
+                          <th className="py-1.5 px-2 text-right">Op Prof</th>
+                          <th className="py-1.5 px-2 text-right">OPM %</th>
+                          <th className="py-1.5 px-2 text-right">Net Prof</th>
+                          <th className="py-1.5 px-2 text-right">EPS</th>
+                          <th className="py-1.5 px-2">Basis</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {[...data.quarterlyHistory].reverse().slice(0, 8).map((q) => (
+                          <tr key={q.period}>
+                            <td className="py-1.5 px-2 text-slate-800 whitespace-nowrap">{q.label || q.period}</td>
+                            <td className="py-1.5 px-2 text-right">{q.salesCr !== null ? q.salesCr.toFixed(1) : '—'}</td>
+                            <td className="py-1.5 px-2 text-right">
+                              {q.operatingProfitCr !== null ? q.operatingProfitCr.toFixed(1) : '—'}
+                            </td>
+                            <td className="py-1.5 px-2 text-right">{q.opmPct !== null ? `${q.opmPct.toFixed(1)}%` : '—'}</td>
+                            <td className="py-1.5 px-2 text-right">
+                              {q.netProfitCr !== null ? q.netProfitCr.toFixed(1) : '—'}
+                            </td>
+                            <td className="py-1.5 px-2 text-right">{q.eps !== null ? q.eps.toFixed(2) : '—'}</td>
+                            <td className="py-1.5 px-2 text-[10px] text-slate-500">
+                              {q.basis || 'Screener'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-500">
+                    4-quarter history not yet cached for {data.symbol}. Refresh fundamentals / Screener data to populate real quarterly financials.
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* 30-Day Bulk & Block Deals Detailed Summary Table */}
           <div className="border border-slate-200 rounded-md overflow-hidden">

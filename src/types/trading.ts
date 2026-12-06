@@ -226,6 +226,11 @@ export interface FundamentalProfile {
   lastUpdatedUtc: string;
   firstTradeDateIso?: string;
   nextEarningsDate?: string;
+  isEarningsDateEstimate?: boolean;
+  resultDateStatus?: ResultDateStatus;
+  resultDateSource?: string;
+  resultDateUpdatedUtc?: string;
+  quarterlyHistory?: QuarterlyFinancialPoint[];
   companyName?: string;
   instrumentType?: string;
   metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
@@ -664,6 +669,11 @@ export interface MarketSentiment {
 export interface SectorDeliveryTrendPoint {
   date: string;
   avgDeliveryPct: number;
+  deliveryVolumeLacs?: number;
+  cumulativeDeliveryVolume?: number;
+  deliveryValueCr?: number;
+  cumulativeDeliveryValueCr?: number;
+  rvol?: number | null;
 }
 
 export interface SectorSentimentItem {
@@ -1149,6 +1159,107 @@ export type ResultPriorityTier =
   | 'BEYOND_3M'
   | 'UNSCHEDULED';
 
+export type ResultDateStatus = 'OFFICIAL' | 'ESTIMATED' | 'UNAVAILABLE';
+
+export interface QuarterlyFinancialPoint {
+  period: string; // YYYY-MM-DD quarter end
+  label?: string; // e.g. Sep 2026
+  salesCr: number | null;
+  operatingProfitCr: number | null;
+  opmPct: number | null;
+  netProfitCr: number | null;
+  eps: number | null;
+  source?: string;
+  basis?: FundamentalReportingBasis;
+}
+
+export type PreResultSetupBucket =
+  | 'EARLY_OPPORTUNITY'
+  | 'PRE_RESULT_BUYING_SETUP'
+  | 'RESULT_RISK_AVOID';
+
+export type PreResultSortBy =
+  | 'OPPORTUNITY_SCORE'
+  | 'DAYS_TO_RESULT'
+  | 'RVOL'
+  | 'RR_RATIO';
+
+export type FourQuarterTrendClassification =
+  | 'STRONG_ACCELERATING'
+  | 'STEADY_GROWTH'
+  | 'TURNAROUND'
+  | 'DECELERATING'
+  | 'WEAK_DECLINING'
+  | 'INSUFFICIENT_QUARTERS';
+
+export interface PreResultBusinessTrend {
+  classification: FourQuarterTrendClassification;
+  quartersAvailable: number;
+  yoySalesGrowthLatestPct: number | null;
+  yoySalesGrowthPriorPct: number | null;
+  yoyProfitGrowthLatestPct: number | null;
+  yoyProfitGrowthPriorPct: number | null;
+  qoqEpsChangePct: number | null;
+  latestOpmPct: number | null;
+  priorYearOpmPct: number | null;
+  opmDeltaBps: number | null;
+  positiveNetProfitQuarters: number;
+  positiveYoYQuartersCount: number;
+  marginExpanding: boolean;
+  revenueProfitAligned: boolean;
+  consensusEstimatesStatus: 'UNAVAILABLE';
+  summary: string;
+}
+
+export interface PreResultPriceActionSummary {
+  runup10dPct: number | null;
+  runup20dPct: number | null;
+  rangeContractionRatio: number | null;
+  isConsolidatingTightly: boolean;
+  supportAbsorptionDetected: boolean;
+  higherLowStructure: boolean;
+  nearEma21Pullback: boolean;
+  isOverextended: boolean;
+  overextensionReasons: string[];
+  niftyRsPct: number | null;
+  niftyRsStatus: 'OUTPERFORMING' | 'UNDERPERFORMING' | 'NEUTRAL' | 'NOT AVAILABLE';
+  sectorRsPct: number | null;
+  sectorRsStatus: 'OUTPERFORMING' | 'UNDERPERFORMING' | 'NEUTRAL' | 'NOT AVAILABLE';
+  accumulationStageLabel: string;
+  accumulationScore15: number | null;
+  summary: string;
+}
+
+export interface PreResultTradePlan {
+  entryZoneLow: number | null;
+  entryZoneHigh: number | null;
+  stopLoss: number | null;
+  stopDistancePct: number | null;
+  target1: number | null;
+  target2: number | null;
+  rewardRiskRatio: number | null;
+  rrValid: boolean;
+  eventRiskLevel: 'HIGH_IMMINENT' | 'MODERATE' | 'LOW' | 'UNSCHEDULED';
+  newEntryRestricted: boolean;
+  eventGapWarning: string | null;
+  calculationBasis: string;
+}
+
+export interface PreResultOpportunityScoreBreakdown {
+  totalScore: number;
+  businessTrendScore: number;
+  institutionalAccumulationScore: number;
+  priceStructureRsScore: number;
+  catalystDealScore: number;
+  entryTimingDisciplineScore: number;
+  penaltyPoints: number;
+  degradedScoring: boolean;
+  dataConfidenceScore: number;
+  dataConfidenceLabel: 'HIGH' | 'MODERATE' | 'LOW';
+  missingEvidenceFlags: string[];
+  rationale: string[];
+}
+
 export type RejectionGateVerdict =
   | 'PASS_OBSERVATION'
   | 'REJECT_NEGATIVE_RESULT'
@@ -1274,6 +1385,21 @@ export interface StockCatalystProfile {
   marketCapCategory?: MarketCapCategory;
   ema21AboveEma44?: boolean | null;
   ema21Cross44Bullish?: boolean | null;
+  resultDateStatus?: ResultDateStatus;
+  resultDateUpdatedUtc?: string;
+  quarterlyHistory?: QuarterlyFinancialPoint[];
+  businessTrend?: PreResultBusinessTrend;
+  priceAction?: PreResultPriceActionSummary;
+  tradePlan?: PreResultTradePlan;
+  setupBucket?: PreResultSetupBucket;
+  opportunityScore?: number;
+  dataConfidenceScore?: number;
+  dataConfidenceLabel?: 'HIGH' | 'MODERATE' | 'LOW';
+  opportunityBreakdown?: PreResultOpportunityScoreBreakdown;
+  delivPer?: number | null;
+  delivQtyRatio?: number | null;
+  avgTurnover20DCr?: number | null;
+  isT2tSeries?: boolean;
 }
 
 export interface CatalystScreenerResponse {
@@ -1291,6 +1417,12 @@ export interface CatalystScreenerResponse {
     rejectNo3mResult: number;
     pendingVerification: number;
   };
+  bucketCounts?: {
+    earlyOpportunity: number;
+    preResultBuyingSetup: number;
+    resultRiskAvoid: number;
+  };
+  sortBy?: PreResultSortBy;
   bulkBlockStats: {
     available: boolean;
     totalDeals30D: number;
@@ -1318,10 +1450,12 @@ export interface UpcomingResultStockItem {
   sector: string;
   isIpo: boolean;
   nextResultDate: string;
-  daysToResult: number;
+  daysToResult: number | null;
   resultPriority: ResultPriorityTier;
   resultSource: string;
   isResultEstimate: boolean;
+  resultDateStatus: ResultDateStatus;
+  resultDateUpdatedUtc?: string;
   resultPolarity3M: 'POSITIVE' | 'NEGATIVE' | 'UNKNOWN';
   result3MReason: string;
   rejectionGate: RejectionGateVerdict;
@@ -1329,6 +1463,15 @@ export interface UpcomingResultStockItem {
   revenueGrowthPct: number | null;
   epsPrev: number | null;
   epsCurr: number | null;
+  quarterlyHistory?: QuarterlyFinancialPoint[];
+  businessTrend?: PreResultBusinessTrend;
+  priceAction?: PreResultPriceActionSummary;
+  tradePlan?: PreResultTradePlan;
+  setupBucket?: PreResultSetupBucket;
+  opportunityScore?: number;
+  dataConfidenceScore?: number;
+  dataConfidenceLabel?: 'HIGH' | 'MODERATE' | 'LOW';
+  opportunityBreakdown?: PreResultOpportunityScoreBreakdown;
   closePrice: number;
   changePct: number | null;
   swingTier: SwingTier;
@@ -1341,6 +1484,21 @@ export interface UpcomingResultStockItem {
   fundamentalFreshness: FundamentalFreshness;
   bulkBlockNetCr: number;
   bulkBlockDealsCount: number;
+  bulkBlockSentiment?: BulkBlock30DSummary['sentiment'];
+  bulkBlockTwoWayOffsetting?: boolean;
+  orderWinsCount?: number;
+  announcementsCount?: number;
+  avgTurnover20DCr?: number | null;
+  liquidityPass?: boolean;
+  isT2tSeries?: boolean;
+  rsi14?: number | null;
+  atr14?: number | null;
+  ema21?: number | null;
+  ema44?: number | null;
+  aboveEma21?: boolean | null;
+  aboveEma44?: boolean | null;
+  relativeStrengthNifty?: number | null;
+  sectorRsPct?: number | null;
   marketCapCr?: number | null;
   marketCapCategory?: MarketCapCategory;
   ema21AboveEma44?: boolean | null;
@@ -1349,6 +1507,7 @@ export interface UpcomingResultStockItem {
 
 export interface UpcomingResultObservationResponse {
   asOfDate: string;
+  sortBy?: PreResultSortBy;
   totalUpcoming: number;
   total: number;
   counts: {
@@ -1360,6 +1519,12 @@ export interface UpcomingResultObservationResponse {
     negative3m: number;
     unknown3m: number;
     swingOrDelivAb: number;
+    earlyOpportunity?: number;
+    preResultBuyingSetup?: number;
+    resultRiskAvoid?: number;
+    officialDateCount?: number;
+    estimatedDateCount?: number;
+    unavailableDateCount?: number;
   };
   items: UpcomingResultStockItem[];
 }

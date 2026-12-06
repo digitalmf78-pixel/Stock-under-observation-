@@ -1,15 +1,25 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NSEApi } from 'nse-bse-api';
+import { NSEApi, NSEClient } from 'nse-bse-api';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import type {
   BulkBlock30DSummary,
   BulkBlockDealItem,
   CatalystScreenerResponse,
   CorporateAnnouncementItem,
+  DailyBhavRow,
+  FourQuarterTrendClassification,
   FundamentalProfile,
+  PreResultBusinessTrend,
+  PreResultOpportunityScoreBreakdown,
+  PreResultPriceActionSummary,
+  PreResultSetupBucket,
+  PreResultSortBy,
+  PreResultTradePlan,
+  QuarterlyFinancialPoint,
   RejectionGateVerdict,
+  ResultDateStatus,
   ResultPriorityTier,
   ScreenerRow,
   StockCatalystProfile,
@@ -17,6 +27,11 @@ import type {
   UpcomingResultObservationResponse,
   UpcomingResultStockItem,
 } from '../src/types/trading.ts';
+import {
+  evaluateAccumulationDistribution,
+  evaluatePriceStructure,
+  evaluateVolumeProfile,
+} from './institutionalFootprintEngine.ts';
 import {
   atomicWriteJsonSync,
   readJsonSafe,
@@ -46,13 +61,28 @@ function getNseHttpClient(): NSEApi.HttpClient {
   return sharedNseHttpClient;
 }
 
+let sharedNseAnnouncementsClient: NSEClient | null = null;
+function getNseAnnouncementsClient(): NSEClient {
+  if (!sharedNseAnnouncementsClient) {
+    const cookieDir = path.join(os.tmpdir(), 'nse-bse-api-cache');
+    fs.mkdirSync(cookieDir, { recursive: true });
+    sharedNseAnnouncementsClient = new NSEClient(cookieDir, {
+      server: true,
+      timeout: 7000,
+    });
+  }
+  return sharedNseAnnouncementsClient;
+}
+
 interface CachedStockCatalyst {
   symbol: string;
   companyName: string;
   bseScripCode?: string;
   nextResultDate: string;
   isResultEstimate: boolean;
+  resultDateStatus?: ResultDateStatus;
   resultSource: string;
+  resultDateUpdatedUtc?: string;
   news7D: StockNewsItem[];
   announcements: CorporateAnnouncementItem[];
   fetchedAtUtc: string;
@@ -1255,6 +1285,13 @@ export async function syncUniverseQuoteCalendarAndIpo(
             }
 
             const prev = existingOverrides[sym];
+            const prevOfficialFuture = Boolean(
+              prev?.nextEarningsDate &&
+                /^\d{4}-\d{2}-\d{2}$/.test(prev.nextEarningsDate) &&
+                prev.nextEarningsDate >= activeRefIso &&
+                (prev.resultDateStatus === 'OFFICIAL' || prev.isEarningsDateEstimate === false)
+            );
+            const syncNowIso = new Date().toISOString();
 
             if (firstTradeDateIso || nextEarningsDate || companyName) {
               updatedCount++;
@@ -1268,7 +1305,29 @@ export async function syncUniverseQuoteCalendarAndIpo(
                 providerSector: prev?.providerSector || '',
                 companyName: companyName || prev?.companyName,
                 firstTradeDateIso: firstTradeDateIso || prev?.firstTradeDateIso,
-                nextEarningsDate: nextEarningsDate || prev?.nextEarningsDate,
+                nextEarningsDate: prevOfficialFuture
+                  ? prev?.nextEarningsDate
+                  : nextEarningsDate || prev?.nextEarningsDate,
+                isEarningsDateEstimate: prevOfficialFuture
+                  ? false
+                  : nextEarningsDate
+                    ? true
+                    : prev?.isEarningsDateEstimate,
+                resultDateStatus: prevOfficialFuture
+                  ? 'OFFICIAL'
+                  : nextEarningsDate
+                    ? 'ESTIMATED'
+                    : prev?.resultDateStatus,
+                resultDateSource: prevOfficialFuture
+                  ? prev?.resultDateSource
+                  : nextEarningsDate
+                    ? 'Yahoo Finance Calendar'
+                    : prev?.resultDateSource,
+                resultDateUpdatedUtc: prevOfficialFuture
+                  ? prev?.resultDateUpdatedUtc
+                  : nextEarningsDate
+                    ? syncNowIso
+                    : prev?.resultDateUpdatedUtc,
                 revenueGrowthPct: prev?.revenueGrowthPct ?? null,
                 profitGrowthPct: prev?.profitGrowthPct ?? null,
                 roePct: prev?.roePct ?? null,
@@ -1289,7 +1348,7 @@ export async function syncUniverseQuoteCalendarAndIpo(
                 epsCurrPeriod: prev?.epsCurrPeriod || '',
                 epsTtmPrev: prev?.epsTtmPrev ?? null,
                 epsTtmCurr: prev?.epsTtmCurr ?? null,
-                fetchedAtUtc: prev?.fetchedAtUtc || new Date().toISOString(),
+                fetchedAtUtc: prev?.fetchedAtUtc || syncNowIso,
               });
             }
           }
@@ -1640,6 +1699,493 @@ export function computeResultPriorityTier(
   return { tier: 'BEYOND_3M', daysToResult: days };
 }
 
+export interface ResultDateCandidateInput {
+  officialNseBoardDate?: string;
+  officialNseSource?: string;
+  officialNseUpdatedUtc?: string;
+  officialBseBoardDate?: string;
+  officialBseSource?: string;
+  officialBseUpdatedUtc?: string;
+  cachedDate?: string;
+  cachedIsEstimate?: boolean;
+  cachedSource?: string;
+  cachedStatus?: ResultDateStatus;
+  cachedUpdatedUtc?: string;
+  fundDate?: string;
+  fundIsEstimate?: boolean;
+  fundSource?: string;
+  fundStatus?: ResultDateStatus;
+  fundUpdatedUtc?: string;
+  rowDate?: string;
+  refIso: string;
+}
+
+export interface ReconciledResultDate {
+  nextResultDate: string;
+  daysToResult: number | null;
+  resultPriority: ResultPriorityTier;
+  resultDateStatus: ResultDateStatus;
+  isResultEstimate: boolean;
+  resultSource: string;
+  resultDateUpdatedUtc: string;
+}
+
+function isFutureIsoDate(d: string | undefined, refIso: string): d is string {
+  return Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= refIso);
+}
+
+function isOfficialSourceLabel(src: string | undefined): boolean {
+  const s = (src || '').toLowerCase();
+  if (!s || s.includes('yahoo')) return false;
+  return (
+    s.includes('nse') ||
+    s.includes('bse') ||
+    s.includes('board meeting') ||
+    s.includes('forthcoming') ||
+    s.includes('exchange')
+  );
+}
+
+export function reconcileUpcomingResultDate(
+  input: ResultDateCandidateInput
+): ReconciledResultDate {
+  const { refIso } = input;
+  const officialCandidates: Array<{ date: string; source: string; updatedUtc: string; rank: number }> = [];
+
+  if (isFutureIsoDate(input.officialNseBoardDate, refIso)) {
+    officialCandidates.push({
+      date: input.officialNseBoardDate,
+      source: input.officialNseSource || 'NSE Board Meeting Filing',
+      updatedUtc: input.officialNseUpdatedUtc || '',
+      rank: 0,
+    });
+  }
+  if (isFutureIsoDate(input.officialBseBoardDate, refIso)) {
+    officialCandidates.push({
+      date: input.officialBseBoardDate,
+      source: input.officialBseSource || 'BSE Board Meeting Filing',
+      updatedUtc: input.officialBseUpdatedUtc || '',
+      rank: 1,
+    });
+  }
+  if (
+    isFutureIsoDate(input.fundDate, refIso) &&
+    (input.fundStatus === 'OFFICIAL' ||
+      (input.fundIsEstimate === false && isOfficialSourceLabel(input.fundSource)))
+  ) {
+    officialCandidates.push({
+      date: input.fundDate,
+      source: input.fundSource || 'BSE Forthcoming Results',
+      updatedUtc: input.fundUpdatedUtc || '',
+      rank: 2,
+    });
+  }
+  if (
+    isFutureIsoDate(input.cachedDate, refIso) &&
+    (input.cachedStatus === 'OFFICIAL' ||
+      (input.cachedIsEstimate === false && isOfficialSourceLabel(input.cachedSource)))
+  ) {
+    officialCandidates.push({
+      date: input.cachedDate,
+      source: input.cachedSource || 'BSE/NSE Official Filing',
+      updatedUtc: input.cachedUpdatedUtc || '',
+      rank: 3,
+    });
+  }
+
+  if (officialCandidates.length > 0) {
+    officialCandidates.sort((a, b) => a.rank - b.rank || a.date.localeCompare(b.date));
+    const win = officialCandidates[0];
+    const { tier, daysToResult } = computeResultPriorityTier(win.date, refIso);
+    return {
+      nextResultDate: win.date,
+      daysToResult,
+      resultPriority: tier,
+      resultDateStatus: 'OFFICIAL',
+      isResultEstimate: false,
+      resultSource: win.source,
+      resultDateUpdatedUtc: win.updatedUtc,
+    };
+  }
+
+  const estimatedCandidates: Array<{ date: string; source: string; updatedUtc: string }> = [];
+  if (isFutureIsoDate(input.cachedDate, refIso)) {
+    estimatedCandidates.push({
+      date: input.cachedDate,
+      source:
+        input.cachedSource && !isOfficialSourceLabel(input.cachedSource)
+          ? input.cachedSource
+          : 'Yahoo Finance Calendar',
+      updatedUtc: input.cachedUpdatedUtc || '',
+    });
+  }
+  if (isFutureIsoDate(input.fundDate, refIso)) {
+    estimatedCandidates.push({
+      date: input.fundDate,
+      source:
+        input.fundSource && !isOfficialSourceLabel(input.fundSource)
+          ? input.fundSource
+          : 'Yahoo Finance Calendar',
+      updatedUtc: input.fundUpdatedUtc || '',
+    });
+  }
+  if (isFutureIsoDate(input.rowDate, refIso)) {
+    estimatedCandidates.push({
+      date: input.rowDate,
+      source: 'Yahoo Finance Calendar',
+      updatedUtc: input.fundUpdatedUtc || input.cachedUpdatedUtc || '',
+    });
+  }
+
+  if (estimatedCandidates.length > 0) {
+    estimatedCandidates.sort((a, b) => a.date.localeCompare(b.date));
+    const est = estimatedCandidates[0];
+    const { tier, daysToResult } = computeResultPriorityTier(est.date, refIso);
+    return {
+      nextResultDate: est.date,
+      daysToResult,
+      resultPriority: tier,
+      resultDateStatus: 'ESTIMATED',
+      isResultEstimate: true,
+      resultSource: est.source || 'Yahoo Finance Calendar',
+      resultDateUpdatedUtc: est.updatedUtc,
+    };
+  }
+
+  return {
+    nextResultDate: '',
+    daysToResult: null,
+    resultPriority: 'UNSCHEDULED',
+    resultDateStatus: 'UNAVAILABLE',
+    isResultEstimate: true,
+    resultSource: 'UNAVAILABLE',
+    resultDateUpdatedUtc: '',
+  };
+}
+
+function extractIsoDateFromAnnouncementText(text: string, refIso: string): string {
+  const ymdMatch = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (ymdMatch) {
+    const iso = `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}`;
+    if (iso >= refIso) return iso;
+  }
+  const dmyMatch = text.match(/\b(\d{2})[/-](\d{2})[/-](\d{4})\b/);
+  if (dmyMatch) {
+    const iso = `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+    if (iso >= refIso) return iso;
+  }
+  const monthMap: Record<string, string> = {
+    JAN: '01', JANUARY: '01', FEB: '02', FEBRUARY: '02', MAR: '03', MARCH: '03',
+    APR: '04', APRIL: '04', MAY: '05', JUN: '06', JUNE: '06',
+    JUL: '07', JULY: '07', AUG: '08', AUGUST: '08', SEP: '09', SEPTEMBER: '09',
+    OCT: '10', OCTOBER: '10', NOV: '11', NOVEMBER: '11', DEC: '12', DECEMBER: '12',
+  };
+  const namedMatch = text.match(
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|September|Oct|October|Nov|November|Dec|December)[,\s]+(\d{4})\b/i
+  );
+  if (namedMatch) {
+    const mm = monthMap[namedMatch[2].toUpperCase()];
+    if (mm) {
+      const iso = `${namedMatch[3]}-${mm}-${namedMatch[1].padStart(2, '0')}`;
+      if (iso >= refIso) return iso;
+    }
+  }
+  return '';
+}
+
+export async function fetchNseBoardMeetingDate(
+  symbol: string,
+  refIso: string
+): Promise<{ boardResultDate: string; items: CorporateAnnouncementItem[] }> {
+  const sym = symbol.trim().toUpperCase();
+  try {
+    const nse = getNseAnnouncementsClient();
+    const toDate = new Date();
+    const fromDate = new Date(toDate.getTime() - 35 * 86_400_000);
+    const raw = await Promise.race([
+      nse.announcements({
+        index: 'equities',
+        symbol: sym,
+        from_date: fromDate,
+        to_date: toDate,
+      }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5500)),
+    ]);
+    const rows = Array.isArray(raw) ? raw : [];
+    const items: CorporateAnnouncementItem[] = [];
+    let boardResultDate = '';
+    for (const r of rows.slice(0, 15) as Array<Record<string, unknown>>) {
+      const subject = String(r.desc ?? '').replace(/\r?\n/g, ' ').trim();
+      const details = String(r.attchmntText ?? '').replace(/\r?\n/g, ' ').trim();
+      const dtRaw = String(r.an_dt ?? r.sort_date ?? '').slice(0, 10);
+      const attachmentUrl = String(r.attchmntFile ?? '').trim();
+      const combined = `${subject} ${details}`;
+      const lower = combined.toLowerCase();
+      let category: CorporateAnnouncementItem['category'] = 'GENERAL';
+      if (/\b(order|contract|letter of award|loa|work order|bagged|awarded|purchase order|supply agreement)\b/i.test(lower)) {
+        category = 'ORDER_WIN';
+      } else if (/\b(board meeting|financial result|unaudited|audited|quarter ended)\b/i.test(lower)) {
+        category = 'RESULTS_BOARD_MEETING';
+        if (!boardResultDate) {
+          boardResultDate = extractIsoDateFromAnnouncementText(combined, refIso);
+        }
+      } else if (/\b(acquisition|joint venture|capex|expansion|qip|preferential|rights|allotment)\b/i.test(lower)) {
+        category = 'EXPANSION_FUNDRAISE';
+      } else if (/\b(dividend|bonus|split|buyback|agm|egm|record date)\b/i.test(lower)) {
+        category = 'CORPORATE_ACTION';
+      }
+      if (subject) {
+        const assessed = classifyNewsHeadline(`${subject}. ${details}`, {
+          source: 'NSE Filing',
+          kind: 'ANNOUNCEMENT',
+          categoryHint: category,
+        });
+        items.push({
+          date: dtRaw,
+          symbol: sym,
+          category,
+          subject,
+          details,
+          attachmentUrl,
+          sentiment: assessed.sentiment,
+          classification: assessed.classification,
+          verificationStatus: assessed.verificationStatus,
+          negatedRiskCleared: assessed.negatedRiskCleared,
+          isRiskAlert: assessed.isRiskAlert,
+        });
+      }
+    }
+    return { boardResultDate, items };
+  } catch {
+    return { boardResultDate: '', items: [] };
+  }
+}
+
+export function evaluate4QuarterBusinessTrend(
+  fund: FundamentalProfile | undefined
+): PreResultBusinessTrend {
+  const rawList = Array.isArray(fund?.quarterlyHistory) ? fund.quarterlyHistory : [];
+  const byPeriod = new Map<string, QuarterlyFinancialPoint>();
+  for (const q of rawList) {
+    if (!q || !/^\d{4}-\d{2}-\d{2}$/.test(q.period)) continue;
+    if (q.salesCr === null && q.netProfitCr === null && q.eps === null && q.operatingProfitCr === null) {
+      continue;
+    }
+    byPeriod.set(q.period, q);
+  }
+  const quarters = Array.from(byPeriod.values()).sort((a, b) => a.period.localeCompare(b.period));
+  const quartersAvailable = quarters.length;
+
+  const computeGrowth = (curr: number | null, prev: number | null): number | null => {
+    if (curr === null || prev === null || prev <= 0) return null;
+    return Number((((curr - prev) / prev) * 100).toFixed(2));
+  };
+
+  const deriveOpm = (q: QuarterlyFinancialPoint | undefined): number | null => {
+    if (!q) return null;
+    if (q.opmPct !== null && Number.isFinite(q.opmPct)) return Number(q.opmPct.toFixed(2));
+    if (q.operatingProfitCr !== null && q.salesCr !== null && q.salesCr > 0) {
+      return Number(((q.operatingProfitCr / q.salesCr) * 100).toFixed(2));
+    }
+    return null;
+  };
+
+  const findYoYMatch = (q: QuarterlyFinancialPoint): QuarterlyFinancialPoint | undefined => {
+    const qMs = Date.parse(`${q.period}T00:00:00Z`);
+    if (!Number.isFinite(qMs)) return undefined;
+    return quarters.find((cand) => {
+      if (cand.period === q.period) return false;
+      const diffDays = (qMs - Date.parse(`${cand.period}T00:00:00Z`)) / 86400000;
+      return diffDays >= 340 && diffDays <= 390;
+    });
+  };
+
+  const qCurr = quarters[quarters.length - 1];
+  const qPrev1 = quarters.length >= 2 ? quarters[quarters.length - 2] : undefined;
+  const qCurrYoY = qCurr ? findYoYMatch(qCurr) : undefined;
+  const qPrev1YoY = qPrev1 ? findYoYMatch(qPrev1) : undefined;
+
+  const yoySalesGrowthLatestPct = qCurr && qCurrYoY ? computeGrowth(qCurr.salesCr, qCurrYoY.salesCr) : null;
+  const yoySalesGrowthPriorPct = qPrev1 && qPrev1YoY ? computeGrowth(qPrev1.salesCr, qPrev1YoY.salesCr) : null;
+  const yoyProfitGrowthLatestPct =
+    qCurr && qCurrYoY ? computeGrowth(qCurr.netProfitCr, qCurrYoY.netProfitCr) : null;
+  const yoyProfitGrowthPriorPct =
+    qPrev1 && qPrev1YoY ? computeGrowth(qPrev1.netProfitCr, qPrev1YoY.netProfitCr) : null;
+
+  const qoqEpsChangePct =
+    qCurr && qPrev1 && qCurr.eps !== null && qPrev1.eps !== null && qPrev1.eps > 0
+      ? Number((((qCurr.eps - qPrev1.eps) / qPrev1.eps) * 100).toFixed(2))
+      : null;
+
+  const latestOpmPct = deriveOpm(qCurr);
+  const priorYearOpmPct = deriveOpm(qCurrYoY);
+  const opmDeltaBps =
+    latestOpmPct !== null && priorYearOpmPct !== null
+      ? Math.round((latestOpmPct - priorYearOpmPct) * 100)
+      : qCurr && qPrev1 && deriveOpm(qPrev1) !== null && latestOpmPct !== null && !qCurrYoY
+        ? Math.round((latestOpmPct - deriveOpm(qPrev1)!) * 100)
+        : null;
+
+  const recent4 = quarters.slice(-4);
+  const positiveNetProfitQuarters = recent4.filter((q) => q.netProfitCr !== null && q.netProfitCr > 0).length;
+  let positiveYoYQuartersCount = 0;
+  for (const q of recent4) {
+    const match = findYoYMatch(q);
+    if (
+      match &&
+      q.netProfitCr !== null &&
+      match.netProfitCr !== null &&
+      q.netProfitCr > match.netProfitCr &&
+      q.netProfitCr > 0
+    ) {
+      positiveYoYQuartersCount++;
+    }
+  }
+
+  const marginExpanding = opmDeltaBps !== null && opmDeltaBps >= 50;
+  const revenueProfitAligned = Boolean(
+    yoySalesGrowthLatestPct !== null &&
+      yoyProfitGrowthLatestPct !== null &&
+      yoySalesGrowthLatestPct > 0 &&
+      yoyProfitGrowthLatestPct > 0 &&
+      (opmDeltaBps === null || opmDeltaBps > -200)
+  );
+
+  if (quartersAvailable < 4 || !qCurr) {
+    return {
+      classification: 'INSUFFICIENT_QUARTERS',
+      quartersAvailable,
+      yoySalesGrowthLatestPct,
+      yoySalesGrowthPriorPct,
+      yoyProfitGrowthLatestPct,
+      yoyProfitGrowthPriorPct,
+      qoqEpsChangePct,
+      latestOpmPct,
+      priorYearOpmPct,
+      opmDeltaBps,
+      positiveNetProfitQuarters,
+      positiveYoYQuartersCount,
+      marginExpanding,
+      revenueProfitAligned,
+      consensusEstimatesStatus: 'UNAVAILABLE',
+      summary:
+        quartersAvailable === 0
+          ? 'No quarterly financial history cached yet — 4-quarter trend unavailable.'
+          : `Only ${quartersAvailable} quarter(s) cached (<4 required for full 4Q business trend verification).`,
+    };
+  }
+
+  const turnedProfitableYoY = Boolean(
+    qCurrYoY &&
+      qCurrYoY.netProfitCr !== null &&
+      qCurrYoY.netProfitCr <= 0 &&
+      qCurr.netProfitCr !== null &&
+      qCurr.netProfitCr > 0
+  );
+  const turnedProfitableSequential = Boolean(
+    recent4.some((q) => q.netProfitCr !== null && q.netProfitCr <= 0) &&
+      qCurr.netProfitCr !== null &&
+      qCurr.netProfitCr > 0 &&
+      (qPrev1?.netProfitCr === null || (qPrev1?.netProfitCr ?? 0) <= qCurr.netProfitCr)
+  );
+
+  // Sequential trend check if prior-year quarters are not present (e.g., exactly 4 quarters stored)
+  let seqProfitUpCount = 0;
+  let seqProfitDownCount = 0;
+  let seqSalesUpCount = 0;
+  for (let i = 1; i < recent4.length; i++) {
+    const pPrev = recent4[i - 1].netProfitCr;
+    const pNow = recent4[i].netProfitCr;
+    if (pPrev !== null && pNow !== null) {
+      if (pNow > pPrev) seqProfitUpCount++;
+      else if (pNow < pPrev) seqProfitDownCount++;
+    }
+    const sPrev = recent4[i - 1].salesCr;
+    const sNow = recent4[i].salesCr;
+    if (sPrev !== null && sNow !== null && sNow > sPrev) {
+      seqSalesUpCount++;
+    }
+  }
+
+  let classification: FourQuarterTrendClassification;
+  let summary = '';
+
+  if (turnedProfitableYoY || (turnedProfitableSequential && positiveNetProfitQuarters <= 3 && yoyProfitGrowthLatestPct === null)) {
+    classification = 'TURNAROUND';
+    summary = `Turnaround: swung to net profit ₹${qCurr.netProfitCr?.toFixed(1) ?? '—'} Cr in ${qCurr.label || qCurr.period}${marginExpanding && opmDeltaBps !== null ? ` (OPM +${opmDeltaBps} bps)` : ''}.`;
+  } else if (
+    (qCurr.netProfitCr !== null && qCurr.netProfitCr < 0) ||
+    (yoyProfitGrowthLatestPct !== null && yoyProfitGrowthLatestPct < 0) ||
+    (yoyProfitGrowthLatestPct === null && seqProfitDownCount >= 2 && (qCurr.netProfitCr ?? 0) < (recent4[0]?.netProfitCr ?? 0))
+  ) {
+    classification = 'WEAK_DECLINING';
+    summary =
+      qCurr.netProfitCr !== null && qCurr.netProfitCr < 0
+        ? `Weak/Declining: latest quarter loss ₹${qCurr.netProfitCr.toFixed(1)} Cr (${qCurr.label || qCurr.period}).`
+        : yoyProfitGrowthLatestPct !== null
+          ? `Weak/Declining: latest YoY Net Profit ${yoyProfitGrowthLatestPct.toFixed(1)}%${yoySalesGrowthLatestPct !== null ? `, Sales ${yoySalesGrowthLatestPct >= 0 ? '+' : ''}${yoySalesGrowthLatestPct.toFixed(1)}%` : ''}.`
+          : `Weak/Declining: ${seqProfitDownCount} of last 3 sequential quarters contracted.`;
+  } else if (
+    (qCurr.netProfitCr ?? 0) > 0 &&
+    ((yoyProfitGrowthLatestPct !== null &&
+      yoyProfitGrowthPriorPct !== null &&
+      yoyProfitGrowthLatestPct > 0 &&
+      yoyProfitGrowthLatestPct > yoyProfitGrowthPriorPct &&
+      (yoySalesGrowthLatestPct === null || yoySalesGrowthLatestPct > 0)) ||
+      (yoyProfitGrowthLatestPct !== null &&
+        yoyProfitGrowthLatestPct >= 20 &&
+        (yoySalesGrowthLatestPct ?? 0) >= 10 &&
+        marginExpanding) ||
+      (yoyProfitGrowthLatestPct === null && seqProfitUpCount === recent4.length - 1 && seqSalesUpCount >= 2))
+  ) {
+    classification = 'STRONG_ACCELERATING';
+    summary =
+      yoyProfitGrowthLatestPct !== null
+        ? `Strong & Accelerating: YoY Profit +${yoyProfitGrowthLatestPct.toFixed(1)}%${yoyProfitGrowthPriorPct !== null ? ` vs +${yoyProfitGrowthPriorPct.toFixed(1)}% prior Q` : ''}${opmDeltaBps !== null ? `, OPM ${opmDeltaBps >= 0 ? '+' : ''}${opmDeltaBps} bps` : ''}.`
+        : `Strong & Accelerating: ${recent4.length} consecutive quarters of sales & profit expansion.`;
+  } else if (
+    (yoyProfitGrowthLatestPct !== null &&
+      yoyProfitGrowthPriorPct !== null &&
+      yoyProfitGrowthLatestPct >= 0 &&
+      yoyProfitGrowthLatestPct < yoyProfitGrowthPriorPct - 5) ||
+    (opmDeltaBps !== null && opmDeltaBps <= -150 && (yoyProfitGrowthLatestPct ?? 0) < 15)
+  ) {
+    classification = 'DECELERATING';
+    summary = `Decelerating momentum: profit growth moderated${yoyProfitGrowthLatestPct !== null && yoyProfitGrowthPriorPct !== null ? ` (+${yoyProfitGrowthLatestPct.toFixed(1)}% vs +${yoyProfitGrowthPriorPct.toFixed(1)}% prior Q)` : ''}${opmDeltaBps !== null && opmDeltaBps < 0 ? `, OPM ${opmDeltaBps} bps` : ''}.`;
+  } else if (
+    positiveNetProfitQuarters >= 3 &&
+    ((yoyProfitGrowthLatestPct !== null && yoyProfitGrowthLatestPct >= 0) ||
+      (yoySalesGrowthLatestPct !== null && yoySalesGrowthLatestPct > 0) ||
+      seqProfitUpCount >= 2 ||
+      (fund?.profitGrowthPct !== null && (fund?.profitGrowthPct ?? 0) > 0))
+  ) {
+    classification = 'STEADY_GROWTH';
+    summary = `Steady Growth: ${positiveNetProfitQuarters}/4 profitable quarters${yoyProfitGrowthLatestPct !== null ? `, YoY Profit +${yoyProfitGrowthLatestPct.toFixed(1)}%` : ''}${opmDeltaBps !== null ? `, OPM ${opmDeltaBps >= 0 ? '+' : ''}${opmDeltaBps} bps` : ''}.`;
+  } else {
+    classification = 'DECELERATING';
+    summary = `Mixed/Modest 4Q progression (${positiveNetProfitQuarters}/4 profitable quarters).`;
+  }
+
+  return {
+    classification,
+    quartersAvailable,
+    yoySalesGrowthLatestPct,
+    yoySalesGrowthPriorPct,
+    yoyProfitGrowthLatestPct,
+    yoyProfitGrowthPriorPct,
+    qoqEpsChangePct,
+    latestOpmPct,
+    priorYearOpmPct,
+    opmDeltaBps,
+    positiveNetProfitQuarters,
+    positiveYoYQuartersCount,
+    marginExpanding,
+    revenueProfitAligned,
+    consensusEstimatesStatus: 'UNAVAILABLE',
+    summary,
+  };
+}
+
 export function evaluate3MonthResultPolarity(fund: FundamentalProfile | undefined): {
   polarity: 'POSITIVE' | 'NEGATIVE' | 'UNKNOWN';
   reason: string;
@@ -1669,6 +2215,16 @@ export function evaluate3MonthResultPolarity(fund: FundamentalProfile | undefine
       polarity: 'POSITIVE',
       reason: `Positive Profit Growth (+${pg.toFixed(1)}%${rg !== null ? `, Rev ${rg >= 0 ? '+' : ''}${rg.toFixed(1)}%` : ''})`,
     };
+  }
+
+  if (fund.quarterlyHistory && fund.quarterlyHistory.length >= 4) {
+    const trend = evaluate4QuarterBusinessTrend(fund);
+    if (trend.classification === 'TURNAROUND') {
+      return { polarity: 'POSITIVE', reason: trend.summary };
+    }
+    if (trend.classification === 'WEAK_DECLINING') {
+      return { polarity: 'NEGATIVE', reason: trend.summary };
+    }
   }
 
   if (epsC !== null && epsP !== null) {
@@ -1756,21 +2312,556 @@ export function evaluateRejectionGate(params: {
   };
 }
 
+export function evaluatePreResultSwingOpportunity(params: {
+  row: ScreenerRow;
+  fund?: FundamentalProfile;
+  history: DailyBhavRow[];
+  sector1mReturnMap?: Map<string, number>;
+  news7D: StockNewsItem[];
+  announcements: CorporateAnnouncementItem[];
+  bulkBlock30D: BulkBlock30DSummary;
+  reconciledDate: ReconciledResultDate;
+  polarity: 'POSITIVE' | 'NEGATIVE' | 'UNKNOWN';
+}): {
+  businessTrend: PreResultBusinessTrend;
+  priceAction: PreResultPriceActionSummary;
+  tradePlan: PreResultTradePlan;
+  setupBucket: PreResultSetupBucket;
+  opportunityScore: number;
+  dataConfidenceScore: number;
+  dataConfidenceLabel: 'HIGH' | 'MODERATE' | 'LOW';
+  opportunityBreakdown: PreResultOpportunityScoreBreakdown;
+  sectorRsPct: number | null;
+} {
+  const { row, fund, history, sector1mReturnMap, news7D, announcements, bulkBlock30D, reconciledDate, polarity } = params;
+  const businessTrend = evaluate4QuarterBusinessTrend(fund);
+
+  const validHist = history.filter(
+    (h) => h && typeof h.close === 'number' && h.close > 0 && typeof h.high === 'number' && typeof h.low === 'number'
+  );
+  const latestClose = row.closePrice > 0 ? row.closePrice : validHist[validHist.length - 1]?.close ?? 0;
+
+  let runup10dPct: number | null = null;
+  if (validHist.length >= 11 && latestClose > 0) {
+    const base10 = validHist[validHist.length - 11].close;
+    if (base10 && base10 > 0) {
+      runup10dPct = Number((((latestClose - base10) / base10) * 100).toFixed(2));
+    }
+  }
+  let runup20dPct: number | null = null;
+  if (validHist.length >= 21 && latestClose > 0) {
+    const base20 = validHist[validHist.length - 21].close;
+    if (base20 && base20 > 0) {
+      runup20dPct = Number((((latestClose - base20) / base20) * 100).toFixed(2));
+    }
+  }
+
+  let rangeContractionRatio: number | null = null;
+  if (validHist.length >= 20) {
+    const avgRangePct = (slice: DailyBhavRow[]): number | null => {
+      const vals = slice
+        .map((b) => (b.close && b.close > 0 && b.high !== null && b.low !== null ? (b.high - b.low) / b.close : null))
+        .filter((v): v is number => v !== null && Number.isFinite(v));
+      if (vals.length === 0) return null;
+      return vals.reduce((a, b) => a + b, 0) / vals.length;
+    };
+    const r5 = avgRangePct(validHist.slice(-5));
+    const r20 = avgRangePct(validHist.slice(-20));
+    if (r5 !== null && r20 !== null && r20 > 0) {
+      rangeContractionRatio = Number((r5 / r20).toFixed(2));
+    }
+  }
+
+  const accDist = validHist.length >= 10 ? evaluateAccumulationDistribution(validHist) : null;
+  const priceStruct = validHist.length >= 50 ? evaluatePriceStructure(validHist) : null;
+  const volProfile = validHist.length >= 20 ? evaluateVolumeProfile(validHist, 20) : null;
+
+  const isConsolidatingTightly = Boolean(
+    rangeContractionRatio !== null &&
+      rangeContractionRatio <= 0.8 &&
+      (runup10dPct === null || Math.abs(runup10dPct) <= 10)
+  );
+  const supportAbsorptionDetected = Boolean(
+    (accDist &&
+      accDist.supportAbsorptionScore.value >= 65 &&
+      accDist.accumulationScore.value >= accDist.distributionScore.value) ||
+      ((row.deliveryCategory === 'A_AND_B' || (row.delivQtyRatio ?? 0) >= 1.2) &&
+        (row.clv ?? 0) >= 0.55 &&
+        row.aboveEma21 === true)
+  );
+  const higherLowStructure = Boolean(
+    accDist?.higherLowStructure.value || priceStruct?.higherHighHigherLow.value
+  );
+  const nearEma21Pullback = Boolean(
+    row.ema21 && row.ema21 > 0 && latestClose >= row.ema21 * 0.96 && latestClose <= row.ema21 * 1.06
+  );
+
+  const overextensionReasons: string[] = [];
+  if (row.isOverextended) {
+    overextensionReasons.push(
+      row.accumulationStage?.overextensionReason || 'Screener overextension guard triggered'
+    );
+  }
+  if (runup10dPct !== null && runup10dPct >= 15) {
+    overextensionReasons.push(`Sharp 10D pre-result run-up (+${runup10dPct.toFixed(1)}% >= 15%)`);
+  }
+  if (runup20dPct !== null && runup20dPct >= 25) {
+    overextensionReasons.push(`Extended 20D pre-result rally (+${runup20dPct.toFixed(1)}% >= 25%)`);
+  }
+  if (row.rsi14 !== null && row.rsi14 >= 75) {
+    overextensionReasons.push(`Overbought RSI14 (${row.rsi14.toFixed(1)} >= 75)`);
+  }
+  if (row.ema21 && row.ema21 > 0 && ((latestClose - row.ema21) / row.ema21) * 100 >= 12) {
+    const extPct = ((latestClose - row.ema21) / row.ema21) * 100;
+    overextensionReasons.push(`Price stretched +${extPct.toFixed(1)}% above EMA21`);
+  }
+  const isOverextended = overextensionReasons.length > 0;
+
+  const niftyRsPct = row.relativeStrengthNifty ?? null;
+  const niftyRsStatus =
+    row.niftyRsStatus ??
+    (niftyRsPct === null
+      ? 'NOT AVAILABLE'
+      : niftyRsPct >= 1
+        ? 'OUTPERFORMING'
+        : niftyRsPct <= -1
+          ? 'UNDERPERFORMING'
+          : 'NEUTRAL');
+
+  let sectorRsPct: number | null = null;
+  const secKey = (row.providerSector || '').trim().toUpperCase();
+  if (secKey && sector1mReturnMap && sector1mReturnMap.has(secKey) && runup20dPct !== null) {
+    sectorRsPct = Number((runup20dPct - sector1mReturnMap.get(secKey)!).toFixed(2));
+  }
+  const sectorRsStatus: PreResultPriceActionSummary['sectorRsStatus'] =
+    sectorRsPct === null
+      ? 'NOT AVAILABLE'
+      : sectorRsPct >= 1
+        ? 'OUTPERFORMING'
+        : sectorRsPct <= -1
+          ? 'UNDERPERFORMING'
+          : 'NEUTRAL';
+
+  const accumulationStageLabel =
+    row.accumulationStage?.category ||
+    (accDist
+      ? accDist.dominantFootprint.value === 'ACCUMULATION'
+        ? 'ACCUMULATION'
+        : accDist.dominantFootprint.value === 'DISTRIBUTION'
+          ? 'DISTRIBUTION'
+          : 'NEUTRAL'
+      : 'WAIT / INSUFFICIENT DATA');
+  const accumulationScore15 = accDist ? Math.round((accDist.accumulationScore.value / 100) * 15) : null;
+
+  const paNotes: string[] = [];
+  if (row.aboveEma21) paNotes.push('Above EMA21');
+  else if (row.aboveEma21 === false) paNotes.push('Below EMA21');
+  if (isConsolidatingTightly) paNotes.push('Tight range contraction');
+  if (supportAbsorptionDetected) paNotes.push('Delivery support absorption');
+  if (higherLowStructure) paNotes.push('Higher-low structure');
+  if (isOverextended) paNotes.push('OVEREXTENDED');
+
+  const priceAction: PreResultPriceActionSummary = {
+    runup10dPct,
+    runup20dPct,
+    rangeContractionRatio,
+    isConsolidatingTightly,
+    supportAbsorptionDetected,
+    higherLowStructure,
+    nearEma21Pullback,
+    isOverextended,
+    overextensionReasons,
+    niftyRsPct,
+    niftyRsStatus,
+    sectorRsPct,
+    sectorRsStatus,
+    accumulationStageLabel,
+    accumulationScore15,
+    summary: paNotes.length > 0 ? paNotes.join(' · ') : 'Insufficient OHLCV history for price structure',
+  };
+
+  // Event-gap risk & <=5d default new-entry restriction
+  const days = reconciledDate.daysToResult;
+  let eventRiskLevel: PreResultTradePlan['eventRiskLevel'] = 'UNSCHEDULED';
+  let newEntryRestricted = false;
+  let eventGapWarning: string | null = null;
+  if (days !== null && days >= 0) {
+    if (days <= 5) {
+      eventRiskLevel = 'HIGH_IMMINENT';
+      newEntryRestricted = true;
+      eventGapWarning = `HIGH EVENT-GAP RISK: Result due in ${days} calendar day(s) (${reconciledDate.nextResultDate}). Default new-entry restriction active — do not chase pre-result overnight gap risk.`;
+    } else if (days <= 15) {
+      eventRiskLevel = 'MODERATE';
+      eventGapWarning = `Results due in ${days} days — enforce strict 0.5%–1.0% capital risk cap and avoid chasing.`;
+    } else {
+      eventRiskLevel = 'LOW';
+    }
+  }
+
+  // Trade Plan (Entry, SL, T1, T2, R:R)
+  const atr = row.atr14 && row.atr14 > 0 ? row.atr14 : null;
+  const recent10Lows = validHist
+    .slice(-10)
+    .map((h) => h.low)
+    .filter((v): v is number => v !== null && v > 0);
+  const swingLow10 = recent10Lows.length > 0 ? Math.min(...recent10Lows) : null;
+
+  let entryZoneLow: number | null = null;
+  let entryZoneHigh: number | null = null;
+  let stopLoss: number | null = null;
+  let stopDistancePct: number | null = null;
+  let target1: number | null = null;
+  let target2: number | null = null;
+  let rewardRiskRatio: number | null = null;
+  let rrValid = false;
+  let calculationBasis = 'Insufficient price/ATR/swing-low data for trade plan';
+
+  if (latestClose > 0 && (atr !== null || swingLow10 !== null || (row.suggestedStopLoss !== null && row.suggestedStopLoss > 0 && row.suggestedStopLoss < latestClose))) {
+    entryZoneLow =
+      row.ema21 && row.ema21 > 0 && row.ema21 <= latestClose && latestClose <= row.ema21 * 1.05
+        ? Number(Math.max(row.ema21 * 0.995, latestClose * 0.985).toFixed(2))
+        : Number((latestClose * 0.99).toFixed(2));
+    entryZoneHigh = Number((latestClose * 1.005).toFixed(2));
+    const entryMid = Number(((entryZoneLow + entryZoneHigh) / 2).toFixed(2));
+
+    const atrStop = atr !== null ? latestClose - 1.5 * atr : null;
+    const swingStop = swingLow10 !== null ? swingLow10 * 0.99 : null;
+    const fallbackStop =
+      row.suggestedStopLoss !== null && row.suggestedStopLoss > 0 && row.suggestedStopLoss < entryMid
+        ? row.suggestedStopLoss
+        : null;
+
+    const validCandidates = [atrStop, swingStop, fallbackStop].filter(
+      (s): s is number => s !== null && Number.isFinite(s) && s > 0 && s < entryMid * 0.99
+    );
+    const chosenStop =
+      validCandidates.length > 0
+        ? Math.max(...validCandidates)
+        : atrStop && atrStop > 0 && atrStop < entryMid
+          ? atrStop
+          : fallbackStop;
+
+    if (chosenStop !== null && chosenStop > 0 && chosenStop < entryMid) {
+      stopLoss = Number(chosenStop.toFixed(2));
+      const riskPerShare = entryMid - stopLoss;
+      stopDistancePct = Number(((riskPerShare / entryMid) * 100).toFixed(2));
+
+      // Check practical swing target ceiling vs risk: wide stops (>9%) or nearby resistance cap R:R below 2.0
+      const vahTarget = volProfile?.vahPrice.value;
+      const measuredT1 = entryMid + 2.2 * riskPerShare;
+      if (stopDistancePct > 9.0) {
+        const cappedT1 = Number((entryMid * 1.16).toFixed(2));
+        target1 = cappedT1;
+        target2 = Number((entryMid * 1.24).toFixed(2));
+      } else {
+        target1 = Number(
+          Math.max(measuredT1, vahTarget && vahTarget > measuredT1 ? vahTarget : measuredT1).toFixed(2)
+        );
+        target2 = Number((entryMid + 3.2 * riskPerShare).toFixed(2));
+      }
+
+      rewardRiskRatio = riskPerShare > 0 ? Number(((target1 - entryMid) / riskPerShare).toFixed(2)) : null;
+      rrValid = rewardRiskRatio !== null && rewardRiskRatio >= 2.0 && stopDistancePct <= 9.0;
+      calculationBasis = `Entry near ${nearEma21Pullback ? 'EMA21/Close' : 'Close'}, SL max(1.5×ATR14, 10D swing low), T1 2.2R / T2 3.2R (min R:R 1:2, max SL 9%)`;
+    }
+  }
+
+  const tradePlan: PreResultTradePlan = {
+    entryZoneLow,
+    entryZoneHigh,
+    stopLoss,
+    stopDistancePct,
+    target1,
+    target2,
+    rewardRiskRatio,
+    rrValid,
+    eventRiskLevel,
+    newEntryRestricted,
+    eventGapWarning,
+    calculationBasis,
+  };
+
+  // Separate Data Confidence Score (0-100) vs Opportunity Score (0-100)
+  const missingEvidenceFlags: string[] = [];
+  if (reconciledDate.resultDateStatus === 'UNAVAILABLE') {
+    missingEvidenceFlags.push('Result date unavailable');
+  }
+  if (businessTrend.quartersAvailable < 4) {
+    missingEvidenceFlags.push(`Only ${businessTrend.quartersAvailable}/4 quarterly history periods cached`);
+  }
+  if (!fund || fund.fundamentalFreshness === 'NOT_AVAILABLE' || (fund.profitGrowthPct === null && businessTrend.quartersAvailable === 0)) {
+    missingEvidenceFlags.push('Verified quarterly profit/revenue data missing');
+  }
+  if (row.delivPer === null || row.delivQtyRatio === null) {
+    missingEvidenceFlags.push('Delivery % or baseline ratio missing');
+  }
+  if (row.rvol === null || row.atr14 === null || validHist.length < 20) {
+    missingEvidenceFlags.push('20D OHLCV / RVOL / ATR14 incomplete');
+  }
+  if (niftyRsStatus === 'NOT AVAILABLE') {
+    missingEvidenceFlags.push('Nifty Relative Strength unavailable');
+  }
+  if (sectorRsStatus === 'NOT AVAILABLE') {
+    missingEvidenceFlags.push('Sector Relative Strength unavailable');
+  }
+
+  let dataConfidenceScore = 0;
+  if (reconciledDate.resultDateStatus === 'OFFICIAL') dataConfidenceScore += 20;
+  else if (reconciledDate.resultDateStatus === 'ESTIMATED') dataConfidenceScore += 10;
+
+  if (businessTrend.quartersAvailable >= 6) dataConfidenceScore += 25;
+  else if (businessTrend.quartersAvailable >= 4) dataConfidenceScore += 18;
+  else if (businessTrend.quartersAvailable >= 1) dataConfidenceScore += 8;
+
+  if (fund?.fundamentalFreshness === 'LATEST') dataConfidenceScore += 20;
+  else if (fund?.fundamentalFreshness === 'OLD_3M') dataConfidenceScore += 15;
+  else if (fund?.fundamentalFreshness === 'STALE') dataConfidenceScore += 6;
+
+  if (validHist.length >= 20 && row.delivPer !== null && row.rvol !== null && row.atr14 !== null) {
+    dataConfidenceScore += 20;
+  } else if (validHist.length >= 10 && row.delivPer !== null) {
+    dataConfidenceScore += 10;
+  }
+
+  if (niftyRsStatus !== 'NOT AVAILABLE') dataConfidenceScore += 8;
+  if (sectorRsStatus !== 'NOT AVAILABLE') dataConfidenceScore += 7;
+  dataConfidenceScore = Math.max(0, Math.min(100, dataConfidenceScore));
+  const dataConfidenceLabel: 'HIGH' | 'MODERATE' | 'LOW' =
+    dataConfidenceScore >= 75 ? 'HIGH' : dataConfidenceScore >= 45 ? 'MODERATE' : 'LOW';
+
+  // Opportunity Subscores (missing data ALWAYS scores 0!)
+  const rationale: string[] = [];
+  let businessTrendScore = 0;
+  switch (businessTrend.classification) {
+    case 'STRONG_ACCELERATING':
+      businessTrendScore = 22 + (businessTrend.marginExpanding && businessTrend.revenueProfitAligned ? 3 : 0);
+      rationale.push(`4Q Trend Strong & Accelerating (+${businessTrendScore})`);
+      break;
+    case 'STEADY_GROWTH':
+      businessTrendScore =
+        16 + (businessTrend.marginExpanding ? 3 : 0) + (businessTrend.revenueProfitAligned ? 2 : 0);
+      rationale.push(`4Q Trend Steady Growth (+${businessTrendScore})`);
+      break;
+    case 'TURNAROUND':
+      businessTrendScore = 14 + (businessTrend.marginExpanding ? 3 : 0);
+      rationale.push(`4Q Profit Turnaround (+${businessTrendScore})`);
+      break;
+    case 'DECELERATING':
+      businessTrendScore = 7;
+      rationale.push('4Q Trend Decelerating (+7)');
+      break;
+    case 'WEAK_DECLINING':
+      businessTrendScore = 0;
+      rationale.push('4Q Trend Weak/Declining (0)');
+      break;
+    case 'INSUFFICIENT_QUARTERS':
+      if (
+        fund &&
+        fund.fundamentalFreshness !== 'NOT_AVAILABLE' &&
+        fund.profitGrowthPct !== null &&
+        fund.profitGrowthPct > 0 &&
+        (fund.revenueGrowthPct ?? 0) > 0
+      ) {
+        businessTrendScore = 8;
+        rationale.push('Partial verified 3M growth only (+8, <4Q history)');
+      } else {
+        businessTrendScore = 0;
+      }
+      break;
+  }
+  businessTrendScore = Math.min(25, businessTrendScore);
+
+  let institutionalAccumulationScore = 0;
+  if (row.deliveryCategory === 'A_AND_B') institutionalAccumulationScore += 9;
+  else if (row.deliveryCategory === 'A_ONLY' || row.deliveryCategory === 'B_ONLY') {
+    institutionalAccumulationScore += 4;
+  }
+  if (row.delivQtyRatio !== null && row.delivQtyRatio >= 1.5) institutionalAccumulationScore += 5;
+  else if (row.delivQtyRatio !== null && row.delivQtyRatio >= 1.2) institutionalAccumulationScore += 3;
+  if (accDist && accDist.dominantFootprint.value === 'ACCUMULATION') {
+    institutionalAccumulationScore += Math.min(7, Math.round(accDist.accumulationScore.value / 14));
+  }
+  if (bulkBlock30D.sentiment === 'POSITIVE' && !bulkBlock30D.twoWayOffsetting) {
+    institutionalAccumulationScore += 4;
+  }
+  institutionalAccumulationScore = Math.min(25, institutionalAccumulationScore);
+  if (institutionalAccumulationScore >= 14) {
+    rationale.push(`Strong delivery & accumulation footprint (+${institutionalAccumulationScore}/25)`);
+  }
+
+  let priceStructureRsScore = 0;
+  if (row.aboveEma21 === true) priceStructureRsScore += 5;
+  if (row.aboveEma44 === true && row.ema21AboveEma44 === true) priceStructureRsScore += 4;
+  if (higherLowStructure) priceStructureRsScore += 4;
+  if (isConsolidatingTightly || supportAbsorptionDetected || nearEma21Pullback) priceStructureRsScore += 4;
+  if (niftyRsStatus === 'OUTPERFORMING') priceStructureRsScore += 4;
+  else if (niftyRsStatus === 'NEUTRAL') priceStructureRsScore += 2;
+  if (sectorRsStatus === 'OUTPERFORMING') priceStructureRsScore += 4;
+  else if (sectorRsStatus === 'NEUTRAL') priceStructureRsScore += 2;
+  priceStructureRsScore = Math.min(25, priceStructureRsScore);
+
+  let catalystDealScore = 0;
+  if (reconciledDate.resultDateStatus === 'OFFICIAL') catalystDealScore += 5;
+  else if (reconciledDate.resultDateStatus === 'ESTIMATED') catalystDealScore += 2;
+  const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
+  const positiveAnnouncements = announcements.filter((a) => a.sentiment === 'POSITIVE').length;
+  if (orderWinsCount > 0) catalystDealScore += 5;
+  else if (positiveAnnouncements > 0) catalystDealScore += 2;
+  if (bulkBlock30D.sentiment === 'POSITIVE' && !bulkBlock30D.twoWayOffsetting) catalystDealScore += 3;
+  const posNewsCount = news7D.filter((n) => n.sentiment === 'POSITIVE').length;
+  const negNewsCount = news7D.filter((n) => n.sentiment === 'NEGATIVE').length;
+  if (posNewsCount > 0 && negNewsCount === 0) catalystDealScore += 2;
+  catalystDealScore = Math.min(15, catalystDealScore);
+
+  let entryTimingDisciplineScore = 0;
+  if (days !== null && days > 5 && days <= 45) entryTimingDisciplineScore += 5;
+  else if (days !== null && days > 45 && days <= 90) entryTimingDisciplineScore += 3;
+  if (rrValid) entryTimingDisciplineScore += 5;
+  entryTimingDisciplineScore = Math.min(10, entryTimingDisciplineScore);
+
+  let penaltyPoints = 0;
+  if (newEntryRestricted) {
+    penaltyPoints += 18;
+    rationale.push(`Penalty -18: Results within ${days}d (event-gap risk)`);
+  }
+  if (isOverextended) {
+    penaltyPoints += 15;
+    rationale.push(`Penalty -15: Overextended (${overextensionReasons[0]})`);
+  }
+  if (row.isT2tSeries) {
+    penaltyPoints += 20;
+    rationale.push('Penalty -20: Mandatory T2T (BE/BZ) settlement restriction');
+  }
+  if (bulkBlock30D.sentiment === 'NEGATIVE') {
+    penaltyPoints += 15;
+    rationale.push('Penalty -15: Net negative 30D bulk/block deals');
+  }
+  if (businessTrend.classification === 'WEAK_DECLINING' || polarity === 'NEGATIVE') {
+    penaltyPoints += 20;
+    rationale.push('Penalty -20: Negative/declining earnings trajectory');
+  }
+  if (accDist?.dominantFootprint.value === 'DISTRIBUTION') {
+    penaltyPoints += 10;
+    rationale.push('Penalty -10: Distribution price/delivery footprint');
+  }
+  if (!row.liquidityPass) {
+    penaltyPoints += 15;
+    rationale.push('Penalty -15: Below institutional liquidity threshold');
+  }
+  if (negNewsCount > 0 || announcements.some((a) => a.isRiskAlert)) {
+    penaltyPoints += 8;
+    rationale.push('Penalty -8: Recent negative news / risk alert filing');
+  }
+
+  const rawSum =
+    businessTrendScore +
+    institutionalAccumulationScore +
+    priceStructureRsScore +
+    catalystDealScore +
+    entryTimingDisciplineScore;
+  const opportunityScore = Math.max(0, Math.min(100, rawSum - penaltyPoints));
+
+  const opportunityBreakdown: PreResultOpportunityScoreBreakdown = {
+    totalScore: opportunityScore,
+    businessTrendScore,
+    institutionalAccumulationScore,
+    priceStructureRsScore,
+    catalystDealScore,
+    entryTimingDisciplineScore,
+    penaltyPoints,
+    degradedScoring: missingEvidenceFlags.length > 0,
+    dataConfidenceScore,
+    dataConfidenceLabel,
+    missingEvidenceFlags,
+    rationale,
+  };
+
+  // Setup Bucket Classification (strict discipline)
+  const hasHardRiskVeto = Boolean(
+    newEntryRestricted ||
+      polarity === 'NEGATIVE' ||
+      businessTrend.classification === 'WEAK_DECLINING' ||
+      bulkBlock30D.sentiment === 'NEGATIVE' ||
+      row.isT2tSeries ||
+      isOverextended ||
+      (accDist?.dominantFootprint.value === 'DISTRIBUTION' && accDist.distributionScore.value >= 60) ||
+      (tradePlan.stopLoss !== null && !tradePlan.rrValid) ||
+      (!row.liquidityPass && row.liquidityTier === 'BELOW_MIN')
+  );
+
+  const hasPositiveBusinessEvidence =
+    polarity === 'POSITIVE' ||
+    businessTrend.classification === 'STRONG_ACCELERATING' ||
+    businessTrend.classification === 'STEADY_GROWTH' ||
+    businessTrend.classification === 'TURNAROUND';
+
+  const hasPositiveFlowAndStructure = Boolean(
+    (row.deliveryCategory === 'A_AND_B' ||
+      row.deliveryCategory === 'A_ONLY' ||
+      (accDist?.accumulationScore.value ?? 0) >= 60) &&
+      row.aboveEma21 === true
+  );
+
+  let setupBucket: PreResultSetupBucket;
+  if (hasHardRiskVeto) {
+    setupBucket = 'RESULT_RISK_AVOID';
+  } else if (
+    days !== null &&
+    days > 5 &&
+    days <= 60 &&
+    row.liquidityPass &&
+    hasPositiveBusinessEvidence &&
+    hasPositiveFlowAndStructure &&
+    tradePlan.rrValid &&
+    opportunityScore >= 60
+  ) {
+    setupBucket = 'PRE_RESULT_BUYING_SETUP';
+  } else {
+    setupBucket = 'EARLY_OPPORTUNITY';
+  }
+
+  return {
+    businessTrend,
+    priceAction,
+    tradePlan,
+    setupBucket,
+    opportunityScore,
+    dataConfidenceScore,
+    dataConfidenceLabel,
+    opportunityBreakdown,
+    sectorRsPct,
+  };
+}
+
 export function buildStockCatalystProfile(params: {
   row: ScreenerRow;
   fund: FundamentalProfile | undefined;
+  history?: DailyBhavRow[];
+  sector1mReturnMap?: Map<string, number>;
   cached?: CachedStockCatalyst;
   bulkBlockStore: BulkBlockStoreFile;
   refIso: string;
 }): StockCatalystProfile {
-  const { row, fund, cached, bulkBlockStore, refIso } = params;
-  const rawDate = cached?.nextResultDate || row.nextEarningsDate || fund?.nextEarningsDate || '';
-  const nextResultDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) && rawDate >= refIso ? rawDate : '';
-  const { tier, daysToResult } = computeResultPriorityTier(nextResultDate, refIso);
+  const { row, fund, history = [], sector1mReturnMap, cached, bulkBlockStore, refIso } = params;
+  const reconciled = reconcileUpcomingResultDate({
+    cachedDate: cached?.nextResultDate,
+    cachedIsEstimate: cached?.isResultEstimate,
+    cachedSource: cached?.resultSource,
+    cachedStatus: cached?.resultDateStatus,
+    cachedUpdatedUtc: cached?.resultDateUpdatedUtc,
+    fundDate: fund?.nextEarningsDate,
+    fundIsEstimate: fund?.isEarningsDateEstimate,
+    fundSource: fund?.resultDateSource,
+    fundStatus: fund?.resultDateStatus,
+    fundUpdatedUtc: fund?.resultDateUpdatedUtc || fund?.lastUpdatedUtc,
+    rowDate: row.nextEarningsDate,
+    refIso,
+  });
+
   const { polarity, reason: polarityReason } = evaluate3MonthResultPolarity(fund);
   const bulkBlock30D = getBulkBlock30DSummaryForSymbol(row.symbol, bulkBlockStore, refIso);
   const gate = evaluateRejectionGate({
-    priority: tier,
+    priority: reconciled.resultPriority,
     polarity,
     polarityReason,
     bulkBlock30D,
@@ -1780,23 +2871,46 @@ export function buildStockCatalystProfile(params: {
   const announcements = cached?.announcements ?? [];
   const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
 
+  const opp = evaluatePreResultSwingOpportunity({
+    row,
+    fund,
+    history,
+    sector1mReturnMap,
+    news7D,
+    announcements,
+    bulkBlock30D,
+    reconciledDate: reconciled,
+    polarity,
+  });
+
   return {
     symbol: row.symbol,
     companyName: cached?.companyName || row.companyName || fund?.companyName || row.symbol,
     closePrice: row.closePrice,
     changePct: row.changePct,
     sector: row.providerSector || '',
-    nextResultDate,
-    daysToResult,
-    resultPriority: tier,
-    resultSource: cached?.resultSource || (nextResultDate ? 'Yahoo Finance Calendar' : ''),
-    isResultEstimate: cached?.isResultEstimate ?? true,
+    nextResultDate: reconciled.nextResultDate,
+    daysToResult: reconciled.daysToResult,
+    resultPriority: reconciled.resultPriority,
+    resultSource: reconciled.resultSource,
+    isResultEstimate: reconciled.isResultEstimate,
+    resultDateStatus: reconciled.resultDateStatus,
+    resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc,
     resultPolarity3M: polarity,
     result3MReason: polarityReason,
     profitGrowthPct: fund?.profitGrowthPct ?? null,
     revenueGrowthPct: fund?.revenueGrowthPct ?? null,
     epsPrev: fund?.epsPrev ?? null,
     epsCurr: fund?.epsCurr ?? null,
+    quarterlyHistory: fund?.quarterlyHistory,
+    businessTrend: opp.businessTrend,
+    priceAction: opp.priceAction,
+    tradePlan: opp.tradePlan,
+    setupBucket: opp.setupBucket,
+    opportunityScore: opp.opportunityScore,
+    dataConfidenceScore: opp.dataConfidenceScore,
+    dataConfidenceLabel: opp.dataConfidenceLabel,
+    opportunityBreakdown: opp.opportunityBreakdown,
     rejectionGate: gate.verdict,
     rejectionReasons: gate.reasons,
     observationEligible: gate.observationEligible,
@@ -1806,6 +2920,10 @@ export function buildStockCatalystProfile(params: {
     bulkBlock30D,
     swingTier: row.swingTier,
     deliveryCategory: row.deliveryCategory,
+    delivPer: row.delivPer,
+    delivQtyRatio: row.delivQtyRatio,
+    avgTurnover20DCr: row.avgTurnover20DCr,
+    isT2tSeries: row.isT2tSeries,
     rvol: row.rvol,
     uTurnStatus: row.uTurnStatus,
     fundamentalCoverage: row.fundamentalCoverage,
@@ -1821,10 +2939,12 @@ export function buildStockCatalystProfile(params: {
 export async function fetchAndCacheStockCatalysts(params: {
   row: ScreenerRow;
   fund: FundamentalProfile | undefined;
+  history?: DailyBhavRow[];
+  sector1mReturnMap?: Map<string, number>;
   refIso: string;
   forceRefresh?: boolean;
 }): Promise<StockCatalystProfile> {
-  const { row, fund, refIso, forceRefresh } = params;
+  const { row, fund, history = [], sector1mReturnMap, refIso, forceRefresh } = params;
   const sym = row.symbol;
   const cache = loadCatalystCache();
   const existing = cache.bySymbol[sym];
@@ -1846,6 +2966,8 @@ export async function fetchAndCacheStockCatalysts(params: {
     return buildStockCatalystProfile({
       row,
       fund,
+      history,
+      sector1mReturnMap,
       cached: existing,
       bulkBlockStore: bulkStore,
       refIso,
@@ -1853,9 +2975,10 @@ export async function fetchAndCacheStockCatalysts(params: {
   }
 
   const companyName = row.companyName || fund?.companyName || existing?.companyName || '';
-  const [newsRes, bseRes] = await Promise.allSettled([
+  const [newsRes, bseRes, nseRes] = await Promise.allSettled([
     fetch7DayGoogleNews(sym, companyName),
     fetchBseCorporateAnnouncements(sym),
+    fetchNseBoardMeetingDate(sym, refIso),
   ]);
 
   const news7D = newsRes.status === 'fulfilled' ? newsRes.value : existing?.news7D ?? [];
@@ -1863,24 +2986,50 @@ export async function fetchAndCacheStockCatalysts(params: {
     bseRes.status === 'fulfilled'
       ? bseRes.value
       : { scripCode: existing?.bseScripCode || '', items: existing?.announcements ?? [], boardResultDate: '' };
+  const nseData =
+    nseRes.status === 'fulfilled' ? nseRes.value : { boardResultDate: '', items: [] };
 
-  let nextResultDate = row.nextEarningsDate || fund?.nextEarningsDate || existing?.nextResultDate || '';
-  let resultSource = nextResultDate ? 'Yahoo Finance Calendar' : '';
-  if (bseData.boardResultDate) {
-    nextResultDate = bseData.boardResultDate;
-    resultSource = 'BSE Board Meeting + Yahoo Calendar';
-  }
+  const mergedAnnouncements = [
+    ...bseData.items,
+    ...nseData.items.filter(
+      (ni) => !bseData.items.some((bi) => bi.date === ni.date && bi.subject.toLowerCase() === ni.subject.toLowerCase())
+    ),
+  ].slice(0, 25);
+
+  const nowIso = new Date().toISOString();
+  const reconciled = reconcileUpcomingResultDate({
+    officialNseBoardDate: nseData.boardResultDate,
+    officialNseSource: nseData.boardResultDate ? 'NSE Board Meeting Filing' : undefined,
+    officialNseUpdatedUtc: nseData.boardResultDate ? nowIso : undefined,
+    officialBseBoardDate: bseData.boardResultDate,
+    officialBseSource: bseData.boardResultDate ? 'BSE Board Meeting Filing' : undefined,
+    officialBseUpdatedUtc: bseData.boardResultDate ? nowIso : undefined,
+    cachedDate: existing?.nextResultDate,
+    cachedIsEstimate: existing?.isResultEstimate,
+    cachedSource: existing?.resultSource,
+    cachedStatus: existing?.resultDateStatus,
+    cachedUpdatedUtc: existing?.resultDateUpdatedUtc,
+    fundDate: fund?.nextEarningsDate,
+    fundIsEstimate: fund?.isEarningsDateEstimate,
+    fundSource: fund?.resultDateSource,
+    fundStatus: fund?.resultDateStatus,
+    fundUpdatedUtc: fund?.resultDateUpdatedUtc || fund?.lastUpdatedUtc,
+    rowDate: row.nextEarningsDate,
+    refIso,
+  });
 
   const entry: CachedStockCatalyst = {
     symbol: sym,
     companyName: companyName || sym,
-    bseScripCode: bseData.scripCode,
-    nextResultDate,
-    isResultEstimate: !bseData.boardResultDate,
-    resultSource,
+    bseScripCode: bseData.scripCode || existing?.bseScripCode,
+    nextResultDate: reconciled.nextResultDate,
+    isResultEstimate: reconciled.isResultEstimate,
+    resultDateStatus: reconciled.resultDateStatus,
+    resultSource: reconciled.resultSource,
+    resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc || nowIso,
     news7D,
-    announcements: bseData.items,
-    fetchedAtUtc: new Date().toISOString(),
+    announcements: mergedAnnouncements,
+    fetchedAtUtc: nowIso,
   };
 
   await withFileLock(catalystsCachePath(), () => {
@@ -1889,21 +3038,129 @@ export async function fetchAndCacheStockCatalysts(params: {
     atomicWriteJsonSync(catalystsCachePath(), latestCache, { pretty: true, preserveBackup: true });
   });
 
+  if (reconciled.resultDateStatus === 'OFFICIAL' && reconciled.nextResultDate) {
+    const existingOverrides = loadLiveFundamentalOverrides();
+    const prev = existingOverrides[sym];
+    if (
+      !prev ||
+      prev.resultDateStatus !== 'OFFICIAL' ||
+      prev.nextEarningsDate !== reconciled.nextResultDate
+    ) {
+      await upsertAndSaveFundamentalOverrides([
+        {
+          symbol: sym,
+          asOfDate: prev?.asOfDate || refIso,
+          source: prev?.source || reconciled.resultSource,
+          sourceUrl: prev?.sourceUrl || '',
+          financialPeriodEnd: prev?.financialPeriodEnd || '',
+          sources: prev?.sources || [],
+          providerSector: prev?.providerSector || row.providerSector || '',
+          companyName: companyName || prev?.companyName,
+          nextEarningsDate: reconciled.nextResultDate,
+          isEarningsDateEstimate: false,
+          resultDateStatus: 'OFFICIAL',
+          resultDateSource: reconciled.resultSource,
+          resultDateUpdatedUtc: nowIso,
+          revenueGrowthPct: prev?.revenueGrowthPct ?? null,
+          profitGrowthPct: prev?.profitGrowthPct ?? null,
+          roePct: prev?.roePct ?? null,
+          rocePct: prev?.rocePct ?? null,
+          debtToEquity: prev?.debtToEquity ?? null,
+          interestCoverage: prev?.interestCoverage ?? null,
+          operatingCashFlowInr: prev?.operatingCashFlowInr ?? null,
+          freeCashFlowInr: prev?.freeCashFlowInr ?? null,
+          trailingPE: prev?.trailingPE ?? null,
+          priceToBook: prev?.priceToBook ?? null,
+          marketCapInr: prev?.marketCapInr ?? null,
+          enterpriseValueInr: prev?.enterpriseValueInr ?? null,
+          dividendYieldPct: prev?.dividendYieldPct ?? null,
+          promoterHoldingPct: prev?.promoterHoldingPct ?? null,
+          fetchedAtUtc: prev?.fetchedAtUtc || nowIso,
+        },
+      ]);
+    }
+  }
+
   return buildStockCatalystProfile({
     row,
     fund,
+    history,
+    sector1mReturnMap,
     cached: entry,
     bulkBlockStore: bulkStore,
     refIso,
   });
 }
 
-export function buildCatalystScreener(params: {
+export async function syncUpcomingOfficialAnnouncementsBatch(params: {
   rows: ScreenerRow[];
   fundamentalsBySymbol: Map<string, FundamentalProfile>;
   refIso: string;
+  maxSymbols?: number;
+}): Promise<{ checked: number; officialFound: number; orderWinsFound: number }> {
+  const maxSymbols = Math.min(30, Math.max(1, params.maxSymbols ?? 20));
+  const cache = loadCatalystCache();
+  const candidates: Array<{ row: ScreenerRow; fund: FundamentalProfile | undefined; days: number }> = [];
+
+  for (const row of params.rows) {
+    const fund = params.fundamentalsBySymbol.get(row.symbol);
+    const cached = cache.bySymbol[row.symbol];
+    const rec = reconcileUpcomingResultDate({
+      cachedDate: cached?.nextResultDate,
+      cachedIsEstimate: cached?.isResultEstimate,
+      cachedSource: cached?.resultSource,
+      cachedStatus: cached?.resultDateStatus,
+      fundDate: fund?.nextEarningsDate,
+      fundIsEstimate: fund?.isEarningsDateEstimate,
+      fundSource: fund?.resultDateSource,
+      fundStatus: fund?.resultDateStatus,
+      rowDate: row.nextEarningsDate,
+      refIso: params.refIso,
+    });
+    if (rec.daysToResult !== null && rec.daysToResult >= 0 && rec.daysToResult <= 45) {
+      const ageMs = cached?.fetchedAtUtc ? Date.now() - Date.parse(cached.fetchedAtUtc) : Infinity;
+      if (ageMs > 6 * 60 * 60 * 1000) {
+        candidates.push({ row, fund, days: rec.daysToResult });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => a.days - b.days || (b.row.rvol ?? -1) - (a.row.rvol ?? -1));
+  let checked = 0;
+  let officialFound = 0;
+  let orderWinsFound = 0;
+
+  for (const cand of candidates.slice(0, maxSymbols)) {
+    try {
+      const prof = await fetchAndCacheStockCatalysts({
+        row: cand.row,
+        fund: cand.fund,
+        refIso: params.refIso,
+        forceRefresh: true,
+      });
+      checked++;
+      if (prof.resultDateStatus === 'OFFICIAL') officialFound++;
+      if (prof.orderWinsCount > 0) orderWinsFound++;
+    } catch {
+      // non-fatal per symbol
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+
+  return { checked, officialFound, orderWinsFound };
+}
+
+export function buildCatalystScreener(params: {
+  rows: ScreenerRow[];
+  fundamentalsBySymbol: Map<string, FundamentalProfile>;
+  getHistory?: (symbol: string) => DailyBhavRow[];
+  sector1mReturnMap?: Map<string, number>;
+  refIso: string;
   priority?: string;
   gate?: string;
+  bucket?: string;
+  dateStatus?: string;
+  sortBy?: string;
   q?: string;
   onlyWithDeals?: boolean;
   onlyOrderWins?: boolean;
@@ -1917,6 +3174,8 @@ export function buildCatalystScreener(params: {
     buildStockCatalystProfile({
       row,
       fund: params.fundamentalsBySymbol.get(row.symbol),
+      history: params.getHistory ? params.getHistory(row.symbol) : [],
+      sector1mReturnMap: params.sector1mReturnMap,
       cached: cache.bySymbol[row.symbol],
       bulkBlockStore: bulkStore,
       refIso: params.refIso,
@@ -1933,6 +3192,12 @@ export function buildCatalystScreener(params: {
     rejectNegativeDeals: profiles.filter((p) => p.rejectionGate === 'REJECT_NEGATIVE_DEALS').length,
     rejectNo3mResult: profiles.filter((p) => p.rejectionGate === 'REJECT_NO_3M_RESULT').length,
     pendingVerification: profiles.filter((p) => p.rejectionGate === 'PENDING_VERIFICATION').length,
+  };
+
+  const bucketCounts = {
+    earlyOpportunity: profiles.filter((p) => p.setupBucket === 'EARLY_OPPORTUNITY').length,
+    preResultBuyingSetup: profiles.filter((p) => p.setupBucket === 'PRE_RESULT_BUYING_SETUP').length,
+    resultRiskAvoid: profiles.filter((p) => p.setupBucket === 'RESULT_RISK_AVOID').length,
   };
 
   let filtered = profiles;
@@ -1972,6 +3237,24 @@ export function buildCatalystScreener(params: {
     filtered = filtered.filter((p) => p.rejectionGate === gate);
   }
 
+  const bucketFilter = (params.bucket || 'ALL').toUpperCase();
+  if (
+    bucketFilter === 'EARLY_OPPORTUNITY' ||
+    bucketFilter === 'PRE_RESULT_BUYING_SETUP' ||
+    bucketFilter === 'RESULT_RISK_AVOID'
+  ) {
+    filtered = filtered.filter((p) => p.setupBucket === bucketFilter);
+  }
+
+  const dateStatusFilter = (params.dateStatus || 'ALL').toUpperCase();
+  if (
+    dateStatusFilter === 'OFFICIAL' ||
+    dateStatusFilter === 'ESTIMATED' ||
+    dateStatusFilter === 'UNAVAILABLE'
+  ) {
+    filtered = filtered.filter((p) => p.resultDateStatus === dateStatusFilter);
+  }
+
   if (params.onlyWithDeals) {
     filtered = filtered.filter((p) => p.bulkBlock30D.totalDeals > 0);
   }
@@ -1979,30 +3262,47 @@ export function buildCatalystScreener(params: {
     filtered = filtered.filter((p) => p.orderWinsCount > 0);
   }
 
-  const prioRank: Record<ResultPriorityTier, number> = {
-    WITHIN_1M: 0,
-    WITHIN_2M: 1,
-    WITHIN_3M: 2,
-    BEYOND_3M: 3,
-    UNSCHEDULED: 4,
-  };
-  const gateRank: Record<RejectionGateVerdict, number> = {
-    PASS_OBSERVATION: 0,
-    PENDING_VERIFICATION: 1,
-    REJECT_NEGATIVE_DEALS: 2,
-    REJECT_NEGATIVE_RESULT: 3,
-    REJECT_NO_3M_RESULT: 4,
+  const sortByRaw = (params.sortBy || 'OPPORTUNITY_SCORE').toUpperCase();
+  const sortBy: PreResultSortBy =
+    sortByRaw === 'DAYS_TO_RESULT' ||
+    sortByRaw === 'RVOL' ||
+    sortByRaw === 'RR_RATIO'
+      ? (sortByRaw as PreResultSortBy)
+      : 'OPPORTUNITY_SCORE';
+
+  const bucketRank: Record<PreResultSetupBucket, number> = {
+    PRE_RESULT_BUYING_SETUP: 0,
+    EARLY_OPPORTUNITY: 1,
+    RESULT_RISK_AVOID: 2,
   };
 
   const sorted = [...filtered].sort((a, b) => {
-    const pDiff = prioRank[a.resultPriority] - prioRank[b.resultPriority];
-    if (pDiff !== 0) return pDiff;
-    const gDiff = gateRank[a.rejectionGate] - gateRank[b.rejectionGate];
-    if (gDiff !== 0) return gDiff;
+    if (sortBy === 'DAYS_TO_RESULT') {
+      const dA = a.daysToResult ?? 9999;
+      const dB = b.daysToResult ?? 9999;
+      if (dA !== dB) return dA - dB;
+      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    }
+    if (sortBy === 'RVOL') {
+      const rDiff = (b.rvol ?? -1) - (a.rvol ?? -1);
+      if (rDiff !== 0) return rDiff;
+      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    }
+    if (sortBy === 'RR_RATIO') {
+      const rrA = a.tradePlan?.rewardRiskRatio ?? -1;
+      const rrB = b.tradePlan?.rewardRiskRatio ?? -1;
+      if (rrA !== rrB) return rrB - rrA;
+      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    }
+    const bDiff =
+      bucketRank[a.setupBucket ?? 'EARLY_OPPORTUNITY'] -
+      bucketRank[b.setupBucket ?? 'EARLY_OPPORTUNITY'];
+    if (bDiff !== 0) return bDiff;
+    const sDiff = (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    if (sDiff !== 0) return sDiff;
     const dA = a.daysToResult ?? 9999;
     const dB = b.daysToResult ?? 9999;
-    if (dA !== dB) return dA - dB;
-    return (b.rvol ?? -1) - (a.rvol ?? -1);
+    return dA - dB;
   });
 
   const offset = Math.max(0, params.offset ?? 0);
@@ -2027,6 +3327,8 @@ export function buildCatalystScreener(params: {
       total3m: within1m + within2m + within3m,
     },
     gateCounts,
+    bucketCounts,
+    sortBy,
     bulkBlockStats: {
       available: cleanWindowDeals.length > 0,
       totalDeals30D: cleanWindowDeals.length,
@@ -2055,10 +3357,16 @@ export function buildCatalystScreener(params: {
 export function getUpcomingResultObservationList(params: {
   rows: ScreenerRow[];
   fundamentalsBySymbol: Map<string, FundamentalProfile>;
+  getHistory?: (symbol: string) => DailyBhavRow[];
+  sector1mReturnMap?: Map<string, number>;
   refIso: string;
   window?: string;
   polarity?: string;
+  bucket?: string;
+  dateStatus?: string;
+  sortBy?: string;
   swingOnly?: boolean;
+  includeUnavailable?: boolean;
   q?: string;
   limit?: number;
   offset?: number;
@@ -2071,22 +3379,47 @@ export function getUpcomingResultObservationList(params: {
   for (const row of params.rows) {
     const fund = params.fundamentalsBySymbol.get(row.symbol);
     const cached = cache.bySymbol[row.symbol];
-    const candidateDates = [cached?.nextResultDate, row.nextEarningsDate, fund?.nextEarningsDate]
-      .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= refIso))
-      .sort((a, b) => a.localeCompare(b));
-    const nextResultDate = candidateDates[0] || '';
-    if (!nextResultDate) continue;
+    const reconciled = reconcileUpcomingResultDate({
+      cachedDate: cached?.nextResultDate,
+      cachedIsEstimate: cached?.isResultEstimate,
+      cachedSource: cached?.resultSource,
+      cachedStatus: cached?.resultDateStatus,
+      cachedUpdatedUtc: cached?.resultDateUpdatedUtc,
+      fundDate: fund?.nextEarningsDate,
+      fundIsEstimate: fund?.isEarningsDateEstimate,
+      fundSource: fund?.resultDateSource,
+      fundStatus: fund?.resultDateStatus,
+      fundUpdatedUtc: fund?.resultDateUpdatedUtc || fund?.lastUpdatedUtc,
+      rowDate: row.nextEarningsDate,
+      refIso,
+    });
 
-    const { tier, daysToResult } = computeResultPriorityTier(nextResultDate, refIso);
-    if (daysToResult === null || daysToResult < 0) continue;
+    if (!params.includeUnavailable && !reconciled.nextResultDate) continue;
+    if (reconciled.daysToResult !== null && reconciled.daysToResult < 0) continue;
 
     const { polarity, reason } = evaluate3MonthResultPolarity(fund);
     const bulkBlock30D = getBulkBlock30DSummaryForSymbol(row.symbol, bulkStore, refIso);
     const gate = evaluateRejectionGate({
-      priority: tier,
+      priority: reconciled.resultPriority,
       polarity,
       polarityReason: reason,
       bulkBlock30D,
+    });
+
+    const news7D = cached?.news7D ?? [];
+    const announcements = cached?.announcements ?? [];
+    const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
+
+    const opp = evaluatePreResultSwingOpportunity({
+      row,
+      fund,
+      history: params.getHistory ? params.getHistory(row.symbol) : [],
+      sector1mReturnMap: params.sector1mReturnMap,
+      news7D,
+      announcements,
+      bulkBlock30D,
+      reconciledDate: reconciled,
+      polarity,
     });
 
     allUpcoming.push({
@@ -2096,11 +3429,13 @@ export function getUpcomingResultObservationList(params: {
       isIpo: row.isIpo,
       marketCapCr: row.marketCapCr,
       marketCapCategory: row.marketCapCategory,
-      nextResultDate,
-      daysToResult,
-      resultPriority: tier,
-      resultSource: cached?.resultSource || 'Yahoo Finance Calendar',
-      isResultEstimate: cached?.isResultEstimate ?? true,
+      nextResultDate: reconciled.nextResultDate,
+      daysToResult: reconciled.daysToResult,
+      resultPriority: reconciled.resultPriority,
+      resultSource: reconciled.resultSource,
+      isResultEstimate: reconciled.isResultEstimate,
+      resultDateStatus: reconciled.resultDateStatus,
+      resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc,
       resultPolarity3M: polarity,
       result3MReason: reason,
       rejectionGate: gate.verdict,
@@ -2108,6 +3443,15 @@ export function getUpcomingResultObservationList(params: {
       revenueGrowthPct: fund?.revenueGrowthPct ?? null,
       epsPrev: fund?.epsPrev ?? null,
       epsCurr: fund?.epsCurr ?? null,
+      quarterlyHistory: fund?.quarterlyHistory,
+      businessTrend: opp.businessTrend,
+      priceAction: opp.priceAction,
+      tradePlan: opp.tradePlan,
+      setupBucket: opp.setupBucket,
+      opportunityScore: opp.opportunityScore,
+      dataConfidenceScore: opp.dataConfidenceScore,
+      dataConfidenceLabel: opp.dataConfidenceLabel,
+      opportunityBreakdown: opp.opportunityBreakdown,
       closePrice: row.closePrice,
       changePct: row.changePct,
       swingTier: row.swingTier,
@@ -2122,12 +3466,63 @@ export function getUpcomingResultObservationList(params: {
       fundamentalFreshness: row.fundamentalFreshness,
       bulkBlockNetCr: bulkBlock30D.netValueCr,
       bulkBlockDealsCount: bulkBlock30D.totalDeals,
+      bulkBlockSentiment: bulkBlock30D.sentiment,
+      bulkBlockTwoWayOffsetting: bulkBlock30D.twoWayOffsetting,
+      orderWinsCount,
+      announcementsCount: announcements.length,
+      avgTurnover20DCr: row.avgTurnover20DCr,
+      liquidityPass: row.liquidityPass,
+      isT2tSeries: row.isT2tSeries,
+      rsi14: row.rsi14,
+      atr14: row.atr14,
+      ema21: row.ema21,
+      ema44: row.ema44,
+      aboveEma21: row.aboveEma21,
+      aboveEma44: row.aboveEma44,
+      relativeStrengthNifty: row.relativeStrengthNifty,
+      sectorRsPct: opp.sectorRsPct,
     });
   }
 
+  const sortByRaw = (params.sortBy || 'OPPORTUNITY_SCORE').toUpperCase();
+  const sortBy: PreResultSortBy =
+    sortByRaw === 'DAYS_TO_RESULT' ||
+    sortByRaw === 'RVOL' ||
+    sortByRaw === 'RR_RATIO'
+      ? (sortByRaw as PreResultSortBy)
+      : 'OPPORTUNITY_SCORE';
+
+  const bucketRank: Record<PreResultSetupBucket, number> = {
+    PRE_RESULT_BUYING_SETUP: 0,
+    EARLY_OPPORTUNITY: 1,
+    RESULT_RISK_AVOID: 2,
+  };
+
   allUpcoming.sort((a, b) => {
-    if (a.daysToResult !== b.daysToResult) return a.daysToResult - b.daysToResult;
-    return (b.rvol ?? -1) - (a.rvol ?? -1);
+    if (sortBy === 'DAYS_TO_RESULT') {
+      const dA = a.daysToResult ?? 9999;
+      const dB = b.daysToResult ?? 9999;
+      if (dA !== dB) return dA - dB;
+      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    }
+    if (sortBy === 'RVOL') {
+      const rDiff = (b.rvol ?? -1) - (a.rvol ?? -1);
+      if (rDiff !== 0) return rDiff;
+      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    }
+    if (sortBy === 'RR_RATIO') {
+      const rrA = a.tradePlan?.rewardRiskRatio ?? -1;
+      const rrB = b.tradePlan?.rewardRiskRatio ?? -1;
+      if (rrA !== rrB) return rrB - rrA;
+      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    }
+    const bDiff =
+      bucketRank[a.setupBucket ?? 'EARLY_OPPORTUNITY'] -
+      bucketRank[b.setupBucket ?? 'EARLY_OPPORTUNITY'];
+    if (bDiff !== 0) return bDiff;
+    const sDiff = (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    if (sDiff !== 0) return sDiff;
+    return (a.daysToResult ?? 9999) - (b.daysToResult ?? 9999);
   });
 
   const isSwingOrAB = (item: UpcomingResultStockItem) =>
@@ -2145,6 +3540,12 @@ export function getUpcomingResultObservationList(params: {
     negative3m: allUpcoming.filter((i) => i.resultPolarity3M === 'NEGATIVE').length,
     unknown3m: allUpcoming.filter((i) => i.resultPolarity3M === 'UNKNOWN').length,
     swingOrDelivAb: allUpcoming.filter(isSwingOrAB).length,
+    earlyOpportunity: allUpcoming.filter((i) => i.setupBucket === 'EARLY_OPPORTUNITY').length,
+    preResultBuyingSetup: allUpcoming.filter((i) => i.setupBucket === 'PRE_RESULT_BUYING_SETUP').length,
+    resultRiskAvoid: allUpcoming.filter((i) => i.setupBucket === 'RESULT_RISK_AVOID').length,
+    officialDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'OFFICIAL').length,
+    estimatedDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'ESTIMATED').length,
+    unavailableDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'UNAVAILABLE').length,
   };
 
   let filtered = allUpcoming;
@@ -2160,18 +3561,36 @@ export function getUpcomingResultObservationList(params: {
 
   const win = (params.window || 'ALL').toUpperCase();
   if (win === 'WITHIN_1M') {
-    filtered = filtered.filter((i) => i.daysToResult <= 30);
+    filtered = filtered.filter((i) => i.daysToResult !== null && i.daysToResult <= 30);
   } else if (win === 'WITHIN_2M') {
-    filtered = filtered.filter((i) => i.daysToResult <= 60);
+    filtered = filtered.filter((i) => i.daysToResult !== null && i.daysToResult <= 60);
   } else if (win === 'WITHIN_3M' || win === 'UPCOMING_3M') {
-    filtered = filtered.filter((i) => i.daysToResult <= 90);
+    filtered = filtered.filter((i) => i.daysToResult !== null && i.daysToResult <= 90);
   } else if (win === 'BEYOND_3M') {
-    filtered = filtered.filter((i) => i.daysToResult > 90);
+    filtered = filtered.filter((i) => i.daysToResult !== null && i.daysToResult > 90);
   }
 
   const pol = (params.polarity || 'ALL').toUpperCase();
   if (pol === 'POSITIVE' || pol === 'NEGATIVE' || pol === 'UNKNOWN') {
     filtered = filtered.filter((i) => i.resultPolarity3M === pol);
+  }
+
+  const bucketFilter = (params.bucket || 'ALL').toUpperCase();
+  if (
+    bucketFilter === 'EARLY_OPPORTUNITY' ||
+    bucketFilter === 'PRE_RESULT_BUYING_SETUP' ||
+    bucketFilter === 'RESULT_RISK_AVOID'
+  ) {
+    filtered = filtered.filter((i) => i.setupBucket === bucketFilter);
+  }
+
+  const dateStatusFilter = (params.dateStatus || 'ALL').toUpperCase();
+  if (
+    dateStatusFilter === 'OFFICIAL' ||
+    dateStatusFilter === 'ESTIMATED' ||
+    dateStatusFilter === 'UNAVAILABLE'
+  ) {
+    filtered = filtered.filter((i) => i.resultDateStatus === dateStatusFilter);
   }
 
   if (params.swingOnly) {
@@ -2183,6 +3602,7 @@ export function getUpcomingResultObservationList(params: {
 
   return {
     asOfDate: refIso,
+    sortBy,
     totalUpcoming: allUpcoming.length,
     total: filtered.length,
     counts,

@@ -23,6 +23,7 @@ import {
   Unlock,
   Wallet,
   X,
+  ShieldCheck,
 } from 'lucide-react';
 import { OverviewView } from './components/OverviewView';
 import { ScreenerView } from './components/ScreenerView';
@@ -35,6 +36,7 @@ import { BotView } from './components/BotView';
 import { AiResearchDeskView } from './components/AiResearchDeskView';
 import { PaperTradingPanel } from './components/PaperTradingPanel';
 import { RecommendedPicksPanel } from './components/RecommendedPicksPanel';
+import { InstitutionalFootprintDashboard } from './components/InstitutionalFootprintDashboard';
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
@@ -70,7 +72,8 @@ type TabKey =
   | 'stock'
   | 'ai'
   | 'signals'
-  | 'risk';
+  | 'risk'
+  | 'footprint';
 type BotScopeKey = 'LIQUID_TIERS' | 'TOP_SECTORS' | 'DELIV_HIGH' | 'WATCHLIST' | 'IPO';
 
 interface NavRouteEntry {
@@ -519,6 +522,7 @@ export default function App() {
     { key: 'screener', label: 'Delivery & RVOL Screener', icon: Filter },
     { key: 'ipo', label: 'IPO Sentiment & Analysis', icon: Layers },
     { key: 'catalysts', label: '3M Results & Catalyst Gate', icon: CalendarClock },
+    { key: 'footprint', label: 'Institutional Footprint', icon: ShieldCheck },
     { key: 'stock', label: 'Stock Deep-Dive & ECMS', icon: Activity },
     { key: 'ai', label: 'AI Research Desk', icon: Sparkles },
     { key: 'signals', label: 'Signal History Log', icon: History },
@@ -532,6 +536,7 @@ export default function App() {
     screener: 'Delivery A/B & RVOL Screener',
     ipo: 'IPO Sentiment & Analysis (<1Y)',
     catalysts: '3M Results Priority & Rejection Gate',
+    footprint: 'Institutional Footprint Swing Engine',
     stock: `Stock Deep-Dive / ${selectedSymbol}`,
     ai: 'AI Research Desk (Google Search Grounded)',
     signals: 'Signal History & Watchlist',
@@ -545,6 +550,7 @@ export default function App() {
     screener: 'Screener',
     ipo: 'IPO Analysis',
     catalysts: '3M Catalysts',
+    footprint: 'Footprint',
     stock: selectedSymbol,
     ai: 'AI Research',
     signals: 'Signals',
@@ -1342,6 +1348,7 @@ export default function App() {
             )}
 
             {activeTab === 'risk' && <RiskCalculatorView prefill={riskPrefill} />}
+            {activeTab === 'footprint' && <InstitutionalFootprintDashboard />}
           </ErrorBoundary>
         </main>
 

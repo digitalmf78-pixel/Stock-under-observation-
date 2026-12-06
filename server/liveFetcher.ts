@@ -27,6 +27,8 @@ import type {
   FundamentalMetricEvidence,
   FundamentalReportingBasis,
   MarketCapCategory,
+  QuarterlyFinancialPoint,
+  ResultDateStatus,
   SevenMetricKey,
   XbrlFiling,
 } from '../src/types/trading.ts';
@@ -139,6 +141,11 @@ export interface LiveFundamentalRecord {
   epsTtmCurr?: number | null;
   firstTradeDateIso?: string;
   nextEarningsDate?: string;
+  isEarningsDateEstimate?: boolean;
+  resultDateStatus?: ResultDateStatus;
+  resultDateSource?: string;
+  resultDateUpdatedUtc?: string;
+  quarterlyHistory?: QuarterlyFinancialPoint[];
   companyName?: string;
   instrumentType?: string;
   metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
@@ -203,6 +210,46 @@ function mergeFundamentalRecords(
       : isIsoDate(prevPeriod)
         ? prevPeriod!
         : next.financialPeriodEnd || prevPeriod || '';
+  const todayIso = toIstDateIso();
+  const prevHasOfficialFutureDate = Boolean(
+    prev.nextEarningsDate &&
+      isIsoDate(prev.nextEarningsDate) &&
+      prev.nextEarningsDate >= todayIso &&
+      (prev.resultDateStatus === 'OFFICIAL' || prev.isEarningsDateEstimate === false)
+  );
+  const nextHasOfficialFutureDate = Boolean(
+    next.nextEarningsDate &&
+      isIsoDate(next.nextEarningsDate) &&
+      next.nextEarningsDate >= todayIso &&
+      (next.resultDateStatus === 'OFFICIAL' || next.isEarningsDateEstimate === false)
+  );
+
+  let mergedNextDate = next.nextEarningsDate || prev.nextEarningsDate;
+  let mergedDateStatus: ResultDateStatus | undefined = next.resultDateStatus || prev.resultDateStatus;
+  let mergedIsEst: boolean | undefined = next.isEarningsDateEstimate ?? prev.isEarningsDateEstimate;
+  let mergedDateSource = next.resultDateSource || prev.resultDateSource;
+  let mergedDateUpdated = next.resultDateUpdatedUtc || prev.resultDateUpdatedUtc;
+
+  if (nextHasOfficialFutureDate) {
+    mergedNextDate = next.nextEarningsDate;
+    mergedDateStatus = 'OFFICIAL';
+    mergedIsEst = false;
+    mergedDateSource = next.resultDateSource || 'BSE/NSE Official Filing';
+    mergedDateUpdated = next.resultDateUpdatedUtc || next.fetchedAtUtc || new Date().toISOString();
+  } else if (prevHasOfficialFutureDate) {
+    mergedNextDate = prev.nextEarningsDate;
+    mergedDateStatus = 'OFFICIAL';
+    mergedIsEst = false;
+    mergedDateSource = prev.resultDateSource || 'BSE/NSE Official Filing';
+    mergedDateUpdated = prev.resultDateUpdatedUtc || prev.fetchedAtUtc;
+  } else if (next.nextEarningsDate && isIsoDate(next.nextEarningsDate)) {
+    mergedNextDate = next.nextEarningsDate;
+    mergedDateStatus = next.resultDateStatus || 'ESTIMATED';
+    mergedIsEst = next.isEarningsDateEstimate ?? true;
+    mergedDateSource = next.resultDateSource || 'Yahoo Finance Calendar';
+    mergedDateUpdated = next.resultDateUpdatedUtc || next.fetchedAtUtc || new Date().toISOString();
+  }
+
   return {
     ...(effectivePrev || {}),
     ...next,
@@ -224,7 +271,15 @@ function mergeFundamentalRecords(
     providerSector: next.providerSector || prev.providerSector,
     companyName: next.companyName || prev.companyName,
     firstTradeDateIso: next.firstTradeDateIso || prev.firstTradeDateIso,
-    nextEarningsDate: next.nextEarningsDate || prev.nextEarningsDate,
+    nextEarningsDate: mergedNextDate,
+    isEarningsDateEstimate: mergedIsEst,
+    resultDateStatus: mergedDateStatus,
+    resultDateSource: mergedDateSource,
+    resultDateUpdatedUtc: mergedDateUpdated,
+    quarterlyHistory:
+      next.quarterlyHistory && next.quarterlyHistory.length > 0
+        ? next.quarterlyHistory
+        : effectivePrev?.quarterlyHistory,
     revenueGrowthPct: next.revenueGrowthPct ?? effectivePrev?.revenueGrowthPct ?? null,
     profitGrowthPct: next.profitGrowthPct ?? effectivePrev?.profitGrowthPct ?? null,
     roePct: next.roePct ?? effectivePrev?.roePct ?? null,
@@ -292,6 +347,11 @@ function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalR
     providerSector: p.providerSector,
     companyName: p.companyName,
     nextEarningsDate: p.nextEarningsDate,
+    isEarningsDateEstimate: p.isEarningsDateEstimate,
+    resultDateStatus: p.resultDateStatus,
+    resultDateSource: p.resultDateSource,
+    resultDateUpdatedUtc: p.resultDateUpdatedUtc,
+    quarterlyHistory: p.quarterlyHistory,
     revenueGrowthPct: p.revenueGrowthPct,
     profitGrowthPct: p.profitGrowthPct,
     roePct: p.roePct,
@@ -1118,6 +1178,138 @@ function resolveLatestExpectedEodDate(
   return '';
 }
 
+function finalizeBhavcopyArchiveAudit(params: {
+  calendar: NseTradingCalendarData;
+  validFiles: ValidatedBhavcopyFileEntry[];
+  invalidFiles: BhavcopyInvalidFileEntry[];
+  duplicateFiles: string[];
+  canonicalDatesOnDisk: string[];
+  filenameCount: number;
+  minSessions: number;
+  recentLookbackCalendarDays: number;
+  referenceIsoDate?: string;
+  asOfEodClosed?: boolean;
+}): BhavcopyArchiveAudit {
+  const {
+    calendar,
+    validFiles,
+    invalidFiles,
+    duplicateFiles,
+    canonicalDatesOnDisk,
+    filenameCount,
+    minSessions,
+    recentLookbackCalendarDays,
+  } = params;
+
+  validFiles.sort((a, b) => a.iso.localeCompare(b.iso));
+  const validDates = validFiles.map((x) => x.iso);
+  const validDatesSet = new Set(validDates);
+  const latestValidatedEodDate = validDates[validDates.length - 1] || '';
+
+  const latestExpectedEodDate = resolveLatestExpectedEodDate(calendar, validDatesSet, {
+    referenceIsoDate: params.referenceIsoDate,
+    asOfEodClosed: params.asOfEodClosed,
+  });
+
+  const allCandidateDates = [...canonicalDatesOnDisk].sort();
+  const earliestCandidate = validDates[0] || allCandidateDates[0] || '';
+
+  const expectedTradingSessionDates: string[] = [];
+  if (latestExpectedEodDate) {
+    if (earliestCandidate && earliestCandidate <= latestExpectedEodDate) {
+      let cur = earliestCandidate;
+      while (cur <= latestExpectedEodDate) {
+        if (isNseTradingDay(cur, calendar)) {
+          expectedTradingSessionDates.push(cur);
+        }
+        cur = addDaysIso(cur, 1);
+      }
+    }
+
+    if (expectedTradingSessionDates.length < minSessions) {
+      let cursor =
+        expectedTradingSessionDates[0]
+          ? addDaysIso(expectedTradingSessionDates[0], -1)
+          : latestExpectedEodDate;
+      let guard = 0;
+      while (expectedTradingSessionDates.length < minSessions && guard < minSessions * 3) {
+        if (isNseTradingDay(cursor, calendar)) {
+          expectedTradingSessionDates.unshift(cursor);
+        }
+        cursor = addDaysIso(cursor, -1);
+        guard++;
+      }
+    }
+  }
+
+  const expectedSet = new Set(expectedTradingSessionDates);
+  const missingSessionDates = expectedTradingSessionDates.filter((d) => !validDatesSet.has(d));
+
+  const recentWindowStart = latestExpectedEodDate
+    ? addDaysIso(latestExpectedEodDate, -(recentLookbackCalendarDays - 1))
+    : '';
+  const recentExpectedDates = recentWindowStart
+    ? expectedTradingSessionDates.filter((d) => d >= recentWindowStart && d <= latestExpectedEodDate)
+    : [];
+  const recentMissingSessionDates = recentExpectedDates.filter((d) => !validDatesSet.has(d));
+  const invalidRecentFiles = recentWindowStart
+    ? invalidFiles.filter(
+        (inv) =>
+          inv.fileDate !== null &&
+          inv.fileDate >= recentWindowStart &&
+          inv.fileDate <= latestExpectedEodDate
+      )
+    : [];
+
+  const unmetInvalidInExpected = invalidFiles.filter(
+    (inv) => inv.fileDate !== null && expectedSet.has(inv.fileDate) && !validDatesSet.has(inv.fileDate)
+  ).length;
+  void unmetInvalidInExpected;
+
+  const latestExpectedMissing =
+    Boolean(latestExpectedEodDate) && !validDatesSet.has(latestExpectedEodDate);
+  const recentHistoryComplete =
+    validFiles.length > 0 &&
+    recentExpectedDates.length > 0 &&
+    recentMissingSessionDates.length === 0 &&
+    invalidRecentFiles.length === 0 &&
+    !latestExpectedMissing;
+
+  let dataContinuityStatus: BhavcopyDataContinuityStatus;
+  if (!recentHistoryComplete) {
+    dataContinuityStatus = 'INCOMPLETE_RECENT_HISTORY';
+  } else if (invalidFiles.length > 0) {
+    dataContinuityStatus = 'INVALID_FILES_DETECTED';
+  } else if (missingSessionDates.length > 0) {
+    dataContinuityStatus = 'MISSING_HISTORICAL_SESSIONS';
+  } else if (validFiles.length < minSessions) {
+    dataContinuityStatus = 'INSUFFICIENT_HISTORY';
+  } else {
+    dataContinuityStatus = 'COMPLETE';
+  }
+
+  return {
+    filenameCount,
+    validatedFileCount: validFiles.length,
+    expectedTradingSessionCount: expectedTradingSessionDates.length,
+    missingSessionCount: missingSessionDates.length,
+    invalidFileCount: invalidFiles.length,
+    duplicateFileCount: duplicateFiles.length,
+    latestValidatedEodDate,
+    latestExpectedEodDate,
+    dataContinuityStatus,
+    recentHistoryComplete,
+    missingSessionDates,
+    recentMissingSessionDates,
+    invalidFiles,
+    duplicateFiles,
+    validFiles,
+    validDates,
+    expectedTradingSessionDates,
+    earliestExpectedDate: expectedTradingSessionDates[0] || earliestCandidate || '',
+  };
+}
+
 export function auditBhavcopyArchiveContinuity(options?: {
   deliveryDir?: string;
   rootDir?: string;
@@ -1209,116 +1401,125 @@ export function auditBhavcopyArchiveContinuity(options?: {
     }
   }
 
-  validFiles.sort((a, b) => a.iso.localeCompare(b.iso));
-  const validDates = validFiles.map((x) => x.iso);
-  const validDatesSet = new Set(validDates);
-  const latestValidatedEodDate = validDates[validDates.length - 1] || '';
-
-  const latestExpectedEodDate = resolveLatestExpectedEodDate(calendar, validDatesSet, {
+  return finalizeBhavcopyArchiveAudit({
+    calendar,
+    validFiles,
+    invalidFiles,
+    duplicateFiles,
+    canonicalDatesOnDisk,
+    filenameCount,
+    minSessions,
+    recentLookbackCalendarDays,
     referenceIsoDate: options?.referenceIsoDate,
     asOfEodClosed: options?.asOfEodClosed,
   });
+}
 
-  const allCandidateDates = [...canonicalDatesOnDisk].sort();
-  const earliestCandidate = validDates[0] || allCandidateDates[0] || '';
+export async function auditBhavcopyArchiveContinuityAsync(options?: {
+  deliveryDir?: string;
+  rootDir?: string;
+  referenceIsoDate?: string;
+  asOfEodClosed?: boolean;
+  minSessions?: number;
+  minRows?: number;
+  recentLookbackCalendarDays?: number;
+  useValidationCache?: boolean;
+}): Promise<BhavcopyArchiveAudit> {
+  const rootDir = options?.rootDir ?? process.cwd();
+  const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
+  const minSessions = Math.max(1, options?.minSessions ?? 200);
+  const minRows = Math.max(1, options?.minRows ?? DEFAULT_MIN_BHAVCOPY_ROWS);
+  const recentLookbackCalendarDays = Math.max(7, options?.recentLookbackCalendarDays ?? 30);
+  const useCache = options?.useValidationCache ?? true;
 
-  const expectedTradingSessionDates: string[] = [];
-  if (latestExpectedEodDate) {
-    if (earliestCandidate && earliestCandidate <= latestExpectedEodDate) {
-      let cur = earliestCandidate;
-      while (cur <= latestExpectedEodDate) {
-        if (isNseTradingDay(cur, calendar)) {
-          expectedTradingSessionDates.push(cur);
-        }
-        cur = addDaysIso(cur, 1);
+  const calendar = loadNseTradingCalendar(rootDir);
+  const validFiles: ValidatedBhavcopyFileEntry[] = [];
+  const invalidFiles: BhavcopyInvalidFileEntry[] = [];
+  const duplicateFiles: string[] = [];
+  const canonicalDatesOnDisk: string[] = [];
+  const seenInternalDates = new Map<string, string>();
+  let filenameCount = 0;
+
+  if (fs.existsSync(deliveryDir)) {
+    const entries = fs.readdirSync(deliveryDir).sort();
+    for (let idx = 0; idx < entries.length; idx++) {
+      const f = entries[idx];
+      if (!/^sec_bhavdata_full_/i.test(f)) continue;
+      const fullPath = path.join(deliveryDir, f);
+      let isRegularFile = false;
+      try {
+        isRegularFile = fs.statSync(fullPath).isFile();
+      } catch {
+        isRegularFile = false;
       }
-    }
+      if (!isRegularFile) continue;
 
-    // If archive has fewer expected trading sessions than minSessions (e.g. brand-new or partial cache),
-    // extend expected range backwards using the NSE calendar until minSessions trading days are covered.
-    if (expectedTradingSessionDates.length < minSessions) {
-      let cursor =
-        expectedTradingSessionDates[0]
-          ? addDaysIso(expectedTradingSessionDates[0], -1)
-          : latestExpectedEodDate;
-      let guard = 0;
-      while (expectedTradingSessionDates.length < minSessions && guard < minSessions * 3) {
-        if (isNseTradingDay(cursor, calendar)) {
-          expectedTradingSessionDates.unshift(cursor);
+      filenameCount++;
+      const parsedIso = parseBhavcopyFilenameDate(f);
+      if (!parsedIso) {
+        const looksDuplicate = /\(\d+\)|copy|dup|\.bak/i.test(f);
+        if (looksDuplicate) {
+          duplicateFiles.push(f);
         }
-        cursor = addDaysIso(cursor, -1);
-        guard++;
+        invalidFiles.push({
+          filename: f,
+          fileDate: null,
+          errorCode: looksDuplicate ? 'DUPLICATE_FILENAME' : 'INVALID_FILENAME_DATE',
+          reason: looksDuplicate
+            ? `Non-canonical duplicate Bhavcopy filename '${f}'`
+            : `Filename '${f}' does not encode a valid DDMMYYYY calendar date`,
+        });
+        continue;
+      }
+
+      canonicalDatesOnDisk.push(parsedIso);
+      const check = validateBhavcopyFile(fullPath, parsedIso, { minRows, useCache });
+      if (!check.valid) {
+        invalidFiles.push({
+          filename: f,
+          fileDate: parsedIso,
+          errorCode: check.errorCode || 'MALFORMED_ROWS',
+          reason: check.reason || 'Bhavcopy validation failed',
+        });
+      } else {
+        const internalIso = check.parsedIsoDates[0] || parsedIso;
+        if (seenInternalDates.has(internalIso)) {
+          duplicateFiles.push(f);
+          invalidFiles.push({
+            filename: f,
+            fileDate: parsedIso,
+            errorCode: 'DUPLICATE_DATE',
+            reason: `Duplicate Bhavcopy date '${internalIso}' already provided by '${seenInternalDates.get(internalIso)}'`,
+          });
+        } else {
+          seenInternalDates.set(internalIso, f);
+          validFiles.push({
+            dir: deliveryDir,
+            f,
+            iso: parsedIso,
+            rowsCount: check.rowsCount,
+          });
+        }
+      }
+
+      if (filenameCount % 10 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
       }
     }
   }
 
-  const expectedSet = new Set(expectedTradingSessionDates);
-  const missingSessionDates = expectedTradingSessionDates.filter((d) => !validDatesSet.has(d));
-
-  const recentWindowStart = latestExpectedEodDate
-    ? addDaysIso(latestExpectedEodDate, -(recentLookbackCalendarDays - 1))
-    : '';
-  const recentExpectedDates = recentWindowStart
-    ? expectedTradingSessionDates.filter((d) => d >= recentWindowStart && d <= latestExpectedEodDate)
-    : [];
-  const recentMissingSessionDates = recentExpectedDates.filter((d) => !validDatesSet.has(d));
-  const invalidRecentFiles = recentWindowStart
-    ? invalidFiles.filter(
-        (inv) =>
-          inv.fileDate !== null &&
-          inv.fileDate >= recentWindowStart &&
-          inv.fileDate <= latestExpectedEodDate
-      )
-    : [];
-
-  // Any invalid file whose date is expected inside the archive also represents an unmet session
-  const unmetInvalidInExpected = invalidFiles.filter(
-    (inv) => inv.fileDate !== null && expectedSet.has(inv.fileDate) && !validDatesSet.has(inv.fileDate)
-  ).length;
-  void unmetInvalidInExpected;
-
-  const latestExpectedMissing =
-    Boolean(latestExpectedEodDate) && !validDatesSet.has(latestExpectedEodDate);
-  const recentHistoryComplete =
-    validFiles.length > 0 &&
-    recentExpectedDates.length > 0 &&
-    recentMissingSessionDates.length === 0 &&
-    invalidRecentFiles.length === 0 &&
-    !latestExpectedMissing;
-
-  let dataContinuityStatus: BhavcopyDataContinuityStatus;
-  if (!recentHistoryComplete) {
-    dataContinuityStatus = 'INCOMPLETE_RECENT_HISTORY';
-  } else if (invalidFiles.length > 0) {
-    dataContinuityStatus = 'INVALID_FILES_DETECTED';
-  } else if (missingSessionDates.length > 0) {
-    dataContinuityStatus = 'MISSING_HISTORICAL_SESSIONS';
-  } else if (validFiles.length < minSessions) {
-    dataContinuityStatus = 'INSUFFICIENT_HISTORY';
-  } else {
-    dataContinuityStatus = 'COMPLETE';
-  }
-
-  return {
-    filenameCount,
-    validatedFileCount: validFiles.length,
-    expectedTradingSessionCount: expectedTradingSessionDates.length,
-    missingSessionCount: missingSessionDates.length,
-    invalidFileCount: invalidFiles.length,
-    duplicateFileCount: duplicateFiles.length,
-    latestValidatedEodDate,
-    latestExpectedEodDate,
-    dataContinuityStatus,
-    recentHistoryComplete,
-    missingSessionDates,
-    recentMissingSessionDates,
+  return finalizeBhavcopyArchiveAudit({
+    calendar,
+    validFiles,
     invalidFiles,
     duplicateFiles,
-    validFiles,
-    validDates,
-    expectedTradingSessionDates,
-    earliestExpectedDate: expectedTradingSessionDates[0] || earliestCandidate || '',
-  };
+    canonicalDatesOnDisk,
+    filenameCount,
+    minSessions,
+    recentLookbackCalendarDays,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+  });
 }
 
 export function getCachedBhavcopyDates(

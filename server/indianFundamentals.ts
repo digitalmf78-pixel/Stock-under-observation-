@@ -10,6 +10,8 @@ import type {
   FundamentalMetricEvidence,
   FundamentalPeriodType,
   FundamentalReportingBasis,
+  QuarterlyFinancialPoint,
+  ResultDateStatus,
   SevenMetricKey,
   XbrlFiling,
 } from '../src/types/trading.ts';
@@ -64,6 +66,11 @@ export interface IndianFundamentalsPayload {
   providerSector: string;
   bseScripCode?: string;
   nextEarningsDate?: string;
+  isEarningsDateEstimate?: boolean;
+  resultDateStatus?: ResultDateStatus;
+  resultDateSource?: string;
+  resultDateUpdatedUtc?: string;
+  quarterlyHistory?: QuarterlyFinancialPoint[];
   marketCapInr: number | null;
   freeFloatMcapInr: number | null;
   enterpriseValueInr: number | null;
@@ -792,9 +799,13 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   let profGrowthType: FundamentalPeriodType = 'UNKNOWN';
   let profPriorPeriod = '';
 
+  let quarterlyHistoryRaw: Array<Omit<QuarterlyFinancialPoint, 'source' | 'basis'>> = [];
+
   if (qtrTable) {
     const qHeaders = qtrTable.headers;
     const qSales = findRow(qtrTable, ['sales', 'revenue']);
+    const qOpProfit = findRow(qtrTable, ['operating profit', 'financing profit']);
+    const qOpm = findRow(qtrTable, ['opm %', 'financing margin %']);
     const qProfit = findRow(qtrTable, ['net profit']);
     const qEps = findRow(qtrTable, ['eps in rs']);
 
@@ -803,6 +814,36 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
       const iso = periodHeaderToIso(qHeaders[c]);
       if (iso) validQCols.push({ col: c, iso, label: qHeaders[c] });
     }
+
+    quarterlyHistoryRaw = validQCols
+      .slice(-8)
+      .map((q) => {
+        const salesCr = qSales ? parseIndianNum(qSales[q.col]) : null;
+        const operatingProfitCr = qOpProfit ? parseIndianNum(qOpProfit[q.col]) : null;
+        let opmPct = qOpm ? parseIndianNum(qOpm[q.col]) : null;
+        if (opmPct === null && operatingProfitCr !== null && salesCr !== null && salesCr > 0) {
+          opmPct = Number(((operatingProfitCr / salesCr) * 100).toFixed(2));
+        }
+        const netProfitCr = qProfit ? parseIndianNum(qProfit[q.col]) : null;
+        const eps = qEps ? parseIndianNum(qEps[q.col]) : null;
+        return {
+          period: q.iso,
+          label: q.label,
+          salesCr,
+          operatingProfitCr,
+          opmPct,
+          netProfitCr,
+          eps,
+        };
+      })
+      .filter(
+        (q) =>
+          q.salesCr !== null ||
+          q.operatingProfitCr !== null ||
+          q.netProfitCr !== null ||
+          q.eps !== null
+      )
+      .sort((a, b) => a.period.localeCompare(b.period));
 
     if (validQCols.length >= 1 && qEps) {
       const last = validQCols[validQCols.length - 1];
@@ -1299,6 +1340,15 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     },
   };
 
+  const quarterlyHistory: QuarterlyFinancialPoint[] | undefined =
+    quarterlyHistoryRaw.length > 0
+      ? quarterlyHistoryRaw.map((q) => ({
+          ...q,
+          source: scrSourceLabel,
+          basis: reportingBasis,
+        }))
+      : undefined;
+
   return {
     symbol: sym,
     asOfDate: toIstDateIso(),
@@ -1310,6 +1360,7 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     companyName,
     providerSector,
     bseScripCode,
+    quarterlyHistory,
     marketCapInr,
     enterpriseValueInr,
     currentPrice,
@@ -2065,6 +2116,20 @@ export async function fetchTrustedIndianFundamentals(
     providerSector: scr?.providerSector || '',
     bseScripCode: scr?.bseScripCode || bse?.scripCode || '',
     nextEarningsDate: bse?.nextEarningsDate || undefined,
+    isEarningsDateEstimate: bse?.nextEarningsDate ? false : undefined,
+    resultDateStatus: bse?.nextEarningsDate ? 'OFFICIAL' : undefined,
+    resultDateSource: bse?.nextEarningsDate ? 'BSE Forthcoming Results' : undefined,
+    resultDateUpdatedUtc: bse?.nextEarningsDate ? new Date().toISOString() : undefined,
+    quarterlyHistory:
+      scr?.quarterlyHistory ??
+      (existing &&
+      (!scr?.reportingBasis ||
+        !existing.reportingBasis ||
+        existing.reportingBasis === 'UNKNOWN' ||
+        scr.reportingBasis === 'UNKNOWN' ||
+        existing.reportingBasis === scr.reportingBasis)
+        ? existing.quarterlyHistory
+        : undefined),
     marketCapInr,
     freeFloatMcapInr,
     enterpriseValueInr: scr?.enterpriseValueInr ?? null,

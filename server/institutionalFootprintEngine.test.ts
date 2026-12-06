@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  evaluateLiquidityEngine,
+  evaluatePriceStructure,
+  evaluateVolumeConfirmation,
+  evaluateVolumeProfile,
+  evaluateAccumulationDistribution,
+  evaluateBigPlayerEvidence,
+  evaluateRelativeStrength,
+  evaluateBreakoutConfirmation,
+  evaluateRiskFundamentals,
+  evaluateInstitutionalFootprintRecord,
+} from './institutionalFootprintEngine.ts';
+import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
+import type { DailyBhavRow } from '../src/types/trading.ts';
+
+function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): DailyBhavRow[] {
+  const rows: DailyBhavRow[] = [];
+  for (let i = 0; i < count; i++) {
+    const dt = new Date(2026, 0, i + 1).toISOString().slice(0, 10);
+    const px = basePrice + Math.sin(i * 0.2) * 5 + i * 0.2;
+    rows.push({
+      date: dt,
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      prevClose: px - 1,
+      open: px - 0.5,
+      high: px + 2,
+      low: px - 1.5,
+      close: px,
+      avgPrice: px,
+      volume: 500000 + (i % 5) * 50000,
+      turnoverLacs: turnoverCr * 100,
+      trades: 1200,
+      delivQty: 300000,
+      delivPer: 60.0,
+    });
+  }
+  return rows;
+}
+
+test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation Tests', async (t) => {
+  await t.test('1. Liquidity Engine enforces Mainboard EQ series and turnover thresholds', () => {
+    const history = generateMockHistory(30, 200, 15);
+    const validRes = evaluateLiquidityEngine({ symbol: 'INFY', series: 'EQ', history });
+    assert.equal(validRes.isEligibleMainboard.value, true);
+    assert.equal(validRes.liquidityPass.value, true);
+    assert.equal(validRes.bidAskSpreadStatus.value, 'UNAVAILABLE');
+
+    const lowHist = generateMockHistory(30, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
+    const lowRes = evaluateLiquidityEngine({ symbol: 'LOWCO', series: 'EQ', history: lowHist });
+    assert.equal(lowRes.liquidityPass.value, false);
+  });
+
+  await t.test('2. Price Structure & Volume Confirmation sub-engines evaluate correctly', () => {
+    const history = generateMockHistory(60, 500, 20);
+    const struct = evaluatePriceStructure(history);
+    const volConf = evaluateVolumeConfirmation(history);
+
+    assert.ok(struct.priceStructureScore.value >= 0 && struct.priceStructureScore.value <= 15);
+    assert.ok(volConf.volumeConfirmationScore.value >= 0 && volConf.volumeConfirmationScore.value <= 15);
+  });
+
+  await t.test('3. Risk Fundamentals enforces hard vetoes (R:R < 1:2 and T2T series)', () => {
+    const riskBadRR = evaluateRiskFundamentals({
+      series: 'EQ',
+      riskRewardRatio: 1.2, // < 2.0 minimum
+    });
+    assert.equal(riskBadRR.vetoTriggered.value, true);
+    assert.ok(riskBadRR.vetoReason.value?.includes('Risk/Reward'));
+
+    const riskT2T = evaluateRiskFundamentals({
+      series: 'BE', // Trade-to-Trade
+      riskRewardRatio: 2.5,
+    });
+    assert.equal(riskT2T.vetoTriggered.value, true);
+    assert.ok(riskT2T.vetoReason.value?.includes('Trade-to-Trade'));
+  });
+
+  await t.test('4. Full Record Evaluation and Position Sizing computation', () => {
+    const history = generateMockHistory(60, 400, 18);
+    const rec = evaluateInstitutionalFootprintRecord({
+      symbol: 'TESTSYM',
+      companyName: 'Test Company Ltd',
+      series: 'EQ',
+      history,
+      sectorRs: 2.5,
+      niftyRs: 1.8,
+    });
+
+    assert.notEqual(rec, null);
+    if (rec) {
+      assert.ok(rec.total100Score >= 0 && rec.total100Score <= 100);
+      assert.ok(rec.positionQuantity > 0);
+      assert.equal(rec.holdingHorizon, '2-4 weeks');
+      assert.ok(rec.target1 > rec.recommendedEntryZone.low);
+    }
+  });
+
+  await t.test('5. Store Scan handles zero qualifying setups cleanly ("NO QUALIFYING SETUP – STAY IN CASH")', () => {
+    const scan = institutionalFootprintStore.runScan(true);
+    assert.ok(typeof scan.selectionStatusMessage === 'string');
+    assert.ok(Array.isArray(scan.selectedFinalCandidates));
+    assert.ok(scan.selectedFinalCandidates.length <= 4);
+    if (scan.selectedFinalCandidates.length === 0) {
+      assert.equal(scan.selectionStatusMessage, 'NO QUALIFYING SETUP – STAY IN CASH');
+    }
+  });
+});

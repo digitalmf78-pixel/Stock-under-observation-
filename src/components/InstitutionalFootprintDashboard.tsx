@@ -1,0 +1,507 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Database,
+  Filter,
+  Info,
+  Layers,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import type {
+  InstitutionalFootprintScanResponse,
+  ActionableFootprintBucket,
+} from '../types/institutionalFootprint';
+
+export function InstitutionalFootprintDashboard() {
+  const [data, setData] = useState<InstitutionalFootprintScanResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'SELECTED' | ActionableFootprintBucket | 'ALL'>('SELECTED');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
+
+  // Configurable liquidity controls
+  const [minTurnover20DCr, setMinTurnover20DCr] = useState<number>(10);
+  const [minTurnover60DCr, setMinTurnover60DCr] = useState<number>(5);
+  const [showSettings, setShowSettings] = useState(false);
+
+  const fetchScan = async (force = false) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/institutional-footprint/scan${force ? '?refresh=1' : ''}`);
+      const json = await parseJsonResponseSafe<InstitutionalFootprintScanResponse>(res);
+      setData(json);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to load institutional footprint scan.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchScan();
+  }, []);
+
+  const baseRecords = activeTab === 'SELECTED' ? (data?.selectedFinalCandidates || []) : (data?.records || []);
+
+  const filteredRecords = baseRecords.filter((rec) => {
+    if (activeTab !== 'SELECTED' && activeTab !== 'ALL' && rec.actionableBucket !== activeTab) {
+      return false;
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toUpperCase();
+      const matchSymbol = rec.symbol.includes(q);
+      const matchName = rec.companyName.toUpperCase().includes(q);
+      if (!matchSymbol && !matchName) return false;
+    }
+    const t20 = rec.liquidity.medianTurnover20DCr.value ?? 0;
+    const t60 = rec.liquidity.medianTurnover60DCr.value ?? 0;
+    if (t20 < minTurnover20DCr || t60 < minTurnover60DCr) {
+      return false;
+    }
+    return true;
+  });
+
+  const selectedCount = data?.selectedFinalCandidates?.length ?? 0;
+  const earlyCount = data?.earlyAccumulationCount ?? 0;
+  const swingCount = data?.confirmedSwingCount ?? 0;
+  const trapCount = data?.distributionTrapCount ?? 0;
+  const isStayInCash = selectedCount === 0;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      {/* Top Banner Header */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="p-2 bg-blue-50 text-blue-700 rounded-lg">
+              <Layers className="w-5 h-5" />
+            </span>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+              Institutional Footprint Swing Engine
+            </h1>
+            <span className="px-2 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full">
+              Capital: ₹1,00,000 · Max 4 Pos
+            </span>
+          </div>
+          <p className="text-xs text-slate-600 mt-1 max-w-2xl">
+            100-Point EOD scoring system, hard risk vetoes (R:&ge;1:2), position sizing (₹500–₹1,000 risk per trade), and automated cash preservation.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowSettings(!showSettings)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg transition-colors"
+          >
+            <Filter className="w-3.5 h-3.5 text-slate-500" />
+            <span>Liquidity Controls ({minTurnover20DCr}Cr / {minTurnover60DCr}Cr)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void fetchScan(true)}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg shadow-xs transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Run Fresh Scan</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Cash Status / Selection Banner */}
+      <div className={`p-5 rounded-xl border flex items-center justify-between gap-4 ${
+        isStayInCash
+          ? 'bg-amber-50 border-amber-300 text-amber-900'
+          : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+      }`}>
+        <div className="flex items-center gap-3">
+          <div className={`p-2.5 rounded-lg ${isStayInCash ? 'bg-amber-200 text-amber-800' : 'bg-emerald-200 text-emerald-800'}`}>
+            {isStayInCash ? <AlertTriangle className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
+          </div>
+          <div>
+            <div className="text-sm font-bold tracking-tight">
+              {data?.selectionStatusMessage || (isStayInCash ? 'NO QUALIFYING SETUP – STAY IN CASH' : `Selected ${selectedCount} swing setup(s)`)}
+            </div>
+            <div className="text-xs opacity-80 mt-0.5">
+              {isStayInCash
+                ? 'Zero setups met the strict 100-pt score (>=65), R:R (>=1:2), and risk guardrail criteria for this session. Capital is fully preserved in cash.'
+                : `Allocating across ${selectedCount} position(s) with structured stop-loss, Target 1 (1:2 R:R), and Target 2 (1:3 R:R).`}
+            </div>
+          </div>
+        </div>
+        <div className="hidden sm:flex items-center gap-3 font-mono text-xs">
+          <div className="text-right">
+            <div>As Of EOD: {data?.asOfDate || '—'}</div>
+            <div className="opacity-75">Rejected: {data?.rejectedCount ?? 0} analyzed</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Liquidity Controls Panel */}
+      {showSettings && (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-3">
+          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+            <Info className="w-4 h-4 text-blue-600" />
+            Configurable Liquidity Thresholds (Mainboard EQ Series Only)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-slate-600 mb-1 font-medium">
+                20-Session Median Turnover (Default ≥ ₹10 Cr):
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min="1"
+                  max="50"
+                  step="1"
+                  value={minTurnover20DCr}
+                  onChange={(e) => setMinTurnover20DCr(Number(e.target.value))}
+                  className="flex-1"
+                />
+                <span className="font-mono font-bold text-slate-900 w-16 text-right">
+                  ₹{minTurnover20DCr} Cr
+                </span>
+              </div>
+            </div>
+            <div>
+              <label className="block text-slate-600 mb-1 font-medium">
+                60-Session Median Turnover (Default ≥ ₹5 Cr):
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min="1"
+                  max="30"
+                  step="1"
+                  value={minTurnover60DCr}
+                  onChange={(e) => setMinTurnover60DCr(Number(e.target.value))}
+                  className="flex-1"
+                />
+                <span className="font-mono font-bold text-slate-900 w-16 text-right">
+                  ₹{minTurnover60DCr} Cr
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Navigation Filter Tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('SELECTED')}
+          className={`p-4 rounded-xl border text-left transition-all ${
+            activeTab === 'SELECTED'
+              ? 'bg-emerald-50/80 border-emerald-300 shadow-sm ring-1 ring-emerald-300'
+              : 'bg-white border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+              Final Selected (0–4)
+            </span>
+            <span className="font-mono text-sm font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded">
+              {selectedCount}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-600 mt-1">
+            Qualifying swing candidates meeting all score &amp; risk rules.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('EARLY_ACCUMULATION')}
+          className={`p-4 rounded-xl border text-left transition-all ${
+            activeTab === 'EARLY_ACCUMULATION'
+              ? 'bg-blue-50/80 border-blue-300 shadow-sm ring-1 ring-blue-300'
+              : 'bg-white border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">
+              Early Accumulation
+            </span>
+            <span className="font-mono text-sm font-bold text-blue-700 bg-blue-100/80 px-2 py-0.5 rounded">
+              {earlyCount}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-600 mt-1">
+            Delivery surge, higher lows, support absorption.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('CONFIRMED_SWING')}
+          className={`p-4 rounded-xl border text-left transition-all ${
+            activeTab === 'CONFIRMED_SWING'
+              ? 'bg-emerald-50/80 border-emerald-300 shadow-sm ring-1 ring-emerald-300'
+              : 'bg-white border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+              Confirmed Swing
+            </span>
+            <span className="font-mono text-sm font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded">
+              {swingCount}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-600 mt-1">
+            Resistance breakout, strong RVOL, retest confirmation.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('DISTRIBUTION_TRAP')}
+          className={`p-4 rounded-xl border text-left transition-all ${
+            activeTab === 'DISTRIBUTION_TRAP'
+              ? 'bg-rose-50/80 border-rose-300 shadow-sm ring-1 ring-rose-300'
+              : 'bg-white border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-rose-900 uppercase tracking-wider">
+              Distribution / Trap
+            </span>
+            <span className="font-mono text-sm font-bold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded">
+              {trapCount}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-600 mt-1">
+            Failed breakouts, distribution days, high risk.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('ALL')}
+          className={`p-4 rounded-xl border text-left transition-all ${
+            activeTab === 'ALL'
+              ? 'bg-slate-100 border-slate-300 shadow-sm ring-1 ring-slate-300'
+              : 'bg-white border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              All Scanned
+            </span>
+            <span className="font-mono text-sm font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded">
+              {data?.totalAnalyzed ?? 0}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-600 mt-1">
+            Complete scan universe records.
+          </p>
+        </button>
+      </div>
+
+      {/* Search & Status Bar */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
+        <div className="relative w-full sm:w-80">
+          <input
+            type="text"
+            placeholder="Search symbol or company..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-3 pr-4 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <div className="flex items-center gap-3 text-xs text-slate-500 font-mono">
+          {data && (
+            <>
+              <span>As of EOD: {data.asOfDate}</span>
+              <span>·</span>
+              <span>Showing {filteredRecords.length} record(s)</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Error state */}
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* Loading state */}
+      {loading && !data && (
+        <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-xs text-slate-500">
+          <RefreshCw className="w-6 h-6 animate-spin mx-auto text-blue-600 mb-2" />
+          Running 100-Point Institutional Footprint Scan &amp; Position Sizing...
+        </div>
+      )}
+
+      {/* Records List / Table */}
+      {!loading && filteredRecords.length === 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-xs text-slate-500 space-y-2">
+          <Wallet className="w-8 h-8 mx-auto text-slate-400" />
+          <div className="font-semibold text-slate-800">No records match the current view and liquidity filter.</div>
+          <div className="text-[11px] text-slate-500">
+            {activeTab === 'SELECTED' ? 'Zero candidates met the qualifying criteria. Capital is preserved in cash.' : 'Try adjusting the liquidity sliders or selecting another bucket.'}
+          </div>
+        </div>
+      )}
+
+      {!loading && filteredRecords.length > 0 && (
+        <div className="space-y-3">
+          {filteredRecords.map((rec) => {
+            const isExpanded = expandedSymbol === rec.symbol;
+            const bucketTone =
+              rec.actionableBucket === 'EARLY_ACCUMULATION'
+                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                : rec.actionableBucket === 'CONFIRMED_SWING'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-rose-50 text-rose-700 border-rose-200';
+
+            return (
+              <div
+                key={rec.symbol}
+                className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden transition-all hover:border-slate-300"
+              >
+                {/* Summary Row Header */}
+                <div
+                  onClick={() => setExpandedSymbol(isExpanded ? null : rec.symbol)}
+                  className="p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 cursor-pointer select-none"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-slate-100 flex items-center justify-center shrink-0 font-mono font-bold text-xs text-slate-800">
+                      {rec.symbol.slice(0, 3)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono font-bold text-sm text-slate-900">
+                          {rec.symbol}
+                        </span>
+                        <span className="text-xs text-slate-500 truncate max-w-[200px]">
+                          {rec.companyName}
+                        </span>
+                        <span className={`px-2 py-0.5 text-[10px] font-mono font-semibold border rounded-full ${bucketTone}`}>
+                          {rec.actionableBucket.replace(/_/g, ' ')}
+                        </span>
+                        <span className="px-2 py-0.5 text-[10px] font-mono bg-blue-50 text-blue-700 border border-blue-200 rounded">
+                          Score: {rec.total100Score}/100
+                        </span>
+                        {activeTab === 'SELECTED' && (
+                          <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-100 text-emerald-800 font-bold rounded">
+                            Allocated Qty: {rec.positionQuantity} (~₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')})
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-slate-500">
+                        <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(1)} Cr</span>
+                        <span>·</span>
+                        <span>R:R {rec.riskRewardRatio.toFixed(1)}:1</span>
+                        <span>·</span>
+                        <span>Horizon: {rec.holdingHorizon}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 shrink-0 justify-between lg:justify-end">
+                    <div className="text-right font-mono">
+                      <div className="text-[11px] text-slate-500">Entry / Stop / T1 / T2</div>
+                      <div className="text-xs font-semibold text-slate-900">
+                        ₹{rec.recommendedEntryZone.low.toFixed(1)}–{rec.recommendedEntryZone.high.toFixed(1)} / ₹{rec.stopLoss.toFixed(1)} / ₹{rec.target1.toFixed(1)} / ₹{rec.target2.toFixed(1)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={isExpanded ? `Collapse details for ${rec.symbol}` : `Expand details for ${rec.symbol}`}
+                        className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                      >
+                        {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expanded 100-Point Sub-Score Breakdown & Rationale */}
+                {isExpanded && (
+                  <div className="border-t border-slate-200 bg-slate-50/70 p-5 space-y-4 text-xs">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                      <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                        <Database className="w-4 h-4 text-blue-600" />
+                        100-Point Scoring Breakdown &amp; Execution Plan ({rec.symbol})
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500">
+                        Updated UTC: {rec.lastUpdatedUtc}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Liquidity Engine</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.liquidity} / 15</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Price Structure</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.priceStructure} / 15</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Volume Confirmation</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.volumeConfirmation} / 15</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Delivery &amp; Accumulation</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.accumulation} / 15</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Big Player Footprint</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.bigPlayer} / 10</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Relative Strength</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.relativeStrength} / 10</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Breakout &amp; Retest</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.breakoutConfirmation} / 10</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div className="text-[10px] text-slate-500">Risk &amp; Fundamentals</div>
+                        <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.riskFundamentals} / 10</div>
+                      </div>
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                      <div className="font-bold text-slate-900">Execution Plan &amp; Position Sizing</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] font-mono text-slate-700">
+                        <div>Entry Zone: ₹{rec.recommendedEntryZone.low} – ₹{rec.recommendedEntryZone.high}</div>
+                        <div>Stop Loss: ₹{rec.stopLoss}</div>
+                        <div>Target 1 (1:2): ₹{rec.target1}</div>
+                        <div>Target 2 (1:3): ₹{rec.target2}</div>
+                        <div>Position Qty: {rec.positionQuantity} shares</div>
+                        <div>Est. Capital: ₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')}</div>
+                      </div>
+                      {rec.vetoTriggered && (
+                        <div className="mt-2 text-rose-700 font-semibold bg-rose-50 p-2 rounded border border-rose-200">
+                          VETOED: {rec.vetoReason}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

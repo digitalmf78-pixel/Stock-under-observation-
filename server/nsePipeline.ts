@@ -4,6 +4,7 @@ import { parseBhavDateToIso, parseCsvLine, parseCsvRecords, toNum } from './csvP
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
 import {
   auditBhavcopyArchiveContinuity,
+  auditBhavcopyArchiveContinuityAsync,
   classifyMarketCap,
   loadLiveFundamentalOverrides,
   toIstDateIso,
@@ -409,6 +410,10 @@ export class NsePipelineEngine {
     return this.initialized;
   }
 
+  public getCachedBhavcopyAudit(): BhavcopyArchiveAudit | null {
+    return this.bhavcopyAudit;
+  }
+
   public getCachedSessionCount(): number {
     return this.sessionDates.length;
   }
@@ -526,6 +531,85 @@ export class NsePipelineEngine {
     return { updatedSignals, updatedScreenerRows };
   }
 
+  public async refreshNiftyRelativeStrengthFromCacheAsync(persistUpdatedSessions = true): Promise<{
+    updatedSignals: number;
+    updatedScreenerRows: number;
+  }> {
+    const root = this.getRootDir();
+    this.loadNiftyBenchmarkCache(root);
+    await this.yieldToEventLoop();
+
+    let updatedSignals = 0;
+    let dateCount = 0;
+    for (const [eodDate, sessionSignals] of this.generatedSignalsByDate.entries()) {
+      const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(eodDate);
+      if (niftyReturn1mPct !== null) {
+        let sessionChanged = false;
+        for (const sig of sessionSignals) {
+          const hist = this.historyBySymbol.get(sig.symbol);
+          if (!hist || hist.length === 0) continue;
+          const closes = hist
+            .filter((b) => b.date <= eodDate && isTradedPriceBar(b))
+            .map((b) => b.close as number);
+          const niftyRs = computeNiftyRelativeStrength({
+            stockCloses: closes,
+            niftyReturn1mPct,
+          });
+          const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
+          const nextStatus = niftyRs.statusLabel;
+          if (sig.relativeStrengthNifty !== nextRs || sig.niftyRsStatus !== nextStatus) {
+            sig.relativeStrengthNifty = nextRs;
+            sig.niftyRsStatus = nextStatus;
+            sessionChanged = true;
+            updatedSignals++;
+          }
+        }
+        if (sessionChanged && persistUpdatedSessions) {
+          this.persistGeneratedSessionSignals(eodDate, sessionSignals, root, true);
+        }
+      }
+      dateCount++;
+      if (dateCount % 15 === 0) {
+        await this.yieldToEventLoop();
+      }
+    }
+
+    let updatedScreenerRows = 0;
+    let rowCount = 0;
+    for (const row of this.screenerRows) {
+      const hist = this.historyBySymbol.get(row.symbol);
+      if (hist && hist.length > 0) {
+        const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
+        const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
+        const niftyRs = computeNiftyRelativeStrength({
+          stockCloses: closes,
+          niftyReturn1mPct,
+        });
+        const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
+        const nextStatus = niftyRs.statusLabel;
+        if (row.relativeStrengthNifty !== nextRs || row.niftyRsStatus !== nextStatus) {
+          row.relativeStrengthNifty = nextRs;
+          row.niftyRsStatus = nextStatus;
+          updatedScreenerRows++;
+        }
+      }
+      rowCount++;
+      if (rowCount % 150 === 0) {
+        await this.yieldToEventLoop();
+      }
+    }
+
+    if (updatedSignals > 0) {
+      this.rebuildMergedSignalsFromStores();
+      this.attachLatestSignalsToScreener();
+      await this.evaluateSignalOutcomesAsync();
+    } else if (updatedScreenerRows > 0) {
+      this.overviewCache = null;
+    }
+
+    return { updatedSignals, updatedScreenerRows };
+  }
+
   public ensureLoaded(): void {
     if (this.initialized) return;
     const root = this.getRootDir();
@@ -565,8 +649,11 @@ export class NsePipelineEngine {
         this.loadFundamentals(root);
         await this.yieldToEventLoop();
         this.mergeFreeSourceCache(root);
+        await this.yieldToEventLoop();
         this.mergeLiveOverrides();
+        await this.yieldToEventLoop();
         this.mergeIndianFundamentalsCache();
+        await this.yieldToEventLoop();
         this.mergeScreenerShareholding(root);
         this.loadBseScripSymbols(root);
         this.loadYahooEma200Cache(root);
@@ -577,14 +664,16 @@ export class NsePipelineEngine {
         await this.loadBhavcopiesAndBuildScreenerAsync(root);
         await this.yieldToEventLoop();
         await withFileLock(this.getSignalStatusFilePath(root), async () => {
-          this.loadRawSignals(root);
+          await this.loadRawSignalsAsync(root);
+          await this.yieldToEventLoop();
           await this.generateSignalsForMissingSessionsAsync();
           if (this.niftyBenchmarkBars.length > 0) {
-            this.refreshNiftyRelativeStrengthFromCache(true);
+            await this.refreshNiftyRelativeStrengthFromCacheAsync(true);
           }
         });
         this.attachLatestSignalsToScreener();
-        this.evaluateSignalOutcomes();
+        await this.yieldToEventLoop();
+        await this.evaluateSignalOutcomesAsync();
         this.initialized = true;
       } finally {
         this.warmupPromise = null;
@@ -944,6 +1033,11 @@ export class NsePipelineEngine {
       epsCurrPeriod: '',
       epsTtmPrev: null,
       epsTtmCurr: null,
+      quarterlyHistory: undefined,
+      isEarningsDateEstimate: undefined,
+      resultDateStatus: 'UNAVAILABLE',
+      resultDateSource: undefined,
+      resultDateUpdatedUtc: undefined,
       coverage: 'MISSING',
       availabilityStatus: 'MISSING',
       financialAuditStatus: 'BLOCKED',
@@ -1250,7 +1344,26 @@ export class NsePipelineEngine {
           instrumentType:
             (rec.instrumentType || '').trim().toUpperCase() || existing.instrumentType,
           firstTradeDateIso: rec.firstTradeDateIso || existing.firstTradeDateIso,
-          nextEarningsDate: rec.nextEarningsDate || existing.nextEarningsDate,
+          nextEarningsDate:
+            existing.resultDateStatus === 'OFFICIAL' && existing.nextEarningsDate
+              ? existing.nextEarningsDate
+              : rec.nextEarningsDate || existing.nextEarningsDate,
+          isEarningsDateEstimate:
+            existing.resultDateStatus === 'OFFICIAL'
+              ? false
+              : rec.isEarningsDateEstimate ?? existing.isEarningsDateEstimate,
+          resultDateStatus:
+            existing.resultDateStatus === 'OFFICIAL'
+              ? 'OFFICIAL'
+              : rec.resultDateStatus || (rec.nextEarningsDate ? 'ESTIMATED' : existing.resultDateStatus || 'UNAVAILABLE'),
+          resultDateSource:
+            existing.resultDateStatus === 'OFFICIAL'
+              ? existing.resultDateSource
+              : rec.resultDateSource || existing.resultDateSource,
+          resultDateUpdatedUtc:
+            existing.resultDateStatus === 'OFFICIAL'
+              ? existing.resultDateUpdatedUtc
+              : rec.resultDateUpdatedUtc || existing.resultDateUpdatedUtc,
           marketCapInr: rec.marketCapInr ?? existing.marketCapInr,
           publicationDate: rec.publicationDate || existing.publicationDate,
           officialFilingUrl: rec.officialFilingUrl || existing.officialFilingUrl,
@@ -1329,7 +1442,32 @@ export class NsePipelineEngine {
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
         firstTradeDateIso: rec.firstTradeDateIso || existing.firstTradeDateIso,
-        nextEarningsDate: rec.nextEarningsDate || existing.nextEarningsDate,
+        nextEarningsDate:
+          rec.resultDateStatus === 'OFFICIAL' && rec.nextEarningsDate
+            ? rec.nextEarningsDate
+            : existing.resultDateStatus === 'OFFICIAL' && existing.nextEarningsDate
+              ? existing.nextEarningsDate
+              : rec.nextEarningsDate || existing.nextEarningsDate,
+        isEarningsDateEstimate:
+          rec.resultDateStatus === 'OFFICIAL' || existing.resultDateStatus === 'OFFICIAL'
+            ? false
+            : rec.isEarningsDateEstimate ?? existing.isEarningsDateEstimate,
+        resultDateStatus:
+          rec.resultDateStatus === 'OFFICIAL' || existing.resultDateStatus === 'OFFICIAL'
+            ? 'OFFICIAL'
+            : rec.resultDateStatus || (rec.nextEarningsDate ? 'ESTIMATED' : existing.resultDateStatus || 'UNAVAILABLE'),
+        resultDateSource:
+          rec.resultDateStatus === 'OFFICIAL'
+            ? rec.resultDateSource || 'BSE/NSE Official Filing'
+            : existing.resultDateStatus === 'OFFICIAL'
+              ? existing.resultDateSource
+              : rec.resultDateSource || existing.resultDateSource,
+        resultDateUpdatedUtc:
+          rec.resultDateUpdatedUtc || existing.resultDateUpdatedUtc,
+        quarterlyHistory:
+          rec.quarterlyHistory && rec.quarterlyHistory.length > 0
+            ? rec.quarterlyHistory
+            : baseForMetrics.quarterlyHistory,
         companyName: rec.companyName || existing.companyName,
         instrumentType:
           (rec.instrumentType || '').trim().toUpperCase() || existing.instrumentType,
@@ -1417,7 +1555,32 @@ export class NsePipelineEngine {
         instrumentType:
           (rec.instrumentType || '').trim().toUpperCase() || existing.instrumentType,
         providerSector: rec.providerSector || existing.providerSector,
-        nextEarningsDate: rec.nextEarningsDate || existing.nextEarningsDate,
+        nextEarningsDate:
+          rec.resultDateStatus === 'OFFICIAL' && rec.nextEarningsDate
+            ? rec.nextEarningsDate
+            : existing.resultDateStatus === 'OFFICIAL' && existing.nextEarningsDate
+              ? existing.nextEarningsDate
+              : rec.nextEarningsDate || existing.nextEarningsDate,
+        isEarningsDateEstimate:
+          rec.resultDateStatus === 'OFFICIAL' || existing.resultDateStatus === 'OFFICIAL'
+            ? false
+            : rec.isEarningsDateEstimate ?? existing.isEarningsDateEstimate,
+        resultDateStatus:
+          rec.resultDateStatus === 'OFFICIAL' || existing.resultDateStatus === 'OFFICIAL'
+            ? 'OFFICIAL'
+            : rec.resultDateStatus || (rec.nextEarningsDate ? 'ESTIMATED' : existing.resultDateStatus || 'UNAVAILABLE'),
+        resultDateSource:
+          rec.resultDateStatus === 'OFFICIAL'
+            ? rec.resultDateSource || 'BSE Forthcoming Results'
+            : existing.resultDateStatus === 'OFFICIAL'
+              ? existing.resultDateSource
+              : rec.resultDateSource || existing.resultDateSource,
+        resultDateUpdatedUtc:
+          rec.resultDateUpdatedUtc || existing.resultDateUpdatedUtc,
+        quarterlyHistory:
+          rec.quarterlyHistory && rec.quarterlyHistory.length > 0
+            ? rec.quarterlyHistory
+            : baseForMetrics.quarterlyHistory,
         revenueGrowthPct:
           this.finiteOrNull(rec.revenueGrowthPct) ?? baseForMetrics.revenueGrowthPct,
         profitGrowthPct:
@@ -1950,6 +2113,224 @@ export class NsePipelineEngine {
           }
         }
         this.generatedSignalsByDate.set(fileDate, Array.from(dedupForDate.values()));
+      }
+    }
+
+    this.rebuildMergedSignalsFromStores();
+  }
+
+  private async loadRawSignalsAsync(root: string): Promise<void> {
+    this.historicalCsvSignals = [];
+    this.historicalCsvKeys.clear();
+    this.generatedSignalsByDate.clear();
+    this.signalSessionStatuses.clear();
+
+    const file = path.join(root, 'data', 'signal_history', 'signal_log.csv');
+    if (fs.existsSync(file)) {
+      const records = parseCsvRecords(fs.readFileSync(file, 'utf-8'));
+      await this.yieldToEventLoop();
+      for (let i = 0; i < records.length; i++) {
+        const r = records[i];
+        const sym = (r.TckrSymb || '').trim().toUpperCase();
+        const eodDate = (r.EODDate || '').trim();
+        if (!sym || !eodDate) continue;
+        const key = this.signalKey(sym, eodDate);
+        if (this.historicalCsvKeys.has(key)) continue;
+
+        const stopDistancePct = toNum(r.StopDistancePct);
+        const sectorStrengthStatus =
+          (r.SectorStrengthStatus || '').trim().toUpperCase() || 'UNKNOWN';
+        const marketRegimeStatus = (r.MarketRegimeStatus || '').trim().toUpperCase() || 'UNKNOWN';
+        const trendClassification = r.TrendClassification || '';
+        const setupType = r.SetupType || '';
+        const v8Score = toNum(r.V8Score);
+        const targetRiskReward = r['Target/RiskReward'] || '';
+        let watchlistStatus = (r.EODWatchlistStatus || '').trim().toUpperCase();
+        if (
+          watchlistStatus === 'WATCH' &&
+          (sectorStrengthStatus !== 'PASS' || marketRegimeStatus !== 'PASS')
+        ) {
+          watchlistStatus =
+            sectorStrengthStatus === 'WAIT_FOR_DATA' || marketRegimeStatus === 'WAIT_FOR_DATA'
+              ? 'WAIT_FOR_DATA'
+              : 'SKIP';
+        }
+
+        const skipReasons: string[] = [];
+        if (watchlistStatus !== 'WATCH') {
+          if (sectorStrengthStatus !== 'PASS') skipReasons.push(`Sector ${sectorStrengthStatus}`);
+          if (marketRegimeStatus !== 'PASS') skipReasons.push(`Regime ${marketRegimeStatus}`);
+          if (stopDistancePct !== null && stopDistancePct > 8) skipReasons.push('Stop > 8%');
+          if (trendClassification.includes('Bearish')) skipReasons.push('Bearish Trend');
+          if (setupType === 'No Clear Setup') skipReasons.push('No Setup');
+          const rrMatch = targetRiskReward.match(/\/\s*([\d.]+)R/);
+          if (rrMatch && Number(rrMatch[1]) < 1.5) skipReasons.push('R:R < 1.5');
+          if (v8Score !== null && v8Score < 70) skipReasons.push('Score < 70');
+          if (watchlistStatus === 'WAIT_FOR_DATA') skipReasons.push('Risk Config WAIT_FOR_DATA');
+        }
+
+        const csvRs = toNum(r.RelativeStrengthNifty);
+        const csvRsStatus: SignalLogEntry['niftyRsStatus'] =
+          csvRs === null
+            ? 'NOT AVAILABLE'
+            : csvRs > 0.5
+              ? 'OUTPERFORMING'
+              : csvRs < -0.5
+                ? 'UNDERPERFORMING'
+                : 'NEUTRAL';
+
+        const marketSectorAlignment = computeMarketSectorAlignment({
+          marketRegimeStatus,
+          sectorStrengthStatus,
+          niftyRsStatus: csvRsStatus,
+          relativeStrengthNifty: csvRs,
+        });
+
+        const entry: SignalLogEntry = {
+          eodDate,
+          symbol: sym,
+          watchlistStatus,
+          deliveryCategory: r.DeliveryCategory || '',
+          liquidityTier: r.LiquidityTier || '',
+          rvol: toNum(r.RVOL),
+          setupType,
+          trendClassification,
+          relativeStrengthNifty: csvRs,
+          niftyRsStatus: csvRsStatus,
+          v8Score,
+          entryZoneLow: toNum(r.EntryZoneLow),
+          entryZoneHigh: toNum(r.EntryZoneHigh),
+          stopLoss: toNum(r.StopLoss),
+          targetRiskReward,
+          stopDistancePct,
+          sectorStrengthStatus,
+          marketRegimeStatus,
+          closePrice: toNum(r.ClsPric),
+          evalSessionsAfter: 0,
+          evalReturnPct: null,
+          evalMfePct: null,
+          evalMaePct: null,
+          evalStatus: 'PENDING',
+          skipReasons,
+          marketSectorAlignment,
+        };
+        this.historicalCsvKeys.add(key);
+        this.historicalCsvSignals.push(entry);
+        if ((i + 1) % 1000 === 0) {
+          await this.yieldToEventLoop();
+        }
+      }
+    }
+
+    await this.yieldToEventLoop();
+    const statusFile = this.getSignalStatusFilePath(root);
+    const parsedStatusStore = readJsonSafe<{
+      sessions: Record<string, SignalSessionProcessingRecord>;
+    } | null>(statusFile, null, {
+      validate: (p): p is { sessions: Record<string, SignalSessionProcessingRecord> } =>
+        this.isValidSignalStatusStore(p),
+    });
+    if (parsedStatusStore) {
+      let statusCount = 0;
+      for (const [dateKey, rawRec] of Object.entries(parsedStatusStore.sessions)) {
+        if (!rawRec || typeof rawRec !== 'object') continue;
+        const eodDate = (rawRec.eodDate || dateKey || '').trim();
+        if (!this.isValidIsoDate(eodDate)) continue;
+        const status = rawRec.status;
+        if (status !== 'PENDING' && status !== 'IN_PROGRESS' && status !== 'COMPLETED') continue;
+        const expectedUniverseSize =
+          typeof rawRec.expectedUniverseSize === 'number' &&
+          Number.isFinite(rawRec.expectedUniverseSize) &&
+          rawRec.expectedUniverseSize >= 0
+            ? Math.trunc(rawRec.expectedUniverseSize)
+            : 0;
+        const processedSymbolCount =
+          typeof rawRec.processedSymbolCount === 'number' &&
+          Number.isFinite(rawRec.processedSymbolCount) &&
+          rawRec.processedSymbolCount >= 0
+            ? Math.trunc(rawRec.processedSymbolCount)
+            : 0;
+        const generatedSignalCount =
+          typeof rawRec.generatedSignalCount === 'number' &&
+          Number.isFinite(rawRec.generatedSignalCount) &&
+          rawRec.generatedSignalCount >= 0
+            ? Math.trunc(rawRec.generatedSignalCount)
+            : 0;
+        const processedSymbols = Array.isArray(rawRec.processedSymbols)
+          ? Array.from(
+              new Set(
+                rawRec.processedSymbols
+                  .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+                  .map((s) => s.trim().toUpperCase())
+              )
+            ).sort()
+          : undefined;
+
+        const source =
+          rawRec.source === 'LEGACY_SIGNAL_LOG_CSV' ? 'LEGACY_SIGNAL_LOG_CSV' : 'PIPELINE';
+        const effectiveStatus =
+          status === 'COMPLETED' &&
+          source === 'PIPELINE' &&
+          (processedSymbolCount < expectedUniverseSize ||
+            !this.validatePersistedSessionFile(eodDate, root, generatedSignalCount).valid)
+            ? 'IN_PROGRESS'
+            : status;
+
+        this.signalSessionStatuses.set(eodDate, {
+          eodDate,
+          status: effectiveStatus,
+          expectedUniverseSize,
+          processedSymbolCount,
+          ...(processedSymbols ? { processedSymbols } : {}),
+          generatedSignalCount,
+          source,
+          startedAtUtc: typeof rawRec.startedAtUtc === 'string' ? rawRec.startedAtUtc : '',
+          updatedAtUtc: typeof rawRec.updatedAtUtc === 'string' ? rawRec.updatedAtUtc : '',
+          ...(effectiveStatus === 'COMPLETED' &&
+          typeof rawRec.completedAtUtc === 'string' &&
+          rawRec.completedAtUtc
+            ? { completedAtUtc: rawRec.completedAtUtc }
+            : {}),
+        });
+        statusCount++;
+        if (statusCount % 25 === 0) {
+          await this.yieldToEventLoop();
+        }
+      }
+    }
+
+    const sessionsDir = this.getSignalSessionsDirPath(root);
+    if (fs.existsSync(sessionsDir)) {
+      const files = fs
+        .readdirSync(sessionsDir)
+        .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
+        .sort();
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const fileDate = f.slice(0, 10);
+        const parsedSession = readJsonSafe<{
+          eodDate: string;
+          signals: SignalLogEntry[];
+        } | null>(path.join(sessionsDir, f), null, {
+          validate: (p): p is { eodDate: string; signals: SignalLogEntry[] } =>
+            this.validateSignalSessionPayloadObject(p, fileDate).valid,
+        });
+        if (parsedSession && Array.isArray(parsedSession.signals)) {
+          const dedupForDate = new Map<string, SignalLogEntry>();
+          for (const sig of parsedSession.signals) {
+            if (!sig || typeof sig !== 'object') continue;
+            const sym = (sig.symbol || '').trim().toUpperCase();
+            const eodDate = (sig.eodDate || fileDate).trim();
+            if (!sym || eodDate !== fileDate) continue;
+            if (!dedupForDate.has(sym)) {
+              dedupForDate.set(sym, { ...sig, symbol: sym, eodDate });
+            }
+          }
+          this.generatedSignalsByDate.set(fileDate, Array.from(dedupForDate.values()));
+        }
+        if ((i + 1) % 15 === 0) {
+          await this.yieldToEventLoop();
+        }
       }
     }
 
@@ -2862,6 +3243,324 @@ export class NsePipelineEngine {
     }
   }
 
+  private async evaluateSignalOutcomesAsync(): Promise<void> {
+    const HORIZONS: Array<{ key: SignalHorizonKey; sessions: 5 | 10 | 20 }> = [
+      { key: '5D', sessions: 5 },
+      { key: '10D', sessions: 10 },
+      { key: '20D', sessions: 20 },
+    ];
+
+    interface HorizonAccumulator {
+      horizonSessions: 5 | 10 | 20;
+      totalCount: number;
+      maturedCount: number;
+      positiveReturnCount: number;
+      sumRet: number;
+      sumMfe: number;
+      sumMae: number;
+    }
+
+    const createGroupAccumulator = () => ({
+      totalCount: 0,
+      horizons: {
+        '5D': { horizonSessions: 5 as const, totalCount: 0, maturedCount: 0, positiveReturnCount: 0, sumRet: 0, sumMfe: 0, sumMae: 0 },
+        '10D': { horizonSessions: 10 as const, totalCount: 0, maturedCount: 0, positiveReturnCount: 0, sumRet: 0, sumMfe: 0, sumMae: 0 },
+        '20D': { horizonSessions: 20 as const, totalCount: 0, maturedCount: 0, positiveReturnCount: 0, sumRet: 0, sumMfe: 0, sumMae: 0 },
+      } satisfies Record<SignalHorizonKey, HorizonAccumulator>,
+    });
+
+    const finalizeBucket = (acc: HorizonAccumulator): SignalHorizonBucketStats => ({
+      horizonSessions: acc.horizonSessions,
+      totalCount: acc.totalCount,
+      maturedCount: acc.maturedCount,
+      pendingCount: Math.max(0, acc.totalCount - acc.maturedCount),
+      positiveReturnCount: acc.positiveReturnCount,
+      winRatePct: acc.maturedCount > 0 ? (acc.positiveReturnCount / acc.maturedCount) * 100 : null,
+      avgReturnPct: acc.maturedCount > 0 ? acc.sumRet / acc.maturedCount : null,
+      avgMfePct: acc.maturedCount > 0 ? acc.sumMfe / acc.maturedCount : null,
+      avgMaePct: acc.maturedCount > 0 ? acc.sumMae / acc.maturedCount : null,
+    });
+
+    const watchAcc = createGroupAccumulator();
+    const skipAcc = createGroupAccumulator();
+    let waitTotal = 0;
+    const reasonCounts = new Map<string, number>();
+    const diagnosticTagCounts = new Map<string, number>();
+
+    for (let sIdx = 0; sIdx < this.signals.length; sIdx++) {
+      const sig = this.signals[sIdx];
+      this.evaluateSingleSignalOutcome(sig, HORIZONS, watchAcc, skipAcc, reasonCounts, diagnosticTagCounts, (isWait) => {
+        if (isWait) waitTotal++;
+      });
+      if ((sIdx + 1) % 250 === 0) {
+        await this.yieldToEventLoop();
+      }
+    }
+
+    this.finalizeSignalSummaryStats(
+      watchAcc,
+      skipAcc,
+      waitTotal,
+      reasonCounts,
+      diagnosticTagCounts,
+      finalizeBucket
+    );
+  }
+
+  private evaluateSingleSignalOutcome(
+    sig: SignalLogEntry,
+    HORIZONS: Array<{ key: SignalHorizonKey; sessions: 5 | 10 | 20 }>,
+    watchAcc: {
+      totalCount: number;
+      horizons: Record<
+        SignalHorizonKey,
+        {
+          horizonSessions: 5 | 10 | 20;
+          totalCount: number;
+          maturedCount: number;
+          positiveReturnCount: number;
+          sumRet: number;
+          sumMfe: number;
+          sumMae: number;
+        }
+      >;
+    },
+    skipAcc: {
+      totalCount: number;
+      horizons: Record<
+        SignalHorizonKey,
+        {
+          horizonSessions: 5 | 10 | 20;
+          totalCount: number;
+          maturedCount: number;
+          positiveReturnCount: number;
+          sumRet: number;
+          sumMfe: number;
+          sumMae: number;
+        }
+      >;
+    },
+    reasonCounts: Map<string, number>,
+    diagnosticTagCounts: Map<string, number>,
+    onWait: (isWait: boolean) => void
+  ): void {
+    for (const reason of sig.skipReasons) {
+      reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+    }
+
+    const hist = this.historyBySymbol.get(sig.symbol);
+    const baseClose = sig.closePrice;
+
+    let h5Outcome: SignalHorizonOutcome = {
+      horizonSessions: 5,
+      status: 'PENDING',
+      availableSessions: 0,
+      returnPct: null,
+      mfePct: null,
+      maePct: null,
+    };
+    let h10Outcome: SignalHorizonOutcome = {
+      horizonSessions: 10,
+      status: 'PENDING',
+      availableSessions: 0,
+      returnPct: null,
+      mfePct: null,
+      maePct: null,
+    };
+    let h20Outcome: SignalHorizonOutcome = {
+      horizonSessions: 20,
+      status: 'PENDING',
+      availableSessions: 0,
+      returnPct: null,
+      mfePct: null,
+      maePct: null,
+    };
+
+    if (hist && hist.length > 0 && baseClose !== null && Number.isFinite(baseClose) && baseClose > 0) {
+      const futureStart = this.upperBoundDateIndex(hist, sig.eodDate);
+      if (futureStart < hist.length) {
+        let validCount = 0;
+        let runningMaxHigh = -Infinity;
+        let runningMinLow = Infinity;
+
+        for (let i = futureStart; i < hist.length; i++) {
+          const d = hist[i];
+          if (d.close === null || !Number.isFinite(d.close) || d.close <= 0) continue;
+
+          validCount++;
+          const barHigh =
+            d.high !== null && Number.isFinite(d.high) && d.high > 0 ? d.high : d.close;
+          const barLow =
+            d.low !== null && Number.isFinite(d.low) && d.low > 0 ? d.low : d.close;
+          if (barHigh > runningMaxHigh) runningMaxHigh = barHigh;
+          if (barLow < runningMinLow) runningMinLow = barLow;
+
+          if (validCount === 5) {
+            h5Outcome = {
+              horizonSessions: 5,
+              status: 'MATURED',
+              availableSessions: 5,
+              returnPct: ((d.close - baseClose) / baseClose) * 100,
+              mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
+              maePct: ((runningMinLow - baseClose) / baseClose) * 100,
+            };
+          } else if (validCount === 10) {
+            h10Outcome = {
+              horizonSessions: 10,
+              status: 'MATURED',
+              availableSessions: 10,
+              returnPct: ((d.close - baseClose) / baseClose) * 100,
+              mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
+              maePct: ((runningMinLow - baseClose) / baseClose) * 100,
+            };
+          } else if (validCount === 20) {
+            h20Outcome = {
+              horizonSessions: 20,
+              status: 'MATURED',
+              availableSessions: 20,
+              returnPct: ((d.close - baseClose) / baseClose) * 100,
+              mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
+              maePct: ((runningMinLow - baseClose) / baseClose) * 100,
+            };
+            break;
+          }
+        }
+
+        if (validCount < 5) h5Outcome.availableSessions = validCount;
+        if (validCount < 10) h10Outcome.availableSessions = validCount;
+        if (validCount < 20) h20Outcome.availableSessions = validCount;
+      }
+    }
+
+    sig.evalHorizons = {
+      '5D': h5Outcome,
+      '10D': h10Outcome,
+      '20D': h20Outcome,
+    };
+    sig.evalStatus = h5Outcome.status;
+    sig.evalSessionsAfter = h5Outcome.status === 'MATURED' ? 5 : 0;
+    sig.evalReturnPct = h5Outcome.returnPct;
+    sig.evalMfePct = h5Outcome.mfePct;
+    sig.evalMaePct = h5Outcome.maePct;
+
+    sig.postMortemDiagnostics = evaluatePostMortemDiagnostics({
+      returnPct: sig.evalReturnPct,
+      maePct: sig.evalMaePct,
+      stopDistancePct: sig.stopDistancePct,
+      outcome:
+        sig.evalMaePct !== null &&
+        sig.stopDistancePct !== null &&
+        sig.stopDistancePct > 0 &&
+        sig.evalMaePct <= -Math.abs(sig.stopDistancePct)
+          ? 'STOP_HIT'
+          : sig.evalReturnPct !== null && sig.evalReturnPct < 0
+            ? 'TIME_EXIT'
+            : undefined,
+      isOverextended: sig.isOverextended ?? sig.accumulationStage?.isOverextended,
+      distFromEma21Pct: sig.accumulationStage?.distFromEma21Pct,
+      marketSectorAlignment: sig.marketSectorAlignment,
+      marketRegimeStatus: sig.marketRegimeStatus,
+      sectorStrengthStatus: sig.sectorStrengthStatus,
+      rvol: sig.rvol,
+      setupType: sig.setupType,
+      hasCorporateActionDiscontinuity: sig.skipReasons.some(
+        (r) =>
+          r.toLowerCase().includes('corporate action') ||
+          r.toLowerCase().includes('discontinuity') ||
+          r.toLowerCase().includes('quarantine')
+      ),
+    });
+
+    if (sig.postMortemDiagnostics && sig.postMortemDiagnostics.length > 0) {
+      for (const tag of sig.postMortemDiagnostics) {
+        diagnosticTagCounts.set(tag, (diagnosticTagCounts.get(tag) ?? 0) + 1);
+      }
+    }
+
+    const targetGroup =
+      sig.watchlistStatus === 'WATCH'
+        ? watchAcc
+        : sig.watchlistStatus === 'SKIP'
+          ? skipAcc
+          : null;
+    if (!targetGroup) {
+      onWait(true);
+      return;
+    }
+
+    targetGroup.totalCount++;
+    for (const { key } of HORIZONS) {
+      const outcome = sig.evalHorizons[key];
+      const bucket = targetGroup.horizons[key];
+      bucket.totalCount++;
+      if (
+        outcome.status === 'MATURED' &&
+        outcome.returnPct !== null &&
+        outcome.mfePct !== null &&
+        outcome.maePct !== null
+      ) {
+        bucket.maturedCount++;
+        if (outcome.returnPct > 0) bucket.positiveReturnCount++;
+        bucket.sumRet += outcome.returnPct;
+        bucket.sumMfe += outcome.mfePct;
+        bucket.sumMae += outcome.maePct;
+      }
+    }
+  }
+
+  private finalizeSignalSummaryStats<T>(
+    watchAcc: { totalCount: number; horizons: Record<SignalHorizonKey, T> },
+    skipAcc: { totalCount: number; horizons: Record<SignalHorizonKey, T> },
+    waitTotal: number,
+    reasonCounts: Map<string, number>,
+    diagnosticTagCounts: Map<string, number>,
+    finalizeBucket: (acc: T) => SignalHorizonBucketStats
+  ): void {
+    const rejectionBreakdown = Array.from(reasonCounts.entries())
+      .map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const postMortemDiagnosticBreakdown = Array.from(diagnosticTagCounts.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count);
+
+    const watchStats: SignalGroupHorizonStats = {
+      totalCount: watchAcc.totalCount,
+      horizons: {
+        '5D': finalizeBucket(watchAcc.horizons['5D']),
+        '10D': finalizeBucket(watchAcc.horizons['10D']),
+        '20D': finalizeBucket(watchAcc.horizons['20D']),
+      },
+    };
+    const skipStats: SignalGroupHorizonStats = {
+      totalCount: skipAcc.totalCount,
+      horizons: {
+        '5D': finalizeBucket(skipAcc.horizons['5D']),
+        '10D': finalizeBucket(skipAcc.horizons['10D']),
+        '20D': finalizeBucket(skipAcc.horizons['20D']),
+      },
+    };
+    const defaultWatch5D = watchStats.horizons['5D'];
+
+    this.signalSummaryStats = {
+      total: this.signals.length,
+      watchTotal: watchStats.totalCount,
+      skipTotal: skipStats.totalCount,
+      waitTotal,
+      defaultHorizon: '5D',
+      watch: watchStats,
+      skip: skipStats,
+      evaluatedCount: defaultWatch5D.maturedCount,
+      positiveReturnCount: defaultWatch5D.positiveReturnCount,
+      winRatePct: defaultWatch5D.winRatePct,
+      avgReturnPct: defaultWatch5D.avgReturnPct,
+      avgMfePct: defaultWatch5D.avgMfePct,
+      avgMaePct: defaultWatch5D.avgMaePct,
+      rejectionBreakdown,
+      postMortemDiagnosticBreakdown,
+    };
+  }
+
   private evaluateSignalOutcomes(): void {
     const HORIZONS: Array<{ key: SignalHorizonKey; sessions: 5 | 10 | 20 }> = [
       { key: '5D', sessions: 5 },
@@ -3179,6 +3878,31 @@ export class NsePipelineEngine {
     return files;
   }
 
+  private async getBhavcopyFilesAsync(
+    root: string
+  ): Promise<Array<{ dir: string; f: string; iso: string }>> {
+    const audit = await auditBhavcopyArchiveContinuityAsync({
+      rootDir: root,
+      referenceIsoDate: this.engineOptions.referenceIsoDate,
+      asOfEodClosed: this.engineOptions.asOfEodClosed,
+      minRows: this.engineOptions.minRows,
+      minSessions: this.engineOptions.minSessions,
+      useValidationCache: true,
+    });
+    this.bhavcopyAudit = audit;
+
+    if (audit.invalidFileCount > 0 || audit.missingSessionCount > 0) {
+      console.warn(
+        `[BhavcopyAudit] status=${audit.dataContinuityStatus} filenames=${audit.filenameCount} validated=${audit.validatedFileCount} expected=${audit.expectedTradingSessionCount} missing=${audit.missingSessionCount} invalid=${audit.invalidFileCount} latestValidated=${audit.latestValidatedEodDate || 'none'}`
+      );
+    }
+
+    const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
+    this.sessionDates = files.map((x) => x.iso);
+    this.latestSessionDate = files[files.length - 1]?.iso || '';
+    return files;
+  }
+
   private parseBhavcopyFileIntoHistory(
     dir: string,
     f: string,
@@ -3371,14 +4095,15 @@ export class NsePipelineEngine {
     this.screenerBySymbol.clear();
     this.screenerRows = [];
 
-    const files = this.getBhavcopyFiles(root);
+    const files = await this.getBhavcopyFilesAsync(root);
     if (files.length === 0) return;
+    await this.yieldToEventLoop();
 
     const allowedSeries = NsePipelineEngine.VALID_MAINBOARD_SERIES;
     for (let i = 0; i < files.length; i++) {
       const { dir, f, iso } = files[i];
       this.parseBhavcopyFileIntoHistory(dir, f, iso, allowedSeries);
-      if ((i + 1) % 8 === 0) {
+      if ((i + 1) % 4 === 0) {
         await this.yieldToEventLoop();
       }
     }
@@ -3394,7 +4119,7 @@ export class NsePipelineEngine {
         this.screenerBySymbol.set(sym, row);
       }
       processed++;
-      if (processed % 40 === 0) {
+      if (processed % 25 === 0) {
         await this.yieldToEventLoop();
       }
     }
@@ -4170,7 +4895,14 @@ export class NsePipelineEngine {
     let tier1Count = 0;
     let tier2Count = 0;
 
-    const sectorDelivByDate = new Map<string, { sum: number; count: number }>();
+    interface SectorSessionAgg {
+      sum: number;
+      count: number;
+      delivQtySum: number;
+      totalVolSum: number;
+      delivValCrSum: number;
+    }
+    const sectorDelivByDate = new Map<string, SectorSessionAgg>();
 
     for (const r of list) {
       if (r.liquidityPass) liquidCount++;
@@ -4194,19 +4926,43 @@ export class NsePipelineEngine {
       }
       if (hist && hist.length > 0) {
         for (const pt of hist) {
-          if (
+          if (!pt.date) continue;
+          const hasDelivPer =
             pt.delivPer !== null &&
             Number.isFinite(pt.delivPer) &&
             pt.delivPer >= 0 &&
-            pt.delivPer <= 100
-          ) {
-            const cur = sectorDelivByDate.get(pt.date);
-            if (cur) {
-              cur.sum += pt.delivPer;
+            pt.delivPer <= 100;
+          const delivQty =
+            pt.delivQty !== null && Number.isFinite(pt.delivQty) && pt.delivQty >= 0
+              ? pt.delivQty
+              : 0;
+          const vol =
+            pt.volume !== null && Number.isFinite(pt.volume) && pt.volume >= 0
+              ? pt.volume
+              : 0;
+          const toCr =
+            pt.turnoverLacs !== null && Number.isFinite(pt.turnoverLacs) && pt.turnoverLacs >= 0
+              ? pt.turnoverLacs / 100
+              : 0;
+          const delivValCr = hasDelivPer ? toCr * ((pt.delivPer as number) / 100) : 0;
+
+          const cur = sectorDelivByDate.get(pt.date);
+          if (cur) {
+            if (hasDelivPer) {
+              cur.sum += pt.delivPer as number;
               cur.count += 1;
-            } else {
-              sectorDelivByDate.set(pt.date, { sum: pt.delivPer, count: 1 });
             }
+            cur.delivQtySum += delivQty;
+            cur.totalVolSum += vol;
+            cur.delivValCrSum += delivValCr;
+          } else {
+            sectorDelivByDate.set(pt.date, {
+              sum: hasDelivPer ? (pt.delivPer as number) : 0,
+              count: hasDelivPer ? 1 : 0,
+              delivQtySum: delivQty,
+              totalVolSum: vol,
+              delivValCrSum: delivValCr,
+            });
           }
         }
       }
@@ -4226,14 +4982,48 @@ export class NsePipelineEngine {
     }
 
     const minDailySamples = Math.max(1, Math.floor(list.length * 0.25));
-    const deliveryTrend30d = Array.from(sectorDelivByDate.entries())
+    const allSectorDates = Array.from(sectorDelivByDate.entries())
       .filter(([, agg]) => agg.count >= minDailySamples)
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .slice(-30)
-      .map(([date, agg]) => ({
+      .sort((a, b) => a[0].localeCompare(b[0]));
+
+    // Precompute sector-wide RVOL across all trading sessions (20-day SMA baseline)
+    const sectorRvolMap = new Map<string, number | null>();
+    for (let i = 0; i < allSectorDates.length; i++) {
+      const [dt, agg] = allSectorDates[i];
+      if (i >= 20) {
+        const prior20 = allSectorDates.slice(i - 20, i);
+        const sma20Vol = prior20.reduce((s, [, p]) => s + p.totalVolSum, 0) / 20;
+        sectorRvolMap.set(dt, sma20Vol > 0 ? Number((agg.totalVolSum / sma20Vol).toFixed(2)) : 1.0);
+      } else if (i > 0) {
+        const prior = allSectorDates.slice(0, i);
+        const smaVol = prior.reduce((s, [, p]) => s + p.totalVolSum, 0) / prior.length;
+        sectorRvolMap.set(dt, smaVol > 0 ? Number((agg.totalVolSum / smaVol).toFixed(2)) : 1.0);
+      } else {
+        sectorRvolMap.set(dt, 1.0);
+      }
+    }
+
+    // 30-session delivery trend with cumulative delivery volume and RVOL
+    const last30SectorDates = allSectorDates.slice(-30);
+    let runningCumDelivLacs = 0;
+    let runningCumDelivValCr = 0;
+    const deliveryTrend30d = last30SectorDates.map(([date, agg]) => {
+      const dailyDelivLacs = Number((agg.delivQtySum / 100000).toFixed(2));
+      const dailyDelivValCr = Number(agg.delivValCrSum.toFixed(2));
+      runningCumDelivLacs += dailyDelivLacs;
+      runningCumDelivValCr += dailyDelivValCr;
+      const rvol = sectorRvolMap.get(date) ?? null;
+
+      return {
         date,
-        avgDeliveryPct: Number((agg.sum / agg.count).toFixed(1)),
-      }));
+        avgDeliveryPct: agg.count > 0 ? Number((agg.sum / agg.count).toFixed(1)) : 0,
+        deliveryVolumeLacs: dailyDelivLacs,
+        cumulativeDeliveryVolume: Number(runningCumDelivLacs.toFixed(2)),
+        deliveryValueCr: dailyDelivValCr,
+        cumulativeDeliveryValueCr: Number(runningCumDelivValCr.toFixed(2)),
+        rvol,
+      };
+    });
 
     const fallbackDelivAvg = delivCount > 0 ? delivSum / delivCount : 0;
     const { delivery30dAvg, delivery5dAvg, deliveryShiftPp } =
@@ -4686,42 +5476,53 @@ export class NsePipelineEngine {
       INSUFFICIENT_DATA: -1,
     };
     const sorted = [...list].sort((a, b) => {
-      let va = 0;
-      let vb = 0;
+      let va: number | null = null;
+      let vb: number | null = null;
       switch (sortKey) {
         case 'symbol':
           return dirMul * a.symbol.localeCompare(b.symbol);
+        case 'swingTier': {
+          const tierRank: Record<string, number> = {
+            TIER_1_READY: 3,
+            TIER_2_ACCUMULATION: 2,
+            TIER_3_RVOL_WATCH: 1,
+            NONE: 0,
+          };
+          va = tierRank[a.swingTier] ?? 0;
+          vb = tierRank[b.swingTier] ?? 0;
+          break;
+        }
         case 'close':
           va = a.closePrice;
           vb = b.closePrice;
           break;
         case 'changePct':
-          va = a.changePct ?? -999;
-          vb = b.changePct ?? -999;
+          va = a.changePct;
+          vb = b.changePct;
           break;
         case 'delivPer':
-          va = a.delivPer ?? -1;
-          vb = b.delivPer ?? -1;
+          va = a.delivPer;
+          vb = b.delivPer;
           break;
         case 'avgDeliv5D':
-          va = a.avgDeliv5D ?? -1;
-          vb = b.avgDeliv5D ?? -1;
+          va = a.avgDeliv5D;
+          vb = b.avgDeliv5D;
           break;
         case 'delivQtyRatio':
-          va = a.delivQtyRatio ?? -1;
-          vb = b.delivQtyRatio ?? -1;
+          va = a.delivQtyRatio;
+          vb = b.delivQtyRatio;
           break;
         case 'rsi14':
-          va = a.rsi14 ?? -1;
-          vb = b.rsi14 ?? -1;
+          va = a.rsi14;
+          vb = b.rsi14;
           break;
         case 'atrPct':
-          va = a.atrPct ?? -1;
-          vb = b.atrPct ?? -1;
+          va = a.atrPct;
+          vb = b.atrPct;
           break;
         case 'turnover':
-          va = a.avgTurnover20DCr ?? -1;
-          vb = b.avgTurnover20DCr ?? -1;
+          va = a.avgTurnover20DCr;
+          vb = b.avgTurnover20DCr;
           break;
         case 'streak':
           va = a.consecutiveStreak;
@@ -4752,9 +5553,17 @@ export class NsePipelineEngine {
           );
         case 'rvol':
         default:
-          va = a.rvol ?? -1;
-          vb = b.rvol ?? -1;
+          va = a.rvol;
+          vb = b.rvol;
           break;
+      }
+      // Push null/undefined values to the bottom in both asc and desc sorts
+      if (va === null || va === undefined || !Number.isFinite(va)) {
+        if (vb === null || vb === undefined || !Number.isFinite(vb)) return 0;
+        return 1;
+      }
+      if (vb === null || vb === undefined || !Number.isFinite(vb)) {
+        return -1;
       }
       return dirMul * (va - vb);
     });

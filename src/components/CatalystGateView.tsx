@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUpRight,
   CalendarClock,
   CheckCircle2,
@@ -12,7 +13,10 @@ import {
 } from 'lucide-react';
 import type {
   CatalystScreenerResponse,
+  PreResultSetupBucket,
+  PreResultSortBy,
   RejectionGateVerdict,
+  ResultDateStatus,
   ResultPriorityTier,
   StockCatalystProfile,
 } from '../types/trading';
@@ -37,6 +41,9 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
 
   const [priorityFilter, setPriorityFilter] = useState<string>('UPCOMING_3M');
   const [gateFilter, setGateFilter] = useState<string>('ALL');
+  const [bucketFilter, setBucketFilter] = useState<'ALL' | PreResultSetupBucket>('ALL');
+  const [dateStatusFilter, setDateStatusFilter] = useState<'ALL' | ResultDateStatus>('ALL');
+  const [sortBy, setSortBy] = useState<PreResultSortBy>('OPPORTUNITY_SCORE');
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyWithDeals, setOnlyWithDeals] = useState(false);
 
@@ -57,6 +64,9 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
       const qs = new URLSearchParams();
       qs.set('priority', priorityFilter);
       qs.set('gate', gateFilter);
+      qs.set('bucket', bucketFilter);
+      qs.set('dateStatus', dateStatusFilter);
+      qs.set('sortBy', sortBy);
       if (searchQuery.trim()) qs.set('q', searchQuery.trim());
       if (onlyWithDeals) qs.set('onlyWithDeals', '1');
       qs.set('limit', '100');
@@ -69,7 +79,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [priorityFilter, gateFilter, searchQuery, onlyWithDeals]);
+  }, [priorityFilter, gateFilter, bucketFilter, dateStatusFilter, sortBy, searchQuery, onlyWithDeals]);
 
   useEffect(() => {
     void fetchScreener();
@@ -147,31 +157,71 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
   }, [inspectedProfile, drawerQ, drawerSentiment, drawerType]);
 
   const renderPriorityLabel = (tier: ResultPriorityTier, days: number | null) => {
+    const dayStr = days !== null ? ` (${days}d)` : '';
     if (tier === 'WITHIN_1M') {
       return (
         <span className="font-mono font-semibold text-blue-700">
-          P1 · Within 1M ({days ?? 0}d)
+          P1 · Within 1M{dayStr}
         </span>
       );
     }
     if (tier === 'WITHIN_2M') {
       return (
         <span className="font-mono font-medium text-indigo-700">
-          P2 · Within 2M ({days ?? 0}d)
+          P2 · Within 2M{dayStr}
         </span>
       );
     }
     if (tier === 'WITHIN_3M') {
       return (
         <span className="font-mono font-medium text-slate-700">
-          P3 · Within 3M ({days ?? 0}d)
+          P3 · Within 3M{dayStr}
         </span>
       );
     }
     if (tier === 'BEYOND_3M') {
-      return <span className="font-mono text-slate-400">&gt; 3M ({days ?? 0}d)</span>;
+      return <span className="font-mono text-slate-400">&gt; 3M{dayStr}</span>;
     }
     return <span className="font-mono text-slate-400">Unscheduled</span>;
+  };
+
+  const renderDateStatusBadge = (p: StockCatalystProfile) => {
+    const status: ResultDateStatus =
+      p.resultDateStatus ?? (p.nextResultDate ? (p.isResultEstimate ? 'ESTIMATED' : 'OFFICIAL') : 'UNAVAILABLE');
+    const cls =
+      status === 'OFFICIAL'
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+        : status === 'ESTIMATED'
+          ? 'bg-slate-100 text-slate-700 border-slate-200'
+          : 'bg-amber-50 text-amber-800 border-amber-200';
+    return (
+      <span
+        title={`Source: ${p.resultSource || 'Unknown'}${p.resultDateUpdatedUtc ? ` · Updated ${p.resultDateUpdatedUtc}` : ''}`}
+        className={`inline-block px-1.5 py-0.5 text-[9px] font-mono font-semibold border rounded ${cls}`}
+      >
+        {status}
+      </span>
+    );
+  };
+
+  const renderSetupBucketBadge = (bucket?: PreResultSetupBucket) => {
+    const label =
+      bucket === 'PRE_RESULT_BUYING_SETUP'
+        ? 'PRE-RESULT BUYING SETUP'
+        : bucket === 'EARLY_OPPORTUNITY'
+          ? 'EARLY OPPORTUNITY'
+          : 'RESULT RISK / AVOID';
+    const cls =
+      bucket === 'PRE_RESULT_BUYING_SETUP'
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+        : bucket === 'EARLY_OPPORTUNITY'
+          ? 'bg-blue-50 text-blue-800 border-blue-200'
+          : 'bg-rose-50 text-rose-800 border-rose-200';
+    return (
+      <span className={`inline-block px-1.5 py-0.5 text-[9px] font-mono font-semibold border rounded ${cls}`}>
+        {label}
+      </span>
+    );
   };
 
   const renderGateVerdict = (verdict: RejectionGateVerdict) => {
@@ -349,55 +399,123 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
             </span>
           </div>
 
-          {/* Filter & Table Card */}
+          {/* Setup Bucket Filter Strip + Filter & Table Card */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <select
-                  aria-label="Priority Tier Filter"
-                  value={priorityFilter}
-                  onChange={(e) => setPriorityFilter(e.target.value)}
-                  className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
-                >
-                  <option value="UPCOMING_3M">Upcoming Within 3 Months (All)</option>
-                  <option value="WITHIN_1M">Priority 1 · Within 1 Month (0–30d)</option>
-                  <option value="WITHIN_2M">Priority 2 · Within 2 Months (31–60d)</option>
-                  <option value="WITHIN_3M">Priority 3 · Within 3 Months (61–90d)</option>
-                  <option value="ALL">All Mainboard Stocks</option>
-                </select>
-
-                <select
-                  aria-label="Rejection Gate Filter"
-                  value={gateFilter}
-                  onChange={(e) => setGateFilter(e.target.value)}
-                  className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
-                >
-                  <option value="ALL">All Gate Verdicts</option>
-                  <option value="OBSERVATION">PASS · Observation Ready</option>
-                  <option value="PENDING_VERIFICATION">PENDING · Need 3M Profit/EPS</option>
-                  <option value="REJECTED">REJECTED (Negative Result / Deals)</option>
-                </select>
-
-                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-200 rounded-md cursor-pointer text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={onlyWithDeals}
-                    onChange={(e) => setOnlyWithDeals(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-700"
-                  />
-                  Only 30D Bulk/Block Deals
-                </label>
+            <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/70 space-y-2.5">
+              {/* Bucket Tabs */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {(
+                    [
+                      { key: 'ALL', label: `All Buckets (${data.total})`, activeCls: 'bg-slate-900 text-white border-slate-900' },
+                      {
+                        key: 'PRE_RESULT_BUYING_SETUP',
+                        label: `Pre-Result Buying Setup (${data.bucketCounts?.preResultBuyingSetup ?? 0})`,
+                        activeCls: 'bg-emerald-700 text-white border-emerald-700',
+                      },
+                      {
+                        key: 'EARLY_OPPORTUNITY',
+                        label: `Early Opportunity (${data.bucketCounts?.earlyOpportunity ?? 0})`,
+                        activeCls: 'bg-blue-700 text-white border-blue-700',
+                      },
+                      {
+                        key: 'RESULT_RISK_AVOID',
+                        label: `Result Risk / Avoid (${data.bucketCounts?.resultRiskAvoid ?? 0})`,
+                        activeCls: 'bg-rose-700 text-white border-rose-700',
+                      },
+                    ] as const
+                  ).map((b) => (
+                    <button
+                      key={b.key}
+                      type="button"
+                      onClick={() => setBucketFilter(b.key)}
+                      className={`px-2.5 py-1 text-xs rounded border font-medium transition-colors ${
+                        bucketFilter === b.key
+                          ? `${b.activeCls} font-semibold`
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {b.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] font-mono text-slate-500">
+                  ≤5d Imminent Results: Entry Restricted · Consensus Estimates: UNAVAILABLE
+                </span>
               </div>
 
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search symbol / sector..."
-                  className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md w-52 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <select
+                    aria-label="Priority Tier Filter"
+                    value={priorityFilter}
+                    onChange={(e) => setPriorityFilter(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
+                  >
+                    <option value="UPCOMING_3M">Upcoming Within 3 Months (All)</option>
+                    <option value="WITHIN_1M">Priority 1 · Within 1 Month (0–30d)</option>
+                    <option value="WITHIN_2M">Priority 2 · Within 2 Months (31–60d)</option>
+                    <option value="WITHIN_3M">Priority 3 · Within 3 Months (61–90d)</option>
+                    <option value="ALL">All Mainboard Stocks</option>
+                  </select>
+
+                  <select
+                    aria-label="Rejection Gate Filter"
+                    value={gateFilter}
+                    onChange={(e) => setGateFilter(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
+                  >
+                    <option value="ALL">All Gate Verdicts</option>
+                    <option value="OBSERVATION">PASS · Observation Ready</option>
+                    <option value="PENDING_VERIFICATION">PENDING · Need 3M Profit/EPS</option>
+                    <option value="REJECTED">REJECTED (Negative Result / Deals)</option>
+                  </select>
+
+                  <select
+                    aria-label="Result Date Status Filter"
+                    value={dateStatusFilter}
+                    onChange={(e) => setDateStatusFilter(e.target.value as 'ALL' | ResultDateStatus)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
+                  >
+                    <option value="ALL">All Date Provenance</option>
+                    <option value="OFFICIAL">Official BSE/NSE Only</option>
+                    <option value="ESTIMATED">Estimated (Yahoo) Only</option>
+                    <option value="UNAVAILABLE">Date Unavailable Only</option>
+                  </select>
+
+                  <select
+                    aria-label="Sort Catalyst Stocks"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as PreResultSortBy)}
+                    className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
+                  >
+                    <option value="OPPORTUNITY_SCORE">Sort: Opportunity Score</option>
+                    <option value="DAYS_TO_RESULT">Sort: Earliest Result Date</option>
+                    <option value="RR_RATIO">Sort: Highest R:R Ratio</option>
+                    <option value="RVOL">Sort: Highest RVOL</option>
+                  </select>
+
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-slate-200 rounded-md cursor-pointer text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={onlyWithDeals}
+                      onChange={(e) => setOnlyWithDeals(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-700"
+                    />
+                    Only 30D Bulk/Block Deals
+                  </label>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search symbol / sector..."
+                    className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md w-52 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                </div>
               </div>
             </div>
 
@@ -410,24 +528,33 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                   <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                      <th className="py-2.5 px-4">Symbol</th>
-                      <th className="py-2.5 px-3">Priority &amp; Result Date</th>
-                      <th className="py-2.5 px-3">3M Profit / EPS Polarity</th>
-                      <th className="py-2.5 px-3">Rejection Gate</th>
+                      <th className="py-2.5 px-4">Symbol &amp; Bucket</th>
+                      <th className="py-2.5 px-3">Date &amp; Provenance</th>
+                      <th className="py-2.5 px-3">Opportunity vs Confidence</th>
+                      <th className="py-2.5 px-3">4Q Trend &amp; Gate</th>
+                      <th className="py-2.5 px-3">Trade Plan (E / SL / R:R)</th>
                       <th className="py-2.5 px-3 text-right">30D Bulk/Block</th>
-                      <th className="py-2.5 px-3">Strategy / Deliv A/B</th>
-                      <th className="py-2.5 px-4 text-right">7D News &amp; Orders</th>
+                      <th className="py-2.5 px-3">Deliv / RVOL</th>
+                      <th className="py-2.5 px-4 text-right">Inspect</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {data.rows.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-10 text-center text-slate-500">
-                          No stocks match this Priority &amp; Gate filter.
+                        <td colSpan={8} className="py-10 text-center text-slate-500">
+                          No stocks match this Bucket, Priority &amp; Gate filter.
                         </td>
                       </tr>
                     ) : (
-                      data.rows.map((p) => (
+                      data.rows.map((p) => {
+                        const confCls =
+                          p.dataConfidenceLabel === 'HIGH'
+                            ? 'text-emerald-700'
+                            : p.dataConfidenceLabel === 'MODERATE'
+                              ? 'text-amber-700'
+                              : 'text-rose-700';
+
+                        return (
                         <tr key={p.symbol} className="hover:bg-slate-50/70 transition-colors">
                           <td className="py-2.5 px-4 align-top">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -458,38 +585,85 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                 </span>
                               ) : null}
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                            <div className="mt-1">{renderSetupBucketBadge(p.setupBucket)}</div>
+                            <div className="text-[10px] text-slate-500 truncate max-w-[175px] mt-0.5">
                               {p.companyName || p.sector}
                             </div>
                           </td>
                           <td className="py-2.5 px-3 align-top">
                             <div>{renderPriorityLabel(p.resultPriority, p.daysToResult)}</div>
-                            <div className="text-[11px] font-mono text-slate-500">
-                              {p.nextResultDate || 'No date'}
-                              {p.isResultEstimate && p.nextResultDate ? ' (Est)' : ''}
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-slate-700">
+                              <span>{p.nextResultDate || 'UNAVAILABLE'}</span>
+                              {renderDateStatusBadge(p)}
                             </div>
+                            {p.tradePlan?.newEntryRestricted && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 text-[9px] font-mono font-semibold bg-rose-100 text-rose-800 border border-rose-300 rounded">
+                                <AlertTriangle className="w-2.5 h-2.5" />
+                                ≤5d GAP RISK
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 align-top font-mono whitespace-nowrap">
+                            <div className="font-semibold text-slate-900">
+                              Opp: {p.opportunityScore ?? 0}/100
+                            </div>
+                            <div className={`text-[10px] font-semibold ${confCls}`}>
+                              Conf: {p.dataConfidenceLabel ?? 'LOW'} ({p.dataConfidenceScore ?? 0}%)
+                            </div>
+                            {p.opportunityBreakdown?.degradedScoring && (
+                              <div
+                                title={p.opportunityBreakdown.missingEvidenceFlags.join(' · ')}
+                                className="text-[9px] text-amber-700 mt-0.5"
+                              >
+                                Degraded ({p.opportunityBreakdown.missingEvidenceFlags.length} missing)
+                              </div>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 align-top">
-                            <div
-                              className={`font-mono font-medium ${
-                                p.resultPolarity3M === 'POSITIVE'
-                                  ? 'text-emerald-700'
-                                  : p.resultPolarity3M === 'NEGATIVE'
-                                    ? 'text-rose-700'
-                                    : 'text-amber-700'
-                              }`}
-                            >
-                              {p.resultPolarity3M}
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span
+                                className={`font-mono font-medium ${
+                                  p.resultPolarity3M === 'POSITIVE'
+                                    ? 'text-emerald-700'
+                                    : p.resultPolarity3M === 'NEGATIVE'
+                                      ? 'text-rose-700'
+                                      : 'text-amber-700'
+                                }`}
+                              >
+                                {p.resultPolarity3M}
+                              </span>
+                              {p.businessTrend && (
+                                <span className="px-1 py-0.5 text-[9px] font-mono bg-slate-100 text-slate-700 border border-slate-200 rounded">
+                                  {p.businessTrend.classification}
+                                </span>
+                              )}
                             </div>
-                            <div className="text-[11px] text-slate-500 max-w-[230px]">
-                              {p.result3MReason}
+                            <div className="mt-0.5">{renderGateVerdict(p.rejectionGate)}</div>
+                            <div className="text-[10px] text-slate-500 max-w-[205px] truncate" title={p.businessTrend?.summary || p.rejectionReasons[0] || p.result3MReason}>
+                              {p.rejectionReasons[0] || p.businessTrend?.summary || p.result3MReason}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 align-top">
-                            <div>{renderGateVerdict(p.rejectionGate)}</div>
-                            <div className="text-[11px] text-slate-500 max-w-[220px]">
-                              {p.rejectionReasons[0] || ''}
-                            </div>
+                          <td className="py-2.5 px-3 align-top font-mono whitespace-nowrap">
+                            {p.tradePlan?.newEntryRestricted ? (
+                              <div className="text-[10px] font-semibold text-rose-700 max-w-[145px] whitespace-normal leading-tight">
+                                New entry restricted (≤5d event risk)
+                              </div>
+                            ) : p.tradePlan && p.tradePlan.entryZoneLow !== null && p.tradePlan.stopLoss !== null ? (
+                              <>
+                                <div className="text-slate-900">
+                                  E: ₹{p.tradePlan.entryZoneLow.toFixed(1)}–{p.tradePlan.entryZoneHigh?.toFixed(1)}
+                                </div>
+                                <div className="text-[10px] text-slate-600">
+                                  SL: ₹{p.tradePlan.stopLoss.toFixed(1)} ({p.tradePlan.stopDistancePct?.toFixed(1)}%)
+                                </div>
+                                <div className={`text-[10px] font-semibold ${p.tradePlan.rrValid ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                  T1 ₹{p.tradePlan.target1?.toFixed(1) ?? '—'} · R:R{' '}
+                                  {p.tradePlan.rewardRiskRatio !== null ? `1:${p.tradePlan.rewardRiskRatio.toFixed(2)}` : '—'}
+                                </div>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">Plan unavailable</span>
+                            )}
                           </td>
                           <td className="py-2.5 px-3 align-top text-right font-mono tabular-nums">
                             {p.bulkBlock30D.totalDeals > 0 ? (
@@ -510,11 +684,6 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                   {p.bulkBlock30D.buyCount}B / {p.bulkBlock30D.sellCount}S
                                   {p.bulkBlock30D.buyPct !== undefined ? ` · ${p.bulkBlock30D.buyPct}% Buy` : ''}
                                 </div>
-                                {p.bulkBlock30D.sentimentLabel && (
-                                  <div className="text-[10px] font-sans text-slate-500">
-                                    {p.bulkBlock30D.sentimentLabel}
-                                  </div>
-                                )}
                               </>
                             ) : (
                               <span className="text-slate-400">0 deals</span>
@@ -538,7 +707,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 transition-colors"
                               >
                                 <Newspaper className="w-3 h-3" />
-                                Fetch 7D News &amp; Orders
+                                Plan &amp; 4Q
                               </button>
                               <button
                                 type="button"
@@ -551,7 +720,8 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                             </div>
                           </td>
                         </tr>
-                      ))
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -561,7 +731,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
               <div className="md:hidden divide-y divide-slate-100">
                 {data.rows.length === 0 ? (
                   <div className="py-10 px-4 text-center text-xs text-slate-500">
-                    No stocks match this Priority &amp; Gate filter.
+                    No stocks match this Bucket, Priority &amp; Gate filter.
                   </div>
                 ) : (
                   data.rows.map((p) => (
@@ -576,6 +746,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                             >
                               {p.symbol}
                             </button>
+                            {renderSetupBucketBadge(p.setupBucket)}
                             {getCapShortLabel(p.marketCapCategory) && (
                               <span
                                 title={formatMarketCapCr(p.marketCapCr)}
@@ -586,55 +757,55 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                 {getCapShortLabel(p.marketCapCategory)}
                               </span>
                             )}
-                            {p.ema21Cross44Bullish ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
-                                21×44
-                              </span>
-                            ) : p.ema21AboveEma44 ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
-                                21&gt;44
-                              </span>
-                            ) : null}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate max-w-[240px]">
                             {p.companyName || p.sector}
                           </div>
                         </div>
-                        <div className="shrink-0 text-right">
-                          {renderGateVerdict(p.rejectionGate)}
+                        <div className="shrink-0 text-right font-mono">
+                          <div className="text-xs font-bold text-slate-900">Opp {p.opportunityScore ?? 0}/100</div>
+                          <div className="text-[10px] font-semibold text-slate-600">
+                            {p.dataConfidenceLabel ?? 'LOW'} ({p.dataConfidenceScore ?? 0}%)
+                          </div>
                         </div>
                       </div>
+
+                      {p.tradePlan?.newEntryRestricted && (
+                        <div className="px-2.5 py-1.5 bg-rose-50 border border-rose-200 rounded text-[11px] font-semibold text-rose-800 flex items-center gap-1.5">
+                          <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                          <span>{p.tradePlan.eventGapWarning || 'Results within 5d — New entry restricted.'}</span>
+                        </div>
+                      )}
 
                       <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <div>{renderPriorityLabel(p.resultPriority, p.daysToResult)}</div>
-                          <div className="text-[11px] font-mono text-slate-500">
-                            {p.nextResultDate || 'No date'}
-                            {p.isResultEstimate && p.nextResultDate ? ' (Est)' : ''}
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-600">
+                            <span>{p.nextResultDate || 'UNAVAILABLE'}</span>
+                            {renderDateStatusBadge(p)}
                           </div>
                         </div>
 
                         <div className="pt-1 border-t border-slate-200/60 space-y-1">
                           <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                            <span className="text-slate-500">3M Result Polarity:</span>
-                            <span
-                              className={`font-semibold ${
-                                p.resultPolarity3M === 'POSITIVE'
-                                  ? 'text-emerald-700'
-                                  : p.resultPolarity3M === 'NEGATIVE'
-                                    ? 'text-rose-700'
-                                    : 'text-amber-700'
-                              }`}
-                            >
-                              {p.resultPolarity3M}
+                            <span className="text-slate-500">4Q Trend / Polarity:</span>
+                            <span className="font-semibold text-slate-800">
+                              {p.businessTrend?.classification ?? '—'} · {p.resultPolarity3M}
                             </span>
                           </div>
-                          {p.result3MReason && (
-                            <div className="text-[11px] text-slate-500">
-                              {p.result3MReason}
-                            </div>
-                          )}
+                          <div>{renderGateVerdict(p.rejectionGate)}</div>
                         </div>
+
+                        {p.tradePlan && !p.tradePlan.newEntryRestricted && p.tradePlan.stopLoss !== null && (
+                          <div className="pt-1 border-t border-slate-200/60 font-mono text-[11px] flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-slate-600">
+                              E: ₹{p.tradePlan.entryZoneLow?.toFixed(1)}–{p.tradePlan.entryZoneHigh?.toFixed(1)} · SL ₹{p.tradePlan.stopLoss.toFixed(1)}
+                            </span>
+                            <span className={p.tradePlan.rrValid ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                              R:R {p.tradePlan.rewardRiskRatio !== null ? `1:${p.tradePlan.rewardRiskRatio.toFixed(2)}` : '—'}
+                            </span>
+                          </div>
+                        )}
 
                         <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60 font-mono text-[11px]">
                           <div>
@@ -651,30 +822,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               >
                                 {p.bulkBlock30D.netValueCr >= 0 ? '+' : '-'}₹
                                 {Math.abs(p.bulkBlock30D.netValueCr).toFixed(2)} Cr
-                                <span className="font-normal text-slate-500 block text-[10px]">
-                                  {p.bulkBlock30D.buyCount}B / {p.bulkBlock30D.sellCount}S
-                                </span>
                               </div>
                             ) : (
                               <div className="text-slate-400">0 deals</div>
                             )}
                           </div>
                           <div>
-                            <div className="text-slate-500">Strategy / RVOL</div>
+                            <div className="text-slate-500">Deliv / RVOL</div>
                             <div className="font-semibold text-slate-800">
                               {p.deliveryCategory} · {p.rvol !== null ? `${p.rvol.toFixed(2)}x` : 'WAIT'}
                             </div>
-                            <div className="text-[10px] text-slate-500">
-                              {p.swingTier}{p.uTurnStatus ? ` · ${p.uTurnStatus}` : ''}
-                            </div>
                           </div>
                         </div>
-
-                        {p.rejectionReasons[0] && (
-                          <div className="pt-1 border-t border-slate-200/60 text-[11px] text-slate-600 font-mono">
-                            <span className="text-slate-400">Rejection note:</span> {p.rejectionReasons[0]}
-                          </div>
-                        )}
                       </div>
 
                       <div className="flex items-center gap-2 pt-1">
@@ -684,7 +843,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                           className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md border border-blue-200 transition-colors"
                         >
                           <Newspaper className="w-3.5 h-3.5" />
-                          Fetch 7D News &amp; Orders
+                          Inspect Setup &amp; 4Q History
                         </button>
                         <button
                           type="button"
@@ -751,6 +910,174 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
             </div>
           ) : inspectedProfile ? (
             <div className="space-y-4 text-xs">
+              {/* Pre-Result Swing Setup + Score vs Data Confidence + 4Q Financial History */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Pre-Result Score & Trade Plan */}
+                <div className="border border-slate-200 rounded-md p-3.5 bg-slate-50/70 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {renderSetupBucketBadge(inspectedProfile.setupBucket)}
+                      {renderDateStatusBadge(inspectedProfile)}
+                    </div>
+                    <div className="font-mono text-[11px] font-semibold text-slate-800">
+                      Opp: {inspectedProfile.opportunityScore ?? 0}/100 · Conf:{' '}
+                      {inspectedProfile.dataConfidenceLabel ?? 'LOW'} ({inspectedProfile.dataConfidenceScore ?? 0}%)
+                    </div>
+                  </div>
+
+                  {inspectedProfile.tradePlan?.newEntryRestricted && (
+                    <div className="px-2.5 py-1.5 bg-rose-50 border border-rose-200 rounded text-[11px] font-semibold text-rose-800 flex items-center gap-1.5">
+                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {inspectedProfile.tradePlan.eventGapWarning ||
+                          'Results within 5 calendar days — New entry restricted due to event-gap risk.'}
+                      </span>
+                    </div>
+                  )}
+
+                  {inspectedProfile.opportunityBreakdown && (
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 font-mono text-[10px]">
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-slate-400">4Q Trend</div>
+                        <div className="font-semibold text-slate-900">
+                          {inspectedProfile.opportunityBreakdown.businessTrendScore}/25
+                        </div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-slate-400">Accum</div>
+                        <div className="font-semibold text-slate-900">
+                          {inspectedProfile.opportunityBreakdown.institutionalAccumulationScore}/25
+                        </div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-slate-400">Price/RS</div>
+                        <div className="font-semibold text-slate-900">
+                          {inspectedProfile.opportunityBreakdown.priceStructureRsScore}/25
+                        </div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-slate-400">Catalyst</div>
+                        <div className="font-semibold text-slate-900">
+                          {inspectedProfile.opportunityBreakdown.catalystDealScore}/15
+                        </div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-slate-400">Timing</div>
+                        <div className="font-semibold text-slate-900">
+                          {inspectedProfile.opportunityBreakdown.entryTimingDisciplineScore}/10
+                        </div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-slate-400">Penalty</div>
+                        <div className="font-semibold text-rose-700">
+                          -{inspectedProfile.opportunityBreakdown.penaltyPoints}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {inspectedProfile.tradePlan && (
+                    <div className="bg-white border border-slate-200 rounded p-2.5 font-mono text-[11px] space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-slate-600">
+                          Entry:{' '}
+                          <strong className="text-slate-900">
+                            {inspectedProfile.tradePlan.entryZoneLow !== null
+                              ? `₹${inspectedProfile.tradePlan.entryZoneLow.toFixed(1)}–₹${inspectedProfile.tradePlan.entryZoneHigh?.toFixed(1)}`
+                              : 'UNAVAILABLE'}
+                          </strong>
+                        </span>
+                        <span className="text-slate-600">
+                          SL:{' '}
+                          <strong className="text-rose-700">
+                            {inspectedProfile.tradePlan.stopLoss !== null
+                              ? `₹${inspectedProfile.tradePlan.stopLoss.toFixed(1)} (${inspectedProfile.tradePlan.stopDistancePct?.toFixed(1)}%)`
+                              : 'UNAVAILABLE'}
+                          </strong>
+                        </span>
+                        <span className="text-slate-600">
+                          T1 / T2:{' '}
+                          <strong className="text-emerald-700">
+                            {inspectedProfile.tradePlan.target1 !== null
+                              ? `₹${inspectedProfile.tradePlan.target1.toFixed(1)} / ₹${inspectedProfile.tradePlan.target2?.toFixed(1)}`
+                              : 'UNAVAILABLE'}
+                          </strong>
+                        </span>
+                        <span
+                          className={`font-semibold ${
+                            inspectedProfile.tradePlan.rrValid ? 'text-emerald-700' : 'text-rose-700'
+                          }`}
+                        >
+                          R:R{' '}
+                          {inspectedProfile.tradePlan.rewardRiskRatio !== null
+                            ? `1:${inspectedProfile.tradePlan.rewardRiskRatio.toFixed(2)}`
+                            : '—'}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {inspectedProfile.tradePlan.calculationBasis}
+                      </div>
+                    </div>
+                  )}
+
+                  {inspectedProfile.opportunityBreakdown?.degradedScoring && (
+                    <div className="px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-900">
+                      <strong>Degraded Scoring:</strong> Missing evidence ({inspectedProfile.opportunityBreakdown.missingEvidenceFlags.join(', ')}). Missing data scores 0 and is never treated as positive.
+                    </div>
+                  )}
+                </div>
+
+                {/* 4-Quarter Financial History & Trend */}
+                <div className="border border-slate-200 rounded-md p-3.5 bg-white space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold text-slate-900">
+                      4Q Business Trend:{' '}
+                      <span className="font-mono text-blue-700">
+                        {inspectedProfile.businessTrend?.classification ?? 'INSUFFICIENT_QUARTERS'}
+                      </span>
+                    </div>
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-600 border border-slate-200 rounded">
+                      Consensus Estimates: UNAVAILABLE
+                    </span>
+                  </div>
+                  {inspectedProfile.businessTrend?.summary && (
+                    <div className="text-[11px] text-slate-600">{inspectedProfile.businessTrend.summary}</div>
+                  )}
+                  {inspectedProfile.quarterlyHistory && inspectedProfile.quarterlyHistory.length > 0 ? (
+                    <div className="overflow-x-auto border border-slate-200 rounded max-h-44 overflow-y-auto">
+                      <table className="w-full text-left border-collapse text-[11px] font-mono">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                          <tr>
+                            <th className="py-1 px-2">Quarter</th>
+                            <th className="py-1 px-2 text-right">Sales Cr</th>
+                            <th className="py-1 px-2 text-right">Op Prof</th>
+                            <th className="py-1 px-2 text-right">OPM%</th>
+                            <th className="py-1 px-2 text-right">Net Prof</th>
+                            <th className="py-1 px-2 text-right">EPS</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {[...inspectedProfile.quarterlyHistory].reverse().slice(0, 8).map((q) => (
+                            <tr key={q.period}>
+                              <td className="py-1 px-2 text-slate-700 whitespace-nowrap">{q.label || q.period}</td>
+                              <td className="py-1 px-2 text-right">{q.salesCr !== null ? q.salesCr.toFixed(1) : '—'}</td>
+                              <td className="py-1 px-2 text-right">{q.operatingProfitCr !== null ? q.operatingProfitCr.toFixed(1) : '—'}</td>
+                              <td className="py-1 px-2 text-right">{q.opmPct !== null ? `${q.opmPct.toFixed(1)}%` : '—'}</td>
+                              <td className="py-1 px-2 text-right">{q.netProfitCr !== null ? q.netProfitCr.toFixed(1) : '—'}</td>
+                              <td className="py-1 px-2 text-right">{q.eps !== null ? q.eps.toFixed(2) : '—'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-500">
+                      Quarterly history unavailable in local Screener cache for {inspectedProfile.symbol}. No quarterly numbers fabricated.
+                    </div>
+                  )}
+                </div>
+              </div>
+
               {/* Open 30D Bulk & Block Sentiment Breakdown */}
               <div
                 className={`border rounded-md p-3.5 space-y-2 ${

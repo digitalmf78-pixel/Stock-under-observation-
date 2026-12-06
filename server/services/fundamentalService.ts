@@ -6,6 +6,7 @@ import {
   computeYoYPct,
   evaluateProfitGrowth,
   evictIndianFundamentalsCacheStore,
+  fetchBseOfficialData,
   fetchTrustedIndianFundamentals,
   getScreenerRateLimitState,
   loadIndianFundamentalsCache,
@@ -38,6 +39,7 @@ import type {
   FundamentalMetricEvidence,
   FundamentalPeriodType,
   FundamentalReportingBasis,
+  QuarterlyFinancialPoint,
   SevenMetricKey,
   XbrlFiling,
 } from '../../src/types/trading.ts';
@@ -879,6 +881,39 @@ export function mapScreenerToIndianPayload(
     },
   };
 
+  const quarterlyHistory: QuarterlyFinancialPoint[] | undefined = (() => {
+    const filtered = datedQuarters
+      .filter((d) => !latestQ || isStandalonePeriodLabel(d.rec.period) === latestQStandalone)
+      .slice(-8)
+      .map((d) => {
+        const salesCr = d.rec.salesCr;
+        const operatingProfitCr = d.rec.operatingProfitCr;
+        let opmPct = d.rec.opmPct;
+        if (opmPct === null && operatingProfitCr !== null && salesCr !== null && salesCr > 0) {
+          opmPct = Number(((operatingProfitCr / salesCr) * 100).toFixed(2));
+        }
+        return {
+          period: d.iso,
+          label: d.rec.period.replace(/\s*\([CS]\)\s*/i, '').trim(),
+          salesCr,
+          operatingProfitCr,
+          opmPct,
+          netProfitCr: d.rec.netProfitCr,
+          eps: d.rec.eps,
+          source: scrSourceLabel,
+          basis: reportingBasis,
+        } satisfies QuarterlyFinancialPoint;
+      })
+      .filter(
+        (q) =>
+          q.salesCr !== null ||
+          q.operatingProfitCr !== null ||
+          q.netProfitCr !== null ||
+          q.eps !== null
+      );
+    return filtered.length > 0 ? filtered : undefined;
+  })();
+
   return {
     symbol: screener.symbol,
     asOfDate: toIstDateIso(),
@@ -895,6 +930,7 @@ export function mapScreenerToIndianPayload(
     companyName: liveQuote?.companyName || screener.companyName,
     providerSector: '',
     bseScripCode: liveQuote?.bseScripCode,
+    quarterlyHistory,
     marketCapInr,
     freeFloatMcapInr: null,
     enterpriseValueInr:
@@ -1348,6 +1384,24 @@ export async function getVerifiedFundamentals(
             providerSector: payload.providerSector || legacyIndian.providerSector,
             bseScripCode: payload.bseScripCode || legacyIndian.bseScripCode,
             nextEarningsDate: legacyIndian.nextEarningsDate ?? payload.nextEarningsDate,
+            isEarningsDateEstimate:
+              legacyIndian.nextEarningsDate
+                ? legacyIndian.isEarningsDateEstimate ?? false
+                : payload.isEarningsDateEstimate,
+            resultDateStatus:
+              legacyIndian.nextEarningsDate
+                ? legacyIndian.resultDateStatus ?? 'OFFICIAL'
+                : payload.resultDateStatus,
+            resultDateSource:
+              legacyIndian.nextEarningsDate
+                ? legacyIndian.resultDateSource ?? 'BSE Forthcoming Results'
+                : payload.resultDateSource,
+            resultDateUpdatedUtc:
+              legacyIndian.resultDateUpdatedUtc ?? payload.resultDateUpdatedUtc,
+            quarterlyHistory:
+              basisCompatible
+                ? payload.quarterlyHistory ?? legacyIndian.quarterlyHistory
+                : payload.quarterlyHistory,
             revenueGrowthPct: basisCompatible
               ? payload.revenueGrowthPct ?? legacyIndian.revenueGrowthPct
               : payload.revenueGrowthPct,
@@ -1373,6 +1427,27 @@ export async function getVerifiedFundamentals(
           upstreamError =
             upstreamError || normalizeUpstreamJsonError(err, 'Indian fundamentals');
         }
+      }
+    } else if (payload && options.forceBseProbe !== false && !payload.nextEarningsDate) {
+      try {
+        const bse = await fetchBseOfficialData(sym, payload.bseScripCode, {
+          scripCode: payload.bseScripCode,
+        });
+        if (bse?.nextEarningsDate) {
+          payload = {
+            ...payload,
+            bseScripCode: payload.bseScripCode || bse.scripCode,
+            bseQuoteMapped: Boolean(payload.bseQuoteMapped || bse.hasQuoteEvidence),
+            bseFilingVerified: Boolean(payload.bseFilingVerified || bse.hasFilingEvidence),
+            nextEarningsDate: bse.nextEarningsDate,
+            isEarningsDateEstimate: false,
+            resultDateStatus: 'OFFICIAL',
+            resultDateSource: 'BSE Forthcoming Results',
+            resultDateUpdatedUtc: new Date().toISOString(),
+          };
+        }
+      } catch {
+        // ignore optional BSE forthcoming probe error
       }
     }
 

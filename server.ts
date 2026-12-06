@@ -12,6 +12,7 @@ import {
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
   auditBhavcopyArchiveContinuity,
+  auditBhavcopyArchiveContinuityAsync,
   backfillNseBhavcopiesToMinSessions,
   ensureLiveFundamentalsForSymbol,
   fetchNseBhavcopyForDate,
@@ -29,6 +30,7 @@ import {
   getUpcomingResultObservationList,
   syncNseBulkBlockDeals,
   syncUniverseQuoteCalendarAndIpo,
+  syncUpcomingOfficialAnnouncementsBatch,
 } from './server/catalystFetcher.ts';
 import { runStockDeliveryBacktest } from './server/backtester.ts';
 import {
@@ -43,6 +45,7 @@ import {
   removeWatchlistSymbol,
   toggleWatchlistSymbol,
 } from './server/watchlistStore.ts';
+import { institutionalFootprintStore } from './server/institutionalFootprintStore.ts';
 import {
   getOpenMacroAndNewsDashboard,
   syncNifty50BenchmarkCache,
@@ -93,12 +96,14 @@ export async function createExpressApp(
   app.use(express.json({ limit: '1mb' }));
 
   // Health endpoint responds immediately even while initial Bhavcopy warmup runs after bind
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (_req, res) => {
     const initialized = nsePipeline.isLoaded();
     const health = initialized
       ? nsePipeline.getBhavcopyHealthReport()
-      : (() => {
-          const audit = auditBhavcopyArchiveContinuity({ useValidationCache: true });
+      : await (async () => {
+          const audit =
+            nsePipeline.getCachedBhavcopyAudit() ??
+            (await auditBhavcopyArchiveContinuityAsync({ useValidationCache: true }));
           return {
             filenameCount: audit.filenameCount,
             validatedFileCount: audit.validatedFileCount,
@@ -258,16 +263,34 @@ export async function createExpressApp(
     }
   });
 
+  // Institutional Footprint Swing Trading Engine Scan
+  app.get('/api/institutional-footprint/scan', (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const result = institutionalFootprintStore.runScan(forceRefresh);
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   // Dedicated Upcoming Quarterly Result Date Stocks Observation List
   app.get('/api/upcoming-results', (req, res) => {
     try {
       const result = getUpcomingResultObservationList({
         rows: nsePipeline.getAllScreenerRows(),
         fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
+        getHistory: (sym) => nsePipeline.getHistoryForSymbol(sym),
+        sector1mReturnMap: nsePipeline.getSector1mReturnMap(),
         refIso: nsePipeline.getLatestSessionRefIso(),
         window: typeof req.query.window === 'string' ? req.query.window : undefined,
         polarity: typeof req.query.polarity === 'string' ? req.query.polarity : undefined,
+        bucket: typeof req.query.bucket === 'string' ? req.query.bucket : undefined,
+        dateStatus: typeof req.query.dateStatus === 'string' ? req.query.dateStatus : undefined,
+        sortBy: typeof req.query.sortBy === 'string' ? req.query.sortBy : undefined,
         swingOnly: req.query.swingOnly === '1' || req.query.swingOnly === 'true',
+        includeUnavailable:
+          req.query.includeUnavailable === '1' || req.query.includeUnavailable === 'true',
         q: typeof req.query.q === 'string' ? req.query.q : undefined,
         limit: typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined,
         offset: typeof req.query.offset === 'string' ? Number(req.query.offset) : undefined,
@@ -287,9 +310,14 @@ export async function createExpressApp(
       const result = buildCatalystScreener({
         rows,
         fundamentalsBySymbol,
+        getHistory: (sym) => nsePipeline.getHistoryForSymbol(sym),
+        sector1mReturnMap: nsePipeline.getSector1mReturnMap(),
         refIso,
         priority: typeof req.query.priority === 'string' ? req.query.priority : undefined,
         gate: typeof req.query.gate === 'string' ? req.query.gate : undefined,
+        bucket: typeof req.query.bucket === 'string' ? req.query.bucket : undefined,
+        dateStatus: typeof req.query.dateStatus === 'string' ? req.query.dateStatus : undefined,
+        sortBy: typeof req.query.sortBy === 'string' ? req.query.sortBy : undefined,
         q: typeof req.query.q === 'string' ? req.query.q : undefined,
         onlyWithDeals: req.query.onlyWithDeals === '1' || req.query.onlyWithDeals === 'true',
         onlyOrderWins: req.query.onlyOrderWins === '1' || req.query.onlyOrderWins === 'true',
@@ -334,7 +362,14 @@ export async function createExpressApp(
 
       if (background) {
         void syncUniverseQuoteCalendarAndIpo(symbols, refIso, () => {
-          void nsePipeline.refreshFundamentalsAndCatalystsAsync();
+          void syncUpcomingOfficialAnnouncementsBatch({
+            rows: nsePipeline.getAllScreenerRows(),
+            fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
+            refIso,
+            maxSymbols: 25,
+          }).finally(() => {
+            void nsePipeline.refreshFundamentalsAndCatalystsAsync();
+          });
         });
         return res.json({
           started: true,
@@ -348,12 +383,20 @@ export async function createExpressApp(
       const scan = await syncUniverseQuoteCalendarAndIpo(symbols, refIso, () =>
         nsePipeline.refreshFundamentalsAndCatalystsAsync()
       );
+      const officialBatch = await syncUpcomingOfficialAnnouncementsBatch({
+        rows: nsePipeline.getAllScreenerRows(),
+        fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
+        refIso,
+        maxSymbols: 20,
+      });
+      await nsePipeline.refreshFundamentalsAndCatalystsAsync();
       return res.json({
         completed: true,
         bulkDeals30D: bulkStore.deals.length,
         bulkDistinctDates: distinctDates.length,
         bulkDateRange: distinctDates.length > 0 ? `${distinctDates[0]} to ${distinctDates[distinctDates.length - 1]}` : '',
         scan,
+        officialBatch,
       });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
@@ -374,6 +417,8 @@ export async function createExpressApp(
       const profile = await fetchAndCacheStockCatalysts({
         row: detail.summary,
         fund: detail.fundamentals ?? undefined,
+        history: nsePipeline.getHistoryForSymbol(sym),
+        sector1mReturnMap: nsePipeline.getSector1mReturnMap(),
         refIso: nsePipeline.getLatestSessionRefIso(),
         forceRefresh,
       });
@@ -1404,6 +1449,7 @@ export async function createExpressApp(
     }
   );
 
+  let viteInstance: { close: () => Promise<void> } | null = null;
   if (options.serveFrontend !== false) {
     const rootDir = options.rootDir ?? process.cwd();
     const distDir = path.resolve(rootDir, 'dist');
@@ -1417,14 +1463,23 @@ export async function createExpressApp(
       });
     } else {
       const { createServer: createViteServer } = await import('vite');
+      const disableHmr = process.env.DISABLE_HMR === 'true';
       const vite = await createViteServer({
-        server: { middlewareMode: true },
+        server: {
+          middlewareMode: true,
+          allowedHosts: true,
+          hmr: !disableHmr,
+          ws: disableHmr ? false : undefined,
+          watch: disableHmr ? null : undefined,
+        },
         appType: 'spa',
       });
+      viteInstance = vite;
       app.use(vite.middlewares);
     }
   }
 
+  app.locals.__viteInstance = viteInstance;
   return app;
 }
 
@@ -1432,7 +1487,7 @@ export async function startServer() {
   assertProductionSecurityConfig();
   const app = await createExpressApp();
 
-  app.listen(PORT, HOST, () => {
+  const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
     // Defer yielding Bhavcopy dataset warmup until after port 3000 is bound so Vite/health/TCP probes respond immediately
@@ -1449,7 +1504,10 @@ export async function startServer() {
         setTimeout(() => {
           void (async () => {
             try {
-              const preAudit = auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: true });
+              const preAudit = await auditBhavcopyArchiveContinuityAsync({
+                minSessions: 200,
+                useValidationCache: true,
+              });
               let backfilledCount = 0;
               if (
                 preAudit.validatedFileCount < 200 ||
@@ -1545,6 +1603,22 @@ export async function startServer() {
       })();
     }, 150);
   });
+
+  httpServer.on('error', (err) => {
+    console.error('HTTP server bind/runtime error:', err);
+  });
+
+  const shutdown = () => {
+    const vite = app.locals.__viteInstance as { close: () => Promise<void> } | null;
+    void Promise.resolve(vite ? vite.close() : undefined)
+      .catch(() => undefined)
+      .finally(() => {
+        httpServer.close(() => process.exit(0));
+        setTimeout(() => process.exit(0), 1500).unref();
+      });
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
 }
 
 const isDirectExecution =
