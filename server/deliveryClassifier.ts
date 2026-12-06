@@ -173,18 +173,17 @@ function evaluateDeliveryWindowRange(
 
   let valid30dCount = 0;
   let dailyGt60Count = 0;
-  let sumValid = 0;
   for (let i = startIdx; i <= endIdx; i++) {
     const row = sessions[i];
     if (!isValidSessionForDelivery(row)) continue;
     const value = row.delivPer as number;
     valid30dCount++;
-    sumValid += value;
     if (value >= 60.0) dailyGt60Count++;
   }
 
-  // A and B are evaluated over the same 30 NSE trading sessions.
-  // Missing/invalid observations are never silently skipped to create a partial pass.
+  // A and B are evaluated only on the latest five consecutive NSE trading sessions.
+  // The 30-session window remains diagnostic context; older qualifying days cannot replace
+  // a failing or missing session in the current five-session tail.
   if (isTradeToTradeSeries(endpointSeries)) {
     return {
       deliveryCategory: 'NONE',
@@ -211,9 +210,11 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  // Start evaluating once at least five valid EQ trading-session observations exist.
-  // The lookback is capped at the latest 30 trading sessions; it is not required to be full.
-  if (valid30dCount < 5) {
+  const latestFive = sessions.slice(Math.max(startIdx, endIdx - 4), endIdx + 1);
+  const hasFiveConsecutiveValidEqSessions =
+    latestFive.length === 5 && latestFive.every(isValidSessionForDelivery);
+
+  if (!hasFiveConsecutiveValidEqSessions) {
     return {
       deliveryCategory: 'WAIT_FOR_DATA',
       passA: false,
@@ -226,8 +227,10 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  const passA = sumValid / valid30dCount >= 60.0;
-  const passB = dailyGt60Count >= 5;
+  const latestFiveValues = latestFive.map((row) => row.delivPer as number);
+  const rolling5dGt60Count = latestFiveValues.filter((value) => value >= 60.0).length;
+  const passA = latestFiveValues.reduce((sum, value) => sum + value, 0) / 5 >= 60.0;
+  const passB = rolling5dGt60Count === 5;
   const deliveryCategory: DeliveryCategory =
     passA && passB ? 'A_AND_B' : passA ? 'A_ONLY' : passB ? 'B_ONLY' : 'NONE';
 
@@ -235,8 +238,9 @@ function evaluateDeliveryWindowRange(
     deliveryCategory,
     passA,
     passB,
-    // Retained as zero for API compatibility; A/B streak is computed across daily 30-session slices.
-    rolling5dGt60Count: 0,
+    // Number of >=60% days in the latest five consecutive trading sessions.
+    rolling5dGt60Count,
+    // The unbroken run of qualifying rolling windows is calculated by computeDynamicDeliveryStreak.
     maxConsecutiveRolling5dGt60: 0,
     dailyGt60Count,
     valid30dCount,
@@ -325,12 +329,12 @@ export function buildSeriesDeliveryTimeline(
 }
 
 /**
- * Evaluates Delivery A and B over the latest up to 30 NSE trading sessions as of `asOfDate`.
+ * Evaluates Delivery A and B on the latest five consecutive NSE trading sessions as of `asOfDate`.
  *
- * A: average Delivery % across available valid EQ observations must be >=60%.
- * B: at least five of those same observations must individually have Delivery >=60%.
- * Evaluation begins with five valid observations; the 30-session lookback is a maximum, not a minimum.
- * No five-consecutive-session streak is required. Unknown/conflicting latest series still fails closed.
+ * A: the average Delivery % across exactly the latest five valid EQ trading sessions is >=60%.
+ * B: each of those same five consecutive sessions individually has Delivery >=60%.
+ * Older observations in the 30-session diagnostic lookback can never substitute for a failed
+ * or missing session in the latest-five tail. Unknown/conflicting series still fails closed.
  */
 export function computeDeliveryCategoryAtSlice(
   seriesSlice: ReadonlyArray<DeliverySessionInput>,
@@ -412,7 +416,8 @@ export function computeDynamicDeliveryStreak(
   const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
   const qualifyingBySession = new Array<boolean>(timeline.length).fill(false);
 
-  // Each point is evaluated against up to its trailing 30 trading sessions, not calendar days.
+  // Each point is evaluated against exactly its trailing five trading sessions.
+  // The resulting A_AND_B evaluations must then form an unbroken five-window streak.
   for (let i = 0; i < timeline.length; i++) {
     const sliceDate = timeline[i].date;
     const isIpoAtDate =
