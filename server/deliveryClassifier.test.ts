@@ -217,7 +217,7 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(deadBaseline.activeValidCount, 8);
     assert.equal(deadBaseline.ratio, null);
 
-    // Case C: bounded no-trade sessions (e.g. 2 out of 20) still allow baseline when >= 10 active sessions exist
+    // Case C: bounded no-trade sessions (e.g. 2 out of 20) still allow baseline when >= 15 active sessions exist
     const twoNoTradeRows: DeliveryQuantityInput[] = [
       ...prior20Dates.map((date, idx) =>
         idx < 2
