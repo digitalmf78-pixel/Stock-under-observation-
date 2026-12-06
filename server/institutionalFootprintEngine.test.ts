@@ -69,6 +69,25 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     });
     assert.equal(riskBadRR.vetoTriggered.value, true);
     assert.ok(riskBadRR.vetoReason.value?.includes('Risk/Reward'));
+    assert.ok(riskBadRR.activeWarnings.value.some((warning) => warning.includes('Corporate-action discontinuity check NOT AVAILABLE')));
+
+    const verifiedNoGap = evaluateRiskFundamentals({
+      series: 'EQ',
+      riskRewardRatio: 2,
+      hasCorporateActionGap: false,
+    });
+    assert.equal(
+      verifiedNoGap.activeWarnings.value.some((warning) => warning.includes('Corporate-action discontinuity check NOT AVAILABLE')),
+      false
+    );
+
+    const unverifiedGap = evaluateRiskFundamentals({
+      series: 'EQ',
+      riskRewardRatio: 2,
+      hasCorporateActionGap: true,
+    });
+    assert.equal(unverifiedGap.vetoTriggered.value, true);
+    assert.ok(unverifiedGap.vetoReason.value?.includes('Corporate action gap'));
 
     const riskT2T = evaluateRiskFundamentals({
       series: 'BE', // Trade-to-Trade
