@@ -96,8 +96,9 @@ export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): b
 
 /**
  * Evaluates the Filter Funnel tier strictly in priority order: T1 -> T2 -> T3 -> NONE.
- * Mutual exclusivity is guaranteed via `if (isT1) ... else if (isT2) ... else if (isT3)`:
- * each stock appears in at most one tier.
+ * Only a known NSE EQ series can qualify for T1/T2; BE/BZ may appear only in T3 watch,
+ * and SME/ETF/unknown/conflicting series are rejected. Mutual exclusivity is guaranteed
+ * via `if (isT1) ... else if (isT2) ... else if (isT3)`.
  *
  * 1. T1 (TIER_1_READY):
  *    20D Turnover >= 1.5 Cr AND sequence-validated Delivery A/B AND Price > EMA21
