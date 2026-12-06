@@ -352,6 +352,7 @@ test('Footprint fundamentals score only metric-level official filing evidence', 
   const weakScore = evaluateRiskFundamentals({
     series: 'EQ',
     riskRewardRatio: 2,
+    hasCorporateActionGap: false,
     fundamentals: weakOfficial,
   });
   assert.equal(weakScore.fundamentalCoverage.value, 'COMPLETE');
