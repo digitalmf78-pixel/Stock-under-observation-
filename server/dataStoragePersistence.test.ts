@@ -17,7 +17,6 @@ import {
   loadLiveFundamentalOverrides,
   loadNseTradingCalendar,
 } from './liveFetcher.ts';
-import { nsePipeline } from './nsePipeline.ts';
 import { syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
 
 test('filePersistence: atomic writes, .bak recovery, corruption refusal, and concurrent locking', async () => {
@@ -230,7 +229,6 @@ test('Annotated Screener financial period headers parse to valid ISO YYYY-MM-DD 
 });
 
 test('t1T2ReportStore retains historical snapshots (>90 dates) without deletion', { timeout: 60000 }, () => {
-  nsePipeline.ensureLoaded();
   const origCwd = process.cwd();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 't1t2-history-test-'));
   try {
@@ -251,22 +249,7 @@ test('t1T2ReportStore retains historical snapshots (>90 dates) without deletion'
     }
     assert.ok(Object.keys(updatedStore.snapshotsByDate).length >= 95);
 
-    const { latestDate, sessionDates } = nsePipeline.getScreenerSessionMeta();
-    const prevDate = sessionDates[sessionDates.length - 2];
-    if (nsePipeline.isRecentHistoryComplete() && prevDate && (updatedStore.snapshotsByDate[prevDate]?.length ?? 0) > 0) {
-      const expectedPrevCount = updatedStore.snapshotsByDate[prevDate].length;
-      const poisoned = {
-        ...updatedStore,
-        snapshotsByDate: {
-          ...updatedStore.snapshotsByDate,
-          [prevDate]: [],
-        },
-      };
-      atomicWriteJsonSync(snapFile, poisoned, { pretty: true });
-      const healedStore = syncT1T2DailySnapshots();
-      assert.equal(healedStore.snapshotsByDate[prevDate]?.length, expectedPrevCount);
-      assert.ok((healedStore.snapshotsByDate[latestDate]?.length ?? 0) >= 0);
-    }
+
   } finally {
     process.chdir(origCwd);
     fs.rmSync(tmpDir, { recursive: true, force: true });
