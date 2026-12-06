@@ -102,6 +102,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const [countdownSec, setCountdownSec] = useState<number>(AUTO_REFRESH_INTERVAL_SEC);
 
   useEffect(() => {
+    if (freshnessResetSeq > 0) {
       setDelivery('ALL');
       setLiquidity('ALL');
       setSwingTier('ALL');
