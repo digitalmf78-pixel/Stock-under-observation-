@@ -53,16 +53,17 @@ function assertNeverTier(value: never): never {
   throw new Error(`Unhandled SwingTier value: ${String(value)}`);
 }
 
-/** Delivery qualification accepts either the combined A+B rule or the B-only rule. */
+/** Delivery qualification accepts A (five-session average) or B (each of five days); B_ONLY is legacy-compatible. */
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'B_ONLY';
+  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
 /**
  * Validates delivery using the latest five consecutive valid EQ sessions only.
- * A_AND_B qualifies when both A (five-session average >= 60%) and B (each day >= 60%)
- * pass. B_ONLY is also accepted as its own rule. The 30-session counts and rolling streak
- * fields are diagnostic only and never gate eligibility.
+ * A_ONLY qualifies when the five-session average is >=60%; A_AND_B qualifies when
+ * both the average and every individual day are >=60%. B_ONLY is retained only for
+ * legacy compatibility (mathematically impossible from a correct latest-five calculation).
+ * The 30-session counts and rolling streak fields are diagnostic only.
  */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
@@ -85,7 +86,7 @@ export function resolveValidatedDeliveryCategory(
 
   // The raw category is calculated only after the latest five consecutive valid EQ
   // sessions are present. Do not add a second 30-session sample-size or rolling-streak gate.
-  // B_ONLY is accepted independently; A_ONLY remains diagnostic and does not qualify.
+  // A_ONLY and A_AND_B qualify; B_ONLY is accepted only for legacy compatibility.
   return raw;
 }
 
