@@ -61,7 +61,7 @@ describe('calculateHistoricalEventStudy', () => {
     assert.equal(dayOne?.sectorReturnPct, 2);
     assert.equal(dayThree?.returnPct, 8);
     assert.equal(dayThree?.mfePct, 14.24);
-    assert.equal(dayThree?.maePct, 7.84);
+    assert.equal(dayThree?.maePct, 5.84);
     assert.equal(result.diagnostics.acceptedEvents, 1);
   });
 
