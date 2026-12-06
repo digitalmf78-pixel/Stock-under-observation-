@@ -84,15 +84,8 @@ export function InstitutionalFootprintDashboard() {
     void fetchScan();
   }, []);
 
-  const finalEntryCandidates = (data?.records || []).filter((rec) =>
-    (rec.swingTier === 'TIER_1_READY' || rec.swingTier === 'TIER_2_ACCUMULATION') &&
-    !rec.vetoTriggered &&
-    rec.actionableBucket !== 'DISTRIBUTION_TRAP' &&
-    (rec.actionableBucket === 'EARLY_ACCUMULATION' || rec.actionableBucket === 'CONFIRMED_SWING') &&
-    ['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(rec.deliveryEligibility.category) &&
-    rec.total100Score >= 65 &&
-    rec.riskRewardRatio >= 2
-  );
+  // Use the server's single authoritative final-allocation set so Final Selected and FINAL ENTRY cannot diverge.
+  const finalEntryCandidates = data?.selectedFinalCandidates || [];
   const baseRecords =
     activeTab === 'SELECTED'
       ? (data?.selectedFinalCandidates || [])
@@ -390,6 +383,28 @@ export function InstitutionalFootprintDashboard() {
           </p>
         </button>
       </div>
+
+      {Boolean(data?.tierDiagnostics?.length) && (
+        <details className="bg-white border border-amber-200 rounded-xl p-4 shadow-xs">
+          <summary className="cursor-pointer text-xs font-bold text-slate-900">
+            T1/T2 Final-Gate Audit ({data?.tierDiagnostics?.length ?? 0} candidates) — why each stock passed or was rejected
+          </summary>
+          <div className="mt-3 space-y-2 max-h-96 overflow-y-auto">
+            {data?.tierDiagnostics?.map((item) => (
+              <div key={item.symbol} className="border-b border-slate-100 pb-2 last:border-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-bold text-slate-900">{item.symbol}</span>
+                  <span className="text-slate-500">{item.swingTier === 'TIER_1_READY' ? 'T1 Ready' : 'T2 Accumulation'}</span>
+                  {item.score !== null && <span className="font-mono text-slate-600">Score {item.score}/100</span>}
+                  {item.riskRewardRatio !== null && <span className="font-mono text-slate-600">R:R {item.riskRewardRatio.toFixed(2)}:1</span>}
+                  {item.bucket && <span className="text-slate-500">{item.bucket}</span>}
+                </div>
+                <p className="mt-1 text-[11px] text-slate-600">{item.reasons.join(' · ')}</p>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       {/* Search & Status Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-4 shadow-xs">

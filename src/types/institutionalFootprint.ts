@@ -178,6 +178,17 @@ export interface InstitutionalFootprintRecord {
   lastUpdatedUtc: string;
 }
 
+export interface FootprintTierDiagnostic {
+  symbol: string;
+  companyName: string;
+  swingTier: import('./trading.ts').SwingTier;
+  footprintAnalyzed: boolean;
+  score: number | null;
+  riskRewardRatio: number | null;
+  bucket: ActionableFootprintBucket | null;
+  reasons: string[];
+}
+
 export interface InstitutionalFootprintScanResponse {
   asOfDate: string;
   totalAnalyzed: number;
@@ -187,5 +198,6 @@ export interface InstitutionalFootprintScanResponse {
   distributionTrapCount: number;
   selectionStatusMessage: string; // "NO QUALIFYING SETUP – STAY IN CASH" or selection summary
   selectedFinalCandidates: InstitutionalFootprintRecord[]; // 0 to 4 candidates
+  tierDiagnostics?: FootprintTierDiagnostic[]; // every current T1/T2 candidate with exact final-gate rejection reasons
   records: InstitutionalFootprintRecord[];
 }

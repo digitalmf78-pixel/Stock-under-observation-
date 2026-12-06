@@ -85,6 +85,29 @@ import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
+function buildFootprintTierDiagnostics(rows: ReturnType<typeof nsePipeline.getAllScreenerRows>, records: ReturnType<typeof institutionalFootprintStore.runScan>['records'], selected: ReturnType<typeof institutionalFootprintStore.runScan>['records']) {
+  const recordsBySymbol = new Map(records.map((record) => [record.symbol.trim().toUpperCase(), record]));
+  const selectedSymbols = new Set(selected.map((record) => record.symbol.trim().toUpperCase()));
+  return rows.filter((row) => row.swingTier === 'TIER_1_READY' || row.swingTier === 'TIER_2_ACCUMULATION').map((row) => {
+    const symbol = row.symbol.trim().toUpperCase();
+    const record = recordsBySymbol.get(symbol);
+    const reasons: string[] = [];
+    if (!record) {
+      reasons.push('Footprint analysis unavailable: fewer than 21 valid price bars, or strict Footprint liquidity data did not pass (20D median >= ₹10 Cr and 60D median >= ₹5 Cr).');
+    } else {
+      if (record.vetoTriggered) reasons.push(record.vetoReason || 'Hard risk veto triggered.');
+      if (record.actionableBucket !== 'EARLY_ACCUMULATION' && record.actionableBucket !== 'CONFIRMED_SWING') reasons.push('Footprint bucket is ' + record.actionableBucket + '; only EARLY_ACCUMULATION or CONFIRMED_SWING qualifies.');
+      if (!['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(record.deliveryEligibility.category)) reasons.push('Delivery A/B failed: ' + record.deliveryEligibility.category + '.');
+      if (record.total100Score < 65) reasons.push('Footprint score ' + record.total100Score + '/100 is below 65.');
+      if (record.riskRewardRatio < 2) reasons.push('Risk/Reward ' + record.riskRewardRatio.toFixed(2) + ':1 is below 1:2.');
+      if (record.positionQuantity <= 0) reasons.push('Position quantity is zero or unavailable.');
+      if (record.estimatedCapitalRequired <= 0) reasons.push('Estimated capital requirement is zero or unavailable.');
+      if (reasons.length === 0 && !selectedSymbols.has(symbol)) reasons.push('Passed quality gates but could not fit within the remaining ₹1,00,000 portfolio capital or maximum four positions.');
+    }
+    return { symbol, companyName: row.companyName || symbol, swingTier: row.swingTier, footprintAnalyzed: Boolean(record), score: record?.total100Score ?? null, riskRewardRatio: record?.riskRewardRatio ?? null, bucket: record?.actionableBucket ?? null, reasons: reasons.length ? reasons : ['QUALIFIED - included in Final Selected.'] };
+  });
+}
+
 export interface CreateExpressAppOptions {
   skipPipelineWarmup?: boolean;
   serveFrontend?: boolean;
@@ -292,17 +315,43 @@ export async function createExpressApp(
         ...record,
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
-      const selectedFinalCandidates = scanResult.selectedFinalCandidates
-        .map(attachTier)
-        .filter((record) => record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION');
+      const recordsWithTier = scanResult.records.map(attachTier);
+      // Apply every allocation gate before ranking and slicing. Filtering the store's
+      // preselected top four can hide lower-ranked T1/T2 candidates behind NONE/T3 records.
+      const eligibleFinalCandidates = recordsWithTier
+        .filter((record) =>
+          (record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION') &&
+          !record.vetoTriggered &&
+          record.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+          (record.actionableBucket === 'EARLY_ACCUMULATION' || record.actionableBucket === 'CONFIRMED_SWING') &&
+          ['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(record.deliveryEligibility.category) &&
+          record.total100Score >= 65 &&
+          record.riskRewardRatio >= 2 &&
+          record.positionQuantity > 0 &&
+          record.estimatedCapitalRequired > 0
+        )
+        .sort((a, b) => b.total100Score - a.total100Score);
+      // Respect total portfolio capital, not an arbitrary ₹25,000 per-stock cap.
+      // A higher-priced share may qualify; fewer than four positions are acceptable.
+      const selectedFinalCandidates: typeof eligibleFinalCandidates = [];
+      let remainingPortfolioCapital = 100000;
+      for (const candidate of eligibleFinalCandidates) {
+        if (selectedFinalCandidates.length >= 4) break;
+        if (candidate.estimatedCapitalRequired <= remainingPortfolioCapital) {
+          selectedFinalCandidates.push(candidate);
+          remainingPortfolioCapital -= candidate.estimatedCapitalRequired;
+        }
+      }
+      const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
       return res.json({
         ...scanResult,
         selectedFinalCandidates,
+        tierDiagnostics,
         selectionStatusMessage: selectedFinalCandidates.length > 0
-          ? `Selected ${selectedFinalCandidates.length} T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
+          ? `Selected ${selectedFinalCandidates.length} qualifying T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
           : 'NO QUALIFYING T1/T2 + FOOTPRINT SETUP – STAY IN CASH',
-        rejectedCount: scanResult.records.length - selectedFinalCandidates.length,
-        records: scanResult.records.map(attachTier),
+        rejectedCount: recordsWithTier.length - selectedFinalCandidates.length,
+        records: recordsWithTier,
       });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
@@ -404,17 +453,41 @@ export async function createExpressApp(
         ...record,
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
-      const selectedFinalCandidates = scanResult.selectedFinalCandidates
-        .map(attachTier)
-        .filter((record) => record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION');
+      const recordsWithTier = scanResult.records.map(attachTier);
+      const eligibleFinalCandidates = recordsWithTier
+        .filter((record) =>
+          (record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION') &&
+          !record.vetoTriggered &&
+          record.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+          (record.actionableBucket === 'EARLY_ACCUMULATION' || record.actionableBucket === 'CONFIRMED_SWING') &&
+          ['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(record.deliveryEligibility.category) &&
+          record.total100Score >= 65 &&
+          record.riskRewardRatio >= 2 &&
+          record.positionQuantity > 0 &&
+          record.estimatedCapitalRequired > 0
+        )
+        .sort((a, b) => b.total100Score - a.total100Score);
+      // Respect total portfolio capital, not an arbitrary ₹25,000 per-stock cap.
+      // A higher-priced share may qualify; fewer than four positions are acceptable.
+      const selectedFinalCandidates: typeof eligibleFinalCandidates = [];
+      let remainingPortfolioCapital = 100000;
+      for (const candidate of eligibleFinalCandidates) {
+        if (selectedFinalCandidates.length >= 4) break;
+        if (candidate.estimatedCapitalRequired <= remainingPortfolioCapital) {
+          selectedFinalCandidates.push(candidate);
+          remainingPortfolioCapital -= candidate.estimatedCapitalRequired;
+        }
+      }
+      const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
       const scan = {
         ...scanResult,
         selectedFinalCandidates,
+        tierDiagnostics,
         selectionStatusMessage: selectedFinalCandidates.length > 0
-          ? `Selected ${selectedFinalCandidates.length} T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
+          ? `Selected ${selectedFinalCandidates.length} qualifying T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
           : 'NO QUALIFYING T1/T2 + FOOTPRINT SETUP – STAY IN CASH',
-        rejectedCount: scanResult.records.length - selectedFinalCandidates.length,
-        records: scanResult.records.map(attachTier),
+        rejectedCount: recordsWithTier.length - selectedFinalCandidates.length,
+        records: recordsWithTier,
       };
       return res.json({
         scan,
