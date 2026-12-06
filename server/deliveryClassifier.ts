@@ -26,7 +26,10 @@ export interface DynamicStreakResult {
 }
 
 export function isDeliveryAB(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B';
+  // A passes when the latest five-session average is >=60%; B passes when
+  // every one of those five sessions is >=60%. B is mathematically a subset
+  // of A, while A_ONLY is also independently eligible.
+  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
 export type SettlementSeriesType =
