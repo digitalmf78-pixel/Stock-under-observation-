@@ -12,7 +12,7 @@ import {
   evaluateRiskFundamentals,
   evaluateInstitutionalFootprintRecord,
 } from './institutionalFootprintEngine.ts';
-import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
+import { extractOfficialFootprintFundamentals, institutionalFootprintStore } from './institutionalFootprintStore.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 
 function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): DailyBhavRow[] {
@@ -252,4 +252,68 @@ test('Confirmed Swing requires a prior breakout followed by a valid retest', () 
   });
   assert.equal(noRetest.retestConfirmation.value, false);
   assert.ok(noRetest.confirmationScore.value < 7);
+});
+
+
+test('Footprint fundamentals score only metric-level official filing evidence', () => {
+  const baseProfile = {
+    roePct: 15,
+    rocePct: 20,
+    debtToEquity: 0.4,
+    interestCoverage: 4,
+    operatingCashFlowInr: 1000000,
+    financialPeriodEnd: '2026-09-30',
+    asOfDate: '2026-10-15',
+  };
+  const evidence = (source: string) => ({ source });
+  const secondaryProfile = {
+    ...baseProfile,
+    metricEvidence: {
+      roePct: evidence('Screener.in'),
+      rocePct: evidence('Screener.in'),
+      debtToEquity: evidence('Screener.in'),
+      interestCoverage: evidence('Screener.in'),
+      operatingCashFlowInr: evidence('Screener.in'),
+    },
+  } as unknown as Parameters<typeof extractOfficialFootprintFundamentals>[0];
+
+  const secondary = extractOfficialFootprintFundamentals(secondaryProfile);
+  assert.equal(secondary.roe, null);
+  assert.equal(secondary.roce, null);
+  assert.equal(secondary.debtToEquity, null);
+  assert.equal(secondary.interestCoverage, null);
+  assert.equal(secondary.operatingCashFlowPositive, null);
+  assert.equal(secondary.reportingPeriod, null);
+  const secondaryScore = evaluateRiskFundamentals({
+    series: 'EQ',
+    riskRewardRatio: 2,
+    fundamentals: secondary,
+  });
+  assert.equal(secondaryScore.fundamentalCoverage.value, 'WAIT_FOR_DATA');
+  assert.equal(secondaryScore.riskFundamentalsScore.value, 0);
+
+  const officialProfile = {
+    ...baseProfile,
+    metricEvidence: {
+      roePct: evidence('NSE XBRL'),
+      rocePct: evidence('NSE XBRL'),
+      debtToEquity: evidence('NSE XBRL'),
+      interestCoverage: evidence('NSE XBRL'),
+      operatingCashFlowInr: evidence('NSE XBRL'),
+    },
+  } as unknown as Parameters<typeof extractOfficialFootprintFundamentals>[0];
+  const official = extractOfficialFootprintFundamentals(officialProfile);
+  assert.equal(official.roe, 15);
+  assert.equal(official.roce, 20);
+  assert.equal(official.debtToEquity, 0.4);
+  assert.equal(official.interestCoverage, 4);
+  assert.equal(official.operatingCashFlowPositive, true);
+  assert.equal(official.reportingPeriod, '2026-09-30');
+  const officialScore = evaluateRiskFundamentals({
+    series: 'EQ',
+    riskRewardRatio: 2,
+    fundamentals: official,
+  });
+  assert.equal(officialScore.fundamentalCoverage.value, 'COMPLETE');
+  assert.equal(officialScore.riskFundamentalsScore.value, 10);
 });
