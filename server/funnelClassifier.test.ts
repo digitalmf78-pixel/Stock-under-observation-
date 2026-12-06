@@ -15,6 +15,7 @@ function baseT1Candidate(
   overrides: Partial<SwingTierCriteriaInput> = {}
 ): SwingTierCriteriaInput {
   return {
+    series: 'EQ',
     avgTurnover20DCr: 12.5,
     liquidityPass: true,
     deliveryCategory: 'A_AND_B',
@@ -187,21 +188,21 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
   it('applies filters strictly sequentially so every subsequent stage is <= previous and no eligible T1/T2/T3 stock is dropped', () => {
     const rows: SequentialFunnelRowInput[] = [
       // 1. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T1 Ready
-      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.5, swingTier: 'TIER_1_READY' },
+      { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.5, swingTier: 'TIER_1_READY' },
       // 2. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T2 Accum (failed RSI/green)
-      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
+      { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
       // 3. Passes Delivery A/B + Liquidity + RVOL HIGH + NONE tier (e.g. red candle & below EMA21) -> passes Step 4, excluded from Step 5
-      { deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.0, swingTier: 'NONE' },
+      { series: 'EQ', deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.0, swingTier: 'NONE' },
       // 4. Passes Delivery A/B + Liquidity + RVOL LOW + DelivQty>=1.2 + T2 Accum -> MUST reach Step 5
-      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'LOW', delivQtyRatio: 1.35, swingTier: 'TIER_2_ACCUMULATION' },
+      { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'LOW', delivQtyRatio: 1.35, swingTier: 'TIER_2_ACCUMULATION' },
       // 5. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
-      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.8, swingTier: 'NONE' },
+      { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.8, swingTier: 'NONE' },
       // 6. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
-      { deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'NONE' },
+      { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'NONE' },
       // 7. Fails Delivery A/B + passes Liquidity + RVOL HIGH + T3 RVOL -> MUST reach Step 2..5
-      { deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'TIER_3_RVOL_WATCH' },
+      { series: 'EQ', deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', rvolBand: 'HIGH', delivQtyRatio: 1.1, swingTier: 'TIER_3_RVOL_WATCH' },
       // 8. Fails Delivery A/B + fails Liquidity + RVOL LOW -> excluded at Step 2
-      { deliveryCategory: 'NONE', liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'LOW', delivQtyRatio: 0.9, swingTier: 'NONE' },
+      { series: 'EQ', deliveryCategory: 'NONE', liquidityPass: false, liquidityTier: 'BELOW_MIN', rvolBand: 'LOW', delivQtyRatio: 0.9, swingTier: 'NONE' },
     ];
 
     const m = computeSequentialFunnelMetrics(rows);
@@ -255,7 +256,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
       // 13 passing Delivery A/B but failing EMA21 + 78 failing Delivery A/B
       stocks.push({
         symbol: `T3_${i}`,
-        ...baseT1Candidate(i < 13 ? { aboveEma21: false } : { deliveryCategory: 'NONE' }),
+        ...baseT1Candidate(i < 13 ? { aboveEma21: false } : { series: 'EQ', deliveryCategory: 'NONE' }),
       });
     }
     // Add duplicate symbol entries and non-qualifying stocks to prove deduplication and strict if/else if partitioning
@@ -284,6 +285,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
     const classifiedRows: SequentialFunnelRowInput[] = stocks.map((s) => ({
       symbol: s.symbol,
+      series: 'EQ',
       deliveryCategory: s.deliveryCategory,
       maxConsecutiveRolling5dGt60: s.maxConsecutiveRolling5dGt60,
       dailyGt60Count: s.dailyGt60Count,
@@ -374,6 +376,7 @@ describe('Fail-closed tier count reconciliation', () => {
     const rows: SequentialFunnelRowInput[] = [
       {
         symbol: 'STALE_T1',
+        series: 'EQ',
         deliveryCategory: 'A_AND_B',
         liquidityPass: true,
         liquidityTier: 'STRONG',
@@ -382,6 +385,7 @@ describe('Fail-closed tier count reconciliation', () => {
       },
       {
         symbol: 'STALE_T2',
+        series: 'EQ',
         deliveryCategory: 'A_AND_B',
         liquidityPass: true,
         liquidityTier: 'STRONG',
@@ -392,6 +396,7 @@ describe('Fail-closed tier count reconciliation', () => {
       },
       {
         symbol: 'VERIFIED_T3',
+        series: 'EQ',
         deliveryCategory: 'WAIT_FOR_DATA',
         liquidityPass: true,
         liquidityTier: 'STRONG',
