@@ -452,6 +452,8 @@ test('evaluatePreResultSwingOpportunity rejects missing data, overextension, poo
   assert.ok(missingOpp.opportunityBreakdown.missingEvidenceFlags.length >= 4);
   assert.notEqual(missingOpp.setupBucket, 'PRE_RESULT_BUYING_SETUP');
   assert.equal(missingOpp.dataConfidenceLabel, 'LOW');
+  // LOW-confidence data must never qualify for a pre-result buying setup.
+  assert.notEqual(missingOpp.setupBucket, 'PRE_RESULT_BUYING_SETUP');
 
   // 2. Overextended price (> 15% 10D run-up / RSI >= 75) -> RESULT_RISK_AVOID
   const extendedOpp = evaluatePreResultSwingOpportunity({
