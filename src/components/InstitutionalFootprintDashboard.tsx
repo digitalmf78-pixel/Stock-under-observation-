@@ -29,6 +29,8 @@ export function InstitutionalFootprintDashboard() {
   const [minTurnover20DCr, setMinTurnover20DCr] = useState<number>(10);
   const [minTurnover60DCr, setMinTurnover60DCr] = useState<number>(5);
   const [showSettings, setShowSettings] = useState(false);
+  const [fundamentalsRefreshing, setFundamentalsRefreshing] = useState(false);
+  const [fundamentalsRefreshMessage, setFundamentalsRefreshMessage] = useState<string | null>(null);
 
   const fetchScan = async (force = false) => {
     setLoading(true);
@@ -41,6 +43,31 @@ export function InstitutionalFootprintDashboard() {
       setError((err as Error).message || 'Failed to load institutional footprint scan.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const refreshSelectedFundamentals = async () => {
+    setFundamentalsRefreshing(true);
+    setFundamentalsRefreshMessage(null);
+    setError(null);
+    try {
+      const res = await fetch('/api/institutional-footprint/refresh-fundamentals', { method: 'POST' });
+      const json = await parseJsonResponseSafe<{
+        scan: InstitutionalFootprintScanResponse;
+        refreshResults: Array<{ symbol: string; status: string; reportingPeriod: string; fromCache: boolean; error: string | null; skippedReason?: string }>;
+        requestedSymbols: number;
+        refreshedSymbols: number;
+        note: string;
+      }>(res);
+      setData(json.scan);
+      const summary = json.refreshResults.length
+        ? json.refreshResults.map((item) => `${item.symbol}: ${item.status}${item.reportingPeriod ? ` · ${item.reportingPeriod}` : ''}`).join(' | ')
+        : 'No final allocations were available to refresh.';
+      setFundamentalsRefreshMessage(summary);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to refresh selected fundamentals.');
+    } finally {
+      setFundamentalsRefreshing(false);
     }
   };
 
@@ -112,6 +139,16 @@ export function InstitutionalFootprintDashboard() {
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Run Fresh Scan</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void refreshSelectedFundamentals()}
+            disabled={loading || fundamentalsRefreshing || (data?.selectedFinalCandidates?.length ?? 0) === 0}
+            title="Fetch and verify fundamentals for up to four selected candidates only"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 disabled:opacity-50 rounded-lg transition-colors"
+          >
+            <Database className={`w-3.5 h-3.5 ${fundamentalsRefreshing ? 'animate-pulse' : ''}`} />
+            <span>{fundamentalsRefreshing ? 'Refreshing...' : 'Refresh Fundamentals'}</span>
           </button>
         </div>
       </div>
@@ -329,6 +366,12 @@ export function InstitutionalFootprintDashboard() {
           )}
         </div>
       </div>
+
+      {fundamentalsRefreshMessage && (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-[11px] text-blue-900">
+          <span className="font-semibold">Fundamentals refresh:</span> {fundamentalsRefreshMessage}
+        </div>
+      )}
 
       {/* Error state */}
       {error && (
