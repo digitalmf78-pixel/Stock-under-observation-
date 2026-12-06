@@ -506,7 +506,7 @@ export function InstitutionalFootprintDashboard() {
                       <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-slate-500">
                         <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(1)} Cr</span>
                         <span>·</span>
-                        <span>R:R {rec.riskRewardRatio.toFixed(1)}:1</span>
+                        <span>Risk:Reward 1:{rec.riskRewardRatio.toFixed(1)}</span>
                         <span>·</span>
                         <span>Horizon: {rec.holdingHorizon}</span>
                       </div>
@@ -653,7 +653,7 @@ export function InstitutionalFootprintDashboard() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] font-mono text-slate-700">
                         <div>Entry Zone: ₹{rec.recommendedEntryZone.low} – ₹{rec.recommendedEntryZone.high}</div>
                         <div>Stop Loss: ₹{rec.stopLoss}</div>
-                        <div>Target 1 (1:2): ₹{rec.target1}</div>
+                        <div>Target 1 (1:{rec.riskRewardRatio.toFixed(1)}): ₹{rec.target1}</div>
                         <div>Target 2 (1:3): ₹{rec.target2}</div>
                         <div>Position Qty: {rec.positionQuantity} shares</div>
                         <div>Est. Capital: ₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')}</div>
