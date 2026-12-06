@@ -14,7 +14,7 @@ import type { FundamentalProfile, SevenMetricKey } from '../src/types/trading.ts
 type FootprintFundamentalProfile = Pick<
   FundamentalProfile,
   'roePct' | 'rocePct' | 'debtToEquity' | 'interestCoverage' | 'operatingCashFlowInr' |
-  'financialPeriodEnd' | 'asOfDate' | 'metricEvidence'
+  'financialPeriodEnd' | 'asOfDate' | 'metricEvidence' | 'checks'
 >;
 
 export function extractOfficialFootprintFundamentals(
