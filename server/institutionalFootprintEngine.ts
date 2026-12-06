@@ -590,7 +590,7 @@ export function evaluateBigPlayerEvidence(params: {
       provenance: 'CONFIRMED_FACT',
       calculationRationale: 'Strict rule: Unknown counterparties are never mislabeled as institutions.',
     },
-    fnoStatus: { value: fnoStatus, provenance: 'CONFIRMED_FACT', calculationRationale: fnoEligible ? 'Stock is active in NSE F&O segment.' : 'Non-F&O stock.' },
+    fnoStatus: { value: fnoStatus, provenance: 'CONFIRMED_FACT', calculationRationale: !params.fnoData ? 'WAIT_FOR_DATA: verified NSE F&O eligibility snapshot is unavailable.' : fnoEligible ? 'Stock is active in NSE F&O segment.' : 'Verified stock is not in the NSE F&O segment.' },
     futuresPriceChangePct: { value: params.fnoData?.priceChangePct ?? null, provenance: 'CONFIRMED_FACT', calculationRationale: 'Official F&O futures price change.' },
     openInterestChangePct: { value: params.fnoData?.oiChangePct ?? null, provenance: 'CONFIRMED_FACT', calculationRationale: 'Official F&O open interest change.' },
     bigPlayerConfidenceScore: {
