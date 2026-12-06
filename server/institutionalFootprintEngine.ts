@@ -1055,7 +1055,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     }))
   );
   const hasCorporateActionGap = params.hasCorporateActionGap === true ||
-    (params.hasCorporateActionGap === undefined && corporateActionSeams.hasUnadjustedSeamWarning);
+    corporateActionSeams.hasUnadjustedSeamWarning;
 
   const riskFund = evaluateRiskFundamentals({
     series: params.series,
