@@ -836,6 +836,10 @@ export function evaluateRiskFundamentals(params: {
     interestCoverage?: number | null;
     operatingCashFlowPositive?: boolean | null;
     reportingPeriod?: string | null;
+    metricStatuses?: Partial<Record<
+      'roe' | 'roce' | 'debtToEquity' | 'interestCoverage' | 'operatingCashFlowPositive',
+      'PASS' | 'FAIL' | 'BLOCKED' | 'MISSING'
+    >>;
   } | null;
   riskRewardRatio: number;
 }): RiskFundamentalsResult {
@@ -844,13 +848,24 @@ export function evaluateRiskFundamentals(params: {
   const hasGap = params.hasCorporateActionGap ?? false;
   const fund = params.fundamentals;
 
-  const availableFundMetrics = [fund?.roe, fund?.roce, fund?.debtToEquity, fund?.interestCoverage, fund?.operatingCashFlowPositive]
-    .filter((value) => value !== null && value !== undefined).length;
+  const fundamentalMetrics = [
+    { label: 'ROE', value: fund?.roe, status: fund?.metricStatuses?.roe },
+    { label: 'ROCE', value: fund?.roce, status: fund?.metricStatuses?.roce },
+    { label: 'Debt / Equity', value: fund?.debtToEquity, status: fund?.metricStatuses?.debtToEquity },
+    { label: 'Interest Coverage', value: fund?.interestCoverage, status: fund?.metricStatuses?.interestCoverage },
+    { label: 'Operating Cash Flow', value: fund?.operatingCashFlowPositive, status: fund?.metricStatuses?.operatingCashFlowPositive },
+  ];
+  const availableFundMetrics = fundamentalMetrics.filter((metric) =>
+    metric.value !== null && metric.value !== undefined &&
+    (metric.status === 'PASS' || metric.status === 'FAIL')
+  ).length;
   const coverage: 'COMPLETE' | 'PARTIAL' | 'WAIT_FOR_DATA' = availableFundMetrics === 5
     ? 'COMPLETE'
     : availableFundMetrics > 0 ? 'PARTIAL' : 'WAIT_FOR_DATA';
 
-  const warnings: string[] = [];
+  const warnings: string[] = fundamentalMetrics
+    .filter((metric) => metric.value !== null && metric.value !== undefined && metric.status === 'FAIL')
+    .map((metric) => `Official filing metric failed: ${metric.label}.`);
   let veto = false;
   let vetoReason: string | null = null;
 
@@ -870,8 +885,10 @@ export function evaluateRiskFundamentals(params: {
     warnings.push(vetoReason);
   }
 
-  // 10 Pts Max for Risk & Fundamentals
-  let pts = coverage === 'COMPLETE' ? 10 : coverage === 'PARTIAL' ? 4 : 0;
+  // 10 Pts Max: two points for each metric whose official filing check is PASS.
+  let pts = fundamentalMetrics.filter((metric) =>
+    metric.value !== null && metric.value !== undefined && metric.status === 'PASS'
+  ).length * 2;
   if (isT2t || hasGap || params.riskRewardRatio < 2.0) pts = 0;
 
   return {
@@ -881,17 +898,17 @@ export function evaluateRiskFundamentals(params: {
     debtToEquity: { value: fund?.debtToEquity ?? null, provenance: 'CONFIRMED_FACT', calculationRationale: 'Debt to Equity ratio.' },
     interestCoverage: { value: fund?.interestCoverage ?? null, provenance: 'CONFIRMED_FACT', calculationRationale: 'Interest coverage ratio.' },
     operatingCashFlowPositive: { value: fund?.operatingCashFlowPositive ?? null, provenance: 'CONFIRMED_FACT', calculationRationale: 'Operating cash flow positive indicator.' },
-    reportingPeriod: { value: fund?.reportingPeriod || 'Latest EOD / TTM', provenance: 'CONFIRMED_FACT', calculationRationale: 'Financial reporting period.' },
+    reportingPeriod: { value: fund?.reportingPeriod || 'NOT AVAILABLE', provenance: 'CONFIRMED_FACT', calculationRationale: fund?.reportingPeriod ? 'Official filing reporting period.' : 'No official filing period is available for these metrics.' },
     riskScore: { value: veto ? 100 : 15, provenance: 'INFERRED_PATTERN', calculationRationale: 'Risk score reflecting T2T status, corporate gaps, and R:R.' },
     riskFundamentalsScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Risk & Fundamentals score (${pts}/10) incorporating fundamental health and critical risk vetoes.`,
+      calculationRationale: `Risk & Fundamentals score (${pts}/10): two points per official metric marked PASS; failed, blocked, and missing metrics earn no points.`,
     },
     activeWarnings: { value: warnings, provenance: 'CONFIRMED_FACT', calculationRationale: 'Active safety warnings and quarantine flags.' },
     vetoTriggered: { value: veto, provenance: 'CONFIRMED_FACT', calculationRationale: veto ? `VETOED: ${vetoReason}` : 'No hard critical risk vetoes triggered.' },
     vetoReason: { value: vetoReason, provenance: 'CONFIRMED_FACT', calculationRationale: vetoReason || 'None' },
-    rationale: `Risk & Fundamentals Score: ${pts}/10. Veto Triggered: ${veto}. Warnings: ${warnings.length}.`,
+    rationale: `Risk & Fundamentals Score: ${pts}/10 from official metric PASS statuses. Veto Triggered: ${veto}. Warnings: ${warnings.length}.`,
   };
 }
 
