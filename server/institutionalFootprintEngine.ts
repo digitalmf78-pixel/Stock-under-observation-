@@ -328,9 +328,19 @@ export function evaluateVolumeConfirmation(
     else downVol += vol;
   }
 
-  const volBalance = upVol >= downVol * 1.2 ? 'ACCUMULATION_VOLUME' : downVol >= upVol * 1.2 ? 'DISTRIBUTION_VOLUME' : 'NEUTRAL';
+  const volBalance = upVol + downVol === 0
+    ? 'NEUTRAL'
+    : upVol >= downVol * 1.2
+      ? 'ACCUMULATION_VOLUME'
+      : downVol >= upVol * 1.2
+        ? 'DISTRIBUTION_VOLUME'
+        : 'NEUTRAL';
   const breakoutExp = rvol !== null && rvol >= 1.5;
-  const pullbackContraction = volumes[volumes.length - 1] < volumes[volumes.length - 2] && latest.close! >= valid[valid.length - 2].close!;
+  const pullbackContraction =
+    currentVol > 0 &&
+    volumes[volumes.length - 2] > 0 &&
+    volumes[volumes.length - 1] < volumes[volumes.length - 2] &&
+    latest.close! >= valid[valid.length - 2].close!;
 
   // 15 Pts Max for Volume Confirmation; unavailable RVOL contributes no points.
   let pts = 0;
@@ -953,7 +963,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     recentLows.some((low) => typeof low !== 'number' || !Number.isFinite(low) || low <= 0)
   ) return null;
 
-  const recentLow = Math.min(...recentLows as number[]);
+  const recentLow = Math.min(...(recentLows as number[]));
   const stopLoss = Number(Math.min(latestClose * 0.95, recentLow * 0.98).toFixed(2));
   const entryZone = {
     low: Number((latestClose * 0.99).toFixed(2)),
@@ -963,13 +973,12 @@ export function evaluateInstitutionalFootprintRecord(params: {
   if (!Number.isFinite(riskPerShare) || riskPerShare <= 0) return null;
   const twoRiskTarget = entryZone.high + riskPerShare * 2;
   const resistance = breakout.resistanceLevel.value;
-  const target1 = Number((
-    typeof resistance === 'number' && Number.isFinite(resistance) && resistance > entryZone.high
-      ? Math.min(resistance, twoRiskTarget)
-      : twoRiskTarget
-  ).toFixed(2));
-  const target2 = Number((entryZone.high + riskPerShare * 3).toFixed(2));
-  const riskRewardRatio = Number(((target1 - entryZone.high) / riskPerShare).toFixed(2));
+  const rawTarget1 = typeof resistance === 'number' && Number.isFinite(resistance) && resistance > entryZone.high
+    ? Math.min(resistance, twoRiskTarget)
+    : twoRiskTarget;
+  const target1 = Number((Math.ceil(rawTarget1 * 100) / 100).toFixed(2));
+  const target2 = Number((Math.ceil((entryZone.high + riskPerShare * 3) * 100) / 100).toFixed(2));
+  const riskRewardRatio = (target1 - entryZone.high) / riskPerShare;
 
   const riskFund = evaluateRiskFundamentals({
     series: params.series,
@@ -1015,7 +1024,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   return {
     symbol: params.symbol.trim().toUpperCase(),
     deliveryEligibility,
-    eodDate: params.history[params.history.length - 1]?.date ?? '',
+    eodDate: latestBar.date,
     companyName: params.companyName || params.symbol,
     actionableBucket: bucket,
     liquidity,
