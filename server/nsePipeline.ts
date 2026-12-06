@@ -6441,11 +6441,16 @@ export class NsePipelineEngine {
       const sec = (r.providerSector || '').trim();
       if (!sec) continue;
       const hist = this.historyBySymbol.get(r.symbol);
-      if (!hist || hist.length < 15) continue;
-      const lookbackIdx = Math.max(0, hist.length - 22);
-      const baseClose = hist[lookbackIdx]?.close;
-      if (!baseClose || baseClose <= 0) continue;
-      const ret1m = ((r.closePrice - baseClose) / baseClose) * 100;
+      if (!hist) continue;
+      const closes = hist
+        .map((bar) => bar.close)
+        .filter((close): close is number => typeof close === 'number' && Number.isFinite(close) && close > 0);
+      // 21 valid closes represent 20 completed NSE session-to-session intervals.
+      if (closes.length < 21) continue;
+      const baseClose = closes[closes.length - 21];
+      const latestClose = closes[closes.length - 1];
+      if (baseClose <= 0 || latestClose <= 0) continue;
+      const ret1m = ((latestClose - baseClose) / baseClose) * 100;
       const key = sec.toUpperCase();
       const cur = sums.get(key) || { sum: 0, count: 0 };
       cur.sum += ret1m;

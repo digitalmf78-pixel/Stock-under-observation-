@@ -5,6 +5,9 @@ import type {
 import { evaluateInstitutionalFootprintRecord } from './institutionalFootprintEngine.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import { isDeliveryAB } from './deliveryClassifier.ts';
+import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
+import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
+import { getNiftyReturn1mPctForDate } from './niftyRelativeStrength.ts';
 
 export class InstitutionalFootprintStore {
   private cache = new Map<string, InstitutionalFootprintRecord>();
@@ -60,18 +63,74 @@ export class InstitutionalFootprintStore {
     this.cache.clear();
     this.lastScannedDate = activeDate;
 
+    // Resolve evidence from the same loaded EOD snapshot used by the scanner.
+    const fundamentalsBySymbol = nsePipeline.getFundamentalsMap();
+    const sectorReturns = nsePipeline.getSector1mReturnMap();
+    const niftyCache = loadNiftyBenchmarkCache();
+    const niftyReturn1m = niftyCache
+      ? getNiftyReturn1mPctForDate({ bars: niftyCache.bars, targetDate: activeDate })
+      : null;
+    const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 500, refIso: activeDate });
+    const verifiedBulkDeals = bulkDealSnapshot.deals
+      .filter((deal) => deal.verificationStatus === 'VERIFIED' && deal.exchange === 'NSE')
+      .map((deal) => ({
+        symbol: deal.symbol,
+        clientName: deal.clientName,
+        dealType: deal.dealType,
+        buySell: deal.buySell,
+        quantity: deal.quantity,
+        tradedPrice: deal.tradePrice,
+      }));
+
     // Analyze the complete NSE screener universe; an arbitrary 150-row cap can
     // silently omit valid candidates based on screener sort order.
     for (const row of rows) {
       const sym = row.symbol;
       const history = nsePipeline.getHistoryForSymbol(sym);
-      if (!history || history.length < 20) continue;
+      if (!history || history.length < 21) continue;
+
+      const fundamental = fundamentalsBySymbol.get(sym);
+      const roe = fundamental?.roePct ?? null;
+      const roce = fundamental?.rocePct ?? null;
+      const debtToEquity = fundamental?.debtToEquity ?? null;
+      const interestCoverage = fundamental?.interestCoverage ?? null;
+      const operatingCashFlowPositive = typeof fundamental?.operatingCashFlowInr === 'number'
+        ? fundamental.operatingCashFlowInr > 0
+        : null;
+      const sectorKey = (row.providerSector || '').trim().toUpperCase();
+      const sectorReturn = sectorKey ? sectorReturns.get(sectorKey) ?? null : null;
+      const historyCloses = history.map((bar) => bar.close).filter((value): value is number =>
+        typeof value === 'number' && Number.isFinite(value) && value > 0
+      );
+      let stockRelativeStrength: number | null = null;
+      if (niftyReturn1m !== null && historyCloses.length >= 21) {
+        const baseClose = historyCloses[Math.max(0, historyCloses.length - 21)];
+        const latestClose = historyCloses[historyCloses.length - 1];
+        if (baseClose > 0 && latestClose > 0) {
+          const stockReturn = ((latestClose - baseClose) / baseClose) * 100;
+          stockRelativeStrength = Number((stockReturn - niftyReturn1m).toFixed(2));
+        }
+      }
+      const sectorRelativeStrength = sectorReturn !== null && niftyReturn1m !== null
+        ? Number((sectorReturn - niftyReturn1m).toFixed(2))
+        : null;
 
       const record = evaluateInstitutionalFootprintRecord({
         symbol: sym,
         companyName: row.companyName || sym,
         series: row.series || 'UNKNOWN',
         history,
+        fundamentals: fundamental ? {
+          roe,
+          roce,
+          debtToEquity,
+          interestCoverage,
+          operatingCashFlowPositive,
+          reportingPeriod: fundamental.financialPeriodEnd || fundamental.asOfDate || null,
+        } : null,
+        bulkDeals: verifiedBulkDeals,
+        sectorRs: sectorRelativeStrength,
+        niftyRs: stockRelativeStrength,
         marketSessionDates: nsePipeline.getTradingSessionDates(),
         asOfDate: activeDate,
       });
