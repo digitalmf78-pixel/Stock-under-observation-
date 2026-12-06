@@ -125,10 +125,13 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   }
 
   const hasLiquidTurnover =
-    typeof input.avgTurnover20DCr === 'number' &&
-    Number.isFinite(input.avgTurnover20DCr) &&
-    input.avgTurnover20DCr >= 1.5 &&
-    input.liquidityPass !== false;
+    input.liquidityPass === true ||
+    (
+      typeof input.avgTurnover20DCr === 'number' &&
+      Number.isFinite(input.avgTurnover20DCr) &&
+      input.avgTurnover20DCr >= 1.5 &&
+      input.liquidityPass !== false
+    );
 
   if (!hasLiquidTurnover) {
     return 'NONE';
