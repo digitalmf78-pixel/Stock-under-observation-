@@ -143,7 +143,7 @@ export default function App() {
   // 1-click Full Scanner Reload state
   const [scannerReloading, setScannerReloading] = useState(false);
   const [scannerReloadSeq, setScannerReloadSeq] = useState(0);
-  const [scannerNotice, setScannerNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(
+  const [scannerNotice, setScannerNotice] = useState<{ tone: 'ok' | 'err' | 'warn'; text: string } | null>(
     null
   );
   const [authState, setAuthState] = useState<ClientAuthState>(() => getAuthStateSnapshot());
