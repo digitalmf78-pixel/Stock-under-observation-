@@ -292,9 +292,16 @@ export async function createExpressApp(
         ...record,
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
+      const selectedFinalCandidates = scanResult.selectedFinalCandidates
+        .map(attachTier)
+        .filter((record) => record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION');
       return res.json({
         ...scanResult,
-        selectedFinalCandidates: scanResult.selectedFinalCandidates.map(attachTier),
+        selectedFinalCandidates,
+        selectionStatusMessage: selectedFinalCandidates.length > 0
+          ? `Selected ${selectedFinalCandidates.length} T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
+          : 'NO QUALIFYING T1/T2 + FOOTPRINT SETUP – STAY IN CASH',
+        rejectedCount: scanResult.records.length - selectedFinalCandidates.length,
         records: scanResult.records.map(attachTier),
       });
     } catch (err) {
@@ -397,9 +404,16 @@ export async function createExpressApp(
         ...record,
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
+      const selectedFinalCandidates = scanResult.selectedFinalCandidates
+        .map(attachTier)
+        .filter((record) => record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION');
       const scan = {
         ...scanResult,
-        selectedFinalCandidates: scanResult.selectedFinalCandidates.map(attachTier),
+        selectedFinalCandidates,
+        selectionStatusMessage: selectedFinalCandidates.length > 0
+          ? `Selected ${selectedFinalCandidates.length} T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
+          : 'NO QUALIFYING T1/T2 + FOOTPRINT SETUP – STAY IN CASH',
+        rejectedCount: scanResult.records.length - selectedFinalCandidates.length,
         records: scanResult.records.map(attachTier),
       };
       return res.json({
