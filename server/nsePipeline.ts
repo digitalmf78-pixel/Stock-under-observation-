@@ -2895,8 +2895,7 @@ export class NsePipelineEngine {
             const isDeliveryAB =
               !isT2tSeries &&
               delivInfo.deliveryCategory === 'A_AND_B' &&
-              delivInfo.valid30dCount >= 5 &&
-              delivInfo.dailyGt60Count >= 5;
+              delivInfo.maxConsecutiveRolling5dGt60 >= 5;
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
