@@ -11,7 +11,7 @@ export type ActionableFootprintBucket =
 
 export type VolumeProfileProvenance = 'OHLCV_RANGE_APPROXIMATION';
 export type BidAskSpreadStatus = 'UNAVAILABLE';
-export type FnoParticipationStatus = 'FNO_ELIGIBLE' | 'NON_FNO';
+export type FnoParticipationStatus = 'FNO_ELIGIBLE' | 'NON_FNO' | 'NOT_AVAILABLE';
 
 export interface EpistemologicalField<T> {
   value: T;
