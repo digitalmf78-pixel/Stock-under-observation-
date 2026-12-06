@@ -1,4 +1,5 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
+import { inspectIntraSeriesSplitSeams } from './corporateActionSeam.ts';
 import {
   buildSeriesDeliveryTimeline,
   computeDeliveryCategoryAtSlice,
@@ -1040,9 +1041,25 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const target2 = Number((Math.ceil((entryZone.high + riskPerShare * 3) * 100) / 100).toFixed(2));
   const riskRewardRatio = (target1 - entryZone.high) / riskPerShare;
 
+  // Run the split/discontinuity detector on the actual NSE EQ history.
+  // Without an official action filing, a >=1.85x seam is never auto-adjusted;
+  // it is quarantined and hard-vetoed rather than allowed into a swing shortlist.
+  const corporateActionSeams = inspectIntraSeriesSplitSeams(
+    seriesHistory.map((bar) => ({
+      date: bar.date,
+      open: typeof bar.open === 'number' && Number.isFinite(bar.open) ? bar.open : (bar.close as number),
+      high: typeof bar.high === 'number' && Number.isFinite(bar.high) ? bar.high : (bar.close as number),
+      low: typeof bar.low === 'number' && Number.isFinite(bar.low) ? bar.low : (bar.close as number),
+      close: bar.close as number,
+      volume: typeof bar.volume === 'number' && Number.isFinite(bar.volume) ? bar.volume : 0,
+    }))
+  );
+  const hasCorporateActionGap = params.hasCorporateActionGap === true ||
+    corporateActionSeams.hasUnadjustedSeamWarning;
+
   const riskFund = evaluateRiskFundamentals({
     series: params.series,
-    hasCorporateActionGap: params.hasCorporateActionGap,
+    hasCorporateActionGap,
     fundamentals: params.fundamentals,
     riskRewardRatio,
   });
