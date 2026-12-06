@@ -204,3 +204,52 @@ test('Institutional Footprint never forces a position beyond the ₹25,000 alloc
   assert.ok(rec.target1 >= rec.recommendedEntryZone.high);
   assert.ok(rec.target2 > rec.target1);
 });
+
+
+test('Confirmed Swing requires a prior breakout followed by a valid retest', () => {
+  const makeBar = (index: number, overrides: Partial<DailyBhavRow> = {}): DailyBhavRow => {
+    const price = 100;
+    return {
+      date: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
+      symbol: 'RETEST',
+      series: 'EQ',
+      prevClose: price,
+      open: price,
+      high: 101,
+      low: 99,
+      close: price,
+      avgPrice: price,
+      volume: 1000,
+      turnoverLacs: 1000,
+      trades: 100,
+      delivQty: 600,
+      delivPer: 60,
+      ...overrides,
+    };
+  };
+  const base = Array.from({ length: 40 }, (_, index) => makeBar(index));
+  base.push(makeBar(40, { prevClose: 100, open: 102, high: 106, low: 100.5, close: 105, volume: 2000 }));
+  base.push(makeBar(41, { prevClose: 105, open: 102, high: 103, low: 100.5, close: 102, volume: 1200 }));
+  const sessions = base.map((bar) => bar.date);
+  const retest = evaluateBreakoutConfirmation({
+    history: base,
+    marketSessionDates: sessions,
+    asOfDate: base[base.length - 1].date,
+  });
+  assert.equal(retest.retestConfirmation.value, true);
+  assert.equal(retest.closedAboveResistance.value, true);
+  assert.equal(retest.confirmationScore.value, 7);
+
+  const noRetestHistory = base.map((bar, index) =>
+    index === base.length - 1
+      ? { ...bar, high: 103.5, low: 102.7, close: 103 }
+      : bar
+  );
+  const noRetest = evaluateBreakoutConfirmation({
+    history: noRetestHistory,
+    marketSessionDates: sessions,
+    asOfDate: noRetestHistory[noRetestHistory.length - 1].date,
+  });
+  assert.equal(noRetest.retestConfirmation.value, false);
+  assert.ok(noRetest.confirmationScore.value < 7);
+});
