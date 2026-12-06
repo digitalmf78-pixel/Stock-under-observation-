@@ -77,6 +77,7 @@ export class InstitutionalFootprintStore {
         symbol: deal.symbol,
         clientName: deal.clientName,
         dealType: deal.dealType,
+        buySell: deal.buySell,
         quantity: deal.quantity,
         tradedPrice: deal.tradePrice,
       }));
