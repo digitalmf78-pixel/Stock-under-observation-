@@ -1051,7 +1051,13 @@ export function evaluateInstitutionalFootprintRecord(params: {
   let bucket: ActionableFootprintBucket = 'WAIT_FOR_DATA';
   if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
     bucket = 'DISTRIBUTION_TRAP';
-  } else if (clampedTotal >= 80 && breakout.confirmationScore.value >= 7 && breakout.retestConfirmation.value) {
+  } else if (
+    clampedTotal >= 80 &&
+    breakout.retestConfirmation.value &&
+    breakout.rvol.value !== null &&
+    breakout.rvol.value >= 1.5 &&
+    breakout.strongCandleClose.value
+  ) {
     bucket = 'CONFIRMED_SWING';
   } else if (clampedTotal >= 65) {
     bucket = 'EARLY_ACCUMULATION';
