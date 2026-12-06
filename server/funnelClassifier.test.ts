@@ -104,6 +104,11 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
       classifySwingTier(baseT1Candidate({ aboveEma21: null })),
       'TIER_3_RVOL_WATCH'
     );
+    // A short IPO proxy EMA is not a valid 21-session EMA21 pass.
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ isIpo: true, aboveEma21: null })),
+      'TIER_3_RVOL_WATCH'
+    );
     // Fails BOTH Delivery A/B and EMA21, passes Turnover + RVOL + Green -> T3
     assert.equal(
       classifySwingTier(
