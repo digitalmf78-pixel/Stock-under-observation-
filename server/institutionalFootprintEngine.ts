@@ -569,12 +569,16 @@ export function evaluateBigPlayerEvidence(params: {
   );
 
   const fnoEligible = params.fnoData?.isEligible ?? false;
-  const fnoStatus = fnoEligible ? 'FNO_ELIGIBLE' : 'NON_FNO';
+  const fnoStatus = params.fnoData
+    ? (fnoEligible ? 'FNO_ELIGIBLE' : 'NON_FNO')
+    : 'NOT_AVAILABLE';
+  const hasVerifiedDeals = deals.length > 0;
+  const hasVerifiedFnoOi = fnoEligible && typeof params.fnoData?.oiChangePct === 'number' && Number.isFinite(params.fnoData.oiChangePct);
 
-  // 10 Pts Max for Big Player Evidence
-  let pts = 4;
-  if (deals.length > 0) pts += 4;
-  if (fnoEligible && (params.fnoData?.oiChangePct ?? 0) > 5) pts += 2;
+  // 10 Pts Max: no baseline points when official evidence is absent.
+  let pts = 0;
+  if (hasVerifiedDeals) pts += 8;
+  if (hasVerifiedFnoOi && (params.fnoData?.oiChangePct ?? 0) > 5) pts += 2;
   pts = Math.min(10, Math.max(0, pts));
 
   return {
@@ -602,24 +606,24 @@ export function evaluateRelativeStrength(params: {
   sectorRs?: number | null;
   niftyRs?: number | null;
 }): RelativeStrengthResult {
-  const nifty = params.niftyRs ?? 0;
-  const sector = params.sectorRs ?? 0;
+  const nifty = typeof params.niftyRs === 'number' && Number.isFinite(params.niftyRs) ? params.niftyRs : null;
+  const sector = typeof params.sectorRs === 'number' && Number.isFinite(params.sectorRs) ? params.sectorRs : null;
 
-  // 10 Pts Max for Relative Strength
-  let pts = 5;
-  if (nifty > 0) pts += 3;
-  if (sector > 0) pts += 2;
+  // 10 Pts Max; unavailable benchmark inputs contribute no points.
+  let pts = 0;
+  if (nifty !== null && nifty > 0) pts += 5;
+  if (sector !== null && sector > 0) pts += 5;
   pts = Math.min(10, Math.max(0, pts));
 
   return {
-    niftyRelativeStrengthPct: { value: nifty, provenance: 'DERIVED_METRIC', calculationRationale: 'Relative return performance vs NIFTY 50 benchmark.' },
-    sectorRelativeStrengthPct: { value: sector, provenance: 'DERIVED_METRIC', calculationRationale: 'Relative return performance vs Sector benchmark.' },
+    niftyRelativeStrengthPct: { value: nifty, provenance: 'DERIVED_METRIC', calculationRationale: nifty === null ? 'WAIT_FOR_DATA: verified stock and NIFTY 50 20-session returns are required.' : 'Stock 20-session return minus verified NIFTY 50 20-session return.' },
+    sectorRelativeStrengthPct: { value: sector, provenance: 'DERIVED_METRIC', calculationRationale: sector === null ? 'WAIT_FOR_DATA: verified sector and NIFTY 50 returns are required.' : 'Average sector 20-session return minus verified NIFTY 50 20-session return.' },
     relativeStrengthScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
       calculationRationale: `Relative strength score (${pts}/10) based on NIFTY and sector outperformance.`,
     },
-    rationale: `Relative Strength Score: ${pts}/10. Nifty RS: ${nifty.toFixed(1)}%, Sector RS: ${sector.toFixed(1)}%.`,
+    rationale: `Relative Strength Score: ${pts}/10. Nifty RS: ${nifty === null ? 'NOT AVAILABLE' : nifty.toFixed(1) + '%'}, Sector RS: ${sector === null ? 'NOT AVAILABLE' : sector.toFixed(1) + '%'}.`,
   };
 }
 
@@ -694,8 +698,11 @@ export function evaluateRiskFundamentals(params: {
   const hasGap = params.hasCorporateActionGap ?? false;
   const fund = params.fundamentals;
 
-  const hasCompleteFund = fund && (fund.roe !== null || fund.roce !== null);
-  const coverage: 'COMPLETE' | 'PARTIAL' | 'WAIT_FOR_DATA' = hasCompleteFund ? 'COMPLETE' : 'WAIT_FOR_DATA';
+  const availableFundMetrics = [fund?.roe, fund?.roce, fund?.debtToEquity, fund?.interestCoverage, fund?.operatingCashFlowPositive]
+    .filter((value) => value !== null && value !== undefined).length;
+  const coverage: 'COMPLETE' | 'PARTIAL' | 'WAIT_FOR_DATA' = availableFundMetrics === 5
+    ? 'COMPLETE'
+    : availableFundMetrics > 0 ? 'PARTIAL' : 'WAIT_FOR_DATA';
 
   const warnings: string[] = [];
   let veto = false;
@@ -718,9 +725,8 @@ export function evaluateRiskFundamentals(params: {
   }
 
   // 10 Pts Max for Risk & Fundamentals
-  let pts = 8;
+  let pts = coverage === 'COMPLETE' ? 10 : coverage === 'PARTIAL' ? 4 : 0;
   if (isT2t || hasGap || params.riskRewardRatio < 2.0) pts = 0;
-  else if (coverage === 'COMPLETE') pts = 10;
 
   return {
     fundamentalCoverage: { value: coverage, provenance: 'CONFIRMED_FACT', calculationRationale: `Fundamental coverage status: ${coverage}.` },
