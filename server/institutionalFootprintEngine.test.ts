@@ -147,3 +147,60 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     }
   });
 });
+
+
+test('Institutional Footprint fails closed when EOD volume or delivery evidence is missing', () => {
+  const history = generateMockHistory(70, 500, 20);
+  const sessions = history.map((bar) => bar.date);
+  const asOfDate = history[history.length - 1].date;
+  const missingLatestVolume = history.map((bar, index) =>
+    index === history.length - 1 ? { ...bar, volume: null } : bar
+  );
+
+  const volume = evaluateVolumeConfirmation(missingLatestVolume, sessions, asOfDate);
+  assert.equal(volume.rvol.value, null);
+  assert.equal(volume.volumeConfirmationScore.value, 0);
+
+  const breakout = evaluateBreakoutConfirmation({
+    history: missingLatestVolume,
+    marketSessionDates: sessions,
+    asOfDate,
+  });
+  assert.equal(breakout.rvol.value, null);
+  assert.ok(breakout.confirmationScore.value <= 5);
+
+  const profile = evaluateVolumeProfile(missingLatestVolume, 20);
+  assert.equal(profile.pocPrice.value, null);
+  assert.match(profile.rationale, /Insufficient EOD bars/);
+
+  const missingLatestDelivery = history.map((bar, index) =>
+    index === history.length - 1 ? { ...bar, delivPer: null } : bar
+  );
+  const accumulation = evaluateAccumulationDistribution(missingLatestDelivery, sessions, asOfDate);
+  assert.equal(accumulation.deliverySurgeRatio.value, null);
+  assert.equal(accumulation.accumulationScore.value, 0);
+  assert.match(accumulation.rationale, /Insufficient history/);
+});
+
+test('Institutional Footprint never forces a position beyond the ₹25,000 allocation cap', () => {
+  const history = generateMockHistory(70, 30000, 20);
+  const sessions = history.map((bar) => bar.date);
+  const rec = evaluateInstitutionalFootprintRecord({
+    symbol: 'EXPENSIVE',
+    companyName: 'Expensive Share Ltd',
+    series: 'EQ',
+    history,
+    marketSessionDates: sessions,
+    asOfDate: history[history.length - 1].date,
+    sectorRs: 2.5,
+    niftyRs: 1.8,
+  });
+
+  assert.ok(rec);
+  if (!rec) return;
+  assert.equal(rec.positionQuantity, 0);
+  assert.equal(rec.estimatedCapitalRequired, 0);
+  assert.ok(rec.estimatedCapitalRequired <= 25000);
+  assert.ok(rec.target1 >= rec.recommendedEntryZone.high);
+  assert.ok(rec.target2 > rec.target1);
+});
