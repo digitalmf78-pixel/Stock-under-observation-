@@ -42,13 +42,13 @@ function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): Dail
 
 test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation Tests', async (t) => {
   await t.test('1. Liquidity Engine enforces Mainboard EQ series and turnover thresholds', () => {
-    const history = generateMockHistory(30, 200, 15);
+    const history = generateMockHistory(60, 200, 15);
     const validRes = evaluateLiquidityEngine({ symbol: 'INFY', series: 'EQ', history });
     assert.equal(validRes.isEligibleMainboard.value, true);
     assert.equal(validRes.liquidityPass.value, true);
     assert.equal(validRes.bidAskSpreadStatus.value, 'UNAVAILABLE');
 
-    const lowHist = generateMockHistory(30, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
+    const lowHist = generateMockHistory(60, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
     const lowRes = evaluateLiquidityEngine({ symbol: 'LOWCO', series: 'EQ', history: lowHist });
     assert.equal(lowRes.liquidityPass.value, false);
   });
