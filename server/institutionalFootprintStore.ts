@@ -80,6 +80,46 @@ export function extractOfficialFootprintFundamentals(
   };
 }
 
+export function selectAndAllocateFinalCandidates(
+  records: InstitutionalFootprintRecord[],
+  totalCapitalInr = 100000,
+  maxPositions = 4
+): InstitutionalFootprintRecord[] {
+  const eligible = records
+    .filter((r) =>
+      !r.vetoTriggered &&
+      r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+      (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
+      isDeliveryAB(r.deliveryEligibility.category) &&
+      r.total100Score >= 65 &&
+      r.riskRewardRatio >= 2.0 &&
+      r.positionQuantity > 0 &&
+      r.estimatedCapitalRequired > 0
+    )
+    .sort((a, b) => b.total100Score - a.total100Score);
+
+  let remainingCapital = totalCapitalInr;
+  const selected: InstitutionalFootprintRecord[] = [];
+  for (const candidate of eligible) {
+    if (selected.length >= maxPositions) break;
+    const entryPrice = candidate.recommendedEntryZone.high;
+    if (!Number.isFinite(entryPrice) || entryPrice <= 0) continue;
+
+    const affordableQuantity = Math.floor(remainingCapital / entryPrice);
+    const allocatedQuantity = Math.min(candidate.positionQuantity, affordableQuantity);
+    if (allocatedQuantity <= 0) continue;
+
+    const allocatedCapital = Number((allocatedQuantity * entryPrice).toFixed(2));
+    selected.push({
+      ...candidate,
+      positionQuantity: allocatedQuantity,
+      estimatedCapitalRequired: allocatedCapital,
+    });
+    remainingCapital = Number((remainingCapital - allocatedCapital).toFixed(2));
+  }
+  return selected;
+}
+
 export class InstitutionalFootprintStore {
   private cache = new Map<string, InstitutionalFootprintRecord>();
   private lastScannedDate: string = '';
@@ -108,20 +148,7 @@ export class InstitutionalFootprintStore {
 
     if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0) {
       const records = Array.from(this.cache.values());
-      const selectedFinalCandidates = records
-        .filter((r) =>
-          !r.vetoTriggered &&
-          r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
-          (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
-          isDeliveryAB(r.deliveryEligibility.category) &&
-          r.total100Score >= 65 &&
-          r.riskRewardRatio >= 2.0 &&
-          r.positionQuantity > 0 &&
-          r.estimatedCapitalRequired > 0 &&
-          r.estimatedCapitalRequired <= 25000
-        )
-        .sort((a, b) => b.total100Score - a.total100Score)
-        .slice(0, 4);
+      const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
 
       const selectionStatusMessage =
         selectedFinalCandidates.length > 0
@@ -211,20 +238,7 @@ export class InstitutionalFootprintStore {
     const records = Array.from(this.cache.values());
     records.sort((a, b) => b.total100Score - a.total100Score);
 
-    const selectedFinalCandidates = records
-      .filter((r) =>
-          !r.vetoTriggered &&
-          r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
-          (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
-          isDeliveryAB(r.deliveryEligibility.category) &&
-          r.total100Score >= 65 &&
-          r.riskRewardRatio >= 2.0 &&
-          r.positionQuantity > 0 &&
-          r.estimatedCapitalRequired > 0 &&
-          r.estimatedCapitalRequired <= 25000
-        )
-      .sort((a, b) => b.total100Score - a.total100Score)
-      .slice(0, 4);
+    const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
 
     const selectionStatusMessage =
       selectedFinalCandidates.length > 0
