@@ -266,8 +266,15 @@ test('Footprint fundamentals score only metric-level official filing evidence', 
     asOfDate: '2026-10-15',
   };
   const evidence = (source: string) => ({ source });
+  const checksFor = (source: string, overrides: Record<string, 'PASS' | 'FAIL'> = {}) =>
+    ['roePct', 'rocePct', 'debtToEquity', 'interestCoverage', 'operatingCashFlowInr'].map((key) => ({
+      key,
+      source,
+      status: overrides[key] ?? 'PASS',
+    }));
   const secondaryProfile = {
     ...baseProfile,
+    checks: checksFor('Screener.in'),
     metricEvidence: {
       roePct: evidence('Screener.in'),
       rocePct: evidence('Screener.in'),
@@ -294,6 +301,7 @@ test('Footprint fundamentals score only metric-level official filing evidence', 
 
   const officialProfile = {
     ...baseProfile,
+    checks: checksFor('NSE XBRL'),
     metricEvidence: {
       roePct: evidence('NSE XBRL'),
       rocePct: evidence('NSE XBRL'),
@@ -316,4 +324,18 @@ test('Footprint fundamentals score only metric-level official filing evidence', 
   });
   assert.equal(officialScore.fundamentalCoverage.value, 'COMPLETE');
   assert.equal(officialScore.riskFundamentalsScore.value, 10);
+
+  const weakOfficialProfile = {
+    ...officialProfile,
+    checks: checksFor('NSE XBRL', { roePct: 'FAIL', operatingCashFlowInr: 'FAIL' }),
+  } as unknown as Parameters<typeof extractOfficialFootprintFundamentals>[0];
+  const weakOfficial = extractOfficialFootprintFundamentals(weakOfficialProfile);
+  const weakScore = evaluateRiskFundamentals({
+    series: 'EQ',
+    riskRewardRatio: 2,
+    fundamentals: weakOfficial,
+  });
+  assert.equal(weakScore.fundamentalCoverage.value, 'COMPLETE');
+  assert.equal(weakScore.riskFundamentalsScore.value, 6);
+  assert.equal(weakScore.activeWarnings.value.length, 2);
 });
