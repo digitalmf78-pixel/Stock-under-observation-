@@ -38,7 +38,17 @@ export class InstitutionalFootprintStore {
     if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0) {
       const records = Array.from(this.cache.values());
       const selectedFinalCandidates = records
-        .filter((r) => !r.vetoTriggered && isDeliveryAB(r.deliveryEligibility.category) && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
+        .filter((r) =>
+          !r.vetoTriggered &&
+          r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+          (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
+          isDeliveryAB(r.deliveryEligibility.category) &&
+          r.total100Score >= 65 &&
+          r.riskRewardRatio >= 2.0 &&
+          r.positionQuantity > 0 &&
+          r.estimatedCapitalRequired > 0 &&
+          r.estimatedCapitalRequired <= 25000
+        )
         .sort((a, b) => b.total100Score - a.total100Score)
         .slice(0, 4);
 
@@ -144,7 +154,17 @@ export class InstitutionalFootprintStore {
     records.sort((a, b) => b.total100Score - a.total100Score);
 
     const selectedFinalCandidates = records
-      .filter((r) => !r.vetoTriggered && isDeliveryAB(r.deliveryEligibility.category) && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
+      .filter((r) =>
+          !r.vetoTriggered &&
+          r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+          (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
+          isDeliveryAB(r.deliveryEligibility.category) &&
+          r.total100Score >= 65 &&
+          r.riskRewardRatio >= 2.0 &&
+          r.positionQuantity > 0 &&
+          r.estimatedCapitalRequired > 0 &&
+          r.estimatedCapitalRequired <= 25000
+        )
       .sort((a, b) => b.total100Score - a.total100Score)
       .slice(0, 4);
 
