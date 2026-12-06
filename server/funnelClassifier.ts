@@ -90,7 +90,7 @@ export function resolveValidatedDeliveryCategory(
 }
 
 export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): boolean {
-  return resolveValidatedDeliveryCategory(input) === 'A_AND_B';
+  return isDeliveryABCategory(resolveValidatedDeliveryCategory(input));
 }
 
 /**
