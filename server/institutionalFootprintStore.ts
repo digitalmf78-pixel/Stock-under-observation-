@@ -48,6 +48,11 @@ export function extractOfficialFootprintFundamentals(
   const debtMetric = officialMetric('debtToEquity', profile?.debtToEquity ?? null);
   const interestMetric = officialMetric('interestCoverage', profile?.interestCoverage ?? null);
   const cashFlowMetric = officialMetric('operatingCashFlowInr', profile?.operatingCashFlowInr ?? null);
+  const cashFlowStatus = cashFlowMetric.value === null
+    ? cashFlowMetric.status
+    : cashFlowMetric.value > 0
+      ? cashFlowMetric.status
+      : 'FAIL';
   const hasOfficialEvidence = [
     roeMetric.value,
     roceMetric.value,
@@ -70,7 +75,7 @@ export function extractOfficialFootprintFundamentals(
       roce: roceMetric.status,
       debtToEquity: debtMetric.status,
       interestCoverage: interestMetric.status,
-      operatingCashFlowPositive: cashFlowMetric.status,
+      operatingCashFlowPositive: cashFlowStatus,
     },
   };
 }
