@@ -559,13 +559,18 @@ export function evaluateAccumulationDistribution(history: DailyBhavRow[]): Accum
 
 export function evaluateBigPlayerEvidence(params: {
   symbol: string;
-  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; quantity: number; tradedPrice: number }>;
+  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number }>;
   fnoData?: { isEligible: boolean; priceChangePct: number | null; oiChangePct: number | null };
 }): BigPlayerEvidenceResult {
   const deals = (params.bulkDeals || []).filter((d) => d.symbol.toUpperCase() === params.symbol.toUpperCase());
   const buyerNames = Array.from(new Set(deals.map((d) => d.clientName || 'Disclosed Entity')));
   const netValueCr = Number(
-    deals.reduce((sum, d) => sum + ((d.quantity || 0) * (d.tradedPrice || 0)) / 1e7, 0).toFixed(2)
+    deals.reduce((sum, d) => {
+      const valueCr = ((d.quantity || 0) * (d.tradedPrice || 0)) / 1e7;
+      if (d.buySell === 'BUY') return sum + valueCr;
+      if (d.buySell === 'SELL') return sum - valueCr;
+      return sum;
+    }, 0).toFixed(2)
   );
 
   const fnoEligible = params.fnoData?.isEligible ?? false;
@@ -577,7 +582,7 @@ export function evaluateBigPlayerEvidence(params: {
 
   // 10 Pts Max: no baseline points when official evidence is absent.
   let pts = 0;
-  if (hasVerifiedDeals) pts += 8;
+  if (hasVerifiedDeals && netValueCr > 0) pts += 8;
   if (hasVerifiedFnoOi && (params.fnoData?.oiChangePct ?? 0) > 5) pts += 2;
   pts = Math.min(10, Math.max(0, pts));
 
@@ -586,7 +591,7 @@ export function evaluateBigPlayerEvidence(params: {
     disclosedBuyerSellerNames: { value: buyerNames, provenance: 'CONFIRMED_FACT', calculationRationale: 'Exact client names disclosed in NSE bulk/block deal records.' },
     netDisclosedDealValueCr: { value: netValueCr, provenance: 'DERIVED_METRIC', calculationRationale: 'Total transaction value in Cr from disclosed bulk/block trades.' },
     participantClassificationNote: {
-      value: deals.length > 0 ? 'Disclosed institutional/corporate participants verified.' : 'No disclosed bulk deals; participants classified as UNKNOWN (Never falsely attributed).',
+      value: deals.length > 0 ? 'Disclosed counterparties are listed; institutional identity is not inferred from deal disclosure alone.' : 'No disclosed bulk deals; participants classified as UNKNOWN (Never falsely attributed).',
       provenance: 'CONFIRMED_FACT',
       calculationRationale: 'Strict rule: Unknown counterparties are never mislabeled as institutions.',
     },
@@ -598,7 +603,7 @@ export function evaluateBigPlayerEvidence(params: {
       provenance: 'INFERRED_PATTERN',
       calculationRationale: `Big player confidence score (${pts}/10) based on verified bulk/block deals and F&O derivatives confirmation.`,
     },
-    rationale: `Big Player Evidence Score: ${pts}/10. Disclosed Bulk Deals: ${deals.length}, F&O Status: ${fnoStatus}.`,
+    rationale: `Big Player Evidence Score: ${pts}/10. Disclosed Bulk Deals: ${deals.length}, net disclosed buy value: ₹${netValueCr.toFixed(2)} Cr, F&O Status: ${fnoStatus}.`,
   };
 }
 
