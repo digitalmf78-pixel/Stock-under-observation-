@@ -4,6 +4,7 @@ import type {
 } from '../src/types/institutionalFootprint.ts';
 import { evaluateInstitutionalFootprintRecord } from './institutionalFootprintEngine.ts';
 import { nsePipeline } from './nsePipeline.ts';
+import { isDeliveryAB } from './deliveryClassifier.ts';
 
 export class InstitutionalFootprintStore {
   private cache = new Map<string, InstitutionalFootprintRecord>();
@@ -20,7 +21,7 @@ export class InstitutionalFootprintStore {
     if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0) {
       const records = Array.from(this.cache.values());
       const selectedFinalCandidates = records
-        .filter((r) => !r.vetoTriggered && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
+        .filter((r) => !r.vetoTriggered && isDeliveryAB(r.deliveryEligibility.category) && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
         .sort((a, b) => b.total100Score - a.total100Score)
         .slice(0, 4);
 
@@ -53,8 +54,10 @@ export class InstitutionalFootprintStore {
       const record = evaluateInstitutionalFootprintRecord({
         symbol: sym,
         companyName: row.companyName || sym,
-        series: 'EQ',
+        series: row.series || 'UNKNOWN',
         history,
+        marketSessionDates: nsePipeline.getTradingSessionDates(),
+        asOfDate: activeDate,
       });
 
       if (record) {
@@ -66,7 +69,7 @@ export class InstitutionalFootprintStore {
     records.sort((a, b) => b.total100Score - a.total100Score);
 
     const selectedFinalCandidates = records
-      .filter((r) => !r.vetoTriggered && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
+      .filter((r) => !r.vetoTriggered && isDeliveryAB(r.deliveryEligibility.category) && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
       .sort((a, b) => b.total100Score - a.total100Score)
       .slice(0, 4);
 

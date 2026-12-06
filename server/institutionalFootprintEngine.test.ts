@@ -98,7 +98,46 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     }
   });
 
-  await t.test('5. Store Scan handles zero qualifying setups cleanly ("NO QUALIFYING SETUP – STAY IN CASH")', () => {
+  await t.test('5. Institutional selection applies Delivery A OR B on the latest five NSE sessions', () => {
+    const make = (values: number[], asOfOffsetDays = 0) => {
+      const history = generateMockHistory(70, 100, 15);
+      values.forEach((value, index) => {
+        history[history.length - 5 + index].delivPer = value;
+      });
+      const dates = history.map((bar) => bar.date);
+      const latestDate = history[history.length - 1].date;
+      const asOfDate = asOfOffsetDays === 0
+        ? latestDate
+        : new Date(Date.parse(latestDate + 'T00:00:00Z') + asOfOffsetDays * 86400000).toISOString().slice(0, 10);
+      return evaluateInstitutionalFootprintRecord({
+        symbol: 'TESTSYM',
+        companyName: 'Test Company Ltd',
+        series: 'EQ',
+        history,
+        marketSessionDates: dates,
+        asOfDate,
+      });
+    };
+
+    const aOnly = make([70, 65, 58, 68, 64]);
+    assert.equal(aOnly?.deliveryEligibility.category, 'A_ONLY');
+    assert.equal(aOnly?.deliveryEligibility.passA, true);
+    assert.equal(aOnly?.deliveryEligibility.passB, false);
+    assert.equal(aOnly?.deliveryEligibility.average5D, 65);
+
+    const both = make([70, 62, 65, 68, 75]);
+    assert.equal(both?.deliveryEligibility.category, 'A_AND_B');
+    assert.equal(both?.deliveryEligibility.passA, true);
+    assert.equal(both?.deliveryEligibility.passB, true);
+
+    const neither = make([55, 62, 58, 65, 60]);
+    assert.equal(neither?.deliveryEligibility.category, 'NONE');
+
+    const missingLatest = make([70, 65, 58, 68, 64], 1);
+    assert.equal(missingLatest?.deliveryEligibility.category, 'WAIT_FOR_DATA');
+  });
+
+  await t.test('6. Store Scan handles zero qualifying setups cleanly ("NO QUALIFYING SETUP – STAY IN CASH")', () => {
     const scan = institutionalFootprintStore.runScan(true);
     assert.ok(typeof scan.selectionStatusMessage === 'string');
     assert.ok(Array.isArray(scan.selectedFinalCandidates));
