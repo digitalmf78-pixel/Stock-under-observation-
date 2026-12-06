@@ -208,7 +208,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
       // 1. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T1 Ready
       { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', avgTurnover20DCr: 12, aboveEma21: true, rvol: 1.8, rvolBand: 'HIGH', changePct: 1.2, rsi14: 60, delivQtyRatio: 1.5, swingTier: 'TIER_1_READY' },
       // 2. Passes Delivery A/B + Liquidity + RVOL HIGH + DelivQty>=1.2 + T2 Accum (failed RSI/green)
-      { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', avgTurnover20DCr: 12, aboveEma21: true, rvol: 1.1, rvolBand: 'LOW', changePct: 0, rsi14: 60, delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
+      { series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: true, liquidityTier: 'STRONG', avgTurnover20DCr: 12, aboveEma21: true, rvol: 1.8, rvolBand: 'HIGH', changePct: 0, rsi14: 60, delivQtyRatio: 1.4, swingTier: 'TIER_2_ACCUMULATION' },
       // 3. Passes Delivery A/B + Liquidity + RVOL HIGH + NONE tier (e.g. red candle & below EMA21) -> passes Step 4, excluded from Step 5
       { series: 'EQ', deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', avgTurnover20DCr: 12, aboveEma21: false, rvol: 1.8, rvolBand: 'HIGH', changePct: null, delivQtyRatio: 1.0, swingTier: 'NONE' },
       // 4. Passes Delivery A/B + Liquidity + RVOL LOW + DelivQty>=1.2 + T2 Accum -> MUST reach Step 5
@@ -310,7 +310,13 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
       valid30dCount: s.valid30dCount,
       liquidityPass: s.liquidityPass ?? true,
       liquidityTier: 'STRONG',
+      avgTurnover20DCr: s.avgTurnover20DCr,
+      aboveEma21: s.aboveEma21,
+      delivQtyRatio: s.delivQtyRatio,
+      rvol: s.rvol,
       rvolBand: s.rvolBand ?? 'HIGH',
+      changePct: s.changePct,
+      rsi14: s.rsi14,
       swingTier: classifySwingTier(s),
     }));
 
