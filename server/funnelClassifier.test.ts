@@ -415,3 +415,23 @@ describe('Fail-closed tier count reconciliation', () => {
     assert.equal(counts.noneCount, 2);
   });
 });
+
+
+describe('Mainboard series gate', () => {
+  it('rejects SME, ETF, unknown and conflicting series; permits BE/BZ only as T3 watch', () => {
+    assert.equal(classifySwingTier(baseT1Candidate({ series: 'SM' })), 'NONE');
+    assert.equal(classifySwingTier(baseT1Candidate({ series: 'ST' })), 'NONE');
+    assert.equal(classifySwingTier(baseT1Candidate({ series: 'ETF' })), 'NONE');
+    assert.equal(classifySwingTier(baseT1Candidate({ series: 'UNKNOWN' })), 'NONE');
+    assert.equal(classifySwingTier(baseT1Candidate({ series: 'EQ', isT2tSeries: true })), 'NONE');
+
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ series: 'BE', deliveryCategory: 'A_AND_B' })),
+      'TIER_3_RVOL_WATCH'
+    );
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ series: 'BZ', deliveryCategory: 'A_AND_B' })),
+      'TIER_3_RVOL_WATCH'
+    );
+  });
+});
