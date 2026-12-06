@@ -3094,9 +3094,9 @@ export async function analyzeStockWithV3Bot(
   );
   const isEqNormalSeries = phase5Accumulation.settlementSeriesType === 'EQ_NORMAL';
   addItem(
-    'Delivery 5D Avg > 60%',
+    'Delivery 5D Avg >= 60%',
     10,
-    isEqNormalSeries && (phase5Accumulation.delivery5dAvgPct ?? 0) > 60,
+    isEqNormalSeries && (phase5Accumulation.delivery5dAvgPct ?? 0) >= 60,
     phase5Accumulation.isT2tSeries
       ? `T2T (${detail.summary.series}) mandatory 100% settlement — excluded from EQ delivery accumulation`
       : !isEqNormalSeries
