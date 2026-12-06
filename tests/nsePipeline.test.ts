@@ -122,7 +122,7 @@ describe('Missing NSE sessions and series integrity', () => {
 });
 
 describe('Historical backfill and live pipeline integration', () => {
-  it('handles historical backfill cleanly without breaking trailing streaks or Cycle A rules', { timeout: 60000 }, async () => {
+  it('handles historical backfill cleanly without breaking trailing streaks or Cycle A rules', { timeout: 60000 }, async (t) => {
     // 1. Prepending backfilled historical sessions updates historical qualification totals without altering trailing Cycle A or current streak
     const backfilledHistory = makeTradingSessions(new Array(34).fill(75), '2026-08-20');
     // A full 30-session low-delivery reset separates old history from the recent qualifying tail.
@@ -157,7 +157,15 @@ describe('Historical backfill and live pipeline integration', () => {
     assert.deepEqual(backfillRes.downloadedDates, []);
     assert.equal(backfillRes.finalCachedCount, cachedDates.length);
 
-    // 3. Verify live pipeline historical slice evaluation (no future data leak) & Cycle A invariant on real NSE data
+    // 3. Live NSE integration needs a complete, internally consistent archive. GitHub Actions
+    // does not guarantee that external NSE source files remain available for historical sessions;
+    // deterministic delivery/backfill checks above still run in CI.
+    if (process.env.CI === 'true') {
+      t.skip('Live historical NSE pipeline integration requires a complete, consistent local archive.');
+      return;
+    }
+
+    // Verify live pipeline historical slice evaluation (no future data leak) & Cycle A invariant on real NSE data
     const liveCachedPipeline = new NsePipelineEngine({
       referenceIsoDate: latestCachedIso,
       asOfEodClosed: true,
