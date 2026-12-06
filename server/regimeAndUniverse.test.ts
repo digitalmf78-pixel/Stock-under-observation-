@@ -556,7 +556,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
     }
   });
 
-  it('Phase 1: separates BE/BZ T2T delivery, handles missing/conflicting series as UNKNOWN/WAIT, and filters SME without relying on company name', () => {
+  it('keeps BE/BZ history separate from EQ signals, handles missing/conflicting series as UNKNOWN/WAIT, and filters SME without relying on company name', () => {
     const overrides: Record<string, Record<string, unknown>> = {
       EQ_ACCUM: makeOverride('EQ_ACCUM', 'Valid Normal Equity Ltd', 'Industrials', {
         instrumentType: 'EQUITY',
@@ -697,13 +697,10 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       assert.equal(snapSet.has('SER_UNKNOWN'), false);
       assert.equal(snapSet.has('SER_CONFLICT'), false);
 
-      const beSignals = engine.querySignals({ q: 'T2T_BE_RVOL', date: latestIso }).rows;
-      assert.ok(beSignals.length > 0, 'High-RVOL BE history should remain visible in the diagnostic signal log');
-      for (const signal of beSignals) {
-        assert.equal(signal.watchlistStatus, 'SKIP');
-        assert.ok(signal.skipReasons.some((reason: string) => reason.includes('T2T Mandatory Delivery')));
-        assert.notEqual(signal.setupType, 'Delivery Accumulation');
-      }
+      // BE/BZ histories are retained for a future dedicated T2T diagnostic view,
+      // but the current EQ-only signal pipeline must not mix them into EQ signals.
+      assert.equal(engine.querySignals({ q: 'T2T_BE_RVOL', date: latestIso }).rows.length, 0);
+      assert.equal(engine.querySignals({ q: 'T2T_BZ_FLAT', date: latestIso }).rows.length, 0);
       assert.equal(engine.querySignals({ q: 'SER_UNKNOWN', date: latestIso }).rows.length, 0);
       assert.equal(engine.querySignals({ q: 'SER_CONFLICT', date: latestIso }).rows.length, 0);
 
