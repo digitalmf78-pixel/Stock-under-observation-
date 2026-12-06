@@ -305,17 +305,60 @@ export async function createExpressApp(
         error: string | null;
         skippedReason?: string;
       }> = [];
+      const screenerRowsBySymbol = new Map(
+        nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row])
+      );
 
       for (const candidate of candidates) {
         const symbol = candidate.symbol.trim().toUpperCase();
         if (!nsePipeline.isSymbolEligibleForFundamentalAudit(symbol)) {
+          const row = screenerRowsBySymbol.get(symbol);
+          const tier = row?.swingTier ?? 'NOT_IN_CURRENT_SCREENER';
+          const deliveryPass = row
+            ? ['A_ONLY', 'A_AND_B', 'B_ONLY'].includes(row.deliveryCategory)
+            : false;
+          const commonLiquidityPass = Boolean(
+            row &&
+            row.liquidityPass &&
+            typeof row.avgTurnover20DCr === 'number' &&
+            row.avgTurnover20DCr >= 1.5
+          );
+          const rvolPass = Boolean(
+            row &&
+            (typeof row.rvol === 'number' ? row.rvol > 1.5 : row.rvolBand === 'HIGH')
+          );
+          const greenCandlePass = typeof row?.changePct === 'number' && row.changePct > 0;
+          const t1Missing = [
+            ...(!commonLiquidityPass ? ['liquidity/turnover ≥ ₹1.5 Cr'] : []),
+            ...(!deliveryPass ? ['validated Delivery A/B'] : []),
+            ...(row?.aboveEma21 !== true ? ['price above EMA21'] : []),
+            ...(!(typeof row?.delivQtyRatio === 'number' && row.delivQtyRatio >= 1.2) ? ['delivery quantity expansion ≥1.2x'] : []),
+            ...(!rvolPass ? ['RVOL >1.5x'] : []),
+            ...(!greenCandlePass ? ['positive daily candle'] : []),
+            ...(!(typeof row?.rsi14 === 'number' && row.rsi14 >= 45 && row.rsi14 <= 78) ? ['RSI 45–78'] : []),
+          ];
+          const t2Missing = [
+            ...(!commonLiquidityPass ? ['liquidity/turnover ≥ ₹1.5 Cr'] : []),
+            ...(!deliveryPass ? ['validated Delivery A/B'] : []),
+            ...(row?.aboveEma21 !== true ? ['price above EMA21'] : []),
+            ...(!(typeof row?.delivQtyRatio === 'number' && row.delivQtyRatio >= 1.2) ? ['delivery quantity expansion ≥1.2x'] : []),
+          ];
+          const t3Missing = [
+            ...(!commonLiquidityPass ? ['liquidity/turnover ≥ ₹1.5 Cr'] : []),
+            ...(!rvolPass ? ['RVOL >1.5x'] : []),
+            ...(!greenCandlePass ? ['positive daily candle'] : []),
+          ];
+          const seriesNote = row && row.series !== 'EQ' ? ` Series: ${row.series}.` : '';
+          const tierNote = row
+            ? `Current screener tier: ${tier}.${seriesNote} T1 missing: ${t1Missing.join(', ') || 'none'}. T2 missing: ${t2Missing.join(', ') || 'none'}. T3 missing: ${t3Missing.join(', ') || 'none'}.`
+            : 'Symbol is not present in the current screener snapshot.';
           refreshResults.push({
             symbol,
             status: 'SKIPPED',
             reportingPeriod: '',
             fromCache: false,
             error: null,
-            skippedReason: 'Not currently classified in Tier 1, Tier 2, or Tier 3.',
+            skippedReason: `Fundamental refresh is limited to T1/T2/T3 candidates. ${tierNote}`,
           });
           continue;
         }
