@@ -502,44 +502,49 @@ export function InstitutionalFootprintDashboard() {
                       <div className="text-[10px] text-slate-500">{rec.deliveryEligibility.reason}</div>
                     </div>
 
-                    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-                      <div className="font-bold text-slate-900">Evidence &amp; Data Provenance</div>
+                    <div className="bg-white border border-blue-200 rounded-lg p-4 space-y-3">
+                      <div className="flex items-center gap-2 font-bold text-slate-900">
+                        <Database className="w-4 h-4 text-blue-600" />
+                        Evidence &amp; Data Provenance
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Evidence is shown independently of the Delivery A/B result. Missing or unverified inputs are labelled NOT AVAILABLE and are not treated as negative evidence.
+                      </div>
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
                           <div className="font-semibold text-slate-800">Fundamentals</div>
-                          <div className="text-[11px] text-slate-600">Coverage: <span className="font-mono font-semibold">{rec.riskFundamentals.fundamentalCoverage.value.replace(/_/g, ' ')}</span></div>
-                          <div className="text-[11px] text-slate-600">ROE: {rec.riskFundamentals.roe.value === null ? 'NOT AVAILABLE' : `${rec.riskFundamentals.roe.value}%`}</div>
-                          <div className="text-[11px] text-slate-600">ROCE: {rec.riskFundamentals.roce.value === null ? 'NOT AVAILABLE' : `${rec.riskFundamentals.roce.value}%`}</div>
-                          <div className="text-[11px] text-slate-600">Debt / Equity: {rec.riskFundamentals.debtToEquity.value === null ? 'NOT AVAILABLE' : rec.riskFundamentals.debtToEquity.value}</div>
-                          <div className="text-[11px] text-slate-600">Interest Coverage: {rec.riskFundamentals.interestCoverage.value === null ? 'NOT AVAILABLE' : rec.riskFundamentals.interestCoverage.value}</div>
-                          <div className="text-[11px] text-slate-600">Operating Cash Flow: {rec.riskFundamentals.operatingCashFlowPositive.value === null ? 'NOT AVAILABLE' : rec.riskFundamentals.operatingCashFlowPositive.value ? 'POSITIVE' : 'NEGATIVE'}</div>
-                          <div className="text-[10px] text-slate-500">Reporting period: {rec.riskFundamentals.reportingPeriod.value || 'NOT AVAILABLE'}</div>
-                          <div className="text-[10px] text-slate-500">{rec.riskFundamentals.rationale}</div>
+                          <div className="text-[11px] text-slate-600">Coverage: <span className="font-mono font-semibold">{rec.riskFundamentals?.fundamentalCoverage?.value?.replace?.(/_/g, ' ') ?? 'NOT AVAILABLE'}</span></div>
+                          <div className="text-[11px] text-slate-600">ROE: {rec.riskFundamentals?.roe?.value == null ? 'NOT AVAILABLE' : `${rec.riskFundamentals.roe.value}%`}</div>
+                          <div className="text-[11px] text-slate-600">ROCE: {rec.riskFundamentals?.roce?.value == null ? 'NOT AVAILABLE' : `${rec.riskFundamentals.roce.value}%`}</div>
+                          <div className="text-[11px] text-slate-600">Debt / Equity: {rec.riskFundamentals?.debtToEquity?.value == null ? 'NOT AVAILABLE' : rec.riskFundamentals.debtToEquity.value}</div>
+                          <div className="text-[11px] text-slate-600">Interest Coverage: {rec.riskFundamentals?.interestCoverage?.value == null ? 'NOT AVAILABLE' : rec.riskFundamentals.interestCoverage.value}</div>
+                          <div className="text-[11px] text-slate-600">Operating Cash Flow: {rec.riskFundamentals?.operatingCashFlowPositive?.value == null ? 'NOT AVAILABLE' : rec.riskFundamentals.operatingCashFlowPositive.value ? 'POSITIVE' : 'NEGATIVE'}</div>
+                          <div className="text-[10px] text-slate-500">Reporting period: {rec.riskFundamentals?.reportingPeriod?.value || 'NOT AVAILABLE'}</div>
+                          <div className="text-[10px] text-slate-500">{rec.riskFundamentals?.rationale || 'Fundamental rationale NOT AVAILABLE.'}</div>
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
                           <div className="font-semibold text-slate-800">Relative Strength</div>
-                          <div className="text-[11px] text-slate-600">Stock vs NIFTY 50: {rec.relativeStrength.niftyRelativeStrengthPct.value === null ? 'NOT AVAILABLE' : `${rec.relativeStrength.niftyRelativeStrengthPct.value}%`}</div>
-                          <div className="text-[10px] text-slate-500">{rec.relativeStrength.niftyRelativeStrengthPct.calculationRationale}</div>
-                          <div className="text-[11px] text-slate-600">Sector vs NIFTY 50: {rec.relativeStrength.sectorRelativeStrengthPct.value === null ? 'NOT AVAILABLE' : `${rec.relativeStrength.sectorRelativeStrengthPct.value}%`}</div>
-                          <div className="text-[10px] text-slate-500">{rec.relativeStrength.sectorRelativeStrengthPct.calculationRationale}</div>
-                          <div className="text-[10px] text-slate-500">Scoring: {rec.relativeStrength.relativeStrengthScore.calculationRationale}</div>
+                          <div className="text-[11px] text-slate-600">Stock vs NIFTY 50: {rec.relativeStrength?.niftyRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.niftyRelativeStrengthPct.value}%`}</div>
+                          <div className="text-[10px] text-slate-500">{rec.relativeStrength?.niftyRelativeStrengthPct?.calculationRationale || 'Calculation details NOT AVAILABLE.'}</div>
+                          <div className="text-[11px] text-slate-600">Sector vs NIFTY 50: {rec.relativeStrength?.sectorRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.sectorRelativeStrengthPct.value}%`}</div>
+                          <div className="text-[10px] text-slate-500">{rec.relativeStrength?.sectorRelativeStrengthPct?.calculationRationale || 'Calculation details NOT AVAILABLE.'}</div>
+                          <div className="text-[10px] text-slate-500">Scoring: {rec.relativeStrength?.relativeStrengthScore?.calculationRationale || rec.relativeStrength?.rationale || 'Scoring details NOT AVAILABLE.'}</div>
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
                           <div className="font-semibold text-slate-800">NSE Bulk / Block Disclosures</div>
-                          <div className="text-[11px] text-slate-600">Verified disclosures: {rec.bigPlayerEvidence.bulkBlockDealsCount.value}</div>
-                          <div className="text-[11px] text-slate-600">Net disclosed value: ₹{rec.bigPlayerEvidence.netDisclosedDealValueCr.value.toFixed(2)} Cr</div>
-                          <div className="text-[10px] text-slate-500">Disclosed counterparties: {rec.bigPlayerEvidence.disclosedBuyerSellerNames.value.length ? rec.bigPlayerEvidence.disclosedBuyerSellerNames.value.join(', ') : 'NONE'}</div>
-                          <div className="text-[10px] text-slate-500">{rec.bigPlayerEvidence.participantClassificationNote.value}</div>
-                          <div className="text-[10px] text-slate-500">F&amp;O status: {rec.bigPlayerEvidence.fnoStatus.value.replace(/_/g, ' ')}</div>
-                          <div className="text-[10px] text-slate-500">{rec.bigPlayerEvidence.rationale}</div>
+                          <div className="text-[11px] text-slate-600">Verified disclosures: {rec.bigPlayerEvidence?.bulkBlockDealsCount?.value ?? 'NOT AVAILABLE'}</div>
+                          <div className="text-[11px] text-slate-600">Net disclosed value: {rec.bigPlayerEvidence?.netDisclosedDealValueCr?.value == null ? 'NOT AVAILABLE' : `₹${rec.bigPlayerEvidence.netDisclosedDealValueCr.value.toFixed(2)} Cr`}</div>
+                          <div className="text-[10px] text-slate-500">Disclosed counterparties: {rec.bigPlayerEvidence?.disclosedBuyerSellerNames?.value?.length ? rec.bigPlayerEvidence.disclosedBuyerSellerNames.value.join(', ') : 'NOT AVAILABLE'}</div>
+                          <div className="text-[10px] text-slate-500">{rec.bigPlayerEvidence?.participantClassificationNote?.value || 'Participant classification NOT AVAILABLE.'}</div>
+                          <div className="text-[10px] text-slate-500">F&amp;O status: {rec.bigPlayerEvidence?.fnoStatus?.value?.replace?.(/_/g, ' ') ?? 'NOT AVAILABLE'}</div>
+                          <div className="text-[10px] text-slate-500">{rec.bigPlayerEvidence?.rationale || 'Disclosure rationale NOT AVAILABLE.'}</div>
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-100 pt-2 text-[10px] font-mono text-slate-500">
-                        <span>EOD snapshot: {rec.eodDate}</span>
-                        <span>Fundamental period: {rec.riskFundamentals.reportingPeriod.value || 'NOT AVAILABLE'}</span>
-                        <span>Record updated UTC: {rec.lastUpdatedUtc}</span>
+                        <span>EOD snapshot: {rec.eodDate || 'NOT AVAILABLE'}</span>
+                        <span>Fundamental period: {rec.riskFundamentals?.reportingPeriod?.value || 'NOT AVAILABLE'}</span>
+                        <span>Record updated UTC: {rec.lastUpdatedUtc || 'NOT AVAILABLE'}</span>
                       </div>
-                      <div className="text-[10px] text-slate-500">Evidence labels distinguish confirmed exchange disclosures, calculated metrics, and inferred patterns. NOT AVAILABLE means no verified input was present; it is not a confirmed negative signal.</div>
                     </div>
 
                     <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
