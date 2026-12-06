@@ -2894,8 +2894,7 @@ export class NsePipelineEngine {
             const delivInfo = this.computeDeliveryAtSlice(seriesHistory, eodDate, isIpo);
             const isDeliveryAB =
               !isT2tSeries &&
-              delivInfo.deliveryCategory === 'A_AND_B' &&
-              delivInfo.maxConsecutiveRolling5dGt60 >= 5;
+              isDeliveryABCategory(delivInfo.deliveryCategory);
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,

@@ -53,14 +53,16 @@ function assertNeverTier(value: never): never {
   throw new Error(`Unhandled SwingTier value: ${String(value)}`);
 }
 
+/** Delivery qualification accepts either the combined A+B rule or the B-only rule. */
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B';
+  return category === 'A_AND_B' || category === 'B_ONLY';
 }
 
 /**
- * Validates Cycle A using the latest-five-session A/B test and an unbroken run of at least
- * five qualifying rolling five-session windows. Historical qualifying days elsewhere in the
- * 30-session diagnostic lookback cannot satisfy the current consecutive-session requirement.
+ * Validates delivery using the latest five consecutive valid EQ sessions only.
+ * A_AND_B qualifies when both A (five-session average >= 60%) and B (each day >= 60%)
+ * pass. B_ONLY is also accepted as its own rule. The 30-session counts and rolling streak
+ * fields are diagnostic only and never gate eligibility.
  */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
@@ -81,31 +83,14 @@ export function resolveValidatedDeliveryCategory(
     return raw;
   }
 
-  const validCount = input.valid30dCount ?? input.valid30dSessions ?? null;
-  if (
-    typeof validCount !== 'number' ||
-    !Number.isFinite(validCount) ||
-    validCount < 5
-  ) {
-    return 'WAIT_FOR_DATA';
-  }
-
-  const consecutiveWindows = input.maxConsecutiveRolling5dGt60;
-  const hasFiveConsecutiveQualifyingWindows =
-    typeof consecutiveWindows === 'number' &&
-    Number.isFinite(consecutiveWindows) &&
-    consecutiveWindows >= 5;
-
-  if (raw === 'A_AND_B') {
-    return hasFiveConsecutiveQualifyingWindows ? 'A_AND_B' : 'WAIT_FOR_DATA';
-  }
-
-  // A_ONLY / B_ONLY remain diagnostic categories and never qualify for confirmed A_AND_B.
+  // The raw category is calculated only after the latest five consecutive valid EQ
+  // sessions are present. Do not add a second 30-session sample-size or rolling-streak gate.
+  // B_ONLY is accepted independently; A_ONLY remains diagnostic and does not qualify.
   return raw;
 }
 
 export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): boolean {
-  return resolveValidatedDeliveryCategory(input) === 'A_AND_B';
+  return isDeliveryABCategory(resolveValidatedDeliveryCategory(input));
 }
 
 /**
