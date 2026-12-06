@@ -899,7 +899,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const deliveryAsOfDate = params.asOfDate ?? latestHistoryDate;
   const deliveryTimeline = buildSeriesDeliveryTimeline(
     seriesHistory.map((bar) => ({ date: bar.date, series: bar.series, delivPer: bar.delivPer })),
-    params.series,
+    normalizedSeries,
     params.marketSessionDates
   );
   const deliveryResult =
@@ -1024,7 +1024,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   return {
     symbol: params.symbol.trim().toUpperCase(),
     deliveryEligibility,
-    eodDate: latestBar.date,
+    eodDate: latestBar?.date ?? '',
     companyName: params.companyName || params.symbol,
     actionableBucket: bucket,
     liquidity,
