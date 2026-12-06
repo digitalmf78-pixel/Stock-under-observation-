@@ -51,7 +51,7 @@ function alignHistoryToSessions(
     return rows.length >= count ? rows.slice(-count) : null;
   }
   const sessions = Array.from(new Set(marketSessionDates))
-    .filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && date <= anchor)
+    .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= anchor)
     .sort((a, b) => a.localeCompare(b));
   if (sessions.length < count) return null;
   const byDate = new Map<string, DailyBhavRow>();
