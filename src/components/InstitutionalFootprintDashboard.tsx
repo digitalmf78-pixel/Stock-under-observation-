@@ -291,7 +291,7 @@ export function InstitutionalFootprintDashboard() {
             </span>
           </div>
           <p className="text-[11px] text-slate-600 mt-1">
-            T1/T2 + Footprint final selection, score ≥65, R:R ≥1:2, no veto.
+            T1/T2 + Delivery A/B, all 5 official fundamentals assessed (≥4 PASS), score ≥65, R:R ≥1:2, no veto.
           </p>
         </button>
 

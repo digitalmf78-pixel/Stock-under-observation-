@@ -91,6 +91,8 @@ export function selectAndAllocateFinalCandidates(
       r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
       (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
       isDeliveryAB(r.deliveryEligibility.category) &&
+      r.riskFundamentals.fundamentalCoverage.value === 'COMPLETE' &&
+      r.riskFundamentals.riskFundamentalsScore.value >= 8 &&
       r.total100Score >= 65 &&
       r.riskRewardRatio >= 2.0 &&
       r.positionQuantity > 0 &&

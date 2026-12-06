@@ -263,6 +263,10 @@ test('Final Footprint allocation respects ₹1 lakh total capital and max four p
     symbol,
     actionableBucket: 'EARLY_ACCUMULATION',
     deliveryEligibility: { category: 'A_ONLY' },
+    riskFundamentals: {
+      fundamentalCoverage: { value: 'COMPLETE' },
+      riskFundamentalsScore: { value: 8 },
+    },
     total100Score: score,
     riskRewardRatio: 2.1,
     vetoTriggered: false,
@@ -286,6 +290,25 @@ test('Final Footprint allocation respects ₹1 lakh total capital and max four p
   assert.ok(totalCapital <= 100000);
   assert.equal(totalCapital, 100000);
   assert.ok(allocated.every((item) => item.positionQuantity > 0));
+});
+
+test('FINAL ENTRY excludes candidates without complete official fundamentals or 8/10 PASS', () => {
+  const candidate = {
+    symbol: 'BLOCKED',
+    actionableBucket: 'EARLY_ACCUMULATION',
+    deliveryEligibility: { category: 'A_ONLY' },
+    riskFundamentals: {
+      fundamentalCoverage: { value: 'SECONDARY_ONLY' },
+      riskFundamentalsScore: { value: 0 },
+    },
+    total100Score: 90,
+    riskRewardRatio: 2.1,
+    vetoTriggered: false,
+    positionQuantity: 1,
+    estimatedCapitalRequired: 10000,
+    recommendedEntryZone: { low: 9900, high: 10000 },
+  } as unknown as InstitutionalFootprintRecord;
+  assert.deepEqual(selectAndAllocateFinalCandidates([candidate]), []);
 });
 
 
