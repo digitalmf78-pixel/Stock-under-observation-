@@ -102,8 +102,7 @@ function buildFootprintTierDiagnostics(rows: ReturnType<typeof nsePipeline.getAl
       if (record.riskRewardRatio < 2) reasons.push('Risk/Reward ' + record.riskRewardRatio.toFixed(2) + ':1 is below 1:2.');
       if (record.positionQuantity <= 0) reasons.push('Position quantity is zero or unavailable.');
       if (record.estimatedCapitalRequired <= 0) reasons.push('Estimated capital requirement is zero or unavailable.');
-      else if (record.estimatedCapitalRequired > 25000) reasons.push('Estimated capital ₹' + Math.round(record.estimatedCapitalRequired).toLocaleString('en-IN') + ' exceeds the ₹25,000 per-position limit.');
-      if (reasons.length === 0 && !selectedSymbols.has(symbol)) reasons.push('Passed all gates but ranked outside the maximum four allocations.');
+      if (reasons.length === 0 && !selectedSymbols.has(symbol)) reasons.push('Passed quality gates but could not fit within the remaining ₹1,00,000 portfolio capital or maximum four positions.');
     }
     return { symbol, companyName: row.companyName || symbol, swingTier: row.swingTier, footprintAnalyzed: Boolean(record), score: record?.total100Score ?? null, riskRewardRatio: record?.riskRewardRatio ?? null, bucket: record?.actionableBucket ?? null, reasons: reasons.length ? reasons : ['QUALIFIED - included in Final Selected.'] };
   });
@@ -319,7 +318,7 @@ export async function createExpressApp(
       const recordsWithTier = scanResult.records.map(attachTier);
       // Apply every allocation gate before ranking and slicing. Filtering the store's
       // preselected top four can hide lower-ranked T1/T2 candidates behind NONE/T3 records.
-      const selectedFinalCandidates = recordsWithTier
+      const eligibleFinalCandidates = recordsWithTier
         .filter((record) =>
           (record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION') &&
           !record.vetoTriggered &&
@@ -329,11 +328,20 @@ export async function createExpressApp(
           record.total100Score >= 65 &&
           record.riskRewardRatio >= 2 &&
           record.positionQuantity > 0 &&
-          record.estimatedCapitalRequired > 0 &&
-          record.estimatedCapitalRequired <= 25000
+          record.estimatedCapitalRequired > 0
         )
-        .sort((a, b) => b.total100Score - a.total100Score)
-        .slice(0, 4);
+        .sort((a, b) => b.total100Score - a.total100Score);
+      // Respect total portfolio capital, not an arbitrary ₹25,000 per-stock cap.
+      // A higher-priced share may qualify; fewer than four positions are acceptable.
+      const selectedFinalCandidates: typeof eligibleFinalCandidates = [];
+      let remainingPortfolioCapital = 100000;
+      for (const candidate of eligibleFinalCandidates) {
+        if (selectedFinalCandidates.length >= 4) break;
+        if (candidate.estimatedCapitalRequired <= remainingPortfolioCapital) {
+          selectedFinalCandidates.push(candidate);
+          remainingPortfolioCapital -= candidate.estimatedCapitalRequired;
+        }
+      }
       const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
       return res.json({
         ...scanResult,
@@ -446,7 +454,7 @@ export async function createExpressApp(
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
       const recordsWithTier = scanResult.records.map(attachTier);
-      const selectedFinalCandidates = recordsWithTier
+      const eligibleFinalCandidates = recordsWithTier
         .filter((record) =>
           (record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION') &&
           !record.vetoTriggered &&
@@ -456,11 +464,20 @@ export async function createExpressApp(
           record.total100Score >= 65 &&
           record.riskRewardRatio >= 2 &&
           record.positionQuantity > 0 &&
-          record.estimatedCapitalRequired > 0 &&
-          record.estimatedCapitalRequired <= 25000
+          record.estimatedCapitalRequired > 0
         )
-        .sort((a, b) => b.total100Score - a.total100Score)
-        .slice(0, 4);
+        .sort((a, b) => b.total100Score - a.total100Score);
+      // Respect total portfolio capital, not an arbitrary ₹25,000 per-stock cap.
+      // A higher-priced share may qualify; fewer than four positions are acceptable.
+      const selectedFinalCandidates: typeof eligibleFinalCandidates = [];
+      let remainingPortfolioCapital = 100000;
+      for (const candidate of eligibleFinalCandidates) {
+        if (selectedFinalCandidates.length >= 4) break;
+        if (candidate.estimatedCapitalRequired <= remainingPortfolioCapital) {
+          selectedFinalCandidates.push(candidate);
+          remainingPortfolioCapital -= candidate.estimatedCapitalRequired;
+        }
+      }
       const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
       const scan = {
         ...scanResult,
