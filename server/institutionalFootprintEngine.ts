@@ -770,7 +770,11 @@ export function evaluateBreakoutConfirmation(params: {
     if ((valid[breakoutIndex].close as number) <= breakoutLevel) continue;
     const latestLow = latest.low as number;
     const latestClose = latest.close as number;
+    const heldAboveBreakout = valid
+      .slice(breakoutIndex + 1)
+      .every((bar) => (bar.close as number) > breakoutLevel);
     if (
+      heldAboveBreakout &&
       latestLow >= breakoutLevel * 0.985 &&
       latestLow <= breakoutLevel * 1.015 &&
       latestClose > breakoutLevel
