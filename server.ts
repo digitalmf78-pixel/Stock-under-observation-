@@ -80,6 +80,7 @@ import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsServ
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import { authRateLimiter } from './server/authRateLimiter.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
+import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -195,6 +196,12 @@ export async function createExpressApp(
         return next();
       }
       try {
+        // Pull any newer validated EOD files from the public GitHub archive before
+        // the pipeline reads its local cache. This removes the need for daily AI
+        // Studio GitHub Sync; failures safely fall back to the existing local cache.
+        await syncGitHubBhavcopyArchiveToLocal({
+          rootDir: options.rootDir ?? process.cwd(),
+        });
         await nsePipeline.ensureLoadedAsync();
         next();
       } catch (err) {
