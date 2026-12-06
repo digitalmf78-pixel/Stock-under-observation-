@@ -84,9 +84,12 @@ export function InstitutionalFootprintDashboard() {
     void fetchScan();
   }, []);
 
-  const finalEntryCandidates = (data?.selectedFinalCandidates || []).filter((rec) =>
+  const finalEntryCandidates = (data?.records || []).filter((rec) =>
     (rec.swingTier === 'TIER_1_READY' || rec.swingTier === 'TIER_2_ACCUMULATION') &&
     !rec.vetoTriggered &&
+    rec.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+    (rec.actionableBucket === 'EARLY_ACCUMULATION' || rec.actionableBucket === 'CONFIRMED_SWING') &&
+    ['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(rec.deliveryEligibility.category) &&
     rec.total100Score >= 65 &&
     rec.riskRewardRatio >= 2
   );
@@ -492,11 +495,18 @@ export function InstitutionalFootprintDashboard() {
                             Allocated Qty: {rec.positionQuantity} (~₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')})
                           </span>
                         )}
+                        {activeTab === 'FINAL_ENTRY' && (
+                          <span className={`px-2 py-0.5 text-[10px] font-mono font-semibold rounded ${rec.positionQuantity > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+                            {rec.positionQuantity > 0
+                              ? `Position Qty: ${rec.positionQuantity} (~₹${rec.estimatedCapitalRequired.toLocaleString('en-IN')})`
+                              : 'WATCH ONLY · exceeds ₹25k allocation or ₹1,000 risk cap'}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-slate-500">
                         <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(1)} Cr</span>
                         <span>·</span>
-                        <span>R:R {rec.riskRewardRatio.toFixed(1)}:1</span>
+                        <span>Risk:Reward 1:{rec.riskRewardRatio.toFixed(2)}</span>
                         <span>·</span>
                         <span>Horizon: {rec.holdingHorizon}</span>
                       </div>
@@ -611,6 +621,18 @@ export function InstitutionalFootprintDashboard() {
                           <div className="text-[11px] text-slate-600">Interest Coverage: {rec.riskFundamentals?.interestCoverage?.value == null ? 'NOT AVAILABLE' : rec.riskFundamentals.interestCoverage.value}</div>
                           <div className="text-[11px] text-slate-600">Operating Cash Flow: {rec.riskFundamentals?.operatingCashFlowPositive?.value == null ? 'NOT AVAILABLE' : rec.riskFundamentals.operatingCashFlowPositive.value ? 'POSITIVE' : 'NEGATIVE'}</div>
                           <div className="text-[10px] text-slate-500">Reporting period: {rec.riskFundamentals?.reportingPeriod?.value || 'NOT AVAILABLE'}</div>
+                          <div className="text-[10px] text-slate-500">Veto Triggered: {rec.riskFundamentals?.vetoTriggered?.value ? 'YES' : 'NO'} · Warnings: {rec.riskFundamentals?.activeWarnings?.value?.length ?? 0}</div>
+                          {rec.riskFundamentals?.vetoReason?.value && (
+                            <div className="text-[10px] font-semibold text-rose-700">Veto reason: {rec.riskFundamentals.vetoReason.value}</div>
+                          )}
+                          {rec.riskFundamentals?.activeWarnings?.value?.length ? (
+                            <div className="rounded-md bg-amber-50 border border-amber-200 p-2 space-y-1">
+                              <div className="text-[10px] font-semibold text-amber-800">Risk warnings</div>
+                              {rec.riskFundamentals.activeWarnings.value.map((warning, index) => (
+                                <div key={`${rec.symbol}-risk-warning-${index}`} className="text-[10px] text-amber-800">{warning}</div>
+                              ))}
+                            </div>
+                          ) : null}
                           <div className="text-[10px] text-slate-500">{rec.riskFundamentals?.rationale || 'Fundamental rationale NOT AVAILABLE.'}</div>
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
@@ -643,7 +665,7 @@ export function InstitutionalFootprintDashboard() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] font-mono text-slate-700">
                         <div>Entry Zone: ₹{rec.recommendedEntryZone.low} – ₹{rec.recommendedEntryZone.high}</div>
                         <div>Stop Loss: ₹{rec.stopLoss}</div>
-                        <div>Target 1 (1:2): ₹{rec.target1}</div>
+                        <div>Target 1 (1:{rec.riskRewardRatio.toFixed(2)}): ₹{rec.target1}</div>
                         <div>Target 2 (1:3): ₹{rec.target2}</div>
                         <div>Position Qty: {rec.positionQuantity} shares</div>
                         <div>Est. Capital: ₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')}</div>

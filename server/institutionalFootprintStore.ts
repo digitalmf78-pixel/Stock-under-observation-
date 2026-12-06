@@ -8,6 +8,77 @@ import { isDeliveryAB } from './deliveryClassifier.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import { getNiftyReturn1mPctForDate } from './niftyRelativeStrength.ts';
+import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
+import type { FundamentalProfile, SevenMetricKey } from '../src/types/trading.ts';
+
+type FootprintFundamentalProfile = Pick<
+  FundamentalProfile,
+  'roePct' | 'rocePct' | 'debtToEquity' | 'interestCoverage' | 'operatingCashFlowInr' |
+  'financialPeriodEnd' | 'asOfDate' | 'metricEvidence' | 'checks'
+>;
+
+export function extractOfficialFootprintFundamentals(
+  profile: FootprintFundamentalProfile | null | undefined
+): {
+  roe: number | null;
+  roce: number | null;
+  debtToEquity: number | null;
+  interestCoverage: number | null;
+  operatingCashFlowPositive: boolean | null;
+  reportingPeriod: string | null;
+  metricStatuses: Partial<Record<
+    'roe' | 'roce' | 'debtToEquity' | 'interestCoverage' | 'operatingCashFlowPositive',
+    'PASS' | 'FAIL' | 'BLOCKED' | 'MISSING'
+  >>;
+} {
+  const officialMetric = (key: SevenMetricKey, rawValue: number | null) => {
+    const evidence = profile?.metricEvidence?.[key];
+    const check = profile?.checks?.find((item) => item.key === key);
+    const officialSources = isOfficialIndianSourceLabel(evidence?.source ?? '') &&
+      isOfficialIndianSourceLabel(check?.source ?? '');
+    const validStatus = check?.status === 'PASS' || check?.status === 'FAIL';
+    const validValue = typeof rawValue === 'number' && Number.isFinite(rawValue);
+    return {
+      value: officialSources && validStatus && validValue ? rawValue : null,
+      status: officialSources && validStatus ? check.status : (check?.status ?? 'BLOCKED'),
+    } as const;
+  };
+  const roeMetric = officialMetric('roePct', profile?.roePct ?? null);
+  const roceMetric = officialMetric('rocePct', profile?.rocePct ?? null);
+  const debtMetric = officialMetric('debtToEquity', profile?.debtToEquity ?? null);
+  const interestMetric = officialMetric('interestCoverage', profile?.interestCoverage ?? null);
+  const cashFlowMetric = officialMetric('operatingCashFlowInr', profile?.operatingCashFlowInr ?? null);
+  const cashFlowStatus = cashFlowMetric.value === null
+    ? cashFlowMetric.status
+    : cashFlowMetric.value > 0
+      ? cashFlowMetric.status
+      : 'FAIL';
+  const hasOfficialEvidence = [
+    roeMetric.value,
+    roceMetric.value,
+    debtMetric.value,
+    interestMetric.value,
+    cashFlowMetric.value,
+  ].some((value) => value !== null);
+
+  return {
+    roe: roeMetric.value,
+    roce: roceMetric.value,
+    debtToEquity: debtMetric.value,
+    interestCoverage: interestMetric.value,
+    operatingCashFlowPositive: cashFlowMetric.value === null ? null : cashFlowMetric.value > 0,
+    reportingPeriod: hasOfficialEvidence
+      ? profile?.financialPeriodEnd || profile?.asOfDate || null
+      : null,
+    metricStatuses: {
+      roe: roeMetric.status,
+      roce: roceMetric.status,
+      debtToEquity: debtMetric.status,
+      interestCoverage: interestMetric.status,
+      operatingCashFlowPositive: cashFlowStatus,
+    },
+  };
+}
 
 export class InstitutionalFootprintStore {
   private cache = new Map<string, InstitutionalFootprintRecord>();
@@ -38,7 +109,17 @@ export class InstitutionalFootprintStore {
     if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0) {
       const records = Array.from(this.cache.values());
       const selectedFinalCandidates = records
-        .filter((r) => !r.vetoTriggered && isDeliveryAB(r.deliveryEligibility.category) && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
+        .filter((r) =>
+          !r.vetoTriggered &&
+          r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+          (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
+          isDeliveryAB(r.deliveryEligibility.category) &&
+          r.total100Score >= 65 &&
+          r.riskRewardRatio >= 2.0 &&
+          r.positionQuantity > 0 &&
+          r.estimatedCapitalRequired > 0 &&
+          r.estimatedCapitalRequired <= 25000
+        )
         .sort((a, b) => b.total100Score - a.total100Score)
         .slice(0, 4);
 
@@ -90,13 +171,7 @@ export class InstitutionalFootprintStore {
       if (!history || history.length < 21) continue;
 
       const fundamental = fundamentalsBySymbol.get(sym);
-      const roe = fundamental?.roePct ?? null;
-      const roce = fundamental?.rocePct ?? null;
-      const debtToEquity = fundamental?.debtToEquity ?? null;
-      const interestCoverage = fundamental?.interestCoverage ?? null;
-      const operatingCashFlowPositive = typeof fundamental?.operatingCashFlowInr === 'number'
-        ? fundamental.operatingCashFlowInr > 0
-        : null;
+      const footprintFundamentals = extractOfficialFootprintFundamentals(fundamental);
       const sectorKey = (row.providerSector || '').trim().toUpperCase();
       const sectorReturn = sectorKey ? sectorReturns.get(sectorKey) ?? null : null;
       const historyCloses = history.map((bar) => bar.close).filter((value): value is number =>
@@ -120,14 +195,7 @@ export class InstitutionalFootprintStore {
         companyName: row.companyName || sym,
         series: row.series || 'UNKNOWN',
         history,
-        fundamentals: fundamental ? {
-          roe,
-          roce,
-          debtToEquity,
-          interestCoverage,
-          operatingCashFlowPositive,
-          reportingPeriod: fundamental.financialPeriodEnd || fundamental.asOfDate || null,
-        } : null,
+        fundamentals: footprintFundamentals,
         bulkDeals: verifiedBulkDeals,
         sectorRs: sectorRelativeStrength,
         niftyRs: stockRelativeStrength,
@@ -144,7 +212,17 @@ export class InstitutionalFootprintStore {
     records.sort((a, b) => b.total100Score - a.total100Score);
 
     const selectedFinalCandidates = records
-      .filter((r) => !r.vetoTriggered && isDeliveryAB(r.deliveryEligibility.category) && r.total100Score >= 65 && r.riskRewardRatio >= 2.0)
+      .filter((r) =>
+          !r.vetoTriggered &&
+          r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
+          (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
+          isDeliveryAB(r.deliveryEligibility.category) &&
+          r.total100Score >= 65 &&
+          r.riskRewardRatio >= 2.0 &&
+          r.positionQuantity > 0 &&
+          r.estimatedCapitalRequired > 0 &&
+          r.estimatedCapitalRequired <= 25000
+        )
       .sort((a, b) => b.total100Score - a.total100Score)
       .slice(0, 4);
 

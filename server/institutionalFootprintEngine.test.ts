@@ -12,7 +12,7 @@ import {
   evaluateRiskFundamentals,
   evaluateInstitutionalFootprintRecord,
 } from './institutionalFootprintEngine.ts';
-import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
+import { extractOfficialFootprintFundamentals, institutionalFootprintStore } from './institutionalFootprintStore.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 
 function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): DailyBhavRow[] {
@@ -42,13 +42,13 @@ function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): Dail
 
 test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation Tests', async (t) => {
   await t.test('1. Liquidity Engine enforces Mainboard EQ series and turnover thresholds', () => {
-    const history = generateMockHistory(30, 200, 15);
+    const history = generateMockHistory(60, 200, 15);
     const validRes = evaluateLiquidityEngine({ symbol: 'INFY', series: 'EQ', history });
     assert.equal(validRes.isEligibleMainboard.value, true);
     assert.equal(validRes.liquidityPass.value, true);
     assert.equal(validRes.bidAskSpreadStatus.value, 'UNAVAILABLE');
 
-    const lowHist = generateMockHistory(30, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
+    const lowHist = generateMockHistory(60, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
     const lowRes = evaluateLiquidityEngine({ symbol: 'LOWCO', series: 'EQ', history: lowHist });
     assert.equal(lowRes.liquidityPass.value, false);
   });
@@ -69,6 +69,25 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     });
     assert.equal(riskBadRR.vetoTriggered.value, true);
     assert.ok(riskBadRR.vetoReason.value?.includes('Risk/Reward'));
+    assert.ok(riskBadRR.activeWarnings.value.some((warning) => warning.includes('Corporate-action discontinuity check NOT AVAILABLE')));
+
+    const verifiedNoGap = evaluateRiskFundamentals({
+      series: 'EQ',
+      riskRewardRatio: 2,
+      hasCorporateActionGap: false,
+    });
+    assert.equal(
+      verifiedNoGap.activeWarnings.value.some((warning) => warning.includes('Corporate-action discontinuity check NOT AVAILABLE')),
+      false
+    );
+
+    const unverifiedGap = evaluateRiskFundamentals({
+      series: 'EQ',
+      riskRewardRatio: 2,
+      hasCorporateActionGap: true,
+    });
+    assert.equal(unverifiedGap.vetoTriggered.value, true);
+    assert.ok(unverifiedGap.vetoReason.value?.includes('corporate action gap'));
 
     const riskT2T = evaluateRiskFundamentals({
       series: 'BE', // Trade-to-Trade
@@ -146,4 +165,197 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       assert.equal(scan.selectionStatusMessage, 'NO QUALIFYING SETUP – STAY IN CASH');
     }
   });
+});
+
+
+test('Institutional Footprint fails closed when EOD volume or delivery evidence is missing', () => {
+  const history = generateMockHistory(70, 500, 20);
+  const sessions = history.map((bar) => bar.date);
+  const asOfDate = history[history.length - 1].date;
+  const missingLatestVolume = history.map((bar, index) =>
+    index === history.length - 1 ? { ...bar, volume: null } : bar
+  );
+
+  const volume = evaluateVolumeConfirmation(missingLatestVolume, sessions, asOfDate);
+  assert.equal(volume.rvol.value, null);
+  assert.equal(volume.volumeConfirmationScore.value, 0);
+
+  const breakout = evaluateBreakoutConfirmation({
+    history: missingLatestVolume,
+    marketSessionDates: sessions,
+    asOfDate,
+  });
+  assert.equal(breakout.rvol.value, null);
+  assert.ok(breakout.confirmationScore.value <= 5);
+
+  const profile = evaluateVolumeProfile(missingLatestVolume, 20);
+  assert.equal(profile.pocPrice.value, null);
+  assert.match(profile.rationale, /Insufficient EOD bars/);
+
+  const missingLatestDelivery = history.map((bar, index) =>
+    index === history.length - 1 ? { ...bar, delivPer: null } : bar
+  );
+  const accumulation = evaluateAccumulationDistribution(missingLatestDelivery, sessions, asOfDate);
+  assert.equal(accumulation.deliverySurgeRatio.value, null);
+  assert.equal(accumulation.accumulationScore.value, 0);
+  assert.match(accumulation.rationale, /Insufficient history/);
+});
+
+test('Institutional Footprint never forces a position beyond the ₹25,000 allocation cap', () => {
+  const history = generateMockHistory(70, 30000, 20);
+  const sessions = history.map((bar) => bar.date);
+  const rec = evaluateInstitutionalFootprintRecord({
+    symbol: 'EXPENSIVE',
+    companyName: 'Expensive Share Ltd',
+    series: 'EQ',
+    history,
+    marketSessionDates: sessions,
+    asOfDate: history[history.length - 1].date,
+    sectorRs: 2.5,
+    niftyRs: 1.8,
+  });
+
+  assert.ok(rec);
+  if (!rec) return;
+  assert.equal(rec.positionQuantity, 0);
+  assert.equal(rec.estimatedCapitalRequired, 0);
+  assert.ok(rec.estimatedCapitalRequired <= 25000);
+  assert.ok(rec.target1 >= rec.recommendedEntryZone.high);
+  assert.ok(rec.target2 > rec.target1);
+});
+
+
+test('Confirmed Swing requires a prior breakout followed by a valid retest', () => {
+  const makeBar = (index: number, overrides: Partial<DailyBhavRow> = {}): DailyBhavRow => {
+    const price = 100;
+    return {
+      date: new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
+      symbol: 'RETEST',
+      series: 'EQ',
+      prevClose: price,
+      open: price,
+      high: 101,
+      low: 99,
+      close: price,
+      avgPrice: price,
+      volume: 1000,
+      turnoverLacs: 1000,
+      trades: 100,
+      delivQty: 600,
+      delivPer: 60,
+      ...overrides,
+    };
+  };
+  const base = Array.from({ length: 40 }, (_, index) => makeBar(index));
+  base.push(makeBar(40, { prevClose: 100, open: 102, high: 106, low: 100.5, close: 105, volume: 2000 }));
+  base.push(makeBar(41, { prevClose: 105, open: 102, high: 103, low: 100.5, close: 102, volume: 1200 }));
+  const sessions = base.map((bar) => bar.date);
+  const retest = evaluateBreakoutConfirmation({
+    history: base,
+    marketSessionDates: sessions,
+    asOfDate: base[base.length - 1].date,
+  });
+  assert.equal(retest.retestConfirmation.value, true);
+  assert.equal(retest.closedAboveResistance.value, true);
+  assert.equal(retest.confirmationScore.value, 7);
+
+  const noRetestHistory = base.map((bar, index) =>
+    index === base.length - 1
+      ? { ...bar, high: 103.5, low: 102.7, close: 103 }
+      : bar
+  );
+  const noRetest = evaluateBreakoutConfirmation({
+    history: noRetestHistory,
+    marketSessionDates: sessions,
+    asOfDate: noRetestHistory[noRetestHistory.length - 1].date,
+  });
+  assert.equal(noRetest.retestConfirmation.value, false);
+  assert.ok(noRetest.confirmationScore.value < 7);
+});
+
+
+test('Footprint fundamentals score only metric-level official filing evidence', () => {
+  const baseProfile = {
+    roePct: 15,
+    rocePct: 20,
+    debtToEquity: 0.4,
+    interestCoverage: 4,
+    operatingCashFlowInr: 1000000,
+    financialPeriodEnd: '2026-09-30',
+    asOfDate: '2026-10-15',
+  };
+  const evidence = (source: string) => ({ source });
+  const checksFor = (source: string, overrides: Record<string, 'PASS' | 'FAIL'> = {}) =>
+    ['roePct', 'rocePct', 'debtToEquity', 'interestCoverage', 'operatingCashFlowInr'].map((key) => ({
+      key,
+      source,
+      status: overrides[key] ?? 'PASS',
+    }));
+  const secondaryProfile = {
+    ...baseProfile,
+    checks: checksFor('Screener.in'),
+    metricEvidence: {
+      roePct: evidence('Screener.in'),
+      rocePct: evidence('Screener.in'),
+      debtToEquity: evidence('Screener.in'),
+      interestCoverage: evidence('Screener.in'),
+      operatingCashFlowInr: evidence('Screener.in'),
+    },
+  } as unknown as Parameters<typeof extractOfficialFootprintFundamentals>[0];
+
+  const secondary = extractOfficialFootprintFundamentals(secondaryProfile);
+  assert.equal(secondary.roe, null);
+  assert.equal(secondary.roce, null);
+  assert.equal(secondary.debtToEquity, null);
+  assert.equal(secondary.interestCoverage, null);
+  assert.equal(secondary.operatingCashFlowPositive, null);
+  assert.equal(secondary.reportingPeriod, null);
+  const secondaryScore = evaluateRiskFundamentals({
+    series: 'EQ',
+    riskRewardRatio: 2,
+    fundamentals: secondary,
+  });
+  assert.equal(secondaryScore.fundamentalCoverage.value, 'WAIT_FOR_DATA');
+  assert.equal(secondaryScore.riskFundamentalsScore.value, 0);
+
+  const officialProfile = {
+    ...baseProfile,
+    checks: checksFor('NSE XBRL'),
+    metricEvidence: {
+      roePct: evidence('NSE XBRL'),
+      rocePct: evidence('NSE XBRL'),
+      debtToEquity: evidence('NSE XBRL'),
+      interestCoverage: evidence('NSE XBRL'),
+      operatingCashFlowInr: evidence('NSE XBRL'),
+    },
+  } as unknown as Parameters<typeof extractOfficialFootprintFundamentals>[0];
+  const official = extractOfficialFootprintFundamentals(officialProfile);
+  assert.equal(official.roe, 15);
+  assert.equal(official.roce, 20);
+  assert.equal(official.debtToEquity, 0.4);
+  assert.equal(official.interestCoverage, 4);
+  assert.equal(official.operatingCashFlowPositive, true);
+  assert.equal(official.reportingPeriod, '2026-09-30');
+  const officialScore = evaluateRiskFundamentals({
+    series: 'EQ',
+    riskRewardRatio: 2,
+    fundamentals: official,
+  });
+  assert.equal(officialScore.fundamentalCoverage.value, 'COMPLETE');
+  assert.equal(officialScore.riskFundamentalsScore.value, 10);
+
+  const weakOfficialProfile = {
+    ...officialProfile,
+    checks: checksFor('NSE XBRL', { roePct: 'FAIL', operatingCashFlowInr: 'FAIL' }),
+  } as unknown as Parameters<typeof extractOfficialFootprintFundamentals>[0];
+  const weakOfficial = extractOfficialFootprintFundamentals(weakOfficialProfile);
+  const weakScore = evaluateRiskFundamentals({
+    series: 'EQ',
+    riskRewardRatio: 2,
+    hasCorporateActionGap: false,
+    fundamentals: weakOfficial,
+  });
+  assert.equal(weakScore.fundamentalCoverage.value, 'COMPLETE');
+  assert.equal(weakScore.riskFundamentalsScore.value, 6);
+  assert.equal(weakScore.activeWarnings.value.length, 2);
 });

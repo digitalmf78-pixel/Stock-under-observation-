@@ -4312,7 +4312,10 @@ export class NsePipelineEngine {
       const emaPeriod = closes.length >= 21 ? 21 : isIpo && closes.length >= 3 ? closes.length : 21;
       const ema21Series = this.computeEmaSeries(closes, emaPeriod);
       const ema21 = ema21Series[ema21Series.length - 1] ?? null;
-      const aboveEma21 = ema21 !== null && refTradedClose !== null ? refTradedClose > ema21 : null;
+      // Short IPO EMA proxies are display-only; they cannot satisfy the actual 21-session tier gate.
+      const aboveEma21 = closes.length >= 21 && ema21 !== null && refTradedClose !== null
+        ? refTradedClose > ema21
+        : null;
 
       const ema21FullSeries = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
       const ema44Series = closes.length >= 44 ? this.computeEmaSeries(closes, 44) : [];
@@ -6800,7 +6803,8 @@ export class NsePipelineEngine {
       const emaPeriod = closes.length >= 21 ? 21 : isIpo && closes.length >= 3 ? closes.length : 21;
       const ema21Series = this.computeEmaSeries(closes, emaPeriod);
       const ema21 = ema21Series[ema21Series.length - 1] ?? null;
-      const aboveEma21 = ema21 !== null ? latest.close > ema21 : null;
+      // A shortened IPO EMA is not an EMA21 confirmation.
+      const aboveEma21 = closes.length >= 21 && ema21 !== null ? latest.close > ema21 : null;
       if (aboveEma21 !== true) continue;
 
       const rsi14 =
