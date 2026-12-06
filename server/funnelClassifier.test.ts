@@ -309,7 +309,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 });
 
 describe('Latest-five-session Delivery A/B eligibility', () => {
-  it('accepts A_AND_B and B_ONLY as independent delivery qualification rules', () => {
+  it('accepts A_ONLY and A_AND_B; retains legacy B_ONLY compatibility', () => {
     const noStreakMetadata = { valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
@@ -325,7 +325,7 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
     }), true);
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_ONLY', ...noStreakMetadata,
-    }), false);
+    }), true);
   });
 
   it('does not require five rolling windows or a 30-session diagnostic count for T1/T2', () => {
@@ -346,7 +346,7 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
     assert.equal(classifySwingTier(bOnlyCandidate), 'TIER_1_READY');
   });
 
-  it('keeps A_ONLY diagnostic and preserves strict T3 fallback', () => {
+  it('qualifies A_ONLY for T1/T2 and preserves strict T3 fallback for non-qualified delivery', () => {
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'A_ONLY',
       valid30dCount: 10,
@@ -359,6 +359,11 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
       rvolBand: 'HIGH',
       changePct: 2.1,
     });
-    assert.equal(classifySwingTier(rejectedToT3), 'TIER_3_RVOL_WATCH');
+    assert.equal(classifySwingTier(rejectedToT3), 'TIER_1_READY');
+
+    const noDelivery = baseT1Candidate({
+      deliveryCategory: 'NONE', rvol: 1.9, rvolBand: 'HIGH', changePct: 2.1,
+    });
+    assert.equal(classifySwingTier(noDelivery), 'TIER_3_RVOL_WATCH');
   });
 });
