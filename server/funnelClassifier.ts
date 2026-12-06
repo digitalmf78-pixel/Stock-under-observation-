@@ -115,8 +115,12 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   if (!series || isUnknownOrConflictingSeries(series)) {
     return 'NONE';
   }
-  const isT2t = input.isT2tSeries === true || isTradeToTradeSeries(series);
-  if (series !== 'EQ' && !isTradeToTradeSeries(series)) {
+  const actualT2tSeries = isTradeToTradeSeries(series);
+  if (input.isT2tSeries !== undefined && input.isT2tSeries !== actualT2tSeries) {
+    return 'NONE';
+  }
+  const isT2t = actualT2tSeries;
+  if (series !== 'EQ' && !actualT2tSeries) {
     return 'NONE';
   }
 
