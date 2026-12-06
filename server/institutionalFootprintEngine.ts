@@ -759,7 +759,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   companyName: string;
   series: string;
   history: DailyBhavRow[];
-  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; quantity: number; tradedPrice: number }>;
+  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number }>;
   fnoData?: { isEligible: boolean; priceChangePct: number | null; oiChangePct: number | null };
   sectorRs?: number | null;
   niftyRs?: number | null;
