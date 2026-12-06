@@ -130,7 +130,7 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     assert.equal(both?.deliveryEligibility.passA, true);
     assert.equal(both?.deliveryEligibility.passB, true);
 
-    const neither = make([55, 62, 58, 65, 60]);
+    const neither = make([55, 52, 58, 65, 60]);
     assert.equal(neither?.deliveryEligibility.category, 'NONE');
 
     const missingLatest = make([70, 65, 58, 68, 64], 1);

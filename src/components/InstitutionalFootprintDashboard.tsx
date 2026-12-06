@@ -480,6 +480,29 @@ export function InstitutionalFootprintDashboard() {
                     </div>
 
                     <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                      <div className="font-bold text-slate-900">Delivery A/B Eligibility (Latest 5 NSE Sessions)</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-mono">
+                        <div className={rec.deliveryEligibility.passA ? "text-emerald-700" : "text-rose-700"}>
+                          A · 5D Average ≥60%: {rec.deliveryEligibility.passA ? "PASS" : "FAIL"}
+                        </div>
+                        <div className={rec.deliveryEligibility.passB ? "text-emerald-700" : "text-rose-700"}>
+                          B · Every Day ≥60%: {rec.deliveryEligibility.passB ? "PASS" : "FAIL"}
+                        </div>
+                        <div className="text-slate-700">
+                          5D Average: {rec.deliveryEligibility.average5D === null ? "WAIT" : `${rec.deliveryEligibility.average5D.toFixed(2)}%`}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[10px] font-mono text-slate-600">
+                        {rec.deliveryEligibility.latestFiveDeliveryPct.map((value, index) => (
+                          <span key={index} className="rounded border border-slate-200 px-2 py-1">
+                            Session {index + 1}: {value.toFixed(2)}%
+                          </span>
+                        ))}
+                      </div>
+                      <div className="text-[10px] text-slate-500">{rec.deliveryEligibility.reason}</div>
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
                       <div className="font-bold text-slate-900">Execution Plan &amp; Position Sizing</div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] font-mono text-slate-700">
                         <div>Entry Zone: ₹{rec.recommendedEntryZone.low} – ₹{rec.recommendedEntryZone.high}</div>
