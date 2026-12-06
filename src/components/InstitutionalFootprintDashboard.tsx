@@ -21,7 +21,7 @@ export function InstitutionalFootprintDashboard() {
   const [data, setData] = useState<InstitutionalFootprintScanResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'SELECTED' | ActionableFootprintBucket | 'ALL'>('SELECTED');
+  const [activeTab, setActiveTab] = useState<'SELECTED' | 'FINAL_ENTRY' | ActionableFootprintBucket | 'ALL'>('SELECTED');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
 
@@ -84,10 +84,21 @@ export function InstitutionalFootprintDashboard() {
     void fetchScan();
   }, []);
 
-  const baseRecords = activeTab === 'SELECTED' ? (data?.selectedFinalCandidates || []) : (data?.records || []);
+  const finalEntryCandidates = (data?.selectedFinalCandidates || []).filter((rec) =>
+    (rec.swingTier === 'TIER_1_READY' || rec.swingTier === 'TIER_2_ACCUMULATION') &&
+    !rec.vetoTriggered &&
+    rec.total100Score >= 65 &&
+    rec.riskRewardRatio >= 2
+  );
+  const baseRecords =
+    activeTab === 'SELECTED'
+      ? (data?.selectedFinalCandidates || [])
+      : activeTab === 'FINAL_ENTRY'
+        ? finalEntryCandidates
+        : (data?.records || []);
 
   const filteredRecords = baseRecords.filter((rec) => {
-    if (activeTab !== 'SELECTED' && activeTab !== 'ALL' && rec.actionableBucket !== activeTab) {
+    if (activeTab !== 'SELECTED' && activeTab !== 'FINAL_ENTRY' && activeTab !== 'ALL' && rec.actionableBucket !== activeTab) {
       return false;
     }
     if (searchQuery.trim()) {
@@ -105,6 +116,7 @@ export function InstitutionalFootprintDashboard() {
   });
 
   const selectedCount = data?.selectedFinalCandidates?.length ?? 0;
+  const finalEntryCount = finalEntryCandidates.length;
   const earlyCount = data?.earlyAccumulationCount ?? 0;
   const swingCount = data?.confirmedSwingCount ?? 0;
   const trapCount = data?.distributionTrapCount ?? 0;
@@ -242,7 +254,7 @@ export function InstitutionalFootprintDashboard() {
       )}
 
       {/* Navigation Filter Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <button
           type="button"
           onClick={() => setActiveTab('SELECTED')}
@@ -262,6 +274,28 @@ export function InstitutionalFootprintDashboard() {
           </div>
           <p className="text-[11px] text-slate-600 mt-1">
             Qualifying swing candidates meeting all score &amp; risk rules.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('FINAL_ENTRY')}
+          className={`p-4 rounded-xl border text-left transition-all ${
+            activeTab === 'FINAL_ENTRY'
+              ? 'bg-emerald-50/80 border-emerald-300 shadow-sm ring-1 ring-emerald-300'
+              : 'bg-white border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+              FINAL ENTRY
+            </span>
+            <span className="font-mono text-sm font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded">
+              {finalEntryCount}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-600 mt-1">
+            T1/T2 + Footprint final selection, score ≥65, R:R ≥1:2, no veto.
           </p>
         </button>
 
@@ -404,7 +438,7 @@ export function InstitutionalFootprintDashboard() {
           <Wallet className="w-8 h-8 mx-auto text-slate-400" />
           <div className="font-semibold text-slate-800">No records match the current view and liquidity filter.</div>
           <div className="text-[11px] text-slate-500">
-            {activeTab === 'SELECTED' ? 'Zero candidates met the qualifying criteria. Capital is preserved in cash.' : 'Try adjusting the liquidity sliders or selecting another bucket.'}
+            {activeTab === 'SELECTED' ? 'Zero candidates met the qualifying criteria. Capital is preserved in cash.' : activeTab === 'FINAL_ENTRY' ? 'No stock currently meets both T1/T2 and final Footprint entry filters. Wait for a valid setup; do not force an entry.' : 'Try adjusting the liquidity sliders or selecting another bucket.'}
           </div>
         </div>
       )}
@@ -445,6 +479,11 @@ export function InstitutionalFootprintDashboard() {
                         <span className={`px-2 py-0.5 text-[10px] font-mono font-semibold border rounded-full ${bucketTone}`}>
                           {rec.actionableBucket.replace(/_/g, ' ')}
                         </span>
+                        {rec.swingTier && rec.swingTier !== 'NONE' && (
+                          <span className="px-2 py-0.5 text-[10px] font-mono font-semibold bg-violet-50 text-violet-700 border border-violet-200 rounded-full">
+                            {rec.swingTier === 'TIER_1_READY' ? 'T1' : rec.swingTier === 'TIER_2_ACCUMULATION' ? 'T2' : 'T3'}
+                          </span>
+                        )}
                         <span className="px-2 py-0.5 text-[10px] font-mono bg-blue-50 text-blue-700 border border-blue-200 rounded">
                           Score: {rec.total100Score}/100
                         </span>
