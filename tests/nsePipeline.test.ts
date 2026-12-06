@@ -32,22 +32,22 @@ function makeTradingSessions(
   }));
 }
 
-describe('Delivery A/B recent 5 to maximum 30 trading-session rules', () => {
-  it('qualifies from five valid sessions and extends the lookback up to 30', () => {
+describe('Delivery A/B latest five consecutive trading-session rules', () => {
+  it('qualifies only when the latest five sessions meet both A and B', () => {
     const five = makeTradingSessions(new Array(5).fill(60));
     const fiveRes = computeDeliveryCategoryAtSlice(five, five[4].date, false);
     assert.equal(fiveRes.total30dSessions, 5);
     assert.equal(fiveRes.valid30dCount, 5);
     assert.equal(fiveRes.deliveryCategory, 'A_AND_B');
 
-    const passBOnly = makeTradingSessions([...new Array(5).fill(80), ...new Array(10).fill(40)]);
-    const b = computeDeliveryCategoryAtSlice(passBOnly, passBOnly[14].date, false);
-    assert.equal(b.passA, false);
-    assert.equal(b.passB, true);
-    assert.equal(b.deliveryCategory, 'B_ONLY');
+    const olderFiveOnly = makeTradingSessions([...new Array(5).fill(80), ...new Array(10).fill(40)]);
+    const old = computeDeliveryCategoryAtSlice(olderFiveOnly, olderFiveOnly[14].date, false);
+    assert.equal(old.passA, false);
+    assert.equal(old.passB, false);
+    assert.equal(old.deliveryCategory, 'NONE');
 
-    const passAOnly = makeTradingSessions([...new Array(4).fill(100), ...new Array(26).fill(59)]);
-    const a = computeDeliveryCategoryAtSlice(passAOnly, passAOnly[29].date, false);
+    const latestOneBelow = makeTradingSessions([...new Array(4).fill(100), 59]);
+    const a = computeDeliveryCategoryAtSlice(latestOneBelow, latestOneBelow[4].date, false);
     assert.equal(a.passA, true);
     assert.equal(a.passB, false);
     assert.equal(a.deliveryCategory, 'A_ONLY');
@@ -63,8 +63,8 @@ describe('Delivery A/B recent 5 to maximum 30 trading-session rules', () => {
   });
 });
 
-describe('Dynamic A_AND_B streak diagnostic (not an eligibility gate)', () => {
-  it('tracks diagnostic streaks but eligibility begins once five observations exist', () => {
+describe('Dynamic consecutive rolling A_AND_B eligibility streak', () => {
+  it('requires five consecutive qualifying rolling five-session windows', () => {
     const sessions = makeTradingSessions(new Array(34).fill(63));
     const streak = computeDynamicDeliveryStreak(sessions, false);
     assert.equal(streak.latestCategory, 'A_AND_B');
@@ -73,7 +73,7 @@ describe('Dynamic A_AND_B streak diagnostic (not an eligibility gate)', () => {
     assert.equal(streak.firstStreakDate, sessions[4].date);
   });
 
-  it('resets the diagnostic streak when the current rolling A/B window fails', () => {
+  it('resets the qualifying streak when a rolling A/B window fails', () => {
     const sessions = makeTradingSessions([
       ...new Array(34).fill(70),
       ...new Array(5).fill(0),
@@ -81,7 +81,7 @@ describe('Dynamic A_AND_B streak diagnostic (not an eligibility gate)', () => {
     ]);
     const streak = computeDynamicDeliveryStreak(sessions, false);
     assert.equal(streak.latestCategory, 'A_AND_B');
-    assert.ok(streak.consecutiveStreak > 0);
+    assert.equal(streak.consecutiveStreak, 27);
   });
 });
 
@@ -89,7 +89,7 @@ describe('Missing NSE sessions and series integrity', () => {
   it('fails closed when a delivery value or a market session is missing', () => {
     const withNull = makeTradingSessions([...new Array(29).fill(70), null]);
     const nullResult = computeDeliveryCategoryAtSlice(withNull, withNull[29].date, false);
-    assert.equal(nullResult.deliveryCategory, 'A_AND_B');
+    assert.equal(nullResult.deliveryCategory, 'WAIT_FOR_DATA');
     assert.equal(nullResult.valid30dCount, 29);
     assert.equal(computeAverageDelivery5D(makeTradingSessions([70, 70, 70, Number.NaN, 70]), false), null);
 
@@ -107,6 +107,7 @@ describe('Missing NSE sessions and series integrity', () => {
     const result = computeDeliveryCategoryAtSlice(timeline, marketSessions[29], false);
     assert.equal(result.deliveryCategory, 'A_AND_B');
     assert.equal(result.valid30dCount, 29);
+    assert.ok(computeDynamicDeliveryStreak(timeline, false, marketSessions[29]).consecutiveStreak >= 5);
   });
 
   it('does not allow BE/BZ sessions to qualify as EQ accumulation', () => {
@@ -167,7 +168,9 @@ describe('Historical backfill and live pipeline integration', () => {
 
     const midHistoricalDate = meta.sessionDates[Math.max(40, meta.sessionDates.length - 15)];
     const historicalSnapshot = liveCachedPipeline.getT1T2SnapshotForDate(midHistoricalDate);
-    assert.ok(historicalSnapshot.length > 0);
+    // With the stricter five-window Cycle A rule, a historical date may correctly have no
+    // qualifying stocks. Any returned rows must still be valid T1/T2 candidates from that date.
+    assert.ok(Array.isArray(historicalSnapshot));
     for (const snap of historicalSnapshot.slice(0, 20)) {
       assert.ok(
         snap.swingTier === 'TIER_1_READY' || snap.swingTier === 'TIER_2_ACCUMULATION',

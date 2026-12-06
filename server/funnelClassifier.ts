@@ -10,11 +10,11 @@ export interface DeliverySequenceValidationInput {
   readonly series?: string | null;
   /** True when the security settles on a Trade-to-Trade (BE/BZ) series. */
   readonly isT2tSeries?: boolean;
-  /** Legacy diagnostic only; consecutive A/B streak is not an eligibility requirement. */
+  /** Number of consecutive qualifying rolling five-session A_AND_B windows ending at the latest session. */
   readonly maxConsecutiveRolling5dGt60?: number | null;
-  /** Individual >=60% delivery sessions in the up-to-30-session lookback (>=5 required for B). */
+  /** Diagnostic count of >=60% delivery sessions in the up-to-30-session lookback; not an eligibility shortcut. */
   readonly dailyGt60Count?: number | null;
-  /** Number of valid delivery observations in the up-to-30-session lookback (>=5 required). */
+  /** Number of valid delivery observations in the up-to-30-session diagnostic lookback. */
   readonly valid30dCount?: number | null;
   readonly valid30dSessions?: number | null;
   readonly isIpo?: boolean;
@@ -58,9 +58,9 @@ export function isDeliveryABCategory(category: DeliveryCategory): boolean {
 }
 
 /**
- * Validates the rolling Delivery A/B evidence over up to 30 recent trading sessions.
- * At least five valid observations and at least five >=60% delivery days are required.
- * The consecutive-session field is retained only for backward-compatible diagnostics.
+ * Validates Cycle A using the latest-five-session A/B test and an unbroken run of at least
+ * five qualifying rolling five-session windows. Historical qualifying days elsewhere in the
+ * 30-session diagnostic lookback cannot satisfy the current consecutive-session requirement.
  */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
@@ -90,14 +90,14 @@ export function resolveValidatedDeliveryCategory(
     return 'WAIT_FOR_DATA';
   }
 
-  const dailyCount = input.dailyGt60Count;
-  const hasFiveQualifyingDays =
-    typeof dailyCount === 'number' &&
-    Number.isFinite(dailyCount) &&
-    dailyCount >= 5;
+  const consecutiveWindows = input.maxConsecutiveRolling5dGt60;
+  const hasFiveConsecutiveQualifyingWindows =
+    typeof consecutiveWindows === 'number' &&
+    Number.isFinite(consecutiveWindows) &&
+    consecutiveWindows >= 5;
 
   if (raw === 'A_AND_B') {
-    return hasFiveQualifyingDays ? 'A_AND_B' : 'WAIT_FOR_DATA';
+    return hasFiveConsecutiveQualifyingWindows ? 'A_AND_B' : 'WAIT_FOR_DATA';
   }
 
   // A_ONLY / B_ONLY remain diagnostic categories and never qualify for confirmed A_AND_B.
