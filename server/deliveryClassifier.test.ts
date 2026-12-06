@@ -11,6 +11,7 @@ import {
   describeSeriesDeliveryContext,
   evaluateDeliveryQuantityRatio,
   isTradeToTradeSeries,
+  isDeliveryAB,
   isUnknownOrConflictingSeries,
   normalizeSeriesCode,
   type DeliveryQuantityInput,
@@ -551,3 +552,16 @@ describe('Trade-to-Trade (BE/BZ) settlement classification & accumulation clarit
 
 
 
+
+describe('Stock selection Delivery A OR B eligibility helper', () => {
+  it('accepts A_AND_B and A_ONLY, but rejects NONE and WAIT_FOR_DATA', () => {
+    assert.equal(isDeliveryAB('A_AND_B'), true);
+    assert.equal(isDeliveryAB('A_ONLY'), true);
+    assert.equal(isDeliveryAB('NONE'), false);
+    assert.equal(isDeliveryAB('WAIT_FOR_DATA'), false);
+  });
+
+  it('preserves the legacy B_ONLY category as eligible without making it a required path', () => {
+    assert.equal(isDeliveryAB('B_ONLY'), true);
+  });
+});

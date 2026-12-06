@@ -229,6 +229,15 @@ export async function createExpressApp(
     }
   });
 
+  // Separate diagnostic view for BE/BZ Trade-to-Trade securities; never feeds EQ selection.
+  app.get('/api/t2t-watch', (_req, res) => {
+    try {
+      res.json(nsePipeline.getT2TExclusionWatch());
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   // Delivery A/B, RVOL, Liquidity, Fundamental & Swing Tier Screener
   app.get('/api/screener', (req, res) => {
     try {

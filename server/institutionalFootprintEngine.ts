@@ -1,4 +1,8 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
+import {
+  buildSeriesDeliveryTimeline,
+  computeDeliveryCategoryAtSlice,
+} from './deliveryClassifier.ts';
 import type {
   AccumulationDistributionMetrics,
   ActionableFootprintBucket,
@@ -750,12 +754,60 @@ export function evaluateInstitutionalFootprintRecord(params: {
   niftyRs?: number | null;
   hasCorporateActionGap?: boolean;
   fundamentals?: any;
+  marketSessionDates?: string[];
+  asOfDate?: string;
 }): InstitutionalFootprintRecord | null {
   const liquidity = evaluateLiquidityEngine({ symbol: params.symbol, series: params.series, history: params.history });
   if (!liquidity.liquidityPass.value) {
     return null;
   }
 
+  const latestHistoryDate = params.history[params.history.length - 1]?.date ?? '';
+  const deliveryAsOfDate = params.asOfDate ?? latestHistoryDate;
+  const deliveryTimeline = buildSeriesDeliveryTimeline(
+    params.history.map((bar) => ({ date: bar.date, series: bar.series, delivPer: bar.delivPer })),
+    params.series,
+    params.marketSessionDates
+  );
+  const deliveryResult =
+    latestHistoryDate === deliveryAsOfDate
+      ? computeDeliveryCategoryAtSlice(deliveryTimeline, deliveryAsOfDate, false)
+      : {
+          deliveryCategory: 'WAIT_FOR_DATA' as const,
+          passA: false,
+          passB: false,
+          rolling5dGt60Count: 0,
+          maxConsecutiveRolling5dGt60: 0,
+          dailyGt60Count: 0,
+          valid30dCount: 0,
+          total30dSessions: 0,
+        };
+  const latestFive = deliveryTimeline.slice(-5);
+  const latestFiveValid = latestFive.length === 5 && latestFive.every((bar) =>
+    bar.series?.trim().toUpperCase() === 'EQ' &&
+    typeof bar.delivPer === 'number' &&
+    Number.isFinite(bar.delivPer) &&
+    bar.delivPer >= 0 &&
+    bar.delivPer <= 100
+  );
+  const deliveryAverage5D = latestFiveValid
+    ? Number((latestFive.reduce((sum, bar) => sum + (bar.delivPer as number), 0) / 5).toFixed(2))
+    : null;
+  const deliveryEligibility = {
+    category: deliveryResult.deliveryCategory,
+    passA: deliveryResult.passA,
+    passB: deliveryResult.passB,
+    average5D: deliveryAverage5D,
+    latestFiveDeliveryPct: latestFiveValid ? latestFive.map((bar) => bar.delivPer as number) : [],
+    reason:
+      deliveryResult.deliveryCategory === 'A_AND_B'
+        ? 'A PASS: latest 5-session average >=60%; B PASS: every one of the latest 5 sessions >=60%.'
+        : deliveryResult.deliveryCategory === 'A_ONLY'
+          ? 'A PASS: latest 5-session average >=60%; B FAIL: at least one of the latest 5 sessions is below 60%. A is independently eligible.'
+          : deliveryResult.deliveryCategory === 'NONE'
+            ? 'A and B both fail, or the security is not eligible EQ series.'
+            : 'WAIT: latest EOD session or five consecutive valid EQ delivery observations are missing.',
+  };
   const priceStruct = evaluatePriceStructure(params.history);
   const volConf = evaluateVolumeConfirmation(params.history);
   const vol20 = evaluateVolumeProfile(params.history, 20);
@@ -814,6 +866,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
 
   return {
     symbol: params.symbol.trim().toUpperCase(),
+    deliveryEligibility,
     eodDate: params.history[params.history.length - 1]?.date ?? '',
     companyName: params.companyName || params.symbol,
     actionableBucket: bucket,

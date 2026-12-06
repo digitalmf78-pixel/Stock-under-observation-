@@ -424,7 +424,7 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     assert.notEqual(earlyEval.bars[earlyEval.bars.length - 1].deliveryCategory, 'A_AND_B');
   });
 
-  it('separates OHLCV_6M_PROXY from VERIFIED_DELIV_AB cleanly and reports isolated metricsByBasis', () => {
+  it('separates OHLCV proxy from verified A-or-B delivery and reports isolated metricsByBasis', () => {
     const sessions = listTradingDaysInRange('2026-04-01', '2026-11-27').slice(0, 120);
     assert.ok(sessions.length >= 120);
 
@@ -496,8 +496,8 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
         volume,
         turnoverLacs: Number(((close * volume) / 100_000).toFixed(2)),
         trades: 1200,
-        delivQty: Math.round(volume * 0.7),
-        delivPer: 70,
+        delivQty: Math.round(volume * (i === 98 ? 0.59 : 0.70)),
+        delivPer: i === 98 ? 59 : 70,
       });
     }
 
@@ -538,13 +538,13 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     assert.equal(proxyTrades[0].delivPer, null);
     assert.equal(proxyTrades[0].series, null);
 
-    // 3) Verify verified delivery trade on sessions[98] is VERIFIED_DELIV_AB with EQ series & A_AND_B
+    // 3) Verify A_ONLY is eligible on sessions[98] even though the latest five-session B condition fails
     const verifiedTrades = all6mResult.trades.filter(
       (t) => t.signalBasis === 'VERIFIED_DELIV_AB'
     );
     assert.equal(verifiedTrades.length, 1);
     assert.equal(verifiedTrades[0].signalDate, sessions[98]);
-    assert.equal(verifiedTrades[0].deliveryCategory, 'A_AND_B');
+    assert.equal(verifiedTrades[0].deliveryCategory, 'A_ONLY');
     assert.equal(verifiedTrades[0].series, 'EQ');
     assert.equal(verifiedTrades[0].outcome, 'TARGET_HIT');
 

@@ -127,6 +127,14 @@ export interface RiskFundamentalsResult {
 
 export interface InstitutionalFootprintRecord {
   symbol: string;
+  deliveryEligibility: {
+    category: import('./trading.ts').DeliveryCategory;
+    passA: boolean;
+    passB: boolean;
+    average5D: number | null;
+    latestFiveDeliveryPct: number[];
+    reason: string;
+  };
   eodDate: string;
   companyName: string;
   actionableBucket: ActionableFootprintBucket;

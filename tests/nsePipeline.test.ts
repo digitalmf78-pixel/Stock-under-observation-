@@ -182,12 +182,27 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(snap.closePrice, exactRow.close);
     }
 
+    const t2tWatch = liveCachedPipeline.getT2TExclusionWatch();
+    assert.equal(t2tWatch.total, t2tWatch.rows.length);
+    for (const row of t2tWatch.rows) {
+      assert.ok(row.series === 'BE' || row.series === 'BZ');
+      assert.equal(row.status, 'EXCLUDED_T2T');
+      assert.ok(row.reason.includes('excluded from the EQ Stock Selection'));
+      assert.ok(row.recentSessions.length <= 5);
+      const history = liveCachedPipeline.getHistoryForSymbol(row.symbol);
+      assert.ok(history.some((bar) => bar.date === row.lastSeenDate && bar.series === row.series));
+      assert.ok(!liveCachedPipeline.getAllSymbols().includes(row.symbol), `${row.symbol} leaked into the EQ screener universe`);
+    }
+
     const allRows = liveCachedPipeline.getAllScreenerRows();
     const cycleARows = allRows.filter(
       (r) => r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
     );
     for (const row of cycleARows) {
-      assert.equal(row.deliveryCategory, 'A_AND_B');
+      assert.ok(
+        row.deliveryCategory === 'A_AND_B' || row.deliveryCategory === 'A_ONLY',
+        `${row.symbol} entered T1/T2 without A-or-B eligibility: ${row.deliveryCategory}`
+      );
       assert.ok((row.valid30dSessions ?? 0) >= 5, `${row.symbol} entered T1/T2 with fewer than five valid observations`);
       const history = liveCachedPipeline.getHistoryForSymbol(row.symbol);
       assert.ok(history.length > 0, `Missing history for Cycle A stock ${row.symbol}`);
@@ -203,9 +218,16 @@ describe('Historical backfill and live pipeline integration', () => {
         row.isIpo
       );
       assert.equal(slice.passA, true, `${row.symbol} failed passA on re-evaluation`);
-      assert.equal(slice.passB, true, `${row.symbol} failed passB on re-evaluation`);
+      assert.equal(
+        slice.passB,
+        slice.deliveryCategory === 'A_AND_B',
+        `${row.symbol} B classification is inconsistent with its five daily values`
+      );
       const streak = computeDynamicDeliveryStreak(seriesTimeline, row.isIpo, asOfDate);
-      assert.ok(streak.latestCategory === 'A_AND_B', `${row.symbol} failed A/B re-evaluation`);
+      assert.ok(
+        streak.latestCategory === 'A_AND_B' || streak.latestCategory === 'A_ONLY',
+        `${row.symbol} failed A-or-B re-evaluation`
+      );
     }
   });
 
@@ -349,15 +371,14 @@ describe('Historical backfill and live pipeline integration', () => {
     fundMap.set('TESTEQ', { symbol: 'TESTEQ', instrumentType: 'EQUITY' });
     assert.equal(verify('TESTEQ', 'EQ'), true);
 
-    // 2. Verified BE with valid NSE evidence
+    // 2. BE/BZ remain recognisable in historical NSE data, but are excluded from final EQ selection.
     latestMap.set('TESTBE', { date: '2026-12-01', series: 'BE' });
     fundMap.set('TESTBE', { symbol: 'TESTBE', instrumentType: 'EQUITY' });
-    assert.equal(verify('TESTBE', 'BE'), true);
+    assert.equal(verify('TESTBE', 'BE'), false);
 
-    // 3. Verified BZ with valid NSE evidence
     latestMap.set('TESTBZ', { date: '2026-12-01', series: 'BZ' });
     fundMap.set('TESTBZ', { symbol: 'TESTBZ', instrumentType: 'EQUITY' });
-    assert.equal(verify('TESTBZ', 'BZ'), true);
+    assert.equal(verify('TESTBZ', 'BZ'), false);
 
     // 4. SM and ST exclusion
     latestMap.set('TESTSM', { date: '2026-12-01', series: 'SM' });

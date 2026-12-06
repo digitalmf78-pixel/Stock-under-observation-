@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { OverviewView } from './components/OverviewView';
 import { ScreenerView } from './components/ScreenerView';
+import { T2TWatchView } from './components/T2TWatchView';
 import { IpoSentimentView } from './components/IpoSentimentView';
 import { CatalystGateView } from './components/CatalystGateView';
 import { StockDetailView } from './components/StockDetailView';
@@ -67,6 +68,7 @@ type TabKey =
   | 'bot'
   | 'paper'
   | 'screener'
+  | 't2t'
   | 'ipo'
   | 'catalysts'
   | 'stock'
@@ -520,6 +522,7 @@ export default function App() {
     { key: 'bot', label: 'Open-Source Bot (v3)', icon: Bot },
     { key: 'paper', label: 'Paper Trading & Picks', icon: Wallet },
     { key: 'screener', label: 'Delivery & RVOL Screener', icon: Filter },
+    { key: 't2t', label: 'T2T Exclusion Watch (BE/BZ)', icon: ShieldCheck },
     { key: 'ipo', label: 'IPO Sentiment & Analysis', icon: Layers },
     { key: 'catalysts', label: '3M Results & Catalyst Gate', icon: CalendarClock },
     { key: 'footprint', label: 'Institutional Footprint', icon: ShieldCheck },
@@ -534,6 +537,7 @@ export default function App() {
     bot: 'Open-Source v3 Swing Trading Bot',
     paper: 'Paper Trading Journal, Strategy P&L & All-Filter Picks',
     screener: 'Delivery A/B & RVOL Screener',
+    t2t: 'T2T Exclusion Watch (BE/BZ)',
     ipo: 'IPO Sentiment & Analysis (<1Y)',
     catalysts: '3M Results Priority & Rejection Gate',
     footprint: 'Institutional Footprint Swing Engine',
@@ -548,6 +552,7 @@ export default function App() {
     bot: 'v3 Swing Bot',
     paper: 'Paper & Picks',
     screener: 'Screener',
+    t2t: 'T2T Watch',
     ipo: 'IPO Analysis',
     catalysts: '3M Catalysts',
     footprint: 'Footprint',
@@ -1297,6 +1302,13 @@ export default function App() {
                 topSectors={(overview?.sectorSentiment || []).slice(0, 3)}
                 watchlistSymbols={watchlistSet}
                 onToggleWatchlist={handleToggleWatchlist}
+                externalReloadSeq={scannerReloadSeq}
+              />
+            )}
+
+            {activeTab === 't2t' && (
+              <T2TWatchView
+                onSelectSymbol={handleSelectSymbol}
                 externalReloadSeq={scannerReloadSeq}
               />
             )}
