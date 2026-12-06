@@ -454,7 +454,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       const screenerSymbols = new Set(engine.getAllScreenerRows().map((r) => r.symbol));
       assert.deepEqual(
         Array.from(screenerSymbols).sort(),
-        ['VALID_BE', 'VALID_BZ', 'VALID_EQ', 'VALID_TRUST_CORP']
+        ['VALID_EQ', 'VALID_TRUST_CORP']
       );
 
       // Unknown / non-equity symbols must NOT leak into signals or T1/T2 snapshot either
@@ -673,23 +673,13 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       assert.equal(eqRow.deliveryCategory, 'A_AND_B');
       assert.equal(eqRow.swingTier, 'TIER_1_READY');
 
-      // 3. BE & BZ with 100% delivery are flagged T2T, NEVER A/B or T1/T2, while T2T_BE_RVOL tracks T3 RVOL
-      const beRow = bySym.get('T2T_BE_RVOL')!;
-      assert.equal(beRow.series, 'BE');
-      assert.equal(beRow.isT2tSeries, true);
-      assert.equal(beRow.settlementSeriesType, 'T2T_MANDATORY');
-      assert.equal(beRow.deliveryCategory, 'NONE');
-      assert.equal(beRow.deliveryStatus, 'T2T_MANDATORY_DELIVERY');
-      assert.equal(beRow.swingTier, 'TIER_3_RVOL_WATCH');
-      assert.ok((beRow.rvol ?? 0) > 1.5);
-      assert.equal(beRow.aboveEma21, true);
-
-      const bzRow = bySym.get('T2T_BZ_FLAT')!;
-      assert.equal(bzRow.series, 'BZ');
-      assert.equal(bzRow.isT2tSeries, true);
-      assert.equal(bzRow.settlementSeriesType, 'T2T_MANDATORY');
-      assert.equal(bzRow.deliveryCategory, 'NONE');
-      assert.equal(bzRow.swingTier, 'NONE');
+      // 3. BE/BZ history is retained, but neither series enters the final EQ screener.
+      for (const [symbol, expectedSeries] of [['T2T_BE_RVOL', 'BE'], ['T2T_BZ_FLAT', 'BZ']] as const) {
+        assert.equal(bySym.has(symbol), false, `${symbol} must stay outside final EQ selection`);
+        const history = engine.getHistoryForSymbol(symbol);
+        assert.ok(history.length > 0, `${symbol} history must remain available for diagnostics`);
+        assert.equal(history[history.length - 1].series, expectedSeries);
+      }
 
       // 4. Missing series must fail closed: it is not a verified Mainboard row
       // and must never be defaulted to EQ or enter the eligible screener universe.
@@ -708,9 +698,11 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       assert.equal(snapSet.has('SER_CONFLICT'), false);
 
       const beSignals = engine.querySignals({ q: 'T2T_BE_RVOL', date: latestIso }).rows;
-      for (const s of beSignals) {
-        assert.notEqual(s.watchlistStatus, 'WATCH');
-        assert.notEqual(s.setupType, 'Delivery Accumulation');
+      assert.ok(beSignals.length > 0, 'High-RVOL BE history should remain visible in the diagnostic signal log');
+      for (const signal of beSignals) {
+        assert.equal(signal.watchlistStatus, 'SKIP');
+        assert.ok(signal.skipReasons.some((reason: string) => reason.includes('T2T Mandatory Delivery')));
+        assert.notEqual(signal.setupType, 'Delivery Accumulation');
       }
       assert.equal(engine.querySignals({ q: 'SER_UNKNOWN', date: latestIso }).rows.length, 0);
       assert.equal(engine.querySignals({ q: 'SER_CONFLICT', date: latestIso }).rows.length, 0);
