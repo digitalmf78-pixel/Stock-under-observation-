@@ -284,8 +284,19 @@ export async function createExpressApp(
   app.get('/api/institutional-footprint/scan', (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-      const result = institutionalFootprintStore.runScan(forceRefresh);
-      return res.json(result);
+      const scanResult = institutionalFootprintStore.runScan(forceRefresh);
+      const tierBySymbol = new Map(
+        nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
+      );
+      const attachTier = (record: (typeof scanResult.records)[number]) => ({
+        ...record,
+        swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
+      });
+      return res.json({
+        ...scanResult,
+        selectedFinalCandidates: scanResult.selectedFinalCandidates.map(attachTier),
+        records: scanResult.records.map(attachTier),
+      });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
     }
@@ -378,7 +389,19 @@ export async function createExpressApp(
       }
 
       await nsePipeline.refreshFundamentalsAndCatalystsAsync();
-      const scan = institutionalFootprintStore.runScan(true);
+      const scanResult = institutionalFootprintStore.runScan(true);
+      const tierBySymbol = new Map(
+        nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
+      );
+      const attachTier = (record: (typeof scanResult.records)[number]) => ({
+        ...record,
+        swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
+      });
+      const scan = {
+        ...scanResult,
+        selectedFinalCandidates: scanResult.selectedFinalCandidates.map(attachTier),
+        records: scanResult.records.map(attachTier),
+      };
       return res.json({
         scan,
         refreshResults,
