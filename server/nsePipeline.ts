@@ -419,11 +419,6 @@ export class NsePipelineEngine {
     return this.sessionDates.length;
   }
 
-  /** Returns the validated NSE trading-session calendar used by delivery-window checks. */
-  public getTradingSessionDates(): string[] {
-    return [...this.sessionDates];
-  }
-
   public isRecentHistoryComplete(): boolean {
     return this.bhavcopyAudit?.recentHistoryComplete ?? false;
   }
