@@ -11,6 +11,7 @@ import {
 } from './filePersistence.ts';
 import { periodHeaderToIso } from './indianFundamentals.ts';
 import { periodLabelToEndDate } from './services/fundamentalService.ts';
+import { nsePipeline } from './nsePipeline.ts';
 import {
   getCachedBhavcopyDates,
   isNseTradingDay,
