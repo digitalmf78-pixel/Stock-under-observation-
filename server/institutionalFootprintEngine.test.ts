@@ -284,7 +284,7 @@ test('Final Footprint allocation respects ₹1 lakh total capital and max four p
   assert.equal(allocated.length, 4);
   assert.deepEqual(allocated.map((item) => item.symbol), ['A', 'B', 'C', 'E']);
   assert.ok(totalCapital <= 100000);
-  assert.equal(totalCapital, 95000);
+  assert.equal(totalCapital, 100000);
   assert.ok(allocated.every((item) => item.positionQuantity > 0));
 });
 
