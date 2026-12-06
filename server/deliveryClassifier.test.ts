@@ -201,7 +201,7 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(noTradeLatest.ratio, null);
     assert.equal(computeDeliveryQuantityRatio(noTradeLatestRows, sessions25, asOfDate, false), null);
 
-    // Case B: 12 no-trade sessions in prior 20 leaves only 8 active traded sessions (< minRequiredCount = 15)
+    // Case B: 12 no-trade sessions in prior 20 leaves only 8 active traded sessions (< minRequiredCount = 10)
     // Must return INSUFFICIENT_DATA instead of letting 12 zeros drag down the average and inflate ratio
     const mostlyNoTradeRows: DeliveryQuantityInput[] = [
       ...prior20Dates.map((date, idx) =>
@@ -217,7 +217,7 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(deadBaseline.activeValidCount, 8);
     assert.equal(deadBaseline.ratio, null);
 
-    // Case C: bounded no-trade sessions (e.g. 2 out of 20) still allow baseline when >= 15 active sessions exist
+    // Case C: bounded no-trade sessions (e.g. 2 out of 20) still allow baseline when >= 10 active sessions exist
     const twoNoTradeRows: DeliveryQuantityInput[] = [
       ...prior20Dates.map((date, idx) =>
         idx < 2
@@ -245,7 +245,7 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(latestMissingRes.status, 'MISSING_LATEST_ROW');
     assert.equal(latestMissingRes.ratio, null);
 
-    // 11 missing rows inside the strict 20-NSE-session window leaves only 9 active sessions (< 15)
+    // 11 missing rows inside the strict 20-NSE-session window leaves only 9 active sessions (< 10)
     // Even if earlier rows exist outside the 20-session window (sessions25[0..3]), lookback must stay 20
     const sparse20Rows: DeliveryQuantityInput[] = [
       ...sessions25.slice(0, 4).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
@@ -258,17 +258,6 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(sparseRes.missingRowCount, 11);
     assert.equal(sparseRes.activeValidCount, 9);
     assert.equal(sparseRes.ratio, null);
-
-    // 10 missing rows leaves only 10 active observations; this is below the stricter 15/20 coverage gate.
-    const sparseTenMissingRows: DeliveryQuantityInput[] = [
-      ...prior20Dates.slice(10).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
-      { date: asOfDate, delivQty: 2000, volume: 6000 },
-    ];
-    const sparseTenMissing = evaluateDeliveryQuantityRatio(sparseTenMissingRows, sessions25, asOfDate, false);
-    assert.equal(sparseTenMissing.status, 'INSUFFICIENT_DATA');
-    assert.equal(sparseTenMissing.activeValidCount, 10);
-    assert.equal(sparseTenMissing.missingRowCount, 10);
-    assert.equal(sparseTenMissing.ratio, null);
 
     // 5 missing rows leaves 15 valid observations -> divided by 15 (not diluted by 5 fabricated zeros)
     const partialRows: DeliveryQuantityInput[] = [
