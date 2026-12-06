@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dispatchBhavcopyArchiveWorkflow } from './githubBhavcopyArchive.ts';
+
+test('Bhavcopy archive dispatch clearly reports missing Google AI Studio secret', async () => {
+  let called = false;
+  const result = await dispatchBhavcopyArchiveWorkflow({
+    env: {},
+    fetchImpl: (async () => {
+      called = true;
+      return new Response(null, { status: 204 });
+    }) as typeof fetch,
+  });
+  assert.equal(result.status, 'NOT_CONFIGURED');
+  assert.match(result.message, /BHAVCOPY_GITHUB_TOKEN/);
+  assert.equal(called, false);
+});
+
+test('Bhavcopy archive dispatch triggers the main-branch GitHub workflow without exposing token', async () => {
+  let requestUrl = '';
+  let requestInit: RequestInit | undefined;
+  const result = await dispatchBhavcopyArchiveWorkflow({
+    env: {
+      BHAVCOPY_GITHUB_TOKEN: 'test-secret-token',
+      BHAVCOPY_GITHUB_REPOSITORY: 'digitalmf78-pixel/Stock-under-observation-',
+      BHAVCOPY_ARCHIVE_WORKFLOW: 'bhavcopy-archive.yml',
+      BHAVCOPY_ARCHIVE_REF: 'main',
+    },
+    fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      requestUrl = String(input);
+      requestInit = init;
+      return new Response(null, { status: 204 });
+    }) as typeof fetch,
+  });
+
+  assert.equal(result.status, 'TRIGGERED');
+  assert.match(requestUrl, /actions\/workflows\/bhavcopy-archive\.yml\/dispatches$/);
+  assert.equal((requestInit?.headers as Record<string, string>).Authorization, 'Bearer test-secret-token');
+  assert.deepEqual(JSON.parse(String(requestInit?.body)), { ref: 'main' });
+  assert.equal(JSON.stringify(result).includes('test-secret-token'), false);
+});
+
+test('Bhavcopy archive dispatch reports GitHub permission failures safely', async () => {
+  const result = await dispatchBhavcopyArchiveWorkflow({
+    env: { BHAVCOPY_GITHUB_TOKEN: 'test-secret-token' },
+    fetchImpl: (async () =>
+      new Response(JSON.stringify({ message: 'Resource not accessible by integration' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch,
+  });
+
+  assert.equal(result.status, 'FAILED');
+  assert.match(result.message, /HTTP 403/);
+  assert.equal(result.message.includes('test-secret-token'), false);
+});
