@@ -79,6 +79,7 @@ import {
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import { authRateLimiter } from './server/authRateLimiter.ts';
+import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -987,7 +988,8 @@ export async function createExpressApp(
           await nsePipeline.reloadAsync();
           syncT1T2DailySnapshots();
         }
-        return res.json(result);
+        const archivePersistence = await dispatchBhavcopyArchiveWorkflow();
+        return res.json({ ...result, archivePersistence });
       }
       const catchup = await syncLatestBhavcopiesCatchup(30);
       if (catchup.downloadedDates.length > 0 || catchup.repairedDates.length > 0) {
@@ -1005,6 +1007,7 @@ export async function createExpressApp(
         sessionsLoaded: overview.sessionsLoaded,
         bhavcopyHealth: overview.bhavcopyHealth,
         message: catchup.message,
+        archivePersistence: await dispatchBhavcopyArchiveWorkflow(),
       });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
@@ -1049,6 +1052,7 @@ export async function createExpressApp(
         bhavcopyHealth: overview.bhavcopyHealth,
         bulkDeals30D: bulkStore.deals.length,
         message: catchup.message,
+        archivePersistence: await dispatchBhavcopyArchiveWorkflow(),
       });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });

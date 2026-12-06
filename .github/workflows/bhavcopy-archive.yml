@@ -1,0 +1,49 @@
+name: Persist NSE Bhavcopy Archive
+
+on:
+  # NSE EOD files are generally published after 18:00 IST.
+  # Retry window in the script handles delayed publication.
+  schedule:
+    - cron: '45 13 * * 1-6'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nse-bhavcopy-archive
+  cancel-in-progress: false
+
+jobs:
+  sync-and-persist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Download and validate daily NSE Bhavcopy files
+        run: bunx tsx scripts/sync-bhavcopy-archive.ts
+
+      - name: Persist validated daily CSV files to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/cache/delivery/
+          if git diff --cached --quiet; then
+            echo "No new or repaired Bhavcopy files to commit."
+          else
+            git commit -m "Persist NSE Bhavcopy archive"
+            git push origin HEAD:main
+          fi

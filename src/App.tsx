@@ -143,7 +143,7 @@ export default function App() {
   // 1-click Full Scanner Reload state
   const [scannerReloading, setScannerReloading] = useState(false);
   const [scannerReloadSeq, setScannerReloadSeq] = useState(0);
-  const [scannerNotice, setScannerNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(
+  const [scannerNotice, setScannerNotice] = useState<{ tone: 'ok' | 'err' | 'warn'; text: string } | null>(
     null
   );
   const [authState, setAuthState] = useState<ClientAuthState>(() => getAuthStateSnapshot());
@@ -321,13 +321,23 @@ export default function App() {
         downloadedDates?: string[];
         message?: string;
         error?: string;
+        archivePersistence?: {
+          status?: 'TRIGGERED' | 'NOT_CONFIGURED' | 'FAILED';
+          message?: string;
+          workflowUrl?: string;
+        };
       }>(res);
       await fetchOverview(false);
       setScannerReloadSeq((n) => n + 1);
       setStockRefreshSeq((n) => n + 1);
+      const archiveQueued = json.archivePersistence?.status === 'TRIGGERED';
       setScannerNotice({
-        tone: 'ok',
-        text: json.message || `Scanner reloaded through EOD ${json.latestSessionDate || ''}.`,
+        tone: archiveQueued ? 'ok' : 'warn',
+        text: [
+          json.message || `Scanner reloaded through EOD ${json.latestSessionDate || ''}.`,
+          json.archivePersistence?.message ||
+            'Permanent GitHub archive status was not returned by the server.',
+        ].join(' '),
       });
     } catch (err) {
       setScannerNotice({
@@ -1217,7 +1227,9 @@ export default function App() {
                 className={`mb-4 px-4 py-2.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
                   scannerNotice.tone === 'ok'
                     ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                    : scannerNotice.tone === 'warn'
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-rose-50 border-rose-200 text-rose-900'
                 }`}
               >
                 <span className="font-mono leading-relaxed">{scannerNotice.text}</span>
