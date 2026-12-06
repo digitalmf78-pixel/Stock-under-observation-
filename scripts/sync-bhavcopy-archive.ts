@@ -14,9 +14,7 @@ async function main(): Promise<void> {
   let lastResult: Awaited<ReturnType<typeof syncLatestBhavcopiesCatchup>> | null = null;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    lastResult = await syncLatestBhavcopiesCatchup(45, {
-      minSessions: 200,
-    });
+    lastResult = await syncLatestBhavcopiesCatchup(45, { minSessions: 200 });
     const audit = auditBhavcopyArchiveContinuity({
       minSessions: 200,
       recentLookbackCalendarDays: 45,
@@ -35,9 +33,7 @@ async function main(): Promise<void> {
           validatedFileCount: audit.validatedFileCount,
           recentHistoryComplete: audit.recentHistoryComplete,
           recentMissingSessionDates: audit.recentMissingSessionDates,
-          invalidRecentFiles: audit.invalidFiles
-            .filter((file) => file.fileDate && file.fileDate >= lastResult!.latestExpectedEodDate.slice(0, 10))
-            .map((file) => file.filename),
+          invalidFiles: audit.invalidFiles.map((file) => file.filename),
         },
         null,
         2
