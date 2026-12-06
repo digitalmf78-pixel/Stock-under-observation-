@@ -29,6 +29,8 @@ export interface GitHubBhavcopyReaderOptions {
 }
 
 const inFlightByDirectory = new Map<string, Promise<GitHubBhavcopyReadResult>>();
+const recentResultByDirectory = new Map<string, { checkedAt: number; result: GitHubBhavcopyReadResult }>();
+const MINIMUM_RECHECK_INTERVAL_MS = 60_000;
 
 /**
  * Hydrate the local Bhavcopy cache from the public GitHub archive.
@@ -44,7 +46,17 @@ export async function syncGitHubBhavcopyArchiveToLocal(
   const existing = inFlightByDirectory.get(deliveryDir);
   if (existing) return existing;
 
-  const task = syncArchive({ ...options, rootDir, deliveryDir }).finally(() => {
+  // Avoid querying GitHub on every API request while still checking often
+  // enough to pick up the evening EOD archive without restarting the app.
+  const recent = recentResultByDirectory.get(deliveryDir);
+  if (recent && Date.now() - recent.checkedAt < MINIMUM_RECHECK_INTERVAL_MS) {
+    return recent.result;
+  }
+
+  const task = syncArchive({ ...options, rootDir, deliveryDir }).then((result) => {
+    recentResultByDirectory.set(deliveryDir, { checkedAt: Date.now(), result });
+    return result;
+  }).finally(() => {
     inFlightByDirectory.delete(deliveryDir);
   });
   inFlightByDirectory.set(deliveryDir, task);
