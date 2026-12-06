@@ -621,6 +621,18 @@ export function InstitutionalFootprintDashboard() {
                           <div className="text-[11px] text-slate-600">Interest Coverage: {rec.riskFundamentals?.interestCoverage?.value == null ? 'NOT AVAILABLE' : rec.riskFundamentals.interestCoverage.value}</div>
                           <div className="text-[11px] text-slate-600">Operating Cash Flow: {rec.riskFundamentals?.operatingCashFlowPositive?.value == null ? 'NOT AVAILABLE' : rec.riskFundamentals.operatingCashFlowPositive.value ? 'POSITIVE' : 'NEGATIVE'}</div>
                           <div className="text-[10px] text-slate-500">Reporting period: {rec.riskFundamentals?.reportingPeriod?.value || 'NOT AVAILABLE'}</div>
+                          <div className="text-[10px] text-slate-500">Veto Triggered: {rec.riskFundamentals?.vetoTriggered?.value ? 'YES' : 'NO'} · Warnings: {rec.riskFundamentals?.activeWarnings?.value?.length ?? 0}</div>
+                          {rec.riskFundamentals?.vetoReason?.value && (
+                            <div className="text-[10px] font-semibold text-rose-700">Veto reason: {rec.riskFundamentals.vetoReason.value}</div>
+                          )}
+                          {rec.riskFundamentals?.activeWarnings?.value?.length ? (
+                            <div className="rounded-md bg-amber-50 border border-amber-200 p-2 space-y-1">
+                              <div className="text-[10px] font-semibold text-amber-800">Risk warnings</div>
+                              {rec.riskFundamentals.activeWarnings.value.map((warning, index) => (
+                                <div key={`${rec.symbol}-risk-warning-${index}`} className="text-[10px] text-amber-800">{warning}</div>
+                              ))}
+                            </div>
+                          ) : null}
                           <div className="text-[10px] text-slate-500">{rec.riskFundamentals?.rationale || 'Fundamental rationale NOT AVAILABLE.'}</div>
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
