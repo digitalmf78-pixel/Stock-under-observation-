@@ -137,6 +137,8 @@ export interface InstitutionalFootprintRecord {
   };
   eodDate: string;
   companyName: string;
+  /** Current NSE screener tier; NONE when the symbol is not currently in T1/T2/T3. */
+  swingTier?: import('./trading.ts').SwingTier;
   actionableBucket: ActionableFootprintBucket;
   liquidity: LiquidityEngineResult;
   priceStructure: PriceStructureResult;
