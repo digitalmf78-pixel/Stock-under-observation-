@@ -38,10 +38,35 @@ export function computeMedian(numbers: number[]): number | null {
   return Number(sorted[mid].toFixed(2));
 }
 
+function alignHistoryToSessions(
+  history: DailyBhavRow[],
+  marketSessionDates: string[] | undefined,
+  count: number,
+  asOfDate?: string
+): Array<DailyBhavRow | null> | null {
+  const anchor = asOfDate || history.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '');
+  if (!anchor) return null;
+  if (!marketSessionDates || marketSessionDates.length === 0) {
+    const rows = history.filter((bar) => bar.date <= anchor).sort((a, b) => a.date.localeCompare(b.date));
+    return rows.length >= count ? rows.slice(-count) : null;
+  }
+  const sessions = Array.from(new Set(marketSessionDates))
+    .filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date) && date <= anchor)
+    .sort((a, b) => a.localeCompare(b));
+  if (sessions.length < count) return null;
+  const byDate = new Map<string, DailyBhavRow>();
+  for (const bar of history) {
+    if (bar.date <= anchor) byDate.set(bar.date, bar);
+  }
+  return sessions.slice(-count).map((date) => byDate.get(date) ?? null);
+}
+
 export function evaluateLiquidityEngine(params: {
   symbol: string;
   series: string;
   history: DailyBhavRow[];
+  marketSessionDates?: string[];
+  asOfDate?: string;
   min20dMedianCr?: number;
   min60dMedianCr?: number;
 }): LiquidityEngineResult {
@@ -50,18 +75,37 @@ export function evaluateLiquidityEngine(params: {
   const min20 = params.min20dMedianCr ?? 10.0;
   const min60 = params.min60dMedianCr ?? 5.0;
 
-  const validHist = params.history.filter(
-    (h) => h && typeof h.close === 'number' && h.close > 0 && typeof h.turnoverLacs === 'number'
+  const validHist = params.history.filter((h) =>
+    h &&
+    h.series.trim().toUpperCase() === ser &&
+    typeof h.close === 'number' &&
+    Number.isFinite(h.close) &&
+    h.close > 0 &&
+    typeof h.turnoverLacs === 'number' &&
+    Number.isFinite(h.turnoverLacs) &&
+    h.turnoverLacs >= 0
   );
+  const aligned20 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 20, params.asOfDate);
+  const aligned60 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 60, params.asOfDate);
+  const toTurnoverCr = (bar: DailyBhavRow | null): number | null => {
+    if (!bar) return 0; // No security row on an NSE session is treated as no traded turnover.
+    const value = bar.turnoverLacs;
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value / 100 : null;
+  };
+  const alignedTurnovers20 = aligned20?.map(toTurnoverCr) ?? null;
+  const alignedTurnovers60 = aligned60?.map(toTurnoverCr) ?? null;
+  const turnovers20 = alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
+    ? alignedTurnovers20
+    : params.marketSessionDates?.length ? [] : validHist.slice(-20).map((h) => (h.turnoverLacs as number) / 100);
+  const turnovers60 = alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
+    ? alignedTurnovers60
+    : params.marketSessionDates?.length ? [] : validHist.slice(-60).map((h) => (h.turnoverLacs as number) / 100);
 
-  const turnovers20 = validHist.slice(-20).map((h) => (h.turnoverLacs ?? 0) / 100);
-  const turnovers60 = validHist.slice(-60).map((h) => (h.turnoverLacs ?? 0) / 100);
-
-  const median20 = computeMedian(turnovers20);
-  const median60 = computeMedian(turnovers60);
+  const median20 = turnovers20.length === 20 ? computeMedian(turnovers20) : null;
+  const median60 = turnovers60.length === 60 ? computeMedian(turnovers60) : null;
 
   const avgTradedValue =
-    turnovers20.length > 0
+    turnovers20.length === 20
       ? Number((turnovers20.reduce((a, b) => a + b, 0) / turnovers20.length).toFixed(2))
       : null;
 
@@ -244,9 +288,18 @@ export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureR
   };
 }
 
-export function evaluateVolumeConfirmation(history: DailyBhavRow[]): VolumeConfirmationResult {
-  const valid = history.filter((h) => h && typeof h.volume === 'number' && typeof h.close === 'number');
-  if (valid.length < 21) {
+export function evaluateVolumeConfirmation(
+  history: DailyBhavRow[],
+  marketSessionDates?: string[],
+  asOfDate?: string
+): VolumeConfirmationResult {
+  const aligned = alignHistoryToSessions(history, marketSessionDates, 21, asOfDate);
+  const valid = aligned && aligned.every((h) =>
+    h !== null &&
+    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume >= 0 &&
+    typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0
+  ) ? aligned as DailyBhavRow[] : [];
+  if (valid.length !== 21) {
     return {
       currentVolVs20Avg: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
       rvol: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
@@ -260,36 +313,36 @@ export function evaluateVolumeConfirmation(history: DailyBhavRow[]): VolumeConfi
 
   const latest = valid[valid.length - 1];
   const volumes = valid.map((h) => h.volume as number);
-  const avg20Vol = volumes.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
+  const avg20Vol = volumes.slice(0, 20).reduce((a, b) => a + b, 0) / 20;
   const currentVol = latest.volume as number;
-  const rvol = Number((currentVol / Math.max(1, avg20Vol)).toFixed(2));
+  const rvol = avg20Vol > 0 ? Number((currentVol / avg20Vol).toFixed(2)) : null;
 
   const recentBars = valid.slice(-5);
   let upVol = 0;
   let downVol = 0;
   for (let i = 1; i < recentBars.length; i++) {
-    const prev = recentBars[i - 1].close ?? 100;
-    const curr = recentBars[i].close ?? 100;
-    const vol = recentBars[i].volume ?? 1000;
+    const prev = recentBars[i - 1].close as number;
+    const curr = recentBars[i].close as number;
+    const vol = recentBars[i].volume as number;
     if (curr >= prev) upVol += vol;
     else downVol += vol;
   }
 
   const volBalance = upVol >= downVol * 1.2 ? 'ACCUMULATION_VOLUME' : downVol >= upVol * 1.2 ? 'DISTRIBUTION_VOLUME' : 'NEUTRAL';
-  const breakoutExp = rvol >= 1.5;
+  const breakoutExp = rvol !== null && rvol >= 1.5;
   const pullbackContraction = volumes[volumes.length - 1] < volumes[volumes.length - 2] && latest.close! >= valid[valid.length - 2].close!;
 
-  // 15 Pts Max for Volume Confirmation
+  // 15 Pts Max for Volume Confirmation; unavailable RVOL contributes no points.
   let pts = 0;
-  if (rvol >= 1.2) pts += 5;
-  if (rvol >= 2.0) pts += 3;
+  if (rvol !== null && rvol >= 1.2) pts += 5;
+  if (rvol !== null && rvol >= 2.0) pts += 3;
   if (volBalance === 'ACCUMULATION_VOLUME') pts += 4;
   if (breakoutExp || pullbackContraction) pts += 3;
   pts = Math.min(15, Math.max(0, pts));
 
   return {
     currentVolVs20Avg: {
-      value: Number((currentVol / Math.max(1, avg20Vol)).toFixed(2)),
+      value: rvol,
       provenance: 'DERIVED_METRIC',
       calculationRationale: 'Latest session volume relative to 20-session average volume.',
     },
@@ -318,7 +371,7 @@ export function evaluateVolumeConfirmation(history: DailyBhavRow[]): VolumeConfi
       provenance: 'INFERRED_PATTERN',
       calculationRationale: `Volume confirmation score (${pts}/15) based on RVOL and volume balance.`,
     },
-    rationale: `Volume Confirmation Score: ${pts}/15. RVOL: ${rvol}x, Balance: ${volBalance}.`,
+    rationale: `Volume Confirmation Score: ${pts}/15. RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}, Balance: ${volBalance}.`,
   };
 }
 
@@ -326,11 +379,16 @@ export function evaluateVolumeProfile(
   history: DailyBhavRow[],
   windowSize = 20
 ): VolumeProfileResult {
-  const slice = history.slice(-windowSize).filter(
-    (h) => h && typeof h.high === 'number' && typeof h.low === 'number' && typeof h.close === 'number' && (h.volume ?? 0) >= 0
+  const slice = history.slice(-windowSize);
+  const hasCompleteWindow = slice.length === windowSize && slice.every((h) =>
+    h &&
+    typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
+    typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0 &&
+    typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
+    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume >= 0
   );
 
-  if (slice.length === 0) {
+  if (!hasCompleteWindow) {
     return {
       sessionWindow: { value: windowSize, provenance: 'CONFIRMED_FACT', calculationRationale: `Window ${windowSize}` },
       provenance: { value: 'OHLCV_RANGE_APPROXIMATION', provenance: 'DERIVED_METRIC', calculationRationale: 'OHLCV range approx' },
@@ -359,7 +417,7 @@ export function evaluateVolumeProfile(
   }
 
   for (const bar of slice) {
-    const vol = bar.volume ?? 1000;
+    const vol = bar.volume as number;
     const barLow = bar.low ?? minPrice;
     const barHigh = bar.high ?? maxPrice;
     const barRange = Math.max(0.01, barHigh - barLow);
@@ -438,16 +496,28 @@ export function evaluateVolumeProfile(
   };
 }
 
-export function evaluateAccumulationDistribution(history: DailyBhavRow[]): AccumulationDistributionMetrics {
-  const valid = history.filter((h) => h && typeof h.close === 'number' && typeof h.delivPer === 'number');
-  if (valid.length < 10) {
+export function evaluateAccumulationDistribution(
+  history: DailyBhavRow[],
+  marketSessionDates?: string[],
+  asOfDate?: string
+): AccumulationDistributionMetrics {
+  const recentAligned = alignHistoryToSessions(history, marketSessionDates, 10, asOfDate);
+  const validRecent = recentAligned && recentAligned.every((h) =>
+    h !== null &&
+    h.series.trim().toUpperCase() === 'EQ' &&
+    typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
+    typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
+    typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0 &&
+    typeof h.delivPer === 'number' && Number.isFinite(h.delivPer) && h.delivPer >= 0 && h.delivPer <= 100
+  ) ? recentAligned as DailyBhavRow[] : [];
+  if (validRecent.length !== 10) {
     return {
       deliverySurgeRatio: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
       deliveryTurnoverCr: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
       persistenceScore: { value: 0, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      priceStabilityScore: { value: 50, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
+      priceStabilityScore: { value: 0, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
       higherLowStructure: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      supportAbsorptionScore: { value: 50, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
+      supportAbsorptionScore: { value: 0, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
       candleClosePositionRatio: { value: null, provenance: 'CONFIRMED_FACT', calculationRationale: 'Insufficient data' },
       accumulationScore: { value: 0, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
       distributionScore: { value: 0, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
@@ -456,28 +526,42 @@ export function evaluateAccumulationDistribution(history: DailyBhavRow[]): Accum
     };
   }
 
-  const latest = valid[valid.length - 1];
-  const delivPers = valid.map((h) => h.delivPer ?? 0);
-  const medianDeliv = computeMedian(delivPers.slice(-50)) || 45;
-  const latestDeliv = latest.delivPer ?? 0;
-  const deliverySurgeRatio = Number((latestDeliv / Math.max(1, medianDeliv)).toFixed(2));
+  const recent = validRecent;
+  const latest = recent[recent.length - 1];
+  const delivPers = recent.map((h) => h.delivPer as number);
+  const priorDelivery = history
+    .filter((h) =>
+      h.date < latest.date &&
+      h.series.trim().toUpperCase() === 'EQ' &&
+      typeof h.delivPer === 'number' &&
+      Number.isFinite(h.delivPer) &&
+      h.delivPer >= 0 &&
+      h.delivPer <= 100
+    )
+    .slice(-50)
+    .map((h) => h.delivPer as number);
+  const medianDeliv = priorDelivery.length === 50 ? computeMedian(priorDelivery) : null;
+  const latestDeliv = latest.delivPer as number;
+  const deliverySurgeRatio = medianDeliv !== null && medianDeliv > 0
+    ? Number((latestDeliv / medianDeliv).toFixed(2))
+    : null;
 
-  const turnoverCr = ((latest.turnoverLacs ?? 0) / 100) * (latestDeliv / 100);
-  const recentDelivs = delivPers.slice(-10);
-  const highDelivDays = recentDelivs.filter((d) => d >= 55).length;
+  const turnoverCr = typeof latest.turnoverLacs === 'number' && Number.isFinite(latest.turnoverLacs) && latest.turnoverLacs >= 0
+    ? (latest.turnoverLacs / 100) * (latestDeliv / 100)
+    : null;
+  const highDelivDays = delivPers.filter((d) => d >= 55).length;
   const persistenceScore = Math.min(100, Math.round((highDelivDays / 10) * 100));
 
-  const recentLows = valid.slice(-5).map((h) => h.low ?? h.close as number);
+  const recentLows = recent.slice(-5).map((h) => h.low as number);
   const higherLowStructure = recentLows[recentLows.length - 1] >= recentLows[0] * 0.98;
   const priceStabilityScore = higherLowStructure ? 75 : 45;
 
-  const high = latest.high ?? latest.close ?? 100;
-  const low = latest.low ?? latest.close ?? 100;
-  const close = latest.close ?? 100;
-  const range = Math.max(0.01, high - low);
-  const candleClosePositionRatio = Number(((close - low) / range).toFixed(2));
+  const high = latest.high as number;
+  const low = latest.low as number;
+  const close = latest.close as number;
+  const candleClosePositionRatio = high > low ? Number(((close - low) / (high - low)).toFixed(2)) : null;
 
-  const supportAbsorptionScore = Math.min(
+  const supportAbsorptionScore = candleClosePositionRatio === null ? 0 : Math.min(
     100,
     Math.max(
       0,
@@ -485,17 +569,20 @@ export function evaluateAccumulationDistribution(history: DailyBhavRow[]): Accum
     )
   );
 
+  const deliverySurgeBonus = deliverySurgeRatio === null ? 0 : deliverySurgeRatio >= 1.2 ? 20 : 10;
   let rawAccum = Math.round(
-    persistenceScore * 0.35 + supportAbsorptionScore * 0.45 + (deliverySurgeRatio >= 1.2 ? 20 : 10)
+    persistenceScore * 0.35 + supportAbsorptionScore * 0.45 + deliverySurgeBonus
   );
   rawAccum = Math.min(100, Math.max(0, rawAccum));
 
   // 15 Pts Max for Accumulation
   const accumPts = Math.round((rawAccum / 100) * 15);
 
-  let distScore = Math.round(
-    (latestDeliv < 35 ? 40 : 10) + (candleClosePositionRatio < 0.3 ? 40 : 10) + (!higherLowStructure ? 20 : 0)
-  );
+  let distScore = candleClosePositionRatio === null
+    ? 0
+    : Math.round(
+        (latestDeliv < 35 ? 40 : 10) + (candleClosePositionRatio < 0.3 ? 40 : 10) + (!higherLowStructure ? 20 : 0)
+      );
   distScore = Math.min(100, Math.max(0, distScore));
 
   let dominant: 'ACCUMULATION' | 'DISTRIBUTION' | 'NEUTRAL' = 'NEUTRAL';
@@ -506,10 +593,12 @@ export function evaluateAccumulationDistribution(history: DailyBhavRow[]): Accum
     deliverySurgeRatio: {
       value: deliverySurgeRatio,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `Latest delivery % (${latestDeliv}%) relative to 50D median delivery (${medianDeliv}%).`,
+      calculationRationale: medianDeliv === null
+        ? 'NOT AVAILABLE: 50 prior valid EQ delivery observations are required for a delivery baseline.'
+        : `Latest delivery % (${latestDeliv}%) relative to 50D median delivery (${medianDeliv}%).`,
     },
     deliveryTurnoverCr: {
-      value: Number(turnoverCr.toFixed(2)),
+      value: turnoverCr === null ? null : Number(turnoverCr.toFixed(2)),
       provenance: 'DERIVED_METRIC',
       calculationRationale: 'Estimated delivered turnover in Cr.',
     },
@@ -634,8 +723,15 @@ export function evaluateRelativeStrength(params: {
 
 export function evaluateBreakoutConfirmation(params: {
   history: DailyBhavRow[];
+  marketSessionDates?: string[];
+  asOfDate?: string;
 }): BreakoutConfirmationResult {
-  const valid = params.history.filter((h) => h && typeof h.close === 'number' && typeof h.high === 'number');
+  const valid = params.history.filter((h) =>
+    h &&
+    typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
+    typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
+    typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0
+  );
   if (valid.length < 20) {
     return {
       resistanceLevel: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
@@ -653,27 +749,33 @@ export function evaluateBreakoutConfirmation(params: {
   const resistance = prevHighs.length > 0 ? Math.max(...prevHighs) : (latest.close ?? 100);
 
   const closedAbove = latest.close !== null && latest.close > resistance;
-  const volumes = valid.map((h) => h.volume ?? 1000);
-  const avgVol20 = volumes.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
-  const rvol = Number(((latest.volume ?? avgVol20) / Math.max(1, avgVol20)).toFixed(2));
+  const alignedVolume = alignHistoryToSessions(params.history, params.marketSessionDates, 21, params.asOfDate);
+  const volumeWindowValid = alignedVolume && alignedVolume.every((bar) =>
+    bar !== null &&
+    typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
+  );
+  const avgVol20 = volumeWindowValid
+    ? (alignedVolume as DailyBhavRow[]).slice(0, 20).reduce((sum, bar) => sum + (bar.volume as number), 0) / 20
+    : 0;
+  const currentVol = volumeWindowValid ? (alignedVolume as DailyBhavRow[])[20].volume as number : null;
+  const rvol = currentVol !== null && avgVol20 > 0 ? Number((currentVol / avgVol20).toFixed(2)) : null;
 
-  const highVal = latest.high ?? latest.close ?? 100;
-  const lowVal = latest.low ?? latest.close ?? 100;
-  const closeVal = latest.close ?? 100;
-  const range = Math.max(0.01, highVal - lowVal);
-  const strongClose = (closeVal - lowVal) / range >= 0.7;
+  const highVal = latest.high as number;
+  const lowVal = latest.low as number;
+  const closeVal = latest.close as number;
+  const strongClose = highVal > lowVal && (closeVal - lowVal) / (highVal - lowVal) >= 0.7;
 
-  // 10 Pts Max for Breakout & Retest Confirmation
-  let pts = 3;
+  // Only evidence-backed points are awarded; retest remains unscored until confirmed.
+  let pts = 0;
   if (closedAbove) pts += 4;
-  if (rvol >= 1.5) pts += 2;
+  if (rvol !== null && rvol >= 1.5) pts += 2;
   if (strongClose) pts += 1;
   pts = Math.min(10, Math.max(0, pts));
 
   return {
     resistanceLevel: { value: Number(resistance.toFixed(2)), provenance: 'DERIVED_METRIC', calculationRationale: 'Highest high across preceding 25 sessions.' },
     closedAboveResistance: { value: closedAbove, provenance: 'CONFIRMED_FACT', calculationRationale: `Latest close ₹${latest.close} vs Resistance ₹${resistance}.` },
-    rvol: { value: rvol, provenance: 'DERIVED_METRIC', calculationRationale: 'Relative volume compared to 20-session average volume.' },
+    rvol: { value: rvol, provenance: 'DERIVED_METRIC', calculationRationale: rvol === null ? 'WAIT_FOR_DATA: 20 prior and one current valid NSE-session volume observations are required.' : 'Relative volume compared to 20-session average volume.' },
     strongCandleClose: { value: strongClose, provenance: 'INFERRED_PATTERN', calculationRationale: 'Candle closed in upper 30% of its daily range.' },
     retestConfirmation: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Retest confirmation pending subsequent session validation.' },
     confirmationScore: {
@@ -681,7 +783,7 @@ export function evaluateBreakoutConfirmation(params: {
       provenance: 'INFERRED_PATTERN',
       calculationRationale: `Breakout confirmation score (${pts}/10) based on resistance clearance and RVOL.`,
     },
-    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, RVOL: ${rvol}x.`,
+    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}.`,
   };
 }
 
@@ -768,15 +870,25 @@ export function evaluateInstitutionalFootprintRecord(params: {
   marketSessionDates?: string[];
   asOfDate?: string;
 }): InstitutionalFootprintRecord | null {
-  const liquidity = evaluateLiquidityEngine({ symbol: params.symbol, series: params.series, history: params.history });
+  const normalizedSeries = params.series.trim().toUpperCase();
+  const seriesHistory = params.history
+    .filter((bar) => bar.series.trim().toUpperCase() === normalizedSeries)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const liquidity = evaluateLiquidityEngine({
+    symbol: params.symbol,
+    series: normalizedSeries,
+    history: seriesHistory,
+    marketSessionDates: params.marketSessionDates,
+    asOfDate: params.asOfDate,
+  });
   if (!liquidity.liquidityPass.value) {
     return null;
   }
 
-  const latestHistoryDate = params.history[params.history.length - 1]?.date ?? '';
+  const latestHistoryDate = seriesHistory[seriesHistory.length - 1]?.date ?? '';
   const deliveryAsOfDate = params.asOfDate ?? latestHistoryDate;
   const deliveryTimeline = buildSeriesDeliveryTimeline(
-    params.history.map((bar) => ({ date: bar.date, series: bar.series, delivPer: bar.delivPer })),
+    seriesHistory.map((bar) => ({ date: bar.date, series: bar.series, delivPer: bar.delivPer })),
     params.series,
     params.marketSessionDates
   );
@@ -819,22 +931,45 @@ export function evaluateInstitutionalFootprintRecord(params: {
             ? 'A and B both fail, or the security is not eligible EQ series.'
             : 'WAIT: latest EOD session or five consecutive valid EQ delivery observations are missing.',
   };
-  const priceStruct = evaluatePriceStructure(params.history);
-  const volConf = evaluateVolumeConfirmation(params.history);
-  const vol20 = evaluateVolumeProfile(params.history, 20);
-  const vol60 = evaluateVolumeProfile(params.history, 60);
-  const accumDist = evaluateAccumulationDistribution(params.history);
+  const priceStruct = evaluatePriceStructure(seriesHistory);
+  const volConf = evaluateVolumeConfirmation(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
+  const vol20 = evaluateVolumeProfile(seriesHistory, 20);
+  const vol60 = evaluateVolumeProfile(seriesHistory, 60);
+  const accumDist = evaluateAccumulationDistribution(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
   const bigPlayer = evaluateBigPlayerEvidence({ symbol: params.symbol, bulkDeals: params.bulkDeals, fnoData: params.fnoData });
   const relStr = evaluateRelativeStrength({ sectorRs: params.sectorRs, niftyRs: params.niftyRs });
-  const breakout = evaluateBreakoutConfirmation({ history: params.history });
+  const breakout = evaluateBreakoutConfirmation({
+    history: seriesHistory,
+    marketSessionDates: params.marketSessionDates,
+    asOfDate: deliveryAsOfDate,
+  });
 
-  const latestClose = params.history[params.history.length - 1]?.close ?? 100;
-  const recentLow = Math.min(...params.history.slice(-10).map((h) => h.low ?? latestClose));
+  const latestBar = seriesHistory[seriesHistory.length - 1];
+  const latestClose = latestBar?.close;
+  const recentLows = seriesHistory.slice(-10).map((bar) => bar.low);
+  if (
+    typeof latestClose !== 'number' || !Number.isFinite(latestClose) || latestClose <= 0 ||
+    recentLows.length < 5 ||
+    recentLows.some((low) => typeof low !== 'number' || !Number.isFinite(low) || low <= 0)
+  ) return null;
+
+  const recentLow = Math.min(...recentLows as number[]);
   const stopLoss = Number(Math.min(latestClose * 0.95, recentLow * 0.98).toFixed(2));
-  const riskPerShare = Math.max(0.5, latestClose - stopLoss);
-  const target1 = Number((latestClose + riskPerShare * 2).toFixed(2)); // 1:2 R:R
-  const target2 = Number((latestClose + riskPerShare * 3).toFixed(2)); // 1:3 R:R
-  const riskRewardRatio = Number(((target1 - latestClose) / riskPerShare).toFixed(2));
+  const entryZone = {
+    low: Number((latestClose * 0.99).toFixed(2)),
+    high: Number((latestClose * 1.01).toFixed(2)),
+  };
+  const riskPerShare = entryZone.high - stopLoss;
+  if (!Number.isFinite(riskPerShare) || riskPerShare <= 0) return null;
+  const twoRiskTarget = entryZone.high + riskPerShare * 2;
+  const resistance = breakout.resistanceLevel.value;
+  const target1 = Number((
+    typeof resistance === 'number' && Number.isFinite(resistance) && resistance > entryZone.high
+      ? Math.min(resistance, twoRiskTarget)
+      : twoRiskTarget
+  ).toFixed(2));
+  const target2 = Number((entryZone.high + riskPerShare * 3).toFixed(2));
+  const riskRewardRatio = Number(((target1 - entryZone.high) / riskPerShare).toFixed(2));
 
   const riskFund = evaluateRiskFundamentals({
     series: params.series,
@@ -867,13 +1002,15 @@ export function evaluateInstitutionalFootprintRecord(params: {
     bucket = 'EARLY_ACCUMULATION';
   }
 
-  // Position Sizing (Capital ₹1,00,000; allocation ~₹25,000; risk ₹500–₹1,000)
-  const capital = 100000;
+  // Position Sizing: never force one share beyond the ₹25,000 allocation or ₹1,000 risk cap.
   const maxAllocation = 25000;
   const targetRisk = 750; // midpoint of ₹500 - ₹1,000
-  const positionQty = Math.max(1, Math.floor(targetRisk / riskPerShare));
-  const estimatedCapital = Math.min(maxAllocation, positionQty * latestClose);
-  const finalQty = Math.max(1, Math.floor(estimatedCapital / latestClose));
+  const riskBudgetQty = riskPerShare <= 1000
+    ? Math.max(1, Math.floor(targetRisk / riskPerShare))
+    : 0;
+  const allocationQty = Math.floor(maxAllocation / entryZone.high);
+  const finalQty = Math.max(0, Math.min(riskBudgetQty, allocationQty));
+  const estimatedCapital = Number((finalQty * entryZone.high).toFixed(2));
 
   return {
     symbol: params.symbol.trim().toUpperCase(),
@@ -902,7 +1039,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
       riskFundamentals: subRiskFund,
     },
     total100Score: clampedTotal,
-    recommendedEntryZone: { low: Number((latestClose * 0.99).toFixed(2)), high: Number((latestClose * 1.01).toFixed(2)) },
+    recommendedEntryZone: entryZone,
     stopLoss,
     target1,
     target2,
