@@ -168,6 +168,34 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
 });
 
 
+test('Institutional Footprint hard-vetoes an unverified split-sized discontinuity in NSE history', () => {
+  const history = generateMockHistory(70, 500, 20);
+  // Simulate a 5:1 split-sized price discontinuity without attaching official action proof.
+  for (let i = 35; i < history.length; i++) {
+    const bar = history[i];
+    bar.open = (bar.open as number) / 5;
+    bar.high = (bar.high as number) / 5;
+    bar.low = (bar.low as number) / 5;
+    bar.close = (bar.close as number) / 5;
+    bar.prevClose = bar.prevClose === null ? null : (bar.prevClose as number) / 5;
+    bar.avgPrice = bar.avgPrice === null ? null : (bar.avgPrice as number) / 5;
+    bar.volume = (bar.volume as number) * 5;
+    bar.delivQty = (bar.delivQty as number) * 5;
+  }
+
+  const rec = evaluateInstitutionalFootprintRecord({
+    symbol: 'SPLITGAP',
+    companyName: 'Split Gap Test Ltd',
+    series: 'EQ',
+    history,
+  });
+
+  assert.notEqual(rec, null);
+  assert.equal(rec?.riskFundamentals.vetoTriggered.value, true);
+  assert.ok(rec?.riskFundamentals.vetoReason.value?.includes('corporate action gap'));
+  assert.ok(rec?.riskFundamentals.activeWarnings.value.some((warning) => warning.includes('corporate action gap')));
+});
+
 test('Institutional Footprint fails closed when EOD volume or delivery evidence is missing', () => {
   const history = generateMockHistory(70, 500, 20);
   const sessions = history.map((bar) => bar.date);
