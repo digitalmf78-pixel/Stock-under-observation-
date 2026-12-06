@@ -16,7 +16,21 @@ export class InstitutionalFootprintStore {
     const meta = nsePipeline.getScreenerSessionMeta();
     const latestDate = (meta && meta.latestDate) ? String(meta.latestDate) : '';
     const rows = (meta && meta.rows) ? meta.rows : [];
-    const activeDate: string = latestDate && latestDate.trim() ? latestDate : '2026-12-04';
+    const activeDate: string = latestDate.trim();
+
+    if (!activeDate) {
+      return {
+        asOfDate: '',
+        totalAnalyzed: 0,
+        rejectedCount: 0,
+        earlyAccumulationCount: 0,
+        confirmedSwingCount: 0,
+        distributionTrapCount: 0,
+        selectionStatusMessage: 'WAIT_FOR_DATA – latest NSE trading session is unavailable.',
+        selectedFinalCandidates: [],
+        records: [],
+      };
+    }
 
     if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0) {
       const records = Array.from(this.cache.values());
@@ -46,7 +60,9 @@ export class InstitutionalFootprintStore {
     this.cache.clear();
     this.lastScannedDate = activeDate;
 
-    for (const row of rows.slice(0, 150)) {
+    // Analyze the complete NSE screener universe; an arbitrary 150-row cap can
+    // silently omit valid candidates based on screener sort order.
+    for (const row of rows) {
       const sym = row.symbol;
       const history = nsePipeline.getHistoryForSymbol(sym);
       if (!history || history.length < 20) continue;
