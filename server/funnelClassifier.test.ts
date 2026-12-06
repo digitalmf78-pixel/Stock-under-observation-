@@ -367,3 +367,46 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
     assert.equal(classifySwingTier(noDelivery), 'TIER_3_RVOL_WATCH');
   });
 });
+
+
+describe('Fail-closed tier count reconciliation', () => {
+  it('recomputes cached tier labels from explicit data and demotes incomplete T1/T2 to NONE or T3', () => {
+    const rows: SequentialFunnelRowInput[] = [
+      {
+        symbol: 'STALE_T1',
+        deliveryCategory: 'A_AND_B',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        rvolBand: 'HIGH',
+        swingTier: 'TIER_1_READY',
+      },
+      {
+        symbol: 'STALE_T2',
+        deliveryCategory: 'A_AND_B',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 3,
+        aboveEma21: true,
+        rvolBand: 'LOW',
+        swingTier: 'TIER_2_ACCUMULATION',
+      },
+      {
+        symbol: 'VERIFIED_T3',
+        deliveryCategory: 'WAIT_FOR_DATA',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 2,
+        rvol: 1.8,
+        rvolBand: 'HIGH',
+        changePct: 1.2,
+        swingTier: 'TIER_1_READY',
+      },
+    ];
+
+    const counts = computeFunnelTierCounts(rows);
+    assert.equal(counts.tier1ReadyCount, 0);
+    assert.equal(counts.tier2AccumulationCount, 0);
+    assert.equal(counts.tier3RvolWatchCount, 1);
+    assert.equal(counts.noneCount, 2);
+  });
+});
