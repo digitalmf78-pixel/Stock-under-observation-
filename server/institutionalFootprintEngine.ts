@@ -870,6 +870,9 @@ export function evaluateRiskFundamentals(params: {
   const warnings: string[] = fundamentalMetrics
     .filter((metric) => metric.value !== null && metric.value !== undefined && metric.status === 'FAIL')
     .map((metric) => `Official filing metric failed: ${metric.label}.`);
+  if (params.hasCorporateActionGap === undefined) {
+    warnings.push('Corporate-action discontinuity check NOT AVAILABLE; this risk check is not verified.');
+  }
   let veto = false;
   let vetoReason: string | null = null;
 
