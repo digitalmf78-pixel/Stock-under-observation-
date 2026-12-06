@@ -175,7 +175,20 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     assert.equal(totalPartitioned, stocks.length);
 
     const counts = computeFunnelTierCounts(
-      stocks.map((s) => ({ swingTier: classifySwingTier(s) }))
+      stocks.map((s) => ({
+        symbol: s.symbol,
+        series: s.series,
+        deliveryCategory: s.deliveryCategory,
+        avgTurnover20DCr: s.avgTurnover20DCr,
+        liquidityPass: s.liquidityPass,
+        aboveEma21: s.aboveEma21,
+        delivQtyRatio: s.delivQtyRatio,
+        rvol: s.rvol,
+        rvolBand: s.rvolBand,
+        changePct: s.changePct,
+        rsi14: s.rsi14,
+        swingTier: classifySwingTier(s),
+      }))
     );
     assert.equal(counts.tier1ReadyCount, 1);
     assert.equal(counts.tier2AccumulationCount, 2);
