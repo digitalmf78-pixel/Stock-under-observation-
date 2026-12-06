@@ -6349,6 +6349,66 @@ export class NsePipelineEngine {
     };
   }
 
+  public getT2TExclusionWatch(): {
+    latestDate: string;
+    total: number;
+    rows: Array<{
+      symbol: string;
+      series: 'BE' | 'BZ';
+      lastSeenDate: string;
+      close: number | null;
+      volume: number | null;
+      deliveryQty: number | null;
+      deliveryPct: number | null;
+      recentSessions: Array<{ date: string; deliveryPct: number | null; close: number | null; volume: number | null }>;
+      status: 'EXCLUDED_T2T';
+      reason: string;
+    }>;
+  } {
+    this.ensureLoaded();
+    const rows: Array<{
+      symbol: string;
+      series: 'BE' | 'BZ';
+      lastSeenDate: string;
+      close: number | null;
+      volume: number | null;
+      deliveryQty: number | null;
+      deliveryPct: number | null;
+      recentSessions: Array<{ date: string; deliveryPct: number | null; close: number | null; volume: number | null }>;
+      status: 'EXCLUDED_T2T';
+      reason: string;
+    }> = [];
+
+    for (const [symbol, latest] of this.latestBhavcopySeriesBySymbol.entries()) {
+      if (latest.series !== 'BE' && latest.series !== 'BZ') continue;
+      const history = (this.historyBySymbol.get(symbol) ?? [])
+        .filter((bar) => bar.series === latest.series && bar.date <= latest.date)
+        .sort((left, right) => right.date.localeCompare(left.date));
+      const latestBar = history[0];
+      if (!latestBar) continue;
+      rows.push({
+        symbol,
+        series: latest.series,
+        lastSeenDate: latestBar.date,
+        close: latestBar.close,
+        volume: latestBar.volume,
+        deliveryQty: latestBar.delivQty,
+        deliveryPct: latestBar.delivPer,
+        recentSessions: history.slice(0, 5).map((bar) => ({
+          date: bar.date,
+          deliveryPct: bar.delivPer,
+          close: bar.close,
+          volume: bar.volume,
+        })),
+        status: 'EXCLUDED_T2T',
+        reason: 'Trade-to-Trade series (BE/BZ) is excluded from the EQ Stock Selection and BUY pipeline.',
+      });
+    }
+
+    rows.sort((left, right) => right.lastSeenDate.localeCompare(left.lastSeenDate) || left.symbol.localeCompare(right.symbol));
+    return { latestDate: this.latestSessionDate, total: rows.length, rows };
+  }
+
   public getAllSymbols(): string[] {
     this.ensureLoaded();
     return this.screenerRows.map((r) => r.symbol);
