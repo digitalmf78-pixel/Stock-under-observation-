@@ -1514,6 +1514,9 @@ export async function startServer() {
     setTimeout(() => {
       void (async () => {
         try {
+          // Hydrate the local Bhavcopy archive before the pipeline's first load,
+          // otherwise startup warmup could lock in an older local-only snapshot.
+          await syncGitHubBhavcopyArchiveToLocal({ rootDir: process.cwd() });
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
         } catch (err) {
