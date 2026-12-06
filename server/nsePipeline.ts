@@ -240,7 +240,7 @@ export class NsePipelineEngine {
   private generatedSignalsByDate = new Map<string, SignalLogEntry[]>();
   private signalSessionStatuses = new Map<string, SignalSessionProcessingRecord>();
   private signalSummaryStats: SignalSummaryStats = createEmptySignalSummaryStats();
-  private static readonly VALID_MAINBOARD_SERIES = new Set(['EQ', 'BE', 'BZ']);
+  private static readonly VALID_MAINBOARD_SERIES = new Set(['EQ']);
   private static readonly COMPETING_BOARD_SERIES = new Set(['EQ', 'BE', 'BZ', 'SM', 'ST']);
   private static readonly MIN_MARKET_REGIME_SAMPLES = 5;
   private static readonly MIN_SECTOR_REGIME_SAMPLES = 3;
