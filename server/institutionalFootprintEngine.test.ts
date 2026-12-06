@@ -12,7 +12,8 @@ import {
   evaluateRiskFundamentals,
   evaluateInstitutionalFootprintRecord,
 } from './institutionalFootprintEngine.ts';
-import { extractOfficialFootprintFundamentals, institutionalFootprintStore } from './institutionalFootprintStore.ts';
+import { extractOfficialFootprintFundamentals, institutionalFootprintStore, selectAndAllocateFinalCandidates } from './institutionalFootprintStore.ts';
+import type { InstitutionalFootprintRecord } from '../src/types/institutionalFootprint.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 
 function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): DailyBhavRow[] {
@@ -229,7 +230,7 @@ test('Institutional Footprint fails closed when EOD volume or delivery evidence 
   assert.match(accumulation.rationale, /Insufficient history/);
 });
 
-test('Institutional Footprint never forces a position beyond the ₹25,000 allocation cap', () => {
+test('Structural swing-low stop can size a higher-priced share without a false ₹25,000 per-position cap', () => {
   const history = generateMockHistory(70, 30000, 20);
   const sessions = history.map((bar) => bar.date);
   const rec = evaluateInstitutionalFootprintRecord({
@@ -245,11 +246,46 @@ test('Institutional Footprint never forces a position beyond the ₹25,000 alloc
 
   assert.ok(rec);
   if (!rec) return;
-  assert.equal(rec.positionQuantity, 0);
-  assert.equal(rec.estimatedCapitalRequired, 0);
-  assert.ok(rec.estimatedCapitalRequired <= 25000);
+  assert.ok(rec.positionQuantity > 0);
+  assert.ok(rec.estimatedCapitalRequired > 25000);
+  assert.ok(rec.positionQuantity * (rec.recommendedEntryZone.high - rec.stopLoss) <= 1000);
   assert.ok(rec.target1 >= rec.recommendedEntryZone.high);
   assert.ok(rec.target2 > rec.target1);
+});
+
+test('Final Footprint allocation respects ₹1 lakh total capital and max four positions', () => {
+  const makeCandidate = (
+    symbol: string,
+    score: number,
+    entryPrice: number,
+    quantity: number
+  ) => ({
+    symbol,
+    actionableBucket: 'EARLY_ACCUMULATION',
+    deliveryEligibility: { category: 'A_ONLY' },
+    total100Score: score,
+    riskRewardRatio: 2.1,
+    vetoTriggered: false,
+    positionQuantity: quantity,
+    estimatedCapitalRequired: entryPrice * quantity,
+    recommendedEntryZone: { low: entryPrice * 0.99, high: entryPrice },
+  }) as unknown as InstitutionalFootprintRecord;
+
+  const candidates = [
+    makeCandidate('A', 90, 30000, 1),
+    makeCandidate('B', 85, 30000, 1),
+    makeCandidate('C', 80, 30000, 1),
+    makeCandidate('D', 75, 30000, 1),
+    makeCandidate('E', 70, 5000, 2),
+  ];
+  const allocated = selectAndAllocateFinalCandidates(candidates);
+  const totalCapital = allocated.reduce((sum, item) => sum + item.estimatedCapitalRequired, 0);
+
+  assert.equal(allocated.length, 4);
+  assert.deepEqual(allocated.map((item) => item.symbol), ['A', 'B', 'C', 'E']);
+  assert.ok(totalCapital <= 100000);
+  assert.equal(totalCapital, 95000);
+  assert.ok(allocated.every((item) => item.positionQuantity > 0));
 });
 
 
