@@ -7,19 +7,22 @@ import {
 } from './historicalEventStudy.ts';
 
 function makeBars(start: string, closes: number[]): HistoricalEventBar[] {
-  return closes.map((close, index) => {
-    const date = new Date(Date.parse(`${start}T00:00:00Z`) + index * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-    return {
-      date,
-      open: close,
-      high: close * 1.02,
-      low: close * 0.98,
-      close,
-      volume: 1000,
-    };
-  });
+  const dates: string[] = [];
+  let cursor = Date.parse(`${start}T00:00:00Z`);
+  while (dates.length < closes.length) {
+    const date = new Date(cursor).toISOString().slice(0, 10);
+    const weekday = new Date(cursor).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) dates.push(date);
+    cursor += 86_400_000;
+  }
+  return closes.map((close, index) => ({
+    date: dates[index],
+    open: close,
+    high: close * 1.02,
+    low: close * 0.98,
+    close,
+    volume: 1000,
+  }));
 }
 
 function makeEvent(overrides: Partial<HistoricalEventRecord> = {}): HistoricalEventRecord {
@@ -57,8 +60,8 @@ describe('calculateHistoricalEventStudy', () => {
     assert.equal(dayOne?.benchmarkExcessPct, 9);
     assert.equal(dayOne?.sectorReturnPct, 2);
     assert.equal(dayThree?.returnPct, 8);
-    assert.equal(dayThree?.mfePct, 15);
-    assert.equal(dayThree?.maePct, 8);
+    assert.equal(dayThree?.mfePct, 14.24);
+    assert.equal(dayThree?.maePct, 7.84);
     assert.equal(result.diagnostics.acceptedEvents, 1);
   });
 
