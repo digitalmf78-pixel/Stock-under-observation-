@@ -742,9 +742,9 @@ export function evaluateBreakoutConfirmation(params: {
     typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
     typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0
   );
-  if (valid.length < 20) {
+  if (valid.length < 26) {
     return {
-      resistanceLevel: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
+      resistanceLevel: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'At least 26 valid price bars are required.' },
       closedAboveResistance: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
       rvol: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
       strongCandleClose: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
@@ -755,10 +755,32 @@ export function evaluateBreakoutConfirmation(params: {
   }
 
   const latest = valid[valid.length - 1];
-  const prevHighs = valid.slice(-25, -1).map((h) => h.high as number);
-  const resistance = prevHighs.length > 0 ? Math.max(...prevHighs) : (latest.close ?? 100);
+  const priorHighs = valid.slice(-26, -1).map((h) => h.high as number);
+  const currentResistance = Math.max(...priorHighs);
 
-  const closedAbove = latest.close !== null && latest.close > resistance;
+  // A retest is confirmed only when a prior breakout occurred in the last five
+  // sessions and the latest candle revisits that breakout level without closing below it.
+  let retestResistance: number | null = null;
+  const latestIndex = valid.length - 1;
+  const firstRecentBreakoutIndex = Math.max(25, latestIndex - 5);
+  for (let breakoutIndex = firstRecentBreakoutIndex; breakoutIndex < latestIndex; breakoutIndex++) {
+    const breakoutBase = valid.slice(breakoutIndex - 25, breakoutIndex);
+    if (breakoutBase.length !== 25) continue;
+    const breakoutLevel = Math.max(...breakoutBase.map((bar) => bar.high as number));
+    if ((valid[breakoutIndex].close as number) <= breakoutLevel) continue;
+    const latestLow = latest.low as number;
+    const latestClose = latest.close as number;
+    if (
+      latestLow >= breakoutLevel * 0.985 &&
+      latestLow <= breakoutLevel * 1.015 &&
+      latestClose > breakoutLevel
+    ) {
+      retestResistance = breakoutLevel;
+    }
+  }
+  const retestConfirmed = retestResistance !== null;
+  const resistance = retestResistance ?? currentResistance;
+  const closedAbove = retestConfirmed || (latest.close as number) > currentResistance;
   const alignedVolume = alignHistoryToSessions(params.history, params.marketSessionDates, 21, params.asOfDate);
   const volumeWindowValid = alignedVolume && alignedVolume.every((bar) =>
     bar !== null &&
@@ -775,11 +797,12 @@ export function evaluateBreakoutConfirmation(params: {
   const closeVal = latest.close as number;
   const strongClose = highVal > lowVal && (closeVal - lowVal) / (highVal - lowVal) >= 0.7;
 
-  // Only evidence-backed points are awarded; retest remains unscored until confirmed.
+  // Evidence-backed points: breakout (4), strong RVOL (2), strong close (1), confirmed retest (3).
   let pts = 0;
   if (closedAbove) pts += 4;
   if (rvol !== null && rvol >= 1.5) pts += 2;
   if (strongClose) pts += 1;
+  if (retestConfirmed) pts += 3;
   pts = Math.min(10, Math.max(0, pts));
 
   return {
@@ -787,13 +810,19 @@ export function evaluateBreakoutConfirmation(params: {
     closedAboveResistance: { value: closedAbove, provenance: 'CONFIRMED_FACT', calculationRationale: `Latest close ₹${latest.close} vs Resistance ₹${resistance}.` },
     rvol: { value: rvol, provenance: 'DERIVED_METRIC', calculationRationale: rvol === null ? 'WAIT_FOR_DATA: 20 prior and one current valid NSE-session volume observations are required.' : 'Relative volume compared to 20-session average volume.' },
     strongCandleClose: { value: strongClose, provenance: 'INFERRED_PATTERN', calculationRationale: 'Candle closed in upper 30% of its daily range.' },
-    retestConfirmation: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Retest confirmation pending subsequent session validation.' },
+    retestConfirmation: {
+      value: retestConfirmed,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: retestConfirmed
+        ? `Latest low retested prior breakout resistance ₹${resistance} within ±1.5% and closed above it.`
+        : 'No qualifying prior breakout retest is confirmed in the latest session.',
+    },
     confirmationScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
       calculationRationale: `Breakout confirmation score (${pts}/10) based on resistance clearance and RVOL.`,
     },
-    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}.`,
+    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, Retest: ${retestConfirmed}, RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}.`,
   };
 }
 
@@ -1005,7 +1034,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   let bucket: ActionableFootprintBucket = 'WAIT_FOR_DATA';
   if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
     bucket = 'DISTRIBUTION_TRAP';
-  } else if (clampedTotal >= 80 && breakout.confirmationScore.value >= 7) {
+  } else if (clampedTotal >= 80 && breakout.confirmationScore.value >= 7 && breakout.retestConfirmation.value) {
     bucket = 'CONFIRMED_SWING';
   } else if (clampedTotal >= 65) {
     bucket = 'EARLY_ACCUMULATION';
