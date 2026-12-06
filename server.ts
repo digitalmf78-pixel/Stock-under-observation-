@@ -291,6 +291,63 @@ export async function createExpressApp(
     }
   });
 
+  // Refresh verified fundamentals only for the current final Footprint allocations (maximum four).
+  // This avoids firing external provider requests for the entire NSE universe.
+  app.post('/api/institutional-footprint/refresh-fundamentals', async (_req, res) => {
+    try {
+      const before = institutionalFootprintStore.runScan(true);
+      const candidates = before.selectedFinalCandidates.slice(0, 4);
+      const refreshResults: Array<{
+        symbol: string;
+        status: string;
+        reportingPeriod: string;
+        fromCache: boolean;
+        error: string | null;
+        skippedReason?: string;
+      }> = [];
+
+      for (const candidate of candidates) {
+        const symbol = candidate.symbol.trim().toUpperCase();
+        if (!nsePipeline.isSymbolEligibleForFundamentalAudit(symbol)) {
+          refreshResults.push({
+            symbol,
+            status: 'SKIPPED',
+            reportingPeriod: '',
+            fromCache: false,
+            error: null,
+            skippedReason: 'Not currently classified in Tier 1, Tier 2, or Tier 3.',
+          });
+          continue;
+        }
+
+        const result = await getVerifiedFundamentals(symbol, {
+          xbrlFilings: nsePipeline.getXbrlFilingsForSymbol(symbol),
+          forceRefresh: false,
+          allowYahooSupplement: false,
+        });
+        refreshResults.push({
+          symbol,
+          status: result.verification.status,
+          reportingPeriod: result.payload?.financialPeriodEnd || '',
+          fromCache: result.cacheMeta.fromCache,
+          error: result.error,
+        });
+      }
+
+      await nsePipeline.refreshFundamentalsAndCatalystsAsync();
+      const scan = institutionalFootprintStore.runScan(true);
+      return res.json({
+        scan,
+        refreshResults,
+        requestedSymbols: candidates.length,
+        refreshedSymbols: refreshResults.filter((item) => item.status !== 'SKIPPED').length,
+        note: 'Only current final allocations were checked; unverified or missing metrics remain NOT AVAILABLE.',
+      });
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   // Dedicated Upcoming Quarterly Result Date Stocks Observation List
   app.get('/api/upcoming-results', (req, res) => {
     try {
