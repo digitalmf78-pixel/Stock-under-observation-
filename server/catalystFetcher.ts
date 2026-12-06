@@ -2810,6 +2810,7 @@ export function evaluatePreResultSwingOpportunity(params: {
     days > 5 &&
     days <= 60 &&
     row.liquidityPass &&
+    dataConfidenceLabel !== 'LOW' &&
     hasPositiveBusinessEvidence &&
     hasPositiveFlowAndStructure &&
     tradePlan.rrValid &&
