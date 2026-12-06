@@ -3815,7 +3815,7 @@ export async function recommendStocksWithOpenAnalysis(options?: {
 
   // Score universe candidates pre-filter so we evaluate the highest-probability NSE stocks
   const scoredPool = allRows
-    .filter((r) => r.liquidityPass && r.fundamentalPassCount >= 4)
+    .filter((r) => r.liquidityPass && r.fundamentalPassCount >= 4 && isDeliveryAB(r.deliveryCategory))
     .map((r) => {
       let preScore = r.fundamentalPassCount * 12;
       if (r.fundamentalVerified) preScore += 18;
