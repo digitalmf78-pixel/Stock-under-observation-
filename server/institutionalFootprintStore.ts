@@ -26,32 +26,52 @@ export function extractOfficialFootprintFundamentals(
   interestCoverage: number | null;
   operatingCashFlowPositive: boolean | null;
   reportingPeriod: string | null;
+  metricStatuses: Partial<Record<
+    'roe' | 'roce' | 'debtToEquity' | 'interestCoverage' | 'operatingCashFlowPositive',
+    'PASS' | 'FAIL' | 'BLOCKED' | 'MISSING'
+  >>;
 } {
-  const officialValue = (key: SevenMetricKey, rawValue: number | null): number | null => {
-    const source = profile?.metricEvidence?.[key]?.source ?? '';
-    return isOfficialIndianSourceLabel(source) &&
-      typeof rawValue === 'number' &&
-      Number.isFinite(rawValue)
-      ? rawValue
-      : null;
+  const officialMetric = (key: SevenMetricKey, rawValue: number | null) => {
+    const evidence = profile?.metricEvidence?.[key];
+    const check = profile?.checks?.find((item) => item.key === key);
+    const officialSources = isOfficialIndianSourceLabel(evidence?.source ?? '') &&
+      isOfficialIndianSourceLabel(check?.source ?? '');
+    const validStatus = check?.status === 'PASS' || check?.status === 'FAIL';
+    const validValue = typeof rawValue === 'number' && Number.isFinite(rawValue);
+    return {
+      value: officialSources && validStatus && validValue ? rawValue : null,
+      status: officialSources && validStatus ? check.status : (check?.status ?? 'BLOCKED'),
+    } as const;
   };
-  const roe = officialValue('roePct', profile?.roePct ?? null);
-  const roce = officialValue('rocePct', profile?.rocePct ?? null);
-  const debtToEquity = officialValue('debtToEquity', profile?.debtToEquity ?? null);
-  const interestCoverage = officialValue('interestCoverage', profile?.interestCoverage ?? null);
-  const operatingCashFlow = officialValue('operatingCashFlowInr', profile?.operatingCashFlowInr ?? null);
-  const hasOfficialEvidence = [roe, roce, debtToEquity, interestCoverage, operatingCashFlow]
-    .some((value) => value !== null);
+  const roeMetric = officialMetric('roePct', profile?.roePct ?? null);
+  const roceMetric = officialMetric('rocePct', profile?.rocePct ?? null);
+  const debtMetric = officialMetric('debtToEquity', profile?.debtToEquity ?? null);
+  const interestMetric = officialMetric('interestCoverage', profile?.interestCoverage ?? null);
+  const cashFlowMetric = officialMetric('operatingCashFlowInr', profile?.operatingCashFlowInr ?? null);
+  const hasOfficialEvidence = [
+    roeMetric.value,
+    roceMetric.value,
+    debtMetric.value,
+    interestMetric.value,
+    cashFlowMetric.value,
+  ].some((value) => value !== null);
 
   return {
-    roe,
-    roce,
-    debtToEquity,
-    interestCoverage,
-    operatingCashFlowPositive: operatingCashFlow === null ? null : operatingCashFlow > 0,
+    roe: roeMetric.value,
+    roce: roceMetric.value,
+    debtToEquity: debtMetric.value,
+    interestCoverage: interestMetric.value,
+    operatingCashFlowPositive: cashFlowMetric.value === null ? null : cashFlowMetric.value > 0,
     reportingPeriod: hasOfficialEvidence
       ? profile?.financialPeriodEnd || profile?.asOfDate || null
       : null,
+    metricStatuses: {
+      roe: roeMetric.status,
+      roce: roceMetric.status,
+      debtToEquity: debtMetric.status,
+      interestCoverage: interestMetric.status,
+      operatingCashFlowPositive: cashFlowMetric.status,
+    },
   };
 }
 
