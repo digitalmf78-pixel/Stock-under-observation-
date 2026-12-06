@@ -103,7 +103,7 @@ export class InstitutionalFootprintStore {
         typeof value === 'number' && Number.isFinite(value) && value > 0
       );
       let stockRelativeStrength: number | null = null;
-      if (niftyReturn1m !== null && historyCloses.length >= 15) {
+      if (niftyReturn1m !== null && historyCloses.length >= 21) {
         const baseClose = historyCloses[Math.max(0, historyCloses.length - 21)];
         const latestClose = historyCloses[historyCloses.length - 1];
         if (baseClose > 0 && latestClose > 0) {
