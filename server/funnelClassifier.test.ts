@@ -308,65 +308,57 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
   });
 });
 
-describe('Strict Delivery A_AND_B eligibility', () => {
-  it('keeps A_ONLY and B_ONLY diagnostic and requires five consecutive qualifying rolling windows', () => {
-    const common = { dailyGt60Count: 5, valid30dCount: 5, maxConsecutiveRolling5dGt60: 5 };
-    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'A_ONLY', ...common }), false);
-    assert.equal(isValidatedDeliveryAB({ deliveryCategory: 'B_ONLY', ...common }), false);
+describe('Latest-five-session Delivery A/B eligibility', () => {
+  it('accepts A_AND_B and B_ONLY as independent delivery qualification rules', () => {
+    const noStreakMetadata = { valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
     assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'A_AND_B', ...common, valid30dCount: 29,
+      deliveryCategory: 'A_AND_B', ...noStreakMetadata,
     }), 'A_AND_B');
     assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'A_AND_B', isIpo: true, dailyGt60Count: 5, valid30dCount: 3,
-      maxConsecutiveRolling5dGt60: 5,
-    }), 'WAIT_FOR_DATA');
+      deliveryCategory: 'B_ONLY', ...noStreakMetadata,
+    }), 'B_ONLY');
+    assert.equal(isValidatedDeliveryAB({
+      deliveryCategory: 'A_AND_B', ...noStreakMetadata,
+    }), true);
+    assert.equal(isValidatedDeliveryAB({
+      deliveryCategory: 'B_ONLY', ...noStreakMetadata,
+    }), true);
+    assert.equal(isValidatedDeliveryAB({
+      deliveryCategory: 'A_ONLY', ...noStreakMetadata,
+    }), false);
   });
-});
 
-describe('Delivery A/B minimum evidence validation', () => {
-  it('requires at least five consecutive qualifying rolling windows for T1/T2 eligibility', () => {
+  it('does not require five rolling windows or a 30-session diagnostic count for T1/T2', () => {
     const candidate = baseT1Candidate({
-      deliveryCategory: 'A_AND_B', valid30dCount: 5, dailyGt60Count: 5,
-      maxConsecutiveRolling5dGt60: 4,
+      deliveryCategory: 'A_AND_B',
+      maxConsecutiveRolling5dGt60: 1,
+      valid30dCount: undefined,
     });
-    assert.equal(resolveValidatedDeliveryCategory(candidate), 'WAIT_FOR_DATA');
-    assert.equal(isValidatedDeliveryAB(candidate), false);
-    assert.equal(classifySwingTier(candidate), 'TIER_3_RVOL_WATCH');
+    assert.equal(resolveValidatedDeliveryCategory(candidate), 'A_AND_B');
+    assert.equal(isValidatedDeliveryAB(candidate), true);
+    assert.equal(classifySwingTier(candidate), 'TIER_1_READY');
 
-    const qualified = { ...candidate, maxConsecutiveRolling5dGt60: 5 };
-    assert.equal(resolveValidatedDeliveryCategory(qualified), 'A_AND_B');
-    assert.equal(isValidatedDeliveryAB(qualified), true);
-    assert.equal(classifySwingTier(qualified), 'TIER_1_READY');
+    const bOnlyCandidate = baseT1Candidate({
+      deliveryCategory: 'B_ONLY',
+      maxConsecutiveRolling5dGt60: 0,
+      valid30dCount: undefined,
+    });
+    assert.equal(classifySwingTier(bOnlyCandidate), 'TIER_1_READY');
   });
 
-  it('rejects insufficient evidence but keeps A_ONLY and B_ONLY as diagnostics', () => {
+  it('keeps A_ONLY diagnostic and preserves strict T3 fallback', () => {
     assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'A_AND_B', valid30dCount: 4, dailyGt60Count: 5,
-      maxConsecutiveRolling5dGt60: 5,
-    }), 'WAIT_FOR_DATA');
-    assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'A_AND_B', valid30dCount: 12, dailyGt60Count: 4,
-      maxConsecutiveRolling5dGt60: 4,
-    }), 'WAIT_FOR_DATA');
-    assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'A_ONLY', valid30dCount: 10, dailyGt60Count: 4,
+      deliveryCategory: 'A_ONLY',
+      valid30dCount: 10,
       maxConsecutiveRolling5dGt60: 5,
     }), 'A_ONLY');
-    assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'B_ONLY', valid30dCount: 10, dailyGt60Count: 5,
-      maxConsecutiveRolling5dGt60: 5,
-    }), 'B_ONLY');
-  });
-  it('preserves strict T3 fallback when delivery A/B is not confirmed', () => {
+
     const rejectedToT3 = baseT1Candidate({
-      deliveryCategory: 'B_ONLY', valid30dCount: 10, dailyGt60Count: 5,
-      rvol: 1.9, rvolBand: 'HIGH', changePct: 2.1,
+      deliveryCategory: 'A_ONLY',
+      rvol: 1.9,
+      rvolBand: 'HIGH',
+      changePct: 2.1,
     });
     assert.equal(classifySwingTier(rejectedToT3), 'TIER_3_RVOL_WATCH');
-    const noFalseTier = baseT1Candidate({
-      deliveryCategory: 'A_AND_B', valid30dCount: 4, dailyGt60Count: 5,
-      rvol: 1.1, rvolBand: 'LOW',
-    });
-    assert.equal(classifySwingTier(noFalseTier), 'NONE');
   });
 });
