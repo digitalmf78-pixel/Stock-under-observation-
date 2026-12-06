@@ -61,7 +61,16 @@ export function InstitutionalFootprintDashboard() {
       }>(res);
       setData(json.scan);
       const summary = json.refreshResults.length
-        ? json.refreshResults.map((item) => `${item.symbol}: ${item.status}${item.reportingPeriod ? ` · ${item.reportingPeriod}` : ''}`).join(' | ')
+        ? json.refreshResults.map((item) => {
+            const details = [
+              item.reportingPeriod,
+              item.status === 'SKIPPED' ? item.skippedReason : '',
+              item.error ? `Error: ${item.error}` : '',
+              item.status === 'SECONDARY_ONLY' ? 'Secondary-source data only; not officially verified' : '',
+              item.status !== 'SKIPPED' ? (item.fromCache ? 'cached result' : 'provider checked') : '',
+            ].filter(Boolean);
+            return `${item.symbol}: ${item.status}${details.length ? ` · ${details.join(' · ')}` : ''}`;
+          }).join(' | ')
         : 'No final allocations were available to refresh.';
       setFundamentalsRefreshMessage(summary);
     } catch (err) {
