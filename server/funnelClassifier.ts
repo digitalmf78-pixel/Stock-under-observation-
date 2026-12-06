@@ -111,7 +111,12 @@ export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): b
  *    when not already qualified for T1 or T2 (e.g. missing Delivery A/B, EMA21, or DelivQty >= 1.20).
  */
 export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
-  if (input.series !== undefined && isUnknownOrConflictingSeries(input.series)) {
+  const series = (input.series || '').trim().toUpperCase();
+  if (!series || isUnknownOrConflictingSeries(series)) {
+    return 'NONE';
+  }
+  const isT2t = input.isT2tSeries === true || isTradeToTradeSeries(series);
+  if (series !== 'EQ' && !isTradeToTradeSeries(series)) {
     return 'NONE';
   }
 
@@ -125,7 +130,7 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
     return 'NONE';
   }
 
-  const hasDeliveryAB = isValidatedDeliveryAB(input);
+  const hasDeliveryAB = !isT2t && isValidatedDeliveryAB(input);
   const isAboveEma21 = input.aboveEma21 === true;
   const hasDelivQtyExpansion =
     typeof input.delivQtyRatio === 'number' &&
