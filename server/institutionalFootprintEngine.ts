@@ -1018,7 +1018,10 @@ export function evaluateInstitutionalFootprintRecord(params: {
   ) return null;
 
   const recentLow = Math.min(...(recentLows as number[]));
-  const stopLoss = Number(Math.min(latestClose * 0.95, recentLow * 0.98).toFixed(2));
+  // Place the protective stop below the recent 10-session swing low. The previous
+  // fixed 5% floor unnecessarily blocked higher-priced shares even when nearby
+  // structural support allowed a position within the ₹1,000 per-share risk ceiling.
+  const stopLoss = Number((recentLow * 0.98).toFixed(2));
   const entryZone = {
     low: Number((latestClose * 0.99).toFixed(2)),
     high: Number((latestClose * 1.01).toFixed(2)),
@@ -1094,14 +1097,13 @@ export function evaluateInstitutionalFootprintRecord(params: {
     bucket = 'EARLY_ACCUMULATION';
   }
 
-  // Position Sizing: never force one share beyond the ₹25,000 allocation or ₹1,000 risk cap.
-  const maxAllocation = 25000;
-  const targetRisk = 750; // midpoint of ₹500 - ₹1,000
+  // Size from the per-trade risk budget only. Portfolio capital is allocated
+  // once across the ranked final candidates by the store (₹1 lakh / max 4).
+  const targetRisk = 750; // midpoint of the permitted ₹500 - ₹1,000 risk band
   const riskBudgetQty = riskPerShare <= 1000
     ? Math.max(1, Math.floor(targetRisk / riskPerShare))
     : 0;
-  const allocationQty = Math.floor(maxAllocation / entryZone.high);
-  const finalQty = Math.max(0, Math.min(riskBudgetQty, allocationQty));
+  const finalQty = riskBudgetQty;
   const estimatedCapital = Number((finalQty * entryZone.high).toFixed(2));
 
   return {
