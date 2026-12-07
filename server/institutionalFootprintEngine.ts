@@ -406,8 +406,9 @@ export function evaluateVolumeConfirmation(
     const prev = recentBars[i - 1].close as number;
     const curr = recentBars[i].close as number;
     const vol = recentBars[i].volume as number;
-    if (curr >= prev) upVol += vol;
-    else downVol += vol;
+    if (curr > prev) upVol += vol;
+    else if (curr < prev) downVol += vol;
+    // Flat closes are neither up-day nor down-day evidence and must not inflate either side.
   }
 
   const volBalance = upVol + downVol === 0
