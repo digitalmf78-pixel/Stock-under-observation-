@@ -125,6 +125,44 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
     assert.equal(streak.latestCategory, 'WAIT_FOR_DATA');
   });
 
+  it('invalidates duplicate same-date delivery rows when series or delivery evidence conflicts', () => {
+    const base = makeSessions([80, 80, 80, 80, 80], '2026-11-02');
+    const mixedSeries = [
+      base[0],
+      { ...base[0], series: 'BE', delivPer: 100 },
+      ...base.slice(1),
+    ];
+    const mixedTimeline = buildSeriesDeliveryTimeline(mixedSeries, 'EQ');
+    assert.equal(mixedTimeline[0].series, CONFLICT_SERIES_TOKEN);
+    assert.equal(mixedTimeline[0].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(mixedTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+
+    const mixedValues = [
+      base[0],
+      { ...base[0], delivPer: 95 },
+      ...base.slice(1),
+    ];
+    const valueTimeline = buildSeriesDeliveryTimeline(mixedValues, 'EQ');
+    assert.equal(valueTimeline[0].series, CONFLICT_SERIES_TOKEN);
+    assert.equal(valueTimeline[0].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(valueTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+
+    const exactDuplicates = [base[0], { ...base[0] }, ...base.slice(1)];
+    const exactTimeline = buildSeriesDeliveryTimeline(exactDuplicates, 'EQ');
+    assert.equal(exactTimeline[0].series, 'EQ');
+    assert.equal(exactTimeline[0].delivPer, 80);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(exactTimeline, base[4].date, false).deliveryCategory,
+      'A_AND_B'
+    );
+  });
+
   it('does not bridge series-switch gaps or promote BE/BZ mandatory delivery', () => {
     const eqHistory = makeSessions(new Array(10).fill(80));
     const withGap = eqHistory.map((row, idx) => idx === 4 ? { ...row, series: 'BE', delivPer: 100 } : row);
