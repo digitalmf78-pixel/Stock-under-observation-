@@ -688,10 +688,23 @@ export function evaluateDeliveryQuantityRatio(
   }
 
   const byDate = new Map<string, ClassifiedDeliveryRow>();
+  const rawByDate = new Map<string, DeliveryQuantityInput>();
   let earliestRowDate = '';
   for (const row of rows) {
     if (!row.date || row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
+    const previous = rawByDate.get(row.date);
+    if (previous) {
+      const exactDuplicate =
+        previous.delivQty === row.delivQty &&
+        previous.volume === row.volume &&
+        previous.trades === row.trades;
+      if (!exactDuplicate) {
+        byDate.set(row.date, { kind: 'CORRUPT' });
+      }
+      continue;
+    }
+    rawByDate.set(row.date, row);
     byDate.set(row.date, classifyDeliveryQuantityRow(row));
   }
 
