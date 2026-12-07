@@ -355,6 +355,8 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
 
     const missingLatest = make([70, 65, 58, 68, 64], 1);
     assert.equal(missingLatest?.deliveryEligibility.category, 'WAIT_FOR_DATA');
+    assert.equal(missingLatest?.deliveryEligibility.average5D, null);
+    assert.deepEqual(missingLatest?.deliveryEligibility.latestFiveDeliveryPct, []);
   });
 
   await t.test('6. Store Scan handles zero qualifying setups cleanly ("NO QUALIFYING SETUP – STAY IN CASH")', () => {
