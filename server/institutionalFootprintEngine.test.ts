@@ -130,6 +130,11 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       { ...profileHistory[19], volume: (profileHistory[19].volume ?? 0) + 100000 },
     ], 20);
     assert.equal(conflictProfile.pocPrice.value, null, 'Conflicting volume-profile row must block the calculation');
+    const zeroVolumeProfile = evaluateVolumeProfile(
+      profileHistory.map((bar) => ({ ...bar, volume: 0 })),
+      20
+    );
+    assert.equal(zeroVolumeProfile.pocPrice.value, null, 'Zero total traded volume must not produce a synthetic POC');
 
     const priceHistory = generateMockHistory(60, 200, 15);
     const exactPriceStructure = evaluatePriceStructure([...priceHistory, { ...priceHistory[59] }]);
