@@ -1,6 +1,12 @@
 name: Refresh NSE Security Master
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/sync-nse-security-master.ts'
+      - 'server/nseSecurityMaster.ts'
+      - '.github/workflows/nse-security-master.yml'
   schedule:
     - cron: '30 14 * * 1-6'
   workflow_dispatch:
