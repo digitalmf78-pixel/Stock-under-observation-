@@ -557,6 +557,14 @@ function classifyDeliveryQuantityRow(row: DeliveryQuantityInput): ClassifiedDeli
   ) {
     return { kind: 'CORRUPT' };
   }
+  if (
+    hasVol &&
+    hasTrades &&
+    ((row.volume as number) === 0 && (row.trades as number) > 0 ||
+      (row.volume as number) > 0 && (row.trades as number) === 0)
+  ) {
+    return { kind: 'CORRUPT' };
+  }
 
   const isNoTrade = row.volume === 0 || (!hasVol && row.trades === 0);
   if (isNoTrade) {
