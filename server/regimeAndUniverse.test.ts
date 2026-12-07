@@ -559,6 +559,66 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
     }
   });
 
+  it('fails closed when the official NSE security master is missing, stale, or has invalid source provenance', () => {
+    for (const mode of ['missing', 'stale', 'invalid-source'] as const) {
+      const symbol = 'MASTER_GATE';
+      const tmpRoot = createTempPipelineRoot(
+        tradingDays,
+        (_iso, dayIdx) => [{
+          symbol,
+          prevClose: 100 + dayIdx * 0.2,
+          close: 100 + dayIdx * 0.2 + 0.1,
+          volume: 100000,
+          turnoverLacs: 300,
+          delivQty: 65000,
+          delivPer: 65,
+        }],
+        { [symbol]: makeOverride(symbol, 'Master Gate Equity Ltd', 'Industrials') }
+      );
+      try {
+        const masterPath = path.join(tmpRoot, 'data', 'inputs', 'nse_security_master.json');
+        if (mode === 'missing') {
+          fs.unlinkSync(masterPath);
+        } else {
+          const snapshot = JSON.parse(fs.readFileSync(masterPath, 'utf-8')) as {
+            fetchedAtUtc: string;
+            sources: Record<string, string>;
+          };
+          if (mode === 'stale') {
+            snapshot.fetchedAtUtc = '2026-01-01T00:00:00.000Z';
+          } else {
+            snapshot.sources.equity = 'https://example.invalid/not-nse.csv';
+          }
+          fs.writeFileSync(masterPath, JSON.stringify(snapshot), 'utf-8');
+        }
+
+        const engine = new NsePipelineEngine({
+          rootDir: tmpRoot,
+          referenceIsoDate: latestIso,
+          asOfEodClosed: true,
+          minRows: 1,
+          minSessions: tradingDays.length,
+        });
+        engine.ensureLoaded();
+        const internal = engine as unknown as {
+          isVerifiedMainboardEquity: (symbol: string, series?: string) => boolean;
+        };
+        assert.equal(
+          internal.isVerifiedMainboardEquity(symbol, 'EQ'),
+          false,
+          `Mainboard eligibility must fail closed for ${mode} security master`
+        );
+        assert.equal(
+          engine.getAllScreenerRows().some((row) => row.symbol === symbol),
+          false,
+          `Unverified ${symbol} must not enter the screener when master is ${mode}`
+        );
+      } finally {
+        fs.rmSync(tmpRoot, { recursive: true, force: true });
+      }
+    }
+  });
+
   it('uses factual Market Sentiment and IPO wording without unsupported institutional/smart-money/operator claims', () => {
     const buildScenario = (direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL') => {
       const overrides: Record<string, Record<string, unknown>> = {};
