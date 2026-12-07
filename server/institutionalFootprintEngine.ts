@@ -88,6 +88,35 @@ function alignHistoryToSessions(
   return sessions.slice(-count).map((date) => byDate.get(date) ?? null);
 }
 
+function getConflictingBhavDates(history: DailyBhavRow[], asOfDate?: string): Set<string> {
+  const byDate = new Map<string, DailyBhavRow>();
+  const conflicts = new Set<string>();
+  for (const bar of history) {
+    if (!bar || !bar.date || (asOfDate && bar.date > asOfDate)) continue;
+    const previous = byDate.get(bar.date);
+    if (previous) {
+      const exactDuplicate =
+        previous.symbol === bar.symbol &&
+        previous.series === bar.series &&
+        previous.prevClose === bar.prevClose &&
+        previous.open === bar.open &&
+        previous.high === bar.high &&
+        previous.low === bar.low &&
+        previous.close === bar.close &&
+        previous.avgPrice === bar.avgPrice &&
+        previous.volume === bar.volume &&
+        previous.turnoverLacs === bar.turnoverLacs &&
+        previous.trades === bar.trades &&
+        previous.delivQty === bar.delivQty &&
+        previous.delivPer === bar.delivPer;
+      if (!exactDuplicate) conflicts.add(bar.date);
+    } else {
+      byDate.set(bar.date, bar);
+    }
+  }
+  return conflicts;
+}
+
 export function evaluateLiquidityEngine(params: {
   symbol: string;
   series: string;
@@ -101,6 +130,17 @@ export function evaluateLiquidityEngine(params: {
   const ser = (params.series || 'EQ').trim().toUpperCase();
   const min20 = params.min20dMedianCr ?? 10.0;
   const min60 = params.min60dMedianCr ?? 5.0;
+
+  const seriesHistory = params.history.filter((h) => h.series.trim().toUpperCase() === ser);
+  const anchorDate = params.asOfDate || seriesHistory.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '');
+  const conflictDates = getConflictingBhavDates(seriesHistory, anchorDate);
+  const expectedDates = Array.from(new Set(
+    params.marketSessionDates?.length
+      ? params.marketSessionDates.filter((date) => date <= anchorDate)
+      : seriesHistory.filter((bar) => bar.date <= anchorDate).map((bar) => bar.date)
+  )).sort((a, b) => a.localeCompare(b));
+  const has20Conflict = expectedDates.slice(-20).some((date) => conflictDates.has(date));
+  const has60Conflict = expectedDates.slice(-60).some((date) => conflictDates.has(date));
 
   const validHist = params.history.filter((h) =>
     h &&
@@ -121,14 +161,14 @@ export function evaluateLiquidityEngine(params: {
   };
   const alignedTurnovers20 = aligned20?.map(toTurnoverCr) ?? null;
   const alignedTurnovers60 = aligned60?.map(toTurnoverCr) ?? null;
-  const turnovers20 = alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
+  const turnovers20 = !has20Conflict && alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
     ? alignedTurnovers20
-    : aligned20 === null && !params.marketSessionDates?.length
+    : !has20Conflict && aligned20 === null && !params.marketSessionDates?.length
       ? validHist.slice(-20).map((h) => (h.turnoverLacs as number) / 100)
       : [];
-  const turnovers60 = alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
+  const turnovers60 = !has60Conflict && alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
     ? alignedTurnovers60
-    : aligned60 === null && !params.marketSessionDates?.length
+    : !has60Conflict && aligned60 === null && !params.marketSessionDates?.length
       ? validHist.slice(-60).map((h) => (h.turnoverLacs as number) / 100)
       : [];
 
