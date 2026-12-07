@@ -595,15 +595,37 @@ export function evaluateAccumulationDistribution(
   marketSessionDates?: string[],
   asOfDate?: string
 ): AccumulationDistributionMetrics {
+  const validatedDeliveryTimeline = buildSeriesDeliveryTimeline(
+    history.map((bar) => ({
+      date: bar.date,
+      series: bar.series,
+      delivPer: bar.delivPer,
+      volume: bar.volume,
+      trades: bar.trades,
+      delivQty: bar.delivQty,
+    })),
+    'EQ',
+    marketSessionDates
+  );
+  const validatedDeliveryByDate = new Map(
+    validatedDeliveryTimeline.map((bar) => [bar.date, bar])
+  );
   const recentAligned = alignHistoryToSessions(history, marketSessionDates, 10, asOfDate);
-  const validRecent = recentAligned && recentAligned.every((h) =>
-    h !== null &&
-    h.series.trim().toUpperCase() === 'EQ' &&
-    typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
-    typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
-    typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0 &&
-    typeof h.delivPer === 'number' && Number.isFinite(h.delivPer) && h.delivPer >= 0 && h.delivPer <= 100
-  ) ? recentAligned as DailyBhavRow[] : [];
+  const validRecent = recentAligned && recentAligned.every((h) => {
+    if (
+      h === null ||
+      h.series.trim().toUpperCase() !== 'EQ' ||
+      typeof h.close !== 'number' || !Number.isFinite(h.close) || h.close <= 0 ||
+      typeof h.high !== 'number' || !Number.isFinite(h.high) || h.high <= 0 ||
+      typeof h.low !== 'number' || !Number.isFinite(h.low) || h.low <= 0
+    ) return false;
+    const validated = validatedDeliveryByDate.get(h.date);
+    return validated?.series?.trim().toUpperCase() === 'EQ' &&
+      typeof validated.delivPer === 'number' &&
+      Number.isFinite(validated.delivPer) &&
+      validated.delivPer >= 0 &&
+      validated.delivPer <= 100;
+  }) ? recentAligned as DailyBhavRow[] : [];
   if (validRecent.length !== 10) {
     return {
       deliverySurgeRatio: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
@@ -630,13 +652,18 @@ export function evaluateAccumulationDistribution(
     50,
     latest.date
   );
-  const priorDelivery = priorAligned && priorAligned.every((h) =>
-    h !== null &&
-    typeof h.delivPer === 'number' &&
-    Number.isFinite(h.delivPer) &&
-    h.delivPer >= 0 &&
-    h.delivPer <= 100
-  ) ? priorAligned.map((h) => (h as DailyBhavRow).delivPer as number) : [];
+  const priorDelivery = priorAligned && priorAligned.every((h) => {
+    if (
+      h === null ||
+      typeof h.delivPer !== 'number' ||
+      !Number.isFinite(h.delivPer) ||
+      h.delivPer < 0 ||
+      h.delivPer > 100
+    ) return false;
+    const validated = validatedDeliveryByDate.get(h.date);
+    return validated?.series?.trim().toUpperCase() === 'EQ' &&
+      validated.delivPer === h.delivPer;
+  }) ? priorAligned.map((h) => (h as DailyBhavRow).delivPer as number) : [];
   const medianDeliv = priorDelivery.length === 50 ? computeMedian(priorDelivery) : null;
   const latestDeliv = latest.delivPer as number;
   const deliverySurgeRatio = medianDeliv !== null && medianDeliv > 0
@@ -1041,7 +1068,14 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const latestHistoryDate = seriesHistory[seriesHistory.length - 1]?.date ?? '';
   const deliveryAsOfDate = params.asOfDate ?? latestHistoryDate;
   const deliveryTimeline = buildSeriesDeliveryTimeline(
-    seriesHistory.map((bar) => ({ date: bar.date, series: bar.series, delivPer: bar.delivPer })),
+    seriesHistory.map((bar) => ({
+      date: bar.date,
+      series: bar.series,
+      delivPer: bar.delivPer,
+      volume: bar.volume,
+      trades: bar.trades,
+      delivQty: bar.delivQty,
+    })),
     normalizedSeries,
     params.marketSessionDates
   );
