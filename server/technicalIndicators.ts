@@ -437,7 +437,15 @@ export function calculateMarketAlignedAvgTurnover20DCr(
     if (!row.date || row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const t = row.turnoverLacs;
-    byDate.set(row.date, isFiniteNumber(t) && t >= 0 ? t : null);
+    const normalizedTurnover = isFiniteNumber(t) && t >= 0 ? t : null;
+    if (byDate.has(row.date)) {
+      const previousTurnover = byDate.get(row.date) ?? null;
+      // Duplicate source rows for one NSE session must agree. Conflicting evidence
+      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
+      if (previousTurnover !== normalizedTurnover) byDate.set(row.date, null);
+    } else {
+      byDate.set(row.date, normalizedTurnover);
+    }
   }
   if (!byDate.has(asOfDate)) return null;
 
