@@ -105,9 +105,11 @@ describe('Missing NSE sessions and series integrity', () => {
     const timeline = buildSeriesDeliveryTimeline(sparseHistory, 'EQ', marketSessions);
     assert.equal(timeline.length, 30);
     assert.equal(timeline[8].delivPer, null);
+    assert.equal(timeline[2].series, 'CONFLICT');
+    assert.equal(timeline[2].delivPer, null);
     const result = computeDeliveryCategoryAtSlice(timeline, marketSessions[29], false);
     assert.equal(result.deliveryCategory, 'A_AND_B');
-    assert.equal(result.valid30dCount, 29);
+    assert.equal(result.valid30dCount, 28);
     assert.ok(computeDynamicDeliveryStreak(timeline, false, marketSessions[29]).consecutiveStreak >= 5);
   });
 
