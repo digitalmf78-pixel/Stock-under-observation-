@@ -274,6 +274,16 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
   });
 
   it('rejects conflicting duplicate-date OBV and VWAP rows while accepting exact duplicates', () => {
+    const exactObvRows = [
+      { date: sessions[0], close: 100, volume: 1000 },
+      { date: sessions[1], close: 105, volume: 2000 },
+      { date: sessions[1], close: 105, volume: 2000 },
+      { date: sessions[2], close: 110, volume: 1500 },
+    ];
+    const exactObv = calculateMarketAlignedObvSeries(exactObvRows, sessions);
+    assert.equal(exactObv.get(sessions[2]), 3500);
+    assert.equal(summarizeMarketAlignedObv(exactObvRows, sessions, sessions[2], 1).validSessions, 3);
+
     const obvRows = [
       { date: sessions[0], close: 100, volume: 1000 },
       { date: sessions[1], close: 105, volume: 2000 },
@@ -296,6 +306,10 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
     ];
     const exactRolling = calculateMarketAlignedRollingVwapSeries(exactVwapRows, sessions, 5);
     assertClose(exactRolling.get(sessions[4]) ?? null, 102);
+    assertClose(
+      calculateAnchoredVwap(exactVwapRows, sessions, sessions[0], sessions[4]),
+      102
+    );
 
     const conflictingVwapRows = [
       ...exactVwapRows.slice(0, -1),
