@@ -59,6 +59,16 @@ Initial observations (not final findings):
 - The remaining failure is `server/regimeAndUniverse.test.ts:346`: expected `WATCH`, actual `SKIP` in the market/sector gating test. The Mainboard universe test in the same suite passes. This is not yet proven to be a universe-filter defect; investigate in the relevant regime/filter module rather than changing universe eligibility speculatively.
 - Earlier signal-session count mismatch is not present in this latest run; do not carry it forward as a current failure.
 
+### Additional data-provenance finding — Mainboard / ETF classification
+- NSE's official Legend of Series explicitly defines `EQ` as fully paid equity shares **and ETFs**, not ordinary shares alone. The official NSE Securities Available for Trading page publishes separate Equity and ETF CSV files:
+  - Legend: https://www.nseindia.com/static/market-data/legend-of-series
+  - Securities available for trading: https://www.nseindia.com/static/market-data/securities-available-for-trading
+  - ETF security list linked by NSE: https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv
+- Current repo does not contain an NSE security-master / ETF master snapshot. The current `fundamental_metrics.csv` header has no `InstrumentType` field; in the current repository snapshots, `live_fundamental_overrides.json` has 3,019 records with 0 `instrumentType` values, and `indian_fundamentals_cache.json` has 726 records with 0 `instrumentType` values. Therefore the current live universe mostly relies on symbol/company-name pattern exclusions rather than an authoritative NSE instrument classification.
+- `isEtfOrFundSymbol()` does reject many known ETF/fund/REIT/InvIT patterns, but pattern matching is not a complete substitute for the NSE ETF/security master. This leaves a risk that an EQ-series ETF with an unfamiliar symbol/name could enter the scanner if other supporting metadata is present.
+- Additional provenance issue: `loadFundamentals()` populates `multiYearCsvSymbols` from `IncomeQuarterPeriodsAvailable` before checking whether the row is Yahoo-only. The current `fundamental_metrics.csv` contains 892 rows, all Yahoo-sourced; 780 contain older period entries. `isVerifiedMainboardEquity()` later treats membership in `multiYearCsvSymbols` as corporate-filing support. This is not proof that a current false-positive exists, but the evidence path is mislabeled/over-broad and should not be treated as verified filing evidence.
+- No production logic changed during this read-only finding. A robust fix would ingest the official NSE security/ETF master and fail closed for unresolved instrument classification; this changes eligibility and needs explicit approval before implementation.
+
 ### Pending checks
 - Inspect complete series token sets and bhavcopy ingestion/conflict behavior.
 - Verify every entry path into screener rows, signal generation, persisted signal merge, and bot selection applies the same eligibility gate.
