@@ -13,15 +13,33 @@ async function download(url: string): Promise<string> {
     headers: {
       'User-Agent': 'Mozilla/5.0 NSE-V8-Research-Security-Master/1.0',
       Accept: 'text/csv,text/plain,*/*',
+      Referer: 'https://www.nseindia.com/static/market-data/securities-available-for-trading',
     },
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error('NSE source returned HTTP ' + response.status + ': ' + url);
   const declaredLength = Number(response.headers.get('content-length') || 0);
   if (declaredLength > MAX_SOURCE_BYTES) throw new Error('NSE source exceeds 5 MiB limit: ' + url);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_SOURCE_BYTES) {
-    throw new Error('NSE source is empty or exceeds 5 MiB limit: ' + url);
+  if (!response.body) throw new Error('NSE source response has no body: ' + url);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const part = await reader.read();
+    if (part.done) break;
+    totalBytes += part.value.byteLength;
+    if (totalBytes > MAX_SOURCE_BYTES) {
+      await reader.cancel();
+      throw new Error('NSE source exceeds 5 MiB streaming limit: ' + url);
+    }
+    chunks.push(part.value);
+  }
+  if (totalBytes === 0) throw new Error('NSE source is empty: ' + url);
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
   }
   const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (/<!doctype html|<html[\s>]/i.test(content.slice(0, 1000))) {
