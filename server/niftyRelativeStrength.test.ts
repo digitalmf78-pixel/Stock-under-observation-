@@ -11,6 +11,7 @@ import {
   type NiftyBenchmarkBar,
 } from './niftyRelativeStrength.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { writeNseSecurityMasterTestFixture } from '../tests/helpers/nseSecurityMasterFixture.ts';
 import {
   fetchNifty50MacroSeries,
   getCachedNifty50Return1mPct,
@@ -160,6 +161,7 @@ function buildPipelineFixture(options?: { withNiftyCacheUpToIdx?: number }) {
     );
   }
 
+  writeNseSecurityMasterTestFixture(tmpRoot);
   return {
     tmpRoot,
     days,
