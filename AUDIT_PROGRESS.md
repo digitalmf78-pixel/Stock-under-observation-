@@ -197,3 +197,11 @@ Initial observations (not final findings):
 - FIX VERIFIED — CI GREEN. Source commit `3d2c08bcfbd17c51c216d3017d5fd6dda1f1cb03`, focused tests commit `dbc098b1e3d7eab1a07f95a9409685a0396edd4e`, and ledger commit `4c43a03afdce530222e815f110e507b60cf7a114`.
 - CI run `47858630021` succeeded on the ledger commit: Typecheck PASS, Lint PASS, 311 tests / 309 pass / 0 fail (2 skipped), Vite production build PASS. The existing Vite chunk-size warning remains non-fatal.
 - No synthetic observations or defaults are added. Insufficient sector evidence remains UNKNOWN; incomplete recent history remains WAIT_FOR_DATA.
+
+### CI verification — Module 1 regression fixes
+- Latest source/test commit: `b147ad81ce7180401bee1550d57cf6c178b3dc15`.
+- Root cause of the two remaining regression failures was isolated to malformed test CSV fixture delimiters: two fixtures used literal backslash-n sequences instead of actual newline characters. This prevented the official NSE XBRL CSV row from being parsed and caused the duplicate-EQ direct-parser test to observe an unrelated generated fixture row.
+- Corrected only the two fixture delimiters in `server/regimeAndUniverse.test.ts`; no production eligibility logic or assertions were weakened.
+- CI run `47865143593` completed SUCCESS: Typecheck PASS, Lint PASS, 311 tests PASS, 0 FAIL, 2 SKIPPED, Vite production build PASS.
+- The Yahoo-only period metadata regression now passes, recognized NSE XBRL fixture remains recognized, duplicate EQ rows are tested against the intended isolated CSV content, and unsupported-series + EQ conflict tests pass.
+- Status remains: NOT COMPLETE — EDGE-CASE AUDIT IN PROGRESS. The approved authoritative NSE security/ETF master integration and fail-closed stale/unresolved classification are still outstanding; further universe edge-case verification is also pending.
