@@ -735,6 +735,10 @@ export function calculateMarketAlignedRollingVwapSeries(
       out.set(dt, null);
       continue;
     }
+    if (byDate.get(dt) === null || byDate.get(dt) === undefined) {
+      out.set(dt, null);
+      continue;
+    }
     if (i < lookback - 1) {
       out.set(dt, null);
       continue;
@@ -804,10 +808,13 @@ export function calculateAnchoredVwap(
     }
   }
 
+  if (!byDate.has(asOfDate) || byDate.get(asOfDate) === null) return null;
+
   let sumVal = 0;
   let sumVol = 0;
   for (const dt of sessions) {
     if (conflictedDates.has(dt)) return null;
+    if (byDate.has(dt) && byDate.get(dt) === null) return null;
     const entry = byDate.get(dt);
     if (entry && entry.volume > 0) {
       sumVal += entry.tradedValue;
