@@ -417,9 +417,8 @@ export function evaluateVolumeProfile(
   windowSize = 20
 ): VolumeProfileResult {
   const alignedWindow = alignHistoryToSessions(history, undefined, windowSize);
-  const slice = alignedWindow ?? [];
+  const slice = (alignedWindow ?? []).filter((bar): bar is DailyBhavRow => bar !== null);
   const hasCompleteWindow = slice.length === windowSize && slice.every((h) =>
-    h !== null &&
     h &&
     typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
     typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0 &&
