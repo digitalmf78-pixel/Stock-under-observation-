@@ -13,21 +13,20 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Market Regime / Sector Strength (initial review)
-- Status: Modules 1–2 logic reviewed; Bhavcopy safeguards implemented and full CI green. Module 7 under audit; no production regime logic changed.
+- Current module: NSE Universe / EQ Mainboard eligibility — pending edge-case audit
+- Status: Module 2 Bhavcopy safeguards verified; Module 7 Market Regime / Sector Strength fix verified with green CI. Module 1 has remaining edge-case checks; no ECMS work.
 
 ## Module register
 
 | Order | Module | Status | Notes |
 |---:|---|---|---|
-| 1 | NSE Universe / EQ Mainboard eligibility | AUDITED (logic review) | Shared EQ eligibility gate verified across screener/signals/snapshot; Mainboard exclusion tests pass in latest CI. No scanner logic changed. Full green CI remains blocked by unrelated WATCH vs SKIP regime test. |
-| 2 | Bhavcopy data quality / history | FIX IMPLEMENTED — CI PENDING | 50 MB cap now enforced for streamed NSE downloads, fallback HTTP, decompressed payloads and local file validation. Archive retention now keeps latest 220 consecutive validated sessions; deletion is skipped unless the full 220-session window and recent continuity are complete. Tests added; latest CI pending. |
-| 2 | Bhavcopy data quality / history | NOT_STARTED | |
+| 1 | NSE Universe / EQ Mainboard eligibility | AUDITED — EDGE CASES PENDING | Shared EQ eligibility gate and current tests reviewed; remaining token, conflict, stale metadata, and false-positive/negative cases still need inspection. |
+| 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | NOT_STARTED | |
 | 4 | RVOL / Volume | NOT_STARTED | |
 | 5 | Liquidity / Turnover | NOT_STARTED | |
 | 6 | EMA / Technical Structure | NOT_STARTED | |
-| 7 | Market Regime / Sector Strength | NOT_STARTED | |
+| 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
 | 10 | Entry / SL / Target / R:R | NOT_STARTED | |
