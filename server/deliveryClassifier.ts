@@ -300,10 +300,14 @@ export function buildSeriesDeliveryTimeline(
               : 'UNKNOWN',
           delivPer: null,
         });
-      } else if (isTargetSeries && !prevWasTarget) {
-        byDate.set(row.date, mapped);
-      } else if (isTargetSeries === prevWasTarget && isValidDelivPer(mapped.delivPer)) {
-        byDate.set(row.date, mapped);
+      } else if (rowNorm !== prevNorm || mapped.delivPer !== prev.delivPer) {
+        // Duplicate same-date evidence must agree on both series and the target-series
+        // delivery percentage. Never prefer whichever row happened to be processed last.
+        byDate.set(row.date, {
+          date: row.date,
+          series: CONFLICT_SERIES_TOKEN,
+          delivPer: null,
+        });
       }
     }
   }
