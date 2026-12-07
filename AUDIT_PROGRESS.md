@@ -22,7 +22,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | NOT_STARTED | |
+| 3 | Delivery A/B | AUDIT IN PROGRESS — 2 FIXES VERIFIED | Latest-session gaps now remain explicit WAIT_FOR_DATA; conflicting same-date series/delivery observations become CONFLICT; exact duplicates remain deterministic. Further edge cases pending. |
 | 4 | RVOL / Volume | NOT_STARTED | |
 | 5 | Liquidity / Turnover | NOT_STARTED | |
 | 6 | EMA / Technical Structure | NOT_STARTED | |
@@ -217,3 +217,26 @@ Initial observations (not final findings):
 - Final regression test commit: 9483267e8168c45f98e92c559ca8c763451f5e9a. CI run 47869360551 SUCCESS: Typecheck PASS, Lint PASS, 317 tests / 315 pass / 0 fail / 2 skipped, Vite production build PASS. Official NSE master download/validation and refresh workflow run 47868954841 also SUCCESS.
 - One intermediate CI run 47868955153 failed with historical session signal-count mismatches while two tests initialized the shared repository data root; the next full CI run on the subsequent test commit passed without changing production signal/session logic. Keep an eye on this test-only shared-root concurrency symptom; do not weaken session integrity checks.
 - Status: FIX VERIFIED — CI GREEN. Re-audit Module 1 only if its source/dependency changes, a regression appears, or the user explicitly requests it. Next module: Module 3 — Delivery A/B.
+
+## Module 3 — Delivery A/B (audit in progress)
+
+### Reviewed
+- `server/deliveryClassifier.ts`: latest-five A/B classification, 30-session diagnostics, series timeline, dynamic streak, and delivery quantity baseline.
+- `server/deliveryClassifier.test.ts`, `tests/nsePipeline.test.ts`, and pipeline call sites in `server/nsePipeline.ts`.
+- `server/funnelClassifier.ts`: validated A/B handoff into T1/T2/T3 classification (no tier thresholds changed).
+
+### Finding 1 — missing latest stock row could reuse an older five-session PASS
+- `buildSeriesDeliveryTimeline()` previously inserted missing market sessions only between the earliest and latest observed stock rows. If the latest NSE session had no row for a stock, the timeline ended on the prior stock row; `computeDeliveryCategoryAtSlice()`, `computeAverageDelivery5D()`, and `computeDynamicDeliveryStreak()` could therefore reuse the previous five sessions as if they were current.
+- Fixed in source commit `4b04ded3dd74`: extend the timeline through the latest supplied NSE market session, inserting explicit missing-session gaps without backfilling before the first observed stock row.
+- Added regression coverage proving the missing latest session yields `WAIT_FOR_DATA` for A/B, null 5D average, and a waiting streak status.
+- CI run `47870967636` SUCCESS: 318 tests / 316 pass / 0 fail / 2 skipped; Typecheck, Lint, and Vite production build PASS.
+
+### Finding 2 — duplicate same-date series/delivery evidence could be silently selected
+- `buildSeriesDeliveryTimeline()` previously preferred the target series or the last valid delivery value when multiple rows shared one date. An EQ + BE duplicate, or two EQ rows with different delivery percentages, could therefore be represented as a valid EQ observation.
+- Fixed in source commit `ba9c34f0718c`: same-date duplicates now become `CONFLICT` with null delivery evidence whenever normalized series or target-series delivery percentage differs. Exact duplicates remain deterministic. The parser-level EQ duplicate safeguards remain in place as a separate earlier gate.
+- Added tests for EQ+BE same-date conflicts, conflicting duplicate EQ delivery values, and exact duplicate preservation. Updated `tests/nsePipeline.test.ts` to expect the mixed-series duplicate day to be invalidated (valid 30-session count 28: one missing market row plus one conflicting row).
+- Final regression CI run `47872419514` SUCCESS: 319 tests / 317 pass / 0 fail / 2 skipped; Typecheck PASS, Lint PASS, Vite production build PASS.
+
+### Current status
+- Two targeted fixes are verified; no A/B threshold or tier/scoring rule was changed. Existing rule remains average of exactly the latest five consecutive valid EQ sessions >=60% for A, and all five individual sessions >=60% for B.
+- Status: AUDIT IN PROGRESS — continue checking no-trade/corrupt delivery rows, series transitions, IPO history boundaries, and all A/B consumer paths before closing Module 3.
