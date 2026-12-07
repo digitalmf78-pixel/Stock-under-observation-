@@ -401,8 +401,23 @@ export function computeAverageDelivery5D(
   asOfDate?: string
 ): number | null {
   const timeline = normalizeTimeline(seriesRows, asOfDate);
+  // Delivery % is comparable for EQ accumulation only. BE/BZ are mandatory
+  // T2T settlement series and SME/other series must never leak into this metric.
   const isValidTailRow = (d: DeliverySessionInput) =>
-    isValidDelivPer(d.delivPer) && !isUnknownOrConflictingSeries(d.series);
+    normalizeSeriesCode(d.series) === 'EQ' &&
+    isValidDelivPer(d.delivPer) &&
+    (d.volume === undefined ||
+      (typeof d.volume === 'number' && Number.isFinite(d.volume) && d.volume > 0)) &&
+    (d.trades === undefined ||
+      (typeof d.trades === 'number' && Number.isFinite(d.trades) && d.trades > 0)) &&
+    (d.delivQty === undefined ||
+      d.delivQty === null ||
+      (typeof d.delivQty === 'number' &&
+        Number.isFinite(d.delivQty) &&
+        d.delivQty >= 0 &&
+        (d.volume === undefined ||
+          d.volume === null ||
+          (Number.isFinite(d.volume) && d.delivQty <= d.volume))));
   if (timeline.length >= 5) {
     const tail5 = timeline.slice(-5);
     if (tail5.every(isValidTailRow)) {
