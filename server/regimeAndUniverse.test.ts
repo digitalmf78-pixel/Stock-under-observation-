@@ -4,7 +4,35 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
-import { NsePipelineEngine } from './nsePipeline.ts';
+import { evaluateSectorStrengthStatus, NsePipelineEngine } from './nsePipeline.ts';
+
+
+describe('evaluateSectorStrengthStatus', () => {
+  it('requires at least 3 valid observations independently for A/D breadth and 5D return evidence', () => {
+    // One valid A/D observation and one valid 5D return must never qualify a sector.
+    assert.equal(evaluateSectorStrengthStatus(1, 0, 0.8, 1), 'UNKNOWN');
+
+    // Three valid A/D observations can independently support the existing >=45% breadth rule.
+    assert.equal(evaluateSectorStrengthStatus(2, 1, 0, 0), 'PASS');
+
+    // Three valid 5D returns can independently support the existing positive-return rule.
+    assert.equal(evaluateSectorStrengthStatus(0, 0, 1.5, 3), 'PASS');
+
+    // A negative result is FAIL only when both evidence branches have enough valid observations.
+    assert.equal(evaluateSectorStrengthStatus(1, 2, -1.5, 3), 'FAIL');
+
+    // If only one branch is sufficiently sampled and it is negative, the other branch is unknown.
+    assert.equal(evaluateSectorStrengthStatus(1, 2, 0, 1), 'UNKNOWN');
+  });
+
+  it('rejects invalid or non-finite evidence instead of treating it as a valid observation', () => {
+    assert.equal(evaluateSectorStrengthStatus(Number.NaN, 2, 1, 3), 'PASS');
+    assert.equal(evaluateSectorStrengthStatus(2, 1, Number.POSITIVE_INFINITY, 3), 'PASS');
+    assert.equal(evaluateSectorStrengthStatus(1, 0, Number.NaN, 1), 'UNKNOWN');
+    assert.equal(evaluateSectorStrengthStatus(-1, 4, 1, 3), 'PASS');
+    assert.equal(evaluateSectorStrengthStatus(1, 0, 1, 2.5), 'UNKNOWN');
+  });
+});
 
 const CSV_HEADER =
   'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
