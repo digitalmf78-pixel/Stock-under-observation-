@@ -480,7 +480,7 @@ export function evaluateVolumeProfile(
     typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0 &&
     typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
     typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume >= 0
-  );
+  ) && slice.reduce((sum, bar) => sum + (bar.volume as number), 0) > 0;
 
   if (!hasCompleteWindow) {
     return {
