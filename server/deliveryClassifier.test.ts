@@ -383,6 +383,40 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(latestRes.ratio, null);
   });
 
+  it('rejects contradictory zero-volume/trade-count evidence as corrupt', () => {
+    const validPrior = prior20Dates.map((date) => ({
+      date,
+      delivQty: 1_000,
+      volume: 5_000,
+      trades: 100,
+    }));
+    const volumeWithoutTrades = evaluateDeliveryQuantityRatio(
+      [
+        ...validPrior,
+        { date: asOfDate, delivQty: 0, volume: 5_000, trades: 0 },
+      ],
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(volumeWithoutTrades.status, 'CORRUPT_DATA');
+    assert.equal(volumeWithoutTrades.ratio, null);
+
+    const tradesWithoutVolume = evaluateDeliveryQuantityRatio(
+      [
+        ...validPrior.slice(0, 19),
+        { date: prior20Dates[19], delivQty: 0, volume: 0, trades: 10 },
+        { date: asOfDate, delivQty: 1_000, volume: 5_000, trades: 100 },
+      ],
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(tradesWithoutVolume.status, 'CORRUPT_DATA');
+    assert.equal(tradesWithoutVolume.ratio, null);
+    assert.equal(tradesWithoutVolume.corruptCount, 1);
+  });
+
   it('returns ZERO_BASELINE when valid baseline average is 0 and enforces IPO vs standard insufficient-data cutoffs', () => {
     // Valid traded sessions with zero delivery across all 20 days -> ZERO_BASELINE (never divides by zero)
     const allZeroRows: DeliveryQuantityInput[] = [
