@@ -108,6 +108,23 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
     );
   });
 
+  it('computes the five-day delivery average only from valid EQ observations', () => {
+    const eq = makeSessions(new Array(5).fill(80), '2026-11-02', 'EQ');
+    assert.equal(computeAverageDelivery5D(eq, false, eq[4].date), 80);
+
+    for (const nonEqSeries of ['BE', 'BZ', 'SM', 'ST', 'ZZ']) {
+      const rows = makeSessions(new Array(5).fill(100), '2026-11-02', nonEqSeries);
+      assert.equal(computeAverageDelivery5D(rows, false, rows[4].date), null, nonEqSeries);
+    }
+
+    const unknown = makeSessions(new Array(5).fill(80), '2026-11-02');
+    unknown[4] = { ...unknown[4], series: undefined };
+    assert.equal(computeAverageDelivery5D(unknown, false, unknown[4].date), null);
+
+    const ipoNonEq = makeSessions([80, 80, 80], '2026-11-02', 'BE');
+    assert.equal(computeAverageDelivery5D(ipoNonEq, true, ipoNonEq[2].date), null);
+  });
+
   it('does not reuse a prior five-session PASS when the latest NSE market session row is missing', () => {
     const validRows = makeSessions(new Array(5).fill(80), '2026-11-02');
     const latestMarketSession = '2026-11-09';
