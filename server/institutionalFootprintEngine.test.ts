@@ -92,6 +92,31 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       asOfDate: longLatest.date,
     });
     assert.equal(liquidity.liquidityPass.value, false, 'Conflicting latest turnover must block liquidity qualification');
+
+    const profileHistory = generateMockHistory(20, 200, 15);
+    const exactProfile = evaluateVolumeProfile([...profileHistory, { ...profileHistory[19] }], 20);
+    assert.notEqual(exactProfile.pocPrice.value, null, 'Exact duplicate volume-profile row should be deduplicated');
+    const conflictProfile = evaluateVolumeProfile([
+      ...profileHistory,
+      { ...profileHistory[19], volume: (profileHistory[19].volume ?? 0) + 100000 },
+    ], 20);
+    assert.equal(conflictProfile.pocPrice.value, null, 'Conflicting volume-profile row must block the calculation');
+
+    const deliveryHistory = generateMockHistory(60, 200, 15);
+    const deliveryDates = deliveryHistory.map((bar) => bar.date);
+    const deliveryLatest = deliveryHistory[59].date;
+    const exactDelivery = evaluateAccumulationDistribution(
+      [...deliveryHistory, { ...deliveryHistory[10] }],
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.notEqual(exactDelivery.deliverySurgeRatio.value, null, 'Exact duplicate prior delivery row should be accepted');
+    const conflictingDelivery = evaluateAccumulationDistribution(
+      [...deliveryHistory, { ...deliveryHistory[10], delivPer: 95 }],
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.equal(conflictingDelivery.deliverySurgeRatio.value, null, 'Conflicting prior delivery row must block the baseline');
   });
 
   await t.test('2. Price Structure & Volume Confirmation sub-engines evaluate correctly', () => {
