@@ -748,6 +748,7 @@ export type BhavcopyValidationErrorCode =
   | 'DUPLICATE_HEADER'
   | 'DUPLICATE_ROWS'
   | 'DATE_MISMATCH'
+  | 'FILE_TOO_LARGE'
   | 'MALFORMED_ROWS';
 
 export interface BhavcopyValidationResult {
@@ -1125,6 +1126,17 @@ export function validateBhavcopyFile(
       valid: false,
       errorCode: 'EMPTY',
       reason: 'Bhavcopy file does not exist',
+      rowsCount: 0,
+      parsedIsoDates: [],
+      columns: [],
+    };
+  }
+
+  if (st.size > MAX_BHAVCOPY_FILE_BYTES) {
+    return {
+      valid: false,
+      errorCode: 'FILE_TOO_LARGE',
+      reason: `Bhavcopy file exceeds ${MAX_BHAVCOPY_FILE_BYTES} byte limit (${st.size} bytes)`,
       rowsCount: 0,
       parsedIsoDates: [],
       columns: [],
