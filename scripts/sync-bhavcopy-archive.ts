@@ -42,11 +42,8 @@ async function main(): Promise<void> {
     );
 
     if (audit.recentHistoryComplete) {
-      const retention = pruneBhavcopyArchiveToLatestSessions({ minSessions: 220, targetSessions: 220 });
+      const retention = pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 });
       console.log(JSON.stringify({ retention }, null, 2));
-      if (!retention.pruned) {
-        throw new Error(retention.reason);
-      }
       console.log(lastResult.message);
       return;
     }
