@@ -4007,7 +4007,7 @@ export class NsePipelineEngine {
 
     const seenToday = new Map<string, DailyBhavRow>();
     const competingBoardBySym = new Map<string, Set<string>>();
-    const unknownObsBySym = new Set<string>();
+    const unsupportedSeriesBySym = new Map<string, Set<string>>();
     const conflictedToday = new Set<string>();
 
     for (let i = 1; i < lines.length; i++) {
@@ -4027,28 +4027,36 @@ export class NsePipelineEngine {
         rowIso = parsedDate;
       }
 
-      if (series === 'UNKNOWN') {
-        unknownObsBySym.add(sym);
-      } else if (NsePipelineEngine.COMPETING_BOARD_SERIES.has(series)) {
+      if (NsePipelineEngine.COMPETING_BOARD_SERIES.has(series)) {
         let boardSet = competingBoardBySym.get(sym);
         if (!boardSet) {
           boardSet = new Set<string>();
           competingBoardBySym.set(sym, boardSet);
         }
         boardSet.add(series);
+      } else {
+        // Blank/unknown and any non-empty future or unsupported series (for
+        // example N3) are retained as explicit unsupported evidence.
+        let unsupportedSet = unsupportedSeriesBySym.get(sym);
+        if (!unsupportedSet) {
+          unsupportedSet = new Set<string>();
+          unsupportedSeriesBySym.set(sym, unsupportedSet);
+        }
+        unsupportedSet.add(series);
       }
 
       const boardSet = competingBoardBySym.get(sym);
+      const unsupportedSet = unsupportedSeriesBySym.get(sym);
       const hasBoardConflict =
         (boardSet !== undefined && boardSet.size > 1) ||
-        (boardSet !== undefined && boardSet.size >= 1 && unknownObsBySym.has(sym));
+        (boardSet !== undefined && boardSet.size >= 1 && unsupportedSet !== undefined);
 
       if (hasBoardConflict) {
         conflictedToday.add(sym);
         const conflictList = Array.from(
           new Set([
             ...(boardSet ? Array.from(boardSet) : []),
-            ...(unknownObsBySym.has(sym) ? ['UNKNOWN'] : []),
+            ...(unsupportedSet ? Array.from(unsupportedSet) : []),
           ])
         ).sort();
         this.seriesConflictBySymbol.set(sym, { date: rowIso, series: conflictList });
