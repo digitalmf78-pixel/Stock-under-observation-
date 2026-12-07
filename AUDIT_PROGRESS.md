@@ -13,7 +13,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 4 — RVOL / Volume (fixes implemented; final CI verification pending)
+- Current module: Module 5 — Liquidity / Turnover (dedicated audit next; shared duplicate-session safeguards already added)
 - Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
 
 ## Module register
@@ -23,8 +23,8 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
-| 4 | RVOL / Volume | FIX IMPLEMENTED — FINAL CI PENDING | Duplicate-date RVOL/OBV/VWAP/turnover guards and Footprint volume evidence checks are on PR #34; see Module 4 audit below. |
-| 5 | Liquidity / Turnover | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date and unique-session guards were needed by Module 4 consumers; threshold and full liquidity policy audit remains separate. |
+| 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Duplicate-date RVOL/OBV/VWAP/turnover guards and Footprint volume evidence checks are on PR #34; see Module 4 audit below. |
+| 5 | Liquidity / Turnover | SHARED-GUARD FIX VERIFIED — DEDICATED AUDIT NEXT | Duplicate-date and unique-session guards were needed by Module 4 consumers; threshold and full liquidity policy audit remains separate. |
 | 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
@@ -309,10 +309,11 @@ Initial observations (not final findings):
 - Future bars cannot leak into a historical as-of Footprint record; missing as-of delivery data cannot reuse a stale 5D average.
 
 ### Verification status
-- Typecheck and lint have passed on recent PR #34 commits.
-- A prior intermediate CI run on commit `633b0026d05d26c992affd97a8d5a2970a0d1cd5` completed SUCCESS (328 tests: 326 pass, 0 fail, 2 skipped; build PASS), before the later delivery-provenance, as-of, and VWAP edge-case additions.
-- Later intermediate runs exposed test-fixture defects (mock delivery quantity did not match volume × DELIV_PER) and an expected liquidity-conflict behavior gap; both were corrected without weakening production validation.
-- The latest PR #34 commit at ledger update time is still awaiting its complete CI run. Do not mark Module 4 verified until the latest commit's typecheck, lint, all unit/regression tests, and build are green.
+- Final code commit `fbfc1ea8de75299198713f086b4126ea0b4e6baa` completed CI SUCCESS: Typecheck PASS, Lint PASS, 328 tests (326 pass, 0 fail, 2 skipped), Vite build PASS.
+- The subsequent ledger-only commit `1127e5b715fa74e42e53cf513cd7894497e1e3f6` changes only `AUDIT_PROGRESS.md`; no production/test source changed after the green code commit.
+- Earlier intermediate runs exposed test-fixture defects (mock delivery quantity did not match volume × DELIV_PER) and a liquidity conflict-vs-missing-zero distinction; both were corrected without weakening production validation.
+- Module 4 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
 - PR #34 remains open and unmerged. No merge to `main` was performed.
-- No RVOL, liquidity, delivery, volume-profile, score, tier, or position-sizing thresholds were changed.
+- No RVOL, delivery, volume-profile, score, tier, or position-sizing thresholds were changed. Flat-close directional volume classification now excludes ties as non-directional evidence.
+- Next: Module 5 — Liquidity / Turnover. Audit its thresholds, session windows, IPO handling, and missing-vs-zero semantics independently before changing any policy.
 
