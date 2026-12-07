@@ -177,6 +177,19 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
       'WAIT_FOR_DATA'
     );
 
+    const zeroTrades = base.map((row, idx) => ({
+      ...row,
+      volume: 100_000,
+      trades: idx === 4 ? 0 : 1_000,
+      delivQty: 80_000,
+    }));
+    const zeroTradesTimeline = buildSeriesDeliveryTimeline(zeroTrades, 'EQ');
+    assert.equal(zeroTradesTimeline[4].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(zeroTradesTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+
     const impossibleQuantity = base.map((row, idx) => ({
       ...row,
       volume: 100_000,
