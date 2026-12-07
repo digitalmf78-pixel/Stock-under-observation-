@@ -16,6 +16,7 @@ import {
   validateBhavcopyFile,
 } from './liveFetcher.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { writeNseSecurityMasterTestFixture } from '../tests/helpers/nseSecurityMasterFixture.ts';
 import { parseBhavDateToIso } from './csvParser.ts';
 
 const CSV_HEADER =
@@ -105,6 +106,8 @@ test('allows five valid symbol delivery observations when recent market archive 
         'utf-8'
       );
     }
+
+    writeNseSecurityMasterTestFixture(tmpRoot);
 
     const engine = new NsePipelineEngine({
       rootDir: tmpRoot,
@@ -436,6 +439,8 @@ test('Handles unavailable latest NSE session safely without deleting valid histo
     assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename('2026-11-26'))), true);
 
     // Pipeline MUST NOT silently classify ALPHA when recent history (latest session 2026-11-27) is incomplete!
+    writeNseSecurityMasterTestFixture(tmpRoot);
+
     const incompleteEngine = new NsePipelineEngine({
       rootDir: tmpRoot,
       referenceIsoDate: latestIso,
@@ -580,6 +585,8 @@ test('NsePipelineEngine uses quoted CSV parsing in parseBhavcopyFileIntoHistory 
       );
     }
     fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
+
+    writeNseSecurityMasterTestFixture(tmpRoot);
 
     const engine = new NsePipelineEngine({
       rootDir: tmpRoot,
