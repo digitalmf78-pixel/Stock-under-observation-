@@ -802,7 +802,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
           'TckrSymb,IncomeQuarterPeriodsAvailable,Source,SourceURL',
           'YAHOO_PERIOD_ONLY,2024-03-31;2025-03-31,Yahoo Finance,https://finance.yahoo.com/',
           'OFFICIAL_PERIOD_ONLY,2024-03-31;2025-03-31,NSE XBRL,https://www.nseindia.com/',
-        ].join('\\n') + '\\n',
+        ].join('\n') + '\n',
         'utf-8'
       );
       const engine = new NsePipelineEngine({
@@ -856,7 +856,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       const exact = `EXACT_DUP_EQ, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`;
       const first = `CONFLICT_DUP_EQ, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`;
       const second = `CONFLICT_DUP_EQ, EQ, ${bhavDt}, 100, 100, 103, 99, 102, 102, 102, 120000, 122, 600, 90000, 75.00`;
-      fs.writeFileSync(directFile, [CSV_HEADER, exact, exact, first, second].join('\\n') + '\\n', 'utf-8');
+      fs.writeFileSync(directFile, [CSV_HEADER, exact, exact, first, second].join('\n') + '\n', 'utf-8');
 
       const engine = new NsePipelineEngine({
         rootDir: tmpRoot,
