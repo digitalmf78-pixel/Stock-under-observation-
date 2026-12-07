@@ -265,5 +265,12 @@ Initial observations (not final findings):
 - This did not change the derived A/B percentage directly, but it hid contradictory source evidence and was inconsistent with `normalizeTimeline()` and the delivery-quantity ratio path.
 - Fixed on `audit/ipo-five-session-average`: preserve `volume`, `trades`, and `delivQty` in normalized timeline rows and require all supplied source evidence to agree for same-date duplicates; conflicting duplicates become `CONFLICT` with null Delivery %.
 - Regression test uses equal 80% Delivery % but different volume/trades/delivery quantity and verifies `WAIT_FOR_DATA` plus null 5D average.
-- CI run for the latest source/test commits is queued as `47880578846` on `3a9c818f1856`; do not mark Finding 6 verified until full CI passes.
-- Status: AUDIT IN PROGRESS — IPO partial-average fix CI-verified; duplicate-source-evidence fix pending CI; continue remaining series-transition and A/B consumer-path review before closing Module 3.
+- CI run `47880725398` on `acf78912a1fd` SUCCESS: 324 tests / 322 pass / 0 fail / 2 skipped; Typecheck PASS, Lint PASS, Vite build PASS. PR #32 merged to `main` as `39c2ecbdf589`.
+### Finding 7 — Delivery % could disagree with source quantities
+- The timeline validated that `DELIV_QTY` was non-negative and did not exceed `TTL_TRD_QNTY`, but did not verify that the supplied `DELIV_PER` matched `DELIV_QTY / TTL_TRD_QNTY * 100`. A corrupted row could therefore claim high delivery % while raw quantities implied a much lower percentage.
+- The direct public `computeDeliveryCategoryAtSlice()` path also relied on callers using `buildSeriesDeliveryTimeline()` for raw source validation; it did not independently reject contradictory activity/quantity fields.
+- The repository's actual cached NSE sample `data/cache/delivery/sec_bhavdata_full_30112026.csv` was checked: 2,795 EQ rows with valid quantities; no row differed by more than 0.02 percentage points, and maximum observed rounding difference was 0.005. A 0.01 percentage-point tolerance is used to accommodate two-decimal source rounding and floating-point representation.
+- Fix in progress on `audit/delivery-source-consistency`: centralize source-evidence validation; reject non-positive volume/trades, invalid delivery quantity, and percentage/quantity disagreement in timeline construction, direct A/B evaluation, and 5D average calculation.
+- Regression coverage includes mismatched raw percentage/quantity (must WAIT / null) and a real-data-shaped rounded row (must remain valid).
+- CI pending; do not mark Finding 7 verified until typecheck, lint, tests, and production build pass.
+- Status: AUDIT IN PROGRESS — Findings 5 and 6 CI-verified; Finding 7 pending CI; continue remaining series-transition and A/B consumer-path review before closing Module 3.
