@@ -1126,13 +1126,20 @@ export class NsePipelineEngine {
         .split(';')
         .map((p) => p.trim())
         .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p));
-      if (qPeriods.some((p) => p <= '2025-07-01')) {
-        this.multiYearCsvSymbols.add(sym);
-      }
       const csvSource = (r.Source || '').trim();
       const csvSourceUrl = (r.SourceURL || '').trim();
       const csvIsYahoo =
         isYahooFundamentalSourceLabel(csvSource) || isYahooFundamentalSourceLabel(csvSourceUrl);
+      // Historical-period metadata is filing evidence only when its declared source is an
+      // explicitly recognized Indian official filing source. Yahoo/price-provider periods
+      // must never establish corporate-filing support or seasoned-company status.
+      if (
+        !csvIsYahoo &&
+        isOfficialIndianSourceLabel(csvSource) &&
+        qPeriods.some((p) => p <= '2025-07-01')
+      ) {
+        this.multiYearCsvSymbols.add(sym);
+      }
 
       const rawDeCsv = toNum(r.DebtToEquity);
       const rawIcCsv = toNum(r.InterestCoverage);
