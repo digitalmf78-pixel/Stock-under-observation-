@@ -83,6 +83,11 @@ import {
 } from '../src/utils/stockSuggestions.ts';
 import { loadCachedCatalystEventsBySymbol } from './catalystFetcher.ts';
 import { loadCachedStockNewsEventsBySymbol } from './stockNewsFetcher.ts';
+import {
+  validateNseSecurityMasterSnapshot,
+  type NseSecurityMasterRecord,
+  type NseSecurityMasterSnapshot,
+} from './nseSecurityMaster.ts';
 import type {
   AuditFreshnessTier,
   BhavcopyHealthReport,
@@ -292,6 +297,7 @@ export class NsePipelineEngine {
   private screenerBySymbol = new Map<string, ScreenerRow>();
   private overviewCache: OverviewData | null = null;
   private multiYearCsvSymbols = new Set<string>();
+  private nseSecurityMasterBySymbol = new Map<string, NseSecurityMasterRecord>();
   private bseScripSymbols = new Set<string>();
   private latestBhavcopySeriesBySymbol = new Map<string, { date: string; series: string }>();
   private seriesConflictBySymbol = new Map<string, { date: string; series: string[] }>();
@@ -328,6 +334,7 @@ export class NsePipelineEngine {
     this.screenerBySymbol.clear();
     this.overviewCache = null;
     this.multiYearCsvSymbols.clear();
+    this.nseSecurityMasterBySymbol.clear();
     this.bseScripSymbols.clear();
     this.latestBhavcopySeriesBySymbol.clear();
     this.seriesConflictBySymbol.clear();
@@ -404,6 +411,7 @@ export class NsePipelineEngine {
         this.mergeLiveOverrides();
         this.mergeIndianFundamentalsCache();
         this.mergeScreenerShareholding(root);
+        this.loadNseSecurityMaster(root);
         this.loadBseScripSymbols(root);
         this.loadXbrlFilings(root);
         this.loadHistoricalCatalystEventsCache(root);
@@ -437,6 +445,52 @@ export class NsePipelineEngine {
     })();
 
     return this.refreshFundamentalsPromise;
+  }
+
+  private loadNseSecurityMaster(root: string): void {
+    this.nseSecurityMasterBySymbol.clear();
+    const file = path.join(root, 'data', 'inputs', 'nse_security_master.json');
+    if (!fs.existsSync(file)) return;
+    try {
+      const snapshot = JSON.parse(fs.readFileSync(file, 'utf-8')) as NseSecurityMasterSnapshot;
+      const validation = validateNseSecurityMasterSnapshot(snapshot);
+      if (!validation.valid) {
+        console.warn('NSE security master rejected:', validation.reason);
+        return;
+      }
+      const next = new Map<string, NseSecurityMasterRecord>();
+      for (const record of snapshot.records) {
+        const symbol = String(record?.symbol || '').trim().toUpperCase();
+        const instrumentType = record?.instrumentType;
+        if (
+          !symbol ||
+          !['EQUITY', 'ETF', 'REIT', 'INVIT'].includes(instrumentType) ||
+          (instrumentType === 'EQUITY' && !String(record.series || '').trim())
+        ) {
+          throw new Error('Malformed NSE security master record.');
+        }
+        const normalized = { ...record, symbol };
+        const previous = next.get(symbol);
+        if (previous) {
+          if (previous.instrumentType === 'EQUITY' && instrumentType !== 'EQUITY') {
+            next.set(symbol, normalized);
+          } else if (previous.instrumentType === 'EQUITY' && instrumentType === 'EQUITY' && previous.series !== normalized.series) {
+            throw new Error('Conflicting NSE equity series for ' + symbol);
+          } else if (previous.instrumentType !== 'EQUITY' && instrumentType === 'EQUITY') {
+            // Explicit ETF/REIT/InvIT exclusion always wins over a broad equity-list overlap.
+          } else if (previous.instrumentType !== instrumentType) {
+            next.set(symbol, { ...normalized, instrumentType: 'ETF' });
+          }
+          continue;
+        }
+        next.set(symbol, normalized);
+      }
+      if (next.size < 1000) throw new Error('NSE security master has too few unique symbols.');
+      this.nseSecurityMasterBySymbol = next;
+    } catch (error) {
+      this.nseSecurityMasterBySymbol.clear();
+      console.warn('NSE security master unavailable; Mainboard universe will fail closed.', error);
+    }
   }
 
   private loadYahooEma200Cache(root: string): void {
@@ -2411,6 +2465,8 @@ export class NsePipelineEngine {
   ): boolean {
     const normalizedSym = (sym || '').trim().toUpperCase();
     const resolvedFund = fund ?? this.fundamentalsBySymbol.get(normalizedSym);
+    const masterRecord = this.nseSecurityMasterBySymbol.get(normalizedSym);
+    if (masterRecord && masterRecord.instrumentType !== 'EQUITY') return true;
     const instType = (resolvedFund?.instrumentType || '').trim().toUpperCase();
     if (
       instType &&
@@ -2455,6 +2511,10 @@ export class NsePipelineEngine {
     if (!normalizedSym) return false;
 
     const fund = this.fundamentalsBySymbol.get(normalizedSym);
+    const masterRecord = this.nseSecurityMasterBySymbol.get(normalizedSym);
+    if (!masterRecord || masterRecord.instrumentType !== 'EQUITY' || masterRecord.series !== 'EQ') {
+      return false;
+    }
     if (this.isEtfOrFundSymbol(normalizedSym, fund?.companyName || '', fund)) {
       return false;
     }
@@ -2478,6 +2538,7 @@ export class NsePipelineEngine {
     }
 
     const effectiveSeries = hasArgSeries ? argSeriesNorm : (latestObserved?.series || '');
+    if (effectiveSeries !== masterRecord.series) return false;
     const isAllowedSeries =
       NsePipelineEngine.ELIGIBLE_MAINBOARD_SERIES.has(effectiveSeries);
 
@@ -2503,10 +2564,9 @@ export class NsePipelineEngine {
       this.bseScripSymbols.has(normalizedSym) ||
       Boolean(fund && (fund.bseFilingVerified || fund.bseQuoteMapped));
 
-    const hasSecurityMasterSupport =
-      hasExplicitMainboardType || hasSectorOrCoverage || hasCorporateFilings;
-
-    return hasSecurityMasterSupport;
+    // NSE's current official security master is the authoritative Mainboard listing evidence.
+    // Provider sector, financial coverage, BSE mapping, or filing history cannot substitute for it.
+    return true;
   }
 
   private pickFutureDate(dateStr: string | undefined, refIso: string): string {
