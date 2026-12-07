@@ -550,7 +550,7 @@ export function InstitutionalFootprintDashboard({
                         )}
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-slate-500">
-                        <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(1)} Cr</span>
+                        <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(3)} Cr</span>
                         <span>·</span>
                         <span>Risk:Reward 1:{rec.riskRewardRatio.toFixed(2)}</span>
                         <span>·</span>
