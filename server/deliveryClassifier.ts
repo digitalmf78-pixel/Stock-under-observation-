@@ -6,6 +6,7 @@ export interface DeliverySessionInput {
   readonly delivPer: number | null;
   /** Optional source-row activity fields; production Bhavcopy rows always supply volume. */
   readonly volume?: number | null;
+  readonly trades?: number | null;
   readonly delivQty?: number | null;
 }
 
@@ -278,6 +279,9 @@ export function buildSeriesDeliveryTimeline(
     const hasValidTradedVolume =
       row.volume === undefined ||
       (typeof row.volume === 'number' && Number.isFinite(row.volume) && row.volume > 0);
+    const hasValidTradeCount =
+      row.trades === undefined ||
+      (typeof row.trades === 'number' && Number.isFinite(row.trades) && row.trades > 0);
     const hasConsistentDeliveryQuantity =
       row.delivQty === undefined ||
       row.delivQty === null ||
@@ -291,7 +295,7 @@ export function buildSeriesDeliveryTimeline(
       date: row.date,
       series: isRowUnknownOrConflict ? rowNorm : row.series,
       delivPer:
-        isTargetSeries && hasValidTradedVolume && hasConsistentDeliveryQuantity
+        isTargetSeries && hasValidTradedVolume && hasValidTradeCount && hasConsistentDeliveryQuantity
           ? isValidDelivPer(row.delivPer)
             ? row.delivPer
             : null
