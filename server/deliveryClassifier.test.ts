@@ -108,6 +108,27 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
     );
   });
 
+  it('fails closed on conflicting duplicate dates even when callers bypass the timeline builder', () => {
+    const eq = makeSessions(new Array(5).fill(80), '2026-11-02', 'EQ');
+    const exact = [...eq, { ...eq[0] }];
+    assert.equal(computeDeliveryCategoryAtSlice(exact, eq[4].date, false).deliveryCategory, 'A_AND_B');
+    assert.equal(computeAverageDelivery5D(exact, false, eq[4].date), 80);
+
+    const mixedSeries = [...eq, { ...eq[0], series: 'BE', delivPer: 100 }];
+    assert.equal(
+      computeDeliveryCategoryAtSlice(mixedSeries, eq[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(computeAverageDelivery5D(mixedSeries, false, eq[4].date), null);
+
+    const conflictingValue = [...eq, { ...eq[0], delivPer: 99 }];
+    assert.equal(
+      computeDeliveryCategoryAtSlice(conflictingValue, eq[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(computeAverageDelivery5D(conflictingValue, false, eq[4].date), null);
+  });
+
   it('computes the five-day delivery average only from valid EQ observations', () => {
     const eq = makeSessions(new Array(5).fill(80), '2026-11-02', 'EQ');
     assert.equal(computeAverageDelivery5D(eq, false, eq[4].date), 80);
