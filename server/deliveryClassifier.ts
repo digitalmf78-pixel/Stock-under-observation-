@@ -288,8 +288,6 @@ export function buildSeriesDeliveryTimeline(
       const prevNorm = normalizeSeriesCode(prev.series);
       const prevWasUnknownOrConflict =
         prevNorm === 'UNKNOWN' || prevNorm === CONFLICT_SERIES_TOKEN;
-      const prevWasTarget =
-        validTarget && !prevWasUnknownOrConflict && prevNorm === targetNorm;
       if (isRowUnknownOrConflict || prevWasUnknownOrConflict) {
         // Never allow valid series assumptions to mask an explicit missing/conflicting row
         byDate.set(row.date, {
