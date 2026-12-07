@@ -21,6 +21,7 @@ import {
 } from './deliveryClassifier.ts';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { writeNseSecurityMasterTestFixture } from '../tests/helpers/nseSecurityMasterFixture.ts';
 
 const CSV_HEADER =
   'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
@@ -255,6 +256,8 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
           'utf-8'
         );
       }
+
+      writeNseSecurityMasterTestFixture(tmpRoot);
 
       const engine = new NsePipelineEngine({
         rootDir: tmpRoot,
