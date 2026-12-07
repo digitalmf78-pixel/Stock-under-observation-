@@ -123,10 +123,14 @@ export function evaluateLiquidityEngine(params: {
   const alignedTurnovers60 = aligned60?.map(toTurnoverCr) ?? null;
   const turnovers20 = alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
     ? alignedTurnovers20
-    : params.marketSessionDates?.length ? [] : validHist.slice(-20).map((h) => (h.turnoverLacs as number) / 100);
+    : aligned20 === null && !params.marketSessionDates?.length
+      ? validHist.slice(-20).map((h) => (h.turnoverLacs as number) / 100)
+      : [];
   const turnovers60 = alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
     ? alignedTurnovers60
-    : params.marketSessionDates?.length ? [] : validHist.slice(-60).map((h) => (h.turnoverLacs as number) / 100);
+    : aligned60 === null && !params.marketSessionDates?.length
+      ? validHist.slice(-60).map((h) => (h.turnoverLacs as number) / 100)
+      : [];
 
   const median20 = turnovers20.length === 20 ? computeMedian(turnovers20) : null;
   const median60 = turnovers60.length === 60 ? computeMedian(turnovers60) : null;
