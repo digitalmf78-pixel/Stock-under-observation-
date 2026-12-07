@@ -34,9 +34,19 @@ export function computeMedian(numbers: number[]): number | null {
   const sorted = [...valid].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 0) {
-    return (sorted[mid - 1] + sorted[mid]) / 2;
+    return Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(2));
   }
-  return sorted[mid];
+  return Number(sorted[mid].toFixed(2));
+}
+
+function computeExactMedian(numbers: number[]): number | null {
+  const valid = numbers.filter((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+  if (valid.length === 0) return null;
+  const sorted = [...valid].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
 }
 
 function alignHistoryToSessions(
@@ -164,8 +174,8 @@ export function evaluateLiquidityEngine(params: {
     ? alignedTurnovers60
     : [];
 
-  const median20 = turnovers20.length === 20 ? computeMedian(turnovers20) : null;
-  const median60 = turnovers60.length === 60 ? computeMedian(turnovers60) : null;
+  const median20 = turnovers20.length === 20 ? computeExactMedian(turnovers20) : null;
+  const median60 = turnovers60.length === 60 ? computeExactMedian(turnovers60) : null;
 
   const avgTradedValue =
     turnovers20.length === 20
