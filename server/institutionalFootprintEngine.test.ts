@@ -320,7 +320,9 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const make = (values: number[], asOfOffsetDays = 0) => {
       const history = generateMockHistory(70, 100, 15);
       values.forEach((value, index) => {
-        history[history.length - 5 + index].delivPer = value;
+        const row = history[history.length - 5 + index];
+        row.delivPer = value;
+        row.delivQty = Math.round((row.volume ?? 0) * value / 100);
       });
       const dates = history.map((bar) => bar.date);
       const latestDate = history[history.length - 1].date;
