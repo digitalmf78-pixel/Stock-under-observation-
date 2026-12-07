@@ -379,7 +379,15 @@ export function calculateMarketAlignedRvolSeries(
     if (!minDate || row.date < minDate) minDate = row.date;
     if (!maxDate || row.date > maxDate) maxDate = row.date;
     const v = row.volume;
-    byDate.set(row.date, isFiniteNumber(v) && v >= 0 ? v : null);
+    const normalizedVolume = isFiniteNumber(v) && v >= 0 ? v : null;
+    if (byDate.has(row.date)) {
+      const previousVolume = byDate.get(row.date) ?? null;
+      // Duplicate source rows for one NSE session must agree. Conflicting evidence
+      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
+      if (previousVolume !== normalizedVolume) byDate.set(row.date, null);
+    } else {
+      byDate.set(row.date, normalizedVolume);
+    }
   }
   if (!minDate || !maxDate) return out;
 
