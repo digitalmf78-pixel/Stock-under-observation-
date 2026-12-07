@@ -113,6 +113,14 @@ export function validateNseSecurityMasterSnapshot(
   if (snapshot.schemaVersion !== 1 || !Array.isArray(snapshot.records)) {
     return { valid: false, reason: 'INVALID_SCHEMA' };
   }
+  if (
+    !snapshot.sources ||
+    Object.entries(NSE_SECURITY_MASTER_SOURCES).some(([key, url]) =>
+      snapshot.sources[key as keyof typeof NSE_SECURITY_MASTER_SOURCES] !== url
+    )
+  ) {
+    return { valid: false, reason: 'INVALID_SOURCE_PROVENANCE' };
+  }
   const fetchedAt = Date.parse(snapshot.fetchedAtUtc);
   const now = Date.parse(nowUtc);
   if (!Number.isFinite(fetchedAt) || !Number.isFinite(now) || fetchedAt > now + 5 * 60 * 1000) {
