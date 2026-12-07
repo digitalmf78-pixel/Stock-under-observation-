@@ -152,6 +152,38 @@ function isTradedPriceBar(row: DailyBhavRow): boolean {
   );
 }
 
+const MIN_SECTOR_REGIME_SAMPLES = 3;
+
+export function evaluateSectorStrengthStatus(
+  advancers: number,
+  decliners: number,
+  ret5dSum: number,
+  ret5dCount: number,
+  minSamples = MIN_SECTOR_REGIME_SAMPLES
+): 'PASS' | 'FAIL' | 'UNKNOWN' {
+  const validAdCounts =
+    Number.isInteger(advancers) &&
+    advancers >= 0 &&
+    Number.isInteger(decliners) &&
+    decliners >= 0;
+  const adCount = validAdCounts ? advancers + decliners : 0;
+  const breadthPass =
+    validAdCounts && adCount >= minSamples
+      ? (advancers / adCount) * 100 >= 45
+      : null;
+
+  const validReturnStats =
+    Number.isFinite(ret5dSum) && Number.isInteger(ret5dCount) && ret5dCount >= 0;
+  const returnPass =
+    validReturnStats && ret5dCount >= minSamples
+      ? ret5dSum / ret5dCount > 0
+      : null;
+
+  if (breadthPass === true || returnPass === true) return 'PASS';
+  if (breadthPass === false && returnPass === false) return 'FAIL';
+  return 'UNKNOWN';
+}
+
 function createEmptyHorizonBucket(horizonSessions: 5 | 10 | 20): SignalHorizonBucketStats {
   return {
     horizonSessions,
@@ -255,7 +287,6 @@ export class NsePipelineEngine {
   private static readonly ELIGIBLE_MAINBOARD_SERIES = new Set(['EQ']);
   private static readonly COMPETING_BOARD_SERIES = new Set(['EQ', 'BE', 'BZ', 'SM', 'ST']);
   private static readonly MIN_MARKET_REGIME_SAMPLES = 5;
-  private static readonly MIN_SECTOR_REGIME_SAMPLES = 3;
   private static readonly DEFAULT_SIGNAL_CHECKPOINT_INTERVAL = 500;
   private screenerRows: ScreenerRow[] = [];
   private screenerBySymbol = new Map<string, ScreenerRow>();
@@ -2696,7 +2727,7 @@ export class NsePipelineEngine {
     let marketDec = 0;
     const sectorStats = new Map<
       string,
-      { stockCount: number; adv: number; dec: number; ret5dSum: number; ret5dCount: number }
+      { adv: number; dec: number; ret5dSum: number; ret5dCount: number }
     >();
 
     for (const { sym, idx, bar, fullHistory } of expectedEntries) {
@@ -2705,7 +2736,11 @@ export class NsePipelineEngine {
       }
       const fund = this.fundamentalsBySymbol.get(sym);
       const chg =
-        bar.prevClose && bar.prevClose > 0 && bar.close !== null
+        bar.prevClose !== null &&
+        Number.isFinite(bar.prevClose) &&
+        bar.prevClose > 0 &&
+        bar.close !== null &&
+        Number.isFinite(bar.close)
           ? ((bar.close - bar.prevClose) / bar.prevClose) * 100
           : null;
       if (chg !== null) {
@@ -2716,13 +2751,11 @@ export class NsePipelineEngine {
       const sec = (fund?.providerSector || '').trim().toUpperCase();
       if (sec) {
         const st = sectorStats.get(sec) || {
-          stockCount: 0,
           adv: 0,
           dec: 0,
           ret5dSum: 0,
           ret5dCount: 0,
         };
-        st.stockCount++;
         if (chg !== null) {
           if (chg > 0.05) st.adv++;
           else if (chg < -0.05) st.dec++;
@@ -2738,9 +2771,18 @@ export class NsePipelineEngine {
             }
           }
         }
-        if (bar.close !== null && base5dClose !== null && base5dClose > 0) {
-          st.ret5dSum += ((bar.close - base5dClose) / base5dClose) * 100;
-          st.ret5dCount++;
+        if (
+          bar.close !== null &&
+          Number.isFinite(bar.close) &&
+          base5dClose !== null &&
+          Number.isFinite(base5dClose) &&
+          base5dClose > 0
+        ) {
+          const ret5dPct = ((bar.close - base5dClose) / base5dClose) * 100;
+          if (Number.isFinite(ret5dPct)) {
+            st.ret5dSum += ret5dPct;
+            st.ret5dCount++;
+          }
         }
         sectorStats.set(sec, st);
       }
@@ -2988,18 +3030,13 @@ export class NsePipelineEngine {
                   'UNKNOWN';
                 if (!recentHistoryComplete) {
                   sectorStrengthStatus = 'WAIT_FOR_DATA';
-                } else if (
-                  secSt &&
-                  secSt.stockCount >= NsePipelineEngine.MIN_SECTOR_REGIME_SAMPLES
-                ) {
-                  const secAd = secSt.adv + secSt.dec;
-                  if (secAd > 0) {
-                    const secBreadth = (secSt.adv / secAd) * 100;
-                    const secRet5d =
-                      secSt.ret5dCount > 0 ? secSt.ret5dSum / secSt.ret5dCount : null;
-                    sectorStrengthStatus =
-                      secBreadth >= 45 || (secRet5d !== null && secRet5d > 0) ? 'PASS' : 'FAIL';
-                  }
+                } else if (secSt) {
+                  sectorStrengthStatus = evaluateSectorStrengthStatus(
+                    secSt.adv,
+                    secSt.dec,
+                    secSt.ret5dSum,
+                    secSt.ret5dCount
+                  );
                 }
 
                 let setupType = 'No Clear Setup';
