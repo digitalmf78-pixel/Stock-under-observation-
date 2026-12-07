@@ -144,6 +144,19 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
 
     const ipoNonEq = makeSessions([80, 80, 80], '2026-11-02', 'BE');
     assert.equal(computeAverageDelivery5D(ipoNonEq, true, ipoNonEq[2].date), null);
+
+    // IPO history does not turn a 2-4 session partial mean into a metric labelled 5D.
+    for (const count of [2, 3, 4]) {
+      const shortIpo = makeSessions(new Array(count).fill(80), '2026-11-02', 'EQ');
+      assert.equal(computeAverageDelivery5D(shortIpo, true, shortIpo[count - 1].date), null);
+      assert.equal(
+        computeDeliveryCategoryAtSlice(shortIpo, shortIpo[count - 1].date, true).deliveryCategory,
+        'WAIT_FOR_DATA'
+      );
+    }
+
+    const fiveSessionIpo = makeSessions(new Array(5).fill(80), '2026-11-02', 'EQ');
+    assert.equal(computeAverageDelivery5D(fiveSessionIpo, true, fiveSessionIpo[4].date), 80);
   });
 
   it('does not reuse a prior five-session PASS when the latest NSE market session row is missing', () => {
