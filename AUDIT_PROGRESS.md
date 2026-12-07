@@ -13,7 +13,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 4 — RVOL / Volume (next; not started)
+- Current module: Module 4 — RVOL / Volume (fixes implemented; final CI verification pending)
 - Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
 
 ## Module register
@@ -23,9 +23,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
-| 4 | RVOL / Volume | NOT_STARTED | |
-| 5 | Liquidity / Turnover | NOT_STARTED | |
-| 6 | EMA / Technical Structure | NOT_STARTED | |
+| 4 | RVOL / Volume | FIX IMPLEMENTED — FINAL CI PENDING | Duplicate-date RVOL/OBV/VWAP/turnover guards and Footprint volume evidence checks are on PR #34; see Module 4 audit below. |
+| 5 | Liquidity / Turnover | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date and unique-session guards were needed by Module 4 consumers; threshold and full liquidity policy audit remains separate. |
+| 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
@@ -277,3 +277,42 @@ Initial observations (not final findings):
 - Production consumers reviewed: signal generation, screener classification, and final selection all build the shared delivery timeline; rolling streak requires five consecutive qualifying windows.
 - No Delivery A/B thresholds, tier thresholds, scoring, or unrelated scanner filters changed.
 - Status: FIX VERIFIED — CI GREEN. PR #33 is ready to merge after this ledger update's CI verification.
+
+## Module 4 — RVOL / Volume (audit and fixes in progress)
+
+### Reviewed
+- `server/technicalIndicators.ts` and `server/technicalIndicators.test.ts`: market-aligned latest RVOL, RVOL series, 20D turnover baseline, OBV, rolling VWAP, and anchored VWAP.
+- `server/institutionalFootprintEngine.ts` and `server/institutionalFootprintEngine.test.ts`: session alignment, Liquidity Engine dependency, Volume Confirmation, Volume Profile, Accumulation/Distribution, Breakout Confirmation, and full Footprint record as-of handling.
+- `server/deliveryClassifier.ts`: shared raw delivery-source evidence validation used by Footprint consumers.
+
+### Findings and fixes on PR #34
+1. **RVOL series duplicate-date overwrite:** conflicting volume rows for one date used last-row-wins. Now exact duplicates are accepted; conflicting values (including valid-vs-invalid) invalidate that session for latest RVOL and the full RVOL series.
+2. **Turnover baseline duplicate-date overwrite:** conflicting turnover rows now invalidate the 20D baseline. No fallback may replace a conflicted or insufficient unique-session window with duplicated raw rows.
+3. **OBV duplicate-date overwrite:** conflicting close/volume rows invalidate the session; exact duplicates remain usable. `validSessions` counts only unique valid dates on the NSE session calendar.
+4. **Rolling / anchored VWAP duplicate-date overwrite:** conflicts invalidate the affected rolling windows and anchored period. An invalid current row or missing/invalid anchored as-of row no longer returns a stale VWAP.
+5. **Footprint shared session alignment:** `alignHistoryToSessions()` now deduplicates exact Bhavcopy rows and marks conflicting same-date rows invalid. Liquidity, Volume Confirmation, Accumulation/Distribution, and Breakout consumers use the guarded alignment.
+6. **Liquidity missing-vs-conflict distinction:** a genuinely absent security row on an NSE session remains zero turnover as previously intended; a conflicting source row is not misread as a no-trade zero and cannot qualify the median baseline.
+7. **Unique-session baseline:** 59 unique sessions plus a duplicate row cannot satisfy a 60-session turnover baseline.
+8. **Volume Profile:** duplicate rows are deduplicated; conflicting rows or zero total traded volume block POC/VAH/VAL. Zero-range candles allocate volume to their actual price instead of leaving a synthetic empty-bin POC.
+9. **Directional volume balance:** flat-close sessions are neither up-day nor down-day evidence; they no longer inflate the accumulation-volume side.
+10. **Delivery source provenance:** Footprint passes raw volume, trades, and delivery quantity to the shared Delivery timeline. Its Accumulation/Distribution path validates recent and prior delivery observations against raw source quantities and percentage.
+11. **As-of isolation:** Footprint history and market sessions are restricted to the requested as-of date before price, volume, delivery, and position calculations. A missing latest as-of row cannot display an old 5D delivery average.
+12. **Test-fixture correction:** generated test delivery quantities now match the generated volume and delivery percentage; fixtures were corrected rather than weakening source validation.
+
+### Regression coverage added
+- Exact duplicates versus conflicting prior/latest rows for RVOL, turnover, OBV, rolling VWAP, and anchored VWAP.
+- Conflicting Footprint rows block liquidity, RVOL, volume profile, price structure, breakout, and delivery baselines.
+- No-calendar liquidity fallback cannot bypass duplicate conflicts or a short unique-session count.
+- Flat closes remain NEUTRAL in directional volume balance.
+- Zero-total-volume profile is unavailable; zero-range candles retain their actual price.
+- Missing delivery quantity and percentage/quantity mismatch block Footprint accumulation evidence and A/B delivery qualification.
+- Future bars cannot leak into a historical as-of Footprint record; missing as-of delivery data cannot reuse a stale 5D average.
+
+### Verification status
+- Typecheck and lint have passed on recent PR #34 commits.
+- A prior intermediate CI run on commit `633b0026d05d26c992affd97a8d5a2970a0d1cd5` completed SUCCESS (328 tests: 326 pass, 0 fail, 2 skipped; build PASS), before the later delivery-provenance, as-of, and VWAP edge-case additions.
+- Later intermediate runs exposed test-fixture defects (mock delivery quantity did not match volume × DELIV_PER) and an expected liquidity-conflict behavior gap; both were corrected without weakening production validation.
+- The latest PR #34 commit at ledger update time is still awaiting its complete CI run. Do not mark Module 4 verified until the latest commit's typecheck, lint, all unit/regression tests, and build are green.
+- PR #34 remains open and unmerged. No merge to `main` was performed.
+- No RVOL, liquidity, delivery, volume-profile, score, tier, or position-sizing thresholds were changed.
+
