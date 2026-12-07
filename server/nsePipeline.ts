@@ -72,6 +72,17 @@ import {
   type NiftyBenchmarkBar,
 } from './niftyRelativeStrength.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
+import {
+  computeHistoricalCatalystWinRate,
+  computeVolumeDryUpAndTightRange,
+  type HistoricalCatalystEvent,
+} from '../src/utils/noChaseWaveRadar.ts';
+import {
+  rankStockSuggestions,
+  type StockSuggestionItem,
+} from '../src/utils/stockSuggestions.ts';
+import { loadCachedCatalystEventsBySymbol } from './catalystFetcher.ts';
+import { loadCachedStockNewsEventsBySymbol } from './stockNewsFetcher.ts';
 import type {
   AuditFreshnessTier,
   BhavcopyHealthReport,
@@ -255,6 +266,7 @@ export class NsePipelineEngine {
   private seriesConflictBySymbol = new Map<string, { date: string; series: string[] }>();
   private yahooEma200BySymbol = new Map<string, number>();
   private niftyBenchmarkBars: NiftyBenchmarkBar[] = [];
+  private catalystEventsBySymbol = new Map<string, HistoricalCatalystEvent[]>();
   private warmupPromise: Promise<void> | null = null;
   private reloadPromise: Promise<void> | null = null;
 
@@ -290,7 +302,22 @@ export class NsePipelineEngine {
     this.seriesConflictBySymbol.clear();
     this.yahooEma200BySymbol.clear();
     this.niftyBenchmarkBars = [];
+    this.catalystEventsBySymbol.clear();
     this.signalSummaryStats = createEmptySignalSummaryStats();
+  }
+
+  private loadHistoricalCatalystEventsCache(root: string): void {
+    this.catalystEventsBySymbol.clear();
+    const catMap = loadCachedCatalystEventsBySymbol(root);
+    const newsMap = loadCachedStockNewsEventsBySymbol(root);
+    for (const [sym, evs] of catMap.entries()) {
+      this.catalystEventsBySymbol.set(sym, [...evs]);
+    }
+    for (const [sym, evs] of newsMap.entries()) {
+      const existing = this.catalystEventsBySymbol.get(sym);
+      if (existing) existing.push(...evs);
+      else this.catalystEventsBySymbol.set(sym, [...evs]);
+    }
   }
 
   private yieldToEventLoop(): Promise<void> {
@@ -348,6 +375,7 @@ export class NsePipelineEngine {
         this.mergeScreenerShareholding(root);
         this.loadBseScripSymbols(root);
         this.loadXbrlFilings(root);
+        this.loadHistoricalCatalystEventsCache(root);
         await this.yieldToEventLoop();
 
         const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
@@ -3102,6 +3130,9 @@ export class NsePipelineEngine {
                   skipReasons.push('RVOL <= 1.5x');
                 }
                 if (v8Score < 70) skipReasons.push('Score < 70');
+                if (accumulationStage.qualityTier === 'OVEREXTENDED_CHASE') {
+                  skipReasons.push(`Overextended Chase (${accumulationStage.overextensionReason ?? 'Extended'})`);
+                }
 
                 const watchlistStatus =
                   !recentHistoryComplete ||
@@ -4073,6 +4104,7 @@ export class NsePipelineEngine {
     }
 
     const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
+    this.loadHistoricalCatalystEventsCache(root);
     const rows: ScreenerRow[] = [];
 
     for (const [sym, history] of this.historyBySymbol.entries()) {
@@ -4108,6 +4140,7 @@ export class NsePipelineEngine {
     }
 
     const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
+    this.loadHistoricalCatalystEventsCache(root);
     const rows: ScreenerRow[] = [];
     let processed = 0;
 
@@ -4460,6 +4493,9 @@ export class NsePipelineEngine {
         avgPeRatio: fund?.trailingPE ?? null,
         correctionPct: 10,
         marketSessionDates: this.sessionDates,
+        series: latest.series,
+        isT2tSeries,
+        liquidityPass,
       });
 
       const hasEpsJump =
@@ -4668,6 +4704,7 @@ export class NsePipelineEngine {
             ? 'EPS_PE'
             : 'PCT_10'
           : null,
+        uTurnStopLoss: uTurnEval?.stopLoss ?? null,
         topTurnTarget: topTurnEval?.topTargetPrice ?? null,
         topTurnDistPct: topTurnEval?.distFromTopPct ?? null,
         topTurnStatus: topTurnEval?.status ?? null,
@@ -4680,6 +4717,11 @@ export class NsePipelineEngine {
         marketSectorAlignment,
         qualityTier: accumulationStage.qualityTier,
         isOverextended: accumulationStage.isOverextended,
+        baseContraction: computeVolumeDryUpAndTightRange(tradedHistory),
+        catalystWinRate: computeHistoricalCatalystWinRate(
+          this.catalystEventsBySymbol.get(sym),
+          tradedHistory
+        ),
       };
 
       return row;
@@ -5319,12 +5361,24 @@ export class NsePipelineEngine {
 
     const q = (params.q || '').trim().toUpperCase();
     if (q) {
-      list = list.filter(
-        (r) =>
+      const qTokens = q.split(/\s+/).filter(Boolean);
+      list = list.filter((r) => {
+        const companyUpper = (r.companyName || '').toUpperCase();
+        const sectorUpper = r.providerSector.toUpperCase();
+        if (
           r.symbol.includes(q) ||
-          r.providerSector.toUpperCase().includes(q) ||
+          companyUpper.includes(q) ||
+          sectorUpper.includes(q) ||
           (r.isIpo && 'IPO'.includes(q))
-      );
+        ) {
+          return true;
+        }
+        if (qTokens.length > 1) {
+          const combined = `${r.symbol} ${companyUpper} ${sectorUpper}`;
+          return qTokens.every((t) => combined.includes(t));
+        }
+        return false;
+      });
     }
 
     const sector = (params.sector || 'ALL').trim().toUpperCase();
@@ -5580,10 +5634,24 @@ export class NsePipelineEngine {
     };
   }
 
+  public searchStockSuggestions(
+    query: string,
+    limit = 10,
+    options?: { allowEmpty?: boolean; excludeSymbols?: string[] }
+  ): StockSuggestionItem[] {
+    this.ensureLoaded();
+    return rankStockSuggestions(this.screenerRows, query, {
+      limit,
+      allowEmpty: options?.allowEmpty ?? false,
+      excludeSymbols: options?.excludeSymbols,
+    });
+  }
+
   public getUTurnEvaluation(symbol: string, options?: UTurnOptions): UTurnEvaluation | null {
     this.ensureLoaded();
     const sym = symbol.trim().toUpperCase();
-    if (!this.screenerBySymbol.has(sym)) return null;
+    const row = this.screenerBySymbol.get(sym);
+    if (!row) return null;
     const rawHistory = this.historyBySymbol.get(sym) ?? [];
     const fund = this.fundamentalsBySymbol.get(sym);
     return evaluateUTurnConfirmation(rawHistory, {
@@ -5596,6 +5664,9 @@ export class NsePipelineEngine {
       avgPeRatio:
         options?.avgPeRatio !== undefined ? options.avgPeRatio : (fund?.trailingPE ?? null),
       marketSessionDates: this.sessionDates,
+      series: row.series,
+      isT2tSeries: row.isT2tSeries,
+      liquidityPass: row.liquidityPass,
     });
   }
 

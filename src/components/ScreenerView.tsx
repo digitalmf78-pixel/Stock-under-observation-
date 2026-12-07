@@ -5,12 +5,13 @@ import {
   ArrowUp,
   ArrowUpDown,
   CalendarClock,
+  ChevronDown,
   Compass,
   Download,
   RefreshCw,
-  Search,
+  RotateCcw,
+  SlidersHorizontal,
   Star,
-  Timer,
 } from 'lucide-react';
 import type {
   FundamentalFreshness,
@@ -23,8 +24,23 @@ import { getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { deriveStockActionPlan } from '../utils/stockActionPlan';
+import {
+  formatDeliveryCategoryLabel,
+  formatFundamentalCoverageLabel,
+  formatFundamentalFreshnessLabel,
+  formatQualityTierLabel,
+  formatSwingTierLabel,
+  formatTopTurnStatusLabel,
+  formatUTurnStatusLabel,
+  getScreenerPresetPatch,
+  isScreenerPresetActive,
+  SCREENER_QUICK_PRESETS,
+  type QuickScreenerPresetId,
+} from '../utils/screenerDisplay';
 import { T1T2DailyReportModal } from './T1T2DailyReportModal';
 import { SwingTierSpecPanel } from './SwingTierSpecPanel';
+import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 
 interface ScreenerViewProps {
   onSelectSymbol: (symbol: string) => void;
@@ -89,6 +105,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const [liveCheckedAt, setLiveCheckedAt] = useState('');
   const [liveError, setLiveError] = useState<string | null>(null);
   const [t1T2ReportOpen, setT1T2ReportOpen] = useState(false);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
 
   // 5-minute periodic auto-refresh state (default 300s = 5 minutes)
   const AUTO_REFRESH_INTERVAL_SEC = 300;
@@ -498,216 +515,152 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     );
   };
 
-  const applyPreset = (
-    preset: 'SWING_T1' | 'UTURN_READY' | 'FUND_SWING' | 'IPO_WATCH' | 'TOP_WARN' | 'RESET'
-  ) => {
+  const applyQuickPreset = (presetId: QuickScreenerPresetId) => {
+    const patch = getScreenerPresetPatch(presetId);
     setOffset(0);
-    setQ('');
-    onFreshnessChange('ALL');
-    setCap('ALL');
-    setEmaCross('ALL');
-    setDir('desc');
-
-    if (preset === 'SWING_T1') {
-      onSectorChange('ALL');
-      setDelivery('ALL');
-      setLiquidity('PASS');
-      setSwingTier('TIER_1_READY');
-      setUTurn('ALL');
-      setRvol('HIGH');
-      setFundamental('ALL');
-      setSort('rvol');
-    } else if (preset === 'UTURN_READY') {
-      onSectorChange('ALL');
-      setDelivery('ALL');
-      setLiquidity('PASS');
-      setSwingTier('ALL');
-      setUTurn('CONFIRMED_OR_TRIGGER');
-      setRvol('ALL');
-      setFundamental('ALL');
-      setSort('uTurn');
-    } else if (preset === 'FUND_SWING') {
-      onSectorChange('ALL');
-      setDelivery('UNION');
-      setLiquidity('PASS');
-      setSwingTier('ANY_SWING');
-      setUTurn('ALL');
-      setRvol('ALL');
-      setFundamental('PASS_4');
-      setSort('rvol');
-    } else if (preset === 'IPO_WATCH') {
-      onSectorChange('IPO / Recent Listings');
-      setDelivery('ALL');
-      setLiquidity('PASS');
-      setSwingTier('ALL');
-      setUTurn('ALL');
-      setRvol('ALL');
-      setFundamental('ALL');
-      setSort('rvol');
-    } else if (preset === 'TOP_WARN') {
-      onSectorChange('ALL');
-      setDelivery('ALL');
-      setLiquidity('PASS');
-      setSwingTier('ALL');
-      setUTurn('TOP_CONFIRMED_OR_TRIGGER');
-      setRvol('ALL');
-      setFundamental('ALL');
-      setSort('rvol');
-    } else {
-      onSectorChange('ALL');
-      setDelivery('UNION');
-      setLiquidity('PASS');
-      setSwingTier('ALL');
-      setUTurn('ALL');
-      setRvol('ALL');
-      setFundamental('ALL');
-      setWatchlistOnly(false);
-      setUpcomingResultsOnly(false);
-      setSort('rvol');
-    }
+    setQ(patch.q);
+    onSectorChange(patch.sector);
+    setDelivery(patch.delivery);
+    setSwingTier(patch.swingTier);
+    setUTurn(patch.uTurn);
+    setRvol(patch.rvol);
+    setLiquidity(patch.liquidity);
+    setFundamental(patch.fundamental);
+    onFreshnessChange(patch.freshness);
+    setCap(patch.cap);
+    setEmaCross(patch.emaCross);
+    setWatchlistOnly(patch.watchlistOnly);
+    setUpcomingResultsOnly(patch.upcomingResultsOnly);
+    setSort(patch.sort);
+    setDir(patch.dir);
   };
 
-  const isPresetActive = (
-    preset: 'SWING_T1' | 'UTURN_READY' | 'FUND_SWING' | 'IPO_WATCH' | 'TOP_WARN'
-  ): boolean => {
-    if (preset === 'SWING_T1') {
-      return sector === 'ALL' && liquidity === 'PASS' && swingTier === 'TIER_1_READY' && rvol === 'HIGH' && uTurn === 'ALL';
+  const currentFilterState = {
+    sector,
+    delivery,
+    swingTier,
+    uTurn,
+    rvol,
+    liquidity,
+    fundamental,
+    freshness,
+    cap,
+    emaCross,
+    watchlistOnly,
+    upcomingResultsOnly,
+  };
+
+  const advancedFilterSummary = useMemo(() => {
+    const active: string[] = [];
+    if (liquidity !== 'PASS') {
+      active.push(liquidity === 'ALL' ? 'Liquidity: All' : 'Liquidity: Below Min');
     }
-    if (preset === 'UTURN_READY') {
-      return sector === 'ALL' && liquidity === 'PASS' && uTurn === 'CONFIRMED_OR_TRIGGER' && swingTier === 'ALL';
+    if (fundamental !== 'ALL') {
+      const fMap: Record<string, string> = {
+        VERIFIED_MUST: 'Fund: Verified',
+        STRONG_PASS: 'Fund: >=5/7',
+        PASS_4: 'Fund: >=4/7',
+        COMPLETE: 'Fund: Complete',
+        PARTIAL_DATA: 'Fund: Partial',
+        MISSING: 'Fund: Unavailable',
+      };
+      active.push(fMap[fundamental] ?? `Fund: ${fundamental}`);
     }
-    if (preset === 'FUND_SWING') {
-      return sector === 'ALL' && delivery === 'UNION' && liquidity === 'PASS' && swingTier === 'ANY_SWING' && fundamental === 'PASS_4';
+    if (freshness !== 'ALL') {
+      active.push(`Freshness: ${formatFundamentalFreshnessLabel(freshness).shortLabel}`);
     }
-    if (preset === 'IPO_WATCH') {
-      return sector === 'IPO / Recent Listings' && liquidity === 'PASS' && swingTier === 'ALL' && uTurn === 'ALL';
+    if (uTurn !== 'ALL') {
+      active.push(
+        uTurn === 'CONFIRMED_OR_TRIGGER'
+          ? 'U-Turn: Ready/Trigger'
+          : uTurn === 'TOP_CONFIRMED_OR_TRIGGER'
+            ? 'Top Alert: Active/Conf'
+            : `U-Turn: ${formatUTurnStatusLabel(uTurn).shortLabel}`
+      );
     }
-    if (preset === 'TOP_WARN') {
-      return sector === 'ALL' && liquidity === 'PASS' && uTurn === 'TOP_CONFIRMED_OR_TRIGGER';
+    if (cap !== 'ALL') {
+      active.push(`Cap: ${cap.replace('_CAP', '').toLowerCase()}`);
     }
-    return false;
+    if (emaCross !== 'ALL') {
+      const eMap: Record<string, string> = {
+        BULLISH_ALIGNED: 'EMA 21>44',
+        RECENT_CROSS: 'EMA 5D Cross',
+        BELOW: 'EMA 21<44',
+      };
+      active.push(eMap[emaCross] ?? emaCross);
+    }
+    return active;
+  }, [liquidity, fundamental, freshness, uTurn, cap, emaCross]);
+
+  const primaryPresets = useMemo(
+    () => SCREENER_QUICK_PRESETS.filter((p) => p.group === 'primary' && p.id !== 'CLEAR_FILTERS'),
+    []
+  );
+  const secondaryPresets = useMemo(
+    () => SCREENER_QUICK_PRESETS.filter((p) => p.group === 'secondary'),
+    []
+  );
+
+  const stanceBadgeClasses = (stance: ReturnType<typeof deriveStockActionPlan>['stance']) => {
+    if (stance === 'BUY_IN_ZONE') {
+      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    }
+    if (stance === 'WAIT_PULLBACK') {
+      return 'bg-amber-50 text-amber-800 border-amber-200';
+    }
+    if (stance === 'DO_NOT_CHASE') {
+      return 'bg-rose-50 text-rose-800 border-rose-200';
+    }
+    return 'bg-slate-100 text-slate-600 border-slate-200';
   };
 
   return (
     <div className="space-y-4">
-      {/* 1-Click Stock Selection Playbook */}
-      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Quick Stock Picker — 1-Click Strategy Presets
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Step 1: Pick a strategy below · Step 2: Check Fundamentals (&gt;=4/7) &amp; Latest Freshness · Step 3: Open stock for U-Turn Zone &amp; ATR Stop · Step 4: Send to Risk Sizer
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => applyPreset('RESET')}
-            className="text-xs font-medium text-slate-600 hover:text-slate-900 underline self-start lg:self-auto whitespace-nowrap"
-          >
-            Reset to Default View
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            {
-              key: 'SWING_T1' as const,
-              label: '1. Best Swing Breakout (T1 Ready)',
-              desc: 'Delivery A/B + EMA21 + RVOL > 1.5x',
-            },
-            {
-              key: 'UTURN_READY' as const,
-              label: '2. U-Turn Support Ready / Trigger',
-              desc: 'Price in Target Zone + Deliv >= 60% + RVOL >= 1.5x',
-            },
-            {
-              key: 'FUND_SWING' as const,
-              label: '3. Strong Fundamentals + Swing',
-              desc: '>= 4/7 Fundamental Gates + Swing Setup',
-            },
-            {
-              key: 'IPO_WATCH' as const,
-              label: '4. IPO Active Watch (Liquid)',
-              desc: 'Recent NSE Listings sorted by RVOL',
-            },
-            {
-              key: 'TOP_WARN' as const,
-              label: '5. Turnaround Top (Book Profit Alert)',
-              desc: 'EPS Peak Exhaustion + Weak Delivery',
-            },
-          ].map((p) => {
-            const active = isPresetActive(p.key);
-            return (
-              <button
-                key={p.key}
-                type="button"
-                title={p.desc}
-                onClick={() => applyPreset(p.key)}
-                className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-blue-700 text-white border-blue-700'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
-                }`}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* T1 / T2 / T3 Specification Reference */}
-      <SwingTierSpecPanel defaultOpen={true} />
-
-      {/* Filter Controls Bar */}
+      {/* Unified Filter & Quick Preset Bar */}
       <div className="bg-white border border-slate-200 rounded-lg p-3 sm:p-4 space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
-          <div className="relative flex-1 w-full md:max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={q}
-              onChange={(e) => {
-                setOffset(0);
-                setQ(e.target.value);
-              }}
-              placeholder="Filter symbol or sector (e.g., 360ONE, Financial)..."
-              className="w-full min-h-[38px] pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
-            />
-          </div>
+        {/* Search + Match Count + Quick Action Utilities */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
+            <div className="flex-1 w-full sm:max-w-sm">
+              <StockSymbolSearchInput
+                value={q}
+                onChange={(val) => {
+                  setOffset(0);
+                  setQ(val);
+                }}
+                onSelectSuggestion={(item) => {
+                  onSelectSymbol(item.symbol);
+                }}
+                localRows={rows}
+                placeholder="Search symbol, company, or sector..."
+                ariaLabel="Search stock symbol, company name, or sector"
+                limit={10}
+              />
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs font-mono transition-all duration-300 ${
+            <div
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-mono tabular-nums shrink-0 transition-colors ${
                 loading
                   ? 'bg-blue-50 border-blue-200 text-blue-700'
                   : justRefreshed
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800 shadow-xs'
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                     : 'bg-slate-50 border-slate-200 text-slate-600'
               }`}
             >
-              <span
-                className={`w-1.5 h-1.5 rounded-full transition-colors duration-300 ${
-                  loading
-                    ? 'bg-blue-600 animate-ping'
-                    : justRefreshed
-                      ? 'bg-emerald-600'
-                      : 'bg-slate-400'
-                }`}
-              />
               <span>
-                {total.toLocaleString()} matching · EOD {latestDate || '—'}
+                {total.toLocaleString()} stocks · EOD {latestDate || '—'}
               </span>
               {loading ? (
                 <span className="text-blue-700 font-medium">· Syncing</span>
               ) : justRefreshed ? (
-                <span className="text-emerald-700 font-semibold">· EOD Updated</span>
+                <span className="text-emerald-700 font-semibold">· Updated</span>
               ) : lastRefreshedAt ? (
-                <span className="hidden sm:inline text-slate-400">· {lastRefreshedAt}</span>
+                <span className="hidden xl:inline text-slate-400">· {lastRefreshedAt}</span>
               ) : null}
-            </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -766,25 +719,25 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${liveLoading ? 'animate-spin' : ''}`} />
-              {liveLoading ? 'Checking Live...' : 'Refresh Live Price'}
+              {liveLoading ? 'Checking Live...' : 'Refresh Live'}
             </button>
             <button
               type="button"
               onClick={() => setT1T2ReportOpen(true)}
-              title="Open memorized Daily T1 & T2 comparison (Kal vs Aaj + Daily Repeaters + IPO sector) and download full CSV"
+              title="Open Daily T1 & T2 comparison (Today vs Yesterday + Repeaters + IPO sector) and download CSV"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <CalendarClock className="w-3.5 h-3.5" />
-              T1 &amp; T2 Daily Report
+              T1 &amp; T2 Report
             </button>
             <a
               href="/api/reports/t1-t2/csv?live=1"
               download={`T1_T2_Daily_Report_${latestDate || 'latest'}.csv`}
-              title="Download full daily T1 & T2 CSV report (all stocks including IPO sector, Today vs Yesterday & Repeaters)"
+              title="Download full daily T1 & T2 CSV report"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
-              Download T1+T2 CSV
+              T1+T2 CSV
             </a>
             <button
               onClick={handleBatchEnrich}
@@ -792,7 +745,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${batchFetching ? 'animate-spin' : ''}`} />
-              {batchFetching ? 'Collecting NSE+BSE+YF...' : 'Collect Missing (25)'}
+              {batchFetching ? 'Collecting...' : 'Collect Missing (25)'}
             </button>
             <button
               onClick={handleExportCsv}
@@ -800,7 +753,85 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
-              Export Page CSV
+              Page CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Quick 1-Tap Filter Presets */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500 mr-1 whitespace-nowrap">
+              Quick Presets:
+            </span>
+            {primaryPresets.map((preset) => {
+              const active = isScreenerPresetActive(preset.id, currentFilterState);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.description}
+                  onClick={() => applyQuickPreset(preset.id)}
+                  className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-blue-700 text-white border-blue-700'
+                      : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+            {secondaryPresets.map((preset) => {
+              const active = isScreenerPresetActive(preset.id, currentFilterState);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  title={preset.description}
+                  onClick={() => applyQuickPreset(preset.id)}
+                  className={`px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMoreFilters((v) => !v)}
+              aria-expanded={showMoreFilters}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                showMoreFilters || advancedFilterSummary.length > 0
+                  ? 'bg-blue-50 border-blue-200 text-blue-800'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>More Filters</span>
+              {advancedFilterSummary.length > 0 && (
+                <span className="px-1.5 py-0.2 text-[10px] font-mono font-semibold bg-blue-700 text-white rounded">
+                  {advancedFilterSummary.length}
+                </span>
+              )}
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${showMoreFilters ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyQuickPreset('CLEAR_FILTERS')}
+              title="Reset to default V8 swing filters (Delivery A/B + Liquid >=1.5 Cr)"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Clear Filters</span>
             </button>
           </div>
         </div>
@@ -811,102 +842,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
         )}
 
-        {/* Capital Rotation Focus: Top 3 Best-Performing Sectors Visual Toggle */}
-        {topSectors.length > 0 && (() => {
-          const isTop3Active = sector === 'TOP_3_SECTORS';
-          return (
-            <div
-              className={`flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border transition-colors ${
-                isTop3Active
-                  ? 'bg-emerald-50/70 border-emerald-300'
-                  : 'bg-slate-50/70 border-slate-200'
-              }`}
-            >
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isTop3Active}
-                  onClick={() => {
-                    setOffset(0);
-                    onSectorChange(isTop3Active ? 'ALL' : 'TOP_3_SECTORS');
-                  }}
-                  className="inline-flex items-center gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                      isTop3Active ? 'bg-emerald-600' : 'bg-slate-300 group-hover:bg-slate-400'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                        isTop3Active ? 'translate-x-4.5' : 'translate-x-1'
-                      }`}
-                    />
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                    <Compass
-                      className={`w-3.5 h-3.5 ${
-                        isTop3Active ? 'text-emerald-700' : 'text-slate-500'
-                      }`}
-                    />
-                    Top 3 Rotating Sectors Only
-                  </span>
-                </button>
-                <span className="text-[11px] text-slate-500">
-                  {isTop3Active
-                    ? 'Filtering stocks in the 3 highest-ranked Sector Sentiment leaders'
-                    : 'Toggle to focus strictly on the top 3 capital-rotation sectors'}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {topSectors.map((sec, idx) => {
-                  const selectedSingle = sector === sec.sector;
-                  return (
-                    <button
-                      key={sec.sector}
-                      type="button"
-                      onClick={() => {
-                        setOffset(0);
-                        onSectorChange(selectedSingle ? 'ALL' : sec.sector);
-                      }}
-                      title={`${sec.sector} · Rotation Score ${sec.rotationScore}/100 · Breadth ${sec.breadthPct}% · 5D Avg ${
-                        sec.avg5dReturnPct !== null ? `${sec.avg5dReturnPct >= 0 ? '+' : ''}${sec.avg5dReturnPct}%` : '—'
-                      }`}
-                      className={`px-2.5 py-1 text-xs rounded border transition-colors whitespace-nowrap font-mono ${
-                        selectedSingle
-                          ? 'bg-slate-900 text-white border-slate-900 font-medium'
-                          : isTop3Active
-                            ? 'bg-white text-emerald-900 border-emerald-300 hover:bg-emerald-100/60'
-                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:text-slate-900'
-                      }`}
-                    >
-                      <span className="opacity-70">#{idx + 1}</span> {sec.sector}{' '}
-                      <span
-                        className={
-                          selectedSingle
-                            ? 'text-emerald-300'
-                            : sec.regime === 'LEADING'
-                              ? 'text-emerald-700 font-semibold'
-                              : 'text-blue-700 font-semibold'
-                        }
-                      >
-                        ({sec.rotationScore})
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* Segmented Filter Groups */}
-        <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-2 border-t border-slate-100">
-          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
-            <span className="text-xs font-medium text-slate-500">Sector:</span>
+        {/* Core Everyday Filters (Always Accessible, Clean Spacing) */}
+        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto">
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Sector:</span>
             <select
               value={sector}
               onChange={(e) => {
@@ -933,26 +872,26 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500">Swing Tier:</span>
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Setup Tier:</span>
             <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
               {[
-                { key: 'ALL', label: 'All', tip: 'Show all tiers' },
-                { key: 'ANY_SWING', label: 'Any Tier', tip: 'T1 + T2 + T3 combined' },
-                { key: 'T1_T2', label: 'T1+T2', tip: 'Tier 1 Ready + Tier 2 Accumulation combined' },
+                { key: 'ALL', label: 'All', tip: 'Show all setup tiers' },
+                { key: 'ANY_SWING', label: 'Any Swing', tip: 'Tier 1 + Tier 2 + Tier 3 combined' },
+                { key: 'T1_T2', label: 'T1+T2 Ready', tip: 'Tier 1 Ready + Tier 2 Accumulation' },
                 {
                   key: 'TIER_1_READY',
-                  label: 'T1 Ready',
-                  tip: 'Breakout Ready: Liq>=1.5Cr + Deliv A/B + EMA21 + DelivQty>=1.2x + RVOL>1.5x + Green + RSI 45-78',
+                  label: 'T1 Breakout',
+                  tip: 'Breakout Ready: Liquid + Deliv A/B + EMA21 + DelivQty>=1.2x + RVOL>1.5x + Green + RSI 45-78',
                 },
                 {
                   key: 'TIER_2_ACCUMULATION',
                   label: 'T2 Accum',
-                  tip: 'Accumulation Watch: Liq>=1.5Cr + Deliv A/B + EMA21 + DelivQty>=1.2x (waiting for RVOL>1.5x breakout)',
+                  tip: 'Accumulation Watch: Liquid + Deliv A/B + EMA21 + DelivQty>=1.2x',
                 },
                 {
                   key: 'TIER_3_RVOL_WATCH',
-                  label: 'T3 RVOL',
-                  tip: 'Early Volume Mover: Liq>=1.5Cr + RVOL>1.5x + Green close (not yet T1/T2)',
+                  label: 'T3 Vol Watch',
+                  tip: 'Early Volume Mover: Liquid + RVOL>1.5x + Green close',
                 },
               ].map((opt) => (
                 <button
@@ -975,15 +914,15 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500">Delivery 30D:</span>
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Delivery 30D:</span>
             <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
               {[
-                { key: 'UNION', label: 'A OR B' },
-                { key: 'UNION_OR_RVOL', label: 'A/B or RVOL' },
-                { key: 'A_AND_B', label: 'A_AND_B' },
-                { key: 'A_ONLY', label: 'A_ONLY' },
-                { key: 'B_ONLY', label: 'B_ONLY' },
-                { key: 'ALL', label: 'All Mainboard' },
+                { key: 'UNION', label: 'Deliv A or B' },
+                { key: 'UNION_OR_RVOL', label: 'A/B or High Vol' },
+                { key: 'A_AND_B', label: 'Deliv A+B' },
+                { key: 'A_ONLY', label: 'Deliv A (>=60% 5D)' },
+                { key: 'B_ONLY', label: 'Deliv B (Streak)' },
+                { key: 'ALL', label: 'All' },
               ].map((opt) => (
                 <button
                   key={opt.key}
@@ -1004,13 +943,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500">RVOL:</span>
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Volume (RVOL):</span>
             <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
               {[
                 { key: 'ALL', label: 'All' },
-                { key: 'HIGH', label: 'HIGH (>1.5x)' },
+                { key: 'HIGH', label: 'High (>1.5x)' },
                 { key: 'HIGH_OR_DELIV_EXP', label: 'RVOL>1.5 / Deliv>=1.2x' },
-                { key: 'LOW', label: 'LOW' },
+                { key: 'LOW', label: 'Quiet' },
               ].map((opt) => (
                 <button
                   key={opt.key}
@@ -1029,194 +968,304 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               ))}
             </div>
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500">Liquidity:</span>
-            <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
-              {[
-                { key: 'ALL', label: 'All' },
-                { key: 'PASS', label: 'PASS (>=1.5 Cr)' },
-                { key: 'BELOW_MIN', label: 'Below Min' },
-              ].map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setOffset(0);
-                    setLiquidity(opt.key);
-                  }}
-                  className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
-                    liquidity === opt.key
-                      ? 'bg-white text-slate-900 font-medium shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500">Fundamentals:</span>
-            <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
-              {[
-                { key: 'ALL', label: 'All' },
-                { key: 'VERIFIED_MUST', label: 'Verified Only (MUST)' },
-                { key: 'STRONG_PASS', label: '>=5/7 Pass' },
-                { key: 'PASS_4', label: '>=4/7 Pass' },
-                { key: 'COMPLETE', label: 'Complete' },
-                { key: 'PARTIAL_DATA', label: 'Partial' },
-                { key: 'MISSING', label: 'Missing' },
-              ].map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setOffset(0);
-                    setFundamental(opt.key);
-                  }}
-                  className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
-                    fundamental === opt.key
-                      ? 'bg-white text-slate-900 font-medium shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-slate-500">Freshness:</span>
-            <div className="inline-flex flex-wrap p-0.5 bg-slate-100 rounded-md">
-              {(
-                [
-                  { key: 'ALL', label: 'All' },
-                  { key: 'LATEST', label: 'Latest <=90d' },
-                  { key: 'OLD_3M', label: '3M+ (91–548d)' },
-                  { key: 'STALE', label: 'Stale (>548d)' },
-                  { key: 'NOT_AVAILABLE', label: 'Abhi Mila Nahi' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setOffset(0);
-                    onFreshnessChange(opt.key);
-                  }}
-                  className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
-                    freshness === opt.key
-                      ? 'bg-white text-slate-900 font-medium shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-medium text-slate-500">U-Turn:</span>
-            <div className="inline-flex flex-wrap p-0.5 bg-slate-100 rounded-md">
-              {[
-                { key: 'ALL', label: 'All' },
-                { key: 'CONFIRMED_OR_TRIGGER', label: 'Ready / Trigger' },
-                { key: 'CONFIRMED_SUPPORT', label: 'Confirmed' },
-                { key: 'ACTIVE_TRIGGER', label: 'Active Trigger' },
-                { key: 'SUPPORT_HOLD', label: 'Support Hold' },
-                { key: 'IN_ZONE', label: 'In Zone ±2%' },
-                { key: 'BROKEN_DOWN', label: 'Broken' },
-                { key: 'TOP_CONFIRMED_OR_TRIGGER', label: 'Top Active/Conf' },
-                { key: 'CONFIRMED_TOP', label: 'Top Conf' },
-                { key: 'TOP_ZONE_WATCH', label: 'Top Zone' },
-              ].map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setOffset(0);
-                    setUTurn(opt.key);
-                  }}
-                  className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
-                    uTurn === opt.key
-                      ? 'bg-white text-slate-900 font-medium shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500">Cap:</span>
-            <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
-              {[
-                { key: 'ALL', label: 'All' },
-                { key: 'LARGE_CAP', label: 'Large' },
-                { key: 'MID_CAP', label: 'Mid' },
-                { key: 'SMALL_CAP', label: 'Small' },
-              ].map((opt) => (
-                <button
-                  key={opt.key}
-                  onClick={() => {
-                    setOffset(0);
-                    setCap(opt.key);
-                  }}
-                  className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
-                    cap === opt.key
-                      ? 'bg-white text-slate-900 font-medium shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500">EMA 21/44:</span>
-            <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
-              {[
-                { key: 'ALL', label: 'All', tip: 'Show all EMA trends' },
-                {
-                  key: 'BULLISH_ALIGNED',
-                  label: '21 > 44 Bullish',
-                  tip: 'EMA 21 above EMA 44 bullish alignment',
-                },
-                {
-                  key: 'RECENT_CROSS',
-                  label: '5D Crossover',
-                  tip: 'Fresh bullish EMA 21 crossing above EMA 44 within last 5 sessions',
-                },
-                {
-                  key: 'BELOW',
-                  label: '21 < 44',
-                  tip: 'EMA 21 below EMA 44',
-                },
-              ].map((opt) => (
-                <button
-                  key={opt.key}
-                  title={opt.tip}
-                  onClick={() => {
-                    setOffset(0);
-                    setEmaCross(opt.key);
-                  }}
-                  className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
-                    emaCross === opt.key
-                      ? 'bg-white text-slate-900 font-medium shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
+
+        {/* Active Advanced Filter Summary (when More Filters is collapsed) */}
+        {!showMoreFilters && advancedFilterSummary.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1.5 text-[11px] text-slate-600">
+            <span className="font-medium text-slate-500">Active extra filters:</span>
+            <span>{advancedFilterSummary.join(' · ')}</span>
+            <button
+              type="button"
+              onClick={() => setShowMoreFilters(true)}
+              className="text-blue-700 hover:underline font-medium"
+            >
+              Edit
+            </button>
+          </div>
+        )}
+
+        {/* Collapsible Advanced Filters (Liquidity, Fundamentals, Freshness, U-Turn, Cap, EMA) */}
+        {showMoreFilters && (
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 pt-2.5 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Liquidity:</span>
+              <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
+                {[
+                  { key: 'ALL', label: 'All' },
+                  { key: 'PASS', label: 'Liquid (>=1.5 Cr)' },
+                  { key: 'BELOW_MIN', label: 'Below Min' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => {
+                      setOffset(0);
+                      setLiquidity(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      liquidity === opt.key
+                        ? 'bg-white text-slate-900 font-medium shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Fundamentals:</span>
+              <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
+                {[
+                  { key: 'ALL', label: 'All' },
+                  { key: 'VERIFIED_MUST', label: 'Verified (2Q EPS+PE)' },
+                  { key: 'STRONG_PASS', label: '>=5/7 Pass' },
+                  { key: 'PASS_4', label: '>=4/7 Pass' },
+                  { key: 'COMPLETE', label: 'Complete' },
+                  { key: 'PARTIAL_DATA', label: 'Partial' },
+                  { key: 'MISSING', label: 'Unavailable' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => {
+                      setOffset(0);
+                      setFundamental(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      fundamental === opt.key
+                        ? 'bg-white text-slate-900 font-medium shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Freshness:</span>
+              <div className="inline-flex flex-wrap p-0.5 bg-slate-100 rounded-md">
+                {(
+                  [
+                    { key: 'ALL', label: 'All' },
+                    { key: 'LATEST', label: 'Fresh (<=90d)' },
+                    { key: 'OLD_3M', label: '3M+ Old' },
+                    { key: 'STALE', label: 'Stale (>548d)' },
+                    { key: 'NOT_AVAILABLE', label: 'Unavailable' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => {
+                      setOffset(0);
+                      onFreshnessChange(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      freshness === opt.key
+                        ? 'bg-white text-slate-900 font-medium shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">U-Turn:</span>
+              <div className="inline-flex flex-wrap p-0.5 bg-slate-100 rounded-md">
+                {[
+                  { key: 'ALL', label: 'All' },
+                  { key: 'CONFIRMED_OR_TRIGGER', label: 'Ready / Trigger' },
+                  { key: 'CONFIRMED_SUPPORT', label: 'Confirmed Support' },
+                  { key: 'ACTIVE_TRIGGER', label: 'Active Trigger' },
+                  { key: 'SUPPORT_HOLD', label: 'Support Hold' },
+                  { key: 'IN_ZONE', label: 'In Zone +/-2%' },
+                  { key: 'BROKEN_DOWN', label: 'Broken' },
+                  { key: 'TOP_CONFIRMED_OR_TRIGGER', label: 'Top Warning/Conf' },
+                  { key: 'CONFIRMED_TOP', label: 'Confirmed Top' },
+                  { key: 'TOP_ZONE_WATCH', label: 'Near Top Zone' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => {
+                      setOffset(0);
+                      setUTurn(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      uTurn === opt.key
+                        ? 'bg-white text-slate-900 font-medium shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Cap:</span>
+              <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
+                {[
+                  { key: 'ALL', label: 'All' },
+                  { key: 'LARGE_CAP', label: 'Large Cap' },
+                  { key: 'MID_CAP', label: 'Mid Cap' },
+                  { key: 'SMALL_CAP', label: 'Small Cap' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => {
+                      setOffset(0);
+                      setCap(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      cap === opt.key
+                        ? 'bg-white text-slate-900 font-medium shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">EMA 21/44:</span>
+              <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
+                {[
+                  { key: 'ALL', label: 'All', tip: 'Show all EMA trends' },
+                  {
+                    key: 'BULLISH_ALIGNED',
+                    label: '21 > 44 Bullish',
+                    tip: 'EMA 21 above EMA 44 bullish alignment',
+                  },
+                  {
+                    key: 'RECENT_CROSS',
+                    label: '5D Crossover',
+                    tip: 'Fresh bullish EMA 21 crossing above EMA 44 within last 5 sessions',
+                  },
+                  {
+                    key: 'BELOW',
+                    label: '21 < 44',
+                    tip: 'EMA 21 below EMA 44',
+                  },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    title={opt.tip}
+                    onClick={() => {
+                      setOffset(0);
+                      setEmaCross(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      emaCross === opt.key
+                        ? 'bg-white text-slate-900 font-medium shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Capital Rotation Focus: Top 3 Best-Performing Sectors Visual Toggle */}
+        {topSectors.length > 0 && (() => {
+          const isTop3Active = sector === 'TOP_3_SECTORS';
+          return (
+            <div
+              className={`flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 px-3 py-2 rounded-md border transition-colors ${
+                isTop3Active
+                  ? 'bg-emerald-50/70 border-emerald-300'
+                  : 'bg-slate-50/70 border-slate-200'
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isTop3Active}
+                  onClick={() => {
+                    setOffset(0);
+                    onSectorChange(isTop3Active ? 'ALL' : 'TOP_3_SECTORS');
+                  }}
+                  className="inline-flex items-center gap-2 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      isTop3Active ? 'bg-emerald-600' : 'bg-slate-300 group-hover:bg-slate-400'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        isTop3Active ? 'translate-x-4.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                    <Compass
+                      className={`w-3.5 h-3.5 ${
+                        isTop3Active ? 'text-emerald-700' : 'text-slate-500'
+                      }`}
+                    />
+                    Top 3 Rotating Sectors
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {topSectors.map((sec, idx) => {
+                  const selectedSingle = sector === sec.sector;
+                  return (
+                    <button
+                      key={sec.sector}
+                      type="button"
+                      onClick={() => {
+                        setOffset(0);
+                        onSectorChange(selectedSingle ? 'ALL' : sec.sector);
+                      }}
+                      title={`${sec.sector} · Rotation Score ${sec.rotationScore}/100 · Breadth ${sec.breadthPct}% · 5D Avg ${
+                        sec.avg5dReturnPct !== null ? `${sec.avg5dReturnPct >= 0 ? '+' : ''}${sec.avg5dReturnPct}%` : '—'
+                      }`}
+                      className={`px-2.5 py-1 text-xs rounded border transition-colors whitespace-nowrap font-mono tabular-nums ${
+                        selectedSingle
+                          ? 'bg-slate-900 text-white border-slate-900 font-medium'
+                          : isTop3Active
+                            ? 'bg-white text-emerald-900 border-emerald-300 hover:bg-emerald-100/60'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300 hover:text-slate-900'
+                      }`}
+                    >
+                      <span className="opacity-70">#{idx + 1}</span> {sec.sector}{' '}
+                      <span
+                        className={
+                          selectedSingle
+                            ? 'text-emerald-300'
+                            : sec.regime === 'LEADING'
+                              ? 'text-emerald-700 font-semibold'
+                              : 'text-blue-700 font-semibold'
+                        }
+                      >
+                        ({sec.rotationScore})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
+
+      {/* Collapsible T1 / T2 / T3 Specification Reference */}
+      <SwingTierSpecPanel defaultOpen={false} />
 
       {/* Data Grid */}
       <div
@@ -1418,21 +1467,33 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               ))
             ) : rows.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">
-                No stocks match the selected pipeline filters. Try broadening one of the filters above.
+                No stocks match the selected pipeline filters. Try clicking All Stocks or Clear Filters above.
               </div>
             ) : (
               rows.map((row) => {
                 const liveQ = liveQuotes[row.symbol];
                 const hasLive = Boolean(liveQ?.available && liveQ.livePrice !== null);
+                const livePriceNum =
+                  hasLive && liveQ?.livePrice !== null ? liveQ.livePrice : null;
                 const livePct =
-                  hasLive && liveQ?.livePrice !== null && row.closePrice > 0
-                    ? ((liveQ.livePrice - row.closePrice) / row.closePrice) * 100
+                  livePriceNum !== null && row.closePrice > 0
+                    ? ((livePriceNum - row.closePrice) / row.closePrice) * 100
                     : null;
+                const delivInfo = formatDeliveryCategoryLabel(row.deliveryCategory);
+                const tierInfo = formatSwingTierLabel(row.swingTier);
+                const qualityInfo = formatQualityTierLabel(
+                  row.qualityTier,
+                  row.isOverextended
+                );
+                const fundCovInfo = formatFundamentalCoverageLabel(row.fundamentalCoverage);
+                const freshInfo = formatFundamentalFreshnessLabel(row.fundamentalFreshness);
+                const plan = deriveStockActionPlan(row, livePriceNum);
+
                 return (
                   <div
                     key={`m-${row.symbol}`}
                     onClick={() => onSelectSymbol(row.symbol)}
-                    className="p-3.5 active:bg-slate-50 transition-colors space-y-2 cursor-pointer"
+                    className="p-3.5 active:bg-slate-50 transition-colors space-y-2.5 cursor-pointer"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -1459,6 +1520,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <span className="font-mono font-bold text-sm text-blue-700">
                             {row.symbol}
                           </span>
+                          <span
+                            className={`px-1.5 py-0.5 text-[10px] font-semibold border rounded whitespace-nowrap ${stanceBadgeClasses(
+                              plan.stance
+                            )}`}
+                          >
+                            {plan.stanceLabel}
+                          </span>
                           {getCapShortLabel(row.marketCapCategory) && (
                             <span
                               className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${getCapBadgeClass(
@@ -1473,27 +1541,24 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               IPO
                             </span>
                           )}
-                          {row.ema21Cross44Bullish ? (
-                            <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
-                              21×44
-                            </span>
-                          ) : row.ema21AboveEma44 ? (
-                            <span className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50/70 text-emerald-700 border border-emerald-200 rounded">
-                              21&gt;44
-                            </span>
-                          ) : null}
                         </div>
-                        <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
-                          {row.deliveryCategory}
+                        <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                          <span>{delivInfo.label}</span>
                           {row.providerSector ? ` · ${row.providerSector}` : ''}
+                          {(row.isOverextended || row.qualityTier === 'OVEREXTENDED_CHASE') && (
+                            <span className="text-rose-700 font-medium">
+                              {' '}
+                              · {qualityInfo.label}
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      <div className="text-right font-mono shrink-0">
+                      <div className="text-right font-mono tabular-nums shrink-0">
                         <div className="font-bold text-sm text-slate-900">
                           ₹{row.closePrice.toFixed(2)}
                         </div>
-                        {hasLive && liveQ?.livePrice !== null ? (() => {
+                        {hasLive && livePriceNum !== null ? (() => {
                           const mobileFreshness = evaluateQuoteFreshness({
                             lastUpdated: liveQ.lastUpdated,
                             marketTimeUnixSec: liveQ.marketTimestampSec,
@@ -1518,7 +1583,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                 </span>
                               )}
                               <span>
-                                ₹{liveQ.livePrice.toFixed(2)} ({(livePct ?? 0) >= 0 ? '+' : ''}
+                                ₹{livePriceNum.toFixed(2)} ({(livePct ?? 0) >= 0 ? '+' : ''}
                                 {livePct?.toFixed(2)}%)
                               </span>
                               {mobileFreshness.badgeLabel && (
@@ -1546,45 +1611,77 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-4 gap-1.5 text-[11px] font-mono bg-slate-50 border border-slate-100 rounded p-2">
+                    <div className="grid grid-cols-4 gap-1.5 text-[11px] font-mono tabular-nums bg-slate-50 border border-slate-100 rounded p-2">
                       <div>
-                        <span className="text-slate-400 block text-[10px]">Tier</span>
+                        <span className="text-slate-500 font-sans block text-[10px]">Setup</span>
                         <span
                           className={
                             row.swingTier === 'TIER_1_READY'
                               ? 'text-emerald-700 font-semibold'
                               : row.swingTier === 'TIER_2_ACCUMULATION'
                                 ? 'text-blue-700 font-medium'
-                                : 'text-slate-700'
+                                : row.swingTier === 'TIER_3_RVOL_WATCH'
+                                  ? 'text-amber-700 font-medium'
+                                  : 'text-slate-600'
                           }
                         >
-                          {row.swingTier === 'TIER_1_READY'
-                            ? 'T1'
-                            : row.swingTier === 'TIER_2_ACCUMULATION'
-                              ? 'T2'
-                              : row.swingTier === 'TIER_3_RVOL_WATCH'
-                                ? 'T3'
-                                : '—'}
+                          {tierInfo.shortLabel}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-400 block text-[10px]">RVOL</span>
+                        <span className="text-slate-500 font-sans block text-[10px]">Buy Zone</span>
                         <span className="font-semibold text-slate-900">
-                          {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : '—'}
+                          {plan.buyZoneLow !== null && plan.buyZoneHigh !== null
+                            ? `₹${plan.buyZoneLow.toFixed(0)}–${plan.buyZoneHigh.toFixed(0)}`
+                            : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-400 block text-[10px]">Deliv %</span>
-                        <span className="font-semibold text-slate-900">
-                          {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
+                        <span className="text-slate-500 font-sans block text-[10px]">Stop-Loss</span>
+                        <span className="font-semibold text-rose-700">
+                          {plan.stopLoss !== null ? `₹${plan.stopLoss.toFixed(0)}` : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-400 block text-[10px]">Fund</span>
+                        <span className="text-slate-500 font-sans block text-[10px]">RVOL · Deliv</span>
                         <span className="font-semibold text-slate-900">
-                          {row.fundamentalPassCount}/7
+                          {row.rvol !== null ? `${row.rvol.toFixed(1)}x` : '—'} ·{' '}
+                          {row.delivPer !== null ? `${row.delivPer.toFixed(0)}%` : '—'}
                         </span>
                       </div>
+                      <div className="col-span-4 pt-1 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-700">
+                        <span>
+                          T1:{' '}
+                          <strong className="text-emerald-800">
+                            {plan.target1Price !== null ? `₹${plan.target1Price.toFixed(0)}` : '—'}
+                          </strong>
+                          {' · '}
+                          T2:{' '}
+                          <strong className="text-slate-900">
+                            {plan.target2Price !== null ? `₹${plan.target2Price.toFixed(0)}` : '—'}
+                          </strong>
+                        </span>
+                        <span className="text-slate-600">
+                          Hold:{' '}
+                          {plan.holdingWindow.available &&
+                          plan.holdingWindow.minSessions !== null &&
+                          plan.holdingWindow.maxSessions !== null
+                            ? `${plan.holdingWindow.minSessions}–${plan.holdingWindow.maxSessions}d (est.)`
+                            : 'N/A'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span>
+                        Fund: {row.fundamentalPassCount}/7 ({fundCovInfo.shortLabel}) · {freshInfo.shortLabel}
+                      </span>
+                      {row.uTurnStatus && row.uTurnStatus !== 'ABOVE_ZONE' && row.uTurnStatus !== 'INSUFFICIENT_DATA' && (
+                        <span className="font-medium text-slate-700">
+                          U-Turn: {formatUTurnStatusLabel(row.uTurnStatus).label}
+                          {row.uTurnTarget !== null ? ` (₹${row.uTurnTarget.toFixed(0)})` : ''}
+                        </span>
+                      )}
                     </div>
                   </div>
                 );
@@ -1618,7 +1715,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                     title="Sort by Swing Tier (Tier 1 Ready → Tier 2 Accumulation → Watchlist) - click to toggle"
                   >
                     <div className="flex items-center gap-1">
-                      <span>Swing Tier</span>
+                      <span>Setup Tier</span>
                       <SortIcon col="swingTier" align="left" />
                     </div>
                   </th>
@@ -1653,6 +1750,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                     title="Current live price & intraday % move vs Scanner EOD Close"
                   >
                     Live Price &amp; Vs EOD
+                  </th>
+                  <th
+                    className="py-2.5 px-3 whitespace-nowrap"
+                    title="Action Stance, EMA21 Buy Zone, and Stop-Loss reference"
+                  >
+                    Action &amp; Plan
                   </th>
                   <th
                     onClick={() => handleSort('rvol')}
@@ -1782,19 +1885,37 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 {loading && rows.length === 0 ? (
                   Array.from({ length: 10 }).map((_, idx) => (
                     <tr key={idx} className="animate-pulse">
-                      <td colSpan={15} className="py-3 px-4">
+                      <td colSpan={16} className="py-3 px-4">
                         <div className="h-3.5 bg-slate-100 rounded w-full" />
                       </td>
                     </tr>
                   ))
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={15} className="py-10 text-center text-slate-500">
-                      No stocks match the selected pipeline filters. Try broadening one of the filters above.
+                    <td colSpan={16} className="py-10 text-center text-slate-500">
+                      No stocks match the selected pipeline filters. Try clicking All Stocks or Clear Filters above.
                     </td>
                   </tr>
                 ) : (
-                  rows.map((row, idx) => (
+                  rows.map((row, idx) => {
+                    const lq = liveQuotes[row.symbol];
+                    const livePriceNum =
+                      lq?.available && lq.livePrice !== null ? lq.livePrice : null;
+                    const delivInfo = formatDeliveryCategoryLabel(row.deliveryCategory);
+                    const tierInfo = formatSwingTierLabel(row.swingTier);
+                    const qualityInfo = formatQualityTierLabel(
+                      row.qualityTier,
+                      row.isOverextended
+                    );
+                    const fundCovInfo = formatFundamentalCoverageLabel(
+                      row.fundamentalCoverage
+                    );
+                    const freshInfo = formatFundamentalFreshnessLabel(
+                      row.fundamentalFreshness
+                    );
+                    const plan = deriveStockActionPlan(row, livePriceNum);
+
+                    return (
                     <tr
                       key={`${dataRenderSeq}-${row.symbol}`}
                       style={{ animationDelay: `${Math.min(idx * 14, 210)}ms` }}
@@ -1865,46 +1986,47 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] font-mono text-slate-400">
-                          {row.deliveryCategory}
+                        <div
+                          className="text-[11px] text-slate-500 truncate max-w-[230px]"
+                          title={delivInfo.description}
+                        >
+                          {delivInfo.label}
                           {row.providerSector ? ` · ${row.providerSector}` : ''}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 font-mono">
-                        <span
-                          title={
-                            row.swingTier === 'TIER_1_READY'
-                              ? 'T1_READY: Liq + Deliv A/B + EMA21 + DelivQty>=1.2x + RVOL>1.5x + Green + RSI 45-78'
-                              : row.swingTier === 'TIER_2_ACCUMULATION'
-                                ? 'T2_ACCUM: Liq + Deliv A/B + EMA21 + DelivQty>=1.2x (Waiting for RVOL breakout)'
-                                : row.swingTier === 'TIER_3_RVOL_WATCH'
-                                  ? 'T3_RVOL: Liq + RVOL>1.5x + Green (No Deliv A/B or EMA21 yet)'
-                                  : 'Does not meet T1/T2/T3 swing criteria'
-                          }
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div
+                          title={tierInfo.description}
                           className={
                             row.swingTier === 'TIER_1_READY'
                               ? 'text-emerald-700 font-semibold'
                               : row.swingTier === 'TIER_2_ACCUMULATION'
                                 ? 'text-blue-700 font-medium'
                                 : row.swingTier === 'TIER_3_RVOL_WATCH'
-                                  ? 'text-amber-700'
+                                  ? 'text-amber-700 font-medium'
                                   : 'text-slate-400'
                           }
                         >
-                          {row.swingTier === 'TIER_1_READY'
-                            ? 'T1_READY'
-                            : row.swingTier === 'TIER_2_ACCUMULATION'
-                              ? 'T2_ACCUM'
-                              : row.swingTier === 'TIER_3_RVOL_WATCH'
-                                ? 'T3_RVOL'
-                                : '—'}
-                        </span>
+                          {tierInfo.shortLabel}
+                        </div>
+                        {(row.qualityTier || row.isOverextended) && (
+                          <div
+                            title={qualityInfo.description}
+                            className={`text-[10px] ${
+                              row.isOverextended || row.qualityTier === 'OVEREXTENDED_CHASE'
+                                ? 'text-rose-700 font-semibold'
+                                : 'text-slate-500'
+                            }`}
+                          >
+                            {qualityInfo.shortLabel}
+                          </div>
+                        )}
                       </td>
-                      <td className={`py-2.5 px-3 text-right font-mono ${sort === 'close' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
+                      <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${sort === 'close' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
                         {row.closePrice.toFixed(2)}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono font-medium ${sort === 'changePct' ? 'bg-blue-50/30 font-semibold' : ''} ${
+                        className={`py-2.5 px-3 text-right font-mono tabular-nums font-medium ${sort === 'changePct' ? 'bg-blue-50/30 font-semibold' : ''} ${
                           (row.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
                         }`}
                       >
@@ -1912,9 +2034,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
                           : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                         {(() => {
-                          const lq = liveQuotes[row.symbol];
                           if (!lq && liveLoading) {
                             return <span className="text-[11px] text-slate-400">Checking...</span>;
                           }
@@ -1927,7 +2048,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                 className="text-[10px] font-medium text-amber-700"
                                 title={lq.note}
                               >
-                                DATA NOT AVAILABLE
+                                Unavailable
                               </span>
                             );
                           }
@@ -1935,7 +2056,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           const diffPct =
                             row.closePrice > 0 ? (diffInr / row.closePrice) * 100 : null;
                           const isUp = diffInr >= 0;
-                          const freshness = evaluateQuoteFreshness({
+                          const freshnessQuote = evaluateQuoteFreshness({
                             lastUpdated: lq.lastUpdated,
                             marketTimeUnixSec: lq.marketTimestampSec,
                             marketTimeIst: lq.marketTimeIst,
@@ -1944,33 +2065,33 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           });
                           return (
                             <div
-                              title={`${freshness.isStale ? 'Stale Quote' : freshness.isMarketClosed ? 'Closed Market Quote' : 'Live'} ₹${lq.livePrice.toFixed(2)} vs Scanner EOD ₹${row.closePrice.toFixed(2)}${
+                              title={`${freshnessQuote.isStale ? 'Stale Quote' : freshnessQuote.isMarketClosed ? 'Closed Market Quote' : 'Live'} ₹${lq.livePrice.toFixed(2)} vs Scanner EOD ₹${row.closePrice.toFixed(2)}${
                                 lq.dayLow !== null && lq.dayHigh !== null
                                   ? ` · Day L/H ₹${lq.dayLow.toFixed(2)}–₹${lq.dayHigh.toFixed(2)}`
                                   : ''
                               }${lq.marketTimeIst ? ` · ${lq.marketTimeIst}` : ''}`}
                             >
                               <div className="font-semibold text-slate-900 inline-flex items-center gap-1">
-                                {freshness.isLive && (
+                                {freshnessQuote.isLive && (
                                   <span
                                     className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"
                                     title="Live current session quote"
                                   />
                                 )}
                                 <span>₹{lq.livePrice.toFixed(2)}</span>
-                                {freshness.badgeLabel && (
+                                {freshnessQuote.badgeLabel && (
                                   <span
                                     className={`px-1 py-0.5 rounded text-[9px] font-bold uppercase text-white ${
-                                      freshness.isStale ? 'bg-rose-600' : 'bg-slate-600'
+                                      freshnessQuote.isStale ? 'bg-rose-600' : 'bg-slate-600'
                                     }`}
                                   >
-                                    {freshness.badgeLabel}
+                                    {freshnessQuote.badgeLabel}
                                   </span>
                                 )}
                               </div>
                               <div
                                 className={`text-[10px] font-semibold ${
-                                  freshness.isStale
+                                  freshnessQuote.isStale
                                     ? 'text-slate-500'
                                     : isUp
                                       ? 'text-emerald-700'
@@ -1987,18 +2108,48 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           );
                         })()}
                       </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap" title={plan.stanceReason}>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 text-[10px] font-semibold border rounded ${stanceBadgeClasses(
+                              plan.stance
+                            )}`}
+                          >
+                            {plan.stanceLabel}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-mono tabular-nums text-slate-600 mt-0.5">
+                          {plan.buyZoneLow !== null && plan.buyZoneHigh !== null
+                            ? `Zone ₹${plan.buyZoneLow.toFixed(0)}–${plan.buyZoneHigh.toFixed(0)}`
+                            : 'Zone —'}
+                          {' · '}
+                          <span className="text-rose-700">
+                            SL {plan.stopLoss !== null ? `₹${plan.stopLoss.toFixed(0)}` : '—'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-mono tabular-nums text-slate-600 mt-0.5">
+                          {plan.target1Price !== null && plan.target2Price !== null
+                            ? `T1 ₹${plan.target1Price.toFixed(0)} · T2 ₹${plan.target2Price.toFixed(0)}`
+                            : 'T1/T2 —'}
+                          {plan.holdingWindow.available &&
+                          plan.holdingWindow.minSessions !== null &&
+                          plan.holdingWindow.maxSessions !== null
+                            ? ` · ${plan.holdingWindow.minSessions}–${plan.holdingWindow.maxSessions}d`
+                            : ''}
+                        </div>
+                      </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono font-semibold ${sort === 'rvol' ? 'bg-blue-50/30' : ''} ${
+                        className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${sort === 'rvol' ? 'bg-blue-50/30' : ''} ${
                           row.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-600'
                         }`}
                       >
-                        {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
+                        {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'Pending'}
                       </td>
-                      <td className={`py-2.5 px-3 text-right font-mono ${sort === 'delivPer' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
+                      <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${sort === 'delivPer' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
                         {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono ${
+                        className={`py-2.5 px-3 text-right font-mono tabular-nums ${
                           (row.delivQtyRatio ?? 0) >= 1.5
                             ? 'text-emerald-700 font-semibold'
                             : 'text-slate-700'
@@ -2006,20 +2157,20 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       >
                         {row.delivQtyRatio !== null ? `${row.delivQtyRatio.toFixed(2)}x` : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
                         {row.rsi14 !== null ? row.rsi14.toFixed(1) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
                         {row.atrPct !== null ? `${row.atrPct.toFixed(1)}%` : '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
                         <div>
                           {row.aboveEma21 === null ? (
                             <span className="text-slate-400">—</span>
                           ) : row.aboveEma21 ? (
-                            <span className="text-emerald-700 font-medium">Above 21</span>
+                            <span className="text-emerald-700 font-medium">Above EMA21</span>
                           ) : (
-                            <span className="text-rose-700">Below 21</span>
+                            <span className="text-rose-700">Below EMA21</span>
                           )}
                         </div>
                         {row.ema21Cross44Bullish ? (
@@ -2035,12 +2186,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <div className="text-[10px] text-slate-400">21 &lt; 44</div>
                         ) : null}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
                         {row.avgTurnover20DCr !== null
                           ? `₹${row.avgTurnover20DCr.toFixed(2)} Cr`
                           : '—'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
                         {(() => {
                           const isTopFilter =
                             uTurn === 'TOP_CONFIRMED_OR_TRIGGER' ||
@@ -2059,8 +2210,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               row.uTurnStatus !== 'ACTIVE_TRIGGER');
 
                           if (showTopPrimary && row.topTurnStatus) {
+                            const topInfo = formatTopTurnStatusLabel(row.topTurnStatus);
                             return (
-                              <div>
+                              <div title={topInfo.description}>
                                 <div
                                   className={
                                     row.topTurnStatus === 'CONFIRMED_TOP'
@@ -2074,20 +2226,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                             : 'text-slate-400'
                                   }
                                 >
-                                  {row.topTurnStatus === 'CONFIRMED_TOP'
-                                    ? 'TOP_CONF'
-                                    : row.topTurnStatus === 'ACTIVE_TOP_TRIGGER'
-                                      ? 'TOP_TRIG'
-                                      : row.topTurnStatus === 'TOP_ZONE_WATCH'
-                                        ? 'TOP_ZONE'
-                                        : row.topTurnStatus === 'TOP_BREAKOUT'
-                                          ? 'TOP_BRK'
-                                          : row.topTurnStatus === 'INSUFFICIENT_DATA'
-                                            ? 'NO_DATA'
-                                            : 'BELOW_TOP'}
+                                  {topInfo.label}
                                 </div>
                                 {row.topTurnTarget !== null && (
-                                  <div className="text-[10px] text-slate-400">
+                                  <div className="text-[10px] font-mono tabular-nums text-slate-400">
                                     ₹{row.topTurnTarget.toFixed(0)} (
                                     {row.topTurnDistPct !== null
                                       ? `${row.topTurnDistPct >= 0 ? '+' : ''}${row.topTurnDistPct.toFixed(1)}%`
@@ -2100,8 +2242,9 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           }
 
                           if (row.uTurnStatus) {
+                            const uInfo = formatUTurnStatusLabel(row.uTurnStatus);
                             return (
-                              <div>
+                              <div title={uInfo.description}>
                                 <div
                                   className={
                                     row.uTurnStatus === 'CONFIRMED_SUPPORT'
@@ -2117,27 +2260,20 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                               : 'text-slate-400'
                                   }
                                 >
-                                  {row.uTurnStatus === 'CONFIRMED_SUPPORT'
-                                    ? 'CONFIRMED'
-                                    : row.uTurnStatus === 'ACTIVE_TRIGGER'
-                                      ? 'TRIGGER'
-                                      : row.uTurnStatus === 'SUPPORT_HOLD'
-                                        ? 'SUPP_HOLD'
-                                        : row.uTurnStatus === 'IN_ZONE'
-                                          ? 'IN_ZONE'
-                                          : row.uTurnStatus === 'BROKEN_DOWN'
-                                            ? 'BROKEN'
-                                            : row.uTurnStatus === 'INSUFFICIENT_DATA'
-                                              ? 'NO_DATA'
-                                              : 'ABOVE'}
+                                  {uInfo.label}
                                 </div>
                                 {row.uTurnTarget !== null && (
-                                  <div className="text-[10px] text-slate-400">
+                                  <div className="text-[10px] font-mono tabular-nums text-slate-400">
                                     ₹{row.uTurnTarget.toFixed(0)} (
                                     {row.uTurnDistPct !== null
                                       ? `${row.uTurnDistPct >= 0 ? '+' : ''}${row.uTurnDistPct.toFixed(1)}%`
                                       : '—'}
-                                    ){row.uTurnBasis === 'EPS_PE' ? ' · EPS×PE' : ''}
+                                    )
+                                    {row.uTurnBasis === 'EPS_PE'
+                                      ? ' · EPS×PE'
+                                      : row.uTurnBasis === 'PCT_10'
+                                        ? ' · -10% Tech'
+                                        : ''}
                                   </div>
                                 )}
                               </div>
@@ -2147,7 +2283,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           return <span className="text-slate-400">—</span>;
                         })()}
                       </td>
-                      <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                      <td className="py-2.5 px-3 whitespace-nowrap" title={fundCovInfo.description}>
                         <div>
                           <span
                             className={
@@ -2155,13 +2291,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                 ? 'text-emerald-700 font-medium'
                                 : row.fundamentalCoverage === 'PARTIAL_DATA'
                                   ? 'text-amber-700'
-                                  : 'text-slate-400'
+                                  : 'text-slate-500'
                             }
                           >
-                            {row.fundamentalCoverage}
+                            {fundCovInfo.shortLabel}
                           </span>
                           {row.fundamentalCoverage !== 'MISSING' && (
-                            <span className="text-slate-400 ml-1">
+                            <span className="text-slate-500 font-mono tabular-nums ml-1">
                               ({row.fundamentalPassCount}/7)
                             </span>
                           )}
@@ -2173,11 +2309,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               : 'text-amber-700'
                           }`}
                         >
-                          {row.fundamentalVerified ? 'VERIFIED (2Q EPS+PE)' : 'Verify EPS/PE'}
+                          {row.fundamentalVerified ? 'Verified 2Q EPS/PE' : 'Verify EPS/PE'}
                         </div>
                       </td>
                       <td className="py-2.5 px-4 min-w-[230px]">
-                        <div className="flex items-center gap-1.5 font-mono text-[11px]">
+                        <div className="flex items-center gap-1.5 text-[11px]">
                           <span
                             className={
                               row.fundamentalFreshness === 'LATEST'
@@ -2189,16 +2325,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                     : 'text-rose-700 font-semibold'
                             }
                           >
-                            {row.fundamentalFreshness === 'LATEST'
-                              ? 'LATEST <=90d'
-                              : row.fundamentalFreshness === 'OLD_3M'
-                                ? '3M+ OLD'
-                                : row.fundamentalFreshness === 'STALE'
-                                  ? 'STALE (>MAX AGE)'
-                                  : 'ABHI MILA NAHI'}
+                            {freshInfo.label}
                           </span>
                           {row.fundamentalAgeDays !== null && (
-                            <span className="text-slate-400">· {row.fundamentalAgeDays}d</span>
+                            <span className="text-slate-400 font-mono tabular-nums">
+                              · {row.fundamentalAgeDays}d
+                            </span>
                           )}
                         </div>
                         <div className="text-[11px] text-slate-600 line-clamp-2" title={row.fundamentalRemark}>
@@ -2206,7 +2338,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         </div>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>

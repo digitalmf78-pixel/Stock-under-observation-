@@ -19,6 +19,7 @@ import type {
 } from '../types/trading';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import type { StockSuggestionItem } from '../utils/stockSuggestions';
 
 interface AiResearchDeskViewProps {
   initialSymbol?: string;
@@ -155,7 +156,7 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
   );
   const [symbolInput, setSymbolInput] = useState<string>(cleanedInitial);
   const [attachedSymbol, setAttachedSymbol] = useState<string>(cleanedInitial);
-  const [symbolMatches, setSymbolMatches] = useState<ScreenerRow[]>([]);
+  const [symbolMatches, setSymbolMatches] = useState<StockSuggestionItem[]>([]);
   const [attachedSnapshot, setAttachedSnapshot] = useState<ScreenerRow | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
@@ -202,12 +203,15 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
     const q = symbolInput.trim();
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetch(`/api/screener?q=${encodeURIComponent(q)}&limit=8&sort=rvol&dir=desc`, {
-        signal: controller.signal,
-      })
-        .then((r) => parseOptionalJsonSafe<{ rows?: ScreenerRow[] }>(r))
+      fetch(
+        `/api/stocks/suggest?q=${encodeURIComponent(q)}&limit=8&allowEmpty=1`,
+        { signal: controller.signal }
+      )
+        .then((r) => parseOptionalJsonSafe<{ suggestions?: StockSuggestionItem[] }>(r))
         .then((json) => {
-          if (!controller.signal.aborted && json?.rows) setSymbolMatches(json.rows);
+          if (!controller.signal.aborted && json?.suggestions) {
+            setSymbolMatches(json.suggestions);
+          }
         })
         .catch(() => {});
     }, 120);
@@ -393,15 +397,21 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
-                      handleSelectStockMatch(symbolInput);
+                      const cleaned = symbolInput.trim().toUpperCase();
+                      const exactMatch = symbolMatches.find((m) => m.symbol === cleaned);
+                      const resolved =
+                        exactMatch?.symbol ||
+                        (cleaned.includes(' ') && symbolMatches[0]?.symbol) ||
+                        cleaned;
+                      handleSelectStockMatch(resolved);
                     }
                   }}
-                  placeholder="Enter NSE symbol (e.g. TCS)"
-                  aria-label="NSE Symbol for AI context"
-                  className="w-52 pl-8 pr-2.5 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  placeholder="Symbol or company (e.g. TCS)"
+                  aria-label="NSE Symbol or company name for AI context"
+                  className="w-56 pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
                 {dropdownOpen && symbolMatches.length > 0 && (
-                  <div className="absolute left-0 mt-1 w-72 max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-md shadow-lg z-30 divide-y divide-slate-100">
+                  <div className="absolute left-0 mt-1 w-80 max-w-[90vw] max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-md shadow-lg z-30 divide-y divide-slate-100">
                     {symbolMatches.map((row) => (
                       <button
                         key={row.symbol}
@@ -412,15 +422,24 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
                         }}
                         className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between gap-2 text-xs"
                       >
-                        <div>
-                          <span className="font-mono font-semibold text-slate-900">
-                            {row.symbol}
-                          </span>
-                          <span className="ml-2 text-[11px] text-slate-500">
-                            {row.providerSector || row.series}
-                          </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-mono font-semibold text-slate-900 shrink-0">
+                              {row.symbol}
+                            </span>
+                            {row.providerSector && (
+                              <span className="text-[11px] text-slate-400 truncate">
+                                {row.providerSector}
+                              </span>
+                            )}
+                          </div>
+                          {row.companyName && (
+                            <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                              {row.companyName}
+                            </div>
+                          )}
                         </div>
-                        <span className="font-mono text-[11px] text-slate-600 tabular-nums">
+                        <span className="font-mono text-[11px] text-slate-600 tabular-nums shrink-0">
                           ₹{row.closePrice.toFixed(2)}
                         </span>
                       </button>

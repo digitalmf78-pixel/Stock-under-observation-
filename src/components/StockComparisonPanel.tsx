@@ -6,8 +6,9 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
-import type { ScreenerRow, StockDetailData } from '../types/trading';
+import type { StockDetailData } from '../types/trading';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import type { StockSuggestionItem } from '../utils/stockSuggestions';
 
 interface StockComparisonPanelProps {
   primaryData: StockDetailData;
@@ -120,7 +121,7 @@ export const StockComparisonPanel: React.FC<StockComparisonPanelProps> = ({
   const [viewMode, setViewMode] = useState<CompareViewMode>('BOTH');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const [suggestions, setSuggestions] = useState<ScreenerRow[]>([]);
+  const [suggestions, setSuggestions] = useState<StockSuggestionItem[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -144,10 +145,10 @@ export const StockComparisonPanel: React.FC<StockComparisonPanelProps> = ({
     }
   }, [primarySymbol, secondarySymbol]);
 
-  // Debounced ticker autocomplete via /api/screener
+  // Debounced ticker & company-name autocomplete via /api/stocks/suggest
   useEffect(() => {
-    const q = tickerInput.trim().toUpperCase();
-    if (!q || q === secondarySymbol) {
+    const q = tickerInput.trim();
+    if (!q || q.toUpperCase() === secondarySymbol) {
       setSuggestions([]);
       return;
     }
@@ -155,19 +156,16 @@ export const StockComparisonPanel: React.FC<StockComparisonPanelProps> = ({
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/screener?q=${encodeURIComponent(q)}&limit=7`,
+          `/api/stocks/suggest?q=${encodeURIComponent(q)}&limit=8&exclude=${encodeURIComponent(primarySymbol)}`,
           { signal: controller.signal }
         );
-        const json = await parseOptionalJsonSafe<{ rows?: ScreenerRow[] }>(res);
+        const json = await parseOptionalJsonSafe<{ suggestions?: StockSuggestionItem[] }>(res);
         if (!json) return;
-        const filtered = (json.rows || []).filter(
-          (r) => r.symbol.toUpperCase() !== primarySymbol
-        );
-        setSuggestions(filtered);
+        setSuggestions(json.suggestions || []);
       } catch {
         // ignore abort / transient lookup error
       }
-    }, 180);
+    }, 140);
 
     return () => {
       window.clearTimeout(timer);
@@ -417,9 +415,9 @@ export const StockComparisonPanel: React.FC<StockComparisonPanelProps> = ({
                     setTickerInput(e.target.value);
                     setShowSuggestions(true);
                   }}
-                  placeholder="Compare ticker (e.g. TCS, BEL)..."
-                  aria-label="Secondary ticker symbol"
-                  className="w-full min-h-[38px] pl-8 pr-3 py-1.5 text-xs font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  placeholder="Symbol or company (e.g. TCS, BEL)..."
+                  aria-label="Secondary ticker symbol or company name"
+                  className="w-full min-h-[38px] pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 />
               </div>
               <button
@@ -432,21 +430,33 @@ export const StockComparisonPanel: React.FC<StockComparisonPanelProps> = ({
             </form>
 
             {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute left-0 right-16 mt-1 bg-white border border-slate-200 rounded-md shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-slate-100">
+              <div className="absolute left-0 min-w-[280px] sm:min-w-[330px] right-0 mt-1 bg-white border border-slate-200 rounded-md shadow-lg z-30 max-h-60 overflow-y-auto divide-y divide-slate-100">
                 {suggestions.map((item) => (
                   <button
                     key={item.symbol}
                     type="button"
-                    onClick={() => void loadComparisonStock(item.symbol)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      void loadComparisonStock(item.symbol);
+                    }}
                     className="w-full px-3 py-2 text-left hover:bg-slate-50 flex items-center justify-between gap-2 text-xs"
                   >
-                    <div className="min-w-0">
-                      <span className="font-mono font-semibold text-slate-900">
-                        {item.symbol}
-                      </span>
-                      <span className="text-slate-500 ml-2 truncate">
-                        {item.providerSector || 'Mainboard'}
-                      </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono font-semibold text-slate-900 shrink-0">
+                          {item.symbol}
+                        </span>
+                        {item.providerSector && (
+                          <span className="text-slate-400 text-[11px] truncate">
+                            {item.providerSector}
+                          </span>
+                        )}
+                      </div>
+                      {item.companyName && (
+                        <div className="text-[11px] text-slate-600 truncate mt-0.5">
+                          {item.companyName}
+                        </div>
+                      )}
                     </div>
                     <span className="font-mono text-slate-700 tabular-nums shrink-0">
                       ₹{item.closePrice.toFixed(1)} ·{' '}

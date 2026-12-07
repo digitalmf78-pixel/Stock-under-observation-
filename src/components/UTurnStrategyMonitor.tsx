@@ -1566,10 +1566,18 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
               <div
                 className={`border rounded-md p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${STATUS_STYLE[evalData.status].surface}`}
               >
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className={`font-semibold ${STATUS_STYLE[evalData.status].labelCls}`}>
                       {evalData.verdictLabel}
+                    </span>
+                    <span className="text-slate-400">·</span>
+                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white/80 border border-slate-200 text-slate-700">
+                      {evalData.correctionMode === 'EPS_VALUATION'
+                        ? 'EPS × PE Valuation'
+                        : evalData.correctionMode === 'INR'
+                          ? 'Fixed ₹ Drop'
+                          : '10% Technical Fallback'}
                     </span>
                     {!evalData.noEpsDropInData && (
                       <>
@@ -1587,6 +1595,40 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                   <p className={`text-xs leading-relaxed ${STATUS_STYLE[evalData.status].text}`}>
                     {evalData.verdictDetail}
                   </p>
+                  {!evalData.noEpsDropInData && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-slate-600 pt-0.5">
+                      <span>
+                        Stop / Inval:{' '}
+                        <strong className="text-rose-700">
+                          ₹{(evalData.stopLoss ?? evalData.zoneLow * 0.985).toFixed(2)}
+                        </strong>
+                      </span>
+                      {evalData.swingLowAfterPeak !== null && (
+                        <span>Post-Peak Low: ₹{evalData.swingLowAfterPeak.toFixed(2)}</span>
+                      )}
+                      <span>
+                        RSI(14):{' '}
+                        {evalData.rsi14Latest !== null ? evalData.rsi14Latest.toFixed(1) : '—'}
+                      </span>
+                      <span>
+                        EMA21:{' '}
+                        {evalData.ema21Latest !== null
+                          ? `₹${evalData.ema21Latest.toFixed(2)} (${evalData.aboveEma21 ? 'Above' : 'Below'})`
+                          : '—'}
+                      </span>
+                      <span>
+                        Candle: {evalData.gates.bullishCandlePass ? 'Bullish' : 'Weak/Red'}
+                      </span>
+                      <span>
+                        Reclaim: {evalData.reclaimConfirmed ? 'Confirmed' : 'Pending'}
+                      </span>
+                    </div>
+                  )}
+                  {evalData.contextWarning && (
+                    <div className="text-[11px] font-medium text-amber-800 bg-amber-50/90 border border-amber-200 rounded px-2 py-1 inline-block">
+                      {evalData.contextWarning}
+                    </div>
+                  )}
                 </div>
 
                 {onSendToRisk && !evalData.noEpsDropInData && (
@@ -1596,13 +1638,14 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                       onSendToRisk(
                         evalData.symbol,
                         evalData.latestClose,
-                        Number((evalData.zoneLow * 0.985).toFixed(2))
+                        evalData.stopLoss ?? Number((evalData.zoneLow * 0.985).toFixed(2))
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0 self-start lg:self-center"
                   >
                     <Calculator className="w-3.5 h-3.5" />
-                    Size Position (Stop ₹{(evalData.zoneLow * 0.985).toFixed(2)})
+                    Size Position (Stop ₹
+                    {(evalData.stopLoss ?? evalData.zoneLow * 0.985).toFixed(2)})
                   </button>
                 )}
               </div>
@@ -1739,6 +1782,8 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                         <th className="py-2 px-3 text-right">vs Target</th>
                         <th className="py-2 px-3 text-right">Deliv %</th>
                         <th className="py-2 px-3 text-right">RVOL</th>
+                        <th className="py-2 px-3 text-right">RSI14</th>
+                        <th className="py-2 px-3">Candle</th>
                         <th className="py-2 px-3">Verification</th>
                       </tr>
                     </thead>
@@ -1797,8 +1842,23 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                             >
                               {s.rvol !== null ? `${s.rvol.toFixed(2)}x` : '—'}
                             </td>
+                            <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-600">
+                              {s.rsi14 !== null && s.rsi14 !== undefined ? s.rsi14.toFixed(1) : '—'}
+                            </td>
+                            <td
+                              className={`py-2 px-3 font-mono whitespace-nowrap ${
+                                s.isBullishCandle ? 'text-emerald-700' : 'text-rose-700'
+                              }`}
+                            >
+                              {s.isBullishCandle ? 'Green' : 'Red/Weak'}
+                            </td>
                             <td className={`py-2 px-3 font-mono whitespace-nowrap ${act.cls}`}>
-                              {act.label}
+                              <span>{act.label}</span>
+                              {s.guardFailureReason && (
+                                <span className="ml-1.5 text-[10px] text-amber-700">
+                                  ({s.guardFailureReason})
+                                </span>
+                              )}
                             </td>
                           </tr>
                         );

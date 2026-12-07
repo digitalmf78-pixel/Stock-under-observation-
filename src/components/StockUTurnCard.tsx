@@ -740,7 +740,7 @@ export const StockUTurnCard: React.FC<StockUTurnCardProps> = ({ symbol, onSendTo
               <div
                 className={`border rounded-md p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${STATUS_STYLE[data.status].banner}`}
               >
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className={`font-bold uppercase tracking-wide ${STATUS_STYLE[data.status].badge}`}>
                       {data.verdictLabel}
@@ -755,6 +755,30 @@ export const StockUTurnCard: React.FC<StockUTurnCardProps> = ({ symbol, onSendTo
                   <p className={`text-xs leading-relaxed ${STATUS_STYLE[data.status].text}`}>
                     {data.verdictDetail}
                   </p>
+                  {!data.noEpsDropInData && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-slate-600">
+                      <span>
+                        Stop / Inval:{' '}
+                        <strong className="text-rose-700">
+                          ₹{(data.stopLoss ?? data.zoneLow * 0.985).toFixed(2)}
+                        </strong>
+                      </span>
+                      <span>
+                        RSI(14): {data.rsi14Latest !== null ? data.rsi14Latest.toFixed(1) : '—'}
+                      </span>
+                      <span>
+                        Candle: {data.gates.bullishCandlePass ? 'Bullish' : 'Weak/Red'}
+                      </span>
+                      <span>
+                        Reclaim: {data.reclaimConfirmed ? 'Confirmed' : 'Pending'}
+                      </span>
+                    </div>
+                  )}
+                  {data.contextWarning && (
+                    <div className="text-[11px] font-medium text-amber-800 bg-amber-50/90 border border-amber-200 rounded px-2 py-0.5 inline-block">
+                      {data.contextWarning}
+                    </div>
+                  )}
                 </div>
 
                 {onSendToRisk && !data.noEpsDropInData && (
@@ -764,13 +788,14 @@ export const StockUTurnCard: React.FC<StockUTurnCardProps> = ({ symbol, onSendTo
                       onSendToRisk(
                         data.symbol,
                         data.latestClose,
-                        Number((data.zoneLow * 0.985).toFixed(2))
+                        data.stopLoss ?? Number((data.zoneLow * 0.985).toFixed(2))
                       )
                     }
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0 self-start lg:self-center"
                   >
                     <Calculator className="w-3.5 h-3.5" />
-                    Size U-Turn (Stop ₹{(data.zoneLow * 0.985).toFixed(2)})
+                    Size U-Turn (Stop ₹
+                    {(data.stopLoss ?? data.zoneLow * 0.985).toFixed(2)})
                   </button>
                 )}
               </div>

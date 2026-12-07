@@ -18,6 +18,7 @@ import type {
   StockLiveNewsItem,
   StockLiveNewsResponse,
 } from '../src/types/trading.ts';
+import type { HistoricalCatalystEvent } from '../src/utils/noChaseWaveRadar.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -638,4 +639,37 @@ export async function fetchStockNews(
 
   await saveDailyNewsEntry(response);
   return response;
+}
+
+export function loadCachedStockNewsEventsBySymbol(
+  rootDir = process.cwd()
+): Map<string, HistoricalCatalystEvent[]> {
+  const out = new Map<string, HistoricalCatalystEvent[]>();
+  const cache =
+    rootDir === process.cwd()
+      ? loadDailyNewsCache()
+      : readJsonSafe<Partial<DailyNewsCacheFile>>(
+          path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json'),
+          { entries: {} },
+          { validate: isNewsCacheShape }
+        );
+  const entries = cache.entries && typeof cache.entries === 'object' ? cache.entries : {};
+  for (const [rawSym, entry] of Object.entries(entries)) {
+    const sym = String(entry?.symbol || rawSym).trim().toUpperCase();
+    if (!sym || !Array.isArray(entry?.items)) continue;
+    const list: HistoricalCatalystEvent[] = [];
+    for (const item of entry.items) {
+      if (!item || item.dateStatus === 'UNDATED' || item.dateStatus === 'UNVERIFIED') continue;
+      const dateIso = typeof item.dateIso === 'string' ? item.dateIso.trim().slice(0, 10) : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) continue;
+      list.push({
+        dateIso,
+        kind: item.kind === 'ANNOUNCEMENT' ? 'ANNOUNCEMENT' : 'NEWS',
+        title: String(item.headline || '').trim(),
+        source: String(item.source || 'Daily Stock News').trim(),
+      });
+    }
+    if (list.length > 0) out.set(sym, list);
+  }
+  return out;
 }

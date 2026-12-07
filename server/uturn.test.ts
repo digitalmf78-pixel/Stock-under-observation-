@@ -161,3 +161,305 @@ describe('P1-A: U-Turn & Turnaround Top status safety and NSE calendar-aligned R
     assert.equal(uTurnFull.latestRvol, 3);
   });
 });
+
+describe('U-Turn upgraded anti-falling-knife, candle, momentum, and context guards', () => {
+  it('rejects heavy red/distribution panic candles inside zone instead of firing ACTIVE_TRIGGER or CONFIRMED_SUPPORT', () => {
+    const dates = listTradingDays('2026-09-01', 25);
+    // Peak = 202 (idx 0 high=202), EPS drop = 1 * 20 = 20 -> Target = 182 (Zone ~ 178.36..185.64)
+    const history = makeRows(dates, (idx) => {
+      if (idx === 0) {
+        return { open: 199, high: 202, low: 198, close: 200, prevClose: 199, volume: 100_000, delivPer: 55 };
+      }
+      if (idx < dates.length - 2) {
+        const c = 199 - idx * 0.5;
+        return { open: c + 0.5, high: c + 1, low: c - 0.5, close: c, prevClose: c + 0.5, volume: 100_000, delivPer: 55 };
+      }
+      if (idx === dates.length - 2) {
+        // Heavy red panic candle crashing into zone [178.36..185.64] on high RVOL + 72% delivery
+        return {
+          open: 187,
+          high: 187.5,
+          low: 179.5,
+          close: 180.0,
+          prevClose: 188.5,
+          volume: 280_000,
+          delivPer: 72,
+        };
+      }
+      // Latest bar also weak/red inside zone
+      return {
+        open: 181,
+        high: 181.5,
+        low: 178.8,
+        close: 179.2,
+        prevClose: 180.0,
+        volume: 120_000,
+        delivPer: 64,
+      };
+    });
+
+    const evalRes = evaluateUTurnConfirmation(history, {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(evalRes);
+    assert.equal(evalRes.gates.bullishCandlePass, false);
+    assert.notEqual(evalRes.status, 'ACTIVE_TRIGGER');
+    assert.notEqual(evalRes.status, 'CONFIRMED_SUPPORT');
+    assert.equal(evalRes.status, 'SUPPORT_HOLD');
+    assert.equal(evalRes.triggerDate, null);
+    assert.equal(evalRes.subsequentSessions[0]?.guardFailureReason, 'Red/distribution candle rejected');
+  });
+
+  it('transitions from ACTIVE_TRIGGER on bullish green candle to CONFIRMED_SUPPORT on higher-low follow-through with explicit stopLoss', () => {
+    const dates = listTradingDays('2026-09-01', 26);
+    // Peak = 202 (idx 0), EPS drop 1 * PE 20 = 20 -> Target 182 (Zone 178.36 .. 185.64)
+    const buildHistory = (includeFollowThrough: boolean) => {
+      const sliceDates = includeFollowThrough ? dates : dates.slice(0, dates.length - 1);
+      return makeRows(sliceDates, (idx) => {
+        if (idx === 0) {
+          return { open: 199, high: 202, low: 198, close: 200, prevClose: 199, volume: 100_000, delivPer: 55 };
+        }
+        if (idx < dates.length - 3) {
+          const c = 199 - idx * 0.55;
+          return { open: c + 0.4, high: c + 0.9, low: c - 0.5, close: c, prevClose: c + 0.5, volume: 100_000, delivPer: 52 };
+        }
+        if (idx === dates.length - 3) {
+          // Prior red bar near zone top
+          return { open: 186.5, high: 187, low: 182, close: 182.5, prevClose: 186.5, volume: 105_000, delivPer: 54 };
+        }
+        if (idx === dates.length - 2) {
+          // Bullish reversal candle inside target zone with Deliv >= 60% and RVOL >= 1.5x
+          return {
+            open: 180.0,
+            high: 185.2,
+            low: 179.5,
+            close: 184.8,
+            prevClose: 182.5,
+            volume: 260_000,
+            delivPer: 68,
+          };
+        }
+        // Follow-through bar holding above zoneLow and trigger low
+        return {
+          open: 184.8,
+          high: 188.5,
+          low: 183.9,
+          close: 187.4,
+          prevClose: 184.8,
+          volume: 160_000,
+          delivPer: 63,
+        };
+      });
+    };
+
+    const triggerDayEval = evaluateUTurnConfirmation(buildHistory(false), {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates.slice(0, dates.length - 1),
+    });
+    assert.ok(triggerDayEval);
+    assert.equal(triggerDayEval.status, 'ACTIVE_TRIGGER');
+    assert.equal(triggerDayEval.gates.bullishCandlePass, true);
+    assert.ok(triggerDayEval.stopLoss !== null && triggerDayEval.stopLoss < triggerDayEval.zoneLow);
+
+    const confirmedEval = evaluateUTurnConfirmation(buildHistory(true), {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(confirmedEval);
+    assert.equal(confirmedEval.status, 'CONFIRMED_SUPPORT');
+    assert.equal(confirmedEval.reclaimConfirmed, true);
+    assert.equal(confirmedEval.gates.structureHigherLowPass, true);
+    assert.equal(confirmedEval.uTurnBasis, 'EPS_PE');
+    assert.ok(confirmedEval.rsi14Latest !== null);
+    assert.ok(confirmedEval.ema21Latest !== null);
+  });
+
+  it('downgrades CONFIRMED_SUPPORT when trigger low is breached and blocks instant re-trigger after zone breakdown', () => {
+    const dates = listTradingDays('2026-09-01', 25);
+
+    // Case A: Trigger fires, then next bar closes >= zoneLow but BELOW trigger low (weak drift)
+    const trigLowBreachedHistory = makeRows(dates, (idx) => {
+      if (idx === 0) {
+        return { open: 199, high: 202, low: 198, close: 200, prevClose: 199, volume: 100_000, delivPer: 55 };
+      }
+      if (idx < dates.length - 3) {
+        const c = 199 - idx * 0.6;
+        return { open: c + 0.4, high: c + 0.8, low: c - 0.5, close: c, prevClose: c + 0.5, volume: 100_000, delivPer: 52 };
+      }
+      if (idx === dates.length - 3) {
+        return { open: 185.5, high: 186.0, low: 181.5, close: 182.0, prevClose: 186.0, volume: 105_000, delivPer: 52 };
+      }
+      if (idx === dates.length - 2) {
+        return { open: 181, high: 184.5, low: 180.5, close: 184.0, prevClose: 182.0, volume: 250_000, delivPer: 68 };
+      }
+      // Next day still >= zoneLow (178.36) at 179.0, but closed below trigger low (180.5)
+      return { open: 183.5, high: 183.5, low: 178.6, close: 179.0, prevClose: 184.0, volume: 130_000, delivPer: 50 };
+    });
+
+    const trigBreachEval = evaluateUTurnConfirmation(trigLowBreachedHistory, {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(trigBreachEval);
+    assert.equal(trigBreachEval.gates.structureHigherLowPass, false);
+    assert.equal(trigBreachEval.status, 'SUPPORT_HOLD');
+    assert.notEqual(trigBreachEval.status, 'CONFIRMED_SUPPORT');
+
+    // Case B: Prior zone breach followed by weak bounce with lower low — must NOT re-fire ACTIVE_TRIGGER
+    const brokenBounceHistory = makeRows(dates, (idx) => {
+      if (idx === 0) {
+        return { open: 199, high: 202, low: 198, close: 200, prevClose: 199, volume: 100_000, delivPer: 55 };
+      }
+      if (idx < dates.length - 3) {
+        const c = 199 - idx * 0.65;
+        return { open: c + 0.5, high: c + 1, low: c - 0.5, close: c, prevClose: c + 0.5, volume: 100_000, delivPer: 52 };
+      }
+      if (idx === dates.length - 3) {
+        return { open: 184, high: 184.5, low: 180, close: 180.5, prevClose: 184.5, volume: 110_000, delivPer: 55 };
+      }
+      if (idx === dates.length - 2) {
+        // Explicit breakdown below zoneLow (178.36)
+        return { open: 180, high: 181, low: 172, close: 173.0, prevClose: 180.5, volume: 160_000, delivPer: 55 };
+      }
+      // Bounce back into zone making fresh lower low (171 < 172) and below prior high (181)
+      return { open: 173.5, high: 180.0, low: 171.0, close: 179.0, prevClose: 173.0, volume: 280_000, delivPer: 70 };
+    });
+
+    const brokenBounceEval = evaluateUTurnConfirmation(brokenBounceHistory, {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(brokenBounceEval);
+    assert.notEqual(brokenBounceEval.status, 'ACTIVE_TRIGGER');
+    assert.equal(brokenBounceEval.status, 'IN_ZONE');
+  });
+
+  it('caps T2T/non-EQ series and low-liquidity stocks and distinguishes PCT_10 fallback from EPS_PE', () => {
+    const dates = listTradingDays('2026-09-01', 26);
+    const history = makeRows(dates, (idx) => {
+      if (idx === 0) {
+        return { open: 199, high: 202, low: 198, close: 200, prevClose: 199, volume: 100_000, delivPer: 55 };
+      }
+      if (idx < dates.length - 2) {
+        const c = 199 - idx * 0.55;
+        return { open: c + 0.4, high: c + 0.9, low: c - 0.5, close: c, prevClose: c + 0.5, volume: 100_000, delivPer: 52 };
+      }
+      if (idx === dates.length - 2) {
+        return { open: 180.0, high: 185.2, low: 179.5, close: 184.8, prevClose: 182.5, volume: 260_000, delivPer: 68 };
+      }
+      return { open: 184.8, high: 188.5, low: 183.9, close: 187.4, prevClose: 184.8, volume: 160_000, delivPer: 63 };
+    });
+
+    const t2tEval = evaluateUTurnConfirmation(history, {
+      symbol: 'UTURNTEST',
+      correctionMode: 'PCT',
+      correctionPct: 10,
+      marketSessionDates: dates,
+      series: 'BE',
+      isT2tSeries: true,
+      liquidityPass: true,
+    });
+    assert.ok(t2tEval);
+    assert.equal(t2tEval.uTurnBasis, 'PCT_10');
+    assert.equal(t2tEval.seriesEligible, false);
+    assert.equal(t2tEval.gates.seriesLiquidityPass, false);
+    assert.equal(t2tEval.status, 'SUPPORT_HOLD');
+    assert.notEqual(t2tEval.status, 'CONFIRMED_SUPPORT');
+    assert.ok(t2tEval.contextWarning?.includes('Non-EQ/T2T'));
+    assert.ok(t2tEval.contextWarning?.includes('10% pullback'));
+
+    const illiquidEval = evaluateUTurnConfirmation(history, {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates,
+      series: 'EQ',
+      liquidityPass: false,
+    });
+    assert.ok(illiquidEval);
+    assert.equal(illiquidEval.uTurnBasis, 'EPS_PE');
+    assert.equal(illiquidEval.liquidityEligible, false);
+    assert.equal(illiquidEval.gates.seriesLiquidityPass, false);
+    assert.equal(illiquidEval.status, 'SUPPORT_HOLD');
+  });
+
+  it('rejects falling/stagnant RSI(14) oversold freefall and classifies closes below stopLoss as BROKEN_DOWN', () => {
+    const dates = listTradingDays('2026-09-01', 26);
+    // Steady steep decline keeping RSI < 20 and barely ticking up on an intraday-green gap-down bar
+    const freefallHistory = makeRows(dates, (idx) => {
+      if (idx === 0) {
+        return { open: 199, high: 202, low: 198, close: 200, prevClose: 199, volume: 100_000, delivPer: 55 };
+      }
+      if (idx < dates.length - 1) {
+        const c = 199 - idx * 0.75;
+        return { open: c + 0.4, high: c + 0.8, low: c - 0.4, close: c, prevClose: c + 0.75, volume: 100_000, delivPer: 52 };
+      }
+      // Gap down to 180.0, tiny green body to 180.4 (still far below prior close 181.0, RSI stays flat/falling < 25)
+      return {
+        open: 180.0,
+        high: 181.0,
+        low: 179.5,
+        close: 180.4,
+        prevClose: 181.0,
+        volume: 260_000,
+        delivPer: 68,
+      };
+    });
+
+    const freefallEval = evaluateUTurnConfirmation(freefallHistory, {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(freefallEval);
+    assert.equal(freefallEval.gates.momentumRecoveryPass, false);
+    assert.notEqual(freefallEval.status, 'ACTIVE_TRIGGER');
+    assert.notEqual(freefallEval.status, 'CONFIRMED_SUPPORT');
+
+    // Close below zoneLow / stopLoss -> BROKEN_DOWN
+    const brokenHistory = freefallHistory.map((row, idx) =>
+      idx === freefallHistory.length - 1
+        ? { ...row, open: 178, high: 179, low: 173, close: 174, prevClose: 181 }
+        : row
+    );
+    const brokenEval = evaluateUTurnConfirmation(brokenHistory, {
+      symbol: 'UTURNTEST',
+      correctionMode: 'EPS_VALUATION',
+      epsPrev: 12,
+      epsCurr: 11,
+      avgPeRatio: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(brokenEval);
+    assert.equal(brokenEval.status, 'BROKEN_DOWN');
+    assert.ok(brokenEval.stopLoss !== null && brokenEval.latestClose < brokenEval.stopLoss);
+  });
+});
+
+

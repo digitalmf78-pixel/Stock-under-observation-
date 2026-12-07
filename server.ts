@@ -8,7 +8,9 @@ import { evaluateRiskControls } from './server/riskControls.ts';
 import {
   runEcmsGeminiResearch,
   runSearchGroundedMarketResearch,
+  runSwingSetupIntelligence,
 } from './server/geminiResearch.ts';
+import type { SetupIntelligenceLanguage } from './src/utils/setupIntelligence.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
   auditBhavcopyArchiveContinuity,
@@ -303,11 +305,39 @@ export async function createExpressApp(
     }
   });
 
+  // Fast Stock Symbol + Company Name Autocomplete Suggestions
+  app.get('/api/stocks/suggest', (req, res) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      const rawLimit = typeof req.query.limit === 'string' ? Number(req.query.limit) : 10;
+      const limit = Number.isFinite(rawLimit)
+        ? Math.min(25, Math.max(1, Math.floor(rawLimit)))
+        : 10;
+      const allowEmpty = req.query.allowEmpty === '1' || req.query.allowEmpty === 'true';
+      const excludeParam = typeof req.query.exclude === 'string' ? req.query.exclude : '';
+      const excludeSymbols = excludeParam
+        ? excludeParam
+            .split(',')
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean)
+        : undefined;
+      const suggestions = nsePipeline.searchStockSuggestions(q, limit, {
+        allowEmpty,
+        excludeSymbols,
+      });
+      res.json({ query: q, suggestions });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   // Institutional Footprint Swing Trading Engine Scan
   app.get('/api/institutional-footprint/scan', (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-      const scanResult = institutionalFootprintStore.runScan(forceRefresh);
+      const min20 = Number(req.query.min20) || undefined;
+      const min60 = Number(req.query.min60) || undefined;
+      const scanResult = institutionalFootprintStore.runScan(forceRefresh, { min20, min60 });
       const tierBySymbol = new Map(
         nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
       );
@@ -1550,6 +1580,7 @@ export async function createExpressApp(
         targetPrice: req.body?.targetPrice,
         strategyTag: req.body?.strategyTag,
         notes: req.body?.notes,
+        setupMetadata: req.body?.setupMetadata,
         preferLive: req.body?.preferLive !== false,
       });
       return res.status(201).json(result);
@@ -1635,6 +1666,48 @@ export async function createExpressApp(
           ? 429
           : 500;
       return res.status(status).json({ error: message });
+    }
+  });
+
+  // On-Demand AI Swing Setup Intelligence (Strict V8 facts + Gemini or honest deterministic fallback)
+  app.post('/api/stock/:symbol/setup-intelligence', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const symbol = String(req.params.symbol || '').trim().toUpperCase();
+      if (!symbol) {
+        return res.status(400).json({ error: 'Symbol is required.' });
+      }
+      const stock = nsePipeline.getStockDetail(symbol);
+      if (!stock) {
+        return res.status(404).json({ error: `Symbol ${symbol} not found in NSE Mainboard dataset.` });
+      }
+      const rawLang = typeof req.body?.language === 'string' ? req.body.language.trim() : 'hinglish';
+      const language: SetupIntelligenceLanguage =
+        rawLang === 'hi' || rawLang === 'en' || rawLang === 'hinglish' ? rawLang : 'hinglish';
+      const rawLivePrice = req.body?.livePrice;
+      const livePrice =
+        typeof rawLivePrice === 'number' && Number.isFinite(rawLivePrice) && rawLivePrice > 0
+          ? rawLivePrice
+          : null;
+      const catalystData =
+        req.body?.catalystData && typeof req.body.catalystData === 'object'
+          ? req.body.catalystData
+          : null;
+      const stockNews =
+        req.body?.stockNews && typeof req.body.stockNews === 'object'
+          ? req.body.stockNews
+          : null;
+
+      const report = await runSwingSetupIntelligence({
+        stock,
+        catalystData,
+        stockNews,
+        livePrice,
+        language,
+      });
+      return res.json(report);
+    } catch (err) {
+      const message = (err as Error).message || 'Setup intelligence generation failed.';
+      return res.status(500).json({ error: message });
     }
   });
 

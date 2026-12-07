@@ -1,4 +1,9 @@
-import type { PaperPortfolioSummary, PaperTrade, PaperTradeMarked } from '../types/trading';
+import type {
+  PaperPortfolioSummary,
+  PaperTrade,
+  PaperTradeMarked,
+  PaperTradeSetupMetadata,
+} from '../types/trading';
 import { authFetch, hasAdminToken } from './authClient';
 import { parseJsonResponseSafe } from './safeJsonFetch';
 
@@ -30,6 +35,7 @@ function stripMarks(t: PaperTrade | PaperTradeMarked): PaperTrade {
     realizedPnlPct: t.realizedPnlPct ?? null,
     rMultiple: t.rMultiple ?? null,
     notes: t.notes || '',
+    ...(t.setupMetadata ? { setupMetadata: t.setupMetadata } : {}),
     createdAtUtc: t.createdAtUtc || new Date().toISOString(),
     closedAtUtc: t.closedAtUtc ?? null,
   };
@@ -237,6 +243,7 @@ export async function executePaperBuy(payload: {
   targetPrice?: number;
   strategyTag?: string;
   notes?: string;
+  setupMetadata?: PaperTradeSetupMetadata | null;
   preferLive?: boolean;
 }): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary }> {
   const res = await authFetch('/api/paper-trades/buy', {

@@ -73,6 +73,7 @@ export function removeWatchlistSymbol(symbol: string): string[] {
 }
 
 export function isUTurnEntryTrigger(row: ScreenerRow): boolean {
+  if (!row.liquidityPass || row.isT2tSeries) return false;
   return (
     row.uTurnStatus === 'ACTIVE_TRIGGER' ||
     row.uTurnStatus === 'CONFIRMED_SUPPORT'

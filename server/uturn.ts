@@ -9,8 +9,16 @@ import type {
   UTurnSessionCheck,
   UTurnStatus,
 } from '../src/types/trading.ts';
-import { calculateMarketAlignedRvolSeries } from './technicalIndicators.ts';
+import {
+  calculateEmaSeries,
+  calculateMarketAlignedRvolSeries,
+  calculateWilderRsiSeries,
+} from './technicalIndicators.ts';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
+import {
+  isTradeToTradeSeries,
+  isUnknownOrConflictingSeries,
+} from './deliveryClassifier.ts';
 
 export interface UTurnOptions {
   symbol?: string;
@@ -25,6 +33,9 @@ export interface UTurnOptions {
   correctionInr?: number;
   zoneTolerancePct?: number;
   marketSessionDates?: ReadonlyArray<string>;
+  series?: string | null;
+  isT2tSeries?: boolean;
+  liquidityPass?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -58,6 +69,61 @@ function resolveUturnMarketSessionDates(
   return Array.from(out).sort();
 }
 
+function computeBarClv(b: DailyBhavRow & { close: number }): number | null {
+  if (b.high !== null && b.low !== null && b.high > b.low) {
+    return (b.close - b.low) / (b.high - b.low);
+  }
+  return null;
+}
+
+function isBarBullishCandle(
+  b: DailyBhavRow & { close: number },
+  prevClose: number | null,
+  clv: number | null
+): boolean {
+  if (b.open !== null && b.open > 0) {
+    if (b.close <= b.open) return false;
+    const upVsPrev = prevClose !== null && prevClose > 0 && b.close > prevClose;
+    const upperRangeClose = clv !== null && clv >= 0.55;
+    return upVsPrev || upperRangeClose;
+  }
+  return prevClose !== null && prevClose > 0 && b.close > prevClose && (clv === null || clv >= 0.5);
+}
+
+function isBarReclaim(
+  b: DailyBhavRow & { close: number },
+  prevBar: (DailyBhavRow & { close: number }) | null,
+  isBullish: boolean,
+  clv: number | null
+): boolean {
+  if (!prevBar || !isBullish) return false;
+  if (b.close <= prevBar.close) return false;
+  if (prevBar.high !== null && prevBar.high > 0) {
+    if (b.close >= prevBar.high) return true;
+    if (prevBar.low !== null && prevBar.low > 0) {
+      const midpoint = (prevBar.high + prevBar.low) / 2;
+      return b.close >= midpoint && (clv === null || clv >= 0.55);
+    }
+  }
+  return true;
+}
+
+function evaluateBarRsiMomentum(
+  rsi: number | null,
+  prevRsi: number | null
+): boolean | null {
+  if (rsi === null) return null;
+  // Reject oversold bars where RSI is still falling or fails to turn upward
+  if (rsi < 30 && (prevRsi === null || rsi <= prevRsi)) {
+    return false;
+  }
+  // Below 25 requires a clear upward inflection (+2 RSI pts) rather than a dead-cat tick
+  if (rsi < 25 && prevRsi !== null && rsi - prevRsi < 2) {
+    return false;
+  }
+  return true;
+}
+
 export function evaluateUTurnConfirmation(
   history: DailyBhavRow[],
   options?: UTurnOptions
@@ -76,13 +142,32 @@ export function evaluateUTurnConfirmation(
     typeof options?.zoneTolerancePct === 'number' && options.zoneTolerancePct === 3 ? 3 : 2;
   const tolFrac = zoneTolerancePct / 100;
 
-  // Precompute NSE calendar-aligned RVOL per session (strict 21-session window)
+  // Series & liquidity eligibility context (defaults to eligible when omitted in standalone calls)
+  const hasT2tOrInvalidSeries =
+    Boolean(options?.isT2tSeries) ||
+    (options?.series !== undefined &&
+      (isTradeToTradeSeries(options.series) || isUnknownOrConflictingSeries(options.series)));
+  const seriesEligible = !hasT2tOrInvalidSeries;
+  const liquidityEligible = options?.liquidityPass !== false;
+  const seriesLiquidityPass = seriesEligible && liquidityEligible;
+
+  // Precompute NSE calendar-aligned RVOL, Wilder RSI(14), and SMA-seeded EMA(21)
   const marketSessionDates = resolveUturnMarketSessionDates(
     history,
     options?.marketSessionDates
   );
   const rvolMap = calculateMarketAlignedRvolSeries(history, marketSessionDates, 20);
   const rvolSeries: Array<number | null> = valid.map((b) => rvolMap.get(b.date) ?? null);
+
+  const closes = valid.map((b) => b.close);
+  const rsiSeries = calculateWilderRsiSeries(closes, 14);
+  const ema21Series = calculateEmaSeries(closes, 21);
+
+  const rsi14LatestRaw = rsiSeries[lastIdx];
+  const rsi14Latest = rsi14LatestRaw !== null ? round2(rsi14LatestRaw) : null;
+  const ema21LatestRaw = ema21Series[lastIdx];
+  const ema21Latest = ema21LatestRaw !== null ? round2(ema21LatestRaw) : null;
+  const aboveEma21 = ema21Latest !== null ? latestClose > ema21Latest : null;
 
   // Auto-detect Peak Price & Date from cached window (take latest occurrence if tied)
   let autoPeakIdx = 0;
@@ -159,6 +244,12 @@ export function evaluateUTurnConfirmation(
     requestedMode === 'EPS_VALUATION' || requestedMode === 'INR' || requestedMode === 'PCT'
       ? requestedMode
       : 'EPS_VALUATION';
+  const uTurnBasis: 'EPS_PE' | 'PCT_10' | 'INR' =
+    correctionMode === 'EPS_VALUATION'
+      ? 'EPS_PE'
+      : correctionMode === 'INR'
+        ? 'INR'
+        : 'PCT_10';
 
   let expectedCorrectionPct: number;
   let expectedCorrectionInr: number;
@@ -202,6 +293,19 @@ export function evaluateUTurnConfirmation(
     return (b.close >= zoneLow && b.close <= zoneHigh) || (lo <= zoneHigh && hi >= zoneLow);
   };
 
+  // Track post-peak swing low
+  let swingLowAfterPeak: number | null = null;
+  if (scanStartIdx < valid.length) {
+    let minLow = Infinity;
+    for (let i = scanStartIdx; i < valid.length; i++) {
+      const l = valid[i].low ?? valid[i].close;
+      if (l < minLow) minLow = l;
+    }
+    if (Number.isFinite(minLow)) swingLowAfterPeak = round2(minLow);
+  } else {
+    swingLowAfterPeak = round2(latestBar.low ?? latestBar.close);
+  }
+
   // Scan sessions after Peak to locate first entry into Target Zone (only when a valid target exists)
   let zoneTouchIdx: number | null = null;
   if (!noEpsDropInData) {
@@ -217,23 +321,101 @@ export function evaluateUTurnConfirmation(
   const latestRvol = rvolSeries[lastIdx];
   const latestDelivPer = latestBar.delivPer;
 
+  // Compute swing low from support-holding bars in zone to anchor explicit stop-loss / invalidation price
+  let zoneSwingLow: number | null = null;
+  if (!noEpsDropInData && zoneTouchIdx !== null) {
+    let minL = Infinity;
+    for (let i = zoneTouchIdx; i < valid.length; i++) {
+      if (valid[i].close >= zoneLow) {
+        const l = valid[i].low ?? valid[i].close;
+        if (l < minL) minL = l;
+      }
+    }
+    if (Number.isFinite(minL)) zoneSwingLow = minL;
+  }
+
+  const stopLoss: number | null = noEpsDropInData
+    ? null
+    : zoneSwingLow !== null
+      ? round2(
+          Math.max(
+            0.05,
+            Math.min(zoneLow * 0.985, Math.max(zoneLow * 0.95, zoneSwingLow * 0.995))
+          )
+        )
+      : round2(Math.max(0.05, zoneLow * 0.985));
+
+  const hasHigherLowAt = (idx: number): boolean => {
+    if (idx < 1) return true;
+    const curr = valid[idx];
+    const currLow = curr.low ?? curr.close;
+    const prev1Low = valid[idx - 1].low ?? valid[idx - 1].close;
+    const priorMinLow =
+      idx >= 2
+        ? Math.min(prev1Low, valid[idx - 2].low ?? valid[idx - 2].close)
+        : prev1Low;
+    return currLow >= priorMinLow && curr.close > valid[idx - 1].close;
+  };
+
   // Evaluate all sessions from zoneTouchIdx onward (touch day + subsequent sessions)
   const subsequentSessions: UTurnSessionCheck[] = [];
   let triggerIdx: number | null = null;
+  let sawBreakInScan = false;
+  let latestGuardRejection: string | null = null;
+  let anyReclaimConfirmed = false;
 
   if (!noEpsDropInData && zoneTouchIdx !== null) {
     for (let i = zoneTouchIdx; i < valid.length; i++) {
       const b = valid[i];
-      const prevC = i > 0 ? valid[i - 1].close : b.prevClose;
+      const prevBar = i > 0 ? valid[i - 1] : null;
+      const prevC = prevBar ? prevBar.close : b.prevClose;
       const changePct = prevC && prevC > 0 ? ((b.close - prevC) / prevC) * 100 : null;
       const rvol = rvolSeries[i];
+      const rsi = rsiSeries[i];
+      const prevRsi = i > 0 ? rsiSeries[i - 1] : null;
+      const clv = computeBarClv(b);
+      const isBullishCandle = isBarBullishCandle(b, prevC, clv);
+      const reclaimBar = isBarReclaim(b, prevBar, isBullishCandle, clv);
+      const barMomentumOk = evaluateBarRsiMomentum(rsi, prevRsi);
+      const tradedBar = b.volume === null ? true : b.volume > 0;
+
       const inZone = barTouchesZone(b);
       const delivOk = (b.delivPer ?? 0) >= 60;
       const rvolOk = (rvol ?? 0) >= 1.5;
-      const techTriggerMet = inZone && delivOk && rvolOk;
+      const baseSignalMet = inZone && delivOk && rvolOk && tradedBar;
+
+      let guardFailureReason: string | null = null;
+      if (baseSignalMet) {
+        if (!isBullishCandle) {
+          guardFailureReason = 'Red/distribution candle rejected';
+        } else if (barMomentumOk === false) {
+          guardFailureReason = 'RSI(14) oversold freefall';
+        } else if (sawBreakInScan && (!reclaimBar || !hasHigherLowAt(i))) {
+          guardFailureReason = 'Prior zone breach — awaiting higher-low reclaim';
+        }
+      }
+
+      const techTriggerMet = baseSignalMet && guardFailureReason === null;
+
+      if (i > zoneTouchIdx && b.close < zoneLow) {
+        sawBreakInScan = true;
+        // A zone breakdown invalidates any earlier trigger on the old leg
+        triggerIdx = null;
+        anyReclaimConfirmed = false;
+      }
 
       if (techTriggerMet && triggerIdx === null) {
         triggerIdx = i;
+      }
+
+      if (triggerIdx !== null && i >= triggerIdx && b.close >= zoneLow) {
+        if (reclaimBar || (i > triggerIdx && b.close > valid[triggerIdx].close && isBullishCandle)) {
+          anyReclaimConfirmed = true;
+        }
+      }
+
+      if (i === lastIdx && guardFailureReason) {
+        latestGuardRejection = guardFailureReason;
       }
 
       let action: UTurnSessionCheck['action'];
@@ -261,6 +443,11 @@ export function evaluateUTurnConfirmation(
         vsTargetPct: round2(((b.close - uTurnTarget) / uTurnTarget) * 100),
         inZone,
         techTriggerMet,
+        isBullishCandle,
+        clv: clv !== null ? round2(clv) : null,
+        rsi14: rsi !== null ? round2(rsi) : null,
+        reclaimBar,
+        guardFailureReason,
         action,
       });
     }
@@ -286,14 +473,115 @@ export function evaluateUTurnConfirmation(
   const refDeliv = triggerBar ? triggerBar.delivPer : latestDelivPer;
   const refRvol = triggerBar ? triggerRvol : latestRvol;
 
+  const latestPrevBar = lastIdx > 0 ? valid[lastIdx - 1] : null;
+  const latestPrevClose = latestPrevBar ? latestPrevBar.close : latestBar.prevClose;
+  const latestClv = computeBarClv(latestBar);
+  const isLatestBullish = isBarBullishCandle(latestBar, latestPrevClose, latestClv);
+  const latestReclaimBar = isBarReclaim(latestBar, latestPrevBar, isLatestBullish, latestClv);
+  const latestMomentumOk = evaluateBarRsiMomentum(
+    rsiSeries[lastIdx],
+    lastIdx > 0 ? rsiSeries[lastIdx - 1] : null
+  );
+  const latestTraded = latestBar.volume === null ? true : latestBar.volume > 0;
+
+  // Higher-low / trigger follow-through structure guard
+  let structureHigherLowPass: boolean | null = null;
+  let staleTrigger = false;
+  if (!noEpsDropInData && zoneTouchIdx !== null) {
+    if (latestClose < zoneLow || (stopLoss !== null && latestClose < stopLoss)) {
+      structureHigherLowPass = false;
+    } else if (triggerIdx !== null) {
+      const trigBar = valid[triggerIdx];
+      const trigLow = trigBar.low ?? trigBar.close;
+      const closedBelowTrigLow = valid
+        .slice(triggerIdx + 1)
+        .some((x) => x.close < trigLow);
+      const threeBarFallingKnife =
+        lastIdx >= 2 &&
+        valid[lastIdx].close < valid[lastIdx - 1].close &&
+        valid[lastIdx - 1].close < valid[lastIdx - 2].close &&
+        (valid[lastIdx].low ?? valid[lastIdx].close) <
+          (valid[lastIdx - 1].low ?? valid[lastIdx - 1].close) &&
+        (valid[lastIdx - 1].low ?? valid[lastIdx - 1].close) <
+          (valid[lastIdx - 2].low ?? valid[lastIdx - 2].close);
+
+      const sessionsSinceTrigger = lastIdx - triggerIdx;
+      staleTrigger =
+        sessionsSinceTrigger >= 10 &&
+        latestClose < trigBar.close &&
+        latestClose <= zoneHigh &&
+        (aboveEma21 === false || !isLatestBullish);
+
+      structureHigherLowPass = !closedBelowTrigLow && !threeBarFallingKnife;
+    } else if (brokeSessionsCount > 0) {
+      structureHigherLowPass = false;
+    } else if (afterTouch.length > 0) {
+      structureHigherLowPass = latestClose >= zoneLow;
+    }
+  }
+
+  // Latest RSI(14) momentum recovery check
+  let momentumRecoveryPass: boolean | null = null;
+  if (rsi14LatestRaw !== null) {
+    const prevRsiRaw = lastIdx > 0 ? rsiSeries[lastIdx - 1] : null;
+    if (latestMomentumOk === false) {
+      momentumRecoveryPass = false;
+    } else if (rsi14LatestRaw < 35 && prevRsiRaw !== null && rsi14LatestRaw < prevRsiRaw - 2) {
+      momentumRecoveryPass = false;
+    } else {
+      momentumRecoveryPass = true;
+    }
+  }
+
+  const bullishCandlePass = triggerBar
+    ? isBarBullishCandle(
+        triggerBar,
+        triggerIdx! > 0 ? valid[triggerIdx! - 1].close : triggerBar.prevClose,
+        computeBarClv(triggerBar)
+      )
+    : isLatestBullish;
+
   const deliveryPass = (refDeliv ?? 0) >= 60;
   const rvolPass = (refRvol ?? 0) >= 1.5;
-  const targetZonePass = inTargetZoneNow || touchedTargetZone;
+  const targetZonePass = !noEpsDropInData && (inTargetZoneNow || touchedTargetZone);
   const subsequentSupportPass: boolean | null =
-    afterTouch.length > 0 ? brokeSessionsCount === 0 && latestClose >= zoneLow : null;
+    afterTouch.length > 0
+      ? triggerIdx !== null
+        ? valid.slice(triggerIdx + 1).every((x) => x.close >= zoneLow) &&
+          latestClose >= zoneLow &&
+          structureHigherLowPass !== false
+        : brokeSessionsCount === 0 && latestClose >= zoneLow
+      : null;
+
+  const reclaimConfirmed =
+    anyReclaimConfirmed ||
+    (triggerIdx === lastIdx && latestReclaimBar) ||
+    (afterTouch.length > 0 && latestClose > zoneHigh && isLatestBullish);
 
   const latestTechTriggerMet =
-    inTargetZoneNow && (latestDelivPer ?? 0) >= 60 && (latestRvol ?? 0) >= 1.5;
+    inTargetZoneNow &&
+    (latestDelivPer ?? 0) >= 60 &&
+    (latestRvol ?? 0) >= 1.5 &&
+    latestTraded &&
+    isLatestBullish &&
+    latestMomentumOk !== false &&
+    (!sawBreakInScan || (latestReclaimBar && hasHigherLowAt(lastIdx)));
+
+  const contextNotes: string[] = [];
+  if (!seriesEligible) {
+    contextNotes.push(
+      `Non-EQ/T2T series (${options?.series || 'T2T'}) — U-Turn confirmation capped`
+    );
+  }
+  if (!liquidityEligible) {
+    contextNotes.push('Below ₹1.5 Cr liquidity threshold — U-Turn confirmation capped');
+  }
+  if (uTurnBasis === 'PCT_10') {
+    contextNotes.push('10% pullback technical fallback (EPS×PE unavailable)');
+  }
+  const contextWarning = contextNotes.length > 0 ? contextNotes.join('; ') : null;
+
+  const sessionsAfterActiveTrigger = triggerIdx !== null ? lastIdx - triggerIdx : 0;
 
   let status: UTurnStatus;
   let verdictLabel: string;
@@ -309,46 +597,92 @@ export function evaluateUTurnConfirmation(
       verdictLabel = `No Quarterly EPS Drop (EPS ${epsPrev.toFixed(2)} -> ${epsCurr.toFixed(2)})`;
       verdictDetail = `Latest quarter EPS did not decline (${epsPrevPeriod || 'Prev'} ₹${epsPrev.toFixed(2)} -> ${epsCurrPeriod || 'Curr'} ₹${epsCurr.toFixed(2)}), so EPS Drop = ₹0.00. Enter a prior peak-quarter EPS manually or switch to % Drop mode.`;
     }
-  } else if (latestClose < zoneLow) {
+  } else if (latestClose < zoneLow || (stopLoss !== null && latestClose < stopLoss)) {
     status = 'BROKEN_DOWN';
-    verdictLabel = `Zone Broken Down (Target - ${zoneTolerancePct}% Breached)`;
-    verdictDetail = `Latest close ₹${latestClose.toFixed(2)} slipped below Zone Low ₹${zoneLow.toFixed(2)} (${distFromTargetPct.toFixed(1)}% vs Target). Support failed in subsequent sessions — avoid catching falling knife.`;
+    verdictLabel = `Zone Broken Down (Invalidation < ₹${(stopLoss ?? zoneLow).toFixed(2)})`;
+    verdictDetail = `Latest close ₹${latestClose.toFixed(2)} slipped below Zone Low ₹${zoneLow.toFixed(2)} / Stop ₹${(stopLoss ?? zoneLow).toFixed(2)} (${distFromTargetPct.toFixed(1)}% vs Target). Support failed — avoid catching falling knife.`;
   } else if (!touchedTargetZone) {
     status = 'ABOVE_ZONE';
     verdictLabel = 'Above Target Zone (Pullback Pending)';
     verdictDetail = `Price (₹${latestClose.toFixed(2)}) is +${distFromTargetPct.toFixed(1)}% above U-Turn Target ₹${uTurnTarget.toFixed(2)}. Wait for correction into ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)} zone.`;
   } else if (afterTouch.length === 0) {
-    if (latestTechTriggerMet) {
+    if (latestTechTriggerMet && seriesLiquidityPass) {
       status = 'ACTIVE_TRIGGER';
-      verdictLabel = 'Active Technical Trigger — Check Next Sessions';
-      verdictDetail = `Price entered ±${zoneTolerancePct}% Target Zone (₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)}) with Delivery ${latestDelivPer?.toFixed(1)}% (>=60%) & RVOL ${latestRvol?.toFixed(2)}x (>=1.5x). Watch subsequent sessions to confirm support holds above ₹${zoneLow.toFixed(2)}.`;
+      verdictLabel = 'Active Bullish U-Turn Trigger — Check Next Sessions';
+      verdictDetail = `Bullish green candle entered ±${zoneTolerancePct}% Target Zone (₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)}) with Delivery ${latestDelivPer?.toFixed(1)}% (>=60%) & RVOL ${latestRvol?.toFixed(2)}x (>=1.5x). Stop-Loss ₹${(stopLoss ?? zoneLow * 0.985).toFixed(2)}; verify next session holds above ₹${zoneLow.toFixed(2)}.`;
+    } else if (latestTechTriggerMet && !seriesLiquidityPass) {
+      status = 'IN_ZONE';
+      verdictLabel = 'In Zone (T2T / Low-Liquidity Cap)';
+      verdictDetail = `Technical trigger aligned inside ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)}, but ${!seriesEligible ? `non-EQ/T2T series (${options?.series || 'T2T'})` : 'low liquidity (<₹1.5 Cr)'} blocks high-conviction trigger.`;
     } else {
       status = 'IN_ZONE';
-      verdictLabel = `In Target Zone (±${zoneTolerancePct}%) — Awaiting Deliv/RVOL & Support`;
-      verdictDetail = `Price touched Target Zone today (₹${latestClose.toFixed(2)}); confirm Delivery >=60%, RVOL >=1.5x, and subsequent-session support hold above ₹${zoneLow.toFixed(2)}.`;
+      verdictLabel = latestGuardRejection
+        ? `In Target Zone — ${latestGuardRejection}`
+        : `In Target Zone (±${zoneTolerancePct}%) — Awaiting Bullish Reclaim & Deliv/RVOL`;
+      verdictDetail = latestGuardRejection
+        ? `Price touched ₹${latestClose.toFixed(2)} with volume/delivery, but ${latestGuardRejection.toLowerCase()}. Wait for a green bullish reversal bar holding >= ₹${zoneLow.toFixed(2)}.`
+        : `Price touched Target Zone today (₹${latestClose.toFixed(2)}); confirm green bullish candle, Delivery >=60%, RVOL >=1.5x, and hold above ₹${zoneLow.toFixed(2)}.`;
+    }
+  } else if (latestTechTriggerMet && triggerIdx === lastIdx) {
+    if (!seriesLiquidityPass) {
+      status = 'IN_ZONE';
+      verdictLabel = 'In Zone (T2T / Low-Liquidity Cap)';
+      verdictDetail = `Bullish reclaim inside ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)} capped due to ${!seriesEligible ? `non-EQ/T2T series (${options?.series || 'T2T'})` : 'below-threshold liquidity'}.`;
+    } else {
+      status = 'ACTIVE_TRIGGER';
+      verdictLabel =
+        brokeSessionsCount > 0
+          ? 'Higher-Low Reclaim Trigger After Breach — Verify Follow-Through'
+          : 'Active Bullish U-Turn Trigger — Check Next Sessions';
+      verdictDetail =
+        brokeSessionsCount > 0
+          ? `After ${brokeSessionsCount} prior close(s) below ₹${zoneLow.toFixed(2)}, latest session fired a higher-low bullish reclaim with Deliv ${latestDelivPer?.toFixed(1)}% & RVOL ${latestRvol?.toFixed(2)}x. Stop-Loss ₹${(stopLoss ?? zoneLow * 0.985).toFixed(2)}; confirm follow-through.`
+          : `Latest session fired bullish reversal inside Target Zone (Deliv ${latestDelivPer?.toFixed(1)}%, RVOL ${latestRvol?.toFixed(2)}x). Stop-Loss ₹${(stopLoss ?? zoneLow * 0.985).toFixed(2)}; verify next session holds >= ₹${zoneLow.toFixed(2)}.`;
+    }
+  } else if (triggerIdx !== null && sessionsAfterActiveTrigger >= 1) {
+    if (!seriesLiquidityPass) {
+      status = 'SUPPORT_HOLD';
+      verdictLabel = 'Support Held — Capped by Series / Liquidity';
+      verdictDetail = `Held >= ₹${zoneLow.toFixed(2)} after trigger on ${valid[triggerIdx].date}, but ${!seriesEligible ? `non-EQ/T2T series (${options?.series || 'T2T'})` : 'low liquidity (<₹1.5 Cr)'} prevents full confirmation.`;
+    } else if (structureHigherLowPass === false) {
+      status = 'SUPPORT_HOLD';
+      verdictLabel = 'Trigger Low Breached — Awaiting Fresh Bullish Reclaim';
+      verdictDetail = `Held >= ₹${zoneLow.toFixed(2)}, but price slipped below trigger candle low ₹${(valid[triggerIdx].low ?? valid[triggerIdx].close).toFixed(2)} or formed consecutive lower lows. Wait for a fresh green reclaim.`;
+    } else if (momentumRecoveryPass === false) {
+      status = 'SUPPORT_HOLD';
+      verdictLabel = 'Support Held — RSI(14) Oversold Weakness';
+      verdictDetail = `Held >= ₹${zoneLow.toFixed(2)} after ${valid[triggerIdx].date}, but RSI(14) (${rsi14Latest?.toFixed(1) ?? '—'}) has not stabilized out of oversold weakness.`;
+    } else if (staleTrigger) {
+      status = 'SUPPORT_HOLD';
+      verdictLabel = 'Stale Trigger — Weak Follow-Through';
+      verdictDetail = `Trigger on ${valid[triggerIdx].date} (${sessionsAfterActiveTrigger} sessions ago) lacked follow-through above trigger close ₹${valid[triggerIdx].close.toFixed(2)}. Wait for fresh reclaim.`;
+    } else {
+      status = 'CONFIRMED_SUPPORT';
+      verdictLabel = 'U-Turn Confirmed (Bullish Reclaim + Support Held)';
+      verdictDetail = `Touched zone on ${valid[zoneTouchIdx!].date}, fired bullish trigger (Deliv ${refDeliv?.toFixed(1)}% & RVOL ${refRvol?.toFixed(2)}x) on ${valid[triggerIdx].date}, and held >= ₹${zoneLow.toFixed(2)} with Stop ₹${(stopLoss ?? zoneLow * 0.985).toFixed(2)} (${bounceFromTargetPct !== null && bounceFromTargetPct >= 0 ? '+' : ''}${bounceFromTargetPct?.toFixed(1)}% vs target).`;
     }
   } else if (brokeSessionsCount > 0) {
-    if (latestTechTriggerMet) {
-      status = 'ACTIVE_TRIGGER';
-      verdictLabel = 'Re-Entered Target Zone on Volume — Re-Verify Support';
-      verdictDetail = `Stock previously closed below ₹${zoneLow.toFixed(2)} (${brokeSessionsCount}x) but triggered Deliv >=60% & RVOL >=1.5x today inside zone. Wait for subsequent closes above ₹${zoneLow.toFixed(2)}.`;
-    } else if (inTargetZoneNow) {
+    if (inTargetZoneNow) {
       status = 'IN_ZONE';
-      verdictLabel = 'In Zone After Prior Breach — Watch Closely';
-      verdictDetail = `Price had ${brokeSessionsCount} close(s) below ₹${zoneLow.toFixed(2)} after touching zone on ${valid[zoneTouchIdx!].date}. Needs clean hold above ₹${zoneLow.toFixed(2)} with Deliv >=60% & RVOL >=1.5x.`;
+      verdictLabel = latestGuardRejection
+        ? `Prior Breach — ${latestGuardRejection}`
+        : 'In Zone After Prior Breach — Awaiting Higher-Low Reclaim';
+      verdictDetail = latestGuardRejection
+        ? `Price had ${brokeSessionsCount} close(s) below ₹${zoneLow.toFixed(2)}; ${latestGuardRejection.toLowerCase()}. Needs a higher-low green reclaim with Deliv >=60% & RVOL >=1.5x.`
+        : `Price had ${brokeSessionsCount} close(s) below ₹${zoneLow.toFixed(2)} after touching zone on ${valid[zoneTouchIdx!].date}. Needs higher-low bullish reclaim with Deliv >=60% & RVOL >=1.5x.`;
     } else {
       status = 'BROKEN_DOWN';
       verdictLabel = 'Prior Support Breached Below Zone';
-      verdictDetail = `After touching Target Zone on ${valid[zoneTouchIdx!].date}, ${brokeSessionsCount} of ${subsequentSessionsCount} subsequent session(s) closed below ₹${zoneLow.toFixed(2)}.`;
+      verdictDetail = `After touching Target Zone on ${valid[zoneTouchIdx!].date}, ${brokeSessionsCount} of ${subsequentSessionsCount} subsequent session(s) closed below ₹${zoneLow.toFixed(2)} without a confirmed higher-low reclaim.`;
     }
-  } else if (triggerIdx !== null) {
-    status = 'CONFIRMED_SUPPORT';
-    verdictLabel = 'U-Turn Confirmed (Support Banaya)';
-    verdictDetail = `Touched Target Zone on ${valid[zoneTouchIdx!].date}, confirmed Deliv ${refDeliv?.toFixed(1)}% & RVOL ${refRvol?.toFixed(2)}x on ${valid[triggerIdx].date}, and held >= ₹${zoneLow.toFixed(2)} across all ${subsequentSessionsCount} subsequent session(s) (${bounceFromTargetPct !== null && bounceFromTargetPct >= 0 ? '+' : ''}${bounceFromTargetPct?.toFixed(1)}% vs target).`;
   } else {
     status = 'SUPPORT_HOLD';
-    verdictLabel = 'Price Support Held — Awaiting Deliv/RVOL Confirmation';
-    verdictDetail = `Held >= ₹${zoneLow.toFixed(2)} across ${subsequentSessionsCount} subsequent session(s) since ${valid[zoneTouchIdx!].date}, but Delivery >=60% & RVOL >=1.5x did not align together in the zone.`;
+    verdictLabel = latestGuardRejection
+      ? `Support Held — ${latestGuardRejection}`
+      : 'Price Support Held — Awaiting Bullish Deliv/RVOL Trigger';
+    verdictDetail = latestGuardRejection
+      ? `Held >= ₹${zoneLow.toFixed(2)} across ${subsequentSessionsCount} session(s) since ${valid[zoneTouchIdx!].date}, but trigger blocked (${latestGuardRejection.toLowerCase()}).`
+      : `Held >= ₹${zoneLow.toFixed(2)} across ${subsequentSessionsCount} subsequent session(s) since ${valid[zoneTouchIdx!].date}, without an aligned bullish candle + Deliv >=60% + RVOL >=1.5x trigger.`;
   }
 
   // Build trajectory chart points from just before Peak through latest session
@@ -379,6 +713,7 @@ export function evaluateUTurnConfirmation(
     peakDate,
     isCustomPeak,
     correctionMode,
+    uTurnBasis,
     epsPrev,
     epsCurr,
     epsPrevPeriod,
@@ -392,6 +727,16 @@ export function evaluateUTurnConfirmation(
     uTurnTarget: round2(uTurnTarget),
     zoneLow: round2(zoneLow),
     zoneHigh: round2(zoneHigh),
+    stopLoss,
+    invalidationPrice: stopLoss,
+    swingLowAfterPeak,
+    rsi14Latest,
+    ema21Latest,
+    aboveEma21,
+    reclaimConfirmed,
+    seriesEligible,
+    liquidityEligible,
+    contextWarning,
     distFromTargetPct: round2(distFromTargetPct),
     inTargetZoneNow,
     touchedTargetZone,
@@ -406,6 +751,11 @@ export function evaluateUTurnConfirmation(
       deliveryPass,
       rvolPass,
       subsequentSupportPass,
+      bullishCandlePass,
+      momentumRecoveryPass,
+      structureHigherLowPass,
+      reclaimPass: reclaimConfirmed,
+      seriesLiquidityPass,
     },
     subsequentSessionsCount,
     heldSessionsCount,

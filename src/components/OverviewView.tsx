@@ -37,6 +37,7 @@ import { T1T2DailyReportModal } from './T1T2DailyReportModal';
 import { EmaTrendHeatmap } from './EmaTrendHeatmap';
 import { SectorDeliveryTrendChart } from './SectorDeliveryTrendChart';
 import { SectorDeliverySparklines } from './SectorDeliverySparklines';
+import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 
 interface OverviewViewProps {
   data: OverviewData;
@@ -72,6 +73,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [liveCheckedAt, setLiveCheckedAt] = useState('');
   const [liveError, setLiveError] = useState<string | null>(null);
   const [t1T2ReportOpen, setT1T2ReportOpen] = useState(false);
+  const [quickStockSearch, setQuickStockSearch] = useState('');
 
   const [editRulesOpen, setEditRulesOpen] = useState(false);
   const [ruleRevGrowth, setRuleRevGrowth] = useState(thresholds.min_revenue_growth_pct);
@@ -599,17 +601,40 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* Live Data Sync Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="text-xs text-slate-600">
-          <span className="font-semibold text-slate-900">Live Data Collection</span>
-          <span className="mx-2 text-slate-300">·</span>
-          <span>
-            Cached {data.sessionsLoaded} NSE sessions ({data.sessionDateRange.from} to{' '}
-            {data.latestSessionDate})
-          </span>
+      {/* Live Data Sync & Quick Stock Search Toolbar */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
+          <div className="w-full sm:w-72 shrink-0">
+            <StockSymbolSearchInput
+              value={quickStockSearch}
+              onChange={setQuickStockSearch}
+              onSelectSuggestion={(item) => {
+                setQuickStockSearch('');
+                onSelectSymbol(item.symbol);
+              }}
+              onEnterSubmit={(raw, topMatch) => {
+                const target = topMatch?.symbol || raw.trim().toUpperCase();
+                if (target) {
+                  setQuickStockSearch('');
+                  onSelectSymbol(target);
+                }
+              }}
+              allowEmptySuggestions={true}
+              placeholder="Quick open stock (symbol or company)..."
+              ariaLabel="Quick open stock by symbol or company name"
+              limit={10}
+            />
+          </div>
+          <div className="text-xs text-slate-600 min-w-0">
+            <span className="font-semibold text-slate-900">Live Data Collection</span>
+            <span className="mx-1.5 text-slate-300">·</span>
+            <span>
+              Cached {data.sessionsLoaded} NSE sessions ({data.sessionDateRange.from} to{' '}
+              {data.latestSessionDate})
+            </span>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
           <button
             onClick={handleSyncBhavcopy}
             disabled={syncingBhav}

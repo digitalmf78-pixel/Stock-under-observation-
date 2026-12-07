@@ -4,24 +4,33 @@ import {
   ChevronDown,
   ChevronUp,
   Database,
+  ExternalLink,
   Filter,
   Info,
   Layers,
   RefreshCw,
   ShieldCheck,
+  ShoppingCart,
   Wallet,
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { executePaperBuy } from '../utils/paperTradeClient';
 import type {
   InstitutionalFootprintScanResponse,
   ActionableFootprintBucket,
 } from '../types/institutionalFootprint';
 
-export function InstitutionalFootprintDashboard() {
+interface InstitutionalFootprintDashboardProps {
+  onSelectSymbol?: (symbol: string) => void;
+}
+
+export function InstitutionalFootprintDashboard({
+  onSelectSymbol,
+}: InstitutionalFootprintDashboardProps) {
   const [data, setData] = useState<InstitutionalFootprintScanResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'SELECTED' | 'FINAL_ENTRY' | ActionableFootprintBucket | 'ALL'>('SELECTED');
+  const [activeTab, setActiveTab] = useState<'SELECTED' | ActionableFootprintBucket | 'ALL'>('SELECTED');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
 
@@ -31,12 +40,18 @@ export function InstitutionalFootprintDashboard() {
   const [showSettings, setShowSettings] = useState(false);
   const [fundamentalsRefreshing, setFundamentalsRefreshing] = useState(false);
   const [fundamentalsRefreshMessage, setFundamentalsRefreshMessage] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [paperBuyingSymbol, setPaperBuyingSymbol] = useState<string | null>(null);
 
-  const fetchScan = async (force = false) => {
+  const fetchScan = async (force = false, min20 = minTurnover20DCr, min60 = minTurnover60DCr) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/institutional-footprint/scan${force ? '?refresh=1' : ''}`);
+      const query = new URLSearchParams();
+      if (force) query.set('refresh', '1');
+      query.set('min20', String(min20));
+      query.set('min60', String(min60));
+      const res = await fetch(`/api/institutional-footprint/scan?${query.toString()}`);
       const json = await parseJsonResponseSafe<InstitutionalFootprintScanResponse>(res);
       setData(json);
     } catch (err) {
@@ -81,20 +96,40 @@ export function InstitutionalFootprintDashboard() {
   };
 
   useEffect(() => {
-    void fetchScan();
+    void fetchScan(false, minTurnover20DCr, minTurnover60DCr);
   }, []);
 
-  // Use the server's single authoritative final-allocation set so Final Selected and FINAL ENTRY cannot diverge.
-  const finalEntryCandidates = data?.selectedFinalCandidates || [];
+  const handlePaperBuyRecord = async (rec: (NonNullable<typeof data>['selectedFinalCandidates'])[number]) => {
+    if (paperBuyingSymbol) return;
+    setPaperBuyingSymbol(rec.symbol);
+    setActionNotice(null);
+    try {
+      const json = await executePaperBuy({
+        symbol: rec.symbol,
+        entryPrice: rec.recommendedEntryZone.high,
+        stopLoss: rec.stopLoss,
+        targetPrice: rec.target1,
+        strategyTag: 'Footprint Engine',
+        notes: `Institutional Footprint BUY (${rec.actionableBucket})`,
+        preferLive: true,
+      });
+      setActionNotice(
+        `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)}`
+      );
+    } catch (err) {
+      setActionNotice(`Paper BUY error: ${(err as Error).message}`);
+    } finally {
+      setPaperBuyingSymbol(null);
+    }
+  };
+
   const baseRecords =
     activeTab === 'SELECTED'
       ? (data?.selectedFinalCandidates || [])
-      : activeTab === 'FINAL_ENTRY'
-        ? finalEntryCandidates
-        : (data?.records || []);
+      : (data?.records || []);
 
   const filteredRecords = baseRecords.filter((rec) => {
-    if (activeTab !== 'SELECTED' && activeTab !== 'FINAL_ENTRY' && activeTab !== 'ALL' && rec.actionableBucket !== activeTab) {
+    if (activeTab !== 'SELECTED' && activeTab !== 'ALL' && rec.actionableBucket !== activeTab) {
       return false;
     }
     if (searchQuery.trim()) {
@@ -112,7 +147,6 @@ export function InstitutionalFootprintDashboard() {
   });
 
   const selectedCount = data?.selectedFinalCandidates?.length ?? 0;
-  const finalEntryCount = finalEntryCandidates.length;
   const earlyCount = data?.earlyAccumulationCount ?? 0;
   const swingCount = data?.confirmedSwingCount ?? 0;
   const trapCount = data?.distributionTrapCount ?? 0;
@@ -135,7 +169,7 @@ export function InstitutionalFootprintDashboard() {
             </span>
           </div>
           <p className="text-xs text-slate-600 mt-1 max-w-2xl">
-            100-Point EOD scoring system, hard risk vetoes (R:&ge;1:2), position sizing (₹500–₹1,000 risk per trade), and automated cash preservation.
+            100-Point EOD scoring system, hard risk vetoes (R:&ge;1:2), position sizing, and automated cash preservation.
           </p>
         </div>
 
@@ -150,7 +184,7 @@ export function InstitutionalFootprintDashboard() {
           </button>
           <button
             type="button"
-            onClick={() => void fetchScan(true)}
+            onClick={() => void fetchScan(true, minTurnover20DCr, minTurnover60DCr)}
             disabled={loading}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg shadow-xs transition-colors"
           >
@@ -161,7 +195,7 @@ export function InstitutionalFootprintDashboard() {
             type="button"
             onClick={() => void refreshSelectedFundamentals()}
             disabled={loading || fundamentalsRefreshing || (data?.selectedFinalCandidates?.length ?? 0) === 0}
-            title="Fetch and verify fundamentals for up to four selected candidates only"
+            title="Fetch and verify fundamentals for selected candidates"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 disabled:opacity-50 rounded-lg transition-colors"
           >
             <Database className={`w-3.5 h-3.5 ${fundamentalsRefreshing ? 'animate-pulse' : ''}`} />
@@ -169,6 +203,19 @@ export function InstitutionalFootprintDashboard() {
           </button>
         </div>
       </div>
+
+      {actionNotice && (
+        <div className="px-4 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-mono text-emerald-900 flex items-center justify-between gap-2">
+          <span>{actionNotice}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-emerald-700 hover:text-emerald-900 font-bold"
+          >
+            &times;
+          </button>
+        </div>
+      )}
 
       {/* Cash Status / Selection Banner */}
       <div className={`p-5 rounded-xl border flex items-center justify-between gap-4 ${
@@ -187,7 +234,7 @@ export function InstitutionalFootprintDashboard() {
             <div className="text-xs opacity-80 mt-0.5">
               {isStayInCash
                 ? 'Zero setups met the strict 100-pt score (>=65), R:R (>=1:2), and risk guardrail criteria for this session. Capital is fully preserved in cash.'
-                : `Allocating across ${selectedCount} position(s) with structured stop-loss, Target 1 (1:2 R:R), and Target 2 (1:3 R:R).`}
+                : `Allocating across ${selectedCount} position(s) with structured stop-loss, Target 1 (1:2 R:R), and Target 2.`}
             </div>
           </div>
         </div>
@@ -202,9 +249,18 @@ export function InstitutionalFootprintDashboard() {
       {/* Liquidity Controls Panel */}
       {showSettings && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-3">
-          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
-            <Info className="w-4 h-4 text-blue-600" />
-            Configurable Liquidity Thresholds (Mainboard EQ Series Only)
+          <div className="font-semibold text-slate-900 flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <Info className="w-4 h-4 text-blue-600" />
+              Configurable Liquidity Thresholds (Mainboard EQ Series Only)
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchScan(true, minTurnover20DCr, minTurnover60DCr)}
+              className="px-2.5 py-1 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors"
+            >
+              Apply &amp; Rescan
+            </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -250,7 +306,7 @@ export function InstitutionalFootprintDashboard() {
       )}
 
       {/* Navigation Filter Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <button
           type="button"
           onClick={() => setActiveTab('SELECTED')}
@@ -270,28 +326,6 @@ export function InstitutionalFootprintDashboard() {
           </div>
           <p className="text-[11px] text-slate-600 mt-1">
             Qualifying swing candidates meeting all score &amp; risk rules.
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('FINAL_ENTRY')}
-          className={`p-4 rounded-xl border text-left transition-all ${
-            activeTab === 'FINAL_ENTRY'
-              ? 'bg-emerald-50/80 border-emerald-300 shadow-sm ring-1 ring-emerald-300'
-              : 'bg-white border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
-              FINAL ENTRY
-            </span>
-            <span className="font-mono text-sm font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded">
-              {finalEntryCount}
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-600 mt-1">
-            T1/T2 + Delivery A/B, all 5 official fundamentals assessed (≥4 PASS), score ≥65, R:R ≥1:2, no veto.
           </p>
         </button>
 
@@ -456,7 +490,7 @@ export function InstitutionalFootprintDashboard() {
           <Wallet className="w-8 h-8 mx-auto text-slate-400" />
           <div className="font-semibold text-slate-800">No records match the current view and liquidity filter.</div>
           <div className="text-[11px] text-slate-500">
-            {activeTab === 'SELECTED' ? 'Zero candidates met the qualifying criteria. Capital is preserved in cash.' : activeTab === 'FINAL_ENTRY' ? 'No stock currently meets both T1/T2 and final Footprint entry filters. Wait for a valid setup; do not force an entry.' : 'Try adjusting the liquidity sliders or selecting another bucket.'}
+            {activeTab === 'SELECTED' ? 'Zero candidates met the qualifying criteria. Capital is preserved in cash.' : 'Try adjusting the liquidity sliders or selecting another bucket.'}
           </div>
         </div>
       )}
@@ -510,13 +544,6 @@ export function InstitutionalFootprintDashboard() {
                             Allocated Qty: {rec.positionQuantity} (~₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')})
                           </span>
                         )}
-                        {activeTab === 'FINAL_ENTRY' && (
-                          <span className={`px-2 py-0.5 text-[10px] font-mono font-semibold rounded ${rec.positionQuantity > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
-                            {rec.positionQuantity > 0
-                              ? `Position Qty: ${rec.positionQuantity} (~₹${rec.estimatedCapitalRequired.toLocaleString('en-IN')})`
-                              : 'WATCH ONLY · exceeds ₹25k allocation or ₹1,000 risk cap'}
-                          </span>
-                        )}
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-slate-500">
                         <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(1)} Cr</span>
@@ -535,9 +562,31 @@ export function InstitutionalFootprintDashboard() {
                         ₹{rec.recommendedEntryZone.low.toFixed(1)}–{rec.recommendedEntryZone.high.toFixed(1)} / ₹{rec.stopLoss.toFixed(1)} / ₹{rec.target1.toFixed(1)} / ₹{rec.target2.toFixed(1)}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                      {onSelectSymbol && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectSymbol(rec.symbol)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+                          title="Open full stock detail view and candlestick chart"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Chart</span>
+                        </button>
+                      )}
                       <button
                         type="button"
+                        onClick={() => void handlePaperBuyRecord(rec)}
+                        disabled={paperBuyingSymbol === rec.symbol}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors"
+                        title="Execute 1-click paper buy for this setup"
+                      >
+                        <ShoppingCart className="w-3 h-3" />
+                        <span>{paperBuyingSymbol === rec.symbol ? 'Buying...' : 'Paper BUY'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedSymbol(isExpanded ? null : rec.symbol)}
                         aria-label={isExpanded ? `Collapse details for ${rec.symbol}` : `Expand details for ${rec.symbol}`}
                         className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
                       >
@@ -555,8 +604,20 @@ export function InstitutionalFootprintDashboard() {
                         <Database className="w-4 h-4 text-blue-600" />
                         100-Point Scoring Breakdown &amp; Execution Plan ({rec.symbol})
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500">
-                        Updated UTC: {rec.lastUpdatedUtc}
+                      <div className="flex items-center gap-3">
+                        {onSelectSymbol && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectSymbol(rec.symbol)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                          >
+                            <ExternalLink className="w-3 h-3" />
+                            <span>Open Stock Detail View</span>
+                          </button>
+                        )}
+                        <div className="text-[11px] font-mono text-slate-500">
+                          Updated UTC: {rec.lastUpdatedUtc}
+                        </div>
                       </div>
                     </div>
 
@@ -623,9 +684,6 @@ export function InstitutionalFootprintDashboard() {
                         <Database className="w-4 h-4 text-blue-600" />
                         Evidence &amp; Data Provenance
                       </div>
-                      <div className="text-[10px] text-slate-500">
-                        Evidence is shown independently of the Delivery A/B result. Missing or unverified inputs are labelled NOT AVAILABLE and are not treated as negative evidence.
-                      </div>
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
                           <div className="font-semibold text-slate-800">Fundamentals</div>
@@ -648,30 +706,18 @@ export function InstitutionalFootprintDashboard() {
                               ))}
                             </div>
                           ) : null}
-                          <div className="text-[10px] text-slate-500">{rec.riskFundamentals?.rationale || 'Fundamental rationale NOT AVAILABLE.'}</div>
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
                           <div className="font-semibold text-slate-800">Relative Strength</div>
                           <div className="text-[11px] text-slate-600">Stock vs NIFTY 50: {rec.relativeStrength?.niftyRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.niftyRelativeStrengthPct.value}%`}</div>
-                          <div className="text-[10px] text-slate-500">{rec.relativeStrength?.niftyRelativeStrengthPct?.calculationRationale || 'Calculation details NOT AVAILABLE.'}</div>
                           <div className="text-[11px] text-slate-600">Sector vs NIFTY 50: {rec.relativeStrength?.sectorRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.sectorRelativeStrengthPct.value}%`}</div>
-                          <div className="text-[10px] text-slate-500">{rec.relativeStrength?.sectorRelativeStrengthPct?.calculationRationale || 'Calculation details NOT AVAILABLE.'}</div>
-                          <div className="text-[10px] text-slate-500">Scoring: {rec.relativeStrength?.relativeStrengthScore?.calculationRationale || rec.relativeStrength?.rationale || 'Scoring details NOT AVAILABLE.'}</div>
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
                           <div className="font-semibold text-slate-800">NSE Bulk / Block Disclosures</div>
                           <div className="text-[11px] text-slate-600">Verified disclosures: {rec.bigPlayerEvidence?.bulkBlockDealsCount?.value ?? 'NOT AVAILABLE'}</div>
                           <div className="text-[11px] text-slate-600">Net disclosed value: {rec.bigPlayerEvidence?.netDisclosedDealValueCr?.value == null ? 'NOT AVAILABLE' : `₹${rec.bigPlayerEvidence.netDisclosedDealValueCr.value.toFixed(2)} Cr`}</div>
-                          <div className="text-[10px] text-slate-500">Disclosed counterparties: {rec.bigPlayerEvidence?.disclosedBuyerSellerNames?.value?.length ? rec.bigPlayerEvidence.disclosedBuyerSellerNames.value.join(', ') : 'NOT AVAILABLE'}</div>
-                          <div className="text-[10px] text-slate-500">{rec.bigPlayerEvidence?.participantClassificationNote?.value || 'Participant classification NOT AVAILABLE.'}</div>
                           <div className="text-[10px] text-slate-500">F&amp;O status: {rec.bigPlayerEvidence?.fnoStatus?.value?.replace?.(/_/g, ' ') ?? 'NOT AVAILABLE'}</div>
-                          <div className="text-[10px] text-slate-500">{rec.bigPlayerEvidence?.rationale || 'Disclosure rationale NOT AVAILABLE.'}</div>
                         </div>
-                      </div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-slate-100 pt-2 text-[10px] font-mono text-slate-500">
-                        <span>EOD snapshot: {rec.eodDate || 'NOT AVAILABLE'}</span>
-                        <span>Fundamental period: {rec.riskFundamentals?.reportingPeriod?.value || 'NOT AVAILABLE'}</span>
-                        <span>Record updated UTC: {rec.lastUpdatedUtc || 'NOT AVAILABLE'}</span>
                       </div>
                     </div>
 

@@ -3822,7 +3822,13 @@ export async function recommendStocksWithOpenAnalysis(options?: {
       if (r.swingTier === 'TIER_1_READY') preScore += 20;
       else if (r.swingTier === 'TIER_2_ACCUMULATION') preScore += 14;
       else if (r.swingTier === 'TIER_3_RVOL_WATCH') preScore += 8;
-      if (r.uTurnStatus === 'ACTIVE_TRIGGER' || r.uTurnStatus === 'CONFIRMED_SUPPORT') preScore += 16;
+      if (
+        (r.uTurnStatus === 'ACTIVE_TRIGGER' || r.uTurnStatus === 'CONFIRMED_SUPPORT') &&
+        r.liquidityPass &&
+        !r.isT2tSeries
+      ) {
+        preScore += r.uTurnBasis === 'EPS_PE' ? 16 : 4;
+      }
       if ((r.avgDeliv5D ?? 0) >= 60) preScore += 10;
       if ((r.rvol ?? 0) >= 1.5) preScore += 10;
       if (top3Sectors.has(r.providerSector.trim().toUpperCase())) preScore += 8;
@@ -3876,8 +3882,16 @@ export async function recommendStocksWithOpenAnalysis(options?: {
     if ((row.avgDeliv5D ?? 0) >= 60) filtersPassed.push(`5D Deliv ${row.avgDeliv5D?.toFixed(1)}%`);
     if ((row.rvol ?? 0) >= 1.5) filtersPassed.push(`High RVOL ${row.rvol?.toFixed(2)}x`);
     if (row.swingTier !== 'NONE') filtersPassed.push(row.swingTier);
-    if (row.uTurnStatus === 'ACTIVE_TRIGGER' || row.uTurnStatus === 'CONFIRMED_SUPPORT') {
-      filtersPassed.push(`U-Turn ${row.uTurnStatus}`);
+    if (
+      (row.uTurnStatus === 'ACTIVE_TRIGGER' || row.uTurnStatus === 'CONFIRMED_SUPPORT') &&
+      row.liquidityPass &&
+      !row.isT2tSeries
+    ) {
+      filtersPassed.push(
+        row.uTurnBasis === 'EPS_PE'
+          ? `U-Turn EPS×PE (${row.uTurnStatus})`
+          : `U-Turn -10% Tech (${row.uTurnStatus})`
+      );
     }
     if (top3Sectors.has(row.providerSector.trim().toUpperCase())) {
       filtersPassed.push('Top 3 Rotating Sector');
@@ -3907,7 +3921,13 @@ export async function recommendStocksWithOpenAnalysis(options?: {
           bot.scoring.totalScore * 0.35 +
           ((row.avgDeliv5D ?? 0) >= 60 ? 7 : 0) +
           ((row.rvol ?? 0) >= 1.5 ? 6 : 0) +
-          (row.uTurnStatus === 'ACTIVE_TRIGGER' || row.uTurnStatus === 'CONFIRMED_SUPPORT' ? 8 : 0) +
+          ((row.uTurnStatus === 'ACTIVE_TRIGGER' || row.uTurnStatus === 'CONFIRMED_SUPPORT') &&
+          row.liquidityPass &&
+          !row.isT2tSeries
+            ? row.uTurnBasis === 'EPS_PE'
+              ? 8
+              : 2
+            : 0) +
           (row.swingTier === 'TIER_1_READY' ? 8 : row.swingTier === 'TIER_2_ACCUMULATION' ? 5 : 0) +
           (bot.phase6EntryTriggers.anyFastEntryTriggered ? 6 : 0)
       )

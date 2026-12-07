@@ -8,11 +8,20 @@ import type {
   GeminiResearchResult,
   LiveStockQuote,
   OverviewData,
+  StockCatalystProfile,
   StockDetailData,
+  StockLiveNewsResponse,
   StrategyAdvisorParameterCheck,
   StrategyAdvisorParams,
   UTurnEvaluation,
 } from '../src/types/trading.ts';
+import {
+  buildDeterministicSetupIntelligence,
+  getUpcomingEarningsDays,
+  type SetupConvictionLevel,
+  type SetupIntelligenceLanguage,
+  type SetupIntelligenceReport,
+} from '../src/utils/setupIntelligence.ts';
 
 export const RESEARCH_MODEL = 'gemini-4-hydrogen';
 
@@ -868,5 +877,254 @@ ${contextBlock}`;
     webSearchQueries,
     groundingSources,
   };
+}
+
+export async function runSwingSetupIntelligence(
+  params: {
+    stock: StockDetailData;
+    catalystData?: StockCatalystProfile | null;
+    stockNews?: StockLiveNewsResponse | null;
+    livePrice?: number | null;
+    language?: SetupIntelligenceLanguage;
+  },
+  deps?: {
+    generateContent?: (args: {
+      model: string;
+      contents: string;
+      config?: Record<string, unknown>;
+    }) => Promise<{ text?: string }>;
+  }
+): Promise<SetupIntelligenceReport> {
+  const language: SetupIntelligenceLanguage =
+    params.language === 'hi' || params.language === 'en' || params.language === 'hinglish'
+      ? params.language
+      : 'hinglish';
+
+  const deterministic = buildDeterministicSetupIntelligence(
+    {
+      summary: params.stock.summary,
+      fundamentals: params.stock.fundamentals,
+      catalystData: params.catalystData ?? null,
+      stockNews: params.stockNews ?? null,
+      signals: params.stock.signals,
+      livePrice: params.livePrice ?? null,
+    },
+    language
+  );
+
+  if (!deps?.generateContent && !process.env.GEMINI_API_KEY?.trim()) {
+    return {
+      ...deterministic,
+      sourceMode: 'DETERMINISTIC_FALLBACK',
+      fallbackReason:
+        'GEMINI_API_KEY is not configured on server; showing deterministic V8 setup audit.',
+    };
+  }
+
+  const s = params.stock.summary;
+  const f = params.stock.fundamentals;
+  const plan = deterministic.actionPlan;
+  const earningsDays = getUpcomingEarningsDays(s.nextEarningsDate);
+
+  const verifiedFacts = {
+    symbol: s.symbol,
+    companyName: s.companyName || s.symbol,
+    sector: s.providerSector,
+    latestSessionDate: s.latestDate,
+    referencePrice: plan.refPrice,
+    eodClosePrice: s.closePrice,
+    livePriceSupplied: params.livePrice ?? null,
+    changePct: s.changePct,
+    ema21: plan.ema21,
+    ema44: plan.ema44,
+    ema200: s.ema200 ?? null,
+    distFromEma21Pct: plan.distFromEma21Pct,
+    aboveEma21: s.aboveEma21,
+    aboveEma44: s.aboveEma44 ?? null,
+    rsi14: s.rsi14,
+    rvol: s.rvol,
+    atrPct: s.atrPct,
+    deliveryCategory: s.deliveryCategory,
+    deliveryPct: s.delivPer,
+    delivQtyRatio: s.delivQtyRatio,
+    baseContraction: s.baseContraction ?? null,
+    swingTier: s.swingTier,
+    qualityTier: s.qualityTier ?? null,
+    uTurnStatus: s.uTurnStatus ?? null,
+    latestV8Score: s.latestV8Score,
+    relativeStrengthNifty: s.relativeStrengthNifty ?? null,
+    marketSectorAlignment: s.marketSectorAlignment ?? null,
+    isT2tSeries: Boolean(s.isT2tSeries || s.series === 'BE'),
+    liquidityPass: s.liquidityPass,
+    turnoverCr: s.turnoverCr,
+    fundamentalCoverage: s.fundamentalCoverage,
+    fundamentalFreshness: s.fundamentalFreshness,
+    fundamentalPassCount: s.fundamentalPassCount,
+    epsCurr: f?.epsCurr ?? null,
+    epsPrev: f?.epsPrev ?? null,
+    epsCurrPeriod: f?.epsCurrPeriod ?? null,
+    earningsQualityStatus: f?.earningsQualityStatus ?? null,
+    nextEarningsDate: s.nextEarningsDate ?? null,
+    upcomingEarningsInDays: earningsDays,
+    catalystWinRate: s.catalystWinRate ?? null,
+    bulkBlockDealsCount: params.catalystData?.bulkBlock30D?.totalDeals ?? 0,
+    bulkBlockNetValueCr: params.catalystData?.bulkBlock30D?.netValueCr ?? null,
+    announcementsCount: params.catalystData?.announcements?.length ?? 0,
+    stockNewsRiskAlert: params.stockNews?.hasRiskAlert ?? false,
+    stockNewsHeadlines: (params.stockNews?.items ?? []).slice(0, 4).map((n) => n.headline),
+    recentSignalsCount: params.stock.signals.length,
+    executionLevels: {
+      stanceLabel: plan.stanceLabel,
+      isDoNotChase: plan.isDoNotChase,
+      buyZoneLow: plan.buyZoneLow,
+      buyZoneHigh: plan.buyZoneHigh,
+      maxChaseCap: plan.maxChaseCap,
+      stopLoss: plan.stopLoss,
+      target1Price: plan.target1Price,
+      target1RewardRisk: plan.target1RewardRisk,
+      target2Price: plan.target2Price,
+      target2RewardRisk: plan.target2RewardRisk,
+      holdingWindowLabel: plan.holdingWindow.label,
+      holdingWindowBasis: plan.holdingWindow.basis,
+    },
+  };
+
+  const languageDirective =
+    language === 'hi'
+      ? 'Write all text fields strictly in natural, easy-to-read Devanagari Hindi (हिंदी), keeping standard trading terms like EMA21, RSI, RVOL, Delivery, Buy Zone, Max Chase Cap, Stop-Loss, Target 1, Target 2 crisp.'
+      : language === 'hinglish'
+        ? 'Write all text fields strictly in smooth, natural Hinglish (Roman Hindi mixed with standard trading terms like EMA21, RSI, RVOL, Delivery, Buy Zone, Max Chase Cap, Stop-Loss, Target 1, Target 2).'
+        : 'Write all text fields strictly in crisp, plain institutional English.';
+
+  const systemInstruction = `You are a disciplined NSE V8 swing setup auditor.
+Analyze ONLY the verified JSON facts supplied below. Zero fabrication, zero guessed dates or prices.
+${languageDirective}
+Rules:
+1. Never invent any price, percentage, earnings date, catalyst, or corporate order not present in VERIFIED_V8_FACTS.
+2. Preserve exact Target 1, Target 2, Stop-Loss, Buy Zone, Max Chase Cap, and holdingWindowLabel numbers from VERIFIED_V8_FACTS.executionLevels (if null or N/A, state clearly they are withheld/N/A).
+3. Never guarantee holding days — frame holdingWindowLabel strictly as an indicative ATR-based estimate.
+4. Highlight real hidden traps/conflicts accurately: upcoming earnings within 14 days, T2T/BE restrictions, failed liquidity, near/exceeded Max Chase Cap, weak/pending delivery, failed/stale fundamentals, counter-trend market alignment, news risk alerts, or <3 matched historical catalysts.
+5. Keep standoutSummary (2-4 concise sentences), conflictsAndTraps (2-5 crisp bullet strings), and executionPlan (2-4 concise sentences) practical and scannable.`;
+
+  const prompt = `VERIFIED_V8_FACTS:\n${JSON.stringify(verifiedFacts, null, 2)}`;
+
+  const generator =
+    deps?.generateContent ??
+    (async (args: {
+      model: string;
+      contents: string;
+      config?: Record<string, unknown>;
+    }) => {
+      const ai = getGeminiClient();
+      return ai.models.generateContent(args);
+    });
+
+  try {
+    const response = await runWithTransientRetry(() =>
+      generator({
+        model: RESEARCH_MODEL,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              convictionLevel: {
+                type: Type.STRING,
+                enum: ['HIGH', 'MODERATE', 'LOW', 'AVOID'],
+              },
+              priorityTag: { type: Type.STRING },
+              standoutSummary: { type: Type.STRING },
+              conflictsAndTraps: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              executionPlan: { type: Type.STRING },
+            },
+            required: [
+              'convictionLevel',
+              'priorityTag',
+              'standoutSummary',
+              'conflictsAndTraps',
+              'executionPlan',
+            ],
+          },
+        },
+      })
+    );
+
+    const rawText = (response.text ?? '').trim();
+    if (!rawText) {
+      throw new Error('Gemini returned an empty response for setup intelligence.');
+    }
+
+    const parsed = JSON.parse(rawText) as {
+      convictionLevel?: string;
+      priorityTag?: string;
+      standoutSummary?: string;
+      conflictsAndTraps?: unknown;
+      executionPlan?: string;
+    };
+
+    const allowedConvictions = new Set<SetupConvictionLevel>([
+      'HIGH',
+      'MODERATE',
+      'LOW',
+      'AVOID',
+    ]);
+    const parsedConviction = allowedConvictions.has(
+      parsed.convictionLevel as SetupConvictionLevel
+    )
+      ? (parsed.convictionLevel as SetupConvictionLevel)
+      : deterministic.convictionLevel;
+
+    // Never allow AI to upgrade an AVOID / BROKEN_DOWN / illiquid deterministic gate to HIGH
+    const finalConviction =
+      deterministic.convictionLevel === 'AVOID' ? 'AVOID' : parsedConviction;
+
+    const priorityTag =
+      typeof parsed.priorityTag === 'string' && parsed.priorityTag.trim()
+        ? parsed.priorityTag.trim().slice(0, 80)
+        : deterministic.priorityTag;
+
+    const standoutSummary =
+      typeof parsed.standoutSummary === 'string' && parsed.standoutSummary.trim()
+        ? parsed.standoutSummary.trim()
+        : deterministic.standoutSummary;
+
+    const conflictsAndTraps = Array.isArray(parsed.conflictsAndTraps)
+      ? parsed.conflictsAndTraps
+          .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+          .map((item) => item.trim())
+          .slice(0, 6)
+      : deterministic.conflictsAndTraps;
+
+    const executionPlan =
+      typeof parsed.executionPlan === 'string' && parsed.executionPlan.trim()
+        ? parsed.executionPlan.trim()
+        : deterministic.executionPlan;
+
+    return {
+      ...deterministic,
+      sourceMode: 'GEMINI_AI',
+      model: RESEARCH_MODEL,
+      generatedAtUtc: new Date().toISOString(),
+      convictionLevel: finalConviction,
+      priorityTag,
+      standoutSummary,
+      conflictsAndTraps:
+        conflictsAndTraps.length > 0 ? conflictsAndTraps : deterministic.conflictsAndTraps,
+      executionPlan,
+      fallbackReason: null,
+    };
+  } catch (err) {
+    return {
+      ...deterministic,
+      sourceMode: 'DETERMINISTIC_FALLBACK',
+      model: null,
+      fallbackReason: formatGeminiErrorMessage(err),
+    };
+  }
 }
 

@@ -6,6 +6,7 @@ import type {
   PaperStrategyStat,
   PaperTrade,
   PaperTradeMarked,
+  PaperTradeSetupMetadata,
 } from '../src/types/trading.ts';
 import {
   atomicWriteJsonSync,
@@ -578,6 +579,40 @@ export async function listPaperPortfolioSummary(options?: {
   };
 }
 
+function sanitizeSetupMetadata(raw: unknown): PaperTradeSetupMetadata | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown, max = 64): string | null =>
+    typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
+  const num = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : null;
+
+  const sourceModule =
+    r.sourceModule === 'NO_CHASE_WAVE_RADAR' || r.sourceModule === 'V8_SCREENER'
+      ? r.sourceModule
+      : 'OTHER';
+
+  return {
+    sourceModule,
+    qualityTier: str(r.qualityTier),
+    swingTier: str(r.swingTier),
+    setupType: str(r.setupType, 80),
+    buyZoneLow: num(r.buyZoneLow),
+    buyZoneHigh: num(r.buyZoneHigh),
+    maxChaseCap: num(r.maxChaseCap),
+    isDoNotChase: typeof r.isDoNotChase === 'boolean' ? r.isDoNotChase : undefined,
+    rewardRiskRatio: num(r.rewardRiskRatio),
+    baseScore: num(r.baseScore),
+    relativeStrengthNifty: num(r.relativeStrengthNifty),
+    niftyRsStatus: str(r.niftyRsStatus, 32),
+    niftyTrendStatus: str(r.niftyTrendStatus, 32),
+    volumeDryUpStatus: str(r.volumeDryUpStatus, 32),
+    recent5dAvgVolRatio: num(r.recent5dAvgVolRatio),
+    consolidationRange5dPct: num(r.consolidationRange5dPct),
+    deliveryCategory: str(r.deliveryCategory, 32),
+  };
+}
+
 export async function createPaperBuyTrade(input: {
   symbol: string;
   quantity?: unknown;
@@ -586,6 +621,7 @@ export async function createPaperBuyTrade(input: {
   targetPrice?: unknown;
   strategyTag?: unknown;
   notes?: unknown;
+  setupMetadata?: unknown;
   preferLive?: boolean;
 }): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary }> {
   const sym = input.symbol.trim().toUpperCase();
@@ -670,6 +706,7 @@ export async function createPaperBuyTrade(input: {
     realizedPnlPct: null,
     rMultiple: null,
     notes: typeof input.notes === 'string' ? input.notes.trim().slice(0, 300) : '',
+    setupMetadata: sanitizeSetupMetadata(input.setupMetadata),
     createdAtUtc: nowUtc,
     closedAtUtc: null,
   };
@@ -856,6 +893,7 @@ function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
         ? Number(Number(r.rMultiple).toFixed(2))
         : null,
     notes: typeof r.notes === 'string' ? r.notes.slice(0, 300) : '',
+    setupMetadata: sanitizeSetupMetadata(r.setupMetadata),
     createdAtUtc:
       typeof r.createdAtUtc === 'string' && r.createdAtUtc ? r.createdAtUtc.slice(0, 40) : new Date().toISOString(),
     closedAtUtc:

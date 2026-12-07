@@ -208,6 +208,7 @@ export interface FundamentalProfile {
   promoterHoldingPct: number | null;
   fiiHoldingPct: number | null;
   diiHoldingPct: number | null;
+  mfHoldingPct?: number | null;
   publicHoldingPct: number | null;
   epsPrev: number | null;
   epsCurr: number | null;
@@ -391,6 +392,11 @@ export interface UTurnSessionCheck {
   vsTargetPct: number;
   inZone: boolean;
   techTriggerMet: boolean;
+  isBullishCandle?: boolean;
+  clv?: number | null;
+  rsi14?: number | null;
+  reclaimBar?: boolean;
+  guardFailureReason?: string | null;
   action: 'IN_ZONE_TRIGGER' | 'IN_ZONE' | 'HELD_SUPPORT' | 'BOUNCED_ABOVE' | 'BROKE_BELOW';
 }
 
@@ -414,6 +420,7 @@ export interface UTurnEvaluation {
   peakDate: string;
   isCustomPeak: boolean;
   correctionMode: 'EPS_VALUATION' | 'PCT' | 'INR';
+  uTurnBasis?: 'EPS_PE' | 'PCT_10' | 'INR';
   epsPrev: number | null;
   epsCurr: number | null;
   epsPrevPeriod: string;
@@ -427,6 +434,16 @@ export interface UTurnEvaluation {
   uTurnTarget: number;
   zoneLow: number;
   zoneHigh: number;
+  stopLoss: number | null;
+  invalidationPrice: number | null;
+  swingLowAfterPeak: number | null;
+  rsi14Latest: number | null;
+  ema21Latest: number | null;
+  aboveEma21: boolean | null;
+  reclaimConfirmed: boolean;
+  seriesEligible?: boolean;
+  liquidityEligible?: boolean;
+  contextWarning?: string | null;
   distFromTargetPct: number;
   inTargetZoneNow: boolean;
   touchedTargetZone: boolean;
@@ -441,6 +458,11 @@ export interface UTurnEvaluation {
     deliveryPass: boolean;
     rvolPass: boolean;
     subsequentSupportPass: boolean | null;
+    bullishCandlePass?: boolean;
+    momentumRecoveryPass?: boolean | null;
+    structureHigherLowPass?: boolean | null;
+    reclaimPass?: boolean;
+    seriesLiquidityPass?: boolean;
   };
   subsequentSessionsCount: number;
   heldSessionsCount: number;
@@ -621,6 +643,7 @@ export interface ScreenerRow {
   uTurnStatus: UTurnStatus | null;
   uTurnSubsequentCount: number;
   uTurnBasis: 'EPS_PE' | 'PCT_10' | null;
+  uTurnStopLoss?: number | null;
   topTurnTarget: number | null;
   topTurnDistPct: number | null;
   topTurnStatus: TurnaroundTopStatus | null;
@@ -633,6 +656,41 @@ export interface ScreenerRow {
   marketSectorAlignment?: MarketSectorAlignment;
   qualityTier?: QualitySetupTier;
   isOverextended?: boolean;
+  baseContraction?: VolumeDryUpTightRangeMetrics | null;
+  catalystWinRate?: HistoricalCatalystWinRateSummary | null;
+}
+
+export interface HistoricalCatalystWinRateSummary {
+  status: 'ELIGIBLE' | 'INSUFFICIENT_DATA';
+  matchedEventsCount: number;
+  minRequiredEvents: number;
+  horizonSessions: 5;
+  winCount: number | null;
+  winRatePct: number | null;
+  avgForwardReturnPct: number | null;
+  announcementEventsCount: number;
+  newsEventsCount: number;
+  bulkBlockEventsCount: number;
+  sources: string[];
+  label: string;
+}
+
+export interface VolumeDryUpTightRangeMetrics {
+  status:
+    | 'DRY_UP_AND_TIGHT'
+    | 'VOLUME_DRY_UP'
+    | 'TIGHT_RANGE'
+    | 'NORMAL_ACTIVITY'
+    | 'INSUFFICIENT_DATA';
+  volumeDryUp: boolean | null;
+  tightRange: boolean | null;
+  recent5dAvgVolRatio: number | null;
+  recent5dAvgRangePct: number | null;
+  baseline20dAvgRangePct: number | null;
+  rangeContractionRatio: number | null;
+  consolidationRange5dPct: number | null;
+  barsUsed: number;
+  label: string;
 }
 
 export interface MarketSentiment {
@@ -912,6 +970,7 @@ export interface StockDetailData {
   seasonality?: Array<{ month: string; avgReturnPct: number; isPositive: boolean }>;
   currentMonthNegative?: boolean;
   peerCorrelation?: PeerCorrelationMatrixData;
+  phase5Accumulation?: any;
 }
 
 export interface RiskInput {
@@ -1909,6 +1968,7 @@ export interface BotStockAnalysis {
       promoterPct: number | null;
       fiiPct: number | null;
       diiPct: number | null;
+      mfPct?: number | null;
     }>;
     promoterPledgePct: number | null;
     institutionalLimitationNote: string;
@@ -2084,8 +2144,29 @@ export interface PaperTrade {
   realizedPnlPct: number | null;
   rMultiple: number | null;
   notes: string;
+  setupMetadata?: PaperTradeSetupMetadata | null;
   createdAtUtc: string;
   closedAtUtc: string | null;
+}
+
+export interface PaperTradeSetupMetadata {
+  sourceModule: 'NO_CHASE_WAVE_RADAR' | 'V8_SCREENER' | 'OTHER';
+  qualityTier?: string | null;
+  swingTier?: string | null;
+  setupType?: string | null;
+  buyZoneLow?: number | null;
+  buyZoneHigh?: number | null;
+  maxChaseCap?: number | null;
+  isDoNotChase?: boolean;
+  rewardRiskRatio?: number | null;
+  baseScore?: number | null;
+  relativeStrengthNifty?: number | null;
+  niftyRsStatus?: string | null;
+  niftyTrendStatus?: string | null;
+  volumeDryUpStatus?: string | null;
+  recent5dAvgVolRatio?: number | null;
+  consolidationRange5dPct?: number | null;
+  deliveryCategory?: string | null;
 }
 
 export interface PaperTradeMarked extends PaperTrade {

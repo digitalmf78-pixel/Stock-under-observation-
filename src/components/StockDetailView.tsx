@@ -5,6 +5,7 @@ import {
   Bell,
   Calculator,
   CheckCircle2,
+  FileText,
   ExternalLink,
   GitCompareArrows,
   Info,
@@ -14,7 +15,6 @@ import {
   ShoppingCart,
   Sparkles,
   Star,
-  TrendingDown,
   TrendingUp,
   XCircle,
   Zap,
@@ -29,8 +29,8 @@ import type {
 } from '../types/trading';
 import { classifyBurstPowerProfile } from '../utils/burstPowerProfile';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
-import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
-import { authFetch } from '../utils/authClient';
+import { resolveStockQuotePresentation } from '../utils/liveQuoteDisplay';
+import { authFetch, hasAdminToken } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import { StockBacktestCard } from './StockBacktestCard';
 import { InstitutionalFlowChart } from './InstitutionalFlowChart';
@@ -49,7 +49,15 @@ import { DividendHistoryChartCard } from './DividendHistoryChartCard';
 import { PriceAlertPanel } from './PriceAlertPanel';
 import { CatalystNewsCard } from './CatalystNewsCard';
 import { RsiDivergenceCard } from './RsiDivergenceCard';
+import { StockDecisionBrief } from './StockDecisionBrief';
+import { AiSetupIntelligenceCard } from './AiSetupIntelligenceCard';
+import { NewsCatalystAndBrokerBar } from './NewsCatalystAndBrokerBar';
+import { FiiDiiMfOwnershipCard } from './FiiDiiMfOwnershipCard';
+import { BhavcopyCandlestickChart } from './BhavcopyCandlestickChart';
+import { StockSymbolSearchInput } from './StockSymbolSearchInput';
+import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
+import { deriveStockActionPlan } from '../utils/stockActionPlan';
 import {
   detectRsiDivergences,
   type RsiDivergenceSignal,
@@ -60,6 +68,8 @@ import {
   PRICE_ALERTS_STORAGE_KEY,
   PRICE_ALERTS_UPDATED_EVENT,
 } from '../utils/priceAlerts';
+
+type DetailSectionTab = 'SETUP' | 'FUNDAMENTALS' | 'NEWS_PEERS' | 'EXECUTION';
 
 interface StockDetailViewProps {
   symbol: string;
@@ -104,6 +114,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   const [liveQuote, setLiveQuote] = useState<LiveStockQuote | null>(null);
   const [liveQuoteLoading, setLiveQuoteLoading] = useState(false);
+  const [liveQuoteError, setLiveQuoteError] = useState<string | null>(null);
+  const [liveQuoteCheckedAtIso, setLiveQuoteCheckedAtIso] = useState<string | null>(null);
   const [paperSeq, setPaperSeq] = useState(0);
   const [paperBuying, setPaperBuying] = useState(false);
   const [paperNotice, setPaperNotice] = useState<string | null>(null);
@@ -113,9 +125,10 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const [alertPanelOpen, setAlertPanelOpen] = useState(false);
   const [symbolAlertCount, setSymbolAlertCount] = useState(0);
   const [selectedDivergenceId, setSelectedDivergenceId] = useState<string | null>(null);
+  const [activeSectionTab, setActiveSectionTab] = useState<DetailSectionTab>('SETUP');
   const [chartOverlayMode, setChartOverlayMode] = useState<
-    'PRICE_DELIV' | 'VOLATILITY_ATR' | 'RSI_DIVERGENCE'
-  >('PRICE_DELIV');
+    'CANDLESTICK' | 'PRICE_DELIV' | 'VOLATILITY_ATR' | 'RSI_DIVERGENCE'
+  >('CANDLESTICK');
 
   const rsiDivergence = useMemo(
     () => (data ? detectRsiDivergences(data.history) : null),
@@ -127,12 +140,37 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     [botAnalysis]
   );
 
-  const activeReferencePrice = useMemo(() => {
-    if (liveQuote?.available && liveQuote.livePrice !== null && liveQuote.livePrice > 0) {
-      return liveQuote.livePrice;
-    }
-    return data?.summary.closePrice ?? null;
-  }, [liveQuote, data]);
+  const quotePresentation = useMemo(
+    () =>
+      data
+        ? resolveStockQuotePresentation({
+            eodClose: data.summary.closePrice,
+            eodChangePct: data.summary.changePct,
+            eodDate: data.summary.latestDate,
+            liveQuote,
+            liveQuoteError,
+            lastCheckedIso: liveQuoteCheckedAtIso,
+          })
+        : null,
+    [data, liveQuote, liveQuoteError, liveQuoteCheckedAtIso]
+  );
+
+  const activeReferencePrice = useMemo(
+    () => quotePresentation?.displayPrice ?? data?.summary.closePrice ?? null,
+    [quotePresentation, data]
+  );
+
+  const actionPlan = useMemo(
+    () =>
+      data
+        ? deriveStockActionPlan(
+            data.summary,
+            quotePresentation?.livePriceForActionPlan ?? null,
+            data.summary.catalystWinRate ?? null
+          )
+        : null,
+    [data, quotePresentation]
+  );
 
   useEffect(() => {
     const syncAlertCount = () => {
@@ -161,16 +199,34 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   const loadLiveQuote = useCallback(async (sym: string, forceRefresh = false) => {
     setLiveQuoteLoading(true);
+    setLiveQuoteError(null);
     try {
-      const fetcher = forceRefresh ? authFetch : fetch;
+      const useAdminRefresh = forceRefresh && hasAdminToken();
+      const fetcher = useAdminRefresh ? authFetch : fetch;
       const res = await fetcher(
-        `/api/stock/${encodeURIComponent(sym)}/live-quote${forceRefresh ? '?refresh=1' : ''}`
+        `/api/stock/${encodeURIComponent(sym)}/live-quote${useAdminRefresh ? '?refresh=1' : ''}`
       );
+      if (!res.ok) {
+        const errBody = await parseOptionalJsonSafe<{ error?: string }>(res);
+        setLiveQuote(null);
+        setLiveQuoteError(errBody?.error || `Quote unavailable (HTTP ${res.status})`);
+        return;
+      }
       const json = await parseOptionalJsonSafe<LiveStockQuote>(res);
-      if (json) setLiveQuote(json);
-    } catch {
-      // ignore transient quote error
+      if (!json) {
+        setLiveQuote(null);
+        setLiveQuoteError('Empty response from free quote endpoint');
+        return;
+      }
+      setLiveQuote(json);
+      if (!json.available || json.livePrice === null || json.livePrice <= 0) {
+        setLiveQuoteError(json.staleReason || json.note || 'Free quote unavailable');
+      }
+    } catch (err) {
+      setLiveQuote(null);
+      setLiveQuoteError((err as Error).message || 'Free quote fetch failed');
     } finally {
+      setLiveQuoteCheckedAtIso(new Date().toISOString());
       setLiveQuoteLoading(false);
     }
   }, []);
@@ -234,6 +290,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setStockNews(null);
     setStockNewsError(null);
     setLiveQuote(null);
+    setLiveQuoteError(null);
+    setLiveQuoteCheckedAtIso(null);
     setPaperNotice(null);
     setBotAnalysis(null);
     setShowBurstTooltip(false);
@@ -270,10 +328,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setPaperBuying(true);
     setPaperNotice(null);
     try {
-      const refPrice =
-        liveQuote?.available && liveQuote.livePrice !== null
-          ? liveQuote.livePrice
-          : data.summary.closePrice;
+      const refPrice = quotePresentation?.displayPrice ?? data.summary.closePrice;
       const strategyTag =
         data.summary.uTurnStatus === 'ACTIVE_TRIGGER' ||
         data.summary.uTurnStatus === 'CONFIRMED_SUPPORT'
@@ -283,12 +338,17 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             : data.summary.deliveryCategory !== 'NONE'
               ? 'Delivery A/B'
               : 'v3 Bot';
+      const resolvedStopLoss =
+        actionPlan?.stopLoss ??
+        data.summary.suggestedStopLoss ??
+        Number((refPrice * 0.92).toFixed(2));
+      const resolvedTarget =
+        actionPlan?.targetPrice ?? Number((refPrice * 1.15).toFixed(2));
       const json = await executePaperBuy({
         symbol: data.summary.symbol,
         entryPrice: refPrice,
-        stopLoss:
-          data.summary.suggestedStopLoss ?? Number((refPrice * 0.92).toFixed(2)),
-        targetPrice: Number((refPrice * 1.15).toFixed(2)),
+        stopLoss: resolvedStopLoss,
+        targetPrice: resolvedTarget,
         strategyTag,
         notes: `1-Click Paper BUY (${strategyTag})`,
         preferLive: true,
@@ -297,7 +357,6 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       setPaperNotice(
         `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource})`
       );
-      document.getElementById('paper-trading-section')?.scrollIntoView({ behavior: 'smooth' });
     } catch (err) {
       setPaperNotice(`Paper BUY error: ${(err as Error).message}`);
     } finally {
@@ -305,12 +364,107 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     }
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
+  const openResolvedSymbol = useCallback(
+    (rawValue: string, topMatch: StockSuggestionItem | null) => {
+      const cleaned = rawValue.trim().toUpperCase();
+      if (!cleaned) return;
+      if (topMatch && (cleaned.includes(' ') || topMatch.symbol === cleaned)) {
+        if (topMatch.symbol !== symbol) {
+          onSelectSymbol(topMatch.symbol);
+        }
+        return;
+      }
+      if (cleaned !== symbol) {
+        onSelectSymbol(cleaned);
+      }
+    },
+    [symbol, onSelectSymbol]
+  );
+
+  const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = searchInput.trim().toUpperCase();
-    if (cleaned && cleaned !== symbol) {
+    if (!cleaned) return;
+    if (cleaned.includes(' ')) {
+      try {
+        const res = await fetch(
+          `/api/stocks/suggest?q=${encodeURIComponent(searchInput.trim())}&limit=1`
+        );
+        const json = await parseOptionalJsonSafe<{
+          suggestions?: StockSuggestionItem[];
+        }>(res);
+        const top = json?.suggestions?.[0];
+        if (top?.symbol && top.symbol !== symbol) {
+          onSelectSymbol(top.symbol);
+          return;
+        }
+      } catch {
+        // ignore lookup error and fallback to raw value
+      }
+    }
+    if (cleaned !== symbol) {
       onSelectSymbol(cleaned);
     }
+  };
+
+  const handleDownloadLogicReport = () => {
+    if (!data) return;
+    const report = {
+      reportType: 'NSE_V8_ENGINE_LOGIC_REPORT',
+      symbol: data.summary.symbol,
+      generatedAtUtc: new Date().toISOString(),
+      scannerRunEvaluation: {
+        swingTier: data.summary.swingTier,
+        v8Score: data.summary.latestV8Score,
+        setupType: data.summary.latestSignalSetup,
+        qualityTier: data.summary.qualityTier,
+        isOverextended: data.summary.isOverextended,
+        accumulationStage: data.summary.accumulationStage,
+        marketSectorAlignment: data.summary.marketSectorAlignment,
+      },
+      engineThresholdsAndValues: {
+        closePrice: data.summary.closePrice,
+        prevClose: data.summary.prevClose,
+        changePct: data.summary.changePct,
+        rvol: data.summary.rvol,
+        rvolBand: data.summary.rvolBand,
+        rsi14: data.summary.rsi14,
+        ema21: data.summary.ema21,
+        aboveEma21: data.summary.aboveEma21,
+        ema44: data.summary.ema44,
+        aboveEma44: data.summary.aboveEma44,
+        delivPer: data.summary.delivPer,
+        avgDeliv5D: data.summary.avgDeliv5D,
+        delivQtyRatio: data.summary.delivQtyRatio,
+        deliveryCategory: data.summary.deliveryCategory,
+        valid30dSessions: data.summary.valid30dSessions,
+        dailyGt60Count: data.summary.dailyGt60Count,
+        avgTurnover20DCr: data.summary.avgTurnover20DCr,
+        liquidityPass: data.summary.liquidityPass,
+      },
+      fundamentalsSummary: data.fundamentals ? {
+        source: data.fundamentals.source,
+        freshness: data.fundamentals.fundamentalFreshness,
+        revenueGrowthPct: data.fundamentals.revenueGrowthPct,
+        profitGrowthPct: data.fundamentals.profitGrowthPct,
+        roePct: data.fundamentals.roePct,
+        rocePct: data.fundamentals.rocePct,
+        debtToEquity: data.fundamentals.debtToEquity,
+        interestCoverage: data.fundamentals.interestCoverage,
+        operatingCashFlowInr: data.fundamentals.operatingCashFlowInr,
+      } : null,
+      signalsHistory: data.signals,
+    };
+
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${data.summary.symbol}_logic_report_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleFetchLiveFundamentals = async () => {
@@ -671,143 +825,333 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   }, [data]);
 
   return (
-    <div className="space-y-6">
-      {/* Top Symbol Bar */}
-      <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 w-full lg:flex-1 lg:max-w-md">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Enter NSE symbol (e.g., 360ONE, BEL)..."
-              className="w-full min-h-[40px] pl-9 pr-3 py-2 text-xs font-mono uppercase bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
-            />
-          </div>
-          <button
-            type="submit"
-            className="min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-          >
-            Load
-          </button>
-        </form>
+    <div className="space-y-5">
+      {/* Top Sticky Summary & Action Bar */}
+      <div className="md:sticky md:top-12 lg:top-14 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3">
+        {/* Row 1: Symbol + Live/EOD Price + Action Stance + Quick Controls + Search */}
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
+            {data ? (
+              <>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="text-lg sm:text-xl font-bold font-mono text-slate-900 tracking-tight">
+                      {data.summary.symbol}
+                    </h2>
+                    {actionPlan && (
+                      <span
+                        title={actionPlan.stanceReason}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-md border whitespace-nowrap shrink-0 ${
+                          actionPlan.stance === 'BUY_IN_ZONE'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                            : actionPlan.stance === 'WAIT_PULLBACK'
+                              ? 'bg-amber-50 text-amber-800 border-amber-300'
+                              : actionPlan.stance === 'DO_NOT_CHASE'
+                                ? 'bg-orange-50 text-orange-800 border-orange-300'
+                                : 'bg-rose-50 text-rose-800 border-rose-300'
+                        }`}
+                      >
+                        {actionPlan.stance === 'BUY_IN_ZONE' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        ) : actionPlan.stance === 'WAIT_PULLBACK' ? (
+                          <Activity className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>{actionPlan.stanceLabel}</span>
+                      </span>
+                    )}
+                    {quotePresentation && (
+                      <div className="inline-flex flex-wrap items-center gap-2 font-mono tabular-nums">
+                        <span className="text-base sm:text-lg font-bold text-slate-900">
+                          {quotePresentation.displayPrice !== null
+                            ? `₹${quotePresentation.displayPrice.toFixed(2)}`
+                            : '—'}
+                        </span>
+                        {quotePresentation.displayChangePct !== null && (
+                          <span
+                            className={`text-xs font-semibold ${
+                              quotePresentation.displayChangePct >= 0
+                                ? 'text-emerald-700'
+                                : 'text-rose-700'
+                            }`}
+                          >
+                            {quotePresentation.displayChangePct >= 0 ? '+' : ''}
+                            {quotePresentation.displayChangePct.toFixed(2)}%
+                          </span>
+                        )}
+                        <span
+                          title={quotePresentation.detailNote}
+                          className={`inline-flex items-center px-2 py-0.5 text-[11px] font-sans font-semibold rounded border whitespace-nowrap ${
+                            quotePresentation.status === 'LIVE_QUOTE'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : quotePresentation.status === 'QUOTE_UNAVAILABLE'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {quotePresentation.badgeLabel}
+                        </span>
+                        <span
+                          title={quotePresentation.detailNote}
+                          className="text-[11px] font-sans text-slate-500"
+                        >
+                          {quotePresentation.timestampLabel}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void loadLiveQuote(data.summary.symbol, true)}
+                          disabled={liveQuoteLoading}
+                          title={quotePresentation.detailNote}
+                          className="min-h-[28px] inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-sans font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-md transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                        >
+                          <RefreshCw
+                            className={`w-3 h-3 ${liveQuoteLoading ? 'animate-spin' : ''}`}
+                          />
+                          <span>{liveQuoteLoading ? 'Refreshing...' : 'Refresh Quote'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
-        {data && (
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void handleQuickPaperBuy()}
-              disabled={paperBuying}
-              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <ShoppingCart className="w-3.5 h-3.5" />
-              {paperBuying
-                ? 'Buying...'
-                : (heldCounts[data.summary.symbol.toUpperCase()] || 0) > 0
-                  ? `Paper BUY (${heldCounts[data.summary.symbol.toUpperCase()]} Held)`
-                  : 'Paper BUY'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCompareMode((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    window.setTimeout(() => {
-                      document
-                        .getElementById('stock-comparison-section')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }, 50);
-                  }
-                  return next;
-                });
-              }}
-              aria-pressed={compareMode}
-              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                compareMode
-                  ? 'bg-blue-700 text-white border-blue-700 hover:bg-blue-800'
-                  : 'text-slate-700 bg-slate-50 hover:bg-slate-100 border-slate-200'
-              }`}
-            >
-              <GitCompareArrows className="w-3.5 h-3.5" />
-              Compare Stock
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAlertPanelOpen((prev) => {
-                  const next = !prev;
-                  if (next) {
-                    window.setTimeout(() => {
-                      document
-                        .getElementById('price-alert-section')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }, 50);
-                  }
-                  return next;
-                });
-              }}
-              aria-pressed={alertPanelOpen}
-              className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                alertPanelOpen
-                  ? 'bg-amber-600 text-white border-amber-600 hover:bg-amber-700'
-                  : 'text-amber-900 bg-amber-50 hover:bg-amber-100 border-amber-200'
-              }`}
-            >
-              <Bell className="w-3.5 h-3.5" />
-              <span>
-                Set Price Alert{symbolAlertCount > 0 ? ` (${symbolAlertCount})` : ''}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                document.getElementById('v3-bot-audit')?.scrollIntoView({ behavior: 'smooth' })
-              }
-              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              v3 Bot Audit
-            </button>
-            <button
-              onClick={() =>
-                onSendToRisk(
-                  data.summary.symbol,
-                  data.summary.closePrice,
-                  data.summary.suggestedStopLoss ??
-                    Number((data.summary.closePrice * 0.93).toFixed(2))
-                )
-              }
-              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Calculator className="w-3.5 h-3.5" />
-              Size Position
-            </button>
-            <button
-              onClick={handleRunGeminiResearch}
-              disabled={geminiLoading}
-              className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {geminiLoading ? 'Running...' : 'Gemini Research'}
-            </button>
-            {onAskAiResearch && (
-              <button
-                type="button"
-                onClick={() => onAskAiResearch(data.summary.symbol)}
-                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors whitespace-nowrap shrink-0"
-              >
-                <Search className="w-3.5 h-3.5" />
-                <span>Ask AI Desk</span>
-              </button>
+                  {/* Unboxed quiet metadata line */}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 mt-0.5">
+                    <span>{data.summary.providerSector || 'Sector unmapped'}</span>
+                    {getCapLabel(data.summary.marketCapCategory) && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span title={formatMarketCapCr(data.summary.marketCapCr)}>
+                          {getCapLabel(data.summary.marketCapCategory)}
+                        </span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{data.summary.series} Series</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{data.summary.swingTier.replace(/_/g, ' ')}</span>
+                    {actionPlan && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-slate-600">{actionPlan.stanceReason}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="text-sm font-semibold font-mono text-slate-800">{symbol}</div>
             )}
+          </div>
+
+          {/* Right side: Quick Execution Controls + Compact Symbol Switcher */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {data && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleQuickPaperBuy()}
+                  disabled={paperBuying}
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>
+                    {paperBuying
+                      ? 'Buying...'
+                      : (heldCounts[data.summary.symbol.toUpperCase()] || 0) > 0
+                        ? `Paper BUY (${heldCounts[data.summary.symbol.toUpperCase()]} Held)`
+                        : 'Paper BUY'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSendToRisk(
+                      data.summary.symbol,
+                      actionPlan?.refPrice ?? data.summary.closePrice,
+                      actionPlan?.stopLoss ??
+                        data.summary.suggestedStopLoss ??
+                        Number((data.summary.closePrice * 0.93).toFixed(2))
+                    )
+                  }
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Calculator className="w-3.5 h-3.5" />
+                  <span>Size Position</span>
+                </button>
+                {onToggleWatchlist && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleWatchlist(data.summary.symbol)}
+                    aria-pressed={isStarred}
+                    className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                      isStarred
+                        ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100/70'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Star
+                      className={`w-3.5 h-3.5 ${
+                        isStarred ? 'text-amber-500 fill-amber-400' : 'text-slate-400'
+                      }`}
+                    />
+                    <span>{isStarred ? 'Starred' : 'Star'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAlertPanelOpen((prev) => !prev)}
+                  aria-pressed={alertPanelOpen}
+                  className={`min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                    alertPanelOpen
+                      ? 'bg-amber-600 text-white border-amber-600 hover:bg-amber-700'
+                      : 'text-slate-700 bg-white hover:bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span>Alert{symbolAlertCount > 0 ? ` (${symbolAlertCount})` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompareMode((prev) => !prev)}
+                  aria-pressed={compareMode}
+                  className={`min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                    compareMode
+                      ? 'bg-blue-700 text-white border-blue-700 hover:bg-blue-800'
+                      : 'text-slate-700 bg-white hover:bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <GitCompareArrows className="w-3.5 h-3.5" />
+                  <span>Compare</span>
+                </button>
+              </>
+            )}
+
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5">
+              <div className="w-44 sm:w-52">
+                <StockSymbolSearchInput
+                  value={searchInput}
+                  onChange={setSearchInput}
+                  onSelectSuggestion={(item) => {
+                    setSearchInput(item.symbol);
+                    if (item.symbol !== symbol) {
+                      onSelectSymbol(item.symbol);
+                    }
+                  }}
+                  onEnterSubmit={openResolvedSymbol}
+                  placeholder="Switch symbol or company..."
+                  ariaLabel="Switch stock symbol or company name"
+                  dropdownAlign="right"
+                  limit={8}
+                  inputClassName="w-full min-h-[38px] pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                />
+              </div>
+              <button
+                type="submit"
+                className="min-h-[38px] px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              >
+                Load
+              </button>
+            </form>
+          </div>
+        </div>
+
+        {/* Row 2: Tabular Action Plan Levels (Buy Zone, Max Chase Cap, Stop-Loss, Target 1, Target 2, Est. Hold, EMA21 Distance) */}
+        {data && actionPlan && (
+          <div className="pt-2.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs font-mono tabular-nums">
+            <div>
+              <div className="text-[10px] font-sans text-slate-500">Buy Zone</div>
+              <div className="font-semibold text-emerald-800 mt-0.5">
+                {actionPlan.buyZoneLow !== null && actionPlan.buyZoneHigh !== null
+                  ? `₹${actionPlan.buyZoneLow.toFixed(0)}–₹${actionPlan.buyZoneHigh.toFixed(0)}`
+                  : 'N/A'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-sans text-slate-500">Max Chase Cap</div>
+              <div
+                className={`font-semibold mt-0.5 ${
+                  actionPlan.isDoNotChase ? 'text-rose-700' : 'text-slate-900'
+                }`}
+              >
+                {actionPlan.maxChaseCap !== null
+                  ? `₹${actionPlan.maxChaseCap.toFixed(2)}`
+                  : 'N/A'}
+                {actionPlan.isDoNotChase ? ' · Exceeded' : ''}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-sans text-slate-500">Stop-Loss</div>
+              <div className="font-semibold text-rose-700 mt-0.5">
+                {actionPlan.stopLoss !== null ? `₹${actionPlan.stopLoss.toFixed(2)}` : 'N/A'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-sans text-slate-500">Target 1</div>
+              <div className="font-semibold text-emerald-800 mt-0.5">
+                {actionPlan.target1Price !== null
+                  ? `₹${actionPlan.target1Price.toFixed(2)}${
+                      actionPlan.target1RewardRisk !== null
+                        ? ` (1:${actionPlan.target1RewardRisk})`
+                        : ''
+                    }`
+                  : 'N/A'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-sans text-slate-500">Target 2</div>
+              <div className="font-semibold text-slate-900 mt-0.5">
+                {actionPlan.target2Price !== null
+                  ? `₹${actionPlan.target2Price.toFixed(2)}${
+                      actionPlan.target2RewardRisk !== null
+                        ? ` (1:${actionPlan.target2RewardRisk})`
+                        : ''
+                    }`
+                  : 'N/A'}
+              </div>
+            </div>
+            <div title={actionPlan.holdingWindow.basis}>
+              <div className="text-[10px] font-sans text-slate-500">Est. Hold</div>
+              <div className="font-semibold text-slate-900 mt-0.5">
+                {actionPlan.holdingWindow.label}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-sans text-slate-500">EMA21 Distance</div>
+              <div
+                className={`font-semibold mt-0.5 ${
+                  actionPlan.isDoNotChase
+                    ? 'text-rose-700'
+                    : (actionPlan.distFromEma21Pct ?? 0) >= 0
+                      ? 'text-emerald-700'
+                      : 'text-amber-700'
+                }`}
+              >
+                {actionPlan.distFromEma21Pct !== null
+                  ? `${actionPlan.distFromEma21Pct >= 0 ? '+' : ''}${actionPlan.distFromEma21Pct.toFixed(2)}%`
+                  : 'N/A'}
+              </div>
+            </div>
           </div>
         )}
       </div>
 
       {paperNotice && (
-        <div className="px-4 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-mono text-emerald-900">
-          {paperNotice}
+        <div className="px-4 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-mono text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+          <span>{paperNotice}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSectionTab('EXECUTION');
+              window.setTimeout(() => {
+                document
+                  .getElementById('paper-trading-section')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+              }, 60);
+            }}
+            className="px-2.5 py-1 text-[11px] font-sans font-semibold text-emerald-900 bg-white border border-emerald-300 rounded hover:bg-emerald-100 transition-colors"
+          >
+            Open Paper Portfolio
+          </button>
         </div>
       )}
 
@@ -821,362 +1165,18 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         </div>
       ) : (
         <>
-          {/* Summary Header + Swing Technicals */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5">
-            <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-              <div>
-                <div className="flex flex-wrap items-center gap-3">
-                  <h2 className="text-xl font-bold font-mono text-slate-900">
-                    {data.summary.symbol}
-                  </h2>
-                  {onToggleWatchlist && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleWatchlist(data.summary.symbol)}
-                      aria-pressed={isStarred}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${
-                        isStarred
-                          ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100/70'
-                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Star
-                        className={`w-3.5 h-3.5 ${
-                          isStarred ? 'text-amber-500 fill-amber-400' : 'text-slate-400'
-                        }`}
-                      />
-                      <span>{isStarred ? 'Starred in Watchlist' : 'Star Stock'}</span>
-                    </button>
-                  )}
-                  {getCapLabel(data.summary.marketCapCategory) && (
-                    <span
-                      title={formatMarketCapCr(data.summary.marketCapCr)}
-                      className={`px-2 py-0.5 text-[11px] font-mono font-semibold rounded border whitespace-nowrap ${getCapBadgeClass(
-                        data.summary.marketCapCategory
-                      )}`}
-                    >
-                      {getCapLabel(data.summary.marketCapCategory)}
-                    </span>
-                  )}
-                  {data.summary.ema21Cross44Bullish ? (
-                    <span className="px-2 py-0.5 text-[11px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded whitespace-nowrap">
-                      EMA 21×44 Bullish Cross ({data.summary.ema21Cross44DaysAgo ?? 0}d)
-                    </span>
-                  ) : data.summary.ema21AboveEma44 ? (
-                    <span className="px-2 py-0.5 text-[11px] font-mono font-semibold bg-emerald-50/70 text-emerald-700 border border-emerald-200 rounded whitespace-nowrap">
-                      EMA 21 &gt; EMA 44 Bullish
-                    </span>
-                  ) : data.summary.ema21AboveEma44 === false ? (
-                    <span className="px-2 py-0.5 text-[11px] font-mono text-slate-600 bg-slate-100 border border-slate-200 rounded whitespace-nowrap">
-                      EMA 21 &lt; EMA 44
-                    </span>
-                  ) : null}
-                  {data.summary.isIpo && (
-                    <span className="px-2 py-0.5 text-[11px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded whitespace-nowrap">
-                      IPO · Listed {data.summary.listingDate} ({data.summary.sessionsCount} sess)
-                    </span>
-                  )}
-                  <span className="text-xs font-mono text-slate-500">
-                    {data.summary.series} Series · {data.summary.latestDate} · {data.summary.swingTier}
-                  </span>
-                  {burstProfile && (
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-mono font-semibold rounded border whitespace-nowrap ${
-                        burstProfile.category === 'High-Intensity Accumulation'
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : burstProfile.category === 'Distribution Trend'
-                            ? 'bg-rose-50 text-rose-800 border-rose-200'
-                            : burstProfile.category === 'Consolidation Zone'
-                              ? 'bg-blue-50 text-blue-800 border-blue-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
-                      }`}
-                    >
-                      <Zap className="w-3 h-3" />
-                      {burstProfile.category}
-                    </span>
-                  )}
-                  {rsiDivergence?.latestDivergence && (() => {
-                    const div = rsiDivergence.latestDivergence;
-                    const isBull = div.polarity === 'BULLISH';
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setChartOverlayMode('RSI_DIVERGENCE');
-                          setSelectedDivergenceId(div.id);
-                          setHoverIdx(div.to.index);
-                          document
-                            .getElementById('stock-price-chart')
-                            ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                        }}
-                        title={div.description}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-mono font-semibold rounded border whitespace-nowrap transition-opacity hover:opacity-90 ${
-                          isBull
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                            : 'bg-rose-50 text-rose-800 border-rose-300'
-                        }`}
-                      >
-                        {isBull ? (
-                          <TrendingUp className="w-3 h-3" />
-                        ) : (
-                          <TrendingDown className="w-3 h-3" />
-                        )}
-                        <span>
-                          {div.shortLabel} ({div.barsSinceEnd}d ago)
-                        </span>
-                      </button>
-                    );
-                  })()}
-                </div>
-                <div className="mt-1 text-xs text-slate-600">
-                  {data.summary.providerSector || 'Sector unmapped'}
-                  {data.fundamentals?.marketCapInr ? (
-                    <>
-                      {' '}
-                      · MCap{' '}
-                      <span className="font-mono text-slate-900">
-                        ₹{(data.fundamentals.marketCapInr / 1e7).toFixed(0)} Cr
-                      </span>
-                    </>
-                  ) : null}
-                  {' '}
-                  · {data.xbrlFilings.length} XBRL filings
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:flex md:flex-wrap items-stretch justify-end gap-2.5 sm:gap-3 w-full md:w-auto">
-                {/* 1. Scanner EOD Price */}
-                <div className="bg-slate-50 border border-slate-200 rounded-md px-3.5 py-2 text-left md:text-right">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500 font-mono">
-                    Scanner EOD Close ({data.summary.latestDate})
-                  </div>
-                  <div className="text-lg sm:text-xl font-bold font-mono text-slate-900 mt-0.5">
-                    ₹{data.summary.closePrice.toFixed(2)}{' '}
-                    <span
-                      className={`text-xs font-medium ${
-                        (data.summary.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
-                      }`}
-                    >
-                      {data.summary.changePct !== null
-                        ? `(${data.summary.changePct >= 0 ? '+' : ''}${data.summary.changePct.toFixed(2)}%)`
-                        : ''}
-                    </span>
-                  </div>
-                  <div className="text-[10px] font-mono text-slate-400">
-                    Bhavcopy Scanner Basis
-                  </div>
-                </div>
-
-                {/* 2. Current Live Price vs Scanner EOD */}
-                {(() => {
-                  const quoteFreshness =
-                    liveQuote?.available && liveQuote.livePrice !== null
-                      ? evaluateQuoteFreshness({
-                          lastUpdated: liveQuote.lastUpdated,
-                          marketTimeUnixSec: liveQuote.marketTimestampSec,
-                          marketTimeIst: liveQuote.marketTimeIst,
-                          marketDateIst: liveQuote.marketDateIst,
-                          marketState: liveQuote.marketState,
-                        })
-                      : null;
-                  const showLiveGreen = Boolean(quoteFreshness?.isLive);
-                  return (
-                <div
-                  className={`border rounded-md px-3.5 py-2 text-left md:text-right w-full sm:w-auto sm:min-w-[210px] ${
-                    liveQuote?.available && liveQuote.livePrice !== null
-                      ? quoteFreshness?.isStale
-                        ? 'bg-amber-50/70 border-rose-300'
-                        : quoteFreshness?.isMarketClosed
-                          ? 'bg-slate-50 border-slate-300'
-                          : liveQuote.livePrice >= data.summary.closePrice
-                            ? 'bg-emerald-50/60 border-emerald-200'
-                            : 'bg-rose-50/60 border-rose-200'
-                      : 'bg-amber-50/50 border-amber-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between md:justify-end gap-1.5 text-[10px] uppercase tracking-wide text-slate-600 font-mono">
-                    {showLiveGreen && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9px] tracking-wider">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        LIVE
-                      </span>
-                    )}
-                    <span>{quoteFreshness?.headerLabel ?? 'Current Live Price (vs EOD)'}</span>
-                    <button
-                      type="button"
-                      onClick={() => void loadLiveQuote(data.summary.symbol, true)}
-                      title="Refresh Yahoo live checking price"
-                      className="p-1 text-slate-600 hover:text-blue-700 rounded border border-slate-200 bg-white"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${liveQuoteLoading ? 'animate-spin' : ''}`} />
-                    </button>
-                  </div>
-
-                  {liveQuoteLoading && !liveQuote ? (
-                    <div className="text-xs font-mono text-slate-500 mt-1.5">
-                      Checking live price...
-                    </div>
-                  ) : liveQuote?.available && liveQuote.livePrice !== null ? (
-                    (() => {
-                      const diffInr = liveQuote.livePrice - data.summary.closePrice;
-                      const diffPct =
-                        data.summary.closePrice > 0
-                          ? (diffInr / data.summary.closePrice) * 100
-                          : null;
-                      const isUp = diffInr >= 0;
-                      return (
-                        <>
-                          <div className="text-xl font-bold font-mono text-slate-900 mt-0.5 flex flex-wrap items-center md:justify-end gap-1.5">
-                            <span>₹{liveQuote.livePrice.toFixed(2)}</span>
-                            {quoteFreshness?.badgeLabel && (
-                              <span
-                                title={quoteFreshness.reason ?? undefined}
-                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide text-white ${
-                                  quoteFreshness.isStale ? 'bg-rose-600' : 'bg-slate-600'
-                                }`}
-                              >
-                                {quoteFreshness.badgeLabel}
-                              </span>
-                            )}
-                            <span
-                              className={`text-xs font-semibold ${
-                                quoteFreshness?.isStale
-                                  ? 'text-slate-600'
-                                  : isUp
-                                    ? 'text-emerald-700'
-                                    : 'text-rose-700'
-                              }`}
-                            >
-                              {diffInr >= 0 ? '+' : ''}₹{diffInr.toFixed(2)}{' '}
-                              {diffPct !== null
-                                ? `(${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}%)`
-                                : ''}
-                            </span>
-                          </div>
-                          <div className="text-[10px] font-mono text-slate-500">
-                            {liveQuote.dayLow !== null && liveQuote.dayHigh !== null
-                              ? `Day ₹${liveQuote.dayLow.toFixed(2)}–₹${liveQuote.dayHigh.toFixed(2)} · `
-                              : ''}
-                            {liveQuote.marketTimeIst || 'Yahoo Finance'}
-                          </div>
-                        </>
-                      );
-                    })()
-                  ) : (
-                    <>
-                      <div className="text-xs font-mono font-semibold text-amber-800 mt-1.5">
-                        DATA NOT AVAILABLE
-                      </div>
-                      <div className="text-[10px] font-mono text-amber-700">
-                        Yahoo live quote unreachable
-                      </div>
-                    </>
-                  )}
-                </div>
-                  );
-                })()}
-              </div>
-            </div>
-
-            {/* Pipeline & Swing Indicators Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mt-5 pt-4 border-t border-slate-100 text-xs">
-              <div>
-                <div className="text-slate-500">30D Delivery A/B</div>
-                <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {data.summary.deliveryCategory}
-                </div>
-                <div className="text-[11px] font-mono text-slate-500">
-                  5D&gt;=60%: {data.summary.rolling5dGt60Count} · Day&gt;=60%: {data.summary.dailyGt60Count}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500">Deliv % &amp; Qty Ratio</div>
-                <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {data.summary.delivPer !== null ? `${data.summary.delivPer.toFixed(1)}%` : '—'}{' '}
-                  <span className="text-blue-700">
-                    ({data.summary.delivQtyRatio !== null ? `${data.summary.delivQtyRatio.toFixed(2)}x` : '—'})
-                  </span>
-                </div>
-                <div className="text-[11px] font-mono text-slate-500">
-                  Deliv Val: {data.summary.delivValueCr !== null ? `₹${data.summary.delivValueCr.toFixed(2)} Cr` : '—'}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500">RVOL &amp; Up/Dn Vol</div>
-                <div
-                  className={`mt-0.5 font-mono font-semibold ${
-                    data.summary.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-900'
-                  }`}
-                >
-                  {data.summary.rvol !== null ? `${data.summary.rvol.toFixed(2)}x` : 'WAIT'} ({data.summary.rvolBand})
-                </div>
-                <div className="text-[11px] font-mono text-slate-500">
-                  10D U/D: {data.summary.upDownVolRatio10d !== null ? `${data.summary.upDownVolRatio10d.toFixed(2)}x` : '—'}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500">EMA 21 / 44 &amp; RSI(14)</div>
-                <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {data.summary.ema21 !== null ? `₹${data.summary.ema21.toFixed(1)}` : '—'} /{' '}
-                  <span className="text-violet-700">
-                    {data.summary.ema44 !== null ? `₹${data.summary.ema44.toFixed(1)}` : '—'}
-                  </span>
-                </div>
-                <div className="text-[11px] font-mono text-slate-500">
-                  <span className={data.summary.ema21AboveEma44 ? 'text-emerald-700 font-semibold' : 'text-slate-600'}>
-                    {data.summary.ema21Cross44Bullish
-                      ? `21×44 (${data.summary.ema21Cross44DaysAgo ?? 0}d)`
-                      : data.summary.ema21AboveEma44
-                        ? '21>44 Bullish'
-                        : data.summary.ema21AboveEma44 === false
-                          ? '21<44'
-                          : data.summary.aboveEma21
-                            ? 'Above 21'
-                            : 'Below 21'}
-                  </span>{' '}
-                  · RSI: {data.summary.rsi14 !== null ? data.summary.rsi14.toFixed(1) : '—'}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500">ATR(14) &amp; Stop</div>
-                <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {data.summary.atrPct !== null ? `${data.summary.atrPct.toFixed(2)}%` : '—'}
-                </div>
-                <div className="text-[11px] font-mono text-slate-500">
-                  1.5x ATR Stop: {data.summary.suggestedStopLoss !== null ? `₹${data.summary.suggestedStopLoss}` : '—'}
-                </div>
-              </div>
-              <div>
-                <div className="text-slate-500">20D Turn &amp; High Dist</div>
-                <div
-                  className={`mt-0.5 font-mono font-semibold ${
-                    data.summary.liquidityPass ? 'text-emerald-700' : 'text-rose-700'
-                  }`}
-                >
-                  {data.summary.avgTurnover20DCr !== null
-                    ? `₹${data.summary.avgTurnover20DCr.toFixed(2)} Cr`
-                    : '—'}
-                </div>
-                <div className="text-[11px] font-mono text-slate-500">
-                  35D High: {data.summary.distFrom35dHighPct !== null ? `${data.summary.distFrom35dHighPct.toFixed(1)}%` : '—'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Set Price Alert Panel (localStorage-backed threshold alerts) */}
+          {/* Optional On-Demand Panels (Alerts / Compare) */}
           {alertPanelOpen && activeReferencePrice !== null && (
             <div id="price-alert-section">
               <PriceAlertPanel
                 symbol={data.summary.symbol}
                 currentPrice={activeReferencePrice}
-                suggestedStopLoss={data.summary.suggestedStopLoss}
+                suggestedStopLoss={actionPlan?.stopLoss ?? data.summary.suggestedStopLoss}
                 onClose={() => setAlertPanelOpen(false)}
               />
             </div>
           )}
 
-          {/* Stock Comparison Mode (Dual-Line RVOL & Delivery % Trends) */}
           {compareMode && (
             <div id="stock-comparison-section">
               <StockComparisonPanel
@@ -1187,262 +1187,64 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             </div>
           )}
 
-          {/* Burst Power Profile (252D Behavioral Classification + Hoverable Methodology Tooltip) */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-blue-700" />
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Burst Power Profile (252D Lookback Classification)
-                  </h3>
-                </div>
-
-                {/* Hoverable Methodology Tooltip Trigger */}
-                <div
-                  className="relative inline-block"
-                  onMouseEnter={() => setShowBurstTooltip(true)}
-                  onMouseLeave={() => setShowBurstTooltip(false)}
-                >
-                  <button
-                    type="button"
-                    onFocus={() => setShowBurstTooltip(true)}
-                    onBlur={() => setShowBurstTooltip(false)}
-                    onClick={() => setShowBurstTooltip((v) => !v)}
-                    aria-label="Burst Power Profile methodology"
-                    aria-expanded={showBurstTooltip}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded transition-colors"
-                  >
-                    <Info className="w-3.5 h-3.5 text-blue-700" />
-                    <span>Methodology</span>
-                  </button>
-
-                  {showBurstTooltip && (
-                    <div
-                      role="tooltip"
-                      className="fixed inset-x-3 top-20 sm:inset-x-auto sm:top-full sm:left-0 sm:mt-2 sm:absolute z-40 w-auto sm:w-96 max-h-[75vh] overflow-y-auto p-3.5 rounded-lg bg-slate-900 text-slate-100 shadow-xl border border-slate-700 text-[11px] leading-relaxed space-y-2"
-                    >
-                      <div className="font-semibold text-white flex items-center justify-between gap-1.5 border-b border-slate-700 pb-1.5">
-                        <span className="flex items-center gap-1.5">
-                          <Zap className="w-3.5 h-3.5 text-amber-400" />
-                          <span>252D Burst Power Score Explained in %</span>
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setShowBurstTooltip(false)}
-                          className="sm:hidden px-1.5 py-0.5 text-[10px] text-slate-300 bg-slate-800 rounded"
-                        >
-                          Close
-                        </button>
-                      </div>
-                      <p className="text-slate-300">
-                        Measures how often and how strongly a stock jumps <strong className="text-emerald-300">+5% or more (Upward)</strong> vs drops <strong className="text-rose-300">-5% or more (Downward)</strong> in a day over 1 year (252 sessions):
-                      </p>
-                      <div className="font-mono text-[10px] bg-slate-800/90 border border-slate-700 rounded p-2 space-y-1 text-slate-200">
-                        <div>• Burst Split (%): Upward % = Up Moves ÷ Total Big Moves (e.g. Up 80% / Down 20%)</div>
-                        <div>• Burst Intensity (0–100%): Up 20% vs Down 20% = equal strength; Up 25% vs Down 5% = strong uptrend</div>
-                        <div>• Weights: ±5–10% = 1× · ±10–19% = 2× · ±19%+ = 3×</div>
-                      </div>
-                      <ul className="space-y-1 text-slate-200">
-                        <li>
-                          <strong className="text-emerald-400">High-Intensity Accumulation:</strong>{' '}
-                          Upward Intensity ≥ 10% &amp; Up &gt; Down (or Net ≥ +5%) — buyers dominate big moves.
-                        </li>
-                        <li>
-                          <strong className="text-rose-400">Distribution Trend:</strong>{' '}
-                          Net ≤ -2%, or Downward Intensity ≥ 10% &amp; Down &gt; Up — crash/selling risk dominates.
-                        </li>
-                        <li>
-                          <strong className="text-sky-400">Consolidation Zone:</strong>{' '}
-                          Balanced (like Up 20% / Down 20% or 50% / 50% split) — sideways base-building.
-                        </li>
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {burstProfile ? (
-                <span
-                  className={`px-3 py-1 font-mono text-xs font-bold rounded-md border ${
-                    burstProfile.category === 'High-Intensity Accumulation'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                      : burstProfile.category === 'Distribution Trend'
-                        ? 'bg-rose-50 text-rose-800 border-rose-300'
-                        : burstProfile.category === 'Consolidation Zone'
-                          ? 'bg-blue-50 text-blue-800 border-blue-300'
-                          : 'bg-amber-50 text-amber-800 border-amber-300'
-                  }`}
-                >
-                  {burstProfile.category} · {burstProfile.shortTag}
-                </span>
-              ) : (
-                <span className="px-2.5 py-1 font-mono text-[11px] text-slate-500 bg-slate-100 border border-slate-200 rounded-md">
-                  Evaluating 252D Profile...
-                </span>
-              )}
-            </div>
-
-            {burstProfile ? (
-              <div className="mt-3 space-y-3">
-                <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span className="font-semibold text-slate-900">{burstProfile.headline}</span>{' '}
-                    <span className="text-slate-600">{burstProfile.rationale}</span>
-                  </div>
-                  <span className="font-mono text-[11px] text-slate-500 shrink-0">
-                    Window: {burstProfile.lookbackDays}D
-                  </span>
-                </div>
-
-                {/* Clear % Breakdown Grid for This Stock */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
-                  <div className="bg-emerald-50/40 border border-emerald-200 rounded-md p-2.5">
-                    <div className="text-[10px] font-sans text-emerald-800 font-medium">
-                      Upward Burst % (Gain Power)
-                    </div>
-                    <div className="text-base font-bold text-emerald-700 mt-0.5 tabular-nums">
-                      {burstProfile.upwardNorm !== null ? `Up ${burstProfile.upwardNorm.toFixed(1)}%` : 'N/A'}
-                    </div>
-                    <div className="text-[10px] text-slate-600">
-                      {burstProfile.upwardSharePct !== null
-                        ? `${burstProfile.upwardSharePct}% of bursts · ${burstProfile.upDaysTotal} days (${burstProfile.upwardDayRatePct}%)`
-                        : '—'}
-                    </div>
-                  </div>
-                  <div className="bg-rose-50/40 border border-rose-200 rounded-md p-2.5">
-                    <div className="text-[10px] font-sans text-rose-800 font-medium">
-                      Downward Burst % (Drop Risk)
-                    </div>
-                    <div className="text-base font-bold text-rose-700 mt-0.5 tabular-nums">
-                      {burstProfile.downwardNorm !== null ? `Down ${burstProfile.downwardNorm.toFixed(1)}%` : 'N/A'}
-                    </div>
-                    <div className="text-[10px] text-slate-600">
-                      {burstProfile.downwardSharePct !== null
-                        ? `${burstProfile.downwardSharePct}% of bursts · ${burstProfile.downDaysTotal} days (${burstProfile.downwardDayRatePct}%)`
-                        : '—'}
-                    </div>
-                  </div>
-                  <div className="bg-slate-50/70 border border-slate-200 rounded-md p-2.5">
-                    <div className="text-[10px] font-sans text-slate-500">
-                      Net Burst % (Up − Down)
-                    </div>
-                    <div
-                      className={`text-base font-bold mt-0.5 tabular-nums ${
-                        (burstProfile.netNorm ?? 0) > 0
-                          ? 'text-emerald-700'
-                          : (burstProfile.netNorm ?? 0) < 0
-                            ? 'text-rose-700'
-                            : 'text-slate-800'
-                      }`}
-                    >
-                      {burstProfile.netNorm !== null
-                        ? `${burstProfile.netNorm >= 0 ? '+' : ''}${burstProfile.netNorm.toFixed(1)}%`
-                        : 'N/A'}
-                    </div>
-                    <div className="text-[10px] text-slate-500">
-                      {burstProfile.netEdgePct !== null
-                        ? `Split Edge: ${burstProfile.netEdgePct >= 0 ? '+' : ''}${burstProfile.netEdgePct}%`
-                        : '—'}
-                    </div>
-                  </div>
-                  <div className="bg-slate-50/70 border border-slate-200 rounded-md p-2.5">
-                    <div className="text-[10px] font-sans text-slate-500">Profile Classification</div>
-                    <div className="text-xs font-bold text-slate-900 mt-1 leading-snug">
-                      {burstProfile.category}
-                    </div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">
-                      Raw +{burstProfile.upwardRaw ?? '—'} / -{burstProfile.downwardRaw ?? '—'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Visual Upward % vs Downward % Split Bar */}
-                {burstProfile.upwardSharePct !== null && burstProfile.downwardSharePct !== null && (
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-mono text-slate-600">
-                      <span className="text-emerald-700 font-semibold">
-                        Upward Share: {burstProfile.upwardSharePct}% (Intensity {burstProfile.upwardNorm?.toFixed(1)}%)
-                      </span>
-                      <span className="text-rose-700 font-semibold">
-                        Downward Share: {burstProfile.downwardSharePct}% (Intensity {burstProfile.downwardNorm?.toFixed(1)}%)
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full overflow-hidden bg-slate-200 flex">
-                      <div
-                        className="bg-emerald-500 h-full"
-                        style={{
-                          width: `${
-                            burstProfile.upwardSharePct === 0 && burstProfile.downwardSharePct === 0
-                              ? 50
-                              : burstProfile.upwardSharePct
-                          }%`,
-                        }}
-                      />
-                      <div
-                        className="bg-rose-500 h-full"
-                        style={{
-                          width: `${
-                            burstProfile.upwardSharePct === 0 && burstProfile.downwardSharePct === 0
-                              ? 50
-                              : burstProfile.downwardSharePct
-                          }%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Always-visible Plain-English % Definition Guide */}
-                <div className="text-[11px] bg-blue-50/50 border border-blue-200 rounded-md px-3 py-2 text-slate-700 leading-relaxed">
-                  <strong className="text-slate-900">How to read Burst Score in %:</strong>{' '}
-                  <strong>Upward %</strong> measures big <code>+5%+</code> rally days and{' '}
-                  <strong>Downward %</strong> measures big <code>-5%+</code> crash days over the past year ({burstProfile.lookbackDays} sessions).
-                  Example: <span className="font-mono font-semibold text-slate-900">Up 20% / Down 20%</span> means equal buying &amp; selling bursts (50% / 50% sideways);{' '}
-                  <span className="font-mono font-semibold text-emerald-700">Up 25% / Down 5%</span> means buyers dominate ~83% vs 17%;{' '}
-                  <span className="font-mono font-semibold text-rose-700">Up 5% / Down 25%</span> warns sellers dominate ~83% vs 17%.
-                </div>
-              </div>
-            ) : (
-              <div className="mt-3 text-xs text-slate-500">
-                Computing 252D Burst Power Profile from Yahoo OHLCV &amp; NSE Bhavcopy sessions...
-              </div>
-            )}
-          </div>
-
-          {/* Open-Source v3 Swing Bot Phase 1-8 Audit (All Prompt Parameters: Burst Power, Bulk/Block Deals, Piotroski, Graham/DCF, Wyckoff/VCP, Fast Triggers, Risk & Score) */}
-          <div id="v3-bot-audit">
-            <BotStockAuditCard
-              symbol={data.summary.symbol}
-              externalRefreshSeq={externalRefreshSeq}
-              onAnalysisLoaded={setBotAnalysis}
-            />
-          </div>
-
-          {/* Trend Strength Score (0-100): EPS Growth Delta + RVOL Intensity + Delivery Consistency */}
-          <TrendStrengthCard data={data} />
-
-          {/* T1 / T2 / T3 Specification & Active Stock Gate Check */}
-          <SwingTierSpecPanel
-            defaultOpen={false}
-            activeStock={data.summary}
-            compactToggleLabel={`Swing Tier Spec (${data.summary.symbol}: ${data.summary.swingTier})`}
+          {/* Automatic Cached News/Catalyst Sentiment Badge & Saved Broker/Research Note */}
+          <NewsCatalystAndBrokerBar
+            symbol={data.summary.symbol}
+            stockNews={stockNews}
+            stockNewsLoading={stockNewsLoading}
+            catalystData={catalystData}
+            catalystLoading={catalystLoading}
+            actionPlan={actionPlan}
           />
 
-          {/* Session Price Chart with Daily Price / 30-Day Rolling Volatility / RSI Divergence Toggle */}
-          {chartModel && activePoint && (
+          {/* FII / DII / MF Ownership & Recent Activity Check */}
+          <FiiDiiMfOwnershipCard
+            symbol={data.summary.symbol}
+            fundamentals={data.fundamentals}
+            phase5Accumulation={data.phase5Accumulation}
+            catalystData={catalystData}
+          />
+
+          {/* Plain-Language Decision Brief (Hinglish default | हिंदी | English) */}
+          <StockDecisionBrief
+            input={{
+              summary: data.summary,
+              fundamentals: data.fundamentals,
+              catalystData,
+              stockNews,
+              signals: data.signals,
+              livePrice: quotePresentation?.livePriceForActionPlan ?? null,
+            }}
+          />
+
+          {/* On-Demand AI Setup Intelligence & Conflict Cross-Check */}
+          <AiSetupIntelligenceCard
+            input={{
+              summary: data.summary,
+              fundamentals: data.fundamentals,
+              catalystData,
+              stockNews,
+              signals: data.signals,
+              livePrice: quotePresentation?.livePriceForActionPlan ?? null,
+            }}
+          />
+
+          {/* Interactive Candlestick & Quantitative Overlay Chart */}
+          {data.history.length > 0 && (
             <div id="stock-price-chart" className="bg-white border border-slate-200 rounded-lg p-5">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-slate-900">
-                      {chartOverlayMode === 'VOLATILITY_ATR'
-                        ? 'Price + 30-Day Rolling Volatility (1.5× ATR Envelope & Contraction Precursors)'
-                        : chartOverlayMode === 'RSI_DIVERGENCE'
-                          ? 'Price + Automated Wilder RSI(14) Divergence Detector'
-                          : `${data.history.length}-Session Bhavcopy Price, EMA21, EMA44, Volume & Delivery %`}
+                      {chartOverlayMode === 'CANDLESTICK'
+                        ? `${data.summary.symbol} Bhavcopy Candlestick Chart (${data.history.length} Sessions)`
+                        : chartOverlayMode === 'VOLATILITY_ATR'
+                          ? 'Price + 30-Day Rolling Volatility (1.5× ATR Envelope & Contraction Precursors)'
+                          : chartOverlayMode === 'RSI_DIVERGENCE'
+                            ? 'Price + Automated Wilder RSI(14) Divergence Detector'
+                            : `${data.history.length}-Session Bhavcopy Price, EMA21, EMA44, Volume & Delivery %`}
                     </h3>
-                    {chartOverlayMode === 'VOLATILITY_ATR' && (
+                    {chartOverlayMode === 'VOLATILITY_ATR' && chartModel && (
                       <span
                         className={`text-[11px] font-mono font-semibold ${
                           chartModel.latestVolMetric?.isSqueeze
@@ -1461,20 +1263,33 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     )}
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {chartOverlayMode === 'VOLATILITY_ATR'
-                      ? 'Shaded channel shows EMA21 ± 1.5× ATR(14); green bands mark ATR compression (<0.88× 30D mean) signaling breakout precursors'
-                      : chartOverlayMode === 'RSI_DIVERGENCE'
-                        ? 'Green trendlines flag Bullish Divergence (Price LL + RSI HL / HL + LL); Red trendlines flag Bearish Divergence (Price HH + RSI LH / LH + HH)'
-                        : 'Hover across sessions to inspect OHLC, EMA21, EMA44, Turnover, and Delivery %'}
+                    {chartOverlayMode === 'CANDLESTICK'
+                      ? 'Free NSE Bhavcopy OHLCV candlesticks with EMA21/44 and Buy Zone, Max Chase Cap & Stop-Loss levels'
+                      : chartOverlayMode === 'VOLATILITY_ATR'
+                        ? 'Shaded channel shows EMA21 ± 1.5× ATR(14); green bands mark ATR compression (<0.88× 30D mean) signaling breakout precursors'
+                        : chartOverlayMode === 'RSI_DIVERGENCE'
+                          ? 'Green trendlines flag Bullish Divergence (Price LL + RSI HL / HL + LL); Red trendlines flag Bearish Divergence (Price HH + RSI LH / LH + HH)'
+                          : 'Hover across sessions to inspect OHLC, EMA21, EMA44, Turnover, and Delivery %'}
                   </p>
                 </div>
 
-                {/* Segmented Toggle: Daily Price & Delivery vs 30D ATR Volatility vs RSI Divergence */}
                 <div
                   role="group"
                   aria-label="Chart overlay mode"
                   className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md text-xs self-start lg:self-auto shrink-0"
                 >
+                  <button
+                    type="button"
+                    onClick={() => setChartOverlayMode('CANDLESTICK')}
+                    aria-pressed={chartOverlayMode === 'CANDLESTICK'}
+                    className={`px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                      chartOverlayMode === 'CANDLESTICK'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Candlestick + Levels
+                  </button>
                   <button
                     type="button"
                     onClick={() => setChartOverlayMode('PRICE_DELIV')}
@@ -1485,7 +1300,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    Daily Price &amp; Delivery
+                    Price &amp; Delivery %
                   </button>
                   <button
                     type="button"
@@ -1498,7 +1313,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     }`}
                   >
                     <Activity className="w-3.5 h-3.5 text-blue-700" />
-                    30D Volatility (ATR)
+                    30D ATR
                   </button>
                   <button
                     type="button"
@@ -1520,6 +1335,22 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   </button>
                 </div>
               </div>
+
+              {chartOverlayMode === 'CANDLESTICK' ? (
+                <BhavcopyCandlestickChart
+                  symbol={data.summary.symbol}
+                  history={data.history}
+                  levels={{
+                    buyZoneLow: actionPlan?.buyZoneLow ?? null,
+                    buyZoneHigh: actionPlan?.buyZoneHigh ?? null,
+                    maxChaseCap: actionPlan?.maxChaseCap ?? null,
+                    stopLoss: actionPlan?.stopLoss ?? null,
+                    uTurnTarget: actionPlan?.uTurnTarget ?? null,
+                    uTurnStopLoss: actionPlan?.uTurnStopLoss ?? null,
+                  }}
+                />
+              ) : chartModel && activePoint ? (
+                <>
 
               {/* Hover Inspection Readout Strip */}
               {chartOverlayMode === 'PRICE_DELIV' ? (
@@ -2182,301 +2013,271 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   </span>
                 </div>
               )}
+                </>
+              ) : null}
             </div>
           )}
 
-          {/* Automated RSI(14) Divergence Detection Engine */}
-          {rsiDivergence && (
-            <RsiDivergenceCard
-              symbol={data.summary.symbol}
-              analysis={rsiDivergence}
-              selectedDivergenceId={selectedDivergenceId}
-              onInspectDivergence={(sig: RsiDivergenceSignal) => {
-                setChartOverlayMode('RSI_DIVERGENCE');
-                setSelectedDivergenceId(sig.id);
-                setHoverIdx(sig.to.index);
-                document
-                  .getElementById('stock-price-chart')
-                  ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-              }}
-            />
-          )}
-
-          {/* 30-Day Cumulative Institutional Flow (Delivery Quantity Trends) */}
-          <InstitutionalFlowChart symbol={data.summary.symbol} history={data.history} />
-
-          {/* 14-Day Price & Return Correlation Matrix vs Top-3 Sector Peers */}
-          <PeerCorrelationMatrixCard
-            initialData={data.peerCorrelation}
-            symbol={data.summary.symbol}
-            onSelectSymbol={onSelectSymbol}
-          />
-
-          {/* EPS Drop Active Rejection Banner */}
-          {data.fundamentals?.epsPrev !== null && data.fundamentals?.epsPrev !== undefined && data.fundamentals?.epsCurr !== null && data.fundamentals?.epsCurr !== undefined && data.fundamentals.epsCurr < data.fundamentals.epsPrev && (
-            <div className="bg-rose-50 border border-rose-200 rounded-lg p-4 flex items-center gap-3">
-              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
-              <div>
-                <div className="text-xs font-bold text-rose-900 uppercase">
-                  REJECTED: EPS DROP ACTIVE ({(((data.fundamentals.epsCurr - data.fundamentals.epsPrev) / Math.abs(data.fundamentals.epsPrev)) * 100).toFixed(1)}%)
-                </div>
-                <div className="text-xs text-rose-700 mt-0.5">
-                  Quarterly EPS declined from ₹{data.fundamentals.epsPrev.toFixed(2)} to ₹{data.fundamentals.epsCurr.toFixed(2)}. Fundamental Contradiction gate rejects this stock in Deep-Dive.
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Seasonality Heatmap (3-Year Monthly Returns) */}
-          {data.seasonality && data.seasonality.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">3-Year Seasonality Heatmap</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Historical monthly return averages ({data.summary.symbol}). Current month historically {data.currentMonthNegative ? 'Negative (Applied -5 Score Penalty)' : 'Positive'}.
-                  </p>
-                </div>
-                {data.currentMonthNegative && (
-                  <span className="px-2 py-0.5 text-[11px] font-mono font-semibold bg-rose-50 text-rose-800 border border-rose-200 rounded">
-                    Current Month Negative (-5 Penalty)
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-2">
-                {data.seasonality.map((s, idx) => (
-                  <div
-                    key={idx}
-                    className={`p-2.5 rounded border text-center ${
-                      s.isPositive
-                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                        : 'bg-rose-50/70 border-rose-200 text-rose-900'
+          {/* Deep-Dive Sub-Navigation Tabs (Clean Order, Zero Scroll Wall) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-1.5 flex flex-wrap items-center justify-between gap-2">
+            <div role="tablist" aria-label="Stock analysis sections" className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  { id: 'SETUP', label: 'Technical & U-Turn' },
+                  { id: 'FUNDAMENTALS', label: 'Fundamentals & Filings' },
+                  { id: 'NEWS_PEERS', label: 'News, Catalysts & Peers' },
+                  { id: 'EXECUTION', label: 'Bot, Backtest & Research' },
+                ] as const
+              ).map((tab) => {
+                const active = activeSectionTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setActiveSectionTab(tab.id)}
+                    className={`min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                   >
-                    <div className="text-xs font-bold">{s.month}</div>
-                    <div className={`text-sm font-mono font-semibold mt-1 ${s.isPositive ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      {s.avgReturnPct >= 0 ? '+' : ''}{s.avgReturnPct.toFixed(1)}%
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 px-1">
+              <button
+                type="button"
+                onClick={handleDownloadLogicReport}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileText className="w-3.5 h-3.5 text-slate-500" />
+                <span>Logic JSON</span>
+              </button>
+              {onAskAiResearch && (
+                <button
+                  type="button"
+                  onClick={() => onAskAiResearch(data.summary.symbol)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  <span>Ask AI Desk</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {activeSectionTab === 'SETUP' && (
+            <div className="space-y-6">
+              {/* Swing Indicators Strip */}
+              <div className="bg-white border border-slate-200 rounded-lg p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Swing Technical &amp; Delivery Summary
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-600">
+                    <span>
+                      {data.summary.ema21Cross44Bullish
+                        ? `EMA 21×44 Cross (${data.summary.ema21Cross44DaysAgo ?? 0}d)`
+                        : data.summary.ema21AboveEma44
+                          ? 'EMA 21 > EMA 44'
+                          : data.summary.ema21AboveEma44 === false
+                            ? 'EMA 21 < EMA 44'
+                            : 'EMA Stack'}
+                    </span>
+                    {data.summary.isIpo && (
+                      <>
+                        <span>·</span>
+                        <span>IPO Listed {data.summary.listingDate}</span>
+                      </>
+                    )}
+                    {rsiDivergence?.latestDivergence && (
+                      <>
+                        <span>·</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const div = rsiDivergence.latestDivergence!;
+                            setChartOverlayMode('RSI_DIVERGENCE');
+                            setSelectedDivergenceId(div.id);
+                            setHoverIdx(div.to.index);
+                            document
+                              .getElementById('stock-price-chart')
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                          }}
+                          className={`font-semibold hover:underline ${
+                            rsiDivergence.latestDivergence.polarity === 'BULLISH'
+                              ? 'text-emerald-700'
+                              : 'text-rose-700'
+                          }`}
+                        >
+                          {rsiDivergence.latestDivergence.shortLabel} ({rsiDivergence.latestDivergence.barsSinceEnd}d ago)
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 text-xs">
+                  <div>
+                    <div className="text-slate-500">30D Delivery A/B</div>
+                    <div className="mt-0.5 font-mono font-semibold text-slate-900">
+                      {data.summary.deliveryCategory}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      5D&gt;=60%: {data.summary.rolling5dGt60Count} · Day&gt;=60%: {data.summary.dailyGt60Count}
                     </div>
                   </div>
-                ))}
+                  <div>
+                    <div className="text-slate-500">Deliv % &amp; Qty Ratio</div>
+                    <div className="mt-0.5 font-mono font-semibold text-slate-900">
+                      {data.summary.delivPer !== null ? `${data.summary.delivPer.toFixed(1)}%` : '—'}{' '}
+                      <span className="text-blue-700">
+                        ({data.summary.delivQtyRatio !== null ? `${data.summary.delivQtyRatio.toFixed(2)}x` : '—'})
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      Deliv Val: {data.summary.delivValueCr !== null ? `₹${data.summary.delivValueCr.toFixed(2)} Cr` : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">RVOL &amp; Up/Dn Vol</div>
+                    <div
+                      className={`mt-0.5 font-mono font-semibold ${
+                        data.summary.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-900'
+                      }`}
+                    >
+                      {data.summary.rvol !== null ? `${data.summary.rvol.toFixed(2)}x` : 'WAIT'} ({data.summary.rvolBand})
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      10D U/D: {data.summary.upDownVolRatio10d !== null ? `${data.summary.upDownVolRatio10d.toFixed(2)}x` : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">EMA 21 / 44 &amp; RSI(14)</div>
+                    <div className="mt-0.5 font-mono font-semibold text-slate-900">
+                      {data.summary.ema21 !== null ? `₹${data.summary.ema21.toFixed(1)}` : '—'} /{' '}
+                      <span className="text-violet-700">
+                        {data.summary.ema44 !== null ? `₹${data.summary.ema44.toFixed(1)}` : '—'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      RSI: {data.summary.rsi14 !== null ? data.summary.rsi14.toFixed(1) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">ATR(14) &amp; Stop</div>
+                    <div className="mt-0.5 font-mono font-semibold text-slate-900">
+                      {data.summary.atrPct !== null ? `${data.summary.atrPct.toFixed(2)}%` : '—'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      1.5x ATR Stop: {data.summary.suggestedStopLoss !== null ? `₹${data.summary.suggestedStopLoss}` : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500">20D Turn &amp; High Dist</div>
+                    <div
+                      className={`mt-0.5 font-mono font-semibold ${
+                        data.summary.liquidityPass ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    >
+                      {data.summary.avgTurnover20DCr !== null
+                        ? `₹${data.summary.avgTurnover20DCr.toFixed(2)} Cr`
+                        : '—'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      35D High: {data.summary.distFrom35dHighPct !== null ? `${data.summary.distFrom35dHighPct.toFixed(1)}%` : '—'}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* U-Turn Strategy Monitor */}
+              <UTurnStrategyMonitor
+                symbol={data.summary.symbol}
+                latestDate={data.summary.latestDate}
+                currentClose={data.summary.closePrice}
+                detectedPeakPrice={detectedPeak.price}
+                detectedPeakDate={detectedPeak.date}
+                epsPrev={data.fundamentals?.epsPrev ?? null}
+                epsCurr={data.fundamentals?.epsCurr ?? null}
+                epsPrevPeriod={data.fundamentals?.epsPrevPeriod}
+                epsCurrPeriod={data.fundamentals?.epsCurrPeriod}
+                trailingPE={data.fundamentals?.trailingPE ?? null}
+                liveDeliveryPct={data.summary.delivPer}
+                liveRvol={data.summary.rvol}
+                onSelectSymbol={onSelectSymbol}
+                onSendToRisk={onSendToRisk}
+              />
+
+              {/* Automated RSI(14) Divergence Detection Engine */}
+              {rsiDivergence && (
+                <RsiDivergenceCard
+                  symbol={data.summary.symbol}
+                  analysis={rsiDivergence}
+                  selectedDivergenceId={selectedDivergenceId}
+                  onInspectDivergence={(sig: RsiDivergenceSignal) => {
+                    setChartOverlayMode('RSI_DIVERGENCE');
+                    setSelectedDivergenceId(sig.id);
+                    setHoverIdx(sig.to.index);
+                    document
+                      .getElementById('stock-price-chart')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                  }}
+                />
+              )}
+
+              {/* 30-Day Cumulative Institutional Flow */}
+              <InstitutionalFlowChart symbol={data.summary.symbol} history={data.history} />
+
+              {/* Trend Strength Score */}
+              <TrendStrengthCard data={data} />
+
+              {/* T1 / T2 / T3 Specification */}
+              <SwingTierSpecPanel
+                defaultOpen={false}
+                activeStock={data.summary}
+                compactToggleLabel={`Swing Tier Spec (${data.summary.symbol}: ${data.summary.swingTier})`}
+              />
             </div>
           )}
 
-          {/* 5-Year Dividend Payout History & Long-Term Stock Performance (Recharts) */}
-          <DividendHistoryChartCard
-            symbol={data.summary.symbol}
-            externalRefreshSeq={externalRefreshSeq}
-          />
-
-          {/* Mandatory Fundamental Verification + 2-Quarterly EPS & Remaining Strength */}
-          <QuarterlyEpsValuationPanel
-            symbol={data.summary.symbol}
-            summary={data.summary}
-            fundamentals={data.fundamentals}
-            detectedPeakPrice={detectedPeak.price}
-            detectedPeakDate={detectedPeak.date}
-            verifying={fundFetching}
-            onVerifyFundamentals={handleFetchLiveFundamentals}
-          />
-
-          {/* U-Turn Strategy Monitor (Peak Price & EPS Drop vs Live Delivery % & RVOL) */}
-          <UTurnStrategyMonitor
-            symbol={data.summary.symbol}
-            latestDate={data.summary.latestDate}
-            currentClose={data.summary.closePrice}
-            detectedPeakPrice={detectedPeak.price}
-            detectedPeakDate={detectedPeak.date}
-            epsPrev={data.fundamentals?.epsPrev ?? null}
-            epsCurr={data.fundamentals?.epsCurr ?? null}
-            epsPrevPeriod={data.fundamentals?.epsPrevPeriod}
-            epsCurrPeriod={data.fundamentals?.epsCurrPeriod}
-            trailingPE={data.fundamentals?.trailingPE ?? null}
-            liveDeliveryPct={data.summary.delivPer}
-            liveRvol={data.summary.rvol}
-            onSelectSymbol={onSelectSymbol}
-            onSendToRisk={onSendToRisk}
-          />
-
-          {/* 6-Month Delivery A/B Breakout Backtester */}
-          <StockBacktestCard symbol={data.summary.symbol} />
-
-          {/* ECMS Gemini Research Panel (Untouched ECMS Workflow) */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  ECMS Evidence-Aware Gemini Research (gemini-4-hydrogen)
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Replicates tools/ecms_gemini_research.py using verified Bhavcopy, Fundamental &amp; XBRL data. Supplementary research only, not a trade signal.
-                </p>
-              </div>
-              <div className="flex items-center gap-4 shrink-0">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={useSearchGrounding}
-                    onChange={(e) => setUseSearchGrounding(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-                  />
-                  Google Search Grounding
-                </label>
-                <button
-                  onClick={handleRunGeminiResearch}
-                  disabled={geminiLoading}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  {geminiLoading ? 'Analyzing...' : 'Analyze Stock'}
-                </button>
-              </div>
-            </div>
-
-            {geminiError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded text-xs text-rose-800">
-                {geminiError}
-              </div>
-            )}
-
-            {geminiReport && (
-              <div className="pt-4 border-t border-slate-100 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-3 font-mono text-xs">
-                    <span
-                      className={`font-semibold ${
-                        geminiReport.research_classification === 'STRONG'
-                          ? 'text-emerald-700'
-                          : geminiReport.research_classification === 'AVOID' ||
-                              geminiReport.research_classification === 'CAUTION'
-                            ? 'text-rose-700'
-                            : 'text-amber-700'
-                      }`}
-                    >
-                      Classification: {geminiReport.research_classification}
-                    </span>
-                    <span className="text-slate-400">·</span>
-                    <span className="text-slate-700">Confidence: {geminiReport.confidence}</span>
-                    <span className="text-slate-400">·</span>
-                    <span className="text-slate-500">{geminiReport.research_model}</span>
-                  </div>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    not_a_trade_signal=true
-                  </span>
-                </div>
-
-                <p className="text-xs leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded p-3.5">
-                  {geminiReport.analyst_conclusion}
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                  <div className="space-y-2">
+          {activeSectionTab === 'FUNDAMENTALS' && (
+            <div className="space-y-6">
+              {/* EPS Drop Active Rejection Banner */}
+              {data.fundamentals?.epsPrev !== null &&
+                data.fundamentals?.epsPrev !== undefined &&
+                data.fundamentals?.epsCurr !== null &&
+                data.fundamentals?.epsCurr !== undefined &&
+                data.fundamentals.epsCurr < data.fundamentals.epsPrev && (
+                  <div className="bg-rose-50 border border-rose-200 rounded-lg p-4 flex items-center gap-3">
+                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
                     <div>
-                      <div className="font-semibold text-slate-700">Business Quality</div>
-                      <p className="text-slate-600 mt-0.5">{geminiReport.business_quality}</p>
+                      <div className="text-xs font-bold text-rose-900 uppercase">
+                        REJECTED: EPS DROP ACTIVE ({(((data.fundamentals.epsCurr - data.fundamentals.epsPrev) / Math.abs(data.fundamentals.epsPrev)) * 100).toFixed(1)}%)
+                      </div>
+                      <div className="text-xs text-rose-700 mt-0.5">
+                        Quarterly EPS declined from ₹{data.fundamentals.epsPrev.toFixed(2)} to ₹{data.fundamentals.epsCurr.toFixed(2)}. Fundamental Contradiction gate rejects this stock in Deep-Dive.
+                      </div>
                     </div>
-                    <div>
-                      <div className="font-semibold text-slate-700">Financial Strength</div>
-                      <p className="text-slate-600 mt-0.5">{geminiReport.financial_strength}</p>
-                    </div>
-                    <div>
-                      <div className="font-semibold text-slate-700">Growth &amp; Profitability</div>
-                      <p className="text-slate-600 mt-0.5">{geminiReport.growth_and_profitability}</p>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div>
-                      <div className="font-semibold text-slate-700">Debt &amp; Cashflow</div>
-                      <p className="text-slate-600 mt-0.5">{geminiReport.debt_and_cashflow}</p>
-                    </div>
-                    <div>
-                      <div className="font-semibold text-slate-700">Valuation &amp; Sector Context</div>
-                      <p className="text-slate-600 mt-0.5">
-                        {geminiReport.valuation} — {geminiReport.sector_context}
-                      </p>
-                    </div>
-                    <div>
-                      <div className="font-semibold text-slate-700">Latest Results &amp; Filings</div>
-                      <p className="text-slate-600 mt-0.5">
-                        {geminiReport.latest_results_and_announcements}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
-                  <div>
-                    <div className="font-semibold text-emerald-700 mb-1">Positive Factors</div>
-                    <ul className="space-y-1 text-slate-600 list-disc list-inside">
-                      {geminiReport.positive_factors.length > 0 ? (
-                        geminiReport.positive_factors.map((f, i) => <li key={i}>{f}</li>)
-                      ) : (
-                        <li>None identified</li>
-                      )}
-                    </ul>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-rose-700 mb-1">Negative Factors &amp; Red Flags</div>
-                    <ul className="space-y-1 text-slate-600 list-disc list-inside">
-                      {[...geminiReport.negative_factors, ...geminiReport.red_flags].length > 0 ? (
-                        [...geminiReport.negative_factors, ...geminiReport.red_flags].map((f, i) => (
-                          <li key={i}>{f}</li>
-                        ))
-                      ) : (
-                        <li>None flagged</li>
-                      )}
-                    </ul>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-amber-700 mb-1">Missing / Unverified Data</div>
-                    <ul className="space-y-1 text-slate-600 list-disc list-inside">
-                      {geminiReport.missing_or_unverified_data.length > 0 ? (
-                        geminiReport.missing_or_unverified_data.map((f, i) => <li key={i}>{f}</li>)
-                      ) : (
-                        <li>None reported</li>
-                      )}
-                    </ul>
-                  </div>
-                </div>
-
-                {geminiReport.web_search_queries && geminiReport.web_search_queries.length > 0 && (
-                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="font-semibold text-slate-600">Google Search Queries:</span>
-                    {geminiReport.web_search_queries.map((q, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded font-mono text-[10px] text-slate-600"
-                      >
-                        {q}
-                      </span>
-                    ))}
                   </div>
                 )}
 
-                {geminiReport.grounding_sources && geminiReport.grounding_sources.length > 0 && (
-                  <div className="pt-2 border-t border-slate-100 text-xs">
-                    <div className="font-semibold text-slate-700 mb-1">Google Search Sources</div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                      {geminiReport.grounding_sources.map((src, i) => (
-                        <a
-                          key={i}
-                          href={src.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-blue-700 hover:underline inline-flex items-center gap-1"
-                        >
-                          {src.title}
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+              {/* Mandatory Fundamental Verification + 2-Quarterly EPS & Remaining Strength */}
+              <QuarterlyEpsValuationPanel
+                symbol={data.summary.symbol}
+                summary={data.summary}
+                fundamentals={data.fundamentals}
+                detectedPeakPrice={detectedPeak.price}
+                detectedPeakDate={detectedPeak.date}
+                verifying={fundFetching}
+                onVerifyFundamentals={handleFetchLiveFundamentals}
+              />
 
-          {/* Fundamentals Scorecard + Valuation */}
+              {/* Fundamentals Scorecard + Valuation */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
@@ -2731,13 +2532,83 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             }}
           />
 
-          {/* Catalyst News: Recent Corporate Filings + Gemini 3-Bullet Bull/Bear/Neutral Sentiment */}
-          <CatalystNewsCard
-            symbol={data.summary.symbol}
-            externalRefreshSeq={externalRefreshSeq}
-          />
+              {/* 5-Year Dividend Payout History & Long-Term Stock Performance */}
+              <DividendHistoryChartCard
+                symbol={data.summary.symbol}
+                externalRefreshSeq={externalRefreshSeq}
+              />
 
-          {/* Latest News & Announcements (Free India Financial RSS + BSE Corporate Announcements) */}
+              {/* Official NSE XBRL Filings */}
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Official NSE Integrated XBRL Financial Filings ({data.xbrlFilings.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Direct filing links from outputs/v8_official_financial_results_filings.csv
+                    </p>
+                  </div>
+                </div>
+                {data.xbrlFilings.length === 0 ? (
+                  <div className="p-6 text-xs text-slate-500">
+                    No official XBRL filings indexed for {data.summary.symbol}.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
+                          <th className="py-2 px-4">Period End</th>
+                          <th className="py-2 px-3">Publication Date</th>
+                          <th className="py-2 px-3">Filing Description</th>
+                          <th className="py-2 px-3">Status</th>
+                          <th className="py-2 px-4 text-right">Official XBRL</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {data.xbrlFilings.slice(0, 12).map((f, idx) => (
+                          <tr key={idx}>
+                            <td className="py-2 px-4 font-mono text-slate-700">
+                              {f.financialPeriodEnd}
+                            </td>
+                            <td className="py-2 px-3 font-mono text-slate-600">
+                              {f.publicationDate}
+                            </td>
+                            <td className="py-2 px-3 text-slate-800">{f.filingDescription}</td>
+                            <td className="py-2 px-3 font-mono text-emerald-700">
+                              {f.publicationDateStatus}
+                            </td>
+                            <td className="py-2 px-4 text-right">
+                              <a
+                                href={f.officialFilingUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium"
+                              >
+                                View XML
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeSectionTab === 'NEWS_PEERS' && (
+            <div className="space-y-6">
+              {/* Catalyst News: Recent Corporate Filings + Gemini 3-Bullet Bull/Bear/Neutral Sentiment */}
+              <CatalystNewsCard
+                symbol={data.summary.symbol}
+                externalRefreshSeq={externalRefreshSeq}
+              />
+
+              {/* Latest News & Announcements (Free India Financial RSS + BSE Corporate Announcements) */}
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
               <div>
@@ -2791,7 +2662,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     key={`${item.id || item.source}-${idx}`}
                     className={`px-5 py-3 transition-colors ${
                       item.isRiskAlert
-                        ? 'bg-rose-50/90 border-l-4 border-l-rose-600'
+                        ? 'bg-rose-50/90 border-y border-rose-200'
                         : 'hover:bg-slate-50/70'
                     }`}
                   >
@@ -2854,99 +2725,429 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             onRefresh={() => void loadCatalysts(data.summary.symbol, true)}
           />
 
-          {/* Paper Trading BUY / SELL Journal & Strategy Profit Tracker */}
-          <div id="paper-trading-section">
-            <PaperTradingPanel
-              symbol={data.summary.symbol}
-              currentClose={data.summary.closePrice}
-              livePrice={liveQuote?.available ? liveQuote.livePrice : null}
-              suggestedStopLoss={data.summary.suggestedStopLoss}
-              defaultStrategyTag={
-                data.summary.uTurnStatus === 'ACTIVE_TRIGGER' ||
-                data.summary.uTurnStatus === 'CONFIRMED_SUPPORT'
-                  ? 'U-Turn'
-                  : data.summary.swingTier === 'TIER_1_READY'
-                    ? 'Swing Tier 1'
-                    : 'v3 Bot'
-              }
-              onSelectSymbol={onSelectSymbol}
-              externalSeq={paperSeq}
-            />
-          </div>
-
-          {/* Personal Trade Journal (Entry/Exit Notes, Sentiment & Lessons Learned) */}
-          <TradeJournalPanel
+          {/* 14-Day Price & Return Correlation Matrix vs Top-3 Sector Peers */}
+          <PeerCorrelationMatrixCard
+            initialData={data.peerCorrelation}
             symbol={data.summary.symbol}
-            latestDate={data.summary.latestDate}
-            currentClose={data.summary.closePrice}
-            suggestedStopLoss={data.summary.suggestedStopLoss}
-            defaultSetupTag={
-              data.summary.swingTier !== 'NONE'
-                ? data.summary.swingTier
-                : data.summary.uTurnStatus || ''
-            }
             onSelectSymbol={onSelectSymbol}
           />
 
-          {/* Official NSE XBRL Filings */}
-          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Official NSE Integrated XBRL Financial Filings ({data.xbrlFilings.length})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Direct filing links from outputs/v8_official_financial_results_filings.csv
-                </p>
+          {/* Seasonality Heatmap (3-Year Monthly Returns) */}
+          {data.seasonality && data.seasonality.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">3-Year Seasonality Heatmap</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Historical monthly return averages ({data.summary.symbol}). Current month historically {data.currentMonthNegative ? 'Negative (Applied -5 Score Penalty)' : 'Positive'}.
+                  </p>
+                </div>
+                {data.currentMonthNegative && (
+                  <span className="px-2 py-0.5 text-[11px] font-mono font-semibold bg-rose-50 text-rose-800 border border-rose-200 rounded">
+                    Current Month Negative (-5 Penalty)
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-2">
+                {data.seasonality.map((s, idx) => (
+                  <div
+                    key={idx}
+                    className={`p-2.5 rounded border text-center ${
+                      s.isPositive
+                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                        : 'bg-rose-50/70 border-rose-200 text-rose-900'
+                    }`}
+                  >
+                    <div className="text-xs font-bold">{s.month}</div>
+                    <div className={`text-sm font-mono font-semibold mt-1 ${s.isPositive ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      {s.avgReturnPct >= 0 ? '+' : ''}{s.avgReturnPct.toFixed(1)}%
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-            {data.xbrlFilings.length === 0 ? (
-              <div className="p-6 text-xs text-slate-500">
-                No official XBRL filings indexed for {data.summary.symbol}.
+          )}
+            </div>
+          )}
+
+          {activeSectionTab === 'EXECUTION' && (
+            <div className="space-y-6">
+              {/* Burst Power Profile (252D Behavioral Classification) */}
+              <div className="bg-white border border-slate-200 rounded-lg p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <Zap className="w-4 h-4 text-blue-700" />
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Burst Power Profile (252D Lookback Classification)
+                      </h3>
+                    </div>
+
+                    <div
+                      className="relative inline-block"
+                      onMouseEnter={() => setShowBurstTooltip(true)}
+                      onMouseLeave={() => setShowBurstTooltip(false)}
+                    >
+                      <button
+                        type="button"
+                        onFocus={() => setShowBurstTooltip(true)}
+                        onBlur={() => setShowBurstTooltip(false)}
+                        onClick={() => setShowBurstTooltip((v) => !v)}
+                        aria-label="Burst Power Profile methodology"
+                        aria-expanded={showBurstTooltip}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded transition-colors"
+                      >
+                        <Info className="w-3.5 h-3.5 text-blue-700" />
+                        <span>Methodology</span>
+                      </button>
+
+                      {showBurstTooltip && (
+                        <div
+                          role="tooltip"
+                          className="fixed inset-x-3 top-20 sm:inset-x-auto sm:top-full sm:left-0 sm:mt-2 sm:absolute z-40 w-auto sm:w-96 max-h-[75vh] overflow-y-auto p-3.5 rounded-lg bg-slate-900 text-slate-100 shadow-xl border border-slate-700 text-[11px] leading-relaxed space-y-2"
+                        >
+                          <div className="font-semibold text-white flex items-center justify-between gap-1.5 border-b border-slate-700 pb-1.5">
+                            <span className="flex items-center gap-1.5">
+                              <Zap className="w-3.5 h-3.5 text-amber-400" />
+                              <span>252D Burst Power Score Explained in %</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowBurstTooltip(false)}
+                              className="sm:hidden px-1.5 py-0.5 text-[10px] text-slate-300 bg-slate-800 rounded"
+                            >
+                              Close
+                            </button>
+                          </div>
+                          <p className="text-slate-300">
+                            Measures how often and how strongly a stock jumps <strong className="text-emerald-300">+5% or more (Upward)</strong> vs drops <strong className="text-rose-300">-5% or more (Downward)</strong> in a day over 1 year (252 sessions):
+                          </p>
+                          <div className="font-mono text-[10px] bg-slate-800/90 border border-slate-700 rounded p-2 space-y-1 text-slate-200">
+                            <div>• Burst Split (%): Upward % = Up Moves ÷ Total Big Moves (e.g. Up 80% / Down 20%)</div>
+                            <div>• Burst Intensity (0–100%): Up 20% vs Down 20% = equal strength; Up 25% vs Down 5% = strong uptrend</div>
+                            <div>• Weights: ±5–10% = 1× · ±10–19% = 2× · ±19%+ = 3×</div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {burstProfile ? (
+                    <span
+                      className={`px-3 py-1 font-mono text-xs font-bold rounded-md border ${
+                        burstProfile.category === 'High-Intensity Accumulation'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                          : burstProfile.category === 'Distribution Trend'
+                            ? 'bg-rose-50 text-rose-800 border-rose-300'
+                            : burstProfile.category === 'Consolidation Zone'
+                              ? 'bg-blue-50 text-blue-800 border-blue-300'
+                              : 'bg-amber-50 text-amber-800 border-amber-300'
+                      }`}
+                    >
+                      {burstProfile.category} · {burstProfile.shortTag}
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-1 font-mono text-[11px] text-slate-500 bg-slate-100 border border-slate-200 rounded-md">
+                      Evaluating 252D Profile...
+                    </span>
+                  )}
+                </div>
+
+                {burstProfile ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-slate-900">{burstProfile.headline}</span>{' '}
+                        <span className="text-slate-600">{burstProfile.rationale}</span>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500 shrink-0">
+                        Window: {burstProfile.lookbackDays}D
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+                      <div className="bg-emerald-50/40 border border-emerald-200 rounded-md p-2.5">
+                        <div className="text-[10px] font-sans text-emerald-800 font-medium">Upward Burst %</div>
+                        <div className="text-base font-bold text-emerald-700 mt-0.5 tabular-nums">
+                          {burstProfile.upwardNorm !== null ? `Up ${burstProfile.upwardNorm.toFixed(1)}%` : 'N/A'}
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          {burstProfile.upwardSharePct !== null
+                            ? `${burstProfile.upwardSharePct}% of bursts · ${burstProfile.upDaysTotal}d`
+                            : '—'}
+                        </div>
+                      </div>
+                      <div className="bg-rose-50/40 border border-rose-200 rounded-md p-2.5">
+                        <div className="text-[10px] font-sans text-rose-800 font-medium">Downward Burst %</div>
+                        <div className="text-base font-bold text-rose-700 mt-0.5 tabular-nums">
+                          {burstProfile.downwardNorm !== null ? `Down ${burstProfile.downwardNorm.toFixed(1)}%` : 'N/A'}
+                        </div>
+                        <div className="text-[10px] text-slate-600">
+                          {burstProfile.downwardSharePct !== null
+                            ? `${burstProfile.downwardSharePct}% of bursts · ${burstProfile.downDaysTotal}d`
+                            : '—'}
+                        </div>
+                      </div>
+                      <div className="bg-slate-50/70 border border-slate-200 rounded-md p-2.5">
+                        <div className="text-[10px] font-sans text-slate-500">Net Burst %</div>
+                        <div
+                          className={`text-base font-bold mt-0.5 tabular-nums ${
+                            (burstProfile.netNorm ?? 0) > 0
+                              ? 'text-emerald-700'
+                              : (burstProfile.netNorm ?? 0) < 0
+                                ? 'text-rose-700'
+                                : 'text-slate-800'
+                          }`}
+                        >
+                          {burstProfile.netNorm !== null
+                            ? `${burstProfile.netNorm >= 0 ? '+' : ''}${burstProfile.netNorm.toFixed(1)}%`
+                            : 'N/A'}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {burstProfile.netEdgePct !== null
+                            ? `Split Edge: ${burstProfile.netEdgePct >= 0 ? '+' : ''}${burstProfile.netEdgePct}%`
+                            : '—'}
+                        </div>
+                      </div>
+                      <div className="bg-slate-50/70 border border-slate-200 rounded-md p-2.5">
+                        <div className="text-[10px] font-sans text-slate-500">Classification</div>
+                        <div className="text-xs font-bold text-slate-900 mt-1 leading-snug">
+                          {burstProfile.category}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          Raw +{burstProfile.upwardRaw ?? '—'} / -{burstProfile.downwardRaw ?? '—'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-3 text-xs text-slate-500">
+                    Computing 252D Burst Power Profile from Yahoo OHLCV &amp; NSE Bhavcopy sessions...
+                  </div>
+                )}
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                      <th className="py-2 px-4">Period End</th>
-                      <th className="py-2 px-3">Publication Date</th>
-                      <th className="py-2 px-3">Filing Description</th>
-                      <th className="py-2 px-3">Status</th>
-                      <th className="py-2 px-4 text-right">Official XBRL</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.xbrlFilings.slice(0, 12).map((f, idx) => (
-                      <tr key={idx}>
-                        <td className="py-2 px-4 font-mono text-slate-700">
-                          {f.financialPeriodEnd}
-                        </td>
-                        <td className="py-2 px-3 font-mono text-slate-600">
-                          {f.publicationDate}
-                        </td>
-                        <td className="py-2 px-3 text-slate-800">{f.filingDescription}</td>
-                        <td className="py-2 px-3 font-mono text-emerald-700">
-                          {f.publicationDateStatus}
-                        </td>
-                        <td className="py-2 px-4 text-right">
-                          <a
-                            href={f.officialFilingUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium"
+
+              {/* Open-Source v3 Swing Bot Phase 1-8 Audit */}
+              <div id="v3-bot-audit">
+                <BotStockAuditCard
+                  symbol={data.summary.symbol}
+                  externalRefreshSeq={externalRefreshSeq}
+                  onAnalysisLoaded={setBotAnalysis}
+                />
+              </div>
+
+              {/* 6-Month Delivery A/B Breakout Backtester */}
+              <StockBacktestCard symbol={data.summary.symbol} />
+
+              {/* Paper Trading BUY / SELL Journal & Strategy Profit Tracker */}
+              <div id="paper-trading-section">
+                <PaperTradingPanel
+                  symbol={data.summary.symbol}
+                  currentClose={data.summary.closePrice}
+                  livePrice={liveQuote?.available ? liveQuote.livePrice : null}
+                  suggestedStopLoss={data.summary.suggestedStopLoss}
+                  defaultStrategyTag={
+                    data.summary.uTurnStatus === 'ACTIVE_TRIGGER' ||
+                    data.summary.uTurnStatus === 'CONFIRMED_SUPPORT'
+                      ? 'U-Turn'
+                      : data.summary.swingTier === 'TIER_1_READY'
+                        ? 'Swing Tier 1'
+                        : 'v3 Bot'
+                  }
+                  onSelectSymbol={onSelectSymbol}
+                  externalSeq={paperSeq}
+                />
+              </div>
+
+              {/* Personal Trade Journal */}
+              <TradeJournalPanel
+                symbol={data.summary.symbol}
+                latestDate={data.summary.latestDate}
+                currentClose={data.summary.closePrice}
+                suggestedStopLoss={data.summary.suggestedStopLoss}
+                defaultSetupTag={
+                  data.summary.swingTier !== 'NONE'
+                    ? data.summary.swingTier
+                    : data.summary.uTurnStatus || ''
+                }
+                onSelectSymbol={onSelectSymbol}
+              />
+
+              {/* ECMS Gemini Research Panel (Untouched ECMS Workflow) */}
+              <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      ECMS Evidence-Aware Gemini Research (gemini-4-hydrogen)
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Replicates tools/ecms_gemini_research.py using verified Bhavcopy, Fundamental &amp; XBRL data. Supplementary research only, not a trade signal.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 shrink-0">
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={useSearchGrounding}
+                        onChange={(e) => setUseSearchGrounding(e.target.checked)}
+                        className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                      />
+                      Google Search Grounding
+                    </label>
+                    <button
+                      onClick={handleRunGeminiResearch}
+                      disabled={geminiLoading}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      {geminiLoading ? 'Analyzing...' : 'Analyze Stock'}
+                    </button>
+                  </div>
+                </div>
+
+                {geminiError && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded text-xs text-rose-800">
+                    {geminiError}
+                  </div>
+                )}
+
+                {geminiReport && (
+                  <div className="pt-4 border-t border-slate-100 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 font-mono text-xs">
+                        <span
+                          className={`font-semibold ${
+                            geminiReport.research_classification === 'STRONG'
+                              ? 'text-emerald-700'
+                              : geminiReport.research_classification === 'AVOID' ||
+                                  geminiReport.research_classification === 'CAUTION'
+                                ? 'text-rose-700'
+                                : 'text-amber-700'
+                          }`}
+                        >
+                          Classification: {geminiReport.research_classification}
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-700">Confidence: {geminiReport.confidence}</span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-500">{geminiReport.research_model}</span>
+                      </div>
+                      <span className="text-[11px] font-mono text-slate-500">
+                        not_a_trade_signal=true
+                      </span>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded p-3.5">
+                      {geminiReport.analyst_conclusion}
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                      <div className="space-y-2">
+                        <div>
+                          <div className="font-semibold text-slate-700">Business Quality</div>
+                          <p className="text-slate-600 mt-0.5">{geminiReport.business_quality}</p>
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-700">Financial Strength</div>
+                          <p className="text-slate-600 mt-0.5">{geminiReport.financial_strength}</p>
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-700">Growth &amp; Profitability</div>
+                          <p className="text-slate-600 mt-0.5">{geminiReport.growth_and_profitability}</p>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <div>
+                          <div className="font-semibold text-slate-700">Debt &amp; Cashflow</div>
+                          <p className="text-slate-600 mt-0.5">{geminiReport.debt_and_cashflow}</p>
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-700">Valuation &amp; Sector Context</div>
+                          <p className="text-slate-600 mt-0.5">
+                            {geminiReport.valuation} — {geminiReport.sector_context}
+                          </p>
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-700">Latest Results &amp; Filings</div>
+                          <p className="text-slate-600 mt-0.5">
+                            {geminiReport.latest_results_and_announcements}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
+                      <div>
+                        <div className="font-semibold text-emerald-700 mb-1">Positive Factors</div>
+                        <ul className="space-y-1 text-slate-600 list-disc list-inside">
+                          {geminiReport.positive_factors.length > 0 ? (
+                            geminiReport.positive_factors.map((f, i) => <li key={i}>{f}</li>)
+                          ) : (
+                            <li>None identified</li>
+                          )}
+                        </ul>
+                      </div>
+                      <div>
+                        <div className="font-semibold text-rose-700 mb-1">Negative Factors &amp; Red Flags</div>
+                        <ul className="space-y-1 text-slate-600 list-disc list-inside">
+                          {[...geminiReport.negative_factors, ...geminiReport.red_flags].length > 0 ? (
+                            [...geminiReport.negative_factors, ...geminiReport.red_flags].map((f, i) => (
+                              <li key={i}>{f}</li>
+                            ))
+                          ) : (
+                            <li>None flagged</li>
+                          )}
+                        </ul>
+                      </div>
+                      <div>
+                        <div className="font-semibold text-amber-700 mb-1">Missing / Unverified Data</div>
+                        <ul className="space-y-1 text-slate-600 list-disc list-inside">
+                          {geminiReport.missing_or_unverified_data.length > 0 ? (
+                            geminiReport.missing_or_unverified_data.map((f, i) => <li key={i}>{f}</li>)
+                          ) : (
+                            <li>None reported</li>
+                          )}
+                        </ul>
+                      </div>
+                    </div>
+
+                    {geminiReport.web_search_queries && geminiReport.web_search_queries.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="font-semibold text-slate-600">Google Search Queries:</span>
+                        {geminiReport.web_search_queries.map((q, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-0.5 bg-slate-50 border border-slate-200 rounded font-mono text-[10px] text-slate-600"
                           >
-                            View XML
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                            {q}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {geminiReport.grounding_sources && geminiReport.grounding_sources.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 text-xs">
+                        <div className="font-semibold text-slate-700 mb-1">Google Search Sources</div>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1">
+                          {geminiReport.grounding_sources.map((src, i) => (
+                            <a
+                              key={i}
+                              href={src.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-700 hover:underline inline-flex items-center gap-1"
+                            >
+                              {src.title}
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
     </div>

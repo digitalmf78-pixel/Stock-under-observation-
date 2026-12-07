@@ -47,6 +47,7 @@ import {
   classifyNewsHeadline,
   deduplicateNewsItems,
 } from './newsIntelligence.ts';
+import type { HistoricalCatalystEvent } from '../src/utils/noChaseWaveRadar.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -3609,4 +3610,92 @@ export function getUpcomingResultObservationList(params: {
     counts,
     items: filtered.slice(offset, offset + limit),
   };
+}
+
+export function loadCachedCatalystEventsBySymbol(
+  rootDir = process.cwd()
+): Map<string, HistoricalCatalystEvent[]> {
+  const out = new Map<string, HistoricalCatalystEvent[]>();
+  const push = (sym: string, ev: HistoricalCatalystEvent) => {
+    const cleanSym = normalizeDealSymbol(sym);
+    if (!cleanSym || cleanSym.startsWith('BSE:')) return;
+    const list = out.get(cleanSym);
+    if (list) list.push(ev);
+    else out.set(cleanSym, [ev]);
+  };
+
+  // 1. Cached announcements & 7D news from catalysts_cache.json
+  const catFile = path.join(rootDir, 'data', 'research', 'catalysts_cache.json');
+  const catCache = readJsonSafe<Partial<CatalystCacheFile>>(catFile, {}, {
+    validate: (v): v is Partial<CatalystCacheFile> => isPlainRecord(v),
+  });
+  if (catCache.bySymbol && isPlainRecord(catCache.bySymbol)) {
+    for (const [rawSym, entry] of Object.entries(catCache.bySymbol)) {
+      const sym = normalizeDealSymbol(entry?.symbol || rawSym);
+      if (!sym) continue;
+      if (Array.isArray(entry?.announcements)) {
+        for (const ann of entry.announcements) {
+          const dateIso = parseNseDealDateToIso(ann?.date || '');
+          if (!dateIso) continue;
+          push(sym, {
+            dateIso,
+            kind: 'ANNOUNCEMENT',
+            title: String(ann.subject || '').trim(),
+            source: 'BSE Announcements',
+          });
+        }
+      }
+      if (Array.isArray(entry?.news7D)) {
+        for (const n of entry.news7D) {
+          const dateIso = parseNseDealDateToIso(String(n?.publishedAtUtc || '').slice(0, 10));
+          if (!dateIso) continue;
+          push(sym, {
+            dateIso,
+            kind: 'NEWS',
+            title: String(n.title || '').trim(),
+            source: String(n.source || 'Catalyst News').trim(),
+          });
+        }
+      }
+    }
+  }
+
+  // 2. Cached Bulk & Block deals from bulk_block_deals_30d.json (resolve BSE:<scrip> via bse_scrip_map)
+  const bseMapFile = path.join(rootDir, 'data', 'research', 'bse_scrip_map.json');
+  const bseMap = readJsonSafe<Record<string, string>>(bseMapFile, {}, {
+    validate: (v): v is Record<string, string> => isPlainRecord(v),
+  });
+  const reverseBseMap = new Map<string, string>();
+  for (const [sym, scrip] of Object.entries(bseMap)) {
+    const cleanSym = normalizeDealSymbol(sym);
+    const cleanScrip = String(scrip || '').trim();
+    if (cleanSym && cleanScrip) reverseBseMap.set(cleanScrip, cleanSym);
+  }
+
+  const bulkFile = path.join(rootDir, 'data', 'research', 'bulk_block_deals_30d.json');
+  const bulkStore = readJsonSafe<Partial<BulkBlockStoreFile>>(bulkFile, {}, {
+    validate: (v): v is Partial<BulkBlockStoreFile> => isPlainRecord(v),
+  });
+  if (Array.isArray(bulkStore.deals)) {
+    for (const deal of bulkStore.deals) {
+      if (!deal) continue;
+      let sym = normalizeDealSymbol(deal.symbol || '');
+      if (sym.startsWith('BSE:')) {
+        const mapped = reverseBseMap.get(sym.slice(4).trim());
+        if (!mapped) continue;
+        sym = mapped;
+      }
+      if (!sym) continue;
+      const dateIso = parseNseDealDateToIso(deal.date || '');
+      if (!dateIso) continue;
+      push(sym, {
+        dateIso,
+        kind: 'BULK_BLOCK_DEAL',
+        title: `${deal.dealType || 'DEAL'} ${deal.buySell || ''} · ${deal.clientName || ''}`.trim(),
+        source: deal.exchange ? `${deal.exchange} Bulk/Block` : 'Bulk/Block Deals',
+      });
+    }
+  }
+
+  return out;
 }

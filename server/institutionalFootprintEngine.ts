@@ -933,6 +933,8 @@ export function evaluateInstitutionalFootprintRecord(params: {
   fundamentals?: any;
   marketSessionDates?: string[];
   asOfDate?: string;
+  min20dMedianCr?: number;
+  min60dMedianCr?: number;
 }): InstitutionalFootprintRecord | null {
   const normalizedSeries = params.series.trim().toUpperCase();
   const seriesHistory = params.history
@@ -944,6 +946,8 @@ export function evaluateInstitutionalFootprintRecord(params: {
     history: seriesHistory,
     marketSessionDates: params.marketSessionDates,
     asOfDate: params.asOfDate,
+    min20dMedianCr: params.min20dMedianCr,
+    min60dMedianCr: params.min60dMedianCr,
   });
   if (!liquidity.liquidityPass.value) {
     return null;
@@ -1029,20 +1033,14 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const riskPerShare = entryZone.high - stopLoss;
   if (!Number.isFinite(riskPerShare) || riskPerShare <= 0) return null;
   const twoRiskTarget = entryZone.high + riskPerShare * 2;
+  const target1 = Number((Math.ceil(twoRiskTarget * 100) / 100).toFixed(2));
+  const target2 = Number((Math.ceil((entryZone.high + riskPerShare * 3) * 100) / 100).toFixed(2));
+  const riskRewardRatio = Number((((target1 - entryZone.high) / riskPerShare)).toFixed(2));
   const resistance = breakout.resistanceLevel.value;
-  const resistanceCapsTarget = typeof resistance === 'number' &&
+  const overheadResistanceBelowT1 = typeof resistance === 'number' &&
     Number.isFinite(resistance) &&
     resistance > entryZone.high &&
-    resistance < twoRiskTarget;
-  // Round a binding resistance DOWN so the plan never assumes fills above resistance.
-  // Round the theoretical 2R/3R targets UP to the next paisa.
-  const target1 = Number((
-    resistanceCapsTarget
-      ? Math.floor((resistance as number) * 100) / 100
-      : Math.ceil(twoRiskTarget * 100) / 100
-  ).toFixed(2));
-  const target2 = Number((Math.ceil((entryZone.high + riskPerShare * 3) * 100) / 100).toFixed(2));
-  const riskRewardRatio = (target1 - entryZone.high) / riskPerShare;
+    resistance < target1;
 
   // Run the split/discontinuity detector on the actual NSE EQ history.
   // Without an official action filing, a >=1.85x seam is never auto-adjusted;
@@ -1066,6 +1064,12 @@ export function evaluateInstitutionalFootprintRecord(params: {
     fundamentals: params.fundamentals,
     riskRewardRatio,
   });
+
+  if (overheadResistanceBelowT1) {
+    riskFund.activeWarnings.value.push(
+      `Overhead resistance at ₹${resistance} sits below Target 1 (₹${target1}); monitor price reaction at resistance.`
+    );
+  }
 
   // 100-Point Weighted Sub-Scores
   const subLiquidity = liquidity.liquidityScore.value; // max 15

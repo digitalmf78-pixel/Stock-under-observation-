@@ -44,6 +44,7 @@ export interface ScreenerShareholdingQuarter {
   promoterPct: number | null;
   fiiPct: number | null;
   diiPct: number | null;
+  mfPct?: number | null;
 }
 
 export interface IndianFundamentalsPayload {
@@ -100,6 +101,7 @@ export interface IndianFundamentalsPayload {
   promoterHoldingPct: number | null;
   fiiHoldingPct: number | null;
   diiHoldingPct: number | null;
+  mfHoldingPct?: number | null;
   publicHoldingPct: number | null;
   shareholdingQuarters: ScreenerShareholdingQuarter[];
   annualYears: AnnualStatementYear[];
@@ -1203,14 +1205,16 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     const promRow = findRow(shTable, ['promoters', 'promoter']);
     const fiiRow = findRow(shTable, ['fiis', 'fii']);
     const diiRow = findRow(shTable, ['diis', 'dii']);
+    const mfRow = findRow(shTable, ['mutual funds', 'mutual fund', 'mf']);
     for (let c = 1; c < shTable.headers.length; c++) {
       const period = shTable.headers[c];
       if (!period || !/[A-Za-z]{3}\s+\d{4}/.test(period)) continue;
       const p = promRow ? parseIndianNum(promRow[c]) : null;
       const f = fiiRow ? parseIndianNum(fiiRow[c]) : null;
       const d = diiRow ? parseIndianNum(diiRow[c]) : null;
-      if (p === null && f === null && d === null) continue;
-      shareholdingQuarters.push({ period, promoterPct: p, fiiPct: f, diiPct: d });
+      const m = mfRow ? parseIndianNum(mfRow[c]) : null;
+      if (p === null && f === null && d === null && m === null) continue;
+      shareholdingQuarters.push({ period, promoterPct: p, fiiPct: f, diiPct: d, mfPct: m });
     }
   }
   const trimmedSh = shareholdingQuarters.slice(-8);
@@ -1218,6 +1222,7 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   const lastProm = lastPromRaw !== null ? lastPromRaw : trimmedSh.length > 0 ? 0 : null;
   const lastFii = [...trimmedSh].reverse().find((q) => q.fiiPct !== null)?.fiiPct ?? null;
   const lastDii = [...trimmedSh].reverse().find((q) => q.diiPct !== null)?.diiPct ?? null;
+  const lastMf = [...trimmedSh].reverse().find((q) => q.mfPct !== null)?.mfPct ?? null;
   const pubRow = findRow(shTable, ['public']);
   const lastPub =
     pubRow && shTable && shTable.headers.length > 1
@@ -1388,6 +1393,7 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     promoterHoldingPct: lastProm,
     fiiHoldingPct: lastFii,
     diiHoldingPct: lastDii,
+    mfHoldingPct: lastMf,
     publicHoldingPct: lastPub,
     shareholdingQuarters: trimmedSh,
     annualYears,

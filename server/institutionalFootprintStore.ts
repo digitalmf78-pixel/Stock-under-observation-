@@ -128,7 +128,10 @@ export class InstitutionalFootprintStore {
 
   constructor() {}
 
-  public runScan(forceRefresh = false): InstitutionalFootprintScanResponse {
+  public runScan(
+    forceRefresh = false,
+    opts?: { min20?: number; min60?: number }
+  ): InstitutionalFootprintScanResponse {
     const meta = nsePipeline.getScreenerSessionMeta();
     const latestDate = (meta && meta.latestDate) ? String(meta.latestDate) : '';
     const rows = (meta && meta.rows) ? meta.rows : [];
@@ -148,7 +151,7 @@ export class InstitutionalFootprintStore {
       };
     }
 
-    if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0) {
+    if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0 && !opts?.min20 && !opts?.min60) {
       const records = Array.from(this.cache.values());
       const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
 
@@ -230,6 +233,8 @@ export class InstitutionalFootprintStore {
         niftyRs: stockRelativeStrength,
         marketSessionDates: nsePipeline.getTradingSessionDates(),
         asOfDate: activeDate,
+        min20dMedianCr: opts?.min20,
+        min60dMedianCr: opts?.min60,
       });
 
       if (record) {
