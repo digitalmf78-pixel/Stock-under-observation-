@@ -108,6 +108,50 @@ function isValidDelivPer(val: number | null | undefined): val is number {
   return typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 100;
 }
 
+// NSE DELIV_PER is reported to two decimal places. Allow at most 0.01 percentage
+// points for floating-point/rounding differences when checking it against DELIV_QTY / TTL_TRD_QNTY.
+const DELIVERY_PERCENT_ROUNDING_TOLERANCE = 0.01;
+
+function hasValidDeliverySourceEvidence(row: DeliverySessionInput): boolean {
+  const hasValidTradedVolume =
+    row.volume === undefined ||
+    (typeof row.volume === 'number' && Number.isFinite(row.volume) && row.volume > 0);
+  const hasValidTradeCount =
+    row.trades === undefined ||
+    (typeof row.trades === 'number' && Number.isFinite(row.trades) && row.trades > 0);
+  const hasConsistentDeliveryQuantity =
+    row.delivQty === undefined ||
+    (typeof row.delivQty === 'number' &&
+      Number.isFinite(row.delivQty) &&
+      row.delivQty >= 0 &&
+      (row.volume === undefined ||
+        (typeof row.volume === 'number' &&
+          Number.isFinite(row.volume) &&
+          row.volume > 0 &&
+          row.delivQty <= row.volume)));
+
+  if (!hasValidTradedVolume || !hasValidTradeCount || !hasConsistentDeliveryQuantity) {
+    return false;
+  }
+
+  // When both raw quantities and a numeric percentage are supplied, the percentage
+  // must agree with the source quantities. Optional omitted fields remain supported
+  // for synthetic fixtures; production Bhavcopy rows supply these fields explicitly.
+  if (
+    typeof row.volume === 'number' &&
+    typeof row.delivQty === 'number' &&
+    isValidDelivPer(row.delivPer)
+  ) {
+    const derivedDeliveryPercent = (row.delivQty / row.volume) * 100;
+    return (
+      Number.isFinite(derivedDeliveryPercent) &&
+      Math.abs(derivedDeliveryPercent - row.delivPer) <= DELIVERY_PERCENT_ROUNDING_TOLERANCE
+    );
+  }
+
+  return true;
+}
+
 /**
  * Normalizes a chronological delivery timeline:
  * - Deduplicates multiple entries on the same `date` (preserving the latest occurrence for that date)
@@ -190,11 +234,10 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  const isValidSessionForDelivery = (row: DeliverySessionInput): boolean => {
-    if (!isValidDelivPer(row.delivPer)) return false;
-    const ser = normalizeSeriesCode(row.series);
-    return ser === 'EQ';
-  };
+  const isValidSessionForDelivery = (row: DeliverySessionInput): boolean =>
+    normalizeSeriesCode(row.series) === 'EQ' &&
+    isValidDelivPer(row.delivPer) &&
+    hasValidDeliverySourceEvidence(row);
 
   let valid30dCount = 0;
   let dailyGt60Count = 0;
@@ -294,28 +337,12 @@ export function buildSeriesDeliveryTimeline(
     const isRowUnknownOrConflict =
       rowNorm === 'UNKNOWN' || rowNorm === CONFLICT_SERIES_TOKEN;
     const isTargetSeries = validTarget && !isRowUnknownOrConflict && rowNorm === targetNorm;
-    const hasValidTradedVolume =
-      row.volume === undefined ||
-      (typeof row.volume === 'number' && Number.isFinite(row.volume) && row.volume > 0);
-    const hasValidTradeCount =
-      row.trades === undefined ||
-      (typeof row.trades === 'number' && Number.isFinite(row.trades) && row.trades > 0);
-    const hasConsistentDeliveryQuantity =
-      row.delivQty === undefined ||
-      (typeof row.delivQty === 'number' &&
-        Number.isFinite(row.delivQty) &&
-        row.delivQty >= 0 &&
-        (row.volume === undefined ||
-          row.volume === null ||
-          (Number.isFinite(row.volume) && row.delivQty <= row.volume)));
     const mapped: DeliverySessionInput = {
       date: row.date,
       series: isRowUnknownOrConflict ? rowNorm : row.series,
       delivPer:
-        isTargetSeries && hasValidTradedVolume && hasValidTradeCount && hasConsistentDeliveryQuantity
-          ? isValidDelivPer(row.delivPer)
-            ? row.delivPer
-            : null
+        isTargetSeries && hasValidDeliverySourceEvidence(row) && isValidDelivPer(row.delivPer)
+          ? row.delivPer
           : null,
       // Preserve validated source evidence so duplicate rows can be compared across
       // volume, trade count, and delivery quantity as well as the derived percentage.
@@ -435,17 +462,7 @@ export function computeAverageDelivery5D(
   const isValidTailRow = (d: DeliverySessionInput) =>
     normalizeSeriesCode(d.series) === 'EQ' &&
     isValidDelivPer(d.delivPer) &&
-    (d.volume === undefined ||
-      (typeof d.volume === 'number' && Number.isFinite(d.volume) && d.volume > 0)) &&
-    (d.trades === undefined ||
-      (typeof d.trades === 'number' && Number.isFinite(d.trades) && d.trades > 0)) &&
-    (d.delivQty === undefined ||
-      (typeof d.delivQty === 'number' &&
-        Number.isFinite(d.delivQty) &&
-        d.delivQty >= 0 &&
-        (d.volume === undefined ||
-          d.volume === null ||
-          (Number.isFinite(d.volume) && d.delivQty <= d.volume))));
+    hasValidDeliverySourceEvidence(d);
   if (timeline.length >= 5) {
     const tail5 = timeline.slice(-5);
     if (tail5.every(isValidTailRow)) {
