@@ -243,8 +243,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
         }
         return rows;
       },
-      overrides,
-      ['NO_META_EQ']
+      overrides
     );
 
     try {
@@ -513,7 +512,8 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
           baseSpec('SERIES_GS', 'GS'),
         ];
       },
-      overrides
+      overrides,
+      ['NO_META_EQ']
     );
 
     try {
