@@ -19,7 +19,11 @@ export function writeNseSecurityMasterTestFixture(rootDir: string): void {
   if (fs.existsSync(deliveryDir)) {
     const files = fs.readdirSync(deliveryDir)
       .filter((name) => /^sec_bhavdata_full_\d{8}\.csv$/i.test(name))
-      .sort();
+      .sort((a, b) => {
+        const toIsoKey = (name: string) =>
+          name.slice(22, 26) + name.slice(20, 22) + name.slice(18, 20);
+        return toIsoKey(a).localeCompare(toIsoKey(b));
+      });
     for (const name of files) {
       const rows = parseCsvRecords(fs.readFileSync(path.join(deliveryDir, name), 'utf-8'));
       for (const row of rows) {
