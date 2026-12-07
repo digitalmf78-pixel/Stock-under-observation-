@@ -93,6 +93,27 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     });
     assert.equal(liquidity.liquidityPass.value, false, 'Conflicting latest turnover must block liquidity qualification');
 
+    const exactDuplicateLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: [...longHistory, { ...longLatest }],
+    });
+    assert.equal(exactDuplicateLiquidity.liquidityPass.value, true, 'Exact duplicate turnover rows should be deduplicated');
+
+    const conflictingLiquidityWithoutCalendar = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: [
+        ...longHistory,
+        { ...longLatest, turnoverLacs: (longLatest.turnoverLacs ?? 0) + 1000 },
+      ],
+    });
+    assert.equal(
+      conflictingLiquidityWithoutCalendar.liquidityPass.value,
+      false,
+      'Fallback path must not bypass a duplicate-date turnover conflict when calendar is unavailable'
+    );
+
     const profileHistory = generateMockHistory(20, 200, 15);
     const exactProfile = evaluateVolumeProfile([...profileHistory, { ...profileHistory[19] }], 20);
     assert.notEqual(exactProfile.pocPrice.value, null, 'Exact duplicate volume-profile row should be deduplicated');
