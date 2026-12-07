@@ -109,14 +109,19 @@ Initial observations (not final findings):
 - Prune exactly three older files from a 223-session complete archive, retain 220 sessions and unrelated state file.
 - Refuse pruning when only 219 validated sessions exist.
 
-### Pending
-- CI verification is now green on the tree containing source commit `8d1f2285517bf1e6a87719bb80146d90182d570c` and the later test-only correction: runs `47856819301` and `47856864775` both SUCCESS.
-- Inspect the guarded archive-retention workflow and deletion commit behavior once more before marking Module 2 complete.
+### Workflow / deletion-path verification
+- Inspected `.github/workflows/bhavcopy-archive.yml`: scheduled and manual workflow both run `scripts/sync-bhavcopy-archive.ts`; persistence uses `git add -A data/cache/delivery/`, so verified file removals are included in the commit and push.
+- Inspected `scripts/sync-bhavcopy-archive.ts`: it calls retention only after recent archive continuity is complete.
+- Inspected `pruneBhavcopyArchiveToLatestSessions()`: it independently verifies the complete latest 220 expected trading sessions, validates every date in that window, checks latest expected date equals latest validated date, and checks recent continuity before deleting. It deletes only canonical Bhavcopy filenames older than the retention boundary; unrelated operational files are not targeted.
+- If 220-session evidence is incomplete, the function returns `pruned: false` with no removals. The script logs this result and exits without deleting files. This is conservative: it may retain extra history, but cannot prune on insufficient evidence.
+- Tests verify 223 complete sessions prune exactly 3 old files, retain 220, preserve the unrelated state file, and refuse deletion with only 219 validated sessions.
+- No live archive deletion has been executed by this chat.
 
 ### Current status
-- Status: FIX IMPLEMENTED — CI GREEN; retention behavior review still pending. No live archive deletion has been executed by this chat. Retention runs only in the scheduled/manual archive workflow after safeguards pass.
-- Source commit: `8d1f2285517bf1e6a87719bb80146d90182d570c`.
-- CI run for latest source commit: `47854798492` (in progress). Earlier intermediate commit `d9273eac6e5ee2737a5d17924da057f44089bd64` failed typecheck because of an extra argument; corrected before the latest source commit.
+- <badge> </badge>
+- Status: FIX AND RETENTION GUARDS VERIFIED — CI GREEN.
+- Source commit: `8d1f2285517bf1e6a87719bb80146d90182d570c`; the complete 50 MiB / 220-session implementation is covered by the passing CI tree.
+- Historical CI run `47854798492` was from an earlier intermediate commit and is not the verification basis. Latest relevant passing CI run `47858630021` includes the later source, tests, and audit ledger.
 
 
 ## CI failure investigation — Market / Sector WATCH fixture
@@ -156,4 +161,6 @@ Initial observations (not final findings):
 - No thresholds (45% breadth, positive 5D return), market regime rules, delivery rules, or unrelated scanner filters were changed.
 
 ### Status
-- FIX IMPLEMENTED — CI PENDING. Await full typecheck, lint, regression tests, and production build before marking this finding resolved.
+- FIX VERIFIED — CI GREEN. Source commit `3d2c08bcfbd17c51c216d3017d5fd6dda1f1cb03`, focused tests commit `dbc098b1e3d7eab1a07f95a9409685a0396edd4e`, and ledger commit `4c43a03afdce530222e815f110e507b60cf7a114`.
+- CI run `47858630021` succeeded on the ledger commit: Typecheck PASS, Lint PASS, 311 tests / 309 pass / 0 fail (2 skipped), Vite production build PASS. The existing Vite chunk-size warning remains non-fatal.
+- No synthetic observations or defaults are added. Insufficient sector evidence remains UNKNOWN; incomplete recent history remains WAIT_FOR_DATA.
