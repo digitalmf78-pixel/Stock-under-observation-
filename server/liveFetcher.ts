@@ -1709,7 +1709,7 @@ export async function downloadAndValidateBhavcopyForDate(
         });
         statusCode = res.status;
         if (res.ok) {
-          text = await res.text();
+          text = await readResponseTextWithLimit(res);
         }
       }
     }
@@ -1793,9 +1793,9 @@ function fetchTextIpv4Http1(
           try {
             let decoded: Buffer = rawBuf;
             if (enc.includes('gzip')) {
-              decoded = zlib.gunzipSync(rawBuf);
+              decoded = zlib.gunzipSync(rawBuf, { maxOutputLength: maxBytes });
             } else if (enc.includes('deflate')) {
-              decoded = zlib.inflateSync(rawBuf);
+              decoded = zlib.inflateSync(rawBuf, { maxOutputLength: maxBytes });
             }
             if (decoded.byteLength > maxBytes) {
               reject(new Error(`Bhavcopy response exceeds ${maxBytes} byte limit after decompression`));
