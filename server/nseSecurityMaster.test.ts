@@ -1,0 +1,65 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildNseSecurityMasterSnapshot,
+  validateNseSecurityMasterSnapshot,
+} from './nseSecurityMaster.ts';
+
+const equity = [
+  'SYMBOL,NAME OF COMPANY,SERIES,DATE OF LISTING,ISIN NUMBER',
+  'ABC,Alpha Bearings Limited,EQ,01-Jan-2000,INE000A01000',
+  'XYZ,Xylon Limited,BE,01-Jan-2000,INE000B01000',
+].join('\n');
+const etf = ['SYMBOL,NAME OF ETF', 'ABCETF,Alpha Index ETF'].join('\n');
+const reit = ['SYMBOL,NAME OF REIT', 'REALTYUNIT,Example REIT'].join('\n');
+const invit = ['SYMBOL,NAME OF INVIT', 'ROADUNIT,Example InvIT'].join('\n');
+
+describe('NSE security master parsing and freshness', () => {
+  it('preserves mainboard series and explicitly classifies ETF, REIT and InvIT symbols', () => {
+    const snapshot = buildNseSecurityMasterSnapshot(
+      { equity, etf, reit, invit },
+      '2026-12-07T12:00:00.000Z'
+    );
+    assert.equal(snapshot.counts.equity, 2);
+    assert.equal(snapshot.records.find((r) => r.symbol === 'ABC')?.series, 'EQ');
+    assert.equal(snapshot.records.find((r) => r.symbol === 'XYZ')?.series, 'BE');
+    assert.equal(snapshot.records.find((r) => r.symbol === 'ABCETF')?.instrumentType, 'ETF');
+    assert.equal(snapshot.records.find((r) => r.symbol === 'REALTYUNIT')?.instrumentType, 'REIT');
+    assert.equal(snapshot.records.find((r) => r.symbol === 'ROADUNIT')?.instrumentType, 'INVIT');
+  });
+
+  it('rejects duplicate symbols and conflicting series instead of selecting one row', () => {
+    assert.throws(
+      () => buildNseSecurityMasterSnapshot(
+        { equity: equity + '\nABC,Duplicate,EQ,01-Jan-2000,INE000C01000', etf, reit, invit },
+        '2026-12-07T12:00:00.000Z'
+      ),
+      /duplicate symbol/
+    );
+    assert.throws(
+      () => buildNseSecurityMasterSnapshot(
+        { equity: equity + '\nABC,Duplicate,BE,01-Jan-2000,INE000C01000', etf, reit, invit },
+        '2026-12-07T12:00:00.000Z'
+      ),
+      /conflicting series/
+    );
+  });
+
+  it('fails closed for stale or incomplete snapshots', () => {
+    const snapshot = buildNseSecurityMasterSnapshot(
+      { equity, etf, reit, invit },
+      '2026-11-20T12:00:00.000Z'
+    );
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(snapshot, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'STALE_SECURITY_MASTER' }
+    );
+    assert.equal(
+      validateNseSecurityMasterSnapshot({
+        ...snapshot,
+        counts: { equity: 2, etf: 0, reit: 1, invit: 1 },
+      }).reason,
+      'INCOMPLETE_SECURITY_MASTER'
+    );
+  });
+});
