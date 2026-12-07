@@ -777,5 +777,54 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('does not allow Yahoo historical periods to establish corporate-filing support', () => {
+    const tmpRoot = createTempPipelineRoot(
+      tradingDays,
+      (_iso, dayIdx) => {
+        const prev = 100 + dayIdx * 0.2;
+        const close = prev + 0.1;
+        return [
+          { symbol: 'YAHOO_PERIOD_ONLY', series: 'EQ', prevClose: prev, close, volume: 100000, turnoverLacs: 100, delivQty: 75000, delivPer: 75 },
+          { symbol: 'OFFICIAL_PERIOD_ONLY', series: 'EQ', prevClose: prev, close, volume: 100000, turnoverLacs: 100, delivQty: 75000, delivPer: 75 },
+        ];
+      },
+      {}
+    );
+    try {
+      fs.writeFileSync(
+        path.join(tmpRoot, 'data', 'inputs', 'fundamental_metrics.csv'),
+        [
+          'TckrSymb,IncomeQuarterPeriodsAvailable,Source,SourceURL',
+          'YAHOO_PERIOD_ONLY,2024-03-31;2025-03-31,Yahoo Finance,https://finance.yahoo.com/',
+          'OFFICIAL_PERIOD_ONLY,2024-03-31;2025-03-31,NSE XBRL,https://www.nseindia.com/',
+        ].join('\\n') + '\\n',
+        'utf-8'
+      );
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 1,
+        minSessions: tradingDays.length,
+      });
+      engine.ensureLoaded();
+      const internal = engine as unknown as {
+        isVerifiedMainboardEquity: (symbol: string, series?: string) => boolean;
+      };
+      assert.equal(
+        internal.isVerifiedMainboardEquity('YAHOO_PERIOD_ONLY', 'EQ'),
+        false,
+        'Yahoo period history is not official filing or security-master evidence'
+      );
+      assert.equal(
+        internal.isVerifiedMainboardEquity('OFFICIAL_PERIOD_ONLY', 'EQ'),
+        true,
+        'recognized NSE XBRL period history remains eligible as filing support'
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
 
