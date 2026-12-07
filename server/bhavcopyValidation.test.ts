@@ -179,6 +179,20 @@ test('validateBhavcopyCsvText rejects empty, HTML, missing columns, wrong DATE1,
   assert.equal(validateBhavcopyCsvText(`${dupHeaderLines.join('\n')}\n`, validIso).errorCode, 'DUPLICATE_HEADER');
 });
 
+test('validateBhavcopyFile rejects an existing local file larger than 50 MB without reading it', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-local-oversize-'));
+  try {
+    const oversizedPath = path.join(tmpRoot, 'sec_bhavdata_full_27112026.csv');
+    fs.writeFileSync(oversizedPath, 'x');
+    fs.truncateSync(oversizedPath, 50 * 1024 * 1024 + 1);
+    const result = validateBhavcopyFile(oversizedPath, '2026-11-27', { useCache: false });
+    assert.equal(result.valid, false);
+    assert.equal(result.errorCode, 'FILE_TOO_LARGE');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
 test('downloadAndValidateBhavcopyForDate rejects responses declaring more than 50 MB before writing', async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-oversize-'));
   try {
