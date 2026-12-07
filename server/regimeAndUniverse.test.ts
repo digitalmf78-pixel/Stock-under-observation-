@@ -395,7 +395,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
             close,
             volume: idx === 0 && isLast ? 500000 : 150000,
             turnoverLacs: 1400,
-            delivQty: idx === 0 && isLast ? 400000 : 110000,
+            delivQty: idx === 0 && isLast ? 375000 : 112500,
             delivPer: 75,
           };
         });
@@ -491,7 +491,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
           close: isLast ? (100 + dayIdx * 0.4) * 1.02 : 100 + dayIdx * 0.4 + 0.4,
           volume: isLast ? 500000 : 140000,
           turnoverLacs: 1400,
-          delivQty: isLast ? 390000 : 105000,
+          delivQty: isLast ? 370000 : 103600,
           delivPer: 74,
         });
         return [
