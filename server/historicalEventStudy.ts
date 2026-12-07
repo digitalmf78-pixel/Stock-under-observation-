@@ -211,7 +211,7 @@ export function calculateHistoricalEventStudy(
       !eventId ||
       !symbol ||
       !isIsoDate(event.effectiveSessionDate) ||
-      !Number.isFinite(Date.parse(event.publishedAtUtc)) ||
+      !isTimezoneQualifiedTimestamp(event.publishedAtUtc) ||
       !String(event.source ?? '').trim() ||
       !/^https?:\/\//i.test(String(event.sourceUrl ?? '').trim())
     ) {
