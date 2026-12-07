@@ -47,18 +47,44 @@ function alignHistoryToSessions(
 ): Array<DailyBhavRow | null> | null {
   const anchor = asOfDate || history.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '');
   if (!anchor) return null;
+
+  // One NSE session must have one consistent Bhavcopy observation. Exact duplicate
+  // rows are harmless; conflicting rows invalidate the date instead of last-row-wins.
+  const byDate = new Map<string, DailyBhavRow | null>();
+  const sameBhavRow = (a: DailyBhavRow, b: DailyBhavRow): boolean =>
+    a.date === b.date &&
+    a.symbol === b.symbol &&
+    a.series === b.series &&
+    a.prevClose === b.prevClose &&
+    a.open === b.open &&
+    a.high === b.high &&
+    a.low === b.low &&
+    a.close === b.close &&
+    a.avgPrice === b.avgPrice &&
+    a.volume === b.volume &&
+    a.turnoverLacs === b.turnoverLacs &&
+    a.trades === b.trades &&
+    a.delivQty === b.delivQty &&
+    a.delivPer === b.delivPer;
+
+  for (const bar of history) {
+    if (!bar || !bar.date || bar.date > anchor) continue;
+    if (byDate.has(bar.date)) {
+      const previous = byDate.get(bar.date);
+      if (!previous || !sameBhavRow(previous, bar)) byDate.set(bar.date, null);
+    } else {
+      byDate.set(bar.date, bar);
+    }
+  }
+
   if (!marketSessionDates || marketSessionDates.length === 0) {
-    const rows = history.filter((bar) => bar.date <= anchor).sort((a, b) => a.date.localeCompare(b.date));
-    return rows.length >= count ? rows.slice(-count) : null;
+    const dates = Array.from(byDate.keys()).sort((a, b) => a.localeCompare(b));
+    return dates.length >= count ? dates.slice(-count).map((date) => byDate.get(date) ?? null) : null;
   }
   const sessions = Array.from(new Set(marketSessionDates))
     .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= anchor)
     .sort((a, b) => a.localeCompare(b));
   if (sessions.length < count) return null;
-  const byDate = new Map<string, DailyBhavRow>();
-  for (const bar of history) {
-    if (bar.date <= anchor) byDate.set(bar.date, bar);
-  }
   return sessions.slice(-count).map((date) => byDate.get(date) ?? null);
 }
 
