@@ -275,6 +275,7 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
 
   it('rejects conflicting duplicate-date OBV and VWAP rows while accepting exact duplicates', () => {
     const exactObvRows = [
+      { date: '2026-10-04', close: 99, volume: 500 },
       { date: sessions[0], close: 100, volume: 1000 },
       { date: sessions[1], close: 105, volume: 2000 },
       { date: sessions[1], close: 105, volume: 2000 },
