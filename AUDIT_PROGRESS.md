@@ -252,3 +252,11 @@ Initial observations (not final findings):
   - Additional inconsistency found: a numeric Delivery % was still accepted when the source Bhavcopy row explicitly had `delivQty: null`. Production rows always carry this field (possibly null), so the timeline now rejects numeric Delivery % when delivery quantity is explicitly missing; test fixtures may still omit the optional field. Fix commit `fcd7106d0b65`, regression test commit `98e7d2c31d03`.
   - Latest CI run for this guard is `47878144054` on `98e7d2c31d03`: Typecheck PASS; Lint in progress at ledger update time; tests/build pending. Earlier run `47877451189` failed only in the known unrelated shared-root historical session count test (`422 !== 423`) inside `institutionalFootprintEngine.test.ts`; delivery tests were not reported as failing.
 - Status: AUDIT IN PROGRESS — continue checking no-trade/corrupt delivery rows, series transitions, IPO history boundaries, and all A/B consumer paths before closing Module 3.
+### Finding 5 — IPO partial sample was labelled as a 5D average
+- `computeAverageDelivery5D()` previously returned a 2–4 session arithmetic mean for IPOs. The value was passed downstream as `avgDeliv5D` and could be described in accumulation evidence as “5D Avg Delivery”, despite containing fewer than five sessions.
+- This did not independently pass Delivery A/B (which already requires five consecutive valid EQ sessions), but it exposed a misleading partial metric and violated the five-session data contract.
+- Fixed on `audit/ipo-five-session-average`: `avgDeliv5D` now returns a value only when five valid EQ sessions are available; IPO status does not shorten the five-session sample.
+- Added regression coverage for IPO histories of 2, 3, and 4 sessions (average is null and A/B remains `WAIT_FOR_DATA`) and a complete five-session IPO history (average is calculated normally).
+- No A/B thresholds, tier thresholds, scoring, or unrelated scanner filters were changed.
+- Latest main changes for EQ-only validation, conflicting duplicate timeline rows, and delivery-quantity duplicate protection were retained on this branch.
+- CI verification is pending for PR #32. Do not mark Module 3 complete until CI and remaining consumer-path review pass.
