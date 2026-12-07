@@ -826,5 +826,63 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('keeps exact duplicate EQ rows deterministic but invalidates conflicting same-day EQ rows', () => {
+    const tmpRoot = createTempPipelineRoot(
+      tradingDays,
+      (_iso, dayIdx) => {
+        const prev = 100 + dayIdx * 0.2;
+        const close = prev + 0.1;
+        return [
+          { symbol: 'EXACT_DUP_EQ', series: 'EQ', prevClose: prev, close, volume: 100000, turnoverLacs: 100, delivQty: 75000, delivPer: 75 },
+          { symbol: 'CONFLICT_DUP_EQ', series: 'EQ', prevClose: prev, close, volume: 100000, turnoverLacs: 100, delivQty: 75000, delivPer: 75 },
+        ];
+      },
+      {}
+    );
+    try {
+      const directFile = path.join(tmpRoot, 'data', 'cache', 'delivery', 'duplicate_eq_test.csv');
+      const bhavDt = isoToBhavDate(latestIso);
+      const exact = `EXACT_DUP_EQ, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`;
+      const first = `CONFLICT_DUP_EQ, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`;
+      const second = `CONFLICT_DUP_EQ, EQ, ${bhavDt}, 100, 100, 103, 99, 102, 102, 102, 120000, 122, 600, 90000, 75.00`;
+      fs.writeFileSync(directFile, [CSV_HEADER, exact, exact, first, second].join('\\n') + '\\n', 'utf-8');
+
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+        minRows: 1,
+        minSessions: tradingDays.length,
+      });
+      engine.ensureLoaded();
+      const internal = engine as unknown as {
+        historyBySymbol: Map<string, Array<{ date: string; series: string; close: number | null; volume: number | null }>>;
+        latestBhavcopySeriesBySymbol: Map<string, { date: string; series: string }>;
+        seriesConflictBySymbol: Map<string, { date: string; series: string[] }>;
+        parseBhavcopyFileIntoHistory: (dir: string, f: string, iso: string, allowed: Set<string>) => void;
+      };
+      internal.parseBhavcopyFileIntoHistory(
+        path.join(tmpRoot, 'data', 'cache', 'delivery'),
+        'duplicate_eq_test.csv',
+        latestIso,
+        new Set(['EQ', 'BE', 'BZ'])
+      );
+
+      const exactRow = internal.historyBySymbol.get('EXACT_DUP_EQ')?.at(-1);
+      assert.equal(exactRow?.series, 'EQ');
+      assert.equal(exactRow?.close, 101);
+      assert.equal(exactRow?.volume, 100000);
+
+      const conflictRow = internal.historyBySymbol.get('CONFLICT_DUP_EQ')?.at(-1);
+      assert.equal(conflictRow?.series, 'CONFLICT');
+      assert.equal(conflictRow?.close, null);
+      assert.equal(conflictRow?.volume, null);
+      assert.equal(internal.latestBhavcopySeriesBySymbol.get('CONFLICT_DUP_EQ')?.series, 'CONFLICT');
+      assert.deepEqual(internal.seriesConflictBySymbol.get('CONFLICT_DUP_EQ')?.series, ['EQ_DUPLICATE_CONFLICT']);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
 
