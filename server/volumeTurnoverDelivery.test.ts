@@ -235,6 +235,39 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
   });
 });
 
+  it('rejects conflicting duplicate-date turnover rows while accepting exact duplicates', () => {
+    const sessions = ['2026-11-25', '2026-11-26', '2026-11-27'];
+    const exactDuplicates = [
+      { date: sessions[1], turnoverLacs: 100 },
+      { date: sessions[1], turnoverLacs: 100 },
+      { date: sessions[2], turnoverLacs: 200 },
+    ];
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(exactDuplicates, sessions, sessions[2], false, 2),
+      1.5
+    );
+
+    const conflictingPrior = [
+      { date: sessions[1], turnoverLacs: 100 },
+      { date: sessions[1], turnoverLacs: 900 },
+      { date: sessions[2], turnoverLacs: 200 },
+    ];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflictingPrior, sessions, sessions[2], false, 2),
+      null
+    );
+
+    const conflictingLatest = [
+      { date: sessions[1], turnoverLacs: 100 },
+      { date: sessions[2], turnoverLacs: 200 },
+      { date: sessions[2], turnoverLacs: 300 },
+    ];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflictingLatest, sessions, sessions[2], false, 2),
+      null
+    );
+  });
+
 describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and missing/corrupted Bhavcopy resilience', () => {
   it('distinguishes CSV 0 from "-", isolates EMA/SMA/RSI/ATR/changePct from zero-volume sessions, and avoids stretching 20-session baselines', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-vol-deliv-'));
