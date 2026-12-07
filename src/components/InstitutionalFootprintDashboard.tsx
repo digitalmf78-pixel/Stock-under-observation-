@@ -66,7 +66,11 @@ export function InstitutionalFootprintDashboard({
     setFundamentalsRefreshMessage(null);
     setError(null);
     try {
-      const res = await fetch('/api/institutional-footprint/refresh-fundamentals', { method: 'POST' });
+      const res = await fetch('/api/institutional-footprint/refresh-fundamentals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ min20: minTurnover20DCr, min60: minTurnover60DCr }),
+      });
       const json = await parseJsonResponseSafe<{
         scan: InstitutionalFootprintScanResponse;
         refreshResults: Array<{ symbol: string; status: string; reportingPeriod: string; fromCache: boolean; error: string | null; skippedReason?: string }>;
