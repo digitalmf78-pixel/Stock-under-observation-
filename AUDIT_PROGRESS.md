@@ -80,13 +80,19 @@ Initial observations (not final findings):
 - Add/execute focused cases for ETF false positives/false negatives, suffix-pattern boundaries, stale latest-series handling, and duplicate/conflicting series ingestion.
 - Obtain a focused test run and clean full CI/build before marking this module TESTED.
 
+### Additional finding — Yahoo-only period metadata is misused as filing support
+- In `loadFundamentals()`, `multiYearCsvSymbols.add(sym)` currently runs from `IncomeQuarterPeriodsAvailable` before the row's source is classified as Yahoo-only.
+- The current `data/inputs/fundamental_metrics.csv` snapshot has 892 data rows, all Yahoo-sourced; 780 rows contain older period entries. Those rows are not official filing evidence.
+- Later, `isVerifiedMainboardEquity()` treats `multiYearCsvSymbols.has(symbol)` as corporate-filing support. Thus Yahoo-only historical-period metadata can satisfy the filing-support branch despite no official filing. This is an evidence-provenance defect; the actual count of wrongly admitted current securities has not yet been established.
+- The same predicate also accepts provider sector metadata as support. Provider sector can be useful descriptive data, but it is not an authoritative NSE instrument classification.
+- No production logic changed. Correcting the Yahoo filing-support leak and adding an authoritative NSE security/ETF master are eligibility changes; keep them pending explicit approval and focused regression tests.
+
 ### Completion record
-- Status: AUDITED (logic review); no code fix required based on reviewed cases.
-- Mainboard-specific tests in CI run `47847366157` passed, including valid EQ acceptance, ETF/SME/REIT/InvIT/RE/unknown rejection, signal and T1/T2 leakage checks, BE/BZ separation, missing/conflicting series handling, and SME series rejection.
-- Resolved: latest CI run `47856819301` is green; 309 tests, 307 passed, 0 failed, 2 skipped; Typecheck, Lint, and production build all PASS. Ledger-only run `47856864775` also green.
-- No scanner source logic changed.
-- Limitation: current classification combines NSE bhavcopy series with fundamental/provider and symbol-pattern evidence; no independent live NSE security-master snapshot was validated in this audit. Revisit only if a false-positive/false-negative is observed or source rules change.
-- Last inspected source revision: `ac19f37f54bf68660723d4dd477234e2ceafc359`.
+- Status: NOT COMPLETE — EDGE-CASE AUDIT IN PROGRESS. The original logic review and baseline tests passed, but the later source-provenance findings above invalidate the earlier “no code fix required” completion statement.
+- Mainboard-specific tests in CI run `47847366157` passed for the listed fixtures; those fixtures do not cover Yahoo-only period metadata as filing support or unknown EQ-series ETF classification.
+- Latest full CI run `47859965540` is still running on source revision `c09e5fe960576d90646c41e2c6ca0ef3632033c8`: Typecheck PASS, Lint PASS, unit/regression tests in progress, build pending. Do not treat as green yet.
+- No scanner source logic changed during this Module 1 review.
+- Last inspected source revision: `c09e5fe960576d90646c41e2c6ca0ef3632033c8`.
 
 
 ## Module 2 — Bhavcopy data quality / history
