@@ -22,7 +22,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | AUDIT IN PROGRESS — 3 FIXES VERIFIED | Latest-session gaps remain explicit WAIT_FOR_DATA; conflicting same-date observations become CONFLICT; no-trade or impossible delivery quantity evidence is rejected. Further edge cases pending. |
+| 3 | Delivery A/B | AUDIT IN PROGRESS — 6 TARGETED FIXES (LATEST 3 CI PENDING) | Latest-session gaps, conflicting duplicates, no-trade/corrupt quantity evidence, non-EQ average inputs, and duplicate quantity baseline rows are guarded. Final CI for latest changes pending. |
 | 4 | RVOL / Volume | NOT_STARTED | |
 | 5 | Liquidity / Turnover | NOT_STARTED | |
 | 6 | EMA / Technical Structure | NOT_STARTED | |
@@ -244,4 +244,9 @@ Initial observations (not final findings):
 
 ### Current status
 - Three targeted fixes are verified; no A/B threshold or tier/scoring rule was changed. Existing rule remains average of exactly the latest five consecutive valid EQ sessions >=60% for A, and all five individual sessions >=60% for B.
+- Further findings/fixes added after the initial three CI-green fixes:
+  - `computeAverageDelivery5D()` previously accepted any non-UNKNOWN/non-CONFLICT series, allowing BE/BZ/SM/ST observations to contribute to the five-day average. Commit `af538c9f13a1` now requires EQ series and valid supplied volume/trade-count/delivery-quantity evidence; regression tests `dc742c109627` cover EQ, BE/BZ, SME, unknown-series, and IPO-short-history cases.
+  - `normalizeTimeline()` previously overwrote same-date rows with the last row when callers bypassed `buildSeriesDeliveryTimeline()`. Commit `bd1e26d74914` now preserves exact duplicates but converts differing series, delivery %, volume, trade count, or delivery quantity to CONFLICT. Regression tests `6374ae813577` cover exact, mixed-series, and conflicting-value duplicates through direct public calculation paths.
+  - `evaluateDeliveryQuantityRatio()` previously used last-row-wins for duplicate dates. Commit `c233397d0166` now marks differing same-date quantity/volume/trade evidence CORRUPT_DATA; exact duplicates remain valid. Regression tests `060bd12825aa` cover duplicate latest/prior rows and exact duplicates.
+  - Latest full CI run `47877498907` on test commit `060bd12825aa`: official master sync PASS, Typecheck PASS, Lint PASS; regression tests still IN_PROGRESS at ledger update time and Build PENDING. Do not mark these last three fixes CI-verified until this run (or a later full run on the same/newer commit) completes successfully.
 - Status: AUDIT IN PROGRESS — continue checking no-trade/corrupt delivery rows, series transitions, IPO history boundaries, and all A/B consumer paths before closing Module 3.
