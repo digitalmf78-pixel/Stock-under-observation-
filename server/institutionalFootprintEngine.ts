@@ -187,16 +187,9 @@ export function evaluateLiquidityEngine(params: {
   else if (median60 !== null && median60 >= 5) liqPts += 4;
   liqPts = Math.min(15, Math.max(0, liqPts));
 
-  const volumeStabilityScore =
-    turnovers20.length === 20 && median20 !== null && avgTradedValue !== null && median20 > 0
-      ? Math.max(
-          0,
-          Math.min(
-            100,
-            Math.round(100 - (Math.abs(avgTradedValue - median20) / median20) * 100)
-          )
-        )
-      : null;
+  // No approved statistical definition is configured for a stability score.
+  // Mean/median proximity alone is not a valid volatility or stability measure.
+  const volumeStabilityScore: number | null = null;
 
   return {
     symbol: {
@@ -232,9 +225,7 @@ export function evaluateLiquidityEngine(params: {
     volumeStabilityScore: {
       value: volumeStabilityScore,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: volumeStabilityScore === null
-        ? 'NOT AVAILABLE: a complete 20-session turnover baseline is required.'
-        : 'Relative closeness of 20-session mean turnover to its median; this is a consistency indicator, not a volatility measure.',
+      calculationRationale: 'NOT AVAILABLE: no approved statistical stability methodology is configured; mean/median proximity alone is not a stability measure.',
     },
     bidAskSpreadStatus: {
       value: 'UNAVAILABLE',
