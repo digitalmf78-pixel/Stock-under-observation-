@@ -239,6 +239,19 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
       computeDeliveryCategoryAtSlice(corruptTimeline, base[4].date, false).deliveryCategory,
       'WAIT_FOR_DATA'
     );
+
+    const missingDeliveryQuantity = base.map((row, idx) => ({
+      ...row,
+      volume: 100_000,
+      trades: 500,
+      delivQty: idx === 4 ? null : 80_000,
+    }));
+    const missingQtyTimeline = buildSeriesDeliveryTimeline(missingDeliveryQuantity, 'EQ');
+    assert.equal(missingQtyTimeline[4].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(missingQtyTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
   });
 
   it('does not bridge series-switch gaps or promote BE/BZ mandatory delivery', () => {
