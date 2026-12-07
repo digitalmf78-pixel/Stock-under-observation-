@@ -67,7 +67,8 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     });
     assert.equal(boundaryResult.medianTurnover20DCr.value, 9.995);
     assert.equal(boundaryResult.liquidityPass.value, false, 'Unrounded median below ₹10 Cr must not round up into a PASS');
-    assert.equal(boundaryResult.volumeStabilityScore.value, 100);
+    assert.equal(boundaryResult.volumeStabilityScore.value, null);
+    assert.ok(boundaryResult.volumeStabilityScore.calculationRationale.includes('no approved statistical stability methodology'));
 
     const insufficientHistory = evaluateLiquidityEngine({
       symbol: 'SHORT',
