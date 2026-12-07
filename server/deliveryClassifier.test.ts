@@ -108,6 +108,23 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
     );
   });
 
+  it('does not reuse a prior five-session PASS when the latest NSE market session row is missing', () => {
+    const validRows = makeSessions(new Array(5).fill(80), '2026-11-02');
+    const latestMarketSession = '2026-11-09';
+    const marketSessions = [...validRows.map((row) => row.date), latestMarketSession];
+    const timeline = buildSeriesDeliveryTimeline(validRows, 'EQ', marketSessions);
+
+    assert.equal(timeline[timeline.length - 1]?.date, latestMarketSession);
+    assert.equal(timeline[timeline.length - 1]?.delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(timeline, latestMarketSession, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(computeAverageDelivery5D(timeline, false, latestMarketSession), null);
+    const streak = computeDynamicDeliveryStreak(timeline, false, latestMarketSession);
+    assert.equal(streak.latestCategory, 'WAIT_FOR_DATA');
+  });
+
   it('does not bridge series-switch gaps or promote BE/BZ mandatory delivery', () => {
     const eqHistory = makeSessions(new Array(10).fill(80));
     const withGap = eqHistory.map((row, idx) => idx === 4 ? { ...row, series: 'BE', delivPer: 100 } : row);
