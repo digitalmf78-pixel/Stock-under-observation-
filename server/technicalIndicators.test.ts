@@ -272,5 +272,41 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
     const anchored = calculateAnchoredVwap(rows, sessions, sessions[1], sessions[4]);
     assertClose(anchored, 100.6452, 1e-4);
   });
+
+  it('rejects conflicting duplicate-date OBV and VWAP rows while accepting exact duplicates', () => {
+    const obvRows = [
+      { date: sessions[0], close: 100, volume: 1000 },
+      { date: sessions[1], close: 105, volume: 2000 },
+      { date: sessions[1], close: 105, volume: 9000 },
+      { date: sessions[2], close: 110, volume: 1500 },
+    ];
+    const obv = calculateMarketAlignedObvSeries(obvRows, sessions);
+    assert.equal(obv.get(sessions[1]), 0);
+    assert.equal(obv.get(sessions[2]), 1500);
+    const obvSnapshot = summarizeMarketAlignedObv(obvRows, sessions, sessions[2], 1);
+    assert.equal(obvSnapshot.validSessions, 2);
+
+    const exactVwapRows = [
+      { date: sessions[0], close: 100, avgPrice: 100, volume: 1000 },
+      { date: sessions[1], close: 101, avgPrice: 101, volume: 1000 },
+      { date: sessions[2], close: 102, avgPrice: 102, volume: 1000 },
+      { date: sessions[3], close: 103, avgPrice: 103, volume: 1000 },
+      { date: sessions[4], close: 104, avgPrice: 104, volume: 1000 },
+      { date: sessions[4], close: 104, avgPrice: 104, volume: 1000 },
+    ];
+    const exactRolling = calculateMarketAlignedRollingVwapSeries(exactVwapRows, sessions, 5);
+    assertClose(exactRolling.get(sessions[4]) ?? null, 102);
+
+    const conflictingVwapRows = [
+      ...exactVwapRows.slice(0, -1),
+      { date: sessions[4], close: 104, avgPrice: 104, volume: 2000 },
+    ];
+    const conflictingRolling = calculateMarketAlignedRollingVwapSeries(conflictingVwapRows, sessions, 5);
+    assert.equal(conflictingRolling.get(sessions[4]), null);
+    assert.equal(
+      calculateAnchoredVwap(conflictingVwapRows, sessions, sessions[0], sessions[4]),
+      null
+    );
+  });
 });
 
