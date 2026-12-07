@@ -52,6 +52,21 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const lowHist = generateMockHistory(60, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
     const lowRes = evaluateLiquidityEngine({ symbol: 'LOWCO', series: 'EQ', history: lowHist });
     assert.equal(lowRes.liquidityPass.value, false);
+
+    const boundaryHistory = generateMockHistory(60, 200, 15);
+    boundaryHistory.forEach((bar, index) => {
+      if (index >= 40 && index < 50) bar.turnoverLacs = 999;
+      if (index >= 50) bar.turnoverLacs = 1000;
+    });
+    const boundaryResult = evaluateLiquidityEngine({
+      symbol: 'BOUNDARY',
+      series: 'EQ',
+      history: boundaryHistory,
+      marketSessionDates: boundaryHistory.map((bar) => bar.date),
+      asOfDate: boundaryHistory[59].date,
+    });
+    assert.equal(boundaryResult.medianTurnover20DCr.value, 9.995);
+    assert.equal(boundaryResult.liquidityPass.value, false, 'Unrounded median below ₹10 Cr must not round up into a PASS');
   });
 
   await t.test('1A. Duplicate-date Bhavcopy conflicts block footprint liquidity and volume signals', () => {
