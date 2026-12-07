@@ -4,6 +4,9 @@ export interface DeliverySessionInput {
   readonly date: string;
   readonly series?: string;
   readonly delivPer: number | null;
+  /** Optional source-row activity fields; production Bhavcopy rows always supply volume. */
+  readonly volume?: number | null;
+  readonly delivQty?: number | null;
 }
 
 export interface DeliverySliceResult {
@@ -272,14 +275,27 @@ export function buildSeriesDeliveryTimeline(
     const isRowUnknownOrConflict =
       rowNorm === 'UNKNOWN' || rowNorm === CONFLICT_SERIES_TOKEN;
     const isTargetSeries = validTarget && !isRowUnknownOrConflict && rowNorm === targetNorm;
+    const hasValidTradedVolume =
+      row.volume === undefined ||
+      (typeof row.volume === 'number' && Number.isFinite(row.volume) && row.volume > 0);
+    const hasConsistentDeliveryQuantity =
+      row.delivQty === undefined ||
+      row.delivQty === null ||
+      (typeof row.delivQty === 'number' &&
+        Number.isFinite(row.delivQty) &&
+        row.delivQty >= 0 &&
+        (row.volume === undefined ||
+          row.volume === null ||
+          (Number.isFinite(row.volume) && row.delivQty <= row.volume)));
     const mapped: DeliverySessionInput = {
       date: row.date,
       series: isRowUnknownOrConflict ? rowNorm : row.series,
-      delivPer: isTargetSeries
-        ? isValidDelivPer(row.delivPer)
-          ? row.delivPer
-          : null
-        : null,
+      delivPer:
+        isTargetSeries && hasValidTradedVolume && hasConsistentDeliveryQuantity
+          ? isValidDelivPer(row.delivPer)
+            ? row.delivPer
+            : null
+          : null,
     };
     const prev = byDate.get(row.date);
     if (!prev) {
