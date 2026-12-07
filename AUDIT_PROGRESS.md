@@ -22,7 +22,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | AUDIT IN PROGRESS — 3 FIXES VERIFIED | Latest-session gaps remain explicit WAIT_FOR_DATA; conflicting same-date observations become CONFLICT; no-trade or impossible delivery quantity evidence is rejected. Further edge cases pending. |
+| 3 | Delivery A/B | AUDIT IN PROGRESS — 7 TARGETED FIXES (LATEST 4 CI PENDING) | Latest-session gaps, conflicting duplicates, no-trade/corrupt/missing-quantity evidence, non-EQ average inputs, and duplicate quantity baseline rows are guarded. Final CI for latest changes pending. |
 | 4 | RVOL / Volume | NOT_STARTED | |
 | 5 | Liquidity / Turnover | NOT_STARTED | |
 | 6 | EMA / Technical Structure | NOT_STARTED | |
@@ -244,12 +244,19 @@ Initial observations (not final findings):
 
 ### Current status
 - Three targeted fixes are verified; no A/B threshold or tier/scoring rule was changed. Existing rule remains average of exactly the latest five consecutive valid EQ sessions >=60% for A, and all five individual sessions >=60% for B.
+- Further findings/fixes added after the initial three CI-green fixes:
+  - `computeAverageDelivery5D()` previously accepted any non-UNKNOWN/non-CONFLICT series, allowing BE/BZ/SM/ST observations to contribute to the five-day average. Commit `af538c9f13a1` now requires EQ series and valid supplied volume/trade-count/delivery-quantity evidence; regression tests `dc742c109627` cover EQ, BE/BZ, SME, unknown-series, and IPO-short-history cases.
+  - `normalizeTimeline()` previously overwrote same-date rows with the last row when callers bypassed `buildSeriesDeliveryTimeline()`. Commit `bd1e26d74914` now preserves exact duplicates but converts differing series, delivery %, volume, trade count, or delivery quantity to CONFLICT. Regression tests `6374ae813577` cover exact, mixed-series, and conflicting-value duplicates through direct public calculation paths.
+  - `evaluateDeliveryQuantityRatio()` previously used last-row-wins for duplicate dates. Commit `c233397d0166` now marks differing same-date quantity/volume/trade evidence CORRUPT_DATA; exact duplicates remain valid. Regression tests `060bd12825aa` cover duplicate latest/prior rows and exact duplicates.
+  - Latest full CI run `47877498907` on test commit `060bd12825aa`: official master sync PASS, Typecheck PASS, Lint PASS; regression tests still IN_PROGRESS at ledger update time and Build PENDING. Do not mark these last three fixes CI-verified until this run (or a later full run on the same/newer commit) completes successfully.
+  - Additional inconsistency found: a numeric Delivery % was still accepted when the source Bhavcopy row explicitly had `delivQty: null`. Production rows always carry this field (possibly null), so the timeline now rejects numeric Delivery % when delivery quantity is explicitly missing; test fixtures may still omit the optional field. Fix commit `fcd7106d0b65`, regression test commit `98e7d2c31d03`.
+  - Latest CI run for this guard is `47878144054` on `98e7d2c31d03`: Typecheck PASS; Lint in progress at ledger update time; tests/build pending. Earlier run `47877451189` failed only in the known unrelated shared-root historical session count test (`422 !== 423`) inside `institutionalFootprintEngine.test.ts`; delivery tests were not reported as failing.
 - Status: AUDIT IN PROGRESS — continue checking no-trade/corrupt delivery rows, series transitions, IPO history boundaries, and all A/B consumer paths before closing Module 3.
-### Finding 4 — IPO partial sample was labelled as a 5D average
+### Finding 5 — IPO partial sample was labelled as a 5D average
 - `computeAverageDelivery5D()` previously returned a 2–4 session arithmetic mean for IPOs. The value was passed downstream as `avgDeliv5D` and could be described in accumulation evidence as “5D Avg Delivery”, despite containing fewer than five sessions.
 - This did not independently pass Delivery A/B (which already requires five consecutive valid EQ sessions), but it exposed a misleading partial metric and violated the five-session data contract.
-- Fixed in source commits `49728f21f6903a68afdb1ec4cdbeeca3facb7f0d` and `c54767b2b47e97ca1e4fd84c725389c7797c068b`: `avgDeliv5D` now returns a value only when exactly five valid EQ sessions are available; IPO status does not shorten the five-session sample.
-- Added regression coverage for IPO histories of 2, 3, and 4 sessions (average is null and A/B remains `WAIT_FOR_DATA`) and a complete five-session IPO history (average is calculated normally). Test commit `e68792356348d73635112bee08d30ce3e79291a5`.
-- Rechecked the delivery-quantity baseline duplicate-date path: conflicting duplicates already resolve to `CORRUPT_DATA`; exact duplicates remain deterministic, with focused tests present. No additional change was needed there.
-- Rechecked series-transition handling: missing/non-target/conflicting sessions remain explicit gaps; BE/BZ are never promoted to EQ A/B; the latest-five window does not bridge a series switch.
-- CI verification is pending for branch `audit/delivery-qty-duplicate-guard`. Do not mark Module 3 complete until CI and the remaining consumer-path review pass.
+- Fixed on `audit/delivery-qty-duplicate-guard`: `avgDeliv5D` now returns a value only when five valid EQ sessions are available; IPO status does not shorten the five-session sample.
+- Added regression coverage for IPO histories of 2, 3, and 4 sessions (average is null and A/B remains `WAIT_FOR_DATA`) and a complete five-session IPO history (average is calculated normally).
+- No A/B thresholds, tier thresholds, scoring, or unrelated scanner filters were changed.
+- Latest main changes for EQ-only validation, conflicting duplicate timeline rows, and delivery-quantity duplicate protection were carried forward onto this branch; do not lose these independent fixes.
+- CI verification is pending for PR #31. Do not mark Module 3 complete until CI and remaining consumer-path review pass.
