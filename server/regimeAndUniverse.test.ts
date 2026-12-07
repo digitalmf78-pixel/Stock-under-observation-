@@ -313,8 +313,13 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
         const isLast = dayIdx === total - 1;
         return Array.from({ length: 6 }, (_, idx) => {
           const sym = `GOOD${idx + 1}`;
-          const prev = 100 + dayIdx * 0.4;
-          const close = isLast ? prev * 1.015 : prev + 0.4;
+          // Keep the long-term trend constructive but include realistic pullbacks.
+          // A monotonic +0.4 close every session drives RSI to 100 and invalidates
+          // the intended WATCH fixture (RSI must remain inside the 45-78 band).
+          const closeAt = (sessionIdx: number) =>
+            100 + sessionIdx * 0.35 + Math.sin(sessionIdx * 1.7) * 1.2;
+          const prev = dayIdx === 0 ? 100 : closeAt(dayIdx - 1);
+          const close = isLast ? prev * 1.015 : closeAt(dayIdx);
           return {
             symbol: sym,
             prevClose: prev,
