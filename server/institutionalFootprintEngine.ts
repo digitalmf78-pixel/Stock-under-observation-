@@ -416,8 +416,10 @@ export function evaluateVolumeProfile(
   history: DailyBhavRow[],
   windowSize = 20
 ): VolumeProfileResult {
-  const slice = history.slice(-windowSize);
+  const alignedWindow = alignHistoryToSessions(history, undefined, windowSize);
+  const slice = alignedWindow ?? [];
   const hasCompleteWindow = slice.length === windowSize && slice.every((h) =>
+    h !== null &&
     h &&
     typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
     typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0 &&
@@ -566,17 +568,20 @@ export function evaluateAccumulationDistribution(
   const recent = validRecent;
   const latest = recent[recent.length - 1];
   const delivPers = recent.map((h) => h.delivPer as number);
-  const priorDelivery = history
-    .filter((h) =>
-      h.date < latest.date &&
-      h.series.trim().toUpperCase() === 'EQ' &&
-      typeof h.delivPer === 'number' &&
-      Number.isFinite(h.delivPer) &&
-      h.delivPer >= 0 &&
-      h.delivPer <= 100
-    )
-    .slice(-50)
-    .map((h) => h.delivPer as number);
+  const priorSessions = marketSessionDates?.filter((date) => date < latest.date);
+  const priorAligned = alignHistoryToSessions(
+    history.filter((h) => h.series.trim().toUpperCase() === 'EQ' && h.date < latest.date),
+    priorSessions,
+    50,
+    latest.date
+  );
+  const priorDelivery = priorAligned && priorAligned.every((h) =>
+    h !== null &&
+    typeof h.delivPer === 'number' &&
+    Number.isFinite(h.delivPer) &&
+    h.delivPer >= 0 &&
+    h.delivPer <= 100
+  ) ? priorAligned.map((h) => (h as DailyBhavRow).delivPer as number) : [];
   const medianDeliv = priorDelivery.length === 50 ? computeMedian(priorDelivery) : null;
   const latestDeliv = latest.delivPer as number;
   const deliverySurgeRatio = medianDeliv !== null && medianDeliv > 0
