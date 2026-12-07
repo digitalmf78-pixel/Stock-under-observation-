@@ -142,12 +142,18 @@ Initial observations (not final findings):
 - Sector requires at least 3 traded rows in the sector, but its A/D denominator is only advancers + decliners, and its 5D return average uses only rows with a valid 5-session base close.
 - Current sector PASS condition is breadth >=45% OR positive average 5D return.
 
-### Finding — insufficient sector evidence can qualify PASS
-- The minimum sector sample currently checks `stockCount >= 3`, where stockCount counts traded rows even if their current-day percentage change or 5D return is unavailable.
-- After that check, the PASS expression accepts either a positive A/D breadth calculation when `adv + dec > 0`, or a positive 5D average when `ret5dCount > 0`.
-- Therefore a sector with 3 traded rows but only 1 valid A/D observation or only 1 valid 5D return can potentially receive PASS. This is a data-sufficiency weakness; it is not yet changed.
-- Recommended fail-closed treatment: do not allow PASS from a single valid observation. Require sufficient independent observations for whichever evidence branch is used, otherwise UNKNOWN / WAIT_FOR_DATA. The exact minimum and whether both branches need separate minimums are a selection-rule change and require user confirmation before implementation.
+### Finding — insufficient sector evidence could qualify PASS
+- Previously, a minimum of 3 traded rows was checked even when current-day A/D changes or 5D return observations were missing. A single valid A/D observation or single valid 5D return could therefore satisfy the existing OR-based PASS condition.
+- User approved a strict minimum of 3 valid observations independently for each evidence branch.
+- Implemented in source commit `3d2c08bcfbd17c51c216d3017d5fd6dda1f1cb03`:
+  - A/D breadth is evaluated only with at least 3 valid advancer + decliner observations.
+  - 5D average return is evaluated only with at least 3 finite valid 5D return observations.
+  - Either branch may independently support PASS only when its own sample minimum is met and its existing threshold is met.
+  - FAIL is returned only when both branches have at least 3 valid observations and both fail their existing criteria.
+  - If evidence is insufficient to prove PASS or FAIL, status is UNKNOWN; incomplete recent history remains WAIT_FOR_DATA.
+  - Current-day percentage change and 5D return calculations now explicitly reject non-finite values; no fabricated or default observations are added.
+- Added focused regression coverage in test commit `dbc098b1e3d7eab1a07f95a9409685a0396edd4e` for insufficient samples, independent valid branches, negative evidence, and non-finite/invalid values.
+- No thresholds (45% breadth, positive 5D return), market regime rules, delivery rules, or unrelated scanner filters were changed.
 
 ### Status
-- Initial audit finding recorded; production logic unchanged.
-- CI green as recorded above, but that green CI does not cover a test proving the insufficient-sector-evidence scenario is rejected. Add focused regression tests only after the user confirms the intended minimum evidence rule.
+- FIX IMPLEMENTED — CI PENDING. Await full typecheck, lint, regression tests, and production build before marking this finding resolved.
