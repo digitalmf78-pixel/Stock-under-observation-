@@ -123,6 +123,22 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     ], 20);
     assert.equal(conflictProfile.pocPrice.value, null, 'Conflicting volume-profile row must block the calculation');
 
+    const priceHistory = generateMockHistory(60, 200, 15);
+    const exactPriceStructure = evaluatePriceStructure([...priceHistory, { ...priceHistory[59] }]);
+    assert.ok(exactPriceStructure.rationale.startsWith('Price Structure Score:'), 'Exact duplicate price row should be deduplicated');
+    const conflictingPriceStructure = evaluatePriceStructure([
+      ...priceHistory,
+      { ...priceHistory[30], close: (priceHistory[30].close ?? 0) + 5 },
+    ]);
+    assert.equal(conflictingPriceStructure.rationale, 'Insufficient history for Price Structure evaluation.');
+
+    const exactBreakout = evaluateBreakoutConfirmation({ history: [...priceHistory, { ...priceHistory[59] }] });
+    assert.notEqual(exactBreakout.resistanceLevel.value, null, 'Exact duplicate breakout row should be deduplicated');
+    const conflictingBreakout = evaluateBreakoutConfirmation({
+      history: [...priceHistory, { ...priceHistory[30], volume: (priceHistory[30].volume ?? 0) + 1 }],
+    });
+    assert.equal(conflictingBreakout.resistanceLevel.value, null, 'Conflicting breakout source row must block confirmation');
+
     const deliveryHistory = generateMockHistory(60, 200, 15);
     const deliveryDates = deliveryHistory.map((bar) => bar.date);
     const deliveryLatest = deliveryHistory[59].date;
