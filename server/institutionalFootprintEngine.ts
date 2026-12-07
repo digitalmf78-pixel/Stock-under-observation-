@@ -620,7 +620,7 @@ export function evaluateAccumulationDistribution(
       typeof h.low !== 'number' || !Number.isFinite(h.low) || h.low <= 0
     ) return false;
     const validated = validatedDeliveryByDate.get(h.date);
-    return validated?.series?.trim().toUpperCase() === 'EQ' &&
+    return validated !== undefined && validated.series?.trim().toUpperCase() === 'EQ' &&
       typeof validated.delivPer === 'number' &&
       Number.isFinite(validated.delivPer) &&
       validated.delivPer >= 0 &&
