@@ -75,6 +75,12 @@ Initial observations (not final findings):
 - A single unsupported series alone is correctly rejected by the EQ allowlist; the uncovered case is unsupported-series + EQ on the same symbol/date. Existing tests cover unsupported alone and known conflicts, not this mixed case.
 - This is a fail-closed gap if NSE introduces a new instrument/board series or the archive contains a malformed series code. Add a regression case and consider treating any non-empty unsupported series coexisting with EQ as a conflict. No source change made pending complete edge-case review / approval.
 
+### Additional finding — duplicate same-series rows are silently first-wins
+- In `parseBhavcopyFileIntoHistory()`, after the first accepted `EQ` row for a symbol/date is stored in `seenToday`, a later same-symbol `EQ` row is skipped by `if (prev && prev.series === 'EQ' && series !== 'UNKNOWN') continue`.
+- This does not compare OHLC, previous close, volume, turnover, trade count, or delivery values. Exact duplicate rows and materially conflicting duplicate rows are treated identically; the first row silently wins.
+- If an archive is malformed or contains duplicate conflicting records, the scanner can calculate indicators from an arbitrary first row instead of flagging the session/symbol as invalid. No evidence yet that the current archive contains such a duplicate; this is a code-path risk.
+- Required test coverage: exact duplicate should be handled deterministically; conflicting same-series duplicates should be flagged and excluded from valid signals/universe calculations rather than silently accepted. No production source change made.
+
 ### Pending checks
 - Inspect complete series token sets and bhavcopy ingestion/conflict behavior.
 - Verify every entry path into screener rows, signal generation, persisted signal merge, and bot selection applies the same eligibility gate.
