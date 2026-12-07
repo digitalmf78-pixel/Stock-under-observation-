@@ -468,6 +468,49 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(tradesWithoutVolume.corruptCount, 1);
   });
 
+  it('rejects conflicting duplicate dates in delivery quantity baseline inputs', () => {
+    const cleanRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date) => ({ date, delivQty: 1000, volume: 5000, trades: 100 })),
+      { date: asOfDate, delivQty: 2000, volume: 6000, trades: 120 },
+    ];
+    const exactDuplicates = [
+      ...cleanRows,
+      { ...cleanRows[0] },
+      { ...cleanRows[cleanRows.length - 1] },
+    ];
+    assert.equal(
+      evaluateDeliveryQuantityRatio(exactDuplicates, sessions25, asOfDate, false).status,
+      'OK'
+    );
+
+    const conflictingPrior = [
+      ...cleanRows,
+      { ...cleanRows[0], delivQty: 1500 },
+    ];
+    const priorResult = evaluateDeliveryQuantityRatio(
+      conflictingPrior,
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(priorResult.status, 'CORRUPT_DATA');
+    assert.equal(priorResult.corruptCount, 1);
+    assert.equal(priorResult.ratio, null);
+
+    const conflictingLatest = [
+      ...cleanRows,
+      { ...cleanRows[cleanRows.length - 1], delivQty: 2500 },
+    ];
+    const latestResult = evaluateDeliveryQuantityRatio(
+      conflictingLatest,
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(latestResult.status, 'CORRUPT_DATA');
+    assert.equal(latestResult.ratio, null);
+  });
+
   it('returns ZERO_BASELINE when valid baseline average is 0 and enforces IPO vs standard insufficient-data cutoffs', () => {
     // Valid traded sessions with zero delivery across all 20 days -> ZERO_BASELINE (never divides by zero)
     const allZeroRows: DeliveryQuantityInput[] = [
