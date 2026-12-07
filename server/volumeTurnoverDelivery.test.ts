@@ -14,6 +14,7 @@ import {
 } from './technicalIndicators.ts';
 import { computeDeliveryQuantityRatio } from './deliveryClassifier.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { writeNseSecurityMasterTestFixture } from '../tests/helpers/nseSecurityMasterFixture.ts';
 
 const CSV_HEADER =
   'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
@@ -373,6 +374,7 @@ describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and mis
         fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
       }
 
+      writeNseSecurityMasterTestFixture(tmpRoot);
       const engine = new NsePipelineEngine({
         rootDir: tmpRoot,
         referenceIsoDate: tradingDays[tradingDays.length - 1],
@@ -488,6 +490,7 @@ describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and mis
         fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
       }
 
+      writeNseSecurityMasterTestFixture(tmpRoot);
       const engine = new NsePipelineEngine({
         rootDir: tmpRoot,
         referenceIsoDate: tradingDays[tradingDays.length - 1],
