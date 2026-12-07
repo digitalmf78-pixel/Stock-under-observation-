@@ -48,6 +48,22 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     assert.equal(validRes.isEligibleMainboard.value, true);
     assert.equal(validRes.liquidityPass.value, true);
     assert.equal(validRes.bidAskSpreadStatus.value, 'UNAVAILABLE');
+    const customThresholdPass = evaluateLiquidityEngine({
+      symbol: 'CUSTOM',
+      series: 'EQ',
+      history,
+      min20dMedianCr: 15,
+      min60dMedianCr: 15,
+    });
+    assert.equal(customThresholdPass.liquidityPass.value, true, 'Custom thresholds are inclusive at exact median boundaries');
+    const customThresholdFail = evaluateLiquidityEngine({
+      symbol: 'CUSTOM',
+      series: 'EQ',
+      history,
+      min20dMedianCr: 15.01,
+      min60dMedianCr: 15,
+    });
+    assert.equal(customThresholdFail.liquidityPass.value, false, 'Custom 20D threshold above the median must fail');
 
     const lowHist = generateMockHistory(60, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
     const lowRes = evaluateLiquidityEngine({ symbol: 'LOWCO', series: 'EQ', history: lowHist });
