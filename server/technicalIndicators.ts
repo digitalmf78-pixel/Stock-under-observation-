@@ -598,19 +598,27 @@ export function summarizeMarketAlignedObv(
   const obvSeries = calculateMarketAlignedObvSeries(rows, sessions, asOfDate);
   const latestObv = obvSeries.get(asOfDate) ?? null;
 
-  let validSessions = 0;
+  const validByDate = new Map<string, { close: number; volume: number } | null>();
   for (const row of rows) {
-    if (
-      row.date &&
-      row.date <= asOfDate &&
-      isFiniteNumber(row.close) &&
-      row.close > 0 &&
-      isFiniteNumber(row.volume) &&
-      row.volume >= 0
-    ) {
-      validSessions++;
+    if (!row.date || row.date > asOfDate) continue;
+    const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
+    const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : null;
+    const normalized = close !== null && volume !== null ? { close, volume } : null;
+    if (validByDate.has(row.date)) {
+      const previous = validByDate.get(row.date) ?? null;
+      if (
+        previous === null ||
+        normalized === null ||
+        previous.close !== normalized.close ||
+        previous.volume !== normalized.volume
+      ) {
+        validByDate.set(row.date, null);
+      }
+    } else {
+      validByDate.set(row.date, normalized);
     }
   }
+  const validSessions = Array.from(validByDate.values()).filter((value) => value !== null).length;
 
   const lookbackIdx = asOfIdx - lookback;
   const obvLookback = lookbackIdx >= 0 ? (obvSeries.get(sessions[lookbackIdx]) ?? null) : null;
@@ -685,6 +693,7 @@ export function calculateMarketAlignedRollingVwapSeries(
   if (rows.length === 0) return out;
 
   const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
+  const conflictedDates = new Set<string>();
   let minDate = '';
   let maxDate = '';
 
@@ -702,6 +711,7 @@ export function calculateMarketAlignedRollingVwapSeries(
         previous.volume !== resolved.volume
       ) {
         byDate.set(row.date, null);
+        conflictedDates.add(row.date);
       }
     } else {
       byDate.set(row.date, resolved);
@@ -719,6 +729,10 @@ export function calculateMarketAlignedRollingVwapSeries(
   for (let i = 0; i < sessions.length; i++) {
     const dt = sessions[i];
     if (!byDate.has(dt)) continue;
+    if (conflictedDates.has(dt)) {
+      out.set(dt, null);
+      continue;
+    }
     if (i < lookback - 1) {
       out.set(dt, null);
       continue;
@@ -727,7 +741,12 @@ export function calculateMarketAlignedRollingVwapSeries(
     let sumVal = 0;
     let sumVol = 0;
     let validCount = 0;
+    let hasConflict = false;
     for (let j = i - lookback + 1; j <= i; j++) {
+      if (conflictedDates.has(sessions[j])) {
+        hasConflict = true;
+        break;
+      }
       const entry = byDate.get(sessions[j]);
       if (entry && entry.volume > 0) {
         sumVal += entry.tradedValue;
@@ -736,7 +755,7 @@ export function calculateMarketAlignedRollingVwapSeries(
       }
     }
 
-    if (validCount >= requiredBars && sumVol > 0) {
+    if (!hasConflict && validCount >= requiredBars && sumVol > 0) {
       out.set(dt, Number((sumVal / sumVol).toFixed(4)));
     } else {
       out.set(dt, null);
@@ -763,6 +782,7 @@ export function calculateAnchoredVwap(
   if (sessions.length === 0) return null;
 
   const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
+  const conflictedDates = new Set<string>();
   for (const row of rows) {
     if (!row.date || row.date < anchorDate || row.date > asOfDate) continue;
     const resolved = resolveSessionTradedValueAndVolume(row);
@@ -775,6 +795,7 @@ export function calculateAnchoredVwap(
         previous.volume !== resolved.volume
       ) {
         byDate.set(row.date, null);
+        conflictedDates.add(row.date);
       }
     } else {
       byDate.set(row.date, resolved);
@@ -784,6 +805,7 @@ export function calculateAnchoredVwap(
   let sumVal = 0;
   let sumVol = 0;
   for (const dt of sessions) {
+    if (conflictedDates.has(dt)) return null;
     const entry = byDate.get(dt);
     if (entry && entry.volume > 0) {
       sumVal += entry.tradedValue;
