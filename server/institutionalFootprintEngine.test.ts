@@ -34,7 +34,7 @@ function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): Dail
       volume: 500000 + (i % 5) * 50000,
       turnoverLacs: turnoverCr * 100,
       trades: 1200,
-      delivQty: 300000,
+      delivQty: (500000 + (i % 5) * 50000) * 0.6,
       delivPer: 60.0,
     });
   }
