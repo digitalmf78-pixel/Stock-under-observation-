@@ -13,14 +13,14 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: NSE Universe / EQ Mainboard eligibility — pending edge-case audit
-- Status: Module 2 Bhavcopy safeguards verified; Module 7 Market Regime / Sector Strength fix verified with green CI. Module 1 has remaining edge-case checks; no ECMS work.
+- Current module: Module 3 — Delivery A/B (next; not started)
+- Status: Module 1 NSE Universe / EQ Mainboard eligibility, Module 2 Bhavcopy safeguards, and Module 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
 
 ## Module register
 
 | Order | Module | Status | Notes |
 |---:|---|---|---|
-| 1 | NSE Universe / EQ Mainboard eligibility | AUDITED — EDGE CASES PENDING | Shared EQ eligibility gate and current tests reviewed; remaining token, conflict, stale metadata, and false-positive/negative cases still need inspection. |
+| 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | NOT_STARTED | |
 | 4 | RVOL / Volume | NOT_STARTED | |
@@ -204,4 +204,16 @@ Initial observations (not final findings):
 - Corrected only the two fixture delimiters in `server/regimeAndUniverse.test.ts`; no production eligibility logic or assertions were weakened.
 - CI run `47865143593` completed SUCCESS: Typecheck PASS, Lint PASS, 311 tests PASS, 0 FAIL, 2 SKIPPED, Vite production build PASS.
 - The Yahoo-only period metadata regression now passes, recognized NSE XBRL fixture remains recognized, duplicate EQ rows are tested against the intended isolated CSV content, and unsupported-series + EQ conflict tests pass.
-- Status remains: NOT COMPLETE — EDGE-CASE AUDIT IN PROGRESS. The approved authoritative NSE security/ETF master integration and fail-closed stale/unresolved classification are still outstanding; further universe edge-case verification is also pending.
+- Approved fixes implemented:
+  - Yahoo-only historical period metadata no longer counts as NSE corporate-filing evidence.
+  - Conflicting same-day duplicate EQ rows are invalidated; exact duplicate rows remain deterministic.
+  - Blank/unknown/unsupported same-day series alongside EQ are marked CONFLICT and price/delivery evidence is nulled.
+  - Official NSE Equity, ETF, REIT and InvIT CSV masters are downloaded, validated and persisted to data/inputs/nse_security_master.json; Mainboard eligibility requires a fresh official snapshot and EQ series. Non-authoritative provider sector, market-cap, coverage, BSE mapping, or filing metadata cannot substitute for the official master.
+  - The master is loaded on both synchronous and asynchronous pipeline startup paths. Missing, stale (>7 days), invalid-source, malformed or incomplete master data clears the map and causes Mainboard eligibility to fail closed.
+- NSE master refresh workflow: .github/workflows/nse-security-master.yml, scheduled after market close (14:30 UTC, Monday–Saturday), manually dispatchable, and triggered when the sync/parser/workflow code changes. The workflow commits only the validated master file.
+- Persisted official snapshot fetched 2026-12-07T16:38:43.060Z: Equity 2,651 (2,437 EQ / 174 BE / 40 BZ), ETF 368, REIT 4, InvIT 6; 3,029 records / 3,029 unique symbols; no duplicate symbol overlap; file size 524,511 bytes.
+- Added explicit integration coverage for missing, stale, and invalid-source snapshots, plus isolated synthetic master fixtures for existing pipeline tests. No scanner thresholds, scoring, delivery rules, or T1/T2/T3 rules were changed.
+- Relevant source commits include d04d04bc0a97 (Yahoo provenance), 408ecbd0b343 (duplicate EQ), 40ca68569f93 (unsupported series conflict), 896ec01158b9 / fefdaefcaa4b / 8236b4e44f76 (master parser, sync, and mandatory eligibility), and 5e724a953b22 (load master on both startup paths). Snapshot persistence commit: cb6de7a52325.
+- Final regression test commit: 9483267e8168c45f98e92c559ca8c763451f5e9a. CI run 47869360551 SUCCESS: Typecheck PASS, Lint PASS, 317 tests / 315 pass / 0 fail / 2 skipped, Vite production build PASS. Official NSE master download/validation and refresh workflow run 47868954841 also SUCCESS.
+- One intermediate CI run 47868955153 failed with historical session signal-count mismatches while two tests initialized the shared repository data root; the next full CI run on the subsequent test commit passed without changing production signal/session logic. Keep an eye on this test-only shared-root concurrency symptom; do not weaken session integrity checks.
+- Status: FIX VERIFIED — CI GREEN. Re-audit Module 1 only if its source/dependency changes, a regression appears, or the user explicitly requests it. Next module: Module 3 — Delivery A/B.
