@@ -737,7 +737,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       assert.equal(engine.querySignals({ q: 'SER_UNKNOWN', date: latestIso }).rows.length, 0);
       assert.equal(engine.querySignals({ q: 'SER_CONFLICT', date: latestIso }).rows.length, 0);
 
-      // 7. Direct parseBhavcopyFileIntoHistory check: blank SERIES -> UNKNOWN, EQ+N3 -> EQ (non-conflicting), EQ+SM -> CONFLICT
+      // 7. Direct parse check: blank/unsupported series paired with EQ must conflict, including future tokens such as N3.
       const directFile = path.join(tmpRoot, 'direct_series_test.csv');
       const bhavDt = isoToBhavDate(latestIso);
       fs.writeFileSync(
@@ -745,6 +745,8 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
         [
           CSV_HEADER,
           `BLANK_SER, , ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 80000, 80.00`,
+          `BLANK_EQ, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`,
+          `BLANK_EQ, , ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`,
           `ANC_EQ_N3, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`,
           `ANC_EQ_N3, N3, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 5000, 5, 10, 5000, 100.00`,
           `CONF_EQ_SM, EQ, ${bhavDt}, 100, 100, 102, 99, 101, 101, 101, 100000, 101, 500, 75000, 75.00`,
@@ -769,8 +771,10 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       );
       assert.equal(internal.historyBySymbol.get('BLANK_SER')?.[0]?.series, 'UNKNOWN');
       assert.equal(internal.historyBySymbol.get('BLANK_SER')?.[0]?.delivPer, null);
-      assert.equal(internal.historyBySymbol.get('ANC_EQ_N3')?.[0]?.series, 'EQ');
-      assert.equal(internal.historyBySymbol.get('ANC_EQ_N3')?.[0]?.delivPer, 75);
+      assert.equal(internal.historyBySymbol.get('BLANK_EQ')?.[0]?.series, 'CONFLICT');
+      assert.equal(internal.historyBySymbol.get('BLANK_EQ')?.[0]?.delivPer, null);
+      assert.equal(internal.historyBySymbol.get('ANC_EQ_N3')?.[0]?.series, 'CONFLICT');
+      assert.equal(internal.historyBySymbol.get('ANC_EQ_N3')?.[0]?.delivPer, null);
       assert.equal(internal.historyBySymbol.get('CONF_EQ_SM')?.[0]?.series, 'CONFLICT');
       assert.equal(internal.historyBySymbol.get('CONF_EQ_SM')?.[0]?.delivPer, null);
     } finally {
