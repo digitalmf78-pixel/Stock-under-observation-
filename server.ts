@@ -335,8 +335,16 @@ export async function createExpressApp(
   app.get('/api/institutional-footprint/scan', (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-      const min20 = Number(req.query.min20) || undefined;
-      const min60 = Number(req.query.min60) || undefined;
+      const min20 = req.query.min20 === undefined ? undefined : Number(req.query.min20);
+      const min60 = req.query.min60 === undefined ? undefined : Number(req.query.min60);
+      if (min20 !== undefined && (!Number.isFinite(min20) || min20 < 1 || min20 > 50)) {
+        res.status(400).json({ error: 'min20 must be a finite value between 1 and 50 Cr.' });
+        return;
+      }
+      if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 1 || min60 > 30)) {
+        res.status(400).json({ error: 'min60 must be a finite value between 1 and 30 Cr.' });
+        return;
+      }
       const scanResult = institutionalFootprintStore.runScan(forceRefresh, { min20, min60 });
       const tierBySymbol = new Map(
         nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
