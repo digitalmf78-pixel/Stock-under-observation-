@@ -415,7 +415,7 @@ export function computeDeliveryCategoryAtSlice(
  */
 export function computeAverageDelivery5D(
   seriesRows: ReadonlyArray<DeliverySessionInput>,
-  isIpo: boolean,
+  _isIpo: boolean,
   asOfDate?: string
 ): number | null {
   const timeline = normalizeTimeline(seriesRows, asOfDate);
