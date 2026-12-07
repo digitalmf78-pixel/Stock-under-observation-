@@ -444,12 +444,8 @@ export function computeAverageDelivery5D(
     return null;
   }
 
-  if (isIpo && timeline.length >= 2) {
-    if (timeline.every(isValidTailRow)) {
-      return timeline.reduce((acc, d) => acc + (d.delivPer as number), 0) / timeline.length;
-    }
-  }
-
+  // A value labelled 5D average must always contain five valid EQ sessions.
+  // IPO status never shortens the sample or turns a partial mean into a five-day metric.
   return null;
 }
 
