@@ -13,8 +13,8 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: NSE Universe / EQ Mainboard eligibility
-- Status: Module 1 AUDITED (logic review); Module 2 IN_PROGRESS. Audit-only; no scanner logic changed.
+- Current module: Market Regime / Sector Strength (initial review)
+- Status: Modules 1–2 logic reviewed; Bhavcopy safeguards implemented and full CI green. Module 7 under audit; no production regime logic changed.
 
 ## Module register
 
@@ -56,7 +56,7 @@ Initial observations (not final findings):
 - Predicate currently accepts several forms of supporting metadata (explicit instrument type, sector/coverage/market-cap, or corporate filing support). These evidence combinations and false-positive/false-negative risks still need full review.
 - No scanner source logic has been changed in this audit.
 - Reviewed all discovered predicate call sites: `getExpectedSignalUniverseForEodDate`, `getExpectedUniverseCountsByDate`, historical/generated signal merge, screener row builder, and T1/T2 snapshot all invoke the same `isVerifiedMainboardEquity` gate.
-- Latest CI run after adding this ledger: run `47847366157` on ledger commit `ac19f37f54bf68660723d4dd477234e2ceafc359`; Typecheck PASS, Lint PASS, unit/regression tests FAIL, build SKIPPED. Result: 305 tests, 302 pass, 1 fail, 2 skipped.
+- Historical CI run `47847366157` failed on the WATCH fixture; that fixture defect was corrected in a test-only commit. Latest verification runs `47856819301` (source/test commit `d997f397ff38aef0a534b549587f48eb9b1f5b93`) and `47856864775` (ledger commit `a7a5c527d551beb4f5948bb95d8d7ee3c5ad539`) both completed SUCCESS.
 - The remaining failure is `server/regimeAndUniverse.test.ts:346`: expected `WATCH`, actual `SKIP` in the market/sector gating test. The Mainboard universe test in the same suite passes. This is not yet proven to be a universe-filter defect; investigate in the relevant regime/filter module rather than changing universe eligibility speculatively.
 - Earlier signal-session count mismatch is not present in this latest run; do not carry it forward as a current failure.
 
@@ -74,7 +74,7 @@ Initial observations (not final findings):
 ### Completion record
 - Status: AUDITED (logic review); no code fix required based on reviewed cases.
 - Mainboard-specific tests in CI run `47847366157` passed, including valid EQ acceptance, ETF/SME/REIT/InvIT/RE/unknown rejection, signal and T1/T2 leakage checks, BE/BZ separation, missing/conflicting series handling, and SME series rejection.
-- Overall CI is not green: 302 passed, 1 failed, 2 skipped; remaining failure is a separate market/sector regime test expecting WATCH but receiving SKIP.
+- Resolved: latest CI run `47856819301` is green; 309 tests, 307 passed, 0 failed, 2 skipped; Typecheck, Lint, and production build all PASS. Ledger-only run `47856864775` also green.
 - No scanner source logic changed.
 - Limitation: current classification combines NSE bhavcopy series with fundamental/provider and symbol-pattern evidence; no independent live NSE security-master snapshot was validated in this audit. Revisit only if a false-positive/false-negative is observed or source rules change.
 - Last inspected source revision: `ac19f37f54bf68660723d4dd477234e2ceafc359`.
@@ -110,12 +110,11 @@ Initial observations (not final findings):
 - Refuse pruning when only 219 validated sessions exist.
 
 ### Pending
-- Wait for latest CI on source commit `8d1f2285517bf1e6a87719bb80146d90182d570c`.
-- If tests/build fail, fix only defects introduced by this module's changes and rerun CI.
-- After CI passes, inspect resulting archive retention workflow once more and mark Module 2 complete.
+- CI verification is now green on the tree containing source commit `8d1f2285517bf1e6a87719bb80146d90182d570c` and the later test-only correction: runs `47856819301` and `47856864775` both SUCCESS.
+- Inspect the guarded archive-retention workflow and deletion commit behavior once more before marking Module 2 complete.
 
 ### Current status
-- Status: FIX IMPLEMENTED — CI PENDING; no live archive deletion has been executed by this chat. Retention runs only in the scheduled/manual archive workflow after safeguards pass.
+- Status: FIX IMPLEMENTED — CI GREEN; retention behavior review still pending. No live archive deletion has been executed by this chat. Retention runs only in the scheduled/manual archive workflow after safeguards pass.
 - Source commit: `8d1f2285517bf1e6a87719bb80146d90182d570c`.
 - CI run for latest source commit: `47854798492` (in progress). Earlier intermediate commit `d9273eac6e5ee2737a5d17924da057f44089bd64` failed typecheck because of an extra argument; corrected before the latest source commit.
 
@@ -125,5 +124,30 @@ Initial observations (not final findings):
 - Investigated the remaining failure at `server/regimeAndUniverse.test.ts` ("passes valid market & sector gates cleanly..."): Market and Sector gates were PASS, but the test expected WATCH and received SKIP.
 - Root cause in the test fixture: its synthetic GOOD* prices rose by a fixed +0.4 every session. That monotonic series drives Wilder RSI(14) to 100, outside the production constructive RSI band of 45–78; the fixture therefore did not represent a valid WATCH candidate. This is a test-data defect, not evidence that the production gate should be weakened.
 - Applied a test-only correction in commit `d997f397ff38aef0a534b549587f48eb9b1f5b93`: synthetic GOOD* prices now retain an upward trend with realistic pullbacks, targeting RSI within the existing valid band. Production scanner logic, thresholds, and selection rules were not changed.
-- Status: FIX APPLIED — CI PENDING. Do not mark Market/Sector module complete until focused and full CI/build pass.
+- Status: FIX APPLIED — CI GREEN. Run `47856819301` on `d997f397ff38aef0a534b549587f48eb9b1f5b93` and run `47856864775` on ledger commit `a7a5c527d551beb4f5948bb95d8d7ee3c5ad539` both succeeded. The source run reports 309 tests: 307 pass, 0 fail, 2 skipped; typecheck, lint, and Vite production build all pass. Vite emitted a large-chunk warning; it did not fail the build.
 - Data-integrity rule reaffirmed: missing, stale, conflicting, invalid, or insufficient evidence must never be upgraded to PASS/WATCH; fail closed and retain explicit WAIT/SKIP reason.
+
+
+## Module 7 — Market Regime / Sector Strength (initial audit)
+
+### Reviewed
+- `server/nsePipeline.ts`: EOD market and sector breadth aggregation and per-symbol market/sector status assignment.
+- `server/breadthCalculator.ts` and `server/breadthAndNifty.test.ts`: shared market/sector breadth calculations and test expectations.
+- `server/regimeAndUniverse.test.ts`: WATCH fixture root cause and correction.
+
+### Confirmed behavior
+- EOD regime aggregation uses the verified expected Mainboard universe and skips rows failing `isTradedPriceBar()`.
+- Market A/D counts only valid positive/negative percentage changes; neutral or unavailable change is excluded from the A/D denominator.
+- Market regime requires at least 5 A/D observations; otherwise status remains UNKNOWN (unless recent history is incomplete, then WAIT_FOR_DATA).
+- Sector requires at least 3 traded rows in the sector, but its A/D denominator is only advancers + decliners, and its 5D return average uses only rows with a valid 5-session base close.
+- Current sector PASS condition is breadth >=45% OR positive average 5D return.
+
+### Finding — insufficient sector evidence can qualify PASS
+- The minimum sector sample currently checks `stockCount >= 3`, where stockCount counts traded rows even if their current-day percentage change or 5D return is unavailable.
+- After that check, the PASS expression accepts either a positive A/D breadth calculation when `adv + dec > 0`, or a positive 5D average when `ret5dCount > 0`.
+- Therefore a sector with 3 traded rows but only 1 valid A/D observation or only 1 valid 5D return can potentially receive PASS. This is a data-sufficiency weakness; it is not yet changed.
+- Recommended fail-closed treatment: do not allow PASS from a single valid observation. Require sufficient independent observations for whichever evidence branch is used, otherwise UNKNOWN / WAIT_FOR_DATA. The exact minimum and whether both branches need separate minimums are a selection-rule change and require user confirmation before implementation.
+
+### Status
+- Initial audit finding recorded; production logic unchanged.
+- CI green as recorded above, but that green CI does not cover a test proving the insufficient-sector-evidence scenario is rejected. Add focused regression tests only after the user confirms the intended minimum evidence rule.
