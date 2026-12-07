@@ -122,7 +122,25 @@ function normalizeTimeline(
   for (const row of rows) {
     if (!row.date) continue;
     if (asOfDate && row.date > asOfDate) continue;
-    byDate.set(row.date, row);
+    const previous = byDate.get(row.date);
+    if (!previous) {
+      byDate.set(row.date, row);
+      continue;
+    }
+
+    const duplicateEvidenceMatches =
+      normalizeSeriesCode(previous.series) === normalizeSeriesCode(row.series) &&
+      previous.delivPer === row.delivPer &&
+      previous.volume === row.volume &&
+      previous.trades === row.trades &&
+      previous.delivQty === row.delivQty;
+    if (!duplicateEvidenceMatches) {
+      byDate.set(row.date, {
+        date: row.date,
+        series: CONFLICT_SERIES_TOKEN,
+        delivPer: null,
+      });
+    }
   }
   return Array.from(byDate.values()).sort((a, b) =>
     a.date < b.date ? -1 : a.date > b.date ? 1 : 0
