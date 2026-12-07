@@ -1553,6 +1553,68 @@ export async function auditBhavcopyArchiveContinuityAsync(options?: {
   });
 }
 
+export function pruneBhavcopyArchiveToLatestSessions(options?: {
+  deliveryDir?: string;
+  rootDir?: string;
+  referenceIsoDate?: string;
+  asOfEodClosed?: boolean;
+  targetSessions?: number;
+}): { pruned: boolean; reason: string; retainedSessions: number; removedFiles: string[] } {
+  const rootDir = options?.rootDir ?? process.cwd();
+  const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
+  const targetSessions = Math.max(1, options?.targetSessions ?? 220);
+  const audit = auditBhavcopyArchiveContinuity({
+    rootDir,
+    deliveryDir,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+    minSessions: targetSessions,
+    recentLookbackCalendarDays: 30,
+    useValidationCache: false,
+  });
+  const latestWindow = audit.expectedTradingSessionDates.slice(-targetSessions);
+  const validDates = new Set(audit.validDates);
+  const windowIsComplete =
+    latestWindow.length === targetSessions &&
+    latestWindow.every((iso) => validDates.has(iso)) &&
+    audit.latestExpectedEodDate === audit.latestValidatedEodDate &&
+    audit.recentHistoryComplete;
+
+  if (!windowIsComplete) {
+    return {
+      pruned: false,
+      reason: `Retention skipped: latest ${targetSessions} consecutive validated sessions are not complete (validated=${audit.validatedFileCount}, missing=${audit.missingSessionCount}, recentComplete=${audit.recentHistoryComplete}).`,
+      retainedSessions: audit.validatedFileCount,
+      removedFiles: [],
+    };
+  }
+
+  const oldestRetainedDate = latestWindow[0]!;
+  const removedFiles: string[] = [];
+  if (fs.existsSync(deliveryDir)) {
+    for (const filename of fs.readdirSync(deliveryDir)) {
+      const fileDate = parseBhavcopyFilenameDate(filename);
+      if (!fileDate || fileDate >= oldestRetainedDate) continue;
+      const fullPath = path.join(deliveryDir, filename);
+      try {
+        if (fs.statSync(fullPath).isFile()) {
+          fs.unlinkSync(fullPath);
+          removedFiles.push(filename);
+        }
+      } catch {
+        // A failed deletion is left in place and reported by the next archive audit.
+      }
+    }
+  }
+
+  return {
+    pruned: true,
+    reason: `Retained the latest ${targetSessions} consecutive validated NSE sessions from ${oldestRetainedDate} through ${audit.latestValidatedEodDate}.`,
+    retainedSessions: targetSessions,
+    removedFiles: removedFiles.sort(),
+  };
+}
+
 export function getCachedBhavcopyDates(
   deliveryDir?: string,
   options?: { minRows?: number; useValidationCache?: boolean }
