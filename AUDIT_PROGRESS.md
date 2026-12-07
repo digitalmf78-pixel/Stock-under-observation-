@@ -21,7 +21,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | Order | Module | Status | Notes |
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | AUDITED (logic review) | Shared EQ eligibility gate verified across screener/signals/snapshot; Mainboard exclusion tests pass in latest CI. No scanner logic changed. Full green CI remains blocked by unrelated WATCH vs SKIP regime test. |
-| 2 | Bhavcopy data quality / history | IN_PROGRESS — FINDINGS | Validation/continuity logic is extensive and covered by tests. Two storage safeguards need attention: direct NSE downloader lacks a 50 MB file-size cap; GitHub archive workflow has no 220-session retention/pruning step, so repository archive can grow indefinitely. No code changed. |
+| 2 | Bhavcopy data quality / history | FIX IMPLEMENTED — CI PENDING | 50 MB cap now enforced for streamed NSE downloads, fallback HTTP, decompressed payloads and local file validation. Archive retention now keeps latest 220 consecutive validated sessions; deletion is skipped unless the full 220-session window and recent continuity are complete. Tests added; latest CI pending. |
 | 2 | Bhavcopy data quality / history | NOT_STARTED | |
 | 3 | Delivery A/B | NOT_STARTED | |
 | 4 | RVOL / Volume | NOT_STARTED | |
@@ -98,18 +98,23 @@ Initial observations (not final findings):
 - GitHub reader revalidates downloaded CSVs, uses temporary file + rename, limits archive hydration to latest 220 files and rejects files above 50 MB.
 - Scheduled workflow is 13:45 UTC (19:15 IST), Mon–Sat, plus manual dispatch; it checks continuity and retries four times at five-minute intervals.
 
-### Findings requiring a decision/fix
-1. **50 MB cap is not applied consistently.** `githubBhavcopyReader.ts` rejects remote/local files above 50 MB, but `downloadAndValidateBhavcopyForDate()` in `liveFetcher.ts` reads the full NSE response into memory, validates it, and writes it without checking byte size. This means the direct NSE download path can create a file exceeding the user's 50 MB per-file limit.
-2. **No archive retention/pruning.** `scripts/sync-bhavcopy-archive.ts` syncs and audits; `.github/workflows/bhavcopy-archive.yml` stages every file under `data/cache/delivery/` and commits new/repaired files, but no step deletes sessions older than the retained 220-session window. The reader downloads only 220 latest files, but the GitHub repository itself can continue accumulating older files.
-3. **Potential large-response memory use.** Direct downloader uses `response.text()` / buffers before validation. A strict byte limit should be enforced before writing; ideally avoid unbounded response accumulation. This overlaps finding 1 and should be handled with it.
+### Fixes implemented
+1. `MAX_BHAVCOPY_FILE_BYTES` set to 50 MiB. Direct NSE fetch and fallback fetch now check Content-Length and stream with a hard byte cap before writing; IPv4 HTTP path caps raw bytes and limits decompressed output. Local `validateBhavcopyFile()` rejects existing files above 50 MiB before reading them (`FILE_TOO_LARGE`). GitHub archive reader already enforced the same 50 MiB boundary.
+2. `pruneBhavcopyArchiveToLatestSessions()` only deletes canonical Bhavcopy filenames older than the oldest of the latest 220 expected trading sessions, and only if all 220 sessions validate, latest expected date equals latest validated date, and recent continuity is complete. Unrelated operational files are untouched. If fewer than 220 validated sessions exist or any window gap exists, pruning returns a skip result and deletes nothing.
+3. Workflow script invokes guarded retention only after recent archive continuity is complete; workflow uses `git add -A data/cache/delivery/` so verified deletions are committed.
+
+### Tests added
+- Reject oversized NSE response based on Content-Length before file write.
+- Reject an existing local file larger than 50 MiB before reading.
+- Prune exactly three older files from a 223-session complete archive, retain 220 sessions and unrelated state file.
+- Refuse pruning when only 219 validated sessions exist.
 
 ### Pending
-- Inspect remaining continuity-audit calculation and calendar edge cases.
-- Review tests for missing-session repair, invalid-file repair, 220-session behavior, and retention.
-- After approval, implement only the two storage safeguards, add focused tests, then run regression and CI.
-- Do not delete existing archive data until a safe 220-session retention policy is approved; retain at least the newest 220 validated trading sessions.
+- Wait for latest CI on source commit `8d1f2285517bf1e6a87719bb80146d90182d570c`.
+- If tests/build fail, fix only defects introduced by this module's changes and rerun CI.
+- After CI passes, inspect resulting archive retention workflow once more and mark Module 2 complete.
 
 ### Current status
-- Status: IN_PROGRESS — no code changes.
-- Latest inspected source revision: `29738da0c2c06e52091732f04afda5281209492e`.
-- Tests: relevant validation/dispatch suites exist; this audit did not execute tests locally. Latest CI run overall was 302 pass, 1 fail, 2 skipped; the failed test is unrelated market/sector WATCH vs SKIP.
+- Status: FIX IMPLEMENTED — CI PENDING; no live archive deletion has been executed by this chat. Retention runs only in the scheduled/manual archive workflow after safeguards pass.
+- Source commit: `8d1f2285517bf1e6a87719bb80146d90182d570c`.
+- CI run for latest source commit: `47854798492` (in progress). Earlier intermediate commit `d9273eac6e5ee2737a5d17924da057f44089bd64` failed typecheck because of an extra argument; corrected before the latest source commit.
