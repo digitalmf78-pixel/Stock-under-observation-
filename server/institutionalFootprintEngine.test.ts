@@ -220,6 +220,36 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       asOfDate: fullRecordHistory[69].date,
     });
     assert.equal(fullRecord?.deliveryEligibility.category, 'WAIT_FOR_DATA', 'A/B must receive raw source evidence and block missing delivery quantity');
+
+    const asOfHistory = generateMockHistory(70, 200, 15);
+    const asOfDate = asOfHistory[64].date;
+    for (let i = 65; i < asOfHistory.length; i++) {
+      asOfHistory[i] = {
+        ...asOfHistory[i],
+        close: 9999,
+        high: 10000,
+        low: 9998,
+        avgPrice: 9999,
+        volume: 10000000,
+        turnoverLacs: 200000,
+        delivQty: 10000000,
+        delivPer: 100,
+      };
+    }
+    const asOfRecord = evaluateInstitutionalFootprintRecord({
+      symbol: 'TESTSYM',
+      companyName: 'Test Company Ltd',
+      series: 'EQ',
+      history: asOfHistory,
+      marketSessionDates: asOfHistory.map((bar) => bar.date),
+      asOfDate,
+    });
+    assert.equal(asOfRecord?.eodDate, asOfDate, 'Footprint record must be anchored to the requested EOD date');
+    assert.equal(
+      asOfRecord?.recommendedEntryZone.low,
+      Number((asOfHistory[64].close! * 0.99).toFixed(2)),
+      'Future price rows must not leak into the requested as-of evaluation'
+    );
   });
 
   await t.test('2. Price Structure & Volume Confirmation sub-engines evaluate correctly', () => {
