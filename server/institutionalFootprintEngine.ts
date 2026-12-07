@@ -1089,7 +1089,9 @@ export function evaluateInstitutionalFootprintRecord(params: {
           valid30dCount: 0,
           total30dSessions: 0,
         };
-  const latestFive = deliveryTimeline.slice(-5);
+  const latestFive = latestHistoryDate === deliveryAsOfDate
+    ? deliveryTimeline.slice(-5)
+    : [];
   const latestFiveValid = latestFive.length === 5 && latestFive.every((bar) =>
     bar.series?.trim().toUpperCase() === 'EQ' &&
     typeof bar.delivPer === 'number' &&
