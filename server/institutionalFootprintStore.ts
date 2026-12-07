@@ -151,7 +151,8 @@ export class InstitutionalFootprintStore {
       };
     }
 
-    if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0 && !opts?.min20 && !opts?.min60) {
+    const hasCustomLiquidityThresholds = opts?.min20 !== undefined || opts?.min60 !== undefined;
+    if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0 && !hasCustomLiquidityThresholds) {
       const records = Array.from(this.cache.values());
       const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
 
