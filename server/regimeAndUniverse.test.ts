@@ -836,7 +836,8 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
           { symbol: 'OFFICIAL_PERIOD_ONLY', series: 'EQ', prevClose: prev, close, volume: 100000, turnoverLacs: 100, delivQty: 75000, delivPer: 75 },
         ];
       },
-      {}
+      {},
+      ['YAHOO_PERIOD_ONLY']
     );
     try {
       fs.writeFileSync(
