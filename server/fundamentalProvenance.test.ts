@@ -16,6 +16,7 @@ import {
 } from './services/fundamentalService.ts';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { writeNseSecurityMasterTestFixture } from '../tests/helpers/nseSecurityMasterFixture.ts';
 import { resolveBotInterestCoverage } from './swingBotEngine.ts';
 
 const CSV_HEADER =
@@ -110,6 +111,7 @@ function createIsolatedFundRoot(params: {
     fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), lines.join('\n'), 'utf-8');
   }
 
+  writeNseSecurityMasterTestFixture(tmpRoot);
   return tmpRoot;
 }
 
