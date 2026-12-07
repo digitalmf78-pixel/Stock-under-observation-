@@ -18,6 +18,7 @@ import {
 } from '../server/liveFetcher.ts';
 import { parseCsvLine } from '../server/csvParser.ts';
 import { NsePipelineEngine } from '../server/nsePipeline.ts';
+import { writeNseSecurityMasterTestFixture } from './helpers/nseSecurityMasterFixture.ts';
 
 function makeTradingSessions(
   values: Array<number | null>,
@@ -341,6 +342,8 @@ describe('Historical backfill and live pipeline integration', () => {
         );
       }
 
+      writeNseSecurityMasterTestFixture(tmpRoot);
+
       const engine = new NsePipelineEngine({
         rootDir: tmpRoot,
         referenceIsoDate: sessions[sessions.length - 1],
@@ -373,6 +376,9 @@ describe('Historical backfill and live pipeline integration', () => {
 
     const latestMap = (engine as any).latestBhavcopySeriesBySymbol as Map<string, { date: string; series: string }>;
     const fundMap = (engine as any).fundamentalsBySymbol as Map<string, any>;
+    const masterMap = (engine as any).nseSecurityMasterBySymbol as Map<string, any>;
+    masterMap.set('TESTEQ', { symbol: 'TESTEQ', companyName: 'Test Equity', series: 'EQ', isin: 'INE000A01000', instrumentType: 'EQUITY' });
+    masterMap.set('TESTVALIDSRAMMISSINGFUND', { symbol: 'TESTVALIDSRAMMISSINGFUND', companyName: 'Test Equity', series: 'EQ', isin: 'INE000B01000', instrumentType: 'EQUITY' });
 
     // 1. Verified EQ with valid NSE evidence
     latestMap.set('TESTEQ', { date: '2026-12-01', series: 'EQ' });
@@ -458,6 +464,8 @@ describe('Historical backfill and live pipeline integration', () => {
         ];
         fs.writeFileSync(path.join(deliveryDir, s.file), rows.join('\n'), 'utf-8');
       }
+
+      writeNseSecurityMasterTestFixture(tmpDir);
 
       const engine = new NsePipelineEngine({
         rootDir: tmpDir,
