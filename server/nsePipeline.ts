@@ -733,6 +733,7 @@ export class NsePipelineEngine {
     this.mergeLiveOverrides();
     this.mergeIndianFundamentalsCache();
     this.mergeScreenerShareholding(root);
+    this.loadNseSecurityMaster(root);
     this.loadBseScripSymbols(root);
     this.loadYahooEma200Cache(root);
     this.loadNiftyBenchmarkCache(root);
@@ -769,6 +770,7 @@ export class NsePipelineEngine {
         this.mergeIndianFundamentalsCache();
         await this.yieldToEventLoop();
         this.mergeScreenerShareholding(root);
+        this.loadNseSecurityMaster(root);
         this.loadBseScripSymbols(root);
         this.loadYahooEma200Cache(root);
         this.loadNiftyBenchmarkCache(root);
