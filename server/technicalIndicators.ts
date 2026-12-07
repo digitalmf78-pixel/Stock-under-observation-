@@ -618,7 +618,9 @@ export function summarizeMarketAlignedObv(
       validByDate.set(row.date, normalized);
     }
   }
-  const validSessions = Array.from(validByDate.values()).filter((value) => value !== null).length;
+  const validSessions = Array.from(validByDate.entries()).filter(
+    ([date, value]) => sessions.includes(date) && value !== null
+  ).length;
 
   const lookbackIdx = asOfIdx - lookback;
   const obvLookback = lookbackIdx >= 0 ? (obvSeries.get(sessions[lookbackIdx]) ?? null) : null;
