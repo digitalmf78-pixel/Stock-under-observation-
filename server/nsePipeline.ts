@@ -4096,7 +4096,6 @@ export class NsePipelineEngine {
 
       const prev = seenToday.get(sym);
       if (prev && prev.series === CONFLICT_SERIES_TOKEN) continue;
-      if (prev && prev.series === 'EQ' && series !== 'UNKNOWN') continue;
 
       const row: DailyBhavRow = {
         date: rowIso,
@@ -4114,6 +4113,56 @@ export class NsePipelineEngine {
         delivQty: series === 'UNKNOWN' ? null : parseNonNegativeBhavNum(cols[idx.DELIV_QTY]),
         delivPer: series === 'UNKNOWN' ? null : parseBhavDeliveryPct(cols[idx.DELIV_PER]),
       };
+
+      if (prev && prev.series === 'EQ' && row.series === 'EQ') {
+        const comparedFields: Array<keyof DailyBhavRow> = [
+          'date',
+          'prevClose',
+          'open',
+          'high',
+          'low',
+          'close',
+          'avgPrice',
+          'volume',
+          'turnoverLacs',
+          'trades',
+          'delivQty',
+          'delivPer',
+        ];
+        const exactDuplicate = comparedFields.every((field) => prev[field] === row[field]);
+        if (exactDuplicate) continue;
+
+        // Same symbol/date with materially different EQ values is corrupt evidence:
+        // invalidate the entire daily bar instead of silently keeping the first row.
+        conflictedToday.add(sym);
+        this.seriesConflictBySymbol.set(sym, {
+          date: rowIso,
+          series: ['EQ_DUPLICATE_CONFLICT'],
+        });
+        this.latestBhavcopySeriesBySymbol.set(sym, {
+          date: rowIso,
+          series: CONFLICT_SERIES_TOKEN,
+        });
+        seenToday.set(sym, {
+          date: rowIso,
+          symbol: sym,
+          series: CONFLICT_SERIES_TOKEN,
+          prevClose: null,
+          open: null,
+          high: null,
+          low: null,
+          close: null,
+          avgPrice: null,
+          volume: null,
+          turnoverLacs: null,
+          trades: null,
+          delivQty: null,
+          delivPer: null,
+        });
+        continue;
+      }
+
+      if (prev && prev.series === 'EQ' && series !== 'UNKNOWN') continue;
       seenToday.set(sym, row);
     }
 
