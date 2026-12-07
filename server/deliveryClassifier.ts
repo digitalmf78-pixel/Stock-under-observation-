@@ -315,6 +315,12 @@ export function buildSeriesDeliveryTimeline(
       if (!minDate || dt < minDate) minDate = dt;
       if (!maxDate || dt > maxDate) maxDate = dt;
     }
+    // Extend through the latest known market session, not merely the latest stock row.
+    // Otherwise a missing current-day Bhavcopy row could let yesterday's five-session
+    // delivery PASS be reused as if it were today's confirmed evidence.
+    for (const sessionDt of marketSessionDates) {
+      if (sessionDt && sessionDt > maxDate) maxDate = sessionDt;
+    }
     for (const sessionDt of marketSessionDates) {
       if (sessionDt >= minDate && sessionDt <= maxDate && !byDate.has(sessionDt)) {
         byDate.set(sessionDt, {
