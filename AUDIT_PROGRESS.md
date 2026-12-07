@@ -14,13 +14,14 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
 - Current module: NSE Universe / EQ Mainboard eligibility
-- Status: IN_PROGRESS — audit-only; no scanner logic changed. Ledger last updated after source/CI review.
+- Status: Module 1 AUDITED (logic review); Module 2 IN_PROGRESS. Audit-only; no scanner logic changed.
 
 ## Module register
 
 | Order | Module | Status | Notes |
 |---:|---|---|---|
-| 1 | NSE Universe / EQ Mainboard eligibility | IN_PROGRESS | Source/test coverage looks strong; call-site review confirms common predicate at key signal/screener/snapshot paths; one CI failure remains elsewhere in regime gating; detailed false-positive review and focused runtime tests pending |
+| 1 | NSE Universe / EQ Mainboard eligibility | AUDITED (logic review) | Shared EQ eligibility gate verified across screener/signals/snapshot; Mainboard exclusion tests pass in latest CI. No scanner logic changed. Full green CI remains blocked by unrelated WATCH vs SKIP regime test. |
+| 2 | Bhavcopy data quality / history | IN_PROGRESS | Started next module; inspect ingestion, continuity, duplicate/conflict handling, historical backfill and data freshness |
 | 2 | Bhavcopy data quality / history | NOT_STARTED | |
 | 3 | Delivery A/B | NOT_STARTED | |
 | 4 | RVOL / Volume | NOT_STARTED | |
@@ -71,7 +72,9 @@ Initial observations (not final findings):
 - Obtain a focused test run and clean full CI/build before marking this module TESTED.
 
 ### Completion record
-- Status: IN_PROGRESS
-- Fixes applied: None
-- Tests executed in this audit: None yet
-- Last inspected source SHA: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
+- Status: AUDITED (logic review); no code fix required based on reviewed cases.
+- Mainboard-specific tests in CI run `47847366157` passed, including valid EQ acceptance, ETF/SME/REIT/InvIT/RE/unknown rejection, signal and T1/T2 leakage checks, BE/BZ separation, missing/conflicting series handling, and SME series rejection.
+- Overall CI is not green: 302 passed, 1 failed, 2 skipped; remaining failure is a separate market/sector regime test expecting WATCH but receiving SKIP.
+- No scanner source logic changed.
+- Limitation: current classification combines NSE bhavcopy series with fundamental/provider and symbol-pattern evidence; no independent live NSE security-master snapshot was validated in this audit. Revisit only if a false-positive/false-negative is observed or source rules change.
+- Last inspected source revision: `ac19f37f54bf68660723d4dd477234e2ceafc359`.
