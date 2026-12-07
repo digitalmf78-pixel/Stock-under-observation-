@@ -26,7 +26,7 @@ export interface LiquidityEngineResult {
   medianTurnover20DCr: EpistemologicalField<number | null>;
   medianTurnover60DCr: EpistemologicalField<number | null>;
   averageTradedValueCr: EpistemologicalField<number | null>;
-  volumeStabilityScore: EpistemologicalField<number | null>; // 0 to 100 mean/median consistency indicator
+  volumeStabilityScore: EpistemologicalField<number | null>; // NOT AVAILABLE until an approved statistical stability method is defined
   bidAskSpreadStatus: EpistemologicalField<BidAskSpreadStatus>;
   liquidityScore: EpistemologicalField<number>; // 0 to 15 weighted pts
   liquidityPass: EpistemologicalField<boolean>;
