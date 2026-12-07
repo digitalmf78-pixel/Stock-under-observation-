@@ -302,7 +302,6 @@ export function buildSeriesDeliveryTimeline(
       (typeof row.trades === 'number' && Number.isFinite(row.trades) && row.trades > 0);
     const hasConsistentDeliveryQuantity =
       row.delivQty === undefined ||
-      row.delivQty === null ||
       (typeof row.delivQty === 'number' &&
         Number.isFinite(row.delivQty) &&
         row.delivQty >= 0 &&
@@ -429,7 +428,6 @@ export function computeAverageDelivery5D(
     (d.trades === undefined ||
       (typeof d.trades === 'number' && Number.isFinite(d.trades) && d.trades > 0)) &&
     (d.delivQty === undefined ||
-      d.delivQty === null ||
       (typeof d.delivQty === 'number' &&
         Number.isFinite(d.delivQty) &&
         d.delivQty >= 0 &&
