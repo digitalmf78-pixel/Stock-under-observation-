@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
+import { writeNseSecurityMasterTestFixture } from '../tests/helpers/nseSecurityMasterFixture.ts';
 import type { SignalSessionProcessingRecord } from '../src/types/trading.ts';
 
 const CSV_HEADER =
@@ -257,6 +258,7 @@ function buildEvaluationFixture() {
     'utf-8'
   );
 
+  writeNseSecurityMasterTestFixture(tmpRoot);
   return { tmpRoot, days };
 }
 
