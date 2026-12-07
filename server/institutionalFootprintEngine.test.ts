@@ -59,6 +59,14 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const dates = history.map((bar) => bar.date);
     const latestDate = history[history.length - 1].date;
 
+    const flatHistory = history.map((bar) => ({ ...bar, close: 200 }));
+    const flatResult = evaluateVolumeConfirmation(flatHistory, dates, latestDate);
+    assert.equal(
+      flatResult.upDayVsDownDayVolBalance.value,
+      'NEUTRAL',
+      'Flat-close sessions must not be counted as up-day accumulation volume'
+    );
+
     const exactDuplicate = [...history, { ...history[history.length - 1] }];
     const exactResult = evaluateVolumeConfirmation(exactDuplicate, dates, latestDate);
     assert.notEqual(exactResult.rvol.value, null, 'Exact duplicate source rows should remain usable');
