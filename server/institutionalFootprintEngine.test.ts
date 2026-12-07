@@ -184,6 +184,39 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       'A duplicate row must not satisfy the 60-unique-session turnover baseline'
     );
 
+    const missingOlderArchiveDate = longDates[longDates.length - 30];
+    const missingOlderArchiveLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: longHistory.filter((bar) => bar.date !== missingOlderArchiveDate),
+      marketSessionDates: longDates.filter((date) => date !== missingOlderArchiveDate),
+      missingArchiveSessionDates: [missingOlderArchiveDate],
+      asOfDate: longLatest.date,
+    });
+    assert.equal(missingOlderArchiveLiquidity.medianTurnover20DCr.value, 15);
+    assert.equal(
+      missingOlderArchiveLiquidity.medianTurnover60DCr.value,
+      null,
+      'A missing archive day inside the 60-session window must block the 60D median'
+    );
+    assert.equal(missingOlderArchiveLiquidity.liquidityPass.value, false);
+
+    const missingRecentArchiveDate = longDates[longDates.length - 5];
+    const missingRecentArchiveLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: longHistory.filter((bar) => bar.date !== missingRecentArchiveDate),
+      marketSessionDates: longDates.filter((date) => date !== missingRecentArchiveDate),
+      missingArchiveSessionDates: [missingRecentArchiveDate],
+      asOfDate: longLatest.date,
+    });
+    assert.equal(
+      missingRecentArchiveLiquidity.medianTurnover20DCr.value,
+      null,
+      'A missing archive day inside the 20-session window must block the 20D median'
+    );
+    assert.equal(missingRecentArchiveLiquidity.liquidityPass.value, false);
+
     const profileHistory = generateMockHistory(20, 200, 15);
     const exactProfile = evaluateVolumeProfile([...profileHistory, { ...profileHistory[19] }], 20);
     assert.notEqual(exactProfile.pocPrice.value, null, 'Exact duplicate volume-profile row should be deduplicated');
