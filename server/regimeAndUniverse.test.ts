@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 import { evaluateSectorStrengthStatus, NsePipelineEngine } from './nsePipeline.ts';
+import { NSE_SECURITY_MASTER_SOURCES } from './nseSecurityMaster.ts';
 
 
 describe('evaluateSectorStrengthStatus', () => {
@@ -73,7 +74,8 @@ interface SyntheticRowSpec {
 function createTempPipelineRoot(
   tradingDays: string[],
   rowBuilder: (iso: string, dayIdx: number, totalDays: number) => SyntheticRowSpec[],
-  overrides: Record<string, Record<string, unknown>>
+  overrides: Record<string, Record<string, unknown>>,
+  securityMasterExclusions: string[] = []
 ): string {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-regime-univ-'));
   const inputsDir = path.join(tmpRoot, 'data', 'inputs');
@@ -90,6 +92,45 @@ function createTempPipelineRoot(
   fs.writeFileSync(
     path.join(researchDir, 'live_fundamental_overrides.json'),
     JSON.stringify(overrides, null, 2),
+    'utf-8'
+  );
+
+  const securityRows = new Map<string, { symbol: string; companyName: string; series: string; isin: string; instrumentType: 'EQUITY' | 'ETF' | 'REIT' | 'INVIT' }>();
+  for (let dayIdx = 0; dayIdx < tradingDays.length; dayIdx++) {
+    for (const spec of rowBuilder(tradingDays[dayIdx], dayIdx, tradingDays.length)) {
+      const symbol = spec.symbol.trim().toUpperCase();
+      if (securityMasterExclusions.includes(symbol)) continue;
+      const override = overrides[symbol] ?? {};
+      const rawType = String(override.instrumentType ?? override.InstrumentType ?? 'EQUITY').trim().toUpperCase();
+      if (['SME', 'SME_EQUITY', 'SME_IPO', 'UNKNOWN'].includes(rawType)) continue;
+      const instrumentType = rawType === 'ETF' ? 'ETF' : rawType === 'REIT' ? 'REIT' : rawType === 'INVIT' ? 'INVIT' : 'EQUITY';
+      securityRows.set(symbol, {
+        symbol,
+        companyName: String(override.companyName ?? symbol),
+        series: spec.series ?? 'EQ',
+        isin: '',
+        instrumentType,
+      });
+    }
+  }
+  const masterRecords = Array.from(securityRows.values());
+  for (let i = 0; i < 1000; i++) {
+    masterRecords.push({ symbol: 'TESTMASTER' + String(i).padStart(4, '0'), companyName: 'Test master fixture', series: 'EQ', isin: '', instrumentType: 'EQUITY' });
+  }
+  masterRecords.push(
+    { symbol: 'TEST_ETF', companyName: 'Test ETF', series: '', isin: '', instrumentType: 'ETF' },
+    { symbol: 'TEST_REIT', companyName: 'Test REIT', series: '', isin: '', instrumentType: 'REIT' },
+    { symbol: 'TEST_INVIT', companyName: 'Test InvIT', series: '', isin: '', instrumentType: 'INVIT' }
+  );
+  const counts = {
+    equity: masterRecords.filter((r) => r.instrumentType === 'EQUITY').length,
+    etf: masterRecords.filter((r) => r.instrumentType === 'ETF').length,
+    reit: masterRecords.filter((r) => r.instrumentType === 'REIT').length,
+    invit: masterRecords.filter((r) => r.instrumentType === 'INVIT').length,
+  };
+  fs.writeFileSync(
+    path.join(inputsDir, 'nse_security_master.json'),
+    JSON.stringify({ schemaVersion: 1, fetchedAtUtc: new Date().toISOString(), sources: NSE_SECURITY_MASTER_SOURCES, counts, records: masterRecords }, null, 2),
     'utf-8'
   );
 
@@ -202,7 +243,8 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
         }
         return rows;
       },
-      overrides
+      overrides,
+      ['NO_META_EQ']
     );
 
     try {
@@ -665,7 +707,8 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
         }
         return specs;
       },
-      overrides
+      overrides,
+      ['NAME_ONLY_EQ']
     );
 
     // Inject NAME_ONLY_EQ with ONLY companyName (no instrumentType, no sector, no financial coverage)
