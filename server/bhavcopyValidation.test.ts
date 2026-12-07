@@ -178,6 +178,25 @@ test('validateBhavcopyCsvText rejects empty, HTML, missing columns, wrong DATE1,
   assert.equal(validateBhavcopyCsvText(`${dupHeaderLines.join('\n')}\n`, validIso).errorCode, 'DUPLICATE_HEADER');
 });
 
+test('downloadAndValidateBhavcopyForDate rejects responses declaring more than 50 MB before writing', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-oversize-'));
+  try {
+    const deliveryDir = path.join(tmpRoot, 'delivery');
+    const iso = '2026-11-27';
+    const result = await downloadAndValidateBhavcopyForDate(iso, deliveryDir, {
+      fetchImpl: async () => new Response(buildValidBhavcopyCsv(iso), {
+        status: 200,
+        headers: { 'content-length': String(50 * 1024 * 1024 + 1) },
+      }),
+    });
+    assert.equal(result.status, 'UNAVAILABLE');
+    assert.match(result.error || '', /exceeds .* byte limit/i);
+    assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename(iso))), false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
 test('Detects internal date gap even when cached files > 220 and repairs only missing sessions without deleting valid history', async () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-gap220-'));
   try {
