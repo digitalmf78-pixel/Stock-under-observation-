@@ -34,9 +34,9 @@ export function computeMedian(numbers: number[]): number | null {
   const sorted = [...valid].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   if (sorted.length % 2 === 0) {
-    return Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(2));
+    return (sorted[mid - 1] + sorted[mid]) / 2;
   }
-  return Number(sorted[mid].toFixed(2));
+  return sorted[mid];
 }
 
 function alignHistoryToSessions(
