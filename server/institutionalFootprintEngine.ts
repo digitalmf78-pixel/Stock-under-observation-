@@ -222,8 +222,19 @@ export function evaluateLiquidityEngine(params: {
   };
 }
 
+function uniqueHistoryRows(history: DailyBhavRow[], asOfDate?: string): DailyBhavRow[] {
+  const dates = Array.from(new Set(
+    history
+      .filter((bar) => bar && bar.date && (!asOfDate || bar.date <= asOfDate))
+      .map((bar) => bar.date)
+  )).sort((a, b) => a.localeCompare(b));
+  if (dates.length === 0) return [];
+  const aligned = alignHistoryToSessions(history, dates, dates.length, asOfDate);
+  return aligned && aligned.every((bar): bar is DailyBhavRow => bar !== null) ? aligned : [];
+}
+
 export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureResult {
-  const valid = history.filter((h) => h && typeof h.close === 'number' && typeof h.high === 'number' && typeof h.low === 'number');
+  const valid = uniqueHistoryRows(history).filter((h) => h && typeof h.close === 'number' && typeof h.high === 'number' && typeof h.low === 'number');
   if (valid.length < 50) {
     return {
       higherHighHigherLow: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient history' },
@@ -771,8 +782,7 @@ export function evaluateBreakoutConfirmation(params: {
   marketSessionDates?: string[];
   asOfDate?: string;
 }): BreakoutConfirmationResult {
-  const valid = params.history.filter((h) =>
-    h &&
+  const valid = uniqueHistoryRows(params.history, params.asOfDate).filter((h) =>
     typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
     typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
     typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0
