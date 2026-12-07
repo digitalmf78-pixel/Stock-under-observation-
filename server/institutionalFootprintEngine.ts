@@ -661,7 +661,7 @@ export function evaluateAccumulationDistribution(
       h.delivPer > 100
     ) return false;
     const validated = validatedDeliveryByDate.get(h.date);
-    return validated?.series?.trim().toUpperCase() === 'EQ' &&
+    return validated !== undefined && validated.series?.trim().toUpperCase() === 'EQ' &&
       validated.delivPer === h.delivPer;
   }) ? priorAligned.map((h) => (h as DailyBhavRow).delivPer as number) : [];
   const medianDeliv = priorDelivery.length === 50 ? computeMedian(priorDelivery) : null;
