@@ -135,6 +135,17 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       20
     );
     assert.equal(zeroVolumeProfile.pocPrice.value, null, 'Zero total traded volume must not produce a synthetic POC');
+    const flatRangeProfile = evaluateVolumeProfile(
+      profileHistory.map((bar) => ({
+        ...bar,
+        high: 100,
+        low: 100,
+        close: 100,
+        volume: 1000,
+      })),
+      20
+    );
+    assert.equal(flatRangeProfile.pocPrice.value, 100, 'Zero-range candles must allocate volume to their actual price');
 
     const priceHistory = generateMockHistory(60, 200, 15);
     const exactPriceStructure = evaluatePriceStructure([...priceHistory, { ...priceHistory[59] }]);
