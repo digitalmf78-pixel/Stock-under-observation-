@@ -99,6 +99,13 @@ Initial observations (not final findings):
 - The same predicate also accepts provider sector metadata as support. Provider sector can be useful descriptive data, but it is not an authoritative NSE instrument classification.
 - No production logic changed. Correcting the Yahoo filing-support leak and adding an authoritative NSE security/ETF master are eligibility changes; keep them pending explicit approval and focused regression tests.
 
+### Approved fix 1 — Yahoo-only historical periods cannot prove filing support
+- User approved the four Module 1 corrections on 2026-12-07.
+- Source fix committed in `d04d04bc0a9796b2f7afaf2cac9bb154a0b926ad`: `IncomeQuarterPeriodsAvailable` can add a symbol to `multiYearCsvSymbols` only when the CSV row is not Yahoo-sourced and its declared source label is one of the explicitly recognized Indian official filing sources (`NSE XBRL`, `BSE official filing`, or `NSE official shareholding XBRL`). Yahoo/YFinance period metadata no longer establishes corporate-filing support or seasoned-company status.
+- Regression test committed in `02ff02937b073e43f777739b62b238425745246a`: Yahoo-only historical periods are rejected as support, while recognized NSE XBRL historical periods retain the existing filing-support path.
+- No scanner score, technical threshold, delivery rule, position sizing, or other module was changed.
+- Status: FIX + REGRESSION TEST COMMITTED — CI VERIFICATION PENDING. Do not mark verified until the CI run for the test commit is complete and green.
+
 ### Completion record
 - Status: NOT COMPLETE — EDGE-CASE AUDIT IN PROGRESS. The original logic review and baseline tests passed, but the later source-provenance findings above invalidate the earlier “no code fix required” completion statement.
 - Mainboard-specific tests in CI run `47847366157` passed for the listed fixtures; those fixtures do not cover Yahoo-only period metadata as filing support or unknown EQ-series ETF classification.
