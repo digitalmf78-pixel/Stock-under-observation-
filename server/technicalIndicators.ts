@@ -510,7 +510,7 @@ export function calculateMarketAlignedObvSeries(
   const out = new Map<string, number | null>();
   if (rows.length === 0) return out;
 
-  const byDate = new Map<string, { close: number | null; volume: number | null }>();
+  const byDate = new Map<string, { close: number | null; volume: number | null } | null>();
   let minDate = '';
   let maxDate = '';
 
@@ -521,7 +521,19 @@ export function calculateMarketAlignedObvSeries(
     if (!maxDate || row.date > maxDate) maxDate = row.date;
     const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
     const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : null;
-    byDate.set(row.date, { close, volume });
+    const previous = byDate.get(row.date);
+    if (byDate.has(row.date)) {
+      if (
+        previous === null ||
+        previous === undefined ||
+        previous.close !== close ||
+        previous.volume !== volume
+      ) {
+        byDate.set(row.date, null);
+      }
+    } else {
+      byDate.set(row.date, { close, volume });
+    }
   }
   if (!minDate || !maxDate) return out;
 
@@ -680,7 +692,20 @@ export function calculateMarketAlignedRollingVwapSeries(
     if (!row.date) continue;
     if (!minDate || row.date < minDate) minDate = row.date;
     if (!maxDate || row.date > maxDate) maxDate = row.date;
-    byDate.set(row.date, resolveSessionTradedValueAndVolume(row));
+    const resolved = resolveSessionTradedValueAndVolume(row);
+    if (byDate.has(row.date)) {
+      const previous = byDate.get(row.date) ?? null;
+      if (
+        previous === null ||
+        resolved === null ||
+        previous.tradedValue !== resolved.tradedValue ||
+        previous.volume !== resolved.volume
+      ) {
+        byDate.set(row.date, null);
+      }
+    } else {
+      byDate.set(row.date, resolved);
+    }
   }
   if (!minDate || !maxDate) return out;
 
@@ -740,7 +765,20 @@ export function calculateAnchoredVwap(
   const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
   for (const row of rows) {
     if (!row.date || row.date < anchorDate || row.date > asOfDate) continue;
-    byDate.set(row.date, resolveSessionTradedValueAndVolume(row));
+    const resolved = resolveSessionTradedValueAndVolume(row);
+    if (byDate.has(row.date)) {
+      const previous = byDate.get(row.date) ?? null;
+      if (
+        previous === null ||
+        resolved === null ||
+        previous.tradedValue !== resolved.tradedValue ||
+        previous.volume !== resolved.volume
+      ) {
+        byDate.set(row.date, null);
+      }
+    } else {
+      byDate.set(row.date, resolved);
+    }
   }
 
   let sumVal = 0;
