@@ -130,6 +130,12 @@ export function evaluateLiquidityEngine(params: {
   const ser = (params.series || 'EQ').trim().toUpperCase();
   const min20 = params.min20dMedianCr ?? 10.0;
   const min60 = params.min60dMedianCr ?? 5.0;
+  if (!Number.isFinite(min20) || min20 <= 0) {
+    throw new RangeError(`20D median turnover threshold must be a finite positive number, received ${min20}`);
+  }
+  if (!Number.isFinite(min60) || min60 <= 0) {
+    throw new RangeError(`60D median turnover threshold must be a finite positive number, received ${min60}`);
+  }
 
   const seriesHistory = params.history.filter((h) => h.series.trim().toUpperCase() === ser);
   const anchorDate = params.asOfDate || seriesHistory.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '');
