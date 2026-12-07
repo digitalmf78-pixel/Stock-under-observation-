@@ -132,6 +132,7 @@ export function evaluateLiquidityEngine(params: {
   series: string;
   history: DailyBhavRow[];
   marketSessionDates?: string[];
+  missingArchiveSessionDates?: string[];
   asOfDate?: string;
   min20dMedianCr?: number;
   min60dMedianCr?: number;
@@ -150,16 +151,41 @@ export function evaluateLiquidityEngine(params: {
   const seriesHistory = params.history.filter((h) => h.series.trim().toUpperCase() === ser);
   const anchorDate = params.asOfDate || seriesHistory.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '');
   const conflictDates = getConflictingBhavDates(seriesHistory, anchorDate);
+  const missingArchiveDates = new Set(
+    (params.missingArchiveSessionDates ?? []).filter((date) => date <= anchorDate)
+  );
+  const suppliedSessionDates = [
+    ...(params.marketSessionDates ?? []),
+    ...missingArchiveDates,
+  ];
   const expectedDates = Array.from(new Set(
-    params.marketSessionDates?.length
-      ? params.marketSessionDates.filter((date) => date <= anchorDate)
-      : seriesHistory.filter((bar) => bar.date <= anchorDate).map((bar) => bar.date)
+    suppliedSessionDates.length
+      ? suppliedSessionDates.filter((date) => date <= anchorDate)
+      : [
+          ...seriesHistory.filter((bar) => bar.date <= anchorDate).map((bar) => bar.date),
+          ...missingArchiveDates,
+        ]
   )).sort((a, b) => a.localeCompare(b));
-  const has20Conflict = expectedDates.slice(-20).some((date) => conflictDates.has(date));
-  const has60Conflict = expectedDates.slice(-60).some((date) => conflictDates.has(date));
+  const recent20Dates = expectedDates.slice(-20);
+  const recent60Dates = expectedDates.slice(-60);
+  const has20Conflict = recent20Dates.some((date) => conflictDates.has(date));
+  const has60Conflict = recent60Dates.some((date) => conflictDates.has(date));
+  const has20MissingArchiveSession = recent20Dates.some((date) => missingArchiveDates.has(date));
+  const has60MissingArchiveSession = recent60Dates.some((date) => missingArchiveDates.has(date));
 
-  const aligned20 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 20, params.asOfDate);
-  const aligned60 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 60, params.asOfDate);
+  const alignmentSessions = expectedDates.length > 0 ? expectedDates : params.marketSessionDates;
+  const aligned20 = alignHistoryToSessions(
+    params.history.filter((h) => h.series.trim().toUpperCase() === ser),
+    alignmentSessions,
+    20,
+    params.asOfDate
+  );
+  const aligned60 = alignHistoryToSessions(
+    params.history.filter((h) => h.series.trim().toUpperCase() === ser),
+    alignmentSessions,
+    60,
+    params.asOfDate
+  );
   const toTurnoverCr = (bar: DailyBhavRow | null): number | null => {
     if (!bar) return 0; // No security row on an NSE session is treated as no traded turnover.
     const value = bar.turnoverLacs;
@@ -167,10 +193,10 @@ export function evaluateLiquidityEngine(params: {
   };
   const alignedTurnovers20 = aligned20?.map(toTurnoverCr) ?? null;
   const alignedTurnovers60 = aligned60?.map(toTurnoverCr) ?? null;
-  const turnovers20 = !has20Conflict && alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
+  const turnovers20 = !has20Conflict && !has20MissingArchiveSession && alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
     ? alignedTurnovers20
     : [];
-  const turnovers60 = !has60Conflict && alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
+  const turnovers60 = !has60Conflict && !has60MissingArchiveSession && alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
     ? alignedTurnovers60
     : [];
 
@@ -1045,6 +1071,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   hasCorporateActionGap?: boolean;
   fundamentals?: any;
   marketSessionDates?: string[];
+  missingArchiveSessionDates?: string[];
   asOfDate?: string;
   min20dMedianCr?: number;
   min60dMedianCr?: number;
@@ -1061,6 +1088,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     series: normalizedSeries,
     history: seriesHistory,
     marketSessionDates: params.marketSessionDates,
+    missingArchiveSessionDates: params.missingArchiveSessionDates,
     asOfDate: params.asOfDate,
     min20dMedianCr: params.min20dMedianCr,
     min60dMedianCr: params.min60dMedianCr,
