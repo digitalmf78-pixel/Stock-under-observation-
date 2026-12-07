@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Fetch and validate official NSE security master for live-data regression tests
+        run: bunx tsx scripts/sync-nse-security-master.ts
+
       - name: Typecheck
         run: bun run typecheck
 
