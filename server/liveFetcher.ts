@@ -708,6 +708,37 @@ export const REQUIRED_BHAVCOPY_COLUMNS = [
 ] as const;
 
 export const DEFAULT_MIN_BHAVCOPY_ROWS = 100;
+export const MAX_BHAVCOPY_FILE_BYTES = 50 * 1024 * 1024;
+
+async function readResponseTextWithLimit(response: Response, maxBytes = MAX_BHAVCOPY_FILE_BYTES): Promise<string> {
+  const declaredLength = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw new Error(`Bhavcopy response exceeds ${maxBytes} byte limit (Content-Length: ${declaredLength})`);
+  }
+  if (!response.body) {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.byteLength > maxBytes) throw new Error(`Bhavcopy response exceeds ${maxBytes} byte limit`);
+    return buffer.toString('utf8');
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Bhavcopy response exceeds ${maxBytes} byte limit`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), totalBytes).toString('utf8');
+}
 
 export type BhavcopyValidationErrorCode =
   | 'EMPTY'
@@ -1602,11 +1633,11 @@ export async function downloadAndValidateBhavcopyForDate(
       });
       statusCode = res.status;
       if (res.ok) {
-        text = await res.text();
+        text = await readResponseTextWithLimit(res);
       }
     } else {
       try {
-        const ipv4Res = await fetchTextIpv4Http1(url, headers, 12000);
+        const ipv4Res = await fetchTextIpv4Http1(url, headers, 12000, MAX_BHAVCOPY_FILE_BYTES);
         statusCode = ipv4Res.status;
         text = ipv4Res.text;
       } catch {
@@ -1663,7 +1694,8 @@ export async function downloadAndValidateBhavcopyForDate(
 function fetchTextIpv4Http1(
   url: string,
   headers: Record<string, string>,
-  timeoutMs = 12000
+  timeoutMs = 12000,
+  maxBytes = MAX_BHAVCOPY_FILE_BYTES
 ): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     const req = https.get(
@@ -1677,8 +1709,22 @@ function fetchTextIpv4Http1(
         timeout: timeoutMs,
       },
       (res) => {
+        const declaredLength = Number(res.headers['content-length'] || 0);
+        if (declaredLength > maxBytes) {
+          res.destroy(new Error(`Bhavcopy response exceeds ${maxBytes} byte limit`));
+          reject(new Error(`Bhavcopy response exceeds ${maxBytes} byte limit`));
+          return;
+        }
         const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        let totalBytes = 0;
+        res.on('data', (chunk: Buffer) => {
+          totalBytes += chunk.length;
+          if (totalBytes > maxBytes) {
+            res.destroy(new Error(`Bhavcopy response exceeds ${maxBytes} byte limit`));
+            return;
+          }
+          chunks.push(chunk);
+        });
         res.on('end', () => {
           const rawBuf = Buffer.concat(chunks);
           const enc = String(res.headers['content-encoding'] || '').toLowerCase();
@@ -1688,6 +1734,10 @@ function fetchTextIpv4Http1(
               decoded = zlib.gunzipSync(rawBuf);
             } else if (enc.includes('deflate')) {
               decoded = zlib.inflateSync(rawBuf);
+            }
+            if (decoded.byteLength > maxBytes) {
+              reject(new Error(`Bhavcopy response exceeds ${maxBytes} byte limit after decompression`));
+              return;
             }
             resolve({
               status: res.statusCode ?? 0,
