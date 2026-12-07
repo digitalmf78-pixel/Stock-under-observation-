@@ -409,8 +409,9 @@ export function computeDeliveryCategoryAtSlice(
 
 /**
  * Computes the latest 5-trading-session delivery average strictly over the most recent
- * 5 contiguous trading sessions (or 2..4 contiguous valid sessions at the tail for recent IPOs).
- * Returns `null` if any session in the 5-session tail lacks valid `delivPer`.
+ * 5 contiguous valid EQ trading sessions, including for recent IPOs.
+ * Returns `null` if fewer than five sessions exist or any session in the 5-session tail
+ * lacks valid `delivPer`.
  */
 export function computeAverageDelivery5D(
   seriesRows: ReadonlyArray<DeliverySessionInput>,
