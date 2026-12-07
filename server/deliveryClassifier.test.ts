@@ -144,6 +144,19 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
 
     const ipoNonEq = makeSessions([80, 80, 80], '2026-11-02', 'BE');
     assert.equal(computeAverageDelivery5D(ipoNonEq, true, ipoNonEq[2].date), null);
+
+    // IPO history does not turn a 2-4 session partial mean into a metric labelled 5D.
+    for (const count of [2, 3, 4]) {
+      const shortIpo = makeSessions(new Array(count).fill(80), '2026-11-02', 'EQ');
+      assert.equal(computeAverageDelivery5D(shortIpo, true, shortIpo[count - 1].date), null);
+      assert.equal(
+        computeDeliveryCategoryAtSlice(shortIpo, shortIpo[count - 1].date, true).deliveryCategory,
+        'WAIT_FOR_DATA'
+      );
+    }
+
+    const fiveSessionIpo = makeSessions(new Array(5).fill(80), '2026-11-02', 'EQ');
+    assert.equal(computeAverageDelivery5D(fiveSessionIpo, true, fiveSessionIpo[4].date), 80);
   });
 
   it('does not reuse a prior five-session PASS when the latest NSE market session row is missing', () => {
@@ -190,6 +203,29 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
       computeDeliveryCategoryAtSlice(valueTimeline, base[4].date, false).deliveryCategory,
       'WAIT_FOR_DATA'
     );
+
+    const evidenceBase = base.map((row) => ({
+      ...row,
+      volume: 100_000,
+      trades: 1_000,
+      delivQty: 80_000,
+    }));
+    const samePercentageConflictingSource = [
+      evidenceBase[0],
+      { ...evidenceBase[0], volume: 200_000, trades: 2_000, delivQty: 160_000 },
+      ...evidenceBase.slice(1),
+    ];
+    const sourceConflictTimeline = buildSeriesDeliveryTimeline(
+      samePercentageConflictingSource,
+      'EQ'
+    );
+    assert.equal(sourceConflictTimeline[0].series, CONFLICT_SERIES_TOKEN);
+    assert.equal(sourceConflictTimeline[0].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(sourceConflictTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(computeAverageDelivery5D(sourceConflictTimeline, false, base[4].date), null);
 
     const exactDuplicates = [base[0], { ...base[0] }, ...base.slice(1)];
     const exactTimeline = buildSeriesDeliveryTimeline(exactDuplicates, 'EQ');

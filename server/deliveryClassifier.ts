@@ -317,6 +317,11 @@ export function buildSeriesDeliveryTimeline(
             ? row.delivPer
             : null
           : null,
+      // Preserve validated source evidence so duplicate rows can be compared across
+      // volume, trade count, and delivery quantity as well as the derived percentage.
+      volume: row.volume,
+      trades: row.trades,
+      delivQty: row.delivQty,
     };
     const prev = byDate.get(row.date);
     if (!prev) {
@@ -335,9 +340,15 @@ export function buildSeriesDeliveryTimeline(
               : 'UNKNOWN',
           delivPer: null,
         });
-      } else if (rowNorm !== prevNorm || mapped.delivPer !== prev.delivPer) {
-        // Duplicate same-date evidence must agree on both series and the target-series
-        // delivery percentage. Never prefer whichever row happened to be processed last.
+      } else if (
+        rowNorm !== prevNorm ||
+        mapped.delivPer !== prev.delivPer ||
+        mapped.volume !== prev.volume ||
+        mapped.trades !== prev.trades ||
+        mapped.delivQty !== prev.delivQty
+      ) {
+        // Duplicate same-date source evidence must agree on series, derived percentage,
+        // volume, trade count, and delivery quantity. Never prefer the last row.
         byDate.set(row.date, {
           date: row.date,
           series: CONFLICT_SERIES_TOKEN,
@@ -409,12 +420,13 @@ export function computeDeliveryCategoryAtSlice(
 
 /**
  * Computes the latest 5-trading-session delivery average strictly over the most recent
- * 5 contiguous trading sessions (or 2..4 contiguous valid sessions at the tail for recent IPOs).
- * Returns `null` if any session in the 5-session tail lacks valid `delivPer`.
+ * 5 contiguous valid EQ trading sessions, including for recent IPOs.
+ * Returns `null` if fewer than five sessions exist or any session in the 5-session tail
+ * lacks valid `delivPer`.
  */
 export function computeAverageDelivery5D(
   seriesRows: ReadonlyArray<DeliverySessionInput>,
-  isIpo: boolean,
+  _isIpo: boolean,
   asOfDate?: string
 ): number | null {
   const timeline = normalizeTimeline(seriesRows, asOfDate);
@@ -442,12 +454,8 @@ export function computeAverageDelivery5D(
     return null;
   }
 
-  if (isIpo && timeline.length >= 2) {
-    if (timeline.every(isValidTailRow)) {
-      return timeline.reduce((acc, d) => acc + (d.delivPer as number), 0) / timeline.length;
-    }
-  }
-
+  // A value labelled 5D average must always contain five valid EQ sessions.
+  // IPO status never shortens the sample or turns a partial mean into a five-day metric.
   return null;
 }
 
