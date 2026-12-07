@@ -118,3 +118,12 @@ Initial observations (not final findings):
 - Status: FIX IMPLEMENTED — CI PENDING; no live archive deletion has been executed by this chat. Retention runs only in the scheduled/manual archive workflow after safeguards pass.
 - Source commit: `8d1f2285517bf1e6a87719bb80146d90182d570c`.
 - CI run for latest source commit: `47854798492` (in progress). Earlier intermediate commit `d9273eac6e5ee2737a5d17924da057f44089bd64` failed typecheck because of an extra argument; corrected before the latest source commit.
+
+
+## CI failure investigation — Market / Sector WATCH fixture
+
+- Investigated the remaining failure at `server/regimeAndUniverse.test.ts` ("passes valid market & sector gates cleanly..."): Market and Sector gates were PASS, but the test expected WATCH and received SKIP.
+- Root cause in the test fixture: its synthetic GOOD* prices rose by a fixed +0.4 every session. That monotonic series drives Wilder RSI(14) to 100, outside the production constructive RSI band of 45–78; the fixture therefore did not represent a valid WATCH candidate. This is a test-data defect, not evidence that the production gate should be weakened.
+- Applied a test-only correction in commit `d997f397ff38aef0a534b549587f48eb9b1f5b93`: synthetic GOOD* prices now retain an upward trend with realistic pullbacks, targeting RSI within the existing valid band. Production scanner logic, thresholds, and selection rules were not changed.
+- Status: FIX APPLIED — CI PENDING. Do not mark Market/Sector module complete until focused and full CI/build pass.
+- Data-integrity rule reaffirmed: missing, stale, conflicting, invalid, or insufficient evidence must never be upgraded to PASS/WATCH; fail closed and retain explicit WAIT/SKIP reason.
