@@ -21,7 +21,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | Order | Module | Status | Notes |
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | AUDITED (logic review) | Shared EQ eligibility gate verified across screener/signals/snapshot; Mainboard exclusion tests pass in latest CI. No scanner logic changed. Full green CI remains blocked by unrelated WATCH vs SKIP regime test. |
-| 2 | Bhavcopy data quality / history | IN_PROGRESS | Started next module; inspect ingestion, continuity, duplicate/conflict handling, historical backfill and data freshness |
+| 2 | Bhavcopy data quality / history | IN_PROGRESS — FINDINGS | Validation/continuity logic is extensive and covered by tests. Two storage safeguards need attention: direct NSE downloader lacks a 50 MB file-size cap; GitHub archive workflow has no 220-session retention/pruning step, so repository archive can grow indefinitely. No code changed. |
 | 2 | Bhavcopy data quality / history | NOT_STARTED | |
 | 3 | Delivery A/B | NOT_STARTED | |
 | 4 | RVOL / Volume | NOT_STARTED | |
@@ -78,3 +78,38 @@ Initial observations (not final findings):
 - No scanner source logic changed.
 - Limitation: current classification combines NSE bhavcopy series with fundamental/provider and symbol-pattern evidence; no independent live NSE security-master snapshot was validated in this audit. Revisit only if a false-positive/false-negative is observed or source rules change.
 - Last inspected source revision: `ac19f37f54bf68660723d4dd477234e2ceafc359`.
+
+
+## Module 2 — Bhavcopy data quality / history
+
+### Reviewed
+- `server/liveFetcher.ts`: CSV validation, file validation/cache, archive continuity audit, date calendar, direct NSE download/repair, 200/220-session backfill and latest catch-up.
+- `server/githubBhavcopyReader.ts`: GitHub archive hydration, max 220 downloaded files, 50 MB read-side file cap, CSV revalidation and atomic local writes.
+- `server/githubBhavcopyArchive.ts`: authenticated workflow dispatch.
+- `scripts/sync-bhavcopy-archive.ts`: retry loop and 200-session continuity requirement.
+- `.github/workflows/bhavcopy-archive.yml`: scheduled/manual archive workflow and commit/push.
+- `server/bhavcopyValidation.test.ts`, `server/githubBhavcopyArchive.test.ts`: validation and dispatch coverage.
+
+### Positive findings
+- Rejects empty/HTML payloads, missing/duplicate headers, missing required columns, duplicate symbol-series rows, filename/DATE1 mismatch, mixed internal dates, invalid OHLCV/turnover and out-of-range delivery percentage.
+- Default validation requires at least 100 rows and valid numeric/delivery rows.
+- Archive audit checks canonical filenames, duplicate internal dates, missing NSE sessions, invalid files, and recent continuity.
+- Catch-up attempts missing/invalid dates across archive plus recent lookback; backfill target defaults to 220 sessions (minimum 200).
+- GitHub reader revalidates downloaded CSVs, uses temporary file + rename, limits archive hydration to latest 220 files and rejects files above 50 MB.
+- Scheduled workflow is 13:45 UTC (19:15 IST), Mon–Sat, plus manual dispatch; it checks continuity and retries four times at five-minute intervals.
+
+### Findings requiring a decision/fix
+1. **50 MB cap is not applied consistently.** `githubBhavcopyReader.ts` rejects remote/local files above 50 MB, but `downloadAndValidateBhavcopyForDate()` in `liveFetcher.ts` reads the full NSE response into memory, validates it, and writes it without checking byte size. This means the direct NSE download path can create a file exceeding the user's 50 MB per-file limit.
+2. **No archive retention/pruning.** `scripts/sync-bhavcopy-archive.ts` syncs and audits; `.github/workflows/bhavcopy-archive.yml` stages every file under `data/cache/delivery/` and commits new/repaired files, but no step deletes sessions older than the retained 220-session window. The reader downloads only 220 latest files, but the GitHub repository itself can continue accumulating older files.
+3. **Potential large-response memory use.** Direct downloader uses `response.text()` / buffers before validation. A strict byte limit should be enforced before writing; ideally avoid unbounded response accumulation. This overlaps finding 1 and should be handled with it.
+
+### Pending
+- Inspect remaining continuity-audit calculation and calendar edge cases.
+- Review tests for missing-session repair, invalid-file repair, 220-session behavior, and retention.
+- After approval, implement only the two storage safeguards, add focused tests, then run regression and CI.
+- Do not delete existing archive data until a safe 220-session retention policy is approved; retain at least the newest 220 validated trading sessions.
+
+### Current status
+- Status: IN_PROGRESS — no code changes.
+- Latest inspected source revision: `29738da0c2c06e52091732f04afda5281209492e`.
+- Tests: relevant validation/dispatch suites exist; this audit did not execute tests locally. Latest CI run overall was 302 pass, 1 fail, 2 skipped; the failed test is unrelated market/sector WATCH vs SKIP.
