@@ -204,6 +204,29 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
       'WAIT_FOR_DATA'
     );
 
+    const evidenceBase = base.map((row) => ({
+      ...row,
+      volume: 100_000,
+      trades: 1_000,
+      delivQty: 80_000,
+    }));
+    const samePercentageConflictingSource = [
+      evidenceBase[0],
+      { ...evidenceBase[0], volume: 200_000, trades: 2_000, delivQty: 160_000 },
+      ...evidenceBase.slice(1),
+    ];
+    const sourceConflictTimeline = buildSeriesDeliveryTimeline(
+      samePercentageConflictingSource,
+      'EQ'
+    );
+    assert.equal(sourceConflictTimeline[0].series, CONFLICT_SERIES_TOKEN);
+    assert.equal(sourceConflictTimeline[0].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(sourceConflictTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(computeAverageDelivery5D(sourceConflictTimeline, false, base[4].date), null);
+
     const exactDuplicates = [base[0], { ...base[0] }, ...base.slice(1)];
     const exactTimeline = buildSeriesDeliveryTimeline(exactDuplicates, 'EQ');
     assert.equal(exactTimeline[0].series, 'EQ');
