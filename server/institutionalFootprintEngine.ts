@@ -502,7 +502,7 @@ export function evaluateVolumeProfile(
   const maxPrice = Math.max(...highs);
 
   const binCount = 20;
-  const step = maxPrice > minPrice ? (maxPrice - minPrice) / binCount : 1;
+  const step = maxPrice > minPrice ? (maxPrice - minPrice) / binCount : 0;
   const binVolumes: number[] = new Array(binCount).fill(0);
   const binPrices: number[] = [];
 
@@ -515,6 +515,13 @@ export function evaluateVolumeProfile(
     const barLow = bar.low ?? minPrice;
     const barHigh = bar.high ?? maxPrice;
     const barRange = Math.max(0.01, barHigh - barLow);
+    if (barHigh <= barLow) {
+      const binIndex = step > 0
+        ? Math.max(0, Math.min(binCount - 1, Math.floor((barLow - minPrice) / step)))
+        : 0;
+      binVolumes[binIndex] += vol;
+      continue;
+    }
 
     for (let i = 0; i < binCount; i++) {
       const binBottom = minPrice + i * step;
