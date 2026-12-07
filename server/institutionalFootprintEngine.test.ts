@@ -122,6 +122,18 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       'Fallback path must not bypass a duplicate-date turnover conflict when calendar is unavailable'
     );
 
+    const only59UniqueSessions = generateMockHistory(59, 200, 15);
+    const insufficientUniqueLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: [...only59UniqueSessions, { ...only59UniqueSessions[58] }],
+    });
+    assert.equal(
+      insufficientUniqueLiquidity.liquidityPass.value,
+      false,
+      'A duplicate row must not satisfy the 60-unique-session turnover baseline'
+    );
+
     const profileHistory = generateMockHistory(20, 200, 15);
     const exactProfile = evaluateVolumeProfile([...profileHistory, { ...profileHistory[19] }], 20);
     assert.notEqual(exactProfile.pocPrice.value, null, 'Exact duplicate volume-profile row should be deduplicated');
