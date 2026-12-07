@@ -2550,20 +2550,6 @@ export class NsePipelineEngine {
       return false;
     }
 
-    const hasExplicitMainboardType =
-      instType === 'EQUITY' || instType === 'MAINBOARD' || instType === 'MAINBOARD_EQUITY';
-    const hasSectorOrCoverage = Boolean(
-      fund &&
-        ((fund.providerSector && fund.providerSector.trim().length > 0) ||
-          fund.coverage !== 'MISSING' ||
-          (fund.marketCapInr !== null && fund.marketCapInr > 0))
-    );
-    const hasCorporateFilings =
-      this.xbrlBySymbol.has(normalizedSym) ||
-      this.multiYearCsvSymbols.has(normalizedSym) ||
-      this.bseScripSymbols.has(normalizedSym) ||
-      Boolean(fund && (fund.bseFilingVerified || fund.bseQuoteMapped));
-
     // NSE's current official security master is the authoritative Mainboard listing evidence.
     // Provider sector, financial coverage, BSE mapping, or filing history cannot substitute for it.
     return true;
