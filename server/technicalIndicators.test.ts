@@ -322,6 +322,23 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
       calculateAnchoredVwap(conflictingVwapRows, sessions, sessions[0], sessions[4]),
       null
     );
+
+    const invalidLatestVwapRows = exactVwapRows.map((row) =>
+      row.date === sessions[4] ? { ...row, volume: 0 } : row
+    );
+    assert.equal(
+      calculateMarketAlignedRollingVwapSeries(invalidLatestVwapRows, sessions, 5).get(sessions[4]),
+      null
+    );
+    assert.equal(
+      calculateAnchoredVwap(invalidLatestVwapRows, sessions, sessions[0], sessions[4]),
+      null
+    );
+    assert.equal(
+      calculateAnchoredVwap(exactVwapRows.slice(0, -2), sessions, sessions[0], sessions[4]),
+      null,
+      'Anchored VWAP must not return a stale value when the as-of session is missing'
+    );
   });
 });
 
