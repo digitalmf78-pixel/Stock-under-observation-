@@ -14,13 +14,13 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
 - Current module: NSE Universe / EQ Mainboard eligibility
-- Status: IN_PROGRESS — audit-only; no scanner logic changed.
+- Status: IN_PROGRESS — audit-only; no scanner logic changed. Ledger last updated after source/CI review.
 
 ## Module register
 
 | Order | Module | Status | Notes |
 |---:|---|---|---|
-| 1 | NSE Universe / EQ Mainboard eligibility | IN_PROGRESS | Initial source and test review started; runtime/full-test verification and edge-case review pending |
+| 1 | NSE Universe / EQ Mainboard eligibility | IN_PROGRESS | Source/test coverage looks strong; call-site review confirms common predicate at key signal/screener/snapshot paths; one CI failure remains elsewhere in regime gating; detailed false-positive review and focused runtime tests pending |
 | 2 | Bhavcopy data quality / history | NOT_STARTED | |
 | 3 | Delivery A/B | NOT_STARTED | |
 | 4 | RVOL / Volume | NOT_STARTED | |
@@ -54,6 +54,10 @@ Initial observations (not final findings):
 - Main eligibility predicate is `isVerifiedMainboardEquity()`; ETF/non-equity exclusion is handled by `isEtfOrFundSymbol()`.
 - Predicate currently accepts several forms of supporting metadata (explicit instrument type, sector/coverage/market-cap, or corporate filing support). These evidence combinations and false-positive/false-negative risks still need full review.
 - No scanner source logic has been changed in this audit.
+- Reviewed all discovered predicate call sites: `getExpectedSignalUniverseForEodDate`, `getExpectedUniverseCountsByDate`, historical/generated signal merge, screener row builder, and T1/T2 snapshot all invoke the same `isVerifiedMainboardEquity` gate.
+- Latest CI run after adding this ledger: run `47847366157` on ledger commit `ac19f37f54bf68660723d4dd477234e2ceafc359`; Typecheck PASS, Lint PASS, unit/regression tests FAIL, build SKIPPED. Result: 305 tests, 302 pass, 1 fail, 2 skipped.
+- The remaining failure is `server/regimeAndUniverse.test.ts:346`: expected `WATCH`, actual `SKIP` in the market/sector gating test. The Mainboard universe test in the same suite passes. This is not yet proven to be a universe-filter defect; investigate in the relevant regime/filter module rather than changing universe eligibility speculatively.
+- Earlier signal-session count mismatch is not present in this latest run; do not carry it forward as a current failure.
 
 ### Pending checks
 - Inspect complete series token sets and bhavcopy ingestion/conflict behavior.
@@ -61,7 +65,10 @@ Initial observations (not final findings):
 - Review ETF/fund/REIT/InvIT/SME/rights-entitlement detection for false positives and false negatives.
 - Verify the treatment of BSE-only evidence when an NSE EQ row exists.
 - Inspect test fixture completeness and run focused + full regression/build checks if execution access is available.
-- Confirm latest CI status for the inspected source revision.
+- Confirm latest CI status for the inspected source revision. Latest run details recorded above.
+- Finish detailed review of `hasSectorOrCoverage` and corporate-filing support evidence; ensure BSE evidence cannot qualify a symbol without NSE EQ evidence (existing unit test covers BSE-only rejection).
+- Add/execute focused cases for ETF false positives/false negatives, suffix-pattern boundaries, stale latest-series handling, and duplicate/conflicting series ingestion.
+- Obtain a focused test run and clean full CI/build before marking this module TESTED.
 
 ### Completion record
 - Status: IN_PROGRESS
