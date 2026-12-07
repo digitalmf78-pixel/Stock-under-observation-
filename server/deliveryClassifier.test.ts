@@ -163,6 +163,33 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
     );
   });
 
+  it('rejects delivery percentages on no-trade or impossible delivery-quantity rows', () => {
+    const base = makeSessions(new Array(5).fill(80), '2026-11-02');
+    const noTrade = base.map((row, idx) => ({
+      ...row,
+      volume: idx === 4 ? 0 : 100_000,
+      delivQty: idx === 4 ? 0 : 80_000,
+    }));
+    const noTradeTimeline = buildSeriesDeliveryTimeline(noTrade, 'EQ');
+    assert.equal(noTradeTimeline[4].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(noTradeTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+
+    const impossibleQuantity = base.map((row, idx) => ({
+      ...row,
+      volume: 100_000,
+      delivQty: idx === 4 ? 100_001 : 80_000,
+    }));
+    const corruptTimeline = buildSeriesDeliveryTimeline(impossibleQuantity, 'EQ');
+    assert.equal(corruptTimeline[4].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(corruptTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+  });
+
   it('does not bridge series-switch gaps or promote BE/BZ mandatory delivery', () => {
     const eqHistory = makeSessions(new Array(10).fill(80));
     const withGap = eqHistory.map((row, idx) => idx === 4 ? { ...row, series: 'BE', delivPer: 100 } : row);
