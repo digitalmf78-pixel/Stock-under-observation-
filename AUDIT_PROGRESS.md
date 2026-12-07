@@ -22,7 +22,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | AUDIT IN PROGRESS — 2 FIXES VERIFIED | Latest-session gaps now remain explicit WAIT_FOR_DATA; conflicting same-date series/delivery observations become CONFLICT; exact duplicates remain deterministic. Further edge cases pending. |
+| 3 | Delivery A/B | AUDIT IN PROGRESS — 3 FIXES VERIFIED | Latest-session gaps remain explicit WAIT_FOR_DATA; conflicting same-date observations become CONFLICT; no-trade or impossible delivery quantity evidence is rejected. Further edge cases pending. |
 | 4 | RVOL / Volume | NOT_STARTED | |
 | 5 | Liquidity / Turnover | NOT_STARTED | |
 | 6 | EMA / Technical Structure | NOT_STARTED | |
@@ -236,7 +236,12 @@ Initial observations (not final findings):
 - Fixed in source commit `ba9c34f0718c`: same-date duplicates now become `CONFLICT` with null delivery evidence whenever normalized series or target-series delivery percentage differs. Exact duplicates remain deterministic. The parser-level EQ duplicate safeguards remain in place as a separate earlier gate.
 - Added tests for EQ+BE same-date conflicts, conflicting duplicate EQ delivery values, and exact duplicate preservation. Updated `tests/nsePipeline.test.ts` to expect the mixed-series duplicate day to be invalidated (valid 30-session count 28: one missing market row plus one conflicting row).
 - Final regression CI run `47872419514` SUCCESS: 319 tests / 317 pass / 0 fail / 2 skipped; Typecheck PASS, Lint PASS, Vite production build PASS.
+- Finding 3 — no-trade/corrupt source row could still carry a numeric Delivery %:
+  - buildSeriesDeliveryTimeline() previously trusted a 0–100 Delivery % without checking the source row's traded volume. A malformed row with zero/missing volume, or delivery quantity greater than traded volume, could therefore remain a valid A/B observation.
+  - Fixed in source commit e5d8bf0b717f: when source volume is supplied (as it is on production Bhavcopy rows), it must be finite and >0; a supplied delivery quantity must be finite, non-negative, and cannot exceed volume. Otherwise the timeline preserves the date/series but sets delivery % to null, causing WAIT_FOR_DATA when inside the latest-five window.
+  - Added regression tests for zero-volume 100% delivery and delivery quantity exceeding volume. A real cached NSE Bhavcopy sample (30-Nov-2026, 3,601 rows) was checked: no zero-volume rows, invalid delivery percentages, quantity-over-volume rows, or duplicate symbols.
+  - CI run 47873345429 SUCCESS: 320 tests / 318 pass / 0 fail / 2 skipped; Typecheck PASS, Lint PASS, Vite production build PASS.
 
 ### Current status
-- Two targeted fixes are verified; no A/B threshold or tier/scoring rule was changed. Existing rule remains average of exactly the latest five consecutive valid EQ sessions >=60% for A, and all five individual sessions >=60% for B.
+- Three targeted fixes are verified; no A/B threshold or tier/scoring rule was changed. Existing rule remains average of exactly the latest five consecutive valid EQ sessions >=60% for A, and all five individual sessions >=60% for B.
 - Status: AUDIT IN PROGRESS — continue checking no-trade/corrupt delivery rows, series transitions, IPO history boundaries, and all A/B consumer paths before closing Module 3.
