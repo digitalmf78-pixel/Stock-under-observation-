@@ -7,6 +7,7 @@ import {
   auditBhavcopyArchiveContinuity,
   backfillNseBhavcopiesToMinSessions,
   downloadAndValidateBhavcopyForDate,
+  pruneBhavcopyArchiveToLatestSessions,
   getCachedBhavcopyDates,
   isNseTradingDay,
   loadNseTradingCalendar,
@@ -463,6 +464,72 @@ test('Handles unavailable latest NSE session safely without deleting valid histo
     const alphaComplete = completeEngine.queryScreener({ q: 'ALPHA' }).rows.find((r) => r.symbol === 'ALPHA');
     assert.ok(alphaComplete);
     assert.equal(alphaComplete.deliveryCategory, 'A_AND_B');
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('prunes only files older than the latest 220 complete sessions and preserves unrelated state', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-retention-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    const tradingDays = listTradingDaysInRange(tmpRoot, '2026-01-01', '2026-11-27');
+    assert.equal(tradingDays.length, 223);
+    for (const iso of tradingDays) {
+      fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), buildValidBhavcopyCsv(iso), 'utf8');
+    }
+    const stateFile = path.join(deliveryDir, 'v8_delivery_scan_streak_state.csv');
+    fs.writeFileSync(stateFile, 'SYMBOL,STREAK\nRELIANCE,5\n', 'utf8');
+
+    const result = pruneBhavcopyArchiveToLatestSessions({
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      targetSessions: 220,
+    });
+
+    assert.equal(result.pruned, true);
+    assert.equal(result.removedFiles.length, 3);
+    assert.equal(getCachedBhavcopyDates(deliveryDir, { useValidationCache: false }).length, 220);
+    assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename(tradingDays[0]!))), false);
+    assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename(tradingDays[2]!))), false);
+    assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename(tradingDays[3]!))), true);
+    assert.equal(fs.readFileSync(stateFile, 'utf8'), 'SYMBOL,STREAK\nRELIANCE,5\n');
+    const postAudit = auditBhavcopyArchiveContinuity({
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      minSessions: 200,
+      useValidationCache: false,
+    });
+    assert.equal(postAudit.dataContinuityStatus, 'COMPLETE');
+    assert.equal(postAudit.missingSessionCount, 0);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('retention refuses to delete history when fewer than 220 validated sessions exist', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-retention-guard-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    const tradingDays = listTradingDaysInRange(tmpRoot, '2026-01-01', '2026-11-27');
+    for (const iso of tradingDays.slice(-219)) {
+      fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), buildValidBhavcopyCsv(iso), 'utf8');
+    }
+    const before = fs.readdirSync(deliveryDir).sort();
+    const result = pruneBhavcopyArchiveToLatestSessions({
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      targetSessions: 220,
+    });
+    assert.equal(result.pruned, false);
+    assert.deepEqual(fs.readdirSync(deliveryDir).sort(), before);
+    assert.equal(result.removedFiles.length, 0);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
