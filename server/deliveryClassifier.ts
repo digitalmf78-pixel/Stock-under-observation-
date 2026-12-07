@@ -317,6 +317,11 @@ export function buildSeriesDeliveryTimeline(
             ? row.delivPer
             : null
           : null,
+      // Preserve validated source evidence so duplicate rows can be compared across
+      // volume, trade count, and delivery quantity as well as the derived percentage.
+      volume: row.volume,
+      trades: row.trades,
+      delivQty: row.delivQty,
     };
     const prev = byDate.get(row.date);
     if (!prev) {
@@ -335,9 +340,15 @@ export function buildSeriesDeliveryTimeline(
               : 'UNKNOWN',
           delivPer: null,
         });
-      } else if (rowNorm !== prevNorm || mapped.delivPer !== prev.delivPer) {
-        // Duplicate same-date evidence must agree on both series and the target-series
-        // delivery percentage. Never prefer whichever row happened to be processed last.
+      } else if (
+        rowNorm !== prevNorm ||
+        mapped.delivPer !== prev.delivPer ||
+        mapped.volume !== prev.volume ||
+        mapped.trades !== prev.trades ||
+        mapped.delivQty !== prev.delivQty
+      ) {
+        // Duplicate same-date source evidence must agree on series, derived percentage,
+        // volume, trade count, and delivery quantity. Never prefer the last row.
         byDate.set(row.date, {
           date: row.date,
           series: CONFLICT_SERIES_TOKEN,
