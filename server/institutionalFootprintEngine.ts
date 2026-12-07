@@ -142,16 +142,6 @@ export function evaluateLiquidityEngine(params: {
   const has20Conflict = expectedDates.slice(-20).some((date) => conflictDates.has(date));
   const has60Conflict = expectedDates.slice(-60).some((date) => conflictDates.has(date));
 
-  const validHist = params.history.filter((h) =>
-    h &&
-    h.series.trim().toUpperCase() === ser &&
-    typeof h.close === 'number' &&
-    Number.isFinite(h.close) &&
-    h.close > 0 &&
-    typeof h.turnoverLacs === 'number' &&
-    Number.isFinite(h.turnoverLacs) &&
-    h.turnoverLacs >= 0
-  );
   const aligned20 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 20, params.asOfDate);
   const aligned60 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 60, params.asOfDate);
   const toTurnoverCr = (bar: DailyBhavRow | null): number | null => {
@@ -163,14 +153,10 @@ export function evaluateLiquidityEngine(params: {
   const alignedTurnovers60 = aligned60?.map(toTurnoverCr) ?? null;
   const turnovers20 = !has20Conflict && alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
     ? alignedTurnovers20
-    : !has20Conflict && aligned20 === null && !params.marketSessionDates?.length
-      ? validHist.slice(-20).map((h) => (h.turnoverLacs as number) / 100)
-      : [];
+    : [];
   const turnovers60 = !has60Conflict && alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
     ? alignedTurnovers60
-    : !has60Conflict && aligned60 === null && !params.marketSessionDates?.length
-      ? validHist.slice(-60).map((h) => (h.turnoverLacs as number) / 100)
-      : [];
+    : [];
 
   const median20 = turnovers20.length === 20 ? computeMedian(turnovers20) : null;
   const median60 = turnovers60.length === 60 ? computeMedian(turnovers60) : null;
