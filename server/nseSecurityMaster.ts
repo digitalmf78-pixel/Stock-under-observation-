@@ -44,7 +44,9 @@ function parseSymbolList(csv: string, instrumentType: 'ETF' | 'REIT' | 'INVIT'):
   const seen = new Set<string>();
   for (const row of rows) {
     const symbol = field(row, ['SYMBOL', 'TCKRSYMB', 'TRADINGSYMBOL']).toUpperCase();
-    if (!symbol) throw new Error('NSE ' + instrumentType + ' master contains a row without a symbol.');
+    // NSE unit lists may include trailing control/footnote rows without a tradable symbol.
+    // Ignore those rows, but still require at least one actual symbol below.
+    if (!symbol) continue;
     if (seen.has(symbol)) throw new Error('NSE ' + instrumentType + ' master contains duplicate symbol: ' + symbol);
     seen.add(symbol);
     records.push({
@@ -54,6 +56,9 @@ function parseSymbolList(csv: string, instrumentType: 'ETF' | 'REIT' | 'INVIT'):
       isin: field(row, ['ISINNUMBER', 'ISIN']),
       instrumentType,
     });
+  }
+  if (records.length === 0) {
+    throw new Error('NSE ' + instrumentType + ' master contains no recognizable symbol rows.');
   }
   return records;
 }
