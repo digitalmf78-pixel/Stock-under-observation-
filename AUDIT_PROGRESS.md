@@ -245,3 +245,11 @@ Initial observations (not final findings):
 ### Current status
 - Three targeted fixes are verified; no A/B threshold or tier/scoring rule was changed. Existing rule remains average of exactly the latest five consecutive valid EQ sessions >=60% for A, and all five individual sessions >=60% for B.
 - Status: AUDIT IN PROGRESS — continue checking no-trade/corrupt delivery rows, series transitions, IPO history boundaries, and all A/B consumer paths before closing Module 3.
+### Finding 4 — IPO partial sample was labelled as a 5D average
+- `computeAverageDelivery5D()` previously returned a 2–4 session arithmetic mean for IPOs. The value was passed downstream as `avgDeliv5D` and could be described in accumulation evidence as “5D Avg Delivery”, despite containing fewer than five sessions.
+- This did not independently pass Delivery A/B (which already requires five consecutive valid EQ sessions), but it exposed a misleading partial metric and violated the five-session data contract.
+- Fixed in source commits `49728f21f6903a68afdb1ec4cdbeeca3facb7f0d` and `c54767b2b47e97ca1e4fd84c725389c7797c068b`: `avgDeliv5D` now returns a value only when exactly five valid EQ sessions are available; IPO status does not shorten the five-session sample.
+- Added regression coverage for IPO histories of 2, 3, and 4 sessions (average is null and A/B remains `WAIT_FOR_DATA`) and a complete five-session IPO history (average is calculated normally). Test commit `e68792356348d73635112bee08d30ce3e79291a5`.
+- Rechecked the delivery-quantity baseline duplicate-date path: conflicting duplicates already resolve to `CORRUPT_DATA`; exact duplicates remain deterministic, with focused tests present. No additional change was needed there.
+- Rechecked series-transition handling: missing/non-target/conflicting sessions remain explicit gaps; BE/BZ are never promoted to EQ A/B; the latest-five window does not bridge a series switch.
+- CI verification is pending for branch `audit/delivery-qty-duplicate-guard`. Do not mark Module 3 complete until CI and the remaining consumer-path review pass.
