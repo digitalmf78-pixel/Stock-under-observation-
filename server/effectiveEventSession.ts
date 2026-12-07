@@ -21,15 +21,15 @@ function isValidDate(value: string): boolean {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-/** Convert an ISO timestamp to IST without relying on host timezone configuration. */
 function toIstParts(timestamp: string): { date: string; time: string } | null {
+  // Require a timezone designator; interpreting timezone-less dates depends on host settings.
+  if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/i.test(timestamp)) {
+    return null;
+  }
   const parsed = new Date(timestamp);
   if (!Number.isFinite(parsed.getTime())) return null;
   const ist = new Date(parsed.getTime() + 330 * 60_000);
-  return {
-    date: ist.toISOString().slice(0, 10),
-    time: ist.toISOString().slice(11, 16),
-  };
+  return { date: ist.toISOString().slice(0, 10), time: ist.toISOString().slice(11, 16) };
 }
 
 export function mapPublicationToEffectiveNseSession(
@@ -38,23 +38,11 @@ export function mapPublicationToEffectiveNseSession(
 ): EffectiveEventSessionResult {
   const parts = toIstParts(publishedAt);
   if (!parts) {
-    return {
-      effectiveSessionDate: null,
-      status: 'INVALID_TIMESTAMP',
-      publicationDateIst: null,
-      publicationTimeIst: null,
-      rule: null,
-    };
+    return { effectiveSessionDate: null, status: 'INVALID_TIMESTAMP', publicationDateIst: null, publicationTimeIst: null, rule: null };
   }
 
   if (tradingSessions.some((date) => !isValidDate(date))) {
-    return {
-      effectiveSessionDate: null,
-      status: 'INVALID_CALENDAR',
-      publicationDateIst: parts.date,
-      publicationTimeIst: parts.time,
-      rule: null,
-    };
+    return { effectiveSessionDate: null, status: 'INVALID_CALENDAR', publicationDateIst: parts.date, publicationTimeIst: parts.time, rule: null };
   }
 
   const sessions = [...new Set(tradingSessions)].sort();
