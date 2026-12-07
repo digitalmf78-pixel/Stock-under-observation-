@@ -69,6 +69,12 @@ Initial observations (not final findings):
 - Additional provenance issue: `loadFundamentals()` populates `multiYearCsvSymbols` from `IncomeQuarterPeriodsAvailable` before checking whether the row is Yahoo-only. The current `fundamental_metrics.csv` contains 892 rows, all Yahoo-sourced; 780 contain older period entries. `isVerifiedMainboardEquity()` later treats membership in `multiYearCsvSymbols` as corporate-filing support. This is not proof that a current false-positive exists, but the evidence path is mislabeled/over-broad and should not be treated as verified filing evidence.
 - No production logic changed during this read-only finding. A robust fix would ingest the official NSE security/ETF master and fail closed for unresolved instrument classification; this changes eligibility and needs explicit approval before implementation.
 
+### Additional finding — unsupported same-day series does not trigger a conflict
+- `parseBhavcopyFileIntoHistory()` adds only the hard-coded `COMPETING_BOARD_SERIES` set (`EQ, BE, BZ, SM, ST`) to the conflict tracker; the literal unknown tokens are tracked separately.
+- An unrecognized but non-empty series code (for example a future/new code) is not added to either conflict tracker. It is ignored as a row, while a same-symbol `EQ` row from that date can still become the accepted latest series and enter history.
+- A single unsupported series alone is correctly rejected by the EQ allowlist; the uncovered case is unsupported-series + EQ on the same symbol/date. Existing tests cover unsupported alone and known conflicts, not this mixed case.
+- This is a fail-closed gap if NSE introduces a new instrument/board series or the archive contains a malformed series code. Add a regression case and consider treating any non-empty unsupported series coexisting with EQ as a conflict. No source change made pending complete edge-case review / approval.
+
 ### Pending checks
 - Inspect complete series token sets and bhavcopy ingestion/conflict behavior.
 - Verify every entry path into screener rows, signal generation, persisted signal merge, and bot selection applies the same eligibility gate.
