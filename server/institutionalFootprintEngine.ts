@@ -187,17 +187,16 @@ export function evaluateLiquidityEngine(params: {
   else if (median60 !== null && median60 >= 5) liqPts += 4;
   liqPts = Math.min(15, Math.max(0, liqPts));
 
-  const volumeStabilityScore = Math.min(
-    100,
-    Math.max(
-      10,
-      Math.round(
-        turnovers20.length >= 10
-          ? 85 - Math.min(60, Math.abs((median20 ?? 0) - (avgTradedValue ?? 0)) * 2)
-          : 50
-      )
-    )
-  );
+  const volumeStabilityScore =
+    turnovers20.length === 20 && median20 !== null && avgTradedValue !== null && median20 > 0
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(100 - (Math.abs(avgTradedValue - median20) / median20) * 100)
+          )
+        )
+      : null;
 
   return {
     symbol: {
@@ -233,7 +232,9 @@ export function evaluateLiquidityEngine(params: {
     volumeStabilityScore: {
       value: volumeStabilityScore,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: 'Measures consistency of daily turnover around median baseline.',
+      calculationRationale: volumeStabilityScore === null
+        ? 'NOT AVAILABLE: a complete 20-session turnover baseline is required.'
+        : 'Relative closeness of 20-session mean turnover to its median; this is a consistency indicator, not a volatility measure.',
     },
     bidAskSpreadStatus: {
       value: 'UNAVAILABLE',
