@@ -1043,7 +1043,10 @@ export function evaluateInstitutionalFootprintRecord(params: {
 }): InstitutionalFootprintRecord | null {
   const normalizedSeries = params.series.trim().toUpperCase();
   const seriesHistory = params.history
-    .filter((bar) => bar.series.trim().toUpperCase() === normalizedSeries)
+    .filter((bar) =>
+      bar.series.trim().toUpperCase() === normalizedSeries &&
+      (!params.asOfDate || bar.date <= params.asOfDate)
+    )
     .sort((a, b) => a.date.localeCompare(b.date));
   const liquidity = evaluateLiquidityEngine({
     symbol: params.symbol,
@@ -1060,6 +1063,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
 
   const latestHistoryDate = seriesHistory[seriesHistory.length - 1]?.date ?? '';
   const deliveryAsOfDate = params.asOfDate ?? latestHistoryDate;
+  const marketSessionsAsOfDate = params.marketSessionDates?.filter((date) => date <= deliveryAsOfDate);
   const deliveryTimeline = buildSeriesDeliveryTimeline(
     seriesHistory.map((bar) => ({
       date: bar.date,
@@ -1070,7 +1074,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
       delivQty: bar.delivQty,
     })),
     normalizedSeries,
-    params.marketSessionDates
+    marketSessionsAsOfDate
   );
   const deliveryResult =
     latestHistoryDate === deliveryAsOfDate
