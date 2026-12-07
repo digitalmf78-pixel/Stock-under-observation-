@@ -57,6 +57,7 @@ describe('NSE security master parsing and freshness', () => {
     assert.equal(
       validateNseSecurityMasterSnapshot({
         ...snapshot,
+        fetchedAtUtc: new Date().toISOString(),
         counts: { equity: 2, etf: 0, reit: 1, invit: 1 },
       }).reason,
       'INCOMPLETE_SECURITY_MASTER'
