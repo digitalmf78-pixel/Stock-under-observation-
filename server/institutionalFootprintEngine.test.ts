@@ -162,6 +162,36 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       deliveryLatest
     );
     assert.equal(conflictingDelivery.deliverySurgeRatio.value, null, 'Conflicting prior delivery row must block the baseline');
+
+    const mismatchedPriorDelivery = [...deliveryHistory];
+    mismatchedPriorDelivery[10] = { ...mismatchedPriorDelivery[10], delivPer: 90 };
+    const mismatchResult = evaluateAccumulationDistribution(
+      mismatchedPriorDelivery,
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.equal(mismatchResult.deliverySurgeRatio.value, null, 'DELIV_PER inconsistent with source quantity must block the baseline');
+
+    const missingLatestQuantity = [...deliveryHistory];
+    missingLatestQuantity[59] = { ...missingLatestQuantity[59], delivQty: null };
+    const missingQuantityResult = evaluateAccumulationDistribution(
+      missingLatestQuantity,
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.equal(missingQuantityResult.accumulationScore.value, 0, 'Missing latest delivery quantity must block accumulation evidence');
+
+    const fullRecordHistory = generateMockHistory(70, 200, 15);
+    fullRecordHistory[69] = { ...fullRecordHistory[69], delivQty: null };
+    const fullRecord = evaluateInstitutionalFootprintRecord({
+      symbol: 'TESTSYM',
+      companyName: 'Test Company Ltd',
+      series: 'EQ',
+      history: fullRecordHistory,
+      marketSessionDates: fullRecordHistory.map((bar) => bar.date),
+      asOfDate: fullRecordHistory[69].date,
+    });
+    assert.equal(fullRecord?.deliveryEligibility.category, 'WAIT_FOR_DATA', 'A/B must receive raw source evidence and block missing delivery quantity');
   });
 
   await t.test('2. Price Structure & Volume Confirmation sub-engines evaluate correctly', () => {
