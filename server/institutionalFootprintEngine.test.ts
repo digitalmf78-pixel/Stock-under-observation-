@@ -54,6 +54,46 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     assert.equal(lowRes.liquidityPass.value, false);
   });
 
+  await t.test('1A. Duplicate-date Bhavcopy conflicts block footprint liquidity and volume signals', () => {
+    const history = generateMockHistory(21, 200, 15);
+    const dates = history.map((bar) => bar.date);
+    const latestDate = history[history.length - 1].date;
+
+    const exactDuplicate = [...history, { ...history[history.length - 1] }];
+    const exactResult = evaluateVolumeConfirmation(exactDuplicate, dates, latestDate);
+    assert.notEqual(exactResult.rvol.value, null, 'Exact duplicate source rows should remain usable');
+
+    const conflictingLatest = [
+      ...history,
+      { ...history[history.length - 1], volume: (history[history.length - 1].volume ?? 0) + 500000 },
+    ];
+    const latestConflictResult = evaluateVolumeConfirmation(conflictingLatest, dates, latestDate);
+    assert.equal(latestConflictResult.rvol.value, null, 'Conflicting latest-session volume must block RVOL');
+
+    const conflictingPrior = [
+      ...history,
+      { ...history[history.length - 2], volume: (history[history.length - 2].volume ?? 0) + 500000 },
+    ];
+    const priorConflictResult = evaluateVolumeConfirmation(conflictingPrior, dates, latestDate);
+    assert.equal(priorConflictResult.rvol.value, null, 'Conflicting baseline volume must block RVOL');
+
+    const longHistory = generateMockHistory(60, 200, 15);
+    const longDates = longHistory.map((bar) => bar.date);
+    const longLatest = longHistory[longHistory.length - 1];
+    const conflictingLiquidityHistory = [
+      ...longHistory,
+      { ...longLatest, turnoverLacs: (longLatest.turnoverLacs ?? 0) + 1000 },
+    ];
+    const liquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: conflictingLiquidityHistory,
+      marketSessionDates: longDates,
+      asOfDate: longLatest.date,
+    });
+    assert.equal(liquidity.liquidityPass.value, false, 'Conflicting latest turnover must block liquidity qualification');
+  });
+
   await t.test('2. Price Structure & Volume Confirmation sub-engines evaluate correctly', () => {
     const history = generateMockHistory(60, 500, 20);
     const struct = evaluatePriceStructure(history);
