@@ -556,4 +556,35 @@ describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and mis
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('rejects conflicting duplicate-date volume rows in latest RVOL and RVOL series calculations', () => {
+    const sessions = ['2026-11-23', '2026-11-24', '2026-11-25'];
+    const exactDuplicates = [
+      { date: sessions[0], volume: 100 },
+      { date: sessions[0], volume: 100 },
+      { date: sessions[1], volume: 100 },
+      { date: sessions[2], volume: 200 },
+    ];
+    assertClose(calculateMarketAlignedLatestRvol(exactDuplicates, sessions, sessions[2], 2), 2);
+    assertClose(calculateMarketAlignedRvolSeries(exactDuplicates, sessions, 2).get(sessions[2]) ?? null, 2);
+
+    const conflictingPrior = [
+      { date: sessions[0], volume: 100 },
+      { date: sessions[0], volume: 900 },
+      { date: sessions[1], volume: 100 },
+      { date: sessions[2], volume: 200 },
+    ];
+    assert.equal(calculateMarketAlignedLatestRvol(conflictingPrior, sessions, sessions[2], 2), null);
+    assert.equal(calculateMarketAlignedRvolSeries(conflictingPrior, sessions, 2).get(sessions[2]), null);
+
+    const conflictingCurrent = [
+      { date: sessions[0], volume: 100 },
+      { date: sessions[1], volume: 100 },
+      { date: sessions[2], volume: 200 },
+      { date: sessions[2], volume: 300 },
+    ];
+    assert.equal(calculateMarketAlignedLatestRvol(conflictingCurrent, sessions, sessions[2], 2), null);
+    assert.equal(calculateMarketAlignedRvolSeries(conflictingCurrent, sessions, 2).get(sessions[2]), null);
+  });
+
 });
