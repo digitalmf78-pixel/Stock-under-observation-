@@ -118,7 +118,6 @@ Initial observations (not final findings):
 - No live archive deletion has been executed by this chat.
 
 ### Current status
-- <badge> </badge>
 - Status: FIX AND RETENTION GUARDS VERIFIED — CI GREEN.
 - Source commit: `8d1f2285517bf1e6a87719bb80146d90182d570c`; the complete 50 MiB / 220-session implementation is covered by the passing CI tree.
 - Historical CI run `47854798492` was from an earlier intermediate commit and is not the verification basis. Latest relevant passing CI run `47858630021` includes the later source, tests, and audit ledger.
