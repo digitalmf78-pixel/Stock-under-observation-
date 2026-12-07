@@ -811,16 +811,22 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
       engine.ensureLoaded();
       const internal = engine as unknown as {
         isVerifiedMainboardEquity: (symbol: string, series?: string) => boolean;
+        multiYearCsvSymbols: Set<string>;
       };
+      assert.equal(
+        internal.multiYearCsvSymbols.has('YAHOO_PERIOD_ONLY'),
+        false,
+        'Yahoo period history must not be recorded as filing support'
+      );
+      assert.equal(
+        internal.multiYearCsvSymbols.has('OFFICIAL_PERIOD_ONLY'),
+        true,
+        'recognized NSE XBRL period history remains recorded as filing support'
+      );
       assert.equal(
         internal.isVerifiedMainboardEquity('YAHOO_PERIOD_ONLY', 'EQ'),
         false,
         'Yahoo period history is not official filing or security-master evidence'
-      );
-      assert.equal(
-        internal.isVerifiedMainboardEquity('OFFICIAL_PERIOD_ONLY', 'EQ'),
-        true,
-        'recognized NSE XBRL period history remains eligible as filing support'
       );
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
