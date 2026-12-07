@@ -75,6 +75,21 @@ describe('calculateHistoricalEventStudy', () => {
     assert.equal(result.summaries.some((item) => item.horizonSessions === 5), false);
   });
 
+  it('rejects impossible effective dates and timestamps without an explicit timezone', () => {
+    const invalidDate = calculateHistoricalEventStudy({
+      events: [makeEvent({ effectiveSessionDate: '2026-02-30' })],
+      barsBySymbol: { ABC: makeBars('2026-01-02', [100, 101, 102, 103, 104, 105]) },
+    });
+    const localTimestamp = calculateHistoricalEventStudy({
+      events: [makeEvent({ publishedAtUtc: '2026-01-04T12:00:00' })],
+      barsBySymbol: { ABC: makeBars('2026-01-02', [100, 101, 102, 103, 104, 105]) },
+    });
+    assert.equal(invalidDate.diagnostics.excludedInvalidMetadata, 1);
+    assert.equal(localTimestamp.diagnostics.excludedInvalidMetadata, 1);
+    assert.equal(invalidDate.diagnostics.acceptedEvents, 0);
+    assert.equal(localTimestamp.diagnostics.acceptedEvents, 0);
+  });
+
   it('excludes unverified rumours, invalid provenance and duplicate event IDs', () => {
     const events = [
       makeEvent(),
