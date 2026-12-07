@@ -67,6 +67,14 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     });
     assert.equal(boundaryResult.medianTurnover20DCr.value, 9.995);
     assert.equal(boundaryResult.liquidityPass.value, false, 'Unrounded median below ₹10 Cr must not round up into a PASS');
+    assert.throws(
+      () => evaluateLiquidityEngine({ symbol: 'BAD', series: 'EQ', history, min20dMedianCr: -1 }),
+      RangeError
+    );
+    assert.throws(
+      () => evaluateLiquidityEngine({ symbol: 'BAD', series: 'EQ', history, min60dMedianCr: Number.NaN }),
+      RangeError
+    );
   });
 
   await t.test('1A. Duplicate-date Bhavcopy conflicts block footprint liquidity and volume signals', () => {
