@@ -15,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { PaperPortfolioSummary, PaperTradeMarked } from '../types/trading';
+import { summarizeTodayPaperPnl } from '../utils/paperTradeClientStats';
 import {
   buildFallbackPortfolioFromVault,
   executePaperBuy,
@@ -300,30 +301,10 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     [filteredHistoricalTrades]
   );
 
-  const todaysPnlSummary = useMemo(() => {
-    const realizedInr = Number(
-      todaysClosedTrades.reduce((acc, t) => acc + (t.realizedPnlInr ?? 0), 0).toFixed(2)
-    );
-    const unrealizedInr = Number(
-      openTrades.reduce((acc, t) => acc + (t.unrealizedPnlInr ?? 0), 0).toFixed(2)
-    );
-    const totalInr = Number((realizedInr + unrealizedInr).toFixed(2));
-    const activeCapitalInr =
-      todaysClosedTrades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0) +
-      openTrades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0);
-    const roiPct =
-      activeCapitalInr > 0
-        ? Number(((totalInr / activeCapitalInr) * 100).toFixed(2))
-        : null;
-    const hasData = todaysClosedTrades.length > 0 || openTrades.length > 0;
-    return {
-      realizedInr,
-      unrealizedInr,
-      totalInr,
-      roiPct,
-      hasData,
-    };
-  }, [todaysClosedTrades, openTrades]);
+  const todaysPnlSummary = useMemo(
+    () => summarizeTodayPaperPnl(todaysClosedTrades, openTrades, openMtmComplete),
+    [todaysClosedTrades, openTrades, openMtmComplete]
+  );
 
   const handleExportJournalCsv = () => {
     if (visibleTrades.length === 0) return;
@@ -625,20 +606,20 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
             })()}
           </div>
 
-          {/* 5 Core Aggregated KPIs: Today's P&L, Historical Win Rate, Avg Profit %, Total Paper ROI %, Capital & Expectancy */}
+          {/* 5 Core Aggregated KPIs: Today's Realized P&L, Historical Win Rate, Avg Profit %, Total Paper ROI %, Capital & Expectancy */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
             <div
-              aria-label="Today's P&L"
+              aria-label="Today's Realized P&L"
               className={`bg-white border rounded-md p-3 ${
-                !todaysPnlSummary.hasData
+                !todaysPnlSummary.hasRealizedData
                   ? 'border-slate-200'
-                  : todaysPnlSummary.totalInr >= 0
+                  : (todaysPnlSummary.realizedPnlInr ?? 0) >= 0
                     ? 'border-emerald-200 bg-emerald-50/20'
                     : 'border-rose-200 bg-rose-50/20'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-600">Today&apos;s P&amp;L</span>
+                <span className="text-[11px] font-medium text-slate-600">Today&apos;s Realized P&amp;L</span>
                 <span className="px-1.5 py-0.5 font-mono text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
                   {todayIst}
                 </span>
@@ -646,68 +627,83 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span
                   className={`font-mono text-lg font-bold ${
-                    !todaysPnlSummary.hasData
+                    !todaysPnlSummary.hasRealizedData
                       ? 'text-slate-900'
-                      : todaysPnlSummary.totalInr >= 0
+                      : (todaysPnlSummary.realizedPnlInr ?? 0) >= 0
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
-                  {todaysPnlSummary.hasData
-                    ? `${todaysPnlSummary.totalInr >= 0 ? '+' : '-'}₹${Math.abs(
-                        todaysPnlSummary.totalInr
+                  {todaysPnlSummary.hasRealizedData && todaysPnlSummary.realizedPnlInr !== null
+                    ? `${todaysPnlSummary.realizedPnlInr >= 0 ? '+' : '-'}₹${Math.abs(
+                        todaysPnlSummary.realizedPnlInr
                       ).toLocaleString('en-IN', {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}`
-                    : '—'}
+                    : todaysClosedTrades.length > 0
+                      ? 'N/A'
+                      : '—'}
                 </span>
                 <span
                   className={`font-mono text-[11px] font-semibold ${
-                    todaysPnlSummary.roiPct === null
+                    todaysPnlSummary.realizedRoiPct === null
                       ? 'text-slate-500'
-                      : todaysPnlSummary.roiPct >= 0
+                      : todaysPnlSummary.realizedRoiPct >= 0
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
-                  {todaysPnlSummary.roiPct !== null
-                    ? `${todaysPnlSummary.roiPct >= 0 ? '+' : ''}${todaysPnlSummary.roiPct}%`
+                  {todaysPnlSummary.realizedRoiPct !== null
+                    ? `${todaysPnlSummary.realizedRoiPct >= 0 ? '+' : ''}${todaysPnlSummary.realizedRoiPct}%`
                     : '—'}
                 </span>
               </div>
               <div className="mt-2 font-mono text-[11px] text-slate-600 space-y-0.5">
                 <div className="flex items-center justify-between gap-1">
-                  <span>Realized ({todaysClosedTrades.length}):</span>
+                  <span>Realized today ({todaysPnlSummary.realizedTradeCount}):</span>
                   <strong
                     className={
-                      todaysPnlSummary.realizedInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      todaysPnlSummary.realizedPnlInr === null
+                        ? 'text-slate-500'
+                        : todaysPnlSummary.realizedPnlInr >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
                     }
                   >
-                    {todaysPnlSummary.realizedInr >= 0 ? '+' : '-'}₹
-                    {Math.abs(todaysPnlSummary.realizedInr).toLocaleString('en-IN', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
+                    {todaysPnlSummary.realizedPnlInr !== null
+                      ? `${todaysPnlSummary.realizedPnlInr >= 0 ? '+' : '-'}₹${Math.abs(
+                          todaysPnlSummary.realizedPnlInr
+                        ).toLocaleString('en-IN', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : 'N/A (invalid trade facts)'}
                   </strong>
                 </div>
                 <div className="flex items-center justify-between gap-1">
-                  <span>Unrealized ({openTrades.length}):</span>
+                  <span>Open MTM since entry ({todaysPnlSummary.openTradeCount}):</span>
                   <strong
                     className={
-                      todaysPnlSummary.unrealizedInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      todaysPnlSummary.openMtmInr === null
+                        ? 'text-slate-500'
+                        : todaysPnlSummary.openMtmInr >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
                     }
                   >
-                    {todaysPnlSummary.unrealizedInr >= 0 ? '+' : '-'}₹
-                    {Math.abs(todaysPnlSummary.unrealizedInr).toLocaleString('en-IN', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
+                    {todaysPnlSummary.openMtmInr !== null
+                      ? `${todaysPnlSummary.openMtmInr >= 0 ? '+' : '-'}₹${Math.abs(
+                          todaysPnlSummary.openMtmInr
+                        ).toLocaleString('en-IN', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : 'N/A (incomplete marks)'}
                   </strong>
                 </div>
               </div>
             </div>
-
             <div className="bg-white border border-slate-200 rounded-md p-3">
               <div className="text-[11px] text-slate-500">Historical Win Rate</div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
