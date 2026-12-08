@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from '../utils/scannerReloadNotice';
 import {
   Activity,
   AlertTriangle,
@@ -391,15 +392,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = await parseJsonResponseSafe<{
-        message?: string;
-        latestSessionDate?: string;
-      }>(res);
+      const json = await parseJsonResponseSafe<ScannerReloadNoticePayload>(res);
       await onReloadOverview();
-      setSyncNotice({
-        tone: 'ok',
-        text: json.message || `Scanner reloaded through ${json.latestSessionDate}.`,
-      });
+      setSyncNotice(buildScannerReloadNotice(json));
     } catch (err) {
       refreshOverviewAfterPartialRefreshFailure();
       setSyncNotice({ tone: 'err', text: `Bhavcopy scanner reload failed or partially completed: ${(err as Error).message}. Overview refreshed where available.` });
