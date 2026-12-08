@@ -330,9 +330,10 @@ describe('Historical backfill and live pipeline integration', () => {
       fs.writeFileSync(
         path.join(researchDir, 'bot_yahoo_cache.json'),
         JSON.stringify({
+          FILL001: { symbol: 'FILL001', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: freshYahooBars },
+          FILL002: { symbol: 'FILL002', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: staleYahooBars },
+          FILL003: { symbol: 'FILL003', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: duplicateYahooBars },
           SHORTIPOTEST: { symbol: 'SHORTIPOTEST', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: freshYahooBars },
-          FILL001: { symbol: 'FILL001', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: staleYahooBars },
-          FILL002: { symbol: 'FILL002', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: duplicateYahooBars },
         }),
         'utf-8'
       );
@@ -385,15 +386,19 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(detail.history.length, 10);
       assert.notEqual(detail.summary.ema21, null);
       assert.notEqual(detail.summary.rsi14, null);
-      assert.notEqual(detail.summary.ema200, null, 'Fresh Yahoo EMA200 cache may be used when Bhavcopy history is shorter than 200 bars');
-      assert.equal(detail.summary.ema200Source, 'YAHOO_CACHE');
-      assert.equal(detail.summary.ema200AsOfDate, sessions[sessions.length - 1]);
+      assert.equal(detail.summary.ema200, null, 'A recent IPO must not borrow a 200-bar Yahoo EMA from before its listing history');
+      assert.equal(detail.summary.ema200Source, 'UNAVAILABLE');
 
       const screenerRows = (engine as any).screenerBySymbol as Map<string, any>;
-      const staleYahooRow = screenerRows.get('FILL001');
+      const freshYahooRow = screenerRows.get('FILL001');
+      assert.notEqual(freshYahooRow?.ema200, null, 'Fresh, ordered Yahoo EMA200 cache may support seasoned symbols with shorter Bhavcopy archives');
+      assert.equal(freshYahooRow?.ema200Source, 'YAHOO_CACHE');
+      assert.equal(freshYahooRow?.ema200AsOfDate, sessions[sessions.length - 1]);
+
+      const staleYahooRow = screenerRows.get('FILL002');
       assert.equal(staleYahooRow?.ema200, null, 'A Yahoo EMA200 cache ending before the latest NSE session must not be used');
       assert.equal(staleYahooRow?.ema200Source, 'UNAVAILABLE');
-      const duplicateYahooRow = screenerRows.get('FILL002');
+      const duplicateYahooRow = screenerRows.get('FILL003');
       assert.equal(duplicateYahooRow?.ema200, null, 'A duplicate-date Yahoo cache must be rejected');
       assert.equal(duplicateYahooRow?.ema200Source, 'UNAVAILABLE');
 
