@@ -29,7 +29,7 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'High Deliv (A+B)',
         shortLabel: 'Deliv A+B',
-        description: 'Strong 5-day delivery avg (>=60%) and repeated >=60% delivery sessions',
+        description: 'Latest 5-session average >=60% and each of those five sessions individually >=60%',
         tone: 'emerald',
       };
     case 'A_ONLY':
