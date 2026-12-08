@@ -434,7 +434,7 @@ Initial observations (not final findings):
 - Archive continuity: pass the Bhavcopy audit's unavailable NSE session dates into the delivery evaluator; any unavailable source-file date inside the baseline window now returns `CORRUPT_DATA` and a null ratio instead of being mistaken for an ordinary symbol-level missing row.
 - Regression coverage: 10/20 active observations is blocked; 15/20 is accepted; an archive-missing session blocks the ratio. Existing 5-missing/15-valid and 9-active insufficient-data cases remain covered.
 - CI follow-up: the first CI after synchronizing main failed TypeScript before tests. Fixed the seven-argument delivery evaluator call signature and test fixture type mismatches (required traded-volume fields and legacy `B_ONLY` fixture typing). Latest CI is pending; no tests/build are claimed as passed until it completes.
-- Current PR #34 remains open and unmerged. GitHub reports the branch is mergeable; no merge was performed.
+- PR #34 was merged into `main` after explicit user approval. Merge commit: `b1bf097ec702e0fd740c388af4c0caed9838541e`.
 
 ### RVOL — market-session calendar and source-date integrity audit
 - Finding: market-aligned RVOL reused a permissive shared calendar normalizer that silently removed duplicate session dates and accepted malformed dates. Source rows with malformed/off-calendar dates could also be ignored or distort the per-date RVOL series; blank source dates were silently skipped by the latest-RVOL calculation.
