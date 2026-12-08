@@ -1261,7 +1261,10 @@ export function evaluateInstitutionalFootprintRecord(params: {
     params.untrustedArchiveSessionDates,
     deliveryAsOfDate
   );
-  if (priceStruct.priceStructureScore.value === null) return null;
+  if (
+    priceStruct.priceStructureScore.value === null &&
+    deliveryEligibility.category !== 'WAIT_FOR_DATA'
+  ) return null;
   const volConf = evaluateVolumeConfirmation(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
   const vol20 = evaluateVolumeProfile(seriesHistory, 20);
   const vol60 = evaluateVolumeProfile(seriesHistory, 60);
@@ -1335,7 +1338,9 @@ export function evaluateInstitutionalFootprintRecord(params: {
 
   // 100-Point Weighted Sub-Scores
   const subLiquidity = liquidity.liquidityScore.value; // max 15
-  const subPriceStruct = priceStruct.priceStructureScore.value; // max 15
+  // Unavailable price structure is zero-weighted only for an explicit WAIT_FOR_DATA record;
+  // such a record is never promoted to an actionable bucket.
+  const subPriceStruct = priceStruct.priceStructureScore.value ?? 0; // max 15
   const subVolConf = volConf.volumeConfirmationScore.value; // max 15
   const subAccum = accumDist.accumulationScore.value; // max 15
   const subBigPlayer = bigPlayer.bigPlayerConfidenceScore.value; // max 10
@@ -1349,7 +1354,9 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const clampedTotal = Math.min(100, Math.max(0, totalScore));
 
   let bucket: ActionableFootprintBucket = 'WAIT_FOR_DATA';
-  if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
+  if (deliveryEligibility.category === 'WAIT_FOR_DATA') {
+    bucket = 'WAIT_FOR_DATA';
+  } else if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
     bucket = 'DISTRIBUTION_TRAP';
   } else if (
     clampedTotal >= 80 &&
