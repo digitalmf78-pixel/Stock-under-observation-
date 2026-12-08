@@ -1037,3 +1037,10 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - The audit branch contains the guard module `server/bhavcopyArchiveRetention.ts` and invokes `requireCompleteBhavcopyRetention(retention, 220)`, retrying within the existing four-attempt policy before failing. This is the intended correction; it is not yet active in the `main` workflow because PR #43 remains unmerged.
 - Latest PR head checked: `58b0b5926fc4fa82211bddd5e2fdd27cb47f80c6`. Focused workflows on that head passed: Paper Trading #106, Dashboard Refresh #83, EMA21/RSI14 #302. Full CI #818 was still in progress at inspection (verify job had only started checkout); no full-CI PASS claimed yet.
 - PR #43 remains Draft/Open/Unmerged. Do not merge until Module 12 runtime and exact-head CI gates are closed. No changes made to `main`, deployed AI Studio, stock-selection rules, thresholds, tiers, ranking, or signal behavior.
+
+
+### Module 12 — exact application-code CI completion (2026-12-08)
+- Rechecked all four PR-event workflows associated with application-code commit `58b0b5926fc4fa82211bddd5e2fdd27cb47f80c6`: Full CI #818 completed SUCCESS; Paper Trading #106 SUCCESS; Dashboard Refresh #83 SUCCESS; EMA21/RSI14 #302 SUCCESS. All returned jobs are completed successfully.
+- Current PR head is `fb8294484f65bc9deeb9fdeabda842f5e2c99deb`; this commit changes only `AUDIT_PROGRESS.md` and adds the verified CI completion / main-branch retention-guard finding. No application code changed after the exact-code CI checkpoint.
+- The archive workflow is still configured on `main` to checkout `main`, where the retention-result guard is absent. The audit-branch guard fix is therefore not active in production until the audit is closed and the approved merge occurs. No archive `workflow_dispatch` run was found for the checked main-head query; app runtime dispatch status remains unverified.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged. No main or AI Studio changes; no scanner selection criteria or signal logic changes.
