@@ -185,7 +185,14 @@ export class InstitutionalFootprintStore {
       ? getNiftyReturn1mPctForDate({ bars: niftyCache.bars, targetDate: activeDate })
       : null;
     const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 500, refIso: activeDate });
-    const untrustedArchiveSessionDates = nsePipeline.getCachedBhavcopyAudit()?.missingSessionDates ?? [];
+    const archiveAudit = nsePipeline.getCachedBhavcopyAudit();
+    const validArchiveSessionDates = nsePipeline.getTradingSessionDates();
+    const untrustedArchiveSessionDates = Array.from(new Set([
+      ...(archiveAudit?.missingSessionDates ?? []),
+      ...(archiveAudit?.invalidFiles ?? [])
+        .map((file) => file.fileDate)
+        .filter((date): date is string => Boolean(date) && validArchiveSessionDates.includes(date as string)),
+    ]));
     const verifiedBulkDeals = bulkDealSnapshot.deals
       .filter((deal) => deal.verificationStatus === 'VERIFIED' && deal.exchange === 'NSE')
       .map((deal) => ({
@@ -233,7 +240,7 @@ export class InstitutionalFootprintStore {
         bulkDeals: verifiedBulkDeals,
         sectorRs: sectorRelativeStrength,
         niftyRs: stockRelativeStrength,
-        marketSessionDates: nsePipeline.getTradingSessionDates(),
+        marketSessionDates: validArchiveSessionDates,
         untrustedArchiveSessionDates,
         asOfDate: activeDate,
         min20dMedianCr: opts?.min20,
