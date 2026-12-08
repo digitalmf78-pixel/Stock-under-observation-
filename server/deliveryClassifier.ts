@@ -737,6 +737,7 @@ export function evaluateDeliveryQuantityRatio(
     return emptyResult('INSUFFICIENT_DATA', 'Insufficient NSE session history before asOfDate.');
   }
 
+  const sessionSet = new Set(sessions);
   const byDate = new Map<string, ClassifiedDeliveryRow>();
   const rawByDate = new Map<string, DeliveryQuantityInput>();
   let earliestRowDate = '';
@@ -748,6 +749,12 @@ export function evaluateDeliveryQuantityRatio(
       );
     }
     if (row.date > asOfDate) continue;
+    if (!sessionSet.has(row.date)) {
+      return emptyResult(
+        'CORRUPT_DATA',
+        `Delivery quantity source date ${row.date} is not present in the NSE market-session calendar.`
+      );
+    }
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const previous = rawByDate.get(row.date);
     if (previous) {
