@@ -280,6 +280,16 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
   const closedInvestedCapitalInr = Number(
     closedTrades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0).toFixed(2)
   );
+  const grossWin = closedTrades
+    .filter((trade) => (trade.realizedPnlInr ?? 0) > 0)
+    .reduce((sum, trade) => sum + (trade.realizedPnlInr ?? 0), 0);
+  const grossLoss = Math.abs(
+    closedTrades
+      .filter((trade) => (trade.realizedPnlInr ?? 0) < 0)
+      .reduce((sum, trade) => sum + (trade.realizedPnlInr ?? 0), 0)
+  );
+  const profitFactor = grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : null;
+  const profitFactorIsInfinite = grossLoss === 0 && grossWin > 0;
 
   return {
     trades: marked,
@@ -297,8 +307,8 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
       avgWinPct: null,
       avgLossPct: null,
       avgRMultiple: null,
-      profitFactor: null,
-      profitFactorIsInfinite: false,
+      profitFactor,
+      profitFactorIsInfinite,
       openCapitalInr,
       closedInvestedCapitalInr,
       totalInvestedCapitalInr: Number((openCapitalInr + closedInvestedCapitalInr).toFixed(2)),
