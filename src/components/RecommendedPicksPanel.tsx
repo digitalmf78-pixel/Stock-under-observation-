@@ -195,7 +195,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
                             : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
-                        {pick.tier === 'ALL_FILTER_PASS' ? 'ALL FILTERS PASS' : 'HIGH CONFLUENCE WATCH'}
+                        {pick.tier === 'ALL_FILTER_PASS' ? 'AVAILABLE FUNDAMENTAL HARD GATES PASS' : 'HIGH CONFLUENCE WATCH'}
                       </span>
                       <span className="font-mono text-[11px] font-semibold text-slate-800">
                         Confluence {pick.confluenceScore}/100 · Bot {pick.botScore}/100
