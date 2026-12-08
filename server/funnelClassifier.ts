@@ -73,8 +73,8 @@ export function isHighRvolEvidence(row: { readonly rvol?: number | null }): bool
 /**
  * Validates delivery using the latest five consecutive valid EQ sessions only.
  * A_ONLY qualifies when the five-session average is >=60%; A_AND_B qualifies when
- * both the average and every individual day are >=60%. B_ONLY is retained only for
- * legacy compatibility (mathematically impossible from a correct latest-five calculation).
+ * both the average and every individual day are >=60%. Legacy B_ONLY labels are rejected
+ * because that category is mathematically impossible under the current latest-five definition.
  * The 30-session counts and rolling streak fields are diagnostic only.
  */
 export function resolveValidatedDeliveryCategory(
