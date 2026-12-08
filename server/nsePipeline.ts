@@ -606,7 +606,7 @@ export class NsePipelineEngine {
     return getNiftyReturn1mPctForDate({
       bars: this.niftyBenchmarkBars,
       targetDate: eodDate,
-      marketSessionDates: this.sessionDates,
+      marketSessionDates: this.getExpectedMarketSessionDates(),
     });
   }
 
@@ -628,7 +628,7 @@ export class NsePipelineEngine {
         if (!hist || hist.length === 0) continue;
         const niftyRs = computeNiftyRelativeStrengthForHistory({
           stockHistory: hist,
-          marketSessionDates: this.sessionDates,
+          marketSessionDates: this.getExpectedMarketSessionDates(),
           targetDate: eodDate,
           niftyReturn1mPct,
         });
@@ -654,7 +654,7 @@ export class NsePipelineEngine {
       const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
       const niftyRs = computeNiftyRelativeStrengthForHistory({
         stockHistory: hist,
-        marketSessionDates: this.sessionDates,
+        marketSessionDates: this.getExpectedMarketSessionDates(),
         targetDate: row.latestDate,
         niftyReturn1mPct,
       });
@@ -697,7 +697,7 @@ export class NsePipelineEngine {
           if (!hist || hist.length === 0) continue;
           const niftyRs = computeNiftyRelativeStrengthForHistory({
             stockHistory: hist,
-            marketSessionDates: this.sessionDates,
+            marketSessionDates: this.getExpectedMarketSessionDates(),
             targetDate: eodDate,
             niftyReturn1mPct,
           });
@@ -728,7 +728,7 @@ export class NsePipelineEngine {
         const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
         const niftyRs = computeNiftyRelativeStrengthForHistory({
           stockHistory: hist,
-          marketSessionDates: this.sessionDates,
+          marketSessionDates: this.getExpectedMarketSessionDates(),
           targetDate: row.latestDate,
           niftyReturn1mPct,
         });
@@ -3002,11 +3002,12 @@ export class NsePipelineEngine {
       }
     };
 
-    const eodSessionIdx = this.sessionDates.indexOf(eodDate);
+    const marketSessions = this.getExpectedMarketSessionDates();
+    const eodSessionIdx = marketSessions.indexOf(eodDate);
     const delivSessionWindow =
       eodSessionIdx >= 0
-        ? this.sessionDates.slice(Math.max(0, eodSessionIdx - 44), eodSessionIdx + 1)
-        : this.sessionDates.filter((d) => d <= eodDate).slice(-45);
+        ? marketSessions.slice(Math.max(0, eodSessionIdx - 44), eodSessionIdx + 1)
+        : marketSessions.filter((d) => d <= eodDate).slice(-45);
 
     persistSessionProgress('IN_PROGRESS', false);
 
@@ -3035,7 +3036,7 @@ export class NsePipelineEngine {
 
           const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
             hist,
-            this.sessionDates,
+            this.getExpectedMarketSessionDates(),
             eodDate,
             isIpo,
             20,
@@ -3057,7 +3058,7 @@ export class NsePipelineEngine {
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
-              this.sessionDates,
+              this.getExpectedMarketSessionDates(),
               eodDate,
               20
             );
@@ -3230,7 +3231,7 @@ export class NsePipelineEngine {
 
                 const niftyRs = computeNiftyRelativeStrengthForHistory({
                   stockHistory: hist,
-                  marketSessionDates: this.sessionDates,
+                  marketSessionDates: this.getExpectedMarketSessionDates(),
                   targetDate: eodDate,
                   niftyReturn1mPct: this.getNiftyReturn1mPctForDate(eodDate),
                 });
@@ -4411,7 +4412,7 @@ export class NsePipelineEngine {
       );
 
       // Preserve chronological trading dates while enforcing latest's series integrity (non-matching series days act as null gaps rather than collapsing timeline)
-      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.sessionDates);
+      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
       const isIpoAtDate = (dIso: string): boolean => {
         if (sym.endsWith('-RE') || isSeasonedCompany) return false;
         if (hasKnownFirstTrade) {
@@ -4459,7 +4460,7 @@ export class NsePipelineEngine {
       // 20-Session RVOL aligned to actual NSE trading sessions (requires >=21 sessions: 20 prior + 1 current)
       const rvol = calculateMarketAlignedLatestRvol(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         20
       );
@@ -4475,7 +4476,7 @@ export class NsePipelineEngine {
       // 20-Session Delivery Quantity Ratio aligned to prior 20 NSE trading sessions (includes valid 0s, preserves nulls)
       const delivQtyEval = evaluateDeliveryQuantityRatio(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         isIpo,
         20,
@@ -4491,7 +4492,7 @@ export class NsePipelineEngine {
       // 20-Session Liquidity Check aligned to actual NSE trading sessions (adaptive >=2 sessions for IPO stocks)
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         isIpo,
         20,
@@ -4702,7 +4703,7 @@ export class NsePipelineEngine {
         epsCurrPeriod: fund?.epsCurrPeriod ?? '',
         avgPeRatio: fund?.trailingPE ?? null,
         correctionPct: 10,
-        marketSessionDates: this.sessionDates,
+        marketSessionDates: this.getExpectedMarketSessionDates(),
         series: latest.series,
         isT2tSeries,
         liquidityPass,
@@ -4730,7 +4731,7 @@ export class NsePipelineEngine {
             epsTtmPrev: fund?.epsTtmPrev ?? null,
             epsTtmCurr: fund?.epsTtmCurr ?? null,
             liveTrailingPE: fund?.trailingPE ?? null,
-            marketSessionDates: this.sessionDates,
+            marketSessionDates: this.getExpectedMarketSessionDates(),
           })
         : null;
 
@@ -4808,7 +4809,7 @@ export class NsePipelineEngine {
 
       const niftyRs = computeNiftyRelativeStrengthForHistory({
         stockHistory: history,
-        marketSessionDates: this.sessionDates,
+        marketSessionDates: this.getExpectedMarketSessionDates(),
         targetDate: latest.date,
         niftyReturn1mPct: this.getNiftyReturn1mPctForDate(latest.date),
       });
@@ -5877,7 +5878,7 @@ export class NsePipelineEngine {
       epsCurrPeriod: fund?.epsCurrPeriod ?? '',
       avgPeRatio:
         options?.avgPeRatio !== undefined ? options.avgPeRatio : (fund?.trailingPE ?? null),
-      marketSessionDates: this.sessionDates,
+      marketSessionDates: this.getExpectedMarketSessionDates(),
       series: row.series,
       isT2tSeries: row.isT2tSeries,
       liquidityPass: row.liquidityPass,
@@ -5903,7 +5904,7 @@ export class NsePipelineEngine {
       epsTtmPrev: fund?.epsTtmPrev ?? null,
       epsTtmCurr: fund?.epsTtmCurr ?? null,
       liveTrailingPE: fund?.trailingPE ?? null,
-      marketSessionDates: this.sessionDates,
+      marketSessionDates: this.getExpectedMarketSessionDates(),
     });
   }
 
@@ -6226,9 +6227,13 @@ export class NsePipelineEngine {
     };
   }
 
+  private getExpectedMarketSessionDates(): string[] {
+    return this.expectedSessionDates.length > 0 ? this.expectedSessionDates : this.sessionDates;
+  }
+
   public getTradingSessionDates(): string[] {
     this.ensureLoaded();
-    return [...(this.expectedSessionDates.length > 0 ? this.expectedSessionDates : this.sessionDates)];
+    return [...this.getExpectedMarketSessionDates()];
   }
 
   public getBacktestContext(symbol: string): {
@@ -6293,7 +6298,7 @@ export class NsePipelineEngine {
       latestDate: summary.latestDate,
       history: rawHistory,
       signals: this.signalsBySymbol.get(sym) ?? [],
-      marketSessionDates: [...this.sessionDates],
+      marketSessionDates: this.getExpectedMarketSessionDates(),
       rootDir: this.getRootDir(),
       isIpoAtDate,
     };
@@ -6732,7 +6737,7 @@ export class NsePipelineEngine {
       if (!hist) continue;
       const ret1m = calculateMarketAlignedReturnPct(
         hist,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         this.getAuditRefDateIso(),
         20
       );
@@ -6933,7 +6938,7 @@ export class NsePipelineEngine {
     this.ensureLoaded();
     return {
       latestDate: this.latestSessionDate,
-      sessionDates: [...this.sessionDates],
+      sessionDates: this.getExpectedMarketSessionDates(),
       rows: this.screenerRows,
     };
   }
@@ -7049,14 +7054,14 @@ export class NsePipelineEngine {
       if (isUnknownOrConflictingSeries(latest.series) || isTradeToTradeSeries(latest.series)) {
         continue;
       }
-      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.sessionDates);
+      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
       const delivSlice = this.computeDeliveryAtSlice(seriesTimeline, targetDate, isIpo);
       if (!isDeliveryABCategory(delivSlice.deliveryCategory)) continue;
 
       if (!isTradedPriceBar(latest)) continue;
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         targetDate,
         isIpo,
         20,
@@ -7066,7 +7071,7 @@ export class NsePipelineEngine {
 
       const rvol = calculateMarketAlignedLatestRvol(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         targetDate,
         20
       );
@@ -7074,7 +7079,7 @@ export class NsePipelineEngine {
         rvol === null ? 'WAIT_FOR_DATA' : rvol > 1.5 ? 'HIGH' : 'LOW';
       const delivQtyRatio = computeDeliveryQuantityRatio(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         targetDate,
         isIpo,
         20,
