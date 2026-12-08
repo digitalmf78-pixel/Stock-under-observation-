@@ -110,3 +110,11 @@ export function validatePaperBuyRiskLevels(
     targetPrice: Number(targetPrice.toFixed(2)),
   };
 }
+
+/** Reject fractional share counts when restoring locally persisted paper trades. */
+export function normalizeIncomingPaperTradeQuantity(raw: unknown): number | null {
+  const quantity = Number(raw);
+  return Number.isFinite(quantity) && quantity > 0 && Number.isInteger(quantity)
+    ? quantity
+    : null;
+}
