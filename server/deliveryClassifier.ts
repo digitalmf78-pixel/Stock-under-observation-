@@ -686,7 +686,8 @@ export function evaluateDeliveryQuantityRatio(
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
-  listingDateIso?: string
+  listingDateIso?: string,
+  unavailableSessionDates: ReadonlyArray<string> = []
 ): DeliveryQuantityEvaluation {
   if (!Number.isInteger(lookback) || lookback < 1) {
     throw new RangeError(
@@ -752,6 +753,16 @@ export function evaluateDeliveryQuantityRatio(
   }
 
   const sessionSet = new Set(sessions);
+  const unavailableSet = new Set<string>();
+  for (const date of unavailableSessionDates) {
+    if (!isValidIsoCalendarDate(date) || !sessionSet.has(date) || unavailableSet.has(date)) {
+      return emptyResult(
+        'CORRUPT_DATA',
+        'Unavailable Bhavcopy session evidence contains an invalid, duplicate, or off-calendar date.'
+      );
+    }
+    unavailableSet.add(date);
+  }
   const byDate = new Map<string, ClassifiedDeliveryRow>();
   const rawByDate = new Map<string, DeliveryQuantityInput>();
   let earliestRowDate = '';
@@ -842,6 +853,19 @@ export function evaluateDeliveryQuantityRatio(
   }
 
   const priorWindowDates = sessions.slice(priorStartIdx, asOfIdx);
+  const unavailableInWindow = priorWindowDates.filter((date) => unavailableSet.has(date));
+  if (unavailableInWindow.length > 0) {
+    return emptyResult(
+      'CORRUPT_DATA',
+      `Bhavcopy archive is unavailable for baseline session(s): ${unavailableInWindow.join(', ')}.`,
+      {
+        latestDelivQty: latestQty,
+        windowSessionCount: priorWindowDates.length,
+        missingRowCount: unavailableInWindow.length,
+        corruptCount: unavailableInWindow.length,
+      }
+    );
+  }
   const baselineSamples: number[] = [];
   let validCount = 0;
   let activeValidCount = 0;
@@ -910,10 +934,15 @@ export function evaluateDeliveryQuantityRatio(
     );
   }
 
-  if (activeValidCount < minRequiredCount || baselineSamples.length < minRequiredCount) {
+  const minCoverageCount = Math.max(minRequiredCount, Math.ceil(windowSessionCount * 0.75));
+  if (
+    activeValidCount < minRequiredCount ||
+    validCount < minCoverageCount ||
+    baselineSamples.length < minCoverageCount
+  ) {
     return emptyResult(
       'INSUFFICIENT_DATA',
-      `Only ${activeValidCount} active traded delivery observation(s) in the ${windowSessionCount}-session window (requires >= ${minRequiredCount}; missing=${missingRowCount}, unknown=${unknownCount}, noTrade=${noTradeCount}).`,
+      `Baseline coverage is insufficient: active traded observations=${activeValidCount} (requires >= ${minRequiredCount}); known observations=${validCount} (requires >= ${minCoverageCount} of ${windowSessionCount}; missing=${missingRowCount}, unknown=${unknownCount}, noTrade=${noTradeCount}).`,
       countsSnapshot
     );
   }
@@ -958,7 +987,8 @@ export function computeDeliveryQuantityRatio(
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
-  listingDateIso?: string
+  listingDateIso?: string,
+  unavailableSessionDates: ReadonlyArray<string> = []
 ): number | null {
   return evaluateDeliveryQuantityRatio(
     rows,
@@ -966,7 +996,8 @@ export function computeDeliveryQuantityRatio(
     asOfDate,
     isIpo,
     lookback,
-    listingDateIso
+    listingDateIso,
+    unavailableSessionDates
   ).ratio;
 }
 
