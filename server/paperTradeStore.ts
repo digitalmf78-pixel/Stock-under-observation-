@@ -847,6 +847,25 @@ function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
     return null;
   }
   const status: PaperTrade['status'] = r.status === 'CLOSED' ? 'CLOSED' : 'OPEN';
+  const normalizedEntryPrice = Number(entryPrice.toFixed(2));
+  const normalizedStopLoss =
+    r.stopLoss !== null && r.stopLoss !== undefined && Number.isFinite(Number(r.stopLoss)) && Number(r.stopLoss) > 0
+      ? Number(Number(r.stopLoss).toFixed(2))
+      : null;
+  const normalizedTargetPrice =
+    r.targetPrice !== null && r.targetPrice !== undefined && Number.isFinite(Number(r.targetPrice)) && Number(r.targetPrice) > 0
+      ? Number(Number(r.targetPrice).toFixed(2))
+      : null;
+  const normalizedExitPrice =
+    status === 'CLOSED' && r.exitPrice !== null && r.exitPrice !== undefined && Number.isFinite(Number(r.exitPrice)) && Number(r.exitPrice) > 0
+      ? Number(Number(r.exitPrice).toFixed(2))
+      : null;
+  if (status === 'CLOSED' && normalizedExitPrice === null) return null;
+  const realizedMetrics =
+    status === 'CLOSED' && normalizedExitPrice !== null
+      ? calculatePaperTradeRealizedMetrics(normalizedEntryPrice, quantity, normalizedExitPrice, normalizedStopLoss)
+      : null;
+
   return {
     id: id.slice(0, 80),
     symbol: symbol.slice(0, 24),
@@ -855,39 +874,23 @@ function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
     status,
     quantity,
     entryDate: typeof r.entryDate === 'string' && r.entryDate ? r.entryDate.slice(0, 20) : toIstDateIso(),
-    entryPrice: Number(entryPrice.toFixed(2)),
+    entryPrice: normalizedEntryPrice,
     entryPriceSource:
       r.entryPriceSource === 'LIVE_YAHOO' || r.entryPriceSource === 'NSE_EOD'
         ? r.entryPriceSource
         : 'MANUAL',
-    stopLoss: r.stopLoss !== null && r.stopLoss !== undefined && Number.isFinite(Number(r.stopLoss))
-      ? Number(Number(r.stopLoss).toFixed(2))
-      : null,
-    targetPrice: r.targetPrice !== null && r.targetPrice !== undefined && Number.isFinite(Number(r.targetPrice))
-      ? Number(Number(r.targetPrice).toFixed(2))
-      : null,
+    stopLoss: normalizedStopLoss,
+    targetPrice: normalizedTargetPrice,
     exitDate: status === 'CLOSED' && typeof r.exitDate === 'string' ? r.exitDate.slice(0, 20) : null,
-    exitPrice:
-      status === 'CLOSED' && r.exitPrice !== null && r.exitPrice !== undefined && Number.isFinite(Number(r.exitPrice))
-        ? Number(Number(r.exitPrice).toFixed(2))
-        : null,
+    exitPrice: normalizedExitPrice,
     exitPriceSource:
       status === 'CLOSED' &&
       (r.exitPriceSource === 'LIVE_YAHOO' || r.exitPriceSource === 'NSE_EOD' || r.exitPriceSource === 'MANUAL')
         ? r.exitPriceSource
         : null,
-    realizedPnlInr:
-      status === 'CLOSED' && r.realizedPnlInr !== null && r.realizedPnlInr !== undefined && Number.isFinite(Number(r.realizedPnlInr))
-        ? Number(Number(r.realizedPnlInr).toFixed(2))
-        : null,
-    realizedPnlPct:
-      status === 'CLOSED' && r.realizedPnlPct !== null && r.realizedPnlPct !== undefined && Number.isFinite(Number(r.realizedPnlPct))
-        ? Number(Number(r.realizedPnlPct).toFixed(2))
-        : null,
-    rMultiple:
-      status === 'CLOSED' && r.rMultiple !== null && r.rMultiple !== undefined && Number.isFinite(Number(r.rMultiple))
-        ? Number(Number(r.rMultiple).toFixed(2))
-        : null,
+    realizedPnlInr: realizedMetrics?.realizedPnlInr ?? null,
+    realizedPnlPct: realizedMetrics?.realizedPnlPct ?? null,
+    rMultiple: realizedMetrics?.rMultiple ?? null,
     notes: typeof r.notes === 'string' ? r.notes.slice(0, 300) : '',
     setupMetadata: sanitizeSetupMetadata(r.setupMetadata),
     createdAtUtc:
