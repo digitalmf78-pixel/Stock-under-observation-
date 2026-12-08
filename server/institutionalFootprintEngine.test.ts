@@ -533,10 +533,18 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     assert.equal(neither?.deliveryEligibility.category, 'NONE');
 
     const missingLatest = make([70, 65, 58, 68, 64], 1);
+    assert.equal(missingLatest?.deliveryEligibility.category, 'WAIT_FOR_DATA');
+    assert.equal(missingLatest?.deliveryEligibility.average5D, null);
+    assert.deepEqual(missingLatest?.deliveryEligibility.latestFiveDeliveryPct, []);
     assert.equal(
-      missingLatest,
+      missingLatest?.priceStructure.priceStructureScore.value,
       null,
-      'A full Footprint record must not reuse prior-session price structure when the requested as-of NSE session is absent'
+      'A WAIT_FOR_DATA record must not reuse prior-session price structure when the requested as-of NSE session is absent'
+    );
+    assert.equal(
+      missingLatest?.actionableBucket,
+      'WAIT_FOR_DATA',
+      'Missing latest EOD session must never be promoted to an actionable bucket'
     );
   });
 
