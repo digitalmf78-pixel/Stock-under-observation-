@@ -74,7 +74,7 @@ type DetailSectionTab = 'SETUP' | 'FUNDAMENTALS' | 'NEWS_PEERS' | 'EXECUTION';
 interface StockDetailViewProps {
   symbol: string;
   onSelectSymbol: (symbol: string) => void;
-  onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number) => void;
+  onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number, targetPrice?: number | null) => void;
   onAskAiResearch?: (symbol: string) => void;
   isStarred?: boolean;
   onToggleWatchlist?: (symbol: string) => void;
@@ -970,7 +970,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       actionPlan?.refPrice ?? data.summary.closePrice,
                       actionPlan?.stopLoss ??
                         data.summary.suggestedStopLoss ??
-                        Number((data.summary.closePrice * 0.93).toFixed(2))
+                        Number((data.summary.closePrice * 0.93).toFixed(2)),
+                      actionPlan?.targetPrice ?? null
                     )
                   }
                   className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
