@@ -4570,7 +4570,7 @@ export class NsePipelineEngine {
         isValidOhlcRange(latest) &&
         latest.high! > latest.low!
       ) {
-        clv = (latest.close - latest.low) / (latest.high - latest.low);
+        clv = (latest.close! - latest.low!) / (latest.high! - latest.low!);
       }
 
       const changePct =
