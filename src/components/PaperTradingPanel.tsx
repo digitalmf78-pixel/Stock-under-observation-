@@ -143,12 +143,16 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
   };
 
   const handleQuickSell = async (trade: PaperTradeMarked, customPrice?: number, notes?: string) => {
+    if (customPrice !== undefined && (!Number.isFinite(customPrice) || customPrice <= 0)) {
+      setError('A supplied manual exit price must be finite and greater than zero. Leave it blank for auto quote/EOD.');
+      return;
+    }
     setBusyId(trade.id);
     setError(null);
     setNotice(null);
     try {
       const json = await executePaperSell(trade.id, {
-        exitPrice: customPrice && customPrice > 0 ? customPrice : undefined,
+        exitPrice: customPrice,
         notes: notes || undefined,
       });
       const closed = json.trade;
