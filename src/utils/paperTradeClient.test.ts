@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PaperTrade } from '../types/trading.ts';
-import { buildFallbackPortfolioFromTrades } from './paperTradeClient.ts';
+import { buildFallbackPortfolioFromTrades, sanitizePaperTradeVaultRecord } from './paperTradeClient.ts';
 
 function makeTrade(overrides: Partial<PaperTrade>): PaperTrade {
   return {
@@ -63,4 +63,45 @@ test('fallback portfolio preserves MANUAL exit-price provenance for closed trade
   assert.equal(marked.currentPriceSource, 'MANUAL');
   assert.equal(marked.unrealizedPnlInr, null);
   assert.equal(portfolio.stats.totalRealizedPnlInr, 100);
+});
+
+test('browser vault sanitizer preserves valid trade facts without inventing defaults', () => {
+  const valid = sanitizePaperTradeVaultRecord(makeTrade({}));
+  assert.ok(valid);
+  assert.equal(valid.quantity, 10);
+  assert.equal(valid.entryPrice, 100);
+  assert.equal(valid.entryDate, '2026-12-01');
+  assert.equal(valid.createdAtUtc, '2026-12-01T10:00:00.000Z');
+
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ quantity: 1.5 })), null);
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ entryPrice: 0 })), null);
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ entryDate: 'not-a-date' })), null);
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ createdAtUtc: '' })), null);
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ entryPriceSource: undefined })), null);
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ stopLoss: 100 })), null);
+});
+
+test('browser vault sanitizer rejects closed trades without complete valid exit facts', () => {
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({
+    status: 'CLOSED',
+    exitPrice: null,
+    exitDate: null,
+    exitPriceSource: null,
+    closedAtUtc: null,
+  })), null);
+
+  const validClosed = sanitizePaperTradeVaultRecord(makeTrade({
+    status: 'CLOSED',
+    exitDate: '2026-12-05',
+    exitPrice: 110,
+    exitPriceSource: 'MANUAL',
+    realizedPnlInr: 100,
+    realizedPnlPct: 10,
+    rMultiple: 1,
+    closedAtUtc: '2026-12-05T10:00:00.000Z',
+  }));
+  assert.ok(validClosed);
+  assert.equal(validClosed.exitPrice, 110);
+  assert.equal(validClosed.exitPriceSource, 'MANUAL');
+  assert.equal(validClosed.exitDate, '2026-12-05');
 });
