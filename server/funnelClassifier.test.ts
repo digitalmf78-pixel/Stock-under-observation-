@@ -5,6 +5,7 @@ import {
   computeFunnelTierCounts,
   computeSequentialFunnelMetrics,
   isValidatedDeliveryAB,
+  isDeliveryABCategory,
   isDelivQtyExpanding,
   partitionFunnelTiers,
   resolveValidatedDeliveryCategory,
@@ -370,6 +371,7 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'B_ONLY', ...noStreakMetadata,
     }), false);
+    assert.equal(isDeliveryABCategory('B_ONLY'), false, 'Legacy B_ONLY is not a current funnel A/B category');
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_ONLY', ...noStreakMetadata,
     }), true);
