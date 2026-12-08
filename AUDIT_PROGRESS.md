@@ -549,3 +549,14 @@ Initial observations (not final findings):
 - Independent production build job also passed.
 - Full CI Run #534 (`47998949218`) on the same code head had passed NSE Security Master validation, Typecheck, and Lint; complete repository test suite was still running, with Build pending. Full CI PASS is not yet claimed.
 - No production logic changes were made; test fixture/expectation corrections and workflow test coverage only. PR #43 remains Draft/Open/Unmerged; main unchanged.
+
+## PR #43 — Full CI verification closure checkpoint (2026-12-08)
+
+- Latest full CI Run #535 (47999047069) on branch head fa8dbc3edd5dbe190a752bc98fa744a7fa94b5d5: **SUCCESS**.
+- Official NSE Security Master validation: PASS; Typecheck: PASS; Lint: PASS; complete repository unit/regression test suite: PASS; application production build: PASS.
+- Focused workflow Run #20 (47999046934) on the same head: **SUCCESS**. Funnel classification fixture-contract tests, targeted Market-aligned RVOL source-calendar tests, EMA21/RSI14 and series-provenance regression tests, Typecheck, Lint, NSE Security Master validation, and independent production build all passed.
+- The earlier full-suite Funnel and RVOL test failures were resolved by aligning test fixtures/expectations with existing documented behavior. These changes were test-only; no production selection logic, thresholds, filters, T1/T2/T3 criteria, Delivery A/B rules, or RVOL calculation behavior changed.
+- Delivery display-integrity fixes remain as previously recorded: UI-facing latest Delivery % values now use the source-validated timeline; malformed DELIV_PER end-to-end regression asserts null in Screener and Stock Detail. Existing Delivery coverage/tolerance rules remain unchanged.
+- EMA21/RSI14 selected-series isolation and Stock Detail integration regression remain covered by the focused suite.
+- **Verification checkpoint: PASS for current PR #43 head.** This closes the current EMA21/RSI14 + Delivery display-integrity follow-up verification sequence. It does not certify unrelated modules that have not yet been audited.
+- PR #43 remains Draft/Open/Unmerged; main remains unchanged. Keep it unmerged while the broader sequential audit plan continues, then merge only after all required module audits and their footprints are complete.
