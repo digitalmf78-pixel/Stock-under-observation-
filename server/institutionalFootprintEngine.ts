@@ -369,10 +369,10 @@ export function evaluatePriceStructure(
     ...untrustedDates,
   ])).sort((a, b) => a.localeCompare(b));
 
-  if (expectedSessions.length < 60) {
-    return unavailable('At least 60 consecutive NSE sessions are required for EMA50 and a 10-session slope comparison.');
+  if (expectedSessions.length < 50) {
+    return unavailable('At least 50 consecutive NSE sessions are required to seed EMA50.');
   }
-  const priceSampleSessions = expectedSessions.slice(-60);
+  const priceSampleSessions = expectedSessions.slice(-Math.min(60, expectedSessions.length));
   if (untrustedDates.has(priceSampleSessions[priceSampleSessions.length - 1]) &&
       priceSampleSessions[priceSampleSessions.length - 1] === anchorDate) {
     return unavailable('The requested as-of date is an untrusted Bhavcopy archive session.');
@@ -409,22 +409,23 @@ export function evaluatePriceStructure(
   const ema50Series = calculateEmaSeries(closes, 50);
   const ema20 = ema20Series[ema20Series.length - 1];
   const ema50 = ema50Series[ema50Series.length - 1];
-  const prevEma50 = ema50Series[ema50Series.length - 11];
+  const prevEma50 = ema50Series.length >= 60 ? ema50Series[ema50Series.length - 11] : null;
 
   if (
     typeof ema20 !== 'number' || !Number.isFinite(ema20) || ema20 <= 0 ||
-    typeof ema50 !== 'number' || !Number.isFinite(ema50) || ema50 <= 0 ||
-    typeof prevEma50 !== 'number' || !Number.isFinite(prevEma50) || prevEma50 <= 0
+    typeof ema50 !== 'number' || !Number.isFinite(ema50) || ema50 <= 0
   ) {
-    return unavailable('EMA20/EMA50 or the 10-session EMA50 comparison point is unavailable.');
+    return unavailable('EMA20 or EMA50 seed is unavailable.');
   }
 
-  const slope: 'RISING' | 'FLAT' | 'FALLING' =
-    ema50 > prevEma50 * 1.01
-      ? 'RISING'
-      : ema50 < prevEma50 * 0.99
-        ? 'FALLING'
-        : 'FLAT';
+  const slope: 'RISING' | 'FLAT' | 'FALLING' | 'NOT_AVAILABLE' =
+    typeof prevEma50 !== 'number' || !Number.isFinite(prevEma50) || prevEma50 <= 0
+      ? 'NOT_AVAILABLE'
+      : ema50 > prevEma50 * 1.01
+        ? 'RISING'
+        : ema50 < prevEma50 * 0.99
+          ? 'FALLING'
+          : 'FLAT';
 
   const above20 = latestClose >= ema20;
   const above50 = latestClose >= ema50;
@@ -495,7 +496,9 @@ export function evaluatePriceStructure(
     ema50Slope: {
       value: slope,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `50 EMA trajectory compares the latest value with the value 10 NSE sessions earlier; ±1% is treated as FLAT.`,
+      calculationRationale: slope === 'NOT_AVAILABLE'
+        ? 'NOT AVAILABLE: 60 NSE sessions are required for the 10-session EMA50 slope comparison; the 50-session EMA50 seed is available.'
+        : `50 EMA trajectory compares the latest value with the value 10 NSE sessions earlier; ±1% is treated as FLAT.`,
     },
     distanceFromResistancePct: {
       value: distResPct,
