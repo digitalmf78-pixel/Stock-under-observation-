@@ -297,7 +297,7 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
     const eqRows = selectMarketVolumeRowsForSeries(mixedRows, 'EQ');
     assert.equal(eqRows.length, 20);
     assert.equal(eqRows[1].volume, 0, 'A valid zero-volume EQ session remains part of the baseline');
-    assert.equal(selectMarketAlignedLatestRvol(eqRows, sessions, sessions[20]), null,
+    assert.equal(calculateMarketAlignedLatestRvol(eqRows, sessions, sessions[20]), null,
       'A missing EQ observation in the 20-session window must not be backfilled with BE volume');
 
     const completeEqRows = sessions.map((date, i) => ({
