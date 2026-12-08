@@ -51,3 +51,13 @@ export function resolveAutoPaperTradePrice(input: AutoPaperTradePriceInput): Aut
 
   throw new Error('No valid Yahoo or NSE EOD paper-trade price is available.');
 }
+
+/** For stale marks, EOD is preferred when its session date is equal to or newer than the quote date. */
+export function isEodAtLeastAsRecentAsStaleQuote(
+  quoteMarketDateIst: string | null,
+  eodDate: string | null
+): boolean {
+  if (!quoteMarketDateIst) return true;
+  if (!eodDate) return false;
+  return quoteMarketDateIst <= eodDate;
+}
