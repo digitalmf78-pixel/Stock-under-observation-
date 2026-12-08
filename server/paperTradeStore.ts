@@ -448,8 +448,8 @@ function summarizeStrategyStats(
     roiPct,
     avgReturnPct,
     avgRMultiple,
-    profitFactor:
-      grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : null,
+    profitFactor: grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : null,
+    profitFactorIsInfinite: grossLoss === 0 && grossWin > 0,
     openMtmComplete,
   };
 }
@@ -629,6 +629,7 @@ export async function listPaperPortfolioSummary(options?: {
       avgLossPct,
       avgRMultiple: overallClosedStat.avgRMultiple,
       profitFactor: overallClosedStat.profitFactor,
+      profitFactorIsInfinite: overallClosedStat.profitFactorIsInfinite,
       openCapitalInr,
       closedInvestedCapitalInr,
       totalInvestedCapitalInr,
