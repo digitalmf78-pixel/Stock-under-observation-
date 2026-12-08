@@ -94,7 +94,7 @@ export function formatSwingTierLabel(
       return {
         label: 'Tier 3 · Volume Watch',
         shortLabel: 'T3 Vol Watch',
-        description: 'Liquid + RVOL >1.5x + Green close (delivery or EMA21 still building)',
+        description: 'Liquid + RVOL >1.5x + Green close (Delivery A/B, EMA21, or delivery-quantity expansion still building)',
         tone: 'amber',
       };
     default:
