@@ -308,7 +308,12 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                 <th className="py-2.5 px-3">Setup &amp; Trend</th>
                 <th className="py-2.5 px-3 text-right">Score</th>
                 <th className="py-2.5 px-3 text-right">RVOL</th>
-                <th className="py-2.5 px-3 text-right">Stop %</th>
+                <th
+                  className="py-2.5 px-3 text-right"
+                  title="Existing EOD scanner stop-distance metric; it retains the scanner's risk/share floor and is not the Risk Calculator's exact entry-to-stop percentage."
+                >
+                  EOD Stop %
+                </th>
                 <th className="py-2.5 px-3 text-right">Fwd Return ({activeHorizon})</th>
                 <th className="py-2.5 px-3 text-right">MFE / MAE ({activeHorizon})</th>
                 <th className="py-2.5 px-3">Gate Rejection Reasons</th>
@@ -531,7 +536,12 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         <div className="text-slate-700">{sig.rvol !== null ? `${sig.rvol.toFixed(2)}x` : '—'}</div>
                       </div>
                       <div>
-                        <div className="text-slate-500">Stop %</div>
+                        <div
+                          className="text-slate-500"
+                          title="Existing EOD scanner stop-distance metric; not the Risk Calculator's exact entry-to-stop percentage."
+                        >
+                          EOD Stop % (scanner)
+                        </div>
                         <div className="text-slate-700">{sig.stopDistancePct !== null ? `${sig.stopDistancePct.toFixed(1)}%` : '—'}</div>
                       </div>
                     </div>
