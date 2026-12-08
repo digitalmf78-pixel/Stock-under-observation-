@@ -132,7 +132,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
         <div className="p-4 space-y-4">
           <div className="text-[11px] font-mono text-slate-500 flex flex-wrap items-center justify-between gap-2">
             <span>
-              Successfully Analyzed {data.scannedUniverseCount} Candidates · Strict Passes in Displayed Picks:{' '}
+              Pre-Score Candidates {data.scannedUniverseCount} · Successfully Analyzed {data.successfullyAnalyzedCount} · Fundamental Hard-Gate Passes in Displayed Picks:{' '}
               <strong className="text-slate-900">{data.strictPassCount}</strong> · Regime:{' '}
               <strong className="text-slate-900">{data.regimeVerdict}</strong>
             </span>
