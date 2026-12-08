@@ -367,6 +367,22 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       assert.ok(struct.priceStructureScore.value >= 0 && struct.priceStructureScore.value <= 15);
     }
     assert.ok(volConf.volumeConfirmationScore.value >= 0 && volConf.volumeConfirmationScore.value <= 15);
+
+    const zeroLatestVolume = evaluateVolumeConfirmation(
+      history.map((bar, index) => index === history.length - 1 ? { ...bar, volume: 0 } : bar),
+      history.map((bar) => bar.date),
+      history[history.length - 1].date
+    );
+    assert.equal(zeroLatestVolume.rvol.value, null, 'Zero-volume as-of rows must not be treated as valid current trading evidence');
+    assert.equal(zeroLatestVolume.volumeConfirmationScore.value, 0, 'Invalid current volume must not earn volume-confirmation points');
+
+    const zeroBaselineVolume = evaluateVolumeConfirmation(
+      history.map((bar, index) => index === history.length - 5 ? { ...bar, volume: 0 } : bar),
+      history.map((bar) => bar.date),
+      history[history.length - 1].date
+    );
+    assert.equal(zeroBaselineVolume.rvol.value, null, 'A zero-volume baseline session invalidates the full 20-session RVOL sample');
+    assert.equal(zeroBaselineVolume.volumeConfirmationScore.value, 0);
   });
 
   await t.test('2A. Price Structure uses aligned sessions, exact EMA slope timing, and honest availability', () => {
