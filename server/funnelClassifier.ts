@@ -53,31 +53,52 @@ function assertNeverTier(value: never): never {
   throw new Error(`Unhandled SwingTier value: ${String(value)}`);
 }
 
-/** Delivery qualification accepts A (five-session average) or B (each of five days); B_ONLY is legacy-compatible. */
+/** Delivery qualification accepts current A_ONLY or A_AND_B categories; legacy B_ONLY is rejected. */
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
+  return category === 'A_AND_B' || category === 'A_ONLY';
+}
+
+/** Resolve RVOL status from its numeric evidence; a cached HIGH band alone is not proof. */
+export function resolveRvolBandFromEvidence(rvol: number | null | undefined): RvolBand {
+  if (typeof rvol !== 'number' || !Number.isFinite(rvol) || rvol < 0) {
+    return 'WAIT_FOR_DATA';
+  }
+  return rvol > 1.5 ? 'HIGH' : 'LOW';
+}
+
+export function isHighRvolEvidence(row: { readonly rvol?: number | null }): boolean {
+  return resolveRvolBandFromEvidence(row.rvol) === 'HIGH';
+}
+
+function isSupportedFunnelSeries(row: { readonly series?: string | null; readonly isT2tSeries?: boolean }): boolean {
+  const series = typeof row.series === 'string' ? row.series.trim().toUpperCase() : '';
+  if (!series || isUnknownOrConflictingSeries(series)) return false;
+  const isT2t = isTradeToTradeSeries(series);
+  if (row.isT2tSeries !== undefined && row.isT2tSeries !== isT2t) return false;
+  return series === 'EQ' || isT2t;
 }
 
 /**
  * Validates delivery using the latest five consecutive valid EQ sessions only.
  * A_ONLY qualifies when the five-session average is >=60%; A_AND_B qualifies when
- * both the average and every individual day are >=60%. B_ONLY is retained only for
- * legacy compatibility (mathematically impossible from a correct latest-five calculation).
+ * both the average and every individual day are >=60%. Legacy B_ONLY labels are rejected
+ * because that category is mathematically impossible under the current latest-five definition.
  * The 30-session counts and rolling streak fields are diagnostic only.
  */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
 ): DeliveryCategory {
-  if (input.series !== undefined && isUnknownOrConflictingSeries(input.series)) {
+  const series = typeof input.series === 'string' ? input.series.trim().toUpperCase() : '';
+  if (!series || isUnknownOrConflictingSeries(series)) {
     return 'WAIT_FOR_DATA';
   }
 
   const raw = input.deliveryCategory;
-  if (
-    input.isT2tSeries === true ||
-    (input.series !== undefined && isTradeToTradeSeries(input.series))
-  ) {
+  if (input.isT2tSeries === true || isTradeToTradeSeries(series)) {
     return raw === 'WAIT_FOR_DATA' ? 'WAIT_FOR_DATA' : 'NONE';
+  }
+  if (series !== 'EQ') {
+    return 'NONE';
   }
 
   if (raw === 'NONE' || raw === 'WAIT_FOR_DATA') {
@@ -86,7 +107,10 @@ export function resolveValidatedDeliveryCategory(
 
   // The raw category is calculated only after the latest five consecutive valid EQ
   // sessions are present. Do not add a second 30-session sample-size or rolling-streak gate.
-  // A_ONLY and A_AND_B qualify; B_ONLY is accepted only for legacy compatibility.
+  // B_ONLY cannot be produced by the current five-session definition (if all five days pass,
+  // their average necessarily passes too). Treat persisted legacy B_ONLY labels as NONE.
+  if (raw === 'B_ONLY') return 'NONE';
+
   return raw;
 }
 
@@ -129,7 +153,7 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
     typeof input.avgTurnover20DCr === 'number' &&
     Number.isFinite(input.avgTurnover20DCr) &&
     input.avgTurnover20DCr >= 1.5 &&
-    input.liquidityPass !== false;
+    input.liquidityPass === true;
 
   if (!hasLiquidTurnover) {
     return 'NONE';
@@ -142,10 +166,7 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
     Number.isFinite(input.delivQtyRatio) &&
     input.delivQtyRatio >= 1.2;
 
-  const hasHighRvol =
-    typeof input.rvol === 'number' && Number.isFinite(input.rvol)
-      ? input.rvol > 1.5
-      : input.rvolBand === 'HIGH';
+  const hasHighRvol = isHighRvolEvidence(input);
 
   const isGreenCandle =
     typeof input.changePct === 'number' &&
@@ -181,21 +202,58 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   return 'NONE';
 }
 
-function deduplicateBySymbol<T extends { symbol?: string }>(rows: ReadonlyArray<T>): T[] {
-  const seen = new Set<string>();
+function stableFingerprint(value: unknown): string {
+  if (value === null) return 'null';
+  if (typeof value === 'undefined') return 'undefined';
+  if (Array.isArray(value)) {
+    return `array:[${value.map((item) => stableFingerprint(item)).join(',')}]`;
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const fields = Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableFingerprint(record[key])}`);
+    return `object:{${fields.join(',')}}`;
+  }
+  if (typeof value === 'number') {
+    return `number:${Number.isFinite(value) ? String(value) : String(value)}`;
+  }
+  return `${typeof value}:${JSON.stringify(value)}`;
+}
+
+function deduplicateBySymbol<T extends { symbol?: string }>(
+  rows: ReadonlyArray<T>,
+  conflictingSymbols: Set<string>
+): T[] {
+  const seen = new Map<string, string>();
   const unique: T[] = [];
   for (const row of rows) {
-    if (typeof row.symbol === 'string' && row.symbol.length > 0) {
-      const key = row.symbol.trim().toUpperCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
+    const key = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+    if (!key) {
+      unique.push(row);
+      continue;
     }
-    unique.push(row);
+    const fingerprint = stableFingerprint({ ...row, symbol: key });
+    const previous = seen.get(key);
+    if (previous === undefined) {
+      seen.set(key, fingerprint);
+      unique.push(row);
+    } else if (previous !== fingerprint) {
+      // Same symbol with different criteria/data is ambiguous: retain one universe row,
+      // but callers must force it to NONE rather than letting input order pick a tier.
+      conflictingSymbols.add(key);
+    }
   }
   return unique;
 }
 
-type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
+function hasConflictingSymbol(row: { symbol?: string }, conflicts: ReadonlySet<string>): boolean {
+  const key = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+  return Boolean(key && conflicts.has(key));
+}
+
+
+export type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
   readonly symbol?: string;
 } & Partial<DeliverySequenceValidationInput> &
   Partial<
@@ -205,7 +263,7 @@ type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
     >
   >;
 
-function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
+export function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
   if (row.series !== undefined && isUnknownOrConflictingSeries(row.series)) {
     return 'NONE';
   }
@@ -227,7 +285,7 @@ function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
     aboveEma21: row.aboveEma21 ?? null,
     delivQtyRatio: row.delivQtyRatio ?? null,
     rvol: row.rvol ?? null,
-    rvolBand: row.rvolBand,
+    rvolBand: resolveRvolBandFromEvidence(row.rvol),
     changePct: row.changePct ?? null,
     rsi14: row.rsi14 ?? null,
   });
@@ -245,7 +303,13 @@ export function partitionFunnelTiers<T extends SwingTierCriteriaInput & { symbol
   const tier3: T[] = [];
   const none: T[] = [];
 
-  for (const row of deduplicateBySymbol(rows)) {
+  const conflicts = new Set<string>();
+  const uniqueRows = deduplicateBySymbol(rows, conflicts);
+  for (const row of uniqueRows) {
+    if (!row.symbol?.trim() || hasConflictingSymbol(row, conflicts)) {
+      none.push(row);
+      continue;
+    }
     const tier = classifySwingTier(row);
     if (tier === 'TIER_1_READY') {
       tier1.push(row);
@@ -274,9 +338,14 @@ export function computeFunnelTierCounts(rows: ReadonlyArray<TierCountRowInput>):
   let tier3RvolWatchCount = 0;
   let noneCount = 0;
 
-  const uniqueRows = deduplicateBySymbol(rows);
+  const conflicts = new Set<string>();
+  const uniqueRows = deduplicateBySymbol(rows, conflicts);
 
   for (const row of uniqueRows) {
+    if (!row.symbol?.trim() || hasConflictingSymbol(row, conflicts)) {
+      noneCount++;
+      continue;
+    }
     const tier: SwingTier = resolveEffectiveSwingTier(row);
     if (tier === 'TIER_1_READY') {
       tier1ReadyCount++;
@@ -349,19 +418,17 @@ export function isDelivQtyExpanding(row: {
   readonly delivQtyRatio?: number | null;
   readonly swingTier?: SwingTier;
 }): boolean {
-  if (typeof row.delivQtyRatio === 'number') {
-    return Number.isFinite(row.delivQtyRatio) && row.delivQtyRatio >= 1.2;
-  }
-  if (row.delivQtyRatio === null) {
-    return false;
-  }
-  return row.swingTier === 'TIER_1_READY' || row.swingTier === 'TIER_2_ACCUMULATION';
+  return (
+    typeof row.delivQtyRatio === 'number' &&
+    Number.isFinite(row.delivQtyRatio) &&
+    row.delivQtyRatio >= 1.2
+  );
 }
 
 /**
  * Evaluates the 5-step Selection Funnel using a strict sequential `.filter()` chain:
  * 1. universe ->
- * 2. .filter(validatedDeliveryAorB || rvol > 1.5x) ->
+ * 2. .filter(latestFiveSessionValidatedDeliveryAorB || rvol > 1.5x) ->
  * 3. .filter(liquidity >= 1.5Cr) ->
  * 4. .filter(rvol > 1.5x || (validatedDeliveryAorB && delivQty >= 1.2x)) ->
  * 5. .filter(effectiveTierLogic !== 'NONE')
@@ -375,16 +442,33 @@ export function computeSequentialFunnelMetrics(
   rows: ReadonlyArray<SequentialFunnelRowInput>
 ): SequentialFunnelMetrics {
   // Step 1: Mainboard Universe (deduplicated by symbol when provided)
-  const step1Universe = deduplicateBySymbol(rows).map((r) => ({
-    ...r,
-    deliveryCategory: resolveValidatedDeliveryCategory(r),
-    swingTier: resolveEffectiveSwingTier(r),
-  }));
+  const conflicts = new Set<string>();
+  const uniqueRows = deduplicateBySymbol(rows, conflicts);
+  const step1Universe = uniqueRows.map((r) => {
+    if (!r.symbol?.trim() || hasConflictingSymbol(r, conflicts)) {
+      return {
+        ...r,
+        deliveryCategory: 'WAIT_FOR_DATA' as const,
+        liquidityPass: false,
+        rvol: null,
+        rvolBand: 'WAIT_FOR_DATA' as const,
+        swingTier: 'NONE' as const,
+      };
+    }
+    return {
+      ...r,
+      deliveryCategory: resolveValidatedDeliveryCategory(r),
+      swingTier: resolveEffectiveSwingTier(r),
+      rvolBand: resolveRvolBandFromEvidence(r.rvol),
+    };
+  });
 
-  // Step 2: 30-Day Sequence-Validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
+  // Step 2: Latest-five-session validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
   // Retains all validated Delivery A/B candidates (T1/T2) AND early High-RVOL candidates (T3).
   const step2Flow = step1Universe.filter(
-    (r) => isDeliveryABCategory(r.deliveryCategory) || r.rvolBand === 'HIGH'
+    (r) =>
+      isSupportedFunnelSeries(r) &&
+      (isDeliveryABCategory(r.deliveryCategory) || isHighRvolEvidence(r))
   );
 
   // Step 3: 20-Session Liquidity Gate (>= 1.5 Cr) strictly within Step 2
@@ -394,7 +478,7 @@ export function computeSequentialFunnelMetrics(
   // RVOL > 1.5x (T1 & T3) OR validated Delivery A/B with DelivQty >= 1.2x expansion (T1 & T2).
   const step4Trigger = step3Liquidity.filter(
     (r) =>
-      r.rvolBand === 'HIGH' ||
+      isHighRvolEvidence(r) ||
       (isDeliveryABCategory(r.deliveryCategory) && isDelivQtyExpanding(r))
   );
 
@@ -409,13 +493,17 @@ export function computeSequentialFunnelMetrics(
   // Overall universe-wide mutually exclusive Watchlist counts (T1 + T2 + T3)
   const universeTierCounts = computeFunnelTierCounts(step1Universe);
 
-  const liquidHighRvolTotalCount = step3Liquidity.filter((r) => r.rvolBand === 'HIGH').length;
-  const liquidDelivExpLowRvolCount = step4Trigger.filter((r) => r.rvolBand !== 'HIGH').length;
+  const liquidHighRvolTotalCount = step3Liquidity.filter(isHighRvolEvidence).length;
+  const liquidDelivExpLowRvolCount = step4Trigger.filter(
+    (r) => resolveRvolBandFromEvidence(r.rvol) === 'LOW'
+  ).length;
 
   return {
     universeMainboard: step1Universe.length,
     funnelStep2FlowCount: step2Flow.length,
-    nonAbHighRvolCount: step2Flow.filter((r) => !isDeliveryABCategory(r.deliveryCategory)).length,
+    nonAbHighRvolCount: step2Flow.filter(
+      (r) => !isDeliveryABCategory(r.deliveryCategory) && isHighRvolEvidence(r)
+    ).length,
     funnelStep3LiquidityCount: step3Liquidity.length,
     funnelStep4TriggerCount: step4Trigger.length,
     liquidHighRvolTotalCount,
@@ -428,10 +516,12 @@ export function computeSequentialFunnelMetrics(
     liquidityBelowMinInUnion: deliveryAB.filter(
       (r) => r.liquidityTier === 'BELOW_MIN'
     ).length,
-    rvolHighInLiquidUnion: liqPassInAB.filter((r) => r.rvolBand === 'HIGH').length,
-    rvolLowInLiquidUnion: liqPassInAB.filter((r) => r.rvolBand === 'LOW').length,
+    rvolHighInLiquidUnion: liqPassInAB.filter(isHighRvolEvidence).length,
+    rvolLowInLiquidUnion: liqPassInAB.filter(
+      (r) => resolveRvolBandFromEvidence(r.rvol) === 'LOW'
+    ).length,
     rvolWaitInLiquidUnion: liqPassInAB.filter(
-      (r) => r.rvolBand === 'WAIT_FOR_DATA'
+      (r) => resolveRvolBandFromEvidence(r.rvol) === 'WAIT_FOR_DATA'
     ).length,
     sequentialTieredCount: stage5TierCounts.tieredWatchlistCount,
     sequentialTier1Count: stage5TierCounts.tier1ReadyCount,

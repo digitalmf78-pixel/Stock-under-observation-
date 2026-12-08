@@ -35,7 +35,7 @@ export interface MarketBreadthMetrics {
 
 export interface SectorBreadthMetrics extends MarketBreadthMetrics {
   ema21Above44Pct: number;
-  emaTrendCompositePct: number;
+  emaTrendCompositePct: number | null;
 }
 
 /**
@@ -172,13 +172,16 @@ export function calculateSectorBreadth(
   const base = calculateMarketBreadth(rows);
   const ema21Above44Pct = base.aboveEma21And44Pct;
 
-  const emaParts = [base.aboveEma21Pct, base.aboveEma44Pct, ema21Above44Pct];
-  if (base.aboveEma200Pct !== null) {
+  const emaParts: number[] = [];
+  if (base.ema21EligibleCount > 0) emaParts.push(base.aboveEma21Pct);
+  if (base.ema44EligibleCount > 0) emaParts.push(base.aboveEma44Pct);
+  if (base.ema21And44EligibleCount > 0) emaParts.push(ema21Above44Pct);
+  if (base.ema200SampleCount > 0 && base.aboveEma200Pct !== null) {
     emaParts.push(base.aboveEma200Pct);
   }
-  const emaTrendCompositePct = Number(
-    (emaParts.reduce((sum, val) => sum + val, 0) / Math.max(1, emaParts.length)).toFixed(1)
-  );
+  const emaTrendCompositePct = emaParts.length > 0
+    ? Number((emaParts.reduce((sum, val) => sum + val, 0) / emaParts.length).toFixed(1))
+    : null;
 
   return {
     ...base,

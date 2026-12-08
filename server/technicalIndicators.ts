@@ -299,6 +299,41 @@ export interface MarketVolumeRow {
   readonly volume: NumericInput;
 }
 
+export function calculateMarketAlignedReturnPct(
+  rows: ReadonlyArray<{ readonly date: string; readonly close: NumericInput }>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate: string,
+  lookback = 20
+): number | null {
+  assertValidPeriod(lookback, 'Market-aligned return');
+  const sessions = normalizeMarketSessionDates(marketSessionDates);
+  const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
+  if (asOfIdx < lookback) return null;
+
+  const sampleSessions = sessions.slice(asOfIdx - lookback, asOfIdx + 1);
+  const byDate = new Map<string, number | null>();
+  for (const row of rows) {
+    if (!row.date || row.date > asOfDate) continue;
+    const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
+    if (byDate.has(row.date)) {
+      const previous = byDate.get(row.date) ?? null;
+      if (previous === null || close === null || previous !== close) {
+        byDate.set(row.date, null);
+      }
+    } else {
+      byDate.set(row.date, close);
+    }
+  }
+
+  const alignedCloses = sampleSessions.map((date) => byDate.get(date) ?? null);
+  if (alignedCloses.some((close) => close === null)) return null;
+
+  const baseClose = alignedCloses[0] as number;
+  const latestClose = alignedCloses[alignedCloses.length - 1] as number;
+  if (baseClose <= 0 || latestClose <= 0) return null;
+  return Number((((latestClose - baseClose) / baseClose) * 100).toFixed(2));
+}
+
 export interface MarketTurnoverRow {
   readonly date: string;
   readonly turnoverLacs: NumericInput;
@@ -323,6 +358,24 @@ function resolveAsOfSessionIndex(
   return -1;
 }
 
+function normalizeRvolSessionDates(
+  marketSessionDates: ReadonlyArray<string>
+): string[] | null {
+  const unique = new Set<string>();
+  for (const date of marketSessionDates) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) ||
+      new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date ||
+      unique.has(date)
+    ) {
+      return null;
+    }
+    unique.add(date);
+  }
+  return Array.from(unique).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
 /**
  * Computes latest RVOL aligned strictly to the actual NSE trading session calendar (`lookback + 1`
  * consecutive market sessions ending on `asOfDate`), rather than raw per-symbol rows.
@@ -339,13 +392,27 @@ export function calculateMarketAlignedLatestRvol(
   lookback = 20
 ): number | null {
   assertValidPeriod(lookback, 'RVOL');
-  const sessions = normalizeMarketSessionDates(marketSessionDates);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate) ||
+    !Number.isFinite(Date.parse(`${asOfDate}T00:00:00Z`)) ||
+    new Date(`${asOfDate}T00:00:00Z`).toISOString().slice(0, 10) !== asOfDate
+  ) return null;
+  const sessions = normalizeRvolSessionDates(marketSessionDates);
+  if (!sessions) return null;
+  const sessionSet = new Set(sessions);
   const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
   if (asOfIdx < lookback) return null;
 
   const byDate = new Map<string, number | null>();
   for (const row of rows) {
-    if (!row.date || row.date > asOfDate) continue;
+    if (
+      !row.date ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+      !Number.isFinite(Date.parse(`${row.date}T00:00:00Z`)) ||
+      new Date(`${row.date}T00:00:00Z`).toISOString().slice(0, 10) !== row.date
+    ) return null;
+    if (row.date > asOfDate) continue;
+    if (!sessionSet.has(row.date)) return null;
     const v = row.volume;
     const normalizedVolume = isFiniteNumber(v) && v >= 0 ? v : null;
     if (byDate.has(row.date)) {
@@ -377,12 +444,19 @@ export function calculateMarketAlignedRvolSeries(
   assertValidPeriod(lookback, 'RVOL');
   const out = new Map<string, number | null>();
   if (rows.length === 0) return out;
+  const sessions = normalizeRvolSessionDates(marketSessionDates);
+  if (!sessions) return out;
+  const sessionSet = new Set(sessions);
 
   const byDate = new Map<string, number | null>();
   let minDate = '';
   let maxDate = '';
   for (const row of rows) {
-    if (!row.date) continue;
+    if (!row.date ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+        !Number.isFinite(Date.parse(`${row.date}T00:00:00Z`)) ||
+        new Date(`${row.date}T00:00:00Z`).toISOString().slice(0, 10) !== row.date ||
+        !sessionSet.has(row.date)) return new Map();
     if (!minDate || row.date < minDate) minDate = row.date;
     if (!maxDate || row.date > maxDate) maxDate = row.date;
     const v = row.volume;
@@ -398,18 +472,16 @@ export function calculateMarketAlignedRvolSeries(
   }
   if (!minDate || !maxDate) return out;
 
-  const sessions = normalizeMarketSessionDates(marketSessionDates).filter(
-    (dt) => dt >= minDate && dt <= maxDate
-  );
-  if (sessions.length === 0) return out;
+  const alignedSessions = sessions.filter((dt) => dt >= minDate && dt <= maxDate);
+  if (alignedSessions.length === 0) return out;
 
-  const alignedVolumes = sessions.map((dt) =>
+  const alignedVolumes = alignedSessions.map((dt) =>
     byDate.has(dt) ? (byDate.get(dt) ?? null) : null
   );
   const series = calculateRvolSeries(alignedVolumes, lookback);
-  for (let i = 0; i < sessions.length; i++) {
-    if (byDate.has(sessions[i])) {
-      out.set(sessions[i], series[i] ?? null);
+  for (let i = 0; i < alignedSessions.length; i++) {
+    if (byDate.has(alignedSessions[i])) {
+      out.set(alignedSessions[i], series[i] ?? null);
     }
   }
   return out;

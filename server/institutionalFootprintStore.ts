@@ -9,6 +9,7 @@ import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import { getNiftyReturn1mPctForDate } from './niftyRelativeStrength.ts';
 import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
+import { calculateMarketAlignedReturnPct } from './technicalIndicators.ts';
 import type { FundamentalProfile, SevenMetricKey } from '../src/types/trading.ts';
 
 type FootprintFundamentalProfile = Pick<
@@ -151,7 +152,8 @@ export class InstitutionalFootprintStore {
       };
     }
 
-    if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0 && !opts?.min20 && !opts?.min60) {
+    const hasCustomLiquidityThresholds = opts?.min20 !== undefined || opts?.min60 !== undefined;
+    if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0 && !hasCustomLiquidityThresholds) {
       const records = Array.from(this.cache.values());
       const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
 
@@ -180,10 +182,22 @@ export class InstitutionalFootprintStore {
     const fundamentalsBySymbol = nsePipeline.getFundamentalsMap();
     const sectorReturns = nsePipeline.getSector1mReturnMap();
     const niftyCache = loadNiftyBenchmarkCache();
+    const archiveAudit = nsePipeline.getCachedBhavcopyAudit();
+    const validArchiveSessionDates = nsePipeline.getTradingSessionDates();
     const niftyReturn1m = niftyCache
-      ? getNiftyReturn1mPctForDate({ bars: niftyCache.bars, targetDate: activeDate })
+      ? getNiftyReturn1mPctForDate({
+          bars: niftyCache.bars,
+          targetDate: activeDate,
+          marketSessionDates: validArchiveSessionDates,
+        })
       : null;
     const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 500, refIso: activeDate });
+    const untrustedArchiveSessionDates = Array.from(new Set([
+      ...(archiveAudit?.missingSessionDates ?? []),
+      ...(archiveAudit?.invalidFiles ?? [])
+        .map((file) => file.fileDate)
+        .filter((date): date is string => Boolean(date) && validArchiveSessionDates.includes(date as string)),
+    ]));
     const verifiedBulkDeals = bulkDealSnapshot.deals
       .filter((deal) => deal.verificationStatus === 'VERIFIED' && deal.exchange === 'NSE')
       .map((deal) => ({
@@ -206,18 +220,15 @@ export class InstitutionalFootprintStore {
       const footprintFundamentals = extractOfficialFootprintFundamentals(fundamental);
       const sectorKey = (row.providerSector || '').trim().toUpperCase();
       const sectorReturn = sectorKey ? sectorReturns.get(sectorKey) ?? null : null;
-      const historyCloses = history.map((bar) => bar.close).filter((value): value is number =>
-        typeof value === 'number' && Number.isFinite(value) && value > 0
+      const stockReturn1m = calculateMarketAlignedReturnPct(
+        history,
+        validArchiveSessionDates,
+        activeDate,
+        20
       );
-      let stockRelativeStrength: number | null = null;
-      if (niftyReturn1m !== null && historyCloses.length >= 21) {
-        const baseClose = historyCloses[Math.max(0, historyCloses.length - 21)];
-        const latestClose = historyCloses[historyCloses.length - 1];
-        if (baseClose > 0 && latestClose > 0) {
-          const stockReturn = ((latestClose - baseClose) / baseClose) * 100;
-          stockRelativeStrength = Number((stockReturn - niftyReturn1m).toFixed(2));
-        }
-      }
+      const stockRelativeStrength = stockReturn1m !== null && niftyReturn1m !== null
+        ? Number((stockReturn1m - niftyReturn1m).toFixed(2))
+        : null;
       const sectorRelativeStrength = sectorReturn !== null && niftyReturn1m !== null
         ? Number((sectorReturn - niftyReturn1m).toFixed(2))
         : null;
@@ -231,7 +242,8 @@ export class InstitutionalFootprintStore {
         bulkDeals: verifiedBulkDeals,
         sectorRs: sectorRelativeStrength,
         niftyRs: stockRelativeStrength,
-        marketSessionDates: nsePipeline.getTradingSessionDates(),
+        marketSessionDates: validArchiveSessionDates,
+        untrustedArchiveSessionDates,
         asOfDate: activeDate,
         min20dMedianCr: opts?.min20,
         min60dMedianCr: opts?.min60,

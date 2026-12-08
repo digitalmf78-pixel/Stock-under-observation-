@@ -1,5 +1,6 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import { inspectIntraSeriesSplitSeams } from './corporateActionSeam.ts';
+import { calculateEmaSeries } from './technicalIndicators.ts';
 import {
   buildSeriesDeliveryTimeline,
   computeDeliveryCategoryAtSlice,
@@ -37,6 +38,16 @@ export function computeMedian(numbers: number[]): number | null {
     return Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(2));
   }
   return Number(sorted[mid].toFixed(2));
+}
+
+function computeExactMedian(numbers: number[]): number | null {
+  const valid = numbers.filter((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+  if (valid.length === 0) return null;
+  const sorted = [...valid].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[mid - 1] + sorted[mid]) / 2
+    : sorted[mid];
 }
 
 function alignHistoryToSessions(
@@ -122,6 +133,7 @@ export function evaluateLiquidityEngine(params: {
   series: string;
   history: DailyBhavRow[];
   marketSessionDates?: string[];
+  untrustedArchiveSessionDates?: string[];
   asOfDate?: string;
   min20dMedianCr?: number;
   min60dMedianCr?: number;
@@ -130,20 +142,51 @@ export function evaluateLiquidityEngine(params: {
   const ser = (params.series || 'EQ').trim().toUpperCase();
   const min20 = params.min20dMedianCr ?? 10.0;
   const min60 = params.min60dMedianCr ?? 5.0;
+  if (!Number.isFinite(min20) || min20 <= 0) {
+    throw new RangeError(`20D median turnover threshold must be a finite positive number, received ${min20}`);
+  }
+  if (!Number.isFinite(min60) || min60 <= 0) {
+    throw new RangeError(`60D median turnover threshold must be a finite positive number, received ${min60}`);
+  }
 
   const seriesHistory = params.history.filter((h) => h.series.trim().toUpperCase() === ser);
   const anchorDate = params.asOfDate || seriesHistory.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '');
   const conflictDates = getConflictingBhavDates(seriesHistory, anchorDate);
+  const missingArchiveDates = new Set(
+    (params.untrustedArchiveSessionDates ?? []).filter((date) => date <= anchorDate)
+  );
+  const suppliedSessionDates = [
+    ...(params.marketSessionDates ?? []),
+    ...missingArchiveDates,
+  ];
   const expectedDates = Array.from(new Set(
-    params.marketSessionDates?.length
-      ? params.marketSessionDates.filter((date) => date <= anchorDate)
-      : seriesHistory.filter((bar) => bar.date <= anchorDate).map((bar) => bar.date)
+    suppliedSessionDates.length
+      ? suppliedSessionDates.filter((date) => date <= anchorDate)
+      : [
+          ...seriesHistory.filter((bar) => bar.date <= anchorDate).map((bar) => bar.date),
+          ...missingArchiveDates,
+        ]
   )).sort((a, b) => a.localeCompare(b));
-  const has20Conflict = expectedDates.slice(-20).some((date) => conflictDates.has(date));
-  const has60Conflict = expectedDates.slice(-60).some((date) => conflictDates.has(date));
+  const recent20Dates = expectedDates.slice(-20);
+  const recent60Dates = expectedDates.slice(-60);
+  const has20Conflict = recent20Dates.some((date) => conflictDates.has(date));
+  const has60Conflict = recent60Dates.some((date) => conflictDates.has(date));
+  const has20MissingArchiveSession = recent20Dates.some((date) => missingArchiveDates.has(date));
+  const has60MissingArchiveSession = recent60Dates.some((date) => missingArchiveDates.has(date));
 
-  const aligned20 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 20, params.asOfDate);
-  const aligned60 = alignHistoryToSessions(params.history.filter((h) => h.series.trim().toUpperCase() === ser), params.marketSessionDates, 60, params.asOfDate);
+  const alignmentSessions = expectedDates.length > 0 ? expectedDates : params.marketSessionDates;
+  const aligned20 = alignHistoryToSessions(
+    params.history.filter((h) => h.series.trim().toUpperCase() === ser),
+    alignmentSessions,
+    20,
+    params.asOfDate
+  );
+  const aligned60 = alignHistoryToSessions(
+    params.history.filter((h) => h.series.trim().toUpperCase() === ser),
+    alignmentSessions,
+    60,
+    params.asOfDate
+  );
   const toTurnoverCr = (bar: DailyBhavRow | null): number | null => {
     if (!bar) return 0; // No security row on an NSE session is treated as no traded turnover.
     const value = bar.turnoverLacs;
@@ -151,15 +194,15 @@ export function evaluateLiquidityEngine(params: {
   };
   const alignedTurnovers20 = aligned20?.map(toTurnoverCr) ?? null;
   const alignedTurnovers60 = aligned60?.map(toTurnoverCr) ?? null;
-  const turnovers20 = !has20Conflict && alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
+  const turnovers20 = !has20Conflict && !has20MissingArchiveSession && alignedTurnovers20 && alignedTurnovers20.every((value): value is number => value !== null)
     ? alignedTurnovers20
     : [];
-  const turnovers60 = !has60Conflict && alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
+  const turnovers60 = !has60Conflict && !has60MissingArchiveSession && alignedTurnovers60 && alignedTurnovers60.every((value): value is number => value !== null)
     ? alignedTurnovers60
     : [];
 
-  const median20 = turnovers20.length === 20 ? computeMedian(turnovers20) : null;
-  const median60 = turnovers60.length === 60 ? computeMedian(turnovers60) : null;
+  const median20 = turnovers20.length === 20 ? computeExactMedian(turnovers20) : null;
+  const median60 = turnovers60.length === 60 ? computeExactMedian(turnovers60) : null;
 
   const avgTradedValue =
     turnovers20.length === 20
@@ -181,17 +224,9 @@ export function evaluateLiquidityEngine(params: {
   else if (median60 !== null && median60 >= 5) liqPts += 4;
   liqPts = Math.min(15, Math.max(0, liqPts));
 
-  const volumeStabilityScore = Math.min(
-    100,
-    Math.max(
-      10,
-      Math.round(
-        turnovers20.length >= 10
-          ? 85 - Math.min(60, Math.abs((median20 ?? 0) - (avgTradedValue ?? 0)) * 2)
-          : 50
-      )
-    )
-  );
+  // No approved statistical definition is configured for a stability score.
+  // Mean/median proximity alone is not a valid volatility or stability measure.
+  const volumeStabilityScore: number | null = null;
 
   return {
     symbol: {
@@ -227,7 +262,7 @@ export function evaluateLiquidityEngine(params: {
     volumeStabilityScore: {
       value: volumeStabilityScore,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: 'Measures consistency of daily turnover around median baseline.',
+      calculationRationale: 'NOT AVAILABLE: no approved statistical stability methodology is configured; mean/median proximity alone is not a stability measure.',
     },
     bidAskSpreadStatus: {
       value: 'UNAVAILABLE',
@@ -237,7 +272,7 @@ export function evaluateLiquidityEngine(params: {
     liquidityScore: {
       value: liqPts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Liquidity points (${liqPts}/15) based on 20D median (>= ₹${min20} Cr) and 60D median (>= ₹${min60} Cr).`,
+      calculationRationale: `Liquidity points (${liqPts}/15) use fixed bands: 20D median >= ₹30 Cr = 8, >= ₹10 Cr = 6, >= ₹5 Cr = 3; 60D median >= ₹20 Cr = 7, >= ₹5 Cr = 4. The separate configurable pass filter is 20D >= ₹${min20} Cr and 60D >= ₹${min60} Cr.`,
     },
     liquidityPass: {
       value: liquidityPass,
@@ -259,58 +294,177 @@ function uniqueHistoryRows(history: DailyBhavRow[], asOfDate?: string): DailyBha
   return aligned && aligned.every((bar): bar is DailyBhavRow => bar !== null) ? aligned : [];
 }
 
-export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureResult {
-  const valid = uniqueHistoryRows(history).filter((h) => h && typeof h.close === 'number' && typeof h.high === 'number' && typeof h.low === 'number');
-  if (valid.length < 50) {
-    return {
-      higherHighHigherLow: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient history' },
-      ema20PriceRelation: { value: 'BELOW_20EMA', provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      ema50PriceRelation: { value: 'BELOW_50EMA', provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      ema50Slope: { value: 'FLAT', provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      distanceFromResistancePct: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      extensionFromMasPct: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      priceStructureScore: { value: 0, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient history' },
-      rationale: 'Insufficient history for Price Structure evaluation.',
-    };
+export function evaluatePriceStructure(
+  history: DailyBhavRow[],
+  marketSessionDates?: string[],
+  untrustedArchiveSessionDates?: string[],
+  asOfDate?: string
+): PriceStructureResult {
+  const historyDates = history
+    .filter((bar) => bar && bar.date && (!asOfDate || bar.date <= asOfDate))
+    .map((bar) => bar.date)
+    .sort((a, b) => a.localeCompare(b));
+  const anchorDate = asOfDate || historyDates[historyDates.length - 1] || '';
+  const firstHistoryDate = historyDates[0] || '';
+
+  const unavailable = (reason: string): PriceStructureResult => ({
+    higherHighHigherLow: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: 'NOT AVAILABLE: no higher-high pivot confirmation is currently calculated.',
+    },
+    higherLowStructure: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: reason,
+    },
+    ema20PriceRelation: {
+      value: 'NOT_AVAILABLE',
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    ema50PriceRelation: {
+      value: 'NOT_AVAILABLE',
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    ema50Slope: {
+      value: 'NOT_AVAILABLE',
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    distanceFromResistancePct: {
+      value: null,
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    extensionFromMasPct: {
+      value: null,
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    priceStructureScore: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: reason,
+    },
+    rationale: `Price Structure NOT AVAILABLE: ${reason}`,
+  });
+
+  if (!anchorDate || !firstHistoryDate) {
+    return unavailable('No dated EOD price history is available for the requested as-of session.');
   }
 
-  const closes = valid.map((h) => h.close as number);
+  const untrustedDates = new Set(
+    (untrustedArchiveSessionDates ?? []).filter(
+      (date) => date >= firstHistoryDate && date <= anchorDate
+    )
+  );
+
+  const suppliedSessions = marketSessionDates?.length
+    ? marketSessionDates
+    : historyDates;
+  const expectedSessions = Array.from(new Set([
+    ...suppliedSessions.filter((date) => date >= firstHistoryDate && date <= anchorDate),
+    ...untrustedDates,
+  ])).sort((a, b) => a.localeCompare(b));
+
+  if (expectedSessions.length < 50) {
+    return unavailable('At least 50 consecutive NSE sessions are required to seed EMA50.');
+  }
+  const priceSampleSessions = expectedSessions.slice(-Math.min(60, expectedSessions.length));
+  if (untrustedDates.has(priceSampleSessions[priceSampleSessions.length - 1]) &&
+      priceSampleSessions[priceSampleSessions.length - 1] === anchorDate) {
+    return unavailable('The requested as-of date is an untrusted Bhavcopy archive session.');
+  }
+  if (priceSampleSessions[priceSampleSessions.length - 1] !== anchorDate) {
+    return unavailable('The requested as-of date is not backed by a validated NSE session price row.');
+  }
+  if (priceSampleSessions.some((date) => untrustedDates.has(date))) {
+    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 60-session EMA/price-structure sample.');
+  }
+
+  const aligned = alignHistoryToSessions(history, priceSampleSessions, priceSampleSessions.length, anchorDate);
+  if (!aligned || aligned.length !== priceSampleSessions.length || aligned.some((bar) => bar === null)) {
+    return unavailable('One or more NSE sessions are missing a consistent security price row.');
+  }
+
+  const valid = aligned.filter((bar): bar is DailyBhavRow => {
+    if (!bar) return false;
+    const { close, high, low } = bar;
+    return (
+      typeof close === 'number' && Number.isFinite(close) && close > 0 &&
+      typeof high === 'number' && Number.isFinite(high) && high > 0 &&
+      typeof low === 'number' && Number.isFinite(low) && low > 0 &&
+      high >= low && close >= low && close <= high
+    );
+  });
+  if (valid.length !== priceSampleSessions.length || valid.length < 50) {
+    return unavailable('Price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
+  }
+
+  const closes = valid.map((bar) => bar.close as number);
   const latestClose = closes[closes.length - 1];
+  const ema20Series = calculateEmaSeries(closes, 20);
+  const ema50Series = calculateEmaSeries(closes, 50);
+  const ema20 = ema20Series[ema20Series.length - 1];
+  const ema50 = ema50Series[ema50Series.length - 1];
+  const prevEma50 = ema50Series.length >= 60 ? ema50Series[ema50Series.length - 11] : null;
 
-  // Simple EMA approximation for 20 and 50
-  const k20 = 2 / (20 + 1);
-  let ema20 = closes.slice(0, 20).reduce((a, b) => a + b, 0) / 20;
-  for (let i = 20; i < closes.length; i++) {
-    ema20 = closes[i] * k20 + ema20 * (1 - k20);
+  if (
+    typeof ema20 !== 'number' || !Number.isFinite(ema20) || ema20 <= 0 ||
+    typeof ema50 !== 'number' || !Number.isFinite(ema50) || ema50 <= 0
+  ) {
+    return unavailable('EMA20 or EMA50 seed is unavailable.');
   }
 
-  const k50 = 2 / (50 + 1);
-  let ema50 = closes.slice(0, 50).reduce((a, b) => a + b, 0) / 50;
-  const ema50History: number[] = [ema50];
-  for (let i = 50; i < closes.length; i++) {
-    ema50 = closes[i] * k50 + ema50 * (1 - k50);
-    ema50History.push(ema50);
-  }
-
-  const prevEma50 = ema50History[Math.max(0, ema50History.length - 10)];
-  let slope: 'RISING' | 'FLAT' | 'FALLING' = 'FLAT';
-  if (ema50 > prevEma50 * 1.01) slope = 'RISING';
-  else if (ema50 < prevEma50 * 0.99) slope = 'FALLING';
+  const slope: 'RISING' | 'FLAT' | 'FALLING' | 'NOT_AVAILABLE' =
+    typeof prevEma50 !== 'number' || !Number.isFinite(prevEma50) || prevEma50 <= 0
+      ? 'NOT_AVAILABLE'
+      : ema50 > prevEma50 * 1.01
+        ? 'RISING'
+        : ema50 < prevEma50 * 0.99
+          ? 'FALLING'
+          : 'FLAT';
 
   const above20 = latestClose >= ema20;
   const above50 = latestClose >= ema50;
 
-  const recentLows = valid.slice(-10).map((h) => h.low as number);
-  const higherLow = recentLows[recentLows.length - 1] >= recentLows[0] * 0.98;
+  // Confirmed swing lows require two bars on each side; compare the latest two
+  // pivots, not arbitrary first/last lows from a rolling window.
+  const swingLows: number[] = [];
+  for (let index = 2; index < valid.length - 2; index++) {
+    const low = valid[index].low as number;
+    const neighbors = [
+      valid[index - 2].low as number,
+      valid[index - 1].low as number,
+      valid[index + 1].low as number,
+      valid[index + 2].low as number,
+    ];
+    if (
+      neighbors.every((neighbor) => low <= neighbor) &&
+      low < neighbors[0] && low < neighbors[3]
+    ) {
+      swingLows.push(low);
+    }
+  }
+  const higherLow = swingLows.length >= 2
+    ? swingLows[swingLows.length - 1] >= swingLows[swingLows.length - 2] * 0.98
+    : null;
 
-  const recentHighs = valid.slice(-25, -1).map((h) => h.high as number);
-  const resistance = recentHighs.length > 0 ? Math.max(...recentHighs) : latestClose;
+  // Resistance is the maximum high of the 25 completed sessions before the latest session.
+  const recentHighs = valid.slice(-26, -1).map((bar) => bar.high as number);
+  if (recentHighs.length !== 25) {
+    return unavailable('A complete 25-session prior resistance window is unavailable.');
+  }
+  const resistance = Math.max(...recentHighs);
   const distResPct = Number((((resistance - latestClose) / latestClose) * 100).toFixed(2));
   const extensionPct = Number((((latestClose - ema20) / ema20) * 100).toFixed(2));
 
-  // 15 Pts Max for Price Structure
+  // 15 Pts Max for Price Structure. The existing 4-point component is higher-low only;
+  // higher-high pivot confirmation remains explicitly unavailable rather than inferred.
   let pts = 0;
-  if (higherLow) pts += 4;
+  if (higherLow === true) pts += 4;
   if (above20) pts += 4;
   if (above50) pts += 3;
   if (slope === 'RISING') pts += 4;
@@ -318,29 +472,38 @@ export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureR
 
   return {
     higherHighHigherLow: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: 'NOT AVAILABLE: higher-high pivot confirmation is not implemented; do not interpret higher-low evidence as HHHL.',
+    },
+    higherLowStructure: {
       value: higherLow,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: 'Evaluates if recent swing lows form constructive higher-low structure.',
+      calculationRationale: swingLows.length >= 2
+        ? `The latest two confirmed 5-session pivot lows are ₹${swingLows[swingLows.length - 2]} and ₹${swingLows[swingLows.length - 1]}; the existing 2% tolerance is retained when comparing the latest two confirmed pivot lows.`
+        : 'NOT AVAILABLE: fewer than two confirmed swing-low pivots (two bars on each side) exist in the validated sample.',
     },
     ema20PriceRelation: {
       value: above20 ? 'ABOVE_20EMA' : 'BELOW_20EMA',
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `Latest close ₹${latestClose} vs estimated 20 EMA (₹${Math.round(ema20)}).`,
+      calculationRationale: `Latest close ₹${latestClose} vs SMA-seeded 20 EMA (₹${ema20.toFixed(4)}).`,
     },
     ema50PriceRelation: {
       value: above50 ? 'ABOVE_50EMA' : 'BELOW_50EMA',
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `Latest close ₹${latestClose} vs estimated 50 EMA (₹${Math.round(ema50)}).`,
+      calculationRationale: `Latest close ₹${latestClose} vs SMA-seeded 50 EMA (₹${ema50.toFixed(4)}).`,
     },
     ema50Slope: {
       value: slope,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `50 EMA trajectory over past 10 sessions is ${slope}.`,
+      calculationRationale: slope === 'NOT_AVAILABLE'
+        ? 'NOT AVAILABLE: 60 NSE sessions are required for the 10-session EMA50 slope comparison; the 50-session EMA50 seed is available.'
+        : `50 EMA trajectory compares the latest value with the value 10 NSE sessions earlier; ±1% is treated as FLAT.`,
     },
     distanceFromResistancePct: {
       value: distResPct,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `Distance to 25-session resistance (₹${resistance}): ${distResPct}%.`,
+      calculationRationale: `Distance to the highest high of the prior 25 completed sessions (₹${resistance}): ${distResPct}%.`,
     },
     extensionFromMasPct: {
       value: extensionPct,
@@ -350,9 +513,9 @@ export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureR
     priceStructureScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Price structure score (${pts}/15) based on MAs, slope, and trend alignment.`,
+      calculationRationale: `Price structure score (${pts}/15) uses higher-low (4), above EMA20 (4), above EMA50 (3), and rising EMA50 (4). HH pivot confirmation is not scored.`,
     },
-    rationale: `Price Structure Score: ${pts}/15. Trend: ${higherLow ? 'Bullish HL' : 'Consolidating'}, 20EMA: ${above20 ? 'Above' : 'Below'}, 50EMA Slope: ${slope}.`,
+    rationale: `Price Structure Score: ${pts}/15. Higher-low: ${higherLow === null ? 'NOT AVAILABLE (fewer than two confirmed pivots)' : higherLow ? 'Confirmed by two swing-low pivots' : 'Not confirmed'}, 20EMA: ${above20 ? 'Above' : 'Below'}, 50EMA Slope: ${slope}.`,
   };
 }
 
@@ -364,7 +527,7 @@ export function evaluateVolumeConfirmation(
   const aligned = alignHistoryToSessions(history, marketSessionDates, 21, asOfDate);
   const valid = aligned && aligned.every((h) =>
     h !== null &&
-    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume >= 0 &&
+    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume > 0 &&
     typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0
   ) ? aligned as DailyBhavRow[] : [];
   if (valid.length !== 21) {
@@ -465,10 +628,7 @@ export function evaluateVolumeProfile(
     typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
     typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0 &&
     typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
-    h.high >= h.low &&
-    h.close >= h.low &&
-    h.close <= h.high &&
-    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume >= 0
+    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume > 0
   ) && slice.reduce((sum, bar) => sum + (bar.volume as number), 0) > 0;
 
   if (!hasCompleteWindow) {
@@ -844,60 +1004,121 @@ export function evaluateRelativeStrength(params: {
 export function evaluateBreakoutConfirmation(params: {
   history: DailyBhavRow[];
   marketSessionDates?: string[];
+  untrustedArchiveSessionDates?: string[];
   asOfDate?: string;
 }): BreakoutConfirmationResult {
-  const valid = uniqueHistoryRows(params.history, params.asOfDate).filter((h) =>
-    typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
-    typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
-    typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0
+  const unavailable = (reason: string): BreakoutConfirmationResult => ({
+    resistanceLevel: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: reason },
+    closedAboveResistance: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    rvol: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: reason },
+    strongCandleClose: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    retestConfirmation: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    confirmationScore: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    rationale: `Breakout Confirmation NOT AVAILABLE: ${reason}`,
+  });
+
+  // Preserve the original 26-session minimum for resistance (25 prior + current).
+  const alignedPrice = alignHistoryToSessions(
+    params.history,
+    params.marketSessionDates,
+    26,
+    params.asOfDate
   );
-  if (valid.length < 26) {
-    return {
-      resistanceLevel: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'At least 26 valid price bars are required.' },
-      closedAboveResistance: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      rvol: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      strongCandleClose: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      retestConfirmation: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      confirmationScore: { value: 0, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      rationale: 'Insufficient history for breakout confirmation.',
-    };
+  if (!alignedPrice || alignedPrice.length !== 26 || alignedPrice.some((bar) => bar === null)) {
+    return unavailable('A complete, conflict-free set of 26 consecutive NSE session price rows is required for resistance.');
   }
 
-  const latest = valid[valid.length - 1];
-  const priorHighs = valid.slice(-26, -1).map((h) => h.high as number);
-  const currentResistance = Math.max(...priorHighs);
+  const firstDate = alignedPrice[0]?.date ?? '';
+  const latest = alignedPrice[25] as DailyBhavRow;
+  if (params.asOfDate && latest.date !== params.asOfDate) {
+    return unavailable('The requested as-of date is not backed by a validated NSE session price row.');
+  }
+  const untrustedDates = params.untrustedArchiveSessionDates ?? [];
+  if (untrustedDates.some((date) => date >= firstDate && date <= latest.date)) {
+    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 26-session resistance sample.');
+  }
 
-  // A retest is confirmed only when a prior breakout occurred in the last five
-  // sessions and the latest candle revisits that breakout level without closing below it.
+  const validPrice = alignedPrice.filter((bar): bar is DailyBhavRow => {
+    if (!bar) return false;
+    const { close, high, low } = bar;
+    return (
+      typeof close === 'number' && Number.isFinite(close) && close > 0 &&
+      typeof high === 'number' && Number.isFinite(high) && high > 0 &&
+      typeof low === 'number' && Number.isFinite(low) && low > 0 &&
+      high >= low && close >= low && close <= high
+    );
+  });
+  if (validPrice.length !== 26) {
+    return unavailable('One or more resistance price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
+  }
+
+  const currentResistance = Math.max(...validPrice.slice(0, 25).map((bar) => bar.high as number));
+
+  // The retest needs five extra prior sessions. It is optional: if those sessions
+  // are unavailable/untrusted, retest stays NOT AVAILABLE while the 26-session
+  // resistance and breakout evidence remain independently usable.
+  let retestConfirmed: boolean | null = null;
   let retestResistance: number | null = null;
-  const latestIndex = valid.length - 1;
-  const firstRecentBreakoutIndex = Math.max(25, latestIndex - 5);
-  for (let breakoutIndex = firstRecentBreakoutIndex; breakoutIndex < latestIndex; breakoutIndex++) {
-    const breakoutBase = valid.slice(breakoutIndex - 25, breakoutIndex);
-    if (breakoutBase.length !== 25) continue;
-    const breakoutLevel = Math.max(...breakoutBase.map((bar) => bar.high as number));
-    if ((valid[breakoutIndex].close as number) <= breakoutLevel) continue;
-    const latestLow = latest.low as number;
-    const latestClose = latest.close as number;
-    const heldAboveBreakout = valid
-      .slice(breakoutIndex + 1)
-      .every((bar) => (bar.close as number) > breakoutLevel);
-    if (
-      heldAboveBreakout &&
-      latestLow >= breakoutLevel * 0.985 &&
-      latestLow <= breakoutLevel * 1.015 &&
-      latestClose > breakoutLevel
-    ) {
-      retestResistance = breakoutLevel;
+  const alignedRetest = alignHistoryToSessions(
+    params.history,
+    params.marketSessionDates,
+    31,
+    params.asOfDate
+  );
+  if (
+    alignedRetest &&
+    alignedRetest.length === 31 &&
+    alignedRetest.every((bar) => bar !== null) &&
+    alignedRetest[30]?.date === latest.date
+  ) {
+    const retestFirstDate = alignedRetest[0]?.date ?? '';
+    const untrustedRetestOnlyDates = untrustedDates.filter(
+      (date) => date >= retestFirstDate && date < firstDate
+    );
+    const validRetest = alignedRetest.filter((bar): bar is DailyBhavRow => {
+      if (!bar) return false;
+      const { close, high, low } = bar;
+      return (
+        typeof close === 'number' && Number.isFinite(close) && close > 0 &&
+        typeof high === 'number' && Number.isFinite(high) && high > 0 &&
+        typeof low === 'number' && Number.isFinite(low) && low > 0 &&
+        high >= low && close >= low && close <= high
+      );
+    });
+
+    if (untrustedRetestOnlyDates.length === 0 && validRetest.length === 31) {
+      retestConfirmed = false;
+      const latestIndex = validRetest.length - 1;
+      const firstRecentBreakoutIndex = Math.max(25, latestIndex - 5);
+      for (let breakoutIndex = firstRecentBreakoutIndex; breakoutIndex < latestIndex; breakoutIndex++) {
+        const breakoutBase = validRetest.slice(breakoutIndex - 25, breakoutIndex);
+        if (breakoutBase.length !== 25) continue;
+        const breakoutLevel = Math.max(...breakoutBase.map((bar) => bar.high as number));
+        if ((validRetest[breakoutIndex].close as number) <= breakoutLevel) continue;
+        const latestLow = latest.low as number;
+        const latestClose = latest.close as number;
+        const heldAboveBreakout = validRetest
+          .slice(breakoutIndex + 1)
+          .every((bar) => (bar.close as number) > breakoutLevel);
+        if (
+          heldAboveBreakout &&
+          latestLow >= breakoutLevel * 0.985 &&
+          latestLow <= breakoutLevel * 1.015 &&
+          latestClose > breakoutLevel
+        ) {
+          retestResistance = breakoutLevel;
+        }
+      }
+      retestConfirmed = retestResistance !== null;
     }
   }
-  const retestConfirmed = retestResistance !== null;
+
   const resistance = retestResistance ?? currentResistance;
-  const closedAbove = retestConfirmed || (latest.close as number) > currentResistance;
+  const closedAbove = retestConfirmed === true || (latest.close as number) > currentResistance;
   const alignedVolume = alignHistoryToSessions(params.history, params.marketSessionDates, 21, params.asOfDate);
   const volumeWindowValid = alignedVolume && alignedVolume.every((bar) =>
     bar !== null &&
-    typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
+    typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume > 0
   );
   const avgVol20 = volumeWindowValid
     ? (alignedVolume as DailyBhavRow[]).slice(0, 20).reduce((sum, bar) => sum + (bar.volume as number), 0) / 20
@@ -915,27 +1136,29 @@ export function evaluateBreakoutConfirmation(params: {
   if (closedAbove) pts += 4;
   if (rvol !== null && rvol >= 1.5) pts += 2;
   if (strongClose) pts += 1;
-  if (retestConfirmed) pts += 3;
+  if (retestConfirmed === true) pts += 3;
   pts = Math.min(10, Math.max(0, pts));
 
   return {
-    resistanceLevel: { value: Number(resistance.toFixed(2)), provenance: 'DERIVED_METRIC', calculationRationale: 'Highest high across preceding 25 sessions.' },
+    resistanceLevel: { value: Number(resistance.toFixed(2)), provenance: 'DERIVED_METRIC', calculationRationale: 'Highest high across the 25 preceding validated NSE sessions.' },
     closedAboveResistance: { value: closedAbove, provenance: 'CONFIRMED_FACT', calculationRationale: `Latest close ₹${latest.close} vs Resistance ₹${resistance}.` },
     rvol: { value: rvol, provenance: 'DERIVED_METRIC', calculationRationale: rvol === null ? 'WAIT_FOR_DATA: 20 prior and one current valid NSE-session volume observations are required.' : 'Relative volume compared to 20-session average volume.' },
     strongCandleClose: { value: strongClose, provenance: 'INFERRED_PATTERN', calculationRationale: 'Candle closed in upper 30% of its daily range.' },
     retestConfirmation: {
       value: retestConfirmed,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: retestConfirmed
+      calculationRationale: retestConfirmed === true
         ? `Latest low retested prior breakout resistance ₹${resistance} within ±1.5% and closed above it.`
-        : 'No qualifying prior breakout retest is confirmed in the latest session.',
+        : retestConfirmed === false
+          ? 'No qualifying prior breakout retest is confirmed in the latest session.'
+          : 'NOT AVAILABLE: the 31-session retest window is incomplete or contains an untrusted archive session.',
     },
     confirmationScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Breakout confirmation score (${pts}/10) based on resistance clearance and RVOL.`,
+      calculationRationale: `Breakout confirmation score (${pts}/10) based on resistance clearance, RVOL, candle close, and any confirmed retest.`,
     },
-    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, Retest: ${retestConfirmed}, RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}.`,
+    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, Retest: ${retestConfirmed === null ? 'NOT AVAILABLE' : retestConfirmed}, RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}.`,
   };
 }
 
@@ -1040,6 +1263,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   hasCorporateActionGap?: boolean;
   fundamentals?: any;
   marketSessionDates?: string[];
+  untrustedArchiveSessionDates?: string[];
   asOfDate?: string;
   min20dMedianCr?: number;
   min60dMedianCr?: number;
@@ -1056,6 +1280,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     series: normalizedSeries,
     history: seriesHistory,
     marketSessionDates: params.marketSessionDates,
+    untrustedArchiveSessionDates: params.untrustedArchiveSessionDates,
     asOfDate: params.asOfDate,
     min20dMedianCr: params.min20dMedianCr,
     min60dMedianCr: params.min60dMedianCr,
@@ -1120,7 +1345,16 @@ export function evaluateInstitutionalFootprintRecord(params: {
             ? 'A and B both fail, or the security is not eligible EQ series.'
             : 'WAIT: latest EOD session or five consecutive valid EQ delivery observations are missing.',
   };
-  const priceStruct = evaluatePriceStructure(seriesHistory);
+  const priceStruct = evaluatePriceStructure(
+    seriesHistory,
+    params.marketSessionDates,
+    params.untrustedArchiveSessionDates,
+    deliveryAsOfDate
+  );
+  if (
+    priceStruct.priceStructureScore.value === null &&
+    deliveryEligibility.category !== 'WAIT_FOR_DATA'
+  ) return null;
   const volConf = evaluateVolumeConfirmation(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
   const vol20 = evaluateVolumeProfile(seriesHistory, 20);
   const vol60 = evaluateVolumeProfile(seriesHistory, 60);
@@ -1130,8 +1364,13 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const breakout = evaluateBreakoutConfirmation({
     history: seriesHistory,
     marketSessionDates: params.marketSessionDates,
+    untrustedArchiveSessionDates: params.untrustedArchiveSessionDates,
     asOfDate: deliveryAsOfDate,
   });
+  if (
+    breakout.confirmationScore.value === null &&
+    deliveryEligibility.category !== 'WAIT_FOR_DATA'
+  ) return null;
 
   const latestBar = seriesHistory[seriesHistory.length - 1];
   const latestClose = latestBar?.close;
@@ -1194,12 +1433,15 @@ export function evaluateInstitutionalFootprintRecord(params: {
 
   // 100-Point Weighted Sub-Scores
   const subLiquidity = liquidity.liquidityScore.value; // max 15
-  const subPriceStruct = priceStruct.priceStructureScore.value; // max 15
+  // Unavailable price structure is zero-weighted only for an explicit WAIT_FOR_DATA record;
+  // such a record is never promoted to an actionable bucket.
+  const subPriceStruct = priceStruct.priceStructureScore.value ?? 0; // max 15
   const subVolConf = volConf.volumeConfirmationScore.value; // max 15
   const subAccum = accumDist.accumulationScore.value; // max 15
   const subBigPlayer = bigPlayer.bigPlayerConfidenceScore.value; // max 10
   const subRelStr = relStr.relativeStrengthScore.value; // max 10
-  const subBreakout = breakout.confirmationScore.value; // max 10
+  // Missing breakout price evidence contributes no points and cannot be promoted.
+  const subBreakout = breakout.confirmationScore.value ?? 0; // max 10
   const subRiskFund = riskFund.riskFundamentalsScore.value; // max 10
 
   const totalScore = riskFund.vetoTriggered.value
@@ -1208,7 +1450,13 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const clampedTotal = Math.min(100, Math.max(0, totalScore));
 
   let bucket: ActionableFootprintBucket = 'WAIT_FOR_DATA';
-  if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
+  if (
+    deliveryEligibility.category === 'WAIT_FOR_DATA' ||
+    priceStruct.priceStructureScore.value === null ||
+    breakout.confirmationScore.value === null
+  ) {
+    bucket = 'WAIT_FOR_DATA';
+  } else if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
     bucket = 'DISTRIBUTION_TRAP';
   } else if (
     clampedTotal >= 80 &&

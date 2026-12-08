@@ -7,7 +7,11 @@ import {
   calculateEmaSeries,
   calculateLatestEma,
   calculateLatestRvol,
+  calculateMarketAlignedLatestRvol,
+  calculateMarketAlignedRvolSeries,
   calculateLatestWilderRsi,
+  calculateMarketAlignedReturnPct,
+  calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedObvSeries,
   calculateMarketAlignedRollingVwapSeries,
   calculateRvolSeries,
@@ -218,6 +222,48 @@ describe('RVOL (Relative Volume) - 21-point guard clause & NaN/Infinity preventi
   });
 });
 
+describe('Market-aligned RVOL calendar and source integrity', () => {
+  const sessions = Array.from({ length: 21 }, (_, i) =>
+    new Date(Date.parse('2026-10-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  );
+  const rows = sessions.map((date, i) => ({ date, volume: i === 20 ? 2000 : 1000 }));
+
+  it('calculates RVOL on 20 prior sessions plus the current NSE session', () => {
+    assertClose(calculateMarketAlignedLatestRvol(rows, sessions, sessions[20]), 2);
+  });
+
+  it('fails closed on duplicate, malformed, or impossible NSE calendar dates', () => {
+    assert.equal(calculateMarketAlignedLatestRvol(rows, [...sessions, sessions[20]], sessions[20]), null);
+    assert.equal(calculateMarketAlignedLatestRvol(rows, [...sessions.slice(0, 20), '2026-02-30'], '2026-02-30'), null);
+    assert.equal(calculateMarketAlignedRvolSeries(rows, [...sessions, sessions[20]]).size, 0);
+  });
+
+  it('fails closed when source rows contain malformed, missing, or off-calendar dates', () => {
+    assert.equal(
+      calculateMarketAlignedLatestRvol([...rows, { date: '', volume: 1000 }], sessions, sessions[20]),
+      null
+    );
+    assert.equal(
+      calculateMarketAlignedLatestRvol([...rows, { date: '2026-02-30', volume: 1000 }], sessions, sessions[20]),
+      null
+    );
+    assert.equal(
+      calculateMarketAlignedLatestRvol([...rows, { date: '2026-10-22', volume: 1000 }], sessions, sessions[20]),
+      null
+    );
+    assert.equal(
+      calculateMarketAlignedRvolSeries([...rows, { date: '2026-10-22', volume: 1000 }], sessions).size,
+      0
+    );
+  });
+
+  it('invalidates conflicting same-session volume observations instead of choosing one', () => {
+    const conflictingRows = [...rows, { date: sessions[20], volume: 9000 }];
+    assert.equal(calculateMarketAlignedLatestRvol(conflictingRows, sessions, sessions[20]), null);
+    assert.equal(calculateMarketAlignedRvolSeries(conflictingRows, sessions).get(sessions[20]), null);
+  });
+});
+
 describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
   const sessions = Array.from({ length: 10 }, (_, i) =>
     new Date(Date.parse('2026-10-05T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
@@ -412,6 +458,104 @@ describe('10-session up/down volume ratio', () => {
       calculateUpDownVolumeRatio10D(bars.map((bar) => ({ ...bar, close: 101, prevClose: 100 }))),
       5,
       'The no-down-volume cap remains unchanged'
+    );
+  });
+});
+
+describe('Exact-session aligned return calculation', () => {
+  const sessions = Array.from({ length: 25 }, (_, i) =>
+    new Date(Date.parse('2026-10-05T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  );
+
+  it('uses exactly 20 NSE session intervals and accepts exact duplicate closes', () => {
+    const rows = sessions.slice(-21).map((date, index) => ({
+      date,
+      close: 100 + index,
+    }));
+    const exactDuplicate = { ...rows[5] };
+    assert.equal(calculateMarketAlignedReturnPct([...rows, exactDuplicate], sessions, sessions[24]), 20);
+  });
+
+  it('returns unavailable rather than stretching the sample across a missing session', () => {
+    const rows = sessions.slice(-21).map((date, index) => ({
+      date,
+      close: 100 + index,
+    })).filter((row) => row.date !== sessions[12]);
+    assert.equal(calculateMarketAlignedReturnPct(rows, sessions, sessions[24]), null);
+  });
+
+  it('rejects invalid and conflicting as-of or historical closes', () => {
+    const rows = sessions.slice(-21).map((date, index) => ({
+      date,
+      close: 100 + index,
+    }));
+    assert.equal(
+      calculateMarketAlignedReturnPct(rows.map((row, index) => index === 20 ? { ...row, close: 0 } : row), sessions, sessions[24]),
+      null
+    );
+    assert.equal(
+      calculateMarketAlignedReturnPct([...rows, { ...rows[7], close: 999 }], sessions, sessions[24]),
+      null
+    );
+    assert.equal(calculateMarketAlignedReturnPct(rows, sessions, '2026-12-31'), null);
+  });
+});
+
+
+describe('20-session market-aligned average turnover integrity', () => {
+  const sessions = Array.from({ length: 20 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+  const asOfDate = sessions[19];
+
+  it('requires a full 20-session non-IPO window and the as-of row', () => {
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000, volume: 100_000 }));
+    assertClose(calculateMarketAlignedAvgTurnover20DCr(fullRows, sessions, asOfDate, false), 10);
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(fullRows.slice(0, 19), sessions, asOfDate, false),
+      null,
+      'Missing as-of row must block the liquidity average'
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(fullRows.slice(1), sessions.slice(1), asOfDate, false),
+      null,
+      'A non-IPO with fewer than 20 market sessions must not use a shortened window'
+    );
+  });
+
+  it('treats absent stock rows conservatively as zero turnover, but never treats a corrupt present row as zero', () => {
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000, volume: 100_000 }));
+    const oneMissing = fullRows.filter((row) => row.date !== sessions[0]);
+    assertClose(calculateMarketAlignedAvgTurnover20DCr(oneMissing, sessions, asOfDate, false), 9.5);
+
+    const corruptPresent = fullRows.map((row, i) =>
+      i === 4 ? { ...row, turnoverLacs: null } : row
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(corruptPresent, sessions, asOfDate, false),
+      null,
+      'A present row with missing turnover is corrupt evidence, not a zero'
+    );
+  });
+
+  it('accepts exact duplicate session rows but invalidates conflicting duplicate turnover evidence', () => {
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000, volume: 100_000 }));
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr([...fullRows, { ...fullRows[3] }], sessions, asOfDate, false),
+      10
+    );
+    const conflicting = [...fullRows, { date: sessions[3], turnoverLacs: 2000, volume: 100_000 }];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflicting, sessions, asOfDate, false),
+      null,
+      'Conflicting duplicate turnover values must invalidate the window'
+    );
+  });
+
+  it('uses a bounded two-session minimum for recent IPO turnover history', () => {
+    const ipoSessions = sessions.slice(-2);
+    const ipoRows = ipoSessions.map((date) => ({ date, turnoverLacs: 500, volume: 50_000 }));
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(ipoRows, sessions, asOfDate, true, 20, ipoSessions[0], [], true),
+      5
     );
   });
 });

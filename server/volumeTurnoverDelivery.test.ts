@@ -358,6 +358,39 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
   });
 });
 
+  it('rejects conflicting duplicate-date turnover rows while accepting exact duplicates', () => {
+    const sessions = ['2026-11-25', '2026-11-26', '2026-11-27'];
+    const exactDuplicates = [
+      { date: sessions[1], turnoverLacs: 100, volume: 1000 },
+      { date: sessions[1], turnoverLacs: 100, volume: 1000 },
+      { date: sessions[2], turnoverLacs: 200, volume: 2000 },
+    ];
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(exactDuplicates, sessions, sessions[2], false, 2),
+      1.5
+    );
+
+    const conflictingPrior = [
+      { date: sessions[1], turnoverLacs: 100, volume: 1000 },
+      { date: sessions[1], turnoverLacs: 900, volume: 9000 },
+      { date: sessions[2], turnoverLacs: 200, volume: 2000 },
+    ];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflictingPrior, sessions, sessions[2], false, 2),
+      null
+    );
+
+    const conflictingLatest = [
+      { date: sessions[1], turnoverLacs: 100, volume: 1000 },
+      { date: sessions[2], turnoverLacs: 200, volume: 2000 },
+      { date: sessions[2], turnoverLacs: 300, volume: 3000 },
+    ];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflictingLatest, sessions, sessions[2], false, 2),
+      null
+    );
+  });
+
 describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and missing/corrupted Bhavcopy resilience', () => {
   it('distinguishes CSV 0 from "-", isolates EMA/SMA/RSI/ATR/changePct from zero-volume sessions, and avoids stretching 20-session baselines', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-vol-deliv-'));
@@ -679,4 +712,35 @@ describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and mis
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('rejects conflicting duplicate-date volume rows in latest RVOL and RVOL series calculations', () => {
+    const sessions = ['2026-11-23', '2026-11-24', '2026-11-25'];
+    const exactDuplicates = [
+      { date: sessions[0], volume: 100 },
+      { date: sessions[0], volume: 100 },
+      { date: sessions[1], volume: 100 },
+      { date: sessions[2], volume: 200 },
+    ];
+    assertClose(calculateMarketAlignedLatestRvol(exactDuplicates, sessions, sessions[2], 2), 2);
+    assertClose(calculateMarketAlignedRvolSeries(exactDuplicates, sessions, 2).get(sessions[2]) ?? null, 2);
+
+    const conflictingPrior = [
+      { date: sessions[0], volume: 100 },
+      { date: sessions[0], volume: 900 },
+      { date: sessions[1], volume: 100 },
+      { date: sessions[2], volume: 200 },
+    ];
+    assert.equal(calculateMarketAlignedLatestRvol(conflictingPrior, sessions, sessions[2], 2), null);
+    assert.equal(calculateMarketAlignedRvolSeries(conflictingPrior, sessions, 2).get(sessions[2]), null);
+
+    const conflictingCurrent = [
+      { date: sessions[0], volume: 100 },
+      { date: sessions[1], volume: 100 },
+      { date: sessions[2], volume: 200 },
+      { date: sessions[2], volume: 300 },
+    ];
+    assert.equal(calculateMarketAlignedLatestRvol(conflictingCurrent, sessions, sessions[2], 2), null);
+    assert.equal(calculateMarketAlignedRvolSeries(conflictingCurrent, sessions, 2).get(sessions[2]), null);
+  });
+
 });

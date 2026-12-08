@@ -59,21 +59,26 @@ function getHeatmapTone(pct: number | null | undefined): HeatTone {
   };
 }
 
-function computeComposite(sec: SectorSentimentItem): number {
+function computeComposite(sec: SectorSentimentItem): number | null {
   if (typeof sec.emaTrendCompositePct === 'number' && Number.isFinite(sec.emaTrendCompositePct)) {
     return sec.emaTrendCompositePct;
   }
-  const parts: number[] = [sec.aboveEma21Pct];
-  if (typeof sec.aboveEma44Pct === 'number' && Number.isFinite(sec.aboveEma44Pct)) {
+  const parts: number[] = [];
+  if ((sec.ema21EligibleCount ?? 0) > 0 && Number.isFinite(sec.aboveEma21Pct)) {
+    parts.push(sec.aboveEma21Pct);
+  }
+  if ((sec.ema44EligibleCount ?? 0) > 0 && typeof sec.aboveEma44Pct === 'number' && Number.isFinite(sec.aboveEma44Pct)) {
     parts.push(sec.aboveEma44Pct);
   }
-  if (typeof sec.ema21Above44Pct === 'number' && Number.isFinite(sec.ema21Above44Pct)) {
+  if ((sec.ema21And44EligibleCount ?? 0) > 0 && typeof sec.ema21Above44Pct === 'number' && Number.isFinite(sec.ema21Above44Pct)) {
     parts.push(sec.ema21Above44Pct);
   }
-  if (sec.aboveEma200Pct !== null && sec.aboveEma200Pct !== undefined) {
+  if ((sec.ema200SampleCount ?? 0) > 0 && typeof sec.aboveEma200Pct === 'number' && Number.isFinite(sec.aboveEma200Pct)) {
     parts.push(sec.aboveEma200Pct);
   }
-  return Number((parts.reduce((a, b) => a + b, 0) / parts.length).toFixed(1));
+  return parts.length > 0
+    ? Number((parts.reduce((a, b) => a + b, 0) / parts.length).toFixed(1))
+    : null;
 }
 
 export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
@@ -89,10 +94,10 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
 
   const enrichedSectors = useMemo(() => {
     return sectors.map((sec) => {
-      const ema21Pct = sec.aboveEma21Pct;
-      const ema44Pct = sec.aboveEma44Pct ?? 0;
-      const ema200Pct = sec.aboveEma200Pct ?? null;
-      const stackPct = sec.ema21Above44Pct ?? 0;
+      const ema21Pct = (sec.ema21EligibleCount ?? 0) > 0 ? sec.aboveEma21Pct : null;
+      const ema44Pct = (sec.ema44EligibleCount ?? 0) > 0 ? sec.aboveEma44Pct ?? null : null;
+      const ema200Pct = (sec.ema200SampleCount ?? 0) > 0 ? sec.aboveEma200Pct ?? null : null;
+      const stackPct = (sec.ema21And44EligibleCount ?? 0) > 0 ? sec.ema21Above44Pct ?? null : null;
       const compositePct = computeComposite(sec);
       return {
         ...sec,
@@ -109,32 +114,33 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
     let bullish = 0;
     let neutral = 0;
     let weak = 0;
+    let unavailable = 0;
     for (const s of enrichedSectors) {
-      if (s.compositePct >= 55) bullish++;
+      if (s.compositePct === null) unavailable++;
+      else if (s.compositePct >= 55) bullish++;
       else if (s.compositePct >= 40) neutral++;
       else weak++;
     }
-    return { bullish, neutral, weak };
+    return { bullish, neutral, weak, unavailable };
   }, [enrichedSectors]);
 
   const visibleSectors = useMemo(() => {
     const filtered = enrichedSectors.filter((s) => {
+      if (s.compositePct === null) return filterBand === 'ALL';
       if (filterBand === 'BULLISH') return s.compositePct >= 55;
       if (filterBand === 'NEUTRAL') return s.compositePct >= 40 && s.compositePct < 55;
       if (filterBand === 'WEAK') return s.compositePct < 40;
       return true;
     });
+    const sortValue = (value: number | null | undefined) =>
+      typeof value === 'number' && Number.isFinite(value) ? value : -1;
 
     return [...filtered].sort((a, b) => {
-      if (sortBy === 'EMA21') return b.ema21Pct - a.ema21Pct;
-      if (sortBy === 'EMA44') return b.ema44Pct - a.ema44Pct;
-      if (sortBy === 'EMA200') {
-        const av = a.ema200Pct ?? -1;
-        const bv = b.ema200Pct ?? -1;
-        return bv - av;
-      }
-      if (sortBy === 'STACK21_44') return b.stackPct - a.stackPct;
-      return b.compositePct - a.compositePct;
+      if (sortBy === 'EMA21') return sortValue(b.ema21Pct) - sortValue(a.ema21Pct);
+      if (sortBy === 'EMA44') return sortValue(b.ema44Pct) - sortValue(a.ema44Pct);
+      if (sortBy === 'EMA200') return sortValue(b.ema200Pct) - sortValue(a.ema200Pct);
+      if (sortBy === 'STACK21_44') return sortValue(b.stackPct) - sortValue(a.stackPct);
+      return sortValue(b.compositePct) - sortValue(a.compositePct);
     });
   }, [enrichedSectors, filterBand, sortBy]);
 
@@ -150,10 +156,10 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
     return null;
   }
 
-  const m21Tone = getHeatmapTone(marketSentiment.aboveEma21Pct);
-  const m44Tone = getHeatmapTone(marketSentiment.aboveEma44Pct ?? null);
-  const m200Tone = getHeatmapTone(marketSentiment.aboveEma200Pct);
-  const mStackTone = getHeatmapTone(marketSentiment.aboveEma21And44Pct ?? null);
+  const m21Tone = getHeatmapTone((marketSentiment.ema21EligibleCount ?? 0) > 0 ? marketSentiment.aboveEma21Pct : null);
+  const m44Tone = getHeatmapTone((marketSentiment.ema44EligibleCount ?? 0) > 0 ? marketSentiment.aboveEma44Pct ?? null : null);
+  const m200Tone = getHeatmapTone((marketSentiment.ema200SampleCount ?? 0) > 0 ? marketSentiment.aboveEma200Pct : null);
+  const mStackTone = getHeatmapTone((marketSentiment.ema21And44EligibleCount ?? 0) > 0 ? marketSentiment.aboveEma21And44Pct ?? null : null);
 
   return (
     <section
@@ -202,7 +208,7 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
         >
           <div className="text-[11px] opacity-85 font-medium">Market &gt; EMA 21</div>
           <div className="mt-0.5 flex items-baseline justify-between font-mono font-bold tabular-nums">
-            <span className="text-base">{marketSentiment.aboveEma21Pct.toFixed(1)}%</span>
+            <span className="text-base">{(marketSentiment.ema21EligibleCount ?? 0) > 0 ? `${marketSentiment.aboveEma21Pct.toFixed(1)}%` : 'N/A'}</span>
             <span className="text-[10px] font-semibold">
               {marketSentiment.ema21EligibleCount
                 ? `${marketSentiment.aboveEma21Count ?? 0}/${marketSentiment.ema21EligibleCount}`
@@ -222,7 +228,7 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
           <div className="text-[11px] opacity-85 font-medium">Market &gt; EMA 44</div>
           <div className="mt-0.5 flex items-baseline justify-between font-mono font-bold tabular-nums">
             <span className="text-base">
-              {marketSentiment.aboveEma44Pct !== undefined
+              {(marketSentiment.ema44EligibleCount ?? 0) > 0 && marketSentiment.aboveEma44Pct !== undefined
                 ? `${marketSentiment.aboveEma44Pct.toFixed(1)}%`
                 : 'N/A'}
             </span>
@@ -275,7 +281,7 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
           </div>
           <div className="mt-0.5 flex items-baseline justify-between font-mono font-bold tabular-nums">
             <span className="text-base">
-              {(marketSentiment.aboveEma21And44Pct ?? 0).toFixed(1)}%
+              {(marketSentiment.ema21And44EligibleCount ?? 0) > 0 ? `${(marketSentiment.aboveEma21And44Pct ?? 0).toFixed(1)}%` : 'N/A'}
             </span>
             <span className="text-[10px] font-semibold">
               {marketSentiment.ema21And44EligibleCount
@@ -472,7 +478,7 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
                         }
                         className={`rounded border px-2 py-1.5 text-center font-mono tabular-nums ${t21.cellClass}`}
                       >
-                        <div className="font-bold text-xs">{sec.ema21Pct.toFixed(1)}%</div>
+                        <div className="font-bold text-xs">{sec.ema21Pct !== null ? `${sec.ema21Pct.toFixed(1)}%` : 'N/A'}</div>
                         <div className="text-[10px] opacity-85">
                           {ema21Den > 0 ? `${ema21Num}/${ema21Den}` : t21.label}
                         </div>
@@ -489,7 +495,7 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
                         }
                         className={`rounded border px-2 py-1.5 text-center font-mono tabular-nums ${t44.cellClass}`}
                       >
-                        <div className="font-bold text-xs">{sec.ema44Pct.toFixed(1)}%</div>
+                        <div className="font-bold text-xs">{sec.ema44Pct !== null ? `${sec.ema44Pct.toFixed(1)}%` : 'N/A'}</div>
                         <div className="text-[10px] opacity-85">
                           {ema44Den > 0 ? `${ema44Num}/${ema44Den}` : t44.label}
                         </div>
@@ -520,7 +526,7 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
                       <div
                         className={`rounded border px-2 py-1.5 text-center font-mono tabular-nums ${tStack.cellClass}`}
                       >
-                        <div className="font-bold text-xs">{sec.stackPct.toFixed(1)}%</div>
+                        <div className="font-bold text-xs">{sec.stackPct !== null ? `${sec.stackPct.toFixed(1)}%` : 'N/A'}</div>
                         <div className="text-[10px] opacity-85">
                           {sec.ema21Cross44Count ? `+${sec.ema21Cross44Count} ×5D` : tStack.label}
                         </div>
@@ -532,7 +538,7 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
                       <div
                         className={`rounded border px-2 py-1.5 text-center font-mono tabular-nums ${tComp.cellClass}`}
                       >
-                        <div className="font-bold text-xs">{sec.compositePct.toFixed(1)}%</div>
+                        <div className="font-bold text-xs">{sec.compositePct !== null ? `${sec.compositePct.toFixed(1)}%` : 'N/A'}</div>
                         <div className="text-[10px] opacity-85">{tComp.label}</div>
                       </div>
                     </td>

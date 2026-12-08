@@ -5,8 +5,12 @@ import {
   computeFunnelTierCounts,
   computeSequentialFunnelMetrics,
   isValidatedDeliveryAB,
+  isDeliveryABCategory,
+  isDelivQtyExpanding,
   partitionFunnelTiers,
   resolveValidatedDeliveryCategory,
+  resolveEffectiveSwingTier,
+  resolveRvolBandFromEvidence,
   type SequentialFunnelRowInput,
   type SwingTierCriteriaInput,
 } from './funnelClassifier.ts';
@@ -118,9 +122,37 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     );
   });
 
+  it('fails closed on missing EMA and non-finite numeric tier evidence', () => {
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ aboveEma21: null, rvol: 1.2, rvolBand: 'LOW' })),
+      'NONE',
+      'Missing EMA21 cannot qualify T1/T2, and low RVOL cannot fall back to T3'
+    );
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ avgTurnover20DCr: Number.POSITIVE_INFINITY })),
+      'NONE',
+      'Non-finite turnover cannot pass liquidity'
+    );
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ delivQtyRatio: Number.NaN })),
+      'NONE',
+      'Non-finite delivery quantity ratio cannot pass T2'
+    );
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ rsi14: Number.POSITIVE_INFINITY })),
+      'TIER_2_ACCUMULATION',
+      'Invalid RSI blocks only T1; valid T2 evidence remains sufficient'
+    );
+  });
+
   it('returns NONE if 20D Turnover < 1.5 Cr or T3 lacks Green Candle / RVOL > 1.50', () => {
     assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: 1.49 })), 'NONE');
     assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: null })), 'NONE');
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ liquidityPass: undefined })),
+      'NONE',
+      'A numeric turnover alone cannot replace the explicit liquidity integrity/pass flag'
+    );
     // Fails Delivery A/B AND is red candle -> cannot be T3
     assert.equal(
       classifySwingTier(baseT1Candidate({ deliveryCategory: 'NONE', changePct: -1.0 })),
@@ -131,12 +163,33 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
       classifySwingTier(baseT1Candidate({ deliveryCategory: 'NONE', rvol: 1.4, rvolBand: 'LOW' })),
       'NONE'
     );
+    // An upstream WAIT_FOR_DATA gate must clear the numeric source as well as its band.
+    const gatedRvol: number | null = null;
+    assert.equal(resolveRvolBandFromEvidence(gatedRvol), 'WAIT_FOR_DATA');
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ deliveryCategory: 'NONE', rvol: gatedRvol, rvolBand: 'WAIT_FOR_DATA', changePct: 1.2 })),
+      'NONE'
+    );
     // Missing technical metrics (null rvol / changePct) must never false-pass into T1, T2, or T3
     assert.equal(
       classifySwingTier(
         baseT1Candidate({ deliveryCategory: 'NONE', rvol: null, rvolBand: 'LOW', changePct: null })
       ),
       'NONE'
+    );
+    assert.equal(
+      classifySwingTier(
+        baseT1Candidate({ deliveryCategory: 'NONE', rvol: null, rvolBand: 'HIGH', changePct: 1.2 })
+      ),
+      'NONE',
+      'A stale HIGH band cannot replace missing numeric RVOL evidence'
+    );
+    assert.equal(
+      classifySwingTier(
+        baseT1Candidate({ deliveryCategory: 'NONE', rvol: 1.8, rvolBand: 'LOW', changePct: 1.2 })
+      ),
+      'TIER_3_RVOL_WATCH',
+      'Numeric RVOL evidence, not a cached band label, determines T3 eligibility'
     );
     // Invalid Cycle A/B (`NONE`) + null RSI + high RVOL red candle stays NONE
     assert.equal(
@@ -202,6 +255,31 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
   });
 });
 
+describe('Effective tier resolution ignores cached display labels', () => {
+  it('recomputes tier filters from current evidence instead of trusting stored swingTier', () => {
+    const staleT1 = {
+      symbol: 'STALE_T1',
+      swingTier: 'TIER_1_READY' as const,
+      ...baseT1Candidate({ rvol: 1.2, changePct: 1.0, rsi14: 60 }),
+    };
+    assert.equal(resolveEffectiveSwingTier(staleT1), 'TIER_2_ACCUMULATION');
+
+    const staleT2 = {
+      symbol: 'STALE_T2',
+      swingTier: 'TIER_2_ACCUMULATION' as const,
+      ...baseT1Candidate({ deliveryCategory: 'NONE', aboveEma21: false, rvol: 1.8, changePct: 1.0 }),
+    };
+    assert.equal(resolveEffectiveSwingTier(staleT2), 'TIER_3_RVOL_WATCH');
+
+    const staleT3 = {
+      symbol: 'STALE_T3',
+      swingTier: 'TIER_3_RVOL_WATCH' as const,
+      ...baseT1Candidate({ liquidityPass: false }),
+    };
+    assert.equal(resolveEffectiveSwingTier(staleT3), 'NONE');
+  });
+});
+
 describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligible T1/T2/T3 stocks)', () => {
   it('applies filters strictly sequentially so every subsequent stage is <= previous and no eligible T1/T2/T3 stock is dropped', () => {
     const rows: SequentialFunnelRowInput[] = [
@@ -257,7 +335,18 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
     );
   });
 
-  it('guarantees T1 + T2 + T3 equals total Watchlist (26 + 28 + 91 = 145) with zero duplicate symbols across tiers', () => {
+  it('accepts semantically identical duplicate rows even when object property order differs', () => {
+    const first = { symbol: 'ORDER_TEST', ...baseT1Candidate() };
+    const reordered = Object.fromEntries(Object.entries(first).reverse()) as typeof first;
+
+    const buckets = partitionFunnelTiers([first, reordered]);
+    assert.equal(buckets.tier1.length, 1);
+    assert.equal(buckets.tier2.length, 0);
+    assert.equal(buckets.tier3.length, 0);
+    assert.equal(buckets.none.length, 0);
+  });
+
+  it('routes conflicting duplicate symbols to NONE and preserves 144 unique tiered symbols (26 + 27 + 91)', () => {
     const stocks: Array<SwingTierCriteriaInput & { symbol: string }> = [];
 
     for (let i = 0; i < 26; i++) {
@@ -284,13 +373,14 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
     const buckets = partitionFunnelTiers(stocks);
     assert.equal(buckets.tier1.length, 26);
-    assert.equal(buckets.tier2.length, 28);
+    assert.equal(buckets.tier2.length, 27, 'Conflicting duplicate T2_0 must not be counted as eligible');
     assert.equal(buckets.tier3.length, 91);
-    assert.equal(buckets.none.length, 1);
+    assert.equal(buckets.none.length, 2, 'Conflicting duplicate T2_0 must be quarantined in NONE');
 
     const t1Set = new Set(buckets.tier1.map((s) => s.symbol));
     const t2Set = new Set(buckets.tier2.map((s) => s.symbol));
     const t3Set = new Set(buckets.tier3.map((s) => s.symbol));
+    assert.ok(buckets.none.some((s) => s.symbol === 'T2_0'), 'Conflicting duplicate symbol must be quarantined, not arbitrarily assigned to T2');
 
     // Strictly zero intersection between T1, T2, and T3
     for (const sym of t1Set) {
@@ -322,36 +412,92 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
     const counts = computeFunnelTierCounts(classifiedRows);
     assert.equal(counts.tier1ReadyCount, 26);
-    assert.equal(counts.tier2AccumulationCount, 28);
+    assert.equal(counts.tier2AccumulationCount, 27, 'Conflicting duplicate T2_0 is quarantined');
     assert.equal(counts.tier3RvolWatchCount, 91);
-    assert.equal(counts.tieredWatchlistCount, 145);
+    assert.equal(counts.tieredWatchlistCount, 144);
 
     const metrics = computeSequentialFunnelMetrics(classifiedRows);
     assert.equal(metrics.tier1ReadyCount, 26);
-    assert.equal(metrics.tier2AccumulationCount, 28);
+    assert.equal(metrics.tier2AccumulationCount, 27, 'Conflicting duplicate T2_0 is quarantined');
     assert.equal(metrics.tier3RvolWatchCount, 91);
-    assert.equal(metrics.tieredWatchlistCount, 145);
+    assert.equal(metrics.tieredWatchlistCount, 144);
   });
 });
 
 describe('Latest-five-session Delivery A/B eligibility', () => {
-  it('accepts A_ONLY and A_AND_B; retains legacy B_ONLY compatibility', () => {
-    const noStreakMetadata = { valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
+  it('accepts A_ONLY and A_AND_B but rejects impossible legacy B_ONLY labels', () => {
+    const noStreakMetadata = { series: 'EQ', valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
     }), 'A_AND_B');
     assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'B_ONLY', ...noStreakMetadata,
-    }), 'B_ONLY');
+      deliveryCategory: 'B_ONLY' as never, ...noStreakMetadata,
+    }), 'NONE');
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
     }), true);
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'B_ONLY', ...noStreakMetadata,
-    }), true);
+    }), false);
+    assert.equal(isDeliveryABCategory('B_ONLY'), false, 'Legacy B_ONLY is not a current funnel A/B category');
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_ONLY', ...noStreakMetadata,
     }), true);
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ deliveryCategory: 'B_ONLY' })),
+      'NONE',
+      'A legacy B_ONLY label cannot qualify a current T1/T2 candidate'
+    );
+  });
+
+  it('requires a known NSE EQ series before any delivery A/B category enters the funnel', () => {
+    assert.equal(resolveValidatedDeliveryCategory({
+      deliveryCategory: 'A_ONLY',
+    }), 'WAIT_FOR_DATA');
+    assert.equal(resolveValidatedDeliveryCategory({
+      series: 'EQ',
+      deliveryCategory: 'A_ONLY',
+    }), 'A_ONLY');
+    for (const series of ['SM', 'ST', 'ETF', 'BE', 'BZ']) {
+      assert.equal(
+        resolveValidatedDeliveryCategory({ series, deliveryCategory: 'A_AND_B' }),
+        'NONE',
+        `${series} cannot enter the EQ Delivery A/B funnel`
+      );
+      const metrics = computeSequentialFunnelMetrics([{
+        symbol: `${series}_TEST`,
+        series,
+        deliveryCategory: 'A_AND_B',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 12,
+        aboveEma21: true,
+        delivQtyRatio: 1.5,
+        rvol: 2,
+        rvolBand: 'HIGH',
+        changePct: 1.5,
+        rsi14: 60,
+        swingTier: 'TIER_1_READY',
+      }]);
+      assert.equal(metrics.funnelStep2FlowCount, 0, `${series} cannot enter sequential delivery flow`);
+      assert.equal(metrics.deliveryAorBUnion, 0);
+    }
+    const missingSeriesMetrics = computeSequentialFunnelMetrics([{
+      symbol: 'NO_SERIES',
+      deliveryCategory: 'A_AND_B',
+      liquidityPass: true,
+      liquidityTier: 'STRONG',
+      avgTurnover20DCr: 12,
+      aboveEma21: true,
+      delivQtyRatio: 1.5,
+      rvol: 2,
+      rvolBand: 'HIGH',
+      changePct: 1.5,
+      rsi14: 60,
+      swingTier: 'TIER_1_READY',
+    }]);
+    assert.equal(missingSeriesMetrics.funnelStep2FlowCount, 0);
+    assert.equal(missingSeriesMetrics.deliveryAorBUnion, 0);
   });
 
   it('does not require five rolling windows or a 30-session diagnostic count for T1/T2', () => {
@@ -369,11 +515,12 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
       maxConsecutiveRolling5dGt60: 0,
       valid30dCount: undefined,
     });
-    assert.equal(classifySwingTier(bOnlyCandidate), 'TIER_1_READY');
+    assert.equal(classifySwingTier(bOnlyCandidate), 'NONE');
   });
 
   it('qualifies A_ONLY for T1/T2 and preserves strict T3 fallback for non-qualified delivery', () => {
     assert.equal(resolveValidatedDeliveryCategory({
+      series: 'EQ',
       deliveryCategory: 'A_ONLY',
       valid30dCount: 10,
       maxConsecutiveRolling5dGt60: 5,
@@ -396,6 +543,121 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
 
 
 describe('Fail-closed tier count reconciliation', () => {
+  it('fails closed when duplicate symbols carry conflicting tier evidence', () => {
+    const conflictingRows: SequentialFunnelRowInput[] = [
+      {
+        symbol: 'DUPLICATE_CONFLICT',
+        series: 'EQ',
+        deliveryCategory: 'A_AND_B',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 12,
+        aboveEma21: true,
+        delivQtyRatio: 1.4,
+        rvol: 1.8,
+        rvolBand: 'HIGH',
+        changePct: 1.2,
+        rsi14: 60,
+        swingTier: 'TIER_1_READY',
+      },
+      {
+        symbol: 'DUPLICATE_CONFLICT',
+        series: 'EQ',
+        deliveryCategory: 'NONE',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 12,
+        aboveEma21: false,
+        delivQtyRatio: 0.8,
+        rvol: 1.1,
+        rvolBand: 'LOW',
+        changePct: -0.5,
+        rsi14: 40,
+        swingTier: 'NONE',
+      },
+    ];
+
+    const counts = computeFunnelTierCounts(conflictingRows);
+    assert.equal(counts.universeMainboard, 1);
+    assert.equal(counts.tieredWatchlistCount, 0);
+    assert.equal(counts.noneCount, 1);
+
+    const metrics = computeSequentialFunnelMetrics(conflictingRows);
+    assert.equal(metrics.universeMainboard, 1);
+    assert.equal(metrics.funnelStep2FlowCount, 0);
+    assert.equal(metrics.sequentialTieredCount, 0);
+    assert.equal(metrics.tieredWatchlistCount, 0);
+  });
+
+  it('does not use cached tier labels or bands when numeric delivery/RVOL evidence is missing', () => {
+    assert.equal(
+      isDelivQtyExpanding({ delivQtyRatio: undefined, swingTier: 'TIER_2_ACCUMULATION' }),
+      false,
+      'A cached T2 label cannot substitute for the numeric delivery-quantity ratio'
+    );
+
+    const rows: SequentialFunnelRowInput[] = [
+      {
+        symbol: 'STALE_HIGH_BAND',
+        series: 'EQ',
+        deliveryCategory: 'NONE',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 2,
+        rvol: null,
+        rvolBand: 'HIGH',
+        changePct: 1.2,
+        swingTier: 'TIER_3_RVOL_WATCH',
+      },
+      {
+        symbol: 'VALID_T2_WAIT_RVOL',
+        series: 'EQ',
+        deliveryCategory: 'A_AND_B',
+        valid30dSessions: 5,
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 2,
+        aboveEma21: true,
+        delivQtyRatio: 1.3,
+        rvol: null,
+        rvolBand: 'HIGH',
+        changePct: 0.2,
+        swingTier: 'TIER_2_ACCUMULATION',
+      },
+    ];
+    const metrics = computeSequentialFunnelMetrics(rows);
+    assert.equal(metrics.funnelStep2FlowCount, 1, 'Only the validated Delivery A/B row may enter Step 2');
+    assert.equal(metrics.funnelStep4TriggerCount, 1, 'The T2 row enters Step 4 through explicit delivery expansion');
+    assert.equal(metrics.tier3RvolWatchCount, 0, 'A cached HIGH band with null numeric RVOL cannot create T3');
+    assert.equal(metrics.tier2AccumulationCount, 1);
+    assert.equal(metrics.rvolHighInLiquidUnion, 0);
+    assert.equal(metrics.rvolWaitInLiquidUnion, 1);
+  });
+
+  it('excludes legacy B_ONLY from current delivery funnel counts', () => {
+    const metrics = computeSequentialFunnelMetrics([{
+      symbol: 'LEGACY_B_ONLY',
+      series: 'EQ',
+      deliveryCategory: 'B_ONLY',
+      rvolBand: 'LOW',
+      liquidityPass: true,
+      liquidityTier: 'STRONG',
+      avgTurnover20DCr: 2,
+      aboveEma21: true,
+      delivQtyRatio: 1.3,
+      rvol: 1.1,
+      changePct: 0.5,
+      rsi14: 55,
+      swingTier: 'TIER_2_ACCUMULATION',
+    }]);
+
+    assert.equal(metrics.deliveryAorBUnion, 0);
+    assert.equal(metrics.deliveryBOnly, 0);
+    assert.equal(metrics.funnelStep2FlowCount, 0);
+    assert.equal(metrics.tier2AccumulationCount, 0);
+    assert.equal(metrics.tieredWatchlistCount, 0);
+  });
+
   it('recomputes cached tier labels from explicit data and demotes incomplete T1/T2 to NONE or T3', () => {
     const rows: SequentialFunnelRowInput[] = [
       {
@@ -457,5 +719,33 @@ describe('Mainboard series gate', () => {
       classifySwingTier(baseT1Candidate({ series: 'BZ', deliveryCategory: 'A_AND_B' })),
       'TIER_3_RVOL_WATCH'
     );
+  });
+});
+
+
+describe('Tier identity validation', () => {
+  it('routes missing or blank symbols to NONE and excludes them from sequential flow', () => {
+    const missingIdentity = { ...baseT1Candidate(), symbol: '   ' };
+    const buckets = partitionFunnelTiers([missingIdentity]);
+    assert.equal(buckets.tier1.length, 0);
+    assert.equal(buckets.tier2.length, 0);
+    assert.equal(buckets.tier3.length, 0);
+    assert.equal(buckets.none.length, 1);
+
+    const counts = computeFunnelTierCounts([{
+      ...missingIdentity,
+      swingTier: 'TIER_1_READY',
+    }]);
+    assert.equal(counts.tieredWatchlistCount, 0);
+    assert.equal(counts.noneCount, 1);
+
+    const metrics = computeSequentialFunnelMetrics([{
+      ...missingIdentity,
+      liquidityTier: 'STRONG',
+      swingTier: 'TIER_1_READY',
+    } as SequentialFunnelRowInput]);
+    assert.equal(metrics.universeMainboard, 1);
+    assert.equal(metrics.funnelStep2FlowCount, 0);
+    assert.equal(metrics.sequentialTieredCount, 0);
   });
 });

@@ -30,6 +30,7 @@ import {
   calculateMarketAlignedLatestRvol,
   calculateMarketAlignedRvolSeries,
   calculateUpDownVolumeRatio10D,
+  calculateMarketAlignedReturnPct,
   calculateWilderRsiSeries,
   type NumericInput,
 } from './technicalIndicators.ts';
@@ -39,8 +40,11 @@ import {
   computeSequentialFunnelMetrics,
   isDeliveryABCategory,
   isDelivQtyExpanding,
+  isHighRvolEvidence,
+  resolveRvolBandFromEvidence,
   isValidatedDeliveryAB,
   resolveValidatedDeliveryCategory,
+  resolveEffectiveSwingTier,
 } from './funnelClassifier.ts';
 import {
   CONFLICT_SERIES_TOKEN,
@@ -68,7 +72,7 @@ import {
   isYahooFundamentalSourceLabel,
 } from './fundamentalAudit.ts';
 import {
-  computeNiftyRelativeStrength,
+  computeNiftyRelativeStrengthForHistory,
   getNiftyReturn1mPctForDate,
   type NiftyBenchmarkBar,
 } from './niftyRelativeStrength.ts';
@@ -162,11 +166,8 @@ function isValidOhlcRange(row: DailyBhavRow): boolean {
     row.close <= row.high
   );
 }
-
 function isTradedPriceBar(row: DailyBhavRow): boolean {
   return (
-    !isUnknownOrConflictingSeries(row.series) &&
-    isValidOhlcRange(row) &&
     row.close !== null &&
     Number.isFinite(row.close) &&
     row.close > 0 &&
@@ -285,6 +286,7 @@ export class NsePipelineEngine {
   private initialized = false;
   private latestSessionDate = '';
   private sessionDates: string[] = [];
+  private expectedSessionDates: string[] = [];
   private bhavcopyAudit: BhavcopyArchiveAudit | null = null;
   private thresholds: Thresholds = {
     min_revenue_growth_pct: 0,
@@ -338,6 +340,7 @@ export class NsePipelineEngine {
     this.initialized = false;
     this.latestSessionDate = '';
     this.sessionDates = [];
+    this.expectedSessionDates = [];
     this.bhavcopyAudit = null;
     this.historyBySymbol.clear();
     this.fundamentalsBySymbol.clear();
@@ -585,6 +588,7 @@ export class NsePipelineEngine {
     return getNiftyReturn1mPctForDate({
       bars: this.niftyBenchmarkBars,
       targetDate: eodDate,
+      marketSessionDates: this.getExpectedMarketSessionDates(),
     });
   }
 
@@ -604,11 +608,10 @@ export class NsePipelineEngine {
       for (const sig of sessionSignals) {
         const hist = this.historyBySymbol.get(sig.symbol);
         if (!hist || hist.length === 0) continue;
-        const closes = hist
-          .filter((b) => b.date <= eodDate && isTradedPriceBar(b))
-          .map((b) => b.close as number);
-        const niftyRs = computeNiftyRelativeStrength({
-          stockCloses: closes,
+        const niftyRs = computeNiftyRelativeStrengthForHistory({
+          stockHistory: hist,
+          marketSessionDates: this.getExpectedMarketSessionDates(),
+          targetDate: eodDate,
           niftyReturn1mPct,
         });
         const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -630,10 +633,11 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (!hist || hist.length === 0) continue;
-      const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
       const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
-      const niftyRs = computeNiftyRelativeStrength({
-        stockCloses: closes,
+      const niftyRs = computeNiftyRelativeStrengthForHistory({
+        stockHistory: hist,
+        marketSessionDates: this.getExpectedMarketSessionDates(),
+        targetDate: row.latestDate,
         niftyReturn1mPct,
       });
       const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -673,11 +677,10 @@ export class NsePipelineEngine {
         for (const sig of sessionSignals) {
           const hist = this.historyBySymbol.get(sig.symbol);
           if (!hist || hist.length === 0) continue;
-          const closes = hist
-            .filter((b) => b.date <= eodDate && isTradedPriceBar(b))
-            .map((b) => b.close as number);
-          const niftyRs = computeNiftyRelativeStrength({
-            stockCloses: closes,
+          const niftyRs = computeNiftyRelativeStrengthForHistory({
+            stockHistory: hist,
+            marketSessionDates: this.getExpectedMarketSessionDates(),
+            targetDate: eodDate,
             niftyReturn1mPct,
           });
           const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -704,10 +707,11 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (hist && hist.length > 0) {
-        const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
         const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
-        const niftyRs = computeNiftyRelativeStrength({
-          stockCloses: closes,
+        const niftyRs = computeNiftyRelativeStrengthForHistory({
+          stockHistory: hist,
+          marketSessionDates: this.getExpectedMarketSessionDates(),
+          targetDate: row.latestDate,
           niftyReturn1mPct,
         });
         const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -2979,11 +2983,12 @@ export class NsePipelineEngine {
       }
     };
 
-    const eodSessionIdx = this.sessionDates.indexOf(eodDate);
+    const marketSessions = this.getExpectedMarketSessionDates();
+    const eodSessionIdx = marketSessions.indexOf(eodDate);
     const delivSessionWindow =
       eodSessionIdx >= 0
-        ? this.sessionDates.slice(Math.max(0, eodSessionIdx - 44), eodSessionIdx + 1)
-        : this.sessionDates.filter((d) => d <= eodDate).slice(-45);
+        ? marketSessions.slice(Math.max(0, eodSessionIdx - 44), eodSessionIdx + 1)
+        : marketSessions.filter((d) => d <= eodDate).slice(-45);
 
     persistSessionProgress('IN_PROGRESS', false);
 
@@ -3035,7 +3040,7 @@ export class NsePipelineEngine {
 
             const rvol = calculateMarketAlignedLatestRvol(
               hist,
-              this.sessionDates,
+              this.getExpectedMarketSessionDates(),
               eodDate,
               20
             );
@@ -3051,7 +3056,7 @@ export class NsePipelineEngine {
 
               const delivQtyRatio = computeDeliveryQuantityRatio(
                 hist,
-                this.sessionDates,
+                this.getExpectedMarketSessionDates(),
                 eodDate,
                 isIpo,
                 20,
@@ -3060,9 +3065,11 @@ export class NsePipelineEngine {
 
               const tradedHist = hist.filter(isTradedPriceBar);
               const closes = tradedHist.map((d) => d.close as number);
-              const ema21Series = this.computeEmaSeries(closes, 21);
-              const ema21 = closes.length >= 21 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
-              const aboveEma21 = ema21 !== null && latest.close > ema21;
+              // EMA21 is a real 21-traded-session indicator, not a shortened EMA proxy.
+              // Insufficient history remains unavailable and cannot qualify a setup.
+              const ema21Series = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
+              const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
+              const aboveEma21: boolean | null = ema21 !== null ? latest.close > ema21 : null;
 
               const rsi14 = closes.length >= 15 ? this.computeRsi14(closes, 14) : null;
               const atr14 = tradedHist.length >= 15 ? this.computeAtr14(tradedHist, 14) : null;
@@ -3196,8 +3203,10 @@ export class NsePipelineEngine {
                   gain3dPct,
                 });
 
-                const niftyRs = computeNiftyRelativeStrength({
-                  stockCloses: closes,
+                const niftyRs = computeNiftyRelativeStrengthForHistory({
+                  stockHistory: hist,
+                  marketSessionDates: this.getExpectedMarketSessionDates(),
+                  targetDate: eodDate,
                   niftyReturn1mPct: this.getNiftyReturn1mPctForDate(eodDate),
                 });
 
@@ -4008,6 +4017,7 @@ export class NsePipelineEngine {
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
     this.sessionDates = files.map((x) => x.iso);
+    this.expectedSessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
   }
@@ -4033,6 +4043,7 @@ export class NsePipelineEngine {
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
     this.sessionDates = files.map((x) => x.iso);
+    this.expectedSessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
   }
@@ -4383,7 +4394,7 @@ export class NsePipelineEngine {
       );
 
       // Preserve chronological trading dates while enforcing latest's series integrity (non-matching series days act as null gaps rather than collapsing timeline)
-      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.sessionDates);
+      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
       const isIpoAtDate = (dIso: string): boolean => {
         if (sym.endsWith('-RE') || isSeasonedCompany) return false;
         if (hasKnownFirstTrade) {
@@ -4430,29 +4441,27 @@ export class NsePipelineEngine {
           );
 
       // 20-Session RVOL aligned to actual NSE trading sessions (requires >=21 sessions: 20 prior + 1 current)
-      const rvol = calculateMarketAlignedLatestRvol(
+      const calculatedRvol = calculateMarketAlignedLatestRvol(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         20
       );
-      const rvolBand: RvolBand =
-        hasSeriesIssue || !recentHistoryComplete
-          ? 'WAIT_FOR_DATA'
-          : rvol === null
-            ? 'WAIT_FOR_DATA'
-            : rvol > 1.5
-              ? 'HIGH'
-              : 'LOW';
+      // The numeric field is the tier classifier's source of truth. Never retain a
+      // computable-looking RVOL while the row is explicitly marked WAIT_FOR_DATA.
+      const rvol: number | null =
+        hasSeriesIssue || !recentHistoryComplete ? null : calculatedRvol;
+      const rvolBand: RvolBand = resolveRvolBandFromEvidence(rvol);
 
       // 20-Session Delivery Quantity Ratio aligned to prior 20 NSE trading sessions (includes valid 0s, preserves nulls)
       const delivQtyEval = evaluateDeliveryQuantityRatio(
         history,
-        this.sessionDates,
+        turnoverSessionEvidence.marketSessionDates,
         this.latestSessionDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       const delivQtyRatio = hasSeriesIssue ? null : delivQtyEval.ratio;
 
@@ -4464,12 +4473,11 @@ export class NsePipelineEngine {
       // 20-Session Liquidity Check aligned to actual NSE trading sessions (adaptive >=2 sessions for IPO stocks)
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         history,
-        turnoverSessionEvidence.marketSessionDates,
+        this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         isIpo,
         20,
-        listingDate,
-        turnoverSessionEvidence.unavailableSessionDates
+        listingDate
       );
       let liquidityTier: LiquidityTier = 'WAIT_FOR_DATA';
       let liquidityPass = false;
@@ -4514,6 +4522,8 @@ export class NsePipelineEngine {
       const bhavEma200 =
         ema200Series.length > 0 ? (ema200Series[ema200Series.length - 1] ?? null) : null;
       const ema200 = bhavEma200 !== null ? Number(bhavEma200.toFixed(2)) : null;
+      const ema200Source = bhavEma200 !== null ? 'NSE_BHAVCOPY' : 'UNAVAILABLE';
+      const ema200AsOfDate = bhavEma200 !== null ? this.latestSessionDate : null;
       const aboveEma200 = ema200 !== null && refTradedClose !== null ? refTradedClose > ema200 : null;
       const ema21Strict =
         ema21FullSeries.length > 0 ? (ema21FullSeries[ema21FullSeries.length - 1] ?? null) : null;
@@ -4622,7 +4632,7 @@ export class NsePipelineEngine {
         epsCurrPeriod: fund?.epsCurrPeriod ?? '',
         avgPeRatio: fund?.trailingPE ?? null,
         correctionPct: 10,
-        marketSessionDates: this.sessionDates,
+        marketSessionDates: this.getExpectedMarketSessionDates(),
         series: latest.series,
         isT2tSeries,
         liquidityPass,
@@ -4650,7 +4660,7 @@ export class NsePipelineEngine {
             epsTtmPrev: fund?.epsTtmPrev ?? null,
             epsTtmCurr: fund?.epsTtmCurr ?? null,
             liveTrailingPE: fund?.trailingPE ?? null,
-            marketSessionDates: this.sessionDates,
+            marketSessionDates: this.getExpectedMarketSessionDates(),
           })
         : null;
 
@@ -4726,8 +4736,10 @@ export class NsePipelineEngine {
             : null,
       });
 
-      const niftyRs = computeNiftyRelativeStrength({
-        stockCloses: closes,
+      const niftyRs = computeNiftyRelativeStrengthForHistory({
+        stockHistory: history,
+        marketSessionDates: this.getExpectedMarketSessionDates(),
+        targetDate: latest.date,
         niftyReturn1mPct: this.getNiftyReturn1mPctForDate(latest.date),
       });
 
@@ -4805,6 +4817,8 @@ export class NsePipelineEngine {
         ema21,
         ema44,
         ema200,
+        ema200Source,
+        ema200AsOfDate,
         aboveSma20,
         aboveEma21,
         aboveEma44,
@@ -4868,12 +4882,32 @@ export class NsePipelineEngine {
     return this.xbrlBySymbol.get(symbol.trim().toUpperCase()) ?? [];
   }
 
+  private getEffectiveScreenerTier(r: ScreenerRow): SwingTier {
+    return resolveEffectiveSwingTier({
+      symbol: r.symbol,
+      swingTier: r.swingTier,
+      deliveryCategory: r.deliveryCategory,
+      series: r.series,
+      isT2tSeries: r.isT2tSeries,
+      maxConsecutiveRolling5dGt60: r.maxConsecutiveRolling5dGt60,
+      dailyGt60Count: r.dailyGt60Count,
+      valid30dSessions: r.valid30dSessions,
+      isIpo: r.isIpo,
+      rolling5dGt60Count: r.rolling5dGt60Count,
+      avgTurnover20DCr: r.avgTurnover20DCr,
+      liquidityPass: r.liquidityPass,
+      aboveEma21: r.aboveEma21,
+      delivQtyRatio: r.delivQtyRatio,
+      rvol: r.rvol,
+      rvolBand: resolveRvolBandFromEvidence(r.rvol),
+      changePct: r.changePct,
+      rsi14: r.rsi14,
+    });
+  }
+
   private isTieredSwingStock(r: ScreenerRow): boolean {
-    return (
-      r.swingTier === 'TIER_1_READY' ||
-      r.swingTier === 'TIER_2_ACCUMULATION' ||
-      r.swingTier === 'TIER_3_RVOL_WATCH'
-    );
+    const tier = this.getEffectiveScreenerTier(r);
+    return tier === 'TIER_1_READY' || tier === 'TIER_2_ACCUMULATION' || tier === 'TIER_3_RVOL_WATCH';
   }
 
   public isSymbolEligibleForFundamentalAudit(symbol: string): boolean {
@@ -4965,7 +4999,7 @@ export class NsePipelineEngine {
           if (chg > 0) deliveryExpandingUp++;
           else if (chg < 0) deliveryExpandingDown++;
         }
-        if (r.rvolBand === 'HIGH') {
+        if (isHighRvolEvidence(r)) {
           if (chg > 0) highRvolUp++;
           else if (chg < 0) highRvolDown++;
         }
@@ -5337,8 +5371,7 @@ export class NsePipelineEngine {
     const union = this.screenerRows.filter(
       (r) =>
         r.deliveryCategory === 'A_AND_B' ||
-        r.deliveryCategory === 'A_ONLY' ||
-        r.deliveryCategory === 'B_ONLY'
+        r.deliveryCategory === 'A_ONLY'
     );
     const liqPassInUnion = union.filter((r) => r.liquidityPass);
 
@@ -5350,7 +5383,7 @@ export class NsePipelineEngine {
     };
 
     const topDeliveryMovers = [...this.screenerRows]
-      .filter((r) => r.liquidityPass && (r.swingTier !== 'NONE' || r.rvolBand === 'HIGH'))
+      .filter((r) => r.liquidityPass && (this.isTieredSwingStock(r) || isHighRvolEvidence(r)))
       .sort((a, b) => {
         const tDiff = tierOrder[a.swingTier] - tierOrder[b.swingTier];
         if (tDiff !== 0) return tDiff;
@@ -5397,9 +5430,9 @@ export class NsePipelineEngine {
         rvolHighInLiquidUnion: seqFunnel.rvolHighInLiquidUnion,
         rvolLowInLiquidUnion: seqFunnel.rvolLowInLiquidUnion,
         rvolWaitInLiquidUnion: seqFunnel.rvolWaitInLiquidUnion,
-        rvolHighInUnion: union.filter((r) => r.rvolBand === 'HIGH').length,
-        rvolLowInUnion: union.filter((r) => r.rvolBand === 'LOW').length,
-        rvolWaitInUnion: union.filter((r) => r.rvolBand === 'WAIT_FOR_DATA').length,
+        rvolHighInUnion: union.filter(isHighRvolEvidence).length,
+        rvolLowInUnion: union.filter((r) => resolveRvolBandFromEvidence(r.rvol) === 'LOW').length,
+        rvolWaitInUnion: union.filter((r) => resolveRvolBandFromEvidence(r.rvol) === 'WAIT_FOR_DATA').length,
         fundamentalsCompleteInLiquidity: liqPassInUnion.filter(
           (r) => r.fundamentalCoverage === 'COMPLETE'
         ).length,
@@ -5536,11 +5569,11 @@ export class NsePipelineEngine {
       list = list.filter((r) => isValidatedDeliveryAB(r));
     } else if (delivery === 'UNION_OR_RVOL') {
       list = list.filter(
-        (r) => isValidatedDeliveryAB(r) || r.rvolBand === 'HIGH'
+        (r) => isValidatedDeliveryAB(r) || isHighRvolEvidence(r)
       );
     } else if (delivery === 'NON_AB_HIGH_RVOL') {
       list = list.filter(
-        (r) => !isValidatedDeliveryAB(r) && r.rvolBand === 'HIGH'
+        (r) => !isValidatedDeliveryAB(r) && isHighRvolEvidence(r)
       );
     } else if (delivery !== 'ALL') {
       list = list.filter((r) => resolveValidatedDeliveryCategory(r) === delivery);
@@ -5550,25 +5583,25 @@ export class NsePipelineEngine {
     if (rvol === 'HIGH_OR_DELIV_EXP') {
       list = list.filter(
         (r) =>
-          r.rvolBand === 'HIGH' ||
+          isHighRvolEvidence(r) ||
           (isValidatedDeliveryAB(r) && isDelivQtyExpanding(r))
       );
     } else if (rvol === 'LOW_DELIV_EXP') {
       list = list.filter(
         (r) =>
-          r.rvolBand !== 'HIGH' &&
+          resolveRvolBandFromEvidence(r.rvol) === 'LOW' &&
           isValidatedDeliveryAB(r) &&
           isDelivQtyExpanding(r)
       );
     } else if (rvol !== 'ALL') {
-      list = list.filter((r) => r.rvolBand === rvol);
+      list = list.filter((r) => resolveRvolBandFromEvidence(r.rvol) === rvol);
     }
 
     const liquidity = (params.liquidity || 'ALL').toUpperCase();
     if (liquidity === 'PASS') {
       list = list.filter((r) => r.liquidityPass);
     } else if (liquidity === 'BELOW_MIN') {
-      list = list.filter((r) => !r.liquidityPass);
+      list = list.filter((r) => r.liquidityTier === 'BELOW_MIN');
     }
 
     const fundamental = (params.fundamental || 'ALL').toUpperCase();
@@ -5589,13 +5622,16 @@ export class NsePipelineEngine {
 
     const swingTier = (params.swingTier || 'ALL').toUpperCase();
     if (swingTier === 'ANY_SWING') {
-      list = list.filter((r) => r.swingTier !== 'NONE');
+      list = list.filter((r) => this.isTieredSwingStock(r));
     } else if (swingTier === 'T1_T2') {
       list = list.filter(
-        (r) => r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
+        (r) => {
+          const tier = this.getEffectiveScreenerTier(r);
+          return tier === 'TIER_1_READY' || tier === 'TIER_2_ACCUMULATION';
+        }
       );
     } else if (swingTier !== 'ALL') {
-      list = list.filter((r) => r.swingTier === swingTier);
+      list = list.filter((r) => this.getEffectiveScreenerTier(r) === swingTier);
     }
 
     const uTurn = (params.uTurn || 'ALL').toUpperCase();
@@ -5793,7 +5829,7 @@ export class NsePipelineEngine {
       epsCurrPeriod: fund?.epsCurrPeriod ?? '',
       avgPeRatio:
         options?.avgPeRatio !== undefined ? options.avgPeRatio : (fund?.trailingPE ?? null),
-      marketSessionDates: this.sessionDates,
+      marketSessionDates: this.getExpectedMarketSessionDates(),
       series: row.series,
       isT2tSeries: row.isT2tSeries,
       liquidityPass: row.liquidityPass,
@@ -5819,7 +5855,7 @@ export class NsePipelineEngine {
       epsTtmPrev: fund?.epsTtmPrev ?? null,
       epsTtmCurr: fund?.epsTtmCurr ?? null,
       liveTrailingPE: fund?.trailingPE ?? null,
-      marketSessionDates: this.sessionDates,
+      marketSessionDates: this.getExpectedMarketSessionDates(),
     });
   }
 
@@ -6028,10 +6064,22 @@ export class NsePipelineEngine {
       }
     }
 
-    const ema21Traded = this.computeEmaSeries(tradedCloses, 21);
+    const ema21Period =
+      tradedCloses.length >= 21
+        ? 21
+        : summary.isIpo && tradedCloses.length >= 3
+          ? tradedCloses.length
+          : 21;
+    const rsi14Period =
+      tradedCloses.length >= 15
+        ? 14
+        : summary.isIpo && tradedCloses.length >= 4
+          ? tradedCloses.length - 1
+          : 14;
+    const ema21Traded = this.computeEmaSeries(tradedCloses, ema21Period);
     const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
-    const rsi14Traded = calculateWilderRsiSeries(tradedCloses, 14);
-    const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.sessionDates, 20);
+    const rsi14Traded = calculateWilderRsiSeries(tradedCloses, rsi14Period);
+    const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.getExpectedMarketSessionDates(), 20);
 
     const historyWithMa = rawHistory.map((row, idx) => {
       const tradedPos = tradedPosByRawIdx.get(idx);
@@ -6130,9 +6178,13 @@ export class NsePipelineEngine {
     };
   }
 
+  private getExpectedMarketSessionDates(): string[] {
+    return this.expectedSessionDates.length > 0 ? this.expectedSessionDates : this.sessionDates;
+  }
+
   public getTradingSessionDates(): string[] {
     this.ensureLoaded();
-    return [...this.sessionDates];
+    return [...this.getExpectedMarketSessionDates()];
   }
 
   public getBacktestContext(symbol: string): {
@@ -6197,7 +6249,7 @@ export class NsePipelineEngine {
       latestDate: summary.latestDate,
       history: rawHistory,
       signals: this.signalsBySymbol.get(sym) ?? [],
-      marketSessionDates: [...this.sessionDates],
+      marketSessionDates: this.getExpectedMarketSessionDates(),
       rootDir: this.getRootDir(),
       isIpoAtDate,
     };
@@ -6634,15 +6686,14 @@ export class NsePipelineEngine {
       if (!sec) continue;
       const hist = this.historyBySymbol.get(r.symbol);
       if (!hist) continue;
-      const closes = hist
-        .map((bar) => bar.close)
-        .filter((close): close is number => typeof close === 'number' && Number.isFinite(close) && close > 0);
-      // 21 valid closes represent 20 completed NSE session-to-session intervals.
-      if (closes.length < 21) continue;
-      const baseClose = closes[closes.length - 21];
-      const latestClose = closes[closes.length - 1];
-      if (baseClose <= 0 || latestClose <= 0) continue;
-      const ret1m = ((latestClose - baseClose) / baseClose) * 100;
+      const ret1m = calculateMarketAlignedReturnPct(
+        hist,
+        this.getExpectedMarketSessionDates(),
+        this.getAuditRefDateIso(),
+        20
+      );
+      // Do not stretch a 20-session return across missing/corrupt stock observations.
+      if (ret1m === null) continue;
       const key = sec.toUpperCase();
       const cur = sums.get(key) || { sum: 0, count: 0 };
       cur.sum += ret1m;
@@ -6719,7 +6770,7 @@ export class NsePipelineEngine {
         if (chg > 0) deliveryExpandingUp++;
         else if (chg < 0) deliveryExpandingDown++;
       }
-      if (r.rvolBand === 'HIGH') {
+      if (isHighRvolEvidence(r)) {
         highRvolCount++;
         if (chg > 0) highRvolUp++;
         else if (chg < 0) highRvolDown++;
@@ -6730,8 +6781,7 @@ export class NsePipelineEngine {
       }
       if (
         r.deliveryCategory === 'A_AND_B' ||
-        r.deliveryCategory === 'A_ONLY' ||
-        r.deliveryCategory === 'B_ONLY'
+        r.deliveryCategory === 'A_ONLY'
       ) {
         abUnionCount++;
       }
@@ -6838,7 +6888,7 @@ export class NsePipelineEngine {
     this.ensureLoaded();
     return {
       latestDate: this.latestSessionDate,
-      sessionDates: [...this.sessionDates],
+      sessionDates: this.getExpectedMarketSessionDates(),
       rows: this.screenerRows,
     };
   }
@@ -6862,8 +6912,8 @@ export class NsePipelineEngine {
     avgTurnover20DCr: number | null;
   }> {
     this.ensureLoaded();
-    if (!targetDate) return [];
     const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
+    if (!targetDate) return [];
 
     if (targetDate === this.latestSessionDate) {
       return this.screenerRows
@@ -6955,7 +7005,7 @@ export class NsePipelineEngine {
       if (isUnknownOrConflictingSeries(latest.series) || isTradeToTradeSeries(latest.series)) {
         continue;
       }
-      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.sessionDates);
+      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
       const delivSlice = this.computeDeliveryAtSlice(seriesTimeline, targetDate, isIpo);
       if (!isDeliveryABCategory(delivSlice.deliveryCategory)) continue;
 
@@ -6973,7 +7023,7 @@ export class NsePipelineEngine {
 
       const rvol = calculateMarketAlignedLatestRvol(
         history,
-        this.sessionDates,
+        this.getExpectedMarketSessionDates(),
         targetDate,
         20
       );
@@ -6981,18 +7031,19 @@ export class NsePipelineEngine {
         rvol === null ? 'WAIT_FOR_DATA' : rvol > 1.5 ? 'HIGH' : 'LOW';
       const delivQtyRatio = computeDeliveryQuantityRatio(
         history,
-        this.sessionDates,
+        turnoverSessionEvidence.marketSessionDates,
         targetDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       if ((delivQtyRatio ?? 0) < 1.2) continue;
 
       const tradedHistory = history.filter(isTradedPriceBar);
       const closes = tradedHistory.map((d) => d.close as number);
-      const ema21Series = this.computeEmaSeries(closes, 21);
-      const ema21 = closes.length >= 21 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
+      const ema21Series = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
+      const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
       const aboveEma21 = ema21 !== null ? latest.close > ema21 : null;
       if (aboveEma21 !== true) continue;
 

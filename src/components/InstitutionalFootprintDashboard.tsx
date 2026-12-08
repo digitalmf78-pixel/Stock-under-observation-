@@ -66,7 +66,11 @@ export function InstitutionalFootprintDashboard({
     setFundamentalsRefreshMessage(null);
     setError(null);
     try {
-      const res = await fetch('/api/institutional-footprint/refresh-fundamentals', { method: 'POST' });
+      const res = await fetch('/api/institutional-footprint/refresh-fundamentals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ min20: minTurnover20DCr, min60: minTurnover60DCr }),
+      });
       const json = await parseJsonResponseSafe<{
         scan: InstitutionalFootprintScanResponse;
         refreshResults: Array<{ symbol: string; status: string; reportingPeriod: string; fromCache: boolean; error: string | null; skippedReason?: string }>;
@@ -546,7 +550,7 @@ export function InstitutionalFootprintDashboard({
                         )}
                       </div>
                       <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-slate-500">
-                        <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(1)} Cr</span>
+                        <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(3)} Cr</span>
                         <span>·</span>
                         <span>Risk:Reward 1:{rec.riskRewardRatio.toFixed(2)}</span>
                         <span>·</span>

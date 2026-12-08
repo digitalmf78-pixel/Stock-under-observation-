@@ -26,7 +26,7 @@ export interface LiquidityEngineResult {
   medianTurnover20DCr: EpistemologicalField<number | null>;
   medianTurnover60DCr: EpistemologicalField<number | null>;
   averageTradedValueCr: EpistemologicalField<number | null>;
-  volumeStabilityScore: EpistemologicalField<number>; // 0 to 15 weighted pts
+  volumeStabilityScore: EpistemologicalField<number | null>; // NOT AVAILABLE until an approved statistical stability method is defined
   bidAskSpreadStatus: EpistemologicalField<BidAskSpreadStatus>;
   liquidityScore: EpistemologicalField<number>; // 0 to 15 weighted pts
   liquidityPass: EpistemologicalField<boolean>;
@@ -34,13 +34,14 @@ export interface LiquidityEngineResult {
 }
 
 export interface PriceStructureResult {
-  higherHighHigherLow: EpistemologicalField<boolean>;
-  ema20PriceRelation: EpistemologicalField<'ABOVE_20EMA' | 'BELOW_20EMA'>;
-  ema50PriceRelation: EpistemologicalField<'ABOVE_50EMA' | 'BELOW_50EMA'>;
-  ema50Slope: EpistemologicalField<'RISING' | 'FLAT' | 'FALLING'>;
+  higherHighHigherLow: EpistemologicalField<boolean | null>;
+  higherLowStructure: EpistemologicalField<boolean | null>;
+  ema20PriceRelation: EpistemologicalField<'ABOVE_20EMA' | 'BELOW_20EMA' | 'NOT_AVAILABLE'>;
+  ema50PriceRelation: EpistemologicalField<'ABOVE_50EMA' | 'BELOW_50EMA' | 'NOT_AVAILABLE'>;
+  ema50Slope: EpistemologicalField<'RISING' | 'FLAT' | 'FALLING' | 'NOT_AVAILABLE'>;
   distanceFromResistancePct: EpistemologicalField<number | null>;
   extensionFromMasPct: EpistemologicalField<number | null>;
-  priceStructureScore: EpistemologicalField<number>; // 0 to 15 weighted pts
+  priceStructureScore: EpistemologicalField<number | null>; // 0 to 15 weighted pts; null when evidence is incomplete
   rationale: string;
 }
 
@@ -101,11 +102,11 @@ export interface RelativeStrengthResult {
 
 export interface BreakoutConfirmationResult {
   resistanceLevel: EpistemologicalField<number | null>;
-  closedAboveResistance: EpistemologicalField<boolean>;
+  closedAboveResistance: EpistemologicalField<boolean | null>;
   rvol: EpistemologicalField<number | null>;
-  strongCandleClose: EpistemologicalField<boolean>;
-  retestConfirmation: EpistemologicalField<boolean>;
-  confirmationScore: EpistemologicalField<number>; // 0 to 10 weighted pts
+  strongCandleClose: EpistemologicalField<boolean | null>;
+  retestConfirmation: EpistemologicalField<boolean | null>;
+  confirmationScore: EpistemologicalField<number | null>; // 0 to 10 weighted pts; null when price-session evidence is incomplete
   rationale: string;
 }
 

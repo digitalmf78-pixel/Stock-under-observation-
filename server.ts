@@ -335,8 +335,16 @@ export async function createExpressApp(
   app.get('/api/institutional-footprint/scan', (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-      const min20 = Number(req.query.min20) || undefined;
-      const min60 = Number(req.query.min60) || undefined;
+      const min20 = req.query.min20 === undefined ? undefined : Number(req.query.min20);
+      const min60 = req.query.min60 === undefined ? undefined : Number(req.query.min60);
+      if (min20 !== undefined && (!Number.isFinite(min20) || min20 < 1 || min20 > 50)) {
+        res.status(400).json({ error: 'min20 must be a finite value between 1 and 50 Cr.' });
+        return;
+      }
+      if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 1 || min60 > 30)) {
+        res.status(400).json({ error: 'min60 must be a finite value between 1 and 30 Cr.' });
+        return;
+      }
       const scanResult = institutionalFootprintStore.runScan(forceRefresh, { min20, min60 });
       const tierBySymbol = new Map(
         nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
@@ -390,9 +398,20 @@ export async function createExpressApp(
 
   // Refresh verified fundamentals only for the current final Footprint allocations (maximum four).
   // This avoids firing external provider requests for the entire NSE universe.
-  app.post('/api/institutional-footprint/refresh-fundamentals', async (_req, res) => {
+  app.post('/api/institutional-footprint/refresh-fundamentals', async (req, res) => {
     try {
-      const before = institutionalFootprintStore.runScan(true);
+      const min20 = req.body?.min20 === undefined ? undefined : Number(req.body.min20);
+      const min60 = req.body?.min60 === undefined ? undefined : Number(req.body.min60);
+      if (min20 !== undefined && (!Number.isFinite(min20) || min20 < 1 || min20 > 50)) {
+        res.status(400).json({ error: 'min20 must be a finite value between 1 and 50 Cr.' });
+        return;
+      }
+      if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 1 || min60 > 30)) {
+        res.status(400).json({ error: 'min60 must be a finite value between 1 and 30 Cr.' });
+        return;
+      }
+      const scanOptions = { min20, min60 };
+      const before = institutionalFootprintStore.runScan(true, scanOptions);
       const candidates = before.selectedFinalCandidates.slice(0, 4);
       const refreshResults: Array<{
         symbol: string;
@@ -475,7 +494,7 @@ export async function createExpressApp(
       }
 
       await nsePipeline.refreshFundamentalsAndCatalystsAsync();
-      const scanResult = institutionalFootprintStore.runScan(true);
+      const scanResult = institutionalFootprintStore.runScan(true, scanOptions);
       const tierBySymbol = new Map(
         nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
       );

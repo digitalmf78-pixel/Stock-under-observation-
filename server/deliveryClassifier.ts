@@ -557,6 +557,8 @@ export interface DeliveryQuantityInput {
   readonly delivQty: number | null;
   readonly volume?: number | null;
   readonly trades?: number | null;
+  /** Production history supplies series; only EQ observations belong in the EQ delivery baseline. */
+  readonly series?: string | null;
 }
 
 export type DeliveryQuantityBaselineStatus =
@@ -592,11 +594,24 @@ type ClassifiedDeliveryRow =
   | { readonly kind: 'UNKNOWN' }
   | { readonly kind: 'CORRUPT' };
 
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
 function isInvalidNonNegativeNumber(val: unknown): boolean {
   return typeof val !== 'number' || !Number.isFinite(val) || val < 0;
 }
 
 function classifyDeliveryQuantityRow(row: DeliveryQuantityInput): ClassifiedDeliveryRow {
+  if (row.series !== undefined) {
+    const series = normalizeSeriesCode(row.series);
+    if (series === CONFLICT_SERIES_TOKEN) return { kind: 'CORRUPT' };
+    // T2T (BE/BZ), SME, and unknown series are not comparable with EQ delivery baselines.
+    if (series !== 'EQ') return { kind: 'UNKNOWN' };
+  }
+
   const hasVol = row.volume !== undefined && row.volume !== null;
   const hasTrades = row.trades !== undefined && row.trades !== null;
   const hasQty = row.delivQty !== undefined && row.delivQty !== null;
@@ -624,6 +639,11 @@ function classifyDeliveryQuantityRow(row: DeliveryQuantityInput): ClassifiedDeli
       (row.volume as number) > 0 && (row.trades as number) === 0)
   ) {
     return { kind: 'CORRUPT' };
+  }
+  // Production rows carry an explicit series. For EQ, missing total traded quantity
+  // means DELIV_QTY cannot be cross-checked against TTL_TRD_QNTY, so it is not evidence.
+  if (row.series !== undefined && !hasVol) {
+    return { kind: 'UNKNOWN' };
   }
 
   const isNoTrade = row.volume === 0 || (!hasVol && row.trades === 0);
@@ -666,7 +686,8 @@ export function evaluateDeliveryQuantityRatio(
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
-  listingDateIso?: string
+  listingDateIso?: string,
+  unavailableSessionDates: ReadonlyArray<string> = []
 ): DeliveryQuantityEvaluation {
   if (!Number.isInteger(lookback) || lookback < 1) {
     throw new RangeError(
@@ -696,7 +717,28 @@ export function evaluateDeliveryQuantityRatio(
     ...overrides,
   });
 
-  const sessions = Array.from(new Set(marketSessionDates.filter(Boolean))).sort((a, b) =>
+  if (!isValidIsoCalendarDate(asOfDate)) {
+    return emptyResult('INSUFFICIENT_DATA', 'asOfDate must be a real YYYY-MM-DD calendar date.');
+  }
+  if (
+    marketSessionDates.length === 0 ||
+    marketSessionDates.some((date) => !isValidIsoCalendarDate(date)) ||
+    new Set(marketSessionDates).size !== marketSessionDates.length
+  ) {
+    return emptyResult(
+      'CORRUPT_DATA',
+      'NSE market-session calendar contains an invalid or duplicate date.'
+    );
+  }
+  if (isIpo && listingDateIso !== undefined &&
+      (!isValidIsoCalendarDate(listingDateIso) || listingDateIso > asOfDate)) {
+    return emptyResult(
+      'INSUFFICIENT_DATA',
+      'IPO listing date is invalid or later than the requested as-of date.'
+    );
+  }
+
+  const sessions = [...marketSessionDates].sort((a, b) =>
     a < b ? -1 : a > b ? 1 : 0
   );
   let asOfIdx = -1;
@@ -710,18 +752,48 @@ export function evaluateDeliveryQuantityRatio(
     return emptyResult('INSUFFICIENT_DATA', 'Insufficient NSE session history before asOfDate.');
   }
 
+  const sessionSet = new Set(sessions);
+  const unavailableSet = new Set<string>();
+  for (const date of unavailableSessionDates) {
+    if (!isValidIsoCalendarDate(date) || !sessionSet.has(date) || unavailableSet.has(date)) {
+      return emptyResult(
+        'CORRUPT_DATA',
+        'Unavailable Bhavcopy session evidence contains an invalid, duplicate, or off-calendar date.'
+      );
+    }
+    unavailableSet.add(date);
+  }
+  if (unavailableSet.has(asOfDate)) {
+    return emptyResult(
+      'CORRUPT_DATA',
+      `Bhavcopy archive marks the as-of session ${asOfDate} as unavailable.`
+    );
+  }
   const byDate = new Map<string, ClassifiedDeliveryRow>();
   const rawByDate = new Map<string, DeliveryQuantityInput>();
   let earliestRowDate = '';
   for (const row of rows) {
-    if (!row.date || row.date > asOfDate) continue;
+    if (!isValidIsoCalendarDate(row.date)) {
+      return emptyResult(
+        'CORRUPT_DATA',
+        'Delivery quantity source contains an invalid session date.'
+      );
+    }
+    if (row.date > asOfDate) continue;
+    if (!sessionSet.has(row.date)) {
+      return emptyResult(
+        'CORRUPT_DATA',
+        `Delivery quantity source date ${row.date} is not present in the NSE market-session calendar.`
+      );
+    }
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const previous = rawByDate.get(row.date);
     if (previous) {
       const exactDuplicate =
         previous.delivQty === row.delivQty &&
         previous.volume === row.volume &&
-        previous.trades === row.trades;
+        previous.trades === row.trades &&
+        normalizeSeriesCode(previous.series) === normalizeSeriesCode(row.series);
       if (!exactDuplicate) {
         byDate.set(row.date, { kind: 'CORRUPT' });
       }
@@ -787,6 +859,19 @@ export function evaluateDeliveryQuantityRatio(
   }
 
   const priorWindowDates = sessions.slice(priorStartIdx, asOfIdx);
+  const unavailableInWindow = priorWindowDates.filter((date) => unavailableSet.has(date));
+  if (unavailableInWindow.length > 0) {
+    return emptyResult(
+      'CORRUPT_DATA',
+      `Bhavcopy archive is unavailable for baseline session(s): ${unavailableInWindow.join(', ')}.`,
+      {
+        latestDelivQty: latestQty,
+        windowSessionCount: priorWindowDates.length,
+        missingRowCount: unavailableInWindow.length,
+        corruptCount: unavailableInWindow.length,
+      }
+    );
+  }
   const baselineSamples: number[] = [];
   let validCount = 0;
   let activeValidCount = 0;
@@ -855,10 +940,15 @@ export function evaluateDeliveryQuantityRatio(
     );
   }
 
-  if (activeValidCount < minRequiredCount || baselineSamples.length < minRequiredCount) {
+  const minCoverageCount = Math.max(minRequiredCount, Math.ceil(windowSessionCount * 0.75));
+  if (
+    activeValidCount < minRequiredCount ||
+    validCount < minCoverageCount ||
+    baselineSamples.length < minCoverageCount
+  ) {
     return emptyResult(
       'INSUFFICIENT_DATA',
-      `Only ${activeValidCount} active traded delivery observation(s) in the ${windowSessionCount}-session window (requires >= ${minRequiredCount}; missing=${missingRowCount}, unknown=${unknownCount}, noTrade=${noTradeCount}).`,
+      `Baseline coverage is insufficient: active traded observations=${activeValidCount} (requires >= ${minRequiredCount}); known observations=${validCount} (requires >= ${minCoverageCount} of ${windowSessionCount}; missing=${missingRowCount}, unknown=${unknownCount}, noTrade=${noTradeCount}).`,
       countsSnapshot
     );
   }
@@ -903,7 +993,8 @@ export function computeDeliveryQuantityRatio(
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
-  listingDateIso?: string
+  listingDateIso?: string,
+  unavailableSessionDates: ReadonlyArray<string> = []
 ): number | null {
   return evaluateDeliveryQuantityRatio(
     rows,
@@ -911,7 +1002,8 @@ export function computeDeliveryQuantityRatio(
     asOfDate,
     isIpo,
     lookback,
-    listingDateIso
+    listingDateIso,
+    unavailableSessionDates
   ).ratio;
 }
 

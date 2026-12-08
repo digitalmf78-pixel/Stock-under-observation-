@@ -615,6 +615,8 @@ export interface ScreenerRow {
   ema21: number | null;
   ema44: number | null;
   ema200?: number | null;
+  ema200Source?: 'NSE_BHAVCOPY' | 'YAHOO_CACHE' | 'UNAVAILABLE';
+  ema200AsOfDate?: string | null;
   aboveSma20: boolean | null;
   aboveEma21: boolean | null;
   aboveEma44?: boolean | null;
@@ -761,8 +763,9 @@ export interface SectorSentimentItem {
   aboveEma200Count?: number;
   ema200SampleCount?: number;
   ema21Above44Pct?: number;
+  ema21And44EligibleCount?: number;
   ema21Cross44Count?: number;
-  emaTrendCompositePct?: number;
+  emaTrendCompositePct?: number | null;
   tier1Count: number;
   tier2Count: number;
   rotationScore: number; // 0 to 100

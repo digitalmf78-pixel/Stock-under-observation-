@@ -1,3 +1,5 @@
+import { calculateMarketAlignedReturnPct } from './technicalIndicators.ts';
+
 export interface NiftyBenchmarkBar {
   date: string; // YYYY-MM-DD
   close: number;
@@ -12,15 +14,23 @@ export interface NiftyBenchmarkSeriesCache {
 }
 
 export function normalizeNiftyBenchmarkBars(bars: NiftyBenchmarkBar[]): NiftyBenchmarkBar[] {
-  const byDate = new Map<string, number>();
+  const byDate = new Map<string, number | null>();
   for (const bar of bars || []) {
     if (!bar || typeof bar.date !== 'string') continue;
     const d = bar.date.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
-    if (typeof bar.close !== 'number' || !Number.isFinite(bar.close) || bar.close <= 0) continue;
-    byDate.set(d, Number(bar.close.toFixed(2)));
+    const close = typeof bar.close === 'number' && Number.isFinite(bar.close) && bar.close > 0
+      ? Number(bar.close.toFixed(2))
+      : null;
+    if (byDate.has(d)) {
+      const previous = byDate.get(d) ?? null;
+      if (previous === null || close === null || previous !== close) byDate.set(d, null);
+    } else {
+      byDate.set(d, close);
+    }
   }
   return Array.from(byDate.entries())
+    .filter((entry): entry is [string, number] => entry[1] !== null)
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([date, close]) => ({ date, close }));
 }
@@ -39,6 +49,7 @@ export function getNiftyReturn1mPctForDate(params: {
   targetDate: string;
   lookback?: number;
   maxCalendarSpanDays?: number;
+  marketSessionDates?: ReadonlyArray<string>;
 }): number | null {
   const targetDate = (params.targetDate || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return null;
@@ -48,6 +59,14 @@ export function getNiftyReturn1mPctForDate(params: {
   if (lookback < 1) return null;
 
   const normalized = normalizeNiftyBenchmarkBars(params.bars);
+  if (params.marketSessionDates) {
+    return calculateMarketAlignedReturnPct(
+      normalized,
+      params.marketSessionDates,
+      targetDate,
+      lookback
+    );
+  }
   const idx = normalized.findIndex((b) => b.date === targetDate);
   if (idx === -1) return null;
 
@@ -85,55 +104,32 @@ export interface NiftyRelativeStrengthResult {
  * - Explicitly return NOT AVAILABLE (relativeStrength: null, statusLabel: 'NOT AVAILABLE') when missing or incomplete.
  * - Never estimate, fabricate, or substitute zero for missing data.
  */
-export function computeNiftyRelativeStrength(params: {
-  stockCloses: number[];
+export function computeNiftyRelativeStrengthFromReturn(params: {
+  stockReturn1mPct: number | null;
   niftyReturn1mPct?: number | null;
   lookback?: number;
 }): NiftyRelativeStrengthResult {
   const lookback = params.lookback ?? 20;
-  const closes = (params.stockCloses || []).filter(
-    (c) => typeof c === 'number' && Number.isFinite(c) && c > 0
-  );
+  const stockReturn1mPct = typeof params.stockReturn1mPct === 'number' && Number.isFinite(params.stockReturn1mPct)
+    ? params.stockReturn1mPct
+    : null;
+  const nifty1m = typeof params.niftyReturn1mPct === 'number' && Number.isFinite(params.niftyReturn1mPct)
+    ? params.niftyReturn1mPct
+    : null;
 
-  // Require at least 15 valid price sessions for a reliable 1-month baseline
-  if (closes.length < Math.min(15, lookback + 1)) {
+  if (stockReturn1mPct === null) {
     return {
       available: false,
       relativeStrength: null,
       statusLabel: 'NOT AVAILABLE',
       stockReturn1mPct: null,
-      niftyReturn1mPct:
-        typeof params.niftyReturn1mPct === 'number' && Number.isFinite(params.niftyReturn1mPct)
-          ? params.niftyReturn1mPct
-          : null,
+      niftyReturn1mPct: nifty1m,
       lookbackSessions: lookback,
-      detail: 'NOT AVAILABLE: Insufficient stock price history for 20-session relative strength baseline.',
+      detail: `NOT AVAILABLE: Exact ${lookback}-session stock price history is missing, invalid, or conflicting.`,
     };
   }
 
-  const latestClose = closes[closes.length - 1];
-  const baseIdx = Math.max(0, closes.length - 1 - lookback);
-  const baseClose = closes[baseIdx];
-
-  if (!baseClose || baseClose <= 0 || !latestClose || latestClose <= 0) {
-    return {
-      available: false,
-      relativeStrength: null,
-      statusLabel: 'NOT AVAILABLE',
-      stockReturn1mPct: null,
-      niftyReturn1mPct:
-        typeof params.niftyReturn1mPct === 'number' && Number.isFinite(params.niftyReturn1mPct)
-          ? params.niftyReturn1mPct
-          : null,
-      lookbackSessions: lookback,
-      detail: 'NOT AVAILABLE: Invalid stock close prices for lookback period.',
-    };
-  }
-
-  const stockReturn1mPct = Number((((latestClose - baseClose) / baseClose) * 100).toFixed(2));
-
-  const nifty1m = params.niftyReturn1mPct;
-  if (typeof nifty1m !== 'number' || !Number.isFinite(nifty1m)) {
+  if (nifty1m === null) {
     return {
       available: false,
       relativeStrength: null,
@@ -148,7 +144,6 @@ export function computeNiftyRelativeStrength(params: {
   const rs = Number((stockReturn1mPct - nifty1m).toFixed(2));
   const statusLabel: NiftyRelativeStrengthResult['statusLabel'] =
     rs > 0.5 ? 'OUTPERFORMING' : rs < -0.5 ? 'UNDERPERFORMING' : 'NEUTRAL';
-
   const detail = `Stock 1M (${stockReturn1mPct >= 0 ? '+' : ''}${stockReturn1mPct.toFixed(2)}%) vs NIFTY 50 1M (${nifty1m >= 0 ? '+' : ''}${nifty1m.toFixed(2)}%) · Outperformance: ${rs >= 0 ? '+' : ''}${rs.toFixed(2)}%`;
 
   return {
@@ -160,4 +155,54 @@ export function computeNiftyRelativeStrength(params: {
     lookbackSessions: lookback,
     detail,
   };
+}
+
+/**
+ * Compatibility helper for callers that already provide an uninterrupted close sequence.
+ * It refuses to filter invalid closes or shorten a 20-session return to a 15-session proxy.
+ * Date-aware scanner code should use computeNiftyRelativeStrengthForHistory instead.
+ */
+export function computeNiftyRelativeStrength(params: {
+  stockCloses: number[];
+  niftyReturn1mPct?: number | null;
+  lookback?: number;
+}): NiftyRelativeStrengthResult {
+  const lookback = params.lookback ?? 20;
+  const closes = params.stockCloses ?? [];
+  const validWindow = closes.length >= lookback + 1
+    ? closes.slice(-(lookback + 1)).every((close) =>
+        typeof close === 'number' && Number.isFinite(close) && close > 0
+      )
+    : false;
+  const sample = validWindow ? closes.slice(-(lookback + 1)) : [];
+  const stockReturn1mPct = sample.length === lookback + 1
+    ? Number((((sample[sample.length - 1] - sample[0]) / sample[0]) * 100).toFixed(2))
+    : null;
+  return computeNiftyRelativeStrengthFromReturn({
+    stockReturn1mPct,
+    niftyReturn1mPct: params.niftyReturn1mPct,
+    lookback,
+  });
+}
+
+/** Computes relative strength from a date-aligned stock history and verified NSE session calendar. */
+export function computeNiftyRelativeStrengthForHistory(params: {
+  stockHistory: ReadonlyArray<{ readonly date: string; readonly close: number | null }>;
+  marketSessionDates: ReadonlyArray<string>;
+  targetDate: string;
+  niftyReturn1mPct?: number | null;
+  lookback?: number;
+}): NiftyRelativeStrengthResult {
+  const lookback = params.lookback ?? 20;
+  const stockReturn1mPct = calculateMarketAlignedReturnPct(
+    params.stockHistory,
+    params.marketSessionDates,
+    params.targetDate,
+    lookback
+  );
+  return computeNiftyRelativeStrengthFromReturn({
+    stockReturn1mPct,
+    niftyReturn1mPct: params.niftyReturn1mPct,
+    lookback,
+  });
 }

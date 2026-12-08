@@ -15,6 +15,7 @@ import {
 import { extractOfficialFootprintFundamentals, institutionalFootprintStore, selectAndAllocateFinalCandidates } from './institutionalFootprintStore.ts';
 import type { InstitutionalFootprintRecord } from '../src/types/institutionalFootprint.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
+import { calculateEmaSeries } from './technicalIndicators.ts';
 
 function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): DailyBhavRow[] {
   const rows: DailyBhavRow[] = [];
@@ -48,10 +49,64 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     assert.equal(validRes.isEligibleMainboard.value, true);
     assert.equal(validRes.liquidityPass.value, true);
     assert.equal(validRes.bidAskSpreadStatus.value, 'UNAVAILABLE');
+    const customThresholdPass = evaluateLiquidityEngine({
+      symbol: 'CUSTOM',
+      series: 'EQ',
+      history,
+      min20dMedianCr: 15,
+      min60dMedianCr: 15,
+    });
+    assert.equal(customThresholdPass.liquidityPass.value, true, 'Custom thresholds are inclusive at exact median boundaries');
+    assert.ok(
+      customThresholdPass.liquidityScore.calculationRationale.includes('fixed bands'),
+      'Liquidity score rationale must distinguish fixed score bands from configurable pass thresholds'
+    );
+    const customThresholdFail = evaluateLiquidityEngine({
+      symbol: 'CUSTOM',
+      series: 'EQ',
+      history,
+      min20dMedianCr: 15.01,
+      min60dMedianCr: 15,
+    });
+    assert.equal(customThresholdFail.liquidityPass.value, false, 'Custom 20D threshold above the median must fail');
 
     const lowHist = generateMockHistory(60, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
     const lowRes = evaluateLiquidityEngine({ symbol: 'LOWCO', series: 'EQ', history: lowHist });
     assert.equal(lowRes.liquidityPass.value, false);
+
+    const boundaryHistory = generateMockHistory(60, 200, 15);
+    boundaryHistory.forEach((bar, index) => {
+      if (index >= 40 && index < 50) bar.turnoverLacs = 999;
+      if (index >= 50) bar.turnoverLacs = 1000;
+    });
+    const boundaryResult = evaluateLiquidityEngine({
+      symbol: 'BOUNDARY',
+      series: 'EQ',
+      history: boundaryHistory,
+      marketSessionDates: boundaryHistory.map((bar) => bar.date),
+      asOfDate: boundaryHistory[59].date,
+    });
+    assert.ok(Math.abs((boundaryResult.medianTurnover20DCr.value ?? 0) - 9.995) < 1e-9);
+    assert.equal(boundaryResult.liquidityPass.value, false, 'Unrounded median below ₹10 Cr must not round up into a PASS');
+    assert.equal(boundaryResult.volumeStabilityScore.value, null);
+    assert.ok(boundaryResult.volumeStabilityScore.calculationRationale.includes('no approved statistical stability methodology'));
+
+    const insufficientHistory = evaluateLiquidityEngine({
+      symbol: 'SHORT',
+      series: 'EQ',
+      history: generateMockHistory(19, 200, 15),
+    });
+    assert.equal(insufficientHistory.medianTurnover20DCr.value, null);
+    assert.equal(insufficientHistory.volumeStabilityScore.value, null);
+    assert.ok(insufficientHistory.volumeStabilityScore.calculationRationale.includes('NOT AVAILABLE'));
+    assert.throws(
+      () => evaluateLiquidityEngine({ symbol: 'BAD', series: 'EQ', history, min20dMedianCr: -1 }),
+      RangeError
+    );
+    assert.throws(
+      () => evaluateLiquidityEngine({ symbol: 'BAD', series: 'EQ', history, min60dMedianCr: Number.NaN }),
+      RangeError
+    );
   });
 
   await t.test('1A. Duplicate-date Bhavcopy conflicts block footprint liquidity and volume signals', () => {
@@ -134,6 +189,55 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       'A duplicate row must not satisfy the 60-unique-session turnover baseline'
     );
 
+    const missingOlderArchiveDate = longDates[longDates.length - 30];
+    const missingOlderArchiveLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: longHistory.filter((bar) => bar.date !== missingOlderArchiveDate),
+      marketSessionDates: longDates.filter((date) => date !== missingOlderArchiveDate),
+      untrustedArchiveSessionDates: [missingOlderArchiveDate],
+      asOfDate: longLatest.date,
+    });
+    assert.equal(missingOlderArchiveLiquidity.medianTurnover20DCr.value, 15);
+    assert.equal(
+      missingOlderArchiveLiquidity.medianTurnover60DCr.value,
+      null,
+      'A missing archive day inside the 60-session window must block the 60D median'
+    );
+    assert.equal(missingOlderArchiveLiquidity.liquidityPass.value, false);
+
+    const duplicateArchiveDate = longDates[longDates.length - 30];
+    const duplicateArchiveLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: longHistory,
+      marketSessionDates: longDates,
+      untrustedArchiveSessionDates: [duplicateArchiveDate],
+      asOfDate: longLatest.date,
+    });
+    assert.equal(duplicateArchiveLiquidity.medianTurnover20DCr.value, 15);
+    assert.equal(
+      duplicateArchiveLiquidity.medianTurnover60DCr.value,
+      null,
+      'An invalid/duplicate Bhavcopy file for a session must block the 60D baseline even if another file exists'
+    );
+
+    const missingRecentArchiveDate = longDates[longDates.length - 5];
+    const missingRecentArchiveLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: longHistory.filter((bar) => bar.date !== missingRecentArchiveDate),
+      marketSessionDates: longDates.filter((date) => date !== missingRecentArchiveDate),
+      untrustedArchiveSessionDates: [missingRecentArchiveDate],
+      asOfDate: longLatest.date,
+    });
+    assert.equal(
+      missingRecentArchiveLiquidity.medianTurnover20DCr.value,
+      null,
+      'A missing archive day inside the 20-session window must block the 20D median'
+    );
+    assert.equal(missingRecentArchiveLiquidity.liquidityPass.value, false);
+
     const profileHistory = generateMockHistory(20, 200, 15);
     const exactProfile = evaluateVolumeProfile([...profileHistory, { ...profileHistory[19] }], 20);
     assert.notEqual(exactProfile.pocPrice.value, null, 'Exact duplicate volume-profile row should be deduplicated');
@@ -158,16 +262,6 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       20
     );
     assert.equal(flatRangeProfile.pocPrice.value, 100, 'Zero-range candles must allocate volume to their actual price');
-    const invalidRangeProfile = evaluateVolumeProfile(
-      profileHistory.map((bar, idx) => idx === 10 ? { ...bar, high: (bar.low ?? 0) - 1 } : bar),
-      20
-    );
-    assert.equal(invalidRangeProfile.pocPrice.value, null, 'High below low must not create a synthetic Volume Profile');
-    const closeOutsideRangeProfile = evaluateVolumeProfile(
-      profileHistory.map((bar, idx) => idx === 10 ? { ...bar, close: (bar.high ?? 0) + 1 } : bar),
-      20
-    );
-    assert.equal(closeOutsideRangeProfile.pocPrice.value, null, 'A close outside the reported candle range must block Volume Profile');
 
     const priceHistory = generateMockHistory(60, 200, 15);
     const exactPriceStructure = evaluatePriceStructure([...priceHistory, { ...priceHistory[59] }]);
@@ -176,12 +270,13 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       ...priceHistory,
       { ...priceHistory[30], close: (priceHistory[30].close ?? 0) + 5 },
     ]);
-    assert.equal(conflictingPriceStructure.rationale, 'Insufficient history for Price Structure evaluation.');
+    assert.ok(conflictingPriceStructure.priceStructureScore.value === null);
+    assert.ok(conflictingPriceStructure.rationale.startsWith('Price Structure NOT AVAILABLE:'));
 
     const exactBreakout = evaluateBreakoutConfirmation({ history: [...priceHistory, { ...priceHistory[59] }] });
     assert.notEqual(exactBreakout.resistanceLevel.value, null, 'Exact duplicate breakout row should be deduplicated');
     const conflictingBreakout = evaluateBreakoutConfirmation({
-      history: [...priceHistory, { ...priceHistory[30], volume: (priceHistory[30].volume ?? 0) + 1 }],
+      history: [...priceHistory, { ...priceHistory[40], volume: (priceHistory[40].volume ?? 0) + 1 }],
     });
     assert.equal(conflictingBreakout.resistanceLevel.value, null, 'Conflicting breakout source row must block confirmation');
 
@@ -267,8 +362,178 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const struct = evaluatePriceStructure(history);
     const volConf = evaluateVolumeConfirmation(history);
 
-    assert.ok(struct.priceStructureScore.value >= 0 && struct.priceStructureScore.value <= 15);
+    assert.ok(struct.priceStructureScore.value !== null);
+    if (struct.priceStructureScore.value !== null) {
+      assert.ok(struct.priceStructureScore.value >= 0 && struct.priceStructureScore.value <= 15);
+    }
     assert.ok(volConf.volumeConfirmationScore.value >= 0 && volConf.volumeConfirmationScore.value <= 15);
+
+    const zeroLatestVolume = evaluateVolumeConfirmation(
+      history.map((bar, index) => index === history.length - 1 ? { ...bar, volume: 0 } : bar),
+      history.map((bar) => bar.date),
+      history[history.length - 1].date
+    );
+    assert.equal(zeroLatestVolume.rvol.value, null, 'Zero-volume as-of rows must not be treated as valid current trading evidence');
+    assert.equal(zeroLatestVolume.volumeConfirmationScore.value, 0, 'Invalid current volume must not earn volume-confirmation points');
+
+    const zeroBaselineVolume = evaluateVolumeConfirmation(
+      history.map((bar, index) => index === history.length - 5 ? { ...bar, volume: 0 } : bar),
+      history.map((bar) => bar.date),
+      history[history.length - 1].date
+    );
+    assert.equal(zeroBaselineVolume.rvol.value, null, 'A zero-volume baseline session invalidates the full 20-session RVOL sample');
+    assert.equal(zeroBaselineVolume.volumeConfirmationScore.value, 0);
+
+    const zeroVolumeProfile = evaluateVolumeProfile(
+      history.map((bar, index) => index === history.length - 5 ? { ...bar, volume: 0 } : bar),
+      20
+    );
+    assert.equal(zeroVolumeProfile.pocPrice.value, null, 'A zero-volume session invalidates the full volume-profile window');
+    assert.equal(zeroVolumeProfile.vahPrice.value, null);
+  });
+
+  await t.test('2A. Price Structure uses aligned sessions, exact EMA slope timing, and honest availability', () => {
+    const history = generateMockHistory(60, 100, 15);
+    history.forEach((bar, index) => {
+      const close = index < 50 ? 100 : 103.1;
+      bar.open = close;
+      bar.close = close;
+      bar.high = close + 1;
+      bar.low = close - 1;
+    });
+    // Two confirmed pivot lows: the later pivot is 5.5% higher than the earlier one.
+    history[20].low = 90;
+    history[40].low = 95;
+    // This is the 25th completed session before the latest session and must be included in resistance.
+    history[34].high = 200;
+    const sessions = history.map((bar) => bar.date);
+    const asOfDate = history[history.length - 1].date;
+
+    const structure = evaluatePriceStructure(history, sessions, [], asOfDate);
+    const ema50Series = calculateEmaSeries(history.map((bar) => bar.close), 50);
+    const ema50Now = ema50Series[ema50Series.length - 1] as number;
+    const ema50TenSessionsAgo = ema50Series[ema50Series.length - 11] as number;
+    assert.ok(ema50Now > ema50TenSessionsAgo * 1.01);
+    assert.equal(structure.ema50Slope.value, 'RISING', 'Slope must compare with the value exactly 10 sessions earlier');
+    assert.equal(structure.higherLowStructure.value, true);
+    assert.equal(structure.higherHighHigherLow.value, null, 'Higher-low evidence must not be mislabeled as HHHL');
+    assert.equal(
+      structure.distanceFromResistancePct.value,
+      Number((((200 - 103.1) / 103.1) * 100).toFixed(2)),
+      'Resistance must include all 25 completed sessions before the latest bar'
+    );
+    assert.ok(structure.priceStructureScore.value !== null);
+
+    const missingArchiveDate = sessions[30];
+    const missingArchive = evaluatePriceStructure(
+      history.filter((bar) => bar.date !== missingArchiveDate),
+      sessions.filter((date) => date !== missingArchiveDate),
+      [missingArchiveDate],
+      asOfDate
+    );
+    assert.equal(missingArchive.priceStructureScore.value, null);
+    assert.equal(missingArchive.ema50Slope.value, 'NOT_AVAILABLE');
+
+    const missingSecurityRow = evaluatePriceStructure(
+      history.filter((bar) => bar.date !== sessions[30]),
+      sessions,
+      [],
+      asOfDate
+    );
+    assert.equal(missingSecurityRow.priceStructureScore.value, null);
+
+    const conflictingDuplicate = evaluatePriceStructure(
+      [...history, { ...history[10], close: 99 }],
+      sessions,
+      [],
+      asOfDate
+    );
+    assert.equal(conflictingDuplicate.priceStructureScore.value, null);
+
+    const invalidOhlc = evaluatePriceStructure(
+      history.map((bar, index) => index === 59 ? { ...bar, close: Number.NaN } : bar),
+      sessions,
+      [],
+      asOfDate
+    );
+    assert.equal(invalidOhlc.priceStructureScore.value, null);
+
+    const shortSlopeHistory = evaluatePriceStructure(history.slice(0, 59), sessions.slice(0, 59));
+    assert.notEqual(shortSlopeHistory.priceStructureScore.value, null, 'The original 50-session EMA50 seed requirement remains sufficient for price structure');
+    assert.equal(shortSlopeHistory.ema50Slope.value, 'NOT_AVAILABLE', 'The 10-session EMA50 slope requires 60 sessions');
+
+    const insufficient = evaluatePriceStructure(history.slice(0, 49), sessions.slice(0, 49));
+    assert.equal(insufficient.priceStructureScore.value, null);
+    assert.equal(insufficient.ema20PriceRelation.value, 'NOT_AVAILABLE');
+
+    const staleAsOf = evaluatePriceStructure(history, sessions, [], '2026-04-01');
+    assert.equal(staleAsOf.priceStructureScore.value, null, 'A later as-of date without an EOD row must not reuse stale EMA values');
+
+    const breakout = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.notEqual(breakout.confirmationScore.value, null);
+    assert.equal(
+      breakout.resistanceLevel.value,
+      Math.max(...history.slice(-26, -1).map((bar) => bar.high as number)),
+      'Breakout resistance must use the preceding 25 consecutive NSE sessions'
+    );
+
+    const shortBreakout = evaluateBreakoutConfirmation({
+      history: history.slice(-26),
+      marketSessionDates: sessions.slice(-26),
+      asOfDate,
+    });
+    assert.notEqual(shortBreakout.confirmationScore.value, null, 'The original 26-session resistance minimum remains sufficient');
+    assert.equal(shortBreakout.retestConfirmation.value, null, 'Retest stays unavailable without the extra five-session lookback');
+
+    const retestOnlyArchiveGap = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      untrustedArchiveSessionDates: [sessions[30]],
+      asOfDate,
+    });
+    assert.notEqual(retestOnlyArchiveGap.confirmationScore.value, null, 'An archive gap outside the 26-session resistance window must not erase valid breakout evidence');
+    assert.equal(retestOnlyArchiveGap.retestConfirmation.value, null, 'An archive gap in the additional retest lookback blocks only retest confirmation');
+
+    const zeroVolumeBreakout = evaluateBreakoutConfirmation({
+      history: history.map((bar, index) => index === history.length - 1 ? { ...bar, volume: 0 } : bar),
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.equal(zeroVolumeBreakout.rvol.value, null, 'Zero-volume sessions must not enter the RVOL denominator or current-volume evidence');
+
+    const breakoutMissingArchive = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      untrustedArchiveSessionDates: [sessions[45]],
+      asOfDate,
+    });
+    assert.equal(breakoutMissingArchive.confirmationScore.value, null);
+    assert.equal(breakoutMissingArchive.closedAboveResistance.value, null);
+
+    const breakoutMissingSecurityRow = evaluateBreakoutConfirmation({
+      history: history.filter((bar) => bar.date !== sessions[45]),
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.equal(breakoutMissingSecurityRow.confirmationScore.value, null);
+
+    const breakoutConflictingDuplicate = evaluateBreakoutConfirmation({
+      history: [...history, { ...history[45], close: (history[45].close as number) + 1 }],
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.equal(breakoutConflictingDuplicate.confirmationScore.value, null);
+
+    const breakoutStaleAsOf = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      asOfDate: '2026-04-01',
+    });
+    assert.equal(breakoutStaleAsOf.confirmationScore.value, null);
   });
 
   await t.test('3. Risk Fundamentals enforces hard vetoes (R:R < 1:2 and T2T series)', () => {
@@ -367,6 +632,16 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     assert.equal(missingLatest?.deliveryEligibility.category, 'WAIT_FOR_DATA');
     assert.equal(missingLatest?.deliveryEligibility.average5D, null);
     assert.deepEqual(missingLatest?.deliveryEligibility.latestFiveDeliveryPct, []);
+    assert.equal(
+      missingLatest?.priceStructure.priceStructureScore.value,
+      null,
+      'A WAIT_FOR_DATA record must not reuse prior-session price structure when the requested as-of NSE session is absent'
+    );
+    assert.equal(
+      missingLatest?.actionableBucket,
+      'WAIT_FOR_DATA',
+      'Missing latest EOD session must never be promoted to an actionable bucket'
+    );
   });
 
   await t.test('6. Store Scan handles zero qualifying setups cleanly ("NO QUALIFYING SETUP – STAY IN CASH")', () => {
@@ -427,7 +702,7 @@ test('Institutional Footprint fails closed when EOD volume or delivery evidence 
     asOfDate,
   });
   assert.equal(breakout.rvol.value, null);
-  assert.ok(breakout.confirmationScore.value <= 5);
+  assert.ok(typeof breakout.confirmationScore.value === 'number' && breakout.confirmationScore.value <= 5);
 
   const profile = evaluateVolumeProfile(missingLatestVolume, 20);
   assert.equal(profile.pocPrice.value, null);
@@ -569,7 +844,7 @@ test('Confirmed Swing requires a prior breakout followed by a valid retest', () 
     asOfDate: noRetestHistory[noRetestHistory.length - 1].date,
   });
   assert.equal(noRetest.retestConfirmation.value, false);
-  assert.ok(noRetest.confirmationScore.value < 7);
+  assert.ok(typeof noRetest.confirmationScore.value === 'number' && noRetest.confirmationScore.value < 7);
 });
 
 

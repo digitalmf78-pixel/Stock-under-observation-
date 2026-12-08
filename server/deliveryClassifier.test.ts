@@ -388,6 +388,72 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
   const asOfDate = sessions25[24];
   const prior20Dates = sessions25.slice(4, 24);
 
+  it('excludes prior non-EQ series from the EQ delivery quantity baseline', () => {
+    const rows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date, idx) =>
+        idx < 10
+          ? { date, delivQty: 1000, volume: 5000, series: 'EQ' }
+          : { date, delivQty: 9000, volume: 10000, series: 'BE' }
+      ),
+      { date: asOfDate, delivQty: 2000, volume: 6000, series: 'EQ' },
+    ];
+
+    const result = evaluateDeliveryQuantityRatio(rows, sessions25, asOfDate, false);
+    assert.equal(result.status, 'OK');
+    assert.equal(result.activeValidCount, 10);
+    assert.equal(result.unknownCount, 10);
+    assert.equal(result.baselineAvgDelivQty, 1000);
+    assert.equal(result.ratio, 2);
+  });
+
+  it('does not accept production EQ delivery quantities when total traded volume is missing', () => {
+    const missingVolumeBaseline: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date, idx) => ({
+        date,
+        delivQty: 1000,
+        volume: idx < 11 ? null : 5000,
+        series: 'EQ',
+      })),
+      { date: asOfDate, delivQty: 2000, volume: 6000, series: 'EQ' },
+    ];
+    const baselineResult = evaluateDeliveryQuantityRatio(
+      missingVolumeBaseline,
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(baselineResult.status, 'INSUFFICIENT_DATA');
+    assert.equal(baselineResult.activeValidCount, 9);
+    assert.equal(baselineResult.unknownCount, 11);
+    assert.equal(baselineResult.ratio, null);
+
+    const missingLatestVolume = evaluateDeliveryQuantityRatio(
+      [
+        ...prior20Dates.map((date) => ({ date, delivQty: 1000, volume: 5000, series: 'EQ' })),
+        { date: asOfDate, delivQty: 2000, volume: null, series: 'EQ' },
+      ],
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(missingLatestVolume.status, 'INSUFFICIENT_DATA');
+    assert.equal(missingLatestVolume.ratio, null);
+  });
+
+  it('rejects conflicting duplicate-date rows whose series differs even when quantities match', () => {
+    const duplicateDate = prior20Dates[0];
+    const rows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date) => ({ date, delivQty: 1000, volume: 5000, series: 'EQ' })),
+      { date: duplicateDate, delivQty: 1000, volume: 5000, series: 'BE' },
+      { date: asOfDate, delivQty: 2000, volume: 6000, series: 'EQ' },
+    ];
+
+    const result = evaluateDeliveryQuantityRatio(rows, sessions25, asOfDate, false);
+    assert.equal(result.status, 'CORRUPT_DATA');
+    assert.equal(result.ratio, null);
+    assert.equal(result.corruptCount, 1);
+  });
+
   it('includes valid zero-delivery traded sessions in baseline and returns ratio 0 when latest traded session has zero delivery', () => {
     const rows: DeliveryQuantityInput[] = [
       ...prior20Dates.map((date, idx) => ({
@@ -488,6 +554,65 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(partialRes.activeValidCount, 15);
     assert.equal(partialRes.baselineAvgDelivQty, 1000);
     assert.equal(partialRes.ratio, 2);
+  });
+
+  it('requires at least 75% known baseline coverage and blocks archive-missing NSE sessions', () => {
+    const halfCoverageRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.slice(10).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 5000 },
+    ];
+    const halfCoverage = evaluateDeliveryQuantityRatio(halfCoverageRows, sessions25, asOfDate, false);
+    assert.equal(halfCoverage.status, 'INSUFFICIENT_DATA');
+    assert.equal(halfCoverage.activeValidCount, 10);
+    assert.equal(halfCoverage.missingRowCount, 10);
+    assert.equal(halfCoverage.ratio, null);
+
+    const mostlyCoveredRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.slice(5).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 5000 },
+    ];
+    const mostlyCovered = evaluateDeliveryQuantityRatio(mostlyCoveredRows, sessions25, asOfDate, false);
+    assert.equal(mostlyCovered.status, 'OK');
+    assert.equal(mostlyCovered.activeValidCount, 15);
+    assert.equal(mostlyCovered.ratio, 2);
+
+    const unavailableDate = prior20Dates[4];
+    const archiveGap = evaluateDeliveryQuantityRatio(
+      mostlyCoveredRows,
+      sessions25,
+      asOfDate,
+      false,
+      20,
+      undefined,
+      [unavailableDate]
+    );
+    assert.equal(archiveGap.status, 'CORRUPT_DATA');
+    assert.equal(archiveGap.ratio, null);
+    assert.equal(archiveGap.corruptCount, 1);
+
+    const knownNoTradeRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.slice(0, 5).map((date) => ({ date, delivQty: 0, volume: 0, trades: 0 })),
+      ...prior20Dates.slice(10).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 5000 },
+    ];
+    const knownNoTrade = evaluateDeliveryQuantityRatio(knownNoTradeRows, sessions25, asOfDate, false);
+    assert.equal(knownNoTrade.status, 'OK');
+    assert.equal(knownNoTrade.activeValidCount, 10);
+    assert.equal(knownNoTrade.noTradeCount, 5);
+    assert.equal(knownNoTrade.validCount, 15);
+    assert.equal(knownNoTrade.baselineAvgDelivQty, 1000 * 10 / 15);
+
+    const latestArchiveGap = evaluateDeliveryQuantityRatio(
+      mostlyCoveredRows,
+      sessions25,
+      asOfDate,
+      false,
+      20,
+      undefined,
+      [asOfDate]
+    );
+    assert.equal(latestArchiveGap.status, 'CORRUPT_DATA');
+    assert.equal(latestArchiveGap.ratio, null);
   });
 
   it('rejects corrupt delivery/volume values instead of silently dropping them or clamping to zero', () => {
@@ -858,5 +983,97 @@ describe('Stock selection Delivery A OR B eligibility helper', () => {
 
   it('preserves the legacy B_ONLY category as eligible without making it a required path', () => {
     assert.equal(isDeliveryAB('B_ONLY'), true);
+  });
+});
+
+
+describe('Delivery quantity ratio calendar integrity', () => {
+  const sessions = Array.from({ length: 22 }, (_, idx) =>
+    new Date(Date.parse('2026-10-01T00:00:00Z') + idx * 86_400_000)
+      .toISOString()
+      .slice(0, 10)
+  );
+  const asOfDate = sessions[sessions.length - 1];
+  const rows = sessions.map((date, idx) => ({
+    date,
+    delivQty: idx === 21 ? 2_000 : 1_000,
+    volume: 10_000,
+    trades: 100,
+  }));
+
+  it('rejects duplicate or malformed NSE market-session dates instead of silently deduplicating them', () => {
+    const duplicateCalendar = [...sessions.slice(0, 10), sessions[9], ...sessions.slice(10)];
+    const duplicateResult = evaluateDeliveryQuantityRatio(
+      rows,
+      duplicateCalendar,
+      asOfDate,
+      false,
+      20
+    );
+    assert.equal(duplicateResult.ratio, null);
+    assert.equal(duplicateResult.status, 'CORRUPT_DATA');
+
+    const malformedCalendar = [...sessions];
+    malformedCalendar[4] = '2026-02-30';
+    const malformedResult = evaluateDeliveryQuantityRatio(
+      rows,
+      malformedCalendar,
+      asOfDate,
+      false,
+      20
+    );
+    assert.equal(malformedResult.ratio, null);
+    assert.equal(malformedResult.status, 'CORRUPT_DATA');
+  });
+
+  it('rejects malformed source dates rather than allowing them into IPO listing-date inference', () => {
+    const malformedRows = [...rows, {
+      date: '2026-13-40',
+      delivQty: 50_000,
+      volume: 50_000,
+      trades: 500,
+    }];
+    const result = evaluateDeliveryQuantityRatio(
+      malformedRows,
+      sessions,
+      asOfDate,
+      true,
+      20
+    );
+    assert.equal(result.ratio, null);
+    assert.equal(result.status, 'CORRUPT_DATA');
+  });
+
+  it('rejects valid-looking source dates that are not NSE market sessions', () => {
+    const offCalendarRows = [...rows, {
+      date: '2026-10-31',
+      delivQty: 50_000,
+      volume: 50_000,
+      trades: 500,
+    }];
+    const result = evaluateDeliveryQuantityRatio(
+      offCalendarRows,
+      sessions,
+      asOfDate,
+      true,
+      20
+    );
+    assert.equal(result.ratio, null);
+    assert.equal(result.status, 'CORRUPT_DATA');
+  });
+
+  it('does not replace an invalid or future explicit IPO listing date with the first available row', () => {
+    for (const listingDateIso of ['2026-02-30', '2026-12-01']) {
+      const result = evaluateDeliveryQuantityRatio(
+        rows,
+        sessions,
+        asOfDate,
+        true,
+        20,
+        listingDateIso
+      );
+      assert.equal(result.ratio, null);
+      assert.equal(result.status, 'INSUFFICIENT_DATA');
+    }
   });
 });
