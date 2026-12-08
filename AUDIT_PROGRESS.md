@@ -584,3 +584,32 @@ Initial observations (not final findings):
 - Full CI Run #548 (`48016726768`) on the same head: **SUCCESS** — official NSE Security Master validation, Typecheck, Lint, complete repository unit/regression suite, and production Build all completed successfully.
 - **RVOL source-series / sector-chart display-integrity follow-up: FIX VERIFIED — FULL CI GREEN.** This closes only the scoped RVOL follow-up; it does not mark other unaudited modules complete.
 - PR #43 remains open and unmerged; `main` is unchanged. Continue the sequential audit plan; do not merge until all required module audits and footprints are complete.
+
+## Module 8 — T1/T2/T3 classification and display consistency — VERIFIED (2026-12-08)
+
+### Scope and source-to-UI trace
+- Audited the current classification/display paths in `server/deliveryClassifier.ts`, `server/funnelClassifier.ts`, `server/nsePipeline.ts`, `src/components/SwingTierSpecPanel.tsx`, `src/utils/screenerDisplay.ts`, `src/components/ScreenerView.tsx`, `src/components/SignalsView.tsx`, `src/components/OverviewView.tsx`, and `src/components/StockDetailView.tsx`, plus relevant classifier and pipeline regression tests.
+- Identified UI descriptions that referred to a 30-day Delivery wait/label although the active Delivery A/B evidence window is the latest five consecutive NSE sessions.
+- Identified Liquidity Gate display that treated unavailable archive evidence (`WAIT_FOR_DATA`) as a definite fail despite the metric being unavailable.
+- Identified Signal History filters and visible choices retaining legacy Delivery categories `A`, `B`, and `B_ONLY`, inconsistent with current `A_AND_B` / `A_ONLY` category semantics. Under the current rule, B evidence (all five sessions >=60%) necessarily belongs to A+B; `B_ONLY` is not a current eligible category.
+- Identified Stock Detail historical RVOL calculation that could mix interleaved EQ/BE/BZ series; BE/BZ rows could also render RVOL calculated from selected EQ data.
+- Identified Screener/Overview/Signal History UI paths exposing obsolete `B_ONLY` controls or ambiguous legacy labels.
+
+### Fixes applied on the audit branch
+- Updated Delivery wait wording to “latest five consecutive NSE trading sessions” and Stock Detail label to “Latest 5D Delivery A/B”.
+- Added `resolveLiquidityGatePass()` usage in the Swing Tier spec panel so unavailable `WAIT_FOR_DATA` archive evidence displays N/A; real below-threshold and passed evidence remain fail/pass respectively. Added unit regression coverage.
+- Isolated Stock Detail historical RVOL input rows to the selected latest traded series with `selectMarketVolumeRowsForSeries()`; prevent other-series history rows from showing that selected-series RVOL. Added interleaved EQ/BE regression assertions.
+- Aligned Signal History Delivery A and B filter handling to current categories (`A_AND_B` / `A_ONLY`); legacy `B_ONLY` filter requests return no current candidates. Added a regression test for A, B, and legacy B_ONLY query results.
+- Removed impossible `B_ONLY` choices from Screener and Signal History UI; clarified A+B / A-only labels in Signal History and Overview. Overview legacy-count presentation was removed where it could imply a current candidate category.
+- Normalized Signal History displayed category labels through the existing Delivery category formatter so persisted legacy rows are not presented as current eligibility.
+- EOD Delivery Quantity Ratio calculation now receives the same unavailable archive-session evidence as the Screener caller; added regression coverage for the archive gap.
+- No Stock Selection rules, thresholds, filters, tier criteria, Delivery A/B qualification rules, RVOL calculation thresholds, or eligibility behavior were intentionally changed.
+
+### Verification and closure
+- Final source head: `9c2c71f55cac26c041acc6a7b74f5a8f5d4a8ab0`.
+- Focused audit workflow Run `48025389617` on exact head `9c2c71f`: **SUCCESS** — Typecheck, Lint, Funnel fixture-contract regression tests, Market-aligned RVOL source-calendar regression tests, EMA21/RSI14 series-provenance regressions, and independent Build all passed.
+- Full CI Run `48025389623` on exact head `9c2c71f`: **SUCCESS** — NSE Security Master validation, Typecheck, Lint, full repository unit/regression suite, and production Build all passed.
+- **Module 8 — T1/T2/T3 classification and display consistency: AUDIT + FIX + FOOTPRINT VERIFIED.**
+- This closure is scoped to Module 8; other modules in the sequential audit plan remain unaudited/open.
+- PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Do not merge until every required module audit is complete and has a verified footprint.
+
