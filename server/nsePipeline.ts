@@ -605,6 +605,7 @@ export class NsePipelineEngine {
     return getNiftyReturn1mPctForDate({
       bars: this.niftyBenchmarkBars,
       targetDate: eodDate,
+      marketSessionDates: this.sessionDates,
     });
   }
 
