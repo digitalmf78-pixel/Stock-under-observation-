@@ -2198,6 +2198,7 @@ export interface PaperStrategyStat {
   avgReturnPct: number | null;
   avgRMultiple: number | null;
   profitFactor: number | null;
+  openMtmComplete: boolean;
 }
 
 export interface PaperPortfolioSummary {
@@ -2222,6 +2223,7 @@ export interface PaperPortfolioSummary {
     totalInvestedCapitalInr: number;
     realizedRoiPct: number | null;
     totalRoiPct: number | null;
+    openMtmComplete: boolean;
   };
   byStrategy: PaperStrategyStat[];
 }
