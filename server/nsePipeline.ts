@@ -29,6 +29,7 @@ import {
   calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedLatestRvol,
   calculateMarketAlignedRvolSeries,
+  calculateMarketAlignedReturnPct,
   calculateWilderRsiSeries,
   type NumericInput,
 } from './technicalIndicators.ts';
@@ -6721,15 +6722,14 @@ export class NsePipelineEngine {
       if (!sec) continue;
       const hist = this.historyBySymbol.get(r.symbol);
       if (!hist) continue;
-      const closes = hist
-        .map((bar) => bar.close)
-        .filter((close): close is number => typeof close === 'number' && Number.isFinite(close) && close > 0);
-      // 21 valid closes represent 20 completed NSE session-to-session intervals.
-      if (closes.length < 21) continue;
-      const baseClose = closes[closes.length - 21];
-      const latestClose = closes[closes.length - 1];
-      if (baseClose <= 0 || latestClose <= 0) continue;
-      const ret1m = ((latestClose - baseClose) / baseClose) * 100;
+      const ret1m = calculateMarketAlignedReturnPct(
+        hist,
+        this.sessionDates,
+        this.getAuditRefDateIso(),
+        20
+      );
+      // Do not stretch a 20-session return across missing/corrupt stock observations.
+      if (ret1m === null) continue;
       const key = sec.toUpperCase();
       const cur = sums.get(key) || { sum: 0, count: 0 };
       cur.sum += ret1m;
