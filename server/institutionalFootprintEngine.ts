@@ -527,7 +527,7 @@ export function evaluateVolumeConfirmation(
   const aligned = alignHistoryToSessions(history, marketSessionDates, 21, asOfDate);
   const valid = aligned && aligned.every((h) =>
     h !== null &&
-    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume >= 0 &&
+    typeof h.volume === 'number' && Number.isFinite(h.volume) && h.volume > 0 &&
     typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0
   ) ? aligned as DailyBhavRow[] : [];
   if (valid.length !== 21) {
