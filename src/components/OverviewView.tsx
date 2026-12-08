@@ -320,6 +320,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     return () => clearInterval(timer);
   }, [collectStatus?.running, onReloadOverview]);
 
+  const refreshOverviewAfterPartialRefreshFailure = () => {
+    void onReloadOverview();
+    void fetch('/api/fundamentals/collect-status')
+      .then((res) => parseOptionalJsonSafe<FundamentalCollectionStatus>(res))
+      .then((status) => {
+        if (status) setCollectStatus(status);
+      })
+      .catch(() => {
+        // Preserve the original refresh error; status polling is best-effort.
+      });
+  };
+
   const handleSaveAllNseToCache = async (
     scope: 'LIQUID' | 'MISSING_OR_OLD' | 'NOT_AVAILABLE' | 'ALL'
   ) => {
@@ -341,7 +353,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           : json.message || 'All Tier 1–3 fundamentals already saved & up to date.',
       });
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Fundamental cache save failed or partially completed: ${(err as Error).message}. Dashboard state refreshed where available.` });
     }
   };
 
@@ -364,7 +377,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         setSyncNotice({ tone: 'ok', text: json.message });
       }
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Fundamental collection failed or partially completed: ${(err as Error).message}. Dashboard state refreshed where available.` });
     }
   };
 
@@ -387,7 +401,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         text: json.message || `Scanner reloaded through ${json.latestSessionDate}.`,
       });
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Bhavcopy scanner reload failed or partially completed: ${(err as Error).message}. Overview refreshed where available.` });
     } finally {
       setSyncingBhav(false);
     }
@@ -414,7 +429,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         text: json.message || 'Batch refresh complete.',
       });
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Batch fundamental refresh failed or partially completed: ${(err as Error).message}. Dashboard state refreshed where available.` });
     } finally {
       setFetchingFund(false);
     }
