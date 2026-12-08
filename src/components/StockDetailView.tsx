@@ -58,6 +58,7 @@ import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
 import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
+import { fromStockActionPlan, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import {
   detectRsiDivergences,
   type RsiDivergenceSignal,
@@ -75,6 +76,7 @@ interface StockDetailViewProps {
   symbol: string;
   onSelectSymbol: (symbol: string) => void;
   onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number, targetPrice?: number | null) => void;
+  chartPlanOverride?: ChartTradePlanOverride | null;
   onAskAiResearch?: (symbol: string) => void;
   isStarred?: boolean;
   onToggleWatchlist?: (symbol: string) => void;
@@ -85,6 +87,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   symbol,
   onSelectSymbol,
   onSendToRisk,
+  chartPlanOverride = null,
   onAskAiResearch,
   isStarred = false,
   onToggleWatchlist,
@@ -129,6 +132,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const [chartOverlayMode, setChartOverlayMode] = useState<
     'CANDLESTICK' | 'PRICE_DELIV' | 'VOLATILITY_ATR' | 'RSI_DIVERGENCE'
   >('CANDLESTICK');
+  const [preferOverridePlan, setPreferOverridePlan] = useState(true);
+
+  useEffect(() => {
+    setPreferOverridePlan(true);
+  }, [symbol, chartPlanOverride]);
 
   const rsiDivergence = useMemo(
     () => (data ? detectRsiDivergences(data.history) : null),
@@ -170,6 +178,21 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           )
         : null,
     [data, quotePresentation]
+  );
+
+  const activeOverride =
+    chartPlanOverride &&
+    data &&
+    chartPlanOverride.symbol.toUpperCase() === data.summary.symbol.toUpperCase()
+      ? chartPlanOverride
+      : null;
+
+  const candlestickLevels = useMemo(
+    () =>
+      activeOverride && preferOverridePlan
+        ? activeOverride.levels
+        : fromStockActionPlan(actionPlan),
+    [activeOverride, preferOverridePlan, actionPlan]
   );
 
   useEffect(() => {
@@ -1296,13 +1319,42 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {chartOverlayMode === 'CANDLESTICK'
-                      ? 'Free NSE Bhavcopy OHLCV candlesticks with EMA21/44 and Buy Zone, Max Chase Cap & Stop-Loss levels'
+                      ? 'Free NSE Bhavcopy Daily OHLCV candlesticks with EMA20/21/44/50, Entry Zone, Stop-Loss, Target 1 & Target 2 levels'
                       : chartOverlayMode === 'VOLATILITY_ATR'
                         ? 'Shaded channel shows EMA21 ± 1.5× ATR(14); green bands mark ATR compression (<0.88× 30D mean) signaling breakout precursors'
                         : chartOverlayMode === 'RSI_DIVERGENCE'
                           ? 'Green trendlines flag Bullish Divergence (Price LL + RSI HL / HL + LL); Red trendlines flag Bearish Divergence (Price HH + RSI LH / LH + HH)'
                           : 'Hover across sessions to inspect OHLC, EMA21, EMA44, Turnover, and Delivery %'}
                   </p>
+                  {chartOverlayMode === 'CANDLESTICK' && activeOverride && (
+                    <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="text-slate-600 font-medium">Level Source:</span>
+                      <button
+                        type="button"
+                        onClick={() => setPreferOverridePlan(true)}
+                        aria-pressed={preferOverridePlan}
+                        className={`px-2 py-0.5 rounded border font-medium transition-colors ${
+                          preferOverridePlan
+                            ? 'bg-blue-700 text-white border-blue-700'
+                            : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900'
+                        }`}
+                      >
+                        {activeOverride.sourceLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreferOverridePlan(false)}
+                        aria-pressed={!preferOverridePlan}
+                        className={`px-2 py-0.5 rounded border font-medium transition-colors ${
+                          !preferOverridePlan
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900'
+                        }`}
+                      >
+                        NSE V8 Plan
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div
@@ -1372,14 +1424,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 <BhavcopyCandlestickChart
                   symbol={data.summary.symbol}
                   history={data.history}
-                  levels={{
-                    buyZoneLow: actionPlan?.buyZoneLow ?? null,
-                    buyZoneHigh: actionPlan?.buyZoneHigh ?? null,
-                    maxChaseCap: actionPlan?.maxChaseCap ?? null,
-                    stopLoss: actionPlan?.stopLoss ?? null,
-                    uTurnTarget: actionPlan?.uTurnTarget ?? null,
-                    uTurnStopLoss: actionPlan?.uTurnStopLoss ?? null,
-                  }}
+                  levels={candlestickLevels}
                 />
               ) : chartModel && activePoint ? (
                 <>

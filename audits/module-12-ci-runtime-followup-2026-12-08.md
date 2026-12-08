@@ -89,3 +89,13 @@ Required before Module 12 closure:
 - The page contains the `Reload Scanner` button and the `Unlock admin write controls` control. This browser mode cannot click controls or inspect network responses. The current extracted page text does not expose the Reload outcome banner, continuity detail, or archive-dispatch status.
 - This is a fresh read-only page-state observation, not proof of the deployed branch revision or a successful archive workflow dispatch. The user already reported completing Reload Scanner earlier; do not request or trigger it again.
 - Runtime gate remains OPEN. PR #43 stays Draft/Open/Unmerged; main untouched; no stock-selection logic changed.
+
+
+
+## Main-only chart and persisted research-state integration (2026-12-08)
+- Continued from the latest mobile audit head eccffdd8 and preserved its main CI #800/cache-retention audit records.
+- Main-only chart improvements are being integrated into the audit branch with targeted correctness safeguards and regression tests. No stock-selection rules are changed.
+- Main-only current research values are retained: Bulk/Block 2,610 records; Nifty benchmark 129 bars; T1/T2 24 dates; fundamentals 732 entries; overrides 3,022; BSE map 430; bot screener 558; current catalysts and signal-session status updated 2026-12-08.
+- Delivery history remains 220 dated sessions on the audit branch; the 9 extra main files are older January 2026 sessions. The read-only dashboard snapshot reports EOD 2026-12-08 and 230 cached sessions, so permanent GitHub archive freshness is not yet verified.
+- Full-tree size check found no file over 50 MB. .bak recovery copies and historical signal sessions are preserved; they are not disposable cache.
+- Main CI #800 failed 10 existing regression subtests on its older base; audit branch #799 is the last verified green code checkpoint. Fresh CI on the integrated head is required. Module 12 remains IN_PROGRESS; archive runtime gate remains open. User already performed Reload Scanner; no repeat requested.

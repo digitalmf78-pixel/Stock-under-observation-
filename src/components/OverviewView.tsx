@@ -41,10 +41,14 @@ import { EmaTrendHeatmap } from './EmaTrendHeatmap';
 import { SectorDeliveryTrendChart } from './SectorDeliveryTrendChart';
 import { SectorDeliverySparklines } from './SectorDeliverySparklines';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
+import {
+  fromPreResultTradePlan,
+  type ChartTradePlanOverride,
+} from '../utils/bhavcopyChartData';
 
 interface OverviewViewProps {
   data: OverviewData;
-  onSelectSymbol: (symbol: string) => void;
+  onSelectSymbol: (symbol: string, planOverride?: ChartTradePlanOverride) => void;
   onNavigate: (tab: 'bot' | 'screener' | 'ipo' | 'catalysts' | 'signals' | 'risk' | 'ai') => void;
   onOpenScreener?: (patch: ScreenerFilterPatch) => void;
   onOpenBotIpo?: () => void;
@@ -2626,7 +2630,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   return (
                     <tr
                       key={item.symbol}
-                      onClick={() => onSelectSymbol(item.symbol)}
+                      onClick={() =>
+                        onSelectSymbol(
+                          item.symbol,
+                          item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.rrValid
+                            ? {
+                                symbol: item.symbol,
+                                sourceLabel: 'Pre-Result 3M Gate',
+                                levels: fromPreResultTradePlan(item.tradePlan),
+                              }
+                            : undefined
+                        )
+                      }
                       className="hover:bg-slate-50 cursor-pointer transition-colors"
                     >
                       <td className="py-2.5 px-4 whitespace-nowrap font-mono align-top">
@@ -2930,7 +2945,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         </span>
                       </div>
                     </div>
-                    {item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.stopLoss !== null && (
+                    {item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.rrValid && item.tradePlan.stopLoss !== null && (
                       <div className="pt-1 border-t border-slate-200/60 text-[11px] flex flex-wrap items-center justify-between gap-2">
                         <span className="text-slate-600">
                           Entry ₹{item.tradePlan.entryZoneLow?.toFixed(1)}–{item.tradePlan.entryZoneHigh?.toFixed(1)} · SL ₹{item.tradePlan.stopLoss.toFixed(1)}
@@ -2966,7 +2981,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onSelectSymbol(item.symbol)}
+                    onClick={() =>
+                      onSelectSymbol(
+                        item.symbol,
+                        item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.rrValid
+                          ? {
+                              symbol: item.symbol,
+                              sourceLabel: 'Pre-Result 3M Gate',
+                              levels: fromPreResultTradePlan(item.tradePlan),
+                            }
+                          : undefined
+                      )
+                    }
                     className="w-full min-h-[42px] px-3 py-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
                   >
                     <span>Inspect Stock Detail</span>

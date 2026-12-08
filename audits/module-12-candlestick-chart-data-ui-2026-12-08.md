@@ -1,0 +1,37 @@
+# Module 12 — Chart, persisted data, and main-sync audit
+
+Date: 2026-12-08
+
+## Incoming main commit
+- Main commit f6cea27a4af4729441a01239fab8ed54d1dff369 adds Bhavcopy candlesticks, EMA20/EMA50 fields, price-level overlays, and chart entry points in Stock Detail, Overview, Catalyst, and Institutional Footprint.
+- The mobile audit head eccffdd8 contains documentation-only reconciliation commits. They are preserved; no earlier source/data integration is discarded.
+
+## Code review findings and fixes
+1. Chart history can contain multiple NSE series over time. The candlestick builder now selects the latest traded series used by Stock Detail and filters other series before deduplication/EMA calculation.
+2. Zero-volume/no-trade rows, malformed dates, and OHLC rows where high/low do not contain open/close are rejected; the chart no longer expands high/low to fabricate candles.
+3. EMA20/EMA50 are computed by the server on the selected traded series. Client fallback uses full-precision SMA-seeded EMA recurrence.
+4. Vetoed, DISTRIBUTION_TRAP, and WAIT_FOR_DATA institutional records do not map actionable levels. Pre-Result plans require unrestricted entry and rrValid === true.
+5. Stop-loss must be below entry; Target 1 above entry; Target 2 above Target 1. Invalid levels and their RR labels are omitted; institutional RR labels are derived from actual prices.
+6. A new symbol without a matching override clears stale chart-plan state. Stock Detail source preference resets on a new override object. Inline chart request generations prevent stale failures from overwriting the active symbol's UI state.
+
+## Regression coverage
+- Mixed EQ/BE history, zero-volume and malformed OHLC.
+- 55 selected-series sessions for EMA20/EMA50 fallback with full-precision expected values.
+- Server EMA20/EMA50 selected-series isolation and standard-period unavailability.
+- Vetoed/non-actionable footprint records, invalid Pre-Result RR, inverted stop/target order, and stale chart overrides.
+
+## Persisted data reconciliation
+- Main has fresher live research state: Bulk/Block 2,610 records (branch 2,607), Nifty benchmark 129 bars (branch 128), T1/T2 24 dates (branch 23), fundamentals 732 entries (branch 726), overrides 3,022 (branch 3,019), BSE map 430 (branch 422), bot screener cache 558 (branch 552), and Dec-08 catalyst/signal status snapshots.
+- Main has 229 dated Bhavcopy sessions plus a state CSV; the audit branch has 220 plus the same state CSV. All 220 overlapping blobs are identical. The 9 additional main files are older January 2026 sessions, not newer data; keep the 220-session branch set and do not import the 9 older files.
+- The dashboard read-only snapshot reports Latest EOD 2026-12-08 and 230 cached sessions, while the GitHub tree is still only verified through 2026-11-30. Permanent archive freshness/dispatch remains an open runtime gate.
+- Full repository tree has no individual file above 50 MB; largest delivery CSV is 407,825 bytes.
+- 241 .bak recovery copies remain (229 signal-history session backups, 209 older than 30 days). They are used by filePersistence/readJsonSafe for corruption recovery; do not mass-delete them as cache. Historical signal-session files are durable history.
+
+## CI
+- Main-only CI #800 (48076586670): FAILURE, 359 passed, 10 failed, 2 skipped; typecheck/lint passed and build was skipped after test failure. The failures are in existing delivery/funnel/calendar/volume regression tests on main's older base.
+- Audit branch last green application-code checkpoint a8bfb360: Full CI #799 and focused EMA21/RSI14 #284, Paper Trading #87, Dashboard Refresh #64 all SUCCESS. The integrated revision requires new exact-head CI; no PASS is claimed yet.
+
+## Scope and status
+- No stock-selection logic, thresholds, scoring, tiers, ranking, eligibility, or signals changed.
+- PR #43 remains Draft/Open/Unmerged; merge to main is deferred until Module 12 passes all gates.
+- Archive runtime configuration/dispatch remains open. User already performed Reload Scanner; do not request another run.

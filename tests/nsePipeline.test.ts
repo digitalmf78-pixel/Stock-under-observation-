@@ -545,7 +545,10 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(duplicateYahooRow?.ema200Source, 'UNAVAILABLE');
 
       const latestHist = detail.history[detail.history.length - 1];
+      assert.equal(latestHist.ema20, null);
       assert.equal(latestHist.ema21, null);
+      assert.equal(latestHist.ema44, null);
+      assert.equal(latestHist.ema50, null);
       assert.equal(latestHist.rsi14, null);
       assert.equal(latestHist.sma20, null);
 
@@ -589,10 +592,14 @@ describe('Historical backfill and live pipeline integration', () => {
       const latestEqHistory = isolatedDetail.history[isolatedDetail.history.length - 1];
       const latestBeHistory = isolatedDetail.history[isolatedDetail.history.length - 2];
       assert.equal(latestEqHistory.series, 'EQ');
+      assert.equal(latestEqHistory.ema20, 110.5);
       assert.equal(latestEqHistory.ema21, 110);
+      assert.equal(latestEqHistory.ema50, null, 'EMA50 must remain unavailable with only 21 selected-series sessions');
       assert.equal(latestEqHistory.rsi14, 100);
       assert.equal(latestBeHistory.series, 'BE');
+      assert.equal(latestBeHistory.ema20, null);
       assert.equal(latestBeHistory.ema21, null);
+      assert.equal(latestBeHistory.ema50, null);
       assert.equal(latestBeHistory.rsi14, null);
       assert.equal(
         latestEqHistory.rvol,

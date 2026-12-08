@@ -2591,6 +2591,163 @@
         }
       ],
       "fetchedAtUtc": "2026-12-04T16:51:33.805Z"
+    },
+    "63MOONS": {
+      "symbol": "63MOONS",
+      "companyName": "63 moons technologies limited",
+      "bseScripCode": "526881",
+      "nextResultDate": "2025-08-15",
+      "isResultEstimate": true,
+      "resultSource": "Yahoo Finance Calendar",
+      "news7D": [
+        {
+          "title": "63 Moons Technologies Ltd is Rated Sell - MarketsMojo",
+          "url": "https://news.google.com/rss/articles/CBMiowFBVV95cUxQbEcwMmUxVnJhYVdsODBJcXhvVk5GRlZVWjNfRmctNW5WM1NxMXJWODJnQjZRUlJTTDU4UnUwZmNOLUhCWTVMeVRPNW92Y284M2VGWmNZZUhJd0JKTlZlMHZkOEZwRV92Nm03SXRRRHhvLXVnMVZqMm1LdlJVTDBEcjUyVWZtdXpSd2Rpc3hMNmhjUkx0bGtIZ0t6RGhOV1Zldzk0?oc=5",
+          "source": "MarketsMojo",
+          "publishedAtUtc": "2026-11-29T12:19:54.000Z",
+          "ageDays": 6,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketsMojo"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-11-23",
+          "symbol": "63MOONS",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
+          "details": "Payout to Specified Creditors purusant to Scheme of Arrangement between National Spot Exchange Limited and its Specified Creditors",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/2ac51392-9dea-48e4-b3fc-2c0e2b4a9859.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-21",
+          "symbol": "63MOONS",
+          "category": "GENERAL",
+          "subject": "Update On Scheme Of Arrangement Between National Spot Exchange Limited And Its Specified Creditors - Payout Of Settlement Amount In The Historic One Time Settlement Of NSEL.",
+          "details": "Update on Scheme of Arrangement between National Spot Exchange Limited and its Specified Creditors - Payout of Settlement Amount in the Historic One Time Settlement of NSEL.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/6a7f09f2-4c74-41f9-ac04-fa3535fd15fe.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-20",
+          "symbol": "63MOONS",
+          "category": "GENERAL",
+          "subject": "Update On Scheme Of Arrangement Between National Spot Exchange Limited And Its Specified Creditors - Payout Of Settlement Amount In The Historic One Time Settlement Of NSEL.",
+          "details": "Update on Scheme of Arrangement between National Spot Exchange Limited and its Specified Creditors - Payout of Settlement Amount in the Historic One Time Settlement of NSEL",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/35bdceea-4a2b-4e87-9b60-a591e582714e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-17",
+          "symbol": "63MOONS",
+          "category": "GENERAL",
+          "subject": "Change In Corporate Office Address Of The Company'S Registrar And Share Transfer Agent (RTA) - Kfin Technologies Limited",
+          "details": "Change in Corporate Office Address of the Company''s Registrar and Share Transfer Agent (RTA) - Kfin Technologies Limited",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/6b53bc65-819b-49ab-839b-4e402418433a.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-04",
+          "symbol": "63MOONS",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Unaudited Financial Results (Standalone & Consolidated) Alongwith Limited Review Report For The Quarter Ended 30Th September, 2026.",
+          "details": "Unaudited Financial Results (Standalone & Consolidated) alongwith Limited Review Report for the quarter ended 30th September, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/5377a4fc-39d6-4a93-842c-03ba838d8404.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-04",
+          "symbol": "63MOONS",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Unaudited Financial Results (Standalone & Consolidated) Alongwith Limited Review Report For The Quarter Ended 30Th September, 2026.",
+          "details": "Unaudited Financial Results (Standalone & Consolidated) alongwith Limited Review Report for the quarter ended 30th September, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/29fc4a2f-2cf8-4e4e-bdfd-7d03c6c75c9e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-02",
+          "symbol": "63MOONS",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper Advertisement - Special Window for Transfer and Dematerialisation of Physical Securities",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f9592433-93e8-4c46-a624-560e11caa99a.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-30",
+          "symbol": "63MOONS",
+          "category": "GENERAL",
+          "subject": "Intimation For Execution Of An Advertisement Agreement By Our Material Subsidiary, 63SATS Cybertech Limited With Bennett Coleman And Company Limited",
+          "details": "Intimation for execution of an Advertisement Agreement by our material subsidiary, 63SATS Cybertech Limited with Bennett Coleman and Company Limited",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/4f2b9d03-53fb-4cc9-b99e-40ab8a80892c.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-29",
+          "symbol": "63MOONS",
+          "category": "GENERAL",
+          "subject": "Intimation For Execution Of Warrant Subscription Agreement By Our Material Subsidiary, 63SATS Cybertech Limited With Bennett Coleman And Company Limited",
+          "details": "Intimation for execution of Warrant Subscription Agreement by our material subsidiary, 63SATS Cybertech Limited with Bennett Coleman and Company Limited",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/5abad3ae-f07d-4ffe-97fd-8ddd9505808e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-28",
+          "symbol": "63MOONS",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Intimation for To Consider Unaudited Financial Results (Standalone And Consolidated) For The Quarter Ended 30Th September 2026.",
+          "details": "63 Moons Technologies Ltdhas informed BSE that the meeting of the Board of Directors of the Company is scheduled on 04/11/2026 ,inter alia, to consider and approve Unaudited Financial Results ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/a812f5c0-1b06-4511-ad49-e08038ce7945.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-05T13:24:27.516Z"
     }
   }
 }
