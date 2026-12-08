@@ -11,9 +11,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 
 ## Current scope
 - Product: NSE V8 scanner only
-- Branch: main
+- Working branch: `audit/rvol-duplicate-volume-guard` (PR #34; not merged)
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 5 — Liquidity / Turnover (dedicated audit next; shared duplicate-session safeguards already added)
+- Current module: Module 6 — EMA / Technical Structure (dedicated audit next; shared duplicate-session safeguards already added)
 - Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
 
 ## Module register
@@ -24,8 +24,8 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Duplicate-date RVOL/OBV/VWAP/turnover guards and Footprint volume evidence checks are on PR #34; see Module 4 audit below. |
-| 5 | Liquidity / Turnover | SHARED-GUARD FIX VERIFIED — DEDICATED AUDIT NEXT | Duplicate-date and unique-session guards were needed by Module 4 consumers; threshold and full liquidity policy audit remains separate. |
-| 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
+| 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Exact 20D/60D medians, configurable threshold validation, missing/invalid archive-session fail-closed windows, and fixed-score-band rationale verified on PR #34. No thresholds changed. |
+| 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT NEXT | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
@@ -316,4 +316,39 @@ Initial observations (not final findings):
 - PR #34 remains open and unmerged. No merge to `main` was performed.
 - No RVOL, delivery, volume-profile, score, tier, or position-sizing thresholds were changed. Flat-close directional volume classification now excludes ties as non-directional evidence.
 - Next: Module 5 — Liquidity / Turnover. Audit its thresholds, session windows, IPO handling, and missing-vs-zero semantics independently before changing any policy.
+
+## Module 5 — Liquidity / Turnover
+
+### Reviewed
+- `server/institutionalFootprintEngine.ts`: 20-session and 60-session median turnover, threshold pass logic, liquidity score, session alignment, and volume-stability field.
+- `server/institutionalFootprintStore.ts`: production scan inputs and archive-audit propagation.
+- `server/nsePipeline.ts` / `server/liveFetcher.ts`: validated Bhavcopy session list and archive continuity audit, including missing and invalid dates.
+- `src/components/InstitutionalFootprintDashboard.tsx` and `src/types/institutionalFootprint.ts`: configurable threshold controls and displayed field contract.
+
+### Findings and fixes on PR #34
+1. **Rounded median could incorrectly pass a threshold:** the previous shared median helper rounded to two decimals. Liquidity now uses a separate exact-precision median so a true 9.995 Cr median cannot round up to 10 Cr and pass the default threshold. The legacy rounded helper remains unchanged for the existing delivery-surge calculation.
+2. **Missing archive sessions compressed the 60D/20D window:** pipeline session dates contain validated files; an older missing Bhavcopy date could otherwise disappear from the session sequence and cause a 60-valid-file window to span more than 60 NSE sessions. The store now passes missing archive dates to the Liquidity Engine. Any untrusted archive date in the relevant 20D or 60D window makes that median unavailable.
+3. **Duplicate/invalid Bhavcopy file for an otherwise valid date:** invalid file dates that overlap a valid archive session are also passed as untrusted dates. A duplicate/invalid archive file therefore blocks the affected liquidity window rather than trusting one copy silently.
+4. **Threshold input validation:** engine rejects non-finite or non-positive thresholds; API GET and POST inputs are bounded to the same ranges as the UI controls (20D: ₹1–50 Cr; 60D: ₹1–30 Cr). Exact threshold equality is inclusive.
+5. **Score rationale mismatch:** configurable pass thresholds are separate from the fixed liquidity-score bands. The rationale now states the actual fixed 20D/60D scoring bands and separately describes the configurable pass filter.
+6. **Undefined volume stability score:** mean/median proximity alone is not a defensible volatility/stability statistic. `volumeStabilityScore` is explicitly NOT AVAILABLE until an approved statistical method is defined; no invented score is emitted.
+7. **Missing security row versus missing archive file:** a missing symbol row on a validated NSE Bhavcopy session remains zero turnover (no traded turnover); a missing/invalid Bhavcopy archive session is separately treated as untrusted and blocks the affected baseline.
+
+### Regression coverage added
+- Exact median boundary below ₹10 Cr does not round up to a PASS.
+- Custom threshold equality passes; a threshold above the exact median fails.
+- 59 unique sessions plus a duplicate cannot satisfy a 60-session baseline.
+- Missing archive session in the 60D window blocks only the 60D median while a complete 20D window remains available.
+- Missing archive session in the 20D window blocks the 20D median.
+- Duplicate/invalid Bhavcopy file date blocks the affected 60D baseline even if another file for that date is present.
+- Non-finite/negative thresholds are rejected.
+- Undefined volume-stability methodology remains NOT AVAILABLE.
+- Score rationale explicitly distinguishes fixed score bands from configurable pass thresholds.
+
+### Verification status
+- Latest code commit `324d02d1d2abd39027820f10b802480e3426d37e` completed CI run `47950065413` SUCCESS: Typecheck PASS, Lint PASS, 328 tests (326 pass, 0 fail, 2 skipped), Vite build PASS.
+- Module 5 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
+- No default or configurable liquidity thresholds, scoring bands, tier thresholds, or position-sizing rules were changed. The score explanation was corrected; the undefined stability metric is unavailable.
+- PR #34 remains open and unmerged. No merge to `main` was performed.
+- Next: Module 6 — EMA / Technical Structure. Audit EMA calculations, as-of/session alignment, missing-data behavior, and all technical setup conditions independently.
 
