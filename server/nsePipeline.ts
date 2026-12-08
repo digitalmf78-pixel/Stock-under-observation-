@@ -4032,7 +4032,9 @@ export class NsePipelineEngine {
     }
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
-    this.sessionDates = files.map((x) => x.iso);
+    // Keep the complete expected NSE calendar, including missing/invalid archive sessions.
+    // Indicators must see gaps instead of silently stretching windows across valid files only.
+    this.sessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
   }
@@ -4057,7 +4059,9 @@ export class NsePipelineEngine {
     }
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
-    this.sessionDates = files.map((x) => x.iso);
+    // Keep the complete expected NSE calendar, including missing/invalid archive sessions.
+    // Indicators must see gaps instead of silently stretching windows across valid files only.
+    this.sessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
   }
