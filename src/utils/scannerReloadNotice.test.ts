@@ -91,6 +91,15 @@ test('incomplete health report or missing health evidence keeps reload notice wa
   assert.match(missingHealth.text, /health report was not returned/);
 });
 
+test('missing server reload confirmation is warning even when health and archive look complete', () => {
+  const notice = buildScannerReloadNotice({
+    bhavcopyHealth: completeHealth,
+    archivePersistence: archiveTriggered,
+  });
+  assert.equal(notice.tone, 'warn');
+  assert.match(notice.text, /did not confirm that the scanner pipeline reload completed/);
+});
+
 test('failed or unconfigured permanent archive dispatch is warning even with complete EOD continuity', () => {
   const notice = buildScannerReloadNotice({
     reloaded: true,
