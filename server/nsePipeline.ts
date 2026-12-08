@@ -5202,24 +5202,13 @@ export class NsePipelineEngine {
       .filter(([, agg]) => agg.count >= minDailySamples)
       .sort((a, b) => a[0].localeCompare(b[0]));
 
-    // Precompute sector-wide RVOL across all trading sessions (20-day SMA baseline)
-    const sectorRvolMap = new Map<string, number | null>();
-    for (let i = 0; i < allSectorDates.length; i++) {
-      const [dt, agg] = allSectorDates[i];
-      if (i >= 20) {
-        const prior20 = allSectorDates.slice(i - 20, i);
-        const sma20Vol = prior20.reduce((s, [, p]) => s + p.totalVolSum, 0) / 20;
-        sectorRvolMap.set(
-          dt,
-          Number.isFinite(sma20Vol) && sma20Vol > 0 && Number.isFinite(agg.totalVolSum) && agg.totalVolSum >= 0
-            ? Number((agg.totalVolSum / sma20Vol).toFixed(2))
-            : null
-        );
-      } else {
-        // A partial-history average is not a 20-session baseline; keep the chart unavailable.
-        sectorRvolMap.set(dt, null);
-      }
-    }
+    // Sector RVOL uses the same strict 20-prior-market-session calendar alignment as stock RVOL.
+    // Missing/under-covered sector sessions remain null and invalidate windows that cross the gap.
+    const sectorRvolMap = calculateMarketAlignedRvolSeries(
+      allSectorDates.map(([date, agg]) => ({ date, volume: agg.totalVolSum })),
+      this.getExpectedMarketSessionDates(),
+      20
+    );
 
     // 30-session delivery trend with cumulative delivery volume and RVOL
     const last30SectorDates = allSectorDates.slice(-30);
