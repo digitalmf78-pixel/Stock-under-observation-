@@ -5,7 +5,7 @@ import {
   buildBhavcopyCandlestickDataset,
   type HistoryBarWithIndicators,
 } from '../src/utils/bhavcopyChartData.ts';
-import { deriveStockActionPlan } from '../src/utils/stockActionPlan.ts';
+import { deriveStockActionPlan, isValidLongRiskPlan } from '../src/utils/stockActionPlan.ts';
 
 function makeBaseRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
   return {
@@ -89,6 +89,17 @@ function makeBaseRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
     ...overrides,
   };
 }
+
+describe('isValidLongRiskPlan', () => {
+  it('requires a finite positive entry, stop below entry, and target above entry', () => {
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 290, targetPrice: 335 }), true);
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 304, targetPrice: 335 }), false);
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 305, targetPrice: 335 }), false);
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 290, targetPrice: 304 }), false);
+    assert.equal(isValidLongRiskPlan({ refPrice: 0, stopLoss: 0, targetPrice: 0 }), false);
+    assert.equal(isValidLongRiskPlan(null), false);
+  });
+});
 
 describe('deriveStockActionPlan', () => {
   it('returns BUY IN ZONE when price sits cleanly inside buyZone with strong delivery & constructive tier', () => {
