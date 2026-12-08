@@ -12,9 +12,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 ## Current scope
 - Product: NSE V8 scanner only
 - Branch: `main`
-- Current source revision: `3555cccbec6c1b9142b8716f2ccc90dc5014bbda`
-- Current module: Module 6 — EMA / Technical Structure (dedicated audit next)
-- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, 5 Liquidity / Turnover, and 7 Market Regime / Sector Strength are verified with green CI. Module 6 has only the previously recorded shared duplicate-session guard; dedicated EMA formulas and technical setup audit is next. No ECMS work.
+- Current source revision: `44ebd0a529ed9a7d293b999de2d280fc9b1692dc`
+- Current module: Module 6 — EMA / Technical Structure (audit in progress)
+- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, 5 Liquidity / Turnover, and 7 Market Regime / Sector Strength are verified with green CI. Module 6 standard-period sample sizes, EMA200 source provenance, ATR OHLC validation, and conflicting-series exclusion are being fixed. No ECMS work.
 
 ## Module register
 
@@ -25,7 +25,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
-| 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
+| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, and non-directional flat-close volume handling have regression coverage. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
@@ -348,3 +348,25 @@ Initial observations (not final findings):
 - PR #37 was closed as a stale conflicting branch; it was not merged. PR #34 remains open and unmerged because it mixes Module 5 / Module 6 changes; do not merge it as-is.
 - Status: FIX VERIFIED — CI GREEN. Re-audit only if this source/dependency changes, a regression appears, or the user explicitly requests it.
 - Next: Module 6 — EMA / Technical Structure. Audit formulas, zero-trade session alignment, missing/invalid bars, and every production consumer independently before changing technical setup rules.
+
+
+## Module 6 — EMA / Technical Structure (initial integrity fixes in progress)
+
+### Scope
+- Primary implementation: `server/nsePipeline.ts` technical indicator assembly, `computeAtr14`, historical signal generation, T1/T2 historical snapshot, and Stock Detail history.
+- Shared indicator formulas: `server/technicalIndicators.ts` (EMA and Wilder RSI); the existing formula unit tests remain in `server/technicalIndicators.test.ts`.
+- Integration regressions: `tests/nsePipeline.test.ts`.
+
+### Findings under fix
+- **Finding 19 — short IPO proxies mislabeled as standard indicators:** fewer than 20/21/15 bars could produce values displayed as SMA20/EMA21/RSI14/ATR14; the 10D volume ratio could use 3 bars and the 35-bar high could use fewer than 35 bars. These fields now remain unavailable until their actual sample sizes are present. The separate IPO label remains unchanged.
+- **Finding 20 — historical signal path used a short EMA as EMA21:** this could label a short IPO move as Breakout/Delivery Accumulation/Pullback Entry and report a false Bearish trend when EMA21 was unavailable. Historical signals now require a real 21-period EMA; trend classification is DATA NOT AVAILABLE until it exists.
+- **Finding 21 — Yahoo EMA200 fallback lacked date/price-basis validation:** the cache loader used closes without checking latest bar alignment or adjustment basis. EMA200 now comes only from the validated NSE Bhavcopy traded-close history; otherwise it remains null.
+- **Finding 22 — ATR14 skipped malformed bars:** missing high/low rows were skipped and a partial set of true ranges could still produce an ATR14. ATR now requires a complete period window with valid OHLC range and previous-close evidence; malformed bars return null.
+- **Finding 23 — conflicting/unknown series could enter technical history:** the shared traded-price-bar predicate now excludes unknown or conflicting series rows before technical indicators and relative-strength consumers use them.
+- **Finding 24 — flat-close volume was misclassified as up volume:** the 10-session up/down volume ratio counted `close === prevClose` as up volume. Flat-close volume is now excluded from both directional sides; incomplete 10-bar evidence returns null.
+- **Finding 25 — 35-bar high used partial/malformed ranges:** the screener and historical Breakout path could use fewer than 35 bars or fall back from a missing high to close. Both now require 35 valid OHLC bars before calculating the 35-bar high.
+- No EMA/RSI/ATR formula, scoring weight, tier threshold, or position-size threshold was changed. This pass changes only sample sufficiency and source validity.
+
+### Verification
+- PR #41 contains the isolated initial Module 6 integrity fixes and regression tests. Do not mark Module 6 complete until full CI passes and the remaining technical setup consumers are audited.
+- Next: inspect EMA21/EMA44 cross timing, 20/35/44/200 lookback alignment, missing Bhavcopy session handling for technical indicators, and historical breakout/retet/pullback setup conditions.
