@@ -27,11 +27,13 @@ export interface ScannerReloadNotice {
 /** Surface partial EOD/archive refresh outcomes instead of treating a completed reload as fully green. */
 export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): ScannerReloadNotice {
   const health = payload.bhavcopyHealth ?? null;
+  const expectedDate = health?.latestExpectedEodDate;
+  const todayDate = payload.todayIstIso;
   const todayIsNotExpectedYet =
-    Boolean(payload.todayIstIso) &&
     payload.todayPublishedYet === false &&
-    Boolean(health?.latestExpectedEodDate) &&
-    health!.latestExpectedEodDate < payload.todayIstIso!;
+    typeof expectedDate === 'string' &&
+    typeof todayDate === 'string' &&
+    expectedDate < todayDate;
   const unavailableDates = (payload.unavailableDates ?? []).filter(
     (date) => !(todayIsNotExpectedYet && date === payload.todayIstIso)
   );
