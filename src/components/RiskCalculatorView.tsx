@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import type { RiskInput, RiskResult } from '../types/trading';
 import { parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import { resolveRiskCalculatorPriceValues } from '../utils/riskCalculatorPrefill';
 
 interface RiskCalculatorViewProps {
   prefill?: {
@@ -13,7 +14,7 @@ interface RiskCalculatorViewProps {
 }
 
 export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill }) => {
-  const [input, setInput] = useState<RiskInput>({
+  const [input, setInput] = useState<RiskInput>(() => ({
     symbol: prefill?.symbol || '360ONE',
     accountEquityInr: 1000000,
     riskPerTradePct: 1.0,
@@ -25,10 +26,8 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
     currentSectorExposurePct: 0.0,
     maxOpenPositions: 8,
     currentOpenPositions: 2,
-    entryPrice: prefill?.entryPrice || 1175.0,
-    stopLoss: prefill?.stopLoss || 1095.0,
-    targetPrice: prefill?.targetPrice ?? 1360.0,
-  });
+    ...resolveRiskCalculatorPriceValues(prefill),
+  }));
 
   const [result, setResult] = useState<RiskResult | null>(null);
 
@@ -37,9 +36,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
       setInput((prev) => ({
         ...prev,
         symbol: prefill.symbol,
-        entryPrice: prefill.entryPrice,
-        stopLoss: prefill.stopLoss,
-        targetPrice: prefill.targetPrice ?? prev.targetPrice,
+        ...resolveRiskCalculatorPriceValues(prefill),
       }));
     }
   }, [prefill]);
