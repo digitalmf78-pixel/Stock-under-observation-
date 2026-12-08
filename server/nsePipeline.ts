@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { calculateRewardRiskRatio } from './rewardRisk.ts';
 import path from 'node:path';
 import { parseBhavDateToIso, parseCsvLine, parseCsvRecords, toNum } from './csvParser.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
@@ -3147,7 +3148,12 @@ export class NsePipelineEngine {
                 const riskPerShare = Math.max(0.05, latest.close - stopLoss);
                 const stopDistancePct = Number(((riskPerShare / latest.close) * 100).toFixed(2));
                 const targetPrice = Number((latest.close + 2 * riskPerShare).toFixed(2));
-                const targetRiskReward = `${targetPrice.toFixed(2)} / 2.0R`;
+                const targetRiskRewardRatio = calculateRewardRiskRatio(
+                  entryZoneHigh,
+                  stopLoss,
+                  targetPrice
+                );
+                const targetRiskReward = `${targetPrice.toFixed(2)} / ${targetRiskRewardRatio !== null ? `${targetRiskRewardRatio.toFixed(2)}R` : 'N/A'}`;
 
                 let score = 0;
                 if (delivInfo.deliveryCategory === 'A_AND_B') score += 25;
