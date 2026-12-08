@@ -51,6 +51,7 @@ interface OverviewViewProps {
   onFilterBySector: (sector: string) => void;
   onFilterByFreshness: (freshness: FundamentalFreshness | 'ALL') => void;
   onReloadOverview: () => Promise<void>;
+  onRefreshAllViews: () => Promise<void>;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -62,6 +63,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onFilterBySector,
   onFilterByFreshness,
   onReloadOverview,
+  onRefreshAllViews,
 }) => {
   const { funnel, thresholds, fundamentalAudit } = data;
   const maxCount = Math.max(funnel.universeMainboard, 1);
@@ -310,7 +312,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         if (!st) return;
         setCollectStatus(st);
         if (!st.running) {
-          await onReloadOverview();
+          await onRefreshAllViews();
           setSyncNotice({
             tone: 'ok',
             text: `Multi-source collection finished (${st.scope}): ${st.succeeded}/${st.total} updated (NSE XBRL ${st.nseXbrlHits} · Screener.in (Secondary) ${st.yahooNsHits} · BSE Official Filing ${st.bseBoHits}).`,
@@ -321,10 +323,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       }
     }, 1500);
     return () => clearInterval(timer);
-  }, [collectStatus?.running, onReloadOverview]);
+  }, [collectStatus?.running, onRefreshAllViews]);
 
   const refreshOverviewAfterPartialRefreshFailure = () => {
-    void onReloadOverview();
+    void onRefreshAllViews();
     void fetch('/api/fundamentals/collect-status')
       .then((res) => parseOptionalJsonSafe<FundamentalCollectionStatus>(res))
       .then((status) => {
@@ -395,7 +397,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         body: JSON.stringify({}),
       });
       const json = await parseJsonResponseSafe<ScannerReloadNoticePayload>(res);
-      await onReloadOverview();
+      await onRefreshAllViews();
       setSyncNotice(buildScannerReloadNotice(json));
     } catch (err) {
       refreshOverviewAfterPartialRefreshFailure();
@@ -416,7 +418,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       });
       const json = await parseJsonResponseSafe<FundamentalBatchRefreshResult>(res);
       if ((json.succeeded?.length ?? 0) > 0) {
-        await onReloadOverview();
+        await onRefreshAllViews();
       }
       setSyncNotice(buildFundamentalBatchRefreshNotice(json));
     } catch (err) {
