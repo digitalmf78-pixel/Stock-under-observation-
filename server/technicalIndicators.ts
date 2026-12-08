@@ -340,7 +340,15 @@ export function calculateMarketAlignedLatestRvol(
   for (const row of rows) {
     if (!row.date || row.date > asOfDate) continue;
     const v = row.volume;
-    byDate.set(row.date, isFiniteNumber(v) && v >= 0 ? v : null);
+    const normalizedVolume = isFiniteNumber(v) && v >= 0 ? v : null;
+    if (byDate.has(row.date)) {
+      const previousVolume = byDate.get(row.date) ?? null;
+      // Duplicate source rows for one NSE session must agree. Conflicting evidence
+      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
+      if (previousVolume !== normalizedVolume) byDate.set(row.date, null);
+    } else {
+      byDate.set(row.date, normalizedVolume);
+    }
   }
 
   const windowDates = sessions.slice(asOfIdx - lookback, asOfIdx + 1);
@@ -371,7 +379,15 @@ export function calculateMarketAlignedRvolSeries(
     if (!minDate || row.date < minDate) minDate = row.date;
     if (!maxDate || row.date > maxDate) maxDate = row.date;
     const v = row.volume;
-    byDate.set(row.date, isFiniteNumber(v) && v >= 0 ? v : null);
+    const normalizedVolume = isFiniteNumber(v) && v >= 0 ? v : null;
+    if (byDate.has(row.date)) {
+      const previousVolume = byDate.get(row.date) ?? null;
+      // Duplicate source rows for one NSE session must agree. Conflicting evidence
+      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
+      if (previousVolume !== normalizedVolume) byDate.set(row.date, null);
+    } else {
+      byDate.set(row.date, normalizedVolume);
+    }
   }
   if (!minDate || !maxDate) return out;
 
@@ -421,7 +437,15 @@ export function calculateMarketAlignedAvgTurnover20DCr(
     if (!row.date || row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const t = row.turnoverLacs;
-    byDate.set(row.date, isFiniteNumber(t) && t >= 0 ? t : null);
+    const normalizedTurnover = isFiniteNumber(t) && t >= 0 ? t : null;
+    if (byDate.has(row.date)) {
+      const previousTurnover = byDate.get(row.date) ?? null;
+      // Duplicate source rows for one NSE session must agree. Conflicting evidence
+      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
+      if (previousTurnover !== normalizedTurnover) byDate.set(row.date, null);
+    } else {
+      byDate.set(row.date, normalizedTurnover);
+    }
   }
   if (!byDate.has(asOfDate)) return null;
 
@@ -474,9 +498,10 @@ export interface MarketObvSnapshot {
  * Computes cumulative On-Balance Volume (OBV) aligned strictly to the NSE trading session
  * calendar (`marketSessionDates`) from the stock's first observed date through its latest date.
  *
- * - Missing sessions or null/corrupted close/volume rows hold the prior OBV unchanged without
- *   collapsing calendar gaps or corrupting the reference close.
- * - First valid close initializes OBV at `0` so directional change is comparable across windows.
+ * - A genuinely absent stock row on a validated NSE session holds prior OBV unchanged.
+ * - Present invalid or conflicting source rows are explicitly unavailable and reset the cumulative
+ *   segment; they are never treated as a no-trade/missing row.
+ * - First valid close after the start or an invalid row initializes OBV at `0`.
  */
 export function calculateMarketAlignedObvSeries(
   rows: ReadonlyArray<MarketObvRow>,
@@ -486,7 +511,7 @@ export function calculateMarketAlignedObvSeries(
   const out = new Map<string, number | null>();
   if (rows.length === 0) return out;
 
-  const byDate = new Map<string, { close: number | null; volume: number | null }>();
+  const byDate = new Map<string, { close: number | null; volume: number | null } | null>();
   let minDate = '';
   let maxDate = '';
 
@@ -497,7 +522,19 @@ export function calculateMarketAlignedObvSeries(
     if (!maxDate || row.date > maxDate) maxDate = row.date;
     const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
     const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : null;
-    byDate.set(row.date, { close, volume });
+    const previous = byDate.get(row.date);
+    if (byDate.has(row.date)) {
+      if (
+        previous === null ||
+        previous === undefined ||
+        previous.close !== close ||
+        previous.volume !== volume
+      ) {
+        byDate.set(row.date, null);
+      }
+    } else {
+      byDate.set(row.date, { close, volume });
+    }
   }
   if (!minDate || !maxDate) return out;
 
@@ -510,11 +547,18 @@ export function calculateMarketAlignedObvSeries(
   let runningObv: number | null = null;
 
   for (const dt of sessions) {
+    if (!byDate.has(dt)) {
+      // A missing security row on a validated NSE session is a no-trade gap.
+      if (runningObv !== null) out.set(dt, runningObv);
+      continue;
+    }
+
     const entry = byDate.get(dt);
     if (!entry || entry.close === null || entry.volume === null) {
-      if (runningObv !== null) {
-        out.set(dt, runningObv);
-      }
+      // A present but invalid/conflicting row is not equivalent to a no-trade gap.
+      out.set(dt, null);
+      runningObv = null;
+      prevValidClose = null;
       continue;
     }
 
@@ -562,23 +606,47 @@ export function summarizeMarketAlignedObv(
   const obvSeries = calculateMarketAlignedObvSeries(rows, sessions, asOfDate);
   const latestObv = obvSeries.get(asOfDate) ?? null;
 
-  let validSessions = 0;
+  const validByDate = new Map<string, { close: number; volume: number } | null>();
   for (const row of rows) {
-    if (
-      row.date &&
-      row.date <= asOfDate &&
-      isFiniteNumber(row.close) &&
-      row.close > 0 &&
-      isFiniteNumber(row.volume) &&
-      row.volume >= 0
-    ) {
-      validSessions++;
+    if (!row.date || row.date > asOfDate) continue;
+    const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
+    const volume = isFiniteNumber(row.volume) && row.volume >= 0 ? row.volume : null;
+    const normalized = close !== null && volume !== null ? { close, volume } : null;
+    if (validByDate.has(row.date)) {
+      const previous = validByDate.get(row.date) ?? null;
+      if (
+        previous === null ||
+        normalized === null ||
+        previous.close !== normalized.close ||
+        previous.volume !== normalized.volume
+      ) {
+        validByDate.set(row.date, null);
+      }
+    } else {
+      validByDate.set(row.date, normalized);
     }
   }
+  const validSessions = Array.from(validByDate.entries()).filter(
+    ([date, value]) => sessions.includes(date) && value !== null
+  ).length;
 
   const lookbackIdx = asOfIdx - lookback;
   const obvLookback = lookbackIdx >= 0 ? (obvSeries.get(sessions[lookbackIdx]) ?? null) : null;
+  const hasInvalidEvidenceInComparisonWindow =
+    lookbackIdx >= 0 &&
+    sessions.slice(lookbackIdx, asOfIdx + 1).some(
+      (date) => obvSeries.has(date) && obvSeries.get(date) === null
+    );
 
+  if (hasInvalidEvidenceInComparisonWindow) {
+    return {
+      latestObv: null,
+      obvLookback: null,
+      obvChange: null,
+      obvTrend: 'DATA NOT AVAILABLE',
+      validSessions,
+    };
+  }
   if (latestObv === null || obvLookback === null) {
     return {
       latestObv,
@@ -633,6 +701,21 @@ function resolveSessionTradedValueAndVolume(
   return null;
 }
 
+function isInvalidVwapSourceRow(row: MarketVwapRow): boolean {
+  if (!isFiniteNumber(row.volume) || row.volume < 0) return true;
+  // A finite zero-volume row is a legitimate no-trade session, not corrupt evidence.
+  return row.volume > 0 && resolveSessionTradedValueAndVolume(row) === null;
+}
+
+function sameVwapSourceRow(a: MarketVwapRow, b: MarketVwapRow): boolean {
+  return a.high === b.high &&
+    a.low === b.low &&
+    a.close === b.close &&
+    a.avgPrice === b.avgPrice &&
+    a.turnoverLacs === b.turnoverLacs &&
+    a.volume === b.volume;
+}
+
 /**
  * Computes multi-day rolling VWAP aligned strictly to NSE `marketSessionDates`:
  * `sum(sessionTurnover) / sum(sessionVolume)` across the trailing `lookback` NSE sessions.
@@ -649,6 +732,9 @@ export function calculateMarketAlignedRollingVwapSeries(
   if (rows.length === 0) return out;
 
   const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
+  const conflictedDates = new Set<string>();
+  const invalidDates = new Set<string>();
+  const sourceByDate = new Map<string, MarketVwapRow>();
   let minDate = '';
   let maxDate = '';
 
@@ -656,7 +742,18 @@ export function calculateMarketAlignedRollingVwapSeries(
     if (!row.date) continue;
     if (!minDate || row.date < minDate) minDate = row.date;
     if (!maxDate || row.date > maxDate) maxDate = row.date;
-    byDate.set(row.date, resolveSessionTradedValueAndVolume(row));
+    const resolved = resolveSessionTradedValueAndVolume(row);
+    if (isInvalidVwapSourceRow(row)) invalidDates.add(row.date);
+    if (byDate.has(row.date)) {
+      const previousSource = sourceByDate.get(row.date);
+      if (!previousSource || !sameVwapSourceRow(previousSource, row)) {
+        byDate.set(row.date, null);
+        conflictedDates.add(row.date);
+      }
+    } else {
+      byDate.set(row.date, resolved);
+      sourceByDate.set(row.date, row);
+    }
   }
   if (!minDate || !maxDate) return out;
 
@@ -670,6 +767,14 @@ export function calculateMarketAlignedRollingVwapSeries(
   for (let i = 0; i < sessions.length; i++) {
     const dt = sessions[i];
     if (!byDate.has(dt)) continue;
+    if (conflictedDates.has(dt)) {
+      out.set(dt, null);
+      continue;
+    }
+    if (byDate.get(dt) === null || byDate.get(dt) === undefined) {
+      out.set(dt, null);
+      continue;
+    }
     if (i < lookback - 1) {
       out.set(dt, null);
       continue;
@@ -678,7 +783,12 @@ export function calculateMarketAlignedRollingVwapSeries(
     let sumVal = 0;
     let sumVol = 0;
     let validCount = 0;
+    let hasConflict = false;
     for (let j = i - lookback + 1; j <= i; j++) {
+      if (conflictedDates.has(sessions[j]) || invalidDates.has(sessions[j])) {
+        hasConflict = true;
+        break;
+      }
       const entry = byDate.get(sessions[j]);
       if (entry && entry.volume > 0) {
         sumVal += entry.tradedValue;
@@ -687,7 +797,7 @@ export function calculateMarketAlignedRollingVwapSeries(
       }
     }
 
-    if (validCount >= requiredBars && sumVol > 0) {
+    if (!hasConflict && validCount >= requiredBars && sumVol > 0) {
       out.set(dt, Number((sumVal / sumVol).toFixed(4)));
     } else {
       out.set(dt, null);
@@ -714,14 +824,36 @@ export function calculateAnchoredVwap(
   if (sessions.length === 0) return null;
 
   const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
+  const conflictedDates = new Set<string>();
+  const invalidDates = new Set<string>();
+  const sourceByDate = new Map<string, MarketVwapRow>();
   for (const row of rows) {
     if (!row.date || row.date < anchorDate || row.date > asOfDate) continue;
-    byDate.set(row.date, resolveSessionTradedValueAndVolume(row));
+    const resolved = resolveSessionTradedValueAndVolume(row);
+    if (isInvalidVwapSourceRow(row)) invalidDates.add(row.date);
+    if (byDate.has(row.date)) {
+      const previousSource = sourceByDate.get(row.date);
+      if (!previousSource || !sameVwapSourceRow(previousSource, row)) {
+        byDate.set(row.date, null);
+        conflictedDates.add(row.date);
+      }
+    } else {
+      byDate.set(row.date, resolved);
+      sourceByDate.set(row.date, row);
+    }
   }
+
+  if (
+    !byDate.has(asOfDate) ||
+    byDate.get(asOfDate) === null ||
+    invalidDates.has(asOfDate) ||
+    conflictedDates.has(asOfDate)
+  ) return null;
 
   let sumVal = 0;
   let sumVol = 0;
   for (const dt of sessions) {
+    if (conflictedDates.has(dt) || invalidDates.has(dt)) return null;
     const entry = byDate.get(dt);
     if (entry && entry.volume > 0) {
       sumVal += entry.tradedValue;
