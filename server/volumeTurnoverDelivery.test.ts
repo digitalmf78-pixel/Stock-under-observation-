@@ -269,6 +269,47 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
       null,
       'Duplicate same-date rows must agree on both volume and turnover'
     );
+
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(
+        validZeroRows,
+        sessions27,
+        asOfDate,
+        false,
+        20,
+        undefined,
+        [sessions27[14]]
+      ),
+      null,
+      'A missing or invalid Bhavcopy file inside the 20-session window must block the average'
+    );
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(
+        validZeroRows,
+        sessions27,
+        asOfDate,
+        false,
+        20,
+        undefined,
+        [sessions27[0]]
+      ),
+      1.8,
+      1e-6
+    );
+
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(
+        validZeroRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        sessions27[20],
+        [sessions27[20]]
+      ),
+      null,
+      'A missing Bhavcopy file inside an IPO listing-anchored window must block the average'
+    );
   });
 });
 

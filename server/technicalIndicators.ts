@@ -413,11 +413,12 @@ export function calculateMarketAlignedRvolSeries(
  * Computes 20-session average turnover (in Cr) anchored strictly to actual NSE trading sessions
  * ending on `asOfDate` (or adaptive `2..20` sessions since listing for recent IPOs).
  *
- * - Missing stock rows inside the NSE window contribute `0` over the full NSE session count
- *   denominator (preventing older sessions from leaking in or missing sessions from inflating average).
- * - Present Bhavcopy rows with missing/corrupted/negative `turnoverLacs` (`null`) invalidate the
- *   window and return `null` rather than masking corruption as `0`.
- * - Valid zero-turnover sessions (`turnoverLacs === 0`) are included cleanly in the baseline.
+ * - A missing stock row on a validated NSE session contributes `0` over the full NSE session count.
+ * - A missing/invalid Bhavcopy session file must be supplied through `unavailableSessionDates` and
+ *   invalidates any window that crosses it; the expected NSE calendar must not be shortened to valid files.
+ * - Present rows require finite, non-negative turnover and traded quantity, with both zero together
+ *   or both positive; contradictory or conflicting duplicate evidence invalidates the window.
+ * - Valid zero-turnover/zero-volume no-trade sessions remain included as zero.
  */
 export function calculateMarketAlignedAvgTurnover20DCr(
   rows: ReadonlyArray<MarketTurnoverRow>,
@@ -425,7 +426,8 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
-  listingDateIso?: string
+  listingDateIso?: string,
+  unavailableSessionDates: ReadonlyArray<string> = []
 ): number | null {
   assertValidPeriod(lookback, 'Turnover');
   const sessions = normalizeMarketSessionDates(marketSessionDates);
@@ -480,8 +482,10 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   }
 
   const windowDates = sessions.slice(startIdx, asOfIdx + 1);
+  const unavailableDates = new Set(unavailableSessionDates);
   let sumLacs = 0;
   for (const dt of windowDates) {
+    if (unavailableDates.has(dt)) return null;
     if (byDate.has(dt)) {
       const val = byDate.get(dt);
       if (val === null || val === undefined) {

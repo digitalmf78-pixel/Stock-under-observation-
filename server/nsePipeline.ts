@@ -536,6 +536,26 @@ export class NsePipelineEngine {
     return this.bhavcopyAudit?.recentHistoryComplete ?? false;
   }
 
+  private getTurnoverSessionEvidence(): {
+    marketSessionDates: string[];
+    unavailableSessionDates: string[];
+  } {
+    const audit = this.bhavcopyAudit;
+    if (!audit) {
+      return {
+        marketSessionDates: this.sessionDates,
+        unavailableSessionDates: [],
+      };
+    }
+    const validDates = new Set(audit.validDates);
+    return {
+      marketSessionDates: audit.expectedTradingSessionDates,
+      unavailableSessionDates: audit.expectedTradingSessionDates.filter(
+        (date) => !validDates.has(date)
+      ),
+    };
+  }
+
   public getBhavcopyHealthReport(): BhavcopyHealthReport {
     this.ensureLoaded();
     const audit =
@@ -2773,6 +2793,7 @@ export class NsePipelineEngine {
   private generateSignalsForEodDate(eodDate: string, generated: SignalLogEntry[]): void {
     const root = this.getRootDir();
     const recentHistoryComplete = this.isRecentHistoryComplete();
+    const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
     const expectedEntries = this.getExpectedSignalUniverseForEodDate(eodDate);
     const expectedUniverseSize = expectedEntries.length;
     const expectedSymbolSet = new Set(expectedEntries.map((e) => e.sym));
@@ -3002,11 +3023,12 @@ export class NsePipelineEngine {
 
           const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
             hist,
-            this.sessionDates,
+            turnoverSessionEvidence.marketSessionDates,
             eodDate,
             isIpo,
             20,
-            listingAnchorDate
+            listingAnchorDate,
+            turnoverSessionEvidence.unavailableSessionDates
           );
 
           if (avgTurnover20DCr !== null && avgTurnover20DCr >= 1.5) {
@@ -4385,6 +4407,7 @@ export class NsePipelineEngine {
       const isT2tSeries = isTradeToTradeSeries(latest.series);
 
       const recentHistoryComplete = this.bhavcopyAudit?.recentHistoryComplete ?? false;
+      const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
 
       const delivSlice = this.computeDeliveryAtSlice(
         seriesTimeline,
@@ -4451,11 +4474,12 @@ export class NsePipelineEngine {
       // 20-Session Liquidity Check aligned to actual NSE trading sessions (adaptive >=2 sessions for IPO stocks)
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         history,
-        this.sessionDates,
+        turnoverSessionEvidence.marketSessionDates,
         this.latestSessionDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       let liquidityTier: LiquidityTier = 'WAIT_FOR_DATA';
       let liquidityPass = false;
@@ -6894,6 +6918,7 @@ export class NsePipelineEngine {
   }> {
     this.ensureLoaded();
     if (!targetDate) return [];
+    const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
 
     if (targetDate === this.latestSessionDate) {
       return this.screenerRows
@@ -6992,11 +7017,12 @@ export class NsePipelineEngine {
       if (!isTradedPriceBar(latest)) continue;
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         history,
-        this.sessionDates,
+        turnoverSessionEvidence.marketSessionDates,
         targetDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       if (avgTurnover20DCr === null || avgTurnover20DCr < 1.5) continue;
 
