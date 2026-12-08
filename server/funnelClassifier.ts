@@ -202,7 +202,7 @@ function deduplicateBySymbol<T extends { symbol?: string }>(
       unique.push(row);
       continue;
     }
-    const fingerprint = JSON.stringify(row);
+    const fingerprint = JSON.stringify({ ...row, symbol: key });
     const previous = seen.get(key);
     if (previous === undefined) {
       seen.set(key, fingerprint);
