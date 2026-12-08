@@ -19,11 +19,13 @@ import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 interface RecommendedPicksPanelProps {
   onSelectSymbol: (symbol: string) => void;
   onPaperBought?: () => void;
+  externalReloadSeq?: number;
 }
 
 export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
   onSelectSymbol,
   onPaperBought,
+  externalReloadSeq = 0,
 }) => {
   const [data, setData] = useState<RecommendedStocksResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
 
   useEffect(() => {
     void loadRecommendations();
-  }, [loadRecommendations]);
+  }, [loadRecommendations, externalReloadSeq]);
 
   const handlePaperBuyPick = async (pick: RecommendedStockPick) => {
     setBuyingSym(pick.symbol);
