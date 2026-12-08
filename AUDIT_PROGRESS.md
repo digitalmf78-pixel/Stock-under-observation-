@@ -447,3 +447,9 @@ Initial observations (not final findings):
 - Additional numeric/status consistency finding: the screener could set `rvolBand = WAIT_FOR_DATA` for an archive-incomplete or invalid-series row while retaining a numeric `rvol`. The effective tier resolver intentionally trusts numeric RVOL rather than a cached band, so the row could still qualify as T1/T3 despite the visible WAIT status.
 - Fix: the screener now nulls the numeric RVOL whenever the archive/series gate is not satisfied, then derives the band from that numeric value using the shared resolver. This keeps display, filters, and tier eligibility consistent; the >1.5x threshold is unchanged.
 - Regression coverage: explicit null numeric RVOL resolves to `WAIT_FOR_DATA` and cannot create T3 even if the prior band label was HIGH.
+
+### Technical Indicators — EMA21 / RSI14 series provenance
+- Finding: three production paths built EMA21, EMA44, EMA200, RSI14 and ATR inputs from every traded-price row for a symbol, without restricting historical rows to the latest bar's NSE series. A symbol that changed between EQ and BE/BZ could therefore mix distinct series histories into one technical indicator.
+- Fix: added `selectTradedPriceBarsForSeries()` and applied it to the EOD signal builder, screener technical metrics, and date-specific T1/T2 snapshot. Only the requested EQ/BE/BZ series is selected; unknown/conflicting series return unavailable; explicit zero-volume/zero-trade rows are skipped; malformed, duplicate, or out-of-order observations within the selected series invalidate the entire technical history instead of silently compressing it.
+- Regression coverage: mixed EQ/BE rows use only EQ closes for EQ indicators; explicit no-trade rows are skipped; malformed traded bars, duplicate dates, out-of-order dates, unknown and conflict series fail closed.
+- EMA/RSI formulas, periods, seeding, and thresholds are unchanged. CI is running on main; no test/build pass is claimed until completion.
