@@ -435,7 +435,11 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     );
     assert.equal(invalidOhlc.priceStructureScore.value, null);
 
-    const insufficient = evaluatePriceStructure(history.slice(0, 59), sessions.slice(0, 59));
+    const shortSlopeHistory = evaluatePriceStructure(history.slice(0, 59), sessions.slice(0, 59));
+    assert.notEqual(shortSlopeHistory.priceStructureScore.value, null, 'The original 50-session EMA50 seed requirement remains sufficient for price structure');
+    assert.equal(shortSlopeHistory.ema50Slope.value, 'NOT_AVAILABLE', 'The 10-session EMA50 slope requires 60 sessions');
+
+    const insufficient = evaluatePriceStructure(history.slice(0, 49), sessions.slice(0, 49));
     assert.equal(insufficient.priceStructureScore.value, null);
     assert.equal(insufficient.ema20PriceRelation.value, 'NOT_AVAILABLE');
 
