@@ -826,3 +826,18 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - CI for the new exact test head is pending; do not claim PASS until the full workflow completes.
 - Clarification on the earlier Full CI failure `48057623561`: its checkout was the older PR merge snapshot `61007b7` (branch head `e56b4ea`), not the later date-validation commit. The exact `a023045` merge snapshot `82271cf` completed Full CI successfully in run `48057535634` (447 passed, 0 failed, 2 skipped; build passed). This does not substitute for CI on the new publication-boundary commits.
 - Module 12 remains IN_PROGRESS. Runtime deployment/reload evidence and final closure footprint remain outstanding. PR #43 remains Draft/Open/Unmerged; `main` unchanged.
+
+
+### Module 12 — exact-head CI confirmation and runtime gate (2026-12-08)
+
+- Full CI Run `48059459640` on exact test commit `10288d5f85a34bef270af0da5106b4ae6313a429`: SUCCESS. All observed stages completed: official NSE security-master validation, Typecheck, Lint, unit/regression tests, and production build.
+- Focused Dashboard refresh integrity Run `48059459622`: SUCCESS.
+- Focused EMA21/RSI14 audit Run `48059459762`: SUCCESS.
+- Focused Paper Trading integrity Run `48059459676`: SUCCESS.
+- The EOD boundary regression cases are therefore CI-verified on the exact test commit: 17:59 IST, 18:00 IST, cached current-day file before publication, and explicit true/false overrides.
+- Added a separate runtime follow-up record at `audits/module-12-ci-runtime-followup-2026-12-08.md`, commit `1cbb15c8cbf9b38f0141c8f82d5fcb9ce6dd7bdf`.
+- Re-reviewed archive dispatch tests: bare repository, HTTPS clone URL, SSH clone URL, unsupported host rejection, and safe HTTP 403 reporting are covered. Re-reviewed archive reader tests: HTTPS/SSH normalization and unsupported-host no-request behavior are covered. The workflow on `main` supports `workflow_dispatch`, writes only the archive directory, and targets `main`.
+- Runtime is still NOT VERIFIED: the last readable AI Studio snapshot showed EOD 2026-12-08, continuity COMPLETE, 230 sessions, but still displayed `Bhavcopy archive repository configuration is invalid.` The connected browser context became unavailable during this follow-up, and no Reload Scanner click/POST response or deployed-branch confirmation was obtained.
+- The actual AI Studio secret value and token permission remain unknown. Do not request or expose the token. If the warning persists after deployment, verify only the non-secret repository setting is canonical `digitalmf78-pixel/Stock-under-observation-`; for HTTP 403, verify the fine-grained token has Actions read/write permission and repository access.
+- The audit-ledger update itself has no observed workflow run; do not represent that docs-only commit as independently CI-verified. The production source/test commit above is CI-green.
+- Module 12 remains IN_PROGRESS until deployed runtime reload and archive dispatch are evidenced and final closure is recorded. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not merge or begin another module before the runtime gate closes. No stock-selection logic, thresholds, scoring, ranking, eligibility, or signal rules changed.
