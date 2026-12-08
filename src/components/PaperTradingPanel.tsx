@@ -198,6 +198,10 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       : allTrades;
 
   const stats = portfolio?.stats;
+  const openMtmComplete = stats?.openMtmComplete ?? false;
+  const displayedNetPnlInr = stats
+    ? openMtmComplete ? stats.netPnlInr : stats.totalRealizedPnlInr
+    : 0;
   const openTrades = visibleTrades.filter((t) => t.status === 'OPEN');
   const closedTrades = visibleTrades.filter((t) => t.status === 'CLOSED');
 
@@ -763,23 +767,25 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span
                   className={`font-mono text-lg font-bold ${
-                    stats.totalRoiPct === null
+                    (!openMtmComplete || stats.totalRoiPct === null)
                       ? 'text-slate-900'
                       : stats.totalRoiPct >= 0
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
-                  {stats.totalRoiPct !== null
+                  {openMtmComplete && stats.totalRoiPct !== null
                     ? `${stats.totalRoiPct >= 0 ? '+' : ''}${stats.totalRoiPct}%`
-                    : '—'}
+                    : 'N/A'}
                 </span>
                 <span
                   className={`font-mono text-[11px] font-semibold ${
-                    stats.netPnlInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    displayedNetPnlInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
-                  {stats.netPnlInr >= 0 ? '+' : ''}₹{stats.netPnlInr.toLocaleString('en-IN')}
+                  {openMtmComplete
+                    ? `${stats.netPnlInr >= 0 ? '+' : ''}₹${stats.netPnlInr.toLocaleString('en-IN')}`
+                    : `Realized only: ₹${stats.totalRealizedPnlInr.toLocaleString('en-IN')}`}
                 </span>
               </div>
               <div className="mt-2 font-mono text-[11px] text-slate-600 flex items-center justify-between">
@@ -795,7 +801,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                       : '—'}
                   </strong>
                 </span>
-                <span>Open MTM: {stats.totalUnrealizedPnlInr >= 0 ? '+' : ''}₹{stats.totalUnrealizedPnlInr.toLocaleString('en-IN')}</span>
+                <span>Open MTM: {openMtmComplete ? `${stats.totalUnrealizedPnlInr >= 0 ? '+' : ''}₹${stats.totalUnrealizedPnlInr.toLocaleString('en-IN')}` : 'N/A (incomplete marks)'}</span>
               </div>
             </div>
 
@@ -841,7 +847,8 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                   <tbody className="divide-y divide-slate-100 font-mono">
                     {portfolio.byStrategy.map((s) => {
                       const roiPos = (s.roiPct ?? 0) >= 0;
-                      const netPos = s.netPnlInr >= 0;
+                      const displayedStrategyPnl = s.openMtmComplete ? s.netPnlInr : s.realizedPnlInr;
+                      const netPos = displayedStrategyPnl >= 0;
                       const avgPos = (s.avgReturnPct ?? 0) >= 0;
                       return (
                         <tr key={s.strategyTag} className="hover:bg-slate-50/70">
@@ -886,7 +893,9 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                               netPos ? 'text-emerald-700' : 'text-rose-700'
                             }`}
                           >
-                            {netPos ? '+' : ''}₹{s.netPnlInr.toLocaleString('en-IN')}
+                            {s.openMtmComplete
+                              ? `${netPos ? '+' : ''}₹${s.netPnlInr.toLocaleString('en-IN')}`
+                              : `Realized only: ₹${s.realizedPnlInr.toLocaleString('en-IN')}`}
                           </td>
                           <td className="py-2 px-3.5 text-right text-slate-700">
                             {s.profitFactor !== null ? s.profitFactor : '—'}
