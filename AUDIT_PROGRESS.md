@@ -841,3 +841,12 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - The actual AI Studio secret value and token permission remain unknown. Do not request or expose the token. If the warning persists after deployment, verify only the non-secret repository setting is canonical `digitalmf78-pixel/Stock-under-observation-`; for HTTP 403, verify the fine-grained token has Actions read/write permission and repository access.
 - The audit-ledger update itself has no observed workflow run; do not represent that docs-only commit as independently CI-verified. The production source/test commit above is CI-green.
 - Module 12 remains IN_PROGRESS until deployed runtime reload and archive dispatch are evidenced and final closure is recorded. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not merge or begin another module before the runtime gate closes. No stock-selection logic, thresholds, scoring, ranking, eligibility, or signal rules changed.
+
+
+### Module 12 follow-up — reload UI path static review (2026-12-08)
+- Re-reviewed the protected /api/scanner/reload-all route and the App.tsx full-reload handler. Server sequence is pre-audit → conditional 200/220-session backfill → 30-day catch-up → awaited pipeline reload → T1/T2 snapshot sync → forced bulk/block sync → health + archive-dispatch response.
+- Client sequence uses authenticated fetch and safe JSON parsing; successful responses refresh overview and increment scanner/stock refresh sequences. Partial failures still attempt a visible-state refresh and show an error.
+- Notice remains fail-closed: only confirmed reload + COMPLETE continuity + no historical unavailable dates + no unmet 200-session backfill + archive dispatch TRIGGERED can show green.
+- Reconfirmed reload sequence propagation to Screener, Signals, Stock Detail, Bot, No-Chase, T2T, IPO, Catalysts, Institutional Footprint, Recommended Picks and Paper Trading.
+- Detailed footprint: audits/module-12-ci-runtime-followup-2026-12-08.md, commit 7f34fb87c86ff0e20c8e368bac34f409de46a617.
+- Static review only; deployed runtime and manual Reload Scanner POST remain unverified. Module 12 remains IN_PROGRESS; PR #43 Draft/Open/Unmerged; main unchanged; no other module started.
