@@ -1057,7 +1057,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         <div>
                           <span className="text-[10px] text-slate-400 font-sans block">Check</span>
                           <div>{t.currentPrice !== null ? `₹${t.currentPrice.toFixed(2)}` : 'N/A'}</div>
-                          <div className="text-[9px] text-slate-400">{t.currentPriceSource}{t.currentPriceIsStale ? ' · STALE' : ''}</div>
+                          <div className="text-[9px] text-slate-400">{t.currentPriceSource}{t.currentPriceIsStale ? ' · STALE' : ''}{t.currentPriceTimestamp ? ` · ${t.currentPriceTimestamp}` : ''}</div>
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-400 font-sans block">SL / Tgt</span>
@@ -1170,7 +1170,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         <td className="py-2.5 px-3 text-right">₹{t.entryPrice.toFixed(2)}</td>
                         <td className="py-2.5 px-3 text-right">
                           {t.currentPrice !== null ? `₹${t.currentPrice.toFixed(2)}` : 'DATA NOT AVAILABLE'}
-                          <div className="text-[10px] text-slate-400">{t.currentPriceSource}{t.currentPriceIsStale ? ' · STALE' : ''}</div>
+                          <div className="text-[10px] text-slate-400">{t.currentPriceSource}{t.currentPriceIsStale ? ' · STALE' : ''}{t.currentPriceTimestamp ? ` · ${t.currentPriceTimestamp}` : ''}</div>
                         </td>
                         <td className="py-2.5 px-3 text-right text-[11px] text-slate-600">
                           {t.stopLoss ? `₹${t.stopLoss}` : '—'} / {t.targetPrice ? `₹${t.targetPrice}` : '—'}
