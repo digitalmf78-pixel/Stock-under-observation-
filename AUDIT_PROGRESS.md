@@ -12,9 +12,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 ## Current scope
 - Product: NSE V8 scanner only
 - Branch: `main`
-- Current source revision: `85aae213ba5fe49522f12c825bb1478b1b654f0b`
-- Current module: Module 5 — Liquidity / Turnover (dedicated audit in progress)
-- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, and 7 Market Regime / Sector Strength are verified with green CI. Turnover/volume pair validation and expected-session missing-file guards are merged; IPO adaptive window now requires explicit verified listing-date provenance. Threshold and missing-vs-zero review remains in progress. No ECMS work.
+- Current source revision: `3555cccbec6c1b9142b8716f2ccc90dc5014bbda`
+- Current module: Module 6 — EMA / Technical Structure (dedicated audit next)
+- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, 5 Liquidity / Turnover, and 7 Market Regime / Sector Strength are verified with green CI. Module 6 has only the previously recorded shared duplicate-session guard; dedicated EMA formulas and technical setup audit is next. No ECMS work.
 
 ## Module register
 
@@ -24,7 +24,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
-| 5 | Liquidity / Turnover | AUDIT IN PROGRESS — IPO PROVENANCE GUARD | Turnover/volume consistency and missing-file window guards are merged. Adaptive 2–20-session IPO averaging now requires an explicit verified listing-date flag; unverified first-observed dates cannot shorten the baseline. Thresholds and missing-vs-zero semantics remain under review. |
+| 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
 | 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
@@ -323,3 +323,28 @@ Initial observations (not final findings):
 - No RVOL, delivery, volume-profile, score, tier, or position-sizing thresholds were changed. Flat-close directional volume classification continues to exclude ties as non-directional evidence.
 - Next: Module 5 — dedicated Liquidity / Turnover audit. Review thresholds, session windows, IPO handling, duplicate-date handling, and missing-vs-zero semantics independently before changing any policy.
 
+
+
+## Module 5 — Liquidity / Turnover (audit and fixes)
+
+### Scope and consumers
+- Primary calculation: `server/technicalIndicators.ts::calculateMarketAlignedAvgTurnover20DCr`.
+- Production consumers audited: `server/nsePipeline.ts::generateSignalsForEodDate`, `buildScreenerRowForSymbol`, and `getT1T2SnapshotForDate`.
+- Classification consumer checked: `server/funnelClassifier.ts::classifySwingTier`.
+- Regression coverage: `server/volumeTurnoverDelivery.test.ts`.
+- The calculation is a trailing 20 expected NSE trading-session average, inclusive of the as-of EOD session, expressed in ₹ crore.
+
+### Findings and fixes
+- **Finding 16 — turnover/quantity mismatch:** the average previously validated `TURNOVER_LACS` without validating the same row's `TTL_TRD_QNTY`. Positive turnover with zero quantity, or positive quantity with zero turnover, could contribute to the liquidity average. The row now requires finite non-negative values and both measures must be zero together or positive together. Same-date duplicates must agree on both fields.
+- **Finding 17 — missing Bhavcopy files were removed from the session grid:** `this.sessionDates` contains only validated files. Using it for historical turnover windows could stretch the window backwards across a missing/invalid daily file. The pipeline now passes the audit's `expectedTradingSessionDates` plus the dates without validated files. Any affected turnover window returns `null` / WAIT_FOR_DATA.
+- **Finding 18 — IPO adaptive window lacked listing-date provenance:** the old 2–20-session adaptive path could use a first-observed Bhavcopy date or a `firstTradeDateIso` value without field-level source provenance. The overrides cache includes records whose overall source list is Yahoo Finance only; that does not verify the listing-date field. Adaptive averaging now requires an explicit `listingDateVerified=true` and a valid ISO date. No current production caller has field-level verified listing-date evidence, so current IPO liquidity uses the full 20-session window. The separate IPO label used by other modules was not changed.
+- **Missing-vs-zero semantics preserved:** a missing symbol row on a validated NSE Bhavcopy session contributes zero; a missing/invalid Bhavcopy file in the expected session window blocks the window; a present invalid/corrupt row blocks; a valid zero-volume/zero-turnover no-trade row is accepted; a missing latest/as-of symbol row returns `null`.
+- **Real-source spot check:** `data/cache/delivery/sec_bhavdata_full_30112026.csv` contains 2,795 EQ rows; no positive-volume/zero-turnover or zero-volume/positive-turnover mismatch was found in that sample. This is a spot check, not a guarantee for all dates.
+- **Threshold consistency:** minimum liquidity is ₹1.5 Cr; LOW is ₹1.5–<₹3 Cr; MODERATE is ₹3–<₹10 Cr; STRONG is ≥₹10 Cr. The T1/T2 classifier also requires ≥₹1.5 Cr. No threshold, score, tier, or position-size rule was changed.
+
+### Verification
+- PR #38 merged as `85aae213ba5fe49522f12c825bb1478b1b654f0b`; CI run `47969823534` SUCCESS — Official NSE Security Master validation, Typecheck, Lint, unit/regression tests, and Build.
+- PR #39 merged as `3555cccbec6c1b9142b8716f2ccc90dc5014bbda`; CI run `47971114825` SUCCESS — Official NSE Security Master validation, Typecheck, Lint, unit/regression tests, and Build.
+- PR #37 was closed as a stale conflicting branch; it was not merged. PR #34 remains open and unmerged because it mixes Module 5 / Module 6 changes; do not merge it as-is.
+- Status: FIX VERIFIED — CI GREEN. Re-audit only if this source/dependency changes, a regression appears, or the user explicitly requests it.
+- Next: Module 6 — EMA / Technical Structure. Audit formulas, zero-trade session alignment, missing/invalid bars, and every production consumer independently before changing technical setup rules.
