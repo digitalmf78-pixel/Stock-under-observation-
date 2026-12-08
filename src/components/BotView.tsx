@@ -785,7 +785,7 @@ export const BotView: React.FC<BotViewProps> = ({
                   <div className="grid grid-cols-2 gap-2 font-mono text-[11px] bg-slate-50 border border-slate-100 rounded p-2">
                     <div>
                       <span className="text-[10px] text-slate-400 font-sans block">
-                        Entry / SL / Target
+                        EOD Entry / SL / Target
                       </span>
                       <span className="font-semibold text-slate-900">
                         {item.corporateActionSeam?.hasUnadjustedSeamWarning
@@ -891,7 +891,7 @@ export const BotView: React.FC<BotViewProps> = ({
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
                   <th className="py-2.5 px-4">Symbol / Sector</th>
                   <th className="py-2.5 px-3 text-right">Score / Verdict</th>
-                  <th className="py-2.5 px-3 text-right">Entry / Stop / Target</th>
+                  <th className="py-2.5 px-3 text-right">EOD Entry / Stop / Target</th>
                   <th className="py-2.5 px-3 text-right">Size</th>
                   <th className="py-2.5 px-3">Piotroski &amp; Value Zone</th>
                   <th className="py-2.5 px-3">Burst % (Up/Dn) / RS / Triggers</th>
@@ -1459,11 +1459,11 @@ export const BotView: React.FC<BotViewProps> = ({
 
               <div className="p-3 bg-slate-950 border border-slate-800 rounded-lg space-y-1.5 font-mono text-xs">
                 <div className="flex justify-between text-slate-400">
-                  <span>CMP / LTP:</span>
+                  <span>EOD Close (reference):</span>
                   <span className="text-white">₹{riskModalItem.closePrice.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-400">
-                  <span>ATR Stop Loss:</span>
+                  <span>Swing / 8–12% Stop Loss:</span>
                   <span className="text-rose-400">₹{riskModalItem.phase7Risk.stopLoss.toFixed(2)} (-{riskModalItem.phase7Risk.stopPct}%)</span>
                 </div>
                 <div className="flex justify-between text-slate-400">
