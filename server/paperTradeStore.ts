@@ -838,31 +838,77 @@ export async function deletePaperTrade(id: string): Promise<PaperPortfolioSummar
   return listPaperPortfolioSummary({ fetchLive: true });
 }
 
-function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
-  if (!raw || typeof raw !== 'object') return null;
+export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Partial<PaperTrade>;
   const id = typeof r.id === 'string' ? r.id.trim() : '';
   const symbol = typeof r.symbol === 'string' ? r.symbol.trim().toUpperCase() : '';
-  const entryPrice = Number(r.entryPrice);
+  const entryPrice = r.entryPrice;
   const quantity = normalizeIncomingPaperTradeQuantity(r.quantity);
-  if (!id || !symbol || !Number.isFinite(entryPrice) || entryPrice <= 0 || quantity === null) {
+  const status = r.status === 'OPEN' || r.status === 'CLOSED' ? r.status : null;
+  const entryPriceSource =
+    r.entryPriceSource === 'MANUAL' || r.entryPriceSource === 'LIVE_YAHOO' || r.entryPriceSource === 'NSE_EOD'
+      ? r.entryPriceSource
+      : null;
+
+  const isValidIsoDate = (value: unknown): value is string => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(\`\${value}T00:00:00.000Z\`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  const isValidIsoTimestamp = (value: unknown): value is string =>
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) &&
+    Number.isFinite(Date.parse(value));
+
+  if (
+    !id ||
+    !symbol ||
+    !status ||
+    typeof entryPrice !== 'number' ||
+    !Number.isFinite(entryPrice) ||
+    entryPrice <= 0 ||
+    quantity === null ||
+    !entryPriceSource ||
+    !isValidIsoDate(r.entryDate) ||
+    !isValidIsoTimestamp(r.createdAtUtc)
+  ) {
     return null;
   }
-  const status: PaperTrade['status'] = r.status === 'CLOSED' ? 'CLOSED' : 'OPEN';
+
   const normalizedEntryPrice = Number(entryPrice.toFixed(2));
-  const normalizedStopLoss =
-    r.stopLoss !== null && r.stopLoss !== undefined && Number.isFinite(Number(r.stopLoss)) && Number(r.stopLoss) > 0
-      ? Number(Number(r.stopLoss).toFixed(2))
-      : null;
-  const normalizedTargetPrice =
-    r.targetPrice !== null && r.targetPrice !== undefined && Number.isFinite(Number(r.targetPrice)) && Number(r.targetPrice) > 0
-      ? Number(Number(r.targetPrice).toFixed(2))
-      : null;
-  const normalizedExitPrice =
-    status === 'CLOSED' && r.exitPrice !== null && r.exitPrice !== undefined && Number.isFinite(Number(r.exitPrice)) && Number(r.exitPrice) > 0
-      ? Number(Number(r.exitPrice).toFixed(2))
-      : null;
-  if (status === 'CLOSED' && normalizedExitPrice === null) return null;
+  const normalizeNullablePositivePrice = (value: unknown): number | null | undefined => {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
+    return Number(value.toFixed(2));
+  };
+  const normalizedStopLoss = normalizeNullablePositivePrice(r.stopLoss);
+  const normalizedTargetPrice = normalizeNullablePositivePrice(r.targetPrice);
+  if (normalizedStopLoss === undefined || normalizedTargetPrice === undefined) return null;
+  if (normalizedStopLoss !== null && normalizedStopLoss >= normalizedEntryPrice) return null;
+  if (normalizedTargetPrice !== null && normalizedTargetPrice <= normalizedEntryPrice) return null;
+
+  let normalizedExitPrice: number | null = null;
+  let exitPriceSource: PaperTrade['exitPriceSource'] = null;
+  let exitDate: string | null = null;
+  let closedAtUtc: string | null = null;
+  if (status === 'CLOSED') {
+    if (
+      typeof r.exitPrice !== 'number' ||
+      !Number.isFinite(r.exitPrice) ||
+      r.exitPrice <= 0 ||
+      (r.exitPriceSource !== 'MANUAL' && r.exitPriceSource !== 'LIVE_YAHOO' && r.exitPriceSource !== 'NSE_EOD') ||
+      !isValidIsoDate(r.exitDate) ||
+      !isValidIsoTimestamp(r.closedAtUtc)
+    ) {
+      return null;
+    }
+    normalizedExitPrice = Number(r.exitPrice.toFixed(2));
+    exitPriceSource = r.exitPriceSource;
+    exitDate = r.exitDate;
+    closedAtUtc = r.closedAtUtc;
+  }
+
   const realizedMetrics =
     status === 'CLOSED' && normalizedExitPrice !== null
       ? calculatePaperTradeRealizedMetrics(normalizedEntryPrice, quantity, normalizedExitPrice, normalizedStopLoss)
@@ -875,33 +921,23 @@ function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
     strategyTag: typeof r.strategyTag === 'string' && r.strategyTag.trim() ? r.strategyTag.trim().slice(0, 50) : 'Manual',
     status,
     quantity,
-    entryDate: typeof r.entryDate === 'string' && r.entryDate ? r.entryDate.slice(0, 20) : toIstDateIso(),
+    entryDate: r.entryDate,
     entryPrice: normalizedEntryPrice,
-    entryPriceSource:
-      r.entryPriceSource === 'LIVE_YAHOO' || r.entryPriceSource === 'NSE_EOD'
-        ? r.entryPriceSource
-        : 'MANUAL',
+    entryPriceSource,
     stopLoss: normalizedStopLoss,
     targetPrice: normalizedTargetPrice,
-    exitDate: status === 'CLOSED' && typeof r.exitDate === 'string' ? r.exitDate.slice(0, 20) : null,
+    exitDate,
     exitPrice: normalizedExitPrice,
-    exitPriceSource:
-      status === 'CLOSED' &&
-      (r.exitPriceSource === 'LIVE_YAHOO' || r.exitPriceSource === 'NSE_EOD' || r.exitPriceSource === 'MANUAL')
-        ? r.exitPriceSource
-        : null,
+    exitPriceSource,
     realizedPnlInr: realizedMetrics?.realizedPnlInr ?? null,
     realizedPnlPct: realizedMetrics?.realizedPnlPct ?? null,
     rMultiple: realizedMetrics?.rMultiple ?? null,
     notes: typeof r.notes === 'string' ? r.notes.slice(0, 300) : '',
     setupMetadata: sanitizeSetupMetadata(r.setupMetadata),
-    createdAtUtc:
-      typeof r.createdAtUtc === 'string' && r.createdAtUtc ? r.createdAtUtc.slice(0, 40) : new Date().toISOString(),
-    closedAtUtc:
-      status === 'CLOSED' && typeof r.closedAtUtc === 'string' ? r.closedAtUtc.slice(0, 40) : null,
+    createdAtUtc: r.createdAtUtc,
+    closedAtUtc,
   };
 }
-
 export async function syncPaperTrades(options: {
   clientTrades?: unknown[];
   deletedIds?: unknown[];
@@ -928,7 +964,7 @@ export async function syncPaperTrades(options: {
 
     if (Array.isArray(options.clientTrades)) {
       for (const raw of options.clientTrades) {
-        const ct = sanitizeIncomingTrade(raw);
+        const ct = sanitizeIncomingPaperTrade(raw);
         if (!ct) continue;
         if (serverDeleted.has(ct.id) || clientDeleted.has(ct.id)) continue;
 
