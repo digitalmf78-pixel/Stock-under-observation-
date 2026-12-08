@@ -3065,7 +3065,8 @@ export class NsePipelineEngine {
                 eodDate,
                 isIpo,
                 20,
-                listingAnchorDate
+                listingAnchorDate,
+                turnoverSessionEvidence.unavailableSessionDates
               );
 
               const tradedHist = selectTradedPriceBarsForSeries(hist, latest.series) ?? [];
