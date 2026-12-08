@@ -6,6 +6,7 @@ import {
   validatePaperBuyRiskLevels,
   normalizeIncomingPaperTradeQuantity,
   resolveOptionalPositivePrice,
+  calculatePaperTradeRealizedMetrics,
 } from './paperTradeAllocation.ts';
 
 test('auto quantity fits the existing ₹25,000 per-position default exactly', () => {
@@ -108,4 +109,23 @@ test('optional supplied prices distinguish blank from invalid zero/negative/non-
   assert.throws(() => resolveOptionalPositivePrice(0, 'entry price'), /entry price must be finite and greater than zero/);
   assert.throws(() => resolveOptionalPositivePrice(-1, 'exit price'), /exit price must be finite and greater than zero/);
   assert.throws(() => resolveOptionalPositivePrice(Number.NaN, 'stop-loss'), /stop-loss must be finite and greater than zero/);
+});
+
+test('realized paper trade metrics consistently calculate long P&L and R multiple', () => {
+  assert.deepEqual(calculatePaperTradeRealizedMetrics(100, 10, 110, 90), {
+    realizedPnlInr: 100,
+    realizedPnlPct: 10,
+    rMultiple: 1,
+  });
+  assert.deepEqual(calculatePaperTradeRealizedMetrics(100, 10, 90, 90), {
+    realizedPnlInr: -100,
+    realizedPnlPct: -10,
+    rMultiple: -1,
+  });
+  assert.deepEqual(calculatePaperTradeRealizedMetrics(100, 10, 110, null), {
+    realizedPnlInr: 100,
+    realizedPnlPct: 10,
+    rMultiple: null,
+  });
+  assert.throws(() => calculatePaperTradeRealizedMetrics(100, 1.5, 110, 90), /valid positive prices and whole-share quantity/);
 });
