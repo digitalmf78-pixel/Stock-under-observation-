@@ -7,6 +7,7 @@ import {
   calculateEmaSeries,
   calculateLatestEma,
   calculateLatestRvol,
+  calculateMarketAlignedReturnPct,
   calculateLatestWilderRsi,
   calculateMarketAlignedObvSeries,
   calculateMarketAlignedRollingVwapSeries,
@@ -342,3 +343,42 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
   });
 });
 
+
+describe('Exact-session aligned return calculation', () => {
+  const sessions = Array.from({ length: 25 }, (_, i) =>
+    new Date(Date.parse('2026-10-05T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  );
+
+  it('uses exactly 20 NSE session intervals and accepts exact duplicate closes', () => {
+    const rows = sessions.slice(-21).map((date, index) => ({
+      date,
+      close: 100 + index,
+    }));
+    const exactDuplicate = { ...rows[5] };
+    assert.equal(calculateMarketAlignedReturnPct([...rows, exactDuplicate], sessions, sessions[24]), 20);
+  });
+
+  it('returns unavailable rather than stretching the sample across a missing session', () => {
+    const rows = sessions.slice(-21).map((date, index) => ({
+      date,
+      close: 100 + index,
+    })).filter((row) => row.date !== sessions[12]);
+    assert.equal(calculateMarketAlignedReturnPct(rows, sessions, sessions[24]), null);
+  });
+
+  it('rejects invalid and conflicting as-of or historical closes', () => {
+    const rows = sessions.slice(-21).map((date, index) => ({
+      date,
+      close: 100 + index,
+    }));
+    assert.equal(
+      calculateMarketAlignedReturnPct(rows.map((row, index) => index === 20 ? { ...row, close: 0 } : row), sessions, sessions[24]),
+      null
+    );
+    assert.equal(
+      calculateMarketAlignedReturnPct([...rows, { ...rows[7], close: 999 }], sessions, sessions[24]),
+      null
+    );
+    assert.equal(calculateMarketAlignedReturnPct(rows, sessions, '2026-12-31'), null);
+  });
+});
