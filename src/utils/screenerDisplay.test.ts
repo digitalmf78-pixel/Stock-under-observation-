@@ -1,6 +1,31 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDeliveryCategoryLabel, formatSwingTierLabel, isCurrentDeliveryABCategory } from './screenerDisplay.ts';
+import { formatDeliveryCategoryLabel, formatSwingTierLabel, isCurrentDeliveryABCategory, resolveLiquidityGatePass } from './screenerDisplay.ts';
+
+describe('Swing tier liquidity gate display', () => {
+  it('shows unavailable archive evidence as N/A instead of a false threshold failure', () => {
+    assert.equal(resolveLiquidityGatePass({
+      avgTurnover20DCr: 2.4,
+      liquidityPass: false,
+      liquidityTier: 'WAIT_FOR_DATA',
+    } as any), null);
+    assert.equal(resolveLiquidityGatePass({
+      avgTurnover20DCr: 1.2,
+      liquidityPass: false,
+      liquidityTier: 'BELOW_MIN',
+    } as any), false);
+    assert.equal(resolveLiquidityGatePass({
+      avgTurnover20DCr: 1.5,
+      liquidityPass: true,
+      liquidityTier: 'LOW',
+    } as any), true);
+    assert.equal(resolveLiquidityGatePass({
+      avgTurnover20DCr: null,
+      liquidityPass: false,
+      liquidityTier: 'WAIT_FOR_DATA',
+    } as any), null);
+  });
+});
 
 describe('Current Delivery A/B UI eligibility', () => {
   it('accepts only latest-five-session A categories', () => {
