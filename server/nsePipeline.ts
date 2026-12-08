@@ -4485,11 +4485,12 @@ export class NsePipelineEngine {
       const turnoverHistory = selectMarketTurnoverRowsForSeries(history, latest.series);
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         turnoverHistory,
-        this.getExpectedMarketSessionDates(),
+        turnoverSessionEvidence.marketSessionDates,
         this.latestSessionDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       let liquidityTier: LiquidityTier = 'WAIT_FOR_DATA';
       let liquidityPass = false;
