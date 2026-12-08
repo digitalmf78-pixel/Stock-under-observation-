@@ -30,6 +30,7 @@ import {
   calculateMarketAlignedLatestRvol,
   selectTradedPriceBarsForSeries,
   selectMarketVolumeRowsForSeries,
+  selectMarketTurnoverRowsForSeries,
   calculateMarketAlignedRvolSeries,
   calculateUpDownVolumeRatio10D,
   calculateMarketAlignedReturnPct,
@@ -3017,8 +3018,9 @@ export class NsePipelineEngine {
               ? fund.firstTradeDateIso
               : hist[0]?.date || '';
 
+          const turnoverHistory = selectMarketTurnoverRowsForSeries(hist, latest.series);
           const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
-            hist,
+            turnoverHistory,
             turnoverSessionEvidence.marketSessionDates,
             eodDate,
             isIpo,
@@ -4480,8 +4482,9 @@ export class NsePipelineEngine {
           : null;
 
       // 20-Session Liquidity Check aligned to actual NSE trading sessions (adaptive >=2 sessions for IPO stocks)
+      const turnoverHistory = selectMarketTurnoverRowsForSeries(history, latest.series);
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
-        history,
+        turnoverHistory,
         this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         isIpo,
@@ -7033,8 +7036,9 @@ export class NsePipelineEngine {
       if (!isDeliveryABCategory(delivSlice.deliveryCategory)) continue;
 
       if (!isTradedPriceBar(latest)) continue;
+      const turnoverHistory = selectMarketTurnoverRowsForSeries(history, latest.series);
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
-        history,
+        turnoverHistory,
         turnoverSessionEvidence.marketSessionDates,
         targetDate,
         isIpo,
