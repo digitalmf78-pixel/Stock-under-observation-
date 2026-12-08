@@ -3996,7 +3996,8 @@ export async function recommendStocksWithOpenAnalysis(options?: {
 
   return {
     generatedAtUtc: new Date().toISOString(),
-    scannedUniverseCount: candidateCount,
+    // Count only candidates whose bot analysis completed successfully; failures are skipped above.
+    scannedUniverseCount: analyzed.length,
     strictPassCount: picks.filter((p) => p.tier === 'ALL_FILTER_PASS').length,
     regimeVerdict: dashboard.regime.regimeVerdict,
     picks,
