@@ -1,3 +1,4 @@
+import { requireCompleteBhavcopyRetention } from '../server/bhavcopyArchiveRetention.ts';
 import {
   auditBhavcopyArchiveContinuity,
   pruneBhavcopyArchiveToLatestSessions,
@@ -44,6 +45,7 @@ async function main(): Promise<void> {
     if (audit.recentHistoryComplete) {
       const retention = pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 });
       console.log(JSON.stringify({ retention }, null, 2));
+      requireCompleteBhavcopyRetention(retention, 220);
       console.log(lastResult.message);
       return;
     }
