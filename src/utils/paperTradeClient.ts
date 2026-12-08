@@ -16,14 +16,14 @@ interface PaperVaultPayload {
 }
 
 function isValidIsoDate(raw: unknown): raw is string {
-  if (typeof raw !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return false;
+  if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return false;
   const parsed = new Date(`${raw}T00:00:00.000Z`);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === raw;
 }
 
 function isValidIsoTimestamp(raw: unknown): raw is string {
   return typeof raw === 'string' &&
-    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(raw) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw) &&
     Number.isFinite(Date.parse(raw));
 }
 
