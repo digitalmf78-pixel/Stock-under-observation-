@@ -48,6 +48,8 @@ test('incoming paper-trade sync rejects missing, malformed, or invented entry fa
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ entryDate: '2026-02-30' })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ createdAtUtc: '' })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ createdAtUtc: 'not-a-timestamp' })), null);
+  assert.equal(sanitizeIncomingPaperTrade(makeTrade({ createdAtUtc: '2026-02-30T10:00:00.000Z' })), null);
+  assert.equal(sanitizeIncomingPaperTrade(makeTrade({ createdAtUtc: '2026-12-01T25:00:00.000Z' })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ entryPriceSource: undefined as any })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ entryPriceSource: 'UNKNOWN' as any })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ entryPrice: '100' as any })), null);
