@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BaselineSeries,
   CandlestickSeries,
   ColorType,
   CrosshairMode,
@@ -7,6 +8,7 @@ import {
   LineSeries,
   LineStyle,
   createChart,
+  type AutoscaleInfo,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
@@ -16,18 +18,15 @@ import {
 import { RotateCcw } from 'lucide-react';
 import {
   buildBhavcopyCandlestickDataset,
+  computeCandlestickAutoscaleRange,
+  formatVolumeShares,
+  normalizeCandlestickLevels,
+  type CandlestickPriceLevels,
   type ChartSessionMeta,
   type HistoryBarWithIndicators,
 } from '../utils/bhavcopyChartData';
 
-export interface CandlestickPriceLevels {
-  buyZoneLow: number | null;
-  buyZoneHigh: number | null;
-  maxChaseCap: number | null;
-  stopLoss: number | null;
-  uTurnTarget?: number | null;
-  uTurnStopLoss?: number | null;
-}
+export type { CandlestickPriceLevels } from '../utils/bhavcopyChartData';
 
 interface BhavcopyCandlestickChartProps {
   symbol: string;
@@ -51,7 +50,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   symbol,
   history,
   levels,
-  height = 360,
+  height = 380,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -64,7 +63,14 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   const [hoveredMeta, setHoveredMeta] = useState<ChartSessionMeta | null>(null);
 
   const dataset = useMemo(() => buildBhavcopyCandlestickDataset(history), [history]);
+  const normalizedLevels = useMemo(() => normalizeCandlestickLevels(levels), [levels]);
   const activeMeta = hoveredMeta ?? dataset.latestMeta;
+
+  const hasAnyEma =
+    dataset.ema20.length >= 2 ||
+    dataset.ema21.length >= 2 ||
+    dataset.ema44.length >= 2 ||
+    dataset.ema50.length >= 2;
 
   useEffect(() => {
     setHoveredMeta(null);
@@ -118,7 +124,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       timeScale: {
         borderColor: '#E2E8F0',
         timeVisible: false,
-        rightOffset: 4,
+        rightOffset: 6,
         barSpacing: dataset.candles.length <= 45 ? 12 : 8,
       },
       handleScroll: {
@@ -136,6 +142,37 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
 
     chartRef.current = chart;
 
+    // Render shaded Entry Zone band beneath candlesticks when Entry Low & High form a valid band
+    if (
+      showLevels &&
+      normalizedLevels.hasEntryBand &&
+      normalizedLevels.entryLow !== null &&
+      normalizedLevels.entryHigh !== null
+    ) {
+      const entryZoneSeries = chart.addSeries(BaselineSeries, {
+        baseValue: { type: 'price', price: normalizedLevels.entryLow },
+        relativeGradient: false,
+        topFillColor1: 'rgba(16, 185, 129, 0.14)',
+        topFillColor2: 'rgba(16, 185, 129, 0.14)',
+        topLineColor: 'rgba(5, 150, 105, 0.35)',
+        bottomFillColor1: 'rgba(16, 185, 129, 0.0)',
+        bottomFillColor2: 'rgba(16, 185, 129, 0.0)',
+        bottomLineColor: 'rgba(5, 150, 105, 0.0)',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dotted,
+        crosshairMarkerVisible: false,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        autoscaleInfoProvider: () => null,
+      });
+      entryZoneSeries.setData(
+        dataset.candles.map((c) => ({
+          time: c.time,
+          value: normalizedLevels.entryHigh as number,
+        }))
+      );
+    }
+
     const candleSeries = chart.addSeries(CandlestickSeries, {
       upColor: '#059669',
       downColor: '#E11D48',
@@ -146,6 +183,20 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         type: 'price',
         precision: 2,
         minMove: 0.05,
+      },
+      autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+        const base = original();
+        const expanded = computeCandlestickAutoscaleRange(
+          base?.priceRange ?? null,
+          dataset.candles,
+          normalizedLevels,
+          showLevels
+        );
+        if (!expanded) return base;
+        return {
+          priceRange: expanded,
+          margins: base?.margins,
+        };
       },
     });
     candleSeries.setData(dataset.candles);
@@ -165,6 +216,19 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         },
       });
       volumeSeries.setData(dataset.volume);
+    }
+
+    if (showEmas && dataset.ema20.length >= 2) {
+      const ema20Series = chart.addSeries(LineSeries, {
+        color: '#0284C7',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dotted,
+        crosshairMarkerVisible: false,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        title: 'EMA20',
+      });
+      ema20Series.setData(dataset.ema20);
     }
 
     if (showEmas && dataset.ema21.length >= 2) {
@@ -192,13 +256,27 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       ema44Series.setData(dataset.ema44);
     }
 
+    if (showEmas && dataset.ema50.length >= 2) {
+      const ema50Series = chart.addSeries(LineSeries, {
+        color: '#475569',
+        lineWidth: 1,
+        lineStyle: LineStyle.Solid,
+        crosshairMarkerVisible: false,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        title: 'EMA50',
+      });
+      ema50Series.setData(dataset.ema50);
+    }
+
     priceLinesRef.current = [];
-    if (showLevels) {
+    if (showLevels && normalizedLevels.isMapped) {
       const addLevelLine = (
         price: number | null | undefined,
         color: string,
         title: string,
-        lineStyle: LineStyle
+        lineStyle: LineStyle,
+        lineWidth: 1 | 2 | 3 | 4 = 1
       ) => {
         if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
           return;
@@ -206,7 +284,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         const line = candleSeries.createPriceLine({
           price,
           color,
-          lineWidth: 1,
+          lineWidth,
           lineStyle,
           axisLabelVisible: true,
           title,
@@ -214,23 +292,49 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         priceLinesRef.current.push(line);
       };
 
-      addLevelLine(levels.buyZoneHigh, '#059669', 'Buy Zone Cap', LineStyle.Dashed);
-      if (
-        levels.buyZoneLow !== null &&
-        levels.buyZoneHigh !== null &&
-        Math.abs(levels.buyZoneLow - levels.buyZoneHigh) >= 0.5
-      ) {
-        addLevelLine(levels.buyZoneLow, '#10B981', 'Buy Zone Base', LineStyle.Dotted);
+      if (normalizedLevels.hasEntryBand) {
+        addLevelLine(normalizedLevels.entryHigh, '#059669', 'Entry High', LineStyle.Dashed, 1);
+        addLevelLine(normalizedLevels.entryLow, '#10B981', 'Entry Low', LineStyle.Dotted, 1);
+      } else {
+        addLevelLine(
+          normalizedLevels.entryHigh ?? normalizedLevels.entryLow,
+          '#059669',
+          'Entry',
+          LineStyle.Dashed,
+          1
+        );
       }
-      addLevelLine(levels.maxChaseCap, '#D97706', 'Max Chase Cap', LineStyle.Dashed);
-      addLevelLine(levels.stopLoss, '#DC2626', 'Stop-Loss', LineStyle.Solid);
-      addLevelLine(levels.uTurnTarget, '#2563EB', 'U-Turn Target', LineStyle.Dotted);
+
+      addLevelLine(normalizedLevels.maxChaseCap, '#D97706', 'Max Chase', LineStyle.Dashed, 1);
+      addLevelLine(normalizedLevels.stopLoss, '#DC2626', 'SL', LineStyle.Solid, 2);
+      addLevelLine(
+        normalizedLevels.target1,
+        '#2563EB',
+        normalizedLevels.target1Label,
+        LineStyle.Dashed,
+        2
+      );
+      addLevelLine(
+        normalizedLevels.target2,
+        '#0D9488',
+        normalizedLevels.target2Label,
+        LineStyle.Dashed,
+        2
+      );
+
       if (
-        levels.uTurnStopLoss !== null &&
-        levels.uTurnStopLoss !== undefined &&
-        (levels.stopLoss === null || Math.abs(levels.uTurnStopLoss - levels.stopLoss) >= 0.5)
+        normalizedLevels.uTurnTarget !== null &&
+        (normalizedLevels.target1 === null ||
+          Math.abs(normalizedLevels.uTurnTarget - normalizedLevels.target1) >= 0.5)
       ) {
-        addLevelLine(levels.uTurnStopLoss, '#BE123C', 'U-Turn Inv', LineStyle.Dotted);
+        addLevelLine(normalizedLevels.uTurnTarget, '#4F46E5', 'U-Turn Target', LineStyle.Dotted, 1);
+      }
+      if (
+        normalizedLevels.uTurnStopLoss !== null &&
+        (normalizedLevels.stopLoss === null ||
+          Math.abs(normalizedLevels.uTurnStopLoss - normalizedLevels.stopLoss) >= 0.5)
+      ) {
+        addLevelLine(normalizedLevels.uTurnStopLoss, '#BE123C', 'U-Turn Inv', LineStyle.Dotted, 1);
       }
     }
 
@@ -276,19 +380,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       chartRef.current = null;
       chart.remove();
     };
-  }, [
-    dataset,
-    height,
-    showLevels,
-    showEmas,
-    showVolume,
-    levels.buyZoneLow,
-    levels.buyZoneHigh,
-    levels.maxChaseCap,
-    levels.stopLoss,
-    levels.uTurnTarget,
-    levels.uTurnStopLoss,
-  ]);
+  }, [dataset, height, showLevels, showEmas, showVolume, normalizedLevels]);
 
   if (dataset.candles.length < 2) {
     return (
@@ -317,11 +409,8 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
               >
                 C {activeMeta.close.toFixed(2)}
               </span>
-              {activeMeta.ema21 !== null && (
-                <span className="text-emerald-700">E21 {activeMeta.ema21.toFixed(1)}</span>
-              )}
-              {activeMeta.ema44 !== null && (
-                <span className="text-violet-700">E44 {activeMeta.ema44.toFixed(1)}</span>
+              {activeMeta.volume !== null && (
+                <span>Vol {formatVolumeShares(activeMeta.volume)}</span>
               )}
               {activeMeta.delivPer !== null && (
                 <span className="text-blue-700">Deliv {activeMeta.delivPer.toFixed(1)}%</span>
@@ -329,11 +418,31 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
               {activeMeta.turnoverLacs !== null && (
                 <span>Turn ₹{(activeMeta.turnoverLacs / 100).toFixed(2)}Cr</span>
               )}
+              {activeMeta.ema20 !== null && (
+                <span className="text-sky-700">E20 {activeMeta.ema20.toFixed(1)}</span>
+              )}
+              {activeMeta.ema21 !== null && (
+                <span className="text-emerald-700">E21 {activeMeta.ema21.toFixed(1)}</span>
+              )}
+              {activeMeta.ema44 !== null && (
+                <span className="text-violet-700">E44 {activeMeta.ema44.toFixed(1)}</span>
+              )}
+              {activeMeta.ema50 !== null && (
+                <span className="text-slate-600">E50 {activeMeta.ema50.toFixed(1)}</span>
+              )}
             </>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {!normalizedLevels.isMapped && (
+            <span
+              data-testid="unmapped-trade-levels-badge"
+              className="px-2.5 py-1 text-[11px] font-medium rounded border border-amber-200 bg-amber-50 text-amber-800 whitespace-nowrap shrink-0"
+            >
+              Trade Levels: Not Mapped / Unconfirmed
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setShowLevels((v) => !v)}
@@ -344,19 +453,20 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
                 : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900'
             }`}
           >
-            Buy / Stop Levels
+            Entry / SL / Targets
           </button>
           <button
             type="button"
             onClick={() => setShowEmas((v) => !v)}
             aria-pressed={showEmas}
-            className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
-              showEmas
+            disabled={!hasAnyEma}
+            className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 disabled:opacity-45 ${
+              showEmas && hasAnyEma
                 ? 'bg-slate-900 text-white border-slate-900'
                 : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900'
             }`}
           >
-            EMA 21 / 44
+            EMAs 20/21/44/50
           </button>
           <button
             type="button"
@@ -389,29 +499,56 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         style={{ height }}
       />
 
-      {/* Quiet Legend + Attribution */}
+      {/* Mapped Levels & Legend Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>Candles: Bhavcopy OHLC ({dataset.candles.length} sessions)</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono tabular-nums">
+          <span className="font-sans">Candles: Daily OHLC ({dataset.candles.length} sessions)</span>
+          {showEmas && dataset.ema20.length >= 2 && (
+            <span className="text-sky-700">EMA20</span>
+          )}
           {showEmas && dataset.ema21.length >= 2 && (
-            <span className="text-emerald-700">Green line: EMA21</span>
+            <span className="text-emerald-700">EMA21</span>
           )}
           {showEmas && dataset.ema44.length >= 2 && (
-            <span className="text-violet-700">Purple dashed: EMA44</span>
+            <span className="text-violet-700">EMA44</span>
           )}
-          {showLevels && (
+          {showEmas && dataset.ema50.length >= 2 && (
+            <span className="text-slate-600">EMA50</span>
+          )}
+          {showLevels && normalizedLevels.isMapped && (
             <>
-              {levels.buyZoneHigh !== null && (
-                <span className="text-emerald-700">Buy Zone Cap: ₹{levels.buyZoneHigh.toFixed(2)}</span>
+              {normalizedLevels.sourceLabel && (
+                <span className="font-sans font-semibold text-slate-700">
+                  [{normalizedLevels.sourceLabel}]
+                </span>
               )}
-              {levels.maxChaseCap !== null && (
-                <span className="text-amber-700">Chase Cap: ₹{levels.maxChaseCap.toFixed(2)}</span>
+              {(normalizedLevels.entryLow !== null || normalizedLevels.entryHigh !== null) && (
+                <span className="text-emerald-700 font-semibold">
+                  Entry:{' '}
+                  {normalizedLevels.hasEntryBand
+                    ? `₹${normalizedLevels.entryLow!.toFixed(2)}–₹${normalizedLevels.entryHigh!.toFixed(2)}`
+                    : `₹${(normalizedLevels.entryHigh ?? normalizedLevels.entryLow)!.toFixed(2)}`}
+                </span>
               )}
-              {levels.stopLoss !== null && (
-                <span className="text-rose-700">Stop-Loss: ₹{levels.stopLoss.toFixed(2)}</span>
+              {normalizedLevels.stopLoss !== null && (
+                <span className="text-rose-700 font-semibold">
+                  SL: ₹{normalizedLevels.stopLoss.toFixed(2)}
+                </span>
               )}
-              {levels.uTurnTarget !== null && levels.uTurnTarget !== undefined && (
-                <span className="text-blue-700">U-Turn Target: ₹{levels.uTurnTarget.toFixed(2)}</span>
+              {normalizedLevels.target1 !== null && (
+                <span className="text-blue-700 font-semibold">
+                  {normalizedLevels.target1Label}: ₹{normalizedLevels.target1.toFixed(2)}
+                </span>
+              )}
+              {normalizedLevels.target2 !== null && (
+                <span className="text-teal-700 font-semibold">
+                  {normalizedLevels.target2Label}: ₹{normalizedLevels.target2.toFixed(2)}
+                </span>
+              )}
+              {normalizedLevels.maxChaseCap !== null && (
+                <span className="text-amber-700">
+                  Chase Cap: ₹{normalizedLevels.maxChaseCap.toFixed(2)}
+                </span>
               )}
             </>
           )}

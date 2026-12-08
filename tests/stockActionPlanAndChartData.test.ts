@@ -1,8 +1,18 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { ScreenerRow } from '../src/types/trading.ts';
+import type { PreResultTradePlan, ScreenerRow } from '../src/types/trading.ts';
+import type { InstitutionalFootprintRecord } from '../src/types/institutionalFootprint.ts';
+import { BhavcopyCandlestickChart } from '../src/components/BhavcopyCandlestickChart.tsx';
 import {
   buildBhavcopyCandlestickDataset,
+  computeCandlestickAutoscaleRange,
+  formatVolumeShares,
+  fromInstitutionalFootprintRecord,
+  fromPreResultTradePlan,
+  fromStockActionPlan,
+  normalizeCandlestickLevels,
   type HistoryBarWithIndicators,
 } from '../src/utils/bhavcopyChartData.ts';
 import { deriveStockActionPlan } from '../src/utils/stockActionPlan.ts';
@@ -232,7 +242,7 @@ function makeBar(overrides: Partial<HistoryBarWithIndicators> = {}) {
 }
 
 describe('buildBhavcopyCandlestickDataset', () => {
-  it('sorts ascending, deduplicates dates, preserves real indicators, and skips invalid/zero OHLC bars without fabricating prices', () => {
+  it('sorts ascending, deduplicates dates, preserves real indicators, skips invalid OHLC bars, and never fabricates EMA20/50 on short history', () => {
     const dataset = buildBhavcopyCandlestickDataset([
       makeBar({
         date: '2026-12-03',
@@ -302,9 +312,37 @@ describe('buildBhavcopyCandlestickDataset', () => {
     assert.equal(dataset.candles[0].time, '2026-12-01');
     assert.equal(dataset.candles[1].time, '2026-12-03');
     assert.equal(dataset.candles[1].close, 305);
+    assert.equal(dataset.ema20.length, 0);
+    assert.equal(dataset.ema50.length, 0);
     assert.equal(dataset.ema21.length, 2);
     assert.equal(dataset.ema44.length, 1);
     assert.equal(dataset.latestMeta?.delivPer, 63.6);
+    assert.equal(formatVolumeShares(dataset.latestMeta?.volume), '1.10 L');
+  });
+
+  it('computes standard EMA20 and EMA50 accurately when >= 50 valid sessions are supplied', () => {
+    const bars: HistoryBarWithIndicators[] = [];
+    for (let i = 0; i < 55; i++) {
+      const dd = String((i % 28) + 1).padStart(2, '0');
+      const mm = i < 28 ? '10' : '11';
+      bars.push(
+        makeBar({
+          date: `2026-${mm}-${dd}`,
+          open: 100 + i,
+          high: 103 + i,
+          low: 99 + i,
+          close: 101 + i,
+          ema21: null,
+          ema44: null,
+        })
+      );
+    }
+    const dataset = buildBhavcopyCandlestickDataset(bars);
+    assert.equal(dataset.ema20.length, 55 - 19);
+    assert.equal(dataset.ema50.length, 55 - 49);
+    assert.ok(dataset.latestMeta !== null);
+    assert.ok(dataset.latestMeta.ema20 !== null && dataset.latestMeta.ema20 > 130);
+    assert.ok(dataset.latestMeta.ema50 !== null && dataset.latestMeta.ema50 > 115);
   });
 
   it('returns empty series safely when history is empty or missing', () => {
@@ -313,3 +351,165 @@ describe('buildBhavcopyCandlestickDataset', () => {
     assert.equal(empty.latestMeta, null);
   });
 });
+
+describe('Candlestick level mapping & Y-axis autoscale', () => {
+  it('maps Entry Zone, Stop Loss, Target 1 (1:R), and Target 2 (1:R) from StockActionPlan and expands Y-axis bounds', () => {
+    const plan = deriveStockActionPlan(
+      makeBaseRow({ closePrice: 304, ema21: 300, suggestedStopLoss: 290 })
+    );
+    const levels = fromStockActionPlan(plan);
+    const normalized = normalizeCandlestickLevels(levels);
+
+    assert.equal(normalized.isMapped, true);
+    assert.equal(normalized.entryLow, 300);
+    assert.equal(normalized.entryHigh, 307.5);
+    assert.equal(normalized.hasEntryBand, true);
+    assert.equal(normalized.stopLoss, 290);
+    assert.equal(normalized.target1, 325);
+    assert.equal(normalized.target1Label, 'Target 1 (1:1.5)');
+    assert.equal(normalized.target2, 339);
+    assert.equal(normalized.target2Label, 'Target 2 (1:2.5)');
+
+    const candles = [
+      { time: '2026-12-03', open: 299, high: 306, low: 297, close: 304 },
+      { time: '2026-12-04', open: 303, high: 308, low: 301, close: 304 },
+    ];
+    const scaled = computeCandlestickAutoscaleRange(
+      { minValue: 297, maxValue: 308 },
+      candles,
+      normalized,
+      true
+    );
+    assert.ok(scaled !== null);
+    assert.ok(scaled.minValue < 290, 'Y-axis must include Stop-Loss below candle range');
+    assert.ok(scaled.maxValue > 339, 'Y-axis must include Target 2 above candle range');
+
+    const unscaled = computeCandlestickAutoscaleRange(
+      { minValue: 297, maxValue: 308 },
+      candles,
+      normalized,
+      false
+    );
+    assert.deepEqual(unscaled, { minValue: 297, maxValue: 308 });
+  });
+
+  it('maps Institutional Footprint and Pre-Result trade plans cleanly, and returns unmapped state when absent or restricted', () => {
+    const footprintLevels = normalizeCandlestickLevels(
+      fromInstitutionalFootprintRecord({
+        symbol: 'HAL',
+        recommendedEntryZone: { low: 4100, high: 4200 },
+        stopLoss: 3950,
+        target1: 4700,
+        target2: 4950,
+        riskRewardRatio: 2,
+      } as InstitutionalFootprintRecord)
+    );
+    assert.equal(footprintLevels.isMapped, true);
+    assert.equal(footprintLevels.sourceLabel, 'Institutional Footprint');
+    assert.equal(footprintLevels.target1Label, 'Target 1 (1:2)');
+    assert.equal(footprintLevels.target2Label, 'Target 2 (1:3)');
+
+    const restrictedPlan: PreResultTradePlan = {
+      entryZoneLow: 400,
+      entryZoneHigh: 415,
+      stopLoss: 380,
+      stopDistancePct: 6,
+      target1: 485,
+      target2: 520,
+      rewardRiskRatio: 2,
+      rrValid: true,
+      eventRiskLevel: 'HIGH_IMMINENT',
+      newEntryRestricted: true,
+      eventGapWarning: 'Results in 2 days',
+      calculationBasis: 'ATR-based',
+    };
+    const restrictedLevels = normalizeCandlestickLevels(fromPreResultTradePlan(restrictedPlan));
+    assert.equal(restrictedLevels.isMapped, false);
+    assert.equal(restrictedLevels.target1, null);
+
+    const avoidLevels = normalizeCandlestickLevels(
+      fromStockActionPlan(deriveStockActionPlan(makeBaseRow({ liquidityPass: false })))
+    );
+    assert.equal(avoidLevels.isMapped, false);
+    assert.equal(avoidLevels.stopLoss, null);
+    assert.equal(avoidLevels.target1, null);
+    assert.equal(avoidLevels.target2, null);
+  });
+});
+
+describe('BhavcopyCandlestickChart component output', () => {
+  const sampleHistory: HistoryBarWithIndicators[] = [
+    makeBar({
+      date: '2026-12-03',
+      open: 298,
+      high: 303,
+      low: 296,
+      close: 301,
+      volume: 850000,
+      delivPer: 61.5,
+      ema21: 297,
+      ema44: 290,
+    }),
+    makeBar({
+      date: '2026-12-04',
+      open: 301,
+      high: 306,
+      low: 299,
+      close: 304,
+      volume: 1200000,
+      delivPer: 65.0,
+      ema21: 300,
+      ema44: 291,
+    }),
+  ];
+
+  it('renders mapped Entry Zone, SL, Target 1 (1:R), Target 2 (1:R), Volume, and OHLC readout', () => {
+    const plan = deriveStockActionPlan(makeBaseRow());
+    const html = renderToStaticMarkup(
+      React.createElement(BhavcopyCandlestickChart, {
+        symbol: 'BEL',
+        history: sampleHistory,
+        levels: fromStockActionPlan(plan),
+      })
+    );
+
+    assert.ok(html.includes('2026-12-04'));
+    assert.ok(html.includes('Vol 12.00 L'));
+    assert.ok(html.includes('Entry: ₹300.00–₹307.50'));
+    assert.ok(html.includes('SL: ₹290.00'));
+    assert.ok(html.includes('Target 1 (1:1.5): ₹325.00'));
+    assert.ok(html.includes('Target 2 (1:2.5): ₹339.00'));
+    assert.ok(!html.includes('Trade Levels: Not Mapped / Unconfirmed'));
+  });
+
+  it('renders honest unmapped badge when trade levels are absent and insufficient-data message when <2 bars exist', () => {
+    const unmappedHtml = renderToStaticMarkup(
+      React.createElement(BhavcopyCandlestickChart, {
+        symbol: 'BEL',
+        history: sampleHistory,
+        levels: {
+          buyZoneLow: null,
+          buyZoneHigh: null,
+          stopLoss: null,
+          target1: null,
+          target2: null,
+        },
+      })
+    );
+    assert.ok(unmappedHtml.includes('Trade Levels: Not Mapped / Unconfirmed'));
+
+    const emptyHtml = renderToStaticMarkup(
+      React.createElement(BhavcopyCandlestickChart, {
+        symbol: 'BEL',
+        history: [sampleHistory[0]],
+        levels: {
+          buyZoneLow: null,
+          buyZoneHigh: null,
+          stopLoss: null,
+        },
+      })
+    );
+    assert.ok(emptyHtml.includes('Candlesticks are never fabricated from missing data'));
+  });
+});
+

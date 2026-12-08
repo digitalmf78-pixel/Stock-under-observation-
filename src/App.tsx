@@ -56,6 +56,7 @@ import {
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { evaluatePriceAlerts } from './utils/priceAlerts';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import type { ChartTradePlanOverride } from './utils/bhavcopyChartData';
 import type {
   FundamentalFreshness,
   OverviewData,
@@ -90,6 +91,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('overview');
   const [paperTabSeq, setPaperTabSeq] = useState(0);
   const [selectedSymbol, setSelectedSymbol] = useState<string>('360ONE');
+  const [chartPlanOverride, setChartPlanOverride] = useState<ChartTradePlanOverride | null>(null);
   const [aiResearchSymbol, setAiResearchSymbol] = useState<string>('');
   const [navHistory, setNavHistory] = useState<NavRouteEntry[]>([
     { tab: 'overview', symbol: '360ONE' },
@@ -502,8 +504,18 @@ export default function App() {
     navigateTo('bot');
   };
 
-  const handleSelectSymbol = (symbol: string) => {
-    navigateTo('stock', symbol.toUpperCase());
+  const handleSelectSymbol = (
+    symbol: string,
+    planOverride?: ChartTradePlanOverride | null
+  ) => {
+    const cleaned = symbol.trim().toUpperCase();
+    if (!cleaned) return;
+    if (planOverride && planOverride.symbol.trim().toUpperCase() === cleaned) {
+      setChartPlanOverride({ ...planOverride, symbol: cleaned });
+    } else {
+      setChartPlanOverride((prev) => (prev && prev.symbol === cleaned ? prev : null));
+    }
+    navigateTo('stock', cleaned);
   };
 
   const handleSendSignalToRisk = (sig: SignalLogEntry) => {
@@ -1360,6 +1372,9 @@ export default function App() {
                 symbol={selectedSymbol}
                 onSelectSymbol={handleSelectSymbol}
                 onSendToRisk={handleSendStockToRisk}
+                chartPlanOverride={
+                  chartPlanOverride?.symbol === selectedSymbol ? chartPlanOverride : null
+                }
                 onAskAiResearch={(sym) => {
                   setAiResearchSymbol(sym);
                   navigateTo('ai');

@@ -960,8 +960,10 @@ export interface StockDetailData {
   history: Array<
     DailyBhavRow & {
       sma20: number | null;
+      ema20?: number | null;
       ema21: number | null;
       ema44: number | null;
+      ema50?: number | null;
       rvol?: number | null;
       rsi14?: number | null;
     }

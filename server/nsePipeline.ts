@@ -6071,17 +6071,21 @@ export class NsePipelineEngine {
     }
 
     // Keep indicator periods standard for every listing age. IPOs with short history
-    // must show unavailable EMA21 / RSI14 rather than a shortened-period proxy.
+    // must show unavailable EMA20 / EMA21 / EMA44 / EMA50 / RSI14 rather than a shortened-period proxy.
+    const ema20Traded = this.computeEmaSeries(tradedCloses, 20);
     const ema21Traded = this.computeEmaSeries(tradedCloses, 21);
     const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
+    const ema50Traded = this.computeEmaSeries(tradedCloses, 50);
     const rsi14Traded = calculateWilderRsiSeries(tradedCloses, 14);
     const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.getExpectedMarketSessionDates(), 20);
 
     const historyWithMa = rawHistory.map((row, idx) => {
       const tradedPos = tradedPosByRawIdx.get(idx);
       let sma20: number | null = null;
+      let ema20: number | null = null;
       let ema21: number | null = null;
       let ema44: number | null = null;
+      let ema50: number | null = null;
       let rsi14: number | null = null;
 
       if (tradedPos !== undefined) {
@@ -6092,8 +6096,10 @@ export class NsePipelineEngine {
           }
           sma20 = sum / 20;
         }
+        ema20 = ema20Traded[tradedPos] ?? null;
         ema21 = ema21Traded[tradedPos] ?? null;
         ema44 = ema44Traded[tradedPos] ?? null;
+        ema50 = ema50Traded[tradedPos] ?? null;
         const rawRsi = rsi14Traded[tradedPos] ?? null;
         rsi14 = rawRsi !== null ? Number(rawRsi.toFixed(2)) : null;
       }
@@ -6103,8 +6109,10 @@ export class NsePipelineEngine {
       return {
         ...row,
         sma20,
+        ema20,
         ema21,
         ema44,
+        ema50,
         rvol,
         rsi14,
       };

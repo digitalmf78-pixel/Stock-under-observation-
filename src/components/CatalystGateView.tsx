@@ -23,9 +23,13 @@ import type {
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import {
+  fromPreResultTradePlan,
+  type ChartTradePlanOverride,
+} from '../utils/bhavcopyChartData';
 
 interface CatalystGateViewProps {
-  onSelectSymbol: (symbol: string) => void;
+  onSelectSymbol: (symbol: string, planOverride?: ChartTradePlanOverride) => void;
   externalReloadSeq?: number;
 }
 
@@ -560,7 +564,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => onSelectSymbol(p.symbol)}
+                                onClick={() =>
+                                  onSelectSymbol(
+                                    p.symbol,
+                                    p.tradePlan && !p.tradePlan.newEntryRestricted
+                                      ? {
+                                          symbol: p.symbol,
+                                          sourceLabel: 'Pre-Result 3M Gate',
+                                          levels: fromPreResultTradePlan(p.tradePlan),
+                                        }
+                                      : undefined
+                                  )
+                                }
                                 className="font-mono font-semibold text-blue-700 hover:underline text-left"
                               >
                                 {p.symbol}
@@ -711,7 +726,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => onSelectSymbol(p.symbol)}
+                                onClick={() =>
+                                  onSelectSymbol(
+                                    p.symbol,
+                                    p.tradePlan && !p.tradePlan.newEntryRestricted
+                                      ? {
+                                          symbol: p.symbol,
+                                          sourceLabel: 'Pre-Result 3M Gate',
+                                          levels: fromPreResultTradePlan(p.tradePlan),
+                                        }
+                                      : undefined
+                                  )
+                                }
                                 className="inline-flex items-center gap-0.5 text-[11px] font-medium text-slate-700 hover:text-slate-900"
                               >
                                 Detail
@@ -741,7 +767,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                           <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => onSelectSymbol(p.symbol)}
+                              onClick={() =>
+                                onSelectSymbol(
+                                  p.symbol,
+                                  p.tradePlan && !p.tradePlan.newEntryRestricted
+                                    ? {
+                                        symbol: p.symbol,
+                                        sourceLabel: 'Pre-Result 3M Gate',
+                                        levels: fromPreResultTradePlan(p.tradePlan),
+                                      }
+                                    : undefined
+                                )
+                              }
                               className="font-mono text-sm font-bold text-blue-700 hover:underline min-h-[36px] flex items-center"
                             >
                               {p.symbol}
@@ -847,7 +884,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onSelectSymbol(p.symbol)}
+                          onClick={() =>
+                            onSelectSymbol(
+                              p.symbol,
+                              p.tradePlan && !p.tradePlan.newEntryRestricted
+                                ? {
+                                    symbol: p.symbol,
+                                    sourceLabel: 'Pre-Result 3M Gate',
+                                    levels: fromPreResultTradePlan(p.tradePlan),
+                                  }
+                                : undefined
+                            )
+                          }
                           className="min-h-[42px] px-3.5 py-2 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md border border-slate-200 transition-colors inline-flex items-center justify-center gap-1 shrink-0"
                         >
                           Detail

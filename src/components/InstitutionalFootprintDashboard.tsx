@@ -15,13 +15,19 @@ import {
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { executePaperBuy } from '../utils/paperTradeClient';
+import {
+  fromInstitutionalFootprintRecord,
+  type ChartTradePlanOverride,
+} from '../utils/bhavcopyChartData';
+import type { StockDetailData } from '../types/trading';
+import { BhavcopyCandlestickChart } from './BhavcopyCandlestickChart';
 import type {
   InstitutionalFootprintScanResponse,
   ActionableFootprintBucket,
 } from '../types/institutionalFootprint';
 
 interface InstitutionalFootprintDashboardProps {
-  onSelectSymbol?: (symbol: string) => void;
+  onSelectSymbol?: (symbol: string, planOverride?: ChartTradePlanOverride) => void;
 }
 
 export function InstitutionalFootprintDashboard({
@@ -42,6 +48,38 @@ export function InstitutionalFootprintDashboard({
   const [fundamentalsRefreshMessage, setFundamentalsRefreshMessage] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [paperBuyingSymbol, setPaperBuyingSymbol] = useState<string | null>(null);
+  const [inlineChartSymbol, setInlineChartSymbol] = useState<string | null>(null);
+  const [inlineHistoryBySymbol, setInlineHistoryBySymbol] = useState<
+    Record<string, StockDetailData['history']>
+  >({});
+  const [inlineChartLoadingSymbol, setInlineChartLoadingSymbol] = useState<string | null>(null);
+  const [inlineChartError, setInlineChartError] = useState<string | null>(null);
+
+  const toggleInlineChart = async (symbol: string) => {
+    const sym = symbol.trim().toUpperCase();
+    if (inlineChartSymbol === sym) {
+      setInlineChartSymbol(null);
+      return;
+    }
+    setInlineChartSymbol(sym);
+    setInlineChartError(null);
+    if (inlineHistoryBySymbol[sym]) {
+      return;
+    }
+    setInlineChartLoadingSymbol(sym);
+    try {
+      const res = await fetch(`/api/stock/${encodeURIComponent(sym)}`);
+      const detail = await parseJsonResponseSafe<StockDetailData>(res);
+      setInlineHistoryBySymbol((prev) => ({
+        ...prev,
+        [sym]: Array.isArray(detail.history) ? detail.history : [],
+      }));
+    } catch (err) {
+      setInlineChartError((err as Error).message || `Failed to load OHLC history for ${sym}`);
+    } finally {
+      setInlineChartLoadingSymbol((prev) => (prev === sym ? null : prev));
+    }
+  };
 
   const fetchScan = async (force = false, min20 = minTurnover20DCr, min60 = minTurnover60DCr) => {
     setLoading(true);
@@ -570,9 +608,15 @@ export function InstitutionalFootprintDashboard({
                       {onSelectSymbol && (
                         <button
                           type="button"
-                          onClick={() => onSelectSymbol(rec.symbol)}
+                          onClick={() =>
+                            onSelectSymbol(rec.symbol, {
+                              symbol: rec.symbol,
+                              sourceLabel: 'Institutional Footprint',
+                              levels: fromInstitutionalFootprintRecord(rec),
+                            })
+                          }
                           className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
-                          title="Open full stock detail view and candlestick chart"
+                          title="Open full stock detail view with Entry / SL / Target 1 / Target 2 mapped on Candlestick chart"
                         >
                           <ExternalLink className="w-3 h-3" />
                           <span>Chart</span>
@@ -608,11 +652,28 @@ export function InstitutionalFootprintDashboard({
                         <Database className="w-4 h-4 text-blue-600" />
                         100-Point Scoring Breakdown &amp; Execution Plan ({rec.symbol})
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <button
+                          type="button"
+                          onClick={() => void toggleInlineChart(rec.symbol)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors"
+                        >
+                          <span>
+                            {inlineChartSymbol === rec.symbol
+                              ? 'Hide Candlestick Chart'
+                              : 'Inline Candlestick + Levels'}
+                          </span>
+                        </button>
                         {onSelectSymbol && (
                           <button
                             type="button"
-                            onClick={() => onSelectSymbol(rec.symbol)}
+                            onClick={() =>
+                              onSelectSymbol(rec.symbol, {
+                                symbol: rec.symbol,
+                                sourceLabel: 'Institutional Footprint',
+                                levels: fromInstitutionalFootprintRecord(rec),
+                              })
+                            }
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
                           >
                             <ExternalLink className="w-3 h-3" />
@@ -624,6 +685,35 @@ export function InstitutionalFootprintDashboard({
                         </div>
                       </div>
                     </div>
+
+                    {inlineChartSymbol === rec.symbol && (
+                      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="font-bold text-slate-900">
+                            {rec.symbol} Daily Candlesticks · Entry, SL, Target 1 &amp; Target 2
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500">
+                            EOD NSE Bhavcopy + EMA 20/21/44/50
+                          </div>
+                        </div>
+                        {inlineChartLoadingSymbol === rec.symbol ? (
+                          <div className="py-8 text-center text-xs text-slate-500">
+                            Loading {rec.symbol} Bhavcopy OHLC history...
+                          </div>
+                        ) : inlineChartError ? (
+                          <div className="p-3 bg-rose-50 border border-rose-200 rounded text-xs text-rose-700">
+                            {inlineChartError}
+                          </div>
+                        ) : (
+                          <BhavcopyCandlestickChart
+                            symbol={rec.symbol}
+                            history={inlineHistoryBySymbol[rec.symbol] ?? []}
+                            levels={fromInstitutionalFootprintRecord(rec)}
+                            height={320}
+                          />
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       <div className="bg-white border border-slate-200 rounded-lg p-2.5">
