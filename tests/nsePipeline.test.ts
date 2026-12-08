@@ -33,6 +33,41 @@ function makeTradingSessions(
   }));
 }
 
+describe('Latest T1/T2 snapshot tier evidence', () => {
+  it('recomputes the latest snapshot tier instead of trusting a stale cached label', () => {
+    const engine = new NsePipelineEngine();
+    const state = engine as any;
+    state.initialized = true;
+    state.latestSessionDate = '2026-10-20';
+    state.screenerRows = [{
+      symbol: 'SNAPSHOT_STALE_T1',
+      companyName: 'Snapshot test',
+      providerSector: 'Test',
+      isIpo: false,
+      listingDate: '2020-01-01',
+      sessionsCount: 200,
+      swingTier: 'TIER_1_READY',
+      series: 'EQ',
+      isT2tSeries: false,
+      deliveryCategory: 'A_AND_B',
+      avgTurnover20DCr: 12,
+      liquidityPass: true,
+      aboveEma21: true,
+      delivQtyRatio: 1.5,
+      rvol: 1.2,
+      changePct: 1,
+      rsi14: 60,
+      closePrice: 110,
+      delivPer: 70,
+      ema21: 100,
+    }];
+
+    const snapshot = engine.getT1T2SnapshotForDate('2026-10-20');
+    assert.equal(snapshot.length, 1);
+    assert.equal(snapshot[0].swingTier, 'TIER_2_ACCUMULATION');
+  });
+});
+
 describe('Delivery A/B latest five consecutive trading-session rules', () => {
   it('qualifies only when the latest five sessions meet both A and B', () => {
     const five = makeTradingSessions(new Array(5).fill(60));
