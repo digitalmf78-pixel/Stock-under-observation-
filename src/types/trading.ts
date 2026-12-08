@@ -615,6 +615,8 @@ export interface ScreenerRow {
   ema21: number | null;
   ema44: number | null;
   ema200?: number | null;
+  ema200Source?: 'NSE_BHAVCOPY' | 'YAHOO_CACHE' | 'UNAVAILABLE';
+  ema200AsOfDate?: string | null;
   aboveSma20: boolean | null;
   aboveEma21: boolean | null;
   aboveEma44?: boolean | null;
