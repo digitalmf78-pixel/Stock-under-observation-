@@ -589,6 +589,19 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(archiveGap.status, 'CORRUPT_DATA');
     assert.equal(archiveGap.ratio, null);
     assert.equal(archiveGap.corruptCount, 1);
+    assert.equal(
+      computeDeliveryQuantityRatio(
+        mostlyCoveredRows,
+        sessions25,
+        asOfDate,
+        false,
+        20,
+        undefined,
+        [unavailableDate]
+      ),
+      null,
+      'The numeric ratio wrapper must preserve archive-unavailable session blocking'
+    );
 
     const knownNoTradeRows: DeliveryQuantityInput[] = [
       ...prior20Dates.slice(0, 5).map((date) => ({ date, delivQty: 0, volume: 0, trades: 0 })),
