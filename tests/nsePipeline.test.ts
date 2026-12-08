@@ -33,6 +33,20 @@ function makeTradingSessions(
   }));
 }
 
+describe('NSE trading calendar date validation', () => {
+  it('rejects impossible calendar dates instead of allowing JavaScript date rollover', () => {
+    const emptyCalendar = {
+      holidaysByYear: new Map<string, Set<string>>(),
+      specialSessions: new Set<string>(),
+    } as ReturnType<typeof loadNseTradingCalendar>;
+
+    assert.equal(isNseTradingDay('2026-02-31', emptyCalendar), false);
+    assert.equal(isNseTradingDay('2026-04-31', emptyCalendar), false);
+    assert.equal(isNseTradingDay('2026-13-01', emptyCalendar), false);
+    assert.equal(isNseTradingDay('2024-02-29', emptyCalendar), true);
+  });
+});
+
 describe('Latest T1/T2 snapshot tier evidence', () => {
   it('recomputes the latest snapshot tier instead of trusting a stale cached label', () => {
     const engine = new NsePipelineEngine();
