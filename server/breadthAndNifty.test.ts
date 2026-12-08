@@ -96,14 +96,14 @@ describe('calculateSectorBreadth', () => {
     assert.equal(res.emaTrendCompositePct, 44.4);
   });
 
-  it('returns 0% instead of 50% when a sector has no eligible EMA rows', () => {
+  it('keeps EMA composite unavailable when a sector has no eligible EMA rows', () => {
     const res = calculateSectorBreadth([
       { changePct: 0.4, aboveEma21: null, aboveEma44: null, aboveEma200: null, ema21AboveEma44: null, ema21Cross44Bullish: false },
     ]);
     assert.equal(res.aboveEma21Pct, 0);
     assert.equal(res.aboveEma44Pct, 0);
     assert.equal(res.ema21Above44Pct, 0);
-    assert.equal(res.emaTrendCompositePct, 0);
+    assert.equal(res.emaTrendCompositePct, null);
   });
 
   it('deduplicates duplicate sector symbols and guarantees numerator <= denominator across all EMA and Breadth counts', () => {
