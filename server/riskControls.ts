@@ -22,7 +22,9 @@ export function evaluateRiskControls(input: RiskInput): RiskResult {
     isNonNegativeFinite(input.currentTotalExposurePct) &&
     isNonNegativeFinite(input.currentSectorExposurePct) &&
     isPositiveFinite(input.maxOpenPositions) &&
+    Number.isInteger(input.maxOpenPositions) &&
     isNonNegativeFinite(input.currentOpenPositions) &&
+    Number.isInteger(input.currentOpenPositions) &&
     isPositiveFinite(input.entryPrice) &&
     isPositiveFinite(input.stopLoss);
 
