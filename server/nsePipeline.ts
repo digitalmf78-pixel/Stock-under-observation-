@@ -43,6 +43,7 @@ import {
   resolveRvolBandFromEvidence,
   isValidatedDeliveryAB,
   resolveValidatedDeliveryCategory,
+  resolveEffectiveSwingTier,
 } from './funnelClassifier.ts';
 import {
   CONFLICT_SERIES_TOKEN,
@@ -4954,12 +4955,33 @@ export class NsePipelineEngine {
     return this.xbrlBySymbol.get(symbol.trim().toUpperCase()) ?? [];
   }
 
+  private getEffectiveScreenerTier(r: ScreenerRow): SwingTier {
+    return resolveEffectiveSwingTier({
+      symbol: r.symbol,
+      swingTier: r.swingTier,
+      deliveryCategory: r.deliveryCategory,
+      series: r.series,
+      isT2tSeries: r.isT2tSeries,
+      maxConsecutiveRolling5dGt60: r.maxConsecutiveRolling5dGt60,
+      dailyGt60Count: r.dailyGt60Count,
+      valid30dCount: r.valid30dCount,
+      valid30dSessions: r.valid30dSessions,
+      isIpo: r.isIpo,
+      rolling5dGt60Count: r.rolling5dGt60Count,
+      avgTurnover20DCr: r.avgTurnover20DCr,
+      liquidityPass: r.liquidityPass,
+      aboveEma21: r.aboveEma21,
+      delivQtyRatio: r.delivQtyRatio,
+      rvol: r.rvol,
+      rvolBand: resolveRvolBandFromEvidence(r.rvol),
+      changePct: r.changePct,
+      rsi14: r.rsi14,
+    });
+  }
+
   private isTieredSwingStock(r: ScreenerRow): boolean {
-    return (
-      r.swingTier === 'TIER_1_READY' ||
-      r.swingTier === 'TIER_2_ACCUMULATION' ||
-      r.swingTier === 'TIER_3_RVOL_WATCH'
-    );
+    const tier = this.getEffectiveScreenerTier(r);
+    return tier === 'TIER_1_READY' || tier === 'TIER_2_ACCUMULATION' || tier === 'TIER_3_RVOL_WATCH';
   }
 
   public isSymbolEligibleForFundamentalAudit(symbol: string): boolean {
@@ -5677,10 +5699,13 @@ export class NsePipelineEngine {
       list = list.filter((r) => this.isTieredSwingStock(r));
     } else if (swingTier === 'T1_T2') {
       list = list.filter(
-        (r) => r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
+        (r) => {
+          const tier = this.getEffectiveScreenerTier(r);
+          return tier === 'TIER_1_READY' || tier === 'TIER_2_ACCUMULATION';
+        }
       );
     } else if (swingTier !== 'ALL') {
-      list = list.filter((r) => r.swingTier === swingTier);
+      list = list.filter((r) => this.getEffectiveScreenerTier(r) === swingTier);
     }
 
     const uTurn = (params.uTurn || 'ALL').toUpperCase();
