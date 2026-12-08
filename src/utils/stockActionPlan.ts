@@ -252,9 +252,10 @@ export function deriveStockActionPlan(
         )
       : null;
 
+  // R:R must use the actual entry-to-stop distance; the ₹0.50 floor belongs only to target construction.
   const liveRiskPerShare =
     refPrice !== null && stopLoss !== null && refPrice > stopLoss
-      ? Math.max(0.5, refPrice - stopLoss)
+      ? refPrice - stopLoss
       : null;
 
   const rewardRiskRatio =
