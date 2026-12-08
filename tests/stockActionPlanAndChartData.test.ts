@@ -104,6 +104,14 @@ describe('deriveStockActionPlan', () => {
     assert.equal(plan.uTurnTarget, 335);
   });
 
+  it('does not treat legacy B_ONLY as current strong Delivery A/B evidence', () => {
+    const legacyBOnly = deriveStockActionPlan(
+      makeBaseRow({ deliveryCategory: 'B_ONLY', closePrice: 304, ema21: 300 })
+    );
+    assert.equal(legacyBOnly.stance, 'WAIT_PULLBACK');
+    assert.equal(legacyBOnly.stanceLabel, 'WAIT PULLBACK');
+  });
+
   it('returns DO NOT CHASE when price exceeds maxChaseCap or isOverextended is true', () => {
     const extendedPlan = deriveStockActionPlan(
       makeBaseRow({ closePrice: 325, ema21: 300, qualityTier: 'OVEREXTENDED_CHASE', isOverextended: true })
