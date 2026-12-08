@@ -454,6 +454,13 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       'Breakout resistance must use the preceding 25 consecutive NSE sessions'
     );
 
+    const zeroVolumeBreakout = evaluateBreakoutConfirmation({
+      history: history.map((bar, index) => index === history.length - 1 ? { ...bar, volume: 0 } : bar),
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.equal(zeroVolumeBreakout.rvol.value, null, 'Zero-volume sessions must not enter the RVOL denominator or current-volume evidence');
+
     const breakoutMissingArchive = evaluateBreakoutConfirmation({
       history,
       marketSessionDates: sessions,
