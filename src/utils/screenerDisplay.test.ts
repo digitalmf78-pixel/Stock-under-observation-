@@ -8,22 +8,22 @@ describe('Swing tier liquidity gate display', () => {
       avgTurnover20DCr: 2.4,
       liquidityPass: false,
       liquidityTier: 'WAIT_FOR_DATA',
-    } as any), null);
+    }), null);
     assert.equal(resolveLiquidityGatePass({
       avgTurnover20DCr: 1.2,
       liquidityPass: false,
       liquidityTier: 'BELOW_MIN',
-    } as any), false);
+    }), false);
     assert.equal(resolveLiquidityGatePass({
       avgTurnover20DCr: 1.5,
       liquidityPass: true,
       liquidityTier: 'LOW',
-    } as any), true);
+    }), true);
     assert.equal(resolveLiquidityGatePass({
       avgTurnover20DCr: null,
       liquidityPass: false,
       liquidityTier: 'WAIT_FOR_DATA',
-    } as any), null);
+    }), null);
   });
 });
 
