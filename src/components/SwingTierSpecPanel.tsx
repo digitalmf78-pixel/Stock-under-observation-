@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, ChevronDown, HelpCircle, XCircle } from 'lucide-react';
 import type { ScreenerRow } from '../types/trading';
+import { isCurrentDeliveryABCategory } from '../utils/screenerDisplay';
 
 interface SwingTierSpecPanelProps {
   defaultOpen?: boolean;
@@ -16,9 +17,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
   const [open, setOpen] = useState(defaultOpen);
 
   const isDelivAB = activeStock
-    ? activeStock.deliveryCategory === 'A_AND_B' ||
-      activeStock.deliveryCategory === 'A_ONLY' ||
-      activeStock.deliveryCategory === 'B_ONLY'
+    ? isCurrentDeliveryABCategory(activeStock.deliveryCategory)
     : false;
   const normalizedSeries = activeStock?.series.trim().toUpperCase() ?? '';
   const passLiq = activeStock
