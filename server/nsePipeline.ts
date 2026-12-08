@@ -6065,21 +6065,11 @@ export class NsePipelineEngine {
       }
     }
 
-    const ema21Period =
-      tradedCloses.length >= 21
-        ? 21
-        : summary.isIpo && tradedCloses.length >= 3
-          ? tradedCloses.length
-          : 21;
-    const rsi14Period =
-      tradedCloses.length >= 15
-        ? 14
-        : summary.isIpo && tradedCloses.length >= 4
-          ? tradedCloses.length - 1
-          : 14;
-    const ema21Traded = this.computeEmaSeries(tradedCloses, ema21Period);
+    // Keep indicator periods standard for every listing age. IPOs with short history
+    // must show unavailable EMA21 / RSI14 rather than a shortened-period proxy.
+    const ema21Traded = this.computeEmaSeries(tradedCloses, 21);
     const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
-    const rsi14Traded = calculateWilderRsiSeries(tradedCloses, rsi14Period);
+    const rsi14Traded = calculateWilderRsiSeries(tradedCloses, 14);
     const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.getExpectedMarketSessionDates(), 20);
 
     const historyWithMa = rawHistory.map((row, idx) => {
