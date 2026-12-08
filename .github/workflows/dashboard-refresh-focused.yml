@@ -1,0 +1,77 @@
+name: Dashboard refresh integrity focused audit
+
+on:
+  push:
+    branches: [audit/ema21-rsi14-detail-regression]
+    paths:
+      - server/nsePipeline.ts
+      - server/liveFetcher.ts
+      - server.ts
+      - src/App.tsx
+      - src/components/OverviewView.tsx
+      - src/utils/scannerReloadNotice.ts
+      - src/utils/scannerReloadNotice.test.ts
+      - tests/nsePipeline.test.ts
+      - .github/workflows/dashboard-refresh-focused.yml
+  pull_request:
+    branches: [main, master]
+    paths:
+      - server/nsePipeline.ts
+      - server/liveFetcher.ts
+      - server.ts
+      - src/App.tsx
+      - src/components/OverviewView.tsx
+      - src/utils/scannerReloadNotice.ts
+      - src/utils/scannerReloadNotice.test.ts
+      - tests/nsePipeline.test.ts
+      - .github/workflows/dashboard-refresh-focused.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  focused-dashboard-refresh-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint
+      - name: NSE pipeline reload/warmup concurrency regression
+        run: >-
+          bunx tsx --test
+          --test-name-pattern="reloadAsync never duplicate history dates"
+          tests/nsePipeline.test.ts
+      - name: Full Scanner Reload partial-data notice regressions
+        run: bunx tsx --test src/utils/scannerReloadNotice.test.ts
+
+  independent-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build application independently of test results
+        run: bun run build
