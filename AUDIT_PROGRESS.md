@@ -745,3 +745,13 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Latest PR checks for source head a8d8481: Dashboard focused, EMA21/RSI14 focused, Paper Trading focused, and Full CI all SUCCESS.
 - Review limitation: GitHub Actions checks validate type/lint/test/build behavior, but no connected live browser session/runtime manual interaction evidence has been obtained in this pass. Module 12 remains IN_PROGRESS until this remaining UI behavior evidence and audit closure footprint are completed.
 - PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not merge or begin another module before Module 12 is fully closed.
+
+### Module 12 — Dashboard / Data Refresh: continued server-to-UI trace
+
+- Reviewed `server.ts` Full Scanner Reload route: it performs the 200-session archive continuity audit, conditional backfill toward 220 sessions, 30-day Bhavcopy catch-up, awaited `nsePipeline.reloadAsync()`, T1/T2 snapshot sync, forced 30-day bulk/block-deal sync, and returns the resulting latest-session, session-count, Bhavcopy-health, unavailable-date, backfill, and archive-persistence evidence.
+- The route sets `reloaded: true` only after the awaited pipeline reload and bulk/block-deal sync complete. A thrown later-stage error returns HTTP 500; client `parseJsonResponseSafe` rejects non-OK responses, so the UI takes the partial-failure warning path rather than displaying a false success.
+- Verified `reloadAsync()` serializes concurrent reload calls through `reloadPromise`, waits for an existing warmup, resets state, awaits the new pipeline load, and clears the in-flight promise in `finally`.
+- Verified the global reload UI awaits its POST response, refreshes overview, increments scanner and stock refresh sequences, and refreshes visible dependent views even when the POST fails after partial server work. Overview's own Bhavcopy action follows the same endpoint and refreshes its dependent views.
+- `parseJsonResponseSafe` rejects HTML, malformed JSON, and non-2xx responses; therefore an HTML fallback or server error cannot be interpreted as a successful reload payload.
+- No stock-selection criteria, thresholds, scoring, ranking, or eligibility logic was changed in this audit pass.
+- Remaining gate: connected-browser/manual runtime interaction is still unavailable in this session. Code-path review and CI do not substitute for confirming the deployed UI's real POST/auth behavior and visible post-refresh data. Module 12 remains IN_PROGRESS; do not merge PR #43 or start the next module until this gate is evidenced and the audit is closed.
