@@ -556,6 +556,41 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(partialRes.ratio, 2);
   });
 
+  it('requires at least 75% known baseline coverage and blocks archive-missing NSE sessions', () => {
+    const halfCoverageRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.slice(10).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 5000 },
+    ];
+    const halfCoverage = evaluateDeliveryQuantityRatio(halfCoverageRows, sessions25, asOfDate, false);
+    assert.equal(halfCoverage.status, 'INSUFFICIENT_DATA');
+    assert.equal(halfCoverage.activeValidCount, 10);
+    assert.equal(halfCoverage.missingRowCount, 10);
+    assert.equal(halfCoverage.ratio, null);
+
+    const mostlyCoveredRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.slice(5).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 5000 },
+    ];
+    const mostlyCovered = evaluateDeliveryQuantityRatio(mostlyCoveredRows, sessions25, asOfDate, false);
+    assert.equal(mostlyCovered.status, 'OK');
+    assert.equal(mostlyCovered.activeValidCount, 15);
+    assert.equal(mostlyCovered.ratio, 2);
+
+    const unavailableDate = prior20Dates[4];
+    const archiveGap = evaluateDeliveryQuantityRatio(
+      mostlyCoveredRows,
+      sessions25,
+      asOfDate,
+      false,
+      20,
+      undefined,
+      [unavailableDate]
+    );
+    assert.equal(archiveGap.status, 'CORRUPT_DATA');
+    assert.equal(archiveGap.ratio, null);
+    assert.equal(archiveGap.corruptCount, 1);
+  });
+
   it('rejects corrupt delivery/volume values instead of silently dropping them or clamping to zero', () => {
     const corruptCases: DeliveryQuantityInput[] = [
       { date: prior20Dates[5], delivQty: -10, volume: 5000 },
