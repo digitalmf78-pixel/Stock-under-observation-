@@ -400,6 +400,19 @@ describe('Historical backfill and live pipeline integration', () => {
         null,
         'Screener must not display raw DELIV_PER when it disagrees with DELIV_QTY / TTL_TRD_QNTY'
       );
+      const fillDetail = engine.getStockDetail('FILL001');
+      assert.ok(fillDetail, 'Expected Stock Detail fixture for FILL001');
+      assert.equal(
+        fillDetail.summary.delivPer,
+        null,
+        'Stock Detail summary must not display an unverified latest delivery percentage'
+      );
+      const latestFillDetailRow = [...fillDetail.history].reverse().find((bar) => bar.series === 'EQ');
+      assert.equal(
+        latestFillDetailRow?.delivPer,
+        null,
+        'Stock Detail history must not display an unverified delivery percentage'
+      );
       assert.equal(freshYahooRow?.ema200, null, 'Yahoo EMA200 cannot substitute for a missing NSE Bhavcopy EMA200');
       assert.equal(freshYahooRow?.ema200Source, 'UNAVAILABLE');
       assert.equal(freshYahooRow?.ema200AsOfDate, null);
