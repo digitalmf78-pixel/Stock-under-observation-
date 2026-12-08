@@ -3034,6 +3034,8 @@ export class NsePipelineEngine {
               latest.series,
               delivSessionWindow
             );
+            const latestValidatedDelivPer =
+              seriesHistory.find((session) => session.date === latest.date)?.delivPer ?? null;
             const delivInfo = this.computeDeliveryAtSlice(seriesHistory, eodDate, isIpo);
             const isDeliveryAB =
               !isT2tSeries &&
@@ -3181,7 +3183,7 @@ export class NsePipelineEngine {
                   closePrice: latest.close,
                   prevClose: latest.prevClose,
                   changePct,
-                  delivPer: latest.delivPer,
+                  delivPer: latestValidatedDelivPer,
                   avgDeliv5D,
                   delivQtyRatio,
                   deliveryCategory: delivInfo.deliveryCategory,
@@ -4396,6 +4398,8 @@ export class NsePipelineEngine {
 
       // Preserve chronological trading dates while enforcing latest's series integrity (non-matching series days act as null gaps rather than collapsing timeline)
       const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
+      const latestValidatedDelivPer =
+        seriesTimeline.find((session) => session.date === latest.date)?.delivPer ?? null;
       const isIpoAtDate = (dIso: string): boolean => {
         if (sym.endsWith('-RE') || isSeasonedCompany) return false;
         if (hasKnownFirstTrade) {
@@ -4711,7 +4715,7 @@ export class NsePipelineEngine {
         closePrice: latest.close,
         prevClose: latest.prevClose,
         changePct,
-        delivPer: latest.delivPer,
+        delivPer: latestValidatedDelivPer,
         avgDeliv5D,
         delivQtyRatio,
         deliveryCategory,
@@ -4764,7 +4768,7 @@ export class NsePipelineEngine {
         turnoverCr: latest.turnoverLacs !== null ? latest.turnoverLacs / 100 : null,
         avgTurnover20DCr,
         delivQty: latest.delivQty,
-        delivPer: latest.delivPer,
+        delivPer: latestValidatedDelivPer,
         avgDeliv5D,
         delivQtyRatio,
         delivQtyRatioStatus: delivQtyEval.status,
@@ -7002,6 +7006,8 @@ export class NsePipelineEngine {
         continue;
       }
       const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
+      const latestValidatedDelivPer =
+        seriesTimeline.find((session) => session.date === targetDate)?.delivPer ?? null;
       const delivSlice = this.computeDeliveryAtSlice(seriesTimeline, targetDate, isIpo);
       if (!isDeliveryABCategory(delivSlice.deliveryCategory)) continue;
 
@@ -7081,7 +7087,7 @@ export class NsePipelineEngine {
         closePrice: latest.close,
         changePct,
         rvol,
-        delivPer: latest.delivPer,
+        delivPer: latestValidatedDelivPer,
         delivQtyRatio,
         rsi14,
         ema21,
