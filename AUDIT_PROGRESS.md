@@ -15,7 +15,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
 - Current application-code revision (latest audited branch checkpoint): `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`
 - Current module: Module 12 — Dashboard / Data Refresh; Module 11 closure is recorded below.
-- Status: Modules 1–11 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8, Module 10 risk/entry display corrections, and Module 11 Paper Trading integrity/display corrections. Module 12 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
+- Status: Modules 1–11 have verified audit records. Module 12 — Dashboard / Data Refresh remains IN_PROGRESS: code CI is green, deployed UI snapshot is visible, but app-triggered archive dispatch and its workflow-run attribution are not yet evidenced. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
 
 ## Module register
 
@@ -983,3 +983,13 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 ### Module 12 — AI Studio workspace sync gate (2026-12-08)
 - Read-only inspection of the connected Google AI Studio editor shows its toolbar reports changes available to push to GitHub, and its action history lists a separate 10-file edit/build session. These workspace edits are not evidenced as part of the current GitHub PR head and were not pushed or merged. Preserve the user's instruction to defer AI Studio ↔ GitHub synchronization until the complete audit sequence is finished.
 - The deployed preview still reports Latest EOD 2026-12-08 and 230 cached sessions. It does not expose an archive dispatch result or persistent commit confirmation in the extracted page text. Runtime archive gate remains open.
+
+### Module 12 — deployed snapshot and archive evidence checkpoint (2026-12-08)
+
+- Connected deployed preview snapshot (`https://nse-v8-ecms-research.ai.studio/`) visibly reports `Latest EOD: 2026-12-08` and `Cached 230 NSE sessions (2026-01-01 to 2026-12-08)`. This confirms the page is rendering the stated latest EOD/session-cache labels; it does not by itself prove the reload POST response or archive persistence state.
+- Read-only GitHub `main` archive listing contains 229 files matching `sec_bhavdata_full_DDMMYYYY.csv`; newest present file is `sec_bhavdata_full_07122026.csv` (2026-12-07), 405,918 bytes. No listed Bhavcopy CSV exceeds 50 MiB. A separate operational state CSV is also present in the directory.
+- The latest archived CSV's Git history attributes its addition to user commit `f0c60a97ae42d35e5529b61185b725d60786fcbd` (`071226updated`, 2026-12-07T14:38:05Z), not to the Bhavcopy archive workflow. Therefore this file cannot be used as proof that the app-triggered GitHub Actions dispatch succeeded.
+- The workflow definition on `main` is active and has both `workflow_dispatch` and scheduled triggers, checks out `main`, runs `scripts/sync-bhavcopy-archive.ts`, and commits validated files under `data/cache/delivery/`. This is static configuration evidence only.
+- No archive workflow run was found in the latest 100 repository Actions runs, and no run was associated with the checked code/branch heads for `workflow_dispatch` or `schedule`. The app's runtime dispatch result remains unverified; no secret values were accessed or requested.
+- Archive listing currently has 229 dated Bhavcopy CSVs despite the archive sync script targeting 220 validated sessions. The pruning implementation removes only files older than the oldest retained expected session; it does not remove unexpected-date files within/after that boundary. This count needs a focused retention-edge-case check before declaring the archive-retention invariant fully verified; do not alter scanner selection logic.
+- Status remains IN_PROGRESS. Required closure evidence: (1) an actual app-triggered `POST /api/scanner/reload-all` response showing archive dispatch outcome, and (2) a successful `Persist NSE Bhavcopy Archive` workflow run with a resulting bot-authored archive commit (or a clearly documented no-change outcome). Do not merge PR #43 or start another module until these gates and the retention discrepancy are resolved.
