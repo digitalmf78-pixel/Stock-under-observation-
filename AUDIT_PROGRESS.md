@@ -765,3 +765,11 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Browser connector in this session exposes tab listing and page reading only; it cannot click the Reload Scanner control or inspect its POST response. Therefore deployed runtime/auth interaction and post-reload visible-data verification remain an explicit manual gate; do not mark Module 12 complete from the read-only page snapshot.
 - Source head `a8d8481`: Dashboard refresh focused Run 48049688699, EMA21/RSI14 focused Run 48049688749, Paper Trading focused Run 48049688935, and Full CI Run 48049688673 all completed SUCCESS. The subsequent audit-ledger-only commit `7982518` has no new PR-event status record; no production source changed.
 - No stock-selection logic, criteria, thresholds, scoring, ranking, or eligibility behavior was modified. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Module 12 remains IN_PROGRESS until the runtime gate is evidenced and its closure footprint is recorded.
+
+
+### Module 12 — latest verification refresh (after audit-footprint commit)
+
+- Audit-footprint commit `0844cfd2d5328770e1fbc19c78be7119bc0f8a3f` was checked on PR events. All four checks completed SUCCESS on this exact commit: Dashboard refresh integrity Run 48052894260, EMA21/RSI14 focused Run 48052894293, Paper Trading focused Run 48052894244, and Full CI Run 48052894254.
+- Reopened the connected dashboard tab after the power interruption. The read-only page snapshot now reports Latest EOD 2026-12-08, 230 cached NSE sessions, Mainboard Universe 2,425, and 15 Tier 1 & Tier 2 setups (9 T1 Ready, 6 T2 Accum). This differs from the earlier 2026-12-07 / 229-session snapshot and shows the page's displayed state has refreshed since that earlier observation; it does not independently prove source-data validity or PR-branch deployment.
+- The page exposes Reload Scanner, Sync Bhavcopy, and Unlock controls. The available browser connection still provides page reading only, not click/action or network-response inspection. Thus the live POST + admin-unlock + post-action data verification gate remains outstanding.
+- Module 12 stays IN_PROGRESS. Do not merge PR #43, alter main, or start another module until the reload interaction is verified and the closure footprint is recorded. Stock-selection logic remains untouched.
