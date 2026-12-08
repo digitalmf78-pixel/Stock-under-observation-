@@ -72,8 +72,8 @@ export function sanitizePaperTradeVaultRecord(raw: unknown): PaperTrade | null {
   const stopLoss = optionalPositivePrice(t.stopLoss);
   const targetPrice = optionalPositivePrice(t.targetPrice);
   if (stopLoss === undefined || targetPrice === undefined) return null;
-  if (status === 'OPEN' && stopLoss !== null && stopLoss >= entryPrice) return null;
-  if (status === 'OPEN' && targetPrice !== null && targetPrice <= entryPrice) return null;
+  if (stopLoss !== null && stopLoss >= entryPrice) return null;
+  if (targetPrice !== null && targetPrice <= entryPrice) return null;
 
   const exitPriceSource =
     t.exitPriceSource === 'MANUAL' || t.exitPriceSource === 'LIVE_YAHOO' || t.exitPriceSource === 'NSE_EOD'
@@ -93,6 +93,7 @@ export function sanitizePaperTradeVaultRecord(raw: unknown): PaperTrade | null {
     ) {
       return null;
     }
+    if (t.exitDate < t.entryDate || Date.parse(t.closedAtUtc) < Date.parse(t.createdAtUtc)) return null;
     exitPrice = Number(t.exitPrice.toFixed(2));
     exitDate = t.exitDate;
     closedAtUtc = t.closedAtUtc;
