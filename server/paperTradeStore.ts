@@ -458,14 +458,14 @@ export async function listPaperPortfolioSummary(options?: {
     let currentPriceTimestamp: string | null = null;
     let currentPriceIsStale = false;
 
-    const eodIsNewerThanStaleLive = Boolean(
+    const eodIsAtLeastAsRecentAsStaleLive = Boolean(
       liveQ?.isStale &&
         eodRow &&
         eodRow.closePrice > 0 &&
-        (!liveQ.marketDateIst || (eodRow.latestDate && liveQ.marketDateIst < eodRow.latestDate))
+        (!liveQ.marketDateIst || (eodRow.latestDate && liveQ.marketDateIst <= eodRow.latestDate))
     );
 
-    if (liveQ?.available && liveQ.livePrice !== null && !eodIsNewerThanStaleLive) {
+    if (liveQ?.available && liveQ.livePrice !== null && !eodIsAtLeastAsRecentAsStaleLive) {
       currentPrice = liveQ.livePrice;
       currentPriceSource = 'LIVE_YAHOO';
       currentPriceTimestamp = liveQ.lastUpdated ?? (liveQ.marketTimeIst || null);
