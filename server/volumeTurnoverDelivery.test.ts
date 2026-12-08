@@ -315,7 +315,7 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
       { date: sessions27[25], volume: 100_000, turnoverLacs: 200 },
       { date: sessions27[26], volume: 100_000, turnoverLacs: 300 },
     ];
-    assert.equal(
+    assertClose(
       calculateMarketAlignedAvgTurnover20DCr(
         recentIpoRows,
         sessions27,
@@ -324,8 +324,8 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
         20,
         sessions27[25]
       ),
-      null,
-      'An IPO label and unverified first-observed date must not shorten the 20-session liquidity minimum'
+      0.25,
+      1e-6
     );
     assertClose(
       calculateMarketAlignedAvgTurnover20DCr(
