@@ -1,3 +1,5 @@
+import { calculateMarketAlignedReturnPct } from './technicalIndicators.ts';
+
 export interface NiftyBenchmarkBar {
   date: string; // YYYY-MM-DD
   close: number;
@@ -12,15 +14,23 @@ export interface NiftyBenchmarkSeriesCache {
 }
 
 export function normalizeNiftyBenchmarkBars(bars: NiftyBenchmarkBar[]): NiftyBenchmarkBar[] {
-  const byDate = new Map<string, number>();
+  const byDate = new Map<string, number | null>();
   for (const bar of bars || []) {
     if (!bar || typeof bar.date !== 'string') continue;
     const d = bar.date.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
-    if (typeof bar.close !== 'number' || !Number.isFinite(bar.close) || bar.close <= 0) continue;
-    byDate.set(d, Number(bar.close.toFixed(2)));
+    const close = typeof bar.close === 'number' && Number.isFinite(bar.close) && bar.close > 0
+      ? Number(bar.close.toFixed(2))
+      : null;
+    if (byDate.has(d)) {
+      const previous = byDate.get(d) ?? null;
+      if (previous === null || close === null || previous !== close) byDate.set(d, null);
+    } else {
+      byDate.set(d, close);
+    }
   }
   return Array.from(byDate.entries())
+    .filter((entry): entry is [string, number] => entry[1] !== null)
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([date, close]) => ({ date, close }));
 }
@@ -39,6 +49,7 @@ export function getNiftyReturn1mPctForDate(params: {
   targetDate: string;
   lookback?: number;
   maxCalendarSpanDays?: number;
+  marketSessionDates?: ReadonlyArray<string>;
 }): number | null {
   const targetDate = (params.targetDate || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return null;
@@ -48,6 +59,14 @@ export function getNiftyReturn1mPctForDate(params: {
   if (lookback < 1) return null;
 
   const normalized = normalizeNiftyBenchmarkBars(params.bars);
+  if (params.marketSessionDates) {
+    return calculateMarketAlignedReturnPct(
+      normalized,
+      params.marketSessionDates,
+      targetDate,
+      lookback
+    );
+  }
   const idx = normalized.findIndex((b) => b.date === targetDate);
   if (idx === -1) return null;
 
