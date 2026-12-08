@@ -7044,8 +7044,9 @@ export class NsePipelineEngine {
       );
       if (avgTurnover20DCr === null || avgTurnover20DCr < 1.5) continue;
 
+      const rvolHistory = selectMarketVolumeRowsForSeries(history, latest.series);
       const rvol = calculateMarketAlignedLatestRvol(
-        history,
+        rvolHistory,
         this.getExpectedMarketSessionDates(),
         targetDate,
         20
