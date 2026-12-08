@@ -135,12 +135,31 @@ export function calculateEmaSeries(
     if (prevEma === null) {
       seedSum += close;
       validRunCount++;
+      if (!Number.isFinite(seedSum)) {
+        // Finite source values can still overflow during aggregation. Fail closed
+        // and begin a fresh seed window instead of exposing an Infinity EMA.
+        seedSum = 0;
+        validRunCount = 0;
+        continue;
+      }
       if (validRunCount === period) {
-        prevEma = seedSum / period;
-        out[i] = prevEma;
+        const seed = seedSum / period;
+        if (!Number.isFinite(seed)) {
+          seedSum = 0;
+          validRunCount = 0;
+          continue;
+        }
+        prevEma = seed;
+        out[i] = seed;
       }
     } else {
       const ema: number = (close - prevEma) * multiplier + prevEma;
+      if (!Number.isFinite(ema)) {
+        prevEma = null;
+        seedSum = 0;
+        validRunCount = 0;
+        continue;
+      }
       out[i] = ema;
       prevEma = ema;
     }
@@ -235,6 +254,15 @@ export function calculateWilderRsiSeries(
 
     const diff = curr - lastValidClose;
     lastValidClose = curr;
+    if (!Number.isFinite(diff)) {
+      // Restart the RSI seed after an unrepresentable price change.
+      gainSum = 0;
+      lossSum = 0;
+      diffCount = 0;
+      avgGain = null;
+      avgLoss = null;
+      continue;
+    }
     const currentGain = diff > 0 ? diff : 0;
     const currentLoss = diff < 0 ? Math.abs(diff) : 0;
 
@@ -242,15 +270,41 @@ export function calculateWilderRsiSeries(
       gainSum += currentGain;
       lossSum += currentLoss;
       diffCount++;
+      if (!Number.isFinite(gainSum) || !Number.isFinite(lossSum)) {
+        gainSum = 0;
+        lossSum = 0;
+        diffCount = 0;
+        continue;
+      }
       if (diffCount === period) {
-        avgGain = gainSum / period;
-        avgLoss = lossSum / period;
-        out[i] = computeRsiFromAverages(avgGain, avgLoss);
+        const nextAvgGain = gainSum / period;
+        const nextAvgLoss = lossSum / period;
+        const rsi = computeRsiFromAverages(nextAvgGain, nextAvgLoss);
+        if (Number.isFinite(nextAvgGain) && Number.isFinite(nextAvgLoss) && Number.isFinite(rsi)) {
+          avgGain = nextAvgGain;
+          avgLoss = nextAvgLoss;
+          out[i] = rsi;
+        } else {
+          gainSum = 0;
+          lossSum = 0;
+          diffCount = 0;
+        }
       }
     } else {
-      avgGain = (avgGain * prevWeight + currentGain) / period;
-      avgLoss = (avgLoss * prevWeight + currentLoss) / period;
-      out[i] = computeRsiFromAverages(avgGain, avgLoss);
+      const nextAvgGain = (avgGain * prevWeight + currentGain) / period;
+      const nextAvgLoss = (avgLoss * prevWeight + currentLoss) / period;
+      const rsi = computeRsiFromAverages(nextAvgGain, nextAvgLoss);
+      if (Number.isFinite(nextAvgGain) && Number.isFinite(nextAvgLoss) && Number.isFinite(rsi)) {
+        avgGain = nextAvgGain;
+        avgLoss = nextAvgLoss;
+        out[i] = rsi;
+      } else {
+        gainSum = 0;
+        lossSum = 0;
+        diffCount = 0;
+        avgGain = null;
+        avgLoss = null;
+      }
     }
   }
 
