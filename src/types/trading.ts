@@ -2271,7 +2271,11 @@ export interface RecommendedStockPick {
 
 export interface RecommendedStocksResponse {
   generatedAtUtc: string;
+  /** Top pre-score candidate count submitted for bot analysis (up to 20). */
   scannedUniverseCount: number;
+  /** Number of candidate bot analyses that completed successfully. */
+  successfullyAnalyzedCount: number;
+  /** ALL_FILTER_PASS count among the returned/displayed picks only. */
   strictPassCount: number;
   regimeVerdict: string;
   picks: RecommendedStockPick[];
