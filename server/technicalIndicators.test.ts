@@ -290,8 +290,8 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
     const mixedRows = [
       { date: sessions[0], series: 'EQ', volume: 1000 },
       { date: sessions[1], series: 'BE', volume: 9000 },
-      { date: sessions[1], series: 'EQ', volume: 0 },
-      ...sessions.slice(2, 20).map((date) => ({ date, series: 'EQ', volume: 1000 })),
+      { date: sessions[2], series: 'EQ', volume: 0 },
+      ...sessions.slice(3, 20).map((date) => ({ date, series: 'EQ', volume: 1000 })),
       { date: sessions[20], series: 'EQ', volume: 2000 },
     ];
     const eqRows = selectMarketVolumeRowsForSeries(mixedRows, 'EQ');
