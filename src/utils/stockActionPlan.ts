@@ -118,6 +118,22 @@ export function computeEstimatedHoldingWindow(params: {
   };
 }
 
+export function isValidLongRiskPlan(
+  plan: Pick<StockActionPlan, 'refPrice' | 'stopLoss' | 'targetPrice'> | null | undefined
+): boolean {
+  const isPositiveFinite = (value: number | null): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+  return Boolean(
+    plan &&
+      isPositiveFinite(plan.refPrice) &&
+      isPositiveFinite(plan.stopLoss) &&
+      isPositiveFinite(plan.targetPrice) &&
+      plan.stopLoss < plan.refPrice &&
+      plan.targetPrice > plan.refPrice
+  );
+}
+
 export function deriveStockActionPlan(
   summary: ScreenerRow,
   livePrice?: number | null,
