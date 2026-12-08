@@ -132,7 +132,7 @@ export function evaluateLiquidityEngine(params: {
   series: string;
   history: DailyBhavRow[];
   marketSessionDates?: string[];
-  missingArchiveSessionDates?: string[];
+  untrustedArchiveSessionDates?: string[];
   asOfDate?: string;
   min20dMedianCr?: number;
   min60dMedianCr?: number;
@@ -152,7 +152,7 @@ export function evaluateLiquidityEngine(params: {
   const anchorDate = params.asOfDate || seriesHistory.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '');
   const conflictDates = getConflictingBhavDates(seriesHistory, anchorDate);
   const missingArchiveDates = new Set(
-    (params.missingArchiveSessionDates ?? []).filter((date) => date <= anchorDate)
+    (params.untrustedArchiveSessionDates ?? []).filter((date) => date <= anchorDate)
   );
   const suppliedSessionDates = [
     ...(params.marketSessionDates ?? []),
@@ -1071,7 +1071,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
   hasCorporateActionGap?: boolean;
   fundamentals?: any;
   marketSessionDates?: string[];
-  missingArchiveSessionDates?: string[];
+  untrustedArchiveSessionDates?: string[];
   asOfDate?: string;
   min20dMedianCr?: number;
   min60dMedianCr?: number;
@@ -1088,7 +1088,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     series: normalizedSeries,
     history: seriesHistory,
     marketSessionDates: params.marketSessionDates,
-    missingArchiveSessionDates: params.missingArchiveSessionDates,
+    untrustedArchiveSessionDates: params.untrustedArchiveSessionDates,
     asOfDate: params.asOfDate,
     min20dMedianCr: params.min20dMedianCr,
     min60dMedianCr: params.min60dMedianCr,
