@@ -21,7 +21,7 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
+import { calculatePaperTradeRealizedMetrics, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -777,18 +777,12 @@ export async function closePaperSellTrade(
       throw new Error(`Paper trade ${latest.symbol} is already closed.`);
     }
 
-    const realizedPnlInr = Number(((exitPrice - latest.entryPrice) * latest.quantity).toFixed(2));
-    const realizedPnlPct = Number(
-      (((exitPrice - latest.entryPrice) / latest.entryPrice) * 100).toFixed(2)
+    const realizedMetrics = calculatePaperTradeRealizedMetrics(
+      latest.entryPrice,
+      latest.quantity,
+      exitPrice,
+      latest.stopLoss
     );
-    const riskPerShare =
-      latest.stopLoss !== null && latest.entryPrice > latest.stopLoss
-        ? latest.entryPrice - latest.stopLoss
-        : null;
-    const rMultiple =
-      riskPerShare !== null && riskPerShare > 0
-        ? Number(((exitPrice - latest.entryPrice) / riskPerShare).toFixed(2))
-        : null;
 
     const nowUtc = new Date().toISOString();
     const extraNote =
@@ -800,9 +794,9 @@ export async function closePaperSellTrade(
       exitDate: toIstDateIso(),
       exitPrice,
       exitPriceSource,
-      realizedPnlInr,
-      realizedPnlPct,
-      rMultiple,
+      realizedPnlInr: realizedMetrics.realizedPnlInr,
+      realizedPnlPct: realizedMetrics.realizedPnlPct,
+      rMultiple: realizedMetrics.rMultiple,
       notes: extraNote
         ? latest.notes
           ? `${latest.notes} | Exit: ${extraNote}`
