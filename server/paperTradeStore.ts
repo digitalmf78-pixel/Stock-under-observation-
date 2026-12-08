@@ -449,7 +449,7 @@ function summarizeStrategyStats(
     avgReturnPct,
     avgRMultiple,
     profitFactor:
-      grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : grossWin > 0 ? 99 : null,
+      grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : null,
     openMtmComplete,
   };
 }
