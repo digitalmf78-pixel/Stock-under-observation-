@@ -512,7 +512,7 @@ export class NsePipelineEngine {
           close: bar?.close,
         }));
         const allRowsValid = normalized.every((bar) =>
-          /^\\d{4}-\\d{2}-\\d{2}$/.test(bar.date) &&
+          /^\d{4}-\d{2}-\d{2}$/.test(bar.date) &&
           typeof bar.close === 'number' &&
           Number.isFinite(bar.close) &&
           bar.close > 0
