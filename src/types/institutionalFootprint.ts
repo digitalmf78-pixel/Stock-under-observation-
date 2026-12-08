@@ -34,13 +34,14 @@ export interface LiquidityEngineResult {
 }
 
 export interface PriceStructureResult {
-  higherHighHigherLow: EpistemologicalField<boolean>;
-  ema20PriceRelation: EpistemologicalField<'ABOVE_20EMA' | 'BELOW_20EMA'>;
-  ema50PriceRelation: EpistemologicalField<'ABOVE_50EMA' | 'BELOW_50EMA'>;
-  ema50Slope: EpistemologicalField<'RISING' | 'FLAT' | 'FALLING'>;
+  higherHighHigherLow: EpistemologicalField<boolean | null>;
+  higherLowStructure: EpistemologicalField<boolean | null>;
+  ema20PriceRelation: EpistemologicalField<'ABOVE_20EMA' | 'BELOW_20EMA' | 'NOT_AVAILABLE'>;
+  ema50PriceRelation: EpistemologicalField<'ABOVE_50EMA' | 'BELOW_50EMA' | 'NOT_AVAILABLE'>;
+  ema50Slope: EpistemologicalField<'RISING' | 'FLAT' | 'FALLING' | 'NOT_AVAILABLE'>;
   distanceFromResistancePct: EpistemologicalField<number | null>;
   extensionFromMasPct: EpistemologicalField<number | null>;
-  priceStructureScore: EpistemologicalField<number>; // 0 to 15 weighted pts
+  priceStructureScore: EpistemologicalField<number | null>; // 0 to 15 weighted pts; null when evidence is incomplete
   rationale: string;
 }
 
