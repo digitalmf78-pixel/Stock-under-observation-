@@ -147,6 +147,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
         `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource})`
       );
       setBuyOpen(false);
+      setBuyQty('');
       setBuyNotes('');
       onPortfolioChanged?.();
     } catch (err) {
@@ -573,7 +574,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setBuyOpen(false)}
+              onClick={() => { setBuyQty(''); setBuyOpen(false); }}
               className="px-2.5 py-1.5 text-slate-600 bg-white border border-slate-200 rounded"
             >
               Cancel
