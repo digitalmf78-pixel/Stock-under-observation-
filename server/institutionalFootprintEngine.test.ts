@@ -276,7 +276,7 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const exactBreakout = evaluateBreakoutConfirmation({ history: [...priceHistory, { ...priceHistory[59] }] });
     assert.notEqual(exactBreakout.resistanceLevel.value, null, 'Exact duplicate breakout row should be deduplicated');
     const conflictingBreakout = evaluateBreakoutConfirmation({
-      history: [...priceHistory, { ...priceHistory[30], volume: (priceHistory[30].volume ?? 0) + 1 }],
+      history: [...priceHistory, { ...priceHistory[40], volume: (priceHistory[40].volume ?? 0) + 1 }],
     });
     assert.equal(conflictingBreakout.resistanceLevel.value, null, 'Conflicting breakout source row must block confirmation');
 
