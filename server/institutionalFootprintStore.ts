@@ -9,6 +9,7 @@ import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import { getNiftyReturn1mPctForDate } from './niftyRelativeStrength.ts';
 import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
+import { calculateMarketAlignedReturnPct } from './technicalIndicators.ts';
 import type { FundamentalProfile, SevenMetricKey } from '../src/types/trading.ts';
 
 type FootprintFundamentalProfile = Pick<
@@ -215,18 +216,15 @@ export class InstitutionalFootprintStore {
       const footprintFundamentals = extractOfficialFootprintFundamentals(fundamental);
       const sectorKey = (row.providerSector || '').trim().toUpperCase();
       const sectorReturn = sectorKey ? sectorReturns.get(sectorKey) ?? null : null;
-      const historyCloses = history.map((bar) => bar.close).filter((value): value is number =>
-        typeof value === 'number' && Number.isFinite(value) && value > 0
+      const stockReturn1m = calculateMarketAlignedReturnPct(
+        history,
+        validArchiveSessionDates,
+        activeDate,
+        20
       );
-      let stockRelativeStrength: number | null = null;
-      if (niftyReturn1m !== null && historyCloses.length >= 21) {
-        const baseClose = historyCloses[Math.max(0, historyCloses.length - 21)];
-        const latestClose = historyCloses[historyCloses.length - 1];
-        if (baseClose > 0 && latestClose > 0) {
-          const stockReturn = ((latestClose - baseClose) / baseClose) * 100;
-          stockRelativeStrength = Number((stockReturn - niftyReturn1m).toFixed(2));
-        }
-      }
+      const stockRelativeStrength = stockReturn1m !== null && niftyReturn1m !== null
+        ? Number((stockReturn1m - niftyReturn1m).toFixed(2))
+        : null;
       const sectorRelativeStrength = sectorReturn !== null && niftyReturn1m !== null
         ? Number((sectorReturn - niftyReturn1m).toFixed(2))
         : null;
