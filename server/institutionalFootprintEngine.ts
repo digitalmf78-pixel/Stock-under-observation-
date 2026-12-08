@@ -1,5 +1,6 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import { inspectIntraSeriesSplitSeams } from './corporateActionSeam.ts';
+import { calculateEmaSeries } from './technicalIndicators.ts';
 import {
   buildSeriesDeliveryTimeline,
   computeDeliveryCategoryAtSlice,
@@ -293,56 +294,149 @@ function uniqueHistoryRows(history: DailyBhavRow[], asOfDate?: string): DailyBha
   return aligned && aligned.every((bar): bar is DailyBhavRow => bar !== null) ? aligned : [];
 }
 
-export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureResult {
-  const valid = uniqueHistoryRows(history).filter((h) => h && typeof h.close === 'number' && typeof h.high === 'number' && typeof h.low === 'number');
-  if (valid.length < 50) {
-    return {
-      higherHighHigherLow: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient history' },
-      ema20PriceRelation: { value: 'BELOW_20EMA', provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      ema50PriceRelation: { value: 'BELOW_50EMA', provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      ema50Slope: { value: 'FLAT', provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      distanceFromResistancePct: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      extensionFromMasPct: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient history' },
-      priceStructureScore: { value: 0, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient history' },
-      rationale: 'Insufficient history for Price Structure evaluation.',
-    };
+export function evaluatePriceStructure(
+  history: DailyBhavRow[],
+  marketSessionDates?: string[],
+  untrustedArchiveSessionDates?: string[],
+  asOfDate?: string
+): PriceStructureResult {
+  const historyDates = history
+    .filter((bar) => bar && bar.date && (!asOfDate || bar.date <= asOfDate))
+    .map((bar) => bar.date)
+    .sort((a, b) => a.localeCompare(b));
+  const anchorDate = asOfDate || historyDates[historyDates.length - 1] || '';
+  const firstHistoryDate = historyDates[0] || '';
+
+  const unavailable = (reason: string): PriceStructureResult => ({
+    higherHighHigherLow: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: 'NOT AVAILABLE: no higher-high pivot confirmation is currently calculated.',
+    },
+    higherLowStructure: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: reason,
+    },
+    ema20PriceRelation: {
+      value: 'NOT_AVAILABLE',
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    ema50PriceRelation: {
+      value: 'NOT_AVAILABLE',
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    ema50Slope: {
+      value: 'NOT_AVAILABLE',
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    distanceFromResistancePct: {
+      value: null,
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    extensionFromMasPct: {
+      value: null,
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: reason,
+    },
+    priceStructureScore: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: reason,
+    },
+    rationale: `Price Structure NOT AVAILABLE: ${reason}`,
+  });
+
+  if (!anchorDate || !firstHistoryDate) {
+    return unavailable('No dated EOD price history is available for the requested as-of session.');
   }
 
-  const closes = valid.map((h) => h.close as number);
+  const untrustedDates = new Set(
+    (untrustedArchiveSessionDates ?? []).filter(
+      (date) => date >= firstHistoryDate && date <= anchorDate
+    )
+  );
+  if (untrustedDates.size > 0) {
+    return unavailable(
+      'A missing, invalid, or duplicate Bhavcopy archive session exists inside the EMA/price-structure sample.'
+    );
+  }
+
+  const suppliedSessions = marketSessionDates?.length
+    ? marketSessionDates
+    : historyDates;
+  const expectedSessions = Array.from(new Set([
+    ...suppliedSessions.filter((date) => date >= firstHistoryDate && date <= anchorDate),
+    ...untrustedDates,
+  ])).sort((a, b) => a.localeCompare(b));
+
+  if (expectedSessions.length < 60) {
+    return unavailable('At least 60 consecutive NSE sessions are required for EMA50 and a 10-session slope comparison.');
+  }
+
+  const aligned = alignHistoryToSessions(history, expectedSessions, expectedSessions.length, anchorDate);
+  if (!aligned || aligned.length !== expectedSessions.length || aligned.some((bar) => bar === null)) {
+    return unavailable('One or more NSE sessions are missing a consistent security price row.');
+  }
+
+  const valid = aligned.filter((bar): bar is DailyBhavRow => {
+    if (!bar) return false;
+    const { close, high, low } = bar;
+    return (
+      typeof close === 'number' && Number.isFinite(close) && close > 0 &&
+      typeof high === 'number' && Number.isFinite(high) && high > 0 &&
+      typeof low === 'number' && Number.isFinite(low) && low > 0 &&
+      high >= low && close >= low && close <= high
+    );
+  });
+  if (valid.length !== expectedSessions.length || valid.length < 60) {
+    return unavailable('Price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
+  }
+
+  const closes = valid.map((bar) => bar.close as number);
   const latestClose = closes[closes.length - 1];
+  const ema20Series = calculateEmaSeries(closes, 20);
+  const ema50Series = calculateEmaSeries(closes, 50);
+  const ema20 = ema20Series[ema20Series.length - 1];
+  const ema50 = ema50Series[ema50Series.length - 1];
+  const prevEma50 = ema50Series[ema50Series.length - 11];
 
-  // Simple EMA approximation for 20 and 50
-  const k20 = 2 / (20 + 1);
-  let ema20 = closes.slice(0, 20).reduce((a, b) => a + b, 0) / 20;
-  for (let i = 20; i < closes.length; i++) {
-    ema20 = closes[i] * k20 + ema20 * (1 - k20);
+  if (
+    typeof ema20 !== 'number' || !Number.isFinite(ema20) || ema20 <= 0 ||
+    typeof ema50 !== 'number' || !Number.isFinite(ema50) || ema50 <= 0 ||
+    typeof prevEma50 !== 'number' || !Number.isFinite(prevEma50) || prevEma50 <= 0
+  ) {
+    return unavailable('EMA20/EMA50 or the 10-session EMA50 comparison point is unavailable.');
   }
 
-  const k50 = 2 / (50 + 1);
-  let ema50 = closes.slice(0, 50).reduce((a, b) => a + b, 0) / 50;
-  const ema50History: number[] = [ema50];
-  for (let i = 50; i < closes.length; i++) {
-    ema50 = closes[i] * k50 + ema50 * (1 - k50);
-    ema50History.push(ema50);
-  }
-
-  const prevEma50 = ema50History[Math.max(0, ema50History.length - 10)];
-  let slope: 'RISING' | 'FLAT' | 'FALLING' = 'FLAT';
-  if (ema50 > prevEma50 * 1.01) slope = 'RISING';
-  else if (ema50 < prevEma50 * 0.99) slope = 'FALLING';
+  const slope: 'RISING' | 'FLAT' | 'FALLING' =
+    ema50 > prevEma50 * 1.01
+      ? 'RISING'
+      : ema50 < prevEma50 * 0.99
+        ? 'FALLING'
+        : 'FLAT';
 
   const above20 = latestClose >= ema20;
   const above50 = latestClose >= ema50;
 
-  const recentLows = valid.slice(-10).map((h) => h.low as number);
+  const recentLows = valid.slice(-10).map((bar) => bar.low as number);
   const higherLow = recentLows[recentLows.length - 1] >= recentLows[0] * 0.98;
 
-  const recentHighs = valid.slice(-25, -1).map((h) => h.high as number);
-  const resistance = recentHighs.length > 0 ? Math.max(...recentHighs) : latestClose;
+  // Resistance is the maximum high of the 25 completed sessions before the latest session.
+  const recentHighs = valid.slice(-26, -1).map((bar) => bar.high as number);
+  if (recentHighs.length !== 25) {
+    return unavailable('A complete 25-session prior resistance window is unavailable.');
+  }
+  const resistance = Math.max(...recentHighs);
   const distResPct = Number((((resistance - latestClose) / latestClose) * 100).toFixed(2));
   const extensionPct = Number((((latestClose - ema20) / ema20) * 100).toFixed(2));
 
-  // 15 Pts Max for Price Structure
+  // 15 Pts Max for Price Structure. The existing 4-point component is higher-low only;
+  // higher-high pivot confirmation remains explicitly unavailable rather than inferred.
   let pts = 0;
   if (higherLow) pts += 4;
   if (above20) pts += 4;
@@ -352,29 +446,34 @@ export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureR
 
   return {
     higherHighHigherLow: {
+      value: null,
+      provenance: 'INFERRED_PATTERN',
+      calculationRationale: 'NOT AVAILABLE: higher-high pivot confirmation is not implemented; do not interpret higher-low evidence as HHHL.',
+    },
+    higherLowStructure: {
       value: higherLow,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: 'Evaluates if recent swing lows form constructive higher-low structure.',
+      calculationRationale: 'Latest low is compared with the first low of the latest 10-session window using the existing 2% tolerance.',
     },
     ema20PriceRelation: {
       value: above20 ? 'ABOVE_20EMA' : 'BELOW_20EMA',
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `Latest close ₹${latestClose} vs estimated 20 EMA (₹${Math.round(ema20)}).`,
+      calculationRationale: `Latest close ₹${latestClose} vs SMA-seeded 20 EMA (₹${ema20.toFixed(4)}).`,
     },
     ema50PriceRelation: {
       value: above50 ? 'ABOVE_50EMA' : 'BELOW_50EMA',
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `Latest close ₹${latestClose} vs estimated 50 EMA (₹${Math.round(ema50)}).`,
+      calculationRationale: `Latest close ₹${latestClose} vs SMA-seeded 50 EMA (₹${ema50.toFixed(4)}).`,
     },
     ema50Slope: {
       value: slope,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `50 EMA trajectory over past 10 sessions is ${slope}.`,
+      calculationRationale: `50 EMA trajectory compares the latest value with the value 10 NSE sessions earlier; ±1% is treated as FLAT.`,
     },
     distanceFromResistancePct: {
       value: distResPct,
       provenance: 'DERIVED_METRIC',
-      calculationRationale: `Distance to 25-session resistance (₹${resistance}): ${distResPct}%.`,
+      calculationRationale: `Distance to the highest high of the prior 25 completed sessions (₹${resistance}): ${distResPct}%.`,
     },
     extensionFromMasPct: {
       value: extensionPct,
@@ -384,9 +483,9 @@ export function evaluatePriceStructure(history: DailyBhavRow[]): PriceStructureR
     priceStructureScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Price structure score (${pts}/15) based on MAs, slope, and trend alignment.`,
+      calculationRationale: `Price structure score (${pts}/15) uses higher-low (4), above EMA20 (4), above EMA50 (3), and rising EMA50 (4). HH pivot confirmation is not scored.`,
     },
-    rationale: `Price Structure Score: ${pts}/15. Trend: ${higherLow ? 'Bullish HL' : 'Consolidating'}, 20EMA: ${above20 ? 'Above' : 'Below'}, 50EMA Slope: ${slope}.`,
+    rationale: `Price Structure Score: ${pts}/15. Higher-low: ${higherLow ? 'Confirmed by the current 10-session rule' : 'Not confirmed'}, 20EMA: ${above20 ? 'Above' : 'Below'}, 50EMA Slope: ${slope}.`,
   };
 }
 
