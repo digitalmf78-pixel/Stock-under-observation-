@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   resolvePaperBuyAllocation,
   PAPER_TRADING_MAX_OPEN_POSITIONS,
+  validatePaperBuyRiskLevels,
 } from './paperTradeAllocation.ts';
 
 test('auto quantity fits the existing ₹25,000 per-position default exactly', () => {
@@ -75,4 +76,15 @@ test('blocks new buys if existing open allocation data is malformed', () => {
     ]),
     /Existing open paper-trade allocation data is invalid/
   );
+});
+
+test('paper BUY risk levels require stop below entry and target above entry', () => {
+  assert.deepEqual(validatePaperBuyRiskLevels(100, 90, 120), {
+    stopLoss: 90,
+    targetPrice: 120,
+  });
+  assert.throws(() => validatePaperBuyRiskLevels(100, 100, 120), /stop-loss strictly below entry/);
+  assert.throws(() => validatePaperBuyRiskLevels(100, 101, 120), /stop-loss strictly below entry/);
+  assert.throws(() => validatePaperBuyRiskLevels(100, 90, 100), /target strictly above entry/);
+  assert.throws(() => validatePaperBuyRiskLevels(100, 90, Number.NaN), /target strictly above entry/);
 });
