@@ -859,3 +859,11 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Deployment source revision remains unknown from the read-only browser snapshot, so the warning may be from a stale deployed build or a malformed non-secret repository setting. The audited branch already includes HTTPS/SSH URL normalization; do not re-run the user's reload action.
 - Detailed footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
 - Module 12 remains IN_PROGRESS — code CI green; runtime archive persistence gate open. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No other module started.
+
+
+### Module 12 — latest main-head chart integration audit (2026-12-08)
+- Reviewed main commit `f6cea27a4af4729441a01239fab8ed54d1dff369` chart integration (candlestick, EMA20/50, trade-level mapping, autoscale, App symbol navigation override) and related tests. No stock-selection logic modification found in the reviewed chart feature paths.
+- Chart-specific test cases are green in CI logs. Main-head overall CI has the same 10 failing suite set as its prior main base CI; failure areas are pre-existing delivery/calendar integrity, tier/funnel, and zero-volume RVOL assertions. Audit branch has addressed those failures in its earlier verified CI state.
+- Data inventory: main tree has 229 Bhavcopy CSV sessions (9 over 220); audit branch tree has exactly 220. No main-tree delivery CSV exceeds 50 MB.
+- PR #43 branch/main diverged by 299 ahead / 1 behind; current GitHub mergeability false. Do not merge until branch-base sync, fresh full CI, and runtime archive gate pass.
+- Detail footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
