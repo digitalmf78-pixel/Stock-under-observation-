@@ -860,3 +860,77 @@ describe('Stock selection Delivery A OR B eligibility helper', () => {
     assert.equal(isDeliveryAB('B_ONLY'), true);
   });
 });
+
+
+describe('Delivery quantity ratio calendar integrity', () => {
+  const sessions = Array.from({ length: 22 }, (_, idx) =>
+    new Date(Date.parse('2026-10-01T00:00:00Z') + idx * 86_400_000)
+      .toISOString()
+      .slice(0, 10)
+  );
+  const asOfDate = sessions[sessions.length - 1];
+  const rows = sessions.map((date, idx) => ({
+    date,
+    delivQty: idx === 21 ? 2_000 : 1_000,
+    volume: 10_000,
+    trades: 100,
+  }));
+
+  it('rejects duplicate or malformed NSE market-session dates instead of silently deduplicating them', () => {
+    const duplicateCalendar = [...sessions.slice(0, 10), sessions[9], ...sessions.slice(10)];
+    const duplicateResult = evaluateDeliveryQuantityRatio(
+      rows,
+      duplicateCalendar,
+      asOfDate,
+      false,
+      20
+    );
+    assert.equal(duplicateResult.ratio, null);
+    assert.equal(duplicateResult.status, 'CORRUPT_DATA');
+
+    const malformedCalendar = [...sessions];
+    malformedCalendar[4] = '2026-02-30';
+    const malformedResult = evaluateDeliveryQuantityRatio(
+      rows,
+      malformedCalendar,
+      asOfDate,
+      false,
+      20
+    );
+    assert.equal(malformedResult.ratio, null);
+    assert.equal(malformedResult.status, 'CORRUPT_DATA');
+  });
+
+  it('rejects malformed source dates rather than allowing them into IPO listing-date inference', () => {
+    const malformedRows = [...rows, {
+      date: '2026-13-40',
+      delivQty: 50_000,
+      volume: 50_000,
+      trades: 500,
+    }];
+    const result = evaluateDeliveryQuantityRatio(
+      malformedRows,
+      sessions,
+      asOfDate,
+      true,
+      20
+    );
+    assert.equal(result.ratio, null);
+    assert.equal(result.status, 'CORRUPT_DATA');
+  });
+
+  it('does not replace an invalid or future explicit IPO listing date with the first available row', () => {
+    for (const listingDateIso of ['2026-02-30', '2026-12-01']) {
+      const result = evaluateDeliveryQuantityRatio(
+        rows,
+        sessions,
+        asOfDate,
+        true,
+        20,
+        listingDateIso
+      );
+      assert.equal(result.ratio, null);
+      assert.equal(result.status, 'INSUFFICIENT_DATA');
+    }
+  });
+});
