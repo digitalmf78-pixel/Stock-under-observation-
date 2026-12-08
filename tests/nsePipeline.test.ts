@@ -68,6 +68,25 @@ describe('Latest T1/T2 snapshot tier evidence', () => {
   });
 });
 
+describe('Signal History Delivery A/B filters', () => {
+  it('matches current A and B categories and rejects legacy B_ONLY', () => {
+    const engine = new NsePipelineEngine();
+    const state = engine as any;
+    state.initialized = true;
+    state.signals = [
+      { symbol: 'AB_BOTH', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'A_AND_B' },
+      { symbol: 'A_ONLY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'A_ONLY' },
+      { symbol: 'LEGACY_B_ONLY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'B_ONLY' },
+      { symbol: 'NO_DELIVERY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'NONE' },
+    ];
+
+    const aRows = engine.querySignals({ delivery: 'A' }).rows.map((row) => row.symbol);
+    const bRows = engine.querySignals({ delivery: 'B' }).rows.map((row) => row.symbol);
+    assert.deepEqual(aRows, ['AB_BOTH', 'A_ONLY']);
+    assert.deepEqual(bRows, ['AB_BOTH']);
+  });
+});
+
 describe('Delivery A/B latest five consecutive trading-session rules', () => {
   it('qualifies only when the latest five sessions meet both A and B', () => {
     const five = makeTradingSessions(new Array(5).fill(60));
