@@ -6584,6 +6584,9 @@ export class NsePipelineEngine {
         // Under the latest-five-session rule, B (all five days >=60%) is always A as well.
         // Legacy B_ONLY is impossible and must not pass the current filter.
         list = list.filter((s) => s.deliveryCategory === 'A_AND_B');
+      } else if (delivFilter === 'B_ONLY') {
+        // Persisted legacy B_ONLY labels are diagnostic only and never current eligibility.
+        list = [];
       } else {
         list = list.filter((s) => s.deliveryCategory === delivFilter);
       }
