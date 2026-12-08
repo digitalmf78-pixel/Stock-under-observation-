@@ -743,10 +743,10 @@ export async function closePaperSellTrade(
     const liveQ = await fetchLiveYahooQuote(cur.symbol, true);
     const eodDetail = nsePipeline.getStockDetail(cur.symbol)?.summary;
     const autoPrice = resolveAutoPaperTradePrice({
-      quoteAvailable: liveQ.available,
-      quotePrice: liveQ.livePrice,
-      quoteIsStale: liveQ.isStale,
-      quoteMarketDateIst: liveQ.marketDateIst,
+      quoteAvailable: Boolean(liveQ.available),
+      quotePrice: liveQ.livePrice ?? null,
+      quoteIsStale: Boolean(liveQ.isStale),
+      quoteMarketDateIst: liveQ.marketDateIst ?? null,
       eodPrice: eodDetail?.closePrice ?? null,
       eodDate: eodDetail?.latestDate ?? null,
     });
