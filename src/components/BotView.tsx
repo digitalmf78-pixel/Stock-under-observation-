@@ -788,8 +788,8 @@ export const BotView: React.FC<BotViewProps> = ({
                         Entry / SL / Target
                       </span>
                       <span className="font-semibold text-slate-900">
-                        ₹{item.phase7Risk.entryPrice.toFixed(1)} · SL ₹{item.phase7Risk.stopLoss.toFixed(0)} · T ₹
-                        {item.phase7Risk.target15Pct.toFixed(0)}
+                        ₹{item.phase7Risk.entryPrice.toFixed(2)} · SL ₹{item.phase7Risk.stopLoss.toFixed(2)} · T ₹
+                        {item.phase7Risk.target15Pct.toFixed(2)}
                       </span>
                     </div>
                     <div>
@@ -961,7 +961,7 @@ export const BotView: React.FC<BotViewProps> = ({
                             ₹{item.phase7Risk.entryPrice.toFixed(2)}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            SL ₹{item.phase7Risk.stopLoss.toFixed(0)} (-{item.phase7Risk.stopPct}%) · T ₹{item.phase7Risk.target15Pct.toFixed(0)}
+                            SL ₹{item.phase7Risk.stopLoss.toFixed(2)} (-{item.phase7Risk.stopPct}%) · T ₹{item.phase7Risk.target15Pct.toFixed(2)}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
