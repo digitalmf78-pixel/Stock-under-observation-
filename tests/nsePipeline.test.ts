@@ -394,6 +394,11 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.notEqual(freshYahooRow?.ema200, null, 'Fresh, ordered Yahoo EMA200 cache may support seasoned symbols with shorter Bhavcopy archives');
       assert.equal(freshYahooRow?.ema200Source, 'YAHOO_CACHE');
       assert.equal(freshYahooRow?.ema200AsOfDate, sessions[sessions.length - 1]);
+      assert.equal(
+        freshYahooRow?.aboveEma200,
+        null,
+        'Yahoo EMA200 must not be compared against an NSE close without a verified common adjustment basis'
+      );
 
       const staleYahooRow = screenerRows.get('FILL002');
       assert.equal(staleYahooRow?.ema200, null, 'A Yahoo EMA200 cache ending before the latest NSE session must not be used');
