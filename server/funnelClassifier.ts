@@ -253,7 +253,7 @@ function hasConflictingSymbol(row: { symbol?: string }, conflicts: ReadonlySet<s
 }
 
 
-type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
+export type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
   readonly symbol?: string;
 } & Partial<DeliverySequenceValidationInput> &
   Partial<
@@ -263,7 +263,7 @@ type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
     >
   >;
 
-function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
+export function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
   if (row.series !== undefined && isUnknownOrConflictingSeries(row.series)) {
     return 'NONE';
   }
