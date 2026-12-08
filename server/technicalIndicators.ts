@@ -317,6 +317,46 @@ function resolveAsOfSessionIndex(
 }
 
 /**
+ * Calculates a stock/sector close-to-close return over exactly `lookback` completed
+ * NSE session intervals. Missing, invalid, or conflicting close observations invalidate
+ * the result; rows are never filtered to stretch the lookback across calendar gaps.
+ */
+export function calculateMarketAlignedReturnPct(
+  rows: ReadonlyArray<{ readonly date: string; readonly close: NumericInput }>,
+  marketSessionDates: ReadonlyArray<string>,
+  asOfDate: string,
+  lookback = 20
+): number | null {
+  assertValidPeriod(lookback, 'Market-aligned return');
+  const sessions = normalizeMarketSessionDates(marketSessionDates);
+  const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
+  if (asOfIdx < lookback) return null;
+
+  const sampleSessions = sessions.slice(asOfIdx - lookback, asOfIdx + 1);
+  const byDate = new Map<string, number | null>();
+  for (const row of rows) {
+    if (!row.date || row.date > asOfDate) continue;
+    const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
+    if (byDate.has(row.date)) {
+      const previous = byDate.get(row.date) ?? null;
+      if (previous === null || close === null || previous !== close) {
+        byDate.set(row.date, null);
+      }
+    } else {
+      byDate.set(row.date, close);
+    }
+  }
+
+  const alignedCloses = sampleSessions.map((date) => byDate.get(date) ?? null);
+  if (alignedCloses.some((close) => close === null)) return null;
+
+  const baseClose = alignedCloses[0] as number;
+  const latestClose = alignedCloses[alignedCloses.length - 1] as number;
+  if (baseClose <= 0 || latestClose <= 0) return null;
+  return Number((((latestClose - baseClose) / baseClose) * 100).toFixed(2));
+}
+
+/**
  * Computes latest RVOL aligned strictly to the actual NSE trading session calendar (`lookback + 1`
  * consecutive market sessions ending on `asOfDate`), rather than raw per-symbol rows.
  *
