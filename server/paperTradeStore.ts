@@ -22,6 +22,7 @@ import {
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { mergeClientClosedPaperTrade } from './paperTradeSync.ts';
+import { resolveAutoPaperTradePrice } from './paperTradePrice.ts';
 import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
@@ -644,34 +645,24 @@ export async function createPaperBuyTrade(input: {
   if (entryWasProvided) {
     if (input.preferLive) {
       const liveQ = await fetchLiveYahooQuote(sym, false);
-      if (liveQ.available && liveQ.livePrice === entryPrice) {
+      if (liveQ.available && liveQ.livePrice === entryPrice && !liveQ.isStale) {
         entryPriceSource = 'LIVE_YAHOO';
       } else if (detail && detail.summary.closePrice === entryPrice) {
         entryPriceSource = 'NSE_EOD';
       }
     }
   } else {
-    if (input.preferLive !== false) {
-      const liveQ = await fetchLiveYahooQuote(sym, false);
-      const eodSuperseded = Boolean(
-        liveQ.isStale &&
-          detail &&
-          detail.summary.closePrice > 0 &&
-          (!liveQ.marketDateIst || (detail.summary.latestDate && liveQ.marketDateIst < detail.summary.latestDate))
-      );
-      if (liveQ.available && liveQ.livePrice !== null && !eodSuperseded) {
-        entryPrice = liveQ.livePrice;
-        entryPriceSource = 'LIVE_YAHOO';
-      }
-    }
-    if ((!Number.isFinite(entryPrice) || entryPrice <= 0) && detail) {
-      entryPrice = detail.summary.closePrice;
-      entryPriceSource = 'NSE_EOD';
-    }
-    if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
-      throw new Error(`Symbol ${sym} not found in NSE dataset and live price unavailable.`);
-    }
-    entryPrice = Number(entryPrice.toFixed(2));
+    const liveQ = input.preferLive !== false ? await fetchLiveYahooQuote(sym, false) : null;
+    const autoPrice = resolveAutoPaperTradePrice({
+      quoteAvailable: Boolean(liveQ?.available),
+      quotePrice: liveQ?.livePrice ?? null,
+      quoteIsStale: Boolean(liveQ?.isStale),
+      quoteMarketDateIst: liveQ?.marketDateIst ?? null,
+      eodPrice: detail?.summary.closePrice ?? null,
+      eodDate: detail?.summary.latestDate ?? null,
+    });
+    entryPrice = autoPrice.price;
+    entryPriceSource = autoPrice.source;
   }
 
   const suppliedStopLoss = resolveOptionalPositivePrice(input.stopLoss, 'Paper BUY stop-loss');
@@ -751,28 +742,16 @@ export async function closePaperSellTrade(
   if (!exitWasProvided) {
     const liveQ = await fetchLiveYahooQuote(cur.symbol, true);
     const eodDetail = nsePipeline.getStockDetail(cur.symbol)?.summary;
-    const eodSuperseded = Boolean(
-      liveQ.isStale &&
-        eodDetail &&
-        eodDetail.closePrice > 0 &&
-        (!liveQ.marketDateIst || (eodDetail.latestDate && liveQ.marketDateIst < eodDetail.latestDate))
-    );
-    if (liveQ.available && liveQ.livePrice !== null && !eodSuperseded) {
-      exitPrice = liveQ.livePrice;
-      exitPriceSource = 'LIVE_YAHOO';
-    } else {
-      const eod = eodDetail?.closePrice;
-      if (eod && eod > 0) {
-        exitPrice = eod;
-        exitPriceSource = 'NSE_EOD';
-      } else {
-        throw new Error(
-          `Cannot auto-determine exit price for ${cur.symbol} (DATA NOT AVAILABLE). Enter a manual exit price.`
-        );
-      }
-    }
-  } else {
-    exitPrice = Number(exitPrice.toFixed(2));
+    const autoPrice = resolveAutoPaperTradePrice({
+      quoteAvailable: liveQ.available,
+      quotePrice: liveQ.livePrice,
+      quoteIsStale: liveQ.isStale,
+      quoteMarketDateIst: liveQ.marketDateIst,
+      eodPrice: eodDetail?.closePrice ?? null,
+      eodDate: eodDetail?.latestDate ?? null,
+    });
+    exitPrice = autoPrice.price;
+    exitPriceSource = autoPrice.source;
   }
 
   const updated = await withWriteLock(async () => {
