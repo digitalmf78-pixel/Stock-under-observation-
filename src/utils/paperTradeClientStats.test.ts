@@ -37,7 +37,7 @@ function makeMarked(overrides: Partial<PaperTradeMarked> = {}): PaperTradeMarked
   };
 }
 
-test('today's headline P&L and ROI use only trades realized today; open MTM remains separate', () => {
+test("Today's headline P&L and ROI use only trades realized today; open MTM remains separate", () => {
   const summary = summarizeTodayPaperPnl([
     makeMarked({
       id: 'closed-today',
