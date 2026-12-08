@@ -310,6 +310,51 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
       null,
       'A missing Bhavcopy file inside an IPO listing-anchored window must block the average'
     );
+
+    const recentIpoRows = [
+      { date: sessions27[25], volume: 100_000, turnoverLacs: 200 },
+      { date: sessions27[26], volume: 100_000, turnoverLacs: 300 },
+    ];
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(
+        recentIpoRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        sessions27[25]
+      ),
+      0.25,
+      1e-6
+    );
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(
+        recentIpoRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        sessions27[25],
+        [],
+        true
+      ),
+      2.5,
+      1e-6
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(
+        recentIpoRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        undefined,
+        [],
+        true
+      ),
+      null,
+      'Verified adaptive IPO averaging requires an explicit valid listing date'
+    );
   });
 });
 
