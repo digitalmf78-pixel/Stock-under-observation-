@@ -7,6 +7,7 @@ import {
   normalizeIncomingPaperTradeQuantity,
   resolveOptionalPositivePrice,
   calculatePaperTradeRealizedMetrics,
+  isPaperTradeMtmComplete,
 } from './paperTradeAllocation.ts';
 
 test('auto quantity fits the existing ₹25,000 per-position default exactly', () => {
@@ -128,4 +129,20 @@ test('realized paper trade metrics consistently calculate long P&L and R multipl
     rMultiple: null,
   });
   assert.throws(() => calculatePaperTradeRealizedMetrics(100, 1.5, 110, 90), /valid positive prices and whole-share quantity/);
+});
+
+test('MTM completeness requires sourced, non-stale marks for every open position', () => {
+  assert.equal(isPaperTradeMtmComplete([]), true);
+  assert.equal(isPaperTradeMtmComplete([
+    { currentPrice: 100, currentPriceSource: 'NSE_EOD', unrealizedPnlInr: 0 },
+  ]), true);
+  assert.equal(isPaperTradeMtmComplete([
+    { currentPrice: 100, currentPriceSource: 'LIVE_YAHOO', currentPriceIsStale: true, unrealizedPnlInr: 0 },
+  ]), false);
+  assert.equal(isPaperTradeMtmComplete([
+    { currentPrice: null, currentPriceSource: 'DATA NOT AVAILABLE', unrealizedPnlInr: null },
+  ]), false);
+  assert.equal(isPaperTradeMtmComplete([
+    { currentPrice: 100, currentPriceSource: 'NSE_EOD', unrealizedPnlInr: null },
+  ]), false);
 });
