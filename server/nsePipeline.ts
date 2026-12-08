@@ -4536,7 +4536,7 @@ export class NsePipelineEngine {
         ema200Series.length > 0 ? (ema200Series[ema200Series.length - 1] ?? null) : null;
       const cachedYahooEma200 = this.yahooEma200BySymbol.get(sym) ?? null;
       const freshYahooEma200 =
-        cachedYahooEma200 && cachedYahooEma200.latestDate === this.latestSessionDate
+        !isIpo && cachedYahooEma200 && cachedYahooEma200.latestDate === this.latestSessionDate
           ? cachedYahooEma200
           : null;
       const ema200 =
