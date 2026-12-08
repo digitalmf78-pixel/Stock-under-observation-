@@ -200,19 +200,19 @@ export const SectorDeliveryTrendChart: React.FC<SectorDeliveryTrendChartProps> =
 
     let maxCumVolSec = top5Sectors[0];
     let maxCumVol = 0;
-    let maxRvolSec = top5Sectors[0];
-    let maxRvol = 0;
+    let maxRvolSec: SectorSentimentItem | null = null;
+    let maxRvol = Number.NEGATIVE_INFINITY;
 
     for (const sec of top5Sectors) {
       const pts = sec.deliveryTrend30d ?? [];
       const last = pts[pts.length - 1];
       const cum = last?.cumulativeDeliveryVolume ?? 0;
-      const rv = sec.avgRvol ?? 0;
+      const rv = sec.avgRvol;
       if (cum > maxCumVol) {
         maxCumVol = cum;
         maxCumVolSec = sec;
       }
-      if (rv > maxRvol) {
+      if (typeof rv === 'number' && Number.isFinite(rv) && rv >= 0 && rv > maxRvol) {
         maxRvol = rv;
         maxRvolSec = sec;
       }
@@ -320,7 +320,7 @@ export const SectorDeliveryTrendChart: React.FC<SectorDeliveryTrendChartProps> =
             <div className="inline-flex items-center gap-1.5 text-emerald-700">
               <Activity className="w-3.5 h-3.5" />
               <span>
-                Highest Sector RVOL: <strong className="font-semibold">{windowMeta.maxRvolSec.sector}</strong> ({windowMeta.maxRvolSec.avgRvol ? `${windowMeta.maxRvolSec.avgRvol.toFixed(2)}x` : '1.0x'})
+                Highest Avg Stock RVOL: {windowMeta.maxRvolSec ? <><strong className="font-semibold">{windowMeta.maxRvolSec.sector}</strong> ({(windowMeta.maxRvolSec.avgRvol as number).toFixed(2)}x)</> : '—'}
               </span>
             </div>
           </div>
