@@ -8,6 +8,7 @@ import type {
   SignalSummaryStats,
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
+import { formatDeliveryCategoryLabel } from '../utils/screenerDisplay';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 const HORIZON_OPTIONS: SignalHorizonKey[] = ['5D', '10D', '20D'];
@@ -332,6 +333,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
               ) : (
                 rows.map((sig, i) => {
                   const outcome = getSignalHorizonOutcome(sig, activeHorizon);
+                  const deliveryLabel = formatDeliveryCategoryLabel(sig.deliveryCategory).shortLabel;
                   const isPending = outcome.status === 'PENDING' || outcome.returnPct === null;
                   return (
                   <tr
@@ -381,7 +383,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         >
                           {sig.watchlistStatus}
                         </span>{' '}
-                        · {sig.deliveryCategory} · {sig.liquidityTier}
+                        · {deliveryLabel} · {sig.liquidityTier}
                       </div>
                     </td>
                     <td className="py-2.5 px-3">
@@ -459,6 +461,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
           ) : (
             rows.map((sig, i) => {
               const outcome = getSignalHorizonOutcome(sig, activeHorizon);
+              const deliveryLabel = formatDeliveryCategoryLabel(sig.deliveryCategory).shortLabel;
               const isPending = outcome.status === 'PENDING' || outcome.returnPct === null;
               return (
                 <div key={`m-${sig.eodDate}-${sig.symbol}-${i}`} className="p-4 space-y-3">
