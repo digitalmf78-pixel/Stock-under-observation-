@@ -277,7 +277,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
     );
   });
 
-  it('guarantees T1 + T2 + T3 equals total Watchlist (26 + 28 + 91 = 145) with zero duplicate symbols across tiers', () => {
+  it('routes conflicting duplicate symbols to NONE and preserves 144 unique tiered symbols (26 + 27 + 91)', () => {
     const stocks: Array<SwingTierCriteriaInput & { symbol: string }> = [];
 
     for (let i = 0; i < 26; i++) {
@@ -304,13 +304,14 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
     const buckets = partitionFunnelTiers(stocks);
     assert.equal(buckets.tier1.length, 26);
-    assert.equal(buckets.tier2.length, 28);
+    assert.equal(buckets.tier2.length, 27, 'Conflicting duplicate T2_0 must not be counted as eligible');
     assert.equal(buckets.tier3.length, 91);
-    assert.equal(buckets.none.length, 1);
+    assert.equal(buckets.none.length, 2, 'Conflicting duplicate T2_0 must be quarantined in NONE');
 
     const t1Set = new Set(buckets.tier1.map((s) => s.symbol));
     const t2Set = new Set(buckets.tier2.map((s) => s.symbol));
     const t3Set = new Set(buckets.tier3.map((s) => s.symbol));
+    assert.ok(buckets.none.some((s) => s.symbol === 'T2_0'), 'Conflicting duplicate symbol must be quarantined, not arbitrarily assigned to T2');
 
     // Strictly zero intersection between T1, T2, and T3
     for (const sym of t1Set) {
