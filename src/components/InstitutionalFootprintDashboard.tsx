@@ -110,6 +110,7 @@ export function InstitutionalFootprintDashboard({
     try {
       const json = await executePaperBuy({
         symbol: rec.symbol,
+        quantity: rec.positionQuantity,
         entryPrice: rec.recommendedEntryZone.high,
         stopLoss: rec.stopLoss,
         targetPrice: rec.target1,
