@@ -271,7 +271,7 @@ export function evaluateLiquidityEngine(params: {
     liquidityScore: {
       value: liqPts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Liquidity points (${liqPts}/15) based on 20D median (>= ₹${min20} Cr) and 60D median (>= ₹${min60} Cr).`,
+      calculationRationale: `Liquidity points (${liqPts}/15) use fixed bands: 20D median >= ₹30 Cr = 8, >= ₹10 Cr = 6, >= ₹5 Cr = 3; 60D median >= ₹20 Cr = 7, >= ₹5 Cr = 4. The separate configurable pass filter is 20D >= ₹${min20} Cr and 60D >= ₹${min60} Cr.`,
     },
     liquidityPass: {
       value: liquidityPass,
