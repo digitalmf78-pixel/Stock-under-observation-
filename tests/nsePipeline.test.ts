@@ -479,6 +479,16 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(latestBeHistory.series, 'BE');
       assert.equal(latestBeHistory.ema21, null);
       assert.equal(latestBeHistory.rsi14, null);
+      assert.equal(
+        latestEqHistory.rvol,
+        1,
+        'Stock Detail RVOL must use only the latest selected EQ series volume history'
+      );
+      assert.equal(
+        latestBeHistory.rvol,
+        null,
+        'A BE history row must not display the EQ series RVOL value'
+      );
 
       const shortIpoSignals = engine.querySignals({
         q: 'SHORTIPOTEST',
