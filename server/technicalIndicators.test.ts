@@ -19,6 +19,7 @@ import {
   calculateWilderRsiSeries,
   summarizeMarketAlignedObv,
   selectTradedPriceBarsForSeries,
+  selectMarketVolumeRowsForSeries,
   type NumericInput,
 } from './technicalIndicators.ts';
 
@@ -284,6 +285,36 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
     new Date(Date.parse('2026-10-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
   );
   const rows = sessions.map((date, i) => ({ date, volume: i === 20 ? 2000 : 1000 }));
+
+  it('isolates RVOL volume history by selected NSE series and preserves valid zero-volume sessions', () => {
+    const mixedRows = [
+      { date: sessions[0], series: 'EQ', volume: 1000 },
+      { date: sessions[1], series: 'BE', volume: 9000 },
+      { date: sessions[1], series: 'EQ', volume: 0 },
+      ...sessions.slice(2, 20).map((date) => ({ date, series: 'EQ', volume: 1000 })),
+      { date: sessions[20], series: 'EQ', volume: 2000 },
+    ];
+    const eqRows = selectMarketVolumeRowsForSeries(mixedRows, 'EQ');
+    assert.equal(eqRows.length, 20);
+    assert.equal(eqRows[1].volume, 0, 'A valid zero-volume EQ session remains part of the baseline');
+    assert.equal(selectMarketAlignedLatestRvol(eqRows, sessions, sessions[20]), null,
+      'A missing EQ observation in the 20-session window must not be backfilled with BE volume');
+
+    const completeEqRows = sessions.map((date, i) => ({
+      date,
+      series: 'EQ',
+      volume: i === 20 ? 2000 : 1000,
+    }));
+    assertClose(
+      calculateMarketAlignedLatestRvol(
+        selectMarketVolumeRowsForSeries(completeEqRows, 'EQ'),
+        sessions,
+        sessions[20]
+      ),
+      2
+    );
+    assert.deepEqual(selectMarketVolumeRowsForSeries(mixedRows, 'UNKNOWN'), []);
+  });
 
   it('calculates RVOL on 20 prior sessions plus the current NSE session', () => {
     assertClose(calculateMarketAlignedLatestRvol(rows, sessions, sessions[20]), 2);
