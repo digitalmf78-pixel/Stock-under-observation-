@@ -80,16 +80,17 @@ export function isHighRvolEvidence(row: { readonly rvol?: number | null }): bool
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
 ): DeliveryCategory {
-  if (input.series !== undefined && isUnknownOrConflictingSeries(input.series)) {
+  const series = typeof input.series === 'string' ? input.series.trim().toUpperCase() : '';
+  if (!series || isUnknownOrConflictingSeries(series)) {
     return 'WAIT_FOR_DATA';
   }
 
   const raw = input.deliveryCategory;
-  if (
-    input.isT2tSeries === true ||
-    (input.series !== undefined && isTradeToTradeSeries(input.series))
-  ) {
+  if (input.isT2tSeries === true || isTradeToTradeSeries(series)) {
     return raw === 'WAIT_FOR_DATA' ? 'WAIT_FOR_DATA' : 'NONE';
+  }
+  if (series !== 'EQ') {
+    return 'NONE';
   }
 
   if (raw === 'NONE' || raw === 'WAIT_FOR_DATA') {
