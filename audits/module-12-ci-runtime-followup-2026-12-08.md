@@ -82,3 +82,10 @@ Required before Module 12 closure:
 - This tree comparison materially resolves the earlier concern that a merge might discard newer main-side Bhavcopy sessions: for the delivery CSV set, it would only remove the nine older January sessions. Keep final repository-wide data/cache reconciliation pending, since main's intervening commit also changed non-delivery caches, snapshots, and backups.
 - PR #43 latest head at this audit checkpoint: `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`; compare against main remains diverged (303 ahead, 1 behind), and PR API reports mergeable=false. No merge performed. Current exact-head workflow run list and combined status returned no checks; earlier application-code CI PASS at `a8bfb360adbe84dc412701d642f4f48b0232f64f` remains the last verified full CI checkpoint. Runtime archive-dispatch evidence remains open; do not ask the user to repeat Reload Scanner.
 - Audit footprint: this entry and the progress-ledger update are committed on the audit branch. Main remains untouched; no other module started; selection criteria unchanged.
+
+
+## Read-only AI Studio dashboard snapshot recheck (2026-12-08)
+- Re-read the connected AI Studio tab using the read-only browser context. Page title: `NSE V8 & ECMS Research — Swing Trading & Catalyst Workstation`; active overview UI labels `Latest EOD: 2026-12-08` and `Cached 230 NSE sessions (2026-01-01 to 2026-12-08)`.
+- The page contains the `Reload Scanner` button and the `Unlock admin write controls` control. This browser mode cannot click controls or inspect network responses. The current extracted page text does not expose the Reload outcome banner, continuity detail, or archive-dispatch status.
+- This is a fresh read-only page-state observation, not proof of the deployed branch revision or a successful archive workflow dispatch. The user already reported completing Reload Scanner earlier; do not request or trigger it again.
+- Runtime gate remains OPEN. PR #43 stays Draft/Open/Unmerged; main untouched; no stock-selection logic changed.

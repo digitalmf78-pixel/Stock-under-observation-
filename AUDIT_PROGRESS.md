@@ -883,3 +883,10 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - PR #43 head at checkpoint `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`; compare is diverged 303 ahead / 1 behind; mergeability false. No exact-head CI runs/statuses observed; application-code CI PASS remains last evidenced at `a8bfb360adbe84dc412701d642f4f48b0232f64f`. Runtime archive dispatch evidence still open.
 - Module 12 only. Reload Scanner was already done by user—do not request repeat. PR remains Draft/Open/Unmerged; main unchanged; no selection logic change.
 - Detailed footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+### Module 12 — read-only AI Studio dashboard snapshot footprint (2026-12-08)
+- Current connected dashboard readout: Latest EOD `2026-12-08`; Cached 230 NSE sessions (`2026-01-01 to 2026-12-08`). Reload Scanner and Unlock admin controls are present in the page text.
+- Read-only browser context does not permit click or request/network inspection, and no Reload-result/continuity/archive-dispatch banner is exposed in the extracted snapshot. Therefore this readout alone cannot close runtime dispatch proof.
+- User has already said Reload Scanner was performed; do not ask them to repeat it. Runtime archive evidence remains pending; PR #43 remains Draft/Open/Unmerged, main unchanged, no other module.
+- Detailed audit footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
