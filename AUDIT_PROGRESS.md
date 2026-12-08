@@ -978,3 +978,8 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 ### Module 12 — PR verification metadata corrected (2026-12-08)
 - Updated PR #43 verification paragraph to reference the authoritative latest exact application-code CI checkpoint `c374afe01ef9e585fb4ed0dc773787a01e17ef38`: Full CI #802, EMA21/RSI14 #286, Paper Trading #90, Dashboard Refresh #67 (all completed successfully). Replaced the stale `10288d5f...` reference. Audit-ledger-only commits are explicitly identified as docs-only and not separately rerun.
 - PR remains Draft/Open/Unmerged. Runtime archive persistence is still unverified; no workflow dispatch, main-branch write, or merge was performed.
+
+
+### Module 12 — AI Studio workspace sync gate (2026-12-08)
+- Read-only inspection of the connected Google AI Studio editor shows its toolbar reports changes available to push to GitHub, and its action history lists a separate 10-file edit/build session. These workspace edits are not evidenced as part of the current GitHub PR head and were not pushed or merged. Preserve the user's instruction to defer AI Studio ↔ GitHub synchronization until the complete audit sequence is finished.
+- The deployed preview still reports Latest EOD 2026-12-08 and 230 cached sessions. It does not expose an archive dispatch result or persistent commit confirmation in the extracted page text. Runtime archive gate remains open.
