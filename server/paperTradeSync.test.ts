@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PaperTrade } from '../src/types/trading.ts';
-import { mergeClientClosedPaperTrade } from './paperTradeSync.ts';
+import { mergeClientClosedPaperTrade, validateOpenPaperTradeRestoreAllocation } from './paperTradeSync.ts';
 
 function makeTrade(overrides: Partial<PaperTrade> = {}): PaperTrade {
   return {
@@ -44,6 +44,45 @@ function makeRestoredClosed(overrides: Partial<PaperTrade> = {}): PaperTrade {
     ...overrides,
   });
 }
+
+
+
+test('client vault restore applies the existing four-position and ₹1 lakh open allocation caps', () => {
+  const threeOpenPositions = Array.from({ length: 3 }, (_, index) =>
+    makeTrade({ id: `existing-${index}`, entryPrice: 100, quantity: 250 })
+  );
+  const validRestore = makeTrade({ id: 'restored', entryPrice: 100, quantity: 250 });
+  const allocation = validateOpenPaperTradeRestoreAllocation(validRestore, threeOpenPositions);
+  assert.ok(allocation);
+  assert.equal(allocation.openPositionCount, 3);
+  assert.equal(allocation.openCapitalInr, 75_000);
+  assert.equal(allocation.positionCapitalInr, 25_000);
+  assert.equal(allocation.remainingCapitalInr, 0);
+
+  assert.throws(
+    () => validateOpenPaperTradeRestoreAllocation(
+      makeTrade({ id: 'over-cap', entryPrice: 100, quantity: 251 }),
+      threeOpenPositions
+    ),
+    /₹1,00,000 total open-portfolio capital cap/
+  );
+
+  const fourOpenPositions = Array.from({ length: 4 }, (_, index) =>
+    makeTrade({ id: `existing-${index}`, entryPrice: 100, quantity: 1 })
+  );
+  assert.throws(
+    () => validateOpenPaperTradeRestoreAllocation(
+      makeTrade({ id: 'fifth-open', entryPrice: 100, quantity: 1 }),
+      fourOpenPositions
+    ),
+    /Maximum four open paper positions/
+  );
+});
+
+test('closed client-vault restore does not consume open allocation slots', () => {
+  const closed = makeRestoredClosed({ id: 'closed-restore' });
+  assert.equal(validateOpenPaperTradeRestoreAllocation(closed, []), null);
+});
 
 test('compatible client close restore preserves server entry basis and copies only exit facts', () => {
   const existing = makeTrade({ setupMetadata: { sourceModule: 'V8_SCREENER' } as PaperTrade['setupMetadata'] });
