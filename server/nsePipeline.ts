@@ -177,6 +177,22 @@ function isTradedPriceBar(row: DailyBhavRow): boolean {
   );
 }
 
+function isInvalidTechnicalEvidence(row: DailyBhavRow): boolean {
+  if (isUnknownOrConflictingSeries(row.series)) return true;
+  if (
+    row.close === null ||
+    !Number.isFinite(row.close) ||
+    row.close <= 0 ||
+    row.volume === null ||
+    !Number.isFinite(row.volume) ||
+    row.volume < 0
+  ) return true;
+  if (row.trades !== null && (!Number.isFinite(row.trades) || row.trades < 0)) return true;
+  if (row.volume > 0 && (!isValidOhlcRange(row) || row.trades === 0)) return true;
+  if (row.volume === 0 && row.trades !== null && row.trades > 0) return true;
+  return false;
+}
+
 const MIN_SECTOR_REGIME_SAMPLES = 3;
 
 export function evaluateSectorStrengthStatus(
@@ -547,6 +563,29 @@ export class NsePipelineEngine {
     };
   }
 
+  private getTechnicalTradedHistory(
+    history: DailyBhavRow[],
+    asOfDate: string
+  ): DailyBhavRow[] {
+    const { unavailableSessionDates } = this.getTurnoverSessionEvidence();
+    let resetAfterDate = '';
+    for (const date of unavailableSessionDates) {
+      if (date <= asOfDate && date > resetAfterDate) resetAfterDate = date;
+    }
+    for (const row of history) {
+      if (
+        row.date <= asOfDate &&
+        row.date > resetAfterDate &&
+        isInvalidTechnicalEvidence(row)
+      ) {
+        resetAfterDate = row.date;
+      }
+    }
+    return history.filter(
+      (row) => row.date > resetAfterDate && row.date <= asOfDate && isTradedPriceBar(row)
+    );
+  }
+
   public getBhavcopyHealthReport(): BhavcopyHealthReport {
     this.ensureLoaded();
     const audit =
@@ -630,7 +669,7 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (!hist || hist.length === 0) continue;
-      const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
+      const closes = this.getTechnicalTradedHistory(hist, row.latestDate).map((d) => d.close as number);
       const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
       const niftyRs = computeNiftyRelativeStrength({
         stockCloses: closes,
@@ -704,7 +743,7 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (hist && hist.length > 0) {
-        const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
+        const closes = this.getTechnicalTradedHistory(hist, row.latestDate).map((d) => d.close as number);
         const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
         const niftyRs = computeNiftyRelativeStrength({
           stockCloses: closes,
@@ -3058,7 +3097,7 @@ export class NsePipelineEngine {
                 listingAnchorDate
               );
 
-              const tradedHist = hist.filter(isTradedPriceBar);
+              const tradedHist = this.getTechnicalTradedHistory(hist, eodDate);
               const closes = tradedHist.map((d) => d.close as number);
               const ema21Series = this.computeEmaSeries(closes, 21);
               const ema21 = closes.length >= 21 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
@@ -4491,7 +4530,7 @@ export class NsePipelineEngine {
 
       // Technical Swing Indicators isolated from zero-volume/no-trade carry-over sessions
       const latestTraded = isTradedPriceBar(latest);
-      const tradedHistory = history.filter(isTradedPriceBar);
+      const tradedHistory = this.getTechnicalTradedHistory(history, latest.date);
       const closes = tradedHistory.map((d) => d.close as number);
       const refTradedClose = latestTraded && latest.close !== null ? latest.close : null;
 
@@ -6018,51 +6057,44 @@ export class NsePipelineEngine {
     if (!summary) return null;
 
     const rawHistory = this.historyBySymbol.get(sym) ?? [];
-    const tradedCloses: number[] = [];
-    const tradedPosByRawIdx = new Map<number, number>();
-    for (let i = 0; i < rawHistory.length; i++) {
-      const row = rawHistory[i];
-      if (isTradedPriceBar(row) && row.close !== null) {
-        tradedPosByRawIdx.set(i, tradedCloses.length);
-        tradedCloses.push(row.close);
-      }
+    const indicatorByDate = new Map<
+      string,
+      { sma20: number | null; ema21: number | null; ema44: number | null; rsi14: number | null }
+    >();
+    for (const row of rawHistory) {
+      if (!isTradedPriceBar(row)) continue;
+      const technicalHistory = this.getTechnicalTradedHistory(rawHistory, row.date);
+      const closes = technicalHistory.map((bar) => bar.close as number);
+      const sma20 =
+        closes.length >= 20
+          ? closes.slice(-20).reduce((sum, close) => sum + close, 0) / 20
+          : null;
+      const ema21Series = this.computeEmaSeries(closes, 21);
+      const ema44Series = this.computeEmaSeries(closes, 44);
+      const rsi14Series = calculateWilderRsiSeries(closes, 14);
+      const ema21 = ema21Series[ema21Series.length - 1] ?? null;
+      const ema44 = ema44Series[ema44Series.length - 1] ?? null;
+      const rawRsi = rsi14Series[rsi14Series.length - 1] ?? null;
+      indicatorByDate.set(row.date, {
+        sma20,
+        ema21,
+        ema44,
+        rsi14: rawRsi !== null ? Number(rawRsi.toFixed(2)) : null,
+      });
     }
-
-    const ema21Traded = this.computeEmaSeries(tradedCloses, 21);
-    const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
-    const rsi14Traded = calculateWilderRsiSeries(tradedCloses, 14);
     const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.sessionDates, 20);
 
-    const historyWithMa = rawHistory.map((row, idx) => {
-      const tradedPos = tradedPosByRawIdx.get(idx);
-      let sma20: number | null = null;
-      let ema21: number | null = null;
-      let ema44: number | null = null;
-      let rsi14: number | null = null;
-
-      if (tradedPos !== undefined) {
-        if (tradedPos >= 19) {
-          let sum = 0;
-          for (let j = tradedPos - 19; j <= tradedPos; j++) {
-            sum += tradedCloses[j];
-          }
-          sma20 = sum / 20;
-        }
-        ema21 = ema21Traded[tradedPos] ?? null;
-        ema44 = ema44Traded[tradedPos] ?? null;
-        const rawRsi = rsi14Traded[tradedPos] ?? null;
-        rsi14 = rawRsi !== null ? Number(rawRsi.toFixed(2)) : null;
-      }
-
+    const historyWithMa = rawHistory.map((row) => {
+      const indicators = indicatorByDate.get(row.date);
       const rawRvol = rvolMap.get(row.date) ?? null;
       const rvol = rawRvol !== null ? Number(rawRvol.toFixed(2)) : null;
       return {
         ...row,
-        sma20,
-        ema21,
-        ema44,
+        sma20: indicators?.sma20 ?? null,
+        ema21: indicators?.ema21 ?? null,
+        ema44: indicators?.ema44 ?? null,
         rvol,
-        rsi14,
+        rsi14: indicators?.rsi14 ?? null,
       };
     });
 
@@ -6989,7 +7021,7 @@ export class NsePipelineEngine {
       );
       if ((delivQtyRatio ?? 0) < 1.2) continue;
 
-      const tradedHistory = history.filter(isTradedPriceBar);
+      const tradedHistory = this.getTechnicalTradedHistory(history, targetDate);
       const closes = tradedHistory.map((d) => d.close as number);
       const ema21Series = this.computeEmaSeries(closes, 21);
       const ema21 = closes.length >= 21 ? (ema21Series[ema21Series.length - 1] ?? null) : null;

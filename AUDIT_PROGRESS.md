@@ -12,9 +12,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 ## Current scope
 - Product: NSE V8 scanner only
 - Branch: `main`
-- Current source revision: `44ebd0a529ed9a7d293b999de2d280fc9b1692dc`
+- Current source revision: `de3726f82383ab437ac346d76b126c60e783109b`
 - Current module: Module 6 — EMA / Technical Structure (audit in progress)
-- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, 5 Liquidity / Turnover, and 7 Market Regime / Sector Strength are verified with green CI. Module 6 standard-period sample sizes, EMA200 source provenance, ATR OHLC validation, and conflicting-series exclusion are being fixed. No ECMS work.
+- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, 5 Liquidity / Turnover, and 7 Market Regime / Sector Strength are verified with green CI. Module 6 initial period/provenance/OHLC fixes are merged; technical history continuity across missing/invalid Bhavcopy sessions is now under test. No ECMS work.
 
 ## Module register
 
@@ -25,7 +25,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
-| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, and non-directional flat-close volume handling have regression coverage. |
+| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — SESSION CONTINUITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR/35-bar OHLC validation, unknown/conflicting-series exclusion, flat-close volume handling, and reset after missing/invalid Bhavcopy sessions are covered. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
@@ -365,8 +365,10 @@ Initial observations (not final findings):
 - **Finding 23 — conflicting/unknown series could enter technical history:** the shared traded-price-bar predicate now excludes unknown or conflicting series rows before technical indicators and relative-strength consumers use them.
 - **Finding 24 — flat-close volume was misclassified as up volume:** the 10-session up/down volume ratio counted `close === prevClose` as up volume. Flat-close volume is now excluded from both directional sides; incomplete 10-bar evidence returns null.
 - **Finding 25 — 35-bar high used partial/malformed ranges:** the screener and historical Breakout path could use fewer than 35 bars or fall back from a missing high to close. Both now require 35 valid OHLC bars before calculating the 35-bar high.
+- **Finding 26 — technical history crossed missing/invalid archive sessions:** technical indicators and historical signal generation previously filtered only valid traded rows, allowing an older bar to fill the lookback across a missing/invalid Bhavcopy file or invalid/conflicting row. A shared contiguous-history helper now resets the technical segment after the latest unavailable archive session or present invalid row; a missing symbol row in a validated file remains a no-trade gap and does not reset it. The helper is wired into screener, historical signals, T1/T2 snapshots, relative strength, and Stock Detail history.
 - No EMA/RSI/ATR formula, scoring weight, tier threshold, or position-size threshold was changed. This pass changes only sample sufficiency and source validity.
 
 ### Verification
-- PR #41 contains the isolated initial Module 6 integrity fixes and regression tests. Do not mark Module 6 complete until full CI passes and the remaining technical setup consumers are audited.
-- Next: inspect EMA21/EMA44 cross timing, 20/35/44/200 lookback alignment, missing Bhavcopy session handling for technical indicators, and historical breakout/retet/pullback setup conditions.
+- PR #41 merged as `de3726f82383ab437ac346d76b126c60e783109b`; CI run `47975078750` SUCCESS — Official NSE Security Master validation, Typecheck, Lint, unit/regression tests, and Build.
+- PR #42 contains the isolated Module 6 technical-history continuity fix and regression tests. Do not mark Module 6 complete until full CI passes and the remaining technical setup consumers are audited.
+- Next: inspect EMA21/EMA44 cross timing, 20/35/44/200 lookback alignment, and historical breakout/retest/pullback setup conditions.

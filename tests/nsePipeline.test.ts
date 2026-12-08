@@ -593,3 +593,70 @@ describe('Historical backfill and live pipeline integration', () => {
     ]);
   });
 });
+
+
+describe('technical history continuity', () => {
+  it('resets after missing/invalid Bhavcopy sessions but not after a valid no-trade symbol gap', () => {
+    const engine = Object.create(NsePipelineEngine.prototype) as NsePipelineEngine;
+    const internals = engine as unknown as {
+      bhavcopyAudit: {
+        expectedTradingSessionDates: string[];
+        validDates: string[];
+      } | null;
+      sessionDates: string[];
+      getTechnicalTradedHistory: (
+        history: Array<Record<string, unknown>>,
+        asOfDate: string
+      ) => Array<Record<string, unknown>>;
+    };
+    const sessions = Array.from({ length: 25 }, (_, idx) => `2026-01-${String(idx + 1).padStart(2, '0')}`);
+    const bars = sessions.map((date) => ({
+      date,
+      symbol: 'TECHTEST',
+      series: 'EQ',
+      prevClose: 100,
+      open: 100,
+      high: 102,
+      low: 98,
+      close: 101,
+      avgPrice: 101,
+      volume: 1000,
+      turnoverLacs: 1.01,
+      trades: 10,
+      delivQty: 600,
+      delivPct: 60,
+    }));
+    const asOfDate = sessions[sessions.length - 1];
+
+    internals.bhavcopyAudit = {
+      expectedTradingSessionDates: sessions,
+      validDates: sessions.filter((date) => date !== sessions[10]),
+    };
+    internals.sessionDates = internals.bhavcopyAudit.validDates;
+    const afterMissingFile = internals.getTechnicalTradedHistory(bars, asOfDate);
+    assert.equal(afterMissingFile.length, 14);
+    assert.equal(afterMissingFile[0].date, sessions[11]);
+
+    internals.bhavcopyAudit = { expectedTradingSessionDates: sessions, validDates: sessions };
+    internals.sessionDates = sessions;
+    const validNoTradeGap = internals.getTechnicalTradedHistory(
+      bars.filter((bar) => bar.date !== sessions[10]),
+      asOfDate
+    );
+    assert.equal(validNoTradeGap.length, 24, 'A missing symbol row in a validated file is a no-trade gap, not an archive break');
+
+    const conflictingHistory = bars.map((bar, idx) =>
+      idx === 10 ? { ...bar, series: 'UNKNOWN' } : bar
+    );
+    const afterConflict = internals.getTechnicalTradedHistory(conflictingHistory, asOfDate);
+    assert.equal(afterConflict.length, 14);
+    assert.equal(afterConflict[0].date, sessions[11]);
+
+    const malformedHistory = bars.map((bar, idx) =>
+      idx === 10 ? { ...bar, high: 97 } : bar
+    );
+    const afterMalformedBar = internals.getTechnicalTradedHistory(malformedHistory, asOfDate);
+    assert.equal(afterMalformedBar.length, 14);
+    assert.equal(afterMalformedBar[0].date, sessions[11]);
+  });
+});
