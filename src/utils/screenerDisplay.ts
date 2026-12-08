@@ -36,7 +36,7 @@ export function formatDeliveryCategoryLabel(
       return {
         label: '5D Deliv >=60% (A)',
         shortLabel: 'Deliv A',
-        description: '5-day average delivery is at least 60%',
+        description: 'Latest five-session average delivery is at least 60%',
         tone: 'blue',
       };
     case 'B_ONLY':
