@@ -291,8 +291,8 @@ export function calculateWilderRsiSeries(
         }
       }
     } else {
-      const nextAvgGain = (avgGain * prevWeight + currentGain) / period;
-      const nextAvgLoss = (avgLoss * prevWeight + currentLoss) / period;
+      const nextAvgGain: number = ((avgGain as number) * prevWeight + currentGain) / period;
+      const nextAvgLoss: number = ((avgLoss as number) * prevWeight + currentLoss) / period;
       const rsi = computeRsiFromAverages(nextAvgGain, nextAvgLoss);
       if (Number.isFinite(nextAvgGain) && Number.isFinite(nextAvgLoss) && Number.isFinite(rsi)) {
         avgGain = nextAvgGain;
