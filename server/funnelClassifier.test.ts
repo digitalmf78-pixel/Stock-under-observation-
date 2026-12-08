@@ -396,7 +396,40 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
         'NONE',
         `${series} cannot enter the EQ Delivery A/B funnel`
       );
+      const metrics = computeSequentialFunnelMetrics([{
+        symbol: `${series}_TEST`,
+        series,
+        deliveryCategory: 'A_AND_B',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 12,
+        aboveEma21: true,
+        delivQtyRatio: 1.5,
+        rvol: 2,
+        rvolBand: 'HIGH',
+        changePct: 1.5,
+        rsi14: 60,
+        swingTier: 'TIER_1_READY',
+      }]);
+      assert.equal(metrics.funnelStep2FlowCount, 0, `${series} cannot enter sequential delivery flow`);
+      assert.equal(metrics.deliveryAorBUnion, 0);
     }
+    const missingSeriesMetrics = computeSequentialFunnelMetrics([{
+      symbol: 'NO_SERIES',
+      deliveryCategory: 'A_AND_B',
+      liquidityPass: true,
+      liquidityTier: 'STRONG',
+      avgTurnover20DCr: 12,
+      aboveEma21: true,
+      delivQtyRatio: 1.5,
+      rvol: 2,
+      rvolBand: 'HIGH',
+      changePct: 1.5,
+      rsi14: 60,
+      swingTier: 'TIER_1_READY',
+    }]);
+    assert.equal(missingSeriesMetrics.funnelStep2FlowCount, 0);
+    assert.equal(missingSeriesMetrics.deliveryAorBUnion, 0);
   });
 
   it('does not require five rolling windows or a 30-session diagnostic count for T1/T2', () => {
