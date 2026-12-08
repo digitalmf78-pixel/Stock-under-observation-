@@ -439,7 +439,9 @@ export async function listPaperPortfolioSummary(options?: {
             ? 'LIVE_YAHOO'
             : t.exitPriceSource === 'NSE_EOD'
               ? 'NSE_EOD'
-              : 'NSE_EOD',
+              : t.exitPriceSource === 'MANUAL'
+                ? 'MANUAL'
+                : 'DATA NOT AVAILABLE',
         unrealizedPnlInr: null,
         unrealizedPnlPct: null,
       };
