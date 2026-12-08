@@ -21,6 +21,7 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
+import { mergeClientClosedPaperTrade } from './paperTradeSync.ts';
 import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
@@ -942,9 +943,12 @@ export async function syncPaperTrades(options: {
           restored += 1;
           changed = true;
         } else if (existing.status === 'OPEN' && ct.status === 'CLOSED') {
-          // Preserve explicit client-recorded exit if server rolled back before sell
-          byId.set(ct.id, ct);
-          changed = true;
+          // Recover a client-recorded SELL only when immutable server entry basis still matches.
+          const recoveredClosedTrade = mergeClientClosedPaperTrade(existing, ct);
+          if (recoveredClosedTrade) {
+            byId.set(ct.id, recoveredClosedTrade);
+            changed = true;
+          }
         }
       }
     }
