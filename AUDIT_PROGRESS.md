@@ -13,8 +13,8 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Branch: main
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 3 — Delivery A/B (next; not started)
-- Status: Module 1 NSE Universe / EQ Mainboard eligibility, Module 2 Bhavcopy safeguards, and Module 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
+- Current module: Module 4 — RVOL / Volume (next; not started)
+- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
 
 ## Module register
 
@@ -22,7 +22,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | AUDIT IN PROGRESS — 7 TARGETED FIXES (LATEST 4 CI PENDING) | Latest-session gaps, conflicting duplicates, no-trade/corrupt/missing-quantity evidence, non-EQ average inputs, and duplicate quantity baseline rows are guarded. Final CI for latest changes pending. |
+| 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | NOT_STARTED | |
 | 5 | Liquidity / Turnover | NOT_STARTED | |
 | 6 | EMA / Technical Structure | NOT_STARTED | |
@@ -216,7 +216,7 @@ Initial observations (not final findings):
 - Relevant source commits include d04d04bc0a97 (Yahoo provenance), 408ecbd0b343 (duplicate EQ), 40ca68569f93 (unsupported series conflict), 896ec01158b9 / fefdaefcaa4b / 8236b4e44f76 (master parser, sync, and mandatory eligibility), and 5e724a953b22 (load master on both startup paths). Snapshot persistence commit: cb6de7a52325.
 - Final regression test commit: 9483267e8168c45f98e92c559ca8c763451f5e9a. CI run 47869360551 SUCCESS: Typecheck PASS, Lint PASS, 317 tests / 315 pass / 0 fail / 2 skipped, Vite production build PASS. Official NSE master download/validation and refresh workflow run 47868954841 also SUCCESS.
 - One intermediate CI run 47868955153 failed with historical session signal-count mismatches while two tests initialized the shared repository data root; the next full CI run on the subsequent test commit passed without changing production signal/session logic. Keep an eye on this test-only shared-root concurrency symptom; do not weaken session integrity checks.
-- Status: FIX VERIFIED — CI GREEN. Re-audit Module 1 only if its source/dependency changes, a regression appears, or the user explicitly requests it. Next module: Module 3 — Delivery A/B.
+- Status: FIX VERIFIED — CI GREEN. Re-audit Module 1 only if its source/dependency changes, a regression appears, or the user explicitly requests it. Next module: Module 4 — RVOL / Volume.
 
 ## Module 3 — Delivery A/B (audit in progress)
 
@@ -251,7 +251,7 @@ Initial observations (not final findings):
   - Latest full CI run `47877498907` on test commit `060bd12825aa`: official master sync PASS, Typecheck PASS, Lint PASS; regression tests still IN_PROGRESS at ledger update time and Build PENDING. Do not mark these last three fixes CI-verified until this run (or a later full run on the same/newer commit) completes successfully.
   - Additional inconsistency found: a numeric Delivery % was still accepted when the source Bhavcopy row explicitly had `delivQty: null`. Production rows always carry this field (possibly null), so the timeline now rejects numeric Delivery % when delivery quantity is explicitly missing; test fixtures may still omit the optional field. Fix commit `fcd7106d0b65`, regression test commit `98e7d2c31d03`.
   - Latest CI run for this guard is `47878144054` on `98e7d2c31d03`: SUCCESS — 324 tests / 322 pass / 0 fail / 2 skipped; Typecheck PASS, Lint PASS, Vite production build PASS. Earlier run `47877451189` had an unrelated shared-root historical session count mismatch (`422 !== 423`) in `institutionalFootprintEngine.test.ts`; later full run passed.
-- Status: AUDIT IN PROGRESS — continue checking no-trade/corrupt delivery rows, series transitions, IPO history boundaries, and all A/B consumer paths before closing Module 3.
+- Status: FIX VERIFIED — CI GREEN. Re-audit Module 3 only if its source/dependency changes, a regression appears, or the user explicitly requests it. Next module: Module 4 — RVOL / Volume.
 ### Finding 5 — IPO partial sample was labelled as a 5D average
 - `computeAverageDelivery5D()` previously returned a 2–4 session arithmetic mean for IPOs. The value was passed downstream as `avgDeliv5D` and could be described in accumulation evidence as “5D Avg Delivery”, despite containing fewer than five sessions.
 - This did not independently pass Delivery A/B (which already requires five consecutive valid EQ sessions), but it exposed a misleading partial metric and violated the five-session data contract.
@@ -265,5 +265,15 @@ Initial observations (not final findings):
 - This did not change the derived A/B percentage directly, but it hid contradictory source evidence and was inconsistent with `normalizeTimeline()` and the delivery-quantity ratio path.
 - Fixed on `audit/ipo-five-session-average`: preserve `volume`, `trades`, and `delivQty` in normalized timeline rows and require all supplied source evidence to agree for same-date duplicates; conflicting duplicates become `CONFLICT` with null Delivery %.
 - Regression test uses equal 80% Delivery % but different volume/trades/delivery quantity and verifies `WAIT_FOR_DATA` plus null 5D average.
-- CI run for the latest source/test commits is queued as `47880578846` on `3a9c818f1856`; do not mark Finding 6 verified until full CI passes.
-- Status: AUDIT IN PROGRESS — IPO partial-average fix CI-verified; duplicate-source-evidence fix pending CI; continue remaining series-transition and A/B consumer-path review before closing Module 3.
+- CI run `47880725398` on `acf78912a1fd` SUCCESS: 324 tests / 322 pass / 0 fail / 2 skipped; Typecheck PASS, Lint PASS, Vite build PASS. PR #32 merged to `main` as `39c2ecbdf589`.
+### Finding 7 — Delivery % could disagree with source quantities
+- The timeline validated that `DELIV_QTY` was non-negative and did not exceed `TTL_TRD_QNTY`, but did not verify that the supplied `DELIV_PER` matched `DELIV_QTY / TTL_TRD_QNTY * 100`. A corrupted row could therefore claim high delivery % while raw quantities implied a much lower percentage.
+- The direct public `computeDeliveryCategoryAtSlice()` path also relied on callers using `buildSeriesDeliveryTimeline()` for raw source validation; it did not independently reject contradictory activity/quantity fields.
+- The repository's actual cached NSE sample `data/cache/delivery/sec_bhavdata_full_30112026.csv` was checked: 2,795 EQ rows with valid quantities; no row differed by more than 0.02 percentage points, and maximum observed rounding difference was 0.005. A 0.01 percentage-point tolerance is used to accommodate two-decimal source rounding and floating-point representation.
+- Fix in progress on `audit/delivery-source-consistency`: centralize source-evidence validation; reject non-positive volume/trades, invalid delivery quantity, and percentage/quantity disagreement in timeline construction, direct A/B evaluation, and 5D average calculation.
+- Regression coverage includes mismatched raw percentage/quantity (must WAIT / null) and a real-data-shaped rounded row (must remain valid).
+- Initial CI run `47881878961` on `7838393f479f` exposed two old synthetic pipeline fixtures whose raw quantity ratios contradicted their `DELIV_PER`; the fixtures were corrected without weakening validation. That run also had an unrelated Fundamental Deep Audit session-count mismatch (`545 !== 547`).
+- Latest CI run `47882646491` on `68fcf8bdac12` SUCCESS: 324 tests / 322 pass / 0 fail / 2 skipped; Typecheck PASS, Lint PASS, Vite build PASS.
+- Production consumers reviewed: signal generation, screener classification, and final selection all build the shared delivery timeline; rolling streak requires five consecutive qualifying windows.
+- No Delivery A/B thresholds, tier thresholds, scoring, or unrelated scanner filters changed.
+- Status: FIX VERIFIED — CI GREEN. PR #33 is ready to merge after this ledger update's CI verification.

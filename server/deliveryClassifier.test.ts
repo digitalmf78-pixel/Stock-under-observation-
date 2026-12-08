@@ -276,6 +276,42 @@ describe('Delivery A/B over the latest five consecutive trading sessions', () =>
       'WAIT_FOR_DATA'
     );
 
+    const inconsistentPercentage = base.map((row, idx) => ({
+      ...row,
+      volume: 100_000,
+      trades: 1_000,
+      delivQty: idx === 4 ? 20_000 : 80_000,
+      delivPer: 80,
+    }));
+    const inconsistentTimeline = buildSeriesDeliveryTimeline(inconsistentPercentage, 'EQ');
+    assert.equal(inconsistentTimeline[4].delivPer, null);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(inconsistentTimeline, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(computeAverageDelivery5D(inconsistentTimeline, false, base[4].date), null);
+
+    // Direct public calculation paths must apply the same raw-source integrity checks.
+    assert.equal(
+      computeDeliveryCategoryAtSlice(inconsistentPercentage, base[4].date, false).deliveryCategory,
+      'WAIT_FOR_DATA'
+    );
+    assert.equal(computeAverageDelivery5D(inconsistentPercentage, false, base[4].date), null);
+
+    // Real NSE data is rounded to two decimals; this valid rounded percentage must remain accepted.
+    const roundedValid = base.map((row) => ({
+      ...row,
+      volume: 43_393,
+      trades: 1_714,
+      delivQty: 24_470,
+      delivPer: 56.39,
+    }));
+    assert.equal(computeAverageDelivery5D(roundedValid, false, base[4].date), 56.39);
+    assert.equal(
+      computeDeliveryCategoryAtSlice(roundedValid, base[4].date, false).deliveryCategory,
+      'NONE'
+    );
+
     const missingDeliveryQuantity = base.map((row, idx) => ({
       ...row,
       volume: 100_000,
