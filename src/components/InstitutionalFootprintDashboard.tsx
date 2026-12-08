@@ -101,10 +101,10 @@ export function InstitutionalFootprintDashboard({
     }
   };
 
-  const initialScanRef = useRef(true);
+  const initialScanRef = useRef<number | null>(null);
   useEffect(() => {
-    const forceRefresh = !initialScanRef.current;
-    initialScanRef.current = false;
+    const forceRefresh = initialScanRef.current !== null || externalReloadSeq > 0;
+    initialScanRef.current = externalReloadSeq;
     void fetchScan(forceRefresh, minTurnover20DCr, minTurnover60DCr);
   }, [externalReloadSeq]);
 
