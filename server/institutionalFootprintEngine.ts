@@ -1083,7 +1083,7 @@ export function evaluateBreakoutConfirmation(params: {
   const alignedVolume = alignHistoryToSessions(params.history, params.marketSessionDates, 21, params.asOfDate);
   const volumeWindowValid = alignedVolume && alignedVolume.every((bar) =>
     bar !== null &&
-    typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
+    typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume > 0
   );
   const avgVol20 = volumeWindowValid
     ? (alignedVolume as DailyBhavRow[]).slice(0, 20).reduce((sum, bar) => sum + (bar.volume as number), 0) / 20
