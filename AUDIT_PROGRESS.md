@@ -11,11 +11,11 @@ This file is the persistent audit ledger. Update it after each isolated module a
 
 ## Current scope
 - Product: NSE V8 scanner only
-- Working branch: `audit/rvol-duplicate-volume-guard` (PR #34; open, not merged)
-- Main sync target: `d6ddc21dd05deb516377f9a85b079f91d9c8abd5`
-- Current source revision: `44ebd0a529ed9a7d293b999de2d280fc9b1692dc`
-- Current module: Module 8 — T1 / T2 / T3 classification (in progress; PR #34 synchronization and CI verification pending)
-- Status: Modules 1–5 and 7 are recorded as CI-verified on `main`. Module 6 contains newer standard-period, Bhavcopy-only EMA200, ATR OHLC, and series-integrity changes from `main`; verify these on the synchronized PR head before marking complete. Module 8 classification audit remains in progress. No ECMS work.
+- Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
+- Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
+- Current source revision: `ddffd96bfad5eacdf05a4ea37a24017d8a47cb3b`
+- Current module: Module 6 — EMA / Technical Structure, with a Delivery display-integrity follow-up tracked separately below; PR #43 full CI verification pending.
+- Status: Modules 1–5 and 7 have prior CI-verified records on `main`. Module 6 EMA/RSI series-isolation integration verification is in progress. Module 3 core delivery safeguards were previously CI-verified, but a new source-to-UI display-integrity follow-up is in progress on PR #43. Module 8 remains in progress; do not start or close another module until the current audit sequence is complete. No ECMS work.
 
 ## Module register
 
@@ -23,7 +23,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
+| 3 | Delivery A/B | CORE FIX VERIFIED — DISPLAY FOLLOW-UP IN PROGRESS | Core delivery safeguards remain verified; PR #43 adds source-validated Delivery % to Screener, Stock Detail history/summary, signal diagnostics, T1/T2 snapshot, and BE/BZ watch display. Existing 75% quantity-baseline coverage unchanged. Full CI pending. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
 | 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, and non-directional flat-close volume handling have regression coverage. |
@@ -469,3 +469,27 @@ Initial observations (not final findings):
 
 
 - CI failure triage (Run #47988897974; PR head `c97d249a9e206d5a00c3a50c057724fdf8504fa2`): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; full tests FAIL (366 total, 354 passed, 10 failed, 2 skipped); Build SKIPPED because the full test step failed. The 10 failing assertions are outside the EMA21/RSI14 scoped regression: Delivery Quantity baseline/calendar (2), Funnel classification/selection (5), RVOL market-calendar/source integrity (1), and volume/turnover/delivery baseline plus the nested pipeline assertion (2). The mixed EQ/BE Stock Detail EMA21=110 / RSI14=100 regression, short-history IPO warm-up guard, and direct EMA/RSI formula/integrity tests pass. Focused workflow run `47988897955` on the latest PR head completed SUCCESS, including focused tests, Typecheck, Lint, official NSE Security Master validation, and independent Vite build. Therefore EMA21/RSI14 scoped checks are green, but full-repository CI remains red due to failures in other modules; do not modify those modules inside this audit. EMA21/RSI14 audit remains OPEN pending resolution/approved handling of full-suite baseline failures; PR #43 remains draft/open/unmerged. No second audit started.
+
+
+## Module 3 — Delivery display-integrity follow-up (2026-12-08)
+
+### Source-to-UI finding
+- Audited the path from NSE `DELIV_QTY`, `TTL_TRD_QNTY`, and `DELIV_PER` in `server/liveFetcher.ts` through `server/nsePipeline.ts`, `server/deliveryClassifier.ts`, the `ScreenerRow` API data, and `src/components/ScreenerView.tsx` / `src/components/StockDetailView.tsx`.
+- `buildSeriesDeliveryTimeline()` already rejected source rows when `DELIV_PER` disagreed with `(DELIV_QTY / TTL_TRD_QNTY) * 100` within the existing 0.01 percentage-point tolerance. Delivery A/B and 5D average therefore failed closed correctly.
+- Finding: some UI-facing output paths still copied `latest.delivPer` directly from the raw Bhavcopy row, bypassing the validated timeline. A mismatched raw percentage could therefore be displayed even while Delivery A/B was WAIT / unavailable.
+- No Delivery A/B rule, quantity-ratio rule, selection threshold, tier criterion, or filter was changed.
+
+### Fixes committed on PR #43 branch
+- `dfa585a803fda534e9a6aecd35b9d19cf921b5b6`: route latest Delivery % values through the source-validated delivery timeline for signal diagnostics, Screener rows, and T1/T2 snapshots.
+- `196253d0026bf6c9c990213b4b0ab44547f52298`: validate Stock Detail historical Delivery % by selected traded series and validate BE/BZ watch display values before rendering.
+- `1fb17a03b3c1467292a76caab5e4bf4c8c8d3f0b` and `5f3df84d1e477e3a452bc38a622524366aca129e`: add an end-to-end malformed-delivery-percentage fixture and assert that Screener and Stock Detail expose null rather than the unverified raw value.
+- `ddffd96bfad5eacdf05a4ea37a24017d8a47cb3b`: correct the ZERO_DELIV test fixture to provide 15 known prior observations out of 20, satisfying the existing 75% coverage requirement. The fixture previously supplied only 12/20 and expected a ratio despite the production coverage rule; no production threshold was changed.
+
+### Verification status
+- On earlier full CI run `47991900123` (head `970a42528849c957c625cbf482d5521c8e1d10f5`): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; tests FAILED with 356 pass, 8 fail, 2 skipped. The two DeliveryClassifier baseline/calendar fixture failures addressed by `970a425` no longer appeared in that run; the remaining Delivery Quantity ratio fixture coverage mismatch was corrected in `ddffd96`.
+- Focused EMA/RSI workflow run `47992717142` on head `ddffd96` completed SUCCESS (independent build, typecheck, lint, focused indicator tests, security master validation).
+- Full CI run `47992717141` on head `ddffd96` is still running at the time of this ledger entry; Typecheck and Lint passed, unit/regression tests are in progress, Build pending. Do not mark the Delivery display follow-up complete until the full run passes and the new integration regression is confirmed green.
+- Other failures in the earlier full CI run concerned Funnel/selection and RVOL calendar tests; do not alter stock-selection logic. Investigate those only in their own sequential audits after this audit is closed.
+
+### Status
+- DELIVERY DISPLAY FOLLOW-UP — FIX COMMITTED, FULL CI VERIFICATION PENDING. Keep PR #43 draft and unmerged until all current audit checks are complete.
