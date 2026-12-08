@@ -3779,7 +3779,7 @@ function buildOpenSourceResearchBrief(
     `Brent: ${p2.brentFlag}`,
   ].join(' · ');
 
-  const riskPlan = `Paper Entry ₹${bot.phase7Risk.entryPrice.toFixed(2)} · Stop ₹${bot.phase7Risk.stopLoss.toFixed(2)} (-${bot.phase7Risk.stopPct}%) · Target 15–25% (₹${bot.phase7Risk.target15Pct.toFixed(2)}–₹${bot.phase7Risk.target25Pct.toFixed(2)}) · Suggested Size ${bot.phase7Risk.suggestedPositionSizePct}% (+20% Trail BE @ ₹${bot.phase7Risk.trailingBreakevenTriggerPrice.toFixed(2)}).`;
+  const riskPlan = `EOD Reference Entry ₹${bot.phase7Risk.entryPrice.toFixed(2)} · EOD Targets +15–25% (₹${bot.phase7Risk.target15Pct.toFixed(2)}–₹${bot.phase7Risk.target25Pct.toFixed(2)}) · Stop ₹${bot.phase7Risk.stopLoss.toFixed(2)} (-${bot.phase7Risk.stopPct}%) · Suggested Size ${bot.phase7Risk.suggestedPositionSizePct}% (+20% Trail BE @ ₹${bot.phase7Risk.trailingBreakevenTriggerPrice.toFixed(2)}). Paper BUY entry may use a live quote override; check quote freshness.`;
 
   const missingParts: string[] = [];
   if (val.evToEbitda5YrAvg === null) missingParts.push('Historical EV/EBITDA Avg');
