@@ -577,6 +577,29 @@ describe('Fail-closed tier count reconciliation', () => {
     assert.equal(metrics.rvolWaitInLiquidUnion, 1);
   });
 
+  it('excludes legacy B_ONLY from current delivery funnel counts', () => {
+    const metrics = computeSequentialFunnelMetrics([{
+      symbol: 'LEGACY_B_ONLY',
+      series: 'EQ',
+      deliveryCategory: 'B_ONLY',
+      liquidityPass: true,
+      liquidityTier: 'STRONG',
+      avgTurnover20DCr: 2,
+      aboveEma21: true,
+      delivQtyRatio: 1.3,
+      rvol: 1.1,
+      changePct: 0.5,
+      rsi14: 55,
+      swingTier: 'TIER_2_ACCUMULATION',
+    }]);
+
+    assert.equal(metrics.deliveryAorBUnion, 0);
+    assert.equal(metrics.deliveryBOnly, 0);
+    assert.equal(metrics.funnelStep2FlowCount, 0);
+    assert.equal(metrics.tier2AccumulationCount, 0);
+    assert.equal(metrics.tieredWatchlistCount, 0);
+  });
+
   it('recomputes cached tier labels from explicit data and demotes incomplete T1/T2 to NONE or T3', () => {
     const rows: SequentialFunnelRowInput[] = [
       {
