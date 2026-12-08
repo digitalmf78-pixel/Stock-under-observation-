@@ -28,6 +28,7 @@ import {
   calculateLatestWilderRsi,
   calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedLatestRvol,
+  selectTradedPriceBarsForSeries,
   calculateMarketAlignedRvolSeries,
   calculateUpDownVolumeRatio10D,
   calculateMarketAlignedReturnPct,
@@ -3063,7 +3064,7 @@ export class NsePipelineEngine {
                 listingAnchorDate
               );
 
-              const tradedHist = hist.filter(isTradedPriceBar);
+              const tradedHist = selectTradedPriceBarsForSeries(hist, latest.series) ?? [];
               const closes = tradedHist.map((d) => d.close as number);
               // EMA21 is a real 21-traded-session indicator, not a shortened EMA proxy.
               // Insufficient history remains unavailable and cannot qualify a setup.
@@ -4499,7 +4500,7 @@ export class NsePipelineEngine {
 
       // Technical Swing Indicators isolated from zero-volume/no-trade carry-over sessions
       const latestTraded = isTradedPriceBar(latest);
-      const tradedHistory = history.filter(isTradedPriceBar);
+      const tradedHistory = selectTradedPriceBarsForSeries(history, latest.series) ?? [];
       const closes = tradedHistory.map((d) => d.close as number);
       const refTradedClose = latestTraded && latest.close !== null ? latest.close : null;
 
@@ -7040,7 +7041,7 @@ export class NsePipelineEngine {
       );
       if ((delivQtyRatio ?? 0) < 1.2) continue;
 
-      const tradedHistory = history.filter(isTradedPriceBar);
+      const tradedHistory = selectTradedPriceBarsForSeries(history, latest.series) ?? [];
       const closes = tradedHistory.map((d) => d.close as number);
       const ema21Series = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
       const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
