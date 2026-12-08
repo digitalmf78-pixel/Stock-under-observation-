@@ -2200,6 +2200,7 @@ export interface PaperStrategyStat {
   avgReturnPct: number | null;
   avgRMultiple: number | null;
   profitFactor: number | null;
+  profitFactorIsInfinite: boolean;
   openMtmComplete: boolean;
 }
 
@@ -2220,6 +2221,7 @@ export interface PaperPortfolioSummary {
     avgLossPct: number | null;
     avgRMultiple: number | null;
     profitFactor: number | null;
+    profitFactorIsInfinite: boolean;
     openCapitalInr: number;
     closedInvestedCapitalInr: number;
     totalInvestedCapitalInr: number;
