@@ -522,3 +522,14 @@ Initial observations (not final findings):
 - One RVOL assertion (server/technicalIndicators.test.ts:307) adds 2026-10-22 while asOfDate is 2026-10-21. calculateMarketAlignedLatestRvol() intentionally ignores rows later than asOfDate before checking session membership; calculateMarketAlignedRvolSeries() validates all supplied rows and rejects the same off-calendar date. The two APIs therefore have different future-row handling. The test should use an off-calendar date at or before as-of to test historical source corruption, rather than expecting a future row to invalidate an as-of calculation.
 - Proposed corrections are confined to test fixtures/assertions to align tests with already-documented contracts. No tier thresholds, filters, T1/T2/T3 rules, Delivery A/B criteria, RVOL calculation, or production behavior should be changed.
 - Status: ROOT CAUSES IDENTIFIED — TEST-ONLY CORRECTIONS NOT YET APPLIED. Keep PR #43 Draft/Open/Unmerged; full CI is still red and build was skipped. Do not mark the audit or PR complete.
+## PR #43 CI Run #532 — test-contract corrections applied (verification pending)
+
+- Commit `0ea9c8225c7c8cb2ff75e4a100504057c70c72eb`: test-only corrections in `server/funnelClassifier.test.ts`.
+- Updated the NaN Delivery Quantity Ratio assertion to expect documented T3 fallback where numeric RVOL remains >1.50 and candle remains green; T1/T2 remain blocked.
+- Added unique symbols to the eight sequential-funnel fixture rows so they satisfy the production identity requirement. Expected funnel counts are unchanged.
+- Updated legacy B_ONLY tier expectations: B_ONLY cannot satisfy Delivery A/B for T1/T2, but independent high RVOL + green candle evidence still qualifies for T3.
+- Updated BE/BZ sequential-flow expectations to allow the documented supported T2T T3 watch flow while preserving zero Delivery A/B union; SM/ST/ETF remain excluded.
+- Commit `f7f36c6817dc1ae461db7d5b04922becf79a10ed`: test-only correction in `server/technicalIndicators.test.ts`; changed the malformed off-calendar RVOL source row from future date 2026-10-22 (after asOfDate 2026-10-21) to historical date 2026-09-30, so the test checks historical source corruption instead of future-row filtering.
+- No production source files, thresholds, filters, T1/T2/T3 criteria, Delivery A/B rules, or RVOL calculation behavior changed in these corrections.
+- CI Run #532 (`47998859708`) full suite and focused EMA/RSI audit run #17 (`47998859597`) were triggered on head `f7f36c6817dc1ae461db7d5b04922becf79a10ed`; both were in progress at ledger update time. Do not claim PASS until completed.
+- Status: test corrections applied; full CI and focused/build verification pending. PR #43 remains Draft/Open/Unmerged; main unchanged.
