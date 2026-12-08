@@ -4964,7 +4964,6 @@ export class NsePipelineEngine {
       isT2tSeries: r.isT2tSeries,
       maxConsecutiveRolling5dGt60: r.maxConsecutiveRolling5dGt60,
       dailyGt60Count: r.dailyGt60Count,
-      valid30dCount: r.valid30dCount,
       valid30dSessions: r.valid30dSessions,
       isIpo: r.isIpo,
       rolling5dGt60Count: r.rolling5dGt60Count,
