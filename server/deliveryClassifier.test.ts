@@ -589,6 +589,30 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(archiveGap.status, 'CORRUPT_DATA');
     assert.equal(archiveGap.ratio, null);
     assert.equal(archiveGap.corruptCount, 1);
+
+    const knownNoTradeRows: DeliveryQuantityInput[] = [
+      ...prior20Dates.slice(0, 5).map((date) => ({ date, delivQty: 0, volume: 0, trades: 0 })),
+      ...prior20Dates.slice(10).map((date) => ({ date, delivQty: 1000, volume: 5000 })),
+      { date: asOfDate, delivQty: 2000, volume: 5000 },
+    ];
+    const knownNoTrade = evaluateDeliveryQuantityRatio(knownNoTradeRows, sessions25, asOfDate, false);
+    assert.equal(knownNoTrade.status, 'OK');
+    assert.equal(knownNoTrade.activeValidCount, 10);
+    assert.equal(knownNoTrade.noTradeCount, 5);
+    assert.equal(knownNoTrade.validCount, 15);
+    assert.equal(knownNoTrade.baselineAvgDelivQty, 1000 * 10 / 15);
+
+    const latestArchiveGap = evaluateDeliveryQuantityRatio(
+      mostlyCoveredRows,
+      sessions25,
+      asOfDate,
+      false,
+      20,
+      undefined,
+      [asOfDate]
+    );
+    assert.equal(latestArchiveGap.status, 'CORRUPT_DATA');
+    assert.equal(latestArchiveGap.ratio, null);
   });
 
   it('rejects corrupt delivery/volume values instead of silently dropping them or clamping to zero', () => {
