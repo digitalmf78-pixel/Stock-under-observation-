@@ -1018,3 +1018,9 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Changed application/script files: `scripts/sync-bhavcopy-archive.ts`; added `server/bhavcopyArchiveRetention.ts` and `server/bhavcopyArchiveRetention.test.ts`. No scanner selection logic, scoring, thresholds, tiers, ranking, or signal behavior changed.
 - Exact code head: `387d02a4537e0b2d5d0a090161b6653dcaaa764e`. Fresh exact-head CI is running: Full CI #814, EMA21/RSI14 #298, Paper Trading #102, Dashboard Refresh #79. Do not mark PASS until all complete successfully.
 - PR #43 remains Draft/Open/Unmerged. Module 12 remains IN_PROGRESS pending these checks plus actual archive workflow execution and GitHub persistence/retention evidence. Main remains untouched; no Google AI Studio sync.
+
+
+### Module 12 — retention retry behavior follow-up (2026-12-08)
+- Refined the new retention guard so an incomplete 220-session window is retried within the existing four-attempt / five-minute retry policy instead of failing immediately on the first incomplete retention result. The workflow still exits non-zero after the final attempt if 220 validated sessions cannot be retained.
+- Latest application/script code head: `d1f00eda5a2d80f21c40ca2f82f31754933c1708`. The prior Full CI #814 and focused #298/#102/#79 runs were associated with the preceding code head `387d02a...` and do not verify this final retry adjustment. Fresh latest-head checks are pending; two focused workflows (EMA21/RSI14 #300 and Dashboard Refresh #81) were observed queued at the time of this note. No PASS claimed for the latest code head.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged; main and Google AI Studio remain untouched.
