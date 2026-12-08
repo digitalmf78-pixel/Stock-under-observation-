@@ -458,6 +458,23 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       'Breakout resistance must use the preceding 25 consecutive NSE sessions'
     );
 
+    const shortBreakout = evaluateBreakoutConfirmation({
+      history: history.slice(-26),
+      marketSessionDates: sessions.slice(-26),
+      asOfDate,
+    });
+    assert.notEqual(shortBreakout.confirmationScore.value, null, 'The original 26-session resistance minimum remains sufficient');
+    assert.equal(shortBreakout.retestConfirmation.value, null, 'Retest stays unavailable without the extra five-session lookback');
+
+    const retestOnlyArchiveGap = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      untrustedArchiveSessionDates: [sessions[30]],
+      asOfDate,
+    });
+    assert.notEqual(retestOnlyArchiveGap.confirmationScore.value, null, 'An archive gap outside the 26-session resistance window must not erase valid breakout evidence');
+    assert.equal(retestOnlyArchiveGap.retestConfirmation.value, null, 'An archive gap in the additional retest lookback blocks only retest confirmation');
+
     const zeroVolumeBreakout = evaluateBreakoutConfirmation({
       history: history.map((bar, index) => index === history.length - 1 ? { ...bar, volume: 0 } : bar),
       marketSessionDates: sessions,
