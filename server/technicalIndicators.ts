@@ -402,6 +402,22 @@ export interface MarketVolumeRow {
   readonly volume: NumericInput;
 }
 
+/**
+ * Keeps volume observations from one NSE series while preserving zero-volume sessions
+ * and malformed source values for the calendar-aligned RVOL validator to handle.
+ * Other-series dates remain absent and therefore cannot contaminate the baseline.
+ */
+export function selectMarketVolumeRowsForSeries(
+  rows: ReadonlyArray<MarketVolumeRow & { readonly series: string }>,
+  expectedSeries: string
+): MarketVolumeRow[] {
+  const series = expectedSeries.trim().toUpperCase();
+  if (!['EQ', 'BE', 'BZ'].includes(series)) return [];
+  return rows
+    .filter((row) => row.series.trim().toUpperCase() === series)
+    .map(({ date, volume }) => ({ date, volume }));
+}
+
 export function calculateMarketAlignedReturnPct(
   rows: ReadonlyArray<{ readonly date: string; readonly close: NumericInput }>,
   marketSessionDates: ReadonlyArray<string>,
