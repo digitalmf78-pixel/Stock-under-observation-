@@ -55,7 +55,7 @@ function assertNeverTier(value: never): never {
 
 /** Delivery qualification accepts A (five-session average) or B (each of five days); B_ONLY is legacy-compatible. */
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
+  return category === 'A_AND_B' || category === 'A_ONLY';
 }
 
 /** Resolve RVOL status from its numeric evidence; a cached HIGH band alone is not proof. */
