@@ -3797,6 +3797,18 @@ function buildOpenSourceResearchBrief(
   };
 }
 
+export function summarizeRecommendedStocksCounts(params: {
+  preScoreCandidateCount: number;
+  successfullyAnalyzedCount: number;
+  returnedPicks: ReadonlyArray<Pick<RecommendedStockPick, 'tier'>>;
+}): Pick<RecommendedStocksResponse, 'scannedUniverseCount' | 'successfullyAnalyzedCount' | 'strictPassCount'> {
+  return {
+    scannedUniverseCount: params.preScoreCandidateCount,
+    successfullyAnalyzedCount: params.successfullyAnalyzedCount,
+    strictPassCount: params.returnedPicks.filter((pick) => pick.tier === 'ALL_FILTER_PASS').length,
+  };
+}
+
 export async function recommendStocksWithOpenAnalysis(options?: {
   limit?: number;
 }): Promise<RecommendedStocksResponse> {
@@ -3996,9 +4008,11 @@ export async function recommendStocksWithOpenAnalysis(options?: {
 
   return {
     generatedAtUtc: new Date().toISOString(),
-    scannedUniverseCount: candidateCount,
-    successfullyAnalyzedCount: analyzed.length,
-    strictPassCount: picks.filter((p) => p.tier === 'ALL_FILTER_PASS').length,
+    ...summarizeRecommendedStocksCounts({
+      preScoreCandidateCount: candidateCount,
+      successfullyAnalyzedCount: analyzed.length,
+      returnedPicks: picks,
+    }),
     regimeVerdict: dashboard.regime.regimeVerdict,
     picks,
   };
