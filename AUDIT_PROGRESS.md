@@ -928,3 +928,11 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Main-only UI/chart work: preserve and reconcile, not yet integrated.
 - Main CI: FAIL (#800); audit-branch exact-head CI still not verified after the latest application-code checkpoint.
 - Module 12 remains IN_PROGRESS. Main untouched; PR remains unmerged; no stock-selection logic, thresholds, scoring, tiers, or signals changed.
+
+
+## Module 12 — Audited branch CI checkpoint vs main baseline (2026-12-08)
+
+- Exact audit application-code checkpoint `a8bfb360adbe84dc412701d642f4f48b0232f64f` has CI #799 PASS, plus focused EMA21/RSI14 #284 PASS, Paper Trading #87 PASS, and Dashboard Refresh #64 PASS.
+- Compared `a8bfb360...` to the subsequent application checkpoint `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`: GitHub reports only two audit documentation files changed (`AUDIT_PROGRESS.md` and `audits/module-12-ci-runtime-followup-2026-12-08.md`), with no application source/test changes. Later commits `cf09c689...` and `920787c...` are also audit-ledger-only documentation updates. Thus the code tree currently under review is unchanged from the exact green #799 code checkpoint; however GitHub did not report a new run for the docs-only heads.
+- Main CI #800 failure is not a clean apples-to-apples code regression from the main-only chart patch. Main and audit branch share identical `server/deliveryClassifier.ts` and `server/funnelClassifier.ts` blobs at this checkpoint, while their regression test files differ. The audited branch test fixtures explicitly correct the minimum valid EQ baseline sample (15 valid EQ sessions rather than 10), avoid a date that is in fact a valid NSE session, and assert the documented T3 fallback when DeliveryQty ratio is invalid while T1/T2 remain blocked. Branch `technicalIndicators.ts` also differs from main, and branch's #799 CI had passed. Do not copy main's stale test expectations over the audited branch, and do not change production selection criteria to satisfy stale tests.
+- This confirms the audited branch's code/test checkpoint is green, while main's older divergent baseline currently fails. Reconciliation still requires preserving the main-only chart improvements and freshest data while retaining the audited branch's validated source/test updates; no safe automatic merge has been performed.
