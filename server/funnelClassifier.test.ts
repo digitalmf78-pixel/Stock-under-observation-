@@ -416,6 +416,52 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
 
 
 describe('Fail-closed tier count reconciliation', () => {
+  it('fails closed when duplicate symbols carry conflicting tier evidence', () => {
+    const conflictingRows: SequentialFunnelRowInput[] = [
+      {
+        symbol: 'DUPLICATE_CONFLICT',
+        series: 'EQ',
+        deliveryCategory: 'A_AND_B',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 12,
+        aboveEma21: true,
+        delivQtyRatio: 1.4,
+        rvol: 1.8,
+        rvolBand: 'HIGH',
+        changePct: 1.2,
+        rsi14: 60,
+        swingTier: 'TIER_1_READY',
+      },
+      {
+        symbol: 'DUPLICATE_CONFLICT',
+        series: 'EQ',
+        deliveryCategory: 'NONE',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 12,
+        aboveEma21: false,
+        delivQtyRatio: 0.8,
+        rvol: 1.1,
+        rvolBand: 'LOW',
+        changePct: -0.5,
+        rsi14: 40,
+        swingTier: 'NONE',
+      },
+    ];
+
+    const counts = computeFunnelTierCounts(conflictingRows);
+    assert.equal(counts.universeMainboard, 1);
+    assert.equal(counts.tieredWatchlistCount, 0);
+    assert.equal(counts.noneCount, 1);
+
+    const metrics = computeSequentialFunnelMetrics(conflictingRows);
+    assert.equal(metrics.universeMainboard, 1);
+    assert.equal(metrics.funnelStep2FlowCount, 0);
+    assert.equal(metrics.sequentialTieredCount, 0);
+    assert.equal(metrics.tieredWatchlistCount, 0);
+  });
+
   it('does not use cached tier labels or bands when numeric delivery/RVOL evidence is missing', () => {
     assert.equal(
       isDelivQtyExpanding({ delivQtyRatio: undefined, swingTier: 'TIER_2_ACCUMULATION' }),
