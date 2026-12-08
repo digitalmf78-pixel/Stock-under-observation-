@@ -301,7 +301,7 @@ export class NsePipelineEngine {
   private bseScripSymbols = new Set<string>();
   private latestBhavcopySeriesBySymbol = new Map<string, { date: string; series: string }>();
   private seriesConflictBySymbol = new Map<string, { date: string; series: string[] }>();
-  private yahooEma200BySymbol = new Map<string, number>();
+  private yahooEma200BySymbol = new Map<string, { value: number; latestDate: string }>();
   private niftyBenchmarkBars: NiftyBenchmarkBar[] = [];
   private catalystEventsBySymbol = new Map<string, HistoricalCatalystEvent[]>();
   private warmupPromise: Promise<void> | null = null;
@@ -494,25 +494,48 @@ export class NsePipelineEngine {
   }
 
   private loadYahooEma200Cache(root: string): void {
+    this.yahooEma200BySymbol.clear();
     const file = path.join(root, 'data', 'research', 'bot_yahoo_cache.json');
     if (!fs.existsSync(file)) return;
     try {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<
         string,
-        { bars?: Array<{ close?: number }> }
+        { bars?: Array<{ date?: string; close?: number }> }
       >;
       if (!parsed || typeof parsed !== 'object') return;
       for (const [sym, entry] of Object.entries(parsed)) {
         const bars = Array.isArray(entry?.bars) ? entry.bars : [];
-        const closes = bars
-          .map((b) => (typeof b?.close === 'number' && b.close > 0 ? b.close : null))
-          .filter((v): v is number => v !== null);
-        if (closes.length >= 200) {
-          const ema200Series = this.computeEmaSeries(closes, 200);
-          const lastVal = ema200Series[ema200Series.length - 1] ?? null;
-          if (lastVal !== null && Number.isFinite(lastVal)) {
-            this.yahooEma200BySymbol.set(sym.trim().toUpperCase(), Number(lastVal.toFixed(2)));
+        if (bars.length < 200) continue;
+
+        const normalized = bars.map((bar) => ({
+          date: typeof bar?.date === 'string' ? bar.date : '',
+          close: bar?.close,
+        }));
+        const allRowsValid = normalized.every((bar) =>
+          /^\\d{4}-\\d{2}-\\d{2}$/.test(bar.date) &&
+          typeof bar.close === 'number' &&
+          Number.isFinite(bar.close) &&
+          bar.close > 0
+        );
+        if (!allRowsValid) continue;
+
+        let strictlyAscending = true;
+        for (let i = 1; i < normalized.length; i++) {
+          if (normalized[i].date <= normalized[i - 1].date) {
+            strictlyAscending = false;
+            break;
           }
+        }
+        if (!strictlyAscending) continue;
+
+        const closes = normalized.map((bar) => bar.close as number);
+        const ema200Series = this.computeEmaSeries(closes, 200);
+        const lastVal = ema200Series[ema200Series.length - 1] ?? null;
+        if (lastVal !== null && Number.isFinite(lastVal)) {
+          this.yahooEma200BySymbol.set(sym.trim().toUpperCase(), {
+            value: Number(lastVal.toFixed(2)),
+            latestDate: normalized[normalized.length - 1].date,
+          });
         }
       }
     } catch {
@@ -4506,10 +4529,25 @@ export class NsePipelineEngine {
       const ema200Series = closes.length >= 200 ? this.computeEmaSeries(closes, 200) : [];
       const bhavEma200 =
         ema200Series.length > 0 ? (ema200Series[ema200Series.length - 1] ?? null) : null;
+      const cachedYahooEma200 = this.yahooEma200BySymbol.get(sym) ?? null;
+      const freshYahooEma200 =
+        cachedYahooEma200 && cachedYahooEma200.latestDate === this.latestSessionDate
+          ? cachedYahooEma200
+          : null;
       const ema200 =
         bhavEma200 !== null
           ? Number(bhavEma200.toFixed(2))
-          : (this.yahooEma200BySymbol.get(sym) ?? null);
+          : (freshYahooEma200?.value ?? null);
+      const ema200Source =
+        bhavEma200 !== null
+          ? 'NSE_BHAVCOPY'
+          : freshYahooEma200
+            ? 'YAHOO_CACHE'
+            : 'UNAVAILABLE';
+      const ema200AsOfDate =
+        bhavEma200 !== null
+          ? this.latestSessionDate
+          : (freshYahooEma200?.latestDate ?? null);
       const aboveEma200 = ema200 !== null && refTradedClose !== null ? refTradedClose > ema200 : null;
       const ema21Strict =
         ema21FullSeries.length > 0 ? (ema21FullSeries[ema21FullSeries.length - 1] ?? null) : null;
@@ -4824,6 +4862,8 @@ export class NsePipelineEngine {
         ema21,
         ema44,
         ema200,
+        ema200Source,
+        ema200AsOfDate,
         aboveSma20,
         aboveEma21,
         aboveEma44,
