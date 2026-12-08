@@ -812,3 +812,17 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - New CI on test commit `a023045` is running; no PASS claim until exact-head CI completes. PR #43 remains Draft/Open/Unmerged; `main` unchanged.
 - Additional EOD-boundary review: `resolveLatestExpectedEodDate()` computes IST minutes but the current default decision is based on whether today's Bhavcopy is already cached; the calculated time is not used. This avoids prematurely marking today's file missing before publication, but after the expected publication window a still-missing EOD can remain outside the expected-session continuity set. `syncLatestBhavcopiesCatchup()` separately emits a pending-publication note when today's file is unavailable. Treat this as an open date/continuity behavior requiring deterministic tests at pre-publication and post-publication boundaries before changing it; no threshold or stock-selection rule has been altered.
 - CI recheck on source/test commit `a023045`: focused Dashboard, EMA21/RSI14, and Paper Trading workflows all SUCCESS; full CI run `48057623561` remains `in_progress` in unit/regression tests, with build pending. Do not close Module 12 or merge PR #43 yet.
+
+
+### Module 12 — deterministic NSE EOD publication boundary fix (2026-12-08)
+
+- Completed the previously open time-boundary review in `resolveLatestExpectedEodDate()`.
+- Root cause: the resolver calculated IST minutes but did not use them. With no explicit `asOfEodClosed`, today's session was included only when today's Bhavcopy was already cached; therefore an absent current-day EOD file could remain outside the expected-session continuity set even after the normal NSE publication window.
+- Updated the default behavior: before ~18:00 IST, today's trading session is not marked missing unless its Bhavcopy is already validated/cached; from ~18:00 IST onward, today's trading session is included in the expected continuity set. Explicit `asOfEodClosed: true/false` continues to override the clock-derived default.
+- Added an injectable `now` argument to the resolver and exported it for deterministic unit testing; production callers continue using the real clock by default.
+- Added regression tests for 17:59 IST, 18:00 IST, an already-cached current-day Bhavcopy before publication, and both explicit EOD override values.
+- Source commit: `7d2542c`; test commit: `10288d5` (audit branch only).
+- This is date/continuity behavior only. No stock-selection criteria, thresholds, scoring, ranking, eligibility, or signal rules were changed.
+- CI for the new exact test head is pending; do not claim PASS until the full workflow completes.
+- Clarification on the earlier Full CI failure `48057623561`: its checkout was the older PR merge snapshot `61007b7` (branch head `e56b4ea`), not the later date-validation commit. The exact `a023045` merge snapshot `82271cf` completed Full CI successfully in run `48057535634` (447 passed, 0 failed, 2 skipped; build passed). This does not substitute for CI on the new publication-boundary commits.
+- Module 12 remains IN_PROGRESS. Runtime deployment/reload evidence and final closure footprint remain outstanding. PR #43 remains Draft/Open/Unmerged; `main` unchanged.
