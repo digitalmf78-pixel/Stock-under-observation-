@@ -560,7 +560,7 @@ export class NsePipelineEngine {
   }
 
   public getCachedSessionCount(): number {
-    return this.sessionDates.length;
+    return this.bhavcopyAudit?.validatedFileCount ?? this.sessionDates.length;
   }
 
   public isRecentHistoryComplete(): boolean {
@@ -5457,7 +5457,7 @@ export class NsePipelineEngine {
 
     this.overviewCache = {
       latestSessionDate: this.latestSessionDate,
-      sessionsLoaded: this.sessionDates.length,
+      sessionsLoaded: this.bhavcopyAudit?.validatedFileCount ?? this.sessionDates.length,
       sessionDateRange: {
         from: this.sessionDates[0] || '',
         to: this.latestSessionDate,
