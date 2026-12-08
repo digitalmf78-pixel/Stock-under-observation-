@@ -285,8 +285,8 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
             <option value="ALL">All Delivery Categories</option>
             <option value="A">Category A</option>
             <option value="B">Category B</option>
-            <option value="A_AND_B">A_AND_B (all 5 sessions >=60%)</option>
-            <option value="A_ONLY">A_ONLY (5-session average >=60%)</option>
+            <option value="A_AND_B">A_AND_B (all 5 sessions &gt;=60%)</option>
+            <option value="A_ONLY">A_ONLY (5-session average &gt;=60%)</option>
           </select>
         </div>
 
