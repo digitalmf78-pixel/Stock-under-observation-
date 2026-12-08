@@ -958,3 +958,11 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - First integrated Full CI run 48087001679 reached typecheck and reported four TS2593 errors in tests/stockActionPlanAndChartData.test.ts. The new tests used test() although this file explicitly imports describe/it from node:test.
 - Corrected the four new test declarations to it() and added an explicit rrValid=false Pre-Result regression case. The errors were test-harness identifiers, not production-code type errors; fresh exact-head Full CI and focused audits are required before PASS.
 - The production code, data reconciliation, 220-session delivery set, and main-branch preservation remain unchanged by this test-only correction. Module 12 remains IN_PROGRESS; archive runtime evidence remains outstanding; do not merge PR #43 yet.
+
+
+### Module 12 — latest dashboard and archive runtime recheck (2026-12-08)
+- Connected AI Studio read-only snapshot: Latest EOD 2026-12-08; 230 cached sessions (2026-01-01 to 2026-12-08). The previously seen invalid-repository warning was not present in this extracted snapshot, but no reload POST response, archivePersistence status, deployed source SHA, or dispatch run ID was exposed.
+- GitHub Actions queries for `workflow_dispatch` and `schedule` associated with current main head `f6cea27a4af4729441a01239fab8ed54d1dff369` returned no runs. Successful archive dispatch/persistence is not proven.
+- Static review confirms archive workflow exists and its write permission/checkout/commit path is configured. Dispatch code defaults to the expected repo/workflow/main and tests cover owner/repo, HTTPS and SSH normalization plus missing-token/403 cases. Runtime secret values are inaccessible and must not be requested.
+- PR #43 is Open/Draft/Unmerged and now reports mergeable=true. This does not close Module 12: runtime persistence remains unverified; do not merge or begin another module. Main unchanged; no selection logic changes. User already performed Reload Scanner; do not request repeat.
+- Detailed evidence: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
