@@ -6055,11 +6055,16 @@ export class NsePipelineEngine {
     if (!summary) return null;
 
     const rawHistory = this.historyBySymbol.get(sym) ?? [];
+    const latestTradedRow = [...rawHistory].reverse().find(isTradedPriceBar);
+    const selectedSeriesHistory = latestTradedRow
+      ? selectTradedPriceBarsForSeries(rawHistory, latestTradedRow.series) ?? []
+      : [];
+    const selectedSeriesRows = new Set(selectedSeriesHistory);
     const tradedCloses: number[] = [];
     const tradedPosByRawIdx = new Map<number, number>();
     for (let i = 0; i < rawHistory.length; i++) {
       const row = rawHistory[i];
-      if (isTradedPriceBar(row) && row.close !== null) {
+      if (selectedSeriesRows.has(row) && isTradedPriceBar(row) && row.close !== null) {
         tradedPosByRawIdx.set(i, tradedCloses.length);
         tradedCloses.push(row.close);
       }
