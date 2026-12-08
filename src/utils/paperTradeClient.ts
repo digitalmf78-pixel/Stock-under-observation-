@@ -243,7 +243,9 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
           ? 'LIVE_YAHOO'
           : t.exitPriceSource === 'NSE_EOD'
             ? 'NSE_EOD'
-            : 'DATA NOT AVAILABLE'
+            : t.exitPriceSource === 'MANUAL'
+              ? 'MANUAL'
+              : 'DATA NOT AVAILABLE'
         : 'DATA NOT AVAILABLE',
     unrealizedPnlInr: null,
     unrealizedPnlPct: null,
