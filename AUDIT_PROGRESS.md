@@ -13,7 +13,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
 - Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
-- Current source revision (Module 11 code verification head): `54f9b8783a13a8962166c6616c948c49d7d77db7`
+- Current source revision (Module 12 current audit head): `a8d8481c58a9f2b728df7197140d60626e1302e7`
 - Current module: Module 12 — Dashboard / Data Refresh; Module 11 closure is recorded below.
 - Status: Modules 1–11 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8, Module 10 risk/entry display corrections, and Module 11 Paper Trading integrity/display corrections. Module 12 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
 
@@ -32,7 +32,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 9 | Final Swing Selection / Ranking | FIX VERIFIED — CI GREEN | Pre-score candidate count, successfully analyzed count, displayed strict-pass count, fundamental hard-gate wording/evidence counts, and filter-chip overflow visibility corrected; ranking formulas and ordering unchanged. |
 | 10 | Entry / SL / Target / R:R | FIX VERIFIED — CI GREEN | EOD signal target R:R basis aligned to Entry Zone High; action-plan R:R uses actual stop distance with stable rounding; risk prefill/results fail closed; BotView risk sizing reachable, accurately labeled, and quarantined for unverified seams; Quick Paper BUY target/level guards and source labels corrected. No stock-selection thresholds or scoring rules changed. | |
 | 11 | Capital Allocation / Paper Trading | FIX VERIFIED — CI GREEN | Entry-price provenance, BUY sizing/exposure checks, SELL metrics, client restore allocation enforcement, strict persisted-record validation, vault P&L recomputation, daily realized-vs-open-MTM UI semantics, and Profit Factor zero-loss semantics verified on exact code head 54f9b878. Explicit-quantity allocation behavior preserved. | |
-| 12 | Dashboard / Data Refresh | IN_PROGRESS | Start only after Module 11 full CI and audit footprint verified. |
+| 12 | Dashboard / Data Refresh | IN_PROGRESS — FOCUSED + FULL CI GREEN; UI FLOW REVIEW UNDERWAY | Full scanner reload refreshes overview and increments scanner/stock refresh sequences; dependent tabs consume scannerReloadSeq; late-mounted Institutional Footprint and Recommended Picks run force-refresh on external sequence. Runtime/browser interaction and completion footprint still pending. |
 | — | Fundamentals / Deep Dive | DEFERRED | Review after NSE V8 core scanner stabilizes |
 | — | ECMS | OUT_OF_SCOPE | Explicitly deferred by user |
 
@@ -725,3 +725,23 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Module 11 — Capital Allocation / Paper Trading: AUDIT + DATA/UI FIX + FOOTPRINT VERIFIED.
 - PR #43 remains Draft/Open/Unmerged; main remains unchanged. Proceed sequentially to Module 12 — Dashboard / Data Refresh; do not merge until all required module audits and footprints are complete.
 
+
+
+## Module 12 — Dashboard / Data Refresh (in progress)
+
+### Current source review and findings
+- Reviewed `src/App.tsx`, `src/components/OverviewView.tsx`, `src/components/RecommendedPicksPanel.tsx`, `src/components/InstitutionalFootprintDashboard.tsx`, and `src/utils/scannerReloadNotice.ts`.
+- Global Full Scanner Reload calls `POST /api/scanner/reload-all`; on successful response it awaits the overview reload and increments `scannerReloadSeq` and `stockRefreshSeq`. If the request errors after a partial server refresh, it still triggers view refresh and surfaces an error/partial completion notice.
+- Scanner-dependent mounted views receive `scannerReloadSeq`; Paper Trading receives it through its external sequence. Watchlist also reloads on scanner/stock sequence changes.
+- Recommended Picks loads recommendations initially and whenever `externalReloadSeq` changes; a manual rerun uses the same loader.
+- Institutional Footprint’s effect derives force-refresh when the external sequence is already >0 at mount, so opening the tab after a prior global reload does not rely on an event that occurred while unmounted. Manual Run Fresh Scan also calls the force-refresh path.
+- Notice utility is fail-warn oriented: unconfirmed reload, missing/partial Bhavcopy health, unavailable dates, incomplete minimum backfill, and archive persistence status are surfaced rather than presented as a clean success.
+- No Stock Selection logic, criteria, scoring, or thresholds changed in this module.
+
+### Verification
+- Dashboard refresh focused workflow Run 48049688699 on source head a8d8481: SUCCESS (Typecheck, Lint, NSE pipeline reload/warmup concurrency regression, scanner reload notice tests, fundamental refresh notice tests, Bhavcopy health display tests).
+- Independent Build in the same focused workflow: SUCCESS.
+- Full CI Run 48049688673 on exact source head a8d8481: SUCCESS; CI job completed green.
+- Latest PR checks for source head a8d8481: Dashboard focused, EMA21/RSI14 focused, Paper Trading focused, and Full CI all SUCCESS.
+- Review limitation: GitHub Actions checks validate type/lint/test/build behavior, but no connected live browser session/runtime manual interaction evidence has been obtained in this pass. Module 12 remains IN_PROGRESS until this remaining UI behavior evidence and audit closure footprint are completed.
+- PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not merge or begin another module before Module 12 is fully closed.
