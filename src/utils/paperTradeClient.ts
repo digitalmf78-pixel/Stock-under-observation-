@@ -186,6 +186,9 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
       totalInvestedCapitalInr: Number((openCapitalInr + closedInvestedCapitalInr).toFixed(2)),
       realizedRoiPct: null,
       totalRoiPct: null,
+      openMtmComplete: openTrades.every(
+        (t) => t.currentPrice !== null && t.currentPriceSource !== 'DATA NOT AVAILABLE' && t.unrealizedPnlInr !== null
+      ),
     },
     byStrategy: [],
   };
