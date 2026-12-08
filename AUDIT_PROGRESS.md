@@ -973,3 +973,8 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Verified exact application-code commit `c374afe01ef9e585fb4ed0dc773787a01e17ef38` has four completed successful PR-event runs: Full CI #802, EMA21/RSI14 #286, Paper Trading #90, and Dashboard Refresh #67. Subsequent commits `283ceb4` and `54d288c` are audit-documentation-only updates; no application code changed after the tested code commit.
 - PR description still cites an older tested commit `10288d5f...`; the authoritative latest exact-code CI evidence is the four successful runs on `c374afe...` recorded in `audits/module-12-exact-head-ci-2026-12-08.md`. PR description was not editable through the available GitHub action, so do not treat its old SHA as the latest test checkpoint.
 - Runtime archive persistence remains unverified; no merge and no main-branch change. Module 12 remains the only active audit.
+
+
+### Module 12 — PR verification metadata corrected (2026-12-08)
+- Updated PR #43 verification paragraph to reference the authoritative latest exact application-code CI checkpoint `c374afe01ef9e585fb4ed0dc773787a01e17ef38`: Full CI #802, EMA21/RSI14 #286, Paper Trading #90, Dashboard Refresh #67 (all completed successfully). Replaced the stale `10288d5f...` reference. Audit-ledger-only commits are explicitly identified as docs-only and not separately rerun.
+- PR remains Draft/Open/Unmerged. Runtime archive persistence is still unverified; no workflow dispatch, main-branch write, or merge was performed.
