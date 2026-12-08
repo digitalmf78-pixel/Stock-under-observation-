@@ -9,6 +9,11 @@ import type {
   UTurnStatus,
 } from '../types/trading.ts';
 
+/** Current Delivery A/B eligibility; legacy B_ONLY is not valid under the latest-five-session rule. */
+export function isCurrentDeliveryABCategory(category: DeliveryCategory | string | null | undefined): boolean {
+  return category === 'A_AND_B' || category === 'A_ONLY';
+}
+
 export interface HumanLabelInfo {
   label: string;
   shortLabel: string;
