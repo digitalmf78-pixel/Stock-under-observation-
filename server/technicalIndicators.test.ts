@@ -20,6 +20,7 @@ import {
   summarizeMarketAlignedObv,
   selectTradedPriceBarsForSeries,
   selectMarketVolumeRowsForSeries,
+  selectMarketTurnoverRowsForSeries,
   type NumericInput,
 } from './technicalIndicators.ts';
 
@@ -65,6 +66,28 @@ describe('Technical traded-price history series provenance', () => {
   it('does not calculate technical history for unknown or conflicting series labels', () => {
     assert.equal(selectTradedPriceBarsForSeries(rows, 'UNKNOWN'), null);
     assert.equal(selectTradedPriceBarsForSeries(rows, 'EQ_DUPLICATE_CONFLICT'), null);
+  });
+});
+
+describe('Market turnover series provenance', () => {
+  it('keeps EQ turnover baselines separate from interleaved BE/BZ observations', () => {
+    const rows = [
+      { date: '2026-10-01', series: 'EQ', turnoverLacs: 1000, volume: 10000 },
+      { date: '2026-10-02', series: 'BE', turnoverLacs: 9000, volume: 90000 },
+      { date: '2026-10-03', series: 'BZ', turnoverLacs: 8000, volume: 80000 },
+      { date: '2026-10-04', series: 'EQ', turnoverLacs: 1200, volume: 12000 },
+    ];
+    assert.deepEqual(
+      selectMarketTurnoverRowsForSeries(rows, 'EQ'),
+      [
+        { date: '2026-10-01', turnoverLacs: 1000, volume: 10000 },
+        { date: '2026-10-04', turnoverLacs: 1200, volume: 12000 },
+      ]
+    );
+    assert.deepEqual(selectMarketTurnoverRowsForSeries(rows, 'BE'), [
+      { date: '2026-10-02', turnoverLacs: 9000, volume: 90000 },
+    ]);
+    assert.deepEqual(selectMarketTurnoverRowsForSeries(rows, 'UNKNOWN'), []);
   });
 });
 
