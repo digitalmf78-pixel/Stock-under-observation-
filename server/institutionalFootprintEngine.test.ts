@@ -361,7 +361,10 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const struct = evaluatePriceStructure(history);
     const volConf = evaluateVolumeConfirmation(history);
 
-    assert.ok(struct.priceStructureScore.value >= 0 && struct.priceStructureScore.value <= 15);
+    assert.ok(struct.priceStructureScore.value !== null);
+    if (struct.priceStructureScore.value !== null) {
+      assert.ok(struct.priceStructureScore.value >= 0 && struct.priceStructureScore.value <= 15);
+    }
     assert.ok(volConf.volumeConfirmationScore.value >= 0 && volConf.volumeConfirmationScore.value <= 15);
   });
 
