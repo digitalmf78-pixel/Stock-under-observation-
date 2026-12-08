@@ -60,7 +60,7 @@ test("Today's headline P&L and ROI use only trades realized today; open MTM rema
   assert.equal(summary.hasRealizedData, true);
 });
 
-test('open-position MTM is not included in today's realized headline when no trade closed today', () => {
+test("Open-position MTM is not included in today's realized headline when no trade closed today", () => {
   const summary = summarizeTodayPaperPnl([], [makeMarked()], true);
   assert.equal(summary.realizedPnlInr, 0);
   assert.equal(summary.realizedRoiPct, null);
