@@ -5,6 +5,7 @@ import {
   PAPER_TRADING_MAX_OPEN_POSITIONS,
   validatePaperBuyRiskLevels,
   normalizeIncomingPaperTradeQuantity,
+  resolveOptionalPositivePrice,
 } from './paperTradeAllocation.ts';
 
 test('auto quantity fits the existing ₹25,000 per-position default exactly', () => {
@@ -97,4 +98,14 @@ test('incoming paper trade restore accepts only positive whole-share quantities'
   assert.equal(normalizeIncomingPaperTradeQuantity(0), null);
   assert.equal(normalizeIncomingPaperTradeQuantity(-1), null);
   assert.equal(normalizeIncomingPaperTradeQuantity(Number.NaN), null);
+});
+
+test('optional supplied prices distinguish blank from invalid zero/negative/non-finite values', () => {
+  assert.equal(resolveOptionalPositivePrice(undefined, 'entry price'), null);
+  assert.equal(resolveOptionalPositivePrice('', 'entry price'), null);
+  assert.equal(resolveOptionalPositivePrice(100, 'entry price'), 100);
+  assert.equal(resolveOptionalPositivePrice('100.129', 'entry price'), 100.13);
+  assert.throws(() => resolveOptionalPositivePrice(0, 'entry price'), /entry price must be finite and greater than zero/);
+  assert.throws(() => resolveOptionalPositivePrice(-1, 'exit price'), /exit price must be finite and greater than zero/);
+  assert.throws(() => resolveOptionalPositivePrice(Number.NaN, 'stop-loss'), /stop-loss must be finite and greater than zero/);
 });
