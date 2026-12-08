@@ -640,7 +640,7 @@ describe('Historical backfill and live pipeline integration', () => {
     assert.equal(verify('TESTVALIDSRAMMISSINGFUND', 'EQ'), true);
   });
 
-  it('refreshFundamentalsAndCatalystsAsync and reloadAsync never duplicate history dates', async () => {
+  it('refreshFundamentalsAndCatalystsAsync and reloadAsync never duplicate history dates', { timeout: 15000 }, async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-reload-test-'));
     try {
       const deliveryDir = path.join(tmpDir, 'data', 'cache', 'delivery');
@@ -696,6 +696,22 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.ok(afterDetail);
       assert.equal(afterDetail.history.length, 3);
       assert.equal(new Set(afterDetail.history.map((d) => d.date)).size, 3);
+
+      // Regression: a full reload started while startup warmup is active must wait,
+      // reset, and load again without self-awaiting the outer reload promise.
+      const concurrentEngine = new NsePipelineEngine({
+        rootDir: tmpDir,
+        minRows: 1,
+        minSessions: 3,
+      });
+      const startupWarmupPromise = concurrentEngine.ensureLoadedAsync();
+      const reloadDuringWarmupPromise = concurrentEngine.reloadAsync();
+      await Promise.all([startupWarmupPromise, reloadDuringWarmupPromise]);
+      assert.equal(concurrentEngine.isLoaded(), true);
+      const concurrentDetail = concurrentEngine.getStockDetail('TESTSTOCK');
+      assert.ok(concurrentDetail);
+      assert.equal(concurrentDetail.history.length, 3);
+      assert.equal(new Set(concurrentDetail.history.map((d) => d.date)).size, 3);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
