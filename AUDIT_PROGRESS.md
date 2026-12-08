@@ -13,9 +13,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
 - Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
-- Current source revision: `3fe11203478356bc50afe1a73afb32abd0b34100`
-- Current module: Module 10 — Entry / SL / Target / R:R; begin its source-to-UI audit after Module 9 closure recorded below.
-- Status: Modules 1–9 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8 and the current Module 9 display/count corrections. Module 10 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
+- Current source revision: `9f9a0852e4700221c36ada00db1f32186d9030ed`
+- Current module: Module 11 — Capital Allocation / Paper Trading; begin the execution and sizing source-to-UI audit after Module 10 closure recorded below.
+- Status: Modules 1–10 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8 and Module 10 risk/entry display corrections. Module 11 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
 
 ## Module register
 
@@ -30,8 +30,8 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | FIX VERIFIED — CI GREEN | Current tier recomputation, source evidence consistency, Delivery A/B display categories, liquidity N/A semantics, and selected-series Stock Detail RVOL display verified. |
 | 9 | Final Swing Selection / Ranking | FIX VERIFIED — CI GREEN | Pre-score candidate count, successfully analyzed count, displayed strict-pass count, fundamental hard-gate wording/evidence counts, and filter-chip overflow visibility corrected; ranking formulas and ordering unchanged. |
-| 10 | Entry / SL / Target / R:R | IN_PROGRESS | Sequential audit begins after Module 9 verified closure. | |
-| 11 | Capital Allocation / Paper Trading | NOT_STARTED | |
+| 10 | Entry / SL / Target / R:R | FIX VERIFIED — CI GREEN | EOD signal target R:R basis aligned to Entry Zone High; action-plan R:R uses actual stop distance with stable rounding; risk prefill/results fail closed; BotView risk sizing reachable, accurately labeled, and quarantined for unverified seams; Quick Paper BUY target/level guards and source labels corrected. No stock-selection thresholds or scoring rules changed. | |
+| 11 | Capital Allocation / Paper Trading | IN_PROGRESS | Sequential audit begins after Module 10 verified closure; review Paper BUY entry override, quantity sizing, exposure caps, and trade records. | |
 | 12 | Dashboard / Data Refresh | NOT_STARTED | |
 | — | Fundamentals / Deep Dive | DEFERRED | Review after NSE V8 core scanner stabilizes |
 | — | ECMS | OUT_OF_SCOPE | Explicitly deferred by user |
@@ -640,4 +640,50 @@ Initial observations (not final findings):
 - The count-semantics regression tests are confirmed green in Full CI Run `48028068866` (source-equivalent head `fa0ab96`): `375 passed, 0 failed, 2 skipped`; test logs specifically show both recommendation-count tests passing. The later exact-head Full CI also passed.
 - **Module 9 — Final Swing Selection / Ranking: AUDIT + DISPLAY FIX + FOOTPRINT VERIFIED.**
 - PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Proceed sequentially to Module 10; do not merge until every required module audit and footprint is complete.
+
+## Module 10 — Entry / SL / Target / R:R — VERIFIED (2026-12-08)
+
+### Scope and source-to-UI trace
+- Traced EOD Signal History levels from `server/nsePipeline.ts` (`EntryZoneLow/High`, `StopLoss`, target price, `Target/RiskReward`) through `src/components/SignalsView.tsx` and `src/App.tsx` into `src/components/RiskCalculatorView.tsx`.
+- Traced Risk Calculator request/response through `server.ts` and `server/riskControls.ts`; the UI reports the backend's exact entry-to-stop reward:risk.
+- Traced Stock Detail action plan from `src/utils/stockActionPlan.ts` into `src/components/StockDetailView.tsx`, including the visible Target 1/Target 2 levels, the Quick Paper BUY target, and the Size Position prefill.
+- Traced BotView phase-7 risk levels from `server/swingBotEngine.ts` to `src/components/BotView.tsx`, including price-seam quarantine and the quick risk-sizer modal.
+- Traced Recommended Picks risk-plan text in `server/swingBotEngine.ts` / `src/components/RecommendedPicksPanel.tsx` against the Paper BUY entry-price source.
+
+### Findings and fixes
+- Signal History's target R:R text was hardcoded to `2.0R` using EOD close, while its Size Trade prefill uses `EntryZoneHigh`. Added `server/rewardRisk.ts` and calculate actual R:R from the same entry-zone-high, stop, and target passed to Risk Calculator. The existing scanner `stopDistancePct` metric remains unchanged because it participates in scanner evaluation; its UI now labels it as EOD scanner basis and explains that it differs from exact Risk Calculator stop distance.
+- Stock Detail action-plan R:R used the ₹0.50 minimum risk/share floor as its displayed denominator. Target construction retains that existing floor; displayed R:R now uses actual entry-to-stop distance to align with Risk Calculator. One-decimal rounding now stabilizes floating-point midpoint drift. Added regression tests for the floor-active case and long-side level ordering.
+- Quick Paper BUY target was not explicitly visible despite being the target sent by the action plan. It is now displayed with its reference-price R:R; Size Position prefill receives the same action-plan target. Quick Paper BUY fails closed when entry/stop/target ordering is invalid rather than substituting synthetic fallback levels.
+- Risk Calculator prefill used truthy `||` defaults, which could replace a zero/invalid prefill with plausible demonstration prices; a missing target could also retain a stale previous target. Added `src/utils/riskCalculatorPrefill.ts` so demo defaults apply only with no prefill, invalid values remain visible for backend fail-closed validation, and absent targets clear stale state. Unprefilled sample values are explicitly labeled illustrative; some stock-prefill paths default to +15%, while Signal History target may be N/A.
+- Risk Calculator previously retained the prior result while inputs changed or a request/parse failed. It now clears stale results, shows a recalculation state, and displays an unavailable message rather than stale sizing.
+- BotView's Risk Sizer modal had no open trigger. Restored its entry points in desktop Actions and mobile cards; it is disabled for an unverified corporate-action seam. The modal shows its EOD as-of date, uses EOD-close and swing/8–12% stop labels (not the incorrect ATR label), and displays entry/SL/target prices to two decimals.
+- BotView quick risk sizing now uses `src/utils/riskSizer.ts` and fails closed for non-positive/non-finite capital/risk/entry/stop or stop at/above entry. Invalid quantity/position value shows N/A. A note clarifies that this simple sizer does not apply single-position, sector, or total-exposure caps; the full Risk Calculator does.
+- BotView phase-7 risk levels are shown as N/A and the Risk Sizer is disabled when the price seam is unverified; the underlying quarantined risk values are not presented as trusted levels.
+- Recommended Picks risk-plan text previously called its EOD close a “Paper Entry”; it now labels it EOD Reference Entry and discloses that Paper BUY may use a live quote override. Paper BUY quantity is not sent by the client and the live-entry execution/sizing behavior is deferred to Module 11.
+- The legacy `B_ONLY` category is still included in the existing Stock Action Plan strong-delivery stance condition. This stance logic was preserved under the explicit selection-rule freeze; Stock Detail now surfaces a “Legacy Delivery B_ONLY” warning rather than silently treating it as current A/B evidence. No stance criterion was changed.
+- No stock-selection filters, scoring formulas, tier criteria, signal thresholds, or target-construction floors were changed.
+
+### Files changed
+- `server/nsePipeline.ts`
+- Added `server/rewardRisk.ts` and `server/rewardRisk.test.ts`
+- Added `server/riskControls.test.ts`
+- `server/swingBotEngine.ts`
+- `src/App.tsx`
+- `src/components/BotView.tsx`
+- `src/components/RiskCalculatorView.tsx`
+- `src/components/SignalsView.tsx`
+- `src/components/StockDetailView.tsx`
+- `src/utils/stockActionPlan.ts`
+- Added `src/utils/riskSizer.ts` and `src/utils/riskSizer.test.ts`
+- Added `src/utils/riskCalculatorPrefill.ts` and `src/utils/riskCalculatorPrefill.test.ts`
+- `tests/stockActionPlanAndChartData.test.ts`
+
+### Verification and closure
+- Final source head: `9f9a0852e4700221c36ada00db1f32186d9030ed`.
+- Focused workflow Run `48034177001` on exact head `9f9a085`: **SUCCESS** — NSE Security Master, Typecheck, Lint, targeted regression checks, and independent Build passed.
+- Full CI Run `48034176710` on exact head `9f9a085`: **SUCCESS** — official NSE Security Master validation, Typecheck, Lint, full repository tests, and Production Build all passed. Test log: `390 passed, 0 failed, 2 skipped`.
+- Interim Full CI Run `48033137717` on `7a46007` exposed a one-decimal R:R floating-point midpoint regression; the rounding stabilizer fixed it, and exact-head full CI subsequently passed.
+- **Module 10 — Entry / SL / Target / R:R: AUDIT + DATA/UI FIX + FOOTPRINT VERIFIED.**
+- Deferred boundary observations for Module 11: Paper BUY may refresh entry price with a live quote while stop/target are plan-generated; recommended-pick suggested-size percentage is display-only in the client payload; actual quantity/exposure-cap behavior requires the Module 11 execution audit.
+- PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Proceed sequentially to Module 11; do not merge until every required module audit and footprint is complete.
 
