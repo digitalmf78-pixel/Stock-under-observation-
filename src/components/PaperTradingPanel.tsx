@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -70,18 +70,32 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
   const [historyStrategyFilter, setHistoryStrategyFilter] = useState<string>('ALL');
 
   const effectiveRefPrice = livePrice ?? currentClose ?? 0;
+  const previousBuySymbolRef = useRef(symbol);
 
   useEffect(() => {
     if (symbol) setBuySymbol(symbol);
     setBuyStrategy(defaultStrategyTag || 'v3 Bot');
-    if (effectiveRefPrice > 0) {
+    // Refresh suggested prices while the form is closed; preserve manual edits while it is open.
+    if (effectiveRefPrice > 0 && !buyOpen) {
       setBuyPrice(effectiveRefPrice.toFixed(2));
-      setBuyQty(String(Math.max(1, Math.floor(25000 / effectiveRefPrice))));
       const sl = suggestedStopLoss ?? Number((effectiveRefPrice * 0.92).toFixed(2));
       setBuyStop(sl.toFixed(2));
       setBuyTarget((effectiveRefPrice * 1.15).toFixed(2));
     }
-  }, [symbol, effectiveRefPrice, suggestedStopLoss, defaultStrategyTag]);
+  }, [symbol, effectiveRefPrice, suggestedStopLoss, defaultStrategyTag, buyOpen]);
+
+  useEffect(() => {
+    if (previousBuySymbolRef.current !== symbol) {
+      previousBuySymbolRef.current = symbol;
+      setBuyQty('');
+      // If a symbol changes while the form is open, do not carry the prior symbol's prices forward.
+      if (buyOpen) {
+        setBuyPrice('');
+        setBuyStop('');
+        setBuyTarget('');
+      }
+    }
+  }, [symbol, buyOpen]);
 
   const loadPortfolio = useCallback(async () => {
     setLoading(true);
