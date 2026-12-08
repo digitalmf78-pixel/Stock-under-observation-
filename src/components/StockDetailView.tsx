@@ -57,7 +57,7 @@ import { BhavcopyCandlestickChart } from './BhavcopyCandlestickChart';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
-import { deriveStockActionPlan } from '../utils/stockActionPlan';
+import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
 import {
   detectRsiDivergences,
   type RsiDivergenceSignal,
@@ -325,10 +325,22 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   const handleQuickPaperBuy = async () => {
     if (!data || paperBuying) return;
+    const plan = actionPlan;
+    if (
+      !plan ||
+      plan.refPrice === null ||
+      plan.stopLoss === null ||
+      plan.targetPrice === null ||
+      plan.refPrice <= plan.stopLoss ||
+      plan.targetPrice <= plan.refPrice
+    ) {
+      setPaperNotice('Paper BUY blocked: a valid entry, stop below entry, and target above entry are required.');
+      return;
+    }
     setPaperBuying(true);
     setPaperNotice(null);
     try {
-      const refPrice = quotePresentation?.displayPrice ?? data.summary.closePrice;
+      const refPrice = plan.refPrice;
       const strategyTag =
         data.summary.uTurnStatus === 'ACTIVE_TRIGGER' ||
         data.summary.uTurnStatus === 'CONFIRMED_SUPPORT'
@@ -338,12 +350,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             : data.summary.deliveryCategory !== 'NONE'
               ? 'Delivery A/B'
               : 'v3 Bot';
-      const resolvedStopLoss =
-        actionPlan?.stopLoss ??
-        data.summary.suggestedStopLoss ??
-        Number((refPrice * 0.92).toFixed(2));
-      const resolvedTarget =
-        actionPlan?.targetPrice ?? Number((refPrice * 1.15).toFixed(2));
+      const resolvedStopLoss = plan.stopLoss;
+      const resolvedTarget = plan.targetPrice;
       const json = await executePaperBuy({
         symbol: data.summary.symbol,
         entryPrice: refPrice,
@@ -950,7 +958,12 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleQuickPaperBuy()}
-                  disabled={paperBuying}
+                  disabled={paperBuying || !isValidLongRiskPlan(actionPlan)}
+                  title={
+                    !isValidLongRiskPlan(actionPlan)
+                      ? 'Paper BUY unavailable: entry, stop-loss, and target levels are not a valid long risk plan'
+                      : 'Paper BUY with the displayed entry, stop-loss, and target plan'
+                  }
                   className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
