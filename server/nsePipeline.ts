@@ -5643,7 +5643,7 @@ export class NsePipelineEngine {
     if (liquidity === 'PASS') {
       list = list.filter((r) => r.liquidityPass);
     } else if (liquidity === 'BELOW_MIN') {
-      list = list.filter((r) => !r.liquidityPass);
+      list = list.filter((r) => r.liquidityTier === 'BELOW_MIN');
     }
 
     const fundamental = (params.fundamental || 'ALL').toUpperCase();
