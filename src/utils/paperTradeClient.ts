@@ -98,8 +98,19 @@ export function sanitizePaperTradeVaultRecord(raw: unknown): PaperTrade | null {
     closedAtUtc = t.closedAtUtc;
   }
 
-  const optionalFinite = (value: unknown): number | null =>
-    typeof value === 'number' && Number.isFinite(value) ? Number(value.toFixed(2)) : null;
+  const realizedPnlInr =
+    status === 'CLOSED' && exitPrice !== null
+      ? Number(((exitPrice - entryPrice) * quantity).toFixed(2))
+      : null;
+  const realizedPnlPct =
+    status === 'CLOSED' && exitPrice !== null
+      ? Number((((exitPrice - entryPrice) / entryPrice) * 100).toFixed(2))
+      : null;
+  const riskPerShare = stopLoss !== null && entryPrice > stopLoss ? entryPrice - stopLoss : null;
+  const rMultiple =
+    status === 'CLOSED' && exitPrice !== null && riskPerShare !== null && riskPerShare > 0
+      ? Number(((exitPrice - entryPrice) / riskPerShare).toFixed(2))
+      : null;
   const sector = typeof t.sector === 'string' && t.sector.trim() ? t.sector.trim().slice(0, 80) : 'Unclassified';
   const strategyTag =
     typeof t.strategyTag === 'string' && t.strategyTag.trim() ? t.strategyTag.trim().slice(0, 50) : 'Unclassified';
@@ -124,9 +135,9 @@ export function sanitizePaperTradeVaultRecord(raw: unknown): PaperTrade | null {
     exitDate,
     exitPrice,
     exitPriceSource: status === 'CLOSED' ? exitPriceSource : null,
-    realizedPnlInr: status === 'CLOSED' ? optionalFinite(t.realizedPnlInr) : null,
-    realizedPnlPct: status === 'CLOSED' ? optionalFinite(t.realizedPnlPct) : null,
-    rMultiple: status === 'CLOSED' ? optionalFinite(t.rMultiple) : null,
+    realizedPnlInr,
+    realizedPnlPct,
+    rMultiple,
     notes,
     setupMetadata,
     createdAtUtc: t.createdAtUtc,
