@@ -457,3 +457,5 @@ Initial observations (not final findings):
 - Regression coverage: duplicate session calendar, impossible calendar date, malformed source date, and invalid/future explicit IPO listing dates all return null ratios with explicit non-PASS statuses.
 - Commits: production fix `dcabb3c5425e2544d7eee0d93b9e43e1f8733b9f`; regression tests `f5aa67684668b70f16239f9f521c7c5cb54f5e1d`.
 - Verification: pending CI on the updated PR head. No claim of tests passing until CI reports it.
+
+- Additional source-calendar guard: a syntactically valid delivery row date that is absent from the supplied NSE session calendar is now classified as corrupt instead of being allowed to influence an IPO's inferred earliest-row anchor. Regression test covers an off-calendar source date. Commits: source `cc520f3ffce80519e2fb43a60edaf87c4ec43839`; test `193c542653ae7a659938309e69373e016d2e41d0`.
