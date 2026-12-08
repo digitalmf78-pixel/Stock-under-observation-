@@ -56,6 +56,10 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       min60dMedianCr: 15,
     });
     assert.equal(customThresholdPass.liquidityPass.value, true, 'Custom thresholds are inclusive at exact median boundaries');
+    assert.ok(
+      customThresholdPass.liquidityScore.calculationRationale.includes('fixed bands'),
+      'Liquidity score rationale must distinguish fixed score bands from configurable pass thresholds'
+    );
     const customThresholdFail = evaluateLiquidityEngine({
       symbol: 'CUSTOM',
       series: 'EQ',
