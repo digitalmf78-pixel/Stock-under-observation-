@@ -12,10 +12,10 @@ This file is the persistent audit ledger. Update it after each isolated module a
 ## Current scope
 - Product: NSE V8 scanner only
 - Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
-- Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
-- Current application-code revision with exact-code CI evidence: `c374afe01ef9e585fb4ed0dc773787a01e17ef38`; subsequent branch commits are documentation-only. Current PR head: `24bdcaa41b2dc3a7b70e120ba3bb83d7e29d8aec`.
+- Main sync target currently observed: `f6cea27a4af4729441a01239fab8ed54d1dff369`.
+- Working branch head / PR #43 head: `7269f35449816bbca3dc40cd5dcd223c1482f501`. Exact-head PR-event workflows all completed SUCCESS: Full CI #824 (run `48111276974`), EMA21/RSI14 #308 (run `48111276965`), Dashboard Refresh #89 (run `48111276986`), and Paper Trading #112 (run `48111277006`). Earlier compare confirmed commits after tested application-code checkpoint `58b0b5926fc4fa82211bddd5e2fdd27cb47f80c6` were documentation-only; no later application-code edits are included.
 - Current module: Module 12 — Dashboard / Data Refresh; Module 11 closure is recorded below.
-- Status: Modules 1–11 have verified audit records. Module 12 — Dashboard / Data Refresh remains IN_PROGRESS: code CI is green, deployed UI snapshot is visible, but app-triggered archive dispatch and its workflow-run attribution are not yet evidenced. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
+- Status: Modules 1–11 have verified audit records. Module 12 remains IN_PROGRESS: source-level reload/refresh and fail-closed UI notice checks are green, but independent runtime evidence of the deployed Reload Scanner response and its GitHub archive workflow-run attribution is still incomplete. PR #43 remains Draft/Open/Unmerged; no merge or Google AI Studio sync. No ECMS work.
 
 ## Module register
 
