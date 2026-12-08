@@ -415,6 +415,52 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(latestHist.rsi14, null);
       assert.equal(latestHist.sma20, null);
 
+      // Stock detail indicators must use the latest traded NSE series only.
+      // Interleave extreme BE closes with 21 steadily rising EQ closes: EQ EMA21
+      // should seed at 110 and RSI14 should be 100, unaffected by the BE series.
+      const historyBySymbol = (engine as any).historyBySymbol as Map<string, any[]>;
+      const isolatedSeriesHistory: Array<Record<string, unknown>> = [];
+      for (let idx = 0; idx < 21; idx++) {
+        const date = sessions[idx + 4];
+        const base = {
+          date,
+          symbol: 'SHORTIPOTEST',
+          prevClose: null,
+          open: null,
+          high: null,
+          low: null,
+          avgPrice: null,
+          turnoverLacs: null,
+          delivQty: null,
+          delivPer: null,
+        };
+        isolatedSeriesHistory.push({
+          ...base,
+          series: 'BE',
+          close: 1000 - idx * 10,
+          volume: 1000,
+          trades: 100,
+        });
+        isolatedSeriesHistory.push({
+          ...base,
+          series: 'EQ',
+          close: 100 + idx,
+          volume: 1000,
+          trades: 100,
+        });
+      }
+      historyBySymbol.set('SHORTIPOTEST', isolatedSeriesHistory as any);
+      const isolatedDetail = engine.getStockDetail('SHORTIPOTEST');
+      assert.ok(isolatedDetail);
+      const latestEqHistory = isolatedDetail.history[isolatedDetail.history.length - 1];
+      const latestBeHistory = isolatedDetail.history[isolatedDetail.history.length - 2];
+      assert.equal(latestEqHistory.series, 'EQ');
+      assert.equal(latestEqHistory.ema21, 110);
+      assert.equal(latestEqHistory.rsi14, 100);
+      assert.equal(latestBeHistory.series, 'BE');
+      assert.equal(latestBeHistory.ema21, null);
+      assert.equal(latestBeHistory.rsi14, null);
+
       const shortIpoSignals = engine.querySignals({
         q: 'SHORTIPOTEST',
         date: sessions[sessions.length - 1],
