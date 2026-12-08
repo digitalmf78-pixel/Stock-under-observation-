@@ -7,6 +7,8 @@ import {
   calculateEmaSeries,
   calculateLatestEma,
   calculateLatestRvol,
+  calculateMarketAlignedLatestRvol,
+  calculateMarketAlignedRvolSeries,
   calculateLatestWilderRsi,
   calculateMarketAlignedReturnPct,
   calculateMarketAlignedAvgTurnover20DCr,
@@ -217,6 +219,44 @@ describe('RVOL (Relative Volume) - 21-point guard clause & NaN/Infinity preventi
 
     const withNull = [...new Array(19).fill(100_000), null, 200_000];
     assert.equal(calculateLatestRvol(withNull), null);
+  });
+});
+
+describe('Market-aligned RVOL calendar and source integrity', () => {
+  const sessions = Array.from({ length: 21 }, (_, i) =>
+    new Date(Date.parse('2026-10-01T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  );
+  const rows = sessions.map((date, i) => ({ date, volume: i === 20 ? 2000 : 1000 }));
+
+  it('calculates RVOL on 20 prior sessions plus the current NSE session', () => {
+    assertClose(calculateMarketAlignedLatestRvol(rows, sessions, sessions[20]), 2);
+  });
+
+  it('fails closed on duplicate, malformed, or impossible NSE calendar dates', () => {
+    assert.equal(calculateMarketAlignedLatestRvol(rows, [...sessions, sessions[20]], sessions[20]), null);
+    assert.equal(calculateMarketAlignedLatestRvol(rows, [...sessions.slice(0, 20), '2026-02-30'], '2026-02-30'), null);
+    assert.equal(calculateMarketAlignedRvolSeries(rows, [...sessions, sessions[20]]).size, 0);
+  });
+
+  it('fails closed when source rows contain malformed or off-calendar dates', () => {
+    assert.equal(
+      calculateMarketAlignedLatestRvol([...rows, { date: '2026-02-30', volume: 1000 }], sessions, sessions[20]),
+      null
+    );
+    assert.equal(
+      calculateMarketAlignedLatestRvol([...rows, { date: '2026-10-22', volume: 1000 }], sessions, sessions[20]),
+      null
+    );
+    assert.equal(
+      calculateMarketAlignedRvolSeries([...rows, { date: '2026-10-22', volume: 1000 }], sessions).size,
+      0
+    );
+  });
+
+  it('invalidates conflicting same-session volume observations instead of choosing one', () => {
+    const conflictingRows = [...rows, { date: sessions[20], volume: 9000 }];
+    assert.equal(calculateMarketAlignedLatestRvol(conflictingRows, sessions, sessions[20]), null);
+    assert.equal(calculateMarketAlignedRvolSeries(conflictingRows, sessions).get(sessions[20]), null);
   });
 });
 
