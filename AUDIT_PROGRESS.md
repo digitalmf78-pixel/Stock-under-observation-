@@ -966,3 +966,10 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Static review confirms archive workflow exists and its write permission/checkout/commit path is configured. Dispatch code defaults to the expected repo/workflow/main and tests cover owner/repo, HTTPS and SSH normalization plus missing-token/403 cases. Runtime secret values are inaccessible and must not be requested.
 - PR #43 is Open/Draft/Unmerged and now reports mergeable=true. This does not close Module 12: runtime persistence remains unverified; do not merge or begin another module. Main unchanged; no selection logic changes. User already performed Reload Scanner; do not request repeat.
 - Detailed evidence: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+### Module 12 — PR/CI exact-head reconciliation (2026-12-08)
+- Rechecked PR #43 after the latest audit-ledger commits: Open, Draft, Unmerged; mergeable=true. Compare against main reports 314 commits ahead and 0 behind, with merge base equal to main head `f6cea27a4af4729441a01239fab8ed54d1dff369`. This is a branch with 314 commits from the common base, not a claim that 314 commits were authored today.
+- Verified exact application-code commit `c374afe01ef9e585fb4ed0dc773787a01e17ef38` has four completed successful PR-event runs: Full CI #802, EMA21/RSI14 #286, Paper Trading #90, and Dashboard Refresh #67. Subsequent commits `283ceb4` and `54d288c` are audit-documentation-only updates; no application code changed after the tested code commit.
+- PR description still cites an older tested commit `10288d5f...`; the authoritative latest exact-code CI evidence is the four successful runs on `c374afe...` recorded in `audits/module-12-exact-head-ci-2026-12-08.md`. PR description was not editable through the available GitHub action, so do not treat its old SHA as the latest test checkpoint.
+- Runtime archive persistence remains unverified; no merge and no main-branch change. Module 12 remains the only active audit.
