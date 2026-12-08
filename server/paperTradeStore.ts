@@ -671,17 +671,25 @@ export async function createPaperBuyTrade(input: {
     entryPrice = Number(entryPrice.toFixed(2));
   }
 
+  const stopWasProvided =
+    input.stopLoss !== undefined && input.stopLoss !== null && input.stopLoss !== '';
   const stopRaw = Number(input.stopLoss);
-  const stopLoss =
-    Number.isFinite(stopRaw) && stopRaw > 0
-      ? Number(stopRaw.toFixed(2))
-      : detail?.summary.suggestedStopLoss ?? Number((entryPrice * 0.92).toFixed(2));
+  if (stopWasProvided && (!Number.isFinite(stopRaw) || stopRaw <= 0)) {
+    throw new Error('A supplied Paper BUY stop-loss must be finite and greater than zero.');
+  }
+  const stopLoss = stopWasProvided
+    ? Number(stopRaw.toFixed(2))
+    : detail?.summary.suggestedStopLoss ?? Number((entryPrice * 0.92).toFixed(2));
 
+  const targetWasProvided =
+    input.targetPrice !== undefined && input.targetPrice !== null && input.targetPrice !== '';
   const targetRaw = Number(input.targetPrice);
-  const targetPrice =
-    Number.isFinite(targetRaw) && targetRaw > 0
-      ? Number(targetRaw.toFixed(2))
-      : Number((entryPrice * 1.15).toFixed(2));
+  if (targetWasProvided && (!Number.isFinite(targetRaw) || targetRaw <= 0)) {
+    throw new Error('A supplied Paper BUY target must be finite and greater than zero.');
+  }
+  const targetPrice = targetWasProvided
+    ? Number(targetRaw.toFixed(2))
+    : Number((entryPrice * 1.15).toFixed(2));
   const validatedLevels = validatePaperBuyRiskLevels(entryPrice, stopLoss, targetPrice);
 
   const nowUtc = new Date().toISOString();
