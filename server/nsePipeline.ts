@@ -7034,11 +7034,12 @@ export class NsePipelineEngine {
         rvol === null ? 'WAIT_FOR_DATA' : rvol > 1.5 ? 'HIGH' : 'LOW';
       const delivQtyRatio = computeDeliveryQuantityRatio(
         history,
-        this.getExpectedMarketSessionDates(),
+        turnoverSessionEvidence.marketSessionDates,
         targetDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       if ((delivQtyRatio ?? 0) < 1.2) continue;
 
