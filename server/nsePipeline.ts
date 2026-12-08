@@ -6941,19 +6941,19 @@ export class NsePipelineEngine {
     if (!targetDate) return [];
 
     if (targetDate === this.latestSessionDate) {
-      return this.screenerRows
-        .filter(
-          (r) =>
-            r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
-        )
-        .map((r) => ({
+      return this.screenerRows.flatMap((r) => {
+        const swingTier = this.getEffectiveScreenerTier(r);
+        if (swingTier !== 'TIER_1_READY' && swingTier !== 'TIER_2_ACCUMULATION') {
+          return [];
+        }
+        return [{
           symbol: r.symbol,
           companyName: r.companyName || '',
           sector: r.providerSector || (r.isIpo ? 'IPO / Recent Listings' : ''),
           isIpo: r.isIpo,
           listingDate: r.listingDate,
           sessionsCount: r.sessionsCount,
-          swingTier: r.swingTier as 'TIER_1_READY' | 'TIER_2_ACCUMULATION',
+          swingTier,
           closePrice: r.closePrice,
           changePct: r.changePct,
           rvol: r.rvol,
@@ -6963,7 +6963,8 @@ export class NsePipelineEngine {
           ema21: r.ema21,
           aboveEma21: r.aboveEma21,
           avgTurnover20DCr: r.avgTurnover20DCr,
-        }));
+        }];
+      });
     }
 
     const targetMs = Date.parse(`${targetDate}T00:00:00Z`);
