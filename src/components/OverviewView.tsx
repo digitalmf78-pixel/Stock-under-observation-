@@ -67,7 +67,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const [syncingBhav, setSyncingBhav] = useState(false);
   const [fetchingFund, setFetchingFund] = useState(false);
-  const [syncNotice, setSyncNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [syncNotice, setSyncNotice] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const [collectStatus, setCollectStatus] = useState<FundamentalCollectionStatus | null>(null);
   const [botMacro, setBotMacro] = useState<MacroNewsDashboardResponse | null>(null);
   const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveStockQuote>>({});
