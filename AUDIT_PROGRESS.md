@@ -11,10 +11,10 @@ This file is the persistent audit ledger. Update it after each isolated module a
 
 ## Current scope
 - Product: NSE V8 scanner only
-- Working branch: `audit/module4-volume-integrity` (isolated Module 4 follow-up; mixed-module PR #34 is not being merged)
-- Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 4 — RVOL / Volume (follow-up integrity findings)
-- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. Module 4 follow-up fixes are pending CI. No ECMS work.
+- Branch: `main`
+- Current source revision: `c504f88ac6de7ded77ace93cee3e31659c8b1adb`
+- Current module: Module 5 — Liquidity / Turnover (dedicated audit next)
+- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, and 7 Market Regime / Sector Strength are verified with green CI. Module 5 shared duplicate-session guards are present; dedicated threshold, session-window, IPO, and missing-vs-zero audit is next. No ECMS work.
 
 ## Module register
 
@@ -23,7 +23,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
-| 4 | RVOL / Volume | AUDIT IN PROGRESS — FOLLOW-UP FINDINGS PENDING CI | Conflicted OBV rows, invalid VWAP source rows, and malformed OHLC Volume Profile bars have explicit regression guards. |
+| 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
 | 5 | Liquidity / Turnover | SHARED-GUARD FIX VERIFIED — DEDICATED AUDIT NEXT | Duplicate-date and unique-session guards were needed by Module 4 consumers; threshold and full liquidity policy audit remains separate. |
 | 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
@@ -317,8 +317,9 @@ Initial observations (not final findings):
 - **Finding 14 — Rolling VWAP invalid source rows:** a present row with invalid volume/price evidence could be skipped while enough other bars remained to satisfy the partial-window minimum. Such rows now invalidate affected rolling/anchored VWAP windows. Exact duplicate zero-volume no-trade rows remain acceptable.
 - **Finding 15 — Volume Profile OHLC consistency:** a candle with high below low or close outside the high-low range could still contribute to a synthetic POC/VAH/VAL. The complete profile window now rejects malformed candles.
 - Regression coverage added for conflicted OBV as-of/comparison windows, a clean post-conflict OBV segment, invalid prior VWAP rows, exact duplicate zero-volume sessions, and malformed OHLC ranges.
-- Follow-up status: AUDIT IN PROGRESS — source and tests updated on isolated branch; do not mark Module 4 complete until full CI passes.
-- PR #34 remains open and unmerged; its mixed-module changes are not being merged. This isolated branch contains only Module 4 source/tests plus this audit ledger.
+- Follow-up status: FIX VERIFIED — CI GREEN. PR #35 merged to main as `c504f88ac6de7ded77ace93cee3e31659c8b1adb`.
+- CI run `47967384496` on PR #35 passed: official NSE Security Master validation, Typecheck, Lint, unit/regression tests, and application Build all SUCCESS.
+- PR #34 remains open and unmerged because it contains mixed Module 5 / Module 6 changes; do not merge it as-is.
 - No RVOL, delivery, volume-profile, score, tier, or position-sizing thresholds were changed. Flat-close directional volume classification continues to exclude ties as non-directional evidence.
-- Next: finish Module 4 verification. Do not begin Module 5 until this follow-up CI is green.
+- Next: Module 5 — dedicated Liquidity / Turnover audit. Review thresholds, session windows, IPO handling, duplicate-date handling, and missing-vs-zero semantics independently before changing any policy.
 
