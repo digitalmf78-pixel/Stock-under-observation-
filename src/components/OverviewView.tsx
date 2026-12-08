@@ -483,7 +483,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     {
       step: '02',
       title: 'Latest 5-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
-      detail: `${funnel.deliveryAAndB} A_AND_B (A+B) · ${funnel.deliveryAOnly} A_ONLY · ${funnel.deliveryBOnly} Legacy B_ONLY (rejected) · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
+      detail: `${funnel.deliveryAAndB} A_AND_B (A+B) · ${funnel.deliveryAOnly} A_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
       count: step2FlowCount,
       pct: (step2FlowCount / maxCount) * 100,
       tone: 'bg-blue-700',
