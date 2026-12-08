@@ -14,5 +14,7 @@ describe('Current Delivery A/B UI eligibility', () => {
     const legacyLabel = formatDeliveryCategoryLabel('B_ONLY');
     assert.equal(legacyLabel.label, 'Legacy B · Not Eligible');
     assert.equal(legacyLabel.shortLabel, 'Legacy B');
+    const waitingLabel = formatDeliveryCategoryLabel('WAIT_FOR_DATA');
+    assert.equal(waitingLabel.description, 'Waiting for the latest five consecutive NSE trading sessions');
   });
 });
