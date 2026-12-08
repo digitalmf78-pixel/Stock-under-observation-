@@ -560,3 +560,27 @@ Initial observations (not final findings):
 - EMA21/RSI14 selected-series isolation and Stock Detail integration regression remain covered by the focused suite.
 - **Verification checkpoint: PASS for current PR #43 head.** This closes the current EMA21/RSI14 + Delivery display-integrity follow-up verification sequence. It does not certify unrelated modules that have not yet been audited.
 - PR #43 remains Draft/Open/Unmerged; main remains unchanged. Keep it unmerged while the broader sequential audit plan continues, then merge only after all required module audits and their footprints are complete.
+
+
+## RVOL source-series and sector-chart display-integrity follow-up — 2026-12-08
+
+### Scope and source trace
+- Completed the focused trace across `server/technicalIndicators.ts`, `server/nsePipeline.ts`, `src/components/SectorDeliveryTrendChart.tsx`, `src/components/ScreenerView.tsx`, and `src/components/StockDetailView.tsx`.
+- Stock-level RVOL callers previously passed symbol history containing multiple NSE series. The calendar-aware calculator could validate dates/volumes but could not infer which series the caller intended.
+- Sector chart daily RVOL had two misleading presentation fallbacks: missing daily aggregate RVOL could be replaced by cross-sectional average stock RVOL or a fabricated `1.0x`; the summary label also described average stock RVOL as “Highest Sector RVOL”.
+- Sector aggregate RVOL baseline previously used available/eligible dates and could use partial history or a default `1.0`, rather than requiring a complete 20-session NSE market-calendar baseline.
+
+### Fixes committed on PR #43 branch
+- Added `selectMarketVolumeRowsForSeries()` in `server/technicalIndicators.ts`; stock-level RVOL inputs are now isolated to the expected EQ/BE/BZ series before calendar validation. Valid zero-volume sessions remain represented; a missing expected-series session is not silently filled by another series.
+- Updated both EOD Signal Builder and Screener RVOL call sites in `server/nsePipeline.ts` to pass only the latest row's selected series into the existing market-aligned calculator.
+- Replaced sector aggregate RVOL generation with `calculateMarketAlignedRvolSeries()` using the full expected NSE market-session calendar and the existing 20-session baseline. Missing/under-covered baseline sessions now produce unavailable/null RVOL rather than partial-baseline or fabricated 1.0 values.
+- Updated `SectorDeliveryTrendChart.tsx`: daily chart points render only the actual aggregate sector RVOL or null; summary label now explicitly says “Highest Avg Stock RVOL”; unavailable averages remain unavailable instead of defaulting to 1.0x.
+- Added regressions in `server/technicalIndicators.test.ts` for mixed-series isolation, preservation of legitimate zero-volume sessions, missing selected-series dates, unsupported series, sector warm-up, 20-session baseline, missing-session invalidation, and recovery after the gap leaves the rolling window.
+- Existing stock-selection rules, RVOL thresholds, tier criteria, filters, signal behavior, and eligibility logic were not changed.
+
+### Verification and closure
+- Source/test head: `036e962f5b9ab7593f48ce29c3cd74b055d849bb`.
+- Focused workflow Run #20 (`48016726770`): SUCCESS — targeted RVOL calendar/source-integrity tests, Funnel contract tests, EMA/RSI series-provenance regressions, Typecheck, Lint, official NSE Security Master validation, and independent production Build all passed.
+- Full CI Run #548 (`48016726768`) on the same head: **SUCCESS** — official NSE Security Master validation, Typecheck, Lint, complete repository unit/regression suite, and production Build all completed successfully.
+- **RVOL source-series / sector-chart display-integrity follow-up: FIX VERIFIED — FULL CI GREEN.** This closes only the scoped RVOL follow-up; it does not mark other unaudited modules complete.
+- PR #43 remains open and unmerged; `main` is unchanged. Continue the sequential audit plan; do not merge until all required module audits and footprints are complete.
