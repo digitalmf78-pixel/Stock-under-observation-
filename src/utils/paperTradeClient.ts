@@ -22,9 +22,14 @@ function isValidIsoDate(raw: unknown): raw is string {
 }
 
 function isValidIsoTimestamp(raw: unknown): raw is string {
-  return typeof raw === 'string' &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw) &&
-    Number.isFinite(Date.parse(raw));
+  if (typeof raw !== 'string') return false;
+  const match = raw.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/);
+  if (!match || !isValidIsoDate(match[1])) return false;
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return false;
+  const normalizedFraction = (match[5] ?? '').padEnd(3, '0');
+  const expected = match[1] + 'T' + match[2] + ':' + match[3] + ':' + match[4] + '.' + normalizedFraction + 'Z';
+  return new Date(parsed).toISOString() === expected;
 }
 
 /** Validate local vault rows without inventing a share count, price, date, or source. */
