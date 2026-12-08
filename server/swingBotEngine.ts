@@ -3886,7 +3886,7 @@ export async function recommendStocksWithOpenAnalysis(options?: {
 
     if (f.hardRejectPass) filtersPassed.push(`Available Phase 3 Hard Gates PASS (${f.hardRejectPassCount}/${f.hardRejectAvailableCount})`);
     else {
-      filtersPassed.push(`${f.hardRejectPassCount}/7 Fundamental Gates Pass`);
+      filtersPassed.push(`Fundamental Gates: ${f.hardRejectPassCount}/7 PASS · ${f.hardRejectAvailableCount}/7 available`);
       for (const reason of f.hardRejectReasons) filtersFailedOrMissing.push(reason);
     }
 
