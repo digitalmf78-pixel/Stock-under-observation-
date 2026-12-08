@@ -15,6 +15,16 @@ export interface BhavcopyArchiveDispatchOptions {
  * Ask GitHub Actions to persist the already-validated daily Bhavcopy archive.
  * The GitHub token is read only on the server and is never returned to the client.
  */
+function normalizeGitHubRepository(value: string): string | null {
+  // Accept owner/repo or a standard GitHub HTTPS/SSH clone URL from deployment secrets.
+  const normalized = value.trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/^git@github\.com:/i, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(normalized) ? normalized : null;
+}
+
 export async function dispatchBhavcopyArchiveWorkflow(
   options: BhavcopyArchiveDispatchOptions = {}
 ): Promise<BhavcopyArchiveDispatchResult> {
@@ -28,8 +38,10 @@ export async function dispatchBhavcopyArchiveWorkflow(
     };
   }
 
-  const repository = (env.BHAVCOPY_GITHUB_REPOSITORY || 'digitalmf78-pixel/Stock-under-observation-').trim();
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
+  const repository = normalizeGitHubRepository(
+    env.BHAVCOPY_GITHUB_REPOSITORY || 'digitalmf78-pixel/Stock-under-observation-'
+  );
+  if (!repository) {
     return {
       status: 'FAILED',
       message: 'Bhavcopy archive repository configuration is invalid.',
