@@ -190,19 +190,37 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   return 'NONE';
 }
 
-function deduplicateBySymbol<T extends { symbol?: string }>(rows: ReadonlyArray<T>): T[] {
-  const seen = new Set<string>();
+function deduplicateBySymbol<T extends { symbol?: string }>(
+  rows: ReadonlyArray<T>,
+  conflictingSymbols: Set<string>
+): T[] {
+  const seen = new Map<string, string>();
   const unique: T[] = [];
   for (const row of rows) {
-    if (typeof row.symbol === 'string' && row.symbol.length > 0) {
-      const key = row.symbol.trim().toUpperCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
+    const key = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+    if (!key) {
+      unique.push(row);
+      continue;
     }
-    unique.push(row);
+    const fingerprint = JSON.stringify(row);
+    const previous = seen.get(key);
+    if (previous === undefined) {
+      seen.set(key, fingerprint);
+      unique.push(row);
+    } else if (previous !== fingerprint) {
+      // Same symbol with different criteria/data is ambiguous: retain one universe row,
+      // but callers must force it to NONE rather than letting input order pick a tier.
+      conflictingSymbols.add(key);
+    }
   }
   return unique;
 }
+
+function hasConflictingSymbol(row: { symbol?: string }, conflicts: ReadonlySet<string>): boolean {
+  const key = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
+  return Boolean(key && conflicts.has(key));
+}
+
 
 type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
   readonly symbol?: string;
@@ -254,7 +272,13 @@ export function partitionFunnelTiers<T extends SwingTierCriteriaInput & { symbol
   const tier3: T[] = [];
   const none: T[] = [];
 
-  for (const row of deduplicateBySymbol(rows)) {
+  const conflicts = new Set<string>();
+  const uniqueRows = deduplicateBySymbol(rows, conflicts);
+  for (const row of uniqueRows) {
+    if (hasConflictingSymbol(row, conflicts)) {
+      none.push(row);
+      continue;
+    }
     const tier = classifySwingTier(row);
     if (tier === 'TIER_1_READY') {
       tier1.push(row);
@@ -283,9 +307,14 @@ export function computeFunnelTierCounts(rows: ReadonlyArray<TierCountRowInput>):
   let tier3RvolWatchCount = 0;
   let noneCount = 0;
 
-  const uniqueRows = deduplicateBySymbol(rows);
+  const conflicts = new Set<string>();
+  const uniqueRows = deduplicateBySymbol(rows, conflicts);
 
   for (const row of uniqueRows) {
+    if (hasConflictingSymbol(row, conflicts)) {
+      noneCount++;
+      continue;
+    }
     const tier: SwingTier = resolveEffectiveSwingTier(row);
     if (tier === 'TIER_1_READY') {
       tier1ReadyCount++;
@@ -382,12 +411,26 @@ export function computeSequentialFunnelMetrics(
   rows: ReadonlyArray<SequentialFunnelRowInput>
 ): SequentialFunnelMetrics {
   // Step 1: Mainboard Universe (deduplicated by symbol when provided)
-  const step1Universe = deduplicateBySymbol(rows).map((r) => ({
-    ...r,
-    deliveryCategory: resolveValidatedDeliveryCategory(r),
-    swingTier: resolveEffectiveSwingTier(r),
-    rvolBand: resolveRvolBandFromEvidence(r.rvol),
-  }));
+  const conflicts = new Set<string>();
+  const uniqueRows = deduplicateBySymbol(rows, conflicts);
+  const step1Universe = uniqueRows.map((r) => {
+    if (hasConflictingSymbol(r, conflicts)) {
+      return {
+        ...r,
+        deliveryCategory: 'WAIT_FOR_DATA' as const,
+        liquidityPass: false,
+        rvol: null,
+        rvolBand: 'WAIT_FOR_DATA' as const,
+        swingTier: 'NONE' as const,
+      };
+    }
+    return {
+      ...r,
+      deliveryCategory: resolveValidatedDeliveryCategory(r),
+      swingTier: resolveEffectiveSwingTier(r),
+      rvolBand: resolveRvolBandFromEvidence(r.rvol),
+    };
+  });
 
   // Step 2: 30-Day Sequence-Validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
   // Retains all validated Delivery A/B candidates (T1/T2) AND early High-RVOL candidates (T3).
