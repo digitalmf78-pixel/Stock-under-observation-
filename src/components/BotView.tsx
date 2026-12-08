@@ -788,8 +788,9 @@ export const BotView: React.FC<BotViewProps> = ({
                         Entry / SL / Target
                       </span>
                       <span className="font-semibold text-slate-900">
-                        ₹{item.phase7Risk.entryPrice.toFixed(2)} · SL ₹{item.phase7Risk.stopLoss.toFixed(2)} · T ₹
-                        {item.phase7Risk.target15Pct.toFixed(2)}
+                        {item.corporateActionSeam?.hasUnadjustedSeamWarning
+                          ? 'N/A · UNVERIFIED PRICE DISCONTINUITY'
+                          : `₹${item.phase7Risk.entryPrice.toFixed(2)} · SL ₹${item.phase7Risk.stopLoss.toFixed(2)} · T ₹${item.phase7Risk.target15Pct.toFixed(2)}`}
                       </span>
                     </div>
                     <div>
@@ -958,10 +959,14 @@ export const BotView: React.FC<BotViewProps> = ({
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">
                           <div className="text-slate-900 font-semibold">
-                            ₹{item.phase7Risk.entryPrice.toFixed(2)}
+                            {item.corporateActionSeam?.hasUnadjustedSeamWarning
+                              ? 'N/A · UNVERIFIED PRICE DISCONTINUITY'
+                              : `₹${item.phase7Risk.entryPrice.toFixed(2)}`}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            SL ₹{item.phase7Risk.stopLoss.toFixed(2)} (-{item.phase7Risk.stopPct}%) · T ₹{item.phase7Risk.target15Pct.toFixed(2)}
+                            {item.corporateActionSeam?.hasUnadjustedSeamWarning
+                              ? 'Risk levels quarantined until price seam is verified'
+                              : `SL ₹${item.phase7Risk.stopLoss.toFixed(2)} (-${item.phase7Risk.stopPct}%) · T ₹${item.phase7Risk.target15Pct.toFixed(2)}`}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
@@ -1059,6 +1064,20 @@ export const BotView: React.FC<BotViewProps> = ({
                         </td>
                         <td className="py-2.5 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(item.corporateActionSeam?.hasUnadjustedSeamWarning)}
+                              title={
+                                item.corporateActionSeam?.hasUnadjustedSeamWarning
+                                  ? 'Risk sizing unavailable: price discontinuity is unverified'
+                                  : 'Open risk sizer using this stock’s entry and stop-loss levels'
+                              }
+                              onClick={() => setRiskModalItem(item)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 rounded border border-emerald-200"
+                            >
+                              <Calculator className="w-3 h-3" />
+                              Risk Sizer
+                            </button>
                             <button
                               type="button"
                               onClick={() => void runBacktest(item.symbol)}
