@@ -63,6 +63,8 @@ test('fallback portfolio preserves MANUAL exit-price provenance for closed trade
   assert.equal(marked.currentPriceSource, 'MANUAL');
   assert.equal(marked.unrealizedPnlInr, null);
   assert.equal(portfolio.stats.totalRealizedPnlInr, 100);
+  assert.equal(portfolio.stats.profitFactor, null);
+  assert.equal(portfolio.stats.profitFactorIsInfinite, true);
 });
 
 test('browser vault sanitizer preserves valid trade facts without inventing defaults', () => {
