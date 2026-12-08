@@ -406,6 +406,40 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
     assert.equal(result.ratio, 2);
   });
 
+  it('does not accept production EQ delivery quantities when total traded volume is missing', () => {
+    const missingVolumeBaseline: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date, idx) => ({
+        date,
+        delivQty: 1000,
+        volume: idx < 11 ? null : 5000,
+        series: 'EQ',
+      })),
+      { date: asOfDate, delivQty: 2000, volume: 6000, series: 'EQ' },
+    ];
+    const baselineResult = evaluateDeliveryQuantityRatio(
+      missingVolumeBaseline,
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(baselineResult.status, 'INSUFFICIENT_DATA');
+    assert.equal(baselineResult.activeValidCount, 9);
+    assert.equal(baselineResult.unknownCount, 11);
+    assert.equal(baselineResult.ratio, null);
+
+    const missingLatestVolume = evaluateDeliveryQuantityRatio(
+      [
+        ...prior20Dates.map((date) => ({ date, delivQty: 1000, volume: 5000, series: 'EQ' })),
+        { date: asOfDate, delivQty: 2000, volume: null, series: 'EQ' },
+      ],
+      sessions25,
+      asOfDate,
+      false
+    );
+    assert.equal(missingLatestVolume.status, 'INSUFFICIENT_DATA');
+    assert.equal(missingLatestVolume.ratio, null);
+  });
+
   it('rejects conflicting duplicate-date rows whose series differs even when quantities match', () => {
     const duplicateDate = prior20Dates[0];
     const rows: DeliveryQuantityInput[] = [
