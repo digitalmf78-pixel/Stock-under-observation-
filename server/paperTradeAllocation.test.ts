@@ -26,11 +26,23 @@ test('auto quantity fails closed when one share exceeds the ₹25,000 default', 
   );
 });
 
-test('explicit quantity must be positive whole shares and stay under the per-position cap', () => {
+test('explicit quantity must be positive whole shares and is bounded by total portfolio capital', () => {
   assert.throws(() => resolvePaperBuyAllocation(100, 0.5, []), /positive whole number/);
   assert.throws(() => resolvePaperBuyAllocation(100, 0, []), /positive whole number/);
-  assert.throws(() => resolvePaperBuyAllocation(300, 100, []), /₹25,000 per-position allocation cap/);
-  assert.equal(resolvePaperBuyAllocation(250, 100, []).quantity, 100);
+  const engineSized = resolvePaperBuyAllocation(300, 100, []);
+  assert.equal(engineSized.quantity, 100);
+  assert.equal(engineSized.positionCapitalInr, 30_000);
+  const fullCapitalAllocation = resolvePaperBuyAllocation(250, 400, []);
+  assert.equal(fullCapitalAllocation.positionCapitalInr, 100_000);
+  assert.equal(fullCapitalAllocation.remainingCapitalInr, 0);
+  assert.throws(
+    () => resolvePaperBuyAllocation(300, 100, [
+      { status: 'OPEN', entryPrice: 100, quantity: 250 },
+      { status: 'OPEN', entryPrice: 100, quantity: 250 },
+      { status: 'OPEN', entryPrice: 100, quantity: 250 },
+    ]),
+    /₹1,00,000 total open-portfolio capital cap/
+  );
 });
 
 test('closed trades do not consume open position count or portfolio allocation', () => {
