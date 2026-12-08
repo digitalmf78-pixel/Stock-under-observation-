@@ -850,3 +850,12 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Reconfirmed reload sequence propagation to Screener, Signals, Stock Detail, Bot, No-Chase, T2T, IPO, Catalysts, Institutional Footprint, Recommended Picks and Paper Trading.
 - Detailed footprint: audits/module-12-ci-runtime-followup-2026-12-08.md, commit 7f34fb87c86ff0e20c8e368bac34f409de46a617.
 - Static review only; deployed runtime and manual Reload Scanner POST remain unverified. Module 12 remains IN_PROGRESS; PR #43 Draft/Open/Unmerged; main unchanged; no other module started.
+
+
+### Module 12 — previously performed reload / archive runtime follow-up (2026-12-08)
+- User confirmed Reload Scanner had already been performed; no repeat action requested.
+- Latest read-only AI Studio snapshot: EOD 2026-12-08, continuity COMPLETE, 230 sessions, admin unlocked; archive warning still says repository configuration is invalid.
+- Current `main` head `0b2da0e127155e0847365d9929173e7d4f90b831` has no associated `workflow_dispatch` run in the queried GitHub Actions history. No successful archive dispatch or HTTP 204 response is evidenced.
+- Deployment source revision remains unknown from the read-only browser snapshot, so the warning may be from a stale deployed build or a malformed non-secret repository setting. The audited branch already includes HTTPS/SSH URL normalization; do not re-run the user's reload action.
+- Detailed footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+- Module 12 remains IN_PROGRESS — code CI green; runtime archive persistence gate open. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No other module started.
