@@ -754,7 +754,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     : '—'}
                 </span>
                 <span className="font-mono text-[11px] text-slate-600">
-                  PF: {stats.profitFactor !== null ? stats.profitFactor : '—'}
+                  PF: {stats.profitFactor !== null ? stats.profitFactor : stats.closedCount > 0 && stats.wins > 0 && stats.losses === 0 ? '∞' : '—'}
                 </span>
               </div>
               <div className="mt-2 font-mono text-[11px] text-slate-600 flex items-center justify-between">
@@ -852,7 +852,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                       <th className="py-2 px-3 text-right">Avg Profit %</th>
                       <th className="py-2 px-3 text-right">ROI %</th>
                       <th className="py-2 px-3 text-right">Net P&amp;L ₹</th>
-                      <th className="py-2 px-3.5 text-right">Profit Factor</th>
+                      <th className="py-2 px-3.5 text-right" title="∞ means there are no loss trades yet; Profit Factor is undefined when gross loss is zero">Profit Factor</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono">
@@ -909,7 +909,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                               : `Realized only: ₹${s.realizedPnlInr.toLocaleString('en-IN')}`}
                           </td>
                           <td className="py-2 px-3.5 text-right text-slate-700">
-                            {s.profitFactor !== null ? s.profitFactor : '—'}
+                            {s.profitFactor !== null ? s.profitFactor : s.closedTrades > 0 && s.wins > 0 && s.losses === 0 ? '∞' : '—'}
                           </td>
                         </tr>
                       );
