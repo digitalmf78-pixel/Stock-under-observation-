@@ -125,7 +125,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
             />
           </div>
           <div>
-            <label className="block text-slate-600 font-medium mb-1">Target Price (₹, optional; if no plan target is supplied, prefill defaults to +15%)</label>
+            <label className="block text-slate-600 font-medium mb-1">Target Price (₹, optional; some stock prefills default to +15%, signal target may be N/A)</label>
             <input
               type="number"
               step="0.05"
