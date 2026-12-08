@@ -651,7 +651,7 @@ test('Institutional Footprint fails closed when EOD volume or delivery evidence 
     asOfDate,
   });
   assert.equal(breakout.rvol.value, null);
-  assert.ok(breakout.confirmationScore.value <= 5);
+  assert.ok(typeof breakout.confirmationScore.value === 'number' && breakout.confirmationScore.value <= 5);
 
   const profile = evaluateVolumeProfile(missingLatestVolume, 20);
   assert.equal(profile.pocPrice.value, null);
@@ -793,7 +793,7 @@ test('Confirmed Swing requires a prior breakout followed by a valid retest', () 
     asOfDate: noRetestHistory[noRetestHistory.length - 1].date,
   });
   assert.equal(noRetest.retestConfirmation.value, false);
-  assert.ok(noRetest.confirmationScore.value < 7);
+  assert.ok(typeof noRetest.confirmationScore.value === 'number' && noRetest.confirmationScore.value < 7);
 });
 
 
