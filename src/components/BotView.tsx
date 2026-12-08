@@ -1424,6 +1424,7 @@ export const BotView: React.FC<BotViewProps> = ({
               <div className="font-bold text-base flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-emerald-400" />
                 <span>Risk Sizer Calculator ({riskModalItem.symbol})</span>
+                <span className="text-[10px] font-mono font-normal text-slate-400">EOD {riskModalItem.asOfDate}</span>
               </div>
               <button
                 type="button"
