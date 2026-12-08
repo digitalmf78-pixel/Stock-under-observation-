@@ -22,6 +22,7 @@ import {
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { mergeClientClosedPaperTrade } from './paperTradeSync.ts';
+import { serializePaperTradesPayloadWithinLimit } from './paperTradePersistence.ts';
 import { isEodAtLeastAsRecentAsStaleQuote, resolveAutoPaperTradePrice } from './paperTradePrice.ts';
 import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
@@ -46,6 +47,7 @@ function paperTradesPath(): string {
 }
 
 function atomicWriteJson(filePath: string, data: PaperTradesFile): void {
+  serializePaperTradesPayloadWithinLimit(data);
   atomicWriteJsonSync(filePath, data, { pretty: true, preserveBackup: true });
 }
 
@@ -772,7 +774,7 @@ export async function closePaperSellTrade(
 
     const nowUtc = new Date().toISOString();
     const extraNote =
-      typeof input?.notes === 'string' && input.notes.trim() ? input.notes.trim() : '';
+      typeof input?.notes === 'string' && input.notes.trim() ? input.notes.trim().slice(0, 300) : '';
 
     const closedTrade: PaperTrade = {
       ...latest,
