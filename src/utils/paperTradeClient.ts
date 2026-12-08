@@ -298,6 +298,7 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
       avgLossPct: null,
       avgRMultiple: null,
       profitFactor: null,
+      profitFactorIsInfinite: false,
       openCapitalInr,
       closedInvestedCapitalInr,
       totalInvestedCapitalInr: Number((openCapitalInr + closedInvestedCapitalInr).toFixed(2)),
