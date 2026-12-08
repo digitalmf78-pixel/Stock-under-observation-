@@ -262,7 +262,7 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
 
     const conflictingSameDateRows = [
       ...validZeroRows,
-      { ...validZeroRows[14], volume: 110_000 },
+      { ...validZeroRows[13], volume: 110_000 },
     ];
     assert.equal(
       calculateMarketAlignedAvgTurnover20DCr(conflictingSameDateRows, sessions27, asOfDate, false, 20),
