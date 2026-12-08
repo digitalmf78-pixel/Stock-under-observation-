@@ -30,7 +30,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
   }));
 
   const [result, setResult] = useState<RiskResult | null>(null);
-  const [resultLoading, setResultLoading] = useState(false);
+  const [resultLoading, setResultLoading] = useState(true);
 
   useEffect(() => {
     if (prefill) {
