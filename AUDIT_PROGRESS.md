@@ -13,9 +13,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
 - Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
-- Current source revision: `ddffd96bfad5eacdf05a4ea37a24017d8a47cb3b`
-- Current module: Module 6 — EMA / Technical Structure, with a Delivery display-integrity follow-up tracked separately below; PR #43 full CI verification pending.
-- Status: Modules 1–5 and 7 have prior CI-verified records on `main`. Module 6 EMA/RSI series-isolation integration verification is in progress. Module 3 core delivery safeguards were previously CI-verified, but a new source-to-UI display-integrity follow-up is in progress on PR #43. Module 8 remains in progress; do not start or close another module until the current audit sequence is complete. No ECMS work.
+- Current source revision: `3fe11203478356bc50afe1a73afb32abd0b34100`
+- Current module: Module 10 — Entry / SL / Target / R:R; begin its source-to-UI audit after Module 9 closure recorded below.
+- Status: Modules 1–9 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8 and the current Module 9 display/count corrections. Module 10 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
 
 ## Module register
 
@@ -23,14 +23,14 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | CORE FIX VERIFIED — DISPLAY FOLLOW-UP IN PROGRESS | Core delivery safeguards remain verified; PR #43 adds source-validated Delivery % to Screener, Stock Detail history/summary, signal diagnostics, T1/T2 snapshot, and BE/BZ watch display. Existing 75% quantity-baseline coverage unchanged. Full CI pending. |
+| 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Core safeguards plus source-validated Delivery % UI paths and archive-unavailable evidence consistency are verified on PR #43. Existing 75% quantity-baseline coverage unchanged. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
-| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, and non-directional flat-close volume handling have regression coverage. |
+| 6 | EMA / Technical Structure | FIX VERIFIED — CI GREEN | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, flat-close volume handling, and selected-series EMA/RSI integration verified. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
-| 8 | T1 / T2 / T3 classification | IN_PROGRESS | Conflicting duplicate symbols quarantined; current tier recomputation and Delivery Quantity Ratio source integrity under audit. CI pending on synchronized PR head. |
-| 9 | Final Swing Selection / Ranking | NOT_STARTED | |
-| 10 | Entry / SL / Target / R:R | NOT_STARTED | |
+| 8 | T1 / T2 / T3 classification | FIX VERIFIED — CI GREEN | Current tier recomputation, source evidence consistency, Delivery A/B display categories, liquidity N/A semantics, and selected-series Stock Detail RVOL display verified. |
+| 9 | Final Swing Selection / Ranking | FIX VERIFIED — CI GREEN | Pre-score candidate count, successfully analyzed count, displayed strict-pass count, fundamental hard-gate wording/evidence counts, and filter-chip overflow visibility corrected; ranking formulas and ordering unchanged. |
+| 10 | Entry / SL / Target / R:R | IN_PROGRESS | Sequential audit begins after Module 9 verified closure. | |
 | 11 | Capital Allocation / Paper Trading | NOT_STARTED | |
 | 12 | Dashboard / Data Refresh | NOT_STARTED | |
 | — | Fundamentals / Deep Dive | DEFERRED | Review after NSE V8 core scanner stabilizes |
@@ -612,4 +612,32 @@ Initial observations (not final findings):
 - **Module 8 — T1/T2/T3 classification and display consistency: AUDIT + FIX + FOOTPRINT VERIFIED.**
 - This closure is scoped to Module 8; other modules in the sequential audit plan remain unaudited/open.
 - PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Do not merge until every required module audit is complete and has a verified footprint.
+
+## Module 9 — Final Swing Selection / Ranking — VERIFIED (2026-12-08)
+
+### Scope and source-to-UI trace
+- Traced recommendation route `server.ts` (`GET /api/bot/recommendations`) through `server/swingBotEngine.ts` (`recommendStocksWithOpenAnalysis()` and `buildOpenSourceResearchBrief()`), response schema `src/types/trading.ts`, and card rendering `src/components/RecommendedPicksPanel.tsx`.
+- Confirmed existing candidate prefilter: `liquidityPass`, `fundamentalPassCount >= 4`, and validated Delivery A/B. Existing pre-score weights and top-20 pre-score pool remain unchanged.
+- Confirmed current ranking order remains strict tier first (`ALL_FILTER_PASS` before `HIGH_CONFLUENCE_WATCH`), then descending confluence score; candidate analysis runs in chunks of four and exceptions are skipped. API limit behavior remains default 8 and bounded to 4–12.
+- Final confluence-score inputs and existing formula were traced to their bot/fundamental/tier/Delivery/RVOL/U-Turn/entry-trigger evidence; no score formula, gate, threshold, or tie-order rule was changed. Equal score ties continue to use existing stable source order; no new tie-breaker was introduced.
+
+### Findings and fixes
+- Response/UI count semantics were conflated: the pre-score candidate count, completed bot-analysis count, and strict-pass count among the limited returned picks were not separately named. Added `successfullyAnalyzedCount` to `RecommendedStocksResponse`, retained `scannedUniverseCount` for the pre-score pool, and extracted `summarizeRecommendedStocksCounts()`; UI labels now distinguish all three scopes. Empty-result state also exposes candidate/analysis counts and regime.
+- The `ALL FILTERS PASS` badge overstated evidence: `phase3Fundamentals.hardRejectPass` means no hard gate failed and minimum availability is satisfied (at least 3 available gates for non-IPO, 1 for IPO), not necessarily all seven gates available. Badge now says “AVAILABLE FUNDAMENTAL HARD GATES PASS”; passed/failed chips show pass count against available evidence (and available count out of seven).
+- Recommendation filter chips previously displayed only first 6 pass and first 3 fail/missing indicators without disclosing truncation. UI now shows “+N more” counts.
+- No stock-selection rules, pre-score weights, confluence formula, tier priority, eligibility conditions, thresholds, or ranking behavior were changed.
+
+### Files changed
+- `server/swingBotEngine.ts`
+- `src/types/trading.ts`
+- `src/components/RecommendedPicksPanel.tsx`
+- Added `server/recommendedStocksCounts.test.ts`
+
+### Verification and closure
+- Final source head: `3fe11203478356bc50afe1a73afb32abd0b34100`.
+- Focused workflow Run `48028629773` on exact head `3fe1120`: **SUCCESS** — Typecheck, Lint, Funnel fixture-contract regression tests, Market-aligned RVOL source-calendar regression tests, EMA21/RSI14 and series-provenance checks, and independent Build passed.
+- Full CI Run `48028629630` on exact head `3fe1120`: **SUCCESS** — NSE Security Master validation, Typecheck, Lint, full repository test suite, and production Build passed.
+- The count-semantics regression tests are confirmed green in Full CI Run `48028068866` (source-equivalent head `fa0ab96`): `375 passed, 0 failed, 2 skipped`; test logs specifically show both recommendation-count tests passing. The later exact-head Full CI also passed.
+- **Module 9 — Final Swing Selection / Ranking: AUDIT + DISPLAY FIX + FOOTPRINT VERIFIED.**
+- PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Proceed sequentially to Module 10; do not merge until every required module audit and footprint is complete.
 
