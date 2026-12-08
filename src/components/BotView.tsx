@@ -827,6 +827,20 @@ export const BotView: React.FC<BotViewProps> = ({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        disabled={Boolean(item.corporateActionSeam?.hasUnadjustedSeamWarning)}
+                        title={
+                          item.corporateActionSeam?.hasUnadjustedSeamWarning
+                            ? 'Risk sizing unavailable: price discontinuity is unverified'
+                            : 'Open risk sizer using this stock’s entry and stop-loss levels'
+                        }
+                        onClick={() => setRiskModalItem(item)}
+                        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-[11px] font-sans font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 rounded border border-emerald-200"
+                      >
+                        <Calculator className="w-3 h-3" />
+                        Risk Sizer
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => void runBacktest(item.symbol)}
                         className="min-h-[34px] px-2.5 py-1 text-[11px] font-sans font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200"
                       >
