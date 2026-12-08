@@ -6806,7 +6806,7 @@ export class NsePipelineEngine {
         if (chg > 0) deliveryExpandingUp++;
         else if (chg < 0) deliveryExpandingDown++;
       }
-      if (r.rvolBand === 'HIGH') {
+      if (isHighRvolEvidence(r)) {
         highRvolCount++;
         if (chg > 0) highRvolUp++;
         else if (chg < 0) highRvolDown++;
