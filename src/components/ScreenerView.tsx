@@ -914,14 +914,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Delivery 30D:</span>
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap" >Delivery (Latest 5D):</span>
             <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
               {[
-                { key: 'UNION', label: 'Deliv A or B' },
+                { key: 'UNION', label: 'A or B (5D)' },
                 { key: 'UNION_OR_RVOL', label: 'A/B or High Vol' },
                 { key: 'A_AND_B', label: 'Deliv A+B' },
-                { key: 'A_ONLY', label: 'Deliv A (>=60% 5D)' },
-                { key: 'B_ONLY', label: 'Deliv B (Streak)' },
+                { key: 'A_ONLY', label: 'A (5D avg >=60%)' },
+                { key: 'B_ONLY', label: 'B (5 days >=60%)' },
                 { key: 'ALL', label: 'All' },
               ].map((opt) => (
                 <button
