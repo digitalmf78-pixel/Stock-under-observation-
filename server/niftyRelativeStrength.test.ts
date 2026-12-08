@@ -552,3 +552,37 @@ describe('Strict 20-session stock relative strength', () => {
     assert.equal(conflict.relativeStrength, null);
   });
 });
+
+
+describe('Expected NSE session calendar preservation', () => {
+  it('keeps missing Bhavcopy dates in the market-session calendar so indicators cannot skip them', () => {
+    const fixture = buildPipelineFixture();
+    try {
+      const missingDate = fixture.days[fixture.days.length - 5];
+      const missingPath = path.join(
+        fixture.tmpRoot,
+        'data',
+        'cache',
+        'delivery',
+        isoToFilename(missingDate)
+      );
+      fs.unlinkSync(missingPath);
+
+      const engine = new NsePipelineEngine({
+        rootDir: fixture.tmpRoot,
+        referenceIsoDate: fixture.latestDate,
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: 30,
+      });
+      engine.ensureLoaded();
+
+      assert.ok(
+        engine.getTradingSessionDates().includes(missingDate),
+        'Expected session calendar must retain a missing archive date rather than removing it'
+      );
+    } finally {
+      fs.rmSync(fixture.tmpRoot, { recursive: true, force: true });
+    }
+  });
+});
