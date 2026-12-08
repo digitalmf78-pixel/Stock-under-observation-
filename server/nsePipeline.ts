@@ -166,6 +166,7 @@ function isValidOhlcRange(row: DailyBhavRow): boolean {
 function isTradedPriceBar(row: DailyBhavRow): boolean {
   return (
     !isUnknownOrConflictingSeries(row.series) &&
+    isValidOhlcRange(row) &&
     row.close !== null &&
     Number.isFinite(row.close) &&
     row.close > 0 &&
