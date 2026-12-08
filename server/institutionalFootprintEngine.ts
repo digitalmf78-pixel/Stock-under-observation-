@@ -1017,29 +1017,28 @@ export function evaluateBreakoutConfirmation(params: {
     rationale: `Breakout Confirmation NOT AVAILABLE: ${reason}`,
   });
 
+  // Preserve the original 26-session minimum for resistance (25 prior + current).
   const alignedPrice = alignHistoryToSessions(
     params.history,
     params.marketSessionDates,
-    31,
+    26,
     params.asOfDate
   );
-  if (!alignedPrice || alignedPrice.length !== 31 || alignedPrice.some((bar) => bar === null)) {
-    return unavailable('A complete, conflict-free set of 31 consecutive NSE session price rows is required for the 25-session resistance and recent retest window.');
+  if (!alignedPrice || alignedPrice.length !== 26 || alignedPrice.some((bar) => bar === null)) {
+    return unavailable('A complete, conflict-free set of 26 consecutive NSE session price rows is required for resistance.');
   }
 
   const firstDate = alignedPrice[0]?.date ?? '';
-  const latest = alignedPrice[alignedPrice.length - 1] as DailyBhavRow;
+  const latest = alignedPrice[25] as DailyBhavRow;
   if (params.asOfDate && latest.date !== params.asOfDate) {
     return unavailable('The requested as-of date is not backed by a validated NSE session price row.');
   }
-  const untrustedDates = (params.untrustedArchiveSessionDates ?? []).filter(
-    (date) => date >= firstDate && date <= latest.date
-  );
-  if (untrustedDates.length > 0) {
-    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 31-session breakout/retest sample.');
+  const untrustedDates = params.untrustedArchiveSessionDates ?? [];
+  if (untrustedDates.some((date) => date >= firstDate && date <= latest.date)) {
+    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 26-session resistance sample.');
   }
 
-  const valid = alignedPrice.filter((bar): bar is DailyBhavRow => {
+  const validPrice = alignedPrice.filter((bar): bar is DailyBhavRow => {
     if (!bar) return false;
     const { close, high, low } = bar;
     return (
@@ -1049,40 +1048,73 @@ export function evaluateBreakoutConfirmation(params: {
       high >= low && close >= low && close <= high
     );
   });
-  if (valid.length !== 31) {
-    return unavailable('One or more breakout price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
+  if (validPrice.length !== 26) {
+    return unavailable('One or more resistance price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
   }
 
-  const priorHighs = valid.slice(-26, -1).map((bar) => bar.high as number);
-  const currentResistance = Math.max(...priorHighs);
+  const currentResistance = Math.max(...validPrice.slice(0, 25).map((bar) => bar.high as number));
 
-  // A retest is confirmed only when a prior breakout occurred in the last five
-  // sessions and the latest candle revisits that breakout level without closing below it.
+  // The retest needs five extra prior sessions. It is optional: if those sessions
+  // are unavailable/untrusted, retest stays NOT AVAILABLE while the 26-session
+  // resistance and breakout evidence remain independently usable.
+  let retestConfirmed: boolean | null = null;
   let retestResistance: number | null = null;
-  const latestIndex = valid.length - 1;
-  const firstRecentBreakoutIndex = Math.max(25, latestIndex - 5);
-  for (let breakoutIndex = firstRecentBreakoutIndex; breakoutIndex < latestIndex; breakoutIndex++) {
-    const breakoutBase = valid.slice(breakoutIndex - 25, breakoutIndex);
-    if (breakoutBase.length !== 25) continue;
-    const breakoutLevel = Math.max(...breakoutBase.map((bar) => bar.high as number));
-    if ((valid[breakoutIndex].close as number) <= breakoutLevel) continue;
-    const latestLow = latest.low as number;
-    const latestClose = latest.close as number;
-    const heldAboveBreakout = valid
-      .slice(breakoutIndex + 1)
-      .every((bar) => (bar.close as number) > breakoutLevel);
-    if (
-      heldAboveBreakout &&
-      latestLow >= breakoutLevel * 0.985 &&
-      latestLow <= breakoutLevel * 1.015 &&
-      latestClose > breakoutLevel
-    ) {
-      retestResistance = breakoutLevel;
+  const alignedRetest = alignHistoryToSessions(
+    params.history,
+    params.marketSessionDates,
+    31,
+    params.asOfDate
+  );
+  if (
+    alignedRetest &&
+    alignedRetest.length === 31 &&
+    alignedRetest.every((bar) => bar !== null) &&
+    alignedRetest[30]?.date === latest.date
+  ) {
+    const retestFirstDate = alignedRetest[0]?.date ?? '';
+    const untrustedRetestOnlyDates = untrustedDates.filter(
+      (date) => date >= retestFirstDate && date < firstDate
+    );
+    const validRetest = alignedRetest.filter((bar): bar is DailyBhavRow => {
+      if (!bar) return false;
+      const { close, high, low } = bar;
+      return (
+        typeof close === 'number' && Number.isFinite(close) && close > 0 &&
+        typeof high === 'number' && Number.isFinite(high) && high > 0 &&
+        typeof low === 'number' && Number.isFinite(low) && low > 0 &&
+        high >= low && close >= low && close <= high
+      );
+    });
+
+    if (untrustedRetestOnlyDates.length === 0 && validRetest.length === 31) {
+      retestConfirmed = false;
+      const latestIndex = validRetest.length - 1;
+      const firstRecentBreakoutIndex = Math.max(25, latestIndex - 5);
+      for (let breakoutIndex = firstRecentBreakoutIndex; breakoutIndex < latestIndex; breakoutIndex++) {
+        const breakoutBase = validRetest.slice(breakoutIndex - 25, breakoutIndex);
+        if (breakoutBase.length !== 25) continue;
+        const breakoutLevel = Math.max(...breakoutBase.map((bar) => bar.high as number));
+        if ((validRetest[breakoutIndex].close as number) <= breakoutLevel) continue;
+        const latestLow = latest.low as number;
+        const latestClose = latest.close as number;
+        const heldAboveBreakout = validRetest
+          .slice(breakoutIndex + 1)
+          .every((bar) => (bar.close as number) > breakoutLevel);
+        if (
+          heldAboveBreakout &&
+          latestLow >= breakoutLevel * 0.985 &&
+          latestLow <= breakoutLevel * 1.015 &&
+          latestClose > breakoutLevel
+        ) {
+          retestResistance = breakoutLevel;
+        }
+      }
+      retestConfirmed = retestResistance !== null;
     }
   }
-  const retestConfirmed = retestResistance !== null;
+
   const resistance = retestResistance ?? currentResistance;
-  const closedAbove = retestConfirmed || (latest.close as number) > currentResistance;
+  const closedAbove = retestConfirmed === true || (latest.close as number) > currentResistance;
   const alignedVolume = alignHistoryToSessions(params.history, params.marketSessionDates, 21, params.asOfDate);
   const volumeWindowValid = alignedVolume && alignedVolume.every((bar) =>
     bar !== null &&
@@ -1104,7 +1136,7 @@ export function evaluateBreakoutConfirmation(params: {
   if (closedAbove) pts += 4;
   if (rvol !== null && rvol >= 1.5) pts += 2;
   if (strongClose) pts += 1;
-  if (retestConfirmed) pts += 3;
+  if (retestConfirmed === true) pts += 3;
   pts = Math.min(10, Math.max(0, pts));
 
   return {
@@ -1115,16 +1147,18 @@ export function evaluateBreakoutConfirmation(params: {
     retestConfirmation: {
       value: retestConfirmed,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: retestConfirmed
+      calculationRationale: retestConfirmed === true
         ? `Latest low retested prior breakout resistance ₹${resistance} within ±1.5% and closed above it.`
-        : 'No qualifying prior breakout retest is confirmed in the latest session.',
+        : retestConfirmed === false
+          ? 'No qualifying prior breakout retest is confirmed in the latest session.'
+          : 'NOT AVAILABLE: the 31-session retest window is incomplete or contains an untrusted archive session.',
     },
     confirmationScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Breakout confirmation score (${pts}/10) based on resistance clearance and RVOL.`,
+      calculationRationale: `Breakout confirmation score (${pts}/10) based on resistance clearance, RVOL, candle close, and any confirmed retest.`,
     },
-    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, Retest: ${retestConfirmed}, RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}.`,
+    rationale: `Breakout Confirmation Score: ${pts}/10. Closed above resistance: ${closedAbove}, Retest: ${retestConfirmed === null ? 'NOT AVAILABLE' : retestConfirmed}, RVOL: ${rvol === null ? 'NOT AVAILABLE' : rvol + 'x'}.`,
   };
 }
 
