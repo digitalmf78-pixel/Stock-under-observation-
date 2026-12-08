@@ -38,6 +38,8 @@ import {
   computeSequentialFunnelMetrics,
   isDeliveryABCategory,
   isDelivQtyExpanding,
+  isHighRvolEvidence,
+  resolveRvolBandFromEvidence,
   isValidatedDeliveryAB,
   resolveValidatedDeliveryCategory,
 } from './funnelClassifier.ts';
@@ -5038,7 +5040,7 @@ export class NsePipelineEngine {
           if (chg > 0) deliveryExpandingUp++;
           else if (chg < 0) deliveryExpandingDown++;
         }
-        if (r.rvolBand === 'HIGH') {
+        if (isHighRvolEvidence(r)) {
           if (chg > 0) highRvolUp++;
           else if (chg < 0) highRvolDown++;
         }
@@ -5423,7 +5425,7 @@ export class NsePipelineEngine {
     };
 
     const topDeliveryMovers = [...this.screenerRows]
-      .filter((r) => r.liquidityPass && (r.swingTier !== 'NONE' || r.rvolBand === 'HIGH'))
+      .filter((r) => r.liquidityPass && (r.swingTier !== 'NONE' || isHighRvolEvidence(r)))
       .sort((a, b) => {
         const tDiff = tierOrder[a.swingTier] - tierOrder[b.swingTier];
         if (tDiff !== 0) return tDiff;
@@ -5470,9 +5472,9 @@ export class NsePipelineEngine {
         rvolHighInLiquidUnion: seqFunnel.rvolHighInLiquidUnion,
         rvolLowInLiquidUnion: seqFunnel.rvolLowInLiquidUnion,
         rvolWaitInLiquidUnion: seqFunnel.rvolWaitInLiquidUnion,
-        rvolHighInUnion: union.filter((r) => r.rvolBand === 'HIGH').length,
-        rvolLowInUnion: union.filter((r) => r.rvolBand === 'LOW').length,
-        rvolWaitInUnion: union.filter((r) => r.rvolBand === 'WAIT_FOR_DATA').length,
+        rvolHighInUnion: union.filter(isHighRvolEvidence).length,
+        rvolLowInUnion: union.filter((r) => resolveRvolBandFromEvidence(r.rvol) === 'LOW').length,
+        rvolWaitInUnion: union.filter((r) => resolveRvolBandFromEvidence(r.rvol) === 'WAIT_FOR_DATA').length,
         fundamentalsCompleteInLiquidity: liqPassInUnion.filter(
           (r) => r.fundamentalCoverage === 'COMPLETE'
         ).length,
@@ -5609,11 +5611,11 @@ export class NsePipelineEngine {
       list = list.filter((r) => isValidatedDeliveryAB(r));
     } else if (delivery === 'UNION_OR_RVOL') {
       list = list.filter(
-        (r) => isValidatedDeliveryAB(r) || r.rvolBand === 'HIGH'
+        (r) => isValidatedDeliveryAB(r) || isHighRvolEvidence(r)
       );
     } else if (delivery === 'NON_AB_HIGH_RVOL') {
       list = list.filter(
-        (r) => !isValidatedDeliveryAB(r) && r.rvolBand === 'HIGH'
+        (r) => !isValidatedDeliveryAB(r) && isHighRvolEvidence(r)
       );
     } else if (delivery !== 'ALL') {
       list = list.filter((r) => resolveValidatedDeliveryCategory(r) === delivery);
@@ -5623,18 +5625,18 @@ export class NsePipelineEngine {
     if (rvol === 'HIGH_OR_DELIV_EXP') {
       list = list.filter(
         (r) =>
-          r.rvolBand === 'HIGH' ||
+          isHighRvolEvidence(r) ||
           (isValidatedDeliveryAB(r) && isDelivQtyExpanding(r))
       );
     } else if (rvol === 'LOW_DELIV_EXP') {
       list = list.filter(
         (r) =>
-          r.rvolBand !== 'HIGH' &&
+          resolveRvolBandFromEvidence(r.rvol) === 'LOW' &&
           isValidatedDeliveryAB(r) &&
           isDelivQtyExpanding(r)
       );
     } else if (rvol !== 'ALL') {
-      list = list.filter((r) => r.rvolBand === rvol);
+      list = list.filter((r) => resolveRvolBandFromEvidence(r.rvol) === rvol);
     }
 
     const liquidity = (params.liquidity || 'ALL').toUpperCase();
