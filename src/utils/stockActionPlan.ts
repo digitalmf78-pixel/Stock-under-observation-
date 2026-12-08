@@ -291,10 +291,10 @@ export function deriveStockActionPlan(
       !hasValidUTurnBottom &&
       summary.swingTier === 'NONE');
 
+  // B_ONLY is a legacy category; under current five-session semantics it cannot be current A/B evidence.
   const hasStrongDeliv =
     summary.deliveryCategory === 'A_AND_B' ||
-    summary.deliveryCategory === 'A_ONLY' ||
-    summary.deliveryCategory === 'B_ONLY';
+    summary.deliveryCategory === 'A_ONLY';
 
   const hasConstructiveSetup =
     summary.swingTier === 'TIER_1_READY' ||
