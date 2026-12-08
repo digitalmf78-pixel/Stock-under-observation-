@@ -10,6 +10,7 @@ on:
       - src/App.tsx
       - src/components/OverviewView.tsx
       - src/components/RecommendedPicksPanel.tsx
+      - src/components/InstitutionalFootprintDashboard.tsx
       - src/utils/scannerReloadNotice.ts
       - src/utils/scannerReloadNotice.test.ts
       - src/utils/fundamentalRefreshNotice.ts
@@ -27,6 +28,7 @@ on:
       - src/App.tsx
       - src/components/OverviewView.tsx
       - src/components/RecommendedPicksPanel.tsx
+      - src/components/InstitutionalFootprintDashboard.tsx
       - src/utils/scannerReloadNotice.ts
       - src/utils/scannerReloadNotice.test.ts
       - src/utils/fundamentalRefreshNotice.ts
