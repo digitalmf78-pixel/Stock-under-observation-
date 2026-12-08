@@ -2123,7 +2123,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 text-xs">
                   <div>
-                    <div className="text-slate-500">30D Delivery A/B</div>
+                    <div className="text-slate-500">Latest 5D Delivery A/B</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
                       {data.summary.deliveryCategory}
                     </div>
