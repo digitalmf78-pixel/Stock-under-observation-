@@ -6084,7 +6084,14 @@ export class NsePipelineEngine {
     const ema21Traded = this.computeEmaSeries(tradedCloses, 21);
     const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
     const rsi14Traded = calculateWilderRsiSeries(tradedCloses, 14);
-    const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.getExpectedMarketSessionDates(), 20);
+    const detailRvolHistory = latestTradedRow
+      ? selectMarketVolumeRowsForSeries(rawHistory, latestTradedRow.series)
+      : [];
+    const rvolMap = calculateMarketAlignedRvolSeries(
+      detailRvolHistory,
+      this.getExpectedMarketSessionDates(),
+      20
+    );
 
     const historyWithMa = rawHistory.map((row, idx) => {
       const tradedPos = tradedPosByRawIdx.get(idx);
