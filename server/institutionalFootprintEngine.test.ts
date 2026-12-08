@@ -34,7 +34,7 @@ function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): Dail
       volume: 500000 + (i % 5) * 50000,
       turnoverLacs: turnoverCr * 100,
       trades: 1200,
-      delivQty: 300000,
+      delivQty: (500000 + (i % 5) * 50000) * 0.6,
       delivPer: 60.0,
     });
   }
@@ -52,6 +52,214 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const lowHist = generateMockHistory(60, 100, 4); // ₹4 Cr turnover (< ₹10 Cr min)
     const lowRes = evaluateLiquidityEngine({ symbol: 'LOWCO', series: 'EQ', history: lowHist });
     assert.equal(lowRes.liquidityPass.value, false);
+  });
+
+  await t.test('1A. Duplicate-date Bhavcopy conflicts block footprint liquidity and volume signals', () => {
+    const history = generateMockHistory(21, 200, 15);
+    const dates = history.map((bar) => bar.date);
+    const latestDate = history[history.length - 1].date;
+
+    const flatHistory = history.map((bar) => ({ ...bar, close: 200 }));
+    const flatResult = evaluateVolumeConfirmation(flatHistory, dates, latestDate);
+    assert.equal(
+      flatResult.upDayVsDownDayVolBalance.value,
+      'NEUTRAL',
+      'Flat-close sessions must not be counted as up-day accumulation volume'
+    );
+
+    const exactDuplicate = [...history, { ...history[history.length - 1] }];
+    const exactResult = evaluateVolumeConfirmation(exactDuplicate, dates, latestDate);
+    assert.notEqual(exactResult.rvol.value, null, 'Exact duplicate source rows should remain usable');
+
+    const conflictingLatest = [
+      ...history,
+      { ...history[history.length - 1], volume: (history[history.length - 1].volume ?? 0) + 500000 },
+    ];
+    const latestConflictResult = evaluateVolumeConfirmation(conflictingLatest, dates, latestDate);
+    assert.equal(latestConflictResult.rvol.value, null, 'Conflicting latest-session volume must block RVOL');
+
+    const conflictingPrior = [
+      ...history,
+      { ...history[history.length - 2], volume: (history[history.length - 2].volume ?? 0) + 500000 },
+    ];
+    const priorConflictResult = evaluateVolumeConfirmation(conflictingPrior, dates, latestDate);
+    assert.equal(priorConflictResult.rvol.value, null, 'Conflicting baseline volume must block RVOL');
+
+    const longHistory = generateMockHistory(60, 200, 15);
+    const longDates = longHistory.map((bar) => bar.date);
+    const longLatest = longHistory[longHistory.length - 1];
+    const conflictingLiquidityHistory = [
+      ...longHistory,
+      { ...longLatest, turnoverLacs: (longLatest.turnoverLacs ?? 0) + 1000 },
+    ];
+    const liquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: conflictingLiquidityHistory,
+      marketSessionDates: longDates,
+      asOfDate: longLatest.date,
+    });
+    assert.equal(liquidity.liquidityPass.value, false, 'Conflicting latest turnover must block liquidity qualification');
+
+    const exactDuplicateLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: [...longHistory, { ...longLatest }],
+    });
+    assert.equal(exactDuplicateLiquidity.liquidityPass.value, true, 'Exact duplicate turnover rows should be deduplicated');
+
+    const conflictingLiquidityWithoutCalendar = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: [
+        ...longHistory,
+        { ...longLatest, turnoverLacs: (longLatest.turnoverLacs ?? 0) + 1000 },
+      ],
+    });
+    assert.equal(
+      conflictingLiquidityWithoutCalendar.liquidityPass.value,
+      false,
+      'Fallback path must not bypass a duplicate-date turnover conflict when calendar is unavailable'
+    );
+
+    const only59UniqueSessions = generateMockHistory(59, 200, 15);
+    const insufficientUniqueLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: [...only59UniqueSessions, { ...only59UniqueSessions[58] }],
+    });
+    assert.equal(
+      insufficientUniqueLiquidity.liquidityPass.value,
+      false,
+      'A duplicate row must not satisfy the 60-unique-session turnover baseline'
+    );
+
+    const profileHistory = generateMockHistory(20, 200, 15);
+    const exactProfile = evaluateVolumeProfile([...profileHistory, { ...profileHistory[19] }], 20);
+    assert.notEqual(exactProfile.pocPrice.value, null, 'Exact duplicate volume-profile row should be deduplicated');
+    const conflictProfile = evaluateVolumeProfile([
+      ...profileHistory,
+      { ...profileHistory[19], volume: (profileHistory[19].volume ?? 0) + 100000 },
+    ], 20);
+    assert.equal(conflictProfile.pocPrice.value, null, 'Conflicting volume-profile row must block the calculation');
+    const zeroVolumeProfile = evaluateVolumeProfile(
+      profileHistory.map((bar) => ({ ...bar, volume: 0 })),
+      20
+    );
+    assert.equal(zeroVolumeProfile.pocPrice.value, null, 'Zero total traded volume must not produce a synthetic POC');
+    const flatRangeProfile = evaluateVolumeProfile(
+      profileHistory.map((bar) => ({
+        ...bar,
+        high: 100,
+        low: 100,
+        close: 100,
+        volume: 1000,
+      })),
+      20
+    );
+    assert.equal(flatRangeProfile.pocPrice.value, 100, 'Zero-range candles must allocate volume to their actual price');
+    const invalidRangeProfile = evaluateVolumeProfile(
+      profileHistory.map((bar, idx) => idx === 10 ? { ...bar, high: (bar.low ?? 0) - 1 } : bar),
+      20
+    );
+    assert.equal(invalidRangeProfile.pocPrice.value, null, 'High below low must not create a synthetic Volume Profile');
+    const closeOutsideRangeProfile = evaluateVolumeProfile(
+      profileHistory.map((bar, idx) => idx === 10 ? { ...bar, close: (bar.high ?? 0) + 1 } : bar),
+      20
+    );
+    assert.equal(closeOutsideRangeProfile.pocPrice.value, null, 'A close outside the reported candle range must block Volume Profile');
+
+    const priceHistory = generateMockHistory(60, 200, 15);
+    const exactPriceStructure = evaluatePriceStructure([...priceHistory, { ...priceHistory[59] }]);
+    assert.ok(exactPriceStructure.rationale.startsWith('Price Structure Score:'), 'Exact duplicate price row should be deduplicated');
+    const conflictingPriceStructure = evaluatePriceStructure([
+      ...priceHistory,
+      { ...priceHistory[30], close: (priceHistory[30].close ?? 0) + 5 },
+    ]);
+    assert.equal(conflictingPriceStructure.rationale, 'Insufficient history for Price Structure evaluation.');
+
+    const exactBreakout = evaluateBreakoutConfirmation({ history: [...priceHistory, { ...priceHistory[59] }] });
+    assert.notEqual(exactBreakout.resistanceLevel.value, null, 'Exact duplicate breakout row should be deduplicated');
+    const conflictingBreakout = evaluateBreakoutConfirmation({
+      history: [...priceHistory, { ...priceHistory[30], volume: (priceHistory[30].volume ?? 0) + 1 }],
+    });
+    assert.equal(conflictingBreakout.resistanceLevel.value, null, 'Conflicting breakout source row must block confirmation');
+
+    const deliveryHistory = generateMockHistory(60, 200, 15);
+    const deliveryDates = deliveryHistory.map((bar) => bar.date);
+    const deliveryLatest = deliveryHistory[59].date;
+    const exactDelivery = evaluateAccumulationDistribution(
+      [...deliveryHistory, { ...deliveryHistory[10] }],
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.notEqual(exactDelivery.deliverySurgeRatio.value, null, 'Exact duplicate prior delivery row should be accepted');
+    const conflictingDelivery = evaluateAccumulationDistribution(
+      [...deliveryHistory, { ...deliveryHistory[10], delivPer: 95 }],
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.equal(conflictingDelivery.deliverySurgeRatio.value, null, 'Conflicting prior delivery row must block the baseline');
+
+    const mismatchedPriorDelivery = [...deliveryHistory];
+    mismatchedPriorDelivery[10] = { ...mismatchedPriorDelivery[10], delivPer: 90 };
+    const mismatchResult = evaluateAccumulationDistribution(
+      mismatchedPriorDelivery,
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.equal(mismatchResult.deliverySurgeRatio.value, null, 'DELIV_PER inconsistent with source quantity must block the baseline');
+
+    const missingLatestQuantity = [...deliveryHistory];
+    missingLatestQuantity[59] = { ...missingLatestQuantity[59], delivQty: null };
+    const missingQuantityResult = evaluateAccumulationDistribution(
+      missingLatestQuantity,
+      deliveryDates,
+      deliveryLatest
+    );
+    assert.equal(missingQuantityResult.accumulationScore.value, 0, 'Missing latest delivery quantity must block accumulation evidence');
+
+    const fullRecordHistory = generateMockHistory(70, 200, 15);
+    fullRecordHistory[69] = { ...fullRecordHistory[69], delivQty: null };
+    const fullRecord = evaluateInstitutionalFootprintRecord({
+      symbol: 'TESTSYM',
+      companyName: 'Test Company Ltd',
+      series: 'EQ',
+      history: fullRecordHistory,
+      marketSessionDates: fullRecordHistory.map((bar) => bar.date),
+      asOfDate: fullRecordHistory[69].date,
+    });
+    assert.equal(fullRecord?.deliveryEligibility.category, 'WAIT_FOR_DATA', 'A/B must receive raw source evidence and block missing delivery quantity');
+
+    const asOfHistory = generateMockHistory(70, 200, 15);
+    const asOfDate = asOfHistory[64].date;
+    for (let i = 65; i < asOfHistory.length; i++) {
+      asOfHistory[i] = {
+        ...asOfHistory[i],
+        close: 9999,
+        high: 10000,
+        low: 9998,
+        avgPrice: 9999,
+        volume: 10000000,
+        turnoverLacs: 200000,
+        delivQty: 10000000,
+        delivPer: 100,
+      };
+    }
+    const asOfRecord = evaluateInstitutionalFootprintRecord({
+      symbol: 'TESTSYM',
+      companyName: 'Test Company Ltd',
+      series: 'EQ',
+      history: asOfHistory,
+      marketSessionDates: asOfHistory.map((bar) => bar.date),
+      asOfDate,
+    });
+    assert.equal(asOfRecord?.eodDate, asOfDate, 'Footprint record must be anchored to the requested EOD date');
+    assert.equal(
+      asOfRecord?.recommendedEntryZone.low,
+      Number((asOfHistory[64].close! * 0.99).toFixed(2)),
+      'Future price rows must not leak into the requested as-of evaluation'
+    );
   });
 
   await t.test('2. Price Structure & Volume Confirmation sub-engines evaluate correctly', () => {
@@ -122,7 +330,9 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     const make = (values: number[], asOfOffsetDays = 0) => {
       const history = generateMockHistory(70, 100, 15);
       values.forEach((value, index) => {
-        history[history.length - 5 + index].delivPer = value;
+        const row = history[history.length - 5 + index];
+        row.delivPer = value;
+        row.delivQty = Math.round((row.volume ?? 0) * value / 100);
       });
       const dates = history.map((bar) => bar.date);
       const latestDate = history[history.length - 1].date;
@@ -155,6 +365,8 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
 
     const missingLatest = make([70, 65, 58, 68, 64], 1);
     assert.equal(missingLatest?.deliveryEligibility.category, 'WAIT_FOR_DATA');
+    assert.equal(missingLatest?.deliveryEligibility.average5D, null);
+    assert.deepEqual(missingLatest?.deliveryEligibility.latestFiveDeliveryPct, []);
   });
 
   await t.test('6. Store Scan handles zero qualifying setups cleanly ("NO QUALIFYING SETUP – STAY IN CASH")', () => {

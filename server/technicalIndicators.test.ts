@@ -272,5 +272,110 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
     const anchored = calculateAnchoredVwap(rows, sessions, sessions[1], sessions[4]);
     assertClose(anchored, 100.6452, 1e-4);
   });
+
+  it('rejects conflicting duplicate-date OBV and VWAP rows while accepting exact duplicates', () => {
+    const exactObvRows = [
+      { date: '2026-10-04', close: 99, volume: 500 },
+      { date: sessions[0], close: 100, volume: 1000 },
+      { date: sessions[1], close: 105, volume: 2000 },
+      { date: sessions[1], close: 105, volume: 2000 },
+      { date: sessions[2], close: 110, volume: 1500 },
+    ];
+    const exactObv = calculateMarketAlignedObvSeries(exactObvRows, sessions);
+    assert.equal(exactObv.get(sessions[2]), 3500);
+    assert.equal(summarizeMarketAlignedObv(exactObvRows, sessions, sessions[2], 1).validSessions, 3);
+
+    const obvRows = [
+      { date: sessions[0], close: 100, volume: 1000 },
+      { date: sessions[1], close: 105, volume: 2000 },
+      { date: sessions[1], close: 105, volume: 9000 },
+      { date: sessions[2], close: 110, volume: 1500 },
+    ];
+    const obv = calculateMarketAlignedObvSeries(obvRows, sessions);
+    assert.equal(obv.get(sessions[1]), null, 'Conflicting source rows must not carry forward a stale OBV value');
+    assert.equal(obv.get(sessions[2]), 0, 'OBV starts a new comparable segment after a conflicted session');
+    const conflictedAsOfSnapshot = summarizeMarketAlignedObv(obvRows, sessions, sessions[1], 1);
+    assert.equal(conflictedAsOfSnapshot.latestObv, null);
+    assert.equal(conflictedAsOfSnapshot.obvTrend, 'DATA NOT AVAILABLE');
+    const obvSnapshot = summarizeMarketAlignedObv(obvRows, sessions, sessions[2], 1);
+    assert.equal(obvSnapshot.validSessions, 2);
+    assert.equal(obvSnapshot.latestObv, null, 'A conflict inside the comparison window invalidates the OBV trend');
+    assert.equal(obvSnapshot.obvTrend, 'DATA NOT AVAILABLE');
+    const postConflictRows = [...obvRows, { date: sessions[3], close: 112, volume: 2000 }];
+    const postConflictSnapshot = summarizeMarketAlignedObv(postConflictRows, sessions, sessions[3], 1);
+    assert.equal(postConflictSnapshot.obvTrend, 'RISING', 'A complete comparison window after the reset may be evaluated');
+
+    const exactVwapRows = [
+      { date: sessions[0], close: 100, avgPrice: 100, volume: 1000 },
+      { date: sessions[1], close: 101, avgPrice: 101, volume: 1000 },
+      { date: sessions[2], close: 102, avgPrice: 102, volume: 1000 },
+      { date: sessions[3], close: 103, avgPrice: 103, volume: 1000 },
+      { date: sessions[4], close: 104, avgPrice: 104, volume: 1000 },
+      { date: sessions[4], close: 104, avgPrice: 104, volume: 1000 },
+    ];
+    const exactRolling = calculateMarketAlignedRollingVwapSeries(exactVwapRows, sessions, 5);
+    assertClose(exactRolling.get(sessions[4]) ?? null, 102);
+    assertClose(
+      calculateAnchoredVwap(exactVwapRows, sessions, sessions[0], sessions[4]),
+      102
+    );
+
+    const conflictingVwapRows = [
+      ...exactVwapRows.slice(0, -1),
+      { date: sessions[4], close: 104, avgPrice: 104, volume: 2000 },
+    ];
+    const conflictingRolling = calculateMarketAlignedRollingVwapSeries(conflictingVwapRows, sessions, 5);
+    assert.equal(conflictingRolling.get(sessions[4]), null);
+    assert.equal(
+      calculateAnchoredVwap(conflictingVwapRows, sessions, sessions[0], sessions[4]),
+      null
+    );
+
+    const invalidPriorVwapRows = exactVwapRows.slice(0, -1).map((row) =>
+      row.date === sessions[2] ? { ...row, volume: -1 } : row
+    );
+    assert.equal(
+      calculateMarketAlignedRollingVwapSeries(invalidPriorVwapRows, sessions, 5).get(sessions[4]),
+      null,
+      'A present but invalid prior source row must block a partial rolling VWAP'
+    );
+    assert.equal(
+      calculateAnchoredVwap(invalidPriorVwapRows, sessions, sessions[0], sessions[4]),
+      null,
+      'A present but invalid prior source row must block anchored VWAP'
+    );
+
+    const zeroVolumePriorRows = exactVwapRows.slice(0, -1).map((row) =>
+      row.date === sessions[2] ? { ...row, volume: 0 } : row
+    );
+    zeroVolumePriorRows.push({ ...zeroVolumePriorRows[2] });
+    assert.notEqual(
+      calculateMarketAlignedRollingVwapSeries(zeroVolumePriorRows, sessions, 5).get(sessions[4]),
+      null,
+      'Exact duplicate zero-volume no-trade rows must not be mistaken for conflicting evidence'
+    );
+    assert.notEqual(
+      calculateAnchoredVwap(zeroVolumePriorRows, sessions, sessions[0], sessions[4]),
+      null,
+      'Anchored VWAP may skip a valid no-trade session'
+    );
+
+    const invalidLatestVwapRows = exactVwapRows.map((row) =>
+      row.date === sessions[4] ? { ...row, volume: 0 } : row
+    );
+    assert.equal(
+      calculateMarketAlignedRollingVwapSeries(invalidLatestVwapRows, sessions, 5).get(sessions[4]),
+      null
+    );
+    assert.equal(
+      calculateAnchoredVwap(invalidLatestVwapRows, sessions, sessions[0], sessions[4]),
+      null
+    );
+    assert.equal(
+      calculateAnchoredVwap(exactVwapRows.slice(0, -2), sessions, sessions[0], sessions[4]),
+      null,
+      'Anchored VWAP must not return a stale value when the as-of session is missing'
+    );
+  });
 });
 
