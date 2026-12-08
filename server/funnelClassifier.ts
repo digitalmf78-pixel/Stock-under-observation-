@@ -58,6 +58,18 @@ export function isDeliveryABCategory(category: DeliveryCategory): boolean {
   return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
+/** Resolve RVOL status from its numeric evidence; a cached HIGH band alone is not proof. */
+export function resolveRvolBandFromEvidence(rvol: number | null | undefined): RvolBand {
+  if (typeof rvol !== 'number' || !Number.isFinite(rvol) || rvol < 0) {
+    return 'WAIT_FOR_DATA';
+  }
+  return rvol > 1.5 ? 'HIGH' : 'LOW';
+}
+
+export function isHighRvolEvidence(row: { readonly rvol?: number | null }): boolean {
+  return resolveRvolBandFromEvidence(row.rvol) === 'HIGH';
+}
+
 /**
  * Validates delivery using the latest five consecutive valid EQ sessions only.
  * A_ONLY qualifies when the five-session average is >=60%; A_AND_B qualifies when
@@ -142,10 +154,7 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
     Number.isFinite(input.delivQtyRatio) &&
     input.delivQtyRatio >= 1.2;
 
-  const hasHighRvol =
-    typeof input.rvol === 'number' && Number.isFinite(input.rvol)
-      ? input.rvol > 1.5
-      : input.rvolBand === 'HIGH';
+  const hasHighRvol = isHighRvolEvidence(input);
 
   const isGreenCandle =
     typeof input.changePct === 'number' &&
@@ -227,7 +236,7 @@ function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
     aboveEma21: row.aboveEma21 ?? null,
     delivQtyRatio: row.delivQtyRatio ?? null,
     rvol: row.rvol ?? null,
-    rvolBand: row.rvolBand,
+    rvolBand: resolveRvolBandFromEvidence(row.rvol),
     changePct: row.changePct ?? null,
     rsi14: row.rsi14 ?? null,
   });
@@ -349,13 +358,11 @@ export function isDelivQtyExpanding(row: {
   readonly delivQtyRatio?: number | null;
   readonly swingTier?: SwingTier;
 }): boolean {
-  if (typeof row.delivQtyRatio === 'number') {
-    return Number.isFinite(row.delivQtyRatio) && row.delivQtyRatio >= 1.2;
-  }
-  if (row.delivQtyRatio === null) {
-    return false;
-  }
-  return row.swingTier === 'TIER_1_READY' || row.swingTier === 'TIER_2_ACCUMULATION';
+  return (
+    typeof row.delivQtyRatio === 'number' &&
+    Number.isFinite(row.delivQtyRatio) &&
+    row.delivQtyRatio >= 1.2
+  );
 }
 
 /**
@@ -379,12 +386,13 @@ export function computeSequentialFunnelMetrics(
     ...r,
     deliveryCategory: resolveValidatedDeliveryCategory(r),
     swingTier: resolveEffectiveSwingTier(r),
+    rvolBand: resolveRvolBandFromEvidence(r.rvol),
   }));
 
   // Step 2: 30-Day Sequence-Validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
   // Retains all validated Delivery A/B candidates (T1/T2) AND early High-RVOL candidates (T3).
   const step2Flow = step1Universe.filter(
-    (r) => isDeliveryABCategory(r.deliveryCategory) || r.rvolBand === 'HIGH'
+    (r) => isDeliveryABCategory(r.deliveryCategory) || isHighRvolEvidence(r)
   );
 
   // Step 3: 20-Session Liquidity Gate (>= 1.5 Cr) strictly within Step 2
@@ -394,7 +402,7 @@ export function computeSequentialFunnelMetrics(
   // RVOL > 1.5x (T1 & T3) OR validated Delivery A/B with DelivQty >= 1.2x expansion (T1 & T2).
   const step4Trigger = step3Liquidity.filter(
     (r) =>
-      r.rvolBand === 'HIGH' ||
+      isHighRvolEvidence(r) ||
       (isDeliveryABCategory(r.deliveryCategory) && isDelivQtyExpanding(r))
   );
 
@@ -409,13 +417,17 @@ export function computeSequentialFunnelMetrics(
   // Overall universe-wide mutually exclusive Watchlist counts (T1 + T2 + T3)
   const universeTierCounts = computeFunnelTierCounts(step1Universe);
 
-  const liquidHighRvolTotalCount = step3Liquidity.filter((r) => r.rvolBand === 'HIGH').length;
-  const liquidDelivExpLowRvolCount = step4Trigger.filter((r) => r.rvolBand !== 'HIGH').length;
+  const liquidHighRvolTotalCount = step3Liquidity.filter(isHighRvolEvidence).length;
+  const liquidDelivExpLowRvolCount = step4Trigger.filter(
+    (r) => resolveRvolBandFromEvidence(r.rvol) === 'LOW'
+  ).length;
 
   return {
     universeMainboard: step1Universe.length,
     funnelStep2FlowCount: step2Flow.length,
-    nonAbHighRvolCount: step2Flow.filter((r) => !isDeliveryABCategory(r.deliveryCategory)).length,
+    nonAbHighRvolCount: step2Flow.filter(
+      (r) => !isDeliveryABCategory(r.deliveryCategory) && isHighRvolEvidence(r)
+    ).length,
     funnelStep3LiquidityCount: step3Liquidity.length,
     funnelStep4TriggerCount: step4Trigger.length,
     liquidHighRvolTotalCount,
@@ -428,10 +440,12 @@ export function computeSequentialFunnelMetrics(
     liquidityBelowMinInUnion: deliveryAB.filter(
       (r) => r.liquidityTier === 'BELOW_MIN'
     ).length,
-    rvolHighInLiquidUnion: liqPassInAB.filter((r) => r.rvolBand === 'HIGH').length,
-    rvolLowInLiquidUnion: liqPassInAB.filter((r) => r.rvolBand === 'LOW').length,
+    rvolHighInLiquidUnion: liqPassInAB.filter(isHighRvolEvidence).length,
+    rvolLowInLiquidUnion: liqPassInAB.filter(
+      (r) => resolveRvolBandFromEvidence(r.rvol) === 'LOW'
+    ).length,
     rvolWaitInLiquidUnion: liqPassInAB.filter(
-      (r) => r.rvolBand === 'WAIT_FOR_DATA'
+      (r) => resolveRvolBandFromEvidence(r.rvol) === 'WAIT_FOR_DATA'
     ).length,
     sequentialTieredCount: stage5TierCounts.tieredWatchlistCount,
     sequentialTier1Count: stage5TierCounts.tier1ReadyCount,
