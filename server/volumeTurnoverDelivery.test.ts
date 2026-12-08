@@ -188,11 +188,11 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
     );
     assertClose(delivRatio, 2.0);
 
-    // Now mix unknown/missing delivery (null) on 8 sessions + valid 0 on 2 sessions + 1000 on 10 sessions:
-    // Baseline uses only the 12 known sessions ((10 * 1000 + 2 * 0) / 12 = 833.333...), NEVER converting the 8 nulls to 0!
+    // Now mix unknown/missing delivery (null) on 5 sessions + valid 0 on 2 sessions + 1000 on 13 sessions:
+    // Baseline uses 15 known sessions ((13 * 1000 + 2 * 0) / 15 = 866.666...), meeting the existing 75% coverage rule without converting nulls to 0.
     const mixedDelivRows = validZeroRows.map((r, idx) => ({
       date: r.date,
-      delivQty: idx >= 6 && idx <= 13 ? null : r.delivQty,
+      delivQty: idx >= 6 && idx <= 10 ? null : r.delivQty,
     }));
     const mixedRatio = computeDeliveryQuantityRatio(
       mixedDelivRows,
@@ -201,7 +201,7 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
       false,
       20
     );
-    assertClose(mixedRatio, 1_800 / ((10 * 1_000 + 2 * 0) / 12));
+    assertClose(mixedRatio, 1_800 / ((13 * 1_000 + 2 * 0) / 15));
 
     // Unknown latest delivQty (null) must return null (NEVER convert to 0), whereas valid latest 0 returns 0
     const nullLatestDeliv = validZeroRows.map((r, idx) =>
