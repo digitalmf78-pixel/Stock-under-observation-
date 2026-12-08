@@ -533,3 +533,12 @@ Initial observations (not final findings):
 - No production source files, thresholds, filters, T1/T2/T3 criteria, Delivery A/B rules, or RVOL calculation behavior changed in these corrections.
 - CI Run #532 (`47998859708`) full suite and focused EMA/RSI audit run #17 (`47998859597`) were triggered on head `f7f36c6817dc1ae461db7d5b04922becf79a10ed`; both were in progress at ledger update time. Do not claim PASS until completed.
 - Status: test corrections applied; full CI and focused/build verification pending. PR #43 remains Draft/Open/Unmerged; main unchanged.
+## PR #43 verification update — 2026-12-08
+
+- Focused run #17 (`47998859597`) on `f7f36c6817dc1ae461db7d5b04922becf79a10ed`: SUCCESS. Official NSE Security Master validation, Typecheck, Lint, EMA21/RSI14 + series-provenance tests, and independent production build all passed. This run predates the additional Funnel/RVOL test steps below.
+- Full CI Run #532 (`47998859708`) on the same head failed before Typecheck/tests/build because the live NSE archives endpoint returned HTTP 403 for `eq_etfseclist.csv`. This is an external source-access failure; no test assertions were executed in that run.
+- Focused run #18 (`47998911331`) on `f82183fc520ad52cedd101776365569e91f35465`: SUCCESS for its then-current EMA/RSI focused test workflow and independent production build. It predates the Funnel/RVOL test steps added in commit `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7`.
+- Added two explicit CI steps to `.github/workflows/ema-rsi-focused.yml` in commit `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7`: full `server/funnelClassifier.test.ts` and the Market-aligned RVOL calendar/source-integrity subtest. This is verification-only workflow configuration, not scanner behavior.
+- Focused run #19 (`47998949243`) on `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7` is in progress; it must verify Funnel/RVOL tests, EMA/RSI tests, typecheck/lint, and independent build.
+- Full CI Run #533 (`47998911276`) on `f82183fc520ad52cedd101776365569e91f35465` had passed NSE Security Master validation, Typecheck, and Lint; full test step was still running at this ledger update. Run #534 (`47998949218`) on current head `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7` was also in progress.
+- No production code or Stock Selection behavior changed in this verification round. PR #43 remains Draft/Open/Unmerged; main unchanged. Current audit remains open pending latest focused and full CI results.
