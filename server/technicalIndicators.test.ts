@@ -498,7 +498,7 @@ describe('20-session market-aligned average turnover integrity', () => {
       calculateMarketAlignedAvgTurnover20DCr([...fullRows, { ...fullRows[3] }], sessions, asOfDate, false),
       10
     );
-    const conflicting = [...fullRows, { date: sessions[3], turnoverLacs: 2000 }];
+    const conflicting = [...fullRows, { date: sessions[3], turnoverLacs: 2000, volume: 100_000 }];
     assert.equal(
       calculateMarketAlignedAvgTurnover20DCr(conflicting, sessions, asOfDate, false),
       null,
