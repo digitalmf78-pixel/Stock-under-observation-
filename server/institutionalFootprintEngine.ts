@@ -377,6 +377,9 @@ export function evaluatePriceStructure(
   if (expectedSessions.length < 60) {
     return unavailable('At least 60 consecutive NSE sessions are required for EMA50 and a 10-session slope comparison.');
   }
+  if (expectedSessions[expectedSessions.length - 1] !== anchorDate) {
+    return unavailable('The requested as-of date is not backed by a validated NSE session price row.');
+  }
 
   const aligned = alignHistoryToSessions(history, expectedSessions, expectedSessions.length, anchorDate);
   if (!aligned || aligned.length !== expectedSessions.length || aligned.some((bar) => bar === null)) {
