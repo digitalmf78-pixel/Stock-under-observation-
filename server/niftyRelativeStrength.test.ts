@@ -198,6 +198,28 @@ describe('P0-3: NIFTY Benchmark Cache & Signal Relative Strength Integration', (
       { date: '2026-11-27', close: 25500 },
     ]);
     assert.equal(getNiftyReturn1mPctForDate({ bars: gappedBars, targetDate: '2026-11-27' }), null);
+
+    assert.equal(
+      getNiftyReturn1mPctForDate({ bars: [...bars, { ...bars[5] }], targetDate: latest, marketSessionDates: days }),
+      4,
+      'Exact duplicate benchmark observations are harmless'
+    );
+    const missingSessionBars = bars.filter((bar) => bar.date !== days[12]);
+    assert.equal(
+      getNiftyReturn1mPctForDate({ bars: missingSessionBars, targetDate: latest, marketSessionDates: days }),
+      null,
+      'A missing NIFTY observation inside the 20-session sample must not stretch the return window'
+    );
+    const conflictingDuplicateBars = [...bars, { ...bars[5], close: bars[5].close + 100 }];
+    assert.equal(
+      normalizeNiftyBenchmarkBars(conflictingDuplicateBars).some((bar) => bar.date === days[5]),
+      false,
+      'Conflicting duplicate benchmark dates must be quarantined'
+    );
+    assert.equal(
+      getNiftyReturn1mPctForDate({ bars: conflictingDuplicateBars, targetDate: latest, marketSessionDates: days }),
+      null
+    );
   });
 
   it('persists verified NIFTY 50 daily series via syncNifty50BenchmarkCache and enriches NSE allIndices fallback with cached history', async () => {
