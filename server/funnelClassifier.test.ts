@@ -120,6 +120,29 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     );
   });
 
+  it('fails closed on missing EMA and non-finite numeric tier evidence', () => {
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ aboveEma21: null, rvol: 1.2, rvolBand: 'LOW' })),
+      'NONE',
+      'Missing EMA21 cannot qualify T1/T2, and low RVOL cannot fall back to T3'
+    );
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ avgTurnover20DCr: Number.POSITIVE_INFINITY })),
+      'NONE',
+      'Non-finite turnover cannot pass liquidity'
+    );
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ delivQtyRatio: Number.NaN })),
+      'NONE',
+      'Non-finite delivery quantity ratio cannot pass T2'
+    );
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ rsi14: Number.POSITIVE_INFINITY })),
+      'TIER_2_ACCUMULATION',
+      'Invalid RSI blocks only T1; valid T2 evidence remains sufficient'
+    );
+  });
+
   it('returns NONE if 20D Turnover < 1.5 Cr or T3 lacks Green Candle / RVOL > 1.50', () => {
     assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: 1.49 })), 'NONE');
     assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: null })), 'NONE');
