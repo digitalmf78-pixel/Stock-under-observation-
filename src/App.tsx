@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -251,6 +251,16 @@ export default function App() {
     }
   };
 
+  const fetchOverviewRef = useRef(fetchOverview);
+  fetchOverviewRef.current = fetchOverview;
+
+  const handleReloadOverview = useCallback(() => fetchOverviewRef.current(false), []);
+  const handleRefreshAllViews = useCallback(async () => {
+    await fetchOverviewRef.current(false);
+    setScannerReloadSeq((n) => n + 1);
+    setStockRefreshSeq((n) => n + 1);
+  }, []);
+
   const fetchWatchlist = async () => {
     try {
       const res = await fetch('/api/watchlist');
@@ -323,16 +333,12 @@ export default function App() {
         reloaded?: boolean;
         error?: string;
       }>(res);
-      await fetchOverview(false);
-      setScannerReloadSeq((n) => n + 1);
-      setStockRefreshSeq((n) => n + 1);
+      await handleRefreshAllViews();
       setScannerNotice(buildScannerReloadNotice(json));
     } catch (err) {
       // The server may have refreshed the EOD pipeline before a later step failed.
       // Refresh visible state and child views even for a partial HTTP failure.
-      void fetchOverview(false);
-      setScannerReloadSeq((n) => n + 1);
-      setStockRefreshSeq((n) => n + 1);
+      void handleRefreshAllViews();
       setScannerNotice({
         tone: 'err',
         text: `Full scanner reload failed or partially completed: ${(err as Error).message}. Current views were refreshed from server state where available.`,
@@ -1274,7 +1280,8 @@ export default function App() {
                       setFreshnessResetSeq((s) => s + 1);
                       navigateTo('screener');
                     }}
-                    onReloadOverview={() => fetchOverview(false)}
+                    onReloadOverview={handleReloadOverview}
+                    onRefreshAllViews={handleRefreshAllViews}
                   />
                 ) : null}
               </>
