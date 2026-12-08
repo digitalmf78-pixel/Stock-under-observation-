@@ -763,6 +763,7 @@ export interface SectorSentimentItem {
   aboveEma200Count?: number;
   ema200SampleCount?: number;
   ema21Above44Pct?: number;
+  ema21And44EligibleCount?: number;
   ema21Cross44Count?: number;
   emaTrendCompositePct?: number | null;
   tier1Count: number;
