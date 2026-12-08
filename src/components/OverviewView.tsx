@@ -3,6 +3,7 @@ import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from '../utils/scannerReloadNotice';
 import { buildFundamentalBatchRefreshNotice, type FundamentalBatchRefreshResult } from '../utils/fundamentalRefreshNotice';
+import { formatBhavcopyHealthDisplay } from '../utils/bhavcopyHealthDisplay';
 import {
   Activity,
   AlertTriangle,
@@ -544,6 +545,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     },
   ];
 
+  const bhavcopyHealthDisplay = formatBhavcopyHealthDisplay(data.bhavcopyHealth);
+  const bhavcopyHealthBadgeClass =
+    bhavcopyHealthDisplay.tone === 'ok'
+      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+      : bhavcopyHealthDisplay.tone === 'err'
+        ? 'border-rose-200 bg-rose-50 text-rose-700'
+        : 'border-amber-200 bg-amber-50 text-amber-700';
+
   return (
     <div className="space-y-6">
       {/* Open-Source v3 Swing Bot Live Macro & Regime Quick Card */}
@@ -642,6 +651,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <span>
               Cached {data.sessionsLoaded} NSE sessions ({data.sessionDateRange.from} to{' '}
               {data.latestSessionDate})
+            </span>
+            <span
+              className={`ml-2 inline-flex flex-wrap items-center px-1.5 py-0.5 rounded border text-[10px] font-mono ${bhavcopyHealthBadgeClass}`}
+              title="Bhavcopy archive continuity and validation status"
+            >
+              {bhavcopyHealthDisplay.label}
             </span>
           </div>
         </div>
