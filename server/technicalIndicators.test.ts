@@ -8,6 +8,7 @@ import {
   calculateLatestEma,
   calculateLatestRvol,
   calculateMarketAlignedReturnPct,
+  calculateMarketAlignedAvgTurnover20DCr,
   calculateLatestWilderRsi,
   calculateMarketAlignedObvSeries,
   calculateMarketAlignedRollingVwapSeries,
@@ -382,3 +383,63 @@ describe('Exact-session aligned return calculation', () => {
     assert.equal(calculateMarketAlignedReturnPct(rows, sessions, '2026-12-31'), null);
   });
 });
+
+
+describe('20-session market-aligned average turnover integrity', () => {
+  const sessions = Array.from({ length: 20 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+  const asOfDate = sessions[19];
+
+  it('requires a full 20-session non-IPO window and the as-of row', () => {
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000 }));
+    assertClose(calculateMarketAlignedAvgTurnover20DCr(fullRows, sessions, asOfDate, false), 10);
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(fullRows.slice(0, 19), sessions, asOfDate, false),
+      null,
+      'Missing as-of row must block the liquidity average'
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(fullRows.slice(1), sessions.slice(1), asOfDate, false),
+      null,
+      'A non-IPO with fewer than 20 market sessions must not use a shortened window'
+    );
+  });
+
+  it('treats absent stock rows conservatively as zero turnover, but never treats a corrupt present row as zero', () => {
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000 }));
+    const oneMissing = fullRows.filter((row) => row.date !== sessions[0]);
+    assertClose(calculateMarketAlignedAvgTurnover20DCr(oneMissing, sessions, asOfDate, false), 9.5);
+
+    const corruptPresent = fullRows.map((row, i) =>
+      i === 4 ? { ...row, turnoverLacs: null } : row
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(corruptPresent, sessions, asOfDate, false),
+      null,
+      'A present row with missing turnover is corrupt evidence, not a zero'
+    );
+  });
+
+  it('accepts exact duplicate session rows but invalidates conflicting duplicate turnover evidence', () => {
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000 }));
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr([...fullRows, { ...fullRows[3] }], sessions, asOfDate, false),
+      10
+    );
+    const conflicting = [...fullRows, { date: sessions[3], turnoverLacs: 2000 }];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflicting, sessions, asOfDate, false),
+      null,
+      'Conflicting duplicate turnover values must invalidate the window'
+    );
+  });
+
+  it('uses a bounded two-session minimum for recent IPO turnover history', () => {
+    const ipoSessions = sessions.slice(-2);
+    const ipoRows = ipoSessions.map((date) => ({ date, turnoverLacs: 500 }));
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(ipoRows, sessions, asOfDate, true, 20, ipoSessions[0]),
+      5
+    );
+  });
+});
+
