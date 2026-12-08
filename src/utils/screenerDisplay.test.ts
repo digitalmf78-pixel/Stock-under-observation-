@@ -11,6 +11,11 @@ describe('Current Delivery A/B UI eligibility', () => {
     assert.equal(isCurrentDeliveryABCategory('WAIT_FOR_DATA'), false);
     assert.equal(isCurrentDeliveryABCategory(null), false);
     assert.equal(isCurrentDeliveryABCategory('LEGACY_UNKNOWN'), false);
+    const combinedLabel = formatDeliveryCategoryLabel('A_AND_B');
+    assert.equal(
+      combinedLabel.description,
+      'Latest 5-session average >=60% and each of those five sessions individually >=60%'
+    );
     const legacyLabel = formatDeliveryCategoryLabel('B_ONLY');
     assert.equal(legacyLabel.label, 'Legacy B · Not Eligible');
     assert.equal(legacyLabel.shortLabel, 'Legacy B');
