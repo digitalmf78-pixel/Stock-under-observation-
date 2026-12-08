@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { PaperTrade } from '../src/types/trading.ts';
-import { sanitizeIncomingPaperTrade, syncPaperTrades } from './paperTradeStore.ts';
+import { closePaperSellTrade, sanitizeIncomingPaperTrade, syncPaperTrades, listPaperPortfolioSummary } from './paperTradeStore.ts';
 
 function makeTrade(overrides: Partial<PaperTrade> = {}): PaperTrade {
   return {
@@ -162,6 +162,39 @@ test('paper-trade sync refuses to overwrite persisted records with inconsistent 
       /Refusing to overwrite corrupted JSON store paper_trades\.json/
     );
     assert.equal(fs.readFileSync(tradesFile, 'utf8'), originalContent);
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+test('Paper SELL preserves capped entry and exit notes and remains valid in the persisted store', async () => {
+  const previousCwd = process.cwd();
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-sell-audit-'));
+  const dataDirectory = path.join(temporaryRoot, 'data', 'research');
+  const tradesFile = path.join(dataDirectory, 'paper_trades.json');
+  fs.mkdirSync(dataDirectory, { recursive: true });
+  const openTrade = makeTrade({ id: 'long-notes', notes: 'e'.repeat(300) });
+  fs.writeFileSync(tradesFile, JSON.stringify({
+    updatedAtUtc: '2026-12-08T10:00:00.000Z',
+    trades: [openTrade],
+    deletedIds: [],
+  }, null, 2), 'utf8');
+
+  try {
+    process.chdir(temporaryRoot);
+    const closed = await closePaperSellTrade('long-notes', { exitPrice: 110, notes: 'x'.repeat(300) });
+    assert.equal(closed.trade.status, 'CLOSED');
+    assert.equal(closed.trade.exitPriceSource, 'MANUAL');
+    assert.equal(closed.trade.realizedPnlInr, 100);
+    assert.equal(closed.trade.notes.length, 600);
+
+    const persisted = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+    assert.equal(persisted.trades[0].notes.length, 600);
+
+    const reloaded = await listPaperPortfolioSummary({ fetchLive: false });
+    assert.equal(reloaded.trades[0].notes.length, 600);
+    assert.equal(reloaded.trades[0].realizedPnlInr, 100);
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
