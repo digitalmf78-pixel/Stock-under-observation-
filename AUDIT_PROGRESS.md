@@ -13,7 +13,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
 - Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
-- Current source revision (Module 12 current audit head): `a8d8481c58a9f2b728df7197140d60626e1302e7`
+- Current application-code revision (latest audited branch checkpoint): `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`
 - Current module: Module 12 — Dashboard / Data Refresh; Module 11 closure is recorded below.
 - Status: Modules 1–11 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8, Module 10 risk/entry display corrections, and Module 11 Paper Trading integrity/display corrections. Module 12 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
 
@@ -874,3 +874,12 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Inspected the main intervening commit file inventory. It contains live-data/cache/snapshot/signal-history and backup updates alongside chart/UI code, so integration needs careful data/cache reconciliation; blindly merging risks overwriting fresher main-side persisted data.
 - Latest detailed audit footprint commit: `febdf3e7f36749d379e7c71fbb4bc22502674615`, file `audits/module-12-ci-runtime-followup-2026-12-08.md`.
 - Module 12 remains IN_PROGRESS; runtime archive evidence and safe branch reconciliation/fresh CI/mergeability remain open. No other module started; main untouched; selection logic unchanged.
+
+
+### Module 12 — precise Bhavcopy retention reconciliation footprint (2026-12-08)
+- Audited recursive Git trees at audit branch checkpoint `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f` and main `f6cea27a4af4729441a01239fab8ed54d1dff369`; trees were not truncated.
+- Dated Bhavcopy inventory: main 229 sessions; audit branch 220 sessions. Audit branch's 220 are exact SHA-identical overlap with main. Main's only nine branch-missing sessions are the older dates Jan 1, 2, 5, 6, 7, 8, 9, 12, 13 2026; no newer main-only or overlapping-SHA-different delivery files. Audit branch retained the latest 220 through 30 Nov 2026.
+- Largest delivery CSV = 407,825 bytes (~0.39 MiB); no delivery CSV crosses the 50 MB ceiling. Delivery-data retention reconciliation concern is resolved, but broader non-delivery cache/snapshot/backup reconciliation remains required.
+- PR #43 head at checkpoint `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`; compare is diverged 303 ahead / 1 behind; mergeability false. No exact-head CI runs/statuses observed; application-code CI PASS remains last evidenced at `a8bfb360adbe84dc412701d642f4f48b0232f64f`. Runtime archive dispatch evidence still open.
+- Module 12 only. Reload Scanner was already done by user—do not request repeat. PR remains Draft/Open/Unmerged; main unchanged; no selection logic change.
+- Detailed footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
