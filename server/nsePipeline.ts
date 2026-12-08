@@ -29,6 +29,7 @@ import {
   calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedLatestRvol,
   selectTradedPriceBarsForSeries,
+  selectMarketVolumeRowsForSeries,
   calculateMarketAlignedRvolSeries,
   calculateUpDownVolumeRatio10D,
   calculateMarketAlignedReturnPct,
@@ -3041,8 +3042,9 @@ export class NsePipelineEngine {
               !isT2tSeries &&
               isDeliveryABCategory(delivInfo.deliveryCategory);
 
+            const rvolHistory = selectMarketVolumeRowsForSeries(hist, latest.series);
             const rvol = calculateMarketAlignedLatestRvol(
-              hist,
+              rvolHistory,
               this.getExpectedMarketSessionDates(),
               eodDate,
               20
@@ -4446,8 +4448,9 @@ export class NsePipelineEngine {
           );
 
       // 20-Session RVOL aligned to actual NSE trading sessions (requires >=21 sessions: 20 prior + 1 current)
+      const rvolHistory = selectMarketVolumeRowsForSeries(history, latest.series);
       const calculatedRvol = calculateMarketAlignedLatestRvol(
-        history,
+        rvolHistory,
         this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         20
