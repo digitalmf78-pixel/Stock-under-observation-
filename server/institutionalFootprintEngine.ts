@@ -1043,7 +1043,7 @@ export function evaluateBreakoutConfirmation(params: {
       high >= low && close >= low && close <= high
     );
   });
-  if (valid.length !== 26) {
+  if (valid.length !== 31) {
     return unavailable('One or more breakout price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
   }
 
