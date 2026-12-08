@@ -347,7 +347,12 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
         </div>
       ) : (
         <div className="p-6 text-center text-xs text-slate-500">
-          No confluence recommendations generated yet.
+          No confluence recommendations returned.
+          {data && (
+            <div className="mt-2 font-mono">
+              Pre-score candidates {data.scannedUniverseCount} · Successfully analyzed {data.successfullyAnalyzedCount} · Fundamental hard-gate passes in displayed picks {data.strictPassCount} · Regime {data.regimeVerdict}
+            </div>
+          )}
         </div>
       )}
     </div>
