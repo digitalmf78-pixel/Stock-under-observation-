@@ -132,18 +132,23 @@ export function removeTradeFromVault(id: string): void {
 }
 
 export function buildFallbackPortfolioFromVault(): PaperPortfolioSummary {
-  const vault = readPaperVault();
-  const marked: PaperTradeMarked[] = vault.trades.map((t) => ({
+  return buildFallbackPortfolioFromTrades(readPaperVault().trades);
+}
+
+export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPortfolioSummary {
+  const marked: PaperTradeMarked[] = trades.map((t) => ({
     ...t,
-    currentPrice: t.status === 'CLOSED' ? t.exitPrice : t.entryPrice,
+    currentPrice: t.status === 'CLOSED' ? t.exitPrice : null,
     currentPriceSource:
       t.status === 'CLOSED'
         ? t.exitPriceSource === 'LIVE_YAHOO'
           ? 'LIVE_YAHOO'
-          : 'NSE_EOD'
+          : t.exitPriceSource === 'NSE_EOD'
+            ? 'NSE_EOD'
+            : 'DATA NOT AVAILABLE'
         : 'DATA NOT AVAILABLE',
-    unrealizedPnlInr: t.status === 'OPEN' ? 0 : null,
-    unrealizedPnlPct: t.status === 'OPEN' ? 0 : null,
+    unrealizedPnlInr: null,
+    unrealizedPnlPct: null,
   }));
   const openTrades = marked.filter((t) => t.status === 'OPEN');
   const closedTrades = marked.filter((t) => t.status === 'CLOSED');
