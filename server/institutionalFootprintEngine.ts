@@ -998,27 +998,56 @@ export function evaluateRelativeStrength(params: {
 export function evaluateBreakoutConfirmation(params: {
   history: DailyBhavRow[];
   marketSessionDates?: string[];
+  untrustedArchiveSessionDates?: string[];
   asOfDate?: string;
 }): BreakoutConfirmationResult {
-  const valid = uniqueHistoryRows(params.history, params.asOfDate).filter((h) =>
-    typeof h.close === 'number' && Number.isFinite(h.close) && h.close > 0 &&
-    typeof h.high === 'number' && Number.isFinite(h.high) && h.high > 0 &&
-    typeof h.low === 'number' && Number.isFinite(h.low) && h.low > 0
+  const unavailable = (reason: string): BreakoutConfirmationResult => ({
+    resistanceLevel: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: reason },
+    closedAboveResistance: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    rvol: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: reason },
+    strongCandleClose: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    retestConfirmation: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    confirmationScore: { value: null, provenance: 'INFERRED_PATTERN', calculationRationale: reason },
+    rationale: `Breakout Confirmation NOT AVAILABLE: ${reason}`,
+  });
+
+  const alignedPrice = alignHistoryToSessions(
+    params.history,
+    params.marketSessionDates,
+    26,
+    params.asOfDate
   );
-  if (valid.length < 26) {
-    return {
-      resistanceLevel: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'At least 26 valid price bars are required.' },
-      closedAboveResistance: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      rvol: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      strongCandleClose: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      retestConfirmation: { value: false, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      confirmationScore: { value: 0, provenance: 'INFERRED_PATTERN', calculationRationale: 'Insufficient data' },
-      rationale: 'Insufficient history for breakout confirmation.',
-    };
+  if (!alignedPrice || alignedPrice.length !== 26 || alignedPrice.some((bar) => bar === null)) {
+    return unavailable('A complete, conflict-free set of 26 consecutive NSE session price rows is required.');
   }
 
-  const latest = valid[valid.length - 1];
-  const priorHighs = valid.slice(-26, -1).map((h) => h.high as number);
+  const firstDate = alignedPrice[0]?.date ?? '';
+  const latest = alignedPrice[25] as DailyBhavRow;
+  if (params.asOfDate && latest.date !== params.asOfDate) {
+    return unavailable('The requested as-of date is not backed by a validated NSE session price row.');
+  }
+  const untrustedDates = (params.untrustedArchiveSessionDates ?? []).filter(
+    (date) => date >= firstDate && date <= latest.date
+  );
+  if (untrustedDates.length > 0) {
+    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 26-session breakout sample.');
+  }
+
+  const valid = alignedPrice.filter((bar): bar is DailyBhavRow => {
+    if (!bar) return false;
+    const { close, high, low } = bar;
+    return (
+      typeof close === 'number' && Number.isFinite(close) && close > 0 &&
+      typeof high === 'number' && Number.isFinite(high) && high > 0 &&
+      typeof low === 'number' && Number.isFinite(low) && low > 0 &&
+      high >= low && close >= low && close <= high
+    );
+  });
+  if (valid.length !== 26) {
+    return unavailable('One or more breakout price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
+  }
+
+  const priorHighs = valid.slice(0, 25).map((bar) => bar.high as number);
   const currentResistance = Math.max(...priorHighs);
 
   // A retest is confirmed only when a prior breakout occurred in the last five
@@ -1073,7 +1102,7 @@ export function evaluateBreakoutConfirmation(params: {
   pts = Math.min(10, Math.max(0, pts));
 
   return {
-    resistanceLevel: { value: Number(resistance.toFixed(2)), provenance: 'DERIVED_METRIC', calculationRationale: 'Highest high across preceding 25 sessions.' },
+    resistanceLevel: { value: Number(resistance.toFixed(2)), provenance: 'DERIVED_METRIC', calculationRationale: 'Highest high across the 25 preceding validated NSE sessions.' },
     closedAboveResistance: { value: closedAbove, provenance: 'CONFIRMED_FACT', calculationRationale: `Latest close ₹${latest.close} vs Resistance ₹${resistance}.` },
     rvol: { value: rvol, provenance: 'DERIVED_METRIC', calculationRationale: rvol === null ? 'WAIT_FOR_DATA: 20 prior and one current valid NSE-session volume observations are required.' : 'Relative volume compared to 20-session average volume.' },
     strongCandleClose: { value: strongClose, provenance: 'INFERRED_PATTERN', calculationRationale: 'Candle closed in upper 30% of its daily range.' },
