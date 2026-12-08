@@ -6,6 +6,7 @@ export interface ScannerReloadNoticePayload {
   downloadedDates?: string[];
   repairedDates?: string[];
   unavailableDates?: string[];
+  backfillMeetsMinSessions?: boolean | null;
   todayIstIso?: string;
   todayPublishedYet?: boolean;
   bhavcopyHealth?: Pick<
@@ -38,7 +39,8 @@ export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): S
     (date) => !(todayIsNotExpectedYet && date === payload.todayIstIso)
   );
   const healthIncomplete = !health || health.dataContinuityStatus !== 'COMPLETE';
-  const dataIncomplete = unavailableDates.length > 0 || healthIncomplete;
+  const backfillIncomplete = payload.backfillMeetsMinSessions === false;
+  const dataIncomplete = unavailableDates.length > 0 || healthIncomplete || backfillIncomplete;
   const archiveTriggered = payload.archivePersistence?.status === 'TRIGGERED';
 
   const mainMessage =
@@ -50,6 +52,9 @@ export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): S
     dataWarnings.push(
       `Partial Bhavcopy catch-up: ${unavailableDates.length} unavailable session(s): ${preview}${more}.`
     );
+  }
+  if (backfillIncomplete) {
+    dataWarnings.push('Historical Bhavcopy backfill did not reach the minimum 200 validated sessions.');
   }
   if (healthIncomplete) {
     dataWarnings.push(
