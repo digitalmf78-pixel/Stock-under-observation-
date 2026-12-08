@@ -388,6 +388,38 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
   const asOfDate = sessions25[24];
   const prior20Dates = sessions25.slice(4, 24);
 
+  it('excludes prior non-EQ series from the EQ delivery quantity baseline', () => {
+    const rows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date, idx) =>
+        idx < 10
+          ? { date, delivQty: 1000, volume: 5000, series: 'EQ' }
+          : { date, delivQty: 9000, volume: 10000, series: 'BE' }
+      ),
+      { date: asOfDate, delivQty: 2000, volume: 6000, series: 'EQ' },
+    ];
+
+    const result = evaluateDeliveryQuantityRatio(rows, sessions25, asOfDate, false);
+    assert.equal(result.status, 'OK');
+    assert.equal(result.activeValidCount, 10);
+    assert.equal(result.unknownCount, 10);
+    assert.equal(result.baselineAvgDelivQty, 1000);
+    assert.equal(result.ratio, 2);
+  });
+
+  it('rejects conflicting duplicate-date rows whose series differs even when quantities match', () => {
+    const duplicateDate = prior20Dates[0];
+    const rows: DeliveryQuantityInput[] = [
+      ...prior20Dates.map((date) => ({ date, delivQty: 1000, volume: 5000, series: 'EQ' })),
+      { date: duplicateDate, delivQty: 1000, volume: 5000, series: 'BE' },
+      { date: asOfDate, delivQty: 2000, volume: 6000, series: 'EQ' },
+    ];
+
+    const result = evaluateDeliveryQuantityRatio(rows, sessions25, asOfDate, false);
+    assert.equal(result.status, 'CORRUPT_DATA');
+    assert.equal(result.ratio, null);
+    assert.equal(result.corruptCount, 1);
+  });
+
   it('includes valid zero-delivery traded sessions in baseline and returns ratio 0 when latest traded session has zero delivery', () => {
     const rows: DeliveryQuantityInput[] = [
       ...prior20Dates.map((date, idx) => ({
