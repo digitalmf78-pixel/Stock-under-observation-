@@ -385,7 +385,7 @@ export function evaluatePriceStructure(
   }
 
   const aligned = alignHistoryToSessions(history, priceSampleSessions, priceSampleSessions.length, anchorDate);
-  if (!aligned || aligned.length !== expectedSessions.length || aligned.some((bar) => bar === null)) {
+  if (!aligned || aligned.length !== priceSampleSessions.length || aligned.some((bar) => bar === null)) {
     return unavailable('One or more NSE sessions are missing a consistent security price row.');
   }
 
@@ -399,7 +399,7 @@ export function evaluatePriceStructure(
       high >= low && close >= low && close <= high
     );
   });
-  if (valid.length !== expectedSessions.length || valid.length < 60) {
+  if (valid.length !== priceSampleSessions.length || valid.length < 60) {
     return unavailable('Price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
   }
 
