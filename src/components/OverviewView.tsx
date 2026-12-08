@@ -453,8 +453,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     }
   };
 
-  const totalWatchlistCount =
+  const universeTieredCount =
     funnel.tier1ReadyCount + funnel.tier2AccumulationCount + funnel.tier3RvolWatchCount;
+  const totalWatchlistCount = funnel.sequentialTieredCount;
+  const hasTierCountMismatch =
+    funnel.tier1ReadyCount !== funnel.sequentialTier1Count ||
+    funnel.tier2AccumulationCount !== funnel.sequentialTier2Count ||
+    funnel.tier3RvolWatchCount !== funnel.sequentialTier3Count ||
+    universeTieredCount !== funnel.sequentialTieredCount;
 
   const step2FlowCount = funnel.funnelStep2FlowCount ?? funnel.deliveryAorBUnion;
   const nonAbHighRvolCount = funnel.nonAbHighRvolCount ?? Math.max(0, step2FlowCount - funnel.deliveryAorBUnion);
@@ -476,7 +482,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     },
     {
       step: '02',
-      title: '30-Day Delivery A/B OR High-RVOL (>1.5x) Flow',
+      title: 'Latest 5-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
       detail: `${funnel.deliveryAAndB} A_AND_B · ${funnel.deliveryAOnly} A_ONLY · ${funnel.deliveryBOnly} B_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
       count: step2FlowCount,
       pct: (step2FlowCount / maxCount) * 100,
@@ -699,7 +705,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               }}
               className="text-blue-700 hover:underline font-medium text-left"
             >
-              30D A/B Union: {funnel.deliveryAorBUnion.toLocaleString()} ({((funnel.deliveryAorBUnion / maxCount) * 100).toFixed(1)}%) →
+              Latest 5D A/B Union: {funnel.deliveryAorBUnion.toLocaleString()} ({((funnel.deliveryAorBUnion / maxCount) * 100).toFixed(1)}%) →
             </button>
           </div>
         </div>
@@ -722,7 +728,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">
             <span className="text-2xl font-semibold font-mono text-blue-700">
-              {(funnel.tier1ReadyCount + funnel.tier2AccumulationCount).toLocaleString()}
+              {(funnel.sequentialTier1Count + funnel.sequentialTier2Count).toLocaleString()}
             </span>
             <button
               type="button"
@@ -732,7 +738,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               }}
               className="text-xs font-mono text-emerald-700 hover:underline font-semibold"
             >
-              {funnel.tier1ReadyCount} T1 Ready →
+              {funnel.sequentialTier1Count} T1 Ready →
             </button>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 font-mono">
@@ -744,7 +750,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               }}
               className="hover:text-blue-700 hover:underline"
             >
-              T2 Accum {funnel.tier2AccumulationCount}
+              T2 Accum {funnel.sequentialTier2Count}
             </button>
             <span className="text-slate-300">·</span>
             <button
@@ -755,7 +761,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               }}
               className="hover:text-amber-700 hover:underline"
             >
-              T3 RVOL {funnel.tier3RvolWatchCount}
+              T3 RVOL {funnel.sequentialTier3Count}
             </button>
             <span className="text-slate-300">·</span>
             <button
@@ -1090,6 +1096,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </button>
           </div>
 
+          {hasTierCountMismatch && (
+            <div role="alert" className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Tier count integrity warning: universe recomputation ({universeTieredCount}) does not match sequential funnel ({funnel.sequentialTieredCount}). Treat tier totals as unverified until the source discrepancy is resolved.
+            </div>
+          )}
           <div className="space-y-3">
             {stages.map((s) => (
               <div
