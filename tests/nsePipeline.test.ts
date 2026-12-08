@@ -82,8 +82,10 @@ describe('Signal History Delivery A/B filters', () => {
 
     const aRows = engine.querySignals({ delivery: 'A' }).rows.map((row) => row.symbol);
     const bRows = engine.querySignals({ delivery: 'B' }).rows.map((row) => row.symbol);
+    const legacyBOnlyRows = engine.querySignals({ delivery: 'B_ONLY' }).rows;
     assert.deepEqual(aRows, ['AB_BOTH', 'A_ONLY']);
     assert.deepEqual(bRows, ['AB_BOTH']);
+    assert.deepEqual(legacyBOnlyRows, []);
   });
 });
 
