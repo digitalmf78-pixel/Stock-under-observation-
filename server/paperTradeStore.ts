@@ -22,7 +22,7 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { mergeClientClosedPaperTrade } from './paperTradeSync.ts';
+import { mergeClientClosedPaperTrade, validateOpenPaperTradeRestoreAllocation } from './paperTradeSync.ts';
 import { MAX_PAPER_TRADES_FILE_BYTES, serializePaperTradesPayloadWithinLimit } from './paperTradePersistence.ts';
 import { isEodAtLeastAsRecentAsStaleQuote, resolveAutoPaperTradePrice } from './paperTradePrice.ts';
 import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
@@ -976,6 +976,8 @@ export async function syncPaperTrades(options: {
 
         const existing = byId.get(ct.id);
         if (!existing) {
+          // Restore may recover client-only trades, but must not bypass server-side open allocation caps.
+          validateOpenPaperTradeRestoreAllocation(ct, Array.from(byId.values()));
           byId.set(ct.id, ct);
           restored += 1;
           changed = true;
