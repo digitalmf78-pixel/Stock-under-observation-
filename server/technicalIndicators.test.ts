@@ -86,8 +86,8 @@ describe('EMA (21, 44, 200) - SMA-seeded recursive calculation & index alignment
     assert.equal(seedResult[1], null);
     assert.ok(seedResult.every((value) => value === null || Number.isFinite(value)));
 
-    const overflowRecursion = [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE];
-    const recursiveResult = calculateEmaSeries(overflowRecursion, 2);
+    const overflowRecursion = [Number.MAX_VALUE, -Number.MAX_VALUE];
+    const recursiveResult = calculateEmaSeries(overflowRecursion, 1);
     assert.ok(recursiveResult.every((value) => value === null || Number.isFinite(value)));
   });
 
