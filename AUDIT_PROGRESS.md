@@ -799,3 +799,14 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Test file commit: `cf63b4a9475ce8555cc4364b6e11cd52ff4cb40e` (audit branch only).
 - The earlier Full CI run `48055854505` was still in progress on parent source head `e9430a5` when last checked; its status does not verify this new test commit. A fresh CI run for the new head must complete before claiming PASS.
 - Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Runtime deployment/reload evidence remains outstanding. No stock-selection logic, thresholds, ranking, eligibility, or scoring was changed.
+
+### Module 12 — calendar-date validation follow-up (2026-12-08)
+
+- Date-path review covered IST date derivation, ISO calendar validation, Bhavcopy filename date parsing, NSE trading-day classification, expected EOD session selection, and CSV DATE1 parsing.
+- Found a fail-open edge case in exported `isNseTradingDay()`: it checked only the YYYY-MM-DD shape before constructing a JavaScript Date, so impossible dates such as `2026-02-31` could roll into March and be classified as a trading day.
+- Corrected the guard to reuse strict `isValidCalendarIso()`; impossible dates now fail closed while valid leap dates remain accepted.
+- Added regression coverage in `tests/nsePipeline.test.ts` for impossible month/day values and a valid leap day.
+- Source commit: `7c1940b8996bab283c3eb0f54b156c88f3fad641`; test commit: `a02304576b30e931ad6fefdd68b27aa1e34482ae` (audit branch only).
+- CSV `DATE1` parser already validates real calendar dates; Bhavcopy filename parser also uses strict calendar validation. IST date conversion uses a fixed +05:30 offset, appropriate for India.
+- Remaining date review: EOD publication-time boundary and the user-visible pending-publication message need a focused test/behavior check; do not claim all date handling is closed yet.
+- New CI on test commit `a023045` is running; no PASS claim until exact-head CI completes. PR #43 remains Draft/Open/Unmerged; `main` unchanged.
