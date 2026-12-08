@@ -242,7 +242,7 @@ describe('Historical backfill and live pipeline integration', () => {
     }
   });
 
-  it('reconciles Screener and getStockDetail EMA21/RSI14 for short/IPO histories (< 21 and < 15 sessions)', () => {
+  it('keeps standard-period technical indicators unavailable for short IPO histories', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ipo-indicator-parity-'));
     try {
       const inputsDir = path.join(tmpRoot, 'data', 'inputs');
@@ -311,6 +311,20 @@ describe('Historical backfill and live pipeline integration', () => {
         JSON.stringify(overrides),
         'utf-8'
       );
+      const yahooBars = Array.from({ length: 200 }, (_, idx) => ({
+        date: '2025-01-01',
+        close: 300 + idx,
+      }));
+      fs.writeFileSync(
+        path.join(researchDir, 'bot_yahoo_cache.json'),
+        JSON.stringify({
+          SHORTIPOTEST: {
+            fetchedAtUtc: '2026-10-20T12:00:00Z',
+            bars: yahooBars,
+          },
+        }),
+        'utf-8'
+      );
 
       const monthsShort = [
         'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -358,14 +372,78 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.ok(detail);
       assert.equal(detail.summary.isIpo, true);
       assert.equal(detail.history.length, 10);
-      assert.notEqual(detail.summary.ema21, null);
-      assert.notEqual(detail.summary.rsi14, null);
-
+      assert.equal(detail.summary.sma20, null, 'Ten bars must not be labelled as SMA20');
+      assert.equal(detail.summary.ema21, null, 'Ten bars must not be labelled as EMA21');
+      assert.equal(detail.summary.rsi14, null, 'Ten bars must not be labelled as RSI14');
+      assert.equal(detail.summary.atr14, null, 'Ten bars must not be labelled as ATR14');
+      assert.equal(detail.summary.ema200, null, 'Unaligned Yahoo cache must not substitute for NSE EMA200');
+      assert.equal(detail.summary.distFrom35dHighPct, null, 'Ten bars must not be labelled as a 35-bar high');
       const latestHist = detail.history[detail.history.length - 1];
-      assert.equal(latestHist.ema21, detail.summary.ema21);
+      assert.equal(latestHist.ema21, null);
+      assert.equal(latestHist.rsi14, null);
+      assert.equal(latestHist.sma20, null);
+
+      const shortIpoSignals = engine.querySignals({
+        q: 'SHORTIPOTEST',
+        date: sessions[sessions.length - 1],
+        limit: 100,
+      }).rows;
+      if (shortIpoSignals.length > 0) {
+        assert.ok(
+          shortIpoSignals.every((signal) => signal.trendClassification === 'DATA NOT AVAILABLE'),
+          'A short IPO history must not be reported as bullish or bearish against a proxy EMA21'
+        );
+        assert.ok(
+          shortIpoSignals.every(
+            (signal) => !['Breakout', 'Delivery Accumulation', 'Pullback Entry'].includes(signal.setupType)
+          ),
+          'A short IPO EMA proxy must not satisfy a standard EMA21 entry setup'
+        );
+      }
+
+      const atrEngine = engine as unknown as {
+        computeAtr14: (history: Array<Record<string, unknown>>, period?: number) => number | null;
+      };
+      const atrBars = Array.from({ length: 15 }, (_, idx) => ({
+        date: sessions[idx],
+        symbol: 'ATRTEST',
+        series: 'EQ',
+        prevClose: 100,
+        open: 100,
+        high: 102,
+        low: 98,
+        close: 100,
+        avgPrice: 100,
+        volume: 1000,
+        turnoverLacs: 1,
+        trades: 100,
+        delivQty: 600,
+        delivPct: 60,
+      }));
+      assert.equal(atrEngine.computeAtr14(atrBars, 14), 4);
       assert.equal(
-        latestHist.rsi14,
-        Number((detail.summary.rsi14 as number).toFixed(2))
+        atrEngine.computeAtr14(
+          atrBars.map((bar, idx) => idx === 7 ? { ...bar, high: 97 } : bar),
+          14
+        ),
+        null,
+        'Malformed high/low range must invalidate ATR14 rather than be skipped'
+      );
+      assert.equal(
+        atrEngine.computeAtr14(
+          atrBars.map((bar, idx) => idx === 7 ? { ...bar, close: 103 } : bar),
+          14
+        ),
+        null,
+        'Close outside the reported OHLC range must invalidate ATR14'
+      );
+      assert.equal(
+        atrEngine.computeAtr14(
+          atrBars.map((bar, idx) => idx === 7 ? { ...bar, high: null } : bar),
+          14
+        ),
+        null,
+        'Missing OHLC evidence must invalidate ATR14 rather than use a partial window'
       );
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
