@@ -15,6 +15,7 @@ import {
   getCachedBhavcopyDates,
   isNseTradingDay,
   loadNseTradingCalendar,
+  resolveLatestExpectedEodDate,
 } from '../server/liveFetcher.ts';
 import { parseCsvLine } from '../server/csvParser.ts';
 import { NsePipelineEngine } from '../server/nsePipeline.ts';
@@ -44,6 +45,50 @@ describe('NSE trading calendar date validation', () => {
     assert.equal(isNseTradingDay('2026-04-31', emptyCalendar), false);
     assert.equal(isNseTradingDay('2026-13-01', emptyCalendar), false);
     assert.equal(isNseTradingDay('2024-02-29', emptyCalendar), true);
+  });
+});
+
+describe('NSE expected EOD publication-time boundary', () => {
+  const emptyCalendar = {
+    holidaysByYear: new Map<string, Set<string>>(),
+    specialSessions: new Set<string>(),
+  } as ReturnType<typeof loadNseTradingCalendar>;
+
+  it('does not mark the current trading session missing before ~18:00 IST, but expects it after the publication window', () => {
+    const noCachedFiles = new Set<string>();
+    const beforePublication = resolveLatestExpectedEodDate(emptyCalendar, noCachedFiles, {
+      now: new Date('2026-12-08T12:29:00.000Z'), // 17:59 IST
+    });
+    const afterPublication = resolveLatestExpectedEodDate(emptyCalendar, noCachedFiles, {
+      now: new Date('2026-12-08T12:30:00.000Z'), // 18:00 IST
+    });
+
+    assert.equal(beforePublication, '2026-12-07');
+    assert.equal(afterPublication, '2026-12-08');
+  });
+
+  it('includes an already validated current-day Bhavcopy before publication and honors explicit EOD overrides', () => {
+    const cachedToday = new Set(['2026-12-08']);
+    assert.equal(
+      resolveLatestExpectedEodDate(emptyCalendar, cachedToday, {
+        now: new Date('2026-12-08T12:00:00.000Z'),
+      }),
+      '2026-12-08'
+    );
+    assert.equal(
+      resolveLatestExpectedEodDate(emptyCalendar, new Set(), {
+        now: new Date('2026-12-08T12:30:00.000Z'),
+        asOfEodClosed: false,
+      }),
+      '2026-12-07'
+    );
+    assert.equal(
+      resolveLatestExpectedEodDate(emptyCalendar, new Set(), {
+        now: new Date('2026-12-08T11:00:00.000Z'),
+        asOfEodClosed: true,
+      }),
+      '2026-12-08'
+    );
   });
 });
 
