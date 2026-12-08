@@ -459,3 +459,10 @@ Initial observations (not final findings):
 - Verification: pending CI on the updated PR head. No claim of tests passing until CI reports it.
 
 - Additional source-calendar guard: a syntactically valid delivery row date that is absent from the supplied NSE session calendar is now classified as corrupt instead of being allowed to influence an IPO's inferred earliest-row anchor. Regression test covers an off-calendar source date. Commits: source `cc520f3ffce80519e2fb43a60edaf87c4ec43839`; test `193c542653ae7a659938309e69373e016d2e41d0`.
+
+### Delivery Quantity Ratio — EQ series provenance follow-up
+- Traced the production screener callsite: it passes the full per-symbol Bhavcopy history into the Delivery Quantity Ratio evaluator, including historical `series` values.
+- Finding: the evaluator's input contract omitted `series`, so a symbol's historical BE/BZ (mandatory T2T delivery) or other non-EQ observations could be included in the EQ delivery-quantity baseline. A duplicate date with identical quantities but a different series could also be accepted as an exact duplicate.
+- Fix: the evaluator now retains optional series provenance; when supplied, only normalized EQ observations contribute to the EQ baseline. Non-EQ/unknown series are counted as unknown (not converted to zero), explicit series conflicts are corrupt, and duplicate rows must agree on normalized series as well as quantities.
+- Regression coverage: a mixed EQ/BE 20-session history uses only the 10 valid EQ observations; matching quantities with EQ-vs-BE duplicate series now return `CORRUPT_DATA`.
+- Existing 20-session lookback, minimum 10 active observations, IPO minimum 2, and all ratio thresholds remain unchanged. No CI result is claimed for this update; verification is pending.
