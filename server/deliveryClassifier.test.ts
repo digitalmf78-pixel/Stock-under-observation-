@@ -919,6 +919,24 @@ describe('Delivery quantity ratio calendar integrity', () => {
     assert.equal(result.status, 'CORRUPT_DATA');
   });
 
+  it('rejects valid-looking source dates that are not NSE market sessions', () => {
+    const offCalendarRows = [...rows, {
+      date: '2026-10-31',
+      delivQty: 50_000,
+      volume: 50_000,
+      trades: 500,
+    }];
+    const result = evaluateDeliveryQuantityRatio(
+      offCalendarRows,
+      sessions,
+      asOfDate,
+      true,
+      20
+    );
+    assert.equal(result.ratio, null);
+    assert.equal(result.status, 'CORRUPT_DATA');
+  });
+
   it('does not replace an invalid or future explicit IPO listing date with the first available row', () => {
     for (const listingDateIso of ['2026-02-30', '2026-12-01']) {
       const result = evaluateDeliveryQuantityRatio(
