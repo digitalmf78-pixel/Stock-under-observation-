@@ -41,3 +41,11 @@ Required before Module 12 closure:
 - No changes to `main`; PR #43 remains Draft/Open/Unmerged.
 - Module 12 remains IN_PROGRESS until runtime verification and a final closure footprint are complete.
 - Do not begin another module or merge PR #43 before closure.
+
+
+## Additional static UI/reload-path review (2026-12-08)
+- Re-read the /api/scanner/reload-all route: it is guarded by adminAuth.requireAdminAuth; it performs a fresh pre-audit, conditional backfill to 220 target sessions when the 200-session/minimum-integrity gate is not met, 30-day catch-up, awaited pipeline reload, T1/T2 snapshot sync, forced bulk/block-deal sync, and returns the refreshed overview health plus archive dispatch result.
+- Re-read the client handler in src/App.tsx: it uses authFetch, strict JSON response parsing, refreshes overview and increments scanner/stock refresh sequences after a response; on partial HTTP/network failure it still attempts a visible-state refresh and surfaces an error rather than claiming success.
+- buildScannerReloadNotice() remains fail-closed: green requires reloaded === true, complete continuity, no historical unavailable sessions, no unmet 200-session backfill, and archive dispatch status TRIGGERED. Missing/failed archive evidence remains warning.
+- Reconfirmed dependent refresh wiring for Screener, Signals, Stock Detail, Bot, No-Chase, T2T, IPO, Catalysts, Institutional Footprint, Recommended Picks, and Paper Trading through external reload sequence props/effects.
+- This is a source-level static review only; it does not prove the deployed AI Studio build or a real browser-triggered POST. Runtime gate remains open.
