@@ -763,6 +763,12 @@ export function evaluateDeliveryQuantityRatio(
     }
     unavailableSet.add(date);
   }
+  if (unavailableSet.has(asOfDate)) {
+    return emptyResult(
+      'CORRUPT_DATA',
+      `Bhavcopy archive marks the as-of session ${asOfDate} as unavailable.`
+    );
+  }
   const byDate = new Map<string, ClassifiedDeliveryRow>();
   const rawByDate = new Map<string, DeliveryQuantityInput>();
   let earliestRowDate = '';
