@@ -629,10 +629,25 @@ export async function createPaperBuyTrade(input: {
   if (!sym) throw new Error('Symbol is required.');
   const detail = nsePipeline.getStockDetail(sym);
 
+  const entryWasProvided =
+    input.entryPrice !== undefined && input.entryPrice !== null && input.entryPrice !== '';
   let entryPrice = Number(input.entryPrice);
   let entryPriceSource: PaperTrade['entryPriceSource'] = 'MANUAL';
 
-  if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
+  if (entryWasProvided) {
+    if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
+      throw new Error('A supplied Paper BUY entry price must be finite and greater than zero.');
+    }
+    entryPrice = Number(entryPrice.toFixed(2));
+    if (input.preferLive) {
+      const liveQ = await fetchLiveYahooQuote(sym, false);
+      if (liveQ.available && liveQ.livePrice === entryPrice) {
+        entryPriceSource = 'LIVE_YAHOO';
+      } else if (detail && detail.summary.closePrice === entryPrice) {
+        entryPriceSource = 'NSE_EOD';
+      }
+    }
+  } else {
     if (input.preferLive !== false) {
       const liveQ = await fetchLiveYahooQuote(sym, false);
       const eodSuperseded = Boolean(
@@ -653,16 +668,7 @@ export async function createPaperBuyTrade(input: {
     if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
       throw new Error(`Symbol ${sym} not found in NSE dataset and live price unavailable.`);
     }
-  } else {
     entryPrice = Number(entryPrice.toFixed(2));
-    if (input.preferLive) {
-      const liveQ = await fetchLiveYahooQuote(sym, false);
-      if (liveQ.available && liveQ.livePrice === entryPrice) {
-        entryPriceSource = 'LIVE_YAHOO';
-      } else if (detail && detail.summary.closePrice === entryPrice) {
-        entryPriceSource = 'NSE_EOD';
-      }
-    }
   }
 
   const stopRaw = Number(input.stopLoss);
@@ -739,10 +745,16 @@ export async function closePaperSellTrade(
     throw new Error(`Paper trade ${cur.symbol} is already closed.`);
   }
 
+  const exitWasProvided =
+    input?.exitPrice !== undefined && input?.exitPrice !== null && input?.exitPrice !== '';
   let exitPrice = Number(input?.exitPrice);
   let exitPriceSource: PaperTrade['exitPriceSource'] = 'MANUAL';
 
-  if (!Number.isFinite(exitPrice) || exitPrice <= 0) {
+  if (exitWasProvided && (!Number.isFinite(exitPrice) || exitPrice <= 0)) {
+    throw new Error('A supplied Paper SELL exit price must be finite and greater than zero.');
+  }
+
+  if (!exitWasProvided) {
     const liveQ = await fetchLiveYahooQuote(cur.symbol, true);
     const eodDetail = nsePipeline.getStockDetail(cur.symbol)?.summary;
     const eodSuperseded = Boolean(
