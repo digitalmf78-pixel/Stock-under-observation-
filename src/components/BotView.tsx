@@ -1494,6 +1494,9 @@ export const BotView: React.FC<BotViewProps> = ({
               </div>
             </div>
 
+            <p className="text-[10px] text-slate-400">
+              Quick sizer uses risk budget only; it does not apply single-position, sector, or total-exposure caps. Use Risk Calculator for full portfolio controls.
+            </p>
             <div className="flex justify-end pt-2">
               <button
                 type="button"
