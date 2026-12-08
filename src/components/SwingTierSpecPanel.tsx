@@ -153,7 +153,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                   T1 · TIER_1_READY
                 </span>
                 <span className="text-[11px] font-semibold text-emerald-700">
-                  Highest Priority Entry
+                  Highest Priority Setup
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
@@ -181,7 +181,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Latest five-session Delivery A/B condition, EMA21 aur DelivQty expansion pass hain; RVOL breakout confirmation abhi baaki hai.
+                <strong>Matlab:</strong> Latest five-session Delivery A/B condition, EMA21 aur DelivQty expansion pass hain; remaining RVOL, green-close or RSI trigger gate abhi baaki hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
