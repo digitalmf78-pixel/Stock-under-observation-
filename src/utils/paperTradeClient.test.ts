@@ -51,9 +51,9 @@ test('fallback portfolio preserves MANUAL exit-price provenance for closed trade
     exitDate: '2026-12-05',
     exitPrice: 110,
     exitPriceSource: 'MANUAL',
-    realizedPnlInr: 100,
-    realizedPnlPct: 10,
-    rMultiple: 1,
+    realizedPnlInr: 9999,
+    realizedPnlPct: 999,
+    rMultiple: 99,
     closedAtUtc: '2026-12-05T10:00:00.000Z',
   });
   const portfolio = buildFallbackPortfolioFromTrades([closed]);
@@ -106,4 +106,7 @@ test('browser vault sanitizer rejects closed trades without complete valid exit 
   assert.equal(validClosed.exitPrice, 110);
   assert.equal(validClosed.exitPriceSource, 'MANUAL');
   assert.equal(validClosed.exitDate, '2026-12-05');
+  assert.equal(validClosed.realizedPnlInr, 100);
+  assert.equal(validClosed.realizedPnlPct, 10);
+  assert.equal(validClosed.rMultiple, 1);
 });
