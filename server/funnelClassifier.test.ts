@@ -576,3 +576,31 @@ describe('Mainboard series gate', () => {
     );
   });
 });
+
+
+describe('Tier identity validation', () => {
+  it('routes missing or blank symbols to NONE and excludes them from sequential flow', () => {
+    const missingIdentity = { ...baseT1Candidate(), symbol: '   ' };
+    const buckets = partitionFunnelTiers([missingIdentity]);
+    assert.equal(buckets.tier1.length, 0);
+    assert.equal(buckets.tier2.length, 0);
+    assert.equal(buckets.tier3.length, 0);
+    assert.equal(buckets.none.length, 1);
+
+    const counts = computeFunnelTierCounts([{
+      ...missingIdentity,
+      swingTier: 'TIER_1_READY',
+    }]);
+    assert.equal(counts.tieredWatchlistCount, 0);
+    assert.equal(counts.noneCount, 1);
+
+    const metrics = computeSequentialFunnelMetrics([{
+      ...missingIdentity,
+      liquidityTier: 'STRONG',
+      swingTier: 'TIER_1_READY',
+    } as SequentialFunnelRowInput]);
+    assert.equal(metrics.universeMainboard, 1);
+    assert.equal(metrics.funnelStep2FlowCount, 0);
+    assert.equal(metrics.sequentialTieredCount, 0);
+  });
+});
