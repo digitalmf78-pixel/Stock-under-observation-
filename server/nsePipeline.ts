@@ -6064,6 +6064,16 @@ export class NsePipelineEngine {
       ? selectTradedPriceBarsForSeries(rawHistory, latestTradedRow.series) ?? []
       : [];
     const selectedSeriesRows = new Set(selectedSeriesHistory);
+    const validatedDeliveryTimeline = latestTradedRow
+      ? buildSeriesDeliveryTimeline(
+          selectedSeriesHistory,
+          latestTradedRow.series,
+          this.getExpectedMarketSessionDates()
+        )
+      : [];
+    const validatedDeliveryByDate = new Map(
+      validatedDeliveryTimeline.map((session) => [session.date, session.delivPer])
+    );
     const tradedCloses: number[] = [];
     const tradedPosByRawIdx = new Map<number, number>();
     for (let i = 0; i < rawHistory.length; i++) {
@@ -6106,6 +6116,7 @@ export class NsePipelineEngine {
       const rvol = rawRvol !== null ? Number(rawRvol.toFixed(2)) : null;
       return {
         ...row,
+        delivPer: selectedSeriesRows.has(row) ? validatedDeliveryByDate.get(row.date) ?? null : null,
         sma20,
         ema21,
         ema44,
@@ -6630,6 +6641,14 @@ export class NsePipelineEngine {
         .sort((left, right) => right.date.localeCompare(left.date));
       const latestBar = history[0];
       if (!latestBar) continue;
+      const validatedDeliveryTimeline = buildSeriesDeliveryTimeline(
+        history,
+        latest.series,
+        this.getExpectedMarketSessionDates()
+      );
+      const validatedDeliveryByDate = new Map(
+        validatedDeliveryTimeline.map((session) => [session.date, session.delivPer])
+      );
       rows.push({
         symbol,
         series: latest.series,
@@ -6637,10 +6656,10 @@ export class NsePipelineEngine {
         close: latestBar.close,
         volume: latestBar.volume,
         deliveryQty: latestBar.delivQty,
-        deliveryPct: latestBar.delivPer,
+        deliveryPct: validatedDeliveryByDate.get(latestBar.date) ?? null,
         recentSessions: history.slice(0, 5).map((bar) => ({
           date: bar.date,
-          deliveryPct: bar.delivPer,
+          deliveryPct: validatedDeliveryByDate.get(bar.date) ?? null,
           close: bar.close,
           volume: bar.volume,
         })),
