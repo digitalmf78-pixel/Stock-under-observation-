@@ -278,7 +278,7 @@ export function partitionFunnelTiers<T extends SwingTierCriteriaInput & { symbol
   const conflicts = new Set<string>();
   const uniqueRows = deduplicateBySymbol(rows, conflicts);
   for (const row of uniqueRows) {
-    if (hasConflictingSymbol(row, conflicts)) {
+    if (!row.symbol?.trim() || hasConflictingSymbol(row, conflicts)) {
       none.push(row);
       continue;
     }
@@ -314,7 +314,7 @@ export function computeFunnelTierCounts(rows: ReadonlyArray<TierCountRowInput>):
   const uniqueRows = deduplicateBySymbol(rows, conflicts);
 
   for (const row of uniqueRows) {
-    if (hasConflictingSymbol(row, conflicts)) {
+    if (!row.symbol?.trim() || hasConflictingSymbol(row, conflicts)) {
       noneCount++;
       continue;
     }
@@ -417,7 +417,7 @@ export function computeSequentialFunnelMetrics(
   const conflicts = new Set<string>();
   const uniqueRows = deduplicateBySymbol(rows, conflicts);
   const step1Universe = uniqueRows.map((r) => {
-    if (hasConflictingSymbol(r, conflicts)) {
+    if (!r.symbol?.trim() || hasConflictingSymbol(r, conflicts)) {
       return {
         ...r,
         deliveryCategory: 'WAIT_FOR_DATA' as const,
