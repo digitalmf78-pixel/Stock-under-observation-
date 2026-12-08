@@ -357,7 +357,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
 describe('Latest-five-session Delivery A/B eligibility', () => {
   it('accepts A_ONLY and A_AND_B but rejects impossible legacy B_ONLY labels', () => {
-    const noStreakMetadata = { valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
+    const noStreakMetadata = { series: 'EQ', valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
     }), 'A_AND_B');
@@ -380,6 +380,23 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
     );
   });
 
+  it('requires a known NSE EQ series before any delivery A/B category enters the funnel', () => {
+    assert.equal(resolveValidatedDeliveryCategory({
+      deliveryCategory: 'A_ONLY',
+    }), 'WAIT_FOR_DATA');
+    assert.equal(resolveValidatedDeliveryCategory({
+      series: 'EQ',
+      deliveryCategory: 'A_ONLY',
+    }), 'A_ONLY');
+    for (const series of ['SM', 'ST', 'ETF', 'BE', 'BZ']) {
+      assert.equal(
+        resolveValidatedDeliveryCategory({ series, deliveryCategory: 'A_AND_B' }),
+        'NONE',
+        `${series} cannot enter the EQ Delivery A/B funnel`
+      );
+    }
+  });
+
   it('does not require five rolling windows or a 30-session diagnostic count for T1/T2', () => {
     const candidate = baseT1Candidate({
       deliveryCategory: 'A_AND_B',
@@ -400,6 +417,7 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
 
   it('qualifies A_ONLY for T1/T2 and preserves strict T3 fallback for non-qualified delivery', () => {
     assert.equal(resolveValidatedDeliveryCategory({
+      series: 'EQ',
       deliveryCategory: 'A_ONLY',
       valid30dCount: 10,
       maxConsecutiveRolling5dGt60: 5,
