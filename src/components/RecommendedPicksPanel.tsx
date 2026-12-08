@@ -300,6 +300,11 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
                       ✓ {fp}
                     </span>
                   ))}
+                  {pick.filtersPassed.length > 6 && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-slate-600">
+                      +{pick.filtersPassed.length - 6} more pass indicators
+                    </span>
+                  )}
                   {pick.filtersFailedOrMissing.slice(0, 3).map((ff) => (
                     <span
                       key={ff}
@@ -308,6 +313,11 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
                       ✕ {ff}
                     </span>
                   ))}
+                  {pick.filtersFailedOrMissing.length > 3 && (
+                    <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-800">
+                      +{pick.filtersFailedOrMissing.length - 3} more fail/missing indicators
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between pt-1 border-t border-slate-100">
