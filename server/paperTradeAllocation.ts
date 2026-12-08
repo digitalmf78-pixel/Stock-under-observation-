@@ -118,3 +118,13 @@ export function normalizeIncomingPaperTradeQuantity(raw: unknown): number | null
     ? quantity
     : null;
 }
+
+/** Missing optional prices return null; supplied invalid prices throw rather than silently falling back. */
+export function resolveOptionalPositivePrice(raw: unknown, label: string): number | null {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`A supplied ${label} must be finite and greater than zero.`);
+  }
+  return Number(value.toFixed(2));
+}
