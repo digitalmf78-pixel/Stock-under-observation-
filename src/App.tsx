@@ -520,12 +520,17 @@ export default function App() {
     navigateTo('risk');
   };
 
-  const handleSendStockToRisk = (symbol: string, entryPrice: number, stopLoss: number) => {
+  const handleSendStockToRisk = (
+    symbol: string,
+    entryPrice: number,
+    stopLoss: number,
+    targetPrice?: number | null
+  ) => {
     setRiskPrefill({
       symbol,
       entryPrice,
       stopLoss,
-      targetPrice: Number((entryPrice * 1.15).toFixed(2)),
+      targetPrice: targetPrice ?? Number((entryPrice * 1.15).toFixed(2)),
     });
     navigateTo('risk');
   };
