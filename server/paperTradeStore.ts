@@ -836,11 +836,11 @@ export async function closePaperSellTrade(
       realizedPnlInr: realizedMetrics.realizedPnlInr,
       realizedPnlPct: realizedMetrics.realizedPnlPct,
       rMultiple: realizedMetrics.rMultiple,
-      notes: extraNote
+      notes: (extraNote
         ? latest.notes
           ? `${latest.notes} | Exit: ${extraNote}`
           : `Exit: ${extraNote}`
-        : latest.notes,
+        : latest.notes).slice(0, 600),
       closedAtUtc: nowUtc,
     };
 
@@ -978,7 +978,7 @@ export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
     realizedPnlInr: realizedMetrics?.realizedPnlInr ?? null,
     realizedPnlPct: realizedMetrics?.realizedPnlPct ?? null,
     rMultiple: realizedMetrics?.rMultiple ?? null,
-    notes: typeof r.notes === 'string' ? r.notes.slice(0, 300) : '',
+    notes: typeof r.notes === 'string' ? r.notes.slice(0, 600) : '',
     setupMetadata: sanitizeSetupMetadata(r.setupMetadata),
     createdAtUtc: r.createdAtUtc,
     closedAtUtc,
