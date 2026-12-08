@@ -483,15 +483,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     {
       step: '02',
       title: 'Latest 5-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
-      detail: `${funnel.deliveryAAndB} A_AND_B · ${funnel.deliveryAOnly} A_ONLY · ${funnel.deliveryBOnly} B_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
+      detail: `${funnel.deliveryAAndB} A_AND_B (A+B) · ${funnel.deliveryAOnly} A_ONLY · ${funnel.deliveryBOnly} Legacy B_ONLY (rejected) · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
       count: step2FlowCount,
       pct: (step2FlowCount / maxCount) * 100,
       tone: 'bg-blue-700',
       preset: { delivery: 'UNION_OR_RVOL', liquidity: 'ALL', rvol: 'ALL' } as ScreenerFilterPatch,
       chips: [
-        { label: `A_AND_B (${funnel.deliveryAAndB})`, preset: { delivery: 'A_AND_B', liquidity: 'ALL' } },
-        { label: `A_ONLY (${funnel.deliveryAOnly})`, preset: { delivery: 'A_ONLY', liquidity: 'ALL' } },
-        { label: `B_ONLY (${funnel.deliveryBOnly})`, preset: { delivery: 'B_ONLY', liquidity: 'ALL' } },
+        { label: `A+B (all 5 sessions >=60%) · ${funnel.deliveryAAndB}`, preset: { delivery: 'A_AND_B', liquidity: 'ALL' } },
+        { label: `A only (5-session average >=60%) · ${funnel.deliveryAOnly}`, preset: { delivery: 'A_ONLY', liquidity: 'ALL' } },
         { label: `Early RVOL>1.5x (${nonAbHighRvolCount})`, preset: { delivery: 'NON_AB_HIGH_RVOL', liquidity: 'ALL' } },
       ],
     },
