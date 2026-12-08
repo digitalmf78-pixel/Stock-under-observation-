@@ -278,6 +278,17 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
     );
   });
 
+  it('accepts semantically identical duplicate rows even when object property order differs', () => {
+    const first = { symbol: 'ORDER_TEST', ...baseT1Candidate() };
+    const reordered = Object.fromEntries(Object.entries(first).reverse()) as typeof first;
+
+    const buckets = partitionFunnelTiers([first, reordered]);
+    assert.equal(buckets.tier1.length, 1);
+    assert.equal(buckets.tier2.length, 0);
+    assert.equal(buckets.tier3.length, 0);
+    assert.equal(buckets.none.length, 0);
+  });
+
   it('routes conflicting duplicate symbols to NONE and preserves 144 unique tiered symbols (26 + 27 + 91)', () => {
     const stocks: Array<SwingTierCriteriaInput & { symbol: string }> = [];
 
