@@ -201,6 +201,22 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     );
     assert.equal(missingOlderArchiveLiquidity.liquidityPass.value, false);
 
+    const duplicateArchiveDate = longDates[longDates.length - 30];
+    const duplicateArchiveLiquidity = evaluateLiquidityEngine({
+      symbol: 'TESTSYM',
+      series: 'EQ',
+      history: longHistory,
+      marketSessionDates: longDates,
+      untrustedArchiveSessionDates: [duplicateArchiveDate],
+      asOfDate: longLatest.date,
+    });
+    assert.equal(duplicateArchiveLiquidity.medianTurnover20DCr.value, 15);
+    assert.equal(
+      duplicateArchiveLiquidity.medianTurnover60DCr.value,
+      null,
+      'An invalid/duplicate Bhavcopy file for a session must block the 60D baseline even if another file exists'
+    );
+
     const missingRecentArchiveDate = longDates[longDates.length - 5];
     const missingRecentArchiveLiquidity = evaluateLiquidityEngine({
       symbol: 'TESTSYM',
