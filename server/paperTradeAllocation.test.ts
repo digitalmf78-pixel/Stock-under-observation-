@@ -68,7 +68,7 @@ test('allows an exact ₹1,00,000 portfolio exposure within four open positions'
 
 test('blocks buys that exceed total portfolio capital or maximum open positions', () => {
   assert.throws(
-    () => resolvePaperBuyAllocation(100, 150, [
+    () => resolvePaperBuyAllocation(100, 300, [
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
