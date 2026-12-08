@@ -890,3 +890,19 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Read-only browser context does not permit click or request/network inspection, and no Reload-result/continuity/archive-dispatch banner is exposed in the extracted snapshot. Therefore this readout alone cannot close runtime dispatch proof.
 - User has already said Reload Scanner was performed; do not ask them to repeat it. Runtime archive evidence remains pending; PR #43 remains Draft/Open/Unmerged, main unchanged, no other module.
 - Detailed audit footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+## Module 12 — Main-branch drift reconciliation footprint (2026-12-08)
+
+### Read-only comparison checkpoint
+- Audit branch ref: `audit/ema21-rsi14-detail-regression`; latest documented audit footprint before this reconciliation note: `3c32a7a048e1691e10e84e1dc93de953e9d87f70`.
+- Current `main` ref observed: `f6cea27a4af4729441a01239fab8ed54d1dff369`.
+- GitHub compare reports the branch is diverged: audit branch ahead by 305 commits and behind by 1; merge base is `0b2da0e127155e0847365d9929173e7d4f90b831`. This is not merge-ready; do not merge or force-update main.
+- The single main-only commit includes nine older Bhavcopy sessions (Jan 1, 2, 5, 6, 7, 8, 9, 12, 13 2026), multiple research JSON caches and their `.bak` copies, historical signal session JSONs and backups, plus overlapping application paths: `server/nsePipeline.ts`, `src/App.tsx`, `src/components/BhavcopyCandlestickChart.tsx`, `src/components/CatalystGateView.tsx`, `src/components/InstitutionalFootprintDashboard.tsx`, `src/components/OverviewView.tsx`, `src/components/StockDetailView.tsx`, `src/types/trading.ts`, `src/utils/bhavcopyChartData.ts`, and `tests/stockActionPlanAndChartData.test.ts`.
+- Main-only cache/session changes are live persisted research state, not disposable build cache. They must be reconciled deliberately and without overwriting main's newer values. The audit branch and main have overlapping code edits; this note does not claim conflict resolution.
+- Combined status queries for observed main SHA and the latest audit footprint SHA returned no status entries. This is absence of reported checks, not CI PASS. Fresh exact-head CI evidence remains required.
+- Read-only file comparison of five shared paths confirms different contents on main and audit branch; broad first/last common-block comparison is not a semantic diff and is not sufficient to select merge hunks. No source or data changes were made in this reconciliation step.
+
+### Status / next gate
+- Module 12 remains IN_PROGRESS; main drift audit identified, reconciliation unresolved, runtime gate open, fresh exact-head CI not verified.
+- Keep selection logic, thresholds, tiers, scoring and signals unchanged. Keep main untouched. Continue precise path-level conflict reconciliation and cache/backup size/age audit before considering any merge.
