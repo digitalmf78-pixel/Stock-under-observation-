@@ -21,7 +21,7 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { normalizeIncomingPaperTradeQuantity, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
+import { normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -629,16 +629,12 @@ export async function createPaperBuyTrade(input: {
   if (!sym) throw new Error('Symbol is required.');
   const detail = nsePipeline.getStockDetail(sym);
 
-  const entryWasProvided =
-    input.entryPrice !== undefined && input.entryPrice !== null && input.entryPrice !== '';
-  let entryPrice = Number(input.entryPrice);
+  const suppliedEntryPrice = resolveOptionalPositivePrice(input.entryPrice, 'Paper BUY entry price');
+  const entryWasProvided = suppliedEntryPrice !== null;
+  let entryPrice = suppliedEntryPrice ?? Number.NaN;
   let entryPriceSource: PaperTrade['entryPriceSource'] = 'MANUAL';
 
   if (entryWasProvided) {
-    if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
-      throw new Error('A supplied Paper BUY entry price must be finite and greater than zero.');
-    }
-    entryPrice = Number(entryPrice.toFixed(2));
     if (input.preferLive) {
       const liveQ = await fetchLiveYahooQuote(sym, false);
       if (liveQ.available && liveQ.livePrice === entryPrice) {
@@ -671,25 +667,12 @@ export async function createPaperBuyTrade(input: {
     entryPrice = Number(entryPrice.toFixed(2));
   }
 
-  const stopWasProvided =
-    input.stopLoss !== undefined && input.stopLoss !== null && input.stopLoss !== '';
-  const stopRaw = Number(input.stopLoss);
-  if (stopWasProvided && (!Number.isFinite(stopRaw) || stopRaw <= 0)) {
-    throw new Error('A supplied Paper BUY stop-loss must be finite and greater than zero.');
-  }
-  const stopLoss = stopWasProvided
-    ? Number(stopRaw.toFixed(2))
-    : detail?.summary.suggestedStopLoss ?? Number((entryPrice * 0.92).toFixed(2));
+  const suppliedStopLoss = resolveOptionalPositivePrice(input.stopLoss, 'Paper BUY stop-loss');
+  const stopLoss =
+    suppliedStopLoss ?? detail?.summary.suggestedStopLoss ?? Number((entryPrice * 0.92).toFixed(2));
 
-  const targetWasProvided =
-    input.targetPrice !== undefined && input.targetPrice !== null && input.targetPrice !== '';
-  const targetRaw = Number(input.targetPrice);
-  if (targetWasProvided && (!Number.isFinite(targetRaw) || targetRaw <= 0)) {
-    throw new Error('A supplied Paper BUY target must be finite and greater than zero.');
-  }
-  const targetPrice = targetWasProvided
-    ? Number(targetRaw.toFixed(2))
-    : Number((entryPrice * 1.15).toFixed(2));
+  const suppliedTargetPrice = resolveOptionalPositivePrice(input.targetPrice, 'Paper BUY target');
+  const targetPrice = suppliedTargetPrice ?? Number((entryPrice * 1.15).toFixed(2));
   const validatedLevels = validatePaperBuyRiskLevels(entryPrice, stopLoss, targetPrice);
 
   const nowUtc = new Date().toISOString();
@@ -753,14 +736,10 @@ export async function closePaperSellTrade(
     throw new Error(`Paper trade ${cur.symbol} is already closed.`);
   }
 
-  const exitWasProvided =
-    input?.exitPrice !== undefined && input?.exitPrice !== null && input?.exitPrice !== '';
-  let exitPrice = Number(input?.exitPrice);
+  const suppliedExitPrice = resolveOptionalPositivePrice(input?.exitPrice, 'Paper SELL exit price');
+  const exitWasProvided = suppliedExitPrice !== null;
+  let exitPrice = suppliedExitPrice ?? Number.NaN;
   let exitPriceSource: PaperTrade['exitPriceSource'] = 'MANUAL';
-
-  if (exitWasProvided && (!Number.isFinite(exitPrice) || exitPrice <= 0)) {
-    throw new Error('A supplied Paper SELL exit price must be finite and greater than zero.');
-  }
 
   if (!exitWasProvided) {
     const liveQ = await fetchLiveYahooQuote(cur.symbol, true);
