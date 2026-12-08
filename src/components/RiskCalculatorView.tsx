@@ -87,6 +87,11 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           <p className="text-xs text-slate-500 mt-0.5">
             Replicates risk_controls.py rules: sizes shares to risk budget, caps by single-position, sector, total exposure, and max stop distance.
           </p>
+          {!prefill && (
+            <p className="text-[11px] text-amber-700 mt-1">
+              Initial symbol, prices, and portfolio settings are illustrative inputs only—not live market or account data.
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
