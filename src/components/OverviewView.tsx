@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from '../utils/scannerReloadNotice';
+import { buildFundamentalBatchRefreshNotice, type FundamentalBatchRefreshResult } from '../utils/fundamentalRefreshNotice';
 import {
   Activity,
   AlertTriangle,
@@ -412,17 +413,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ batchMissing: true, limit: 20 }),
       });
-      const json = await parseJsonResponseSafe<{
-        succeeded?: string[];
-        message?: string;
-      }>(res);
+      const json = await parseJsonResponseSafe<FundamentalBatchRefreshResult>(res);
       if ((json.succeeded?.length ?? 0) > 0) {
         await onReloadOverview();
       }
-      setSyncNotice({
-        tone: (json.succeeded?.length ?? 0) > 0 ? 'ok' : 'err',
-        text: json.message || 'Batch refresh complete.',
-      });
+      setSyncNotice(buildFundamentalBatchRefreshNotice(json));
     } catch (err) {
       refreshOverviewAfterPartialRefreshFailure();
       setSyncNotice({ tone: 'err', text: `Batch fundamental refresh failed or partially completed: ${(err as Error).message}. Dashboard state refreshed where available.` });
