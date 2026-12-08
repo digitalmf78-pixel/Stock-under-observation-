@@ -21,7 +21,7 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
+import { normalizeIncomingPaperTradeQuantity, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -869,8 +869,8 @@ function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
   const id = typeof r.id === 'string' ? r.id.trim() : '';
   const symbol = typeof r.symbol === 'string' ? r.symbol.trim().toUpperCase() : '';
   const entryPrice = Number(r.entryPrice);
-  const quantity = Number(r.quantity);
-  if (!id || !symbol || !Number.isFinite(entryPrice) || entryPrice <= 0 || !Number.isFinite(quantity) || quantity <= 0) {
+  const quantity = normalizeIncomingPaperTradeQuantity(r.quantity);
+  if (!id || !symbol || !Number.isFinite(entryPrice) || entryPrice <= 0 || quantity === null) {
     return null;
   }
   const status: PaperTrade['status'] = r.status === 'CLOSED' ? 'CLOSED' : 'OPEN';
@@ -880,7 +880,7 @@ function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
     sector: typeof r.sector === 'string' && r.sector.trim() ? r.sector.trim().slice(0, 60) : 'Unclassified',
     strategyTag: typeof r.strategyTag === 'string' && r.strategyTag.trim() ? r.strategyTag.trim().slice(0, 50) : 'Manual',
     status,
-    quantity: Math.max(1, Math.round(quantity)),
+    quantity,
     entryDate: typeof r.entryDate === 'string' && r.entryDate ? r.entryDate.slice(0, 20) : toIstDateIso(),
     entryPrice: Number(entryPrice.toFixed(2)),
     entryPriceSource:
