@@ -443,3 +443,7 @@ Initial observations (not final findings):
 - Thresholds/formula unchanged: 20 prior NSE sessions plus current session, current volume divided by the arithmetic mean of the prior 20 sessions; zero baseline/current volume remains non-computable. RVOL HIGH remains strictly >1.5x.
 - Regression tests: valid 21-session calculation, duplicate/impossible calendar rejection, malformed/blank/off-calendar source-date rejection, and conflicting same-session duplicate rejection.
 - CI: pending for latest head. No test/build pass is claimed until GitHub Actions completes.
+
+- Additional numeric/status consistency finding: the screener could set `rvolBand = WAIT_FOR_DATA` for an archive-incomplete or invalid-series row while retaining a numeric `rvol`. The effective tier resolver intentionally trusts numeric RVOL rather than a cached band, so the row could still qualify as T1/T3 despite the visible WAIT status.
+- Fix: the screener now nulls the numeric RVOL whenever the archive/series gate is not satisfied, then derives the band from that numeric value using the shared resolver. This keeps display, filters, and tier eligibility consistent; the >1.5x threshold is unchanged.
+- Regression coverage: explicit null numeric RVOL resolves to `WAIT_FOR_DATA` and cannot create T3 even if the prior band label was HIGH.
