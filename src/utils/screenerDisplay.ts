@@ -4,6 +4,7 @@ import type {
   FundamentalFreshness,
   QualitySetupTier,
   ScreenerFilterPatch,
+  ScreenerRow,
   SwingTier,
   TurnaroundTopStatus,
   UTurnStatus,
@@ -12,6 +13,20 @@ import type {
 /** Current Delivery A/B eligibility; legacy B_ONLY is not valid under the latest-five-session rule. */
 export function isCurrentDeliveryABCategory(category: DeliveryCategory | string | null | undefined): boolean {
   return category === 'A_AND_B' || category === 'A_ONLY';
+}
+
+/** Returns N/A when liquidity evidence is not ready, even if a partial numeric average exists. */
+export function resolveLiquidityGatePass(
+  row: Pick<ScreenerRow, 'avgTurnover20DCr' | 'liquidityPass' | 'liquidityTier'>
+): boolean | null {
+  if (
+    row.liquidityTier === 'WAIT_FOR_DATA' ||
+    row.avgTurnover20DCr === null ||
+    !Number.isFinite(row.avgTurnover20DCr)
+  ) {
+    return null;
+  }
+  return row.liquidityPass === true && row.avgTurnover20DCr >= 1.5;
 }
 
 export interface HumanLabelInfo {
