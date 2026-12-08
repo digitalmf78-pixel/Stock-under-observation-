@@ -423,7 +423,7 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
     }), 'A_AND_B');
     assert.equal(resolveValidatedDeliveryCategory({
-      deliveryCategory: 'B_ONLY', ...noStreakMetadata,
+      deliveryCategory: 'B_ONLY' as never, ...noStreakMetadata,
     }), 'NONE');
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
