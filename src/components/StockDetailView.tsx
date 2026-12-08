@@ -1108,6 +1108,16 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     }`
                   : 'N/A'}
               </div>
+              <div className="text-[9px] font-sans text-slate-500 mt-1">Quick Paper BUY Target</div>
+              <div className="text-[11px] font-semibold text-blue-700 mt-0.5">
+                {actionPlan.targetPrice !== null
+                  ? `₹${actionPlan.targetPrice.toFixed(2)}${
+                      actionPlan.rewardRiskRatio !== null
+                        ? ` · ${actionPlan.rewardRiskRatio}R at reference price`
+                        : ''
+                    }`
+                  : 'N/A'}
+              </div>
             </div>
             <div title={actionPlan.holdingWindow.basis}>
               <div className="text-[10px] font-sans text-slate-500">Est. Hold</div>
