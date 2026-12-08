@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveAutoPaperTradePrice } from './paperTradePrice.ts';
+import { isEodAtLeastAsRecentAsStaleQuote, resolveAutoPaperTradePrice } from './paperTradePrice.ts';
 
 test('fresh Yahoo quote is selected over EOD reference', () => {
   assert.deepEqual(resolveAutoPaperTradePrice({
@@ -64,4 +64,12 @@ test('unavailable Yahoo quote uses valid EOD fallback and blocks if both are una
     eodPrice: 0,
     eodDate: null,
   }), /No valid Yahoo or NSE EOD paper-trade price/);
+});
+
+test('MTM comparison prefers EOD for same-date or newer sessions over a stale quote', () => {
+  assert.equal(isEodAtLeastAsRecentAsStaleQuote('2026-12-08', '2026-12-08'), true);
+  assert.equal(isEodAtLeastAsRecentAsStaleQuote('2026-12-05', '2026-12-08'), true);
+  assert.equal(isEodAtLeastAsRecentAsStaleQuote('2026-12-08', '2026-12-05'), false);
+  assert.equal(isEodAtLeastAsRecentAsStaleQuote(null, '2026-12-08'), true);
+  assert.equal(isEodAtLeastAsRecentAsStaleQuote('2026-12-08', null), false);
 });
