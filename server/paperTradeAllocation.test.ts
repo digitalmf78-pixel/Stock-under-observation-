@@ -4,6 +4,7 @@ import {
   resolvePaperBuyAllocation,
   PAPER_TRADING_MAX_OPEN_POSITIONS,
   validatePaperBuyRiskLevels,
+  normalizeIncomingPaperTradeQuantity,
 } from './paperTradeAllocation.ts';
 
 test('auto quantity fits the existing ₹25,000 per-position default exactly', () => {
@@ -87,4 +88,13 @@ test('paper BUY risk levels require stop below entry and target above entry', ()
   assert.throws(() => validatePaperBuyRiskLevels(100, 101, 120), /stop-loss strictly below entry/);
   assert.throws(() => validatePaperBuyRiskLevels(100, 90, 100), /target strictly above entry/);
   assert.throws(() => validatePaperBuyRiskLevels(100, 90, Number.NaN), /target strictly above entry/);
+});
+
+test('incoming paper trade restore accepts only positive whole-share quantities', () => {
+  assert.equal(normalizeIncomingPaperTradeQuantity(1), 1);
+  assert.equal(normalizeIncomingPaperTradeQuantity('2'), 2);
+  assert.equal(normalizeIncomingPaperTradeQuantity(1.5), null);
+  assert.equal(normalizeIncomingPaperTradeQuantity(0), null);
+  assert.equal(normalizeIncomingPaperTradeQuantity(-1), null);
+  assert.equal(normalizeIncomingPaperTradeQuantity(Number.NaN), null);
 });
