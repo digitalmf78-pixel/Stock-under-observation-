@@ -1384,7 +1384,7 @@ export default function App() {
 
             {activeTab === 'risk' && <RiskCalculatorView prefill={riskPrefill} />}
             {activeTab === 'footprint' && (
-              <InstitutionalFootprintDashboard onSelectSymbol={handleSelectSymbol} />
+              <InstitutionalFootprintDashboard onSelectSymbol={handleSelectSymbol} externalReloadSeq={scannerReloadSeq} />
             )}
           </ErrorBoundary>
         </main>
