@@ -2177,6 +2177,8 @@ export interface PaperTradeMarked extends PaperTrade {
   currentPriceSource: 'LIVE_YAHOO' | 'NSE_EOD' | 'MANUAL' | 'DATA NOT AVAILABLE';
   currentPriceTimestamp?: string | null;
   currentPriceIsStale?: boolean;
+  currentPriceIsLive?: boolean;
+  currentPriceIsMarketClosed?: boolean;
   unrealizedPnlInr: number | null;
   unrealizedPnlPct: number | null;
 }
