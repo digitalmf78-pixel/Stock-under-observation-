@@ -165,3 +165,21 @@ export function calculatePaperTradeRealizedMetrics(
       : null;
   return { realizedPnlInr, realizedPnlPct, rMultiple };
 }
+
+export interface PaperTradeMtmEvidence {
+  currentPrice: number | null;
+  currentPriceSource: 'LIVE_YAHOO' | 'NSE_EOD' | 'MANUAL' | 'DATA NOT AVAILABLE';
+  currentPriceIsStale?: boolean;
+  unrealizedPnlInr: number | null;
+}
+
+/** ROI is complete only when every open position has a non-stale, sourced mark and computed MTM. */
+export function isPaperTradeMtmComplete(openTrades: PaperTradeMtmEvidence[]): boolean {
+  return openTrades.every(
+    (trade) =>
+      trade.currentPrice !== null &&
+      trade.currentPriceSource !== 'DATA NOT AVAILABLE' &&
+      trade.currentPriceIsStale !== true &&
+      trade.unrealizedPnlInr !== null
+  );
+}
