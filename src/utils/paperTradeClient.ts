@@ -143,7 +143,9 @@ export function readPaperVault(): PaperVaultPayload {
     const parsed = JSON.parse(raw) as Partial<PaperVaultPayload>;
     return {
       updatedAtUtc: typeof parsed.updatedAtUtc === 'string' ? parsed.updatedAtUtc : '',
-      trades: Array.isArray(parsed.trades) ? parsed.trades.map(stripMarks) : [],
+      trades: Array.isArray(parsed.trades)
+        ? parsed.trades.map(sanitizePaperTradeVaultRecord).filter((trade): trade is PaperTrade => trade !== null)
+        : [],
       deletedIds: Array.isArray(parsed.deletedIds)
         ? parsed.deletedIds.filter((x): x is string => typeof x === 'string')
         : [],
@@ -190,16 +192,20 @@ export function mergePortfolioIntoVault(
 
   for (const t of vault.trades) {
     if (!deletedSet.has(t.id)) {
-      byId.set(t.id, stripMarks(t));
+      byId.set(t.id, t);
     }
   }
   for (const t of serverTrades) {
-    if (!deletedSet.has(t.id)) {
-      byId.set(t.id, stripMarks(t));
+    const cleaned = stripMarks(t);
+    if (cleaned && !deletedSet.has(cleaned.id)) {
+      byId.set(cleaned.id, cleaned);
     }
   }
-  if (extraTrade && !deletedSet.has(extraTrade.id)) {
-    byId.set(extraTrade.id, stripMarks(extraTrade));
+  if (extraTrade) {
+    const cleaned = stripMarks(extraTrade);
+    if (cleaned && !deletedSet.has(cleaned.id)) {
+      byId.set(cleaned.id, cleaned);
+    }
   }
 
   const merged = Array.from(byId.values()).sort((a, b) =>
@@ -325,7 +331,7 @@ export async function syncAndLoadPaperPortfolio(options?: {
   // Persist authoritative merged trades to vault (and clear deletedIds already acknowledged)
   writePaperVault({
     updatedAtUtc: new Date().toISOString(),
-    trades: portfolio.trades.map(stripMarks),
+    trades: portfolio.trades.map(stripMarks).filter((trade): trade is PaperTrade => trade !== null),
     deletedIds: vault.deletedIds.filter((id) => serverIds.has(id)).slice(-200),
   });
   notifyPortfolioUpdated();
