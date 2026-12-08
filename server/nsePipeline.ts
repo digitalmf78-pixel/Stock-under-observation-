@@ -3077,10 +3077,11 @@ export class NsePipelineEngine {
 
               const tradedHist = hist.filter(isTradedPriceBar);
               const closes = tradedHist.map((d) => d.close as number);
-              const ema21Period = closes.length >= 21 ? 21 : Math.max(3, closes.length);
-              const ema21Series = this.computeEmaSeries(closes, ema21Period);
-              const ema21 = ema21Series[ema21Series.length - 1] ?? null;
-              const aboveEma21 = ema21 !== null ? latest.close > ema21 : false;
+              // EMA21 is a real 21-traded-session indicator, not a shortened EMA proxy.
+              // Insufficient history remains unavailable and cannot qualify a setup.
+              const ema21Series = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
+              const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
+              const aboveEma21: boolean | null = ema21 !== null ? latest.close > ema21 : null;
 
               const rsi14 =
                 closes.length >= 15
@@ -3143,9 +3144,11 @@ export class NsePipelineEngine {
                   setupType = 'Possible Pullback';
                 }
 
-                const trendClassification = aboveEma21
+                const trendClassification = aboveEma21 === true
                   ? 'Bullish (Close > EMA21)'
-                  : 'Bearish (Close < EMA21)';
+                  : aboveEma21 === false
+                    ? 'Bearish (Close < EMA21)'
+                    : 'NOT AVAILABLE (requires 21 valid traded sessions)';
 
                 const entryZoneLow = Number((latest.close * 0.99).toFixed(2));
                 const entryZoneHigh = Number((latest.close * 1.005).toFixed(2));
