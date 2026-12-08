@@ -1022,7 +1022,7 @@ export function evaluateBreakoutConfirmation(params: {
   }
 
   const firstDate = alignedPrice[0]?.date ?? '';
-  const latest = alignedPrice[25] as DailyBhavRow;
+  const latest = alignedPrice[alignedPrice.length - 1] as DailyBhavRow;
   if (params.asOfDate && latest.date !== params.asOfDate) {
     return unavailable('The requested as-of date is not backed by a validated NSE session price row.');
   }
@@ -1030,7 +1030,7 @@ export function evaluateBreakoutConfirmation(params: {
     (date) => date >= firstDate && date <= latest.date
   );
   if (untrustedDates.length > 0) {
-    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 26-session breakout sample.');
+    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 31-session breakout/retest sample.');
   }
 
   const valid = alignedPrice.filter((bar): bar is DailyBhavRow => {
