@@ -122,6 +122,11 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
   it('returns NONE if 20D Turnover < 1.5 Cr or T3 lacks Green Candle / RVOL > 1.50', () => {
     assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: 1.49 })), 'NONE');
     assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: null })), 'NONE');
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ liquidityPass: undefined })),
+      'NONE',
+      'A numeric turnover alone cannot replace the explicit liquidity integrity/pass flag'
+    );
     // Fails Delivery A/B AND is red candle -> cannot be T3
     assert.equal(
       classifySwingTier(baseT1Candidate({ deliveryCategory: 'NONE', changePct: -1.0 })),
