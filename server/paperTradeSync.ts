@@ -1,4 +1,16 @@
 import type { PaperTrade } from '../src/types/trading.ts';
+import { resolvePaperBuyAllocation, type PaperBuyAllocation } from './paperTradeAllocation.ts';
+
+
+
+/** Enforce the same open-position and portfolio caps when restoring a client backup. */
+export function validateOpenPaperTradeRestoreAllocation(
+  restored: PaperTrade,
+  currentTrades: PaperTrade[]
+): PaperBuyAllocation | null {
+  if (restored.status !== 'OPEN') return null;
+  return resolvePaperBuyAllocation(restored.entryPrice, restored.quantity, currentTrades);
+}
 
 function sameMoney(a: number | null, b: number | null): boolean {
   if (a === null || b === null) return a === b;
