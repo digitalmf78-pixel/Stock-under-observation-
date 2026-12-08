@@ -592,6 +592,12 @@ type ClassifiedDeliveryRow =
   | { readonly kind: 'UNKNOWN' }
   | { readonly kind: 'CORRUPT' };
 
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
 function isInvalidNonNegativeNumber(val: unknown): boolean {
   return typeof val !== 'number' || !Number.isFinite(val) || val < 0;
 }
@@ -696,7 +702,28 @@ export function evaluateDeliveryQuantityRatio(
     ...overrides,
   });
 
-  const sessions = Array.from(new Set(marketSessionDates.filter(Boolean))).sort((a, b) =>
+  if (!isValidIsoCalendarDate(asOfDate)) {
+    return emptyResult('INSUFFICIENT_DATA', 'asOfDate must be a real YYYY-MM-DD calendar date.');
+  }
+  if (
+    marketSessionDates.length === 0 ||
+    marketSessionDates.some((date) => !isValidIsoCalendarDate(date)) ||
+    new Set(marketSessionDates).size !== marketSessionDates.length
+  ) {
+    return emptyResult(
+      'CORRUPT_DATA',
+      'NSE market-session calendar contains an invalid or duplicate date.'
+    );
+  }
+  if (isIpo && listingDateIso !== undefined &&
+      (!isValidIsoCalendarDate(listingDateIso) || listingDateIso > asOfDate)) {
+    return emptyResult(
+      'INSUFFICIENT_DATA',
+      'IPO listing date is invalid or later than the requested as-of date.'
+    );
+  }
+
+  const sessions = [...marketSessionDates].sort((a, b) =>
     a < b ? -1 : a > b ? 1 : 0
   );
   let asOfIdx = -1;
@@ -714,7 +741,13 @@ export function evaluateDeliveryQuantityRatio(
   const rawByDate = new Map<string, DeliveryQuantityInput>();
   let earliestRowDate = '';
   for (const row of rows) {
-    if (!row.date || row.date > asOfDate) continue;
+    if (!isValidIsoCalendarDate(row.date)) {
+      return emptyResult(
+        'CORRUPT_DATA',
+        'Delivery quantity source contains an invalid session date.'
+      );
+    }
+    if (row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const previous = rawByDate.get(row.date);
     if (previous) {
