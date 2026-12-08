@@ -70,6 +70,14 @@ export function isHighRvolEvidence(row: { readonly rvol?: number | null }): bool
   return resolveRvolBandFromEvidence(row.rvol) === 'HIGH';
 }
 
+function isSupportedFunnelSeries(row: { readonly series?: string | null; readonly isT2tSeries?: boolean }): boolean {
+  const series = typeof row.series === 'string' ? row.series.trim().toUpperCase() : '';
+  if (!series || isUnknownOrConflictingSeries(series)) return false;
+  const isT2t = isTradeToTradeSeries(series);
+  if (row.isT2tSeries !== undefined && row.isT2tSeries !== isT2t) return false;
+  return series === 'EQ' || isT2t;
+}
+
 /**
  * Validates delivery using the latest five consecutive valid EQ sessions only.
  * A_ONLY qualifies when the five-session average is >=60%; A_AND_B qualifies when
@@ -439,7 +447,9 @@ export function computeSequentialFunnelMetrics(
   // Step 2: 30-Day Sequence-Validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
   // Retains all validated Delivery A/B candidates (T1/T2) AND early High-RVOL candidates (T3).
   const step2Flow = step1Universe.filter(
-    (r) => isDeliveryABCategory(r.deliveryCategory) || isHighRvolEvidence(r)
+    (r) =>
+      isSupportedFunnelSeries(r) &&
+      (isDeliveryABCategory(r.deliveryCategory) || isHighRvolEvidence(r))
   );
 
   // Step 3: 20-Session Liquidity Gate (>= 1.5 Cr) strictly within Step 2
