@@ -383,6 +383,13 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     );
     assert.equal(zeroBaselineVolume.rvol.value, null, 'A zero-volume baseline session invalidates the full 20-session RVOL sample');
     assert.equal(zeroBaselineVolume.volumeConfirmationScore.value, 0);
+
+    const zeroVolumeProfile = evaluateVolumeProfile(
+      history.map((bar, index) => index === history.length - 5 ? { ...bar, volume: 0 } : bar),
+      20
+    );
+    assert.equal(zeroVolumeProfile.pocPrice.value, null, 'A zero-volume session invalidates the full volume-profile window');
+    assert.equal(zeroVolumeProfile.vahPrice.value, null);
   });
 
   await t.test('2A. Price Structure uses aligned sessions, exact EMA slope timing, and honest availability', () => {
