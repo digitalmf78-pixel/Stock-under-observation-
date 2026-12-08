@@ -41,10 +41,10 @@ export function formatDeliveryCategoryLabel(
       };
     case 'B_ONLY':
       return {
-        label: 'Deliv Streak (B)',
-        shortLabel: 'Deliv B',
-        description: 'Multiple recent sessions with >=60% delivery',
-        tone: 'teal',
+        label: 'Legacy B · Not Eligible',
+        shortLabel: 'Legacy B',
+        description: 'Legacy delivery label; rejected by the current latest-five-session A/B eligibility rule',
+        tone: 'slate',
       };
     case 'NONE':
       return {
