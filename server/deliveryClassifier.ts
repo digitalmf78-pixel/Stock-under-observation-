@@ -640,6 +640,11 @@ function classifyDeliveryQuantityRow(row: DeliveryQuantityInput): ClassifiedDeli
   ) {
     return { kind: 'CORRUPT' };
   }
+  // Production rows carry an explicit series. For EQ, missing total traded quantity
+  // means DELIV_QTY cannot be cross-checked against TTL_TRD_QNTY, so it is not evidence.
+  if (row.series !== undefined && !hasVol) {
+    return { kind: 'UNKNOWN' };
+  }
 
   const isNoTrade = row.volume === 0 || (!hasVol && row.trades === 0);
   if (isNoTrade) {
