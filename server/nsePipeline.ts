@@ -146,6 +146,23 @@ function parseBhavDeliveryPct(raw: string | undefined): number | null {
   return n !== null && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
 
+function isValidOhlcRange(row: DailyBhavRow): boolean {
+  return (
+    row.high !== null &&
+    row.low !== null &&
+    row.close !== null &&
+    Number.isFinite(row.high) &&
+    Number.isFinite(row.low) &&
+    Number.isFinite(row.close) &&
+    row.high > 0 &&
+    row.low > 0 &&
+    row.close > 0 &&
+    row.high >= row.low &&
+    row.close >= row.low &&
+    row.close <= row.high
+  );
+}
+
 function isTradedPriceBar(row: DailyBhavRow): boolean {
   return (
     !isUnknownOrConflictingSeries(row.series) &&
@@ -3053,11 +3070,12 @@ export class NsePipelineEngine {
                 latest.prevClose && latest.prevClose > 0
                   ? ((latest.close - latest.prevClose) / latest.prevClose) * 100
                   : null;
-              const highsWindow = tradedHist
-                .slice(-35)
-                .map((d) => d.high ?? d.close ?? 0)
-                .filter((h) => h > 0);
-              const maxHigh = highsWindow.length > 0 ? Math.max(...highsWindow) : null;
+              const recent35Bars = tradedHist.slice(-35);
+              const hasValid35BarWindow =
+                recent35Bars.length === 35 && recent35Bars.every(isValidOhlcRange);
+              const maxHigh = hasValid35BarWindow
+                ? Math.max(...recent35Bars.map((bar) => bar.high!))
+                : null;
               const distFromHighPct =
                 maxHigh && maxHigh > 0 ? ((latest.close - maxHigh) / maxHigh) * 100 : null;
 
@@ -3942,21 +3960,7 @@ export class NsePipelineEngine {
 
   private computeAtr14(history: DailyBhavRow[], period = 14): number | null {
     if (!Number.isInteger(period) || period < 1 || history.length < period + 1) return null;
-    const validOhlc = history.every(
-      (bar) =>
-        bar.high !== null &&
-        bar.low !== null &&
-        bar.close !== null &&
-        Number.isFinite(bar.high) &&
-        Number.isFinite(bar.low) &&
-        Number.isFinite(bar.close) &&
-        bar.high > 0 &&
-        bar.low > 0 &&
-        bar.close > 0 &&
-        bar.high >= bar.low &&
-        bar.close >= bar.low &&
-        bar.close <= bar.high
-    );
+    const validOhlc = history.every(isValidOhlcRange);
     if (!validOhlc) return null;
 
     const trs: number[] = [];
@@ -4547,12 +4551,12 @@ export class NsePipelineEngine {
           ? ((refTradedClose - suggestedStopLoss) / refTradedClose) * 100
           : null;
 
-      const highs35 = tradedHistory.slice(-35).map((d) => d.high);
-      const validHighs35 = highs35.filter(
-        (high): high is number => high !== null && Number.isFinite(high) && high > 0
-      );
-      const max35High =
-        highs35.length === 35 && validHighs35.length === 35 ? Math.max(...validHighs35) : null;
+      const recent35Bars = tradedHistory.slice(-35);
+      const hasValid35BarWindow =
+        recent35Bars.length === 35 && recent35Bars.every(isValidOhlcRange);
+      const max35High = hasValid35BarWindow
+        ? Math.max(...recent35Bars.map((bar) => bar.high!))
+        : null;
       const distFrom35dHighPct =
         max35High && max35High > 0 && refTradedClose !== null
           ? ((refTradedClose - max35High) / max35High) * 100
@@ -4563,12 +4567,8 @@ export class NsePipelineEngine {
       let clv: number | null = null;
       if (
         latestTraded &&
-        latest.high !== null &&
-        latest.low !== null &&
-        latest.close !== null &&
-        latest.high > latest.low &&
-        latest.close >= latest.low &&
-        latest.close <= latest.high
+        isValidOhlcRange(latest) &&
+        latest.high! > latest.low!
       ) {
         clv = (latest.close - latest.low) / (latest.high - latest.low);
       }

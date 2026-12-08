@@ -364,6 +364,7 @@ Initial observations (not final findings):
 - **Finding 22 — ATR14 skipped malformed bars:** missing high/low rows were skipped and a partial set of true ranges could still produce an ATR14. ATR now requires a complete period window with valid OHLC range and previous-close evidence; malformed bars return null.
 - **Finding 23 — conflicting/unknown series could enter technical history:** the shared traded-price-bar predicate now excludes unknown or conflicting series rows before technical indicators and relative-strength consumers use them.
 - **Finding 24 — flat-close volume was misclassified as up volume:** the 10-session up/down volume ratio counted `close === prevClose` as up volume. Flat-close volume is now excluded from both directional sides; incomplete 10-bar evidence returns null.
+- **Finding 25 — 35-bar high used partial/malformed ranges:** the screener and historical Breakout path could use fewer than 35 bars or fall back from a missing high to close. Both now require 35 valid OHLC bars before calculating the 35-bar high.
 - No EMA/RSI/ATR formula, scoring weight, tier threshold, or position-size threshold was changed. This pass changes only sample sufficiency and source validity.
 
 ### Verification
