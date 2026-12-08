@@ -378,6 +378,9 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       bar.high = close + 1;
       bar.low = close - 1;
     });
+    // Two confirmed pivot lows: the later pivot is 5.5% higher than the earlier one.
+    history[20].low = 90;
+    history[40].low = 95;
     // This is the 25th completed session before the latest session and must be included in resistance.
     history[34].high = 200;
     const sessions = history.map((bar) => bar.date);
