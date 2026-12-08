@@ -441,6 +441,48 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
 
     const staleAsOf = evaluatePriceStructure(history, sessions, [], '2026-04-01');
     assert.equal(staleAsOf.priceStructureScore.value, null, 'A later as-of date without an EOD row must not reuse stale EMA values');
+
+    const breakout = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.notEqual(breakout.confirmationScore.value, null);
+    assert.equal(
+      breakout.resistanceLevel.value,
+      Math.max(...history.slice(-26, -1).map((bar) => bar.high as number)),
+      'Breakout resistance must use the preceding 25 consecutive NSE sessions'
+    );
+
+    const breakoutMissingArchive = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      untrustedArchiveSessionDates: [sessions[45]],
+      asOfDate,
+    });
+    assert.equal(breakoutMissingArchive.confirmationScore.value, null);
+    assert.equal(breakoutMissingArchive.closedAboveResistance.value, null);
+
+    const breakoutMissingSecurityRow = evaluateBreakoutConfirmation({
+      history: history.filter((bar) => bar.date !== sessions[45]),
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.equal(breakoutMissingSecurityRow.confirmationScore.value, null);
+
+    const breakoutConflictingDuplicate = evaluateBreakoutConfirmation({
+      history: [...history, { ...history[45], close: (history[45].close as number) + 1 }],
+      marketSessionDates: sessions,
+      asOfDate,
+    });
+    assert.equal(breakoutConflictingDuplicate.confirmationScore.value, null);
+
+    const breakoutStaleAsOf = evaluateBreakoutConfirmation({
+      history,
+      marketSessionDates: sessions,
+      asOfDate: '2026-04-01',
+    });
+    assert.equal(breakoutStaleAsOf.confirmationScore.value, null);
   });
 
   await t.test('3. Risk Fundamentals enforces hard vetoes (R:R < 1:2 and T2T series)', () => {
