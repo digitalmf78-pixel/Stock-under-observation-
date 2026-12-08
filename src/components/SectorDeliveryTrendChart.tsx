@@ -161,7 +161,7 @@ export const SectorDeliveryTrendChart: React.FC<SectorDeliveryTrendChartProps> =
           cumulativeDeliveryVolume: pt.cumulativeDeliveryVolume ?? Number(runningCumVol.toFixed(2)),
           deliveryValueCr: pt.deliveryValueCr ?? dailyVal,
           cumulativeDeliveryValueCr: pt.cumulativeDeliveryValueCr ?? Number(runningCumVal.toFixed(2)),
-          rvol: pt.rvol !== undefined ? pt.rvol : (sec.avgRvol ?? 1.0),
+          rvol: pt.rvol ?? null,
         });
       }
       sectorDateMap.set(sec.sector, dtMap);
