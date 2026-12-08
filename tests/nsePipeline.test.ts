@@ -312,6 +312,31 @@ describe('Historical backfill and live pipeline integration', () => {
         'utf-8'
       );
 
+      const makeYahooBars = (latestDate: string) => {
+        const dates: string[] = [];
+        let cursor = Date.parse(`${latestDate}T00:00:00Z`);
+        while (dates.length < 200) {
+          const iso = new Date(cursor).toISOString().slice(0, 10);
+          if (isNseTradingDay(iso, cal)) dates.push(iso);
+          cursor -= 86_400_000;
+        }
+        dates.reverse();
+        return dates.map((date, index) => ({ date, close: 100 + index / 10 }));
+      };
+      const freshYahooBars = makeYahooBars(sessions[sessions.length - 1]);
+      const staleYahooBars = makeYahooBars(sessions[sessions.length - 2]);
+      const duplicateYahooBars = makeYahooBars(sessions[sessions.length - 1]);
+      duplicateYahooBars[150].date = duplicateYahooBars[149].date;
+      fs.writeFileSync(
+        path.join(researchDir, 'bot_yahoo_cache.json'),
+        JSON.stringify({
+          SHORTIPOTEST: { symbol: 'SHORTIPOTEST', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: freshYahooBars },
+          FILL001: { symbol: 'FILL001', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: staleYahooBars },
+          FILL002: { symbol: 'FILL002', fetchedAtUtc: '2026-11-01T00:00:00.000Z', bars: duplicateYahooBars },
+        }),
+        'utf-8'
+      );
+
       const monthsShort = [
         'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
         'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -360,6 +385,17 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(detail.history.length, 10);
       assert.notEqual(detail.summary.ema21, null);
       assert.notEqual(detail.summary.rsi14, null);
+      assert.notEqual(detail.summary.ema200, null, 'Fresh Yahoo EMA200 cache may be used when Bhavcopy history is shorter than 200 bars');
+      assert.equal(detail.summary.ema200Source, 'YAHOO_CACHE');
+      assert.equal(detail.summary.ema200AsOfDate, sessions[sessions.length - 1]);
+
+      const screenerRows = (engine as any).screenerBySymbol as Map<string, any>;
+      const staleYahooRow = screenerRows.get('FILL001');
+      assert.equal(staleYahooRow?.ema200, null, 'A Yahoo EMA200 cache ending before the latest NSE session must not be used');
+      assert.equal(staleYahooRow?.ema200Source, 'UNAVAILABLE');
+      const duplicateYahooRow = screenerRows.get('FILL002');
+      assert.equal(duplicateYahooRow?.ema200, null, 'A duplicate-date Yahoo cache must be rejected');
+      assert.equal(duplicateYahooRow?.ema200Source, 'UNAVAILABLE');
 
       const latestHist = detail.history[detail.history.length - 1];
       assert.equal(latestHist.ema21, detail.summary.ema21);
