@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -22,10 +22,12 @@ import type {
 
 interface InstitutionalFootprintDashboardProps {
   onSelectSymbol?: (symbol: string) => void;
+  externalReloadSeq?: number;
 }
 
 export function InstitutionalFootprintDashboard({
   onSelectSymbol,
+  externalReloadSeq = 0,
 }: InstitutionalFootprintDashboardProps) {
   const [data, setData] = useState<InstitutionalFootprintScanResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,9 +101,12 @@ export function InstitutionalFootprintDashboard({
     }
   };
 
+  const initialScanRef = useRef(true);
   useEffect(() => {
-    void fetchScan(false, minTurnover20DCr, minTurnover60DCr);
-  }, []);
+    const forceRefresh = !initialScanRef.current;
+    initialScanRef.current = false;
+    void fetchScan(forceRefresh, minTurnover20DCr, minTurnover60DCr);
+  }, [externalReloadSeq]);
 
   const handlePaperBuyRecord = async (rec: (NonNullable<typeof data>['selectedFinalCandidates'])[number]) => {
     if (paperBuyingSymbol) return;
