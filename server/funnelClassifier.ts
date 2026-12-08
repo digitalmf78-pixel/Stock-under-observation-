@@ -428,7 +428,7 @@ export function isDelivQtyExpanding(row: {
 /**
  * Evaluates the 5-step Selection Funnel using a strict sequential `.filter()` chain:
  * 1. universe ->
- * 2. .filter(validatedDeliveryAorB || rvol > 1.5x) ->
+ * 2. .filter(latestFiveSessionValidatedDeliveryAorB || rvol > 1.5x) ->
  * 3. .filter(liquidity >= 1.5Cr) ->
  * 4. .filter(rvol > 1.5x || (validatedDeliveryAorB && delivQty >= 1.2x)) ->
  * 5. .filter(effectiveTierLogic !== 'NONE')
@@ -463,7 +463,7 @@ export function computeSequentialFunnelMetrics(
     };
   });
 
-  // Step 2: 30-Day Sequence-Validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
+  // Step 2: Latest-five-session validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
   // Retains all validated Delivery A/B candidates (T1/T2) AND early High-RVOL candidates (T3).
   const step2Flow = step1Universe.filter(
     (r) =>
