@@ -3074,7 +3074,7 @@ export class NsePipelineEngine {
 
               const delivQtyRatio = computeDeliveryQuantityRatio(
                 hist,
-                this.sessionDates,
+                this.getExpectedMarketSessionDates(),
                 eodDate,
                 isIpo,
                 20,
@@ -6128,7 +6128,7 @@ export class NsePipelineEngine {
     const ema21Traded = this.computeEmaSeries(tradedCloses, ema21Period);
     const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
     const rsi14Traded = calculateWilderRsiSeries(tradedCloses, rsi14Period);
-    const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.sessionDates, 20);
+    const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.getExpectedMarketSessionDates(), 20);
 
     const historyWithMa = rawHistory.map((row, idx) => {
       const tradedPos = tradedPosByRawIdx.get(idx);
