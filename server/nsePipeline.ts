@@ -6578,12 +6578,12 @@ export class NsePipelineEngine {
       const delivFilter = params.delivery.toUpperCase();
       if (delivFilter === 'A') {
         list = list.filter(
-          (s) => s.deliveryCategory === 'A' || s.deliveryCategory === 'A_ONLY'
+          (s) => s.deliveryCategory === 'A_AND_B' || s.deliveryCategory === 'A_ONLY'
         );
       } else if (delivFilter === 'B') {
-        list = list.filter(
-          (s) => s.deliveryCategory === 'B' || s.deliveryCategory === 'B_ONLY'
-        );
+        // Under the latest-five-session rule, B (all five days >=60%) is always A as well.
+        // Legacy B_ONLY is impossible and must not pass the current filter.
+        list = list.filter((s) => s.deliveryCategory === 'A_AND_B');
       } else {
         list = list.filter((s) => s.deliveryCategory === delivFilter);
       }
