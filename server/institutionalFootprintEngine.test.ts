@@ -190,7 +190,7 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       series: 'EQ',
       history: longHistory.filter((bar) => bar.date !== missingOlderArchiveDate),
       marketSessionDates: longDates.filter((date) => date !== missingOlderArchiveDate),
-      missingArchiveSessionDates: [missingOlderArchiveDate],
+      untrustedArchiveSessionDates: [missingOlderArchiveDate],
       asOfDate: longLatest.date,
     });
     assert.equal(missingOlderArchiveLiquidity.medianTurnover20DCr.value, 15);
@@ -207,7 +207,7 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       series: 'EQ',
       history: longHistory.filter((bar) => bar.date !== missingRecentArchiveDate),
       marketSessionDates: longDates.filter((date) => date !== missingRecentArchiveDate),
-      missingArchiveSessionDates: [missingRecentArchiveDate],
+      untrustedArchiveSessionDates: [missingRecentArchiveDate],
       asOfDate: longLatest.date,
     });
     assert.equal(
