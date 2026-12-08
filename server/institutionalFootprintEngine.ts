@@ -1252,7 +1252,13 @@ export function evaluateInstitutionalFootprintRecord(params: {
             ? 'A and B both fail, or the security is not eligible EQ series.'
             : 'WAIT: latest EOD session or five consecutive valid EQ delivery observations are missing.',
   };
-  const priceStruct = evaluatePriceStructure(seriesHistory);
+  const priceStruct = evaluatePriceStructure(
+    seriesHistory,
+    params.marketSessionDates,
+    params.untrustedArchiveSessionDates,
+    deliveryAsOfDate
+  );
+  if (priceStruct.priceStructureScore.value === null) return null;
   const volConf = evaluateVolumeConfirmation(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
   const vol20 = evaluateVolumeProfile(seriesHistory, 20);
   const vol60 = evaluateVolumeProfile(seriesHistory, 60);
