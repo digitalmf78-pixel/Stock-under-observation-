@@ -399,7 +399,7 @@ export function evaluatePriceStructure(
       high >= low && close >= low && close <= high
     );
   });
-  if (valid.length !== priceSampleSessions.length || valid.length < 60) {
+  if (valid.length !== priceSampleSessions.length || valid.length < 50) {
     return unavailable('Price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
   }
 
