@@ -906,3 +906,25 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 ### Status / next gate
 - Module 12 remains IN_PROGRESS; main drift audit identified, reconciliation unresolved, runtime gate open, fresh exact-head CI not verified.
 - Keep selection logic, thresholds, tiers, scoring and signals unchanged. Keep main untouched. Continue precise path-level conflict reconciliation and cache/backup size/age audit before considering any merge.
+
+
+## Module 12 — Main-only commit #800 and research-cache retention review (2026-12-08)
+
+### Main-only commit content review
+- Reviewed main-only commit `f6cea27a4af4729441a01239fab8ed54d1dff369` (209 changed paths; 1 commit ahead of the recorded merge base).
+- Its application-code changes add EMA20/EMA50 fields to Stock Detail history and chart rendering, add chart trade-plan overlays sourced from existing Pre-Result / Institutional Footprint / Stock Action Plan data, and add chart autoscale/volume formatting helpers. The patch does not alter the stock-selection tier thresholds, ranking formula, candidate eligibility gates, or signal generation rules. These are user-visible chart/UI improvements and must not be discarded during reconciliation.
+- Main-only persisted research data is fresher than the audit branch for the sampled files: Bulk/Block deals last sync 2026-12-08 (2,610 records vs 2,607), Nifty benchmark latest 2026-12-08 (129 bars vs 128), T1/T2 snapshots through 2026-12-07 (24 dates vs 23 through 2026-12-04), catalysts sync 2026-12-08 vs 2026-12-05, signal-session status sync 2026-12-08 vs 2026-12-07. Preserve these newer main values; do not replace them with older branch snapshots.
+- Sampled research cache file sizes (main): bot screener ~0.38 MB, BSE map ~0.01 MB, bulk/block deals ~0.84 MB, catalysts ~0.16 MB, Indian fundamentals ~3.47 MB, live fundamental overrides ~5.84 MB, Nifty benchmark ~0.01 MB, T1/T2 snapshots ~0.75 MB, signal status ~0.09 MB. All sampled files are below the user's 50 MB per-file ceiling. No oversized cache found in this sample; full-tree byte-size inventory still required for every path.
+- `server/filePersistence.ts` explicitly preserves `.bak` recovery copies and reads them when a primary JSON is corrupt. Therefore the `.bak` files are not safe to mass-delete as disposable cache. Historical `data/signal_history/sessions/*.json` are per-session signal outcome history, not automatically disposable temporary cache. No deletion was performed. A one-month cleanup rule must target only verified transient cache classes and must not delete recovery backups, fundamental evidence, Bhavcopy history, or signal outcome history without a separate retention policy.
+
+### Main CI failure observed
+- Main commit `f6cea27a4af4729441a01239fab8ed54d1dff369` triggered CI run #800 (`48076586670`), completed FAILURE. Typecheck and lint passed; unit/regression stage failed with 10 subtest failures (359 passed, 10 failed, 2 skipped; build skipped after test failure).
+- Failing areas: delivery quantity baseline / off-calendar source date validation; tier classification and sequential funnel / A-B eligibility; market-aligned RVOL calendar integrity; zero-volume turnover/delivery baselines and pipeline CSV parsing. These are core regression tests, so main is not a green merge target at this checkpoint.
+- The #800 patch does not modify the corresponding deliveryClassifier, funnelClassifier, or technicalIndicators source/test files. The failure is therefore recorded as a main-branch baseline issue requiring comparison with the audited branch's known-green code, not attributed to the chart-only additions without evidence. Do not weaken or rewrite selection tests to make CI green.
+- The chart additions' own tests passed in run #800 (EMA20/50 standard-period/no-short-history tests, level mapping, and chart component rendering); this does not compensate for the unrelated 10 failures.
+
+### Status / next gate
+- Cache sample: size ceiling PASS for sampled files; retention safety REVIEW required; no deletions.
+- Main-only UI/chart work: preserve and reconcile, not yet integrated.
+- Main CI: FAIL (#800); audit-branch exact-head CI still not verified after the latest application-code checkpoint.
+- Module 12 remains IN_PROGRESS. Main untouched; PR remains unmerged; no stock-selection logic, thresholds, scoring, tiers, or signals changed.
