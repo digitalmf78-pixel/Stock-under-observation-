@@ -232,6 +232,43 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
       calculateMarketAlignedAvgTurnover20DCr(corruptTurnRows, sessions27, asOfDate, false, 20),
       null
     );
+
+    const zeroVolumePositiveTurnover = validZeroRows.map((r, idx) =>
+      idx === 14 ? { ...r, volume: 0, turnoverLacs: 200 } : r
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(zeroVolumePositiveTurnover, sessions27, asOfDate, false, 20),
+      null,
+      'Positive turnover with zero traded quantity is contradictory evidence and must block liquidity'
+    );
+
+    const positiveVolumeZeroTurnover = validZeroRows.map((r, idx) =>
+      idx === 14 ? { ...r, volume: 100_000, turnoverLacs: 0 } : r
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(positiveVolumeZeroTurnover, sessions27, asOfDate, false, 20),
+      null,
+      'Positive traded quantity with zero turnover is contradictory evidence and must block liquidity'
+    );
+
+    const missingVolume = validZeroRows.map((r, idx) =>
+      idx === 14 ? { ...r, volume: null } : r
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(missingVolume, sessions27, asOfDate, false, 20),
+      null,
+      'Known turnover without valid traded quantity must not pass the liquidity calculation'
+    );
+
+    const conflictingSameDateRows = [
+      ...validZeroRows,
+      { ...validZeroRows[14], volume: 110_000 },
+    ];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflictingSameDateRows, sessions27, asOfDate, false, 20),
+      null,
+      'Duplicate same-date rows must agree on both volume and turnover'
+    );
   });
 });
 

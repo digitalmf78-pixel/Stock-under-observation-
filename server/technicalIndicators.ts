@@ -296,6 +296,7 @@ export interface MarketVolumeRow {
 export interface MarketTurnoverRow {
   readonly date: string;
   readonly turnoverLacs: NumericInput;
+  readonly volume: NumericInput;
 }
 
 function normalizeMarketSessionDates(marketSessionDates: ReadonlyArray<string>): string[] {
@@ -431,20 +432,34 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
   if (asOfIdx < 0) return null;
 
-  const byDate = new Map<string, number | null>();
+  const byDate = new Map<string, { turnoverLacs: number; volume: number } | null>();
   let earliestRowDate = '';
   for (const row of rows) {
     if (!row.date || row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const t = row.turnoverLacs;
-    const normalizedTurnover = isFiniteNumber(t) && t >= 0 ? t : null;
+    const v = row.volume;
+    const validPair =
+      isFiniteNumber(t) &&
+      t >= 0 &&
+      isFiniteNumber(v) &&
+      v >= 0 &&
+      ((t === 0 && v === 0) || (t > 0 && v > 0));
+    const normalized = validPair ? { turnoverLacs: t, volume: v } : null;
     if (byDate.has(row.date)) {
-      const previousTurnover = byDate.get(row.date) ?? null;
-      // Duplicate source rows for one NSE session must agree. Conflicting evidence
-      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
-      if (previousTurnover !== normalizedTurnover) byDate.set(row.date, null);
+      const previous = byDate.get(row.date) ?? null;
+      // Same-date rows must agree on both source measures; a zero/non-zero mismatch
+      // or a missing/corrupt counterpart invalidates the session.
+      if (
+        !previous ||
+        !normalized ||
+        previous.turnoverLacs !== normalized.turnoverLacs ||
+        previous.volume !== normalized.volume
+      ) {
+        byDate.set(row.date, null);
+      }
     } else {
-      byDate.set(row.date, normalizedTurnover);
+      byDate.set(row.date, normalized);
     }
   }
   if (!byDate.has(asOfDate)) return null;
@@ -472,7 +487,7 @@ export function calculateMarketAlignedAvgTurnover20DCr(
       if (val === null || val === undefined) {
         return null;
       }
-      sumLacs += val;
+      sumLacs += val.turnoverLacs;
     }
   }
 
