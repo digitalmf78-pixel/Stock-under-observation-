@@ -68,6 +68,15 @@ test('incomplete health report or missing health evidence keeps reload notice wa
   assert.match(incomplete.text, /INCOMPLETE_RECENT_HISTORY/);
   assert.match(incomplete.text, /missing 2, invalid 1/);
 
+  const unmetBackfill = buildScannerReloadNotice({
+    message: 'Scanner reloaded through latest validated EOD.',
+    backfillMeetsMinSessions: false,
+    bhavcopyHealth: completeHealth,
+    archivePersistence: archiveTriggered,
+  });
+  assert.equal(unmetBackfill.tone, 'warn');
+  assert.match(unmetBackfill.text, /did not reach the minimum 200 validated sessions/);
+
   const missingHealth = buildScannerReloadNotice({
     message: 'Scanner reloaded through latest validated EOD.',
     archivePersistence: archiveTriggered,
