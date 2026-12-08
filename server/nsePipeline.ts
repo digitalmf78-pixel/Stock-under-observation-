@@ -396,13 +396,20 @@ export class NsePipelineEngine {
 
   public async reloadAsync(): Promise<void> {
     if (this.reloadPromise) return this.reloadPromise;
+    const warmupBeforeReload = this.warmupPromise;
     this.reloadPromise = (async () => {
       try {
-        if (this.warmupPromise) {
-          await this.warmupPromise.catch(() => undefined);
+        if (warmupBeforeReload) {
+          await warmupBeforeReload.catch(() => undefined);
         }
         this.resetState();
-        await this.ensureLoadedAsync();
+        const reloadLoadPromise = this.loadPipelineAsync();
+        this.warmupPromise = reloadLoadPromise;
+        try {
+          await reloadLoadPromise;
+        } finally {
+          this.warmupPromise = null;
+        }
       } finally {
         this.reloadPromise = null;
       }
@@ -767,55 +774,52 @@ export class NsePipelineEngine {
     this.initialized = true;
   }
 
-  public async ensureLoadedAsync(): Promise<void> {
-    if (this.initialized) return;
-    if (this.warmupPromise) return this.warmupPromise;
-    if (this.reloadPromise && !this.warmupPromise) {
-      return this.reloadPromise;
-    }
-
-    this.warmupPromise = (async () => {
-      try {
-        const root = this.getRootDir();
-        this.loadThresholds(root);
-        await this.yieldToEventLoop();
-        this.loadFundamentals(root);
-        await this.yieldToEventLoop();
-        this.mergeFreeSourceCache(root);
-        await this.yieldToEventLoop();
-        this.mergeLiveOverrides();
-        await this.yieldToEventLoop();
-        this.mergeIndianFundamentalsCache();
-        await this.yieldToEventLoop();
-        this.mergeScreenerShareholding(root);
-        this.loadNseSecurityMaster(root);
-        this.loadBseScripSymbols(root);
-            this.loadNiftyBenchmarkCache(root);
-        await this.yieldToEventLoop();
-        this.loadXbrlFilings(root);
-        await this.yieldToEventLoop();
-        await this.loadBhavcopiesAndBuildScreenerAsync(root);
-        await this.yieldToEventLoop();
-        await withFileLock(this.getSignalStatusFilePath(root), async () => {
-          await this.loadRawSignalsAsync(root);
-          await this.yieldToEventLoop();
-          await this.generateSignalsForMissingSessionsAsync();
-          if (this.niftyBenchmarkBars.length > 0) {
-            await this.refreshNiftyRelativeStrengthFromCacheAsync(true);
-          }
-        });
-        this.attachLatestSignalsToScreener();
-        await this.yieldToEventLoop();
-        await this.evaluateSignalOutcomesAsync();
-        this.initialized = true;
-      } finally {
-        this.warmupPromise = null;
+  private async loadPipelineAsync(): Promise<void> {
+    const root = this.getRootDir();
+    this.loadThresholds(root);
+    await this.yieldToEventLoop();
+    this.loadFundamentals(root);
+    await this.yieldToEventLoop();
+    this.mergeFreeSourceCache(root);
+    await this.yieldToEventLoop();
+    this.mergeLiveOverrides();
+    await this.yieldToEventLoop();
+    this.mergeIndianFundamentalsCache();
+    await this.yieldToEventLoop();
+    this.mergeScreenerShareholding(root);
+    this.loadNseSecurityMaster(root);
+    this.loadBseScripSymbols(root);
+    this.loadNiftyBenchmarkCache(root);
+    await this.yieldToEventLoop();
+    this.loadXbrlFilings(root);
+    await this.yieldToEventLoop();
+    await this.loadBhavcopiesAndBuildScreenerAsync(root);
+    await this.yieldToEventLoop();
+    await withFileLock(this.getSignalStatusFilePath(root), async () => {
+      await this.loadRawSignalsAsync(root);
+      await this.yieldToEventLoop();
+      await this.generateSignalsForMissingSessionsAsync();
+      if (this.niftyBenchmarkBars.length > 0) {
+        await this.refreshNiftyRelativeStrengthFromCacheAsync(true);
       }
-    })();
-
-    return this.warmupPromise;
+    });
+    this.attachLatestSignalsToScreener();
+    await this.yieldToEventLoop();
+    await this.evaluateSignalOutcomesAsync();
+    this.initialized = true;
   }
 
+  public ensureLoadedAsync(): Promise<void> {
+    if (this.initialized) return Promise.resolve();
+    if (this.warmupPromise) return this.warmupPromise;
+    if (this.reloadPromise) return this.reloadPromise;
+
+    const warmupPromise = this.loadPipelineAsync();
+    this.warmupPromise = warmupPromise.finally(() => {
+      this.warmupPromise = null;
+    });
+    return this.warmupPromise;
+  }
   private isValidThresholdsPayload(parsed: unknown): parsed is Thresholds {
     return (
       Boolean(parsed) &&
