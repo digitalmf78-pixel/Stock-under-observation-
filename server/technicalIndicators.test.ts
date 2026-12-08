@@ -89,6 +89,36 @@ describe('Market turnover series provenance', () => {
     ]);
     assert.deepEqual(selectMarketTurnoverRowsForSeries(rows, 'UNKNOWN'), []);
   });
+
+  it('prevents a high-turnover BE session from inflating the EQ liquidity baseline', () => {
+    const sessions = Array.from(
+      { length: 20 },
+      (_, index) => `2026-10-${String(index + 1).padStart(2, '0')}`
+    );
+    const mixedRows = sessions.map((date, index) => ({
+      date,
+      series: index === 9 ? 'BE' : 'EQ',
+      turnoverLacs: index === 9 ? 10000 : 150,
+      volume: index === 9 ? 1000000 : 15000,
+    }));
+    const eqRows = selectMarketTurnoverRowsForSeries(mixedRows, 'EQ');
+    const contaminatedAverage = calculateMarketAlignedAvgTurnover20DCr(
+      mixedRows,
+      sessions,
+      sessions[19],
+      false,
+      20
+    );
+    const eqAverage = calculateMarketAlignedAvgTurnover20DCr(
+      eqRows,
+      sessions,
+      sessions[19],
+      false,
+      20
+    );
+    assert.ok((contaminatedAverage ?? 0) > 1.5);
+    assert.equal(eqAverage, 1.425);
+  });
 });
 
 describe('EMA (21, 44, 200) - SMA-seeded recursive calculation & index alignment', () => {
