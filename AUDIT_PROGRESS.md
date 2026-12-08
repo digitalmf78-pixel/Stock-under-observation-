@@ -421,11 +421,13 @@ Initial observations (not final findings):
 5. **UI/query consistency:** ANY_SWING uses the explicit T1/T2/T3 allowlist helper instead of “anything not NONE”; overview union counts exclude legacy B_ONLY. High-RVOL top movers still appear as a separate evidence-based cohort.
 6. **No thresholds changed:** T1/T2/T3 turnover, delivery quantity, RVOL, candle, RSI, EMA, priority, and scoring thresholds are unchanged.
 7. **Semantic duplicate fingerprint:** duplicate-symbol comparison now sorts object keys recursively before fingerprinting. Equivalent rows with different property insertion order are accepted as exact duplicates instead of being falsely quarantined; non-finite numeric values retain distinct fingerprints.
+8. **UI legacy B_ONLY false-pass:** `SwingTierSpecPanel` previously treated `B_ONLY` as current Delivery A/B even though the backend rejects legacy B_ONLY under the latest-five-session rule. The UI now uses a shared strict helper accepting only `A_AND_B` and `A_ONLY`; a regression test covers B_ONLY, NONE, WAIT, null, and unknown values.
 
 
 ### Regression coverage added/updated
 - Exact duplicate vs conflicting duplicate symbol rows; conflicting symbol quarantine across partition, count, and sequential funnel outputs.
 - Semantically identical duplicate rows with reversed object property order remain one eligible row (not a conflict).
+- Swing Tier specification UI accepts only current A_AND_B/A_ONLY delivery categories; legacy B_ONLY is shown as not qualifying.
 - B_ONLY is rejected by current tier resolver and funnel A/B helper.
 - Missing series returns WAIT_FOR_DATA; unsupported and T2T series cannot enter sequential Delivery A/B flow.
 - Blank symbol cannot enter any tier or sequential flow.
@@ -433,7 +435,7 @@ Initial observations (not final findings):
 
 ### Verification status
 - The last fully green code revision before the current Module 8 changes is `d562aaf6dde44e1b47e0c60ad38a0dfb10366e90`, CI run `47966317344`: Typecheck PASS, Lint PASS, 337 tests (335 pass, 0 fail, 2 skipped), Vite build PASS.
-- Current Module 8 source/test updates include commits `21c55cc2023ca0ce1afdb3b2a63be83c6a861dee` and `8ca1c26a2d451b5178a2591f8e71f4ad62517133`; the latter is the current PR head at this ledger update. The new semantic-duplicate regression and Module 8 changes have no CI run/status available yet; keep Module 8 verification PENDING until full CI runs against the latest head.
+- Current Module 8 source/test/UI updates include `21c55cc2023ca0ce1afdb3b2a63be83c6a861dee`, `8ca1c26a2d451b5178a2591f8e71f4ad62517133`, `1b31e9492b3694d15948c99fcc9c3d51149941e3`, `fdcc0f0db0240bc1b06b3f7290ccd06e2fa9147d`, and `9edb66c41db18498f31b44aac15376be7822ae29`. The new semantic-duplicate and legacy B_ONLY UI regressions have no CI run/status available yet; keep Module 8 verification PENDING until full CI runs against the latest head.
 - PR #34 remains open and unmerged; no merge to `main` was performed.
 - Remaining work: audit every T1/T2/T3 eligibility input, stale/missing data behavior, funnel monotonicity, counts, and UI consistency independently.
 
