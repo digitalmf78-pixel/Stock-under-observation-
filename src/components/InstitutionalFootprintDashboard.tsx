@@ -174,7 +174,7 @@ export function InstitutionalFootprintDashboard({
             </span>
           </div>
           <p className="text-xs text-slate-600 mt-1 max-w-2xl">
-            100-Point EOD scoring system, hard risk vetoes (R:&ge;1:2), position sizing, and automated cash preservation.
+            100-Point EOD scoring system, hard risk vetoes (R:&ge;1:2), position sizing, and automated cash preservation. Final allocations are proposed; Paper BUY rechecks actual open portfolio capital and position slots.
           </p>
         </div>
 
