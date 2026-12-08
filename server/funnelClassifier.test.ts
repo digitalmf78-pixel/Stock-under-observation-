@@ -356,23 +356,28 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 });
 
 describe('Latest-five-session Delivery A/B eligibility', () => {
-  it('accepts A_ONLY and A_AND_B; retains legacy B_ONLY compatibility', () => {
+  it('accepts A_ONLY and A_AND_B but rejects impossible legacy B_ONLY labels', () => {
     const noStreakMetadata = { valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
     }), 'A_AND_B');
     assert.equal(resolveValidatedDeliveryCategory({
       deliveryCategory: 'B_ONLY', ...noStreakMetadata,
-    }), 'B_ONLY');
+    }), 'NONE');
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_AND_B', ...noStreakMetadata,
     }), true);
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'B_ONLY', ...noStreakMetadata,
-    }), true);
+    }), false);
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_ONLY', ...noStreakMetadata,
     }), true);
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ deliveryCategory: 'B_ONLY' })),
+      'NONE',
+      'A legacy B_ONLY label cannot qualify a current T1/T2 candidate'
+    );
   });
 
   it('does not require five rolling windows or a 30-session diagnostic count for T1/T2', () => {
@@ -390,7 +395,7 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
       maxConsecutiveRolling5dGt60: 0,
       valid30dCount: undefined,
     });
-    assert.equal(classifySwingTier(bOnlyCandidate), 'TIER_1_READY');
+    assert.equal(classifySwingTier(bOnlyCandidate), 'NONE');
   });
 
   it('qualifies A_ONLY for T1/T2 and preserves strict T3 fallback for non-qualified delivery', () => {
