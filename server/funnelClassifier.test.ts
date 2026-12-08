@@ -10,6 +10,7 @@ import {
   partitionFunnelTiers,
   resolveValidatedDeliveryCategory,
   resolveEffectiveSwingTier,
+  resolveRvolBandFromEvidence,
   type SequentialFunnelRowInput,
   type SwingTierCriteriaInput,
 } from './funnelClassifier.ts';
@@ -160,6 +161,13 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     // Fails Delivery A/B AND RVOL <= 1.50 -> cannot be T3
     assert.equal(
       classifySwingTier(baseT1Candidate({ deliveryCategory: 'NONE', rvol: 1.4, rvolBand: 'LOW' })),
+      'NONE'
+    );
+    // An upstream WAIT_FOR_DATA gate must clear the numeric source as well as its band.
+    const gatedRvol: number | null = null;
+    assert.equal(resolveRvolBandFromEvidence(gatedRvol), 'WAIT_FOR_DATA');
+    assert.equal(
+      classifySwingTier(baseT1Candidate({ deliveryCategory: 'NONE', rvol: gatedRvol, rvolBand: 'WAIT_FOR_DATA', changePct: 1.2 })),
       'NONE'
     );
     // Missing technical metrics (null rvol / changePct) must never false-pass into T1, T2, or T3
