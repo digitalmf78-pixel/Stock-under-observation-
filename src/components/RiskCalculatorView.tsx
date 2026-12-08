@@ -30,6 +30,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
   }));
 
   const [result, setResult] = useState<RiskResult | null>(null);
+  const [resultLoading, setResultLoading] = useState(false);
 
   useEffect(() => {
     if (prefill) {
@@ -43,6 +44,8 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
 
   useEffect(() => {
     const controller = new AbortController();
+    setResult(null);
+    setResultLoading(true);
     (async () => {
       try {
         const res = await fetch('/api/risk/calculate', {
@@ -52,11 +55,17 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           signal: controller.signal,
         });
         const json = await parseOptionalJsonSafe<RiskResult>(res);
-        if (json && !controller.signal.aborted) {
+        if (!controller.signal.aborted) {
           setResult(json);
         }
       } catch {
-        // ignore abort / transient parse failures
+        if (!controller.signal.aborted) {
+          setResult(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setResultLoading(false);
+        }
       }
     })();
     return () => controller.abort();
@@ -232,6 +241,11 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
       <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-900">Position Sizing Output</h3>
+          {resultLoading && (
+            <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-blue-700">
+              CALCULATING
+            </span>
+          )}
           {result && (
             <span
               className={`inline-flex items-center gap-1 font-mono text-xs font-semibold ${
@@ -254,6 +268,16 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           )}
         </div>
 
+        {resultLoading && (
+          <div className="p-4 text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-md">
+            Recalculating from the current input values…
+          </div>
+        )}
+        {!resultLoading && !result && (
+          <div className="p-4 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md">
+            Risk calculation unavailable. No prior result is shown because it may be stale.
+          </div>
+        )}
         {result && (
           <>
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-md">
