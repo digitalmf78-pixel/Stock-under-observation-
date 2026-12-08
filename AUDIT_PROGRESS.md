@@ -789,3 +789,13 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Additional follow-up: inspected the archive workflow on both the audit branch and `main`; `.github/workflows/bhavcopy-archive.yml` exists on `main`, supports `workflow_dispatch`, checks out `main`, validates recent Bhavcopy continuity, prunes to the latest 220 sessions, and commits only the archive directory. `.env.example` confirms the expected repository, workflow, ref, and token secret names; it requests Actions read/write permission for the fine-grained token.
 - Added another regression test for SSH clone URL normalization and rejection of unsupported repository hosts. Commit: `39beaa5`.
 - This code review does not reveal the actual deployed secret value or token permission. The live archive dispatch still needs to be checked after the updated server code is deployed. No CI run has yet been observed for these latest commits.
+
+
+### Module 12 — GitHub archive reader regression coverage follow-up (2026-12-08)
+
+- Identified a test-coverage gap: HTTPS/SSH repository URL normalization had dispatch-helper regression coverage, but the public GitHub archive reader had no dedicated test file for the same input forms.
+- Added `server/githubBhavcopyReader.test.ts` with isolated temporary-directory tests proving: (1) GitHub HTTPS clone URL normalizes to the canonical GitHub API repository path and a valid Bhavcopy is downloaded, (2) GitHub SSH clone URL does the same, and (3) unsupported hosts return `NOT_CONFIGURED` without making a network request.
+- The test fixture builds a 110-row CSV with the expected NSE Bhavcopy header/date and exercises the reader's actual validation + local-write path; it does not modify production selection behavior.
+- Test file commit: `cf63b4a9475ce8555cc4364b6e11cd52ff4cb40e` (audit branch only).
+- The earlier Full CI run `48055854505` was still in progress on parent source head `e9430a5` when last checked; its status does not verify this new test commit. A fresh CI run for the new head must complete before claiming PASS.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Runtime deployment/reload evidence remains outstanding. No stock-selection logic, thresholds, ranking, eligibility, or scoring was changed.
