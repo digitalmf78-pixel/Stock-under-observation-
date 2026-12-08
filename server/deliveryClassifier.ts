@@ -557,6 +557,8 @@ export interface DeliveryQuantityInput {
   readonly delivQty: number | null;
   readonly volume?: number | null;
   readonly trades?: number | null;
+  /** Production history supplies series; only EQ observations belong in the EQ delivery baseline. */
+  readonly series?: string | null;
 }
 
 export type DeliveryQuantityBaselineStatus =
@@ -603,6 +605,13 @@ function isInvalidNonNegativeNumber(val: unknown): boolean {
 }
 
 function classifyDeliveryQuantityRow(row: DeliveryQuantityInput): ClassifiedDeliveryRow {
+  if (row.series !== undefined) {
+    const series = normalizeSeriesCode(row.series);
+    if (series === CONFLICT_SERIES_TOKEN) return { kind: 'CORRUPT' };
+    // T2T (BE/BZ), SME, and unknown series are not comparable with EQ delivery baselines.
+    if (series !== 'EQ') return { kind: 'UNKNOWN' };
+  }
+
   const hasVol = row.volume !== undefined && row.volume !== null;
   const hasTrades = row.trades !== undefined && row.trades !== null;
   const hasQty = row.delivQty !== undefined && row.delivQty !== null;
@@ -761,7 +770,8 @@ export function evaluateDeliveryQuantityRatio(
       const exactDuplicate =
         previous.delivQty === row.delivQty &&
         previous.volume === row.volume &&
-        previous.trades === row.trades;
+        previous.trades === row.trades &&
+        normalizeSeriesCode(previous.series) === normalizeSeriesCode(row.series);
       if (!exactDuplicate) {
         byDate.set(row.date, { kind: 'CORRUPT' });
       }
