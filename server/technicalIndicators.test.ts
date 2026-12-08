@@ -80,6 +80,17 @@ describe('EMA (21, 44, 200) - SMA-seeded recursive calculation & index alignment
     assert.throws(() => calculateEmaSeries(shortCloses, 14.5), RangeError);
   });
 
+  it('fails closed when finite closes overflow EMA seed or recursion arithmetic', () => {
+    const overflowSeed = [Number.MAX_VALUE, Number.MAX_VALUE, 1];
+    const seedResult = calculateEmaSeries(overflowSeed, 2);
+    assert.equal(seedResult[1], null);
+    assert.ok(seedResult.every((value) => value === null || Number.isFinite(value)));
+
+    const overflowRecursion = [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE];
+    const recursiveResult = calculateEmaSeries(overflowRecursion, 2);
+    assert.ok(recursiveResult.every((value) => value === null || Number.isFinite(value)));
+  });
+
   it('seeds EMA(21) with SMA(21) at index 20 and applies (Close - PrevEMA) * (2/22) + PrevEMA', () => {
     const first21 = Array.from({ length: 21 }, (_, i) => 10 + i);
     const closes = [...first21, 42, 31];
@@ -166,6 +177,15 @@ describe("RSI (14) - Wilder's Smoothing & index alignment", () => {
     assert.equal(calculateLatestWilderRsi(closes, 14), null);
 
     assert.throws(() => calculateWilderRsiSeries(closes, 0), RangeError);
+  });
+
+  it('fails closed when finite closes overflow RSI price-change or average arithmetic', () => {
+    const closes: NumericInput[] = [
+      ...Array.from({ length: 15 }, (_, i) => i % 2 === 0 ? Number.MAX_VALUE : -Number.MAX_VALUE),
+      Number.MAX_VALUE,
+    ];
+    const result = calculateWilderRsiSeries(closes, 14);
+    assert.ok(result.every((value) => value === null || (Number.isFinite(value) && value >= 0 && value <= 100)));
   });
 
   it("matches exact Wilder's Smoothing ((PrevAvg * 13 + Current) / 14) and preserves index alignment across null/NaN", () => {
