@@ -26,6 +26,7 @@ import { RecommendedPicksPanel } from './RecommendedPicksPanel';
 import { PaperTradingPanel } from './PaperTradingPanel';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { calculateSimpleRiskSizer } from '../utils/riskSizer';
 
 type ScanScope = 'LIQUID_TIERS' | 'TOP_SECTORS' | 'DELIV_HIGH' | 'WATCHLIST' | 'IPO';
 
@@ -196,6 +197,15 @@ export const BotView: React.FC<BotViewProps> = ({
       return 'bg-rose-50 text-rose-800 border-rose-200';
     return 'bg-slate-100 text-slate-700 border-slate-200';
   };
+
+  const riskSizer = riskModalItem
+    ? calculateSimpleRiskSizer({
+        capitalInr: riskCapital,
+        riskPercent: riskPercentage,
+        entryPrice: riskModalItem.closePrice,
+        stopLoss: riskModalItem.phase7Risk.stopLoss,
+      })
+    : null;
 
   return (
     <div className="space-y-6">
