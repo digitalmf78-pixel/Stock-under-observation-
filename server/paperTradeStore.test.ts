@@ -88,6 +88,8 @@ test('incoming paper-trade sync requires complete validated exit facts for close
 
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitPriceSource: null })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitDate: 'bad-date' })), null);
+  assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitDate: '2026-11-30' })), null);
+  assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, closedAtUtc: '2026-11-30T09:00:00.000Z' })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, closedAtUtc: null })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitPrice: 0 })), null);
 });
