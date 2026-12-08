@@ -199,6 +199,25 @@ describe('deriveStockActionPlan', () => {
     assert.equal(stoppedLive.holdingWindow.label, 'N/A');
   });
 
+  it('uses actual stop distance for displayed R:R when the target-construction floor is active', () => {
+    const plan = deriveStockActionPlan(
+      makeBaseRow({
+        closePrice: 100.4,
+        ema21: 100.2,
+        suggestedStopLoss: 100,
+        atrPct: 2.14,
+        sessionsCount: 120,
+      })
+    );
+
+    // Targets retain the existing ₹0.50 risk/share floor: T2 = 100.40 + (2.5 × 0.50) = 101.65.
+    assert.equal(plan.target2Price, 101.65);
+    // Displayed R:R uses the actual ₹0.40 entry-to-stop distance, matching Risk Calculator math.
+    assert.equal(plan.rewardRiskRatio, 2.8);
+    assert.equal(plan.target1RewardRisk, 1.9);
+    assert.equal(plan.target2RewardRisk, 3.1);
+  });
+
   it('computes Target 1, Target 2, and honest ATR holding window, returning N/A when ATR or session count is insufficient', () => {
     const valid = deriveStockActionPlan(
       makeBaseRow({ closePrice: 304, ema21: 300, suggestedStopLoss: 290, atrPct: 2.14, sessionsCount: 120 })
