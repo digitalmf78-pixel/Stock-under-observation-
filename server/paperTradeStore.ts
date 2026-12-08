@@ -21,7 +21,7 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { calculatePaperTradeRealizedMetrics, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
+import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -337,9 +337,7 @@ function summarizeStrategyStats(
 ): PaperStrategyStat {
   const openList = trades.filter((t) => t.status === 'OPEN');
   const closed = trades.filter((t) => t.status === 'CLOSED');
-  const openMtmComplete = openList.every(
-    (t) => t.currentPrice !== null && t.currentPriceSource !== 'DATA NOT AVAILABLE' && t.unrealizedPnlInr !== null
-  );
+  const openMtmComplete = isPaperTradeMtmComplete(openList);
   const wins = closed.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
   const losses = closed.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
 
@@ -502,9 +500,7 @@ export async function listPaperPortfolioSummary(options?: {
 
   const openTrades = markedAll.filter((t) => t.status === 'OPEN');
   const closedTrades = markedAll.filter((t) => t.status === 'CLOSED');
-  const openMtmComplete = openTrades.every(
-    (t) => t.currentPrice !== null && t.currentPriceSource !== 'DATA NOT AVAILABLE' && t.unrealizedPnlInr !== null
-  );
+  const openMtmComplete = isPaperTradeMtmComplete(openTrades);
   const wins = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
   const losses = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
 
