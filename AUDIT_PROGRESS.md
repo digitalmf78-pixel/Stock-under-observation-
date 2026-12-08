@@ -448,3 +448,12 @@ Initial observations (not final findings):
 
 
 
+
+
+### Delivery Quantity Ratio calendar-integrity follow-up
+- Audited `evaluateDeliveryQuantityRatio()` in `server/deliveryClassifier.ts`.
+- Finding: the evaluator silently removed duplicate NSE session dates with `new Set()`; malformed calendar dates could also enter the sorted lookback. For IPOs, an invalid or future explicit listing date was silently replaced with the earliest source-row date, potentially changing the baseline anchor without evidence.
+- Fix: require real ISO calendar dates for `asOfDate`, every market-session date, and every delivery source row date; reject duplicate market-session dates as `CORRUPT_DATA`; reject invalid/future explicit IPO listing dates as `INSUFFICIENT_DATA` rather than substituting another anchor. Existing 20-session window, minimum active-observation counts, zero/no-trade handling, and all thresholds remain unchanged.
+- Regression coverage: duplicate session calendar, impossible calendar date, malformed source date, and invalid/future explicit IPO listing dates all return null ratios with explicit non-PASS statuses.
+- Commits: production fix `dcabb3c5425e2544d7eee0d93b9e43e1f8733b9f`; regression tests `f5aa67684668b70f16239f9f521c7c5cb54f5e1d`.
+- Verification: pending CI on the updated PR head. No claim of tests passing until CI reports it.
