@@ -357,7 +357,11 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
     assert.equal(completeSeries.get(longSessions[19]), null, 'The first 20 observations have no 20-session baseline');
     assertClose(completeSeries.get(longSessions[20]) ?? null, 2);
 
-    const missingSectorSessionRows = completeRows.filter((row) => row.date !== longSessions[10]);
+    const postGapRows = longSessions.map((date, i) => ({
+      date,
+      volume: i === 31 ? 2000 : 1000,
+    }));
+    const missingSectorSessionRows = postGapRows.filter((row) => row.date !== longSessions[10]);
     const gapSeries = calculateMarketAlignedRvolSeries(missingSectorSessionRows, longSessions, 20);
     assert.equal(gapSeries.get(longSessions[20]), null, 'A missing sector aggregate inside the prior 20 sessions invalidates RVOL');
     assertClose(gapSeries.get(longSessions[31]) ?? null, 2, 1e-9);
