@@ -453,6 +453,8 @@ export async function listPaperPortfolioSummary(options?: {
               : t.exitPriceSource === 'MANUAL'
                 ? 'MANUAL'
                 : 'DATA NOT AVAILABLE',
+        currentPriceIsLive: false,
+        currentPriceIsMarketClosed: false,
         unrealizedPnlInr: null,
         unrealizedPnlPct: null,
       };
@@ -464,6 +466,8 @@ export async function listPaperPortfolioSummary(options?: {
     let currentPriceSource: PaperTradeMarked['currentPriceSource'] = 'DATA NOT AVAILABLE';
     let currentPriceTimestamp: string | null = null;
     let currentPriceIsStale = false;
+    let currentPriceIsLive = false;
+    let currentPriceIsMarketClosed = false;
 
     const eodIsAtLeastAsRecentAsStaleLive = Boolean(
       liveQ?.isStale &&
@@ -477,11 +481,14 @@ export async function listPaperPortfolioSummary(options?: {
       currentPriceSource = 'LIVE_YAHOO';
       currentPriceTimestamp = liveQ.lastUpdated ?? (liveQ.marketTimeIst || null);
       currentPriceIsStale = Boolean(liveQ.isStale);
+      currentPriceIsLive = Boolean(liveQ.isLive);
+      currentPriceIsMarketClosed = Boolean(liveQ.isMarketClosed);
     } else if (eodRow && eodRow.closePrice > 0) {
       currentPrice = eodRow.closePrice;
       currentPriceSource = 'NSE_EOD';
       currentPriceTimestamp = eodRow.latestDate || null;
       currentPriceIsStale = false;
+      currentPriceIsMarketClosed = true;
     }
 
     const unrealizedPnlInr =
@@ -499,6 +506,8 @@ export async function listPaperPortfolioSummary(options?: {
       currentPriceSource,
       currentPriceTimestamp,
       currentPriceIsStale,
+      currentPriceIsLive,
+      currentPriceIsMarketClosed,
       unrealizedPnlInr,
       unrealizedPnlPct,
     };
