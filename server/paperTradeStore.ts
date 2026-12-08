@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import type {
   LiveStockQuote,
@@ -22,7 +23,7 @@ import {
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { mergeClientClosedPaperTrade } from './paperTradeSync.ts';
-import { serializePaperTradesPayloadWithinLimit } from './paperTradePersistence.ts';
+import { MAX_PAPER_TRADES_FILE_BYTES, serializePaperTradesPayloadWithinLimit } from './paperTradePersistence.ts';
 import { isEodAtLeastAsRecentAsStaleQuote, resolveAutoPaperTradePrice } from './paperTradePrice.ts';
 import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
@@ -48,7 +49,11 @@ function paperTradesPath(): string {
 
 function atomicWriteJson(filePath: string, data: PaperTradesFile): void {
   serializePaperTradesPayloadWithinLimit(data);
-  atomicWriteJsonSync(filePath, data, { pretty: true, preserveBackup: true });
+  const currentFileBytes = fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
+  atomicWriteJsonSync(filePath, data, {
+    pretty: true,
+    preserveBackup: currentFileBytes <= MAX_PAPER_TRADES_FILE_BYTES,
+  });
 }
 
 function isPaperTradesShape(val: unknown): val is Partial<PaperTradesFile> {
