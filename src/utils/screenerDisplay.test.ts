@@ -17,6 +17,13 @@ describe('Current Delivery A/B UI eligibility', () => {
     const waitingLabel = formatDeliveryCategoryLabel('WAIT_FOR_DATA');
     assert.equal(waitingLabel.description, 'Waiting for the latest five consecutive NSE trading sessions');
   });
+  it('describes all remaining Tier 1 gates for a Tier 2 row', () => {
+    const tier2Label = formatSwingTierLabel('TIER_2_ACCUMULATION');
+    assert.match(tier2Label.description, /RVOL >1\.5x/);
+    assert.match(tier2Label.description, /positive EOD close/);
+    assert.match(tier2Label.description, /RSI 45–78/);
+  });
+
   it('describes every T3 fallback gate shown by the classifier', () => {
     const tier3Label = formatSwingTierLabel('TIER_3_RVOL_WATCH');
     assert.match(tier3Label.description, /Delivery A\/B/);
