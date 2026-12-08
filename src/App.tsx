@@ -1293,6 +1293,7 @@ export default function App() {
                 <RecommendedPicksPanel
                   onSelectSymbol={handleSelectSymbol}
                   onPaperBought={() => setPaperTabSeq((n) => n + 1)}
+                  externalReloadSeq={scannerReloadSeq}
                 />
                 <PaperTradingPanel
                   onSelectSymbol={handleSelectSymbol}
