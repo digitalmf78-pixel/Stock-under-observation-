@@ -323,6 +323,7 @@ export class NsePipelineEngine {
     this.initialized = false;
     this.latestSessionDate = '';
     this.sessionDates = [];
+    this.expectedSessionDates = [];
     this.bhavcopyAudit = null;
     this.historyBySymbol.clear();
     this.fundamentalsBySymbol.clear();
