@@ -630,7 +630,8 @@ describe('Fail-closed tier count reconciliation', () => {
     const metrics = computeSequentialFunnelMetrics([{
       symbol: 'LEGACY_B_ONLY',
       series: 'EQ',
-      deliveryCategory: 'B_ONLY' as never,
+      deliveryCategory: 'B_ONLY',
+      rvolBand: 'LOW',
       liquidityPass: true,
       liquidityTier: 'STRONG',
       avgTurnover20DCr: 2,
