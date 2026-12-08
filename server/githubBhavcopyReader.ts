@@ -38,6 +38,16 @@ const MINIMUM_RECHECK_INTERVAL_MS = 60_000;
  * Valid local CSVs are retained; absent or invalid files are downloaded and
  * revalidated before an atomic write.
  */
+function normalizeGitHubRepository(value: string): string | null {
+  // Accept owner/repo or a standard GitHub HTTPS/SSH clone URL from deployment secrets.
+  const normalized = value.trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/^git@github\.com:/i, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(normalized) ? normalized : null;
+}
+
 export async function syncGitHubBhavcopyArchiveToLocal(
   options: GitHubBhavcopyReaderOptions = {}
 ): Promise<GitHubBhavcopyReadResult> {
@@ -66,7 +76,8 @@ export async function syncGitHubBhavcopyArchiveToLocal(
 async function syncArchive(
   options: GitHubBhavcopyReaderOptions & { rootDir: string; deliveryDir: string }
 ): Promise<GitHubBhavcopyReadResult> {
-  const repository = (options.repository ?? process.env.BHAVCOPY_GITHUB_REPOSITORY ?? DEFAULT_REPOSITORY).trim();
+  const configuredRepository = options.repository ?? process.env.BHAVCOPY_GITHUB_REPOSITORY ?? DEFAULT_REPOSITORY;
+  const repository = normalizeGitHubRepository(configuredRepository) ?? configuredRepository.trim();
   const ref = (options.ref ?? process.env.BHAVCOPY_ARCHIVE_REF ?? DEFAULT_REF).trim();
   const baseResult = {
     repository,
@@ -76,7 +87,7 @@ async function syncArchive(
     latestArchiveDate: null as string | null,
   };
 
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) || !/^[A-Za-z0-9_./-]+$/.test(ref)) {
+  if (!normalizeGitHubRepository(repository) || !/^[A-Za-z0-9_./-]+$/.test(ref)) {
     return { ...baseResult, status: 'NOT_CONFIGURED', message: 'GitHub Bhavcopy archive settings are invalid; local cache will be used.' };
   }
 
