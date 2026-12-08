@@ -70,7 +70,7 @@ import {
   isYahooFundamentalSourceLabel,
 } from './fundamentalAudit.ts';
 import {
-  computeNiftyRelativeStrength,
+  computeNiftyRelativeStrengthForHistory,
   getNiftyReturn1mPctForDate,
   type NiftyBenchmarkBar,
 } from './niftyRelativeStrength.ts';
@@ -625,11 +625,10 @@ export class NsePipelineEngine {
       for (const sig of sessionSignals) {
         const hist = this.historyBySymbol.get(sig.symbol);
         if (!hist || hist.length === 0) continue;
-        const closes = hist
-          .filter((b) => b.date <= eodDate && isTradedPriceBar(b))
-          .map((b) => b.close as number);
-        const niftyRs = computeNiftyRelativeStrength({
-          stockCloses: closes,
+        const niftyRs = computeNiftyRelativeStrengthForHistory({
+          stockHistory: hist,
+          marketSessionDates: this.sessionDates,
+          targetDate: eodDate,
           niftyReturn1mPct,
         });
         const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -651,10 +650,11 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (!hist || hist.length === 0) continue;
-      const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
       const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
-      const niftyRs = computeNiftyRelativeStrength({
-        stockCloses: closes,
+      const niftyRs = computeNiftyRelativeStrengthForHistory({
+        stockHistory: hist,
+        marketSessionDates: this.sessionDates,
+        targetDate: row.latestDate,
         niftyReturn1mPct,
       });
       const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -694,11 +694,10 @@ export class NsePipelineEngine {
         for (const sig of sessionSignals) {
           const hist = this.historyBySymbol.get(sig.symbol);
           if (!hist || hist.length === 0) continue;
-          const closes = hist
-            .filter((b) => b.date <= eodDate && isTradedPriceBar(b))
-            .map((b) => b.close as number);
-          const niftyRs = computeNiftyRelativeStrength({
-            stockCloses: closes,
+          const niftyRs = computeNiftyRelativeStrengthForHistory({
+            stockHistory: hist,
+            marketSessionDates: this.sessionDates,
+            targetDate: eodDate,
             niftyReturn1mPct,
           });
           const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -725,10 +724,11 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (hist && hist.length > 0) {
-        const closes = hist.filter(isTradedPriceBar).map((d) => d.close as number);
         const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
-        const niftyRs = computeNiftyRelativeStrength({
-          stockCloses: closes,
+        const niftyRs = computeNiftyRelativeStrengthForHistory({
+          stockHistory: hist,
+          marketSessionDates: this.sessionDates,
+          targetDate: row.latestDate,
           niftyReturn1mPct,
         });
         const nextRs = niftyRs.available ? niftyRs.relativeStrength : null;
@@ -3227,8 +3227,10 @@ export class NsePipelineEngine {
                   gain3dPct,
                 });
 
-                const niftyRs = computeNiftyRelativeStrength({
-                  stockCloses: closes,
+                const niftyRs = computeNiftyRelativeStrengthForHistory({
+                  stockHistory: hist,
+                  marketSessionDates: this.sessionDates,
+                  targetDate: eodDate,
                   niftyReturn1mPct: this.getNiftyReturn1mPctForDate(eodDate),
                 });
 
@@ -4801,8 +4803,10 @@ export class NsePipelineEngine {
             : null,
       });
 
-      const niftyRs = computeNiftyRelativeStrength({
-        stockCloses: closes,
+      const niftyRs = computeNiftyRelativeStrengthForHistory({
+        stockHistory: history,
+        marketSessionDates: this.sessionDates,
+        targetDate: latest.date,
         niftyReturn1mPct: this.getNiftyReturn1mPctForDate(latest.date),
       });
 
