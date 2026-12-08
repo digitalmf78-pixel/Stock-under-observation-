@@ -130,3 +130,40 @@ test('paper-trade sync restore atomically enforces open position and portfolio c
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }
 });
+
+test('paper-trade sync refuses to overwrite persisted records with inconsistent realized P&L', async () => {
+  const previousCwd = process.cwd();
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-corrupt-audit-'));
+  const dataDirectory = path.join(temporaryRoot, 'data', 'research');
+  const tradesFile = path.join(dataDirectory, 'paper_trades.json');
+  fs.mkdirSync(dataDirectory, { recursive: true });
+  const malformedClosed = makeTrade({
+    id: 'corrupt-closed',
+    status: 'CLOSED',
+    exitDate: '2026-12-05',
+    exitPrice: 110,
+    exitPriceSource: 'MANUAL',
+    realizedPnlInr: 999,
+    realizedPnlPct: 10,
+    rMultiple: 1,
+    closedAtUtc: '2026-12-05T10:00:00.000Z',
+  });
+  const originalContent = JSON.stringify({
+    updatedAtUtc: '2026-12-08T10:00:00.000Z',
+    trades: [malformedClosed],
+    deletedIds: [],
+  }, null, 2);
+  fs.writeFileSync(tradesFile, originalContent, 'utf8');
+
+  try {
+    process.chdir(temporaryRoot);
+    await assert.rejects(
+      syncPaperTrades({ clientTrades: [], fetchLive: false }),
+      /Refusing to overwrite corrupted JSON store paper_trades\.json/
+    );
+    assert.equal(fs.readFileSync(tradesFile, 'utf8'), originalContent);
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
