@@ -3872,7 +3872,7 @@ export async function recommendStocksWithOpenAnalysis(options?: {
     if (row.liquidityPass) filtersPassed.push('Liquidity >= ₹1.5 Cr');
     else filtersFailedOrMissing.push('Liquidity < ₹1.5 Cr');
 
-    if (f.hardRejectPass) filtersPassed.push('Phase 3 Hard Reject PASS (All Gates)');
+    if (f.hardRejectPass) filtersPassed.push(`Available Phase 3 Hard Gates PASS (${f.hardRejectPassCount}/${f.hardRejectAvailableCount})`);
     else {
       filtersPassed.push(`${f.hardRejectPassCount}/7 Fundamental Gates Pass`);
       for (const reason of f.hardRejectReasons) filtersFailedOrMissing.push(reason);
