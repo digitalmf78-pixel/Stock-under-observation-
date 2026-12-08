@@ -43,6 +43,7 @@ import { InstitutionalFootprintDashboard } from './components/InstitutionalFootp
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
+import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from './utils/scannerReloadNotice';
 import {
   authFetch,
   getAuthStateSnapshot,
@@ -318,34 +319,23 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = await parseJsonResponseSafe<{
+      const json = await parseJsonResponseSafe<ScannerReloadNoticePayload & {
         reloaded?: boolean;
-        latestSessionDate?: string;
-        downloadedDates?: string[];
-        message?: string;
         error?: string;
-        archivePersistence?: {
-          status?: 'TRIGGERED' | 'NOT_CONFIGURED' | 'FAILED';
-          message?: string;
-          workflowUrl?: string;
-        };
       }>(res);
       await fetchOverview(false);
       setScannerReloadSeq((n) => n + 1);
       setStockRefreshSeq((n) => n + 1);
-      const archiveQueued = json.archivePersistence?.status === 'TRIGGERED';
-      setScannerNotice({
-        tone: archiveQueued ? 'ok' : 'warn',
-        text: [
-          json.message || `Scanner reloaded through EOD ${json.latestSessionDate || ''}.`,
-          json.archivePersistence?.message ||
-            'Permanent GitHub archive status was not returned by the server.',
-        ].join(' '),
-      });
+      setScannerNotice(buildScannerReloadNotice(json));
     } catch (err) {
+      // The server may have refreshed the EOD pipeline before a later step failed.
+      // Refresh visible state and child views even for a partial HTTP failure.
+      void fetchOverview(false);
+      setScannerReloadSeq((n) => n + 1);
+      setStockRefreshSeq((n) => n + 1);
       setScannerNotice({
         tone: 'err',
-        text: `Full scanner reload failed: ${(err as Error).message}`,
+        text: `Full scanner reload failed or partially completed: ${(err as Error).message}. Current views were refreshed from server state where available.`,
       });
     } finally {
       setScannerReloading(false);
