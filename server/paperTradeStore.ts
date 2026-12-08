@@ -21,6 +21,7 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
+import { resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -664,13 +665,6 @@ export async function createPaperBuyTrade(input: {
     }
   }
 
-  let qty = Number(input.quantity);
-  if (!Number.isFinite(qty) || qty <= 0) {
-    qty = Math.max(1, Math.floor(25000 / entryPrice));
-  } else {
-    qty = Math.max(1, Math.round(qty));
-  }
-
   const stopRaw = Number(input.stopLoss);
   const stopLoss =
     Number.isFinite(stopRaw) && stopRaw > 0
@@ -682,6 +676,7 @@ export async function createPaperBuyTrade(input: {
     Number.isFinite(targetRaw) && targetRaw > 0
       ? Number(targetRaw.toFixed(2))
       : Number((entryPrice * 1.15).toFixed(2));
+  const validatedLevels = validatePaperBuyRiskLevels(entryPrice, stopLoss, targetPrice);
 
   const nowUtc = new Date().toISOString();
   const trade: PaperTrade = {
@@ -693,7 +688,7 @@ export async function createPaperBuyTrade(input: {
         ? input.strategyTag.trim().slice(0, 50)
         : 'v3 Bot',
     status: 'OPEN',
-    quantity: qty,
+    quantity: 1,
     entryDate: toIstDateIso(),
     entryPrice,
     entryPriceSource,
@@ -711,18 +706,26 @@ export async function createPaperBuyTrade(input: {
     closedAtUtc: null,
   };
 
-  await withWriteLock(async () => {
+  const allocatedTrade = await withWriteLock(async () => {
     const file = loadPaperTradesFile(true);
-    const nextTrades = [trade, ...file.trades];
+    const allocation = resolvePaperBuyAllocation(entryPrice, input.quantity, file.trades);
+    const nextTrade: PaperTrade = {
+      ...trade,
+      quantity: allocation.quantity,
+      stopLoss: validatedLevels.stopLoss,
+      targetPrice: validatedLevels.targetPrice,
+    };
+    const nextTrades = [nextTrade, ...file.trades];
     atomicWriteJson(paperTradesPath(), {
       updatedAtUtc: nowUtc,
       trades: nextTrades,
       deletedIds: file.deletedIds || [],
     });
+    return nextTrade;
   });
 
   const portfolio = await listPaperPortfolioSummary({ fetchLive: true });
-  return { trade, portfolio };
+  return { trade: allocatedTrade, portfolio };
 }
 
 export async function closePaperSellTrade(
