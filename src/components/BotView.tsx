@@ -1406,6 +1406,7 @@ export const BotView: React.FC<BotViewProps> = ({
                 <label className="block text-slate-400 mb-1 font-medium">Total Capital (₹)</label>
                 <input
                   type="number"
+                  min={0}
                   value={riskCapital}
                   onChange={(e) => setRiskCapital(Number(e.target.value))}
                   className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-slate-100 font-mono"
@@ -1416,6 +1417,7 @@ export const BotView: React.FC<BotViewProps> = ({
                 <input
                   type="number"
                   step="0.1"
+                  min={0}
                   value={riskPercentage}
                   onChange={(e) => setRiskPercentage(Number(e.target.value))}
                   className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-slate-100 font-mono"
@@ -1433,17 +1435,27 @@ export const BotView: React.FC<BotViewProps> = ({
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>Risk Budget:</span>
-                  <span className="text-amber-400">₹{(riskCapital * (riskPercentage / 100)).toFixed(2)}</span>
+                  <span className="text-amber-400">
+                    {riskSizer?.available && riskSizer.riskBudgetInr !== null
+                      ? `₹${riskSizer.riskBudgetInr.toFixed(2)}`
+                      : 'N/A'}
+                  </span>
                 </div>
                 <div className="flex justify-between text-white font-bold pt-1.5 border-t border-slate-800">
                   <span>Buy Quantity:</span>
                   <span className="text-emerald-400 text-sm">
-                    {Math.floor((riskCapital * (riskPercentage / 100)) / Math.max(riskModalItem.closePrice - riskModalItem.phase7Risk.stopLoss, 0.01))} Shares
+                    {riskSizer?.available && riskSizer.buyQuantity !== null
+                      ? `${riskSizer.buyQuantity} Shares`
+                      : 'N/A'}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>Position Value:</span>
-                  <span>₹{(Math.floor((riskCapital * (riskPercentage / 100)) / Math.max(riskModalItem.closePrice - riskModalItem.phase7Risk.stopLoss, 0.01)) * riskModalItem.closePrice).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                  <span>
+                    {riskSizer?.available && riskSizer.positionValueInr !== null
+                      ? `₹${riskSizer.positionValueInr.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+                      : 'N/A'}
+                  </span>
                 </div>
               </div>
             </div>
