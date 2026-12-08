@@ -1,0 +1,89 @@
+export const PAPER_TRADING_MAX_OPEN_POSITIONS = 4;
+export const PAPER_TRADING_MAX_POSITION_CAPITAL_INR = 25_000;
+export const PAPER_TRADING_MAX_PORTFOLIO_CAPITAL_INR = 100_000;
+
+export interface PaperTradingOpenPosition {
+  status: 'OPEN' | 'CLOSED';
+  entryPrice: number;
+  quantity: number;
+}
+
+export interface PaperBuyAllocation {
+  quantity: number;
+  positionCapitalInr: number;
+  openPositionCount: number;
+  openCapitalInr: number;
+  remainingCapitalInr: number;
+}
+
+/**
+ * Resolve and enforce the existing paper-allocation limits server-side.
+ * Price must already be normalized to paise (two decimals).
+ */
+export function resolvePaperBuyAllocation(
+  entryPrice: number,
+  requestedQuantity: unknown,
+  trades: PaperTradingOpenPosition[]
+): PaperBuyAllocation {
+  if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
+    throw new Error('Paper BUY entry price must be finite and greater than zero.');
+  }
+
+  const autoQuantity =
+    requestedQuantity === undefined || requestedQuantity === null || requestedQuantity === ''
+      ? true
+      : false;
+
+  let quantity: number;
+  if (autoQuantity) {
+    quantity = Math.floor(PAPER_TRADING_MAX_POSITION_CAPITAL_INR / entryPrice);
+    if (quantity < 1) {
+      throw new Error('No whole share fits within the ₹25,000 default paper-position allocation.');
+    }
+  } else {
+    const requested = Number(requestedQuantity);
+    if (!Number.isFinite(requested) || requested <= 0 || !Number.isInteger(requested)) {
+      throw new Error('Paper BUY quantity must be a positive whole number of shares.');
+    }
+    quantity = requested;
+  }
+
+  const positionCapitalPaise = Math.round(entryPrice * 100) * quantity;
+  const maxPositionCapitalPaise = PAPER_TRADING_MAX_POSITION_CAPITAL_INR * 100;
+  if (positionCapitalPaise > maxPositionCapitalPaise) {
+    throw new Error('Paper BUY position capital exceeds the ₹25,000 per-position allocation cap.');
+  }
+
+  const openTrades = trades.filter((trade) => trade.status === 'OPEN');
+  let openCapitalPaise = 0;
+  for (const trade of openTrades) {
+    if (
+      !Number.isFinite(trade.entryPrice) ||
+      trade.entryPrice <= 0 ||
+      !Number.isFinite(trade.quantity) ||
+      trade.quantity <= 0 ||
+      !Number.isInteger(trade.quantity)
+    ) {
+      throw new Error('Existing open paper-trade allocation data is invalid; new BUY is blocked.');
+    }
+    openCapitalPaise += Math.round(trade.entryPrice * 100) * trade.quantity;
+  }
+
+  if (openTrades.length >= PAPER_TRADING_MAX_OPEN_POSITIONS) {
+    throw new Error('Maximum four open paper positions are already allocated.');
+  }
+
+  const totalAfterBuyPaise = openCapitalPaise + positionCapitalPaise;
+  const maxPortfolioCapitalPaise = PAPER_TRADING_MAX_PORTFOLIO_CAPITAL_INR * 100;
+  if (totalAfterBuyPaise > maxPortfolioCapitalPaise) {
+    throw new Error('Paper BUY would exceed the ₹1,00,000 total open-portfolio capital cap.');
+  }
+
+  return {
+    quantity,
+    positionCapitalInr: Number((positionCapitalPaise / 100).toFixed(2)),
+    openPositionCount: openTrades.length,
+    openCapitalInr: Number((openCapitalPaise / 100).toFixed(2)),
+    remainingCapitalInr: Number(((maxPortfolioCapitalPaise - totalAfterBuyPaise) / 100).toFixed(2)),
+  };
+}
