@@ -405,11 +405,14 @@ export function calculateMarketAlignedLatestRvol(
 
   const byDate = new Map<string, number | null>();
   for (const row of rows) {
-    if (!row.date || row.date > asOfDate) continue;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
-        !Number.isFinite(Date.parse(`${row.date}T00:00:00Z`)) ||
-        new Date(`${row.date}T00:00:00Z`).toISOString().slice(0, 10) !== row.date ||
-        !sessionSet.has(row.date)) return null;
+    if (
+      !row.date ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+      !Number.isFinite(Date.parse(`${row.date}T00:00:00Z`)) ||
+      new Date(`${row.date}T00:00:00Z`).toISOString().slice(0, 10) !== row.date
+    ) return null;
+    if (row.date > asOfDate) continue;
+    if (!sessionSet.has(row.date)) return null;
     const v = row.volume;
     const normalizedVolume = isFiniteNumber(v) && v >= 0 ? v : null;
     if (byDate.has(row.date)) {
