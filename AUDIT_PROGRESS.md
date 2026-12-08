@@ -12,9 +12,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 ## Current scope
 - Product: NSE V8 scanner only
 - Branch: `main`
-- Current source revision: `c504f88ac6de7ded77ace93cee3e31659c8b1adb`
+- Current source revision: `85aae213ba5fe49522f12c825bb1478b1b654f0b`
 - Current module: Module 5 — Liquidity / Turnover (dedicated audit in progress)
-- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, and 7 Market Regime / Sector Strength are verified with green CI. Module 5 turnover/volume pair validation and expected-session missing-file guards are under CI; thresholds and IPO/missing-vs-zero semantics remain under review. No ECMS work.
+- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, 4 RVOL / Volume, and 7 Market Regime / Sector Strength are verified with green CI. Turnover/volume pair validation and expected-session missing-file guards are merged; IPO adaptive window now requires explicit verified listing-date provenance. Threshold and missing-vs-zero review remains in progress. No ECMS work.
 
 ## Module register
 
@@ -24,7 +24,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
-| 5 | Liquidity / Turnover | AUDIT IN PROGRESS — SOURCE + ARCHIVE INTEGRITY | Turnover/volume must be consistent; duplicate rows must agree; expected NSE session dates are retained and missing/invalid Bhavcopy files block affected windows. Thresholds and IPO/missing-vs-zero semantics remain under review. |
+| 5 | Liquidity / Turnover | AUDIT IN PROGRESS — IPO PROVENANCE GUARD | Turnover/volume consistency and missing-file window guards are merged. Adaptive 2–20-session IPO averaging now requires an explicit verified listing-date flag; unverified first-observed dates cannot shorten the baseline. Thresholds and missing-vs-zero semantics remain under review. |
 | 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT PENDING | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |

@@ -23,6 +23,12 @@ function isFiniteNumber(value: NumericInput): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
 /**
  * Calculates Simple Moving Average over the first `period` entries of `values`.
  * Returns `null` if insufficient entries or if any entry is `null`, `undefined`, or `NaN`.
@@ -411,7 +417,9 @@ export function calculateMarketAlignedRvolSeries(
 
 /**
  * Computes 20-session average turnover (in Cr) anchored strictly to actual NSE trading sessions
- * ending on `asOfDate` (or adaptive `2..20` sessions since listing for recent IPOs).
+ * ending on `asOfDate`. An adaptive `2..20`-session IPO window is allowed only when the caller
+ * explicitly supplies a source-verified listing date; unverified first-observed dates do not shorten
+ * the required 20-session window.
  *
  * - A missing stock row on a validated NSE session contributes `0` over the full NSE session count.
  * - A missing/invalid Bhavcopy session file must be supplied through `unavailableSessionDates` and
@@ -427,7 +435,8 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   isIpo: boolean,
   lookback = 20,
   listingDateIso?: string,
-  unavailableSessionDates: ReadonlyArray<string> = []
+  unavailableSessionDates: ReadonlyArray<string> = [],
+  listingDateVerified = false
 ): number | null {
   assertValidPeriod(lookback, 'Turnover');
   const sessions = normalizeMarketSessionDates(marketSessionDates);
@@ -435,10 +444,8 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   if (asOfIdx < 0) return null;
 
   const byDate = new Map<string, { turnoverLacs: number; volume: number } | null>();
-  let earliestRowDate = '';
   for (const row of rows) {
     if (!row.date || row.date > asOfDate) continue;
-    if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const t = row.turnoverLacs;
     const v = row.volume;
     const validPair =
@@ -467,17 +474,19 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   if (!byDate.has(asOfDate)) return null;
 
   let startIdx = asOfIdx - lookback + 1;
-  if (isIpo) {
-    const anchorDate =
-      listingDateIso && listingDateIso <= asOfDate ? listingDateIso : earliestRowDate;
-    let firstActiveIdx = 0;
-    if (anchorDate) {
-      const idx = sessions.findIndex((d) => d >= anchorDate);
-      if (idx >= 0) firstActiveIdx = idx;
-    }
+  if (isIpo && listingDateVerified) {
+    if (
+      !listingDateIso ||
+      !isValidIsoCalendarDate(listingDateIso) ||
+      listingDateIso > asOfDate
+    ) return null;
+    const firstActiveIdx = sessions.findIndex((d) => d >= listingDateIso);
+    if (firstActiveIdx < 0) return null;
     startIdx = Math.max(0, asOfIdx - lookback + 1, firstActiveIdx);
     if (asOfIdx - startIdx + 1 < 2) return null;
   } else if (startIdx < 0) {
+    // An IPO label or first-observed Bhavcopy date without field-level listing-date
+    // provenance cannot reduce the minimum sample below the full lookback.
     return null;
   }
 
