@@ -856,10 +856,16 @@ export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
     const parsed = new Date(value + 'T00:00:00.000Z');
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   };
-  const isValidIsoTimestamp = (value: unknown): value is string =>
-    typeof value === 'string' &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value) &&
-    Number.isFinite(Date.parse(value));
+  const isValidIsoTimestamp = (value: unknown): value is string => {
+    if (typeof value !== 'string') return false;
+    const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/);
+    if (!match || !isValidIsoDate(match[1])) return false;
+    const parsed = Date.parse(value);
+    if (!Number.isFinite(parsed)) return false;
+    const normalizedFraction = (match[5] ?? '').padEnd(3, '0');
+    const expected = match[1] + 'T' + match[2] + ':' + match[3] + ':' + match[4] + '.' + normalizedFraction + 'Z';
+    return new Date(parsed).toISOString() === expected;
+  };
 
   if (
     !id ||
