@@ -1,0 +1,70 @@
+import type { BhavcopyHealthReport } from '../types/trading.ts';
+
+export interface ScannerReloadNoticePayload {
+  message?: string;
+  latestSessionDate?: string;
+  downloadedDates?: string[];
+  repairedDates?: string[];
+  unavailableDates?: string[];
+  todayIstIso?: string;
+  todayPublishedYet?: boolean;
+  bhavcopyHealth?: Pick<
+    BhavcopyHealthReport,
+    'dataContinuityStatus' | 'missingSessionCount' | 'invalidFileCount' | 'latestExpectedEodDate'
+  > | null;
+  archivePersistence?: {
+    status?: 'TRIGGERED' | 'NOT_CONFIGURED' | 'FAILED';
+    message?: string;
+    workflowUrl?: string;
+  } | null;
+}
+
+export interface ScannerReloadNotice {
+  tone: 'ok' | 'warn';
+  text: string;
+}
+
+/** Surface partial EOD/archive refresh outcomes instead of treating a completed reload as fully green. */
+export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): ScannerReloadNotice {
+  const health = payload.bhavcopyHealth ?? null;
+  const todayIsNotExpectedYet =
+    Boolean(payload.todayIstIso) &&
+    payload.todayPublishedYet === false &&
+    Boolean(health?.latestExpectedEodDate) &&
+    health!.latestExpectedEodDate < payload.todayIstIso!;
+  const unavailableDates = (payload.unavailableDates ?? []).filter(
+    (date) => !(todayIsNotExpectedYet && date === payload.todayIstIso)
+  );
+  const healthIncomplete = !health || health.dataContinuityStatus !== 'COMPLETE';
+  const dataIncomplete = unavailableDates.length > 0 || healthIncomplete;
+  const archiveTriggered = payload.archivePersistence?.status === 'TRIGGERED';
+
+  const mainMessage =
+    payload.message || `Scanner reloaded through EOD ${payload.latestSessionDate || ''}.`;
+  const dataWarnings: string[] = [];
+  if (unavailableDates.length > 0) {
+    const preview = unavailableDates.slice(0, 3).join(', ');
+    const more = unavailableDates.length > 3 ? ` (+${unavailableDates.length - 3} more)` : '';
+    dataWarnings.push(
+      `Partial Bhavcopy catch-up: ${unavailableDates.length} unavailable session(s): ${preview}${more}.`
+    );
+  }
+  if (healthIncomplete) {
+    dataWarnings.push(
+      health
+        ? `Bhavcopy archive continuity remains ${health.dataContinuityStatus} (missing ${health.missingSessionCount}, invalid ${health.invalidFileCount}).`
+        : 'Bhavcopy health report was not returned; archive completeness is unverified.'
+    );
+  }
+
+  const repairedCount = payload.repairedDates?.length ?? 0;
+  const repairMessage = repairedCount > 0 ? `Repaired ${repairedCount} Bhavcopy file(s).` : '';
+  const archiveMessage =
+    payload.archivePersistence?.message ||
+    'Permanent GitHub archive status was not returned by the server.';
+
+  return {
+    tone: archiveTriggered && !dataIncomplete ? 'ok' : 'warn',
+    text: [mainMessage, ...dataWarnings, repairMessage, archiveMessage].filter(Boolean).join(' '),
+  };
+}
