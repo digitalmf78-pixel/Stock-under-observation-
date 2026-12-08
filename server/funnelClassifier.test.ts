@@ -343,15 +343,15 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
 
     const counts = computeFunnelTierCounts(classifiedRows);
     assert.equal(counts.tier1ReadyCount, 26);
-    assert.equal(counts.tier2AccumulationCount, 28);
+    assert.equal(counts.tier2AccumulationCount, 27, 'Conflicting duplicate T2_0 is quarantined');
     assert.equal(counts.tier3RvolWatchCount, 91);
-    assert.equal(counts.tieredWatchlistCount, 145);
+    assert.equal(counts.tieredWatchlistCount, 144);
 
     const metrics = computeSequentialFunnelMetrics(classifiedRows);
     assert.equal(metrics.tier1ReadyCount, 26);
-    assert.equal(metrics.tier2AccumulationCount, 28);
+    assert.equal(metrics.tier2AccumulationCount, 27, 'Conflicting duplicate T2_0 is quarantined');
     assert.equal(metrics.tier3RvolWatchCount, 91);
-    assert.equal(metrics.tieredWatchlistCount, 145);
+    assert.equal(metrics.tieredWatchlistCount, 144);
   });
 });
 
