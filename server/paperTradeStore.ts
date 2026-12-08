@@ -949,6 +949,7 @@ export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
     ) {
       return null;
     }
+    if (r.exitDate < r.entryDate || Date.parse(r.closedAtUtc) < Date.parse(r.createdAtUtc)) return null;
     normalizedExitPrice = Number(r.exitPrice.toFixed(2));
     exitPriceSource = r.exitPriceSource;
     exitDate = r.exitDate;
