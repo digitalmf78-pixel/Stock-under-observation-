@@ -1014,11 +1014,11 @@ export function evaluateBreakoutConfirmation(params: {
   const alignedPrice = alignHistoryToSessions(
     params.history,
     params.marketSessionDates,
-    26,
+    31,
     params.asOfDate
   );
-  if (!alignedPrice || alignedPrice.length !== 26 || alignedPrice.some((bar) => bar === null)) {
-    return unavailable('A complete, conflict-free set of 26 consecutive NSE session price rows is required.');
+  if (!alignedPrice || alignedPrice.length !== 31 || alignedPrice.some((bar) => bar === null)) {
+    return unavailable('A complete, conflict-free set of 31 consecutive NSE session price rows is required for the 25-session resistance and recent retest window.');
   }
 
   const firstDate = alignedPrice[0]?.date ?? '';
@@ -1047,7 +1047,7 @@ export function evaluateBreakoutConfirmation(params: {
     return unavailable('One or more breakout price rows contain missing, non-finite, non-positive, or inconsistent OHLC values.');
   }
 
-  const priorHighs = valid.slice(0, 25).map((bar) => bar.high as number);
+  const priorHighs = valid.slice(-26, -1).map((bar) => bar.high as number);
   const currentResistance = Math.max(...priorHighs);
 
   // A retest is confirmed only when a prior breakout occurred in the last five
