@@ -542,3 +542,10 @@ Initial observations (not final findings):
 - Focused run #19 (`47998949243`) on `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7` is in progress; it must verify Funnel/RVOL tests, EMA/RSI tests, typecheck/lint, and independent build.
 - Full CI Run #533 (`47998911276`) on `f82183fc520ad52cedd101776365569e91f35465` had passed NSE Security Master validation, Typecheck, and Lint; full test step was still running at this ledger update. Run #534 (`47998949218`) on current head `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7` was also in progress.
 - No production code or Stock Selection behavior changed in this verification round. PR #43 remains Draft/Open/Unmerged; main unchanged. Current audit remains open pending latest focused and full CI results.
+## Focused verification result — Run #19
+
+- Focused audit Run #19 (`47998949243`) on commit `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7`: SUCCESS.
+- Official NSE Security Master validation, Typecheck, Lint, full `server/funnelClassifier.test.ts`, targeted Market-aligned RVOL calendar/source-integrity subtest, EMA21/RSI14 and series-provenance regression tests all passed.
+- Independent production build job also passed.
+- Full CI Run #534 (`47998949218`) on the same code head had passed NSE Security Master validation, Typecheck, and Lint; complete repository test suite was still running, with Build pending. Full CI PASS is not yet claimed.
+- No production logic changes were made; test fixture/expectation corrections and workflow test coverage only. PR #43 remains Draft/Open/Unmerged; main unchanged.
