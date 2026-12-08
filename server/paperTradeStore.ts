@@ -337,6 +337,9 @@ function summarizeStrategyStats(
 ): PaperStrategyStat {
   const openList = trades.filter((t) => t.status === 'OPEN');
   const closed = trades.filter((t) => t.status === 'CLOSED');
+  const openMtmComplete = openList.every(
+    (t) => t.currentPrice !== null && t.currentPriceSource !== 'DATA NOT AVAILABLE' && t.unrealizedPnlInr !== null
+  );
   const wins = closed.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
   const losses = closed.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
 
@@ -381,7 +384,7 @@ function summarizeStrategyStats(
       : null;
 
   const roiPct =
-    capitalDeployedInr > 0
+    capitalDeployedInr > 0 && openMtmComplete
       ? Number(((netPnlInr / capitalDeployedInr) * 100).toFixed(2))
       : null;
 
@@ -404,6 +407,7 @@ function summarizeStrategyStats(
     avgRMultiple,
     profitFactor:
       grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : grossWin > 0 ? 99 : null,
+    openMtmComplete,
   };
 }
 
@@ -498,6 +502,9 @@ export async function listPaperPortfolioSummary(options?: {
 
   const openTrades = markedAll.filter((t) => t.status === 'OPEN');
   const closedTrades = markedAll.filter((t) => t.status === 'CLOSED');
+  const openMtmComplete = openTrades.every(
+    (t) => t.currentPrice !== null && t.currentPriceSource !== 'DATA NOT AVAILABLE' && t.unrealizedPnlInr !== null
+  );
   const wins = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
   const losses = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
 
@@ -540,7 +547,7 @@ export async function listPaperPortfolioSummary(options?: {
       ? Number(((totalRealizedPnlInr / closedInvestedCapitalInr) * 100).toFixed(2))
       : null;
   const totalRoiPct =
-    totalInvestedCapitalInr > 0
+    totalInvestedCapitalInr > 0 && openMtmComplete
       ? Number(((netPnlInr / totalInvestedCapitalInr) * 100).toFixed(2))
       : null;
 
@@ -577,6 +584,7 @@ export async function listPaperPortfolioSummary(options?: {
       totalInvestedCapitalInr,
       realizedRoiPct,
       totalRoiPct,
+      openMtmComplete,
     },
     byStrategy,
   };
