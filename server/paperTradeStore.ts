@@ -850,6 +850,7 @@ export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
     r.entryPriceSource === 'MANUAL' || r.entryPriceSource === 'LIVE_YAHOO' || r.entryPriceSource === 'NSE_EOD'
       ? r.entryPriceSource
       : null;
+  const strategyTag = typeof r.strategyTag === 'string' ? r.strategyTag.trim() : '';
 
   const isValidIsoDate = (value: unknown): value is string => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -876,6 +877,8 @@ export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
     entryPrice <= 0 ||
     quantity === null ||
     !entryPriceSource ||
+    !strategyTag ||
+    strategyTag.length > 50 ||
     !isValidIsoDate(r.entryDate) ||
     !isValidIsoTimestamp(r.createdAtUtc)
   ) {
@@ -924,7 +927,7 @@ export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
     id: id.slice(0, 80),
     symbol: symbol.slice(0, 24),
     sector: typeof r.sector === 'string' && r.sector.trim() ? r.sector.trim().slice(0, 60) : 'Unclassified',
-    strategyTag: typeof r.strategyTag === 'string' && r.strategyTag.trim() ? r.strategyTag.trim().slice(0, 50) : 'Manual',
+    strategyTag,
     status,
     quantity,
     entryDate: r.entryDate,
