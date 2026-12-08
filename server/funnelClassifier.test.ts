@@ -9,6 +9,7 @@ import {
   isDelivQtyExpanding,
   partitionFunnelTiers,
   resolveValidatedDeliveryCategory,
+  resolveEffectiveSwingTier,
   type SequentialFunnelRowInput,
   type SwingTierCriteriaInput,
 } from './funnelClassifier.ts';
@@ -243,6 +244,31 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     assert.equal(counts.tier2AccumulationCount, 2);
     assert.equal(counts.tier3RvolWatchCount, 2);
     assert.equal(counts.noneCount, 1);
+  });
+});
+
+describe('Effective tier resolution ignores cached display labels', () => {
+  it('recomputes tier filters from current evidence instead of trusting stored swingTier', () => {
+    const staleT1 = {
+      symbol: 'STALE_T1',
+      swingTier: 'TIER_1_READY' as const,
+      ...baseT1Candidate({ rvol: 1.2, changePct: 1.0, rsi14: 60 }),
+    };
+    assert.equal(resolveEffectiveSwingTier(staleT1), 'TIER_2_ACCUMULATION');
+
+    const staleT2 = {
+      symbol: 'STALE_T2',
+      swingTier: 'TIER_2_ACCUMULATION' as const,
+      ...baseT1Candidate({ deliveryCategory: 'NONE', aboveEma21: false, rvol: 1.8, changePct: 1.0 }),
+    };
+    assert.equal(resolveEffectiveSwingTier(staleT2), 'TIER_3_RVOL_WATCH');
+
+    const staleT3 = {
+      symbol: 'STALE_T3',
+      swingTier: 'TIER_3_RVOL_WATCH' as const,
+      ...baseT1Candidate({ liquidityPass: false }),
+    };
+    assert.equal(resolveEffectiveSwingTier(staleT3), 'NONE');
   });
 });
 
