@@ -924,7 +924,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               {sellingTrade.entryPrice.toFixed(2)})
             </div>
             <div className="text-[11px] text-amber-800">
-              Leave Exit Price blank to auto-sell at latest Yahoo Live checking price (or EOD fallback).
+              Leave Exit Price blank for a freshness-checked Yahoo quote or NSE EOD fallback. If neither is valid, enter a manual exit price.
             </div>
           </div>
           <div>
