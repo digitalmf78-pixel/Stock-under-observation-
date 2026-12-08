@@ -15,6 +15,7 @@ import {
 import { extractOfficialFootprintFundamentals, institutionalFootprintStore, selectAndAllocateFinalCandidates } from './institutionalFootprintStore.ts';
 import type { InstitutionalFootprintRecord } from '../src/types/institutionalFootprint.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
+import { calculateEmaSeries } from './technicalIndicators.ts';
 
 function generateMockHistory(count = 70, basePrice = 100, turnoverCr = 15): DailyBhavRow[] {
   const rows: DailyBhavRow[] = [];
@@ -362,6 +363,77 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
 
     assert.ok(struct.priceStructureScore.value >= 0 && struct.priceStructureScore.value <= 15);
     assert.ok(volConf.volumeConfirmationScore.value >= 0 && volConf.volumeConfirmationScore.value <= 15);
+  });
+
+  await t.test('2A. Price Structure uses aligned sessions, exact EMA slope timing, and honest availability', () => {
+    const history = generateMockHistory(60, 100, 15);
+    history.forEach((bar, index) => {
+      const close = index < 50 ? 100 : 103.1;
+      bar.open = close;
+      bar.close = close;
+      bar.high = close + 1;
+      bar.low = close - 1;
+    });
+    // This is the 25th completed session before the latest session and must be included in resistance.
+    history[34].high = 200;
+    const sessions = history.map((bar) => bar.date);
+    const asOfDate = history[history.length - 1].date;
+
+    const structure = evaluatePriceStructure(history, sessions, [], asOfDate);
+    const ema50Series = calculateEmaSeries(history.map((bar) => bar.close), 50);
+    const ema50Now = ema50Series[ema50Series.length - 1] as number;
+    const ema50TenSessionsAgo = ema50Series[ema50Series.length - 11] as number;
+    assert.ok(ema50Now > ema50TenSessionsAgo * 1.01);
+    assert.equal(structure.ema50Slope.value, 'RISING', 'Slope must compare with the value exactly 10 sessions earlier');
+    assert.equal(structure.higherLowStructure.value, true);
+    assert.equal(structure.higherHighHigherLow.value, null, 'Higher-low evidence must not be mislabeled as HHHL');
+    assert.equal(
+      structure.distanceFromResistancePct.value,
+      Number((((200 - 103.1) / 103.1) * 100).toFixed(2)),
+      'Resistance must include all 25 completed sessions before the latest bar'
+    );
+    assert.ok(structure.priceStructureScore.value !== null);
+
+    const missingArchiveDate = sessions[30];
+    const missingArchive = evaluatePriceStructure(
+      history.filter((bar) => bar.date !== missingArchiveDate),
+      sessions.filter((date) => date !== missingArchiveDate),
+      [missingArchiveDate],
+      asOfDate
+    );
+    assert.equal(missingArchive.priceStructureScore.value, null);
+    assert.equal(missingArchive.ema50Slope.value, 'NOT_AVAILABLE');
+
+    const missingSecurityRow = evaluatePriceStructure(
+      history.filter((bar) => bar.date !== sessions[30]),
+      sessions,
+      [],
+      asOfDate
+    );
+    assert.equal(missingSecurityRow.priceStructureScore.value, null);
+
+    const conflictingDuplicate = evaluatePriceStructure(
+      [...history, { ...history[10], close: 99 }],
+      sessions,
+      [],
+      asOfDate
+    );
+    assert.equal(conflictingDuplicate.priceStructureScore.value, null);
+
+    const invalidOhlc = evaluatePriceStructure(
+      history.map((bar, index) => index === 59 ? { ...bar, close: Number.NaN } : bar),
+      sessions,
+      [],
+      asOfDate
+    );
+    assert.equal(invalidOhlc.priceStructureScore.value, null);
+
+    const insufficient = evaluatePriceStructure(history.slice(0, 59), sessions.slice(0, 59));
+    assert.equal(insufficient.priceStructureScore.value, null);
+    assert.equal(insufficient.ema20PriceRelation.value, 'NOT_AVAILABLE');
+
+    const staleAsOf = evaluatePriceStructure(history, sessions, [], '2026-04-01');
+    assert.equal(staleAsOf.priceStructureScore.value, null, 'A later as-of date without an EOD row must not reuse stale EMA values');
   });
 
   await t.test('3. Risk Fundamentals enforces hard vetoes (R:R < 1:2 and T2T series)', () => {
