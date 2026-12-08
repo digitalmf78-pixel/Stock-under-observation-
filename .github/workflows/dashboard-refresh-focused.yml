@@ -11,6 +11,8 @@ on:
       - src/components/OverviewView.tsx
       - src/utils/scannerReloadNotice.ts
       - src/utils/scannerReloadNotice.test.ts
+      - src/utils/fundamentalRefreshNotice.ts
+      - src/utils/fundamentalRefreshNotice.test.ts
       - tests/nsePipeline.test.ts
       - .github/workflows/dashboard-refresh-focused.yml
   pull_request:
@@ -23,6 +25,8 @@ on:
       - src/components/OverviewView.tsx
       - src/utils/scannerReloadNotice.ts
       - src/utils/scannerReloadNotice.test.ts
+      - src/utils/fundamentalRefreshNotice.ts
+      - src/utils/fundamentalRefreshNotice.test.ts
       - tests/nsePipeline.test.ts
       - .github/workflows/dashboard-refresh-focused.yml
   workflow_dispatch:
@@ -57,6 +61,8 @@ jobs:
           tests/nsePipeline.test.ts
       - name: Full Scanner Reload partial-data notice regressions
         run: bunx tsx --test src/utils/scannerReloadNotice.test.ts
+      - name: Batch fundamental refresh result status regressions
+        run: bunx tsx --test src/utils/fundamentalRefreshNotice.test.ts
 
   independent-build:
     runs-on: ubuntu-latest
