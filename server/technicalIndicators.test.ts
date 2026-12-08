@@ -305,11 +305,11 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
       null
     );
     assert.equal(
-      calculateMarketAlignedLatestRvol([...rows, { date: '2026-10-22', volume: 1000 }], sessions, sessions[20]),
+      calculateMarketAlignedLatestRvol([...rows, { date: '2026-09-30', volume: 1000 }], sessions, sessions[20]),
       null
     );
     assert.equal(
-      calculateMarketAlignedRvolSeries([...rows, { date: '2026-10-22', volume: 1000 }], sessions).size,
+      calculateMarketAlignedRvolSeries([...rows, { date: '2026-09-30', volume: 1000 }], sessions).size,
       0
     );
   });
