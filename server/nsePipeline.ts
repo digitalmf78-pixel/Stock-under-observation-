@@ -4441,20 +4441,17 @@ export class NsePipelineEngine {
           );
 
       // 20-Session RVOL aligned to actual NSE trading sessions (requires >=21 sessions: 20 prior + 1 current)
-      const rvol = calculateMarketAlignedLatestRvol(
+      const calculatedRvol = calculateMarketAlignedLatestRvol(
         history,
         this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         20
       );
-      const rvolBand: RvolBand =
-        hasSeriesIssue || !recentHistoryComplete
-          ? 'WAIT_FOR_DATA'
-          : rvol === null
-            ? 'WAIT_FOR_DATA'
-            : rvol > 1.5
-              ? 'HIGH'
-              : 'LOW';
+      // The numeric field is the tier classifier's source of truth. Never retain a
+      // computable-looking RVOL while the row is explicitly marked WAIT_FOR_DATA.
+      const rvol: number | null =
+        hasSeriesIssue || !recentHistoryComplete ? null : calculatedRvol;
+      const rvolBand: RvolBand = resolveRvolBandFromEvidence(rvol);
 
       // 20-Session Delivery Quantity Ratio aligned to prior 20 NSE trading sessions (includes valid 0s, preserves nulls)
       const delivQtyEval = evaluateDeliveryQuantityRatio(
