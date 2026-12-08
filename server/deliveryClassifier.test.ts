@@ -391,7 +391,7 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
   it('excludes prior non-EQ series from the EQ delivery quantity baseline', () => {
     const rows: DeliveryQuantityInput[] = [
       ...prior20Dates.map((date, idx) =>
-        idx < 10
+        idx < 15
           ? { date, delivQty: 1000, volume: 5000, series: 'EQ' }
           : { date, delivQty: 9000, volume: 10000, series: 'BE' }
       ),
@@ -400,8 +400,8 @@ describe('Priority 3: Delivery Quantity Baseline (evaluateDeliveryQuantityRatio 
 
     const result = evaluateDeliveryQuantityRatio(rows, sessions25, asOfDate, false);
     assert.equal(result.status, 'OK');
-    assert.equal(result.activeValidCount, 10);
-    assert.equal(result.unknownCount, 10);
+    assert.equal(result.activeValidCount, 15);
+    assert.equal(result.unknownCount, 5);
     assert.equal(result.baselineAvgDelivQty, 1000);
     assert.equal(result.ratio, 2);
   });
@@ -988,11 +988,17 @@ describe('Stock selection Delivery A OR B eligibility helper', () => {
 
 
 describe('Delivery quantity ratio calendar integrity', () => {
-  const sessions = Array.from({ length: 22 }, (_, idx) =>
-    new Date(Date.parse('2026-10-01T00:00:00Z') + idx * 86_400_000)
-      .toISOString()
-      .slice(0, 10)
-  );
+  // Actual NSE Capital Market sessions: weekdays excluding the official 2026-10-02
+  // and 2026-10-20 market holidays. 2026-10-31 is intentionally not a session.
+  const sessions = [
+    '2026-10-01',
+    '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08', '2026-10-09',
+    '2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16',
+    '2026-10-19',
+    '2026-10-21', '2026-10-22', '2026-10-23',
+    '2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30',
+    '2026-11-02', '2026-11-03',
+  ];
   const asOfDate = sessions[sessions.length - 1];
   const rows = sessions.map((date, idx) => ({
     date,
