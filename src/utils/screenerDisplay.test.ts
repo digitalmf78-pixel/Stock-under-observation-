@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCurrentDeliveryABCategory } from './screenerDisplay.ts';
+import { formatDeliveryCategoryLabel, isCurrentDeliveryABCategory } from './screenerDisplay.ts';
 
 describe('Current Delivery A/B UI eligibility', () => {
   it('accepts only latest-five-session A categories', () => {
@@ -11,5 +11,8 @@ describe('Current Delivery A/B UI eligibility', () => {
     assert.equal(isCurrentDeliveryABCategory('WAIT_FOR_DATA'), false);
     assert.equal(isCurrentDeliveryABCategory(null), false);
     assert.equal(isCurrentDeliveryABCategory('LEGACY_UNKNOWN'), false);
+    const legacyLabel = formatDeliveryCategoryLabel('B_ONLY');
+    assert.equal(legacyLabel.label, 'Legacy B · Not Eligible');
+    assert.equal(legacyLabel.shortLabel, 'Legacy B');
   });
 });
