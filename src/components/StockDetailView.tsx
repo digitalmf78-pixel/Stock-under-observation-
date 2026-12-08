@@ -1111,7 +1111,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   : 'N/A'}
               </div>
             </div>
-            <div>
+            <div title="Targets use a ₹0.50 minimum risk/share floor; displayed R:R uses the actual entry-to-stop distance.">
               <div className="text-[10px] font-sans text-slate-500">Target 2</div>
               <div className="font-semibold text-slate-900 mt-0.5">
                 {actionPlan.target2Price !== null
