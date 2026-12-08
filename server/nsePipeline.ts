@@ -511,12 +511,17 @@ export class NsePipelineEngine {
           date: typeof bar?.date === 'string' ? bar.date : '',
           close: bar?.close,
         }));
-        const allRowsValid = normalized.every((bar) =>
-          /^\d{4}-\d{2}-\d{2}$/.test(bar.date) &&
-          typeof bar.close === 'number' &&
-          Number.isFinite(bar.close) &&
-          bar.close > 0
-        );
+        const allRowsValid = normalized.every((bar) => {
+          const dateMs = Date.parse(`${bar.date}T00:00:00Z`);
+          return (
+            /^\d{4}-\d{2}-\d{2}$/.test(bar.date) &&
+            Number.isFinite(dateMs) &&
+            new Date(dateMs).toISOString().slice(0, 10) === bar.date &&
+            typeof bar.close === 'number' &&
+            Number.isFinite(bar.close) &&
+            bar.close > 0
+          );
+        });
         if (!allRowsValid) continue;
 
         let strictlyAscending = true;
