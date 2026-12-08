@@ -441,6 +441,7 @@ Initial observations (not final findings):
 - PR #34 remains open and unmerged; no merge to `main` was performed.
 - Funnel count follow-up: corrected stale '30-Day' wording to latest-five-session validation and added a regression proving legacy `B_ONLY` cannot inflate Delivery A/B union, Step 2, T2, or total tiered counts. Commits: `786130da1e14514944686ac17a1696942237d2f7`, `37ce7f08f63a334f52b30bd659398bf184b5be36`.
 - Tier evidence follow-up: added fail-closed regression tests for missing EMA21 with low RVOL, infinite turnover, NaN delivery quantity ratio, and non-finite RSI (invalid RSI blocks T1 but does not incorrectly demote otherwise-valid T2). Test commit: `138099cf3717c0359557095cc8bb32aaa3ee45d7`.
+- Overview count/label audit: corrected the stale `30-Day` / `30D A/B` labels to latest-five-session wording. Tier summary now uses the sequential Stage-5 counts consistently; when universe-wide recomputed tier counts disagree with sequential Stage-5 counts, the dashboard displays an explicit integrity warning instead of silently mixing totals. UI commit: `eae03e8782ec8a3730e11ad83ccce9b35f73d9e6`.
 - Remaining work: audit every T1/T2/T3 eligibility input, stale/missing data behavior, funnel monotonicity, counts, and UI consistency independently.
 
 
