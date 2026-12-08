@@ -98,7 +98,10 @@ export function resolveValidatedDeliveryCategory(
 
   // The raw category is calculated only after the latest five consecutive valid EQ
   // sessions are present. Do not add a second 30-session sample-size or rolling-streak gate.
-  // A_ONLY and A_AND_B qualify; B_ONLY is accepted only for legacy compatibility.
+  // B_ONLY cannot be produced by the current five-session definition (if all five days pass,
+  // their average necessarily passes too). Treat persisted legacy B_ONLY labels as NONE.
+  if (raw === 'B_ONLY') return 'NONE';
+
   return raw;
 }
 
