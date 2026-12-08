@@ -13,9 +13,9 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
 - Main sync target: `0b2da0e127155e0847365d9929173e7d4f90b831`
-- Current source revision: `9f9a0852e4700221c36ada00db1f32186d9030ed`
-- Current module: Module 11 — Capital Allocation / Paper Trading; begin the execution and sizing source-to-UI audit after Module 10 closure recorded below.
-- Status: Modules 1–10 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8 and Module 10 risk/entry display corrections. Module 11 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
+- Current source revision (Module 11 code verification head): `54f9b8783a13a8962166c6616c948c49d7d77db7`
+- Current module: Module 12 — Dashboard / Data Refresh; Module 11 closure is recorded below.
+- Status: Modules 1–11 have verified audit records, including PR #43 follow-ups for Modules 3, 6, and 8, Module 10 risk/entry display corrections, and Module 11 Paper Trading integrity/display corrections. Module 12 is the next sequential audit. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No ECMS work.
 
 ## Module register
 
@@ -31,8 +31,8 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 8 | T1 / T2 / T3 classification | FIX VERIFIED — CI GREEN | Current tier recomputation, source evidence consistency, Delivery A/B display categories, liquidity N/A semantics, and selected-series Stock Detail RVOL display verified. |
 | 9 | Final Swing Selection / Ranking | FIX VERIFIED — CI GREEN | Pre-score candidate count, successfully analyzed count, displayed strict-pass count, fundamental hard-gate wording/evidence counts, and filter-chip overflow visibility corrected; ranking formulas and ordering unchanged. |
 | 10 | Entry / SL / Target / R:R | FIX VERIFIED — CI GREEN | EOD signal target R:R basis aligned to Entry Zone High; action-plan R:R uses actual stop distance with stable rounding; risk prefill/results fail closed; BotView risk sizing reachable, accurately labeled, and quarantined for unverified seams; Quick Paper BUY target/level guards and source labels corrected. No stock-selection thresholds or scoring rules changed. | |
-| 11 | Capital Allocation / Paper Trading | IN_PROGRESS | Sequential audit begins after Module 10 verified closure; review Paper BUY entry override, quantity sizing, exposure caps, and trade records. | |
-| 12 | Dashboard / Data Refresh | NOT_STARTED | |
+| 11 | Capital Allocation / Paper Trading | FIX VERIFIED — CI GREEN | Entry-price provenance, BUY sizing/exposure checks, SELL metrics, client restore allocation enforcement, strict persisted-record validation, vault P&L recomputation, daily realized-vs-open-MTM UI semantics, and Profit Factor zero-loss semantics verified on exact code head 54f9b878. Explicit-quantity allocation behavior preserved. | |
+| 12 | Dashboard / Data Refresh | IN_PROGRESS | Start only after Module 11 full CI and audit footprint verified. |
 | — | Fundamentals / Deep Dive | DEFERRED | Review after NSE V8 core scanner stabilizes |
 | — | ECMS | OUT_OF_SCOPE | Explicitly deferred by user |
 
@@ -686,4 +686,42 @@ Initial observations (not final findings):
 - **Module 10 — Entry / SL / Target / R:R: AUDIT + DATA/UI FIX + FOOTPRINT VERIFIED.**
 - Deferred boundary observations for Module 11: Paper BUY may refresh entry price with a live quote while stop/target are plan-generated; recommended-pick suggested-size percentage is display-only in the client payload; actual quantity/exposure-cap behavior requires the Module 11 execution audit.
 - PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Proceed sequentially to Module 11; do not merge until every required module audit and footprint is complete.
+
+## Module 11 — Capital Allocation / Paper Trading
+
+### Source-to-UI audit scope
+Reviewed Paper BUY entry-price selection/provenance, default and explicit quantity allocation, four-open-position and ₹1 lakh total exposure enforcement, Paper SELL exit facts/realized metrics, client-vault sync/restore, JSON persistence/backup validation, portfolio analytics, and Paper Trading UI display.
+
+### Findings and fixes
+- Browser local-vault ISO date validation had over-escaped regex tokens, rejecting valid ISO dates/timestamps. Corrected the regexes and added calendar/time round-trip validation.
+- Client-to-server restore sanitization previously supplied defaults for missing execution facts (date/source/strategy) and could normalize incomplete closed records. Restore now fails closed for missing/invalid entry/exit price provenance, dates/timestamps, strategy attribution, risk levels, and exit chronology; closed P&L metrics are recomputed from validated entry/exit facts.
+- Server persisted-paper-trade file validation previously checked only the top-level object. It now validates each trade’s required facts and ensures stored realized P&L/Pct/R-multiple match recomputed values. Corrupt non-empty stores fail closed when no valid backup exists rather than silently presenting an empty portfolio.
+- Client-only OPEN trade restoration previously bypassed the existing allocation resolver. Restore now reuses the same four-open-position and ₹1 lakh total exposure guards; an invalid restore is rejected before the JSON store is written.
+- Paper SELL could concatenate entry and exit notes beyond the client/server sanitizer’s accepted limit. Combined notes are now capped at 600 characters so valid closed records remain reloadable.
+- Browser vault closed-trade realized P&L, realized percentage, and R multiple are recomputed from validated execution facts instead of trusting inconsistent cached metrics.
+- Paper Trading’s “Today’s P&L” KPI previously combined today’s realized closed-trade P&L with open-position MTM measured since entry, mixing periods. The headline and ROI now use only today’s realized trades; open MTM is separately labeled “since entry” and displays N/A when marks are incomplete.
+- Profit Factor previously used an arbitrary 99 sentinel when gross loss was zero. The sentinel was removed; the API carries an explicit infinite-PF state and the UI renders infinity only when gross profit exists and gross loss is zero.
+- Existing allocation behavior was preserved: auto quantity uses the ₹25,000 default position allocation; explicitly supplied quantities may exceed that per-position default but remain bounded by the four-open-position and ₹1 lakh total open-portfolio caps. This behavior is encoded in existing allocation tests and was not changed.
+- No NSE V8 stock-selection filters, scoring/ranking formulas, tier criteria, signal thresholds, or selection behavior were changed.
+
+### Files changed
+- server/paperTradeStore.ts
+- server/paperTradeSync.ts
+- Added server/paperTradeStore.test.ts
+- server/paperTradeSync.test.ts
+- src/utils/paperTradeClient.ts
+- src/utils/paperTradeClient.test.ts
+- Added src/utils/paperTradeClientStats.ts
+- Added src/utils/paperTradeClientStats.test.ts
+- src/components/PaperTradingPanel.tsx
+- src/types/trading.ts
+- Added .github/workflows/paper-trade-focused.yml
+
+### Verification and closure
+- Final code verification head: 54f9b8783a13a8962166c6616c948c49d7d77db7.
+- Full CI Run 48045138143 on exact head 54f9b87: SUCCESS — official NSE Security Master validation, Typecheck, Lint, full repository tests (428 passed, 0 failed, 2 skipped), and Production Build passed.
+- Paper Trading focused workflow Run 48045127954 on exact head 54f9b87: SUCCESS — Typecheck, Lint, Paper Trading execution/allocation/provenance/sync/vault regressions, and independent Build passed.
+- EMA21/RSI14 focused workflow Run 48045138370 on exact head 54f9b87: SUCCESS.
+- Module 11 — Capital Allocation / Paper Trading: AUDIT + DATA/UI FIX + FOOTPRINT VERIFIED.
+- PR #43 remains Draft/Open/Unmerged; main remains unchanged. Proceed sequentially to Module 12 — Dashboard / Data Refresh; do not merge until all required module audits and footprints are complete.
 
