@@ -77,6 +77,8 @@ test('browser vault sanitizer preserves valid trade facts without inventing defa
   assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ entryPrice: 0 })), null);
   assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ entryDate: 'not-a-date' })), null);
   assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ createdAtUtc: '' })), null);
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ createdAtUtc: '2026-02-30T10:00:00.000Z' })), null);
+  assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ createdAtUtc: '2026-12-01T25:00:00.000Z' })), null);
   assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ entryPriceSource: undefined })), null);
   assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ stopLoss: 100 })), null);
 });
