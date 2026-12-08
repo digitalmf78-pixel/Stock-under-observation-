@@ -435,3 +435,11 @@ Initial observations (not final findings):
 - Regression coverage: 10/20 active observations is blocked; 15/20 is accepted; an archive-missing session blocks the ratio. Existing 5-missing/15-valid and 9-active insufficient-data cases remain covered.
 - CI follow-up: the first CI after synchronizing main failed TypeScript before tests. Fixed the seven-argument delivery evaluator call signature and test fixture type mismatches (required traded-volume fields and legacy `B_ONLY` fixture typing). Latest CI is pending; no tests/build are claimed as passed until it completes.
 - Current PR #34 remains open and unmerged. GitHub reports the branch is mergeable; no merge was performed.
+
+### RVOL — market-session calendar and source-date integrity audit
+- Finding: market-aligned RVOL reused a permissive shared calendar normalizer that silently removed duplicate session dates and accepted malformed dates. Source rows with malformed/off-calendar dates could also be ignored or distort the per-date RVOL series; blank source dates were silently skipped by the latest-RVOL calculation.
+- Fix: added RVOL-specific strict session normalization. Duplicate, malformed, or impossible calendar dates now fail closed. For the latest calculation, malformed/blank source dates and any source date on/before the as-of date that is absent from the supplied NSE calendar return `null`; future rows remain outside the as-of calculation. The per-date series returns an empty map for malformed/off-calendar source evidence.
+- Duplicate observations: identical same-session volume rows remain acceptable; conflicting valid/invalid or differing volumes invalidate that session and cannot produce a latest RVOL value.
+- Thresholds/formula unchanged: 20 prior NSE sessions plus current session, current volume divided by the arithmetic mean of the prior 20 sessions; zero baseline/current volume remains non-computable. RVOL HIGH remains strictly >1.5x.
+- Regression tests: valid 21-session calculation, duplicate/impossible calendar rejection, malformed/blank/off-calendar source-date rejection, and conflicting same-session duplicate rejection.
+- CI: pending for latest head. No test/build pass is claimed until GitHub Actions completes.
