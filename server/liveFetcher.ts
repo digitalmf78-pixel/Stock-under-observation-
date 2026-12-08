@@ -679,7 +679,7 @@ export function loadNseTradingCalendar(rootDir: string = process.cwd()): NseTrad
 }
 
 export function isNseTradingDay(isoDate: string, calendar?: NseTradingCalendarData): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return false;
+  if (!isValidCalendarIso(isoDate)) return false;
   const cal = calendar ?? loadNseTradingCalendar();
   if (cal.specialSessions.has(isoDate)) return true;
   const d = new Date(`${isoDate}T00:00:00Z`);
