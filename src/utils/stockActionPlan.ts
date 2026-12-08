@@ -43,6 +43,11 @@ function round2(value: number): number {
   return Number(value.toFixed(2));
 }
 
+function roundRewardRiskRatio(value: number): number {
+  // Add a tiny decimal tolerance to prevent binary floating-point midpoints rounding down.
+  return Number((Math.round((value + 1e-12) * 10) / 10).toFixed(1));
+}
+
 export function computeEstimatedHoldingWindow(params: {
   refPrice: number | null;
   stopLoss: number | null;
@@ -260,17 +265,17 @@ export function deriveStockActionPlan(
 
   const rewardRiskRatio =
     refPrice !== null && targetPrice !== null && liveRiskPerShare !== null
-      ? Number(Math.max(0, (targetPrice - refPrice) / liveRiskPerShare).toFixed(1))
+      ? roundRewardRiskRatio(Math.max(0, (targetPrice - refPrice) / liveRiskPerShare))
       : null;
 
   const target1RewardRisk =
     refPrice !== null && target1Price !== null && liveRiskPerShare !== null
-      ? Number(Math.max(0, (target1Price - refPrice) / liveRiskPerShare).toFixed(1))
+      ? roundRewardRiskRatio(Math.max(0, (target1Price - refPrice) / liveRiskPerShare))
       : null;
 
   const target2RewardRisk =
     refPrice !== null && target2Price !== null && liveRiskPerShare !== null
-      ? Number(Math.max(0, (target2Price - refPrice) / liveRiskPerShare).toFixed(1))
+      ? roundRewardRiskRatio(Math.max(0, (target2Price - refPrice) / liveRiskPerShare))
       : null;
 
   const isOverextended = hasLivePrice
