@@ -869,6 +869,14 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                         <span>{actionPlan.stanceLabel}</span>
                       </span>
                     )}
+                    {data.summary.deliveryCategory === 'B_ONLY' && (
+                      <span
+                        title="Legacy Delivery B_ONLY evidence is not a current A/B category. The frozen action-plan stance behavior is preserved."
+                        className="inline-flex items-center px-2 py-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md"
+                      >
+                        Legacy Delivery B_ONLY
+                      </span>
+                    )}
                     {quotePresentation && (
                       <div className="inline-flex flex-wrap items-center gap-2 font-mono tabular-nums">
                         <span className="text-base sm:text-lg font-bold text-slate-900">
