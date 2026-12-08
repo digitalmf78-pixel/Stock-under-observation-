@@ -57,7 +57,7 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'Delivery Pending',
         shortLabel: 'Pending',
-        description: 'Waiting for 30-day delivery session history',
+        description: 'Waiting for the latest five consecutive NSE trading sessions',
         tone: 'amber',
       };
     default:
