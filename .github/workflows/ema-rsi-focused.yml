@@ -30,6 +30,13 @@ jobs:
         run: bun run typecheck
       - name: Lint
         run: bun run lint
+      - name: Funnel classification fixture-contract regression tests
+        run: bunx tsx --test server/funnelClassifier.test.ts
+      - name: Market-aligned RVOL source-calendar regression tests
+        run: >-
+          bunx tsx --test
+          --test-name-pattern='Market-aligned RVOL calendar and source integrity'
+          server/technicalIndicators.test.ts
       - name: EMA21 RSI14 and series-provenance regression tests
         run: >-
           bunx tsx --test
