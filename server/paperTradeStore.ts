@@ -22,7 +22,7 @@ import {
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { mergeClientClosedPaperTrade } from './paperTradeSync.ts';
-import { resolveAutoPaperTradePrice } from './paperTradePrice.ts';
+import { isEodAtLeastAsRecentAsStaleQuote, resolveAutoPaperTradePrice } from './paperTradePrice.ts';
 import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
@@ -462,7 +462,7 @@ export async function listPaperPortfolioSummary(options?: {
       liveQ?.isStale &&
         eodRow &&
         eodRow.closePrice > 0 &&
-        (!liveQ.marketDateIst || (eodRow.latestDate && liveQ.marketDateIst <= eodRow.latestDate))
+        isEodAtLeastAsRecentAsStaleQuote(liveQ.marketDateIst ?? null, eodRow.latestDate ?? null)
     );
 
     if (liveQ?.available && liveQ.livePrice !== null && !eodIsAtLeastAsRecentAsStaleLive) {
