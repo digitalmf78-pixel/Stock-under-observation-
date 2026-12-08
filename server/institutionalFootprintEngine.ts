@@ -1324,8 +1324,13 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const breakout = evaluateBreakoutConfirmation({
     history: seriesHistory,
     marketSessionDates: params.marketSessionDates,
+    untrustedArchiveSessionDates: params.untrustedArchiveSessionDates,
     asOfDate: deliveryAsOfDate,
   });
+  if (
+    breakout.confirmationScore.value === null &&
+    deliveryEligibility.category !== 'WAIT_FOR_DATA'
+  ) return null;
 
   const latestBar = seriesHistory[seriesHistory.length - 1];
   const latestClose = latestBar?.close;
@@ -1395,7 +1400,8 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const subAccum = accumDist.accumulationScore.value; // max 15
   const subBigPlayer = bigPlayer.bigPlayerConfidenceScore.value; // max 10
   const subRelStr = relStr.relativeStrengthScore.value; // max 10
-  const subBreakout = breakout.confirmationScore.value; // max 10
+  // Missing breakout price evidence contributes no points and cannot be promoted.
+  const subBreakout = breakout.confirmationScore.value ?? 0; // max 10
   const subRiskFund = riskFund.riskFundamentalsScore.value; // max 10
 
   const totalScore = riskFund.vetoTriggered.value
@@ -1404,7 +1410,11 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const clampedTotal = Math.min(100, Math.max(0, totalScore));
 
   let bucket: ActionableFootprintBucket = 'WAIT_FOR_DATA';
-  if (deliveryEligibility.category === 'WAIT_FOR_DATA') {
+  if (
+    deliveryEligibility.category === 'WAIT_FOR_DATA' ||
+    priceStruct.priceStructureScore.value === null ||
+    breakout.confirmationScore.value === null
+  ) {
     bucket = 'WAIT_FOR_DATA';
   } else if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
     bucket = 'DISTRIBUTION_TRAP';
