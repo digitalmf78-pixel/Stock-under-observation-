@@ -5423,8 +5423,7 @@ export class NsePipelineEngine {
     const union = this.screenerRows.filter(
       (r) =>
         r.deliveryCategory === 'A_AND_B' ||
-        r.deliveryCategory === 'A_ONLY' ||
-        r.deliveryCategory === 'B_ONLY'
+        r.deliveryCategory === 'A_ONLY'
     );
     const liqPassInUnion = union.filter((r) => r.liquidityPass);
 
@@ -5436,7 +5435,7 @@ export class NsePipelineEngine {
     };
 
     const topDeliveryMovers = [...this.screenerRows]
-      .filter((r) => r.liquidityPass && (r.swingTier !== 'NONE' || isHighRvolEvidence(r)))
+      .filter((r) => r.liquidityPass && (this.isTieredSwingStock(r) || isHighRvolEvidence(r)))
       .sort((a, b) => {
         const tDiff = tierOrder[a.swingTier] - tierOrder[b.swingTier];
         if (tDiff !== 0) return tDiff;
@@ -5675,7 +5674,7 @@ export class NsePipelineEngine {
 
     const swingTier = (params.swingTier || 'ALL').toUpperCase();
     if (swingTier === 'ANY_SWING') {
-      list = list.filter((r) => r.swingTier !== 'NONE');
+      list = list.filter((r) => this.isTieredSwingStock(r));
     } else if (swingTier === 'T1_T2') {
       list = list.filter(
         (r) => r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
@@ -6831,8 +6830,7 @@ export class NsePipelineEngine {
       }
       if (
         r.deliveryCategory === 'A_AND_B' ||
-        r.deliveryCategory === 'A_ONLY' ||
-        r.deliveryCategory === 'B_ONLY'
+        r.deliveryCategory === 'A_ONLY'
       ) {
         abUnionCount++;
       }
