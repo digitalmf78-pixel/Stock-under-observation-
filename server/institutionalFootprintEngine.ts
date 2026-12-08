@@ -360,11 +360,6 @@ export function evaluatePriceStructure(
       (date) => date >= firstHistoryDate && date <= anchorDate
     )
   );
-  if (untrustedDates.size > 0) {
-    return unavailable(
-      'A missing, invalid, or duplicate Bhavcopy archive session exists inside the EMA/price-structure sample.'
-    );
-  }
 
   const suppliedSessions = marketSessionDates?.length
     ? marketSessionDates
@@ -377,11 +372,19 @@ export function evaluatePriceStructure(
   if (expectedSessions.length < 60) {
     return unavailable('At least 60 consecutive NSE sessions are required for EMA50 and a 10-session slope comparison.');
   }
-  if (expectedSessions[expectedSessions.length - 1] !== anchorDate) {
+  const priceSampleSessions = expectedSessions.slice(-60);
+  if (untrustedDates.has(priceSampleSessions[priceSampleSessions.length - 1]) &&
+      priceSampleSessions[priceSampleSessions.length - 1] === anchorDate) {
+    return unavailable('The requested as-of date is an untrusted Bhavcopy archive session.');
+  }
+  if (priceSampleSessions[priceSampleSessions.length - 1] !== anchorDate) {
     return unavailable('The requested as-of date is not backed by a validated NSE session price row.');
   }
+  if (priceSampleSessions.some((date) => untrustedDates.has(date))) {
+    return unavailable('A missing, invalid, or duplicate Bhavcopy archive session exists inside the 60-session EMA/price-structure sample.');
+  }
 
-  const aligned = alignHistoryToSessions(history, expectedSessions, expectedSessions.length, anchorDate);
+  const aligned = alignHistoryToSessions(history, priceSampleSessions, priceSampleSessions.length, anchorDate);
   if (!aligned || aligned.length !== expectedSessions.length || aligned.some((bar) => bar === null)) {
     return unavailable('One or more NSE sessions are missing a consistent security price row.');
   }
