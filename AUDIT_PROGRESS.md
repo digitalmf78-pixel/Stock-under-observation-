@@ -867,3 +867,10 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Data inventory: main tree has 229 Bhavcopy CSV sessions (9 over 220); audit branch tree has exactly 220. No main-tree delivery CSV exceeds 50 MB.
 - PR #43 branch/main diverged by 299 ahead / 1 behind; current GitHub mergeability false. Do not merge until branch-base sync, fresh full CI, and runtime archive gate pass.
 - Detail footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+### Module 12 — fresh branch/main recheck and footprint (2026-12-08)
+- Rechecked PR #43 / compare: branch head at recheck `4de8223c5e9a03f531aa3c9505cc7a851985f8f1`, current main `f6cea27a4af4729441a01239fab8ed54d1dff369`; diverged 301 ahead / 1 behind, PR mergeable=false. No merge attempted.
+- Inspected the main intervening commit file inventory. It contains live-data/cache/snapshot/signal-history and backup updates alongside chart/UI code, so integration needs careful data/cache reconciliation; blindly merging risks overwriting fresher main-side persisted data.
+- Latest detailed audit footprint commit: `febdf3e7f36749d379e7c71fbb4bc22502674615`, file `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+- Module 12 remains IN_PROGRESS; runtime archive evidence and safe branch reconciliation/fresh CI/mergeability remain open. No other module started; main untouched; selection logic unchanged.
