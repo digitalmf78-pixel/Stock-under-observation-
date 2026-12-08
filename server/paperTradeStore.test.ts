@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import type { PaperTrade } from '../src/types/trading.ts';
-import { sanitizeIncomingPaperTrade } from './paperTradeStore.ts';
+import { sanitizeIncomingPaperTrade, syncPaperTrades } from './paperTradeStore.ts';
 
 function makeTrade(overrides: Partial<PaperTrade> = {}): PaperTrade {
   return {
@@ -87,4 +90,43 @@ test('incoming paper-trade sync requires complete validated exit facts for close
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitDate: 'bad-date' })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, closedAtUtc: null })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitPrice: 0 })), null);
+});
+
+test('paper-trade sync restore atomically enforces open position and portfolio caps', async () => {
+  const previousCwd = process.cwd();
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-sync-audit-'));
+  const dataDirectory = path.join(temporaryRoot, 'data', 'research');
+  const tradesFile = path.join(dataDirectory, 'paper_trades.json');
+  fs.mkdirSync(dataDirectory, { recursive: true });
+  const existingTrades = Array.from({ length: 3 }, (_, index) =>
+    makeTrade({ id: `server-open-${index}`, entryPrice: 100, quantity: 250 })
+  );
+  fs.writeFileSync(tradesFile, JSON.stringify({
+    updatedAtUtc: '2026-12-08T10:00:00.000Z',
+    trades: existingTrades,
+    deletedIds: [],
+  }), 'utf8');
+
+  try {
+    process.chdir(temporaryRoot);
+    const validRestore = makeTrade({ id: 'client-restored', entryPrice: 100, quantity: 250 });
+    const result = await syncPaperTrades({ clientTrades: [validRestore], fetchLive: false });
+    assert.equal(result.restoredCount, 1);
+
+    const persistedAfterValidRestore = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+    assert.equal(persistedAfterValidRestore.trades.length, 4);
+
+    const fifthOpen = makeTrade({ id: 'client-fifth-open', entryPrice: 100, quantity: 1 });
+    await assert.rejects(
+      syncPaperTrades({ clientTrades: [fifthOpen], fetchLive: false }),
+      /Maximum four open paper positions/
+    );
+
+    const persistedAfterRejectedRestore = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+    assert.equal(persistedAfterRejectedRestore.trades.length, 4);
+    assert.equal(persistedAfterRejectedRestore.trades.some((trade: PaperTrade) => trade.id === 'client-fifth-open'), false);
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
 });
