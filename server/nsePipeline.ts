@@ -6114,7 +6114,7 @@ export class NsePipelineEngine {
         rsi14 = rawRsi !== null ? Number(rawRsi.toFixed(2)) : null;
       }
 
-      const rawRvol = rvolMap.get(row.date) ?? null;
+      const rawRvol = selectedSeriesRows.has(row) ? rvolMap.get(row.date) ?? null : null;
       const rvol = rawRvol !== null ? Number(rawRvol.toFixed(2)) : null;
       return {
         ...row,
