@@ -189,6 +189,8 @@ test('Paper SELL preserves capped entry and exit notes and remains valid in the 
     assert.equal(closed.trade.status, 'CLOSED');
     assert.equal(closed.trade.exitPriceSource, 'MANUAL');
     assert.equal(closed.trade.realizedPnlInr, 100);
+    assert.equal(closed.portfolio.stats.profitFactor, null);
+    assert.equal(closed.portfolio.byStrategy[0].profitFactor, null);
     assert.equal(closed.trade.notes.length, 600);
 
     const persisted = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
