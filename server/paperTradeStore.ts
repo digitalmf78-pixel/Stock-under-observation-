@@ -56,11 +56,47 @@ function atomicWriteJson(filePath: string, data: PaperTradesFile): void {
   });
 }
 
-function isPaperTradesShape(val: unknown): val is Partial<PaperTradesFile> {
-  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+function isStoredPaperTradeRecordShape(raw: unknown): boolean {
+  const normalized = sanitizeIncomingPaperTrade(raw);
+  if (!normalized || !raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const record = raw as Partial<PaperTrade>;
+  return (
+    record.id === normalized.id &&
+    record.symbol === normalized.symbol &&
+    record.sector === normalized.sector &&
+    record.strategyTag === normalized.strategyTag &&
+    record.status === normalized.status &&
+    record.quantity === normalized.quantity &&
+    record.entryDate === normalized.entryDate &&
+    record.entryPrice === normalized.entryPrice &&
+    record.entryPriceSource === normalized.entryPriceSource &&
+    record.stopLoss === normalized.stopLoss &&
+    record.targetPrice === normalized.targetPrice &&
+    record.exitDate === normalized.exitDate &&
+    record.exitPrice === normalized.exitPrice &&
+    record.exitPriceSource === normalized.exitPriceSource &&
+    record.realizedPnlInr === normalized.realizedPnlInr &&
+    record.realizedPnlPct === normalized.realizedPnlPct &&
+    record.rMultiple === normalized.rMultiple &&
+    record.notes === normalized.notes &&
+    record.createdAtUtc === normalized.createdAtUtc &&
+    record.closedAtUtc === normalized.closedAtUtc
+  );
 }
 
-function loadPaperTradesFile(throwOnCorruptWithoutBackup = false): PaperTradesFile {
+function isPaperTradesShape(val: unknown): val is Partial<PaperTradesFile> {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
+  const payload = val as Partial<PaperTradesFile>;
+  return (
+    typeof payload.updatedAtUtc === 'string' &&
+    Array.isArray(payload.trades) &&
+    payload.trades.every(isStoredPaperTradeRecordShape) &&
+    (payload.deletedIds === undefined ||
+      (Array.isArray(payload.deletedIds) && payload.deletedIds.every((id) => typeof id === 'string')))
+  );
+}
+
+function loadPaperTradesFile(throwOnCorruptWithoutBackup = true): PaperTradesFile {
   const parsed = readJsonSafe<Partial<PaperTradesFile>>(
     paperTradesPath(),
     { updatedAtUtc: '', trades: [], deletedIds: [] },
@@ -651,6 +687,7 @@ export async function createPaperBuyTrade(input: {
 }): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary }> {
   const sym = input.symbol.trim().toUpperCase();
   if (!sym) throw new Error('Symbol is required.');
+  if (sym.length > 24) throw new Error('Paper-trade symbol must be at most 24 characters.');
   const detail = nsePipeline.getStockDetail(sym);
 
   const suppliedEntryPrice = resolveOptionalPositivePrice(input.entryPrice, 'Paper BUY entry price');
@@ -693,7 +730,7 @@ export async function createPaperBuyTrade(input: {
   const trade: PaperTrade = {
     id: crypto.randomUUID(),
     symbol: sym,
-    sector: detail?.summary.providerSector || 'Unclassified',
+    sector: typeof detail?.summary.providerSector === 'string' && detail.summary.providerSector.trim() ? detail.summary.providerSector.trim().slice(0, 60) : 'Unclassified',
     strategyTag:
       typeof input.strategyTag === 'string' && input.strategyTag.trim()
         ? input.strategyTag.trim().slice(0, 50)
