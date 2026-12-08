@@ -13,7 +13,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Working branch: `audit/rvol-duplicate-volume-guard` (PR #34; not merged)
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 6 — EMA / Technical Structure (dedicated audit next; shared duplicate-session safeguards already added)
+- Current module: Module 8 — T1 / T2 / T3 classification (dedicated audit next; Module 6 EMA / Technical Structure is verified)
 - Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
 
 ## Module register
@@ -25,7 +25,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Duplicate-date RVOL/OBV/VWAP/turnover guards and Footprint volume evidence checks are on PR #34; see Module 4 audit below. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Exact 20D/60D medians, configurable threshold validation, missing/invalid archive-session fail-closed windows, and fixed-score-band rationale verified on PR #34. No thresholds changed. |
-| 6 | EMA / Technical Structure | PARTIAL SHARED-GUARD FIX — DEDICATED AUDIT NEXT | Duplicate-date normalization protects Footprint price-structure/breakout consumers; EMA formulas and full technical setup rules remain unaudited. |
+| 6 | EMA / Technical Structure | FIX VERIFIED — CI GREEN | SMA-seeded EMA20/50, 50-session minimum, 10-session EMA50 slope availability, pivot-based higher-low, session-aligned resistance/breakout, optional retest evidence, positive-volume RVOL, and strict EMA21 setup gate verified on PR #34. Original thresholds/score weights preserved. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
@@ -351,4 +351,41 @@ Initial observations (not final findings):
 - No default or configurable liquidity thresholds, scoring bands, tier thresholds, or position-sizing rules were changed. The score explanation was corrected; the undefined stability metric is unavailable.
 - PR #34 remains open and unmerged. No merge to `main` was performed.
 - Next: Module 6 — EMA / Technical Structure. Audit EMA calculations, as-of/session alignment, missing-data behavior, and all technical setup conditions independently.
+
+## Module 6 — EMA / Technical Structure
+
+### Reviewed
+- `server/technicalIndicators.ts`: SMA-seeded EMA series and shared EMA calculation.
+- `server/institutionalFootprintEngine.ts`: price structure, EMA20/EMA50 relation, EMA50 slope, pivot-low evidence, resistance, breakout/retest, and breakout RVOL.
+- `server/nsePipeline.ts`: Screener EMA values and the technical-signal EMA21 gate.
+- `src/types/institutionalFootprint.ts`: explicit unavailable states for price-structure and breakout evidence.
+- `server/institutionalFootprintEngine.test.ts` and `server/technicalIndicators.test.ts`: formula, session-alignment, and regression coverage.
+
+### Findings and fixes on PR #34
+1. **EMA seed and date alignment:** Price Structure now uses the shared SMA-seeded EMA implementation. The 50-session EMA seed remains the original minimum; the 10-session EMA50 slope is `NOT_AVAILABLE` until 60 aligned sessions exist. The existing ±1% slope band is unchanged.
+2. **False higher-low / HHHL claim:** The former first-vs-last 10-session low comparison was not a confirmed swing-low pattern. Higher-low evidence now requires two confirmed local pivot lows (two bars on each side); the existing 2% tolerance is retained. `higherHighHigherLow` remains `NOT AVAILABLE` because a separate higher-high pivot detector is not implemented. No HHHL claim is fabricated.
+3. **Price Structure session integrity:** The sample is aligned to the latest 50–60 validated NSE sessions. Conflicting duplicate-date rows, missing security rows, invalid OHLC, an untrusted archive session inside the active sample, or a requested as-of date without a matching EOD row produce unavailable evidence. Missing archive dates outside the active 60-session sample do not unnecessarily block the calculation.
+4. **Resistance and breakout:** The original 26-session minimum is preserved (25 prior sessions plus the current session). Resistance is calculated from the 25 preceding validated sessions. Conflicts, missing rows, invalid OHLC, or untrusted archive dates inside this core sample make breakout evidence unavailable.
+5. **Retest is separate evidence:** A confirmed retest needs five additional prior sessions (31 sessions total). If that extra lookback is unavailable or untrusted, retest is `NOT AVAILABLE`; the valid 26-session resistance/breakout evidence is retained. The unchanged ±1.5% retest band and score weights are preserved. A missing retest cannot qualify `CONFIRMED_SWING`.
+6. **Breakout RVOL:** RVOL requires 20 prior plus one current aligned session, with positive finite volume for every observation. Zero-volume rows do not become valid volume evidence; RVOL remains null.
+7. **Stale EMA / short-history signal gate:** The technical-signal path no longer substitutes a shortened EMA for EMA21 when fewer than 21 traded sessions exist. `aboveEma21` stays null and trend classification is `NOT AVAILABLE`, rather than falsely labeling the stock bearish or allowing the proxy to qualify a setup.
+8. **No score/threshold changes:** Price Structure remains 15 points (4/4/3/4); breakout remains 10 points (4/2/1/3). Existing EMA50 slope band, 2% pivot tolerance, 26-session resistance minimum, and 50-session EMA50 minimum are preserved. The changes improve evidence quality and availability handling only.
+
+### Regression coverage added/updated
+- EMA50 slope compares the latest EMA with the value exactly 10 NSE sessions earlier when 60 sessions exist; at 50–59 sessions, slope is unavailable while the 50-session EMA seed remains usable.
+- Higher-low points require two confirmed pivot lows; HHHL remains null.
+- Missing/invalid/duplicate price sessions and stale as-of dates block Price Structure.
+- Resistance uses the prior 25 validated sessions.
+- 26-session breakout evidence remains available; retest is null without the additional five-session window.
+- Missing archive data inside the core resistance window blocks breakout; an archive gap only in the extra retest window blocks retest alone.
+- Conflicting duplicate breakout rows, invalid OHLC, and stale as-of dates block core breakout evidence.
+- Zero-volume observations cannot produce breakout RVOL.
+- Existing retest, no-retest, short-history EMA, and zero-volume isolation tests remain green.
+
+### Verification status
+- Latest code commit `e32df24db30cedb240f84c86140f5c810b5ce8c9`; CI run `47958133918` SUCCESS.
+- Typecheck PASS, Lint PASS, 329 tests (327 pass, 0 fail, 2 skipped), Vite build PASS.
+- Module 6 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
+- PR #34 remains open and unmerged. No merge to `main` was performed.
+- Next: Module 8 — T1 / T2 / T3 classification. Audit each tier's eligibility gates, data freshness, fail-closed behavior, and UI counts without changing thresholds.
 
