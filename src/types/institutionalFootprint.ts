@@ -102,11 +102,11 @@ export interface RelativeStrengthResult {
 
 export interface BreakoutConfirmationResult {
   resistanceLevel: EpistemologicalField<number | null>;
-  closedAboveResistance: EpistemologicalField<boolean>;
+  closedAboveResistance: EpistemologicalField<boolean | null>;
   rvol: EpistemologicalField<number | null>;
-  strongCandleClose: EpistemologicalField<boolean>;
-  retestConfirmation: EpistemologicalField<boolean>;
-  confirmationScore: EpistemologicalField<number>; // 0 to 10 weighted pts
+  strongCandleClose: EpistemologicalField<boolean | null>;
+  retestConfirmation: EpistemologicalField<boolean | null>;
+  confirmationScore: EpistemologicalField<number | null>; // 0 to 10 weighted pts; null when price-session evidence is incomplete
   rationale: string;
 }
 
