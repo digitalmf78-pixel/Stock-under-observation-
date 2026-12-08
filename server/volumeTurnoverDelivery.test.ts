@@ -232,6 +232,129 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
       calculateMarketAlignedAvgTurnover20DCr(corruptTurnRows, sessions27, asOfDate, false, 20),
       null
     );
+
+    const zeroVolumePositiveTurnover = validZeroRows.map((r, idx) =>
+      idx === 14 ? { ...r, volume: 0, turnoverLacs: 200 } : r
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(zeroVolumePositiveTurnover, sessions27, asOfDate, false, 20),
+      null,
+      'Positive turnover with zero traded quantity is contradictory evidence and must block liquidity'
+    );
+
+    const positiveVolumeZeroTurnover = validZeroRows.map((r, idx) =>
+      idx === 14 ? { ...r, volume: 100_000, turnoverLacs: 0 } : r
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(positiveVolumeZeroTurnover, sessions27, asOfDate, false, 20),
+      null,
+      'Positive traded quantity with zero turnover is contradictory evidence and must block liquidity'
+    );
+
+    const missingVolume = validZeroRows.map((r, idx) =>
+      idx === 14 ? { ...r, volume: null } : r
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(missingVolume, sessions27, asOfDate, false, 20),
+      null,
+      'Known turnover without valid traded quantity must not pass the liquidity calculation'
+    );
+
+    const conflictingSameDateRows = [
+      ...validZeroRows,
+      { ...validZeroRows[13], volume: 110_000 },
+    ];
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(conflictingSameDateRows, sessions27, asOfDate, false, 20),
+      null,
+      'Duplicate same-date rows must agree on both volume and turnover'
+    );
+
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(
+        validZeroRows,
+        sessions27,
+        asOfDate,
+        false,
+        20,
+        undefined,
+        [sessions27[14]]
+      ),
+      null,
+      'A missing or invalid Bhavcopy file inside the 20-session window must block the average'
+    );
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(
+        validZeroRows,
+        sessions27,
+        asOfDate,
+        false,
+        20,
+        undefined,
+        [sessions27[0]]
+      ),
+      1.8,
+      1e-6
+    );
+
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(
+        validZeroRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        sessions27[20],
+        [sessions27[20]]
+      ),
+      null,
+      'A missing Bhavcopy file inside an IPO listing-anchored window must block the average'
+    );
+
+    const recentIpoRows = [
+      { date: sessions27[25], volume: 100_000, turnoverLacs: 200 },
+      { date: sessions27[26], volume: 100_000, turnoverLacs: 300 },
+    ];
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(
+        recentIpoRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        sessions27[25]
+      ),
+      0.25,
+      1e-6
+    );
+    assertClose(
+      calculateMarketAlignedAvgTurnover20DCr(
+        recentIpoRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        sessions27[25],
+        [],
+        true
+      ),
+      2.5,
+      1e-6
+    );
+    assert.equal(
+      calculateMarketAlignedAvgTurnover20DCr(
+        recentIpoRows,
+        sessions27,
+        asOfDate,
+        true,
+        20,
+        undefined,
+        [],
+        true
+      ),
+      null,
+      'Verified adaptive IPO averaging requires an explicit valid listing date'
+    );
   });
 });
 

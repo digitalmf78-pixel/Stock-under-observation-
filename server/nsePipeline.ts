@@ -29,6 +29,7 @@ import {
   calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedLatestRvol,
   calculateMarketAlignedRvolSeries,
+  calculateUpDownVolumeRatio10D,
   calculateMarketAlignedReturnPct,
   calculateWilderRsiSeries,
   type NumericInput,
@@ -149,6 +150,22 @@ function parseBhavDeliveryPct(raw: string | undefined): number | null {
   return n !== null && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null;
 }
 
+function isValidOhlcRange(row: DailyBhavRow): boolean {
+  return (
+    row.high !== null &&
+    row.low !== null &&
+    row.close !== null &&
+    Number.isFinite(row.high) &&
+    Number.isFinite(row.low) &&
+    Number.isFinite(row.close) &&
+    row.high > 0 &&
+    row.low > 0 &&
+    row.close > 0 &&
+    row.high >= row.low &&
+    row.close >= row.low &&
+    row.close <= row.high
+  );
+}
 function isTradedPriceBar(row: DailyBhavRow): boolean {
   return (
     row.close !== null &&
@@ -306,7 +323,6 @@ export class NsePipelineEngine {
   private bseScripSymbols = new Set<string>();
   private latestBhavcopySeriesBySymbol = new Map<string, { date: string; series: string }>();
   private seriesConflictBySymbol = new Map<string, { date: string; series: string[] }>();
-  private yahooEma200BySymbol = new Map<string, { value: number; latestDate: string }>();
   private niftyBenchmarkBars: NiftyBenchmarkBar[] = [];
   private catalystEventsBySymbol = new Map<string, HistoricalCatalystEvent[]>();
   private warmupPromise: Promise<void> | null = null;
@@ -344,7 +360,6 @@ export class NsePipelineEngine {
     this.bseScripSymbols.clear();
     this.latestBhavcopySeriesBySymbol.clear();
     this.seriesConflictBySymbol.clear();
-    this.yahooEma200BySymbol.clear();
     this.niftyBenchmarkBars = [];
     this.catalystEventsBySymbol.clear();
     this.signalSummaryStats = createEmptySignalSummaryStats();
@@ -499,61 +514,6 @@ export class NsePipelineEngine {
     }
   }
 
-  private loadYahooEma200Cache(root: string): void {
-    this.yahooEma200BySymbol.clear();
-    const file = path.join(root, 'data', 'research', 'bot_yahoo_cache.json');
-    if (!fs.existsSync(file)) return;
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<
-        string,
-        { bars?: Array<{ date?: string; close?: number }> }
-      >;
-      if (!parsed || typeof parsed !== 'object') return;
-      for (const [sym, entry] of Object.entries(parsed)) {
-        const bars = Array.isArray(entry?.bars) ? entry.bars : [];
-        if (bars.length < 200) continue;
-
-        const normalized = bars.map((bar) => ({
-          date: typeof bar?.date === 'string' ? bar.date : '',
-          close: bar?.close,
-        }));
-        const allRowsValid = normalized.every((bar) => {
-          const dateMs = Date.parse(`${bar.date}T00:00:00Z`);
-          return (
-            /^\d{4}-\d{2}-\d{2}$/.test(bar.date) &&
-            Number.isFinite(dateMs) &&
-            new Date(dateMs).toISOString().slice(0, 10) === bar.date &&
-            typeof bar.close === 'number' &&
-            Number.isFinite(bar.close) &&
-            bar.close > 0
-          );
-        });
-        if (!allRowsValid) continue;
-
-        let strictlyAscending = true;
-        for (let i = 1; i < normalized.length; i++) {
-          if (normalized[i].date <= normalized[i - 1].date) {
-            strictlyAscending = false;
-            break;
-          }
-        }
-        if (!strictlyAscending) continue;
-
-        const closes = normalized.map((bar) => bar.close as number);
-        const ema200Series = this.computeEmaSeries(closes, 200);
-        const lastVal = ema200Series[ema200Series.length - 1] ?? null;
-        if (lastVal !== null && Number.isFinite(lastVal)) {
-          this.yahooEma200BySymbol.set(sym.trim().toUpperCase(), {
-            value: Number(lastVal.toFixed(2)),
-            latestDate: normalized[normalized.length - 1].date,
-          });
-        }
-      }
-    } catch {
-      // ignore optional cache read errors
-    }
-  }
-
   public isLoaded(): boolean {
     return this.initialized;
   }
@@ -568,6 +528,26 @@ export class NsePipelineEngine {
 
   public isRecentHistoryComplete(): boolean {
     return this.bhavcopyAudit?.recentHistoryComplete ?? false;
+  }
+
+  private getTurnoverSessionEvidence(): {
+    marketSessionDates: string[];
+    unavailableSessionDates: string[];
+  } {
+    const audit = this.bhavcopyAudit;
+    if (!audit) {
+      return {
+        marketSessionDates: this.sessionDates,
+        unavailableSessionDates: [],
+      };
+    }
+    const validDates = new Set(audit.validDates);
+    return {
+      marketSessionDates: audit.expectedTradingSessionDates,
+      unavailableSessionDates: audit.expectedTradingSessionDates.filter(
+        (date) => !validDates.has(date)
+      ),
+    };
   }
 
   public getBhavcopyHealthReport(): BhavcopyHealthReport {
@@ -770,7 +750,6 @@ export class NsePipelineEngine {
     this.mergeScreenerShareholding(root);
     this.loadNseSecurityMaster(root);
     this.loadBseScripSymbols(root);
-    this.loadYahooEma200Cache(root);
     this.loadNiftyBenchmarkCache(root);
     this.loadXbrlFilings(root);
     this.loadBhavcopiesAndBuildScreener(root);
@@ -807,8 +786,7 @@ export class NsePipelineEngine {
         this.mergeScreenerShareholding(root);
         this.loadNseSecurityMaster(root);
         this.loadBseScripSymbols(root);
-        this.loadYahooEma200Cache(root);
-        this.loadNiftyBenchmarkCache(root);
+            this.loadNiftyBenchmarkCache(root);
         await this.yieldToEventLoop();
         this.loadXbrlFilings(root);
         await this.yieldToEventLoop();
@@ -2808,6 +2786,7 @@ export class NsePipelineEngine {
   private generateSignalsForEodDate(eodDate: string, generated: SignalLogEntry[]): void {
     const root = this.getRootDir();
     const recentHistoryComplete = this.isRecentHistoryComplete();
+    const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
     const expectedEntries = this.getExpectedSignalUniverseForEodDate(eodDate);
     const expectedUniverseSize = expectedEntries.length;
     const expectedSymbolSet = new Set(expectedEntries.map((e) => e.sym));
@@ -3038,11 +3017,12 @@ export class NsePipelineEngine {
 
           const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
             hist,
-            this.getExpectedMarketSessionDates(),
+            turnoverSessionEvidence.marketSessionDates,
             eodDate,
             isIpo,
             20,
-            listingAnchorDate
+            listingAnchorDate,
+            turnoverSessionEvidence.unavailableSessionDates
           );
 
           if (avgTurnover20DCr !== null && avgTurnover20DCr >= 1.5) {
@@ -3091,28 +3071,19 @@ export class NsePipelineEngine {
               const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
               const aboveEma21: boolean | null = ema21 !== null ? latest.close > ema21 : null;
 
-              const rsi14 =
-                closes.length >= 15
-                  ? this.computeRsi14(closes, 14)
-                  : isIpo && closes.length >= 4
-                    ? this.computeRsi14(closes, closes.length - 1)
-                    : null;
-              const atr14 =
-                tradedHist.length >= 15
-                  ? this.computeAtr14(tradedHist, 14)
-                  : isIpo && tradedHist.length >= 3
-                    ? this.computeAtr14(tradedHist, Math.max(2, tradedHist.length - 1))
-                    : null;
+              const rsi14 = closes.length >= 15 ? this.computeRsi14(closes, 14) : null;
+              const atr14 = tradedHist.length >= 15 ? this.computeAtr14(tradedHist, 14) : null;
 
               const changePct =
                 latest.prevClose && latest.prevClose > 0
                   ? ((latest.close - latest.prevClose) / latest.prevClose) * 100
                   : null;
-              const highsWindow = tradedHist
-                .slice(-35)
-                .map((d) => d.high ?? d.close ?? 0)
-                .filter((h) => h > 0);
-              const maxHigh = highsWindow.length > 0 ? Math.max(...highsWindow) : null;
+              const recent35Bars = tradedHist.slice(-35);
+              const hasValid35BarWindow =
+                recent35Bars.length === 35 && recent35Bars.every(isValidOhlcRange);
+              const maxHigh = hasValid35BarWindow
+                ? Math.max(...recent35Bars.map((bar) => bar.high!))
+                : null;
               const distFromHighPct =
                 maxHigh && maxHigh > 0 ? ((latest.close - maxHigh) / maxHigh) * 100 : null;
 
@@ -3152,11 +3123,12 @@ export class NsePipelineEngine {
                   setupType = 'Possible Pullback';
                 }
 
-                const trendClassification = aboveEma21 === true
-                  ? 'Bullish (Close > EMA21)'
-                  : aboveEma21 === false
-                    ? 'Bearish (Close < EMA21)'
-                    : 'NOT AVAILABLE (requires 21 valid traded sessions)';
+                const trendClassification =
+                  ema21 === null
+                    ? 'DATA NOT AVAILABLE'
+                    : aboveEma21
+                      ? 'Bullish (Close > EMA21)'
+                      : 'Bearish (Close < EMA21)';
 
                 const entryZoneLow = Number((latest.close * 0.99).toFixed(2));
                 const entryZoneHigh = Number((latest.close * 1.005).toFixed(2));
@@ -3997,20 +3969,28 @@ export class NsePipelineEngine {
   }
 
   private computeAtr14(history: DailyBhavRow[], period = 14): number | null {
-    if (history.length < period + 1) return null;
+    if (!Number.isInteger(period) || period < 1 || history.length < period + 1) return null;
+    const validOhlc = history.every(isValidOhlcRange);
+    if (!validOhlc) return null;
+
     const trs: number[] = [];
     for (let i = 1; i < history.length; i++) {
       const curr = history[i];
-      const prevClose = history[i - 1].close ?? curr.prevClose;
-      if (curr.high === null || curr.low === null || prevClose === null) continue;
+      const prevClose = curr.prevClose;
+      if (
+        prevClose === null ||
+        !Number.isFinite(prevClose) ||
+        prevClose <= 0
+      ) return null;
       const tr = Math.max(
-        curr.high - curr.low,
-        Math.abs(curr.high - prevClose),
-        Math.abs(curr.low - prevClose)
+        curr.high! - curr.low!,
+        Math.abs(curr.high! - prevClose),
+        Math.abs(curr.low! - prevClose)
       );
+      if (!Number.isFinite(tr) || tr < 0) return null;
       trs.push(tr);
     }
-    if (trs.length < period) return null;
+    if (trs.length !== history.length - 1 || trs.length < period) return null;
     let atr = trs.slice(0, period).reduce((a, b) => a + b, 0) / period;
     for (let i = period; i < trs.length; i++) {
       atr = (atr * (period - 1) + trs[i]) / period;
@@ -4428,6 +4408,7 @@ export class NsePipelineEngine {
       const isT2tSeries = isTradeToTradeSeries(latest.series);
 
       const recentHistoryComplete = this.bhavcopyAudit?.recentHistoryComplete ?? false;
+      const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
 
       const delivSlice = this.computeDeliveryAtSlice(
         seriesTimeline,
@@ -4478,11 +4459,12 @@ export class NsePipelineEngine {
       // 20-Session Delivery Quantity Ratio aligned to prior 20 NSE trading sessions (includes valid 0s, preserves nulls)
       const delivQtyEval = evaluateDeliveryQuantityRatio(
         history,
-        this.getExpectedMarketSessionDates(),
+        turnoverSessionEvidence.marketSessionDates,
         this.latestSessionDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       const delivQtyRatio = hasSeriesIssue ? null : delivQtyEval.ratio;
 
@@ -4529,52 +4511,23 @@ export class NsePipelineEngine {
       if (closes.length >= 20) {
         sma20 = closes.slice(-20).reduce((a, b) => a + b, 0) / 20;
         aboveSma20 = refTradedClose !== null ? refTradedClose > sma20 : null;
-      } else if (isIpo && closes.length >= 3) {
-        sma20 = closes.reduce((a, b) => a + b, 0) / closes.length;
-        aboveSma20 = refTradedClose !== null ? refTradedClose > sma20 : null;
       }
 
-      const emaPeriod = closes.length >= 21 ? 21 : isIpo && closes.length >= 3 ? closes.length : 21;
-      const ema21Series = this.computeEmaSeries(closes, emaPeriod);
-      const ema21 = ema21Series[ema21Series.length - 1] ?? null;
-      // Short IPO EMA proxies are display-only; they cannot satisfy the actual 21-session tier gate.
+      const ema21FullSeries = this.computeEmaSeries(closes, 21);
+      const ema21 = ema21FullSeries[ema21FullSeries.length - 1] ?? null;
       const aboveEma21 = closes.length >= 21 && ema21 !== null && refTradedClose !== null
         ? refTradedClose > ema21
         : null;
-
-      const ema21FullSeries = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
       const ema44Series = closes.length >= 44 ? this.computeEmaSeries(closes, 44) : [];
       const ema44 = ema44Series.length > 0 ? (ema44Series[ema44Series.length - 1] ?? null) : null;
       const aboveEma44 = ema44 !== null && refTradedClose !== null ? refTradedClose > ema44 : null;
       const ema200Series = closes.length >= 200 ? this.computeEmaSeries(closes, 200) : [];
       const bhavEma200 =
         ema200Series.length > 0 ? (ema200Series[ema200Series.length - 1] ?? null) : null;
-      const cachedYahooEma200 = this.yahooEma200BySymbol.get(sym) ?? null;
-      const freshYahooEma200 =
-        !isIpo && cachedYahooEma200 && cachedYahooEma200.latestDate === this.latestSessionDate
-          ? cachedYahooEma200
-          : null;
-      const ema200 =
-        bhavEma200 !== null
-          ? Number(bhavEma200.toFixed(2))
-          : (freshYahooEma200?.value ?? null);
-      const ema200Source =
-        bhavEma200 !== null
-          ? 'NSE_BHAVCOPY'
-          : freshYahooEma200
-            ? 'YAHOO_CACHE'
-            : 'UNAVAILABLE';
-      const ema200AsOfDate =
-        bhavEma200 !== null
-          ? this.latestSessionDate
-          : (freshYahooEma200?.latestDate ?? null);
-      // Do not compare NSE Bhavcopy close with a Yahoo-derived EMA until price-adjustment
-      // basis is proven identical. Yahoo cache may be shown with provenance, but is not
-      // eligible for NSE EMA200 breadth or above/below classification.
-      const aboveEma200 =
-        ema200Source === 'NSE_BHAVCOPY' && ema200 !== null && refTradedClose !== null
-          ? refTradedClose > ema200
-          : null;
+      const ema200 = bhavEma200 !== null ? Number(bhavEma200.toFixed(2)) : null;
+      const ema200Source = bhavEma200 !== null ? 'NSE_BHAVCOPY' : 'UNAVAILABLE';
+      const ema200AsOfDate = bhavEma200 !== null ? this.latestSessionDate : null;
+      const aboveEma200 = ema200 !== null && refTradedClose !== null ? refTradedClose > ema200 : null;
       const ema21Strict =
         ema21FullSeries.length > 0 ? (ema21FullSeries[ema21FullSeries.length - 1] ?? null) : null;
       const ema21AboveEma44 =
@@ -4597,18 +4550,8 @@ export class NsePipelineEngine {
       }
       const ema21Cross44Bullish = ema21AboveEma44 === true && ema21Cross44DaysAgo !== null;
 
-      const rsi14 =
-        closes.length >= 15
-          ? this.computeRsi14(closes, 14)
-          : isIpo && closes.length >= 4
-            ? this.computeRsi14(closes, closes.length - 1)
-            : null;
-      const atr14 =
-        tradedHistory.length >= 15
-          ? this.computeAtr14(tradedHistory, 14)
-          : isIpo && tradedHistory.length >= 3
-            ? this.computeAtr14(tradedHistory, Math.max(2, tradedHistory.length - 1))
-            : null;
+      const rsi14 = closes.length >= 15 ? this.computeRsi14(closes, 14) : null;
+      const atr14 = tradedHistory.length >= 15 ? this.computeAtr14(tradedHistory, 14) : null;
       const atrPct =
         atr14 !== null && refTradedClose !== null && refTradedClose > 0
           ? (atr14 / refTradedClose) * 100
@@ -4622,39 +4565,26 @@ export class NsePipelineEngine {
           ? ((refTradedClose - suggestedStopLoss) / refTradedClose) * 100
           : null;
 
-      const highs35 = tradedHistory
-        .slice(-35)
-        .map((d) => d.high ?? d.close ?? 0)
-        .filter((h) => h > 0);
-      const max35High = highs35.length > 0 ? Math.max(...highs35) : null;
+      const recent35Bars = tradedHistory.slice(-35);
+      const hasValid35BarWindow =
+        recent35Bars.length === 35 && recent35Bars.every(isValidOhlcRange);
+      const max35High = hasValid35BarWindow
+        ? Math.max(...recent35Bars.map((bar) => bar.high!))
+        : null;
       const distFrom35dHighPct =
         max35High && max35High > 0 && refTradedClose !== null
           ? ((refTradedClose - max35High) / max35High) * 100
           : null;
 
-      let upDownVolRatio10d: number | null = null;
-      if (tradedHistory.length >= (isIpo ? 3 : 10)) {
-        const last10 = tradedHistory.slice(-10);
-        let upVol = 0;
-        let downVol = 0;
-        for (const s of last10) {
-          if (s.close !== null && s.prevClose !== null && s.volume !== null) {
-            if (s.close >= s.prevClose) upVol += s.volume;
-            else downVol += s.volume;
-          }
-        }
-        upDownVolRatio10d = downVol > 0 ? upVol / downVol : upVol > 0 ? 5.0 : null;
-      }
+      const upDownVolRatio10d = calculateUpDownVolumeRatio10D(tradedHistory);
 
       let clv: number | null = null;
       if (
         latestTraded &&
-        latest.high !== null &&
-        latest.low !== null &&
-        latest.close !== null &&
-        latest.high > latest.low
+        isValidOhlcRange(latest) &&
+        latest.high! > latest.low!
       ) {
-        clv = (latest.close - latest.low) / (latest.high - latest.low);
+        clv = (latest.close! - latest.low!) / (latest.high! - latest.low!);
       }
 
       const changePct =
@@ -6985,6 +6915,7 @@ export class NsePipelineEngine {
     avgTurnover20DCr: number | null;
   }> {
     this.ensureLoaded();
+    const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
     if (!targetDate) return [];
 
     if (targetDate === this.latestSessionDate) {
@@ -7084,11 +7015,12 @@ export class NsePipelineEngine {
       if (!isTradedPriceBar(latest)) continue;
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         history,
-        this.getExpectedMarketSessionDates(),
+        turnoverSessionEvidence.marketSessionDates,
         targetDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       if (avgTurnover20DCr === null || avgTurnover20DCr < 1.5) continue;
 
@@ -7112,19 +7044,12 @@ export class NsePipelineEngine {
 
       const tradedHistory = history.filter(isTradedPriceBar);
       const closes = tradedHistory.map((d) => d.close as number);
-      const emaPeriod = closes.length >= 21 ? 21 : isIpo && closes.length >= 3 ? closes.length : 21;
-      const ema21Series = this.computeEmaSeries(closes, emaPeriod);
-      const ema21 = ema21Series[ema21Series.length - 1] ?? null;
-      // A shortened IPO EMA is not an EMA21 confirmation.
-      const aboveEma21 = closes.length >= 21 && ema21 !== null ? latest.close > ema21 : null;
+      const ema21Series = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
+      const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
+      const aboveEma21 = ema21 !== null ? latest.close > ema21 : null;
       if (aboveEma21 !== true) continue;
 
-      const rsi14 =
-        closes.length >= 15
-          ? this.computeRsi14(closes, 14)
-          : isIpo && closes.length >= 4
-            ? this.computeRsi14(closes, closes.length - 1)
-            : null;
+      const rsi14 = closes.length >= 15 ? this.computeRsi14(closes, 14) : null;
       const changePct =
         latest.prevClose && latest.prevClose > 0
           ? ((latest.close - latest.prevClose) / latest.prevClose) * 100

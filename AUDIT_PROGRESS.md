@@ -11,10 +11,11 @@ This file is the persistent audit ledger. Update it after each isolated module a
 
 ## Current scope
 - Product: NSE V8 scanner only
-- Working branch: `audit/rvol-duplicate-volume-guard` (PR #34; not merged)
-- Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 8 — T1 / T2 / T3 classification (audit in progress; Modules 1–7 have verified fixes and green CI)
-- Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
+- Working branch: `audit/rvol-duplicate-volume-guard` (PR #34; open, not merged)
+- Main sync target: `d6ddc21dd05deb516377f9a85b079f91d9c8abd5`
+- Current source revision: `44ebd0a529ed9a7d293b999de2d280fc9b1692dc`
+- Current module: Module 8 — T1 / T2 / T3 classification (in progress; PR #34 synchronization and CI verification pending)
+- Status: Modules 1–5 and 7 are recorded as CI-verified on `main`. Module 6 contains newer standard-period, Bhavcopy-only EMA200, ATR OHLC, and series-integrity changes from `main`; verify these on the synchronized PR head before marking complete. Module 8 classification audit remains in progress. No ECMS work.
 
 ## Module register
 
@@ -23,11 +24,11 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
-| 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Duplicate-date RVOL/OBV/VWAP/turnover guards; Footprint volume confirmation and profile reject zero-volume observations; see Module 4 audit below. |
-| 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Exact 20D/60D medians, configurable threshold validation, missing/invalid archive-session fail-closed windows, and fixed-score-band rationale verified on PR #34. No thresholds changed. |
-| 6 | EMA / Technical Structure | FIX VERIFIED — CI GREEN | SMA-seeded EMA20/50, exact-session price structure, confirmed pivots, 26-session breakout plus 31-session retest, positive-volume breakout RVOL, and strict EMA21 gate verified on PR #34. Original thresholds/score weights preserved. |
-| 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent sample minimums plus exact 20-NSE-session stock/NIFTY relative strength; missing/conflicting closes and duplicate benchmark dates fail closed. Expected calendar is kept separate from valid archive files. |
-| 8 | T1 / T2 / T3 classification | IN_PROGRESS | Conflicting duplicate symbols with different criteria are quarantined to NONE; regression fixture corrected, no production thresholds changed. | |
+| 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
+| 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
+| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, and non-directional flat-close volume handling have regression coverage. |
+| 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
+| 8 | T1 / T2 / T3 classification | IN_PROGRESS | Conflicting duplicate symbols quarantined; current tier recomputation and Delivery Quantity Ratio source integrity under audit. CI pending on synchronized PR head. |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
 | 10 | Entry / SL / Target / R:R | NOT_STARTED | |
 | 11 | Capital Allocation / Paper Trading | NOT_STARTED | |
@@ -298,7 +299,6 @@ Initial observations (not final findings):
 10. **Delivery source provenance:** Footprint passes raw volume, trades, and delivery quantity to the shared Delivery timeline. Its Accumulation/Distribution path validates recent and prior delivery observations against raw source quantities and percentage.
 11. **As-of isolation:** Footprint history and market sessions are restricted to the requested as-of date before price, volume, delivery, and position calculations. A missing latest as-of row cannot display an old 5D delivery average.
 12. **Test-fixture correction:** generated test delivery quantities now match the generated volume and delivery percentage; fixtures were corrected rather than weakening source validation.
-13. **Zero-volume Footprint evidence:** Volume Confirmation now requires positive traded volume for all 21 aligned sessions; Volume Profile requires positive volume for every row in its requested window. A zero-volume current or baseline session returns unavailable evidence and earns no confirmation points.
 
 ### Regression coverage added
 - Exact duplicates versus conflicting prior/latest rows for RVOL, turnover, OBV, rolling VWAP, and anchored VWAP.
@@ -313,104 +313,64 @@ Initial observations (not final findings):
 - Final code commit `fbfc1ea8de75299198713f086b4126ea0b4e6baa` completed CI SUCCESS: Typecheck PASS, Lint PASS, 328 tests (326 pass, 0 fail, 2 skipped), Vite build PASS.
 - The subsequent ledger-only commit `1127e5b715fa74e42e53cf513cd7894497e1e3f6` changes only `AUDIT_PROGRESS.md`; no production/test source changed after the green code commit.
 - Earlier intermediate runs exposed test-fixture defects (mock delivery quantity did not match volume × DELIV_PER) and a liquidity conflict-vs-missing-zero distinction; both were corrected without weakening production validation.
-- Module 4 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
-- PR #34 remains open and unmerged. No merge to `main` was performed.
-- No RVOL, delivery, volume-profile, score, tier, or position-sizing thresholds were changed. Flat-close directional volume classification now excludes ties as non-directional evidence.
-- Next: Module 5 — Liquidity / Turnover. Audit its thresholds, session windows, IPO handling, and missing-vs-zero semantics independently before changing any policy.
+### Follow-up findings — strict source integrity
+- **Finding 13 — OBV invalid/conflicting rows:** a present invalid or conflicting source row was previously carried forward as if it were a genuine no-trade gap. The OBV series now emits null for that date and resets the cumulative segment; the summary also returns unavailable when its comparison window crosses an invalid row. A genuinely absent stock row on a validated NSE session still holds the prior OBV unchanged.
+- **Finding 14 — Rolling VWAP invalid source rows:** a present row with invalid volume/price evidence could be skipped while enough other bars remained to satisfy the partial-window minimum. Such rows now invalidate affected rolling/anchored VWAP windows. Exact duplicate zero-volume no-trade rows remain acceptable.
+- **Finding 15 — Volume Profile OHLC consistency:** a candle with high below low or close outside the high-low range could still contribute to a synthetic POC/VAH/VAL. The complete profile window now rejects malformed candles.
+- Regression coverage added for conflicted OBV as-of/comparison windows, a clean post-conflict OBV segment, invalid prior VWAP rows, exact duplicate zero-volume sessions, and malformed OHLC ranges.
+- Follow-up status: FIX VERIFIED — CI GREEN. PR #35 merged to main as `c504f88ac6de7ded77ace93cee3e31659c8b1adb`.
+- CI run `47967384496` on PR #35 passed: official NSE Security Master validation, Typecheck, Lint, unit/regression tests, and application Build all SUCCESS.
+- PR #34 remains open and unmerged because it contains mixed Module 5 / Module 6 changes; do not merge it as-is.
+- No RVOL, delivery, volume-profile, score, tier, or position-sizing thresholds were changed. Flat-close directional volume classification continues to exclude ties as non-directional evidence.
+- Next: Module 5 — dedicated Liquidity / Turnover audit. Review thresholds, session windows, IPO handling, duplicate-date handling, and missing-vs-zero semantics independently before changing any policy.
 
-## Module 5 — Liquidity / Turnover
 
-### Reviewed
-- `server/institutionalFootprintEngine.ts`: 20-session and 60-session median turnover, threshold pass logic, liquidity score, session alignment, and volume-stability field.
-- `server/institutionalFootprintStore.ts`: production scan inputs and archive-audit propagation.
-- `server/nsePipeline.ts` / `server/liveFetcher.ts`: validated Bhavcopy session list and archive continuity audit, including missing and invalid dates.
-- `src/components/InstitutionalFootprintDashboard.tsx` and `src/types/institutionalFootprint.ts`: configurable threshold controls and displayed field contract.
 
-### Findings and fixes on PR #34
-1. **Rounded median could incorrectly pass a threshold:** the previous shared median helper rounded to two decimals. Liquidity now uses a separate exact-precision median so a true 9.995 Cr median cannot round up to 10 Cr and pass the default threshold. The legacy rounded helper remains unchanged for the existing delivery-surge calculation.
-2. **Missing archive sessions compressed the 60D/20D window:** pipeline session dates contain validated files; an older missing Bhavcopy date could otherwise disappear from the session sequence and cause a 60-valid-file window to span more than 60 NSE sessions. The store now passes missing archive dates to the Liquidity Engine. Any untrusted archive date in the relevant 20D or 60D window makes that median unavailable.
-3. **Duplicate/invalid Bhavcopy file for an otherwise valid date:** invalid file dates that overlap a valid archive session are also passed as untrusted dates. A duplicate/invalid archive file therefore blocks the affected liquidity window rather than trusting one copy silently.
-4. **Threshold input validation:** engine rejects non-finite or non-positive thresholds; API GET and POST inputs are bounded to the same ranges as the UI controls (20D: ₹1–50 Cr; 60D: ₹1–30 Cr). Exact threshold equality is inclusive.
-5. **Score rationale mismatch:** configurable pass thresholds are separate from the fixed liquidity-score bands. The rationale now states the actual fixed 20D/60D scoring bands and separately describes the configurable pass filter.
-6. **Undefined volume stability score:** mean/median proximity alone is not a defensible volatility/stability statistic. `volumeStabilityScore` is explicitly NOT AVAILABLE until an approved statistical method is defined; no invented score is emitted.
-7. **Missing security row versus missing archive file:** a missing symbol row on a validated NSE Bhavcopy session remains zero turnover (no traded turnover); a missing/invalid Bhavcopy archive session is separately treated as untrusted and blocks the affected baseline.
+## Module 5 — Liquidity / Turnover (audit and fixes)
 
-### Regression coverage added
-- Exact median boundary below ₹10 Cr does not round up to a PASS.
-- Custom threshold equality passes; a threshold above the exact median fails.
-- 59 unique sessions plus a duplicate cannot satisfy a 60-session baseline.
-- Missing archive session in the 60D window blocks only the 60D median while a complete 20D window remains available.
-- Missing archive session in the 20D window blocks the 20D median.
-- Duplicate/invalid Bhavcopy file date blocks the affected 60D baseline even if another file for that date is present.
-- Non-finite/negative thresholds are rejected.
-- Undefined volume-stability methodology remains NOT AVAILABLE.
-- Score rationale explicitly distinguishes fixed score bands from configurable pass thresholds.
+### Scope and consumers
+- Primary calculation: `server/technicalIndicators.ts::calculateMarketAlignedAvgTurnover20DCr`.
+- Production consumers audited: `server/nsePipeline.ts::generateSignalsForEodDate`, `buildScreenerRowForSymbol`, and `getT1T2SnapshotForDate`.
+- Classification consumer checked: `server/funnelClassifier.ts::classifySwingTier`.
+- Regression coverage: `server/volumeTurnoverDelivery.test.ts`.
+- The calculation is a trailing 20 expected NSE trading-session average, inclusive of the as-of EOD session, expressed in ₹ crore.
 
-### Verification status
-- Latest code commit `324d02d1d2abd39027820f10b802480e3426d37e` completed CI run `47950065413` SUCCESS: Typecheck PASS, Lint PASS, 328 tests (326 pass, 0 fail, 2 skipped), Vite build PASS.
-- Module 5 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
-- No default or configurable liquidity thresholds, scoring bands, tier thresholds, or position-sizing rules were changed. The score explanation was corrected; the undefined stability metric is unavailable.
-- PR #34 remains open and unmerged. No merge to `main` was performed.
-- Next: Module 6 — EMA / Technical Structure. Audit EMA calculations, as-of/session alignment, missing-data behavior, and all technical setup conditions independently.
+### Findings and fixes
+- **Finding 16 — turnover/quantity mismatch:** the average previously validated `TURNOVER_LACS` without validating the same row's `TTL_TRD_QNTY`. Positive turnover with zero quantity, or positive quantity with zero turnover, could contribute to the liquidity average. The row now requires finite non-negative values and both measures must be zero together or positive together. Same-date duplicates must agree on both fields.
+- **Finding 17 — missing Bhavcopy files were removed from the session grid:** `this.sessionDates` contains only validated files. Using it for historical turnover windows could stretch the window backwards across a missing/invalid daily file. The pipeline now passes the audit's `expectedTradingSessionDates` plus the dates without validated files. Any affected turnover window returns `null` / WAIT_FOR_DATA.
+- **Finding 18 — IPO adaptive window lacked listing-date provenance:** the old 2–20-session adaptive path could use a first-observed Bhavcopy date or a `firstTradeDateIso` value without field-level source provenance. The overrides cache includes records whose overall source list is Yahoo Finance only; that does not verify the listing-date field. Adaptive averaging now requires an explicit `listingDateVerified=true` and a valid ISO date. No current production caller has field-level verified listing-date evidence, so current IPO liquidity uses the full 20-session window. The separate IPO label used by other modules was not changed.
+- **Missing-vs-zero semantics preserved:** a missing symbol row on a validated NSE Bhavcopy session contributes zero; a missing/invalid Bhavcopy file in the expected session window blocks the window; a present invalid/corrupt row blocks; a valid zero-volume/zero-turnover no-trade row is accepted; a missing latest/as-of symbol row returns `null`.
+- **Real-source spot check:** `data/cache/delivery/sec_bhavdata_full_30112026.csv` contains 2,795 EQ rows; no positive-volume/zero-turnover or zero-volume/positive-turnover mismatch was found in that sample. This is a spot check, not a guarantee for all dates.
+- **Threshold consistency:** minimum liquidity is ₹1.5 Cr; LOW is ₹1.5–<₹3 Cr; MODERATE is ₹3–<₹10 Cr; STRONG is ≥₹10 Cr. The T1/T2 classifier also requires ≥₹1.5 Cr. No threshold, score, tier, or position-size rule was changed.
 
-## Module 6 — EMA / Technical Structure
+### Verification
+- PR #38 merged as `85aae213ba5fe49522f12c825bb1478b1b654f0b`; CI run `47969823534` SUCCESS — Official NSE Security Master validation, Typecheck, Lint, unit/regression tests, and Build.
+- PR #39 merged as `3555cccbec6c1b9142b8716f2ccc90dc5014bbda`; CI run `47971114825` SUCCESS — Official NSE Security Master validation, Typecheck, Lint, unit/regression tests, and Build.
+- PR #37 was closed as a stale conflicting branch; it was not merged. PR #34 remains open and unmerged because it mixes Module 5 / Module 6 changes; do not merge it as-is.
+- Status: FIX VERIFIED — CI GREEN. Re-audit only if this source/dependency changes, a regression appears, or the user explicitly requests it.
+- Next: Module 6 — EMA / Technical Structure. Audit formulas, zero-trade session alignment, missing/invalid bars, and every production consumer independently before changing technical setup rules.
 
-### Reviewed
-- `server/technicalIndicators.ts`: SMA-seeded EMA series and shared EMA calculation.
-- `server/institutionalFootprintEngine.ts`: price structure, EMA20/EMA50 relation, EMA50 slope, pivot-low evidence, resistance, breakout/retest, and breakout RVOL.
-- `server/nsePipeline.ts`: Screener EMA values and the technical-signal EMA21 gate.
-- `src/types/institutionalFootprint.ts`: explicit unavailable states for price-structure and breakout evidence.
-- `server/institutionalFootprintEngine.test.ts` and `server/technicalIndicators.test.ts`: formula, session-alignment, and regression coverage.
 
-### Findings and fixes on PR #34
-1. **EMA seed and date alignment:** Price Structure now uses the shared SMA-seeded EMA implementation. The 50-session EMA seed remains the original minimum; the 10-session EMA50 slope is `NOT_AVAILABLE` until 60 aligned sessions exist. The existing ±1% slope band is unchanged.
-2. **False higher-low / HHHL claim:** The former first-vs-last 10-session low comparison was not a confirmed swing-low pattern. Higher-low evidence now requires two confirmed local pivot lows (two bars on each side); the existing 2% tolerance is retained. `higherHighHigherLow` remains `NOT AVAILABLE` because a separate higher-high pivot detector is not implemented. No HHHL claim is fabricated.
-3. **Price Structure session integrity:** The sample is aligned to the latest 50–60 validated NSE sessions. Conflicting duplicate-date rows, missing security rows, invalid OHLC, an untrusted archive session inside the active sample, or a requested as-of date without a matching EOD row produce unavailable evidence. Missing archive dates outside the active 60-session sample do not unnecessarily block the calculation.
-4. **Resistance and breakout:** The original 26-session minimum is preserved (25 prior sessions plus the current session). Resistance is calculated from the 25 preceding validated sessions. Conflicts, missing rows, invalid OHLC, or untrusted archive dates inside this core sample make breakout evidence unavailable.
-5. **Retest is separate evidence:** A confirmed retest needs five additional prior sessions (31 sessions total). If that extra lookback is unavailable or untrusted, retest is `NOT AVAILABLE`; the valid 26-session resistance/breakout evidence is retained. The unchanged ±1.5% retest band and score weights are preserved. A missing retest cannot qualify `CONFIRMED_SWING`.
-6. **Breakout RVOL:** RVOL requires 20 prior plus one current aligned session, with positive finite volume for every observation. Zero-volume rows do not become valid volume evidence; RVOL remains null.
-7. **Stale EMA / short-history signal gate:** The technical-signal path no longer substitutes a shortened EMA for EMA21 when fewer than 21 traded sessions exist. `aboveEma21` stays null and trend classification is `NOT AVAILABLE`, rather than falsely labeling the stock bearish or allowing the proxy to qualify a setup.
-8. **Breakout retest window:** The retest detector requires 31 aligned sessions (25 prior resistance sessions + current session + five additional retest-lookback sessions). The core 26-session breakout evidence remains separately available when only the retest extension is missing.
-9. **No score/threshold changes:** Price Structure remains 15 points (4/4/3/4); breakout remains 10 points (4/2/1/3). Existing EMA50 slope band, 2% pivot tolerance, 26-session resistance minimum, and 50-session EMA50 minimum are preserved. The changes improve evidence quality and availability handling only.
+## Module 6 — EMA / Technical Structure (main sync fixes; CI verification pending)
 
-### Regression coverage added/updated
-- EMA50 slope compares the latest EMA with the value exactly 10 NSE sessions earlier when 60 sessions exist; at 50–59 sessions, slope is unavailable while the 50-session EMA seed remains usable.
-- Higher-low points require two confirmed pivot lows; HHHL remains null.
-- Missing/invalid/duplicate price sessions and stale as-of dates block Price Structure.
-- Resistance uses the prior 25 validated sessions.
-- 26-session breakout evidence remains available; retest is null without the additional five-session window.
-- Missing archive data inside the core resistance window blocks breakout; an archive gap only in the extra retest window blocks retest alone.
-- Conflicting duplicate breakout rows, invalid OHLC, and stale as-of dates block core breakout evidence.
-- Zero-volume observations cannot produce breakout RVOL.
-- Existing retest, no-retest, short-history EMA, and zero-volume isolation tests remain green.
+### Scope
+- Primary implementation: `server/nsePipeline.ts` technical indicator assembly, `computeAtr14`, historical signal generation, T1/T2 historical snapshot, and Stock Detail history.
+- Shared indicator formulas: `server/technicalIndicators.ts` (EMA and Wilder RSI); the existing formula unit tests remain in `server/technicalIndicators.test.ts`.
+- Integration regressions: `tests/nsePipeline.test.ts`.
 
-### Verification status
-- Latest code commit `e32df24db30cedb240f84c86140f5c810b5ce8c9`; CI run `47958133918` SUCCESS.
-- Typecheck PASS, Lint PASS, 329 tests (327 pass, 0 fail, 2 skipped), Vite build PASS.
-- Module 6 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
-- PR #34 remains open and unmerged. No merge to `main` was performed.
-## Module 7 — Market Regime / Sector Strength (re-audit: relative-strength data integrity)
+### Findings under fix
+- **Finding 19 — short IPO proxies mislabeled as standard indicators:** fewer than 20/21/15 bars could produce values displayed as SMA20/EMA21/RSI14/ATR14; the 10D volume ratio could use 3 bars and the 35-bar high could use fewer than 35 bars. These fields now remain unavailable until their actual sample sizes are present. The separate IPO label remains unchanged.
+- **Finding 20 — historical signal path used a short EMA as EMA21:** this could label a short IPO move as Breakout/Delivery Accumulation/Pullback Entry and report a false Bearish trend when EMA21 was unavailable. Historical signals now require a real 21-period EMA; trend classification is DATA NOT AVAILABLE until it exists.
+- **Finding 21 — Yahoo EMA200 fallback lacked date/price-basis validation:** the cache loader used closes without checking latest bar alignment or adjustment basis. EMA200 now comes only from the validated NSE Bhavcopy traded-close history; otherwise it remains null.
+- **Finding 22 — ATR14 skipped malformed bars:** missing high/low rows were skipped and a partial set of true ranges could still produce an ATR14. ATR now requires a complete period window with valid OHLC range and previous-close evidence; malformed bars return null.
+- **Finding 23 — conflicting/unknown series could enter technical history:** the shared traded-price-bar predicate now excludes unknown or conflicting series rows before technical indicators and relative-strength consumers use them.
+- **Finding 24 — flat-close volume was misclassified as up volume:** the 10-session up/down volume ratio counted `close === prevClose` as up volume. Flat-close volume is now excluded from both directional sides; incomplete 10-bar evidence returns null.
+- **Finding 25 — 35-bar high used partial/malformed ranges:** the screener and historical Breakout path could use fewer than 35 bars or fall back from a missing high to close. Both now require 35 valid OHLC bars before calculating the 35-bar high.
+- No EMA/RSI/ATR formula, scoring weight, tier threshold, or position-size threshold was changed. This pass changes only sample sufficiency and source validity.
 
-### Findings and fixes on PR #34
-1. **Filtered-close lookback stretched across missing sessions:** stock and sector returns previously filtered invalid closes and then selected 21 available values. A missing NSE session could therefore extend the actual lookback beyond 20 sessions. Added `calculateMarketAlignedReturnPct()`, which requires 21 closes on the exact expected NSE session sequence and rejects missing, invalid, or conflicting observations.
-2. **Shortened 15-session proxy mislabeled as 20-session RS:** `computeNiftyRelativeStrength()` now requires a full uninterrupted 21-close sample; fewer observations return NOT AVAILABLE.
-3. **NIFTY duplicate-date overwrite:** normalization previously used last-row-wins. Exact duplicate closes are accepted; conflicting or invalid duplicate-date observations quarantine the date.
-4. **NIFTY benchmark session alignment:** `getNiftyReturn1mPctForDate()` accepts the expected NSE session calendar. The pipeline and Footprint store pass that calendar so missing benchmark sessions invalidate the return.
-5. **Expected calendar vs valid archive files:** `NsePipelineEngine` now stores valid Bhavcopy dates separately from the complete expected NSE session calendar. Indicator windows, relative strength, delivery timelines, and backtest market-session metadata use expected dates; operational file-processing loops and loaded-file counters continue to use valid files. Missing sessions can no longer disappear and compress an indicator window. Pipeline reset clears both calendars.
-6. **Funnel regression fixture:** conflicting duplicate symbol rows are intentionally quarantined to NONE; the test now expects 27 eligible T2 rows and 144 unique tiered rows rather than incorrectly counting the conflicting duplicate as eligible.
-
-### Regression coverage added
-- Exact 20-session stock return, exact duplicate acceptance, missing-session rejection, conflicting-close rejection, and stale as-of rejection.
-- NIFTY exact duplicate acceptance, conflicting duplicate quarantine, and missing benchmark-session rejection.
-- A 20-close sample cannot be presented as a 20-session return.
-- Pipeline expected-session calendar retains a date whose Bhavcopy file is missing.
-- Duplicate symbol with different criteria is quarantined to NONE across tier buckets and funnel count outputs.
-
-### Verification status
-- Latest code commit `d562aaf6dde44e1b47e0c60ad38a0dfb10366e90`; CI run `47966317344` SUCCESS.
-- Typecheck PASS, Lint PASS, 337 tests (335 pass, 0 fail, 2 skipped), Vite build PASS.
-- Module 7 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
-- PR #34 remains open and unmerged; no merge to `main` was performed.
+### Verification
+- PR #41 contains the isolated initial Module 6 integrity fixes and regression tests. Do not mark Module 6 complete until full CI passes and the remaining technical setup consumers are audited.
+- Next: inspect EMA21/EMA44 cross timing, 20/35/44/200 lookback alignment, missing Bhavcopy session handling for technical indicators, and historical breakout/retet/pullback setup conditions.
 
 ## Module 8 — T1 / T2 / T3 classification (audit in progress)
 ### Findings and fixes on PR #34

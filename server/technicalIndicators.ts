@@ -23,6 +23,12 @@ function isFiniteNumber(value: NumericInput): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const timestamp = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}
+
 /**
  * Calculates Simple Moving Average over the first `period` entries of `values`.
  * Returns `null` if insufficient entries or if any entry is `null`, `undefined`, or `NaN`.
@@ -293,34 +299,6 @@ export interface MarketVolumeRow {
   readonly volume: NumericInput;
 }
 
-export interface MarketTurnoverRow {
-  readonly date: string;
-  readonly turnoverLacs: NumericInput;
-}
-
-function normalizeMarketSessionDates(marketSessionDates: ReadonlyArray<string>): string[] {
-  const unique = new Set<string>();
-  for (const d of marketSessionDates) {
-    if (d) unique.add(d);
-  }
-  return Array.from(unique).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-}
-
-function resolveAsOfSessionIndex(
-  sortedSessions: ReadonlyArray<string>,
-  asOfDate: string
-): number {
-  for (let i = sortedSessions.length - 1; i >= 0; i--) {
-    if (sortedSessions[i] === asOfDate) return i;
-  }
-  return -1;
-}
-
-/**
- * Calculates a stock/sector close-to-close return over exactly `lookback` completed
- * NSE session intervals. Missing, invalid, or conflicting close observations invalidate
- * the result; rows are never filtered to stretch the lookback across calendar gaps.
- */
 export function calculateMarketAlignedReturnPct(
   rows: ReadonlyArray<{ readonly date: string; readonly close: NumericInput }>,
   marketSessionDates: ReadonlyArray<string>,
@@ -354,6 +332,30 @@ export function calculateMarketAlignedReturnPct(
   const latestClose = alignedCloses[alignedCloses.length - 1] as number;
   if (baseClose <= 0 || latestClose <= 0) return null;
   return Number((((latestClose - baseClose) / baseClose) * 100).toFixed(2));
+}
+
+export interface MarketTurnoverRow {
+  readonly date: string;
+  readonly turnoverLacs: NumericInput;
+  readonly volume: NumericInput;
+}
+
+function normalizeMarketSessionDates(marketSessionDates: ReadonlyArray<string>): string[] {
+  const unique = new Set<string>();
+  for (const d of marketSessionDates) {
+    if (d) unique.add(d);
+  }
+  return Array.from(unique).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function resolveAsOfSessionIndex(
+  sortedSessions: ReadonlyArray<string>,
+  asOfDate: string
+): number {
+  for (let i = sortedSessions.length - 1; i >= 0; i--) {
+    if (sortedSessions[i] === asOfDate) return i;
+  }
+  return -1;
 }
 
 /**
@@ -450,13 +452,16 @@ export function calculateMarketAlignedRvolSeries(
 
 /**
  * Computes 20-session average turnover (in Cr) anchored strictly to actual NSE trading sessions
- * ending on `asOfDate` (or adaptive `2..20` sessions since listing for recent IPOs).
+ * ending on `asOfDate`. An adaptive `2..20`-session IPO window is allowed only when the caller
+ * explicitly supplies a source-verified listing date; unverified first-observed dates do not shorten
+ * the required 20-session window.
  *
- * - Missing stock rows inside the NSE window contribute `0` over the full NSE session count
- *   denominator (preventing older sessions from leaking in or missing sessions from inflating average).
- * - Present Bhavcopy rows with missing/corrupted/negative `turnoverLacs` (`null`) invalidate the
- *   window and return `null` rather than masking corruption as `0`.
- * - Valid zero-turnover sessions (`turnoverLacs === 0`) are included cleanly in the baseline.
+ * - A missing stock row on a validated NSE session contributes `0` over the full NSE session count.
+ * - A missing/invalid Bhavcopy session file must be supplied through `unavailableSessionDates` and
+ *   invalidates any window that crosses it; the expected NSE calendar must not be shortened to valid files.
+ * - Present rows require finite, non-negative turnover and traded quantity, with both zero together
+ *   or both positive; contradictory or conflicting duplicate evidence invalidates the window.
+ * - Valid zero-turnover/zero-volume no-trade sessions remain included as zero.
  */
 export function calculateMarketAlignedAvgTurnover20DCr(
   rows: ReadonlyArray<MarketTurnoverRow>,
@@ -464,55 +469,73 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
-  listingDateIso?: string
+  listingDateIso?: string,
+  unavailableSessionDates: ReadonlyArray<string> = [],
+  listingDateVerified = false
 ): number | null {
   assertValidPeriod(lookback, 'Turnover');
   const sessions = normalizeMarketSessionDates(marketSessionDates);
   const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
   if (asOfIdx < 0) return null;
 
-  const byDate = new Map<string, number | null>();
-  let earliestRowDate = '';
+  const byDate = new Map<string, { turnoverLacs: number; volume: number } | null>();
   for (const row of rows) {
     if (!row.date || row.date > asOfDate) continue;
-    if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const t = row.turnoverLacs;
-    const normalizedTurnover = isFiniteNumber(t) && t >= 0 ? t : null;
+    const v = row.volume;
+    const validPair =
+      isFiniteNumber(t) &&
+      t >= 0 &&
+      isFiniteNumber(v) &&
+      v >= 0 &&
+      ((t === 0 && v === 0) || (t > 0 && v > 0));
+    const normalized = validPair ? { turnoverLacs: t, volume: v } : null;
     if (byDate.has(row.date)) {
-      const previousTurnover = byDate.get(row.date) ?? null;
-      // Duplicate source rows for one NSE session must agree. Conflicting evidence
-      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
-      if (previousTurnover !== normalizedTurnover) byDate.set(row.date, null);
+      const previous = byDate.get(row.date) ?? null;
+      // Same-date rows must agree on both source measures; a zero/non-zero mismatch
+      // or a missing/corrupt counterpart invalidates the session.
+      if (
+        !previous ||
+        !normalized ||
+        previous.turnoverLacs !== normalized.turnoverLacs ||
+        previous.volume !== normalized.volume
+      ) {
+        byDate.set(row.date, null);
+      }
     } else {
-      byDate.set(row.date, normalizedTurnover);
+      byDate.set(row.date, normalized);
     }
   }
   if (!byDate.has(asOfDate)) return null;
 
   let startIdx = asOfIdx - lookback + 1;
-  if (isIpo) {
-    const anchorDate =
-      listingDateIso && listingDateIso <= asOfDate ? listingDateIso : earliestRowDate;
-    let firstActiveIdx = 0;
-    if (anchorDate) {
-      const idx = sessions.findIndex((d) => d >= anchorDate);
-      if (idx >= 0) firstActiveIdx = idx;
-    }
+  if (isIpo && listingDateVerified) {
+    if (
+      !listingDateIso ||
+      !isValidIsoCalendarDate(listingDateIso) ||
+      listingDateIso > asOfDate
+    ) return null;
+    const firstActiveIdx = sessions.findIndex((d) => d >= listingDateIso);
+    if (firstActiveIdx < 0) return null;
     startIdx = Math.max(0, asOfIdx - lookback + 1, firstActiveIdx);
     if (asOfIdx - startIdx + 1 < 2) return null;
   } else if (startIdx < 0) {
+    // An IPO label or first-observed Bhavcopy date without field-level listing-date
+    // provenance cannot reduce the minimum sample below the full lookback.
     return null;
   }
 
   const windowDates = sessions.slice(startIdx, asOfIdx + 1);
+  const unavailableDates = new Set(unavailableSessionDates);
   let sumLacs = 0;
   for (const dt of windowDates) {
+    if (unavailableDates.has(dt)) return null;
     if (byDate.has(dt)) {
       const val = byDate.get(dt);
       if (val === null || val === undefined) {
         return null;
       }
-      sumLacs += val;
+      sumLacs += val.turnoverLacs;
     }
   }
 
@@ -538,9 +561,10 @@ export interface MarketObvSnapshot {
  * Computes cumulative On-Balance Volume (OBV) aligned strictly to the NSE trading session
  * calendar (`marketSessionDates`) from the stock's first observed date through its latest date.
  *
- * - Missing sessions or null/corrupted close/volume rows hold the prior OBV unchanged without
- *   collapsing calendar gaps or corrupting the reference close.
- * - First valid close initializes OBV at `0` so directional change is comparable across windows.
+ * - A genuinely absent stock row on a validated NSE session holds prior OBV unchanged.
+ * - Present invalid or conflicting source rows are explicitly unavailable and reset the cumulative
+ *   segment; they are never treated as a no-trade/missing row.
+ * - First valid close after the start or an invalid row initializes OBV at `0`.
  */
 export function calculateMarketAlignedObvSeries(
   rows: ReadonlyArray<MarketObvRow>,
@@ -586,11 +610,18 @@ export function calculateMarketAlignedObvSeries(
   let runningObv: number | null = null;
 
   for (const dt of sessions) {
+    if (!byDate.has(dt)) {
+      // A missing security row on a validated NSE session is a no-trade gap.
+      if (runningObv !== null) out.set(dt, runningObv);
+      continue;
+    }
+
     const entry = byDate.get(dt);
     if (!entry || entry.close === null || entry.volume === null) {
-      if (runningObv !== null) {
-        out.set(dt, runningObv);
-      }
+      // A present but invalid/conflicting row is not equivalent to a no-trade gap.
+      out.set(dt, null);
+      runningObv = null;
+      prevValidClose = null;
       continue;
     }
 
@@ -664,7 +695,21 @@ export function summarizeMarketAlignedObv(
 
   const lookbackIdx = asOfIdx - lookback;
   const obvLookback = lookbackIdx >= 0 ? (obvSeries.get(sessions[lookbackIdx]) ?? null) : null;
+  const hasInvalidEvidenceInComparisonWindow =
+    lookbackIdx >= 0 &&
+    sessions.slice(lookbackIdx, asOfIdx + 1).some(
+      (date) => obvSeries.has(date) && obvSeries.get(date) === null
+    );
 
+  if (hasInvalidEvidenceInComparisonWindow) {
+    return {
+      latestObv: null,
+      obvLookback: null,
+      obvChange: null,
+      obvTrend: 'DATA NOT AVAILABLE',
+      validSessions,
+    };
+  }
   if (latestObv === null || obvLookback === null) {
     return {
       latestObv,
@@ -719,6 +764,21 @@ function resolveSessionTradedValueAndVolume(
   return null;
 }
 
+function isInvalidVwapSourceRow(row: MarketVwapRow): boolean {
+  if (!isFiniteNumber(row.volume) || row.volume < 0) return true;
+  // A finite zero-volume row is a legitimate no-trade session, not corrupt evidence.
+  return row.volume > 0 && resolveSessionTradedValueAndVolume(row) === null;
+}
+
+function sameVwapSourceRow(a: MarketVwapRow, b: MarketVwapRow): boolean {
+  return a.high === b.high &&
+    a.low === b.low &&
+    a.close === b.close &&
+    a.avgPrice === b.avgPrice &&
+    a.turnoverLacs === b.turnoverLacs &&
+    a.volume === b.volume;
+}
+
 /**
  * Computes multi-day rolling VWAP aligned strictly to NSE `marketSessionDates`:
  * `sum(sessionTurnover) / sum(sessionVolume)` across the trailing `lookback` NSE sessions.
@@ -736,6 +796,8 @@ export function calculateMarketAlignedRollingVwapSeries(
 
   const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
   const conflictedDates = new Set<string>();
+  const invalidDates = new Set<string>();
+  const sourceByDate = new Map<string, MarketVwapRow>();
   let minDate = '';
   let maxDate = '';
 
@@ -744,19 +806,16 @@ export function calculateMarketAlignedRollingVwapSeries(
     if (!minDate || row.date < minDate) minDate = row.date;
     if (!maxDate || row.date > maxDate) maxDate = row.date;
     const resolved = resolveSessionTradedValueAndVolume(row);
+    if (isInvalidVwapSourceRow(row)) invalidDates.add(row.date);
     if (byDate.has(row.date)) {
-      const previous = byDate.get(row.date) ?? null;
-      if (
-        previous === null ||
-        resolved === null ||
-        previous.tradedValue !== resolved.tradedValue ||
-        previous.volume !== resolved.volume
-      ) {
+      const previousSource = sourceByDate.get(row.date);
+      if (!previousSource || !sameVwapSourceRow(previousSource, row)) {
         byDate.set(row.date, null);
         conflictedDates.add(row.date);
       }
     } else {
       byDate.set(row.date, resolved);
+      sourceByDate.set(row.date, row);
     }
   }
   if (!minDate || !maxDate) return out;
@@ -789,7 +848,7 @@ export function calculateMarketAlignedRollingVwapSeries(
     let validCount = 0;
     let hasConflict = false;
     for (let j = i - lookback + 1; j <= i; j++) {
-      if (conflictedDates.has(sessions[j])) {
+      if (conflictedDates.has(sessions[j]) || invalidDates.has(sessions[j])) {
         hasConflict = true;
         break;
       }
@@ -829,32 +888,35 @@ export function calculateAnchoredVwap(
 
   const byDate = new Map<string, { tradedValue: number; volume: number } | null>();
   const conflictedDates = new Set<string>();
+  const invalidDates = new Set<string>();
+  const sourceByDate = new Map<string, MarketVwapRow>();
   for (const row of rows) {
     if (!row.date || row.date < anchorDate || row.date > asOfDate) continue;
     const resolved = resolveSessionTradedValueAndVolume(row);
+    if (isInvalidVwapSourceRow(row)) invalidDates.add(row.date);
     if (byDate.has(row.date)) {
-      const previous = byDate.get(row.date) ?? null;
-      if (
-        previous === null ||
-        resolved === null ||
-        previous.tradedValue !== resolved.tradedValue ||
-        previous.volume !== resolved.volume
-      ) {
+      const previousSource = sourceByDate.get(row.date);
+      if (!previousSource || !sameVwapSourceRow(previousSource, row)) {
         byDate.set(row.date, null);
         conflictedDates.add(row.date);
       }
     } else {
       byDate.set(row.date, resolved);
+      sourceByDate.set(row.date, row);
     }
   }
 
-  if (!byDate.has(asOfDate) || byDate.get(asOfDate) === null) return null;
+  if (
+    !byDate.has(asOfDate) ||
+    byDate.get(asOfDate) === null ||
+    invalidDates.has(asOfDate) ||
+    conflictedDates.has(asOfDate)
+  ) return null;
 
   let sumVal = 0;
   let sumVol = 0;
   for (const dt of sessions) {
-    if (conflictedDates.has(dt)) return null;
-    if (byDate.has(dt) && byDate.get(dt) === null) return null;
+    if (conflictedDates.has(dt) || invalidDates.has(dt)) return null;
     const entry = byDate.get(dt);
     if (entry && entry.volume > 0) {
       sumVal += entry.tradedValue;
@@ -866,3 +928,41 @@ export function calculateAnchoredVwap(
 }
 
 
+
+
+export interface UpDownVolumeRow {
+  readonly close: NumericInput;
+  readonly prevClose: NumericInput;
+  readonly volume: NumericInput;
+}
+
+/**
+ * Calculates the last 10 traded-bar up/down volume ratio.
+ * Flat-close volume is non-directional and is excluded from both sides.
+ * Missing or invalid evidence in the 10-bar window returns null.
+ */
+export function calculateUpDownVolumeRatio10D(
+  rows: ReadonlyArray<UpDownVolumeRow>
+): number | null {
+  if (rows.length < 10) return null;
+  const last10 = rows.slice(-10);
+  const validWindow = last10.every(
+    (bar) =>
+      isFiniteNumber(bar.close) &&
+      bar.close > 0 &&
+      isFiniteNumber(bar.prevClose) &&
+      bar.prevClose > 0 &&
+      isFiniteNumber(bar.volume) &&
+      bar.volume > 0
+  );
+  if (!validWindow) return null;
+
+  let upVolume = 0;
+  let downVolume = 0;
+  for (const bar of last10) {
+    if (bar.close! > bar.prevClose!) upVolume += bar.volume!;
+    else if (bar.close! < bar.prevClose!) downVolume += bar.volume!;
+    // Flat close is deliberately non-directional.
+  }
+  return downVolume > 0 ? upVolume / downVolume : upVolume > 0 ? 5.0 : null;
+}

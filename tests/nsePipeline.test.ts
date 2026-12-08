@@ -242,7 +242,7 @@ describe('Historical backfill and live pipeline integration', () => {
     }
   });
 
-  it('reconciles Screener and getStockDetail EMA21/RSI14 for short/IPO histories (< 21 and < 15 sessions)', () => {
+  it('keeps standard-period technical indicators unavailable for short IPO histories', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ipo-indicator-parity-'));
     try {
       const inputsDir = path.join(tmpRoot, 'data', 'inputs');
@@ -384,16 +384,19 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.ok(detail);
       assert.equal(detail.summary.isIpo, true);
       assert.equal(detail.history.length, 10);
-      assert.notEqual(detail.summary.ema21, null);
-      assert.notEqual(detail.summary.rsi14, null);
-      assert.equal(detail.summary.ema200, null, 'A recent IPO must not borrow a 200-bar Yahoo EMA from before its listing history');
+      assert.equal(detail.summary.sma20, null, 'Ten bars must not be labelled as SMA20');
+      assert.equal(detail.summary.ema21, null, 'Ten bars must not be labelled as EMA21');
+      assert.equal(detail.summary.rsi14, null, 'Ten bars must not be labelled as RSI14');
+      assert.equal(detail.summary.atr14, null, 'Ten bars must not be labelled as ATR14');
+      assert.equal(detail.summary.ema200, null, 'Yahoo EMA200 must not substitute for NSE Bhavcopy EMA200');
       assert.equal(detail.summary.ema200Source, 'UNAVAILABLE');
+      assert.equal(detail.summary.distFrom35dHighPct, null, 'Ten bars must not be labelled as a 35-bar high');
 
       const screenerRows = (engine as any).screenerBySymbol as Map<string, any>;
       const freshYahooRow = screenerRows.get('FILL001');
-      assert.notEqual(freshYahooRow?.ema200, null, 'Fresh, ordered Yahoo EMA200 cache may support seasoned symbols with shorter Bhavcopy archives');
-      assert.equal(freshYahooRow?.ema200Source, 'YAHOO_CACHE');
-      assert.equal(freshYahooRow?.ema200AsOfDate, sessions[sessions.length - 1]);
+      assert.equal(freshYahooRow?.ema200, null, 'Yahoo EMA200 cannot substitute for a missing NSE Bhavcopy EMA200');
+      assert.equal(freshYahooRow?.ema200Source, 'UNAVAILABLE');
+      assert.equal(freshYahooRow?.ema200AsOfDate, null);
       assert.equal(
         freshYahooRow?.aboveEma200,
         null,
@@ -408,11 +411,32 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(duplicateYahooRow?.ema200Source, 'UNAVAILABLE');
 
       const latestHist = detail.history[detail.history.length - 1];
-      assert.equal(latestHist.ema21, detail.summary.ema21);
-      assert.equal(
-        latestHist.rsi14,
-        Number((detail.summary.rsi14 as number).toFixed(2))
-      );
+      assert.equal(latestHist.ema21, null);
+      assert.equal(latestHist.rsi14, null);
+      assert.equal(latestHist.sma20, null);
+
+      const shortIpoSignals = engine.querySignals({
+        q: 'SHORTIPOTEST',
+        date: sessions[sessions.length - 1],
+        limit: 100,
+      }).rows;
+      if (shortIpoSignals.length > 0) {
+        assert.ok(shortIpoSignals.every((signal) => signal.trendClassification === 'DATA NOT AVAILABLE'));
+        assert.ok(shortIpoSignals.every((signal) => !['Breakout', 'Delivery Accumulation', 'Pullback Entry'].includes(signal.setupType)));
+      }
+
+      const atrEngine = engine as unknown as {
+        computeAtr14: (history: Array<Record<string, unknown>>, period?: number) => number | null;
+      };
+      const atrBars = Array.from({ length: 15 }, (_, idx) => ({
+        date: sessions[idx], symbol: 'ATRTEST', series: 'EQ', prevClose: 100, open: 100,
+        high: 102, low: 98, close: 100, avgPrice: 100, volume: 1000,
+        turnoverLacs: 1, trades: 100, delivQty: 600, delivPct: 60,
+      }));
+      assert.equal(atrEngine.computeAtr14(atrBars, 14), 4);
+      assert.equal(atrEngine.computeAtr14(atrBars.map((bar, idx) => idx === 7 ? { ...bar, high: 97 } : bar), 14), null);
+      assert.equal(atrEngine.computeAtr14(atrBars.map((bar, idx) => idx === 7 ? { ...bar, close: 103 } : bar), 14), null);
+      assert.equal(atrEngine.computeAtr14(atrBars.map((bar, idx) => idx === 7 ? { ...bar, high: null } : bar), 14), null);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

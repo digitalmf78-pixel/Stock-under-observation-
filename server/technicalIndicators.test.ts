@@ -7,12 +7,13 @@ import {
   calculateEmaSeries,
   calculateLatestEma,
   calculateLatestRvol,
+  calculateLatestWilderRsi,
   calculateMarketAlignedReturnPct,
   calculateMarketAlignedAvgTurnover20DCr,
-  calculateLatestWilderRsi,
   calculateMarketAlignedObvSeries,
   calculateMarketAlignedRollingVwapSeries,
   calculateRvolSeries,
+  calculateUpDownVolumeRatio10D,
   calculateWilderRsiSeries,
   summarizeMarketAlignedObv,
   type NumericInput,
@@ -294,10 +295,18 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
       { date: sessions[2], close: 110, volume: 1500 },
     ];
     const obv = calculateMarketAlignedObvSeries(obvRows, sessions);
-    assert.equal(obv.get(sessions[1]), 0);
-    assert.equal(obv.get(sessions[2]), 1500);
+    assert.equal(obv.get(sessions[1]), null, 'Conflicting source rows must not carry forward a stale OBV value');
+    assert.equal(obv.get(sessions[2]), 0, 'OBV starts a new comparable segment after a conflicted session');
+    const conflictedAsOfSnapshot = summarizeMarketAlignedObv(obvRows, sessions, sessions[1], 1);
+    assert.equal(conflictedAsOfSnapshot.latestObv, null);
+    assert.equal(conflictedAsOfSnapshot.obvTrend, 'DATA NOT AVAILABLE');
     const obvSnapshot = summarizeMarketAlignedObv(obvRows, sessions, sessions[2], 1);
     assert.equal(obvSnapshot.validSessions, 2);
+    assert.equal(obvSnapshot.latestObv, null, 'A conflict inside the comparison window invalidates the OBV trend');
+    assert.equal(obvSnapshot.obvTrend, 'DATA NOT AVAILABLE');
+    const postConflictRows = [...obvRows, { date: sessions[3], close: 112, volume: 2000 }];
+    const postConflictSnapshot = summarizeMarketAlignedObv(postConflictRows, sessions, sessions[3], 1);
+    assert.equal(postConflictSnapshot.obvTrend, 'RISING', 'A complete comparison window after the reset may be evaluated');
 
     const exactVwapRows = [
       { date: sessions[0], close: 100, avgPrice: 100, volume: 1000 },
@@ -325,6 +334,35 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
       null
     );
 
+    const invalidPriorVwapRows = exactVwapRows.slice(0, -1).map((row) =>
+      row.date === sessions[2] ? { ...row, volume: -1 } : row
+    );
+    assert.equal(
+      calculateMarketAlignedRollingVwapSeries(invalidPriorVwapRows, sessions, 5).get(sessions[4]),
+      null,
+      'A present but invalid prior source row must block a partial rolling VWAP'
+    );
+    assert.equal(
+      calculateAnchoredVwap(invalidPriorVwapRows, sessions, sessions[0], sessions[4]),
+      null,
+      'A present but invalid prior source row must block anchored VWAP'
+    );
+
+    const zeroVolumePriorRows = exactVwapRows.slice(0, -1).map((row) =>
+      row.date === sessions[2] ? { ...row, volume: 0 } : row
+    );
+    zeroVolumePriorRows.push({ ...zeroVolumePriorRows[2] });
+    assert.notEqual(
+      calculateMarketAlignedRollingVwapSeries(zeroVolumePriorRows, sessions, 5).get(sessions[4]),
+      null,
+      'Exact duplicate zero-volume no-trade rows must not be mistaken for conflicting evidence'
+    );
+    assert.notEqual(
+      calculateAnchoredVwap(zeroVolumePriorRows, sessions, sessions[0], sessions[4]),
+      null,
+      'Anchored VWAP may skip a valid no-trade session'
+    );
+
     const invalidLatestVwapRows = exactVwapRows.map((row) =>
       row.date === sessions[4] ? { ...row, volume: 0 } : row
     );
@@ -344,6 +382,41 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
   });
 });
 
+
+
+describe('10-session up/down volume ratio', () => {
+  it('excludes flat-close volume and requires ten complete traded bars', () => {
+    const bars = [
+      { close: 101, prevClose: 100, volume: 100 },
+      { close: 99, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+      { close: 102, prevClose: 100, volume: 100 },
+      { close: 98, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+      { close: 103, prevClose: 100, volume: 100 },
+      { close: 97, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+    ];
+    assertClose(calculateUpDownVolumeRatio10D(bars), 1);
+    assert.equal(calculateUpDownVolumeRatio10D(bars.slice(0, 9)), null);
+    assert.equal(
+      calculateUpDownVolumeRatio10D(bars.map((bar) => ({ ...bar, close: 100, prevClose: 100 }))),
+      null,
+      'All-flat volume is not directional evidence'
+    );
+    assert.equal(
+      calculateUpDownVolumeRatio10D(bars.map((bar, idx) => idx === 4 ? { ...bar, prevClose: null } : bar)),
+      null,
+      'A missing previous close blocks the 10-bar ratio'
+    );
+    assert.equal(
+      calculateUpDownVolumeRatio10D(bars.map((bar) => ({ ...bar, close: 101, prevClose: 100 }))),
+      5,
+      'The no-down-volume cap remains unchanged'
+    );
+  });
+});
 
 describe('Exact-session aligned return calculation', () => {
   const sessions = Array.from({ length: 25 }, (_, i) =>
@@ -390,7 +463,7 @@ describe('20-session market-aligned average turnover integrity', () => {
   const asOfDate = sessions[19];
 
   it('requires a full 20-session non-IPO window and the as-of row', () => {
-    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000 }));
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000, volume: 100_000 }));
     assertClose(calculateMarketAlignedAvgTurnover20DCr(fullRows, sessions, asOfDate, false), 10);
     assert.equal(
       calculateMarketAlignedAvgTurnover20DCr(fullRows.slice(0, 19), sessions, asOfDate, false),
@@ -405,7 +478,7 @@ describe('20-session market-aligned average turnover integrity', () => {
   });
 
   it('treats absent stock rows conservatively as zero turnover, but never treats a corrupt present row as zero', () => {
-    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000 }));
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000, volume: 100_000 }));
     const oneMissing = fullRows.filter((row) => row.date !== sessions[0]);
     assertClose(calculateMarketAlignedAvgTurnover20DCr(oneMissing, sessions, asOfDate, false), 9.5);
 
@@ -420,7 +493,7 @@ describe('20-session market-aligned average turnover integrity', () => {
   });
 
   it('accepts exact duplicate session rows but invalidates conflicting duplicate turnover evidence', () => {
-    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000 }));
+    const fullRows = sessions.map((date) => ({ date, turnoverLacs: 1000, volume: 100_000 }));
     assertClose(
       calculateMarketAlignedAvgTurnover20DCr([...fullRows, { ...fullRows[3] }], sessions, asOfDate, false),
       10
@@ -435,11 +508,10 @@ describe('20-session market-aligned average turnover integrity', () => {
 
   it('uses a bounded two-session minimum for recent IPO turnover history', () => {
     const ipoSessions = sessions.slice(-2);
-    const ipoRows = ipoSessions.map((date) => ({ date, turnoverLacs: 500 }));
+    const ipoRows = ipoSessions.map((date) => ({ date, turnoverLacs: 500, volume: 50_000 }));
     assertClose(
-      calculateMarketAlignedAvgTurnover20DCr(ipoRows, sessions, asOfDate, true, 20, ipoSessions[0]),
+      calculateMarketAlignedAvgTurnover20DCr(ipoRows, sessions, asOfDate, true, 20, ipoSessions[0], [], true),
       5
     );
   });
 });
-
