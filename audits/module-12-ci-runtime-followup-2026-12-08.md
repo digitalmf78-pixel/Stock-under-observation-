@@ -49,3 +49,12 @@ Required before Module 12 closure:
 - buildScannerReloadNotice() remains fail-closed: green requires reloaded === true, complete continuity, no historical unavailable sessions, no unmet 200-session backfill, and archive dispatch status TRIGGERED. Missing/failed archive evidence remains warning.
 - Reconfirmed dependent refresh wiring for Screener, Signals, Stock Detail, Bot, No-Chase, T2T, IPO, Catalysts, Institutional Footprint, Recommended Picks, and Paper Trading through external reload sequence props/effects.
 - This is a source-level static review only; it does not prove the deployed AI Studio build or a real browser-triggered POST. Runtime gate remains open.
+
+
+## Follow-up — previously performed Reload Scanner and archive evidence check (2026-12-08)
+- The user confirmed that Reload Scanner had already been performed. No repeat action was requested.
+- A fresh read-only view of the connected AI Studio dashboard still shows Latest EOD `2026-12-08`, Bhavcopy continuity `COMPLETE`, 230-session history, and the warning `Bhavcopy archive repository configuration is invalid.` Admin session is shown as unlocked.
+- The current PR head source includes HTTPS/SSH repository normalization and regression tests, but the deployed AI Studio source revision is not identifiable from the read-only page. Therefore this warning cannot yet be attributed conclusively to the audited code versus an older deployed build or an invalid non-secret repository setting.
+- Queried workflow runs associated with current `main` head `0b2da0e127155e0847365d9929173e7d4f90b831` for the `workflow_dispatch` event: none were returned. This is not evidence of a successful archive dispatch; no HTTP 204 dispatch response or successful archive workflow run is recorded.
+- Keep the user's completed Reload Scanner action as done; do not ask them to repeat it. Do not expose or request the GitHub token. The only configuration value that may be checked is the non-secret repository setting, expected to be `digitalmf78-pixel/Stock-under-observation-`.
+- Module 12 remains IN_PROGRESS — code CI green, runtime archive persistence gate open. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not merge or start another module until the runtime gate and closure footprint are complete.
