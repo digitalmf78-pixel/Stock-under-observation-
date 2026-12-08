@@ -35,3 +35,9 @@ Date: 2026-12-08
 - No stock-selection logic, thresholds, scoring, tiers, ranking, eligibility, or signals changed.
 - PR #43 remains Draft/Open/Unmerged; merge to main is deferred until Module 12 passes all gates.
 - Archive runtime configuration/dispatch remains open. User already performed Reload Scanner; do not request another run.
+
+
+
+## First integrated CI finding and correction
+- Full CI run 48087001679 failed at TypeScript typecheck on four added tests using test() instead of the imported it(). Corrected the declarations and added a test proving rrValid=false Pre-Result plans stay unmapped.
+- This was a test harness identifier issue. No production type errors were reported in that run; rerun exact-head CI before claiming PASS.

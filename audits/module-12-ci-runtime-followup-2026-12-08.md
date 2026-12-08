@@ -99,3 +99,10 @@ Required before Module 12 closure:
 - Delivery history remains 220 dated sessions on the audit branch; the 9 extra main files are older January 2026 sessions. The read-only dashboard snapshot reports EOD 2026-12-08 and 230 cached sessions, so permanent GitHub archive freshness is not yet verified.
 - Full-tree size check found no file over 50 MB. .bak recovery copies and historical signal sessions are preserved; they are not disposable cache.
 - Main CI #800 failed 10 existing regression subtests on its older base; audit branch #799 is the last verified green code checkpoint. Fresh CI on the integrated head is required. Module 12 remains IN_PROGRESS; archive runtime gate remains open. User already performed Reload Scanner; no repeat requested.
+
+
+
+## Exact-head CI correction (2026-12-08)
+- Integrated Full CI run 48087001679 failed at typecheck on four new test declarations using test() where the file imports describe/it from node:test. Corrected them to it() and added an explicit invalid-RR Pre-Result regression case.
+- This is a test-harness naming correction; no production logic or selection rules changed. Fresh exact-head CI and focused audits are required before PASS.
+- Runtime archive gate remains open; user already performed Reload Scanner, so no repeat requested.

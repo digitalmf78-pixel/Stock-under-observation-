@@ -951,3 +951,10 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Full-tree size check: no file exceeds 50 MB; largest delivery CSV is 407,825 bytes. There are 241 .bak recovery files, including 229 signal-history session backups (209 older than 30 days). Retain them: filePersistence/readJsonSafe use them for corruption recovery. They are not disposable cache. Historical signal-session JSON is durable history, not cache.
 - Main-only CI #800 (run 48076586670) failed 10 existing delivery/funnel/calendar/volume subtests (359 passed, 10 failed, 2 skipped; typecheck and lint passed, build skipped). The audited branch's last exact application-code checkpoint a8bfb360 had Full CI #799 PASS plus EMA21/RSI14 #284, Paper Trading #87, and Dashboard Refresh #64 PASS. The integrated revision still needs fresh exact-head CI; no PASS claimed yet.
 - No stock-selection criteria, thresholds, scoring, ranking, eligibility, tiers, or signal logic changed. PR #43 remains Draft/Open/Unmerged. Runtime archive dispatch/configuration remains open; user already performed Reload Scanner, so do not request another run.
+
+
+
+### Module 12 — exact-head CI typecheck correction (2026-12-08)
+- First integrated Full CI run 48087001679 reached typecheck and reported four TS2593 errors in tests/stockActionPlanAndChartData.test.ts. The new tests used test() although this file explicitly imports describe/it from node:test.
+- Corrected the four new test declarations to it() and added an explicit rrValid=false Pre-Result regression case. The errors were test-harness identifiers, not production-code type errors; fresh exact-head Full CI and focused audits are required before PASS.
+- The production code, data reconciliation, 220-session delivery set, and main-branch preservation remain unchanged by this test-only correction. Module 12 remains IN_PROGRESS; archive runtime evidence remains outstanding; do not merge PR #43 yet.

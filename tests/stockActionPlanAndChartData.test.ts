@@ -401,7 +401,7 @@ describe('buildBhavcopyCandlestickDataset', () => {
 
   });
 
-  test('uses only the latest traded NSE series and does not mix historical EQ/BE candles', () => {
+  it('uses only the latest traded NSE series and does not mix historical EQ/BE candles', () => {
     const dataset = buildBhavcopyCandlestickDataset([
       makeBar({ date: '2026-12-01', series: 'BE', open: 89, high: 92, low: 88, close: 90 }),
       makeBar({ date: '2026-12-01', series: 'EQ', open: 99, high: 102, low: 98, close: 100 }),
@@ -415,7 +415,7 @@ describe('buildBhavcopyCandlestickDataset', () => {
     assert.equal(dataset.skippedBarsCount, 3);
   });
 
-  test('rejects zero-volume and internally inconsistent OHLC rows rather than drawing repaired candles', () => {
+  it('rejects zero-volume and internally inconsistent OHLC rows rather than drawing repaired candles', () => {
     const dataset = buildBhavcopyCandlestickDataset([
       makeBar({ date: '2026-12-01', volume: 0 }),
       makeBar({ date: '2026-12-02', open: 305, high: 304, low: 300, close: 303 }),
@@ -551,6 +551,16 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
     assert.equal(validPlanLevels.target1Label, 'Target 1 (1:2)');
     assert.equal(validPlanLevels.target2Label, 'Target 2 (1:3)');
 
+    const invalidRrLevels = normalizeCandlestickLevels(
+      fromPreResultTradePlan({
+        ...restrictedPlan,
+        eventRiskLevel: 'LOW',
+        newEntryRestricted: false,
+        rrValid: false,
+      })
+    );
+    assert.equal(invalidRrLevels.isMapped, false, 'Invalid RR plans must not map trade levels');
+
     const avoidLevels = normalizeCandlestickLevels(
       fromStockActionPlan(deriveStockActionPlan(makeBaseRow({ liquidityPass: false })))
     );
@@ -561,7 +571,7 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
   });
 });
 
-  test('fails closed on inverted stop-loss and target ordering', () => {
+  it('fails closed on inverted stop-loss and target ordering', () => {
     const normalized = normalizeCandlestickLevels({
       buyZoneLow: 300, buyZoneHigh: 310, stopLoss: 315,
       target1: 305, target2: 320, target1RewardRisk: 2, target2RewardRisk: 3,
@@ -573,7 +583,7 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
     assert.equal(normalized.target2RewardRisk, null);
   });
 
-  test('clears a stale chart-plan override when the selected symbol has no matching override', () => {
+  it('clears a stale chart-plan override when the selected symbol has no matching override', () => {
     const levels = fromStockActionPlan(deriveStockActionPlan(makeBaseRow()));
     const override = { symbol: 'bel', sourceLabel: 'Institutional Footprint', levels };
     assert.equal(resolveChartPlanOverride(' BEL ', override)?.symbol, 'BEL');
