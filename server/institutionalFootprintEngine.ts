@@ -448,7 +448,7 @@ export function evaluatePriceStructure(
     }
   }
   const higherLow = swingLows.length >= 2
-    ? swingLows[swingLows.length - 1] > swingLows[swingLows.length - 2] * 1.01
+    ? swingLows[swingLows.length - 1] > swingLows[swingLows.length - 2]
     : null;
 
   // Resistance is the maximum high of the 25 completed sessions before the latest session.
@@ -479,7 +479,7 @@ export function evaluatePriceStructure(
       value: higherLow,
       provenance: 'INFERRED_PATTERN',
       calculationRationale: swingLows.length >= 2
-        ? `The latest two confirmed 5-session pivot lows are ₹${swingLows[swingLows.length - 2]} and ₹${swingLows[swingLows.length - 1]}; a higher low requires at least 1% improvement.`
+        ? `The latest two confirmed 5-session pivot lows are ₹${swingLows[swingLows.length - 2]} and ₹${swingLows[swingLows.length - 1]}; a higher low requires the later confirmed pivot to be strictly above the prior pivot.`
         : 'NOT AVAILABLE: fewer than two confirmed swing-low pivots (two bars on each side) exist in the validated sample.',
     },
     ema20PriceRelation: {
