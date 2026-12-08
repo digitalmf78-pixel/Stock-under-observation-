@@ -18,6 +18,7 @@ import {
   calculateUpDownVolumeRatio10D,
   calculateWilderRsiSeries,
   summarizeMarketAlignedObv,
+  selectTradedPriceBarsForSeries,
   type NumericInput,
 } from './technicalIndicators.ts';
 
@@ -29,6 +30,42 @@ function assertClose(actual: number | null, expected: number | null, epsilon = 1
     `Expected ${actual} to be within ${epsilon} of ${expected}`
   );
 }
+
+describe('Technical traded-price history series provenance', () => {
+  const rows = [
+    { date: '2026-10-01', series: 'EQ', close: 100, volume: 1000, trades: 100 },
+    { date: '2026-10-02', series: 'BE', close: 150, volume: 2000, trades: 200 },
+    { date: '2026-10-03', series: 'EQ', close: 102, volume: 1200, trades: 110 },
+    { date: '2026-10-04', series: 'EQ', close: 102, volume: 0, trades: 0 },
+    { date: '2026-10-05', series: 'EQ', close: 104, volume: 1300, trades: 120 },
+  ];
+
+  it('uses only the current NSE series and skips explicitly verified no-trade rows', () => {
+    const selected = selectTradedPriceBarsForSeries(rows, 'EQ');
+    assert.deepEqual(selected?.map((row) => row.close), [100, 102, 104]);
+    assert.equal(selectTradedPriceBarsForSeries(rows, 'BE')?.length, 1);
+  });
+
+  it('blocks malformed or duplicate same-series observations instead of silently compressing them', () => {
+    assert.equal(
+      selectTradedPriceBarsForSeries([...rows, { date: '2026-10-06', series: 'EQ', close: null, volume: 100, trades: 10 }], 'EQ'),
+      null
+    );
+    assert.equal(
+      selectTradedPriceBarsForSeries([...rows, { date: '2026-10-05', series: 'EQ', close: 104, volume: 1300, trades: 120 }], 'EQ'),
+      null
+    );
+    assert.equal(
+      selectTradedPriceBarsForSeries([...rows, { date: '2026-10-04', series: 'EQ', close: 104, volume: 1300, trades: 120 }], 'EQ'),
+      null
+    );
+  });
+
+  it('does not calculate technical history for unknown or conflicting series labels', () => {
+    assert.equal(selectTradedPriceBarsForSeries(rows, 'UNKNOWN'), null);
+    assert.equal(selectTradedPriceBarsForSeries(rows, 'EQ_DUPLICATE_CONFLICT'), null);
+  });
+});
 
 describe('EMA (21, 44, 200) - SMA-seeded recursive calculation & index alignment', () => {
   it('returns all nulls when close array is shorter than period and rejects invalid periods', () => {
