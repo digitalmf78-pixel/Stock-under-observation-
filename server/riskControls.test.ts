@@ -47,6 +47,8 @@ test('risk controls fail closed when required values are invalid or stop is not 
     makeRiskInput({ stopLoss: 0 }),
     makeRiskInput({ stopLoss: 100 }),
     makeRiskInput({ stopLoss: 101 }),
+    makeRiskInput({ maxOpenPositions: 2.5 }),
+    makeRiskInput({ currentOpenPositions: 1.5 }),
   ];
 
   for (const input of invalidInputs) {
