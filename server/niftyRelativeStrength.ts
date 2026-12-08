@@ -205,3 +205,4 @@ export function computeNiftyRelativeStrengthForHistory(params: {
     niftyReturn1mPct: params.niftyReturn1mPct,
     lookback,
   });
+}
