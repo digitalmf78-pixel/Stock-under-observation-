@@ -362,7 +362,7 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
     const sessions = ['2026-11-25', '2026-11-26', '2026-11-27'];
     const exactDuplicates = [
       { date: sessions[1], turnoverLacs: 100, volume: 1000 },
-      { date: sessions[1], turnoverLacs: 100 },
+      { date: sessions[1], turnoverLacs: 100, volume: 1000 },
       { date: sessions[2], turnoverLacs: 200, volume: 2000 },
     ];
     assertClose(
@@ -371,9 +371,9 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
     );
 
     const conflictingPrior = [
-      { date: sessions[1], turnoverLacs: 100 },
+      { date: sessions[1], turnoverLacs: 100, volume: 1000 },
       { date: sessions[1], turnoverLacs: 900, volume: 9000 },
-      { date: sessions[2], turnoverLacs: 200 },
+      { date: sessions[2], turnoverLacs: 200, volume: 2000 },
     ];
     assert.equal(
       calculateMarketAlignedAvgTurnover20DCr(conflictingPrior, sessions, sessions[2], false, 2),
@@ -381,8 +381,8 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
     );
 
     const conflictingLatest = [
-      { date: sessions[1], turnoverLacs: 100 },
-      { date: sessions[2], turnoverLacs: 200 },
+      { date: sessions[1], turnoverLacs: 100, volume: 1000 },
+      { date: sessions[2], turnoverLacs: 200, volume: 2000 },
       { date: sessions[2], turnoverLacs: 300, volume: 3000 },
     ];
     assert.equal(
