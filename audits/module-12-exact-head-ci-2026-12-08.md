@@ -24,3 +24,9 @@ All four workflows completed SUCCESS on the exact head c374afe01ef9e585fb4ed0dc7
 
 ## Scope guard
 No stock-selection rules, thresholds, scoring, tiers, ranking, eligibility, or signal behavior changed in this verification. Do not start another module before Module 12 closes.
+
+## Follow-up snapshot and branch comparison
+- Read-only connected AI Studio page recheck: Latest EOD 2026-12-08; dashboard states 230 cached NSE sessions (2026-01-01 to 2026-12-08). The extracted page text in this recheck did not contain the earlier "Bhavcopy archive repository configuration is invalid" warning, but also did not expose a dispatch result, TRIGGERED status, or workflow run identifier. Therefore runtime archive persistence remains unproven.
+- User previously confirmed Reload Scanner was performed. No repeat action was taken or requested.
+- GitHub compare now reports audit branch ahead 311 / behind 0 against main at f6cea27a4af4729441a01239fab8ed54d1dff369 (status ahead). This confirms no current behind-commit drift, but PR #43 metadata still reports mergeable=false; do not merge until the exact mergeability blocker and remaining runtime gate are resolved.
+- The documentation-only footprint commit is 1527aca19b7ae302ac1c0dc1669fc39a719aa759. The four successful workflow runs were executed on its application-code parent c374afe01ef9e585fb4ed0dc773787a01e17ef38; this new commit only adds audit documentation.
