@@ -16,6 +16,7 @@ const archiveTriggered = {
 
 test('full reload notice is green only when archive dispatch and EOD continuity are complete', () => {
   const notice = buildScannerReloadNotice({
+    reloaded: true,
     message: 'Scanner reloaded through latest validated EOD.',
     unavailableDates: [],
     repairedDates: [],
@@ -29,6 +30,7 @@ test('full reload notice is green only when archive dispatch and EOD continuity 
 
 test('expected-unpublished current EOD date is not counted as a partial archive failure', () => {
   const notice = buildScannerReloadNotice({
+    reloaded: true,
     message: 'Today\'s Bhavcopy has not been published yet.',
     unavailableDates: ['2026-12-08'],
     todayIstIso: '2026-12-08',
@@ -42,6 +44,7 @@ test('expected-unpublished current EOD date is not counted as a partial archive 
 
 test('historical unavailable dates make the reload notice warning and expose the missing date', () => {
   const notice = buildScannerReloadNotice({
+    reloaded: true,
     message: 'Scanner reloaded through latest validated EOD.',
     unavailableDates: ['2026-12-06', '2026-12-08'],
     todayIstIso: '2026-12-08',
@@ -55,6 +58,7 @@ test('historical unavailable dates make the reload notice warning and expose the
 
 test('incomplete health report or missing health evidence keeps reload notice warning', () => {
   const incomplete = buildScannerReloadNotice({
+    reloaded: true,
     message: 'Scanner reloaded through latest validated EOD.',
     bhavcopyHealth: {
       ...completeHealth,
@@ -69,6 +73,7 @@ test('incomplete health report or missing health evidence keeps reload notice wa
   assert.match(incomplete.text, /missing 2, invalid 1/);
 
   const unmetBackfill = buildScannerReloadNotice({
+    reloaded: true,
     message: 'Scanner reloaded through latest validated EOD.',
     backfillMeetsMinSessions: false,
     bhavcopyHealth: completeHealth,
@@ -78,6 +83,7 @@ test('incomplete health report or missing health evidence keeps reload notice wa
   assert.match(unmetBackfill.text, /did not reach the minimum 200 validated sessions/);
 
   const missingHealth = buildScannerReloadNotice({
+    reloaded: true,
     message: 'Scanner reloaded through latest validated EOD.',
     archivePersistence: archiveTriggered,
   });
@@ -87,6 +93,7 @@ test('incomplete health report or missing health evidence keeps reload notice wa
 
 test('failed or unconfigured permanent archive dispatch is warning even with complete EOD continuity', () => {
   const notice = buildScannerReloadNotice({
+    reloaded: true,
     message: 'Scanner reloaded through latest validated EOD.',
     bhavcopyHealth: completeHealth,
     archivePersistence: { status: 'FAILED', message: 'Archive workflow dispatch failed.' },
