@@ -41,6 +41,7 @@ test('fallback portfolio marks open MTM unavailable instead of assuming entry pr
   assert.equal(open.unrealizedPnlPct, null);
   assert.equal(portfolio.stats.totalUnrealizedPnlInr, 0);
   assert.equal(portfolio.stats.totalRoiPct, null);
+  assert.equal(portfolio.stats.openMtmComplete, false);
 });
  
 test('fallback portfolio preserves MANUAL exit-price provenance for closed trades', () => {
