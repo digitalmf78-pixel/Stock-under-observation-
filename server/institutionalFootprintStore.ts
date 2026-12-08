@@ -182,12 +182,16 @@ export class InstitutionalFootprintStore {
     const fundamentalsBySymbol = nsePipeline.getFundamentalsMap();
     const sectorReturns = nsePipeline.getSector1mReturnMap();
     const niftyCache = loadNiftyBenchmarkCache();
-    const niftyReturn1m = niftyCache
-      ? getNiftyReturn1mPctForDate({ bars: niftyCache.bars, targetDate: activeDate })
-      : null;
-    const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 500, refIso: activeDate });
     const archiveAudit = nsePipeline.getCachedBhavcopyAudit();
     const validArchiveSessionDates = nsePipeline.getTradingSessionDates();
+    const niftyReturn1m = niftyCache
+      ? getNiftyReturn1mPctForDate({
+          bars: niftyCache.bars,
+          targetDate: activeDate,
+          marketSessionDates: validArchiveSessionDates,
+        })
+      : null;
+    const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 500, refIso: activeDate });
     const untrustedArchiveSessionDates = Array.from(new Set([
       ...(archiveAudit?.missingSessionDates ?? []),
       ...(archiveAudit?.invalidFiles ?? [])
