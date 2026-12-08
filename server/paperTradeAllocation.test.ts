@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  resolvePaperBuyAllocation,
+  PAPER_TRADING_MAX_OPEN_POSITIONS,
+} from './paperTradeAllocation.ts';
+
+test('auto quantity fits the existing ₹25,000 per-position default exactly', () => {
+  const allocation = resolvePaperBuyAllocation(100, undefined, []);
+  assert.equal(allocation.quantity, 250);
+  assert.equal(allocation.positionCapitalInr, 25_000);
+  assert.equal(allocation.openPositionCount, 0);
+  assert.equal(allocation.openCapitalInr, 0);
+  assert.equal(allocation.remainingCapitalInr, 75_000);
+});
+
+test('auto quantity fails closed when one share exceeds the ₹25,000 default', () => {
+  assert.throws(
+    () => resolvePaperBuyAllocation(25_001, undefined, []),
+    /No whole share fits within the ₹25,000/
+  );
+});
+
+test('explicit quantity must be positive whole shares and stay under the per-position cap', () => {
+  assert.throws(() => resolvePaperBuyAllocation(100, 0.5, []), /positive whole number/);
+  assert.throws(() => resolvePaperBuyAllocation(100, 0, []), /positive whole number/);
+  assert.throws(() => resolvePaperBuyAllocation(300, 100, []), /₹25,000 per-position allocation cap/);
+  assert.equal(resolvePaperBuyAllocation(250, 100, []).quantity, 100);
+});
+
+test('closed trades do not consume open position count or portfolio allocation', () => {
+  const allocation = resolvePaperBuyAllocation(100, 250, [
+    { status: 'CLOSED', entryPrice: 200, quantity: 100 },
+  ]);
+  assert.equal(allocation.openPositionCount, 0);
+  assert.equal(allocation.openCapitalInr, 0);
+  assert.equal(allocation.remainingCapitalInr, 75_000);
+});
+
+test('allows an exact ₹1,00,000 portfolio exposure within four open positions', () => {
+  const allocation = resolvePaperBuyAllocation(100, 250, [
+    { status: 'OPEN', entryPrice: 100, quantity: 250 },
+    { status: 'OPEN', entryPrice: 100, quantity: 250 },
+    { status: 'OPEN', entryPrice: 100, quantity: 250 },
+  ]);
+  assert.equal(allocation.openPositionCount, 3);
+  assert.equal(allocation.openCapitalInr, 75_000);
+  assert.equal(allocation.positionCapitalInr, 25_000);
+  assert.equal(allocation.remainingCapitalInr, 0);
+});
+
+test('blocks buys that exceed total portfolio capital or maximum open positions', () => {
+  assert.throws(
+    () => resolvePaperBuyAllocation(100, 150, [
+      { status: 'OPEN', entryPrice: 100, quantity: 250 },
+      { status: 'OPEN', entryPrice: 100, quantity: 250 },
+      { status: 'OPEN', entryPrice: 100, quantity: 250 },
+    ]),
+    /₹1,00,000 total open-portfolio capital cap/
+  );
+
+  assert.throws(
+    () => resolvePaperBuyAllocation(100, 100, Array.from(
+      { length: PAPER_TRADING_MAX_OPEN_POSITIONS },
+      () => ({ status: 'OPEN' as const, entryPrice: 100, quantity: 100 })
+    )),
+    /Maximum four open paper positions/
+  );
+});
+
+test('blocks new buys if existing open allocation data is malformed', () => {
+  assert.throws(
+    () => resolvePaperBuyAllocation(100, 100, [
+      { status: 'OPEN', entryPrice: Number.NaN, quantity: 10 },
+    ]),
+    /Existing open paper-trade allocation data is invalid/
+  );
+});
