@@ -23,6 +23,55 @@ function isFiniteNumber(value: NumericInput): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+export interface TechnicalPriceBarInput {
+  readonly date: string;
+  readonly series: string;
+  readonly close: NumericInput;
+  readonly volume: NumericInput;
+  readonly trades: NumericInput;
+}
+
+/**
+ * Selects traded price bars from one continuous NSE series without mixing EQ and T2T data.
+ * Returns null (not a partial history) when the selected series contains malformed,
+ * duplicate, or out-of-order observations. Explicit zero-volume/zero-trade rows are
+ * valid no-trade sessions and are skipped.
+ */
+export function selectTradedPriceBarsForSeries<T extends TechnicalPriceBarInput>(
+  rows: ReadonlyArray<T>,
+  expectedSeries: string
+): T[] | null {
+  const series = expectedSeries.trim().toUpperCase();
+  if (!['EQ', 'BE', 'BZ'].includes(series)) return null;
+
+  const selected: T[] = [];
+  const seenDates = new Set<string>();
+  let previousDate = '';
+
+  for (const row of rows) {
+    if (row.series.trim().toUpperCase() !== series) continue;
+    if (!isValidIsoCalendarDate(row.date) || seenDates.has(row.date) || (previousDate && row.date <= previousDate)) {
+      return null;
+    }
+    seenDates.add(row.date);
+    previousDate = row.date;
+
+    if (row.volume === 0 && row.trades === 0) continue;
+    if (
+      !isFiniteNumber(row.volume) ||
+      row.volume <= 0 ||
+      !(row.trades === null || (isFiniteNumber(row.trades) && row.trades > 0)) ||
+      !isFiniteNumber(row.close) ||
+      row.close <= 0
+    ) {
+      return null;
+    }
+    selected.push(row);
+  }
+
+  return selected;
+}
+
 function isValidIsoCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const timestamp = Date.parse(`${value}T00:00:00Z`);
