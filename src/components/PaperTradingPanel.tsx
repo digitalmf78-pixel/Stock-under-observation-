@@ -754,7 +754,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     : '—'}
                 </span>
                 <span className="font-mono text-[11px] text-slate-600">
-                  PF: {stats.profitFactor !== null ? stats.profitFactor : stats.closedCount > 0 && stats.wins > 0 && stats.losses === 0 ? '∞' : '—'}
+                  PF: {stats.profitFactorIsInfinite ? '∞' : stats.profitFactor !== null ? stats.profitFactor : '—'}
                 </span>
               </div>
               <div className="mt-2 font-mono text-[11px] text-slate-600 flex items-center justify-between">
@@ -909,7 +909,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                               : `Realized only: ₹${s.realizedPnlInr.toLocaleString('en-IN')}`}
                           </td>
                           <td className="py-2 px-3.5 text-right text-slate-700">
-                            {s.profitFactor !== null ? s.profitFactor : s.closedTrades > 0 && s.wins > 0 && s.losses === 0 ? '∞' : '—'}
+                            {s.profitFactorIsInfinite ? '∞' : s.profitFactor !== null ? s.profitFactor : '—'}
                           </td>
                         </tr>
                       );
