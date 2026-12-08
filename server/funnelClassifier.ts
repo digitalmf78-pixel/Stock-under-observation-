@@ -53,7 +53,7 @@ function assertNeverTier(value: never): never {
   throw new Error(`Unhandled SwingTier value: ${String(value)}`);
 }
 
-/** Delivery qualification accepts A (five-session average) or B (each of five days); B_ONLY is legacy-compatible. */
+/** Delivery qualification accepts current A_ONLY or A_AND_B categories; legacy B_ONLY is rejected. */
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
   return category === 'A_AND_B' || category === 'A_ONLY';
 }
