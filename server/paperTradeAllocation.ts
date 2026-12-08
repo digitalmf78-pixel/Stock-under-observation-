@@ -87,3 +87,26 @@ export function resolvePaperBuyAllocation(
     remainingCapitalInr: Number(((maxPortfolioCapitalPaise - totalAfterBuyPaise) / 100).toFixed(2)),
   };
 }
+
+export function validatePaperBuyRiskLevels(
+  entryPrice: number,
+  stopLoss: number,
+  targetPrice: number
+): { stopLoss: number; targetPrice: number } {
+  if (
+    !Number.isFinite(entryPrice) ||
+    entryPrice <= 0 ||
+    !Number.isFinite(stopLoss) ||
+    stopLoss <= 0 ||
+    stopLoss >= entryPrice
+  ) {
+    throw new Error('Paper BUY requires a finite positive stop-loss strictly below entry.');
+  }
+  if (!Number.isFinite(targetPrice) || targetPrice <= entryPrice) {
+    throw new Error('Paper BUY requires a finite positive target strictly above entry.');
+  }
+  return {
+    stopLoss: Number(stopLoss.toFixed(2)),
+    targetPrice: Number(targetPrice.toFixed(2)),
+  };
+}
