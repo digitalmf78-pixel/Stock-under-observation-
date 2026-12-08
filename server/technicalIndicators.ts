@@ -296,6 +296,7 @@ export interface MarketVolumeRow {
 export interface MarketTurnoverRow {
   readonly date: string;
   readonly turnoverLacs: NumericInput;
+  readonly volume: NumericInput;
 }
 
 function normalizeMarketSessionDates(marketSessionDates: ReadonlyArray<string>): string[] {
@@ -412,11 +413,12 @@ export function calculateMarketAlignedRvolSeries(
  * Computes 20-session average turnover (in Cr) anchored strictly to actual NSE trading sessions
  * ending on `asOfDate` (or adaptive `2..20` sessions since listing for recent IPOs).
  *
- * - Missing stock rows inside the NSE window contribute `0` over the full NSE session count
- *   denominator (preventing older sessions from leaking in or missing sessions from inflating average).
- * - Present Bhavcopy rows with missing/corrupted/negative `turnoverLacs` (`null`) invalidate the
- *   window and return `null` rather than masking corruption as `0`.
- * - Valid zero-turnover sessions (`turnoverLacs === 0`) are included cleanly in the baseline.
+ * - A missing stock row on a validated NSE session contributes `0` over the full NSE session count.
+ * - A missing/invalid Bhavcopy session file must be supplied through `unavailableSessionDates` and
+ *   invalidates any window that crosses it; the expected NSE calendar must not be shortened to valid files.
+ * - Present rows require finite, non-negative turnover and traded quantity, with both zero together
+ *   or both positive; contradictory or conflicting duplicate evidence invalidates the window.
+ * - Valid zero-turnover/zero-volume no-trade sessions remain included as zero.
  */
 export function calculateMarketAlignedAvgTurnover20DCr(
   rows: ReadonlyArray<MarketTurnoverRow>,
@@ -424,27 +426,42 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   asOfDate: string,
   isIpo: boolean,
   lookback = 20,
-  listingDateIso?: string
+  listingDateIso?: string,
+  unavailableSessionDates: ReadonlyArray<string> = []
 ): number | null {
   assertValidPeriod(lookback, 'Turnover');
   const sessions = normalizeMarketSessionDates(marketSessionDates);
   const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
   if (asOfIdx < 0) return null;
 
-  const byDate = new Map<string, number | null>();
+  const byDate = new Map<string, { turnoverLacs: number; volume: number } | null>();
   let earliestRowDate = '';
   for (const row of rows) {
     if (!row.date || row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const t = row.turnoverLacs;
-    const normalizedTurnover = isFiniteNumber(t) && t >= 0 ? t : null;
+    const v = row.volume;
+    const validPair =
+      isFiniteNumber(t) &&
+      t >= 0 &&
+      isFiniteNumber(v) &&
+      v >= 0 &&
+      ((t === 0 && v === 0) || (t > 0 && v > 0));
+    const normalized = validPair ? { turnoverLacs: t, volume: v } : null;
     if (byDate.has(row.date)) {
-      const previousTurnover = byDate.get(row.date) ?? null;
-      // Duplicate source rows for one NSE session must agree. Conflicting evidence
-      // (including valid-vs-corrupt) invalidates that session instead of last-row-wins.
-      if (previousTurnover !== normalizedTurnover) byDate.set(row.date, null);
+      const previous = byDate.get(row.date) ?? null;
+      // Same-date rows must agree on both source measures; a zero/non-zero mismatch
+      // or a missing/corrupt counterpart invalidates the session.
+      if (
+        !previous ||
+        !normalized ||
+        previous.turnoverLacs !== normalized.turnoverLacs ||
+        previous.volume !== normalized.volume
+      ) {
+        byDate.set(row.date, null);
+      }
     } else {
-      byDate.set(row.date, normalizedTurnover);
+      byDate.set(row.date, normalized);
     }
   }
   if (!byDate.has(asOfDate)) return null;
@@ -465,14 +482,16 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   }
 
   const windowDates = sessions.slice(startIdx, asOfIdx + 1);
+  const unavailableDates = new Set(unavailableSessionDates);
   let sumLacs = 0;
   for (const dt of windowDates) {
+    if (unavailableDates.has(dt)) return null;
     if (byDate.has(dt)) {
       const val = byDate.get(dt);
       if (val === null || val === undefined) {
         return null;
       }
-      sumLacs += val;
+      sumLacs += val.turnoverLacs;
     }
   }
 
