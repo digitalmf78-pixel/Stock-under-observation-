@@ -1,6 +1,7 @@
 import type { BhavcopyHealthReport } from '../types/trading.ts';
 
 export interface ScannerReloadNoticePayload {
+  reloaded?: boolean;
   message?: string;
   latestSessionDate?: string;
   downloadedDates?: string[];
@@ -40,12 +41,16 @@ export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): S
   );
   const healthIncomplete = !health || health.dataContinuityStatus !== 'COMPLETE';
   const backfillIncomplete = payload.backfillMeetsMinSessions === false;
-  const dataIncomplete = unavailableDates.length > 0 || healthIncomplete || backfillIncomplete;
+  const reloadUnconfirmed = payload.reloaded !== true;
+  const dataIncomplete = unavailableDates.length > 0 || healthIncomplete || backfillIncomplete || reloadUnconfirmed;
   const archiveTriggered = payload.archivePersistence?.status === 'TRIGGERED';
 
   const mainMessage =
     payload.message || `Scanner reloaded through EOD ${payload.latestSessionDate || ''}.`;
   const dataWarnings: string[] = [];
+  if (reloadUnconfirmed) {
+    dataWarnings.push('Server did not confirm that the scanner pipeline reload completed.');
+  }
   if (unavailableDates.length > 0) {
     const preview = unavailableDates.slice(0, 3).join(', ');
     const more = unavailableDates.length > 3 ? ` (+${unavailableDates.length - 3} more)` : '';
