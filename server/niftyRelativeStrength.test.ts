@@ -6,6 +6,7 @@ import path from 'node:path';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
 import {
   computeNiftyRelativeStrength,
+  computeNiftyRelativeStrengthForHistory,
   getNiftyReturn1mPctForDate,
   normalizeNiftyBenchmarkBars,
   type NiftyBenchmarkBar,
@@ -489,5 +490,65 @@ describe('P0-3: NIFTY Benchmark Cache & Signal Relative Strength Integration', (
     } finally {
       fs.rmSync(fixture.tmpRoot, { recursive: true, force: true });
     }
+  });
+});
+
+
+describe('Strict 20-session stock relative strength', () => {
+  const sessions = Array.from({ length: 25 }, (_, i) =>
+    new Date(Date.parse('2026-10-05T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+  );
+  const targetDate = sessions[24];
+  const history = sessions.slice(-21).map((date, index) => ({
+    date,
+    close: 100 + index * 0.5,
+  }));
+
+  it('requires 21 uninterrupted closes and rejects a shortened 15-session proxy', () => {
+    const short = computeNiftyRelativeStrength({
+      stockCloses: Array.from({ length: 20 }, () => 100),
+      niftyReturn1mPct: 2,
+    });
+    assert.equal(short.available, false);
+    assert.equal(short.stockReturn1mPct, null);
+    assert.equal(short.statusLabel, 'NOT AVAILABLE');
+  });
+
+  it('calculates from exact NSE sessions and rejects missing or conflicting stock rows', () => {
+    const valid = computeNiftyRelativeStrengthForHistory({
+      stockHistory: history,
+      marketSessionDates: sessions,
+      targetDate,
+      niftyReturn1mPct: 2,
+    });
+    assert.equal(valid.available, true);
+    assert.equal(valid.stockReturn1mPct, 10);
+    assert.equal(valid.relativeStrength, 8);
+
+    const exactDuplicate = computeNiftyRelativeStrengthForHistory({
+      stockHistory: [...history, { ...history[5] }],
+      marketSessionDates: sessions,
+      targetDate,
+      niftyReturn1mPct: 2,
+    });
+    assert.equal(exactDuplicate.relativeStrength, 8);
+
+    const missing = computeNiftyRelativeStrengthForHistory({
+      stockHistory: history.filter((bar) => bar.date !== sessions[12]),
+      marketSessionDates: sessions,
+      targetDate,
+      niftyReturn1mPct: 2,
+    });
+    assert.equal(missing.available, false);
+    assert.equal(missing.relativeStrength, null);
+
+    const conflict = computeNiftyRelativeStrengthForHistory({
+      stockHistory: [...history, { ...history[5], close: 999 }],
+      marketSessionDates: sessions,
+      targetDate,
+      niftyReturn1mPct: 2,
+    });
+    assert.equal(conflict.available, false);
+    assert.equal(conflict.relativeStrength, null);
   });
 });
