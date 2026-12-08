@@ -87,7 +87,7 @@ export function formatSwingTierLabel(
         label: 'Tier 2 · Accumulation',
         shortLabel: 'T2 Accum',
         description:
-          'Liquid + Delivery A/B + Above EMA21 + DelivQty >=1.2x (awaiting RVOL >1.5x breakout)',
+          'Liquid + Delivery A/B + Above EMA21 + DelivQty >=1.2x (T1 trigger pending: RVOL >1.5x, positive EOD close, and RSI 45–78 are not all satisfied)',
         tone: 'blue',
       };
     case 'TIER_3_RVOL_WATCH':
