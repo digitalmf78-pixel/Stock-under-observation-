@@ -20,22 +20,44 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
       activeStock.deliveryCategory === 'A_ONLY' ||
       activeStock.deliveryCategory === 'B_ONLY'
     : false;
-  const passLiq = activeStock ? activeStock.liquidityPass : null;
-  const passDelivAB = activeStock ? isDelivAB : null;
-  const passEma21 = activeStock ? activeStock.aboveEma21 === true : null;
-  const passDelivRatio = activeStock
-    ? (activeStock.delivQtyRatio ?? 0) >= 1.2
+  const normalizedSeries = activeStock?.series.trim().toUpperCase() ?? '';
+  const passLiq = activeStock
+    ? activeStock.avgTurnover20DCr === null || !Number.isFinite(activeStock.avgTurnover20DCr)
+      ? null
+      : activeStock.liquidityPass === true && activeStock.avgTurnover20DCr >= 1.5
     : null;
-  const passRvol = activeStock ? activeStock.rvolBand === 'HIGH' : null;
-  const passGreen = activeStock ? (activeStock.changePct ?? 0) > 0 : null;
+  const passDelivAB = activeStock
+    ? activeStock.deliveryCategory === 'WAIT_FOR_DATA' ||
+      !normalizedSeries ||
+      normalizedSeries === 'UNKNOWN' ||
+      normalizedSeries === 'CONFLICT'
+      ? null
+      : normalizedSeries === 'EQ' && isDelivAB
+    : null;
+  const passEma21 = activeStock ? activeStock.aboveEma21 : null;
+  const passDelivRatio = activeStock
+    ? activeStock.delivQtyRatio === null || !Number.isFinite(activeStock.delivQtyRatio)
+      ? null
+      : activeStock.delivQtyRatio >= 1.2
+    : null;
+  const passRvol = activeStock
+    ? activeStock.rvol === null || !Number.isFinite(activeStock.rvol)
+      ? null
+      : activeStock.rvol > 1.5
+    : null;
+  const passGreen = activeStock
+    ? activeStock.changePct === null || !Number.isFinite(activeStock.changePct)
+      ? null
+      : activeStock.changePct > 0
+    : null;
   const passRsi = activeStock
-    ? activeStock.rsi14 !== null &&
-      activeStock.rsi14 >= 45 &&
-      activeStock.rsi14 <= 78
+    ? activeStock.rsi14 === null || !Number.isFinite(activeStock.rsi14)
+      ? null
+      : activeStock.rsi14 >= 45 && activeStock.rsi14 <= 78
     : null;
 
   const GateMark = ({ pass }: { pass: boolean | null }) => {
-    if (pass === null) return null;
+    if (pass === null) return <span className="text-[10px] text-slate-400">N/A</span>;
     return pass ? (
       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
     ) : (
@@ -135,13 +157,13 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Institutional delivery accumulation bhi ho chuki hai AUR aaj volume breakout + green candle + momentum confirm ho gaya hai. Sabse strong swing setup.
+                <strong>Matlab:</strong> Latest five-session delivery condition, volume breakout, green candle aur momentum checks sab pass hue hain. Yeh highest-priority swing setup hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
-                <li>30D Delivery A OR B qualified</li>
+                <li>Latest 5-session Delivery A OR B qualified</li>
                 <li>Price &gt; 21-Session EMA (Uptrend)</li>
-                <li>DelivQty Ratio &gt;= 1.20x (Smart-money buy)</li>
+                <li>DelivQty Ratio &gt;= 1.20x</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
                 <li>EOD Change % &gt; 0% (Green close)</li>
                 <li>RSI(14) between 45.0 and 78.0</li>
@@ -159,7 +181,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Silent institutional buying chal rahi hai (Delivery A/B + EMA21 ke upar + DelivQty expansion), bas abhi RVOL &gt; 1.5x breakout candle aana baaki hai.
+                <strong>Matlab:</strong> Latest five-session Delivery A/B condition, EMA21 aur DelivQty expansion pass hain; RVOL breakout confirmation abhi baaki hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
@@ -183,14 +205,14 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Aaj high volume ke saath green move aaya hai, lekin abhi 30D Delivery A/B ya EMA21 trend confirm nahi hua hai. Radar par rakhen.
+                <strong>Matlab:</strong> Aaj high RVOL ke saath green move aaya hai, lekin T1/T2 ke liye latest five-session Delivery A/B, EMA21 ya DelivQty expansion me se koi gate abhi pass nahi hua. Radar par rakhen.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
                 <li>EOD Change % &gt; 0% (Green close)</li>
                 <li className="text-slate-500">
-                  Missing T1/T2 gate: 30D Delivery A/B, EMA21, or DelivQty &gt;= 1.2x
+                  Missing T1/T2 gate: latest 5-session Delivery A/B, EMA21, or DelivQty &gt;= 1.2x
                 </li>
               </ul>
             </div>
@@ -202,7 +224,10 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
               <strong>T2</strong> (Accumulation) filter karo → 3M Result Gate &amp; Fundamental Audit (&gt;=4/7) check karo → Stock Detail me U-Turn Zone &amp; ATR Stop dekho.
             </span>
             <span className="font-mono text-slate-500">
-              Delivery A = 5 consecutive rolling 5D Avg &gt;= 60% · Delivery B = Day Deliv &gt;= 60% (5+ sessions)
+              Delivery A = latest 5-session average &gt;= 60% · Delivery B = each of those 5 daily values &gt;= 60% · 30D counts are diagnostic only
+            </span>
+            <span className="font-mono text-slate-500">
+              T1/T2 require EQ series; BE/BZ may qualify only for T3 RVOL Watch.
             </span>
           </div>
         </div>
