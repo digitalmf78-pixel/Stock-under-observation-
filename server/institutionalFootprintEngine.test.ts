@@ -270,7 +270,8 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
       ...priceHistory,
       { ...priceHistory[30], close: (priceHistory[30].close ?? 0) + 5 },
     ]);
-    assert.equal(conflictingPriceStructure.rationale, 'Insufficient history for Price Structure evaluation.');
+    assert.ok(conflictingPriceStructure.priceStructureScore.value === null);
+    assert.ok(conflictingPriceStructure.rationale.startsWith('Price Structure NOT AVAILABLE:'));
 
     const exactBreakout = evaluateBreakoutConfirmation({ history: [...priceHistory, { ...priceHistory[59] }] });
     assert.notEqual(exactBreakout.resistanceLevel.value, null, 'Exact duplicate breakout row should be deduplicated');
@@ -532,9 +533,11 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     assert.equal(neither?.deliveryEligibility.category, 'NONE');
 
     const missingLatest = make([70, 65, 58, 68, 64], 1);
-    assert.equal(missingLatest?.deliveryEligibility.category, 'WAIT_FOR_DATA');
-    assert.equal(missingLatest?.deliveryEligibility.average5D, null);
-    assert.deepEqual(missingLatest?.deliveryEligibility.latestFiveDeliveryPct, []);
+    assert.equal(
+      missingLatest,
+      null,
+      'A full Footprint record must not reuse prior-session price structure when the requested as-of NSE session is absent'
+    );
   });
 
   await t.test('6. Store Scan handles zero qualifying setups cleanly ("NO QUALIFYING SETUP – STAY IN CASH")', () => {
