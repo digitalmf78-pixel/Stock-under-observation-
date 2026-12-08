@@ -439,6 +439,7 @@ Initial observations (not final findings):
 - The last fully green code revision before the current Module 8 changes is `d562aaf6dde44e1b47e0c60ad38a0dfb10366e90`, CI run `47966317344`: Typecheck PASS, Lint PASS, 337 tests (335 pass, 0 fail, 2 skipped), Vite build PASS.
 - Current Module 8 source/test/UI updates additionally include `8dfab40ce373b16be0593f4d2088e38aeab9e15b` (legacy label), `002f8bd7a510842f6a74bc8a6575876c6786ea93` (label regression), and `7d821b1ec043c812dca7b019286a22a68fefa2b3` (classifier comment). No CI run/status is available for the latest head; keep Module 8 verification PENDING until full CI runs against the current PR head.
 - PR #34 remains open and unmerged; no merge to `main` was performed.
+- Funnel count follow-up: corrected stale '30-Day' wording to latest-five-session validation and added a regression proving legacy `B_ONLY` cannot inflate Delivery A/B union, Step 2, T2, or total tiered counts. Commits: `786130da1e14514944686ac17a1696942237d2f7`, `37ce7f08f63a334f52b30bd659398bf184b5be36`.
 - Remaining work: audit every T1/T2/T3 eligibility input, stale/missing data behavior, funnel monotonicity, counts, and UI consistency independently.
 
 
