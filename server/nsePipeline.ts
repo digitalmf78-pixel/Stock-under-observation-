@@ -5209,13 +5209,15 @@ export class NsePipelineEngine {
       if (i >= 20) {
         const prior20 = allSectorDates.slice(i - 20, i);
         const sma20Vol = prior20.reduce((s, [, p]) => s + p.totalVolSum, 0) / 20;
-        sectorRvolMap.set(dt, sma20Vol > 0 ? Number((agg.totalVolSum / sma20Vol).toFixed(2)) : 1.0);
-      } else if (i > 0) {
-        const prior = allSectorDates.slice(0, i);
-        const smaVol = prior.reduce((s, [, p]) => s + p.totalVolSum, 0) / prior.length;
-        sectorRvolMap.set(dt, smaVol > 0 ? Number((agg.totalVolSum / smaVol).toFixed(2)) : 1.0);
+        sectorRvolMap.set(
+          dt,
+          Number.isFinite(sma20Vol) && sma20Vol > 0 && Number.isFinite(agg.totalVolSum) && agg.totalVolSum >= 0
+            ? Number((agg.totalVolSum / sma20Vol).toFixed(2))
+            : null
+        );
       } else {
-        sectorRvolMap.set(dt, 1.0);
+        // A partial-history average is not a 20-session baseline; keep the chart unavailable.
+        sectorRvolMap.set(dt, null);
       }
     }
 
