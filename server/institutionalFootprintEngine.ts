@@ -426,8 +426,27 @@ export function evaluatePriceStructure(
   const above20 = latestClose >= ema20;
   const above50 = latestClose >= ema50;
 
-  const recentLows = valid.slice(-10).map((bar) => bar.low as number);
-  const higherLow = recentLows[recentLows.length - 1] >= recentLows[0] * 0.98;
+  // Confirmed swing lows require two bars on each side; compare the latest two
+  // pivots, not arbitrary first/last lows from a rolling window.
+  const swingLows: number[] = [];
+  for (let index = 2; index < valid.length - 2; index++) {
+    const low = valid[index].low as number;
+    const neighbors = [
+      valid[index - 2].low as number,
+      valid[index - 1].low as number,
+      valid[index + 1].low as number,
+      valid[index + 2].low as number,
+    ];
+    if (
+      neighbors.every((neighbor) => low <= neighbor) &&
+      low < neighbors[0] && low < neighbors[3]
+    ) {
+      swingLows.push(low);
+    }
+  }
+  const higherLow = swingLows.length >= 2
+    ? swingLows[swingLows.length - 1] > swingLows[swingLows.length - 2] * 1.01
+    : null;
 
   // Resistance is the maximum high of the 25 completed sessions before the latest session.
   const recentHighs = valid.slice(-26, -1).map((bar) => bar.high as number);
@@ -441,7 +460,7 @@ export function evaluatePriceStructure(
   // 15 Pts Max for Price Structure. The existing 4-point component is higher-low only;
   // higher-high pivot confirmation remains explicitly unavailable rather than inferred.
   let pts = 0;
-  if (higherLow) pts += 4;
+  if (higherLow === true) pts += 4;
   if (above20) pts += 4;
   if (above50) pts += 3;
   if (slope === 'RISING') pts += 4;
@@ -456,7 +475,9 @@ export function evaluatePriceStructure(
     higherLowStructure: {
       value: higherLow,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: 'Latest low is compared with the first low of the latest 10-session window using the existing 2% tolerance.',
+      calculationRationale: swingLows.length >= 2
+        ? `The latest two confirmed 5-session pivot lows are ₹${swingLows[swingLows.length - 2]} and ₹${swingLows[swingLows.length - 1]}; a higher low requires at least 1% improvement.`
+        : 'NOT AVAILABLE: fewer than two confirmed swing-low pivots (two bars on each side) exist in the validated sample.',
     },
     ema20PriceRelation: {
       value: above20 ? 'ABOVE_20EMA' : 'BELOW_20EMA',
@@ -488,7 +509,7 @@ export function evaluatePriceStructure(
       provenance: 'INFERRED_PATTERN',
       calculationRationale: `Price structure score (${pts}/15) uses higher-low (4), above EMA20 (4), above EMA50 (3), and rising EMA50 (4). HH pivot confirmation is not scored.`,
     },
-    rationale: `Price Structure Score: ${pts}/15. Higher-low: ${higherLow ? 'Confirmed by the current 10-session rule' : 'Not confirmed'}, 20EMA: ${above20 ? 'Above' : 'Below'}, 50EMA Slope: ${slope}.`,
+    rationale: `Price Structure Score: ${pts}/15. Higher-low: ${higherLow === null ? 'NOT AVAILABLE (fewer than two confirmed pivots)' : higherLow ? 'Confirmed by two swing-low pivots' : 'Not confirmed'}, 20EMA: ${above20 ? 'Above' : 'Below'}, 50EMA Slope: ${slope}.`,
   };
 }
 
