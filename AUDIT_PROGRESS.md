@@ -13,7 +13,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Product: NSE V8 scanner only
 - Working branch: `audit/rvol-duplicate-volume-guard` (PR #34; not merged)
 - Starting source revision inspected: `f0c60a97ae42d35e5529b61185b725d60786fcbd`
-- Current module: Module 8 — T1 / T2 / T3 classification (dedicated audit next; Module 6 EMA / Technical Structure is verified)
+- Current module: Module 8 — T1 / T2 / T3 classification (audit in progress; Modules 1–7 have verified fixes and green CI)
 - Status: Modules 1 NSE Universe / EQ Mainboard eligibility, 2 Bhavcopy safeguards, 3 Delivery A/B, and 7 Market Regime / Sector Strength are verified with green CI. No ECMS work.
 
 ## Module register
@@ -23,11 +23,11 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
-| 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Duplicate-date RVOL/OBV/VWAP/turnover guards and Footprint volume evidence checks are on PR #34; see Module 4 audit below. |
+| 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Duplicate-date RVOL/OBV/VWAP/turnover guards; Footprint volume confirmation and profile reject zero-volume observations; see Module 4 audit below. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Exact 20D/60D medians, configurable threshold validation, missing/invalid archive-session fail-closed windows, and fixed-score-band rationale verified on PR #34. No thresholds changed. |
-| 6 | EMA / Technical Structure | FIX VERIFIED — CI GREEN | SMA-seeded EMA20/50, 50-session minimum, 10-session EMA50 slope availability, pivot-based higher-low, session-aligned resistance/breakout, optional retest evidence, positive-volume RVOL, and strict EMA21 setup gate verified on PR #34. Original thresholds/score weights preserved. |
-| 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
-| 8 | T1 / T2 / T3 classification | NOT_STARTED | |
+| 6 | EMA / Technical Structure | FIX VERIFIED — CI GREEN | SMA-seeded EMA20/50, exact-session price structure, confirmed pivots, 26-session breakout plus 31-session retest, positive-volume breakout RVOL, and strict EMA21 gate verified on PR #34. Original thresholds/score weights preserved. |
+| 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent sample minimums plus exact 20-NSE-session stock/NIFTY relative strength; missing/conflicting closes and duplicate benchmark dates fail closed. Expected calendar is kept separate from valid archive files. |
+| 8 | T1 / T2 / T3 classification | IN_PROGRESS | Conflicting duplicate symbols with different criteria are quarantined to NONE; regression fixture corrected, no production thresholds changed. | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
 | 10 | Entry / SL / Target / R:R | NOT_STARTED | |
 | 11 | Capital Allocation / Paper Trading | NOT_STARTED | |
@@ -298,6 +298,7 @@ Initial observations (not final findings):
 10. **Delivery source provenance:** Footprint passes raw volume, trades, and delivery quantity to the shared Delivery timeline. Its Accumulation/Distribution path validates recent and prior delivery observations against raw source quantities and percentage.
 11. **As-of isolation:** Footprint history and market sessions are restricted to the requested as-of date before price, volume, delivery, and position calculations. A missing latest as-of row cannot display an old 5D delivery average.
 12. **Test-fixture correction:** generated test delivery quantities now match the generated volume and delivery percentage; fixtures were corrected rather than weakening source validation.
+13. **Zero-volume Footprint evidence:** Volume Confirmation now requires positive traded volume for all 21 aligned sessions; Volume Profile requires positive volume for every row in its requested window. A zero-volume current or baseline session returns unavailable evidence and earns no confirmation points.
 
 ### Regression coverage added
 - Exact duplicates versus conflicting prior/latest rows for RVOL, turnover, OBV, rolling VWAP, and anchored VWAP.
@@ -369,6 +370,7 @@ Initial observations (not final findings):
 5. **Retest is separate evidence:** A confirmed retest needs five additional prior sessions (31 sessions total). If that extra lookback is unavailable or untrusted, retest is `NOT AVAILABLE`; the valid 26-session resistance/breakout evidence is retained. The unchanged ±1.5% retest band and score weights are preserved. A missing retest cannot qualify `CONFIRMED_SWING`.
 6. **Breakout RVOL:** RVOL requires 20 prior plus one current aligned session, with positive finite volume for every observation. Zero-volume rows do not become valid volume evidence; RVOL remains null.
 7. **Stale EMA / short-history signal gate:** The technical-signal path no longer substitutes a shortened EMA for EMA21 when fewer than 21 traded sessions exist. `aboveEma21` stays null and trend classification is `NOT AVAILABLE`, rather than falsely labeling the stock bearish or allowing the proxy to qualify a setup.
+8. **Breakout retest window:** The retest detector requires 31 aligned sessions (25 prior resistance sessions + current session + five additional retest-lookback sessions). The core 26-session breakout evidence remains separately available when only the retest extension is missing.
 8. **No score/threshold changes:** Price Structure remains 15 points (4/4/3/4); breakout remains 10 points (4/2/1/3). Existing EMA50 slope band, 2% pivot tolerance, 26-session resistance minimum, and 50-session EMA50 minimum are preserved. The changes improve evidence quality and availability handling only.
 
 ### Regression coverage added/updated
@@ -387,5 +389,33 @@ Initial observations (not final findings):
 - Typecheck PASS, Lint PASS, 329 tests (327 pass, 0 fail, 2 skipped), Vite build PASS.
 - Module 6 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
 - PR #34 remains open and unmerged. No merge to `main` was performed.
-- Next: Module 8 — T1 / T2 / T3 classification. Audit each tier's eligibility gates, data freshness, fail-closed behavior, and UI counts without changing thresholds.
+## Module 7 — Market Regime / Sector Strength (re-audit: relative-strength data integrity)
+
+### Findings and fixes on PR #34
+1. **Filtered-close lookback stretched across missing sessions:** stock and sector returns previously filtered invalid closes and then selected 21 available values. A missing NSE session could therefore extend the actual lookback beyond 20 sessions. Added `calculateMarketAlignedReturnPct()`, which requires 21 closes on the exact expected NSE session sequence and rejects missing, invalid, or conflicting observations.
+2. **Shortened 15-session proxy mislabeled as 20-session RS:** `computeNiftyRelativeStrength()` now requires a full uninterrupted 21-close sample; fewer observations return NOT AVAILABLE.
+3. **NIFTY duplicate-date overwrite:** normalization previously used last-row-wins. Exact duplicate closes are accepted; conflicting or invalid duplicate-date observations quarantine the date.
+4. **NIFTY benchmark session alignment:** `getNiftyReturn1mPctForDate()` accepts the expected NSE session calendar. The pipeline and Footprint store pass that calendar so missing benchmark sessions invalidate the return.
+5. **Expected calendar vs valid archive files:** `NsePipelineEngine` now stores valid Bhavcopy dates separately from the complete expected NSE session calendar. Indicator windows, relative strength, delivery timelines, and backtest market-session metadata use expected dates; operational file-processing loops and loaded-file counters continue to use valid files. Missing sessions can no longer disappear and compress an indicator window. Pipeline reset clears both calendars.
+6. **Funnel regression fixture:** conflicting duplicate symbol rows are intentionally quarantined to NONE; the test now expects 27 eligible T2 rows and 144 unique tiered rows rather than incorrectly counting the conflicting duplicate as eligible.
+
+### Regression coverage added
+- Exact 20-session stock return, exact duplicate acceptance, missing-session rejection, conflicting-close rejection, and stale as-of rejection.
+- NIFTY exact duplicate acceptance, conflicting duplicate quarantine, and missing benchmark-session rejection.
+- A 20-close sample cannot be presented as a 20-session return.
+- Pipeline expected-session calendar retains a date whose Bhavcopy file is missing.
+- Duplicate symbol with different criteria is quarantined to NONE across tier buckets and funnel count outputs.
+
+### Verification status
+- Latest code commit `d562aaf6dde44e1b47e0c60ad38a0dfb10366e90`; CI run `47966317344` SUCCESS.
+- Typecheck PASS, Lint PASS, 337 tests (335 pass, 0 fail, 2 skipped), Vite build PASS.
+- Module 7 status: FIX VERIFIED — CI GREEN. Re-audit only if source/dependency changes, a regression appears, or the user explicitly requests it.
+- PR #34 remains open and unmerged; no merge to `main` was performed.
+
+## Module 8 — T1 / T2 / T3 classification (audit in progress)
+- Production tier classification already quarantines a symbol when duplicate rows carry conflicting criteria. Exact duplicate rows are retained once; conflicting duplicates are routed to NONE rather than allowing input order to choose a tier.
+- Corrected the regression fixture to assert that behavior: T2 count 27, NONE count 2, unique tiered count 144. No production tier thresholds, priority rules, or scoring were changed.
+- Latest CI run `47966317344` passes the corrected test. Remaining work: audit every T1/T2/T3 eligibility input, missing/stale data handling, tier counts, and UI consistency independently.
+
+
 
