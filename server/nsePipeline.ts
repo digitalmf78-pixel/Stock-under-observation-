@@ -268,6 +268,7 @@ export class NsePipelineEngine {
   private initialized = false;
   private latestSessionDate = '';
   private sessionDates: string[] = [];
+  private expectedSessionDates: string[] = [];
   private bhavcopyAudit: BhavcopyArchiveAudit | null = null;
   private thresholds: Thresholds = {
     min_revenue_growth_pct: 0,
@@ -560,7 +561,7 @@ export class NsePipelineEngine {
   }
 
   public getCachedSessionCount(): number {
-    return this.bhavcopyAudit?.validatedFileCount ?? this.sessionDates.length;
+    return this.sessionDates.length;
   }
 
   public isRecentHistoryComplete(): boolean {
@@ -4032,9 +4033,8 @@ export class NsePipelineEngine {
     }
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
-    // Keep the complete expected NSE calendar, including missing/invalid archive sessions.
-    // Indicators must see gaps instead of silently stretching windows across valid files only.
-    this.sessionDates = [...audit.expectedTradingSessionDates];
+    this.sessionDates = files.map((x) => x.iso);
+    this.expectedSessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
   }
@@ -4059,9 +4059,8 @@ export class NsePipelineEngine {
     }
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
-    // Keep the complete expected NSE calendar, including missing/invalid archive sessions.
-    // Indicators must see gaps instead of silently stretching windows across valid files only.
-    this.sessionDates = [...audit.expectedTradingSessionDates];
+    this.sessionDates = files.map((x) => x.iso);
+    this.expectedSessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
   }
@@ -5457,7 +5456,7 @@ export class NsePipelineEngine {
 
     this.overviewCache = {
       latestSessionDate: this.latestSessionDate,
-      sessionsLoaded: this.bhavcopyAudit?.validatedFileCount ?? this.sessionDates.length,
+      sessionsLoaded: this.sessionDates.length,
       sessionDateRange: {
         from: this.sessionDates[0] || '',
         to: this.latestSessionDate,
@@ -6229,7 +6228,7 @@ export class NsePipelineEngine {
 
   public getTradingSessionDates(): string[] {
     this.ensureLoaded();
-    return [...this.sessionDates];
+    return [...(this.expectedSessionDates.length > 0 ? this.expectedSessionDates : this.sessionDates)];
   }
 
   public getBacktestContext(symbol: string): {
