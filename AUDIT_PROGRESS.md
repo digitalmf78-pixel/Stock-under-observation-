@@ -25,7 +25,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 | 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
-| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard SMA20/EMA21/RSI14/ATR14/10D volume ratio/35-bar high require their actual sample sizes; Yahoo EMA200 fallback removed; ATR rejects malformed OHLC; unknown/conflicting series excluded from traded technical bars. |
+| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, and non-directional flat-close volume handling have regression coverage. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
 | 8 | T1 / T2 / T3 classification | NOT_STARTED | |
 | 9 | Final Swing Selection / Ranking | NOT_STARTED | |
@@ -363,6 +363,7 @@ Initial observations (not final findings):
 - **Finding 21 — Yahoo EMA200 fallback lacked date/price-basis validation:** the cache loader used closes without checking latest bar alignment or adjustment basis. EMA200 now comes only from the validated NSE Bhavcopy traded-close history; otherwise it remains null.
 - **Finding 22 — ATR14 skipped malformed bars:** missing high/low rows were skipped and a partial set of true ranges could still produce an ATR14. ATR now requires a complete period window with valid OHLC range and previous-close evidence; malformed bars return null.
 - **Finding 23 — conflicting/unknown series could enter technical history:** the shared traded-price-bar predicate now excludes unknown or conflicting series rows before technical indicators and relative-strength consumers use them.
+- **Finding 24 — flat-close volume was misclassified as up volume:** the 10-session up/down volume ratio counted `close === prevClose` as up volume. Flat-close volume is now excluded from both directional sides; incomplete 10-bar evidence returns null.
 - No EMA/RSI/ATR formula, scoring weight, tier threshold, or position-size threshold was changed. This pass changes only sample sufficiency and source validity.
 
 ### Verification

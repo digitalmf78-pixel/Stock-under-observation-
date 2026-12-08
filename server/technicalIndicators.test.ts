@@ -11,6 +11,7 @@ import {
   calculateMarketAlignedObvSeries,
   calculateMarketAlignedRollingVwapSeries,
   calculateRvolSeries,
+  calculateUpDownVolumeRatio10D,
   calculateWilderRsiSeries,
   summarizeMarketAlignedObv,
   type NumericInput,
@@ -379,3 +380,38 @@ describe('Calendar-Aligned OBV & Multi-Day Rolling / Anchored VWAP', () => {
   });
 });
 
+
+
+describe('10-session up/down volume ratio', () => {
+  it('excludes flat-close volume and requires ten complete traded bars', () => {
+    const bars = [
+      { close: 101, prevClose: 100, volume: 100 },
+      { close: 99, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+      { close: 102, prevClose: 100, volume: 100 },
+      { close: 98, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+      { close: 103, prevClose: 100, volume: 100 },
+      { close: 97, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+      { close: 100, prevClose: 100, volume: 100 },
+    ];
+    assertClose(calculateUpDownVolumeRatio10D(bars), 1);
+    assert.equal(calculateUpDownVolumeRatio10D(bars.slice(0, 9)), null);
+    assert.equal(
+      calculateUpDownVolumeRatio10D(bars.map((bar) => ({ ...bar, close: 100, prevClose: 100 }))),
+      null,
+      'All-flat volume is not directional evidence'
+    );
+    assert.equal(
+      calculateUpDownVolumeRatio10D(bars.map((bar, idx) => idx === 4 ? { ...bar, prevClose: null } : bar)),
+      null,
+      'A missing previous close blocks the 10-bar ratio'
+    );
+    assert.equal(
+      calculateUpDownVolumeRatio10D(bars.map((bar) => ({ ...bar, close: 101, prevClose: 100 }))),
+      5,
+      'The no-down-volume cap remains unchanged'
+    );
+  });
+});

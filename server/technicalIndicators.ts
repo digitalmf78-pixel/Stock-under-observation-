@@ -893,3 +893,41 @@ export function calculateAnchoredVwap(
 }
 
 
+
+
+export interface UpDownVolumeRow {
+  readonly close: NumericInput;
+  readonly prevClose: NumericInput;
+  readonly volume: NumericInput;
+}
+
+/**
+ * Calculates the last 10 traded-bar up/down volume ratio.
+ * Flat-close volume is non-directional and is excluded from both sides.
+ * Missing or invalid evidence in the 10-bar window returns null.
+ */
+export function calculateUpDownVolumeRatio10D(
+  rows: ReadonlyArray<UpDownVolumeRow>
+): number | null {
+  if (rows.length < 10) return null;
+  const last10 = rows.slice(-10);
+  const validWindow = last10.every(
+    (bar) =>
+      isFiniteNumber(bar.close) &&
+      bar.close > 0 &&
+      isFiniteNumber(bar.prevClose) &&
+      bar.prevClose > 0 &&
+      isFiniteNumber(bar.volume) &&
+      bar.volume > 0
+  );
+  if (!validWindow) return null;
+
+  let upVolume = 0;
+  let downVolume = 0;
+  for (const bar of last10) {
+    if (bar.close! > bar.prevClose!) upVolume += bar.volume!;
+    else if (bar.close! < bar.prevClose!) downVolume += bar.volume!;
+    // Flat close is deliberately non-directional.
+  }
+  return downVolume > 0 ? upVolume / downVolume : upVolume > 0 ? 5.0 : null;
+}

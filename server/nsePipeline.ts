@@ -29,6 +29,7 @@ import {
   calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedLatestRvol,
   calculateMarketAlignedRvolSeries,
+  calculateUpDownVolumeRatio10D,
   calculateWilderRsiSeries,
   type NumericInput,
 } from './technicalIndicators.ts';
@@ -4557,24 +4558,7 @@ export class NsePipelineEngine {
           ? ((refTradedClose - max35High) / max35High) * 100
           : null;
 
-      let upDownVolRatio10d: number | null = null;
-      if (tradedHistory.length >= 10) {
-        const last10 = tradedHistory.slice(-10);
-        const hasValidPrevCloses = last10.every(
-          (bar) => bar.prevClose !== null && Number.isFinite(bar.prevClose) && bar.prevClose > 0
-        );
-        if (hasValidPrevCloses) {
-          let upVol = 0;
-          let downVol = 0;
-          for (const bar of last10) {
-            if (bar.close !== null && bar.prevClose !== null && bar.volume !== null) {
-              if (bar.close >= bar.prevClose) upVol += bar.volume;
-              else downVol += bar.volume;
-            }
-          }
-          upDownVolRatio10d = downVol > 0 ? upVol / downVol : upVol > 0 ? 5.0 : null;
-        }
-      }
+      const upDownVolRatio10d = calculateUpDownVolumeRatio10D(tradedHistory);
 
       let clv: number | null = null;
       if (
