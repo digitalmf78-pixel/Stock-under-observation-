@@ -934,7 +934,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               step="0.05"
               value={exitPriceInput}
               onChange={(e) => setExitPriceInput(e.target.value)}
-              placeholder={sellingTrade.currentPrice?.toFixed(2) || 'Auto Live'}
+              placeholder="Auto Live/EOD"
               className="w-28 px-2 py-1 border border-slate-300 rounded bg-white font-mono"
             />
           </div>
@@ -1078,7 +1078,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                           type="button"
                           onClick={() => {
                             setSellingTrade(t);
-                            setExitPriceInput(t.currentPrice?.toFixed(2) || '');
+                            setExitPriceInput('');
                           }}
                           className="min-h-[38px] px-3 py-1.5 text-xs text-slate-700 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200"
                         >
@@ -1201,7 +1201,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                               type="button"
                               onClick={() => {
                                 setSellingTrade(t);
-                                setExitPriceInput(t.currentPrice?.toFixed(2) || '');
+                                setExitPriceInput('');
                               }}
                               className="px-2 py-1 text-[11px] text-slate-700 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200"
                             >
