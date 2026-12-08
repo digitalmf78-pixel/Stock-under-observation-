@@ -5,6 +5,7 @@ import {
   computeFunnelTierCounts,
   computeSequentialFunnelMetrics,
   isValidatedDeliveryAB,
+  isDelivQtyExpanding,
   partitionFunnelTiers,
   resolveValidatedDeliveryCategory,
   type SequentialFunnelRowInput,
@@ -137,6 +138,20 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
         baseT1Candidate({ deliveryCategory: 'NONE', rvol: null, rvolBand: 'LOW', changePct: null })
       ),
       'NONE'
+    );
+    assert.equal(
+      classifySwingTier(
+        baseT1Candidate({ deliveryCategory: 'NONE', rvol: null, rvolBand: 'HIGH', changePct: 1.2 })
+      ),
+      'NONE',
+      'A stale HIGH band cannot replace missing numeric RVOL evidence'
+    );
+    assert.equal(
+      classifySwingTier(
+        baseT1Candidate({ deliveryCategory: 'NONE', rvol: 1.8, rvolBand: 'LOW', changePct: 1.2 })
+      ),
+      'TIER_3_RVOL_WATCH',
+      'Numeric RVOL evidence, not a cached band label, determines T3 eligibility'
     );
     // Invalid Cycle A/B (`NONE`) + null RSI + high RVOL red candle stays NONE
     assert.equal(
@@ -396,6 +411,51 @@ describe('Latest-five-session Delivery A/B eligibility', () => {
 
 
 describe('Fail-closed tier count reconciliation', () => {
+  it('does not use cached tier labels or bands when numeric delivery/RVOL evidence is missing', () => {
+    assert.equal(
+      isDelivQtyExpanding({ delivQtyRatio: undefined, swingTier: 'TIER_2_ACCUMULATION' }),
+      false,
+      'A cached T2 label cannot substitute for the numeric delivery-quantity ratio'
+    );
+
+    const rows: SequentialFunnelRowInput[] = [
+      {
+        symbol: 'STALE_HIGH_BAND',
+        series: 'EQ',
+        deliveryCategory: 'NONE',
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 2,
+        rvol: null,
+        rvolBand: 'HIGH',
+        changePct: 1.2,
+        swingTier: 'TIER_3_RVOL_WATCH',
+      },
+      {
+        symbol: 'VALID_T2_WAIT_RVOL',
+        series: 'EQ',
+        deliveryCategory: 'A_AND_B',
+        valid30dSessions: 5,
+        liquidityPass: true,
+        liquidityTier: 'STRONG',
+        avgTurnover20DCr: 2,
+        aboveEma21: true,
+        delivQtyRatio: 1.3,
+        rvol: null,
+        rvolBand: 'HIGH',
+        changePct: 0.2,
+        swingTier: 'TIER_2_ACCUMULATION',
+      },
+    ];
+    const metrics = computeSequentialFunnelMetrics(rows);
+    assert.equal(metrics.funnelStep2FlowCount, 1, 'Only the validated Delivery A/B row may enter Step 2');
+    assert.equal(metrics.funnelStep4TriggerCount, 1, 'The T2 row enters Step 4 through explicit delivery expansion');
+    assert.equal(metrics.tier3RvolWatchCount, 0, 'A cached HIGH band with null numeric RVOL cannot create T3');
+    assert.equal(metrics.tier2AccumulationCount, 1);
+    assert.equal(metrics.rvolHighInLiquidUnion, 0);
+    assert.equal(metrics.rvolWaitInLiquidUnion, 1);
+  });
+
   it('recomputes cached tier labels from explicit data and demotes incomplete T1/T2 to NONE or T3', () => {
     const rows: SequentialFunnelRowInput[] = [
       {
