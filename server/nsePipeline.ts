@@ -4553,7 +4553,13 @@ export class NsePipelineEngine {
         bhavEma200 !== null
           ? this.latestSessionDate
           : (freshYahooEma200?.latestDate ?? null);
-      const aboveEma200 = ema200 !== null && refTradedClose !== null ? refTradedClose > ema200 : null;
+      // Do not compare NSE Bhavcopy close with a Yahoo-derived EMA until price-adjustment
+      // basis is proven identical. Yahoo cache may be shown with provenance, but is not
+      // eligible for NSE EMA200 breadth or above/below classification.
+      const aboveEma200 =
+        ema200Source === 'NSE_BHAVCOPY' && ema200 !== null && refTradedClose !== null
+          ? refTradedClose > ema200
+          : null;
       const ema21Strict =
         ema21FullSeries.length > 0 ? (ema21FullSeries[ema21FullSeries.length - 1] ?? null) : null;
       const ema21AboveEma44 =
