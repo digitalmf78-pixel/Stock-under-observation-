@@ -359,8 +359,9 @@ describe('Historical backfill and live pipeline integration', () => {
         }
         for (let i = 1; i <= 60; i++) {
           const sym = `FILL${String(i).padStart(3, '0')}`;
+          const deliveryQty = idx === sessions.length - 1 && sym === 'FILL001' ? 1_000 : 30_000;
           lines.push(
-            `${sym}, EQ, ${bhavDate}, 100, 100, 102, 99, 101, 101, 101, 50000, 50.5, 500, 30000, 60.00`
+            `${sym}, EQ, ${bhavDate}, 100, 100, 102, 99, 101, 101, 101, 50000, 50.5, 500, ${deliveryQty}, 60.00`
           );
         }
         fs.writeFileSync(
@@ -394,6 +395,11 @@ describe('Historical backfill and live pipeline integration', () => {
 
       const screenerRows = (engine as any).screenerBySymbol as Map<string, any>;
       const freshYahooRow = screenerRows.get('FILL001');
+      assert.equal(
+        freshYahooRow?.delivPer,
+        null,
+        'Screener must not display raw DELIV_PER when it disagrees with DELIV_QTY / TTL_TRD_QNTY'
+      );
       assert.equal(freshYahooRow?.ema200, null, 'Yahoo EMA200 cannot substitute for a missing NSE Bhavcopy EMA200');
       assert.equal(freshYahooRow?.ema200Source, 'UNAVAILABLE');
       assert.equal(freshYahooRow?.ema200AsOfDate, null);
