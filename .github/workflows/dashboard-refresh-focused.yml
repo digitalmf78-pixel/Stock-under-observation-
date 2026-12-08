@@ -13,6 +13,8 @@ on:
       - src/utils/scannerReloadNotice.test.ts
       - src/utils/fundamentalRefreshNotice.ts
       - src/utils/fundamentalRefreshNotice.test.ts
+      - src/utils/bhavcopyHealthDisplay.ts
+      - src/utils/bhavcopyHealthDisplay.test.ts
       - tests/nsePipeline.test.ts
       - .github/workflows/dashboard-refresh-focused.yml
   pull_request:
@@ -27,6 +29,8 @@ on:
       - src/utils/scannerReloadNotice.test.ts
       - src/utils/fundamentalRefreshNotice.ts
       - src/utils/fundamentalRefreshNotice.test.ts
+      - src/utils/bhavcopyHealthDisplay.ts
+      - src/utils/bhavcopyHealthDisplay.test.ts
       - tests/nsePipeline.test.ts
       - .github/workflows/dashboard-refresh-focused.yml
   workflow_dispatch:
@@ -63,6 +67,8 @@ jobs:
         run: bunx tsx --test src/utils/scannerReloadNotice.test.ts
       - name: Batch fundamental refresh result status regressions
         run: bunx tsx --test src/utils/fundamentalRefreshNotice.test.ts
+      - name: Bhavcopy archive health dashboard label regressions
+        run: bunx tsx --test src/utils/bhavcopyHealthDisplay.test.ts
 
   independent-build:
     runs-on: ubuntu-latest
