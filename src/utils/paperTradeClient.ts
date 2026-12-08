@@ -15,30 +15,122 @@ interface PaperVaultPayload {
   deletedIds: string[];
 }
 
-function stripMarks(t: PaperTrade | PaperTradeMarked): PaperTrade {
-  return {
-    id: t.id,
-    symbol: String(t.symbol || '').trim().toUpperCase(),
-    sector: t.sector || 'Unclassified',
-    strategyTag: t.strategyTag || 'Manual',
-    status: t.status === 'CLOSED' ? 'CLOSED' : 'OPEN',
-    quantity: Number(t.quantity) || 1,
-    entryDate: t.entryDate || new Date().toISOString().slice(0, 10),
-    entryPrice: Number(t.entryPrice) || 0,
-    entryPriceSource: t.entryPriceSource || 'MANUAL',
-    stopLoss: t.stopLoss ?? null,
-    targetPrice: t.targetPrice ?? null,
-    exitDate: t.exitDate ?? null,
-    exitPrice: t.exitPrice ?? null,
-    exitPriceSource: t.exitPriceSource ?? null,
-    realizedPnlInr: t.realizedPnlInr ?? null,
-    realizedPnlPct: t.realizedPnlPct ?? null,
-    rMultiple: t.rMultiple ?? null,
-    notes: t.notes || '',
-    ...(t.setupMetadata ? { setupMetadata: t.setupMetadata } : {}),
-    createdAtUtc: t.createdAtUtc || new Date().toISOString(),
-    closedAtUtc: t.closedAtUtc ?? null,
+function isValidIsoDate(raw: unknown): raw is string {
+  if (typeof raw !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(raw)) return false;
+  const parsed = new Date(`${raw}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === raw;
+}
+
+function isValidIsoTimestamp(raw: unknown): raw is string {
+  return typeof raw === 'string' &&
+    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(raw) &&
+    Number.isFinite(Date.parse(raw));
+}
+
+/** Validate local vault rows without inventing a share count, price, date, or source. */
+export function sanitizePaperTradeVaultRecord(raw: unknown): PaperTrade | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const t = raw as Record<string, unknown>;
+  const id = typeof t.id === 'string' ? t.id.trim().slice(0, 80) : '';
+  const symbol = typeof t.symbol === 'string' ? t.symbol.trim().toUpperCase().slice(0, 32) : '';
+  const status = t.status === 'OPEN' || t.status === 'CLOSED' ? t.status : null;
+  const quantity = t.quantity;
+  const entryPrice = t.entryPrice;
+  const entryPriceSource =
+    t.entryPriceSource === 'MANUAL' || t.entryPriceSource === 'LIVE_YAHOO' || t.entryPriceSource === 'NSE_EOD'
+      ? t.entryPriceSource
+      : null;
+
+  if (
+    !id ||
+    !symbol ||
+    !status ||
+    typeof quantity !== 'number' ||
+    !Number.isFinite(quantity) ||
+    quantity <= 0 ||
+    !Number.isInteger(quantity) ||
+    typeof entryPrice !== 'number' ||
+    !Number.isFinite(entryPrice) ||
+    entryPrice <= 0 ||
+    !entryPriceSource ||
+    !isValidIsoDate(t.entryDate) ||
+    !isValidIsoTimestamp(t.createdAtUtc)
+  ) {
+    return null;
+  }
+
+  const optionalPositivePrice = (value: unknown): number | null | undefined => {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
+    return Number(value.toFixed(2));
   };
+  const stopLoss = optionalPositivePrice(t.stopLoss);
+  const targetPrice = optionalPositivePrice(t.targetPrice);
+  if (stopLoss === undefined || targetPrice === undefined) return null;
+  if (status === 'OPEN' && stopLoss !== null && stopLoss >= entryPrice) return null;
+  if (status === 'OPEN' && targetPrice !== null && targetPrice <= entryPrice) return null;
+
+  const exitPriceSource =
+    t.exitPriceSource === 'MANUAL' || t.exitPriceSource === 'LIVE_YAHOO' || t.exitPriceSource === 'NSE_EOD'
+      ? t.exitPriceSource
+      : null;
+  let exitPrice: number | null = null;
+  let exitDate: string | null = null;
+  let closedAtUtc: string | null = null;
+  if (status === 'CLOSED') {
+    if (
+      typeof t.exitPrice !== 'number' ||
+      !Number.isFinite(t.exitPrice) ||
+      t.exitPrice <= 0 ||
+      !exitPriceSource ||
+      !isValidIsoDate(t.exitDate) ||
+      !isValidIsoTimestamp(t.closedAtUtc)
+    ) {
+      return null;
+    }
+    exitPrice = Number(t.exitPrice.toFixed(2));
+    exitDate = t.exitDate;
+    closedAtUtc = t.closedAtUtc;
+  }
+
+  const optionalFinite = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? Number(value.toFixed(2)) : null;
+  const sector = typeof t.sector === 'string' && t.sector.trim() ? t.sector.trim().slice(0, 80) : 'Unclassified';
+  const strategyTag =
+    typeof t.strategyTag === 'string' && t.strategyTag.trim() ? t.strategyTag.trim().slice(0, 50) : 'Unclassified';
+  const notes = typeof t.notes === 'string' ? t.notes.trim().slice(0, 600) : '';
+  const setupMetadata =
+    t.setupMetadata && typeof t.setupMetadata === 'object' && !Array.isArray(t.setupMetadata)
+      ? (t.setupMetadata as PaperTradeSetupMetadata)
+      : null;
+
+  return {
+    id,
+    symbol,
+    sector,
+    strategyTag,
+    status,
+    quantity,
+    entryDate: t.entryDate,
+    entryPrice: Number(entryPrice.toFixed(2)),
+    entryPriceSource,
+    stopLoss,
+    targetPrice,
+    exitDate,
+    exitPrice,
+    exitPriceSource: status === 'CLOSED' ? exitPriceSource : null,
+    realizedPnlInr: status === 'CLOSED' ? optionalFinite(t.realizedPnlInr) : null,
+    realizedPnlPct: status === 'CLOSED' ? optionalFinite(t.realizedPnlPct) : null,
+    rMultiple: status === 'CLOSED' ? optionalFinite(t.rMultiple) : null,
+    notes,
+    setupMetadata,
+    createdAtUtc: t.createdAtUtc,
+    closedAtUtc,
+  };
+}
+
+function stripMarks(t: PaperTrade | PaperTradeMarked): PaperTrade | null {
+  return sanitizePaperTradeVaultRecord(t);
 }
 
 export function readPaperVault(): PaperVaultPayload {
