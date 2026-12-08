@@ -1190,24 +1190,24 @@ function addDaysIso(iso: string, deltaDays: number): string {
   return new Date(ms + deltaDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-function resolveLatestExpectedEodDate(
+export function resolveLatestExpectedEodDate(
   calendar: NseTradingCalendarData,
   validDatesSet: Set<string>,
-  options?: { referenceIsoDate?: string; asOfEodClosed?: boolean }
+  options?: { referenceIsoDate?: string; asOfEodClosed?: boolean; now?: Date }
 ): string {
   let refIso = options?.referenceIsoDate;
   let includeRefDayIfTrading = options?.asOfEodClosed ?? true;
 
   if (!refIso || !isValidCalendarIso(refIso)) {
-    const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const nowIst = new Date((options?.now?.getTime() ?? Date.now()) + 5.5 * 60 * 60 * 1000);
     refIso = nowIst.toISOString().slice(0, 10);
     const istMinutes = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
     if (options?.asOfEodClosed === undefined) {
-      // When reference date and asOfEodClosed are not explicitly fixed (e.g. pipeline
-      // initializing against existing offline cache), only expect today's EOD if today's
-      // Bhavcopy is already validated on disk. Otherwise evaluate against the latest completed
-      // trading session so offline runs and test suites are not disrupted by time-of-day clock boundaries.
-      includeRefDayIfTrading = validDatesSet.has(refIso);
+      // NSE's delivery Bhavcopy is generally published after market close (~18:00 IST).
+      // Before that window, do not count today's session as missing unless its validated
+      // file is already cached. After the publication window, include today's trading session
+      // so a genuinely missing EOD file is visible in the continuity audit.
+      includeRefDayIfTrading = validDatesSet.has(refIso) || istMinutes >= 18 * 60;
     }
   }
 
