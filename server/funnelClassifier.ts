@@ -202,6 +202,25 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   return 'NONE';
 }
 
+function stableFingerprint(value: unknown): string {
+  if (value === null) return 'null';
+  if (typeof value === 'undefined') return 'undefined';
+  if (Array.isArray(value)) {
+    return `array:[${value.map((item) => stableFingerprint(item)).join(',')}]`;
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const fields = Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableFingerprint(record[key])}`);
+    return `object:{${fields.join(',')}}`;
+  }
+  if (typeof value === 'number') {
+    return `number:${Number.isFinite(value) ? String(value) : String(value)}`;
+  }
+  return `${typeof value}:${JSON.stringify(value)}`;
+}
+
 function deduplicateBySymbol<T extends { symbol?: string }>(
   rows: ReadonlyArray<T>,
   conflictingSymbols: Set<string>
@@ -214,7 +233,7 @@ function deduplicateBySymbol<T extends { symbol?: string }>(
       unique.push(row);
       continue;
     }
-    const fingerprint = JSON.stringify({ ...row, symbol: key });
+    const fingerprint = stableFingerprint({ ...row, symbol: key });
     const previous = seen.get(key);
     if (previous === undefined) {
       seen.set(key, fingerprint);
