@@ -238,7 +238,11 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
     assert.equal(calculateMarketAlignedRvolSeries(rows, [...sessions, sessions[20]]).size, 0);
   });
 
-  it('fails closed when source rows contain malformed or off-calendar dates', () => {
+  it('fails closed when source rows contain malformed, missing, or off-calendar dates', () => {
+    assert.equal(
+      calculateMarketAlignedLatestRvol([...rows, { date: '', volume: 1000 }], sessions, sessions[20]),
+      null
+    );
     assert.equal(
       calculateMarketAlignedLatestRvol([...rows, { date: '2026-02-30', volume: 1000 }], sessions, sessions[20]),
       null
