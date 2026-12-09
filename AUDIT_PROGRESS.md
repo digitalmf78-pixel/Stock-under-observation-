@@ -1601,3 +1601,23 @@ Status:
 - The subsequent ledger-only commit `a29ab4668e634831536d397b843b381a1069b0bd` did not produce a new PR workflow run in the queried workflow-run listing. Therefore the four results above are attached to code head `431cf652...`, not falsely attributed to the later documentation-only head.
 - Exact integrated-head CI remains OPEN until the application-code head is established and Full CI plus all required focused workflows have final results on that exact head.
 
+
+### Module 12 — PR/main divergence and latest upstream data reconciliation check (2026-12-09)
+
+Fresh GitHub metadata at PR #43 head `41299fdea82ef45e5919640d7db88b10cc393b71`:
+- PR remains OPEN, Draft, unmerged; base `main`, head `audit/ema21-rsi14-detail-regression`; 88 changed files.
+- Current main tip is `4981c7fb5dcf4cd1c853d0d39132567d19768158`; common merge base is `f6cea27a4af4729441a01239fab8ed54d1dff369`. Compare reports audit branch 433 commits ahead and 2 commits behind main (diverged).
+- The two upstream-only commits are: `668224542df8ccaea9c84a1b7d9a6a564b35bacf` — GitHub Actions "Persist NSE Bhavcopy archive"; and `4981c7fb5dcf4cd1c853d0d39132567d19768158` — "Refresh official NSE security master".
+
+Upstream data differences that must be preserved/reconciled before integration:
+- Main contains the 2026-12-08 delivery Bhavcopy `data/cache/delivery/sec_bhavdata_full_08122026.csv` (3,586 added lines) from the archive persistence commit. The audit branch's current compare shows that this main-only file is not present in its branch-side diff; do not allow the merge to lose this latest session.
+- The upstream security-master refresh changes the snapshot timestamp to `2026-12-09T00:54:43.115Z`, updates the official equity count 2,651 -> 2,644, adds BAJAJNIV, MATANGI, MONOMARK and SWARA, changes BNALTD and SALASAR from EQ to BE, and removes several previously listed securities. This is a fresh official snapshot, not a cosmetic file change. It must be preserved and validated against the audit branch's own security-master edits; do not blindly take either side.
+- Main's Bhavcopy archive persistence commit also prunes multiple early-January delivery files while adding 2026-12-08. The exact retained-session inventory and 220-session guard must be checked after reconciliation; no manual deletion or archive rewrite was performed here.
+
+Exact PR-head workflow refresh:
+- On head `41299fdea82ef45e5919640d7db88b10cc393b71`: Dashboard Refresh focused #184 SUCCESS; Paper Trading focused #205 SUCCESS; EMA21/RSI14 focused #401 SUCCESS; Full CI #917 remains IN_PROGRESS at latest poll.
+- These are PR-head-associated runs; Full CI has no final conclusion yet. No pass claim is made for the complete suite.
+
+Integration decision:
+- Do not merge or sync AI Studio. First reconcile the two upstream commits, preserve 2026-12-08 delivery evidence and the latest official security master, verify the full retained-session inventory/guard, then rerun all required workflows on the resulting exact integration head.
+- No source code, archive data, main branch, or AI Studio settings were changed during this check. PR #43 remains Draft/Open/Unmerged.
