@@ -214,12 +214,14 @@ async function syncArchive(
             skippedInvalidFiles++;
             continue;
           }
-          const csv = await response.text();
-          const actualBytes = Buffer.byteLength(csv, 'utf8');
+          const payload = new Uint8Array(await response.arrayBuffer());
+          const actualBytes = payload.byteLength;
           if (actualBytes > MAX_FILE_BYTES || actualBytes !== entry.size) {
             skippedInvalidFiles++;
             continue;
           }
+          // Reject malformed UTF-8 rather than silently replacing invalid bytes with U+FFFD.
+          const csv = new TextDecoder('utf-8', { fatal: true }).decode(payload);
           const iso = parseBhavcopyFilenameDate(entry.name!)!;
           if (!validateBhavcopyCsvText(csv, iso).valid) {
             skippedInvalidFiles++;
