@@ -254,3 +254,41 @@ test('GitHub Bhavcopy reader does not trust a valid local cache file when its si
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('GitHub Bhavcopy reader rejects download URLs outside the exact repository archive path', async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-bhavcopy-reader-download-origin-'));
+  const csv = buildValidBhavcopyCsv();
+  const unexpectedDownloads: string[] = [];
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith('https://api.github.com/')) {
+      return new Response(JSON.stringify([{
+        name: 'sec_bhavdata_full_27112026.csv',
+        type: 'file',
+        size: Buffer.byteLength(csv),
+        download_url: 'https://raw.githubusercontent.com/attacker/other-repo/main/data/cache/delivery/sec_bhavdata_full_27112026.csv',
+      }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    unexpectedDownloads.push(url);
+    throw new Error('untrusted download URL must never be fetched');
+  };
+
+  try {
+    const result = await syncGitHubBhavcopyArchiveToLocal({
+      rootDir,
+      repository: 'digitalmf78-pixel/Stock-under-observation-',
+      ref: 'main',
+      fetchImpl,
+      maxFiles: 1,
+    });
+    assert.equal(result.status, 'FAILED');
+    assert.equal(result.checkedFiles, 1);
+    assert.equal(result.downloadedFiles, 0);
+    assert.equal(result.skippedInvalidFiles, 1);
+    assert.match(result.message, /invalid metadata/);
+    assert.deepEqual(unexpectedDownloads, []);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
