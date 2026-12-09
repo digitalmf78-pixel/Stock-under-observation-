@@ -1670,3 +1670,14 @@ Exact PR-head CI refresh:
 - PR #43 remains OPEN, Draft, unmerged, and GitHub currently reports mergeable=true. This does not authorize merge or establish data reconciliation/test acceptance.
 
 Status: Bhavcopy archive inventory delta is precisely identified (one newest main-only session, one oldest audit-only session); retention-guard integration and exact-head Full CI completion remain OPEN. No main write, merge, archive mutation, workflow dispatch, or Google AI Studio sync performed.
+
+### Module 12 — Bhavcopy archive storage-size and workflow activation audit (2026-12-09)
+
+Read-only GitHub metadata inspection of all dated files in `data/cache/delivery/` on both branches:
+- Main: 220 dated CSV files, total 82,887,625 bytes; largest file 407,825 bytes. Audit branch: 220 dated CSV files, total 82,832,103 bytes. No dated Bhavcopy file exceeds the user's 50 MB per-file ceiling; all are below 0.5 MB.
+- Main's 2026-12-08 file is 405,515 bytes (Git blob `d8711dee7cd82a26fe21e995158f5096289d948b`). Audit branch's 2026-12-07 file is 405,918 bytes. These sizes are metadata only; this pass did not download/reparse all 440 CSVs.
+- `.github/workflows/bhavcopy-archive.yml` on the audit branch (also identical on main) checks out `main`, runs `bunx tsx scripts/sync-bhavcopy-archive.ts`, then stages `data/cache/delivery/` and pushes to `main`. The schedule is `45 13 * * 1-6` UTC (19:15 IST), with `workflow_dispatch` enabled and 45-minute job timeout.
+- Important activation caveat: the workflow's checkout is explicitly `main`; therefore the audit branch's fail-closed retention guard is not active in the production scheduled workflow until that code is integrated into main. Merely seeing the corrected code on the draft PR does not change scheduled archive behavior.
+- The audit-branch sync script retries incomplete continuity/retention up to four attempts with five-minute delays and calls `requireCompleteBhavcopyRetention(retention, 220)` before success. The prune implementation re-audits after deletion and rejects failed deletions or remaining old dated paths.
+
+Status: Per-file storage ceiling PASS by GitHub metadata. Full CSV content validation, production activation of fail-closed retention, archive inventory reconciliation, and exact-head Full CI remain OPEN. No workflow dispatch, archive mutation, merge, or AI Studio sync performed.
