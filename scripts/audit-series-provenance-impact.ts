@@ -18,7 +18,10 @@ interface AuditRow {
 function fileDate(fileName: string): string {
   const match = fileName.match(/^sec_bhavdata_full_(\d{2})(\d{2})(\d{4})\.csv$/);
   if (!match) return '';
-  return parseBhavDateToIso(`${match[1]}-${new Date(Date.UTC(Number(match[3]), Number(match[2]) - 1, 1)).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })}-${match[3]}`);
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const month = monthNames[Number(match[2]) - 1];
+  if (!month) return '';
+  return parseBhavDateToIso(`${match[1]}-${month}-${match[3]}`);
 }
 
 const deliveryDir = path.resolve(process.cwd(), 'data/cache/delivery');
@@ -153,6 +156,7 @@ for (const [symbol, history] of histories) {
 
 const report = {
   diagnosticOnly: true,
+  scope: 'Metric and threshold-gate comparison only; not a full Stock Selection candidate-universe replay. The combined gate below is the RVOL-trigger route and excludes Delivery A/B-triggered candidates and downstream filters.',
   selectionRulesOrThresholdsChanged: false,
   sourceDirectory: 'data/cache/delivery',
   archiveFilesAvailable: datedFiles.length,
