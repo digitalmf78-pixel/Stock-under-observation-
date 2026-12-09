@@ -1681,3 +1681,21 @@ Read-only GitHub metadata inspection of all dated files in `data/cache/delivery/
 - The audit-branch sync script retries incomplete continuity/retention up to four attempts with five-minute delays and calls `requireCompleteBhavcopyRetention(retention, 220)` before success. The prune implementation re-audits after deletion and rejects failed deletions or remaining old dated paths.
 
 Status: Per-file storage ceiling PASS by GitHub metadata. Full CSV content validation, production activation of fail-closed retention, archive inventory reconciliation, and exact-head Full CI remain OPEN. No workflow dispatch, archive mutation, merge, or AI Studio sync performed.
+
+### Module 12 — Main-only 2026-12-08 Bhavcopy content spot-validation and retention-test coverage (2026-12-09)
+
+Fetched and inspected the actual main-branch raw CSV `data/cache/delivery/sec_bhavdata_full_08122026.csv` (GitHub blob `d8711dee7cd82a26fe21e995158f5096289d948b`, 405,515 bytes):
+- 3,585 data rows plus header; required columns SYMBOL, SERIES, DATE1, CLOSE_PRICE, TTL_TRD_QNTY, DELIV_QTY and DELIV_PER are present; all 3,585 rows carry exactly `08-Dec-2026` in DATE1.
+- No malformed column counts or duplicate `(SYMBOL, SERIES)` pairs were found in the row-level inspection. Series counts: EQ 2,800; BE 170; BZ 32; remaining other series 583.
+- All rows had finite positive CLOSE_PRICE and finite non-negative TTL_TRD_QNTY and TURNOVER_LACS. The 202 rows with dash delivery fields are exactly 170 BE + 32 BZ rows; these are NSE series-specific missing delivery observations, not malformed OHLCV rows. The file has 2,800 EQ rows with numeric delivery percent; no claim is made that BE/BZ delivery values exist.
+- This is a direct content spot-validation of the 8-Dec file, not execution of the repository's TypeScript validator or full content revalidation of all 220 archive files.
+
+Retention test coverage review:
+- `server/bhavcopyValidation.test.ts` (blob `06ed5a7aaab7c8a804d55b5464ce697247a65574`) has 12 tests, including latest-220 pruning, preservation of unrelated state files, injected deletion failure, and refusing to prune when fewer than 220 sessions exist.
+- `server/bhavcopyArchiveRetention.test.ts` (blob `38bdbc717923817086fb8003f5c43fbd571d0ff7`) verifies exactly-220 success, 219-session failure, and incorrect-count failure.
+- The prune implementation explicitly rejects a dated path that is not a regular file, but the inspected tests do not include a regression case for a directory/non-file occupying an old dated Bhavcopy filename. Add this as a targeted test before treating the non-file-path branch as regression-covered. No source change was made in this audit.
+- The GitHub Actions workflow still checks out `main`, so the fail-closed script/retention code on the draft audit branch is not active in scheduled production until integration.
+
+Exact PR-head CI refresh: PR head remains `c798c7c4946bdeb379b5e83d58fe682ed4d89781`; focused Paper Trading #210, EMA21/RSI14 #406, and Dashboard Refresh #189 are SUCCESS; Full CI #922 remains IN_PROGRESS. No test run was executed locally in this connector review.
+
+Status: 2026-12-08 Bhavcopy content spot-check PASS for structure/date/row-level key checks; complete 220-file content validation and non-file retention regression coverage remain OPEN. No source/archive mutation, workflow dispatch, merge, or AI Studio sync performed.
