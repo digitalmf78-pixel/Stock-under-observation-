@@ -1257,3 +1257,13 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - The audit-branch persisted-snapshot validator also checks integer category counts, per-record schema, duplicate symbols within a category, and actual-vs-declared category counts. Main's validator lacks these persisted-record integrity checks.
 - Conclusion: retain the audit-branch corrected parser/snapshot semantics; do not copy main's 3022-record snapshot over it. Re-fetch the four official NSE CSVs through the repository's own sync workflow when doing the final integration refresh, then require the validator and exact-head CI to pass.
 - No production code/data changes in this review. Bhavcopy archive fail-closed guard remains present on the audit branch and absent on main; integration blocker remains open. No merge, main write, or Google AI Studio sync.
+
+
+### Main-branch archive and Security Master commit comparison (2026-12-09)
+- Inspected the two main-only commits rather than assuming their contents:
+  - `668224542df8ccaea9c84a1b7d9a6a564b35bacf` adds 11 Bhavcopy archive paths, including the 2026-12-08 session and older January files.
+  - `4981c7fb5dcf4cd1c853d0d39132567d19768158` refreshes the NSE Security Master snapshot.
+- Compared every record in main's 3022-record snapshot with the audit branch's 3020-record snapshot by instrument type and symbol. There are no branch-only actual securities and no changed values for any matching record. Main-only records are exactly the two malformed NOTE footers already identified. The audit branch therefore retains the same actual security records while correctly excluding the two explanatory rows.
+- Archive data state remains intentionally unreconciled until integration: main has 229 dated Bhavcopy CSVs (including 2026-12-08 and nine older January extras); audit branch has the 220-session window ending 2026-12-07. Do not manually delete main archive files or copy stale archive state. On the eventual integration head, preserve the main 2026-12-08 session and let the guarded retention workflow validate and prune to exactly the latest 220 sessions.
+- The fail-closed guard is already implemented and unit-tested on the audit branch; main's workflow script still lacks the guard. The final PR integration must retain the audit-branch workflow script/module/tests and main's newer Bhavcopy data, then run the archive workflow and full CI against the exact integration head.
+- No code or archive data changed in this review. PR #43 remains Draft/Open/Unmerged; no Stock Selection logic changes, no main write, no Google AI Studio sync.
