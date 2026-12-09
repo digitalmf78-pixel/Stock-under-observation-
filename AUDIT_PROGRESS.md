@@ -1705,7 +1705,7 @@ Status: 2026-12-08 Bhavcopy content spot-check PASS for structure/date/row-level
 - Added test `retention reports failure when an older dated Bhavcopy path is a directory` to `server/bhavcopyValidation.test.ts`.
 - Test fixture creates 223 valid sessions, replaces the oldest dated CSV path with a directory, then verifies retention returns `pruned=false`, names the unresolved path, retains exactly 220 valid sessions after pruning the other two stale files, leaves the directory untouched, and reports 220 valid cached dates.
 - Change commit: `7d870bac3acfc8b063567e1b39696876c3edc015`; test file blob `20c605cb9333064e0ca005f6cdfd8d8bd4858661`. The commit and inserted test were fetched back and verified. This is a test-only change; no production logic, stock filters, thresholds, archive data, or main branch was changed.
-- The GitHub workflow lookup for this commit has not yet returned PR workflow runs, so the new test is not yet claimed as executed or passed. Await exact-head Full CI and focused checks.
+- At the time this entry was first written, exact-head workflow evidence was pending. Superseded by the later `Exact-head CI and dated non-file retention regression execution` entry below: Full CI #925 explicitly executed this test and reported `ok 15`.
 
 Status: dated non-file retention failure now has explicit regression coverage in the audit branch. PR #43 remains Draft/Open/Unmerged; archive/main reconciliation and exact-head CI remain open. No Google AI Studio sync.
 
