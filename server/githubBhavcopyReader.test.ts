@@ -208,3 +208,49 @@ test('GitHub Bhavcopy reader fails closed when downloaded bytes disagree with li
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('GitHub Bhavcopy reader does not trust a valid local cache file when its size disagrees with archive metadata', async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-bhavcopy-reader-local-size-mismatch-'));
+  const csv = buildValidBhavcopyCsv();
+  const deliveryDir = path.join(rootDir, 'data', 'cache', 'delivery');
+  fs.mkdirSync(deliveryDir, { recursive: true });
+  const cachedPath = path.join(deliveryDir, 'sec_bhavdata_full_27112026.csv');
+  fs.writeFileSync(cachedPath, csv, 'utf8');
+  let downloadRequested = false;
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith('https://api.github.com/')) {
+      return new Response(JSON.stringify([{
+        name: 'sec_bhavdata_full_27112026.csv',
+        type: 'file',
+        size: Buffer.byteLength(csv) + 1,
+        download_url: 'https://raw.githubusercontent.com/test/archive.csv',
+      }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (url === 'https://raw.githubusercontent.com/test/archive.csv') {
+      downloadRequested = true;
+      return new Response(csv, { status: 200 });
+    }
+    throw new Error('unexpected URL');
+  };
+
+  try {
+    const result = await syncGitHubBhavcopyArchiveToLocal({
+      rootDir,
+      repository: 'digitalmf78-pixel/Stock-under-observation-',
+      ref: 'main',
+      fetchImpl,
+      maxFiles: 1,
+    });
+    assert.equal(downloadRequested, true);
+    assert.equal(result.status, 'FAILED');
+    assert.equal(result.checkedFiles, 1);
+    assert.equal(result.downloadedFiles, 0);
+    assert.equal(result.skippedInvalidFiles, 1);
+    assert.match(result.message, /sync was incomplete/);
+    assert.equal(fs.readFileSync(cachedPath, 'utf8'), csv);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
