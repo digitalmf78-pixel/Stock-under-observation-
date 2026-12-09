@@ -1528,3 +1528,22 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - No dedicated Express middleware test was found proving archive-hydration-before-pipeline-load ordering, failure-to-local-cache continuation, or the reader's in-flight/60-second coalescing contract. Existing reader unit tests validate individual fetch/validation failure handling but not the server middleware integration.
 - Classification: operational observability/test-coverage gap; not evidence that cached Bhavcopy is corrupted. No code changed, no endpoint/runtime test or CI run was performed, and no archive data was modified.
 - Module 12 remains IN_PROGRESS; runtime gate remains OPEN. PR #43 remains unmerged and Google AI Studio sync remains on hold pending the outstanding gates.
+
+
+### Module 12 — API middleware / archive reader cache-boundary and regression-coverage audit (2026-12-09)
+
+#### Inspected
+- `server.ts` blob `a01ee594cea98f614f9d1887f715dda0b394283f`, API middleware around lines 217–235; `createExpressApp` exposes only the `skipPipelineWarmup` test option, not an injected archive-sync dependency.
+- `server/githubBhavcopyReader.ts` blob `4a83ec71873e291c812b6dbf4f410cddba08aef7`, sync coordination and archive read path around lines 75–264.
+- `server/githubBhavcopyReader.test.ts` blob `c860f01e01436a313cc7500c43ade3d7c958b54b`, complete reader test suite.
+
+#### Verified behavior / findings
+- Reader in-flight and 60-second recent-result maps are keyed only by the resolved local delivery-directory path. This correctly coalesces same-directory requests under the production's single repository/ref configuration, but the public reader options also permit repository/ref/fetch implementation/maxFiles overrides; two calls using the same root directory but different options can share the first call's in-flight or cached result. No current production route passes those overrides, so this is a testability/configuration-boundary caveat rather than a demonstrated production defect.
+- The 60-second memo stores every resolved status, including `FAILED` and `NOT_CONFIGURED`. A transient GitHub outage or configuration correction is therefore not rechecked by the same process/root directory until the interval expires. Local-cache fallback remains available; this is a freshness/recovery delay, not proof of bad local data.
+- Reader tests cover repository normalization, invalid host, failed downloads, invalid listing metadata, byte mismatch, local cache mismatch, untrusted raw URL, and malformed UTF-8. They do not exercise simultaneous calls, the 60-second memo boundary, retry after a cached failure, or differing repository/ref options sharing a directory.
+- Server middleware tests were not found in the inspected server test set. `createExpressApp` does not currently expose an archive-sync injection seam, so the exact Express ordering/fallback contract cannot be isolated with the existing reader-only tests.
+
+#### Status / limits
+- Classification: focused integration-test coverage gap plus a bounded cache-key/negative-cache design caveat. No evidence of corrupted Bhavcopy, no demonstrated failure under the deployed single-config path, and no Stock Selection logic issue identified in this checkpoint.
+- Source inspection only; no test suite, build, live endpoint, or workflow was run. No code, archive data, or `main` branch changed.
+- Module 12 remains IN_PROGRESS; runtime/integration evidence gate remains OPEN. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold. Stock Selection thresholds, filters, tiers, ranking, and signals remain untouched.
