@@ -1592,3 +1592,12 @@ Status:
 - Runtime dispatch proof remains OPEN until a later app reload returns `archivePersistence.status=TRIGGERED` and a matching `workflow_dispatch` run is observed. TRIGGERED alone means queued, not committed.
 - No AI Studio pull, GitHub code change, workflow dispatch, or secret change performed by this audit. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
 
+### Module 12 — Exact-head focused CI status refresh (2026-12-09)
+- PR head at this checkpoint: `431cf65266f18b763b90093982eeb1a0cede4a0b`.
+- Dashboard refresh integrity focused audit #182: SUCCESS.
+- Paper Trading integrity focused audit #203: SUCCESS.
+- EMA21 RSI14 focused audit #399: SUCCESS.
+- Full CI #915: still IN_PROGRESS at the latest poll; no success conclusion available yet.
+- The subsequent ledger-only commit `a29ab4668e634831536d397b843b381a1069b0bd` did not produce a new PR workflow run in the queried workflow-run listing. Therefore the four results above are attached to code head `431cf652...`, not falsely attributed to the later documentation-only head.
+- Exact integrated-head CI remains OPEN until the application-code head is established and Full CI plus all required focused workflows have final results on that exact head.
+
