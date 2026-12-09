@@ -58,7 +58,7 @@ import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
 import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
-import { fromStockActionPlan, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
+import { fromStockActionPlan, selectLatestTradedSeriesHistory, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import {
   detectRsiDivergences,
   type RsiDivergenceSignal,
@@ -138,9 +138,14 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setPreferOverridePlan(true);
   }, [symbol, chartPlanOverride]);
 
+  const chartHistory = useMemo(
+    () => (data ? selectLatestTradedSeriesHistory(data.history) : []),
+    [data?.history]
+  );
+
   const rsiDivergence = useMemo(
-    () => (data ? detectRsiDivergences(data.history) : null),
-    [data]
+    () => (chartHistory.length > 0 ? detectRsiDivergences(chartHistory) : null),
+    [chartHistory]
   );
 
   const burstProfile = useMemo(
@@ -559,8 +564,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   };
 
   const chartModel = useMemo(() => {
-    if (!data || data.history.length === 0) return null;
-    const h = data.history;
+    if (!data || chartHistory.length === 0) return null;
+    const h = chartHistory;
     const width = 880;
     const priceHeight = 200;
     const volHeight = 110;
@@ -822,27 +827,27 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       barW: Math.max(4, Math.min(16, plotW / Math.max(h.length, 1) - 3)),
       sliceW: plotW / Math.max(h.length - 1, 1),
     };
-  }, [data, rsiDivergence]);
+  }, [data, chartHistory, rsiDivergence]);
 
   const activeIdx =
-    data && data.history.length > 0
-      ? hoverIdx !== null && data.history[hoverIdx]
+    data && chartHistory.length > 0
+      ? hoverIdx !== null && chartHistory[hoverIdx]
         ? hoverIdx
-        : data.history.length - 1
+        : chartHistory.length - 1
       : 0;
 
   const activePoint =
-    data && data.history.length > 0 ? data.history[activeIdx] : null;
+    data && chartHistory.length > 0 ? chartHistory[activeIdx] : null;
   const activeVolMetric =
     chartModel && chartModel.volMetrics[activeIdx] ? chartModel.volMetrics[activeIdx] : null;
 
   const detectedPeak = useMemo(() => {
-    if (!data || data.history.length === 0) {
+    if (!data || chartHistory.length === 0) {
       return { price: data?.summary.closePrice ?? 0, date: data?.summary.latestDate ?? '' };
     }
     let bestPrice = -1;
     let bestDate = '';
-    for (const bar of data.history) {
+    for (const bar of chartHistory) {
       const high = bar.high ?? bar.close ?? 0;
       if (high >= bestPrice) {
         bestPrice = high;
@@ -1285,19 +1290,19 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           />
 
           {/* Interactive Candlestick & Quantitative Overlay Chart */}
-          {data.history.length > 0 && (
+          {chartHistory.length > 0 && (
             <div id="stock-price-chart" className="bg-white border border-slate-200 rounded-lg p-5">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-slate-900">
                       {chartOverlayMode === 'CANDLESTICK'
-                        ? `${data.summary.symbol} Bhavcopy Candlestick Chart (${data.history.length} Sessions)`
+                        ? `${data.summary.symbol} Bhavcopy Candlestick Chart`
                         : chartOverlayMode === 'VOLATILITY_ATR'
                           ? 'Price + 30-Day Rolling Volatility (1.5× ATR Envelope & Contraction Precursors)'
                           : chartOverlayMode === 'RSI_DIVERGENCE'
                             ? 'Price + Automated Wilder RSI(14) Divergence Detector'
-                            : `${data.history.length}-Session Bhavcopy Price, EMA21, EMA44, Volume & Delivery %`}
+                            : `${chartHistory.length}-Session Bhavcopy Price, EMA21, EMA44, Volume & Delivery %`}
                     </h3>
                     {chartOverlayMode === 'VOLATILITY_ATR' && chartModel && (
                       <span
@@ -1986,7 +1991,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                           60% Del
                         </text>
 
-                        {data.history.map((d, i) => {
+                        {chartHistory.map((d, i) => {
                           const x = chartModel.xFor(i);
                           const barH = ((d.volume ?? 0) / chartModel.maxVol) * (chartModel.volHeight - 22);
                           const y = chartModel.volHeight - 10 - barH;
@@ -2014,9 +2019,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     </>
                   )}
 
-                  {data.history.map((d, i) => {
+                  {chartHistory.map((d, i) => {
                     const x = chartModel.xFor(i);
-                    const sliceW = chartModel.plotW / Math.max(data.history.length - 1, 1);
+                    const sliceW = chartModel.plotW / Math.max(chartHistory.length - 1, 1);
                     return (
                       <rect
                         key={`hit-${d.date}-${i}`}
@@ -2030,7 +2035,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     );
                   })}
 
-                  {hoverIdx !== null && data.history[hoverIdx] && (
+                  {hoverIdx !== null && chartHistory[hoverIdx] && (
                     <line
                       x1={chartModel.xFor(hoverIdx)}
                       x2={chartModel.xFor(hoverIdx)}
@@ -2042,8 +2047,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     />
                   )}
 
-                  {[0, Math.floor(data.history.length / 2), data.history.length - 1].map((idx) => {
-                    const item = data.history[idx];
+                  {[0, Math.floor(chartHistory.length / 2), chartHistory.length - 1].map((idx) => {
+                    const item = chartHistory[idx];
                     if (!item) return null;
                     return (
                       <text
