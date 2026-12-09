@@ -16,7 +16,7 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - A subsequent main-branch Full CI #931 (run `48286215729`) also completed SUCCESS; its verify job confirms snapshot validation, Typecheck, Lint, unit/regression tests, and Build all SUCCESS.
 - Security Master Refresh #3 (run `48285621798`) completed SUCCESS; refreshed main snapshot contains 3,020 records (equity 2,644; ETF 368; REIT 3; InvIT 5).
 - Current module: Module 12 — Dashboard / Data Refresh. Code/CI verification is green; runtime Reload-to-GitHub archive-dispatch proof remains OPEN. Google AI Studio has NOT been synced.
-- Module 12 remaining gates: full content validation of all 220 Bhavcopy CSVs; independent runtime proof that Reload returns archivePersistence.status=TRIGGERED and the corresponding workflow_dispatch run commits/retains the validated archive; confirm deployed runtime readiness; complete full candidate-universe impact review and explicitly accept/reject the two T3_RVOL_WATCH-to-NONE changes.
+- Module 12 remaining gates: independent runtime proof that Reload returns archivePersistence.status=TRIGGERED and the corresponding workflow_dispatch run commits/retains the validated archive; confirm deployed runtime readiness; complete full candidate-universe impact review and explicitly accept/reject the two T3_RVOL_WATCH-to-NONE changes. Full content scan of all 220 archived CSVs now PASSes the audited structural/date/key/core-numeric checks (details below); this was an independent read-only scan, not an invocation of the repository TypeScript validator.
 - The archive workflow `.github/workflows/bhavcopy-archive.yml` is active and configured for scheduled + manual runs. Its schedule is 13:45 UTC (19:15 IST), Monday–Saturday. No scheduled/manual archive run was verified in this checkpoint; no workflow dispatch was initiated by the assistant.
 - No Google AI Studio sync has been performed. Do not tell the user to sync until runtime configuration/health and archive persistence are independently verified.
  
@@ -1775,3 +1775,17 @@ Status: PR #43 merged; Security Master refresh PASS; Full CI #930 still running;
 - Google AI Studio sync remains NOT DONE; deployed runtime config/health remains unverified. No archive dispatch, secret change, reload click, or scanner threshold/selection change was performed.
 
 Status: post-merge CI #930 and main CI #931 PASS. Bhavcopy workflow is active and its checked-in configuration is correct; live runtime repository override/token and actual archive dispatch/commit proof remain OPEN. Continue Module 12 without repeating completed checks.
+
+
+### Module 12 — Full main-branch Bhavcopy archive content scan (2026-12-09)
+
+- Enumerated the live main-branch `data/cache/delivery/` directory and confirmed exactly 220 dated files matching `sec_bhavdata_full_DDMMYYYY.csv`; the separate `v8_delivery_scan_streak_state.csv` is excluded from the session-file count.
+- Downloaded and independently scanned the contents of all 220 CSVs from the main-branch raw GitHub file URLs. All 220/220 passed; no file had a detected issue in the checks below.
+- Checks applied to every row in every file: exact expected 15-column NSE header; exactly 15 fields per non-empty data row; non-empty SYMBOL and SERIES; no duplicate (SYMBOL,SERIES) key within a session; every DATE1 exactly matches the date encoded in the filename; CLOSE_PRICE parses as finite numeric and is >0; TTL_TRD_QNTY and TURNOVER_LACS parse as finite numeric and are >=0; DELIV_PER is blank/dash or numeric in [0,100]; at least 100 data rows; at least one numeric delivery observation in each file.
+- Total data rows scanned: 730,471 across 220 files. No malformed widths, date mismatches, duplicate keys, invalid checked core numerics, or invalid delivery percentages were detected.
+- Rechecked GitHub directory metadata: aggregate CSV size 82,887,625 bytes; largest file 407,825 bytes; zero files exceed the 50 MiB per-file cap.
+- This was a read-only independent content scan using a CSV-aware parser over all raw file contents. It was not execution of the repository's TypeScript `validateBhavcopyFile()` against each file, and it does not validate every OHLC field (PREV_CLOSE/OPEN/HIGH/LOW/LAST/AVG), DELIV_QTY numeric consistency, NSE official-source authenticity/hash, or runtime pipeline ingestion. Those remain outside the claims above.
+- Existing filename-level trading-session reconciliation remains PASS: 220 dates spanning 2026-01-16 through 2026-12-08, including the official 2026-11-08 Muhurat session; all missing weekdays correspond to published NSE holidays.
+- No archive file was modified, no workflow was dispatched, no secrets were accessed/changed, no scanner thresholds/selection logic changed, and Google AI Studio was not synced.
+
+Status: Full archive content scan PASS for the explicitly listed invariants (220/220, 730,471 rows); per-file storage cap PASS. Module 12 remains IN_PROGRESS due live Reload-to-GitHub persistence/runtime evidence and candidate-universe impact acceptance gates. Do not repeat the 220-file scan unless archive contents change.
