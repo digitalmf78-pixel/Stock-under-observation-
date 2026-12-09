@@ -1,12 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  calculateEmaSeries,
+  calculateLatestWilderRsi,
   calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedLatestRvol,
   selectMarketTurnoverRowsForSeries,
   selectMarketVolumeRowsForSeries,
+  selectTradedPriceBarsForSeries,
 } from '../server/technicalIndicators.ts';
-import { normalizeSeriesCode } from '../server/deliveryClassifier.ts';
+import { classifySwingTier } from '../server/funnelClassifier.ts';
+import {
+  buildSeriesDeliveryTimeline,
+  computeDeliveryCategoryAtSlice,
+  computeDeliveryQuantityRatio,
+  isTradeToTradeSeries,
+  normalizeSeriesCode,
+} from '../server/deliveryClassifier.ts';
 import { parseBhavDateToIso, parseCsvRecords, toNum } from '../server/csvParser.ts';
 
 interface AuditRow {
@@ -14,6 +24,11 @@ interface AuditRow {
   series: string;
   volume: number | null;
   turnoverLacs: number | null;
+  trades: number | null;
+  close: number | null;
+  prevClose: number | null;
+  delivQty: number | null;
+  delivPer: number | null;
 }
 
 function fileDate(fileName: string): string {
@@ -115,6 +130,11 @@ for (const file of selectedFiles) {
       series,
       volume: nonNegative(record.TTL_TRD_QNTY),
       turnoverLacs: nonNegative(record.TURNOVER_LACS),
+      trades: nonNegative(record.NO_OF_TRADES),
+      close: positive(record.CLOSE_PRICE),
+      prevClose: positive(record.PREV_CLOSE),
+      delivQty: nonNegative(record.DELIV_QTY),
+      delivPer: deliveryPct(record.DELIV_PER),
     };
     if (!row.date) continue;
     const entries = rowsBySymbol.get(symbol) ?? [];
@@ -150,7 +170,17 @@ for (const file of selectedFiles) {
 
     if (hasBoardConflict || duplicateEqConflict) {
       seriesConflictSymbolDates++;
-      selected = { date: file.date, series: 'CONFLICT', volume: null, turnoverLacs: null };
+      selected = {
+        date: file.date,
+        series: 'CONFLICT',
+        volume: null,
+        turnoverLacs: null,
+        trades: null,
+        close: null,
+        prevClose: null,
+        delivQty: null,
+        delivPer: null,
+      };
     }
     if (!selected || selected.date !== file.date) continue;
 
@@ -177,6 +207,24 @@ let oldLiquidityPass = 0;
 let newLiquidityPass = 0;
 let oldCombinedPass = 0;
 let newCombinedPass = 0;
+let tierReplaySymbols = 0;
+let tierReplaySkippedIncompleteHistory = 0;
+let tierReplaySkippedIpoSensitive = 0;
+let tierChangedSymbols = 0;
+const oldTierCounts: Record<string, number> = {
+  TIER_1_READY: 0,
+  TIER_2_ACCUMULATION: 0,
+  TIER_3_RVOL_WATCH: 0,
+  NONE: 0,
+};
+const newTierCounts: Record<string, number> = {
+  TIER_1_READY: 0,
+  TIER_2_ACCUMULATION: 0,
+  TIER_3_RVOL_WATCH: 0,
+  NONE: 0,
+};
+const tierTransitions: Record<string, number> = {};
+const tierChangeExamples: Array<Record<string, string | number | null>> = [];
 const examples: Array<Record<string, string | number | null>> = [];
 
 for (const [symbol, history] of histories) {
@@ -243,6 +291,95 @@ for (const [symbol, history] of histories) {
   if (oldCombined) oldCombinedPass++;
   if (newCombined) newCombinedPass++;
 
+  const hasCompleteSessionHistory =
+    history.length === marketSessionDates.length &&
+    history.every((row, index) => row.date === marketSessionDates[index]);
+  if (!hasCompleteSessionHistory) {
+    tierReplaySkippedIncompleteHistory++;
+  } else if (latest.close !== null && latest.close > 0 && latest.volume !== null && latest.volume > 0 &&
+      (latest.trades === null || latest.trades > 0)) {
+    const tradedHistory = selectTradedPriceBarsForSeries(history, latest.series) ?? [];
+    const closes = tradedHistory.map((row) => row.close as number);
+    const ema21Series = closes.length >= 21 ? calculateEmaSeries(closes, 21) : [];
+    const ema21 = ema21Series.length > 0 ? ema21Series[ema21Series.length - 1] ?? null : null;
+    const aboveEma21 = ema21 !== null ? latest.close > ema21 : null;
+    const rsi14 = closes.length >= 15 ? calculateLatestWilderRsi(closes, 14) : null;
+    const changePct =
+      latest.prevClose !== null && latest.prevClose > 0
+        ? ((latest.close - latest.prevClose) / latest.prevClose) * 100
+        : null;
+    const isT2tSeries = isTradeToTradeSeries(latest.series);
+    let deliveryCategory = 'NONE';
+    let delivQtyRatio: number | null = null;
+    let ipoInputsStable = true;
+
+    if (!isT2tSeries) {
+      const deliveryTimeline = buildSeriesDeliveryTimeline(history, latest.series, marketSessionDates);
+      const deliveryNonIpo = computeDeliveryCategoryAtSlice(deliveryTimeline, asOfDate, false);
+      const deliveryIpo = computeDeliveryCategoryAtSlice(deliveryTimeline, asOfDate, true);
+      const ratioNonIpo = computeDeliveryQuantityRatio(history, marketSessionDates, asOfDate, false, 20);
+      const ratioIpo = computeDeliveryQuantityRatio(history, marketSessionDates, asOfDate, true, 20);
+      ipoInputsStable =
+        deliveryNonIpo.deliveryCategory === deliveryIpo.deliveryCategory &&
+        ratioNonIpo === ratioIpo;
+      deliveryCategory = deliveryNonIpo.deliveryCategory;
+      delivQtyRatio = ratioNonIpo;
+    }
+
+    if (!ipoInputsStable) {
+      tierReplaySkippedIpoSensitive++;
+    } else {
+      const oldSwingTier = classifySwingTier({
+        avgTurnover20DCr: oldTurnover,
+        liquidityPass: oldLiquidity,
+        deliveryCategory,
+        series: latest.series,
+        isT2tSeries,
+        isIpo: false,
+        aboveEma21,
+        delivQtyRatio,
+        rvol: oldRvol,
+        changePct,
+        rsi14,
+      });
+      const newSwingTier = classifySwingTier({
+        avgTurnover20DCr: newTurnover,
+        liquidityPass: newLiquidity,
+        deliveryCategory,
+        series: latest.series,
+        isT2tSeries,
+        isIpo: false,
+        aboveEma21,
+        delivQtyRatio,
+        rvol: newRvol,
+        changePct,
+        rsi14,
+      });
+      tierReplaySymbols++;
+      oldTierCounts[oldSwingTier] = (oldTierCounts[oldSwingTier] ?? 0) + 1;
+      newTierCounts[newSwingTier] = (newTierCounts[newSwingTier] ?? 0) + 1;
+      if (oldSwingTier !== newSwingTier) {
+        tierChangedSymbols++;
+        const transition = `${oldSwingTier}->${newSwingTier}`;
+        tierTransitions[transition] = (tierTransitions[transition] ?? 0) + 1;
+        if (tierChangeExamples.length < 20) {
+          tierChangeExamples.push({
+            symbol,
+            latestSeries: latest.series,
+            oldTier: oldSwingTier,
+            newTier: newSwingTier,
+            oldRvol: oldRvol === null ? null : Number(oldRvol.toFixed(4)),
+            newRvol: newRvol === null ? null : Number(newRvol.toFixed(4)),
+            oldTurnover20DCr: oldTurnover === null ? null : Number(oldTurnover.toFixed(4)),
+            newTurnover20DCr: newTurnover === null ? null : Number(newTurnover.toFixed(4)),
+          });
+        }
+      }
+    }
+  } else {
+    tierReplaySkippedIncompleteHistory++;
+  }
+
   if ((oldRvolPass !== newRvolPass || oldLiquidity !== newLiquidity || oldCombined !== newCombined) && examples.length < 20) {
     examples.push({
       symbol,
@@ -282,6 +419,17 @@ const report = {
   newLiquidityPass,
   oldCombinedRvolAndLiquidityPass: oldCombinedPass,
   newCombinedRvolAndLiquidityPass: newCombinedPass,
+  coreTierClassifierReplay: {
+    scope: 'Exact classifySwingTier replay on symbols with a complete 21-session history. Delivery category and delivery-quantity ratio are included only when IPO/non-IPO assumptions produce identical inputs; excludes upstream fundamental/sector ranking filters.',
+    comparedSymbols: tierReplaySymbols,
+    skippedIncompleteOrUntradedHistory: tierReplaySkippedIncompleteHistory,
+    skippedIpoSensitiveInputs: tierReplaySkippedIpoSensitive,
+    oldTierCounts,
+    newTierCounts,
+    changedTierCount: tierChangedSymbols,
+    transitions: tierTransitions,
+    examples: tierChangeExamples,
+  },
   examples,
 };
 
