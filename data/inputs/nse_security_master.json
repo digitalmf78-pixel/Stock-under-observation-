@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-07T16:38:43.060Z",
+  "fetchedAtUtc": "2026-12-09T00:54:43.115Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2651,
+    "equity": 2644,
     "etf": 368,
     "reit": 4,
     "invit": 6
@@ -2164,6 +2164,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "BAJAJNIV",
+      "companyName": "Bajaj Nivesh Limited",
+      "series": "EQ",
+      "isin": "INE288A01013",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "BAJAJST",
       "companyName": "Bajaj Steel Industries Limited",
       "series": "EQ",
@@ -2654,13 +2661,6 @@
       "instrumentType": "EQUITY"
     },
     {
-      "symbol": "BGLOBAL",
-      "companyName": "Bharatiya Global Infomedia Limited",
-      "series": "BZ",
-      "isin": "INE224M01013",
-      "instrumentType": "EQUITY"
-    },
-    {
       "symbol": "BGRENERGY",
       "companyName": "BGR Energy Systems Limited",
       "series": "BE",
@@ -3013,7 +3013,7 @@
     {
       "symbol": "BNALTD",
       "companyName": "B & A Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE489D01011",
       "instrumentType": "EQUITY"
     },
@@ -3578,13 +3578,6 @@
       "instrumentType": "EQUITY"
     },
     {
-      "symbol": "CEREBRAINT",
-      "companyName": "Cerebra Integrated Technologies Limited",
-      "series": "BZ",
-      "isin": "INE345B01019",
-      "instrumentType": "EQUITY"
-    },
-    {
       "symbol": "CESC",
       "companyName": "CESC Limited",
       "series": "EQ",
@@ -3799,13 +3792,6 @@
       "companyName": "Chaman Lal Setia Exports Limited",
       "series": "EQ",
       "isin": "INE419D01026",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "CMICABLES",
-      "companyName": "CMI Limited",
-      "series": "BZ",
-      "isin": "INE981B01011",
       "instrumentType": "EQUITY"
     },
     {
@@ -5115,13 +5101,6 @@
       "companyName": "Edelweiss Financial Services Limited",
       "series": "EQ",
       "isin": "INE532F01054",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "EDUCOMP",
-      "companyName": "Educomp Solutions Limited",
-      "series": "BZ",
-      "isin": "INE216H01027",
       "instrumentType": "EQUITY"
     },
     {
@@ -10599,13 +10578,6 @@
       "instrumentType": "ETF"
     },
     {
-      "symbol": "LASA",
-      "companyName": "Lasa Supergenerics Limited",
-      "series": "BE",
-      "isin": "INE670X01014",
-      "instrumentType": "EQUITY"
-    },
-    {
       "symbol": "LASERPOWER",
       "companyName": "Laser Power & Infra Limited",
       "series": "EQ",
@@ -11299,13 +11271,6 @@
       "instrumentType": "EQUITY"
     },
     {
-      "symbol": "MAHSCOOTER",
-      "companyName": "Maharashtra Scooters Limited",
-      "series": "EQ",
-      "isin": "INE288A01013",
-      "instrumentType": "EQUITY"
-    },
-    {
       "symbol": "MAHSEAMLES",
       "companyName": "Maharashtra Seamless Limited",
       "series": "EQ",
@@ -11604,6 +11569,13 @@
       "companyName": "Master Trust Limited",
       "series": "EQ",
       "isin": "INE677D01037",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "MATANGI",
+      "companyName": "Matangi Rubber Limited",
+      "series": "BE",
+      "isin": "INE1DHT01017",
       "instrumentType": "EQUITY"
     },
     {
@@ -12482,6 +12454,13 @@
       "instrumentType": "ETF"
     },
     {
+      "symbol": "MONOMARK",
+      "companyName": "Monomark Engineering (India) Limited",
+      "series": "BE",
+      "isin": "INE1WHW01011",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "MONQ50",
       "companyName": "",
       "series": "",
@@ -12878,13 +12857,6 @@
       "companyName": "NACL Industries Limited",
       "series": "EQ",
       "isin": "INE295D01020",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "NAGAFERT",
-      "companyName": "Nagarjuna Fertilizers and Chemicals Limited",
-      "series": "BZ",
-      "isin": "INE454M01024",
       "instrumentType": "EQUITY"
     },
     {
@@ -15429,13 +15401,6 @@
       "instrumentType": "EQUITY"
     },
     {
-      "symbol": "RAJVIR",
-      "companyName": "Rajvir Industries Limited",
-      "series": "BZ",
-      "isin": "INE011H01014",
-      "instrumentType": "EQUITY"
-    },
-    {
       "symbol": "RALLIS",
       "companyName": "Rallis India Limited",
       "series": "EQ",
@@ -16292,7 +16257,7 @@
     {
       "symbol": "SALASAR",
       "companyName": "Salasar Techno Engineering Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE170V01027",
       "instrumentType": "EQUITY"
     },
@@ -16827,13 +16792,6 @@
       "series": "",
       "isin": "INF769K01ON4",
       "instrumentType": "ETF"
-    },
-    {
-      "symbol": "SELMC",
-      "companyName": "SEL Manufacturing Company Limited",
-      "series": "BE",
-      "isin": "INE105I01020",
-      "instrumentType": "EQUITY"
     },
     {
       "symbol": "SEMAC",
@@ -17680,13 +17638,6 @@
       "companyName": "SKF India (Industrial) Limited",
       "series": "EQ",
       "isin": "INE2J8701016",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "SKIL",
-      "companyName": "SKIL Infrastructure Limited",
-      "series": "BZ",
-      "isin": "INE429F01012",
       "instrumentType": "EQUITY"
     },
     {
@@ -18674,6 +18625,13 @@
       "companyName": "Swan Defence and Heavy Industries Limited",
       "series": "BE",
       "isin": "INE542F01020",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "SWARA",
+      "companyName": "Swara Baby Products Limited",
+      "series": "EQ",
+      "isin": "INE1CDT01026",
       "instrumentType": "EQUITY"
     },
     {
@@ -19969,13 +19927,6 @@
       "companyName": "The United Nilgiri Tea Estates Company Limited",
       "series": "EQ",
       "isin": "INE458F01011",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "UNIVAFOODS",
-      "companyName": "Univa Foods Limited",
-      "series": "BE",
-      "isin": "INE275F01019",
       "instrumentType": "EQUITY"
     },
     {
