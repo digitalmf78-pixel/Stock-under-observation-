@@ -1508,3 +1508,23 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Health endpoint always emits `status: 'ok'` and HTTP success even while `warmingUp: true`, below 200 sessions, or with continuity defects; the detailed flags/counts are present in the same response. This is acceptable only if consumers treat it as a liveness/status payload, not a readiness guarantee. No evidence found that it is a strict readiness endpoint; do not reinterpret `status: ok` alone as proof the scanner is ready.
 - No dedicated endpoint-level test was found for health JSON semantics, the bypass behavior, or middleware's archive-hydration-before-load ordering. Existing pipeline unit coverage does not prove those Express route contracts.
 - No code changed and no runtime/API request or CI test was executed in this checkpoint. Module 12 remains IN_PROGRESS; runtime gate remains OPEN.
+
+
+### Module 12 — API archive-hydration middleware and local-cache fallback audit (source-only)
+
+#### Inspected
+- `server.ts` blob `a01ee594cea98f614f9d1887f715dda0b394283f`, lines 217–235.
+- `server/githubBhavcopyReader.ts` on the audit branch (full reader implementation).
+- `server/githubBhavcopyReader.test.ts` on the audit branch (reader validation and failure-path tests).
+
+#### Verified behavior
+- Every `/api/*` request except `/api/health` and `/api/auth/*` passes through archive hydration before `nsePipeline.ensureLoadedAsync()`. The middleware awaits both operations before calling `next()`.
+- The reader coalesces simultaneous archive syncs by local delivery-directory key using `inFlightByDirectory`; it also memoizes the last result for 60 seconds to avoid querying GitHub on every API request. The memoization applies to successful and failed results alike.
+- Archive listing/download/validation failures are represented as resolved `FAILED` results, not thrown exceptions. The middleware does not inspect the result status; it proceeds to load the existing local cache. A successful partial download may be retained while the overall result remains `FAILED`. Existing local files are not deleted on these failure paths.
+- The reader validates GitHub listing metadata, exact raw download origin/path, declared versus downloaded byte count, strict UTF-8 decoding, CSV content, and uses a temporary file followed by rename for each accepted file. Existing tests cover several malformed metadata, download failure, byte mismatch, untrusted URL, and malformed UTF-8 cases.
+
+#### Observation / remaining gate
+- This fallback is fail-soft for availability, but archive-sync failure is not surfaced by this middleware to the API caller: the returned `FAILED` status/message is discarded and the request continues against local cache. The 60-second memoization also means a transient GitHub failure is not retried by subsequent API requests during that interval. A separate health continuity report may reveal missing/stale EOD data, but it does not necessarily reveal an archive fetch failure when the local cache is already complete.
+- No dedicated Express middleware test was found proving archive-hydration-before-pipeline-load ordering, failure-to-local-cache continuation, or the reader's in-flight/60-second coalescing contract. Existing reader unit tests validate individual fetch/validation failure handling but not the server middleware integration.
+- Classification: operational observability/test-coverage gap; not evidence that cached Bhavcopy is corrupted. No code changed, no endpoint/runtime test or CI run was performed, and no archive data was modified.
+- Module 12 remains IN_PROGRESS; runtime gate remains OPEN. PR #43 remains unmerged and Google AI Studio sync remains on hold pending the outstanding gates.
