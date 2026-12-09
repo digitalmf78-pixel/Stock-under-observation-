@@ -155,9 +155,9 @@ export function formatVolumeShares(volume: number | null | undefined): string {
  * Stock Detail overlays must use the same series as the candlestick chart;
  * combining EQ/BE/BZ rows creates false price jumps and volatility readings.
  */
-export function selectLatestTradedSeriesHistory(
-  history: ReadonlyArray<HistoryBarWithIndicators> | null | undefined
-): HistoryBarWithIndicators[] {
+export function selectLatestTradedSeriesHistory<T extends HistoryBarWithIndicators>(
+  history: ReadonlyArray<T> | null | undefined
+): T[] {
   const source = Array.isArray(history) ? history : [];
   const tradedRows = source.filter((bar) =>
     Boolean(
@@ -190,7 +190,7 @@ export function selectLatestTradedSeriesHistory(
   const selectedSeries = latestTradedRow?.series.trim().toUpperCase() ?? null;
   if (selectedSeries === null) return [];
 
-  const byDate = new Map<string, HistoryBarWithIndicators>();
+  const byDate = new Map<string, T>();
   for (const bar of tradedRows) {
     const date = bar.date.trim();
     if (bar.series.trim().toUpperCase() !== selectedSeries) continue;
