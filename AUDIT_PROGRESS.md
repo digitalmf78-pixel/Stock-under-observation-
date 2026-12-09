@@ -1621,3 +1621,21 @@ Exact PR-head workflow refresh:
 Integration decision:
 - Do not merge or sync AI Studio. First reconcile the two upstream commits, preserve 2026-12-08 delivery evidence and the latest official security master, verify the full retained-session inventory/guard, then rerun all required workflows on the resulting exact integration head.
 - No source code, archive data, main branch, or AI Studio settings were changed during this check. PR #43 remains Draft/Open/Unmerged.
+
+### Module 12 — Upstream archive workflow versus fail-closed retention guard (2026-12-09)
+
+Compared the exact main and audit-branch versions of `.github/workflows/bhavcopy-archive.yml`, `scripts/sync-bhavcopy-archive.ts`, `server/liveFetcher.ts`, and the retention guard/tests.
+
+Findings:
+- `.github/workflows/bhavcopy-archive.yml` is byte-identical on main and the audit branch (blob `be7e402fa6a91fe9d25350e04a3582f83ca26c92`). It checks out `main`, runs the archive sync script, and commits all changes under `data/cache/delivery/`.
+- `scripts/sync-bhavcopy-archive.ts` differs: main blob `9154e26fc154610162dff5846ea29978e4e2e7b4` calls `pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 })`, logs the result, and then returns success without enforcing `pruned === true` or `retainedSessions === 220`. Audit blob `cfe9d6277a448de4e4e38fbff6682ac07ea62111` invokes `requireCompleteBhavcopyRetention(retention, 220)` and retries/fails the workflow if the retention result is incomplete.
+- The underlying prune implementation also differs. Main blob `b6f27b137e8e9c19005a369e52d3f7702d602910` silently catches file deletion errors and reports only successful removals; it does not verify that no stale dated paths remain before reporting `pruned: true`. Audit blob `2a4dc654f78e6b10a47625815ccc5b4d0aab9dba` tracks failed paths, detects non-file dated paths, rechecks remaining old dated paths, and returns failure if any remain. This is stronger than the workflow-level guard alone.
+- Audit branch adds `server/bhavcopyArchiveRetention.ts` (blob `a8c1ba3710e95c716b1b5ac32ed114f5b77eb273`) and `server/bhavcopyArchiveRetention.test.ts` (blob `38bdbc717923817086fb8003f5c43fbd571d0ff7`) covering exactly-220 success, incomplete 219-session failure, and wrong-count failure.
+- The main-side archive persistence commit `668224542df8ccaea9c84a1b7d9a6a564b35bacf` modified only delivery archive files: it added the 2026-12-08 file and removed a set of older January files. The workflow-run lookup by that commit SHA did not return a push-event run, so no run conclusion is claimed from that lookup.
+
+Risk/decision:
+- This confirms a real fail-open retention gap on current main: if recent-history continuity passes but the 220-session prune reports incomplete retention, the workflow can still exit successfully and commit its current directory state. A deletion failure or unexpected dated path can also be hidden by main's prune result.
+- The audit branch's fail-closed changes directly address this gap. Preserve those changes when reconciling main's new 2026-12-08 archive file and official security-master snapshot. Do not take main's archive script/liveFetcher implementation wholesale, and do not discard main's new data.
+- No archive files were modified by this audit; no production workflow was dispatched; no main branch or application code was changed. Runtime execution of the scripts/tests was not performed in this connector review.
+
+Status: UPSTREAM ARCHIVE DATA RECONCILIATION AND EXACT-HEAD TEST VERIFICATION REMAIN OPEN. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
