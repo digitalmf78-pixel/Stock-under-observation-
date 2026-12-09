@@ -1396,3 +1396,12 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Source commit: `306d149b36605c5c70ea28d09fb2b5db9f2f1718`; test commit: `d75a8e2e89e1d11a4ae33cc21f79936805d8b813`.
 - Verification: pending fresh exact-head Full CI and focused workflow runs; no pass claimed yet.
 - Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
+
+## Module 12 continuation — local Bhavcopy cache versus listing-size consistency (2026-12-09)
+
+- Finding: after validating a GitHub listing entry's declared size, the reader previously accepted an existing local CSV based on CSV validity and the 50 MB ceiling alone. If the local file size disagreed with the current archive listing, it could be treated as current without downloading and checking the archive payload.
+- Fix: local cache reuse now additionally requires `stat.size === entry.size`. A size mismatch makes the entry pending; the downloaded payload must then also match the declared size before it can be written.
+- Regression: pre-populates a valid local CSV, returns a listing size one byte larger, and serves the original payload. The test asserts a download is attempted, sync returns `FAILED`, no replacement is written, and the existing cache bytes remain unchanged.
+- Source commit: `c98d0db88a1df3f447fc22d7de3ce17e797fb0c7`; test commit: `493ab84ab099e9841b6496e97dc3c35c63a02bd8`.
+- Verification: pending fresh exact-head Full CI and focused workflow runs; no pass claimed yet.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
