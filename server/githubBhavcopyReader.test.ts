@@ -292,3 +292,43 @@ test('GitHub Bhavcopy reader rejects download URLs outside the exact repository 
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('GitHub Bhavcopy reader rejects malformed UTF-8 bytes even when the declared byte count matches', async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-bhavcopy-reader-utf8-'));
+  const csv = buildValidBhavcopyCsv();
+  const validBytes = Buffer.from(csv, 'utf8');
+  const payload = Buffer.concat([validBytes, Buffer.from([0xff])]);
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith('https://api.github.com/')) {
+      return new Response(JSON.stringify([{
+        name: 'sec_bhavdata_full_27112026.csv',
+        type: 'file',
+        size: payload.byteLength,
+        download_url: 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv',
+      }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (url === 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv') {
+      return new Response(payload, { status: 200 });
+    }
+    throw new Error('unexpected URL');
+  };
+
+  try {
+    const result = await syncGitHubBhavcopyArchiveToLocal({
+      rootDir,
+      repository: 'digitalmf78-pixel/Stock-under-observation-',
+      ref: 'main',
+      fetchImpl,
+      maxFiles: 1,
+    });
+    assert.equal(result.status, 'FAILED');
+    assert.equal(result.checkedFiles, 1);
+    assert.equal(result.downloadedFiles, 0);
+    assert.equal(result.skippedInvalidFiles, 1);
+    assert.equal(fs.existsSync(path.join(rootDir, 'data', 'cache', 'delivery', 'sec_bhavdata_full_27112026.csv')), false);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
