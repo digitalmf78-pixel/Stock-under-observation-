@@ -189,16 +189,19 @@ async function syncArchive(
     await Promise.all(Array.from({ length: Math.min(6, pending.length) }, () => worker()));
 
     const latestArchiveDate = parseBhavcopyFilenameDate(files[0]!.name!);
+    const hasSkippedInvalidFiles = skippedInvalidFiles > 0;
     return {
       ...baseResult,
-      status: downloadedFiles > 0 ? 'SYNCED' : 'ALREADY_CURRENT',
+      status: hasSkippedInvalidFiles ? 'FAILED' : downloadedFiles > 0 ? 'SYNCED' : 'ALREADY_CURRENT',
       checkedFiles: files.length,
       downloadedFiles,
       skippedInvalidFiles,
       latestArchiveDate,
-      message: downloadedFiles > 0
-        ? `Loaded ${downloadedFiles} validated Bhavcopy file(s) from GitHub archive.`
-        : 'Local Bhavcopy cache already contains the available validated GitHub archive files.',
+      message: hasSkippedInvalidFiles
+        ? `GitHub archive sync was incomplete: loaded ${downloadedFiles} validated file(s), but ${skippedInvalidFiles} file(s) could not be downloaded or validated.`
+        : downloadedFiles > 0
+          ? `Loaded ${downloadedFiles} validated Bhavcopy file(s) from GitHub archive.`
+          : 'Local Bhavcopy cache already contains the available validated GitHub archive files.',
     };
   } catch (error) {
     return {
