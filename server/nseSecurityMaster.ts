@@ -50,7 +50,7 @@ function parseSymbolList(csv: string, instrumentType: 'ETF' | 'REIT' | 'INVIT'):
     // NSE's REIT/InvIT CSVs append explanatory NOTE rows under the SYMBOL column.
     // Ignore only those known footnotes; reject every other malformed non-empty symbol.
     if (!/^[A-Z0-9&._-]+$/.test(symbol)) {
-      if (/^NOTE\\s*:/i.test(symbol)) continue;
+      if (/^NOTE\s*:/i.test(symbol)) continue;
       throw new Error('NSE ' + instrumentType + ' master contains malformed symbol: ' + symbol);
     }
     if (seen.has(symbol)) throw new Error('NSE ' + instrumentType + ' master contains duplicate symbol: ' + symbol);
