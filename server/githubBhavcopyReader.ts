@@ -185,7 +185,8 @@ async function syncArchive(
             continue;
           }
           const csv = await response.text();
-          if (Buffer.byteLength(csv, 'utf8') > MAX_FILE_BYTES) {
+          const actualBytes = Buffer.byteLength(csv, 'utf8');
+          if (actualBytes > MAX_FILE_BYTES || actualBytes !== entry.size) {
             skippedInvalidFiles++;
             continue;
           }
