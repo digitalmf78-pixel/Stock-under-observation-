@@ -70,7 +70,9 @@ describe('NSE security master parsing and freshness', () => {
     );
     const mismatched = {
       ...snapshot,
-      counts: { ...snapshot.counts, equity: snapshot.counts.equity + 1 },
+      records: snapshot.records.map((record, index) =>
+        index === 1 ? { ...record, instrumentType: 'REIT' as const } : record
+      ),
     };
     assert.deepEqual(
       validateNseSecurityMasterSnapshot(mismatched, '2026-12-07T12:00:00.000Z'),
