@@ -1414,3 +1414,11 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Source commit: `7bf5188ca2780c5fd73fbc86666e9fa56e16f692`; fixture commit: `2bd8fdd9ef5a04b4ce9ac2dfe100cd030a22ad8c`; regression commit: `eefaa54a1147ee788bf8460478d6d1aec7420e9d`.
 - Verification: pending fresh exact-head focused workflows and Full CI; no pass claimed yet.
 - Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
+
+
+## Module 12 continuation — canonical Bhavcopy reader verification and full CI completion (2026-12-09)
+
+- Exact application/test commit `eefaa54a1147ee788bf8460478d6d1aec7420e9d` completed focused workflows successfully: Dashboard Refresh #168 (run `48245308908`), Paper Trading #189 (run `48245308936`), and EMA21/RSI14 #385 (run `48245309012`).
+- Full CI #901 (run `48245308872`) subsequently completed SUCCESS. All steps passed, including official NSE Security Master snapshot validation, Typecheck, Lint, the full unit/regression test suite, and production Build.
+- The tested application/test code is unchanged after `eefaa54`; later PR head `12cac5c660178356e34c58b754ca56278d6b7dcf` adds the audit ledger only. Therefore the successful workflow run covers the latest application/test changes.
+- PR #43 rechecked: Draft/Open/Unmerged, mergeable true. No merge, main-branch write, Bhavcopy archive mutation, dashboard Reload repeat, or Google AI Studio sync.
