@@ -1218,3 +1218,11 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - The two failures were both stale uncached-file-count assertions in `server/bhavcopyValidation.test.ts`: the successful 223-to-220 pruning case expected 221 but correctly produced 220; the simulated deletion-failure case expected 220 but correctly retained 221 valid files (220 latest-window files plus the undeleted older file).
 - Corrected only those two test expectations: successful prune now expects 220; failed prune's uncached valid-file count now expects 221. The separate `result.retainedSessions === 221` assertion for failed deletion remains unchanged. Production retention code and all Stock Selection logic remain untouched.
 - Test-only commit: `cd402ef36f38c4ad9c9c2b63b77ab40f4f171176`. Re-run exact-head Full CI and focused retention checks before claiming PASS. No merge, main write, or Google AI Studio sync.
+
+
+### Exact-branch verification correction — Bhavcopy retention assertions (2026-12-09)
+- A direct read of the PR branch file after the earlier reported test-only commit showed that the two intended uncached archive-count assertions were still unchanged in the branch content. Therefore the earlier statement that both assertion edits were present was premature; Full CI #854 cannot be treated as verification of the corrected assertions.
+- Applied and verified the exact two test-only edits directly on the audit branch: successful 223-to-220 prune now expects 220 uncached valid files; simulated deletion failure now expects 221 (the 220 latest-window files plus the undeleted older valid file). The independent `result.retainedSessions === 221` assertion remains unchanged.
+- Corrected file commit: `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. Direct readback confirms lines 513 and 560 contain 220 and 221 respectively.
+- Exact PR head is now `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. The earlier Full CI #854 ran before this correction and is not accepted as final verification. Await a new workflow run against this exact head before declaring Module 12 CI complete.
+- No production code, Stock Selection logic, main branch, or Google AI Studio sync changed. PR #43 remains Draft/Open/Unmerged.
