@@ -19,6 +19,7 @@ import {
 } from '../server/liveFetcher.ts';
 import { parseCsvLine } from '../server/csvParser.ts';
 import { NsePipelineEngine } from '../server/nsePipeline.ts';
+import { isEligibleRecommendedPickFreshness } from '../server/fundamentalAudit.ts';
 import { writeNseSecurityMasterTestFixture } from './helpers/nseSecurityMasterFixture.ts';
 
 function makeTradingSessions(
@@ -33,6 +34,18 @@ function makeTradingSessions(
     delivPer,
   }));
 }
+
+describe('Recommended Picks fundamental freshness eligibility', () => {
+  it('allows latest and policy-valid older periods', () => {
+    assert.equal(isEligibleRecommendedPickFreshness('LATEST'), true);
+    assert.equal(isEligibleRecommendedPickFreshness('OLD_3M'), true);
+  });
+
+  it('rejects stale and undated fundamental periods', () => {
+    assert.equal(isEligibleRecommendedPickFreshness('STALE'), false);
+    assert.equal(isEligibleRecommendedPickFreshness('NOT_AVAILABLE'), false);
+  });
+});
 
 describe('NSE trading calendar date validation', () => {
   it('rejects impossible calendar dates instead of allowing JavaScript date rollover', () => {
