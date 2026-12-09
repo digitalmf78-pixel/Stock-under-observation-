@@ -1571,6 +1571,8 @@ export function pruneBhavcopyArchiveToLatestSessions(options?: {
   referenceIsoDate?: string;
   asOfEodClosed?: boolean;
   targetSessions?: number;
+  /** Test seam for exercising filesystem deletion failures deterministically. */
+  unlinkFile?: (filePath: string) => void;
 }): { pruned: boolean; reason: string; retainedSessions: number; removedFiles: string[] } {
   const rootDir = options?.rootDir ?? process.cwd();
   const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
@@ -1603,26 +1605,63 @@ export function pruneBhavcopyArchiveToLatestSessions(options?: {
 
   const oldestRetainedDate = latestWindow[0]!;
   const removedFiles: string[] = [];
+  const failedFiles: string[] = [];
+  const unlinkFile = options?.unlinkFile ?? ((filePath: string) => fs.unlinkSync(filePath));
   if (fs.existsSync(deliveryDir)) {
     for (const filename of fs.readdirSync(deliveryDir)) {
       const fileDate = parseBhavcopyFilenameDate(filename);
       if (!fileDate || fileDate >= oldestRetainedDate) continue;
       const fullPath = path.join(deliveryDir, filename);
       try {
-        if (fs.statSync(fullPath).isFile()) {
-          fs.unlinkSync(fullPath);
-          removedFiles.push(filename);
+        if (!fs.statSync(fullPath).isFile()) {
+          failedFiles.push(filename);
+          continue;
         }
+        unlinkFile(fullPath);
+        removedFiles.push(filename);
       } catch {
-        // A failed deletion is left in place and reported by the next archive audit.
+        // Ignore a concurrent removal, but never report success while a stale path remains.
+        if (fs.existsSync(fullPath)) failedFiles.push(filename);
       }
     }
   }
 
+  const remainingOldFiles = fs.existsSync(deliveryDir)
+    ? fs.readdirSync(deliveryDir).filter((filename) => {
+        const fileDate = parseBhavcopyFilenameDate(filename);
+        return fileDate !== null && fileDate < oldestRetainedDate;
+      })
+    : [];
+  const postAudit = auditBhavcopyArchiveContinuity({
+    rootDir,
+    deliveryDir,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+    minSessions: targetSessions,
+    recentLookbackCalendarDays: 30,
+    useValidationCache: false,
+  });
+  const retainedSessions = postAudit.validatedFileCount;
+  const retentionComplete =
+    failedFiles.length === 0 &&
+    remainingOldFiles.length === 0 &&
+    retainedSessions === targetSessions &&
+    postAudit.recentHistoryComplete;
+
+  if (!retentionComplete) {
+    const unresolved = Array.from(new Set([...failedFiles, ...remainingOldFiles])).sort();
+    return {
+      pruned: false,
+      reason: `Retention incomplete after deletion attempt: expected exactly ${targetSessions} validated sessions; retained ${retainedSessions}; unresolved old paths: ${unresolved.slice(0, 10).join(', ') || 'none'}.`,
+      retainedSessions,
+      removedFiles: removedFiles.sort(),
+    };
+  }
+
   return {
     pruned: true,
-    reason: `Retained the latest ${targetSessions} consecutive validated NSE sessions from ${oldestRetainedDate} through ${audit.latestValidatedEodDate}.`,
-    retainedSessions: targetSessions,
+    reason: `Retained the latest ${targetSessions} consecutive validated NSE sessions from ${oldestRetainedDate} through ${postAudit.latestValidatedEodDate}.`,
+    retainedSessions,
     removedFiles: removedFiles.sort(),
   };
 }
