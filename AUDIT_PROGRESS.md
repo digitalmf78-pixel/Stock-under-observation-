@@ -1387,3 +1387,12 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Source commit: `fa2ad79ab7cf290d88d13ecebe2fad99ef0161e2`; regression-test commit: `c2611170311fa783a791b427ef5b6b91060ef5aa`.
 - Verification for exact new PR head `c2611170311fa783a791b427ef5b6b91060ef5aa` is pending; do not mark this change passed until focused and full CI workflows complete.
 - No Bhavcopy archive data, Stock Selection rules, tier thresholds, ranking, signals, main branch, or deployed Google AI Studio app were changed. PR #43 remains Draft/Open/Unmerged.
+
+## Module 12 continuation — downloaded Bhavcopy byte-count consistency (2026-12-09)
+
+- Finding: the GitHub archive reader validated that listing metadata `size` was a positive integer within the 50 MB ceiling, and separately enforced the actual downloaded payload ceiling, but it did not require the downloaded UTF-8 byte count to equal the GitHub Contents API `size` value. A truncated or inconsistent payload could therefore pass CSV validation despite disagreeing with the archive listing metadata.
+- Fix: `server/githubBhavcopyReader.ts` now computes the downloaded payload byte count once and rejects the payload when it exceeds 50 MB **or** differs from the listing's declared size. Rejected payloads increment `skippedInvalidFiles`, are not written to the local cache, and force the existing fail-closed `FAILED` result.
+- Regression: `server/githubBhavcopyReader.test.ts` simulates a valid CSV whose declared GitHub size is one byte larger than the downloaded payload; it asserts `FAILED`, one skipped file, zero downloads, and no cached file written.
+- Source commit: `306d149b36605c5c70ea28d09fb2b5db9f2f1718`; test commit: `d75a8e2e89e1d11a4ae33cc21f79936805d8b813`.
+- Verification: pending fresh exact-head Full CI and focused workflow runs; no pass claimed yet.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
