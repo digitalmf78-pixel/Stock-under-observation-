@@ -1570,3 +1570,25 @@ Conclusion:
 
 Status: FULL CANDIDATE-UNIVERSE IMPACT AUDIT INCOMPLETE — exact replay and stage-by-stage output required. Stock Selection impact acceptance remains OPEN. No production code, archive data, main branch, or Google AI Studio sync changed. PR #43 remains Draft/Open/Unmerged.
 
+### Module 12 — Live AI Studio preview / durable archive dispatch configuration check (2026-12-09)
+Observed the already-open Google AI Studio preview tab and read its rendered dashboard text without clicking Reload or changing settings.
+
+Live preview evidence:
+- Dashboard currently reports Latest EOD `2026-12-08`, cached 230 NSE sessions (`2026-01-01` to `2026-12-08`), Mainboard Universe 2,425, T1 9, T2 6, T3 153, and watchlist 168.
+- Reload notice simultaneously states: `Scanner synced to latest validated NSE Bhavcopy (2026-12-08). Continuity: COMPLETE.` and `Bhavcopy archive repository configuration is invalid.`
+- Therefore local scanner reload/continuity and permanent GitHub archive dispatch are separate outcomes. The UI confirms the former but explicitly reports failure for the latter. This is not evidence that the dashboard dispatched a workflow or that a GitHub commit was created.
+- The preview also reports some market macro inputs unavailable (VIX, DXY, Brent, Nifty, FII/DII); this is displayed as DATA NOT AVAILABLE, not a verified source failure or part of this archive configuration finding.
+- AI Studio editor tab shows a `Changes from GitHub are available to pull` control. No pull/sync was clicked.
+
+Source correlation:
+- `server/githubBhavcopyArchive.ts` blob `0f323ce4c43523e1f63951f80a407542d5930f01`: `dispatchBhavcopyArchiveWorkflow` returns the exact user-visible message `Bhavcopy archive repository configuration is invalid.` only when the runtime `BHAVCOPY_GITHUB_REPOSITORY` value fails repository normalization. A missing token instead returns `NOT_CONFIGURED`; invalid workflow/ref produce different messages.
+- `.env.example` blob `d9132dfd0288f929451ade7f39c9f1fba3f209c9` documents the expected values: `BHAVCOPY_GITHUB_REPOSITORY=digitalmf78-pixel/Stock-under-observation-`, `BHAVCOPY_ARCHIVE_WORKFLOW=bhavcopy-archive.yml`, `BHAVCOPY_ARCHIVE_REF=main`. Token must be configured as a server-side AI Studio Secret.
+- `src/utils/scannerReloadNotice.ts` blob `3fb024ab00f97f7b4c6b5b6aeddf4fa8f972cca2` explicitly keeps the notice in warning tone unless archive dispatch is `TRIGGERED` and data continuity/backfill/reload checks are complete.
+- This points to an invalid runtime secret/value for `BHAVCOPY_GITHUB_REPOSITORY` in the currently rendered AI Studio deployment, not a failure of the local 2026-12-08 scanner hydration. The exact secret value is not visible to this audit and was not read or modified.
+
+Status:
+- Dashboard Reload was not repeated; no button clicked and no workflow dispatched by this audit.
+- Required operator remediation (when authorized): in AI Studio Settings -> Secrets, inspect `BHAVCOPY_GITHUB_REPOSITORY` and set it exactly to `digitalmf78-pixel/Stock-under-observation-` (without quotes, URL, trailing slash, or `.git`); keep the token server-side and verify Actions: Read/Write plus workflow dispatch permissions. Then a normal authorized Reload can produce a fresh dispatch result. Do not share token contents.
+- Runtime dispatch proof remains OPEN until a later app reload returns `archivePersistence.status=TRIGGERED` and a matching `workflow_dispatch` run is observed. TRIGGERED alone means queued, not committed.
+- No AI Studio pull, GitHub code change, workflow dispatch, or secret change performed by this audit. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
+
