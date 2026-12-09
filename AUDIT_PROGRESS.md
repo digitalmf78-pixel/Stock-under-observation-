@@ -1422,3 +1422,13 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Full CI #901 (run `48245308872`) subsequently completed SUCCESS. All steps passed, including official NSE Security Master snapshot validation, Typecheck, Lint, the full unit/regression test suite, and production Build.
 - The tested application/test code is unchanged after `eefaa54`; later PR head `12cac5c660178356e34c58b754ca56278d6b7dcf` adds the audit ledger only. Therefore the successful workflow run covers the latest application/test changes.
 - PR #43 rechecked: Draft/Open/Unmerged, mergeable true. No merge, main-branch write, Bhavcopy archive mutation, dashboard Reload repeat, or Google AI Studio sync.
+
+
+## Module 12 continuation — strict UTF-8 validation for downloaded Bhavcopy payloads (2026-12-09)
+
+- Follow-up integrity review found that `Response.text()` uses replacement decoding for malformed UTF-8. Although the reader checked the re-encoded UTF-8 byte count against GitHub's declared size, a corrupted byte sequence could theoretically be normalized before CSV validation.
+- Updated the reader to retain the raw response bytes, enforce the 50 MB and exact declared-byte-count checks against the raw payload, then decode with fatal UTF-8 validation. Malformed byte sequences are rejected by the existing fail-closed download error path and are never written to the local cache.
+- Added a regression with an otherwise valid Bhavcopy CSV plus an invalid UTF-8 byte, while declaring the exact raw payload size. It asserts FAILED, one skipped file, zero downloads, and no cache file created.
+- Source commit: `4433f3fbf0f805cac29c1c59088b186b7bef5ffc`; regression-test commit: `19aab470ab08b65549eab76997b084aaa15a11e4`.
+- Verification for this new change is pending focused and Full CI runs; no pass claimed yet.
+- The preceding canonical-URL reader changes have Full CI #901 SUCCESS plus Dashboard #168, Paper Trading #189, and EMA21/RSI14 #385 SUCCESS. PR remains Draft/Open/Unmerged; no archive/main data, selection rules, deployed app, or Google AI Studio sync changed.
