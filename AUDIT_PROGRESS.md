@@ -1708,3 +1708,17 @@ Status: 2026-12-08 Bhavcopy content spot-check PASS for structure/date/row-level
 - The GitHub workflow lookup for this commit has not yet returned PR workflow runs, so the new test is not yet claimed as executed or passed. Await exact-head Full CI and focused checks.
 
 Status: dated non-file retention failure now has explicit regression coverage in the audit branch. PR #43 remains Draft/Open/Unmerged; archive/main reconciliation and exact-head CI remain open. No Google AI Studio sync.
+
+
+### Module 12 — Exact-head CI and dated non-file retention regression execution (2026-12-09)
+
+- PR #43 exact head: `d3fefab452fac5c05ae7735bfee85fc040a41b35` (audit branch `audit/ema21-rsi14-detail-regression`), Draft/Open/Unmerged; 88 files changed. This head contains the test-only commit `7d870bac3acfc8b063567e1b39696876c3edc015` and a subsequent audit-ledger update.
+- Exact-head PR-event workflows all completed SUCCESS: Full CI #925 (run `48280979478`), EMA21/RSI14 #409 (run `48280979428`), Dashboard Refresh #192 (run `48280979855`), Paper Trading #213 (run `48280979422`).
+- Full CI job `verify` completed successfully: Security Master snapshot validation, Typecheck, Lint, complete unit/regression tests, and Build all SUCCESS.
+- Inspected Full CI job logs (job `148223151828`): the newly added test `retention reports failure when an older dated Bhavcopy path is a directory` is explicitly reported as `ok 15`. This confirms the targeted regression test was executed and passed on the exact PR head.
+- Focused EMA21/RSI14 job: snapshot validation, typecheck, lint, same-archive RVOL/turnover impact audit, funnel fixture tests, market-aligned RVOL calendar tests, and EMA21/RSI14 series-provenance tests all SUCCESS.
+- Focused Dashboard Refresh job: independent build, typecheck, lint, pipeline reload/warmup concurrency, partial-data notice, fundamental refresh status, and Bhavcopy archive health dashboard-label regressions all SUCCESS.
+- Focused Paper Trading job: independent build, typecheck, lint, and Paper Trading execution/allocation/provenance/sync/vault regression suite all SUCCESS.
+- Workflow evidence is tied to the exact head above; it does not establish production activation of the audit-branch retention guard, successful live Reload dispatch, complete 220-file CSV content validation, or acceptance of the two T3_RVOL_WATCH-to-NONE impact outcomes.
+
+Status: exact-head required CI gates PASS, including execution of the new dated-directory retention regression. PR remains Draft/Open/Unmerged. Remaining audit blockers include full archive content validation, main/audit integration and preservation plan, live archive-dispatch configuration/evidence, full candidate-universe impact acceptance, and remaining module audits. No merge, main write, archive mutation, workflow dispatch, or Google AI Studio sync performed.
