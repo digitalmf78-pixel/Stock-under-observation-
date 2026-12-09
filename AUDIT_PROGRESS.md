@@ -1432,3 +1432,13 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Source commit: `4433f3fbf0f805cac29c1c59088b186b7bef5ffc`; regression-test commit: `19aab470ab08b65549eab76997b084aaa15a11e4`.
 - Verification for this new change is pending focused and Full CI runs; no pass claimed yet.
 - The preceding canonical-URL reader changes have Full CI #901 SUCCESS plus Dashboard #168, Paper Trading #189, and EMA21/RSI14 #385 SUCCESS. PR remains Draft/Open/Unmerged; no archive/main data, selection rules, deployed app, or Google AI Studio sync changed.
+
+
+## Module 12 continuation — strict UTF-8 reader fix verification (2026-12-09)
+
+- Re-inspected the branch implementation: downloaded Bhavcopy payloads are retained as raw bytes; the reader checks the 50 MB ceiling and exact GitHub listing byte count against `payload.byteLength`, then decodes with `new TextDecoder('utf-8', { fatal: true })`. A malformed sequence enters the existing fail-closed error path before CSV validation or cache write.
+- Re-inspected the regression test: the fixture appends byte `0xff` to an otherwise valid CSV, declares the exact raw payload byte length, and asserts `FAILED`, one checked file, zero downloads, one skipped file, and no cache file created.
+- Latest PR head `4196289e3292035fead5500a7b5eb1312e2952de` completed all required workflows successfully: Full CI #906 (run `48246317206`), Dashboard Refresh #173 (run `48246317203`), Paper Trading #194 (run `48246317205`), and EMA21/RSI14 #390 (run `48246317237`).
+- Full CI #906 job `verify` passed dependency installation, official NSE Security Master snapshot validation, Typecheck, Lint, all unit/regression tests, and production Build.
+- The reader implementation and malformed UTF-8 regression are present in the latest branch (source blob `4a83ec71873e291c812b6dbf4f410cddba08aef7`; test blob `c860f01e01436a313cc7500c43ade3d7c958b54b`). The test is at `server/githubBhavcopyReader.test.ts`.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no Bhavcopy archive files, main branch, or deployed Google AI Studio app changed. PR #43 remains Draft/Open/Unmerged. Dashboard Reload was not repeated. Google AI Studio sync remains on hold pending completion of the sequential audit and resolution/acceptance of the separately documented series-provenance impact.
