@@ -2313,7 +2313,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               )}
 
               {/* 30-Day Cumulative Institutional Flow */}
-              <InstitutionalFlowChart symbol={data.summary.symbol} history={data.history} />
+              <InstitutionalFlowChart symbol={data.summary.symbol} history={chartHistory} />
 
               {/* Trend Strength Score */}
               <TrendStrengthCard data={data} />
