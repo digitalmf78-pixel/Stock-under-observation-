@@ -1378,3 +1378,12 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Source commit: 0c867291b65f74db7d7276a25f130dba1f77754d; test commit: 48adb8f1b5635e410d9b84caa8d68c018456de9a. CI for these commits must be checked on the latest PR head before marking this audit item verified.
 - Latest prior PR head 3509792480df750cddcbfb8b016d30ed29d49cc0: Full CI #887 (run 48242710718), Dashboard Refresh #154 (run 48242710707), Paper Trading #175 (run 48242710712), and EMA21/RSI14 #372 (run 48242710728) all completed SUCCESS; full CI included Typecheck, Lint, full unit/regression tests, and production build.
 - PR #43 remains Draft/Open/Unmerged. No archive files were changed, no dashboard Reload was repeated, and no merge or Google AI Studio sync was performed.
+
+
+### Module 12 continuation — GitHub archive listing metadata fail-closed validation (2026-12-09)
+- Follow-up review found a second reader edge case: dated CSV entries with missing `download_url`, zero/non-integer size, or size above the 50 MB per-file cap were filtered out before accounting. If other entries were already current, these omitted files could be hidden and the reader could incorrectly report `ALREADY_CURRENT`; if all entries were omitted, the generic no-valid-files error did not identify the metadata failures.
+- Updated `server/githubBhavcopyReader.ts` to first enumerate dated CSV entries, separately count entries with invalid listing metadata, and include those failures in `checkedFiles` / `skippedInvalidFiles`. When no downloadable entries remain but dated entries have invalid metadata, the reader now returns `FAILED` with an explicit metadata message. Any metadata failure also forces the final result to `FAILED`, even if other files are already cached or downloaded.
+- Added a regression test with three dated entries covering zero size, missing download URL, and oversized metadata. It asserts fail-closed status, three checked entries, zero downloads, and three invalid entries; no download request is made for malformed metadata.
+- Source commit: `fa2ad79ab7cf290d88d13ecebe2fad99ef0161e2`; regression-test commit: `c2611170311fa783a791b427ef5b6b91060ef5aa`.
+- Verification for exact new PR head `c2611170311fa783a791b427ef5b6b91060ef5aa` is pending; do not mark this change passed until focused and full CI workflows complete.
+- No Bhavcopy archive data, Stock Selection rules, tier thresholds, ranking, signals, main branch, or deployed Google AI Studio app were changed. PR #43 remains Draft/Open/Unmerged.
