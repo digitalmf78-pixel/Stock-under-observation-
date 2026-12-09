@@ -309,7 +309,7 @@ for (const [symbol, history] of histories) {
         ? ((latest.close - latest.prevClose) / latest.prevClose) * 100
         : null;
     const isT2tSeries = isTradeToTradeSeries(latest.series);
-    let deliveryCategory = 'NONE';
+    let deliveryCategory: ReturnType<typeof computeDeliveryCategoryAtSlice>['deliveryCategory'] = 'NONE';
     let delivQtyRatio: number | null = null;
     let ipoInputsStable = true;
 
