@@ -1732,3 +1732,13 @@ Status: exact-head required CI gates PASS, including execution of the new dated-
 - This is a six-date content sample, not a full 220-file content validation. It does not execute the repository's TypeScript Bhavcopy validator against every archived file, and it does not independently establish that all 220 dates form the intended consecutive trading-session calendar.
 
 Status: main archive directory count reconciled (220 dated sessions + 1 state file); six sampled CSV contents pass the stated structural/date/key/core-number checks. Full 220-file content validation and exact trading-calendar reconciliation remain OPEN. No archive file was changed, no main write, no workflow dispatch, no merge, and no Google AI Studio sync performed.
+
+
+### Module 12 — Trading-session calendar reconciliation of the 220 main-branch archive dates (2026-12-09)
+
+- Parsed all 220 dated Bhavcopy filenames from the live main-branch directory metadata and sorted them as actual calendar dates: range 2026-01-16 through 2026-12-08.
+- There is exactly one weekend-dated archive file: Sunday 2026-11-08. NSE's official 2026 equities holiday page explicitly states that Muhurat Trading was conducted on Sunday 2026-11-08; NSE's 19-Oct-2026 circular (NSE/CMTR/76941) independently confirms the special live session. Therefore this is a legitimate special trading session, not a weekend-file anomaly, and must be retained.
+- Compared every missing weekday date within the archive's date span against NSE's official 2026 equities holiday list. No missing weekday date fell outside the published NSE holiday dates. All 14 listed NSE weekday holidays within the covered range are absent from the archive, as expected. No Saturday Bhavcopy file exists.
+- This reconciles filename-level trading dates against the published holiday calendar; it does not validate row contents for every date or prove that every official session has a corresponding file beyond the filename-date set itself. Six CSV files have been content-sampled separately as recorded above.
+
+Status: filename-level session-calendar reconciliation PASS for 220 dates; Sunday 2026-11-08 confirmed as official Muhurat session. Full 220-file content validation remains OPEN. Official sources: NSE Market Timings & Holidays (https://www.nseindia.in/resources/exchange-communication-holidays/) and NSE circular NSE/CMTR/76941 dated 2026-10-19. No archive file changed, no main write, no workflow dispatch, no merge, and no Google AI Studio sync.
