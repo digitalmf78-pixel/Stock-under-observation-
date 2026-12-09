@@ -35,10 +35,10 @@ async function runReaderWithRepository(repository: string): Promise<{
         name: 'sec_bhavdata_full_27112026.csv',
         type: 'file',
         size: Buffer.byteLength(csv),
-        download_url: 'https://raw.githubusercontent.com/test/archive.csv',
+        download_url: 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv',
       }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
-    if (url === 'https://raw.githubusercontent.com/test/archive.csv') {
+    if (url === 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv') {
       return new Response(csv, { status: 200 });
     }
     return new Response('Unexpected URL', { status: 404 });
@@ -110,7 +110,7 @@ test('GitHub Bhavcopy reader reports FAILED when archive files cannot be downloa
         name: 'sec_bhavdata_full_27112026.csv',
         type: 'file',
         size: Buffer.byteLength(csv),
-        download_url: 'https://raw.githubusercontent.com/test/archive.csv',
+        download_url: 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv',
       }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     return new Response('upstream unavailable', { status: 503 });
@@ -178,10 +178,10 @@ test('GitHub Bhavcopy reader fails closed when downloaded bytes disagree with li
         name: 'sec_bhavdata_full_27112026.csv',
         type: 'file',
         size: Buffer.byteLength(csv) + 1,
-        download_url: 'https://raw.githubusercontent.com/test/archive.csv',
+        download_url: 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv',
       }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
-    if (url === 'https://raw.githubusercontent.com/test/archive.csv') {
+    if (url === 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv') {
       return new Response(csv, { status: 200 });
     }
     throw new Error('unexpected URL');
@@ -225,10 +225,10 @@ test('GitHub Bhavcopy reader does not trust a valid local cache file when its si
         name: 'sec_bhavdata_full_27112026.csv',
         type: 'file',
         size: Buffer.byteLength(csv) + 1,
-        download_url: 'https://raw.githubusercontent.com/test/archive.csv',
+        download_url: 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv',
       }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
-    if (url === 'https://raw.githubusercontent.com/test/archive.csv') {
+    if (url === 'https://raw.githubusercontent.com/digitalmf78-pixel/Stock-under-observation-/main/data/cache/delivery/sec_bhavdata_full_27112026.csv') {
       downloadRequested = true;
       return new Response(csv, { status: 200 });
     }
