@@ -1173,3 +1173,9 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Current main lacks the audit branch's `server/bhavcopyArchiveRetention.ts`, its regression tests, and `scripts/validate-nse-security-master.ts`; these are intentional audit-branch additions and must be preserved in final integration. Main's 9 older Bhavcopy removals plus 2026-12-08 addition align with the archive retention update; the audit branch also retains the 220-session retention guard.
 - Source/data integration status: NOT READY TO MERGE. Preserve the audit-branch fail-closed retention guard and corrected 3,020-record snapshot; then perform a controlled integration of the two main commits and re-run the full four-workflow suite on the integrated head. Dashboard-triggered live archive dispatch correlation remains independently unverified.
 - No stock-selection scoring, filters, thresholds, tiers, ranking, eligibility criteria, or signal logic changed. No main write, merge, or Google AI Studio sync.
+
+
+### Exact-head CI job-step verification addendum (2026-12-09)
+- Retrieved the job/step summaries for all four exact-head runs listed above. Full CI job `verify` completed SUCCESS, including the `Validate checked-in official NSE security master snapshot` step, Typecheck, Lint, full unit/regression tests, and application Build.
+- EMA21/RSI14 run's `focused-indicator-tests` and `independent-build` jobs both SUCCESS; Paper Trading run's `focused-paper-trade-tests` and `independent-build` both SUCCESS; Dashboard Refresh run's `focused-dashboard-refresh-tests` and `independent-build` both SUCCESS. No failed or non-success steps reported.
+- This verifies the audit branch's corrected checked-in 3,020-record NSE snapshot passed the offline persisted-snapshot validator in CI. It does not verify the scheduled live NSE download workflow or deployed dashboard runtime dispatch.
