@@ -1742,3 +1742,18 @@ Status: main archive directory count reconciled (220 dated sessions + 1 state fi
 - This reconciles filename-level trading dates against the published holiday calendar; it does not validate row contents for every date or prove that every official session has a corresponding file beyond the filename-date set itself. Six CSV files have been content-sampled separately as recorded above.
 
 Status: filename-level session-calendar reconciliation PASS for 220 dates; Sunday 2026-11-08 confirmed as official Muhurat session. Full 220-file content validation remains OPEN. Official sources: NSE Market Timings & Holidays (https://www.nseindia.in/resources/exchange-communication-holidays/) and NSE circular NSE/CMTR/76941 dated 2026-10-19. No archive file changed, no main write, no workflow dispatch, no merge, and no Google AI Studio sync.
+
+
+### Module 12 — Post-merge verification checkpoint (2026-12-09)
+
+- PR #43 was merged into `main` at squash merge commit `154add8ca297c70aae99eec2b6610b197f295304` after the user explicitly asked to merge. The PR was not held as draft.
+- The post-merge `Refresh NSE Security Master` workflow run #3 (`48285621798`) completed SUCCESS on merge commit `154add8...`; all refresh job steps, including official-source download/validation and persistence, completed SUCCESS.
+- The refreshed `data/inputs/nse_security_master.json` on main has fetchedAtUtc `2026-12-09T10:52:57.533Z`, 3,020 records, counts equity=2,644, ETF=368, REIT=3, InvIT=5. Snapshot blob: `03a8f94cdff6de45e81470a02895c8c73b317177`.
+- Security Master refresh created main commit `9624fc95a2d8b7a99d1ddcaa786734a01837e717` after the merge. This is the current main tip at this checkpoint.
+- Full CI run #930 (`48285621773`) on the merge commit remains IN_PROGRESS. Security Master snapshot validation, Typecheck, and Lint completed SUCCESS; unit/regression tests were still running and Build had not started. No Full CI PASS claim is made.
+- Main archive directory currently contains exactly 220 dated CSV files, range 2026-01-16 through 2026-12-08; aggregate size 82,887,625 bytes; largest file 407,825 bytes; none exceeds the user's 50 MB per-file limit. Filename-level trading-session/holiday reconciliation is already recorded above. CSV content checks remain a sample only, not full 220-file validation.
+- Confirmed main contains fail-closed retention guard in `scripts/sync-bhavcopy-archive.ts` (requires successful pruning and exactly 220 retained sessions), non-file/stale-path handling in `server/liveFetcher.ts`, retention helper, and directory-path regression test in `server/bhavcopyValidation.test.ts`. No archive file was manually deleted or altered during this checkpoint.
+- `.env.example` still documents required AI Studio secrets: `BHAVCOPY_GITHUB_TOKEN`, `BHAVCOPY_GITHUB_REPOSITORY=digitalmf78-pixel/Stock-under-observation-`, `BHAVCOPY_ARCHIVE_WORKFLOW=bhavcopy-archive.yml`, and `BHAVCOPY_ARCHIVE_REF=main`. Secret values were not accessed or changed.
+- Google AI Studio was not synced. Connected browser could list the AI Studio editor/preview tabs but could not read their page contents due host permission denial. Therefore the editor's pending GitHub sync state and deployed runtime health remain unverified at this checkpoint.
+
+Status: PR #43 merged; Security Master refresh PASS; Full CI #930 still running; main archive inventory is 220 files and within per-file size limit; full CSV content validation, final CI result, deployed app health, and AI Studio sync readiness remain OPEN. No Google AI Studio sync performed.
