@@ -510,7 +510,7 @@ test('prunes only files older than the latest 220 complete sessions and preserve
 
     assert.equal(result.pruned, true);
     assert.equal(result.removedFiles.length, 3);
-    assert.equal(getCachedBhavcopyDates(deliveryDir, { useValidationCache: false }).length, 221);
+    assert.equal(getCachedBhavcopyDates(deliveryDir, { useValidationCache: false }).length, 220);
     assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename(tradingDays[0]!))), false);
     assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename(tradingDays[2]!))), false);
     assert.equal(fs.existsSync(path.join(deliveryDir, isoToFilename(tradingDays[3]!))), true);
@@ -557,7 +557,7 @@ test('retention reports failure when deleting an older dated Bhavcopy file fails
     assert.equal(result.retainedSessions, 221); // The undeleted older file remains valid and must be counted.
     assert.equal(result.removedFiles.length, 2);
     assert.equal(fs.existsSync(path.join(deliveryDir, blockedFilename)), true);
-    assert.equal(getCachedBhavcopyDates(deliveryDir, { useValidationCache: false }).length, 220);
+    assert.equal(getCachedBhavcopyDates(deliveryDir, { useValidationCache: false }).length, 221);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
