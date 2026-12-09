@@ -1864,3 +1864,14 @@ Status: CANDIDATE-UNIVERSE TIER/ELIGIBILITY RULE MAPPING STATIC REVIEW PASS; NUM
 - No production source, thresholds, eligibility, or scoring logic changed. No workflow dispatch, reload, archive mutation, or Google AI Studio sync was performed.
 
 Status: SOURCE BEHAVIOR VERIFIED; IPO EVIDENCE-COVERAGE POLICY / REGRESSION COVERAGE OPEN.
+
+
+## Module 12 — Recommended Picks counter UI-label reconciliation (2026-12-09)
+
+- Follow-up evidence check for the previously recorded count-field naming concern: inspected the actual `RecommendedPicksPanel.tsx` rendering, `recommendStocksWithOpenAnalysis()` pipeline, and response-count tests.
+- UI renders the field `scannedUniverseCount` with the explicit label **“Pre-Score Candidates”**, not “Scanned Universe”. Source caps the pre-score sorted pool to at most 20 before deep analysis; the panel separately shows “Successfully Analyzed” and “Fundamental Hard-Gate Passes in Displayed Picks”. The UI therefore communicates the bounded pre-score pool more accurately than the API property name alone suggested.
+- Counter semantics: first count = bounded pre-score candidate pool (0–20); second = successful deep analyses (can be lower because per-symbol errors return null); third = strict hard-gate passes among the returned/displayed picks. Existing tests exercise 20/17/3 and 6/0/0 cases. The third count is not a full-universe pass total and is correctly qualified as “in Displayed Picks”.
+- Correction to the earlier ledger wording: the prior “dashboard wording risk” is NOT observed in the current UI label; the residual concern is internal API field naming (`scannedUniverseCount`) and whether the user expects a true whole-universe scan count. No UI wording defect established.
+- No production code changed. No scanner thresholds, candidate selection, or ranking behavior changed. No dispatch, reload, archive mutation, or Google AI Studio sync performed.
+
+Status: UI COUNT LABEL RECONCILIATION PASS; API FIELD NAMING / WHOLE-UNIVERSE EXPECTATION DOCUMENTED, NOT A CONFIRMED UI DEFECT.
