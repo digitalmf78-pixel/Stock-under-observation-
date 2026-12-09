@@ -697,22 +697,22 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       .join(' ');
 
     const smaPoints = h
-      .map((d, i) => (d.sma20 !== null ? `${xFor(i).toFixed(1)},${yPriceFor(d.sma20).toFixed(1)}` : null))
+      .map((d, i) => (d.sma20 != null ? `${xFor(i).toFixed(1)},${yPriceFor(d.sma20).toFixed(1)}` : null))
       .filter((x): x is string => x !== null)
       .join(' ');
 
     const emaPoints = h
-      .map((d, i) => (d.ema21 !== null ? `${xFor(i).toFixed(1)},${yPriceFor(d.ema21).toFixed(1)}` : null))
+      .map((d, i) => (d.ema21 != null ? `${xFor(i).toFixed(1)},${yPriceFor(d.ema21).toFixed(1)}` : null))
       .filter((x): x is string => x !== null)
       .join(' ');
 
     const emaVolOverlayPoints = h
-      .map((d, i) => (d.ema21 !== null ? `${xFor(i).toFixed(1)},${yVolPriceFor(d.ema21).toFixed(1)}` : null))
+      .map((d, i) => (d.ema21 != null ? `${xFor(i).toFixed(1)},${yVolPriceFor(d.ema21).toFixed(1)}` : null))
       .filter((x): x is string => x !== null)
       .join(' ');
 
     const ema44Points = h
-      .map((d, i) => (d.ema44 !== null ? `${xFor(i).toFixed(1)},${yPriceFor(d.ema44).toFixed(1)}` : null))
+      .map((d, i) => (d.ema44 != null ? `${xFor(i).toFixed(1)},${yPriceFor(d.ema44).toFixed(1)}` : null))
       .filter((x): x is string => x !== null)
       .join(' ');
 
@@ -767,7 +767,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       .join(' ');
 
     const emaDivPoints = h
-      .map((d, i) => (d.ema21 !== null ? `${xFor(i).toFixed(1)},${yDivPriceFor(d.ema21).toFixed(1)}` : null))
+      .map((d, i) => (d.ema21 != null ? `${xFor(i).toFixed(1)},${yDivPriceFor(d.ema21).toFixed(1)}` : null))
       .filter((x): x is string => x !== null)
       .join(' ');
 
