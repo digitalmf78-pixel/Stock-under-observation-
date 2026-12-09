@@ -141,10 +141,6 @@ export function validateNseSecurityMasterSnapshot(
     !Number.isInteger(snapshot.counts.etf) ||
     !Number.isInteger(snapshot.counts.reit) ||
     !Number.isInteger(snapshot.counts.invit) ||
-    snapshot.counts.equity < 1000 ||
-    snapshot.counts.etf < 1 ||
-    snapshot.counts.reit < 1 ||
-    snapshot.counts.invit < 1 ||
     snapshot.records.length !==
       snapshot.counts.equity + snapshot.counts.etf + snapshot.counts.reit + snapshot.counts.invit
   ) {
@@ -186,6 +182,14 @@ export function validateNseSecurityMasterSnapshot(
     actualCounts.invit !== snapshot.counts.invit
   ) {
     return { valid: false, reason: 'SECURITY_MASTER_COUNT_MISMATCH' };
+  }
+  if (
+    snapshot.counts.equity < 1000 ||
+    snapshot.counts.etf < 1 ||
+    snapshot.counts.reit < 1 ||
+    snapshot.counts.invit < 1
+  ) {
+    return { valid: false, reason: 'INCOMPLETE_SECURITY_MASTER' };
   }
   return { valid: true, reason: 'OK' };
 }
