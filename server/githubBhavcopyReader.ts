@@ -48,6 +48,30 @@ function normalizeGitHubRepository(value: string): string | null {
   return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(normalized) ? normalized : null;
 }
 
+
+
+function isExpectedGitHubRawDownloadUrl(
+  value: string,
+  repository: string,
+  ref: string,
+  filename: string
+): boolean {
+  try {
+    const url = new URL(value);
+    const expectedPath = `/${repository}/${ref}/data/cache/delivery/${filename}`;
+    return url.protocol === 'https:' &&
+      url.hostname === 'raw.githubusercontent.com' &&
+      url.port === '' &&
+      url.username === '' &&
+      url.password === '' &&
+      url.search === '' &&
+      url.hash === '' &&
+      url.pathname === expectedPath;
+  } catch {
+    return false;
+  }
+}
+
 export async function syncGitHubBhavcopyArchiveToLocal(
   options: GitHubBhavcopyReaderOptions = {}
 ): Promise<GitHubBhavcopyReadResult> {
@@ -118,14 +142,18 @@ async function syncArchive(
       parseBhavcopyFilenameDate(entry.name) !== null
     );
     const invalidListingEntries = datedCsvEntries.filter((entry) =>
+      typeof entry.name !== 'string' ||
       typeof entry.download_url !== 'string' ||
+      !isExpectedGitHubRawDownloadUrl(entry.download_url, repository, ref, entry.name) ||
       !Number.isInteger(entry.size) ||
       (entry.size ?? 0) <= 0 ||
       (entry.size ?? 0) > MAX_FILE_BYTES
     );
     const files = datedCsvEntries
       .filter((entry) =>
+        typeof entry.name === 'string' &&
         typeof entry.download_url === 'string' &&
+        isExpectedGitHubRawDownloadUrl(entry.download_url, repository, ref, entry.name) &&
         Number.isInteger(entry.size) &&
         (entry.size ?? 0) > 0 &&
         (entry.size ?? 0) <= MAX_FILE_BYTES
@@ -134,6 +162,8 @@ async function syncArchive(
         (parseBhavcopyFilenameDate(b.name!) ?? '').localeCompare(parseBhavcopyFilenameDate(a.name!) ?? '')
       )
       .slice(0, Math.max(1, Math.min(options.maxFiles ?? MAX_ARCHIVE_FILES, MAX_ARCHIVE_FILES)));
+
+    
 
     if (files.length === 0) {
       const invalidCount = invalidListingEntries.length;
