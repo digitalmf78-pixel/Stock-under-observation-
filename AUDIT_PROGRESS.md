@@ -1204,3 +1204,10 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Corrected only the regression test expectations to 221 for both `result.retainedSessions` and the uncached validated-file count; assertions still require `pruned:false`, the blocked filename in the reason, exactly two successfully removed files, and the blocked file still present.
 - Test-only correction commit: `4af6f4e4a0ac9f9cf0c9d5a1102d885e01d571ce`. New exact-head CI #851 (run `48235800683`) and focused workflows EMA #335, Dashboard #117, Paper Trading #139 were automatically queued; all were in progress at time of this note. No PASS claimed yet.
 - No production Stock Selection logic changed. No merge, main write, or Google AI Studio sync.
+
+
+### Retention regression correction verification update (2026-12-09)
+- On code/test head `4af6f4e4a0ac9f9cf0c9d5a1102d885e01d571ce`, independent build jobs passed in EMA21/RSI14 #335, Dashboard Refresh #117, and Paper Trading #139.
+- Focused EMA21/RSI14 #335, Dashboard Refresh #117, and Paper Trading #139 test jobs all completed SUCCESS.
+- Full CI #851 (run `48235800683`) has passed snapshot validation, Typecheck, and Lint; unit/regression tests remain IN_PROGRESS and Build is pending. No full CI PASS claimed.
+- The correction changes test assertions only; production retention behavior remains fail-closed. PR #43 remains Draft/Open/Unmerged.
