@@ -149,6 +149,64 @@ export function formatVolumeShares(volume: number | null | undefined): string {
   return Math.round(volume).toLocaleString('en-IN');
 }
 
+
+/**
+ * Select the latest traded NSE series and return its valid daily OHLC bars.
+ * Stock Detail overlays must use the same series as the candlestick chart;
+ * combining EQ/BE/BZ rows creates false price jumps and volatility readings.
+ */
+export function selectLatestTradedSeriesHistory(
+  history: ReadonlyArray<HistoryBarWithIndicators> | null | undefined
+): HistoryBarWithIndicators[] {
+  const source = Array.isArray(history) ? history : [];
+  const tradedRows = source.filter((bar) =>
+    Boolean(
+      bar &&
+      typeof bar.date === 'string' &&
+      isStrictIsoCalendarDate(bar.date.trim()) &&
+      typeof bar.series === 'string' &&
+      bar.series.trim() &&
+      isPositiveFinite(bar.close) &&
+      isPositiveFinite(bar.volume) &&
+      (bar.trades === null || (
+        typeof bar.trades === 'number' &&
+        Number.isFinite(bar.trades) &&
+        bar.trades > 0
+      ))
+    )
+  );
+  let latestDate: string | null = null;
+  for (const bar of tradedRows) {
+    const date = bar.date.trim();
+    if (latestDate === null || date > latestDate) latestDate = date;
+  }
+  const latestDateRows = latestDate === null
+    ? []
+    : tradedRows.filter((bar) => bar.date.trim() === latestDate);
+  const latestTradedRow =
+    latestDateRows.find((bar) => bar.series.trim().toUpperCase() === 'EQ') ??
+    latestDateRows[latestDateRows.length - 1] ??
+    null;
+  const selectedSeries = latestTradedRow?.series.trim().toUpperCase() ?? null;
+  if (selectedSeries === null) return [];
+
+  const byDate = new Map<string, HistoryBarWithIndicators>();
+  for (const bar of tradedRows) {
+    const date = bar.date.trim();
+    if (bar.series.trim().toUpperCase() !== selectedSeries) continue;
+    if (
+      !isPositiveFinite(bar.open) ||
+      !isPositiveFinite(bar.high) ||
+      !isPositiveFinite(bar.low) ||
+      bar.high < bar.low ||
+      bar.high < Math.max(bar.open, bar.close) ||
+      bar.low > Math.min(bar.open, bar.close)
+    ) continue;
+    byDate.set(date, { ...bar, date });
+  }
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
 export function buildBhavcopyCandlestickDataset(
   history: ReadonlyArray<HistoryBarWithIndicators> | null | undefined
 ): BhavcopyCandlestickDataset {
