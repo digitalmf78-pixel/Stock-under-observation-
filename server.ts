@@ -1285,6 +1285,9 @@ export async function createExpressApp(
     try {
       const preAudit = auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: false });
       let backfilledDates: string[] = [];
+      let backfilledRepairedDates: string[] = [];
+      let backfilledUnavailableDates: string[] = [];
+      let backfillMeetsMinSessions: boolean | null = null;
       if (
         preAudit.validatedFileCount < 200 ||
         preAudit.missingSessionCount > 0 ||
@@ -1295,6 +1298,9 @@ export async function createExpressApp(
           targetSessions: 220,
         });
         backfilledDates = backfill.downloadedDates;
+        backfilledRepairedDates = backfill.repairedDates;
+        backfilledUnavailableDates = backfill.unavailableDates;
+        backfillMeetsMinSessions = backfill.meetsMinSessions;
       }
       const catchup = await syncLatestBhavcopiesCatchup(30);
       await nsePipeline.reloadAsync();
@@ -1302,7 +1308,17 @@ export async function createExpressApp(
       const refIso = nsePipeline.getLatestSessionRefIso();
       const bulkStore = await syncNseBulkBlockDeals(refIso, { force: true });
       const overview = nsePipeline.getOverview();
-      const allDownloaded = Array.from(new Set([...backfilledDates, ...catchup.downloadedDates])).sort();
+      const allRepaired = Array.from(new Set([...backfilledRepairedDates, ...catchup.repairedDates])).sort();
+      const allUnavailable = Array.from(new Set([...backfilledUnavailableDates, ...catchup.unavailableDates])).sort();
+      const actualBackfillDownloads = backfilledDates.filter((date) => !backfilledRepairedDates.includes(date));
+      const allDownloaded = Array.from(new Set([...actualBackfillDownloads, ...catchup.downloadedDates])).sort();
+      const backfillUpdatedDates = Array.from(new Set(backfilledDates)).filter(
+        (date) => !catchup.downloadedDates.includes(date) && !catchup.repairedDates.includes(date)
+      );
+      const backfillMessage =
+        backfillUpdatedDates.length > 0
+          ? `Historical backfill updated ${backfillUpdatedDates.length} date(s).`
+          : '';
 
       return res.json({
         reloaded: true,
@@ -1310,14 +1326,15 @@ export async function createExpressApp(
         sessionsLoaded: overview.sessionsLoaded,
         totalStocks: overview.funnel.universeMainboard,
         downloadedDates: allDownloaded,
-        repairedDates: catchup.repairedDates,
-        unavailableDates: catchup.unavailableDates,
+        repairedDates: allRepaired,
+        unavailableDates: allUnavailable,
+        backfillMeetsMinSessions,
         latestCachedDate: catchup.latestCachedDate,
         todayIstIso: catchup.todayIstIso,
         todayPublishedYet: catchup.todayPublishedYet,
         bhavcopyHealth: overview.bhavcopyHealth,
         bulkDeals30D: bulkStore.deals.length,
-        message: catchup.message,
+        message: [catchup.message, backfillMessage].filter(Boolean).join(' '),
         archivePersistence: await dispatchBhavcopyArchiveWorkflow(),
       });
     } catch (err) {

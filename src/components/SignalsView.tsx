@@ -8,6 +8,7 @@ import type {
   SignalSummaryStats,
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
+import { formatDeliveryCategoryLabel } from '../utils/screenerDisplay';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 const HORIZON_OPTIONS: SignalHorizonKey[] = ['5D', '10D', '20D'];
@@ -285,9 +286,8 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
             <option value="ALL">All Delivery Categories</option>
             <option value="A">Category A</option>
             <option value="B">Category B</option>
-            <option value="A_AND_B">A_AND_B</option>
-            <option value="A_ONLY">A_ONLY</option>
-            <option value="B_ONLY">B_ONLY</option>
+            <option value="A_AND_B">A_AND_B (all 5 sessions &gt;=60%)</option>
+            <option value="A_ONLY">A_ONLY (5-session average &gt;=60%)</option>
           </select>
         </div>
 
@@ -308,7 +308,12 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                 <th className="py-2.5 px-3">Setup &amp; Trend</th>
                 <th className="py-2.5 px-3 text-right">Score</th>
                 <th className="py-2.5 px-3 text-right">RVOL</th>
-                <th className="py-2.5 px-3 text-right">Stop %</th>
+                <th
+                  className="py-2.5 px-3 text-right"
+                  title="Existing EOD scanner stop-distance metric; it retains the scanner's risk/share floor and is not the Risk Calculator's exact entry-to-stop percentage."
+                >
+                  EOD Stop %
+                </th>
                 <th className="py-2.5 px-3 text-right">Fwd Return ({activeHorizon})</th>
                 <th className="py-2.5 px-3 text-right">MFE / MAE ({activeHorizon})</th>
                 <th className="py-2.5 px-3">Gate Rejection Reasons</th>
@@ -333,6 +338,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
               ) : (
                 rows.map((sig, i) => {
                   const outcome = getSignalHorizonOutcome(sig, activeHorizon);
+                  const deliveryLabel = formatDeliveryCategoryLabel(sig.deliveryCategory).shortLabel;
                   const isPending = outcome.status === 'PENDING' || outcome.returnPct === null;
                   return (
                   <tr
@@ -382,7 +388,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         >
                           {sig.watchlistStatus}
                         </span>{' '}
-                        · {sig.deliveryCategory} · {sig.liquidityTier}
+                        · {deliveryLabel} · {sig.liquidityTier}
                       </div>
                     </td>
                     <td className="py-2.5 px-3">
@@ -460,6 +466,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
           ) : (
             rows.map((sig, i) => {
               const outcome = getSignalHorizonOutcome(sig, activeHorizon);
+              const deliveryLabel = formatDeliveryCategoryLabel(sig.deliveryCategory).shortLabel;
               const isPending = outcome.status === 'PENDING' || outcome.returnPct === null;
               return (
                 <div key={`m-${sig.eodDate}-${sig.symbol}-${i}`} className="p-4 space-y-3">
@@ -529,7 +536,12 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         <div className="text-slate-700">{sig.rvol !== null ? `${sig.rvol.toFixed(2)}x` : '—'}</div>
                       </div>
                       <div>
-                        <div className="text-slate-500">Stop %</div>
+                        <div
+                          className="text-slate-500"
+                          title="Existing EOD scanner stop-distance metric; not the Risk Calculator's exact entry-to-stop percentage."
+                        >
+                          EOD Stop % (scanner)
+                        </div>
                         <div className="text-slate-700">{sig.stopDistancePct !== null ? `${sig.stopDistancePct.toFixed(1)}%` : '—'}</div>
                       </div>
                     </div>

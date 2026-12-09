@@ -96,6 +96,12 @@ export interface ChartTradePlanOverride {
   levels: CandlestickPriceLevels;
 }
 
+export function resolveChartPlanOverride(symbol: string, planOverride?: ChartTradePlanOverride | null): ChartTradePlanOverride | null {
+  const cleanedSymbol = symbol.trim().toUpperCase();
+  if (!cleanedSymbol || !planOverride || planOverride.symbol.trim().toUpperCase() !== cleanedSymbol) return null;
+  return { ...planOverride, symbol: cleanedSymbol };
+}
+
 function isStrictIsoCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const ms = Date.parse(`${value}T00:00:00Z`);
@@ -124,11 +130,11 @@ function computeEmaFallback(closes: ReadonlyArray<number>, period: number): Arra
     sum += closes[i];
   }
   let ema = sum / period;
-  out[period - 1] = Number(ema.toFixed(2));
+  out[period - 1] = ema;
   const k = 2 / (period + 1);
   for (let i = period; i < closes.length; i++) {
-    ema = closes[i] * k + ema * (1 - k);
-    out[i] = Number(ema.toFixed(2));
+    ema = (closes[i] - ema) * k + ema;
+    out[i] = ema;
   }
   return out;
 }
@@ -146,25 +152,71 @@ export function formatVolumeShares(volume: number | null | undefined): string {
 export function buildBhavcopyCandlestickDataset(
   history: ReadonlyArray<HistoryBarWithIndicators> | null | undefined
 ): BhavcopyCandlestickDataset {
-  const byDate = new Map<string, HistoryBarWithIndicators>();
+  const source = Array.isArray(history) ? history : [];
   let skippedBarsCount = 0;
+  const tradedRows = source.filter((bar) =>
+    Boolean(
+      bar &&
+      typeof bar.date === 'string' &&
+      isStrictIsoCalendarDate(bar.date.trim()) &&
+      typeof bar.series === 'string' &&
+      bar.series.trim() &&
+      isPositiveFinite(bar.close) &&
+      isPositiveFinite(bar.volume) &&
+      (bar.trades === null || (
+        typeof bar.trades === 'number' &&
+        Number.isFinite(bar.trades) &&
+        bar.trades > 0
+      ))
+    )
+  );
+  let latestDate: string | null = null;
+  for (const bar of tradedRows) {
+    const date = bar.date.trim();
+    if (latestDate === null || date > latestDate) latestDate = date;
+  }
+  const latestDateRows = latestDate === null
+    ? []
+    : tradedRows.filter((bar) => bar.date.trim() === latestDate);
+  const latestTradedRow =
+    latestDateRows.find((bar) => bar.series.trim().toUpperCase() === 'EQ') ??
+    latestDateRows[latestDateRows.length - 1] ??
+    null;
+  const selectedSeries = latestTradedRow?.series.trim().toUpperCase() ?? null;
 
-  for (const bar of Array.isArray(history) ? history : []) {
+  const byDate = new Map<string, HistoryBarWithIndicators>();
+  for (const bar of source) {
     if (!bar || typeof bar.date !== 'string') {
       skippedBarsCount += 1;
       continue;
     }
-    const date = bar.date.trim().slice(0, 10);
+    const date = bar.date.trim();
     if (!isStrictIsoCalendarDate(date)) {
       skippedBarsCount += 1;
       continue;
     }
     if (
+      selectedSeries === null ||
+      typeof bar.series !== 'string' ||
+      bar.series.trim().toUpperCase() !== selectedSeries
+    ) {
+      skippedBarsCount += 1;
+      continue;
+    }
+    if (
+      !isPositiveFinite(bar.close) ||
+      !isPositiveFinite(bar.volume) ||
+      (bar.trades !== null && (
+        typeof bar.trades !== 'number' ||
+        !Number.isFinite(bar.trades) ||
+        bar.trades <= 0
+      )) ||
       !isPositiveFinite(bar.open) ||
       !isPositiveFinite(bar.high) ||
       !isPositiveFinite(bar.low) ||
-      !isPositiveFinite(bar.close) ||
-      bar.high < bar.low
+      bar.high < bar.low ||
+      bar.high < Math.max(bar.open, bar.close) ||
+      bar.low > Math.min(bar.open, bar.close)
     ) {
       skippedBarsCount += 1;
       continue;
@@ -172,12 +224,7 @@ export function buildBhavcopyCandlestickDataset(
     byDate.set(date, { ...bar, date });
   }
 
-  const sortedBars = Array.from(byDate.values()).sort((a, b) =>
-    a.date.localeCompare(b.date)
-  );
-
-  // If the caller already provides backend EMA20/EMA50, keep them verbatim.
-  // Otherwise compute standard 20/50 EMA strictly when enough valid sessions exist (never shorten periods).
+  const sortedBars = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
   const validCloses = sortedBars.map((b) => b.close as number);
   const hasAnyBackendEma20 = sortedBars.some((b) => isPositiveFinite(b.ema20));
   const hasAnyBackendEma50 = sortedBars.some((b) => isPositiveFinite(b.ema50));
@@ -196,96 +243,42 @@ export function buildBhavcopyCandlestickDataset(
     const bar = sortedBars[idx];
     const open = bar.open as number;
     const close = bar.close as number;
-    const high = Math.max(bar.high as number, open, close);
-    const low = Math.min(bar.low as number, open, close);
-
-    candles.push({
-      time: bar.date,
-      open,
-      high,
-      low,
-      close,
-    });
-
+    const high = bar.high as number;
+    const low = bar.low as number;
+    candles.push({ time: bar.date, open, high, low, close });
     const isUp = close >= open;
     const hasHighDeliv = (bar.delivPer ?? 0) >= 60;
-    if (typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0) {
-      volume.push({
-        time: bar.date,
-        value: bar.volume,
-        color: isUp
-          ? hasHighDeliv
-            ? 'rgba(5, 150, 105, 0.42)'
-            : 'rgba(16, 185, 129, 0.25)'
-          : 'rgba(225, 29, 72, 0.25)',
-      });
-    }
-
+    volume.push({
+      time: bar.date,
+      value: bar.volume as number,
+      color: isUp
+        ? hasHighDeliv
+          ? 'rgba(5, 150, 105, 0.42)'
+          : 'rgba(16, 185, 129, 0.25)'
+        : 'rgba(225, 29, 72, 0.25)',
+    });
     const barEma20 = isPositiveFinite(bar.ema20)
       ? bar.ema20
-      : computedEma20 && isPositiveFinite(computedEma20[idx])
-        ? computedEma20[idx]
-        : null;
+      : computedEma20 && isPositiveFinite(computedEma20[idx]) ? computedEma20[idx] : null;
     const barEma21 = isPositiveFinite(bar.ema21) ? bar.ema21 : null;
     const barEma44 = isPositiveFinite(bar.ema44) ? bar.ema44 : null;
     const barEma50 = isPositiveFinite(bar.ema50)
       ? bar.ema50
-      : computedEma50 && isPositiveFinite(computedEma50[idx])
-        ? computedEma50[idx]
-        : null;
-
-    if (barEma20 !== null) {
-      ema20.push({ time: bar.date, value: barEma20 });
-    }
-    if (barEma21 !== null) {
-      ema21.push({ time: bar.date, value: barEma21 });
-    }
-    if (barEma44 !== null) {
-      ema44.push({ time: bar.date, value: barEma44 });
-    }
-    if (barEma50 !== null) {
-      ema50.push({ time: bar.date, value: barEma50 });
-    }
-
+      : computedEma50 && isPositiveFinite(computedEma50[idx]) ? computedEma50[idx] : null;
+    if (barEma20 !== null) ema20.push({ time: bar.date, value: barEma20 });
+    if (barEma21 !== null) ema21.push({ time: bar.date, value: barEma21 });
+    if (barEma44 !== null) ema44.push({ time: bar.date, value: barEma44 });
+    if (barEma50 !== null) ema50.push({ time: bar.date, value: barEma50 });
     metaByTime[bar.date] = {
-      time: bar.date,
-      open,
-      high,
-      low,
-      close,
-      volume:
-        typeof bar.volume === 'number' && Number.isFinite(bar.volume)
-          ? bar.volume
-          : null,
-      delivPer:
-        typeof bar.delivPer === 'number' && Number.isFinite(bar.delivPer)
-          ? bar.delivPer
-          : null,
-      turnoverLacs:
-        typeof bar.turnoverLacs === 'number' && Number.isFinite(bar.turnoverLacs)
-          ? bar.turnoverLacs
-          : null,
-      ema20: barEma20,
-      ema21: barEma21,
-      ema44: barEma44,
-      ema50: barEma50,
+      time: bar.date, open, high, low, close, volume: bar.volume as number,
+      delivPer: typeof bar.delivPer === 'number' && Number.isFinite(bar.delivPer) && bar.delivPer >= 0 && bar.delivPer <= 100 ? bar.delivPer : null,
+      turnoverLacs: typeof bar.turnoverLacs === 'number' && Number.isFinite(bar.turnoverLacs) && bar.turnoverLacs >= 0 ? bar.turnoverLacs : null,
+      ema20: barEma20, ema21: barEma21, ema44: barEma44, ema50: barEma50,
     };
   }
-
   const latestCandle = candles[candles.length - 1];
   const latestMeta = latestCandle ? metaByTime[latestCandle.time] ?? null : null;
-
-  return {
-    candles,
-    volume,
-    ema20,
-    ema21,
-    ema44,
-    ema50,
-    metaByTime,
-    latestMeta,
-    skippedBarsCount,
-  };
+  return { candles, volume, ema20, ema21, ema44, ema50, metaByTime, latestMeta, skippedBarsCount };
 }
 
 function formatRatioTag(ratio: number | null): string {
@@ -297,73 +290,43 @@ function formatRatioTag(ratio: number | null): string {
 export function normalizeCandlestickLevels(
   levels: CandlestickPriceLevels | null | undefined
 ): NormalizedCandlestickLevels {
-  if (!levels) {
-    return {
-      entryLow: null,
-      entryHigh: null,
-      hasEntryBand: false,
-      maxChaseCap: null,
-      stopLoss: null,
-      target1: null,
-      target1RewardRisk: null,
-      target1Label: 'Target 1',
-      target2: null,
-      target2RewardRisk: null,
-      target2Label: 'Target 2',
-      uTurnTarget: null,
-      uTurnStopLoss: null,
-      sourceLabel: null,
-      isMapped: false,
-    };
-  }
-
+  if (!levels) return {
+    entryLow: null, entryHigh: null, hasEntryBand: false, maxChaseCap: null,
+    stopLoss: null, target1: null, target1RewardRisk: null, target1Label: 'Target 1',
+    target2: null, target2RewardRisk: null, target2Label: 'Target 2',
+    uTurnTarget: null, uTurnStopLoss: null, sourceLabel: null, isMapped: false,
+  };
   const rawLow = sanitizePositive(levels.buyZoneLow);
   const rawHigh = sanitizePositive(levels.buyZoneHigh);
-  let entryLow: number | null = rawLow;
-  let entryHigh: number | null = rawHigh;
+  let entryLow = rawLow;
+  let entryHigh = rawHigh;
   if (rawLow !== null && rawHigh !== null) {
     entryLow = Math.min(rawLow, rawHigh);
     entryHigh = Math.max(rawLow, rawHigh);
-  } else if (rawLow !== null && rawHigh === null) {
-    entryHigh = rawLow;
-  }
-
-  const hasEntryBand =
-    entryLow !== null && entryHigh !== null && Math.abs(entryHigh - entryLow) >= 0.05;
-
-  const maxChaseCap = sanitizePositive(levels.maxChaseCap);
-  const stopLoss = sanitizePositive(levels.stopLoss);
-  const target1 = sanitizePositive(levels.target1);
-  const target1RewardRisk = sanitizePositiveRatio(levels.target1RewardRisk);
-  const target2 = sanitizePositive(levels.target2);
-  const target2RewardRisk = sanitizePositiveRatio(levels.target2RewardRisk);
-  const uTurnTarget = sanitizePositive(levels.uTurnTarget);
-  const uTurnStopLoss = sanitizePositive(levels.uTurnStopLoss);
-
-  const isMapped = Boolean(
-    entryLow !== null ||
-      entryHigh !== null ||
-      stopLoss !== null ||
-      target1 !== null ||
-      target2 !== null
-  );
-
+  } else if (rawLow !== null) entryHigh = rawLow;
+  const hasEntryBand = entryLow !== null && entryHigh !== null && Math.abs(entryHigh - entryLow) >= 0.05;
+  const entryFloor = entryLow ?? entryHigh;
+  const entryCeiling = entryHigh ?? entryLow;
+  const rawStopLoss = sanitizePositive(levels.stopLoss);
+  const stopLoss = rawStopLoss !== null && entryFloor !== null && rawStopLoss < entryFloor ? rawStopLoss : null;
+  const rawTarget1 = sanitizePositive(levels.target1);
+  const target1 = rawTarget1 !== null && entryCeiling !== null && rawTarget1 > entryCeiling ? rawTarget1 : null;
+  const rawTarget2 = sanitizePositive(levels.target2);
+  const target2 = rawTarget2 !== null && target1 !== null && rawTarget2 > target1 ? rawTarget2 : null;
+  const rawMaxChaseCap = sanitizePositive(levels.maxChaseCap);
+  const maxChaseCap = rawMaxChaseCap !== null && entryCeiling !== null && rawMaxChaseCap >= entryCeiling ? rawMaxChaseCap : null;
+  const rawUTurnTarget = sanitizePositive(levels.uTurnTarget);
+  const uTurnTarget = rawUTurnTarget !== null && entryCeiling !== null && rawUTurnTarget > entryCeiling ? rawUTurnTarget : null;
+  const rawUTurnStopLoss = sanitizePositive(levels.uTurnStopLoss);
+  const uTurnStopLoss = rawUTurnStopLoss !== null && entryFloor !== null && rawUTurnStopLoss < entryFloor ? rawUTurnStopLoss : null;
+  const target1RewardRisk = target1 !== null ? sanitizePositiveRatio(levels.target1RewardRisk) : null;
+  const target2RewardRisk = target2 !== null ? sanitizePositiveRatio(levels.target2RewardRisk) : null;
+  const isMapped = Boolean(entryLow !== null || entryHigh !== null || stopLoss !== null || target1 !== null || target2 !== null);
   return {
-    entryLow,
-    entryHigh,
-    hasEntryBand,
-    maxChaseCap,
-    stopLoss,
-    target1,
-    target1RewardRisk,
+    entryLow, entryHigh, hasEntryBand, maxChaseCap, stopLoss, target1, target1RewardRisk,
     target1Label: `Target 1${formatRatioTag(target1RewardRisk)}`,
-    target2,
-    target2RewardRisk,
-    target2Label: `Target 2${formatRatioTag(target2RewardRisk)}`,
-    uTurnTarget,
-    uTurnStopLoss,
-    sourceLabel: levels.sourceLabel ?? null,
-    isMapped,
+    target2, target2RewardRisk, target2Label: `Target 2${formatRatioTag(target2RewardRisk)}`,
+    uTurnTarget, uTurnStopLoss, sourceLabel: levels.sourceLabel ?? null, isMapped,
   };
 }
 
@@ -454,87 +417,54 @@ export function fromStockActionPlan(
   };
 }
 
-export function fromInstitutionalFootprintRecord(
-  rec: InstitutionalFootprintRecord
-): CandlestickPriceLevels {
+export function fromInstitutionalFootprintRecord(rec: InstitutionalFootprintRecord): CandlestickPriceLevels {
+  const empty: CandlestickPriceLevels = {
+    buyZoneLow: null, buyZoneHigh: null, maxChaseCap: null, stopLoss: null,
+    target1: null, target1RewardRisk: null, target2: null, target2RewardRisk: null,
+    sourceLabel: 'Institutional Footprint',
+  };
+  if (rec.vetoTriggered || (rec.actionableBucket !== 'EARLY_ACCUMULATION' && rec.actionableBucket !== 'CONFIRMED_SWING')) return empty;
   const entryLow = sanitizePositive(rec.recommendedEntryZone?.low);
   const entryHigh = sanitizePositive(rec.recommendedEntryZone?.high);
-  const stopLoss = sanitizePositive(rec.stopLoss);
-  const target1 = sanitizePositive(rec.target1);
-  const target2 = sanitizePositive(rec.target2);
-
-  const entryAnchor =
-    entryHigh ?? entryLow ?? null;
-  const risk =
-    entryAnchor !== null && stopLoss !== null && entryAnchor > stopLoss
-      ? entryAnchor - stopLoss
-      : null;
-
-  const t1Ratio =
-    risk !== null && target1 !== null && target1 > entryAnchor!
-      ? Number(((target1 - entryAnchor!) / risk).toFixed(1))
-      : sanitizePositiveRatio(rec.riskRewardRatio) ?? 2;
-  const t2Ratio =
-    risk !== null && target2 !== null && target2 > entryAnchor!
-      ? Number(((target2 - entryAnchor!) / risk).toFixed(1))
-      : 3;
-
+  const rawStopLoss = sanitizePositive(rec.stopLoss);
+  const rawTarget1 = sanitizePositive(rec.target1);
+  const rawTarget2 = sanitizePositive(rec.target2);
+  if (entryLow === null || entryHigh === null) return empty;
+  const entryFloor = Math.min(entryLow, entryHigh);
+  const entryCeiling = Math.max(entryLow, entryHigh);
+  const stopLoss = rawStopLoss !== null && rawStopLoss < entryFloor ? rawStopLoss : null;
+  const target1 = rawTarget1 !== null && rawTarget1 > entryCeiling ? rawTarget1 : null;
+  const target2 = rawTarget2 !== null && target1 !== null && rawTarget2 > target1 ? rawTarget2 : null;
+  const risk = stopLoss !== null ? entryCeiling - stopLoss : null;
+  const target1RewardRisk = risk !== null && target1 !== null ? Number(((target1 - entryCeiling) / risk).toFixed(1)) : null;
+  const target2RewardRisk = risk !== null && target2 !== null ? Number(((target2 - entryCeiling) / risk).toFixed(1)) : null;
   return {
-    buyZoneLow: entryLow,
-    buyZoneHigh: entryHigh,
-    maxChaseCap: null,
-    stopLoss,
-    target1,
-    target1RewardRisk: t1Ratio,
-    target2,
-    target2RewardRisk: t2Ratio,
-    sourceLabel: 'Institutional Footprint',
+    buyZoneLow: entryFloor, buyZoneHigh: entryCeiling, maxChaseCap: null, stopLoss,
+    target1, target1RewardRisk, target2, target2RewardRisk, sourceLabel: 'Institutional Footprint',
   };
 }
 
-export function fromPreResultTradePlan(
-  plan: PreResultTradePlan | null | undefined
-): CandlestickPriceLevels {
-  if (!plan || plan.newEntryRestricted) {
-    return {
-      buyZoneLow: null,
-      buyZoneHigh: null,
-      maxChaseCap: null,
-      stopLoss: null,
-      target1: null,
-      target1RewardRisk: null,
-      target2: null,
-      target2RewardRisk: null,
-      sourceLabel: 'Pre-Result 3M Gate',
-    };
-  }
-  const entryLow = sanitizePositive(plan.entryZoneLow);
-  const entryHigh = sanitizePositive(plan.entryZoneHigh);
-  const stopLoss = sanitizePositive(plan.stopLoss);
-  const target1 = sanitizePositive(plan.target1);
-  const target2 = sanitizePositive(plan.target2);
-  const anchor = entryHigh ?? entryLow ?? null;
-  const risk =
-    anchor !== null && stopLoss !== null && anchor > stopLoss ? anchor - stopLoss : null;
-
-  const t1Ratio =
-    risk !== null && target1 !== null && target1 > anchor!
-      ? Number(((target1 - anchor!) / risk).toFixed(1))
-      : sanitizePositiveRatio(plan.rewardRiskRatio);
-  const t2Ratio =
-    risk !== null && target2 !== null && target2 > anchor!
-      ? Number(((target2 - anchor!) / risk).toFixed(1))
-      : null;
-
-  return {
-    buyZoneLow: entryLow,
-    buyZoneHigh: entryHigh,
-    maxChaseCap: null,
-    stopLoss,
-    target1,
-    target1RewardRisk: t1Ratio,
-    target2,
-    target2RewardRisk: t2Ratio,
+export function fromPreResultTradePlan(plan: PreResultTradePlan | null | undefined): CandlestickPriceLevels {
+  const empty: CandlestickPriceLevels = {
+    buyZoneLow: null, buyZoneHigh: null, maxChaseCap: null, stopLoss: null,
+    target1: null, target1RewardRisk: null, target2: null, target2RewardRisk: null,
     sourceLabel: 'Pre-Result 3M Gate',
+  };
+  if (!plan || plan.newEntryRestricted || plan.rrValid !== true) return empty;
+  const rawEntryLow = sanitizePositive(plan.entryZoneLow);
+  const rawEntryHigh = sanitizePositive(plan.entryZoneHigh);
+  const entryLow = rawEntryLow !== null && rawEntryHigh !== null ? Math.min(rawEntryLow, rawEntryHigh) : rawEntryLow;
+  const entryHigh = rawEntryLow !== null && rawEntryHigh !== null ? Math.max(rawEntryLow, rawEntryHigh) : rawEntryHigh ?? rawEntryLow;
+  const stopLoss = sanitizePositive(plan.stopLoss);
+  const rawTarget1 = sanitizePositive(plan.target1);
+  const rawTarget2 = sanitizePositive(plan.target2);
+  if (entryLow === null || entryHigh === null || stopLoss === null || stopLoss >= entryLow || rawTarget1 === null || rawTarget1 <= entryHigh) return empty;
+  const target2 = rawTarget2 !== null && rawTarget2 > rawTarget1 ? rawTarget2 : null;
+  const risk = entryHigh - stopLoss;
+  const target1RewardRisk = Number(((rawTarget1 - entryHigh) / risk).toFixed(1));
+  const target2RewardRisk = target2 !== null ? Number(((target2 - entryHigh) / risk).toFixed(1)) : null;
+  return {
+    buyZoneLow: entryLow, buyZoneHigh: entryHigh, maxChaseCap: null, stopLoss,
+    target1: rawTarget1, target1RewardRisk, target2, target2RewardRisk, sourceLabel: 'Pre-Result 3M Gate',
   };
 }

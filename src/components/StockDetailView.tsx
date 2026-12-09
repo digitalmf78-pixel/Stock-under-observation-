@@ -57,11 +57,8 @@ import { BhavcopyCandlestickChart } from './BhavcopyCandlestickChart';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
-import { deriveStockActionPlan } from '../utils/stockActionPlan';
-import {
-  fromStockActionPlan,
-  type ChartTradePlanOverride,
-} from '../utils/bhavcopyChartData';
+import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
+import { fromStockActionPlan, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import {
   detectRsiDivergences,
   type RsiDivergenceSignal,
@@ -78,7 +75,7 @@ type DetailSectionTab = 'SETUP' | 'FUNDAMENTALS' | 'NEWS_PEERS' | 'EXECUTION';
 interface StockDetailViewProps {
   symbol: string;
   onSelectSymbol: (symbol: string) => void;
-  onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number) => void;
+  onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number, targetPrice?: number | null) => void;
   chartPlanOverride?: ChartTradePlanOverride | null;
   onAskAiResearch?: (symbol: string) => void;
   isStarred?: boolean;
@@ -139,7 +136,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   useEffect(() => {
     setPreferOverridePlan(true);
-  }, [symbol, chartPlanOverride?.sourceLabel]);
+  }, [symbol, chartPlanOverride]);
 
   const rsiDivergence = useMemo(
     () => (data ? detectRsiDivergences(data.history) : null),
@@ -351,10 +348,22 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   const handleQuickPaperBuy = async () => {
     if (!data || paperBuying) return;
+    const plan = actionPlan;
+    if (
+      !plan ||
+      plan.refPrice === null ||
+      plan.stopLoss === null ||
+      plan.targetPrice === null ||
+      plan.refPrice <= plan.stopLoss ||
+      plan.targetPrice <= plan.refPrice
+    ) {
+      setPaperNotice('Paper BUY blocked: a valid entry, stop below entry, and target above entry are required.');
+      return;
+    }
     setPaperBuying(true);
     setPaperNotice(null);
     try {
-      const refPrice = quotePresentation?.displayPrice ?? data.summary.closePrice;
+      const refPrice = plan.refPrice;
       const strategyTag =
         data.summary.uTurnStatus === 'ACTIVE_TRIGGER' ||
         data.summary.uTurnStatus === 'CONFIRMED_SUPPORT'
@@ -364,12 +373,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             : data.summary.deliveryCategory !== 'NONE'
               ? 'Delivery A/B'
               : 'v3 Bot';
-      const resolvedStopLoss =
-        actionPlan?.stopLoss ??
-        data.summary.suggestedStopLoss ??
-        Number((refPrice * 0.92).toFixed(2));
-      const resolvedTarget =
-        actionPlan?.targetPrice ?? Number((refPrice * 1.15).toFixed(2));
+      const resolvedStopLoss = plan.stopLoss;
+      const resolvedTarget = plan.targetPrice;
       const json = await executePaperBuy({
         symbol: data.summary.symbol,
         entryPrice: refPrice,
@@ -887,6 +892,14 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                         <span>{actionPlan.stanceLabel}</span>
                       </span>
                     )}
+                    {data.summary.deliveryCategory === 'B_ONLY' && (
+                      <span
+                        title="Legacy Delivery B_ONLY evidence is not a current A/B category. The frozen action-plan stance behavior is preserved."
+                        className="inline-flex items-center px-2 py-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md"
+                      >
+                        Legacy Delivery B_ONLY
+                      </span>
+                    )}
                     {quotePresentation && (
                       <div className="inline-flex flex-wrap items-center gap-2 font-mono tabular-nums">
                         <span className="text-base sm:text-lg font-bold text-slate-900">
@@ -976,7 +989,12 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleQuickPaperBuy()}
-                  disabled={paperBuying}
+                  disabled={paperBuying || !isValidLongRiskPlan(actionPlan)}
+                  title={
+                    !isValidLongRiskPlan(actionPlan)
+                      ? 'Paper BUY unavailable: entry, stop-loss, and target levels are not a valid long risk plan'
+                      : 'Paper BUY with the displayed entry, stop-loss, and target plan'
+                  }
                   className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <ShoppingCart className="w-3.5 h-3.5" />
@@ -996,7 +1014,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       actionPlan?.refPrice ?? data.summary.closePrice,
                       actionPlan?.stopLoss ??
                         data.summary.suggestedStopLoss ??
-                        Number((data.summary.closePrice * 0.93).toFixed(2))
+                        Number((data.summary.closePrice * 0.93).toFixed(2)),
+                      actionPlan?.targetPrice ?? null
                     )
                   }
                   className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
@@ -1123,13 +1142,23 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   : 'N/A'}
               </div>
             </div>
-            <div>
+            <div title="Targets use a ₹0.50 minimum risk/share floor; displayed R:R uses the actual entry-to-stop distance.">
               <div className="text-[10px] font-sans text-slate-500">Target 2</div>
               <div className="font-semibold text-slate-900 mt-0.5">
                 {actionPlan.target2Price !== null
                   ? `₹${actionPlan.target2Price.toFixed(2)}${
                       actionPlan.target2RewardRisk !== null
                         ? ` (1:${actionPlan.target2RewardRisk})`
+                        : ''
+                    }`
+                  : 'N/A'}
+              </div>
+              <div className="text-[9px] font-sans text-slate-500 mt-1">Quick Paper BUY Target</div>
+              <div className="text-[11px] font-semibold text-blue-700 mt-0.5">
+                {actionPlan.targetPrice !== null
+                  ? `₹${actionPlan.targetPrice.toFixed(2)}${
+                      actionPlan.rewardRiskRatio !== null
+                        ? ` · ${actionPlan.rewardRiskRatio}R at reference price`
                         : ''
                     }`
                   : 'N/A'}
@@ -2171,7 +2200,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 text-xs">
                   <div>
-                    <div className="text-slate-500">30D Delivery A/B</div>
+                    <div className="text-slate-500">Latest 5D Delivery A/B</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
                       {data.summary.deliveryCategory}
                     </div>

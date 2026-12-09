@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import type { RiskInput, RiskResult } from '../types/trading';
 import { parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import { resolveRiskCalculatorPriceValues } from '../utils/riskCalculatorPrefill';
 
 interface RiskCalculatorViewProps {
   prefill?: {
@@ -13,7 +14,7 @@ interface RiskCalculatorViewProps {
 }
 
 export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill }) => {
-  const [input, setInput] = useState<RiskInput>({
+  const [input, setInput] = useState<RiskInput>(() => ({
     symbol: prefill?.symbol || '360ONE',
     accountEquityInr: 1000000,
     riskPerTradePct: 1.0,
@@ -25,27 +26,26 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
     currentSectorExposurePct: 0.0,
     maxOpenPositions: 8,
     currentOpenPositions: 2,
-    entryPrice: prefill?.entryPrice || 1175.0,
-    stopLoss: prefill?.stopLoss || 1095.0,
-    targetPrice: prefill?.targetPrice ?? 1360.0,
-  });
+    ...resolveRiskCalculatorPriceValues(prefill),
+  }));
 
   const [result, setResult] = useState<RiskResult | null>(null);
+  const [resultLoading, setResultLoading] = useState(true);
 
   useEffect(() => {
     if (prefill) {
       setInput((prev) => ({
         ...prev,
         symbol: prefill.symbol,
-        entryPrice: prefill.entryPrice,
-        stopLoss: prefill.stopLoss,
-        targetPrice: prefill.targetPrice ?? prev.targetPrice,
+        ...resolveRiskCalculatorPriceValues(prefill),
       }));
     }
   }, [prefill]);
 
   useEffect(() => {
     const controller = new AbortController();
+    setResult(null);
+    setResultLoading(true);
     (async () => {
       try {
         const res = await fetch('/api/risk/calculate', {
@@ -55,11 +55,17 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           signal: controller.signal,
         });
         const json = await parseOptionalJsonSafe<RiskResult>(res);
-        if (json && !controller.signal.aborted) {
+        if (!controller.signal.aborted) {
           setResult(json);
         }
       } catch {
-        // ignore abort / transient parse failures
+        if (!controller.signal.aborted) {
+          setResult(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setResultLoading(false);
+        }
       }
     })();
     return () => controller.abort();
@@ -81,6 +87,11 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           <p className="text-xs text-slate-500 mt-0.5">
             Replicates risk_controls.py rules: sizes shares to risk budget, caps by single-position, sector, total exposure, and max stop distance.
           </p>
+          {!prefill && (
+            <p className="text-[11px] text-amber-700 mt-1">
+              Initial symbol, prices, and portfolio settings are illustrative inputs only—not live market or account data.
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
@@ -114,7 +125,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
             />
           </div>
           <div>
-            <label className="block text-slate-600 font-medium mb-1">Target Price (₹, optional)</label>
+            <label className="block text-slate-600 font-medium mb-1">Target Price (₹, optional; some stock prefills default to +15%, signal target may be N/A)</label>
             <input
               type="number"
               step="0.05"
@@ -235,6 +246,11 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
       <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-slate-900">Position Sizing Output</h3>
+          {resultLoading && (
+            <span className="inline-flex items-center gap-1 font-mono text-xs font-semibold text-blue-700">
+              CALCULATING
+            </span>
+          )}
           {result && (
             <span
               className={`inline-flex items-center gap-1 font-mono text-xs font-semibold ${
@@ -257,6 +273,16 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           )}
         </div>
 
+        {resultLoading && (
+          <div className="p-4 text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-md">
+            Recalculating from the current input values…
+          </div>
+        )}
+        {!resultLoading && !result && (
+          <div className="p-4 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md">
+            Risk calculation unavailable. No prior result is shown because it may be stale.
+          </div>
+        )}
         {result && (
           <>
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-md">

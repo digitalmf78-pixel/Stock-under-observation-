@@ -567,7 +567,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                 onClick={() =>
                                   onSelectSymbol(
                                     p.symbol,
-                                    p.tradePlan && !p.tradePlan.newEntryRestricted
+                                    p.tradePlan && !p.tradePlan.newEntryRestricted && p.tradePlan.rrValid
                                       ? {
                                           symbol: p.symbol,
                                           sourceLabel: 'Pre-Result 3M Gate',
@@ -729,7 +729,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                 onClick={() =>
                                   onSelectSymbol(
                                     p.symbol,
-                                    p.tradePlan && !p.tradePlan.newEntryRestricted
+                                    p.tradePlan && !p.tradePlan.newEntryRestricted && p.tradePlan.rrValid
                                       ? {
                                           symbol: p.symbol,
                                           sourceLabel: 'Pre-Result 3M Gate',
@@ -770,7 +770,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               onClick={() =>
                                 onSelectSymbol(
                                   p.symbol,
-                                  p.tradePlan && !p.tradePlan.newEntryRestricted
+                                  p.tradePlan && !p.tradePlan.newEntryRestricted && p.tradePlan.rrValid
                                     ? {
                                         symbol: p.symbol,
                                         sourceLabel: 'Pre-Result 3M Gate',
@@ -833,7 +833,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                           <div>{renderGateVerdict(p.rejectionGate)}</div>
                         </div>
 
-                        {p.tradePlan && !p.tradePlan.newEntryRestricted && p.tradePlan.stopLoss !== null && (
+                        {p.tradePlan && !p.tradePlan.newEntryRestricted && p.tradePlan.rrValid && p.tradePlan.stopLoss !== null && (
                           <div className="pt-1 border-t border-slate-200/60 font-mono text-[11px] flex flex-wrap items-center justify-between gap-2">
                             <span className="text-slate-600">
                               E: ₹{p.tradePlan.entryZoneLow?.toFixed(1)}–{p.tradePlan.entryZoneHigh?.toFixed(1)} · SL ₹{p.tradePlan.stopLoss.toFixed(1)}
@@ -887,7 +887,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                           onClick={() =>
                             onSelectSymbol(
                               p.symbol,
-                              p.tradePlan && !p.tradePlan.newEntryRestricted
+                              p.tradePlan && !p.tradePlan.newEntryRestricted && p.tradePlan.rrValid
                                 ? {
                                     symbol: p.symbol,
                                     sourceLabel: 'Pre-Result 3M Gate',

@@ -10,8 +10,8 @@
   "counts": {
     "equity": 2644,
     "etf": 368,
-    "reit": 4,
-    "invit": 6
+    "reit": 3,
+    "invit": 5
   },
   "records": [
     {
@@ -13558,20 +13558,6 @@
       "series": "EQ",
       "isin": "INE850M01015",
       "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "NOTE : THE MARKET LOT IS UPDATED AS ON THE DATE OF LISTING, FOR LATEST MARKET LOT OF THE SECURITIES YOU MAY REFER THE NSE CIRCULAR.",
-      "companyName": "",
-      "series": "",
-      "isin": "",
-      "instrumentType": "INVIT"
-    },
-    {
-      "symbol": "NOTE: THE MARKET LOT IS UPDATED AS ON THE DATE OF LISTING, FOR LATEST MARKET LOT OF THE SECURITIES YOU MAY REFER THE NSE CIRCULAR.",
-      "companyName": "",
-      "series": "",
-      "isin": "",
-      "instrumentType": "REIT"
     },
     {
       "symbol": "NOVAAGRI",

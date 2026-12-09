@@ -2176,9 +2176,11 @@ export interface PaperTradeSetupMetadata {
 
 export interface PaperTradeMarked extends PaperTrade {
   currentPrice: number | null;
-  currentPriceSource: 'LIVE_YAHOO' | 'NSE_EOD' | 'DATA NOT AVAILABLE';
+  currentPriceSource: 'LIVE_YAHOO' | 'NSE_EOD' | 'MANUAL' | 'DATA NOT AVAILABLE';
   currentPriceTimestamp?: string | null;
   currentPriceIsStale?: boolean;
+  currentPriceIsLive?: boolean;
+  currentPriceIsMarketClosed?: boolean;
   unrealizedPnlInr: number | null;
   unrealizedPnlPct: number | null;
 }
@@ -2200,6 +2202,8 @@ export interface PaperStrategyStat {
   avgReturnPct: number | null;
   avgRMultiple: number | null;
   profitFactor: number | null;
+  profitFactorIsInfinite: boolean;
+  openMtmComplete: boolean;
 }
 
 export interface PaperPortfolioSummary {
@@ -2219,11 +2223,13 @@ export interface PaperPortfolioSummary {
     avgLossPct: number | null;
     avgRMultiple: number | null;
     profitFactor: number | null;
+    profitFactorIsInfinite: boolean;
     openCapitalInr: number;
     closedInvestedCapitalInr: number;
     totalInvestedCapitalInr: number;
     realizedRoiPct: number | null;
     totalRoiPct: number | null;
+    openMtmComplete: boolean;
   };
   byStrategy: PaperStrategyStat[];
 }
@@ -2273,7 +2279,11 @@ export interface RecommendedStockPick {
 
 export interface RecommendedStocksResponse {
   generatedAtUtc: string;
+  /** Top pre-score candidate count submitted for bot analysis (up to 20). */
   scannedUniverseCount: number;
+  /** Number of candidate bot analyses that completed successfully. */
+  successfullyAnalyzedCount: number;
+  /** ALL_FILTER_PASS count among the returned/displayed picks only. */
   strictPassCount: number;
   regimeVerdict: string;
   picks: RecommendedStockPick[];

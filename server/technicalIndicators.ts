@@ -402,6 +402,22 @@ export interface MarketVolumeRow {
   readonly volume: NumericInput;
 }
 
+/**
+ * Keeps volume observations from one NSE series while preserving zero-volume sessions
+ * and malformed source values for the calendar-aligned RVOL validator to handle.
+ * Other-series dates remain absent and therefore cannot contaminate the baseline.
+ */
+export function selectMarketVolumeRowsForSeries(
+  rows: ReadonlyArray<MarketVolumeRow & { readonly series: string }>,
+  expectedSeries: string
+): MarketVolumeRow[] {
+  const series = expectedSeries.trim().toUpperCase();
+  if (!['EQ', 'BE', 'BZ'].includes(series)) return [];
+  return rows
+    .filter((row) => row.series.trim().toUpperCase() === series)
+    .map(({ date, volume }) => ({ date, volume }));
+}
+
 export function calculateMarketAlignedReturnPct(
   rows: ReadonlyArray<{ readonly date: string; readonly close: NumericInput }>,
   marketSessionDates: ReadonlyArray<string>,
@@ -441,6 +457,25 @@ export interface MarketTurnoverRow {
   readonly date: string;
   readonly turnoverLacs: NumericInput;
   readonly volume: NumericInput;
+}
+
+/**
+ * Keeps turnover/volume observations from one NSE series. EQ, BE and BZ are
+ * separate trading/settlement series; their turnover must not share one baseline.
+ */
+export function selectMarketTurnoverRowsForSeries(
+  rows: ReadonlyArray<MarketTurnoverRow & { readonly series?: string | null }>,
+  expectedSeries: string
+): MarketTurnoverRow[] {
+  const series = expectedSeries.trim().toUpperCase();
+  if (!['EQ', 'BE', 'BZ'].includes(series)) return [];
+  return rows
+    .filter(
+      (row) =>
+        typeof row.series === 'string' &&
+        row.series.trim().toUpperCase() === series
+    )
+    .map(({ date, turnoverLacs, volume }) => ({ date, turnoverLacs, volume }));
 }
 
 function normalizeMarketSessionDates(marketSessionDates: ReadonlyArray<string>): string[] {

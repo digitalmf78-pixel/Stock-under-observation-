@@ -19,6 +19,8 @@ import {
   calculateWilderRsiSeries,
   summarizeMarketAlignedObv,
   selectTradedPriceBarsForSeries,
+  selectMarketVolumeRowsForSeries,
+  selectMarketTurnoverRowsForSeries,
   type NumericInput,
 } from './technicalIndicators.ts';
 
@@ -64,6 +66,58 @@ describe('Technical traded-price history series provenance', () => {
   it('does not calculate technical history for unknown or conflicting series labels', () => {
     assert.equal(selectTradedPriceBarsForSeries(rows, 'UNKNOWN'), null);
     assert.equal(selectTradedPriceBarsForSeries(rows, 'EQ_DUPLICATE_CONFLICT'), null);
+  });
+});
+
+describe('Market turnover series provenance', () => {
+  it('keeps EQ turnover baselines separate from interleaved BE/BZ observations', () => {
+    const rows = [
+      { date: '2026-10-01', series: 'EQ', turnoverLacs: 1000, volume: 10000 },
+      { date: '2026-10-02', series: 'BE', turnoverLacs: 9000, volume: 90000 },
+      { date: '2026-10-03', series: 'BZ', turnoverLacs: 8000, volume: 80000 },
+      { date: '2026-10-04', series: 'EQ', turnoverLacs: 1200, volume: 12000 },
+    ];
+    assert.deepEqual(
+      selectMarketTurnoverRowsForSeries(rows, 'EQ'),
+      [
+        { date: '2026-10-01', turnoverLacs: 1000, volume: 10000 },
+        { date: '2026-10-04', turnoverLacs: 1200, volume: 12000 },
+      ]
+    );
+    assert.deepEqual(selectMarketTurnoverRowsForSeries(rows, 'BE'), [
+      { date: '2026-10-02', turnoverLacs: 9000, volume: 90000 },
+    ]);
+    assert.deepEqual(selectMarketTurnoverRowsForSeries(rows, 'UNKNOWN'), []);
+  });
+
+  it('prevents a high-turnover BE session from inflating the EQ liquidity baseline', () => {
+    const sessions = Array.from(
+      { length: 20 },
+      (_, index) => `2026-10-${String(index + 1).padStart(2, '0')}`
+    );
+    const mixedRows = sessions.map((date, index) => ({
+      date,
+      series: index === 9 ? 'BE' : 'EQ',
+      turnoverLacs: index === 9 ? 10000 : 150,
+      volume: index === 9 ? 1000000 : 15000,
+    }));
+    const eqRows = selectMarketTurnoverRowsForSeries(mixedRows, 'EQ');
+    const contaminatedAverage = calculateMarketAlignedAvgTurnover20DCr(
+      mixedRows,
+      sessions,
+      sessions[19],
+      false,
+      20
+    );
+    const eqAverage = calculateMarketAlignedAvgTurnover20DCr(
+      eqRows,
+      sessions,
+      sessions[19],
+      false,
+      20
+    );
+    assert.ok((contaminatedAverage ?? 0) > 1.5);
+    assert.equal(eqAverage, 1.425);
   });
 });
 
@@ -285,6 +339,36 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
   );
   const rows = sessions.map((date, i) => ({ date, volume: i === 20 ? 2000 : 1000 }));
 
+  it('isolates RVOL volume history by selected NSE series and preserves valid zero-volume sessions', () => {
+    const mixedRows = [
+      { date: sessions[0], series: 'EQ', volume: 1000 },
+      { date: sessions[1], series: 'BE', volume: 9000 },
+      { date: sessions[2], series: 'EQ', volume: 0 },
+      ...sessions.slice(3, 20).map((date) => ({ date, series: 'EQ', volume: 1000 })),
+      { date: sessions[20], series: 'EQ', volume: 2000 },
+    ];
+    const eqRows = selectMarketVolumeRowsForSeries(mixedRows, 'EQ');
+    assert.equal(eqRows.length, 20);
+    assert.equal(eqRows[1].volume, 0, 'A valid zero-volume EQ session remains part of the baseline');
+    assert.equal(calculateMarketAlignedLatestRvol(eqRows, sessions, sessions[20]), null,
+      'A missing EQ observation in the 20-session window must not be backfilled with BE volume');
+
+    const completeEqRows = sessions.map((date, i) => ({
+      date,
+      series: 'EQ',
+      volume: i === 20 ? 2000 : 1000,
+    }));
+    assertClose(
+      calculateMarketAlignedLatestRvol(
+        selectMarketVolumeRowsForSeries(completeEqRows, 'EQ'),
+        sessions,
+        sessions[20]
+      ),
+      2
+    );
+    assert.deepEqual(selectMarketVolumeRowsForSeries(mixedRows, 'UNKNOWN'), []);
+  });
+
   it('calculates RVOL on 20 prior sessions plus the current NSE session', () => {
     assertClose(calculateMarketAlignedLatestRvol(rows, sessions, sessions[20]), 2);
   });
@@ -305,13 +389,35 @@ describe('Market-aligned RVOL calendar and source integrity', () => {
       null
     );
     assert.equal(
-      calculateMarketAlignedLatestRvol([...rows, { date: '2026-10-22', volume: 1000 }], sessions, sessions[20]),
+      calculateMarketAlignedLatestRvol([...rows, { date: '2026-09-30', volume: 1000 }], sessions, sessions[20]),
       null
     );
     assert.equal(
-      calculateMarketAlignedRvolSeries([...rows, { date: '2026-10-22', volume: 1000 }], sessions).size,
+      calculateMarketAlignedRvolSeries([...rows, { date: '2026-09-30', volume: 1000 }], sessions).size,
       0
     );
+  });
+
+  it('keeps sector RVOL null until a complete 20-market-session baseline exists and across missing sector sessions', () => {
+    const longSessions = Array.from({ length: 32 }, (_, i) =>
+      new Date(Date.parse('2026-08-03T00:00:00Z') + i * 86_400_000).toISOString().slice(0, 10)
+    );
+    const completeRows = longSessions.map((date, i) => ({
+      date,
+      volume: i === 20 || i === 31 ? 2000 : 1000,
+    }));
+    const completeSeries = calculateMarketAlignedRvolSeries(completeRows, longSessions, 20);
+    assert.equal(completeSeries.get(longSessions[19]), null, 'The first 20 observations have no 20-session baseline');
+    assertClose(completeSeries.get(longSessions[20]) ?? null, 2);
+
+    const postGapRows = longSessions.map((date, i) => ({
+      date,
+      volume: i === 31 ? 2000 : 1000,
+    }));
+    const missingSectorSessionRows = postGapRows.filter((row) => row.date !== longSessions[10]);
+    const gapSeries = calculateMarketAlignedRvolSeries(missingSectorSessionRows, longSessions, 20);
+    assert.equal(gapSeries.get(longSessions[20]), null, 'A missing sector aggregate inside the prior 20 sessions invalidates RVOL');
+    assertClose(gapSeries.get(longSessions[31]) ?? null, 2, 1e-9);
   });
 
   it('invalidates conflicting same-session volume observations instead of choosing one', () => {

@@ -19,11 +19,13 @@ import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 interface RecommendedPicksPanelProps {
   onSelectSymbol: (symbol: string) => void;
   onPaperBought?: () => void;
+  externalReloadSeq?: number;
 }
 
 export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
   onSelectSymbol,
   onPaperBought,
+  externalReloadSeq = 0,
 }) => {
   const [data, setData] = useState<RecommendedStocksResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
 
   useEffect(() => {
     void loadRecommendations();
-  }, [loadRecommendations]);
+  }, [loadRecommendations, externalReloadSeq]);
 
   const handlePaperBuyPick = async (pick: RecommendedStockPick) => {
     setBuyingSym(pick.symbol);
@@ -132,7 +134,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
         <div className="p-4 space-y-4">
           <div className="text-[11px] font-mono text-slate-500 flex flex-wrap items-center justify-between gap-2">
             <span>
-              Evaluated Top {data.scannedUniverseCount} Confluence Candidates · Strict All-Filter Passes:{' '}
+              Pre-Score Candidates {data.scannedUniverseCount} · Successfully Analyzed {data.successfullyAnalyzedCount} · Fundamental Hard-Gate Passes in Displayed Picks:{' '}
               <strong className="text-slate-900">{data.strictPassCount}</strong> · Regime:{' '}
               <strong className="text-slate-900">{data.regimeVerdict}</strong>
             </span>
@@ -195,7 +197,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
                             : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
-                        {pick.tier === 'ALL_FILTER_PASS' ? 'ALL FILTERS PASS' : 'HIGH CONFLUENCE WATCH'}
+                        {pick.tier === 'ALL_FILTER_PASS' ? 'AVAILABLE FUNDAMENTAL HARD GATES PASS' : 'HIGH CONFLUENCE WATCH'}
                       </span>
                       <span className="font-mono text-[11px] font-semibold text-slate-800">
                         Confluence {pick.confluenceScore}/100 · Bot {pick.botScore}/100
@@ -300,6 +302,11 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
                       ✓ {fp}
                     </span>
                   ))}
+                  {pick.filtersPassed.length > 6 && (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-slate-600">
+                      +{pick.filtersPassed.length - 6} more pass indicators
+                    </span>
+                  )}
                   {pick.filtersFailedOrMissing.slice(0, 3).map((ff) => (
                     <span
                       key={ff}
@@ -308,6 +315,11 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
                       ✕ {ff}
                     </span>
                   ))}
+                  {pick.filtersFailedOrMissing.length > 3 && (
+                    <span className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-800">
+                      +{pick.filtersFailedOrMissing.length - 3} more fail/missing indicators
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between pt-1 border-t border-slate-100">
@@ -337,7 +349,12 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
         </div>
       ) : (
         <div className="p-6 text-center text-xs text-slate-500">
-          No confluence recommendations generated yet.
+          No confluence recommendations returned.
+          {data && (
+            <div className="mt-2 font-mono">
+              Pre-score candidates {data.scannedUniverseCount} · Successfully analyzed {data.successfullyAnalyzedCount} · Fundamental hard-gate passes in displayed picks {data.strictPassCount} · Regime {data.regimeVerdict}
+            </div>
+          )}
         </div>
       )}
     </div>

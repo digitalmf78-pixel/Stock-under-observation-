@@ -63,4 +63,75 @@ describe('NSE security master parsing and freshness', () => {
       'INCOMPLETE_SECURITY_MASTER'
     );
   });
+  it('rejects persisted snapshots with mismatched category counts or duplicate same-type records', () => {
+    const snapshot = buildNseSecurityMasterSnapshot(
+      { equity, etf, reit, invit },
+      '2026-12-07T12:00:00.000Z'
+    );
+    const mismatched = {
+      ...snapshot,
+      records: snapshot.records.map((record, index) =>
+        index === 1 ? { ...record, instrumentType: 'REIT' as const } : record
+      ),
+    };
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(mismatched, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'SECURITY_MASTER_COUNT_MISMATCH' }
+    );
+
+    const duplicated = {
+      ...snapshot,
+      records: [...snapshot.records, { ...snapshot.records[0] }],
+      counts: { ...snapshot.counts, equity: snapshot.counts.equity + 1 },
+    };
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(duplicated, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'DUPLICATE_SECURITY_MASTER_RECORD' }
+    );
+  });
+
+  it('rejects malformed persisted records while allowing cross-category overlap', () => {
+    const snapshot = buildNseSecurityMasterSnapshot(
+      { equity, etf, reit, invit },
+      '2026-12-07T12:00:00.000Z'
+    );
+    const malformed = {
+      ...snapshot,
+      records: snapshot.records.map((record, index) =>
+        index === 0 ? { ...record, symbol: 'bad symbol' } : record
+      ),
+    };
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(malformed, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'INVALID_SECURITY_MASTER_RECORD' }
+    );
+    const overlap = {
+      ...snapshot,
+      records: [...snapshot.records, { ...snapshot.records[0], instrumentType: 'ETF' as const }],
+      counts: { ...snapshot.counts, etf: snapshot.counts.etf + 1 },
+    };
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(overlap, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'INCOMPLETE_SECURITY_MASTER' }
+    );
+  });
+
+  it('ignores official REIT/InvIT NOTE footers but rejects other malformed symbols', () => {
+    const note = 'NOTE: market lot updated';
+    const withFootnote = buildNseSecurityMasterSnapshot(
+      { equity, etf, reit: reit + '\n' + note + ',,,', invit: invit + '\n' + note + ',,,' },
+      '2026-12-07T12:00:00.000Z'
+    );
+    assert.equal(withFootnote.counts.reit, 1);
+    assert.equal(withFootnote.counts.invit, 1);
+    assert.equal(withFootnote.records.some((record) => record.symbol.startsWith('NOTE')), false);
+    assert.throws(
+      () => buildNseSecurityMasterSnapshot(
+        { equity, etf, reit: reit + '\nBAD SYMBOL,Invalid row', invit },
+        '2026-12-07T12:00:00.000Z'
+      ),
+      /malformed symbol/
+    );
+  });
+
 });

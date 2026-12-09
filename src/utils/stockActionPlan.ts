@@ -43,6 +43,11 @@ function round2(value: number): number {
   return Number(value.toFixed(2));
 }
 
+function roundRewardRiskRatio(value: number): number {
+  // Add a tiny decimal tolerance to prevent binary floating-point midpoints rounding down.
+  return Number((Math.round((value + 1e-12) * 10) / 10).toFixed(1));
+}
+
 export function computeEstimatedHoldingWindow(params: {
   refPrice: number | null;
   stopLoss: number | null;
@@ -116,6 +121,22 @@ export function computeEstimatedHoldingWindow(params: {
     label: `${minSessions}–${maxSessions} sessions (est.)`,
     basis: `Indicative estimate from ATR(14) ${atrPct.toFixed(1)}% vs T1 (+${t1DistPct.toFixed(1)}%) & T2 (+${t2DistPct.toFixed(1)}%)${catalystClause} — pace is not guaranteed.`,
   };
+}
+
+export function isValidLongRiskPlan(
+  plan: Pick<StockActionPlan, 'refPrice' | 'stopLoss' | 'targetPrice'> | null | undefined
+): boolean {
+  const isPositiveFinite = (value: number | null): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+  return Boolean(
+    plan &&
+      isPositiveFinite(plan.refPrice) &&
+      isPositiveFinite(plan.stopLoss) &&
+      isPositiveFinite(plan.targetPrice) &&
+      plan.stopLoss < plan.refPrice &&
+      plan.targetPrice > plan.refPrice
+  );
 }
 
 export function deriveStockActionPlan(
@@ -236,24 +257,25 @@ export function deriveStockActionPlan(
         )
       : null;
 
+  // R:R must use the actual entry-to-stop distance; the ₹0.50 floor belongs only to target construction.
   const liveRiskPerShare =
     refPrice !== null && stopLoss !== null && refPrice > stopLoss
-      ? Math.max(0.5, refPrice - stopLoss)
+      ? refPrice - stopLoss
       : null;
 
   const rewardRiskRatio =
     refPrice !== null && targetPrice !== null && liveRiskPerShare !== null
-      ? Number(Math.max(0, (targetPrice - refPrice) / liveRiskPerShare).toFixed(1))
+      ? roundRewardRiskRatio(Math.max(0, (targetPrice - refPrice) / liveRiskPerShare))
       : null;
 
   const target1RewardRisk =
     refPrice !== null && target1Price !== null && liveRiskPerShare !== null
-      ? Number(Math.max(0, (target1Price - refPrice) / liveRiskPerShare).toFixed(1))
+      ? roundRewardRiskRatio(Math.max(0, (target1Price - refPrice) / liveRiskPerShare))
       : null;
 
   const target2RewardRisk =
     refPrice !== null && target2Price !== null && liveRiskPerShare !== null
-      ? Number(Math.max(0, (target2Price - refPrice) / liveRiskPerShare).toFixed(1))
+      ? roundRewardRiskRatio(Math.max(0, (target2Price - refPrice) / liveRiskPerShare))
       : null;
 
   const isOverextended = hasLivePrice

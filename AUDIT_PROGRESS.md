@@ -11,11 +11,11 @@ This file is the persistent audit ledger. Update it after each isolated module a
 
 ## Current scope
 - Product: NSE V8 scanner only
-- Working branch: `audit/rvol-duplicate-volume-guard` (PR #34; open, not merged)
-- Main sync target: `d6ddc21dd05deb516377f9a85b079f91d9c8abd5`
-- Current source revision: `44ebd0a529ed9a7d293b999de2d280fc9b1692dc`
-- Current module: Module 8 — T1 / T2 / T3 classification (in progress; PR #34 synchronization and CI verification pending)
-- Status: Modules 1–5 and 7 are recorded as CI-verified on `main`. Module 6 contains newer standard-period, Bhavcopy-only EMA200, ATR OHLC, and series-integrity changes from `main`; verify these on the synchronized PR head before marking complete. Module 8 classification audit remains in progress. No ECMS work.
+- Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
+- Main sync target currently observed: `f6cea27a4af4729441a01239fab8ed54d1dff369`.
+- Latest audit-ledger-only commit: `9a6ceeee33c448c4202ad14541b746bc1c7626fd`; its parent / last fully verified PR-event head: `7269f35449816bbca3dc40cd5dcd223c1482f501`. On that verified head, Full CI #824 (run `48111276974`), EMA21/RSI14 #308 (run `48111276965`), Dashboard Refresh #89 (run `48111276986`), and Paper Trading #112 (run `48111277006`) all completed SUCCESS. No application-code edits were made in the ledger-only commit.
+- Current module: Module 12 — Dashboard / Data Refresh; Module 11 closure is recorded below.
+- Status: Modules 1–11 have verified audit records. Module 12 remains IN_PROGRESS: source-level reload/refresh and fail-closed UI notice checks are green, but independent runtime evidence of the deployed Reload Scanner response and its GitHub archive workflow-run attribution is still incomplete. PR #43 remains Draft/Open/Unmerged; no merge or Google AI Studio sync. No ECMS work.
 
 ## Module register
 
@@ -23,16 +23,16 @@ This file is the persistent audit ledger. Update it after each isolated module a
 |---:|---|---|---|
 | 1 | NSE Universe / EQ Mainboard eligibility | FIX VERIFIED — CI GREEN | Official NSE Equity/ETF/REIT/InvIT master is persisted and mandatory; only verified EQ Mainboard rows qualify; missing/stale/invalid master and conflicting/unsupported series fail closed. |
 | 2 | Bhavcopy data quality / history | FIX VERIFIED — CI GREEN | 50 MiB download/local validation cap and guarded 220-session retention verified; full CI green. |
-| 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Ten targeted integrity safeguards verified: latest-session gaps; conflicting series/percentage/source duplicates; no-trade/corrupt/missing-quantity rows; EQ-only 5D averages; duplicate quantity baselines; strict five-session IPO average; and DELIV_PER vs raw quantity consistency. Three production consumers use the shared fail-closed timeline. No thresholds changed. |
+| 3 | Delivery A/B | FIX VERIFIED — CI GREEN | Core safeguards plus source-validated Delivery % UI paths and archive-unavailable evidence consistency are verified on PR #43. Existing 75% quantity-baseline coverage unchanged. |
 | 4 | RVOL / Volume | FIX VERIFIED — CI GREEN | Follow-up fixes for invalid/conflicting OBV rows, invalid rolling/anchored VWAP evidence, and malformed OHLC Volume Profile candles merged in PR #35; full CI PASS. |
 | 5 | Liquidity / Turnover | FIX VERIFIED — CI GREEN | Paired volume/turnover consistency, duplicate source agreement, expected NSE calendar + missing/invalid file blocking, and verified listing-date requirement for adaptive IPO window are tested and merged. Thresholds verified consistent: ₹1.5 Cr minimum, ₹3 Cr MODERATE, ₹10 Cr STRONG. |
-| 6 | EMA / Technical Structure | AUDIT IN PROGRESS — PERIOD + SOURCE INTEGRITY | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, and non-directional flat-close volume handling have regression coverage. |
+| 6 | EMA / Technical Structure | FIX VERIFIED — CI GREEN | Standard-period sample sizes, Bhavcopy-only EMA200, strict ATR OHLC validation, unknown/conflicting-series exclusion, flat-close volume handling, and selected-series EMA/RSI integration verified. |
 | 7 | Market Regime / Sector Strength | FIX VERIFIED — CI GREEN | Independent 3-valid-observation minimum for A/D and 5D return; insufficient evidence remains UNKNOWN. |
-| 8 | T1 / T2 / T3 classification | IN_PROGRESS | Conflicting duplicate symbols quarantined; current tier recomputation and Delivery Quantity Ratio source integrity under audit. CI pending on synchronized PR head. |
-| 9 | Final Swing Selection / Ranking | NOT_STARTED | |
-| 10 | Entry / SL / Target / R:R | NOT_STARTED | |
-| 11 | Capital Allocation / Paper Trading | NOT_STARTED | |
-| 12 | Dashboard / Data Refresh | NOT_STARTED | |
+| 8 | T1 / T2 / T3 classification | FIX VERIFIED — CI GREEN | Current tier recomputation, source evidence consistency, Delivery A/B display categories, liquidity N/A semantics, and selected-series Stock Detail RVOL display verified. |
+| 9 | Final Swing Selection / Ranking | FIX VERIFIED — CI GREEN | Pre-score candidate count, successfully analyzed count, displayed strict-pass count, fundamental hard-gate wording/evidence counts, and filter-chip overflow visibility corrected; ranking formulas and ordering unchanged. |
+| 10 | Entry / SL / Target / R:R | FIX VERIFIED — CI GREEN | EOD signal target R:R basis aligned to Entry Zone High; action-plan R:R uses actual stop distance with stable rounding; risk prefill/results fail closed; BotView risk sizing reachable, accurately labeled, and quarantined for unverified seams; Quick Paper BUY target/level guards and source labels corrected. No stock-selection thresholds or scoring rules changed. | |
+| 11 | Capital Allocation / Paper Trading | FIX VERIFIED — CI GREEN | Entry-price provenance, BUY sizing/exposure checks, SELL metrics, client restore allocation enforcement, strict persisted-record validation, vault P&L recomputation, daily realized-vs-open-MTM UI semantics, and Profit Factor zero-loss semantics verified on exact code head 54f9b878. Explicit-quantity allocation behavior preserved. | |
+| 12 | Dashboard / Data Refresh | IN_PROGRESS — CODE CI GREEN; RUNTIME GATE OPEN | Reload refresh wiring and dependent-tab refresh behavior reviewed; Bhavcopy repository URL normalization, strict date validation, and 18:00 IST EOD boundary have exact-head regression coverage and Full CI PASS. Runtime deploy/reload/archive dispatch result still unverified. |
 | — | Fundamentals / Deep Dive | DEFERRED | Review after NSE V8 core scanner stabilizes |
 | — | ECMS | OUT_OF_SCOPE | Explicitly deferred by user |
 
@@ -453,3 +453,1292 @@ Initial observations (not final findings):
 - Fix: added `selectTradedPriceBarsForSeries()` and applied it to the EOD signal builder, screener technical metrics, and date-specific T1/T2 snapshot. Only the requested EQ/BE/BZ series is selected; unknown/conflicting series return unavailable; explicit zero-volume/zero-trade rows are skipped; malformed, duplicate, or out-of-order observations within the selected series invalidate the entire technical history instead of silently compressing it.
 - Regression coverage: mixed EQ/BE rows use only EQ closes for EQ indicators; explicit no-trade rows are skipped; malformed traded bars, duplicate dates, out-of-order dates, unknown and conflict series fail closed.
 - EMA/RSI formulas, periods, seeding, and thresholds are unchanged. Follow-up test investigation found the historical-detail series used shortened EMA and RSI periods for IPOs (e.g. 10-bar EMA labeled EMA21); removed this adaptive-period proxy so EMA21/RSI14 remain unavailable until standard warm-up lengths are met. Regression integration test already asserts the short-history fields remain null. Additional numeric-integrity guard: finite-but-extreme close inputs can overflow EMA/RSI intermediate arithmetic; indicator outputs now remain null on non-finite derived values and reseed rather than emitting Infinity/NaN, with focused regression tests. CI is running on main; no test/build pass is claimed until completion.
+
+- Stock Detail regression follow-up: added an integration fixture with 21 rising EQ closes interleaved with sharply falling BE closes. The latest EQ detail row must report EMA21=110 and RSI14=100; the BE row must retain null EMA21/RSI14. This directly verifies the historical-detail display path does not mix series. Commit: `510b691a97f1e84515ab1ced44581688786fc5e3`. CI verification pending.
+
+
+- CI failure triage (Run #512): the Tier Classification suite's only failing subtest is the assertion at `server/funnelClassifier.test.ts:136` expecting `NONE` when `delivQtyRatio=NaN`. The production classifier explicitly permits T3 when valid turnover + RVOL > 1.50 + green candle are present and T1/T2 do not qualify; its documented T3 rule includes cases lacking delivery/EMA/DelivQty evidence. The observed `TIER_3_RVOL_WATCH` is therefore consistent with the documented classifier contract, and the test's expected `NONE` is inconsistent with that contract. This is a Funnel Classification test/spec issue, not an EMA21/RSI14 regression. No Funnel code or test was changed in this EMA/RSI audit. Build remains skipped because the full test step failed.
+
+
+- CI failure triage (Run #513; commit `68cf2e2d93ea95daf4fe8dbeb97368781a130c81`): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; tests FAIL (366 total, 353 pass, 11 fail, 2 skipped); Build SKIPPED. The new Stock Detail mixed EQ/BE EMA21/RSI14 integration regression passed, as did the short-history IPO EMA21/RSI14 test and the direct EMA/RSI formula/integrity tests. The 11 failing tests are outside this EMA21/RSI14 audit: Delivery Quantity baseline/calendar (2), Fundamental Deep Audit fixture signal-count mismatch (1; 796 vs 797), Funnel classification/selection expectations (4), RVOL market-calendar source integrity (1), and volume/turnover/delivery baselines (2), plus their suite-level failure accounting. Run #512 had 10 failures and 354 passes; Run #513 retains those same failure locations and adds the Fundamental Deep Audit signal-count mismatch. No changes made to Delivery, Fundamentals, Funnel, RVOL, or Volume modules under this audit. The RVOL-related failure is in the market-aligned RVOL subtest within `technicalIndicators.test.ts`, not in EMA/RSI formulas or series-selection tests. This audit remains OPEN because the required full CI test/build gates are not green; no new audit started and PR #43 remains draft/unmerged.
+
+
+- CI failure triage (Run #514; commit `5816776ec9b775f650946daec04905c25a442373`): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; tests FAIL (366 total, 354 pass, 10 fail, 2 skipped); Build SKIPPED. The Stock Detail mixed EQ/BE EMA21/RSI14 integration regression, short-history IPO EMA21/RSI14 test, and direct EMA/RSI formula, warm-up, alignment, overflow, and series-provenance tests pass. The 10 failures remain in other test areas: Delivery baseline/calendar, Funnel classification/selection, and market-aligned RVOL calendar/source integrity; none is an EMA21/RSI14 formula or Stock Detail regression. Run #514 is materially the same baseline failure pattern as Run #512 (354 pass, 10 fail, 2 skipped). Do not change those unrelated modules within this audit. EMA21/RSI14 audit remains OPEN because full test/build gates are not green; PR #43 remains draft/open/unmerged. No other audit started.
+
+- Focused EMA21/RSI14 verification (commit `9604b126b4c115d09b8776e5da6614d6019fb878`; workflow run `47988768903`): official NSE Security Master validation PASS; Typecheck PASS; Lint PASS; focused technical-indicator/series-provenance and Stock Detail IPO integration tests PASS (13 tests, 13 passed, 0 failed, 0 skipped). Independent production build PASS (`vite build`, 2,124 modules transformed); Vite emitted a non-blocking large-chunk warning (1,932.85 kB JS, 481.49 kB gzip). This isolated verification confirms the EMA21/RSI14 scoped regression suite and application build succeed. Full repository CI remains a separate required gate; the full test suite is still running on commit `9604b126b4c115d09b8776e5da6614d6019fb878` at the time of this ledger entry. Audit remains OPEN; PR #43 remains draft/open/unmerged; no other audit started.
+
+
+- CI failure triage (Run #47988897974; PR head `c97d249a9e206d5a00c3a50c057724fdf8504fa2`): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; full tests FAIL (366 total, 354 passed, 10 failed, 2 skipped); Build SKIPPED because the full test step failed. The 10 failing assertions are outside the EMA21/RSI14 scoped regression: Delivery Quantity baseline/calendar (2), Funnel classification/selection (5), RVOL market-calendar/source integrity (1), and volume/turnover/delivery baseline plus the nested pipeline assertion (2). The mixed EQ/BE Stock Detail EMA21=110 / RSI14=100 regression, short-history IPO warm-up guard, and direct EMA/RSI formula/integrity tests pass. Focused workflow run `47988897955` on the latest PR head completed SUCCESS, including focused tests, Typecheck, Lint, official NSE Security Master validation, and independent Vite build. Therefore EMA21/RSI14 scoped checks are green, but full-repository CI remains red due to failures in other modules; do not modify those modules inside this audit. EMA21/RSI14 audit remains OPEN pending resolution/approved handling of full-suite baseline failures; PR #43 remains draft/open/unmerged. No second audit started.
+
+
+## Module 3 — Delivery display-integrity follow-up (2026-12-08)
+
+### Source-to-UI finding
+- Audited the path from NSE `DELIV_QTY`, `TTL_TRD_QNTY`, and `DELIV_PER` in `server/liveFetcher.ts` through `server/nsePipeline.ts`, `server/deliveryClassifier.ts`, the `ScreenerRow` API data, and `src/components/ScreenerView.tsx` / `src/components/StockDetailView.tsx`.
+- `buildSeriesDeliveryTimeline()` already rejected source rows when `DELIV_PER` disagreed with `(DELIV_QTY / TTL_TRD_QNTY) * 100` within the existing 0.01 percentage-point tolerance. Delivery A/B and 5D average therefore failed closed correctly.
+- Finding: some UI-facing output paths still copied `latest.delivPer` directly from the raw Bhavcopy row, bypassing the validated timeline. A mismatched raw percentage could therefore be displayed even while Delivery A/B was WAIT / unavailable.
+- No Delivery A/B rule, quantity-ratio rule, selection threshold, tier criterion, or filter was changed.
+
+### Fixes committed on PR #43 branch
+- `dfa585a803fda534e9a6aecd35b9d19cf921b5b6`: route latest Delivery % values through the source-validated delivery timeline for signal diagnostics, Screener rows, and T1/T2 snapshots.
+- `196253d0026bf6c9c990213b4b0ab44547f52298`: validate Stock Detail historical Delivery % by selected traded series and validate BE/BZ watch display values before rendering.
+- `1fb17a03b3c1467292a76caab5e4bf4c8c8d3f0b` and `5f3df84d1e477e3a452bc38a622524366aca129e`: add an end-to-end malformed-delivery-percentage fixture and assert that Screener and Stock Detail expose null rather than the unverified raw value.
+- `ddffd96bfad5eacdf05a4ea37a24017d8a47cb3b`: correct the ZERO_DELIV test fixture to provide 15 known prior observations out of 20, satisfying the existing 75% coverage requirement. The fixture previously supplied only 12/20 and expected a ratio despite the production coverage rule; no production threshold was changed.
+
+### Verification status
+- On earlier full CI run `47991900123` (head `970a42528849c957c625cbf482d5521c8e1d10f5`): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; tests FAILED with 356 pass, 8 fail, 2 skipped. The two DeliveryClassifier baseline/calendar fixture failures addressed by `970a425` no longer appeared in that run; the remaining Delivery Quantity ratio fixture coverage mismatch was corrected in `ddffd96`.
+- Focused EMA/RSI workflow run `47992717142` on head `ddffd96` completed SUCCESS (independent build, typecheck, lint, focused indicator tests, security master validation).
+- Full CI run `47992717141` on head `ddffd96` is still running at the time of this ledger entry; Typecheck and Lint passed, unit/regression tests are in progress, Build pending. Do not mark the Delivery display follow-up complete until the full run passes and the new integration regression is confirmed green.
+- Other failures in the earlier full CI run concerned Funnel/selection and RVOL calendar tests; do not alter stock-selection logic. Investigate those only in their own sequential audits after this audit is closed.
+
+### Status
+- DELIVERY DISPLAY FOLLOW-UP — FIX COMMITTED, FULL CI VERIFICATION PENDING. Keep PR #43 draft and unmerged until all current audit checks are complete.
+
+
+- Delivery display-integrity follow-up — CI triage on PR #43 head `005defbee53f12c27676a3b752b47ea0f8e8da6b` (full CI run `47992900867`, 2026-12-08): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; full test suite FAIL (357 passed, 7 failed); Build SKIPPED by the CI workflow because the global test step failed. Failure locations were isolated to Funnel classification/selection assertions in `server/funnelClassifier.test.ts` (4 nested failures), RVOL market-calendar source-integrity in `server/technicalIndicators.test.ts` (1), and the volume/turnover/delivery baseline assertion in `server/volumeTurnoverDelivery.test.ts` (1; the test expected a delivery quantity ratio but received null). No failing assertion was reported from `server/deliveryClassifier.test.ts` or the new malformed-DELIV_PER end-to-end assertions in `tests/nsePipeline.test.ts`. The Delivery-specific classifier and pipeline regressions therefore pass in this run; the remaining baseline failure is a separate volume/turnover data-integrity path and is not being changed under this Delivery display follow-up. The independent focused workflow `47992717142` on source-equivalent head `ddffd96bfad5eacdf05a4ea37a24017d8a47cb3b` completed SUCCESS with focused EMA/RSI tests, Typecheck, Lint, NSE Security Master validation, and independent production build. Since `005defb` only adds the audit-ledger documentation after that source-equivalent commit, this independent build remains applicable to the source. Delivery display follow-up scoped tests PASS; global PR CI gate remains BLOCKED by unrelated failures, so do not mark the overall audit/PR green or merge. No Stock Selection rules, thresholds, or tier behavior changed.
+
+
+## PR #43 — Delivery display-integrity follow-up / CI triage (2026-12-08)
+
+- Branch head at this checkpoint: `bd884cc93be12474644f9d2156bb037c180b3b84`; PR #43 remains Draft/Open/Unmerged.
+- Delivery display-path source checks and focused regression tests were previously green on the preceding code-equivalent revision. No Delivery A/B rule, 75% coverage requirement, quantity-ratio threshold, tier rule, or selection behavior was changed.
+- Full CI run `47995951345` was still running when checked: NSE Security Master validation, Typecheck, and Lint passed; test suite was still in progress and Build had not started.
+- Previous full CI run `47992900867` had 7 failing assertions across Funnel, RVOL calendar integrity, and Volume/Turnover/Delivery baseline. These are not to be hidden or marked PASS.
+- Inspected `server/volumeTurnoverDelivery.test.ts` lines 191–204 and `server/deliveryClassifier.ts` lines 925–947. The mixed-delivery fixture supplied only 12 known observations in a 20-session window, while the unchanged production coverage rule requires at least 15 known observations (75%). This was a test-fixture inconsistency, not evidence to lower the production coverage rule.
+- Test-only correction committed: `bd884cc93be12474644f9d2156bb037c180b3b84` (`test(delivery): align mixed baseline fixture with coverage rule`). Fixture now has 5 unknown + 2 valid-zero + 13 positive observations (15 known of 20), and expected ratio reflects the existing 15-observation denominator. No production file changed in this correction.
+- Required next verification: wait for CI on `bd884cc`; confirm delivery ratio fixture passes; keep remaining Funnel and RVOL failures separately blocked for their own audit stage. Do not merge to main until the full required audit/test gate is green.
+
+
+- CI failure triage (Run #529; PR #43 head `82d292dfc4bea0a0015503257203f71dd57aeb19`; run `47996620152`, 2026-12-08): Typecheck PASS, Lint PASS, official NSE Security Master validation PASS; full tests FAIL (366 total, 358 passed, 6 failed, 2 skipped); Build SKIPPED. The six failing assertions are in `server/funnelClassifier.test.ts`: one tier classification expectation (NaN delivery evidence expected NONE but classifier returns the documented T3 RVOL watch fallback), one sequential funnel count assertion (expected 7, got 0), and three Delivery A/B eligibility test assertions (legacy B_ONLY expected NONE but T3 fallback was returned; BE series expected excluded from sequential delivery flow but count was 1; another T3 fallback expected NONE). These are tier/funnel behavior assertions, not raw Delivery % source-to-UI validation; do not change selection/tier rules during the display-integrity follow-up. The remaining failure is one RVOL market-calendar/source-date integrity assertion in `server/technicalIndicators.test.ts` (malformed/missing/off-calendar source dates expected null but got 2); keep it isolated for its own audit. The prior volume/turnover/delivery baseline fixture failure is no longer reported, so the `bd884cc` fixture correction is validated by this run. The malformed `DELIV_PER` source-to-UI regression and Delivery classifier display-path tests do not appear among the failing tests. Nevertheless, global CI remains red and the full build was skipped; do not mark PR #43 or the overall Delivery follow-up fully green, do not start another module yet, and do not merge. No production Delivery rules or Stock Selection behavior were changed in this triage.
+
+## PR #43 CI Run #529 — follow-up test-failure root-cause triage
+
+- Reviewed the six failing assertions in full job logs and traced the relevant current branch code and test fixtures. This is triage only; no production code or selection logic changed.
+- Five Funnel assertions are test-contract/fixture mismatches, not evidence that the production classifier should be changed:
+  1. server/funnelClassifier.test.ts:136: a candidate with invalid Delivery Quantity Ratio still has valid high numeric RVOL and a green candle. The documented T3 fallback explicitly permits T3 when T1/T2 do not qualify; expected NONE conflicts with that documented behavior.
+  2. server/funnelClassifier.test.ts:307: the sequential-funnel fixture omits symbol on every row. computeSequentialFunnelMetrics() deliberately quarantines rows without a symbol (sets delivery to WAIT, liquidity false, RVOL null, tier NONE); the test's expected 7-flow count is therefore invalid. Fixture needs unique symbols; do not relax the production identity guard.
+  3. server/funnelClassifier.test.ts:446 and :518: legacy B_ONLY is correctly rejected as Delivery A/B, but the same candidate still meets documented high-RVOL + green-candle T3 fallback. The test's NONE expectation ignores T3 fallback; assert no T1/T2 / expected T3 according to the full criteria.
+  4. server/funnelClassifier.test.ts:482: test currently expects BE/BZ to be excluded from all sequential flow. Production contract and classifier documentation allow supported T2T series into T3 watch only (never Delivery A/B / T1/T2). Fixture has liquidity + numeric RVOL 2 + green candle, so step-2 flow count should reflect T3 watch; Delivery A/B union must remain zero. SME/ETF remain excluded.
+- One RVOL assertion (server/technicalIndicators.test.ts:307) adds 2026-10-22 while asOfDate is 2026-10-21. calculateMarketAlignedLatestRvol() intentionally ignores rows later than asOfDate before checking session membership; calculateMarketAlignedRvolSeries() validates all supplied rows and rejects the same off-calendar date. The two APIs therefore have different future-row handling. The test should use an off-calendar date at or before as-of to test historical source corruption, rather than expecting a future row to invalidate an as-of calculation.
+- Proposed corrections are confined to test fixtures/assertions to align tests with already-documented contracts. No tier thresholds, filters, T1/T2/T3 rules, Delivery A/B criteria, RVOL calculation, or production behavior should be changed.
+- Status: ROOT CAUSES IDENTIFIED — TEST-ONLY CORRECTIONS NOT YET APPLIED. Keep PR #43 Draft/Open/Unmerged; full CI is still red and build was skipped. Do not mark the audit or PR complete.
+## PR #43 CI Run #532 — test-contract corrections applied (verification pending)
+
+- Commit `0ea9c8225c7c8cb2ff75e4a100504057c70c72eb`: test-only corrections in `server/funnelClassifier.test.ts`.
+- Updated the NaN Delivery Quantity Ratio assertion to expect documented T3 fallback where numeric RVOL remains >1.50 and candle remains green; T1/T2 remain blocked.
+- Added unique symbols to the eight sequential-funnel fixture rows so they satisfy the production identity requirement. Expected funnel counts are unchanged.
+- Updated legacy B_ONLY tier expectations: B_ONLY cannot satisfy Delivery A/B for T1/T2, but independent high RVOL + green candle evidence still qualifies for T3.
+- Updated BE/BZ sequential-flow expectations to allow the documented supported T2T T3 watch flow while preserving zero Delivery A/B union; SM/ST/ETF remain excluded.
+- Commit `f7f36c6817dc1ae461db7d5b04922becf79a10ed`: test-only correction in `server/technicalIndicators.test.ts`; changed the malformed off-calendar RVOL source row from future date 2026-10-22 (after asOfDate 2026-10-21) to historical date 2026-09-30, so the test checks historical source corruption instead of future-row filtering.
+- No production source files, thresholds, filters, T1/T2/T3 criteria, Delivery A/B rules, or RVOL calculation behavior changed in these corrections.
+- CI Run #532 (`47998859708`) full suite and focused EMA/RSI audit run #17 (`47998859597`) were triggered on head `f7f36c6817dc1ae461db7d5b04922becf79a10ed`; both were in progress at ledger update time. Do not claim PASS until completed.
+- Status: test corrections applied; full CI and focused/build verification pending. PR #43 remains Draft/Open/Unmerged; main unchanged.
+## PR #43 verification update — 2026-12-08
+
+- Focused run #17 (`47998859597`) on `f7f36c6817dc1ae461db7d5b04922becf79a10ed`: SUCCESS. Official NSE Security Master validation, Typecheck, Lint, EMA21/RSI14 + series-provenance tests, and independent production build all passed. This run predates the additional Funnel/RVOL test steps below.
+- Full CI Run #532 (`47998859708`) on the same head failed before Typecheck/tests/build because the live NSE archives endpoint returned HTTP 403 for `eq_etfseclist.csv`. This is an external source-access failure; no test assertions were executed in that run.
+- Focused run #18 (`47998911331`) on `f82183fc520ad52cedd101776365569e91f35465`: SUCCESS for its then-current EMA/RSI focused test workflow and independent production build. It predates the Funnel/RVOL test steps added in commit `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7`.
+- Added two explicit CI steps to `.github/workflows/ema-rsi-focused.yml` in commit `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7`: full `server/funnelClassifier.test.ts` and the Market-aligned RVOL calendar/source-integrity subtest. This is verification-only workflow configuration, not scanner behavior.
+- Focused run #19 (`47998949243`) on `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7` is in progress; it must verify Funnel/RVOL tests, EMA/RSI tests, typecheck/lint, and independent build.
+- Full CI Run #533 (`47998911276`) on `f82183fc520ad52cedd101776365569e91f35465` had passed NSE Security Master validation, Typecheck, and Lint; full test step was still running at this ledger update. Run #534 (`47998949218`) on current head `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7` was also in progress.
+- No production code or Stock Selection behavior changed in this verification round. PR #43 remains Draft/Open/Unmerged; main unchanged. Current audit remains open pending latest focused and full CI results.
+## Focused verification result — Run #19
+
+- Focused audit Run #19 (`47998949243`) on commit `7f4f7e142bc9c9982a9b8163e96b07b8ebfa73d7`: SUCCESS.
+- Official NSE Security Master validation, Typecheck, Lint, full `server/funnelClassifier.test.ts`, targeted Market-aligned RVOL calendar/source-integrity subtest, EMA21/RSI14 and series-provenance regression tests all passed.
+- Independent production build job also passed.
+- Full CI Run #534 (`47998949218`) on the same code head had passed NSE Security Master validation, Typecheck, and Lint; complete repository test suite was still running, with Build pending. Full CI PASS is not yet claimed.
+- No production logic changes were made; test fixture/expectation corrections and workflow test coverage only. PR #43 remains Draft/Open/Unmerged; main unchanged.
+
+## PR #43 — Full CI verification closure checkpoint (2026-12-08)
+
+- Latest full CI Run #535 (47999047069) on branch head fa8dbc3edd5dbe190a752bc98fa744a7fa94b5d5: **SUCCESS**.
+- Official NSE Security Master validation: PASS; Typecheck: PASS; Lint: PASS; complete repository unit/regression test suite: PASS; application production build: PASS.
+- Focused workflow Run #20 (47999046934) on the same head: **SUCCESS**. Funnel classification fixture-contract tests, targeted Market-aligned RVOL source-calendar tests, EMA21/RSI14 and series-provenance regression tests, Typecheck, Lint, NSE Security Master validation, and independent production build all passed.
+- The earlier full-suite Funnel and RVOL test failures were resolved by aligning test fixtures/expectations with existing documented behavior. These changes were test-only; no production selection logic, thresholds, filters, T1/T2/T3 criteria, Delivery A/B rules, or RVOL calculation behavior changed.
+- Delivery display-integrity fixes remain as previously recorded: UI-facing latest Delivery % values now use the source-validated timeline; malformed DELIV_PER end-to-end regression asserts null in Screener and Stock Detail. Existing Delivery coverage/tolerance rules remain unchanged.
+- EMA21/RSI14 selected-series isolation and Stock Detail integration regression remain covered by the focused suite.
+- **Verification checkpoint: PASS for current PR #43 head.** This closes the current EMA21/RSI14 + Delivery display-integrity follow-up verification sequence. It does not certify unrelated modules that have not yet been audited.
+- PR #43 remains Draft/Open/Unmerged; main remains unchanged. Keep it unmerged while the broader sequential audit plan continues, then merge only after all required module audits and their footprints are complete.
+
+
+## RVOL source-series and sector-chart display-integrity follow-up — 2026-12-08
+
+### Scope and source trace
+- Completed the focused trace across `server/technicalIndicators.ts`, `server/nsePipeline.ts`, `src/components/SectorDeliveryTrendChart.tsx`, `src/components/ScreenerView.tsx`, and `src/components/StockDetailView.tsx`.
+- Stock-level RVOL callers previously passed symbol history containing multiple NSE series. The calendar-aware calculator could validate dates/volumes but could not infer which series the caller intended.
+- Sector chart daily RVOL had two misleading presentation fallbacks: missing daily aggregate RVOL could be replaced by cross-sectional average stock RVOL or a fabricated `1.0x`; the summary label also described average stock RVOL as “Highest Sector RVOL”.
+- Sector aggregate RVOL baseline previously used available/eligible dates and could use partial history or a default `1.0`, rather than requiring a complete 20-session NSE market-calendar baseline.
+
+### Fixes committed on PR #43 branch
+- Added `selectMarketVolumeRowsForSeries()` in `server/technicalIndicators.ts`; stock-level RVOL inputs are now isolated to the expected EQ/BE/BZ series before calendar validation. Valid zero-volume sessions remain represented; a missing expected-series session is not silently filled by another series.
+- Updated both EOD Signal Builder and Screener RVOL call sites in `server/nsePipeline.ts` to pass only the latest row's selected series into the existing market-aligned calculator.
+- Replaced sector aggregate RVOL generation with `calculateMarketAlignedRvolSeries()` using the full expected NSE market-session calendar and the existing 20-session baseline. Missing/under-covered baseline sessions now produce unavailable/null RVOL rather than partial-baseline or fabricated 1.0 values.
+- Updated `SectorDeliveryTrendChart.tsx`: daily chart points render only the actual aggregate sector RVOL or null; summary label now explicitly says “Highest Avg Stock RVOL”; unavailable averages remain unavailable instead of defaulting to 1.0x.
+- Added regressions in `server/technicalIndicators.test.ts` for mixed-series isolation, preservation of legitimate zero-volume sessions, missing selected-series dates, unsupported series, sector warm-up, 20-session baseline, missing-session invalidation, and recovery after the gap leaves the rolling window.
+- Existing stock-selection rules, RVOL thresholds, tier criteria, filters, signal behavior, and eligibility logic were not changed.
+
+### Verification and closure
+- Source/test head: `036e962f5b9ab7593f48ce29c3cd74b055d849bb`.
+- Focused workflow Run #20 (`48016726770`): SUCCESS — targeted RVOL calendar/source-integrity tests, Funnel contract tests, EMA/RSI series-provenance regressions, Typecheck, Lint, official NSE Security Master validation, and independent production Build all passed.
+- Full CI Run #548 (`48016726768`) on the same head: **SUCCESS** — official NSE Security Master validation, Typecheck, Lint, complete repository unit/regression suite, and production Build all completed successfully.
+- **RVOL source-series / sector-chart display-integrity follow-up: FIX VERIFIED — FULL CI GREEN.** This closes only the scoped RVOL follow-up; it does not mark other unaudited modules complete.
+- PR #43 remains open and unmerged; `main` is unchanged. Continue the sequential audit plan; do not merge until all required module audits and footprints are complete.
+
+## Module 8 — T1/T2/T3 classification and display consistency — VERIFIED (2026-12-08)
+
+### Scope and source-to-UI trace
+- Audited the current classification/display paths in `server/deliveryClassifier.ts`, `server/funnelClassifier.ts`, `server/nsePipeline.ts`, `src/components/SwingTierSpecPanel.tsx`, `src/utils/screenerDisplay.ts`, `src/components/ScreenerView.tsx`, `src/components/SignalsView.tsx`, `src/components/OverviewView.tsx`, and `src/components/StockDetailView.tsx`, plus relevant classifier and pipeline regression tests.
+- Identified UI descriptions that referred to a 30-day Delivery wait/label although the active Delivery A/B evidence window is the latest five consecutive NSE sessions.
+- Identified Liquidity Gate display that treated unavailable archive evidence (`WAIT_FOR_DATA`) as a definite fail despite the metric being unavailable.
+- Identified Signal History filters and visible choices retaining legacy Delivery categories `A`, `B`, and `B_ONLY`, inconsistent with current `A_AND_B` / `A_ONLY` category semantics. Under the current rule, B evidence (all five sessions >=60%) necessarily belongs to A+B; `B_ONLY` is not a current eligible category.
+- Identified Stock Detail historical RVOL calculation that could mix interleaved EQ/BE/BZ series; BE/BZ rows could also render RVOL calculated from selected EQ data.
+- Identified Screener/Overview/Signal History UI paths exposing obsolete `B_ONLY` controls or ambiguous legacy labels.
+
+### Fixes applied on the audit branch
+- Updated Delivery wait wording to “latest five consecutive NSE trading sessions” and Stock Detail label to “Latest 5D Delivery A/B”.
+- Added `resolveLiquidityGatePass()` usage in the Swing Tier spec panel so unavailable `WAIT_FOR_DATA` archive evidence displays N/A; real below-threshold and passed evidence remain fail/pass respectively. Added unit regression coverage.
+- Isolated Stock Detail historical RVOL input rows to the selected latest traded series with `selectMarketVolumeRowsForSeries()`; prevent other-series history rows from showing that selected-series RVOL. Added interleaved EQ/BE regression assertions.
+- Aligned Signal History Delivery A and B filter handling to current categories (`A_AND_B` / `A_ONLY`); legacy `B_ONLY` filter requests return no current candidates. Added a regression test for A, B, and legacy B_ONLY query results.
+- Removed impossible `B_ONLY` choices from Screener and Signal History UI; clarified A+B / A-only labels in Signal History and Overview. Overview legacy-count presentation was removed where it could imply a current candidate category.
+- Normalized Signal History displayed category labels through the existing Delivery category formatter so persisted legacy rows are not presented as current eligibility.
+- EOD Delivery Quantity Ratio calculation now receives the same unavailable archive-session evidence as the Screener caller; added regression coverage for the archive gap.
+- No Stock Selection rules, thresholds, filters, tier criteria, Delivery A/B qualification rules, RVOL calculation thresholds, or eligibility behavior were intentionally changed.
+
+### Verification and closure
+- Final source head: `9c2c71f55cac26c041acc6a7b74f5a8f5d4a8ab0`.
+- Focused audit workflow Run `48025389617` on exact head `9c2c71f`: **SUCCESS** — Typecheck, Lint, Funnel fixture-contract regression tests, Market-aligned RVOL source-calendar regression tests, EMA21/RSI14 series-provenance regressions, and independent Build all passed.
+- Full CI Run `48025389623` on exact head `9c2c71f`: **SUCCESS** — NSE Security Master validation, Typecheck, Lint, full repository unit/regression suite, and production Build all passed.
+- **Module 8 — T1/T2/T3 classification and display consistency: AUDIT + FIX + FOOTPRINT VERIFIED.**
+- This closure is scoped to Module 8; other modules in the sequential audit plan remain unaudited/open.
+- PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Do not merge until every required module audit is complete and has a verified footprint.
+
+## Module 9 — Final Swing Selection / Ranking — VERIFIED (2026-12-08)
+
+### Scope and source-to-UI trace
+- Traced recommendation route `server.ts` (`GET /api/bot/recommendations`) through `server/swingBotEngine.ts` (`recommendStocksWithOpenAnalysis()` and `buildOpenSourceResearchBrief()`), response schema `src/types/trading.ts`, and card rendering `src/components/RecommendedPicksPanel.tsx`.
+- Confirmed existing candidate prefilter: `liquidityPass`, `fundamentalPassCount >= 4`, and validated Delivery A/B. Existing pre-score weights and top-20 pre-score pool remain unchanged.
+- Confirmed current ranking order remains strict tier first (`ALL_FILTER_PASS` before `HIGH_CONFLUENCE_WATCH`), then descending confluence score; candidate analysis runs in chunks of four and exceptions are skipped. API limit behavior remains default 8 and bounded to 4–12.
+- Final confluence-score inputs and existing formula were traced to their bot/fundamental/tier/Delivery/RVOL/U-Turn/entry-trigger evidence; no score formula, gate, threshold, or tie-order rule was changed. Equal score ties continue to use existing stable source order; no new tie-breaker was introduced.
+
+### Findings and fixes
+- Response/UI count semantics were conflated: the pre-score candidate count, completed bot-analysis count, and strict-pass count among the limited returned picks were not separately named. Added `successfullyAnalyzedCount` to `RecommendedStocksResponse`, retained `scannedUniverseCount` for the pre-score pool, and extracted `summarizeRecommendedStocksCounts()`; UI labels now distinguish all three scopes. Empty-result state also exposes candidate/analysis counts and regime.
+- The `ALL FILTERS PASS` badge overstated evidence: `phase3Fundamentals.hardRejectPass` means no hard gate failed and minimum availability is satisfied (at least 3 available gates for non-IPO, 1 for IPO), not necessarily all seven gates available. Badge now says “AVAILABLE FUNDAMENTAL HARD GATES PASS”; passed/failed chips show pass count against available evidence (and available count out of seven).
+- Recommendation filter chips previously displayed only first 6 pass and first 3 fail/missing indicators without disclosing truncation. UI now shows “+N more” counts.
+- No stock-selection rules, pre-score weights, confluence formula, tier priority, eligibility conditions, thresholds, or ranking behavior were changed.
+
+### Files changed
+- `server/swingBotEngine.ts`
+- `src/types/trading.ts`
+- `src/components/RecommendedPicksPanel.tsx`
+- Added `server/recommendedStocksCounts.test.ts`
+
+### Verification and closure
+- Final source head: `3fe11203478356bc50afe1a73afb32abd0b34100`.
+- Focused workflow Run `48028629773` on exact head `3fe1120`: **SUCCESS** — Typecheck, Lint, Funnel fixture-contract regression tests, Market-aligned RVOL source-calendar regression tests, EMA21/RSI14 and series-provenance checks, and independent Build passed.
+- Full CI Run `48028629630` on exact head `3fe1120`: **SUCCESS** — NSE Security Master validation, Typecheck, Lint, full repository test suite, and production Build passed.
+- The count-semantics regression tests are confirmed green in Full CI Run `48028068866` (source-equivalent head `fa0ab96`): `375 passed, 0 failed, 2 skipped`; test logs specifically show both recommendation-count tests passing. The later exact-head Full CI also passed.
+- **Module 9 — Final Swing Selection / Ranking: AUDIT + DISPLAY FIX + FOOTPRINT VERIFIED.**
+- PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Proceed sequentially to Module 10; do not merge until every required module audit and footprint is complete.
+
+## Module 10 — Entry / SL / Target / R:R — VERIFIED (2026-12-08)
+
+### Scope and source-to-UI trace
+- Traced EOD Signal History levels from `server/nsePipeline.ts` (`EntryZoneLow/High`, `StopLoss`, target price, `Target/RiskReward`) through `src/components/SignalsView.tsx` and `src/App.tsx` into `src/components/RiskCalculatorView.tsx`.
+- Traced Risk Calculator request/response through `server.ts` and `server/riskControls.ts`; the UI reports the backend's exact entry-to-stop reward:risk.
+- Traced Stock Detail action plan from `src/utils/stockActionPlan.ts` into `src/components/StockDetailView.tsx`, including the visible Target 1/Target 2 levels, the Quick Paper BUY target, and the Size Position prefill.
+- Traced BotView phase-7 risk levels from `server/swingBotEngine.ts` to `src/components/BotView.tsx`, including price-seam quarantine and the quick risk-sizer modal.
+- Traced Recommended Picks risk-plan text in `server/swingBotEngine.ts` / `src/components/RecommendedPicksPanel.tsx` against the Paper BUY entry-price source.
+
+### Findings and fixes
+- Signal History's target R:R text was hardcoded to `2.0R` using EOD close, while its Size Trade prefill uses `EntryZoneHigh`. Added `server/rewardRisk.ts` and calculate actual R:R from the same entry-zone-high, stop, and target passed to Risk Calculator. The existing scanner `stopDistancePct` metric remains unchanged because it participates in scanner evaluation; its UI now labels it as EOD scanner basis and explains that it differs from exact Risk Calculator stop distance.
+- Stock Detail action-plan R:R used the ₹0.50 minimum risk/share floor as its displayed denominator. Target construction retains that existing floor; displayed R:R now uses actual entry-to-stop distance to align with Risk Calculator. One-decimal rounding now stabilizes floating-point midpoint drift. Added regression tests for the floor-active case and long-side level ordering.
+- Quick Paper BUY target was not explicitly visible despite being the target sent by the action plan. It is now displayed with its reference-price R:R; Size Position prefill receives the same action-plan target. Quick Paper BUY fails closed when entry/stop/target ordering is invalid rather than substituting synthetic fallback levels.
+- Risk Calculator prefill used truthy `||` defaults, which could replace a zero/invalid prefill with plausible demonstration prices; a missing target could also retain a stale previous target. Added `src/utils/riskCalculatorPrefill.ts` so demo defaults apply only with no prefill, invalid values remain visible for backend fail-closed validation, and absent targets clear stale state. Unprefilled sample values are explicitly labeled illustrative; some stock-prefill paths default to +15%, while Signal History target may be N/A.
+- Risk Calculator previously retained the prior result while inputs changed or a request/parse failed. It now clears stale results, shows a recalculation state, and displays an unavailable message rather than stale sizing.
+- BotView's Risk Sizer modal had no open trigger. Restored its entry points in desktop Actions and mobile cards; it is disabled for an unverified corporate-action seam. The modal shows its EOD as-of date, uses EOD-close and swing/8–12% stop labels (not the incorrect ATR label), and displays entry/SL/target prices to two decimals.
+- BotView quick risk sizing now uses `src/utils/riskSizer.ts` and fails closed for non-positive/non-finite capital/risk/entry/stop or stop at/above entry. Invalid quantity/position value shows N/A. A note clarifies that this simple sizer does not apply single-position, sector, or total-exposure caps; the full Risk Calculator does.
+- BotView phase-7 risk levels are shown as N/A and the Risk Sizer is disabled when the price seam is unverified; the underlying quarantined risk values are not presented as trusted levels.
+- Recommended Picks risk-plan text previously called its EOD close a “Paper Entry”; it now labels it EOD Reference Entry and discloses that Paper BUY may use a live quote override. Paper BUY quantity is not sent by the client and the live-entry execution/sizing behavior is deferred to Module 11.
+- The legacy `B_ONLY` category is still included in the existing Stock Action Plan strong-delivery stance condition. This stance logic was preserved under the explicit selection-rule freeze; Stock Detail now surfaces a “Legacy Delivery B_ONLY” warning rather than silently treating it as current A/B evidence. No stance criterion was changed.
+- No stock-selection filters, scoring formulas, tier criteria, signal thresholds, or target-construction floors were changed.
+
+### Files changed
+- `server/nsePipeline.ts`
+- Added `server/rewardRisk.ts` and `server/rewardRisk.test.ts`
+- Added `server/riskControls.test.ts`
+- `server/swingBotEngine.ts`
+- `src/App.tsx`
+- `src/components/BotView.tsx`
+- `src/components/RiskCalculatorView.tsx`
+- `src/components/SignalsView.tsx`
+- `src/components/StockDetailView.tsx`
+- `src/utils/stockActionPlan.ts`
+- Added `src/utils/riskSizer.ts` and `src/utils/riskSizer.test.ts`
+- Added `src/utils/riskCalculatorPrefill.ts` and `src/utils/riskCalculatorPrefill.test.ts`
+- `tests/stockActionPlanAndChartData.test.ts`
+
+### Verification and closure
+- Final source head: `9f9a0852e4700221c36ada00db1f32186d9030ed`.
+- Focused workflow Run `48034177001` on exact head `9f9a085`: **SUCCESS** — NSE Security Master, Typecheck, Lint, targeted regression checks, and independent Build passed.
+- Full CI Run `48034176710` on exact head `9f9a085`: **SUCCESS** — official NSE Security Master validation, Typecheck, Lint, full repository tests, and Production Build all passed. Test log: `390 passed, 0 failed, 2 skipped`.
+- Interim Full CI Run `48033137717` on `7a46007` exposed a one-decimal R:R floating-point midpoint regression; the rounding stabilizer fixed it, and exact-head full CI subsequently passed.
+- **Module 10 — Entry / SL / Target / R:R: AUDIT + DATA/UI FIX + FOOTPRINT VERIFIED.**
+- Deferred boundary observations for Module 11: Paper BUY may refresh entry price with a live quote while stop/target are plan-generated; recommended-pick suggested-size percentage is display-only in the client payload; actual quantity/exposure-cap behavior requires the Module 11 execution audit.
+- PR #43 remains Draft/Open/Unmerged; `main` remains unchanged. Proceed sequentially to Module 11; do not merge until every required module audit and footprint is complete.
+
+## Module 11 — Capital Allocation / Paper Trading
+
+### Source-to-UI audit scope
+Reviewed Paper BUY entry-price selection/provenance, default and explicit quantity allocation, four-open-position and ₹1 lakh total exposure enforcement, Paper SELL exit facts/realized metrics, client-vault sync/restore, JSON persistence/backup validation, portfolio analytics, and Paper Trading UI display.
+
+### Findings and fixes
+- Browser local-vault ISO date validation had over-escaped regex tokens, rejecting valid ISO dates/timestamps. Corrected the regexes and added calendar/time round-trip validation.
+- Client-to-server restore sanitization previously supplied defaults for missing execution facts (date/source/strategy) and could normalize incomplete closed records. Restore now fails closed for missing/invalid entry/exit price provenance, dates/timestamps, strategy attribution, risk levels, and exit chronology; closed P&L metrics are recomputed from validated entry/exit facts.
+- Server persisted-paper-trade file validation previously checked only the top-level object. It now validates each trade’s required facts and ensures stored realized P&L/Pct/R-multiple match recomputed values. Corrupt non-empty stores fail closed when no valid backup exists rather than silently presenting an empty portfolio.
+- Client-only OPEN trade restoration previously bypassed the existing allocation resolver. Restore now reuses the same four-open-position and ₹1 lakh total exposure guards; an invalid restore is rejected before the JSON store is written.
+- Paper SELL could concatenate entry and exit notes beyond the client/server sanitizer’s accepted limit. Combined notes are now capped at 600 characters so valid closed records remain reloadable.
+- Browser vault closed-trade realized P&L, realized percentage, and R multiple are recomputed from validated execution facts instead of trusting inconsistent cached metrics.
+- Paper Trading’s “Today’s P&L” KPI previously combined today’s realized closed-trade P&L with open-position MTM measured since entry, mixing periods. The headline and ROI now use only today’s realized trades; open MTM is separately labeled “since entry” and displays N/A when marks are incomplete.
+- Profit Factor previously used an arbitrary 99 sentinel when gross loss was zero. The sentinel was removed; the API carries an explicit infinite-PF state and the UI renders infinity only when gross profit exists and gross loss is zero.
+- Existing allocation behavior was preserved: auto quantity uses the ₹25,000 default position allocation; explicitly supplied quantities may exceed that per-position default but remain bounded by the four-open-position and ₹1 lakh total open-portfolio caps. This behavior is encoded in existing allocation tests and was not changed.
+- No NSE V8 stock-selection filters, scoring/ranking formulas, tier criteria, signal thresholds, or selection behavior were changed.
+
+### Files changed
+- server/paperTradeStore.ts
+- server/paperTradeSync.ts
+- Added server/paperTradeStore.test.ts
+- server/paperTradeSync.test.ts
+- src/utils/paperTradeClient.ts
+- src/utils/paperTradeClient.test.ts
+- Added src/utils/paperTradeClientStats.ts
+- Added src/utils/paperTradeClientStats.test.ts
+- src/components/PaperTradingPanel.tsx
+- src/types/trading.ts
+- Added .github/workflows/paper-trade-focused.yml
+
+### Verification and closure
+- Final code verification head: 54f9b8783a13a8962166c6616c948c49d7d77db7.
+- Full CI Run 48045138143 on exact head 54f9b87: SUCCESS — official NSE Security Master validation, Typecheck, Lint, full repository tests (428 passed, 0 failed, 2 skipped), and Production Build passed.
+- Paper Trading focused workflow Run 48045127954 on exact head 54f9b87: SUCCESS — Typecheck, Lint, Paper Trading execution/allocation/provenance/sync/vault regressions, and independent Build passed.
+- EMA21/RSI14 focused workflow Run 48045138370 on exact head 54f9b87: SUCCESS.
+- Module 11 — Capital Allocation / Paper Trading: AUDIT + DATA/UI FIX + FOOTPRINT VERIFIED.
+- PR #43 remains Draft/Open/Unmerged; main remains unchanged. Proceed sequentially to Module 12 — Dashboard / Data Refresh; do not merge until all required module audits and footprints are complete.
+
+
+
+## Module 12 — Dashboard / Data Refresh (in progress)
+
+### Current source review and findings
+- Reviewed `src/App.tsx`, `src/components/OverviewView.tsx`, `src/components/RecommendedPicksPanel.tsx`, `src/components/InstitutionalFootprintDashboard.tsx`, and `src/utils/scannerReloadNotice.ts`.
+- Global Full Scanner Reload calls `POST /api/scanner/reload-all`; on successful response it awaits the overview reload and increments `scannerReloadSeq` and `stockRefreshSeq`. If the request errors after a partial server refresh, it still triggers view refresh and surfaces an error/partial completion notice.
+- Scanner-dependent mounted views receive `scannerReloadSeq`; Paper Trading receives it through its external sequence. Watchlist also reloads on scanner/stock sequence changes.
+- Recommended Picks loads recommendations initially and whenever `externalReloadSeq` changes; a manual rerun uses the same loader.
+- Institutional Footprint’s effect derives force-refresh when the external sequence is already >0 at mount, so opening the tab after a prior global reload does not rely on an event that occurred while unmounted. Manual Run Fresh Scan also calls the force-refresh path.
+- Notice utility is fail-warn oriented: unconfirmed reload, missing/partial Bhavcopy health, unavailable dates, incomplete minimum backfill, and archive persistence status are surfaced rather than presented as a clean success.
+- No Stock Selection logic, criteria, scoring, or thresholds changed in this module.
+
+### Verification
+- Dashboard refresh focused workflow Run 48049688699 on source head a8d8481: SUCCESS (Typecheck, Lint, NSE pipeline reload/warmup concurrency regression, scanner reload notice tests, fundamental refresh notice tests, Bhavcopy health display tests).
+- Independent Build in the same focused workflow: SUCCESS.
+- Full CI Run 48049688673 on exact source head a8d8481: SUCCESS; CI job completed green.
+- Latest PR checks for source head a8d8481: Dashboard focused, EMA21/RSI14 focused, Paper Trading focused, and Full CI all SUCCESS.
+- Review limitation: GitHub Actions checks validate type/lint/test/build behavior, but no connected live browser session/runtime manual interaction evidence has been obtained in this pass. Module 12 remains IN_PROGRESS until this remaining UI behavior evidence and audit closure footprint are completed.
+- PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not merge or begin another module before Module 12 is fully closed.
+
+### Module 12 — Dashboard / Data Refresh: continued server-to-UI trace
+
+- Reviewed `server.ts` Full Scanner Reload route: it performs the 200-session archive continuity audit, conditional backfill toward 220 sessions, 30-day Bhavcopy catch-up, awaited `nsePipeline.reloadAsync()`, T1/T2 snapshot sync, forced 30-day bulk/block-deal sync, and returns the resulting latest-session, session-count, Bhavcopy-health, unavailable-date, backfill, and archive-persistence evidence.
+- The route sets `reloaded: true` only after the awaited pipeline reload and bulk/block-deal sync complete. A thrown later-stage error returns HTTP 500; client `parseJsonResponseSafe` rejects non-OK responses, so the UI takes the partial-failure warning path rather than displaying a false success.
+- Verified `reloadAsync()` serializes concurrent reload calls through `reloadPromise`, waits for an existing warmup, resets state, awaits the new pipeline load, and clears the in-flight promise in `finally`.
+- Verified the global reload UI awaits its POST response, refreshes overview, increments scanner and stock refresh sequences, and refreshes visible dependent views even when the POST fails after partial server work. Overview's own Bhavcopy action follows the same endpoint and refreshes its dependent views.
+- `parseJsonResponseSafe` rejects HTML, malformed JSON, and non-2xx responses; therefore an HTML fallback or server error cannot be interpreted as a successful reload payload.
+- No stock-selection criteria, thresholds, scoring, ranking, or eligibility logic was changed in this audit pass.
+- Remaining gate: connected-browser/manual runtime interaction is still unavailable in this session. Code-path review and CI do not substitute for confirming the deployed UI's real POST/auth behavior and visible post-refresh data. Module 12 remains IN_PROGRESS; do not merge PR #43 or start the next module until this gate is evidenced and the audit is closed.
+
+
+### Module 12 — Dashboard / Data Refresh: auth and browser-session follow-up
+
+- Traced the reload endpoint protection: `POST /api/scanner/reload-all` is guarded by `adminAuth.requireAdminAuth`. The client calls it through `authFetch`; a 401 opens the admin unlock/setup modal, and a successful unlock retries the original request with the in-memory bearer token. Cancelling unlock leaves the 401 to the existing safe error/partial-refresh path. The UI therefore does not silently bypass the server's admin gate.
+- Reviewed `scannerReloadNotice.test.ts`: green status requires explicit `reloaded: true`, complete Bhavcopy continuity, no historical unavailable dates, no unmet 200-session backfill, and archive dispatch `TRIGGERED`. Tests cover expected-not-yet-published current EOD, historical missing dates, missing/incomplete health, unmet backfill, unconfirmed reload, and failed archive dispatch.
+- Connected browser read access is now available. The selected tab is `https://nse-v8-ecms-research.ai.studio/`; the rendered dashboard reports Latest EOD 2026-12-07 and 229 cached NSE sessions. This is an observation of the AI Studio app tab, not proof that the exact PR #43 branch build is deployed there.
+- Browser connector in this session exposes tab listing and page reading only; it cannot click the Reload Scanner control or inspect its POST response. Therefore deployed runtime/auth interaction and post-reload visible-data verification remain an explicit manual gate; do not mark Module 12 complete from the read-only page snapshot.
+- Source head `a8d8481`: Dashboard refresh focused Run 48049688699, EMA21/RSI14 focused Run 48049688749, Paper Trading focused Run 48049688935, and Full CI Run 48049688673 all completed SUCCESS. The subsequent audit-ledger-only commit `7982518` has no new PR-event status record; no production source changed.
+- No stock-selection logic, criteria, thresholds, scoring, ranking, or eligibility behavior was modified. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Module 12 remains IN_PROGRESS until the runtime gate is evidenced and its closure footprint is recorded.
+
+
+### Module 12 — latest verification refresh (after audit-footprint commit)
+
+- Audit-footprint commit `0844cfd2d5328770e1fbc19c78be7119bc0f8a3f` was checked on PR events. All four checks completed SUCCESS on this exact commit: Dashboard refresh integrity Run 48052894260, EMA21/RSI14 focused Run 48052894293, Paper Trading focused Run 48052894244, and Full CI Run 48052894254.
+- Reopened the connected dashboard tab after the power interruption. The read-only page snapshot now reports Latest EOD 2026-12-08, 230 cached NSE sessions, Mainboard Universe 2,425, and 15 Tier 1 & Tier 2 setups (9 T1 Ready, 6 T2 Accum). This differs from the earlier 2026-12-07 / 229-session snapshot and shows the page's displayed state has refreshed since that earlier observation; it does not independently prove source-data validity or PR-branch deployment.
+- The page exposes Reload Scanner, Sync Bhavcopy, and Unlock controls. The available browser connection still provides page reading only, not click/action or network-response inspection. Thus the live POST + admin-unlock + post-action data verification gate remains outstanding.
+- Module 12 stays IN_PROGRESS. Do not merge PR #43, alter main, or start another module until the reload interaction is verified and the closure footprint is recorded. Stock-selection logic remains untouched.
+
+### Module 12 — Bhavcopy archive repository configuration follow-up (2026-12-08)
+
+- Read the connected dashboard again: Latest EOD 2026-12-08, 230 cached NSE sessions, continuity COMPLETE, and the UI notice still reports that the Bhavcopy archive repository configuration is invalid.
+- Traced the exact warning to `server/githubBhavcopyArchive.ts`: the dispatch path accepted only a bare `owner/repository` value, while a deployment secret may also be supplied as a GitHub HTTPS or SSH clone URL. The actual Google AI Studio secret value is not visible through the connected browser and has not been inspected; therefore the precise configured value remains unconfirmed.
+- Updated archive dispatch and the public archive reader to normalize valid `owner/repository`, `https://github.com/owner/repository.git`, and `git@github.com:owner/repository.git` inputs to the canonical GitHub API repository path. Unsupported hosts and malformed values still fail closed.
+- Added a regression test proving an HTTPS clone URL is normalized before the workflow-dispatch API request. Existing bare owner/repository dispatch coverage remains.
+- Files changed: `server/githubBhavcopyArchive.ts`, `server/githubBhavcopyReader.ts`, `server/githubBhavcopyArchive.test.ts`.
+- Change commits on the existing audit branch: `e1db0a2`, `af5cee6`, `b6c2de4` (sequential commits; no main-branch change).
+- CI evidence for final code commit `b6c2de4` is not yet available: the commit-specific PR and push workflow queries returned no runs, and combined status returned no checks. Do not claim tests passed until a workflow run is observed.
+- Runtime verification remains outstanding: after a deployment containing this fix, re-run Full Scanner Reload and confirm archive dispatch becomes TRIGGERED (or inspect the resulting explicit GitHub permission/workflow error). Do not infer the hidden secret's value.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not start another module or merge before runtime verification, CI, and the final closure footprint are complete. Stock-selection logic and thresholds remain untouched.
+
+- Additional follow-up: inspected the archive workflow on both the audit branch and `main`; `.github/workflows/bhavcopy-archive.yml` exists on `main`, supports `workflow_dispatch`, checks out `main`, validates recent Bhavcopy continuity, prunes to the latest 220 sessions, and commits only the archive directory. `.env.example` confirms the expected repository, workflow, ref, and token secret names; it requests Actions read/write permission for the fine-grained token.
+- Added another regression test for SSH clone URL normalization and rejection of unsupported repository hosts. Commit: `39beaa5`.
+- This code review does not reveal the actual deployed secret value or token permission. The live archive dispatch still needs to be checked after the updated server code is deployed. No CI run has yet been observed for these latest commits.
+
+
+### Module 12 — GitHub archive reader regression coverage follow-up (2026-12-08)
+
+- Identified a test-coverage gap: HTTPS/SSH repository URL normalization had dispatch-helper regression coverage, but the public GitHub archive reader had no dedicated test file for the same input forms.
+- Added `server/githubBhavcopyReader.test.ts` with isolated temporary-directory tests proving: (1) GitHub HTTPS clone URL normalizes to the canonical GitHub API repository path and a valid Bhavcopy is downloaded, (2) GitHub SSH clone URL does the same, and (3) unsupported hosts return `NOT_CONFIGURED` without making a network request.
+- The test fixture builds a 110-row CSV with the expected NSE Bhavcopy header/date and exercises the reader's actual validation + local-write path; it does not modify production selection behavior.
+- Test file commit: `cf63b4a9475ce8555cc4364b6e11cd52ff4cb40e` (audit branch only).
+- The earlier Full CI run `48055854505` was still in progress on parent source head `e9430a5` when last checked; its status does not verify this new test commit. A fresh CI run for the new head must complete before claiming PASS.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Runtime deployment/reload evidence remains outstanding. No stock-selection logic, thresholds, ranking, eligibility, or scoring was changed.
+
+### Module 12 — calendar-date validation follow-up (2026-12-08)
+
+- Date-path review covered IST date derivation, ISO calendar validation, Bhavcopy filename date parsing, NSE trading-day classification, expected EOD session selection, and CSV DATE1 parsing.
+- Found a fail-open edge case in exported `isNseTradingDay()`: it checked only the YYYY-MM-DD shape before constructing a JavaScript Date, so impossible dates such as `2026-02-31` could roll into March and be classified as a trading day.
+- Corrected the guard to reuse strict `isValidCalendarIso()`; impossible dates now fail closed while valid leap dates remain accepted.
+- Added regression coverage in `tests/nsePipeline.test.ts` for impossible month/day values and a valid leap day.
+- Source commit: `7c1940b8996bab283c3eb0f54b156c88f3fad641`; test commit: `a02304576b30e931ad6fefdd68b27aa1e34482ae` (audit branch only).
+- CSV `DATE1` parser already validates real calendar dates; Bhavcopy filename parser also uses strict calendar validation. IST date conversion uses a fixed +05:30 offset, appropriate for India.
+- Remaining date review: EOD publication-time boundary and the user-visible pending-publication message need a focused test/behavior check; do not claim all date handling is closed yet.
+- New CI on test commit `a023045` is running; no PASS claim until exact-head CI completes. PR #43 remains Draft/Open/Unmerged; `main` unchanged.
+- Additional EOD-boundary review: `resolveLatestExpectedEodDate()` computes IST minutes but the current default decision is based on whether today's Bhavcopy is already cached; the calculated time is not used. This avoids prematurely marking today's file missing before publication, but after the expected publication window a still-missing EOD can remain outside the expected-session continuity set. `syncLatestBhavcopiesCatchup()` separately emits a pending-publication note when today's file is unavailable. Treat this as an open date/continuity behavior requiring deterministic tests at pre-publication and post-publication boundaries before changing it; no threshold or stock-selection rule has been altered.
+- CI recheck on source/test commit `a023045`: focused Dashboard, EMA21/RSI14, and Paper Trading workflows all SUCCESS; full CI run `48057623561` remains `in_progress` in unit/regression tests, with build pending. Do not close Module 12 or merge PR #43 yet.
+
+
+### Module 12 — deterministic NSE EOD publication boundary fix (2026-12-08)
+
+- Completed the previously open time-boundary review in `resolveLatestExpectedEodDate()`.
+- Root cause: the resolver calculated IST minutes but did not use them. With no explicit `asOfEodClosed`, today's session was included only when today's Bhavcopy was already cached; therefore an absent current-day EOD file could remain outside the expected-session continuity set even after the normal NSE publication window.
+- Updated the default behavior: before ~18:00 IST, today's trading session is not marked missing unless its Bhavcopy is already validated/cached; from ~18:00 IST onward, today's trading session is included in the expected continuity set. Explicit `asOfEodClosed: true/false` continues to override the clock-derived default.
+- Added an injectable `now` argument to the resolver and exported it for deterministic unit testing; production callers continue using the real clock by default.
+- Added regression tests for 17:59 IST, 18:00 IST, an already-cached current-day Bhavcopy before publication, and both explicit EOD override values.
+- Source commit: `7d2542c`; test commit: `10288d5` (audit branch only).
+- This is date/continuity behavior only. No stock-selection criteria, thresholds, scoring, ranking, eligibility, or signal rules were changed.
+- CI for the new exact test head is pending; do not claim PASS until the full workflow completes.
+- Clarification on the earlier Full CI failure `48057623561`: its checkout was the older PR merge snapshot `61007b7` (branch head `e56b4ea`), not the later date-validation commit. The exact `a023045` merge snapshot `82271cf` completed Full CI successfully in run `48057535634` (447 passed, 0 failed, 2 skipped; build passed). This does not substitute for CI on the new publication-boundary commits.
+- Module 12 remains IN_PROGRESS. Runtime deployment/reload evidence and final closure footprint remain outstanding. PR #43 remains Draft/Open/Unmerged; `main` unchanged.
+
+
+### Module 12 — exact-head CI confirmation and runtime gate (2026-12-08)
+
+- Full CI Run `48059459640` on exact test commit `10288d5f85a34bef270af0da5106b4ae6313a429`: SUCCESS. All observed stages completed: official NSE security-master validation, Typecheck, Lint, unit/regression tests, and production build.
+- Focused Dashboard refresh integrity Run `48059459622`: SUCCESS.
+- Focused EMA21/RSI14 audit Run `48059459762`: SUCCESS.
+- Focused Paper Trading integrity Run `48059459676`: SUCCESS.
+- The EOD boundary regression cases are therefore CI-verified on the exact test commit: 17:59 IST, 18:00 IST, cached current-day file before publication, and explicit true/false overrides.
+- Added a separate runtime follow-up record at `audits/module-12-ci-runtime-followup-2026-12-08.md`, commit `1cbb15c8cbf9b38f0141c8f82d5fcb9ce6dd7bdf`.
+- Re-reviewed archive dispatch tests: bare repository, HTTPS clone URL, SSH clone URL, unsupported host rejection, and safe HTTP 403 reporting are covered. Re-reviewed archive reader tests: HTTPS/SSH normalization and unsupported-host no-request behavior are covered. The workflow on `main` supports `workflow_dispatch`, writes only the archive directory, and targets `main`.
+- Runtime is still NOT VERIFIED: the last readable AI Studio snapshot showed EOD 2026-12-08, continuity COMPLETE, 230 sessions, but still displayed `Bhavcopy archive repository configuration is invalid.` The connected browser context became unavailable during this follow-up, and no Reload Scanner click/POST response or deployed-branch confirmation was obtained.
+- The actual AI Studio secret value and token permission remain unknown. Do not request or expose the token. If the warning persists after deployment, verify only the non-secret repository setting is canonical `digitalmf78-pixel/Stock-under-observation-`; for HTTP 403, verify the fine-grained token has Actions read/write permission and repository access.
+- The audit-ledger update itself has no observed workflow run; do not represent that docs-only commit as independently CI-verified. The production source/test commit above is CI-green.
+- Module 12 remains IN_PROGRESS until deployed runtime reload and archive dispatch are evidenced and final closure is recorded. PR #43 remains Draft/Open/Unmerged; `main` unchanged. Do not merge or begin another module before the runtime gate closes. No stock-selection logic, thresholds, scoring, ranking, eligibility, or signal rules changed.
+
+
+### Module 12 follow-up — reload UI path static review (2026-12-08)
+- Re-reviewed the protected /api/scanner/reload-all route and the App.tsx full-reload handler. Server sequence is pre-audit → conditional 200/220-session backfill → 30-day catch-up → awaited pipeline reload → T1/T2 snapshot sync → forced bulk/block sync → health + archive-dispatch response.
+- Client sequence uses authenticated fetch and safe JSON parsing; successful responses refresh overview and increment scanner/stock refresh sequences. Partial failures still attempt a visible-state refresh and show an error.
+- Notice remains fail-closed: only confirmed reload + COMPLETE continuity + no historical unavailable dates + no unmet 200-session backfill + archive dispatch TRIGGERED can show green.
+- Reconfirmed reload sequence propagation to Screener, Signals, Stock Detail, Bot, No-Chase, T2T, IPO, Catalysts, Institutional Footprint, Recommended Picks and Paper Trading.
+- Detailed footprint: audits/module-12-ci-runtime-followup-2026-12-08.md, commit 7f34fb87c86ff0e20c8e368bac34f409de46a617.
+- Static review only; deployed runtime and manual Reload Scanner POST remain unverified. Module 12 remains IN_PROGRESS; PR #43 Draft/Open/Unmerged; main unchanged; no other module started.
+
+
+### Module 12 — previously performed reload / archive runtime follow-up (2026-12-08)
+- User confirmed Reload Scanner had already been performed; no repeat action requested.
+- Latest read-only AI Studio snapshot: EOD 2026-12-08, continuity COMPLETE, 230 sessions, admin unlocked; archive warning still says repository configuration is invalid.
+- Current `main` head `0b2da0e127155e0847365d9929173e7d4f90b831` has no associated `workflow_dispatch` run in the queried GitHub Actions history. No successful archive dispatch or HTTP 204 response is evidenced.
+- Deployment source revision remains unknown from the read-only browser snapshot, so the warning may be from a stale deployed build or a malformed non-secret repository setting. The audited branch already includes HTTPS/SSH URL normalization; do not re-run the user's reload action.
+- Detailed footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+- Module 12 remains IN_PROGRESS — code CI green; runtime archive persistence gate open. PR #43 remains Draft/Open/Unmerged; `main` unchanged. No other module started.
+
+
+### Module 12 — latest main-head chart integration audit (2026-12-08)
+- Reviewed main commit `f6cea27a4af4729441a01239fab8ed54d1dff369` chart integration (candlestick, EMA20/50, trade-level mapping, autoscale, App symbol navigation override) and related tests. No stock-selection logic modification found in the reviewed chart feature paths.
+- Chart-specific test cases are green in CI logs. Main-head overall CI has the same 10 failing suite set as its prior main base CI; failure areas are pre-existing delivery/calendar integrity, tier/funnel, and zero-volume RVOL assertions. Audit branch has addressed those failures in its earlier verified CI state.
+- Data inventory: main tree has 229 Bhavcopy CSV sessions (9 over 220); audit branch tree has exactly 220. No main-tree delivery CSV exceeds 50 MB.
+- PR #43 branch/main diverged by 299 ahead / 1 behind; current GitHub mergeability false. Do not merge until branch-base sync, fresh full CI, and runtime archive gate pass.
+- Detail footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+### Module 12 — fresh branch/main recheck and footprint (2026-12-08)
+- Rechecked PR #43 / compare: branch head at recheck `4de8223c5e9a03f531aa3c9505cc7a851985f8f1`, current main `f6cea27a4af4729441a01239fab8ed54d1dff369`; diverged 301 ahead / 1 behind, PR mergeable=false. No merge attempted.
+- Inspected the main intervening commit file inventory. It contains live-data/cache/snapshot/signal-history and backup updates alongside chart/UI code, so integration needs careful data/cache reconciliation; blindly merging risks overwriting fresher main-side persisted data.
+- Latest detailed audit footprint commit: `febdf3e7f36749d379e7c71fbb4bc22502674615`, file `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+- Module 12 remains IN_PROGRESS; runtime archive evidence and safe branch reconciliation/fresh CI/mergeability remain open. No other module started; main untouched; selection logic unchanged.
+
+
+### Module 12 — precise Bhavcopy retention reconciliation footprint (2026-12-08)
+- Audited recursive Git trees at audit branch checkpoint `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f` and main `f6cea27a4af4729441a01239fab8ed54d1dff369`; trees were not truncated.
+- Dated Bhavcopy inventory: main 229 sessions; audit branch 220 sessions. Audit branch's 220 are exact SHA-identical overlap with main. Main's only nine branch-missing sessions are the older dates Jan 1, 2, 5, 6, 7, 8, 9, 12, 13 2026; no newer main-only or overlapping-SHA-different delivery files. Audit branch retained the latest 220 through 30 Nov 2026.
+- Largest delivery CSV = 407,825 bytes (~0.39 MiB); no delivery CSV crosses the 50 MB ceiling. Delivery-data retention reconciliation concern is resolved, but broader non-delivery cache/snapshot/backup reconciliation remains required.
+- PR #43 head at checkpoint `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`; compare is diverged 303 ahead / 1 behind; mergeability false. No exact-head CI runs/statuses observed; application-code CI PASS remains last evidenced at `a8bfb360adbe84dc412701d642f4f48b0232f64f`. Runtime archive dispatch evidence still open.
+- Module 12 only. Reload Scanner was already done by user—do not request repeat. PR remains Draft/Open/Unmerged; main unchanged; no selection logic change.
+- Detailed footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+### Module 12 — read-only AI Studio dashboard snapshot footprint (2026-12-08)
+- Current connected dashboard readout: Latest EOD `2026-12-08`; Cached 230 NSE sessions (`2026-01-01 to 2026-12-08`). Reload Scanner and Unlock admin controls are present in the page text.
+- Read-only browser context does not permit click or request/network inspection, and no Reload-result/continuity/archive-dispatch banner is exposed in the extracted snapshot. Therefore this readout alone cannot close runtime dispatch proof.
+- User has already said Reload Scanner was performed; do not ask them to repeat it. Runtime archive evidence remains pending; PR #43 remains Draft/Open/Unmerged, main unchanged, no other module.
+- Detailed audit footprint: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+## Module 12 — Main-branch drift reconciliation footprint (2026-12-08)
+
+### Read-only comparison checkpoint
+- Audit branch ref: `audit/ema21-rsi14-detail-regression`; latest documented audit footprint before this reconciliation note: `3c32a7a048e1691e10e84e1dc93de953e9d87f70`.
+- Current `main` ref observed: `f6cea27a4af4729441a01239fab8ed54d1dff369`.
+- GitHub compare reports the branch is diverged: audit branch ahead by 305 commits and behind by 1; merge base is `0b2da0e127155e0847365d9929173e7d4f90b831`. This is not merge-ready; do not merge or force-update main.
+- The single main-only commit includes nine older Bhavcopy sessions (Jan 1, 2, 5, 6, 7, 8, 9, 12, 13 2026), multiple research JSON caches and their `.bak` copies, historical signal session JSONs and backups, plus overlapping application paths: `server/nsePipeline.ts`, `src/App.tsx`, `src/components/BhavcopyCandlestickChart.tsx`, `src/components/CatalystGateView.tsx`, `src/components/InstitutionalFootprintDashboard.tsx`, `src/components/OverviewView.tsx`, `src/components/StockDetailView.tsx`, `src/types/trading.ts`, `src/utils/bhavcopyChartData.ts`, and `tests/stockActionPlanAndChartData.test.ts`.
+- Main-only cache/session changes are live persisted research state, not disposable build cache. They must be reconciled deliberately and without overwriting main's newer values. The audit branch and main have overlapping code edits; this note does not claim conflict resolution.
+- Combined status queries for observed main SHA and the latest audit footprint SHA returned no status entries. This is absence of reported checks, not CI PASS. Fresh exact-head CI evidence remains required.
+- Read-only file comparison of five shared paths confirms different contents on main and audit branch; broad first/last common-block comparison is not a semantic diff and is not sufficient to select merge hunks. No source or data changes were made in this reconciliation step.
+
+### Status / next gate
+- Module 12 remains IN_PROGRESS; main drift audit identified, reconciliation unresolved, runtime gate open, fresh exact-head CI not verified.
+- Keep selection logic, thresholds, tiers, scoring and signals unchanged. Keep main untouched. Continue precise path-level conflict reconciliation and cache/backup size/age audit before considering any merge.
+
+
+## Module 12 — Main-only commit #800 and research-cache retention review (2026-12-08)
+
+### Main-only commit content review
+- Reviewed main-only commit `f6cea27a4af4729441a01239fab8ed54d1dff369` (209 changed paths; 1 commit ahead of the recorded merge base).
+- Its application-code changes add EMA20/EMA50 fields to Stock Detail history and chart rendering, add chart trade-plan overlays sourced from existing Pre-Result / Institutional Footprint / Stock Action Plan data, and add chart autoscale/volume formatting helpers. The patch does not alter the stock-selection tier thresholds, ranking formula, candidate eligibility gates, or signal generation rules. These are user-visible chart/UI improvements and must not be discarded during reconciliation.
+- Main-only persisted research data is fresher than the audit branch for the sampled files: Bulk/Block deals last sync 2026-12-08 (2,610 records vs 2,607), Nifty benchmark latest 2026-12-08 (129 bars vs 128), T1/T2 snapshots through 2026-12-07 (24 dates vs 23 through 2026-12-04), catalysts sync 2026-12-08 vs 2026-12-05, signal-session status sync 2026-12-08 vs 2026-12-07. Preserve these newer main values; do not replace them with older branch snapshots.
+- Sampled research cache file sizes (main): bot screener ~0.38 MB, BSE map ~0.01 MB, bulk/block deals ~0.84 MB, catalysts ~0.16 MB, Indian fundamentals ~3.47 MB, live fundamental overrides ~5.84 MB, Nifty benchmark ~0.01 MB, T1/T2 snapshots ~0.75 MB, signal status ~0.09 MB. All sampled files are below the user's 50 MB per-file ceiling. No oversized cache found in this sample; full-tree byte-size inventory still required for every path.
+- `server/filePersistence.ts` explicitly preserves `.bak` recovery copies and reads them when a primary JSON is corrupt. Therefore the `.bak` files are not safe to mass-delete as disposable cache. Historical `data/signal_history/sessions/*.json` are per-session signal outcome history, not automatically disposable temporary cache. No deletion was performed. A one-month cleanup rule must target only verified transient cache classes and must not delete recovery backups, fundamental evidence, Bhavcopy history, or signal outcome history without a separate retention policy.
+
+### Main CI failure observed
+- Main commit `f6cea27a4af4729441a01239fab8ed54d1dff369` triggered CI run #800 (`48076586670`), completed FAILURE. Typecheck and lint passed; unit/regression stage failed with 10 subtest failures (359 passed, 10 failed, 2 skipped; build skipped after test failure).
+- Failing areas: delivery quantity baseline / off-calendar source date validation; tier classification and sequential funnel / A-B eligibility; market-aligned RVOL calendar integrity; zero-volume turnover/delivery baselines and pipeline CSV parsing. These are core regression tests, so main is not a green merge target at this checkpoint.
+- The #800 patch does not modify the corresponding deliveryClassifier, funnelClassifier, or technicalIndicators source/test files. The failure is therefore recorded as a main-branch baseline issue requiring comparison with the audited branch's known-green code, not attributed to the chart-only additions without evidence. Do not weaken or rewrite selection tests to make CI green.
+- The chart additions' own tests passed in run #800 (EMA20/50 standard-period/no-short-history tests, level mapping, and chart component rendering); this does not compensate for the unrelated 10 failures.
+
+### Status / next gate
+- Cache sample: size ceiling PASS for sampled files; retention safety REVIEW required; no deletions.
+- Main-only UI/chart work: preserve and reconcile, not yet integrated.
+- Main CI: FAIL (#800); audit-branch exact-head CI still not verified after the latest application-code checkpoint.
+- Module 12 remains IN_PROGRESS. Main untouched; PR remains unmerged; no stock-selection logic, thresholds, scoring, tiers, or signals changed.
+
+
+## Module 12 — Audited branch CI checkpoint vs main baseline (2026-12-08)
+
+- Exact audit application-code checkpoint `a8bfb360adbe84dc412701d642f4f48b0232f64f` has CI #799 PASS, plus focused EMA21/RSI14 #284 PASS, Paper Trading #87 PASS, and Dashboard Refresh #64 PASS.
+- Compared `a8bfb360...` to the subsequent application checkpoint `73836e8c4e82bb6e13f0cffde4790c89eb63fd8f`: GitHub reports only two audit documentation files changed (`AUDIT_PROGRESS.md` and `audits/module-12-ci-runtime-followup-2026-12-08.md`), with no application source/test changes. Later commits `cf09c689...` and `920787c...` are also audit-ledger-only documentation updates. Thus the code tree currently under review is unchanged from the exact green #799 code checkpoint; however GitHub did not report a new run for the docs-only heads.
+- Main CI #800 failure is not a clean apples-to-apples code regression from the main-only chart patch. Main and audit branch share identical `server/deliveryClassifier.ts` and `server/funnelClassifier.ts` blobs at this checkpoint, while their regression test files differ. The audited branch test fixtures explicitly correct the minimum valid EQ baseline sample (15 valid EQ sessions rather than 10), avoid a date that is in fact a valid NSE session, and assert the documented T3 fallback when DeliveryQty ratio is invalid while T1/T2 remain blocked. Branch `technicalIndicators.ts` also differs from main, and branch's #799 CI had passed. Do not copy main's stale test expectations over the audited branch, and do not change production selection criteria to satisfy stale tests.
+- This confirms the audited branch's code/test checkpoint is green, while main's older divergent baseline currently fails. Reconciliation still requires preserving the main-only chart improvements and freshest data while retaining the audited branch's validated source/test updates; no safe automatic merge has been performed.
+
+
+
+### Module 12 — audited integration of main-only chart and live research state (2026-12-08)
+- Continued from mobile audit head eccffdd8. The two newest mobile commits are documentation-only; they record main CI #800 failure and reconcile it with the last green audit-branch code checkpoint. Those audit records are preserved.
+- Main-only commit f6cea27 is being integrated into the audit branch with its user-visible chart/EMA20/EMA50 improvements, while retaining the audited branch's validated source/test fixes. No main-only stale test fixtures are copied over.
+- Chart correctness fixes: isolate the latest traded NSE series (EQ/BE/BZ/etc.) before candle and EMA generation; reject zero-volume/no-trade rows, invalid dates, and OHLC ranges that do not contain open/close; do not fabricate high/low values; keep EMA fallback full precision and SMA-seeded.
+- Trade-level display safeguards: block vetoed, DISTRIBUTION_TRAP and WAIT_FOR_DATA Institutional Footprint levels; require unrestricted entry and rrValid === true for Pre-Result levels; enforce stop/entry/target ordering; derive RR labels from actual valid prices.
+- UI state safeguards: selecting a symbol without a matching override clears stale chart-plan state; Stock Detail resets its override-source preference when a new override object arrives; inline chart request generations prevent stale request errors/loading state from affecting another symbol.
+- Added tests for mixed EQ/BE chart history, no-trade and malformed OHLC rejection, full-precision EMA20/EMA50 fallback, institutional veto/non-actionable buckets, invalid Pre-Result RR, inverted price levels, stale overrides, and server EMA20/EMA50 series isolation.
+- Main-only live data is preserved: Bulk/Block deals 2,610 records vs 2,607 on branch; Nifty benchmark 129 bars vs 128; T1/T2 snapshots 24 dates vs 23; catalysts and signal-session status refreshed on 2026-12-08. Fundamental cache has 732 entries (branch 726), live overrides 3,022 (branch 3,019), BSE map 430 (branch 422), bot screener cache 558 (branch 552).
+- Delivery tree comparison remains exact: main has 229 dated Bhavcopy sessions plus the state CSV; audit branch has 220 plus the same state CSV. All 220 overlapping session blobs are identical; main's 9 extra files are older January 2026 sessions (01, 02, 05, 06, 07, 08, 09, 12, 13 Jan). Keep the branch's 220-session set; do not copy those older additions. Latest runtime dashboard snapshot still reports EOD 2026-12-08 and 230 cached sessions, so GitHub archive persistence is not yet proven current.
+- Full-tree size check: no file exceeds 50 MB; largest delivery CSV is 407,825 bytes. There are 241 .bak recovery files, including 229 signal-history session backups (209 older than 30 days). Retain them: filePersistence/readJsonSafe use them for corruption recovery. They are not disposable cache. Historical signal-session JSON is durable history, not cache.
+- Main-only CI #800 (run 48076586670) failed 10 existing delivery/funnel/calendar/volume subtests (359 passed, 10 failed, 2 skipped; typecheck and lint passed, build skipped). The audited branch's last exact application-code checkpoint a8bfb360 had Full CI #799 PASS plus EMA21/RSI14 #284, Paper Trading #87, and Dashboard Refresh #64 PASS. The integrated revision still needs fresh exact-head CI; no PASS claimed yet.
+- No stock-selection criteria, thresholds, scoring, ranking, eligibility, tiers, or signal logic changed. PR #43 remains Draft/Open/Unmerged. Runtime archive dispatch/configuration remains open; user already performed Reload Scanner, so do not request another run.
+
+
+
+### Module 12 — exact-head CI typecheck correction (2026-12-08)
+- First integrated Full CI run 48087001679 reached typecheck and reported four TS2593 errors in tests/stockActionPlanAndChartData.test.ts. The new tests used test() although this file explicitly imports describe/it from node:test.
+- Corrected the four new test declarations to it() and added an explicit rrValid=false Pre-Result regression case. The errors were test-harness identifiers, not production-code type errors; fresh exact-head Full CI and focused audits are required before PASS.
+- The production code, data reconciliation, 220-session delivery set, and main-branch preservation remain unchanged by this test-only correction. Module 12 remains IN_PROGRESS; archive runtime evidence remains outstanding; do not merge PR #43 yet.
+
+
+### Module 12 — latest dashboard and archive runtime recheck (2026-12-08)
+- Connected AI Studio read-only snapshot: Latest EOD 2026-12-08; 230 cached sessions (2026-01-01 to 2026-12-08). The previously seen invalid-repository warning was not present in this extracted snapshot, but no reload POST response, archivePersistence status, deployed source SHA, or dispatch run ID was exposed.
+- GitHub Actions queries for `workflow_dispatch` and `schedule` associated with current main head `f6cea27a4af4729441a01239fab8ed54d1dff369` returned no runs. Successful archive dispatch/persistence is not proven.
+- Static review confirms archive workflow exists and its write permission/checkout/commit path is configured. Dispatch code defaults to the expected repo/workflow/main and tests cover owner/repo, HTTPS and SSH normalization plus missing-token/403 cases. Runtime secret values are inaccessible and must not be requested.
+- PR #43 is Open/Draft/Unmerged and now reports mergeable=true. This does not close Module 12: runtime persistence remains unverified; do not merge or begin another module. Main unchanged; no selection logic changes. User already performed Reload Scanner; do not request repeat.
+- Detailed evidence: `audits/module-12-ci-runtime-followup-2026-12-08.md`.
+
+
+### Module 12 — PR/CI exact-head reconciliation (2026-12-08)
+- Rechecked PR #43 after the latest audit-ledger commits: Open, Draft, Unmerged; mergeable=true. Compare against main reports 314 commits ahead and 0 behind, with merge base equal to main head `f6cea27a4af4729441a01239fab8ed54d1dff369`. This is a branch with 314 commits from the common base, not a claim that 314 commits were authored today.
+- Verified exact application-code commit `c374afe01ef9e585fb4ed0dc773787a01e17ef38` has four completed successful PR-event runs: Full CI #802, EMA21/RSI14 #286, Paper Trading #90, and Dashboard Refresh #67. Subsequent commits `283ceb4` and `54d288c` are audit-documentation-only updates; no application code changed after the tested code commit.
+- PR description still cites an older tested commit `10288d5f...`; the authoritative latest exact-code CI evidence is the four successful runs on `c374afe...` recorded in `audits/module-12-exact-head-ci-2026-12-08.md`. PR description was not editable through the available GitHub action, so do not treat its old SHA as the latest test checkpoint.
+- Runtime archive persistence remains unverified; no merge and no main-branch change. Module 12 remains the only active audit.
+
+
+### Module 12 — PR verification metadata corrected (2026-12-08)
+- Updated PR #43 verification paragraph to reference the authoritative latest exact application-code CI checkpoint `c374afe01ef9e585fb4ed0dc773787a01e17ef38`: Full CI #802, EMA21/RSI14 #286, Paper Trading #90, Dashboard Refresh #67 (all completed successfully). Replaced the stale `10288d5f...` reference. Audit-ledger-only commits are explicitly identified as docs-only and not separately rerun.
+- PR remains Draft/Open/Unmerged. Runtime archive persistence is still unverified; no workflow dispatch, main-branch write, or merge was performed.
+
+
+### Module 12 — AI Studio workspace sync gate (2026-12-08)
+- Read-only inspection of the connected Google AI Studio editor shows its toolbar reports changes available to push to GitHub, and its action history lists a separate 10-file edit/build session. These workspace edits are not evidenced as part of the current GitHub PR head and were not pushed or merged. Preserve the user's instruction to defer AI Studio ↔ GitHub synchronization until the complete audit sequence is finished.
+- The deployed preview still reports Latest EOD 2026-12-08 and 230 cached sessions. It does not expose an archive dispatch result or persistent commit confirmation in the extracted page text. Runtime archive gate remains open.
+
+### Module 12 — deployed snapshot and archive evidence checkpoint (2026-12-08)
+
+- Connected deployed preview snapshot (`https://nse-v8-ecms-research.ai.studio/`) visibly reports `Latest EOD: 2026-12-08` and `Cached 230 NSE sessions (2026-01-01 to 2026-12-08)`. This confirms the page is rendering the stated latest EOD/session-cache labels; it does not by itself prove the reload POST response or archive persistence state.
+- Read-only GitHub `main` archive listing contains 229 files matching `sec_bhavdata_full_DDMMYYYY.csv`; newest present file is `sec_bhavdata_full_07122026.csv` (2026-12-07), 405,918 bytes. No listed Bhavcopy CSV exceeds 50 MiB. A separate operational state CSV is also present in the directory.
+- The latest archived CSV's Git history attributes its addition to user commit `f0c60a97ae42d35e5529b61185b725d60786fcbd` (`071226updated`, 2026-12-07T14:38:05Z), not to the Bhavcopy archive workflow. Therefore this file cannot be used as proof that the app-triggered GitHub Actions dispatch succeeded.
+- The workflow definition on `main` is active and has both `workflow_dispatch` and scheduled triggers, checks out `main`, runs `scripts/sync-bhavcopy-archive.ts`, and commits validated files under `data/cache/delivery/`. This is static configuration evidence only.
+- No archive workflow run was found in the latest 100 repository Actions runs, and no run was associated with the checked code/branch heads for `workflow_dispatch` or `schedule`. The app's runtime dispatch result remains unverified; no secret values were accessed or requested.
+- Archive listing currently has 229 dated Bhavcopy CSVs while the sync script targets 220 validated sessions. Because no archive workflow execution was evidenced, this is an unresolved retention checkpoint, not yet a proven pruning-code defect. The pruning implementation removes files older than the oldest retained expected session and leaves later/unexpected-date files in place; verify the post-workflow directory and expected-session window before diagnosing or changing it. Do not alter scanner selection logic.
+- Status remains IN_PROGRESS. Required closure evidence: (1) an actual app-triggered `POST /api/scanner/reload-all` response showing archive dispatch outcome, and (2) a successful `Persist NSE Bhavcopy Archive` workflow run with a resulting bot-authored archive commit (or a clearly documented no-change outcome). Do not merge PR #43 or start another module until these gates and the retention discrepancy are resolved.
+
+### Module 12 — reload endpoint and retention regression trace (2026-12-08)
+
+- Static route trace on the audit branch: `POST /api/scanner/reload-all` is protected by `adminAuth.requireAdminAuth`; it performs the 200-session continuity pre-audit, guarded backfill to 220 target sessions when needed, 30-day catch-up, pipeline reload, T1/T2 snapshot sync, Bulk/Block sync, then returns `archivePersistence: await dispatchBhavcopyArchiveWorkflow()` in the JSON response. Exceptions before that final call return HTTP 500; no successful app response was available to inspect in the connected read-only browser session.
+- Client trace: `src/App.tsx` parses the reload JSON and passes it to `buildScannerReloadNotice`. The notice is green only when server reload is confirmed, Bhavcopy continuity is COMPLETE, and archive dispatch status is TRIGGERED; missing/failed dispatch remains a warning. This is static code-path verification, not deployed runtime proof.
+- Existing focused tests cover the archive dispatcher outcomes (missing secret, successful 204 dispatch, HTTPS/SSH repo normalization, invalid host, 403 permission failure), reload notice success/warning states, and retention behavior. The retention regression test seeds 223 valid sessions, expects exactly 3 old files removed and 220 retained, and verifies the unrelated `v8_delivery_scan_streak_state.csv` remains intact; a separate test verifies fewer than 220 sessions causes no deletion.
+- The currently observed 229 archived CSV files and newest date 2026-12-07 do not establish a retention defect because no archive workflow execution has been evidenced since the latest manual archive file commit. Re-check the repository after an actual workflow run before diagnosing the count.
+- Runtime boundary: connected browser access in this session is read-only (`list_tabs` / `get_tab_context`); no click or POST action is available here. Do not simulate the authenticated reload call, ask for secrets, or mark runtime gates passed based on static tests.
+
+
+### Module 12 — deployed Bhavcopy sync confirmation (2026-12-08)
+- The connected deployed dashboard now visibly displays: `Scanner synced to latest validated NSE Bhavcopy (2026-12-08). Continuity: COMPLETE.` This is positive runtime evidence that the dashboard's Bhavcopy sync reached the validated 2026-12-08 dataset and reported complete continuity.
+- The visible status text does not include the response's `archivePersistence.status`, workflow run ID, or a GitHub commit confirmation. Therefore it closes the data-sync/continuity observation only; it does not close the permanent GitHub archive persistence gate.
+- Static cross-check: both `main` and the audit branch contain the same `bhavcopy-archive.yml` workflow; it is configured for `workflow_dispatch` and schedule, checks out `main`, runs `scripts/sync-bhavcopy-archive.ts`, and commits changed validated files. For main head `f6cea27a4af4729441a01239fab8ed54d1dff369`, the checked `workflow_dispatch` and `schedule` run queries returned no runs; the only returned push run was CI #800 (failure), not the archive workflow.
+- Reader code defaults to the same repository and `main`, filters only date-parseable Bhavcopy CSVs, rejects empty/over-50-MiB files, validates downloaded CSV contents before atomic writes, and caps the selected archive at 220 files. Existing reader tests cover HTTPS/SSH repository normalization and invalid-host rejection.
+- Module 12 remains IN_PROGRESS pending archive dispatch/run/commit evidence and resolution of the 229-versus-220 repository archive count after a real workflow run. No application code or stock-selection logic changed; PR #43 remains Draft/Open/Unmerged; do not merge or start another module.
+
+
+### Module 12 — archive retention completion guard fix (2026-12-08)
+- Verified workflow defect: `scripts/sync-bhavcopy-archive.ts` previously returned success whenever the 45-calendar-day recent-history check passed, even if `pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 })` returned `pruned: false`. The retention function correctly refused destructive pruning when the latest 220-session window was incomplete, but the caller ignored that refusal and allowed GitHub Actions to finish green.
+- Fixed by adding `server/bhavcopyArchiveRetention.ts` with `requireCompleteBhavcopyRetention`, and requiring both `pruned === true` and exactly 220 retained sessions before the archive script can exit successfully. An incomplete retention result now fails the workflow with the reason, rather than reporting a misleading success. Existing data is not deleted by this guard.
+- Added `server/bhavcopyArchiveRetention.test.ts` covering successful 220-session retention, incomplete retention, and inconsistent retained-session counts. Existing retention tests continue to verify that fewer than 220 sessions causes no deletion.
+- Changed application/script files: `scripts/sync-bhavcopy-archive.ts`; added `server/bhavcopyArchiveRetention.ts` and `server/bhavcopyArchiveRetention.test.ts`. No scanner selection logic, scoring, thresholds, tiers, ranking, or signal behavior changed.
+- Exact code head: `387d02a4537e0b2d5d0a090161b6653dcaaa764e`. Fresh exact-head CI is running: Full CI #814, EMA21/RSI14 #298, Paper Trading #102, Dashboard Refresh #79. Do not mark PASS until all complete successfully.
+- PR #43 remains Draft/Open/Unmerged. Module 12 remains IN_PROGRESS pending these checks plus actual archive workflow execution and GitHub persistence/retention evidence. Main remains untouched; no Google AI Studio sync.
+
+
+### Module 12 — retention retry behavior follow-up (2026-12-08)
+- Refined the new retention guard so an incomplete 220-session window is retried within the existing four-attempt / five-minute retry policy instead of failing immediately on the first incomplete retention result. The workflow still exits non-zero after the final attempt if 220 validated sessions cannot be retained.
+- Latest application/script code head: `d1f00eda5a2d80f21c40ca2f82f31754933c1708`. The prior Full CI #814 and focused #298/#102/#79 runs were associated with the preceding code head `387d02a...` and do not verify this final retry adjustment. Fresh latest-head checks are pending; two focused workflows (EMA21/RSI14 #300 and Dashboard Refresh #81) were observed queued at the time of this note. No PASS claimed for the latest code head.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged; main and Google AI Studio remain untouched.
+
+
+### Module 12 — deployed sync notice scope check (2026-12-08)
+- The deployed Overview shows the Bhavcopy sync confirmation text and COMPLETE continuity, but the captured visible notice does not include an archive-dispatch status or workflow URL. In the audit branch, `OverviewView.handleSyncBhavcopy` calls `/api/scanner/reload-all` and renders `buildScannerReloadNotice`, which appends the `archivePersistence` message and warns when it is missing. The deployed source revision is not exposed, so this is recorded as a deployed-vs-audit-branch UI evidence gap, not proof of a code regression.
+- The visible EOD/continuity confirmation is positive data-refresh evidence only. It does not prove that GitHub Actions was triggered or that the archive commit was persisted. Preserve the user's no-sync-to-AI-Studio instruction until the full audit set is complete.
+
+
+### Module 12 — main-branch archive workflow retention guard gap (2026-12-08)
+- Compared the actual archive workflow target with the audit branch. `.github/workflows/bhavcopy-archive.yml` on `main` checks out `main` and runs `scripts/sync-bhavcopy-archive.ts` from `main`, not the unmerged PR branch.
+- Confirmed a concrete defect remains on `main`: after `pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 })`, the main-branch script logs the result and returns success whenever `audit.recentHistoryComplete` is true, without checking `retention.pruned` or `retention.retainedSessions`. The retention function itself safely refuses deletion when the latest 220-session window is incomplete, but the workflow can still finish green despite that refusal.
+- The audit branch contains the guard module `server/bhavcopyArchiveRetention.ts` and invokes `requireCompleteBhavcopyRetention(retention, 220)`, retrying within the existing four-attempt policy before failing. This is the intended correction; it is not yet active in the `main` workflow because PR #43 remains unmerged.
+- Latest PR head checked: `58b0b5926fc4fa82211bddd5e2fdd27cb47f80c6`. Focused workflows on that head passed: Paper Trading #106, Dashboard Refresh #83, EMA21/RSI14 #302. Full CI #818 was still in progress at inspection (verify job had only started checkout); no full-CI PASS claimed yet.
+- PR #43 remains Draft/Open/Unmerged. Do not merge until Module 12 runtime and exact-head CI gates are closed. No changes made to `main`, deployed AI Studio, stock-selection rules, thresholds, tiers, ranking, or signal behavior.
+
+
+### Module 12 — exact application-code CI completion (2026-12-08)
+- Rechecked all four PR-event workflows associated with application-code commit `58b0b5926fc4fa82211bddd5e2fdd27cb47f80c6`: Full CI #818 completed SUCCESS; Paper Trading #106 SUCCESS; Dashboard Refresh #83 SUCCESS; EMA21/RSI14 #302 SUCCESS. All returned jobs are completed successfully.
+- Current PR head is `fb8294484f65bc9deeb9fdeabda842f5e2c99deb`; this commit changes only `AUDIT_PROGRESS.md` and adds the verified CI completion / main-branch retention-guard finding. No application code changed after the exact-code CI checkpoint.
+- The archive workflow is still configured on `main` to checkout `main`, where the retention-result guard is absent. The audit-branch guard fix is therefore not active in production until the audit is closed and the approved merge occurs. No archive `workflow_dispatch` run was found for the checked main-head query; app runtime dispatch status remains unverified.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged. No main or AI Studio changes; no scanner selection criteria or signal logic changes.
+
+### Module 12 — scheduled Bhavcopy archive run and persistence verified (2026-12-08)
+- Re-queried the full Actions run history with pagination and found the previously missed archive workflow executions. Active workflow ID: 443101875, name Persist NSE Bhavcopy Archive.
+- Scheduled run #7, run ID 47976667199, completed SUCCESS on main at 2026-12-08T03:10:14Z. Its sync-and-persist job and both material steps — “Download and validate daily NSE Bhavcopy files” and “Persist validated daily CSV files to GitHub” — completed SUCCESS.
+- Confirmed the workflow produced a bot-authored GitHub commit: d6ddc21dd05deb516377f9a85b079f91d9c8abd5, message “Persist NSE Bhavcopy archive”, timestamp 2026-12-08T03:10:47Z. The commit adds nine dated Bhavcopy CSVs (01, 02, 05, 06, 07, 08, 09, 12, 13 Jan 2026) under data/cache/delivery/. This is direct evidence that the scheduled archive workflow successfully persisted validated files to GitHub.
+- Also found manual workflow_dispatch runs #4, #5, and #6 (run IDs 47674563749, 47675778164, 47677223255); all completed SUCCESS, with both download/validation and persistence steps successful. These are workflow-manual runs, not proof that the dashboard button initiated them.
+- Latest PR head before this ledger update: fa0f819c4c11868da16b3218536c00ab74ff8842. Exact-head PR-event checks all completed SUCCESS: Full CI #820 (run 48109116252), EMA21/RSI14 #304 (run 48109116194), Paper Trading #108 (run 48109116426), and Dashboard Refresh #85 (run 48109116188).
+- Runtime evidence already supplied by the user confirms the deployed scanner reported “Scanner synced to latest validated NSE Bhavcopy (2026-12-08). Continuity: COMPLETE.” However, the visible message did not expose archivePersistence.status, the workflow run ID, or a correlation to the scheduled/manual workflow runs above. Therefore the data-sync/continuity and scheduled GitHub persistence gates are now evidenced; the specific app-button-to-workflow dispatch link remains unverified.
+- Do not repeat the user's Reload Scanner action merely to reproduce the continuity notice. If the full response becomes available through the connected browser/Work session, inspect its archivePersistence field; otherwise retain this as the sole remaining runtime evidence gap.
+- Module 12 remains IN_PROGRESS. PR #43 remains Draft/Open/Unmerged. The main retention-result guard gap remains real: the successful scheduled run used the main script, which still does not fail when the retention function returns pruned: false. The audit-branch guard fix must remain unmerged until the sequential audit policy allows merge. No selection logic, thresholds, scoring, tiers, ranking, or signal behavior changed; no AI Studio sync.
+
+### Module 12 — archive run #7 retention outcome cross-check (2026-12-08)
+- After scheduled run #7 and its bot commit, re-read the main-branch delivery directory: it contains 229 dated Bhavcopy CSVs, not the 220-session target. Maximum CSV size is 407,825 bytes, below the 50 MiB cap.
+- The run #7 bot commit added nine January 2026 files (01, 02, 05, 06, 07, 08, 09, 12, 13 Jan). The main-branch archive script still has no requireCompleteBhavcopyRetention guard and returns success after logging the retention result. This confirms the workflow can be green while leaving the archive above the target retention count; the older files were added and not pruned in this run.
+- The audit-branch guard fix is specifically intended to fail/retry when retention does not return exactly 220 validated sessions. Keep this correction in PR #43; do not patch main directly or bypass the user's sequential audit/merge rule.
+- This does not indicate a file-size violation or destructive deletion. It is a retention enforcement / workflow-success reporting defect on main. Module 12 remains IN_PROGRESS until the deployed app-button dispatch correlation is verified and the full audit sequence permits the PR merge.
+
+### Module 12 — correction: archive run #7 logs and subsequent main re-addition (2026-12-08)
+- Correction to the immediately preceding archive notes: run #7 did NOT add nine January files. Its job log explicitly shows retention pruned nine oldest files, returned pruned=true and retainedSessions=220 (latest consecutive validated window 2026-01-14 through 2026-12-07), and the bot commit d6ddc21 deleted those nine CSVs. The previous wording that the bot commit added them was incorrect.
+- The full job log confirms the archive workflow ran on main at commit de3726f, found 229 validated CSV files and complete recent continuity, then pruned exactly nine. The GitHub persistence step committed those deletions and pushed main successfully. Therefore scheduled archive sync, retention execution, and GitHub deletion persistence all passed in that run.
+- A later main commit, f6cea27 (2026-12-08T14:01:31Z; author/committer digitalmf78-pixel; message “120826updated7:29pm”), re-added those same nine January CSV paths. This later commit also changed research cache and signal-history files. The commit metadata identifies the repository owner as author; its origin/workspace is not established by this audit, so do not attribute it specifically to AI Studio.
+- Current main tree at f6cea27 again contains 229 dated Bhavcopy CSVs. This is a later re-addition after the successful workflow retention commit, not evidence that run #7 failed. No CSV exceeds 50 MiB (largest observed 407,825 bytes).
+- The main-branch script still has a fail-open code path: if recentHistoryComplete is true but retention returns pruned=false / retainedSessions not equal to 220, it logs the result and returns success. Run #7 did not exercise this failure case because retention returned pruned=true and 220; the audit-branch guard fix remains justified by the untested failure path, not by run #7.
+- Runtime dashboard message from the user confirms Bhavcopy sync and complete continuity, but does not expose archivePersistence.status or a correlated dispatch run ID. Scheduled run #7 and manual runs #4–#6 are not proven to have been triggered by the dashboard button. Keep Module 12 IN_PROGRESS; PR #43 Draft/Open/Unmerged; no main patch or AI Studio sync.
+
+### Module 12 — main versus audited-branch Bhavcopy set reconciliation (2026-12-08)
+- Compared complete recursive Git trees at current main head f6cea27 and the audit branch tree at a2d8fe7. Main has 229 dated Bhavcopy CSVs; audit branch has exactly 220.
+- All 220 shared dated files have identical Git blob SHAs. The only nine main-only files are the oldest January 2026 sessions: 01, 02, 05, 06, 07, 08, 09, 12 and 13 January. The audit branch has no additional/different Bhavcopy session files.
+- This proves the audit branch archive is the exact latest-220 set currently present on main, with the nine older extras removed. It also isolates the current main discrepancy to the later owner-authored f6cea27 commit re-adding those nine old paths; no mismatched content exists in the 220 retained sessions.
+- The 50 MiB cap remains satisfied: largest dated CSV observed on main is 407,825 bytes. No archive content was altered by this read-only comparison.
+- Browser connector recheck still fails because it requires the originating browser context; available browser actions are read-only tab listing/context only. No deployed POST response or archivePersistence field can be retrieved from this session. Do not ask the user to repeat Reload Scanner just to recreate the already-confirmed continuity notice.
+
+
+### Module 12 — archive workflow run #9 verification (2026-12-09)
+- Re-read GitHub Actions run #9 (run ID 48224490942), workflow `Persist NSE Bhavcopy Archive`, triggered by `workflow_dispatch` on main at commit `4981c7fb5dcf4cd1c853d0d39132567d19768158`. Job `sync-and-persist` and all six substantive steps completed SUCCESS.
+- Full job log confirms latest cached and expected EOD date both `2026-12-08`; 2026-12-09 is correctly reported unavailable because the run occurred before NSE's approximately 18:00 IST EOD publication window. No missing recent sessions and no invalid files were reported.
+- Archive validation found exactly 220 validated files. Retention returned `pruned: true`, `retainedSessions: 220`, and the exact latest consecutive window `2026-01-16 through 2026-12-08`; no files needed removal. GitHub persistence step reported “No new or repaired Bhavcopy files to commit.” This verifies the archive was already persisted and complete through the latest available EOD as of this run.
+- This run is a user-triggered GitHub `workflow_dispatch`; it is NOT evidence that the dashboard Reload Scanner button dispatched the workflow. No correlated app response containing `archivePersistence.status=TRIGGERED` or matching workflow run ID has been captured. Runtime dashboard-dispatch gate therefore remains OPEN.
+- Re-inspected the main script `scripts/sync-bhavcopy-archive.ts`: it still returns success immediately after calling retention whenever recent continuity is complete, without checking `retention.pruned` or `retainedSessions === 220`. Run #9 passed retention normally and did not exercise this fail-open branch. The audit-branch `requireCompleteBhavcopyRetention` guard remains the required correction; keep it in PR #43 and do not patch main or merge before the full sequential audit policy allows it.
+- No stock-selection logic, thresholds, scoring, tiers, ranking, eligibility, or signal behavior changed. No Bhavcopy files were modified by this audit. PR #43 remains Draft/Open/Unmerged; no Google AI Studio sync.
+
+
+### Module 12 — incoming main-branch data delta after last audited base (2026-12-09)
+- Compared the audit PR base `f6cea27a4af4729441a01239fab8ed54d1dff369` with current main. Main is two commits ahead: `668224542df8ccaea9c84a1b7d9a6a564b35bacf` (“Persist NSE Bhavcopy archive”) and `4981c7fb5dcf4cd1c853d0d39132567d19768158` (“Refresh official NSE security master”). The audit branch/PR has not yet incorporated these two main commits; PR #43 is consequently two commits behind main.
+- The archive commit removes the ten oldest dated CSVs (2026-01-01, 01-02, 01-05, 01-06, 01-07, 01-08, 01-09, 01-12, 01-13, 01-14) and adds `sec_bhavdata_full_08122026.csv`. This is consistent with the run #9 evidence: latest 220-session archive now spans 2026-01-16 through 2026-12-08. No application code changed in this archive commit.
+- The security-master refresh commit updates only `data/inputs/nse_security_master.json`: equity count changes from 2,651 to 2,644; ETF remains 368, REIT 4, InvIT 6. It includes updated NSE series/instrument records (including BNALTD and SALASAR moving EQ→BE in the published master) and additions/removals shown in the exact commit diff. Treat this as a source-data refresh, not a code-rule change; verify that the scanner consumes the refreshed master and continues to gate EQ Mainboard eligibility without altering selection thresholds.
+- No code merge or main-branch write was performed. These two commits are recorded as incoming changes for the sequential audit; audit branch remains separate until the changes are reconciled and the user's full-audit merge condition is met. PR #43 remains Draft/Open/Unmerged; no Google AI Studio sync.
+
+
+### Module 12 — durable archive deployment configuration audit (2026-12-09)
+- Re-read `BHAVCOPY_ARCHIVE_SETUP.md`, `.env.example`, and the audited `server.ts` reload route. The server-side dispatch is called after the scanner reload paths and returns its `archivePersistence` result in the API response; the token is not sent to browser code.
+- Documented deployment values are: `BHAVCOPY_GITHUB_REPOSITORY=digitalmf78-pixel/Stock-under-observation-`, `BHAVCOPY_ARCHIVE_WORKFLOW=bhavcopy-archive.yml`, `BHAVCOPY_ARCHIVE_REF=main`; required secret is `BHAVCOPY_GITHUB_TOKEN`, a repository-scoped fine-grained token with Actions: Read and write. Redeploy/restart is required after changing secrets.
+- The earlier deployed UI message “Bhavcopy archive repository configuration is invalid.” maps to the dispatcher's repository-normalization failure branch, not to a failed NSE download. The code accepts owner/repo or a standard GitHub HTTPS/SSH clone URL; the documented canonical owner/repo value above avoids ambiguity. Actual Google AI Studio secret values are not inspectable from GitHub and were not read or changed in this audit.
+- Runtime gate remains OPEN until the deployed API response confirms `archivePersistence.status === 'TRIGGERED'` (or captures a specific safe failure), followed by the resulting workflow run. Do not expose token values. No app code, selection logic, or deployment secret was changed.
+
+
+### Module 12 — dashboard dispatch source-to-UI integration and CI verification (2026-12-09)
+- Traced the audited `POST /api/scanner/reload-all` route end-to-end: admin auth guard → pre-audit/backfill when required → 30-day catch-up → pipeline reload → T1/T2 snapshot sync → bulk/block sync → overview health snapshot → response with `reloaded: true`, EOD dates, `todayPublishedYet`, `bhavcopyHealth`, and server-side `archivePersistence` dispatch result. No missing response field was found for the scanner notice payload.
+- Traced both dashboard entry points: App-level Reload Scanner and Overview Bhavcopy sync both POST to `/api/scanner/reload-all` and build their notice from the returned payload. The notice is green only when reload is confirmed, health continuity is COMPLETE, no relevant unavailable dates/backfill shortfall remain, and `archivePersistence.status === 'TRIGGERED'`; missing/failed dispatch stays warning. This is consistent with the desired durable-archive safety rule.
+- Reviewed the dispatch helper and tests: token is read server-side only; no token is returned to client; repository, workflow filename, and branch are validated; HTTP 204 maps to TRIGGERED; missing token maps to NOT_CONFIGURED; non-204/network errors map to FAILED. Existing tests cover these cases and HTTPS/SSH normalization.
+- GitHub checks for current audit head `2010a63bbd5f9d29cf3bf8decedfa23ad0aa16ae` all completed SUCCESS: verify, focused-dashboard-refresh-tests, focused-paper-trade-tests, focused-indicator-tests, and all three independent-build checks. These are CI checks on the audit branch; they do not substitute for deployed runtime proof.
+- Source-to-UI integration audit: PASS. Live deployment dispatch correlation remains NOT VERIFIED because no authenticated app response / matching workflow run ID is available in the connected session. Do not ask the user to repeat a reload just to recreate a banner; use an existing deployment/API trace if available. Module 12 stays IN_PROGRESS until this runtime evidence and remaining module checklist are closed.
+- No stock-selection logic, scoring, thresholds, tiers, ranking, eligibility, or signals changed. No production/main changes, merge, or AI Studio sync.
+
+
+### Module 12 — official NSE security-master refresh data validation (2026-12-09)
+- Compared main's refreshed security master (`fetchedAtUtc=2026-12-09T00:54:43Z`) with the audit branch's prior snapshot (`2026-12-07T16:38:43Z`). Main snapshot parses as 3,022 records: 2,644 EQUITY, 368 ETF, 4 REIT, 6 InvIT. Prior snapshot had 3,029 records: 2,651 EQUITY, 368 ETF, 4 REIT, 6 InvIT. Snapshot totals and category counts reconcile exactly.
+- Equity-series distribution changed from EQ 2,437 / BE 174 / BZ 40 to EQ 2,436 / BE 175 / BZ 33. The official master moves BNALTD and SALASAR from EQ to BE; the mainboard eligibility method in `server/nsePipeline.ts` explicitly requires an NSE master record with `instrumentType === 'EQUITY'` AND `series === 'EQ'`, so these two now correctly fail the existing Mainboard EQ gate. No threshold/scoring/ranking rule was modified.
+- Four equity symbols were added (BAJAJNIV EQ, MATANGI BE, MONOMARK BE, SWARA EQ); eleven were removed, including the prior MAHSCOOTER record whose ISIN now appears under BAJAJNIV, plus records no longer present in the official equity source. ETF/REIT/InvIT counts remained unchanged. These are official source-data changes, not application logic edits.
+- Reviewed `loadNseSecurityMaster`: malformed records, conflicting same-symbol equity series, and insufficient unique symbols cause the master to be rejected and the Mainboard universe to fail closed. Explicit ETF/REIT/InvIT overlap exclusion is retained. Existing parser tests cover series preservation, non-equity classification, duplicate/conflicting records, stale and incomplete snapshots.
+- Security-master refresh data audit: PASS for snapshot structure/count reconciliation and existing EQ-only Mainboard gating. Keep in mind this is a source update that can naturally change eligible symbols; it does not alter the user's selection criteria. No data or code changed by this read-only check.
+
+
+### Module 12 — security-master scheduled refresh workflow and persistence-path audit (2026-12-09)
+- Re-read `scripts/sync-nse-security-master.ts`, `.github/workflows/nse-security-master.yml`, `server/nseSecurityMaster.ts`, `server/nseSecurityMaster.test.ts`, and the audited `server/nsePipeline.ts` on the audit branch.
+- The refresh workflow is active in GitHub (workflow ID 444403697). It runs on a 14:30 UTC / 20:00 IST schedule Monday–Saturday, on relevant source/workflow pushes, and via manual dispatch; it checks out `main`, uses Node 22 + frozen Bun dependencies, runs the sync script, then commits/pushes only the validated snapshot when its content changes. Contents write permission is explicitly scoped at workflow level.
+- Sync-script failure handling is fail-closed: all four official NSE source CSVs must download successfully; response status, declared and streamed size (5 MiB), empty body, invalid UTF-8 and HTML masquerading as CSV are rejected. The snapshot builder rejects missing symbol/series, duplicate symbols and conflicting equity series; minimum source-category counts are checked before persistence. Data is written to a temporary file and atomically renamed only after successful validation. The workflow's persistence step is reached only after the script exits successfully; no partial snapshot is committed on validation failure.
+- Existing unit tests cover series preservation, explicit ETF/REIT/InvIT classification, duplicate/conflicting equity rows, and stale/incomplete snapshots. No code changes made during this review.
+- The mainboard gate is consistently used in the inspected scanner entry points: screener-row construction, expected EOD signal universe, expected per-date universe counts, historical/generated signal merge, and T1/T2 historical snapshot construction. It requires the official master record to be EQUITY + EQ and matches the effective Bhavcopy series to that master record. This confirms the refreshed source-data series change is consumed by the same existing eligibility gate; scoring, thresholds, tiering and ranking are not altered.
+- Defense-in-depth follow-up noted (not yet a demonstrated live-data defect): `validateNseSecurityMasterSnapshot` verifies schema/provenance/freshness, minimum declared category counts and total record-count arithmetic, while the pipeline loader checks malformed records, conflicting equity series and minimum unique symbols. The snapshot validator does not independently recompute per-category counts from records or reject every duplicate same-type record at load time. The official sync builder already prevents such duplicates in newly generated snapshots; consider adding persisted-snapshot corruption tests/stronger loader validation before calling the ingestion boundary fully hardened. No selection-rule change or production edit made.
+- The active workflow's latest run/job outcome was not independently available through the connected GitHub run-list capability in this inspection. The data commit `4981c7fb5dcf4cd1c853d0d39132567d19768158` is verified as the refreshed snapshot commit, but this note does not claim a particular workflow run ID or run status. The earlier snapshot count/series reconciliation remains the data audit evidence.
+- Security-master refresh source/pipeline audit: SOURCE PATH PASS; persisted-snapshot corruption hardening remains a follow-up review item. Module 12 remains IN_PROGRESS because the dashboard-triggered archive dispatch runtime correlation is still open. PR #43 remains Draft/Open/Unmerged; no main write, merge, or Google AI Studio sync.
+
+
+### Persisted NSE Security Master corruption guard — audit-branch fix (2026-12-09)
+- Closed the defense-in-depth gap found above on the audit branch only. `validateNseSecurityMasterSnapshot` now validates integer category counts, record field types/symbol shape, non-empty EQUITY series, per-instrument-type duplicate symbols, and recomputes actual category totals against declared counts.
+- Cross-category symbol overlap remains permitted intentionally so the existing explicit ETF/REIT/InvIT exclusion precedence is preserved. No Mainboard eligibility, scoring, thresholds, tiers, or ranking logic changed.
+- Added regression tests for category-count mismatch, duplicate same-type records, malformed persisted records, and permitted cross-category overlap.
+- Changes are on PR #43 head commit `418919c865c0371d048f346f84fdc60a33c0aa69`. The connected GitHub status/run lookup currently reports no checks for this latest commit, so these tests are NOT marked passed yet. Require the PR CI run to finish green before considering this fix audited.
+- PR #43 remains Draft/Open/Unmerged. No main branch write or Google AI Studio sync. Module 12 remains IN_PROGRESS pending CI and live dashboard archive-dispatch correlation.
+
+
+### NSE Security Master NOTE-row corruption and deterministic CI correction — 2026-12-09
+- Investigated the failing PR checks from head `9a195194bdf1337ed389643f1abd4468a8b8e195`. The committed NSE snapshot contained two REIT/InvIT explanatory NOTE footer lines incorrectly stored as symbols. They had empty series/ISIN and invalid symbol text. The persisted-snapshot validator correctly rejected the entire snapshot; `NsePipelineEngine.loadNseSecurityMaster` then failed closed and cleared the Mainboard map. This explains why the data-dependent Fundamental Audit tests found no tiered symbols in the merged CI tree.
+- Corrected the latest official snapshot on the audit branch only: retained its 2026-12-09 fetch timestamp, removed the two non-security NOTE rows, and recomputed counts to EQUITY 2,644 / ETF 368 / REIT 3 / INVIT 5 (3,020 records total). Independent structural scan now finds zero malformed records and zero NOTE rows.
+- Hardened `parseSymbolList`: skip only known NOTE footers; reject every other malformed non-empty symbol rather than silently accepting it. Added regression coverage for NOTE rows and malformed symbols.
+- Reordered persisted-snapshot validation so malformed records, duplicate same-category symbols, and category-count mismatches are identified before minimum-universe completeness checks. Cross-category overlap remains allowed for the explicit ETF/REIT/InvIT exclusion precedence. No scanner selection rules or scoring logic changed.
+- The previous focused-indicator PR workflow and CI workflow both attempted to download the live NSE InvIT CSV during pull-request CI; GitHub Actions received HTTP 403 for `INVITS_L.csv`. This was an upstream access failure, not a test assertion. Added `scripts/validate-nse-security-master.ts` and changed the two PR CI workflows to validate the checked-in, fresh, official snapshot offline. The separate scheduled official-source refresh workflow still downloads all four NSE source files and fails closed if any source is unavailable; no source is silently substituted.
+- The failed run evidence was inspected: EMA21/RSI14 run `48228934478` stopped at the NSE HTTP 403; CI run `48228934251` had four failing subtests (two validator test expectation-order issues and two data-dependent Fundamental Audit assertions caused by the rejected snapshot). Dashboard refresh and Paper Trading focused checks were green on that run.
+- Latest code/data changes are on audit branch `audit/ema21-rsi14-detail-regression`; the PR checks for the final branch head are pending re-run/verification. Module 12 remains IN_PROGRESS until final CI is green and the deployed dashboard's archive workflow dispatch is correlated to a real GitHub Actions run. PR #43 remains Draft/Open/Unmerged; no main write or Google AI Studio sync.
+
+
+## Module 12 — exact current PR-head CI checkpoint (2026-12-09 10:05 IST)
+- Re-read PR #43 metadata: Draft/Open/Unmerged; current head `78ad87be8152604195256e00bb2b241a053de186`; base `main` at `f6cea27a4af4729441a01239fab8ed54d1dff369`. No merge or Google AI Studio sync performed.
+- Queried GitHub Actions runs for the exact current PR head. All four required workflows completed SUCCESS on this exact SHA: Full CI #843 (run `48229674265`), EMA21/RSI14 #327 (run `48229674359`), Dashboard Refresh #108 (run `48229674319`), Paper Trading #131 (run `48229674516`).
+- These exact-head results supersede the earlier note that only the prior tested head had CI evidence. They do not establish deployed runtime behavior.
+- Module 12 remains IN_PROGRESS solely for the outstanding deployed Reload Scanner runtime proof: the full reload response must show `archivePersistence.status === 'TRIGGERED'` and be correlated to a GitHub `bhavcopy-archive.yml` workflow run. The static UI notice and manually/scheduled triggered archive runs are not substitutes for this correlation.
+- Attempted to read the connected local browser tabs for the deployed app, but the browser connector reported that the originating browser context is unavailable. No runtime endpoint or secret was accessed. Reconnect ChatGPT in the browser extension / provide the deployed app session when runtime UI verification is required.
+- No stock-selection rules, thresholds, ranking, tier criteria, or signal behavior changed in this checkpoint.
+
+
+## Module 12 — current branch integration and dispatch-path recheck (2026-12-09)
+- Rechecked exact PR #43 state after the CI checkpoint: Draft/Open/Unmerged; branch head is `0f62277cc7868b96e7ed0d44e4430cf1b9975ac7`. The immediately preceding application-code head `78ad87be8152604195256e00bb2b241a053de186` has all four exact-head workflows SUCCESS (CI #843, EMA/RSI #327, Dashboard Refresh #108, Paper Trading #131); the subsequent commit changes only this audit ledger.
+- Re-read the dispatch helper, its unit tests, `POST /api/scanner/reload-all`, and the shared dashboard notice builder/tests. Source-level path is consistent: server-only token; validated repository/workflow/ref; GitHub 204 => TRIGGERED; reload response includes the dispatch result; UI only shows green when reload/continuity/archive requirements all pass. This remains static/source verification, not live deployment evidence.
+- Checked branch integration against current main: audit branch is 358 commits ahead and 2 commits behind; merge base remains `f6cea27a4af4729441a01239fab8ed54d1dff369`, main head is `4981c7fb5dcf4cd1c853d0d39132567d19768158`. The two incoming main commits concern Bhavcopy archive retention/data and official NSE Security Master snapshot. They must be reconciled and the integrated head re-audited at final integration; no premature merge or main write.
+- Runtime proof is still unavailable: the connected browser tool cannot access its originating browser context, and the public GitHub Actions run listing does not expose a workflow_dispatch run attributable to the deployed app. Manual/scheduled archive runs are not substitutes. Do not ask the user to repeat a reload; use an existing deployment trace/session when accessible.
+- No stock-selection rules, thresholds, ranking, tiers, eligibility, or signal logic changed. No Google AI Studio sync or merge.
+
+
+## Module 12 — latest exact-head CI and main-branch data integration audit (2026-12-09)
+- Rechecked PR #43 metadata: Draft/Open/Unmerged; current audit head `49bda542e56e0685aed23d947028fba0578440d9`; base/main observed at `4981c7fb5dcf4cd1c853d0d39132567d19768158`. No merge or Google AI Studio sync.
+- Queried pull-request workflow runs for the exact current head `49bda542...`: Full CI #845 (run `48230741644`), EMA21/RSI14 #329 (run `48230741678`), Paper Trading #133 (run `48230741732`), and Dashboard Refresh #110 (run `48230741627`) all completed SUCCESS on that exact head. This supersedes older head-only CI references.
+- Rechecked branch topology: audit branch is 359 commits ahead and 2 commits behind main, with merge base `f6cea27a4af4729441a01239fab8ed54d1dff369`. The two incoming main commits are the Bhavcopy archive persistence commit `668224542df8ccaea9c84a1b7d9a6a564b35bacf` and NSE Security Master refresh commit `4981c7fb5dcf4cd1c853d0d39132567d19768158`. No integration/merge was attempted.
+- Re-read the incoming main Bhavcopy archive script against the audit branch. Main still calls `pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 })` and logs the result, but does not enforce `pruned === true` and `retainedSessions === 220`; the audit branch adds `requireCompleteBhavcopyRetention(retention, 220)` and retries/fails closed under the existing four-attempt/five-minute policy. The successful main archive run does not exercise the incomplete-retention path. Keep the audit-branch guard; do not accept main's fail-open version during integration.
+- Compared the official NSE Security Master snapshots at the two refs. Both claim the same fetch timestamp `2026-12-09T00:54:43.115Z`, but main declares 2,644 EQUITY / 368 ETF / 4 REIT / 6 INVIT (3,022 records) while the audit branch has 2,644 EQUITY / 368 ETF / 3 REIT / 5 INVIT (3,020 records). The two records present only on main are explanatory NOTE footer strings, not securities; they have no valid symbol/series data. The audit-branch snapshot removes these two NOTE rows and retains the valid counts. This is a concrete data-integrity defect in the incoming main snapshot, not a selection-rule change.
+- Audit branch contains the corresponding hardening: `parseSymbolList` skips only known NOTE footers and rejects other malformed non-empty symbols; persisted-snapshot validation checks record field shape, per-category duplicates and recomputed category totals. The branch also adds offline snapshot validation for PR CI so the pull-request tests do not depend on NSE's intermittently 403-blocked InvIT endpoint. The scheduled official-source refresh still requires all four official downloads and fails closed; no fallback source is substituted.
+- Current main lacks the audit branch's `server/bhavcopyArchiveRetention.ts`, its regression tests, and `scripts/validate-nse-security-master.ts`; these are intentional audit-branch additions and must be preserved in final integration. Main's 9 older Bhavcopy removals plus 2026-12-08 addition align with the archive retention update; the audit branch also retains the 220-session retention guard.
+- Source/data integration status: NOT READY TO MERGE. Preserve the audit-branch fail-closed retention guard and corrected 3,020-record snapshot; then perform a controlled integration of the two main commits and re-run the full four-workflow suite on the integrated head. Dashboard-triggered live archive dispatch correlation remains independently unverified.
+- No stock-selection scoring, filters, thresholds, tiers, ranking, eligibility criteria, or signal logic changed. No main write, merge, or Google AI Studio sync.
+
+
+### Exact-head CI job-step verification addendum (2026-12-09)
+- Retrieved the job/step summaries for all four exact-head runs listed above. Full CI job `verify` completed SUCCESS, including the `Validate checked-in official NSE security master snapshot` step, Typecheck, Lint, full unit/regression tests, and application Build.
+- EMA21/RSI14 run's `focused-indicator-tests` and `independent-build` jobs both SUCCESS; Paper Trading run's `focused-paper-trade-tests` and `independent-build` both SUCCESS; Dashboard Refresh run's `focused-dashboard-refresh-tests` and `independent-build` both SUCCESS. No failed or non-success steps reported.
+- This verifies the audit branch's corrected checked-in 3,020-record NSE snapshot passed the offline persisted-snapshot validator in CI. It does not verify the scheduled live NSE download workflow or deployed dashboard runtime dispatch.
+
+
+### Bhavcopy retention deletion-failure false-success fix (2026-12-09)
+- Continued the Module 12 retention audit below the previously added `requireCompleteBhavcopyRetention` guard. Found a second fail-open case inside `pruneBhavcopyArchiveToLatestSessions`: an `fs.unlinkSync` failure was swallowed, and the function still returned `pruned: true` / `retainedSessions: targetSessions`. Non-file dated paths were also silently skipped. The outer workflow guard could therefore accept a false success.
+- Fixed on the audit branch only. The pruning routine now records failed/non-file stale paths, rechecks the directory for any older dated paths, performs a fresh uncached archive audit after deletion, and returns `pruned: false` unless exactly the target number of validated sessions remains and recent continuity is still complete. A concurrently removed path is not treated as a failure.
+- Added an injectable unlink function solely as a deterministic test seam and a regression test simulating a filesystem permission failure on one old CSV while the other two deletions succeed. The expected result is `pruned: false`, actual post-delete count reported, blocked filename retained in the reason, and all 220 latest sessions preserved.
+- Application changes: commit `796a6eb998a1eefe06719e3fb0f2bde50f9cc21e`; regression test: commit `875bca2de73ffd34757aec0aecd4e9eb32855b28`. Both changes are on PR #43 audit branch; no main write, data deletion, or selection-rule change.
+- PR #43 remains Draft/Open/Unmerged. Exact new head `875bca2de73ffd34757aec0aecd4e9eb32855b28` has Full CI #848, EMA21/RSI14 #332, Dashboard Refresh #114, and Paper Trading #136 running/queued at the time of this note; no PASS is claimed until all four finish. The previous docs-only exact-head CI is superseded by this code/test head.
+- Dashboard-triggered live archive dispatch correlation remains unverified because the connected browser requires its originating browser context, which is unavailable in this session. The user's already-completed Reload action is not being repeated. No Google AI Studio sync.
+
+
+### User-confirmed dashboard reload check — do not repeat (2026-12-09)
+- User clarified that the Dashboard Reload was already checked yesterday (2026-12-08). Treat the user's dashboard reload check as completed for this audit checkpoint; do not ask the user to repeat the Reload action or re-run the same UI check.
+- This confirmation records the user's statement only; it does not fabricate an archive workflow run ID or an `archivePersistence` payload that was not captured in the connected GitHub/browser evidence. Any remaining proof gap must be resolved from the already-existing 2026-12-08 result/evidence, not by repeating the user's action.
+- User asked to merge Module 12. PR #43 is a cumulative Draft PR containing 364 commits / 87 changed files, not an isolated Module 12-only change set. The user's standing merge gate remains: all sequential audits must be complete and the exact merge head must pass all required checks before merging to main.
+- At the time of this note, exact PR head `6d6823869ad1979146dfef42fd77d77ffaa2e7c8`: EMA21/RSI14 #333, Paper Trading #137, and Dashboard Refresh #115 completed SUCCESS; Full CI #849 remains IN_PROGRESS at unit/regression tests (snapshot validation, typecheck, and lint already SUCCESS; build pending). No merge performed while required CI is running.
+
+
+### Full CI #850 failure triage and regression-test correction (2026-12-09)
+- Full CI #850 (run `48234106995`) completed with failure in the unit/regression test step; typecheck, lint, and checked-in NSE security-master snapshot validation passed. Build was skipped because tests failed.
+- Log inspection isolated exactly one failing test: `retention reports failure when deleting an older dated Bhavcopy file fails` (`server/bhavcopyValidation.test.ts:533`). Actual result was 221 validated files, while the test incorrectly expected 220.
+- This is the correct production behavior: the intentionally undeleted older file is still a valid file, so the post-attempt audit must count it in addition to the 220-session latest window. The function correctly returns `pruned:false` and retainedSessions=221; this is not a production-code defect.
+- Corrected only the regression test expectations to 221 for both `result.retainedSessions` and the uncached validated-file count; assertions still require `pruned:false`, the blocked filename in the reason, exactly two successfully removed files, and the blocked file still present.
+- Test-only correction commit: `4af6f4e4a0ac9f9cf0c9d5a1102d885e01d571ce`. New exact-head CI #851 (run `48235800683`) and focused workflows EMA #335, Dashboard #117, Paper Trading #139 were automatically queued; all were in progress at time of this note. No PASS claimed yet.
+- No production Stock Selection logic changed. No merge, main write, or Google AI Studio sync.
+
+
+### Retention regression correction verification update (2026-12-09)
+- On code/test head `4af6f4e4a0ac9f9cf0c9d5a1102d885e01d571ce`, independent build jobs passed in EMA21/RSI14 #335, Dashboard Refresh #117, and Paper Trading #139.
+- Focused EMA21/RSI14 #335, Dashboard Refresh #117, and Paper Trading #139 test jobs all completed SUCCESS.
+- Full CI #851 (run `48235800683`) has passed snapshot validation, Typecheck, and Lint; unit/regression tests remain IN_PROGRESS and Build is pending. No full CI PASS claimed.
+- The correction changes test assertions only; production retention behavior remains fail-closed. PR #43 remains Draft/Open/Unmerged.
+
+
+### Full CI #851 retention-test expectation triage and correction (2026-12-09)
+- Full CI #851 (run `48235800683`) completed FAILURE after 463/467 tests passed; Typecheck, Lint, and checked-in official NSE Security Master validation passed. Build was skipped because the unit/regression test command failed.
+- The two failures were both stale uncached-file-count assertions in `server/bhavcopyValidation.test.ts`: the successful 223-to-220 pruning case expected 221 but correctly produced 220; the simulated deletion-failure case expected 220 but correctly retained 221 valid files (220 latest-window files plus the undeleted older file).
+- Corrected only those two test expectations: successful prune now expects 220; failed prune's uncached valid-file count now expects 221. The separate `result.retainedSessions === 221` assertion for failed deletion remains unchanged. Production retention code and all Stock Selection logic remain untouched.
+- Test-only commit: `cd402ef36f38c4ad9c9c2b63b77ab40f4f171176`. Re-run exact-head Full CI and focused retention checks before claiming PASS. No merge, main write, or Google AI Studio sync.
+
+
+### Exact-branch verification correction — Bhavcopy retention assertions (2026-12-09)
+- A direct read of the PR branch file after the earlier reported test-only commit showed that the two intended uncached archive-count assertions were still unchanged in the branch content. Therefore the earlier statement that both assertion edits were present was premature; Full CI #854 cannot be treated as verification of the corrected assertions.
+- Applied and verified the exact two test-only edits directly on the audit branch: successful 223-to-220 prune now expects 220 uncached valid files; simulated deletion failure now expects 221 (the 220 latest-window files plus the undeleted older valid file). The independent `result.retainedSessions === 221` assertion remains unchanged.
+- Corrected file commit: `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. Direct readback confirms lines 513 and 560 contain 220 and 221 respectively.
+- Exact PR head is now `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. The earlier Full CI #854 ran before this correction and is not accepted as final verification. Await a new workflow run against this exact head before declaring Module 12 CI complete.
+- No production code, Stock Selection logic, main branch, or Google AI Studio sync changed. PR #43 remains Draft/Open/Unmerged.
+
+
+
+### Exact-code-head verification — Bhavcopy retention assertions and Module 12 CI (2026-12-09)
+- Exact application/test code commit: `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. The two corrected uncached archive-count assertions are 220 after successful pruning and 221 after simulated deletion failure; the separate retainedSessions=221 failure assertion remains intact.
+- Full CI #856 (run `48236975712`) completed SUCCESS on this exact code commit. Checked-in official NSE Security Master snapshot validation, Typecheck, Lint, all unit/regression tests, and application Build passed.
+- EMA21/RSI14 focused audit #340 (run `48236975873`) completed SUCCESS: funnel fixture contract, market-aligned RVOL source-calendar, EMA21/RSI14 series provenance, typecheck, lint, and independent build all passed.
+- Dashboard Refresh #122 (run `48236975714`) completed SUCCESS: reload/warmup concurrency, partial-data notice, fundamental refresh result, Bhavcopy archive-health labels, and independent build passed.
+- Paper Trading #144 (run `48236975744`) completed SUCCESS: execution, allocation, provenance, sync, vault regressions, and independent build passed.
+- These runs validate the corrected code commit `022b3d8`; the current PR head `1102ee7d6cc812bee96a446da358f4e42ee3dac3` is a subsequent audit-ledger-only update. No application code changed after the tested code commit.
+- PR #43 remains Draft/Open/Unmerged; it is cumulative (372 commits, 87 changed files) and main is still ahead/diverged. This does not authorize merge. Remaining Module 12 work: final base/main integration and archive/security-master reconciliation, then required exact integration-head checks. No Stock Selection logic changes, no main write, no Google AI Studio sync.
+
+
+### Main-branch integration gap review after exact-head CI pass (2026-12-09)
+- Compared `main` with `audit/ema21-rsi14-detail-regression`: branches are still DIVERGED (audit branch 373 commits ahead, 2 commits behind; merge base `f6cea27a4af4729441a01239fab8ed54d1dff369`). PR #43 remains a cumulative 87-file change set; no merge or main write.
+- Re-read the actual main and audit-branch archive workflow scripts. Main `scripts/sync-bhavcopy-archive.ts` does not import/call the audit branch's `requireCompleteBhavcopyRetention` guard. The audit branch does. This is a real integration blocker: merging only the two main commits without reconciling the guarded script would leave the fail-closed retention protection inactive on main.
+- Security Master snapshot content also differs between refs despite matching `fetchedAtUtc`: main counts equity=2644, ETF=368, REIT=4, INVIT=6; audit branch counts equity=2644, ETF=368, REIT=3, INVIT=5. Must reconcile against the official NSE source/validator and preserve the correct complete snapshot; do not silently choose either file based only on timestamps.
+- Main has no `server/bhavcopyArchiveRetention.ts`; the audit branch adds it. Main and branch `server.ts` and Bhavcopy validation tests also differ and need integration review alongside the workflow script.
+- This review is a documented finding only; no code/data changes made in this step. Stock Selection logic remains out of scope and unchanged. Do not merge or sync Google AI Studio until archive guard, Security Master, and the full integration head are reconciled and revalidated.
+
+
+### NSE Security Master count-difference root cause verified (2026-12-09)
+- Parsed both checked-in JSON snapshots and compared REIT/InvIT records. The apparent count difference is exactly two explanatory footer rows, not two missing tradable securities.
+- Main snapshot incorrectly stores these literal NOTE rows as symbols:
+  - REIT: `NOTE: THE MARKET LOT IS UPDATED AS ON THE DATE OF LISTING, FOR LATEST MARKET LOT OF THE SECURITIES YOU MAY REFER THE NSE CIRCULAR.`
+  - InvIT: `NOTE : THE MARKET LOT IS UPDATED AS ON THE DATE OF LISTING, FOR LATEST MARKET LOT OF THE SECURITIES YOU MAY REFER THE NSE CIRCULAR.`
+- Audit snapshot excludes those two footnotes and retains all actual listed symbols in the stored main snapshot: REIT `BIRET, EMBASSY, MINDSPACE`; InvIT `INDIGRID, INDINFR, IRBINVIT, OSEINTRUST, PGINVIT`. Thus correct snapshot record counts are equity=2644, ETF=368, REIT=3, InvIT=5, total=3020; main's 3022 count includes the two NOTE strings.
+- Audit-branch parser explicitly ignores only rows whose symbol starts with `NOTE` plus optional whitespace before colon; other malformed non-empty symbols are rejected. Existing `server/nseSecurityMaster.test.ts` includes a NOTE-footer regression and malformed-symbol rejection. The exact official source URLs are recorded in `NSE_SECURITY_MASTER_SOURCES`; direct CSV fetch was not independently accessible through the web reader in this check, so this conclusion is grounded in the two stored source snapshots and the parser/test contract, not a claim of a fresh raw CSV download.
+- The audit-branch persisted-snapshot validator also checks integer category counts, per-record schema, duplicate symbols within a category, and actual-vs-declared category counts. Main's validator lacks these persisted-record integrity checks.
+- Conclusion: retain the audit-branch corrected parser/snapshot semantics; do not copy main's 3022-record snapshot over it. Re-fetch the four official NSE CSVs through the repository's own sync workflow when doing the final integration refresh, then require the validator and exact-head CI to pass.
+- No production code/data changes in this review. Bhavcopy archive fail-closed guard remains present on the audit branch and absent on main; integration blocker remains open. No merge, main write, or Google AI Studio sync.
+
+
+### Main-branch archive and Security Master commit comparison (2026-12-09)
+- Inspected the two main-only commits rather than assuming their contents:
+  - `668224542df8ccaea9c84a1b7d9a6a564b35bacf` adds 11 Bhavcopy archive paths, including the 2026-12-08 session and older January files.
+  - `4981c7fb5dcf4cd1c853d0d39132567d19768158` refreshes the NSE Security Master snapshot.
+- Compared every record in main's 3022-record snapshot with the audit branch's 3020-record snapshot by instrument type and symbol. There are no branch-only actual securities and no changed values for any matching record. Main-only records are exactly the two malformed NOTE footers already identified. The audit branch therefore retains the same actual security records while correctly excluding the two explanatory rows.
+- Archive data state remains intentionally unreconciled until integration: main has 229 dated Bhavcopy CSVs (including 2026-12-08 and nine older January extras); audit branch has the 220-session window ending 2026-12-07. Do not manually delete main archive files or copy stale archive state. On the eventual integration head, preserve the main 2026-12-08 session and let the guarded retention workflow validate and prune to exactly the latest 220 sessions.
+- The fail-closed guard is already implemented and unit-tested on the audit branch; main's workflow script still lacks the guard. The final PR integration must retain the audit-branch workflow script/module/tests and main's newer Bhavcopy data, then run the archive workflow and full CI against the exact integration head.
+- No code or archive data changed in this review. PR #43 remains Draft/Open/Unmerged; no Stock Selection logic changes, no main write, no Google AI Studio sync.
+
+
+### Module 12 integration-head strategy review (2026-12-09)
+- Re-ran the three-dot comparison against the current main ref: status DIVERGED, audit branch 376 commits ahead and 2 behind; merge base remains f6cea27a4af4729441a01239fab8ed54d1dff369, while current main tip is 4981c7fb5dcf4cd1c853d0d39132567d19768158. PR #43 still reports base SHA f6cea27a4af4729441a01239fab8ed54d1dff369, head SHA 61e957f6780c5f4fe6c9f1f14e52d09d627b4433, Draft/Open/Unmerged, mergeable=true, 87 changed files.
+- The main-vs-audit diff confirms the integration is broader than the archive script: besides the 2026-12-08 Bhavcopy addition and nine older January archive extras, it includes the Security Master snapshot refresh and changes to server.ts, server/liveFetcher.ts, server/nsePipeline.ts, GitHub archive reader/writer, and multiple tests/UI files. Therefore do not create a hand-built partial merge commit or overlay only the retention guard; that could silently omit required runtime integration or overwrite newer main data.
+- Confirmed the audit-branch archive script calls requireCompleteBhavcopyRetention(retention, 220) and retries/fails if the result is not exactly 220; the helper's tests cover exact success, incomplete retention, and incorrect retained count. Confirmed the audit-branch Security Master parser excludes only NOTE footers and rejects other malformed symbols; persisted-snapshot validation independently checks record shape, duplicates, integer counts, and actual-vs-declared counts.
+- Safe integration sequence remains: reconcile the two main-only commits through the PR's normal base-update/merge-conflict workflow; preserve the 2026-12-08 session; keep the guarded archive script/helper/tests and corrected Security Master parser/validator; then run the archive sync so it validates and retains exactly the latest 220 sessions; finally run all required CI against the exact reconciled head. Do not manually delete Bhavcopy files or bypass review of the cumulative PR diff.
+- No application code, archive data, or main-branch refs changed in this step. This is a planning/audit-ledger update only. No Stock Selection logic changes, no PR merge, and no Google AI Studio sync.
+
+
+### Module 12 cumulative-diff safeguard — Stock Selection filter change detected (2026-12-09)
+- Inspected the exact PR #43 patches for the archive workflow, Bhavcopy retention, runtime pipeline, server reload, GitHub archive reader/writer, and Security Master validator. The archive guard and data-integrity changes are consistent with the Module 12 objectives, but the cumulative PR also contains a direct Stock Selection filter behavior change in server/nsePipeline.ts.
+- Specifically, the delivery filter previously returned A for A or A_ONLY, and B for B or B_ONLY. The PR changes A to A_AND_B or A_ONLY, changes B to A_AND_B only, and makes B_ONLY return an empty list. This changes which screener rows are returned by a user-selected delivery filter; it is not merely a display/data-validation change.
+- This conflicts with the standing audit constraint that Stock Selection filters, eligibility, thresholds, ranking, and signal behavior must remain unchanged. Do not merge PR #43 or mark the overall audit complete while this change remains unexplained/unapproved. Before integration, isolate this hunk and establish whether it is a necessary correction to the documented existing A/B semantics; absent explicit authorization to change selection behavior, preserve the pre-PR filter behavior and add a regression test for it.
+- The same nsePipeline.ts patch also changes sector RVOL to strict market-session alignment and uses series-filtered volume/turnover histories. These may be data-provenance corrections, but because they can affect displayed diagnostics and potentially downstream selection outcomes, they must be checked against frozen selection thresholds and ranking behavior before the PR can be considered selection-neutral.
+- This step was read-only except for this audit-ledger entry. No application code or Stock Selection logic was modified, no main write or PR merge occurred, and Google AI Studio was not synced.
+
+
+### Module 12 selection-rule boundary clarification and metric-provenance review (2026-12-09)
+- Rechecked the previously flagged delivery A/B hunk against the current funnel contract and types. The hunk is inside NsePipelineEngine.querySignals(), which filters the historical Signals/log query response; it does not alter classifySwingTier(), resolveValidatedDeliveryCategory(), delivery qualification, or the T1/T2/T3 eligibility thresholds. Current DeliveryCategory values are A_AND_B, A_ONLY, B_ONLY, NONE, WAIT_FOR_DATA; the current five-session rule makes B_ONLY impossible and funnelClassifier.ts already rejects legacy B_ONLY. Therefore the change is a signal-log filter normalization, not a direct Stock Selection engine rule change. Keep it as a UI/query compatibility item to verify against persisted legacy signal rows; do not label it a confirmed Stock Selection logic regression.
+- Confirmed the documented current selection contract remains: A = A_ONLY or A_AND_B; B = A_AND_B (because all five daily values >=60% implies the five-day average >=60%); B_ONLY is a legacy impossible category. The query filter change aligns with that contract. No authorization to change stock eligibility is inferred.
+- Reviewed the new series-provenance helpers and focused tests. RVOL and turnover inputs are now isolated to the selected NSE series (EQ/BE/BZ); valid zero-volume observations remain represented, missing selected-series sessions are not backfilled from another series, and sector RVOL requires a complete 20-prior-market-session baseline. Tests explicitly cover contamination from BE/BZ, missing EQ observations, and sector-calendar gaps. These are source-integrity corrections to metric inputs, but because RVOL/turnover can feed unchanged T1/T2/T3 thresholds, resulting candidate differences still require a deterministic before/after output comparison before declaring selection-neutrality.
+- Noted redundant duplicate EMA20 and EMA50 assignments in the Stock Detail history mapping introduced in the PR patch. They appear value-identical and do not change the computed values, but should be cleaned or explicitly justified during the focused chart-data review.
+- No application code or selection thresholds were changed in this step. This was a source/test review and audit-ledger update only; no main write, PR merge, or Google AI Studio sync.
+
+
+### Module 12 query-filter and snapshot regression coverage verified (2026-12-09)
+- Located the focused tests in tests/nsePipeline.test.ts. The new Signal History Delivery A/B filter test explicitly seeds A_AND_B, A_ONLY, legacy B_ONLY, and NONE rows and asserts: A returns A_AND_B+A_ONLY; B returns only A_AND_B; B_ONLY returns no rows. This verifies the querySignals hunk as a historical signal-log filter normalization and prevents it being mistaken for a change to the stock-selection classifier.
+- The same test file contains a latest-date T1/T2 snapshot regression: a row with a stale cached TIER_1_READY label but criteria that satisfy only T2 is returned as TIER_2_ACCUMULATION. The PR's getT1T2SnapshotForDate latest-date path now calls the already-existing getEffectiveScreenerTier()/resolveEffectiveSwingTier helper instead of trusting the cached label. This is a correction to stale snapshot labeling; it preserves the existing tier thresholds and has a targeted regression assertion.
+- The historical-date snapshot path still recomputes eligibility using classifySwingTier and its existing criteria. The latest-date path now uses the same effective-tier helper used by the existing eligibility/fundamental-audit paths. The tests support the intended consistency, though end-to-end candidate-set comparison against the real archived dataset remains part of the final selection-neutrality gate.
+- No application code was changed in this step. The current branch's focused tests and previously recorded exact-head workflow successes remain the evidence; this audit-ledger-only commit was not represented as a new application test run. No main write, PR merge, or Google AI Studio sync.
+
+
+### Module 12 PR state checkpoint (2026-12-09)
+- Refreshed PR #43 metadata after the audit-ledger updates: Open, Draft, Unmerged, mergeable=true; head 113b3cababfd964c92c3741963d6b688714d9a6f; base SHA remains f6cea27a4af4729441a01239fab8ed54d1dff369; 87 changed files. Current main tip remains 4981c7fb5dcf4cd1c853d0d39132567d19768158. Compare status DIVERGED, audit branch 380 commits ahead and 2 behind; merge base is still f6cea27a4af4729441a01239fab8ed54d1dff369.
+- Latest commits since the previously tested application checkpoint are audit-ledger-only. The last recorded exact application-code head with successful Full CI, EMA21/RSI14, Dashboard Refresh, and Paper Trading runs remains 022b3d859005d40921f7ef2f97cb9bbf0eb7a43f; no claim is made that the latest documentation-only head has fresh CI runs.
+- The PR body still states the scope excludes Stock Selection rule changes. The reviewed querySignals A/B adjustment is a signal-history query filter and has a focused test; core tier classifier/threshold files have no PR patch. Series-specific RVOL/turnover inputs can alter observed metrics and therefore candidate outcomes, so a dataset-level before/after candidate comparison remains required before final selection-neutrality sign-off.
+- No merge, base update, main-branch write, app-code change, archive-data mutation, or Google AI Studio sync in this checkpoint.
+
+
+### Module 12 continuation — Stock Detail cleanup and series-provenance gate (2026-12-09)
+- Inspected the PR #43 patch for `server/technicalIndicators.ts`, `server/nsePipeline.ts`, `server/deliveryClassifier.ts`, and `tests/nsePipeline.test.ts`.
+- Confirmed the new RVOL/turnover selectors retain only the requested NSE series (EQ/BE/BZ), preserve valid zero-volume observations, and leave absent sessions absent for calendar-aligned validation. Production Delivery Quantity Ratio classifies non-EQ series as UNKNOWN and excludes them from the EQ baseline; the call site passing the full history therefore does not permit BE/BZ delivery quantities to enter the EQ baseline.
+- Confirmed candidate-facing paths use selected-series volume and turnover before applying the existing thresholds (₹1.5 Cr liquidity gate; RVOL >1.5x evidence). This is an input-provenance change, not a threshold/scoring change, but it can change observed metrics and therefore candidate membership where mixed-series history exists. A before/after candidate-universe comparison on the same complete archive has NOT yet been executed; selection-neutrality remains an open evidence gate. Do not sign off based only on unchanged thresholds.
+- Stock Detail source review found duplicate identical EMA20 and EMA50 assignments in `getStockDetail()`. Removed only the redundant repeated statements in commit `09efa650850f77b8436526abf1c43bf62b596f56`; no formula, period, output, or selection logic changed. Existing selected-series Stock Detail regression asserts EMA20/EMA21/EMA50/RSI14 and RVOL values. CI has not yet been checked on this new application-code commit; do not mark it verified until exact-head workflows complete.
+- Dashboard Reload was already checked by the user on 2026-12-08; no repeat requested. No merge, main-branch write, archive mutation, or Google AI Studio sync performed.
+- Next: run/inspect exact-head CI for `09efa650850f77b8436526abf1c43bf62b596f56`; then establish a reproducible same-input before/after candidate comparison or document why archived inputs are insufficient. Module 12 remains IN_PROGRESS.
+
+- Exact-head CI observation after the EMA cleanup: application commit `09efa650850f77b8436526abf1c43bf62b596f56` triggered Full CI #867 (run `48239133523`), EMA21/RSI14 #351 (run `48239133330`), Dashboard Refresh #134 (run `48239133377`), and Paper Trading #155 (run `48239133272`). At the latest inspection, Full CI and EMA focused tests were still running; Dashboard Refresh focused tests + independent build were SUCCESS; Paper Trading focused tests + independent build were SUCCESS; EMA independent build was SUCCESS. Ledger commit `6adfa875676f542b3bb150ae86bc22a462335735` triggered additional ledger-head workflows #868/#352/#135/#156; these were still running at inspection. No full green claim.
+
+
+### Module 12 continuation — loader-faithful series impact diagnostic (2026-12-09)
+- Added diagnostic-only script `scripts/audit-series-provenance-impact.ts` and wired it into `.github/workflows/ema-rsi-focused.yml`. It reads the committed NSE delivery archive; it does not alter app runtime data or Stock Selection logic.
+- Method correction: the first draft compared raw CSV rows directly. That did not reproduce the pre-patch pipeline input because `parseBhavcopyFileIntoHistory()` first normalizes one row per symbol/session, detects cross-board/unsupported-series conflicts, and validates duplicate EQ rows. The initial raw-row figures were discarded. The final script reproduces that loader normalization before comparing old (pre-series-filter helper input) versus new (latest-series-only) metrics.
+- Archive used: 220 validated daily delivery CSVs; comparison window 2026-11-08 through 2026-12-08 (21 NSE sessions), as-of 2026-12-08. 3,002 symbols with supported latest EQ/BE/BZ series were compared; 87 had more than one selected series across the window; no same-session series-conflict rows were found in this window.
+- Final loader-faithful diagnostic: RVOL changed for 79 symbols; 20-session average turnover changed for 85. RVOL >1.5x gate flipped for 15; turnover >=₹1.5 Cr gate flipped for 9; RVOL >2.0x score band flipped for 10; liquidity tier band flipped for 6. RVOL gate passes changed 489 -> 474; liquidity gate passes 1,643 -> 1,634. The independent RVOL-trigger route (RVOL >1.5x AND turnover >=₹1.5 Cr) changed 235 -> 232.
+- Scope limit: this is a metric/threshold-gate comparison, not a full candidate-universe replay. It excludes Delivery A/B-triggered candidates and downstream EMA/RSI/delivery/sector/fundamental filters; it cannot prove complete candidate/tier neutrality. Series provenance changes demonstrably affect some observed inputs and gate outcomes even though thresholds/scoring rules themselves were not edited. Keep the selection-neutrality sign-off OPEN; do not merge until the remaining candidate-impact decision/evidence is resolved.
+- CI exact application/script head `134f741c29d7473d5706910a9b47bb131d4f9f8c`: EMA21/RSI14 #359 (run `48240311011`) SUCCESS including loader-faithful impact diagnostic, security-master validation, typecheck, lint, funnel tests, RVOL tests, EMA/RSI tests, and independent build. Dashboard Refresh #142 (run `48240311075`) SUCCESS; Paper Trading #163 (run `48240310967`) SUCCESS. Full CI #875 (run `48240311107`): security-master validation, typecheck, and lint SUCCESS; full regression suite still IN_PROGRESS and build pending at ledger update time. No Full CI PASS claimed.
+- Audit-script-only TypeScript report-key errors on earlier diagnostic commits `bc29cca`/`67de237` were fixed; the first raw-row diagnostic was replaced before the final reported figures. No production selection code was changed to fix those audit-script issues.
+- PR #43 remains Draft/Open/Unmerged. No merge, main-branch write, archive mutation, Dashboard Reload repeat, or Google AI Studio sync performed. EMA20/EMA50 duplicate cleanup remains the only production-source cleanup in this continuation.
+
+
+### Module 12 continuation — mainboard-only impact replay refinement (2026-12-09)
+- Refined the diagnostic to intersect with the checked-in NSE Security Master `instrumentType=EQUITY` universe, matching the mainboard equity scope. This supersedes the preceding broad supported-series count (3,002, which included symbols outside the NSE mainboard equity master).
+- Final mainboard-only window remains 21 validated sessions, 2026-11-08 through 2026-12-08; archive has 220 daily files and the Security Master snapshot timestamp is 2026-12-09T00:54:43.115Z. Mainboard equity master has 2,644 symbols; 2,635 had a supported latest EQ/BE/BZ row for the as-of date. 87 had multiple selected series across the window; 0 same-session series conflicts.
+- Final mainboard-only metric/gate results: RVOL changed for 79 symbols; 20D turnover changed for 85. RVOL >1.5x gate flipped for 15; turnover >=₹1.5 Cr gate flipped for 9; RVOL >2.0x score band flipped for 10; liquidity tier band flipped for 6. RVOL gate passes 435 -> 420; liquidity gate passes 1,499 -> 1,490; independent RVOL-trigger route (RVOL >1.5x AND turnover >=₹1.5 Cr) 223 -> 220.
+- This remains a gate-level diagnostic, not a complete full screener candidate/tier replay; it does not include the Delivery A/B-trigger route or all downstream filters. The counts show that series-specific metric provenance can alter candidate gates even though selection thresholds and classifier code remain unchanged. Selection-neutrality remains OPEN; no merge approval.
+- Exact head `60248b03bb908a930da0cff98e13e073ce6730fa`: EMA21/RSI14 focused audit #361 (run `48240856838`) SUCCESS, including mainboard-filtered impact script, TypeScript, lint, funnel tests, RVOL tests, EMA/RSI tests, and independent build. Dashboard Refresh #144 (run `48240858229`) SUCCESS including independent build. Paper Trading #165 (run `48240856830`) independent build SUCCESS; focused tests were still running at the last check. Full CI #877 (run `48240856928`) had security-master validation, typecheck, and lint SUCCESS; full regression tests still IN_PROGRESS and build pending. Ledger-only head CI #876 was also still running; no PASS claimed for either current head.
+- The earlier exact application/script head `134f741c29d7473d5706910a9b47bb131d4f9f8c` subsequently completed Full CI #875 (run `48240311107`) SUCCESS across security-master validation, typecheck, lint, full unit/regression tests, and production build. The later mainboard-only diagnostic refinement is tested by focused run #361; current-head Full CI remains pending.
+
+
+### Module 12 continuation — full-archive core tier replay (2026-12-09)
+- Final audit script now reads all 220 archived NSE delivery sessions (2026-01-16 through 2026-12-08), reproduces the loader's per-symbol/session series conflict normalization, intersects the current 2,644-symbol NSE mainboard equity master, and calculates EMA21/RSI14 from full selected-series history. The 21-session metric window is 2026-11-08 through 2026-12-08.
+- Mainboard scope: 2,635 symbols had a supported latest EQ/BE/BZ row. Across all 220 sessions, 619 symbols had multiple selected series and 132 symbol/session conflict rows were detected by the same-board/unsupported-series guard. In the latest 21-session metric window, RVOL changed for 79 symbols and 20D turnover changed for 85; RVOL >1.5x gate flipped for 15; turnover >=₹1.5 Cr gate flipped for 9; RVOL >2.0x score band flipped for 10; liquidity tier band flipped for 6. RVOL gate passes 435 -> 420; liquidity gate passes 1,499 -> 1,490; RVOL-trigger route (RVOL >1.5x AND turnover >=₹1.5 Cr) 223 -> 220.
+- Full-history `classifySwingTier` replay used 2,616 mainboard symbols with at least 20 prior market sessions; 19 were excluded for insufficient history, 0 for invalid latest traded bars, and 0 because IPO/non-IPO delivery inputs differed. Old -> new tier counts: T1 9 -> 9; T2 8 -> 8; T3 157 -> 155; NONE 2,442 -> 2,444. Exactly two transitions occurred: `TIER_3_RVOL_WATCH -> NONE` for ENNATURE and PROZONER. T1/T2 counts did not change in this as-of-2026-12-08 replay.
+- Series-window evidence for the two changed T3 rows: PROZONER latest series BE had 15 BE sessions and 6 prior EQ sessions in the 21-session window (6 latest-series sessions missing); ENNATURE latest series EQ had 13 EQ sessions and 8 prior BE sessions (8 latest-series sessions missing). Their old mixed-series RVOL values (2.2678 and 3.9206) become null when the latest series alone is used, so both fall out of T3; PROZONER's 20D turnover also moves from ₹1.7379 Cr to ₹0.5991 Cr.
+- This is a full-history core tier-classifier replay, but not a full upstream screener-universe replay: it does not apply fundamental/sector ranking or other upstream presentation filters. It proves the thresholds/classifier code were not edited, while corrected series provenance changes two T3 outcomes in this latest snapshot. Keep selection-neutrality/acceptance OPEN; do not merge until this data-correction impact is explicitly accepted under the user's no-selection-rule-change constraint.
+- Exact code/diagnostic head `5da3fb20dbc242f2f8a67975ed59d0b16138d03f`: EMA21/RSI14 #367 (run `48241904251`) SUCCESS including full-220-session diagnostic, TypeScript, lint, funnel tests, RVOL tests, EMA/RSI tests, and independent build. Dashboard Refresh #150 (run `48241904245`) SUCCESS; Paper Trading #171 (run `48241904267`) SUCCESS. Full CI #883 (run `48241904264`): security-master validation, typecheck, and lint SUCCESS; full regression suite still IN_PROGRESS and production build pending at ledger update time. No Full CI PASS claimed for this latest head.
+- The earlier 21-session-only classifier counts (T1 7/T2 7/T3 157) are superseded by this full-history replay and must not be used. No production selection thresholds, tier rules, ranking logic, or filters were edited by this audit diagnostic. No merge, main-branch write, archive mutation, Dashboard Reload repeat, or Google AI Studio sync performed.
+
+
+### Module 12 continuation — NSE series semantics and Reload concurrency coverage (2026-12-09)
+- Official NSE series legend identifies EQ as rolling settlement and BE/BZ as Trade-for-Trade; NSE's equity-market segment page explains BE Trade-for-Trade settlement without netting. NSE circulars also document securities moving between BE/BZ and EQ. This supports keeping the same symbol's separate series histories from being blended into one RVOL/turnover baseline; the two T3 changes are corrected input provenance, not changed thresholds. Sources: https://betanseapi.nseindia.com/static/market-data/legend-of-series ; https://betanseapi.nseindia.com/static/products-services/equity-market-segment ; https://nsearchives.nseindia.com/content/circulars/CML64342.pdf
+- Reviewed `tests/nsePipeline.test.ts` reload regression: it calls `ensureLoadedAsync()` and `reloadAsync()` concurrently during startup warmup, awaits both, then asserts loaded state, three history rows, and unique history dates. The same test also verifies a normal reload after fundamental refresh. Focused Dashboard Refresh #150 passes on application/script head `5da3fb20dbc242f2f8a67975ed59d0b16138d03f`; no repeat Reload requested from the user.
+- Exact application/script head `5da3fb20dbc242f2f8a67975ed59d0b16138d03f`: EMA21/RSI14 #367, Dashboard Refresh #150, and Paper Trading #171 all SUCCESS; independent builds SUCCESS. Full CI #883 (run `48241904264`) had security-master validation, typecheck, and lint SUCCESS, with full regression tests still IN_PROGRESS and production build pending at this entry. No Full CI PASS claimed.
+
+
+### Module 12 continuation — Stock Detail candlestick data integrity review (2026-12-09)
+- Reviewed PR #43 patch and current implementation in `src/utils/bhavcopyChartData.ts`. Chart rows are now restricted to the latest traded series, strict ISO dates, positive traded close/volume, valid trade counts, and OHLC consistency (high must cover open/close; low must cover open/close). Non-selected series and malformed rows are counted as skipped rather than silently mixed into the chart.
+- Focused regression tests cover mixed EQ/BE history (only selected EQ candles retained), latest-series selection, malformed OHLC/trade bars, and strict EMA20/EMA50 calculations with full periods. EMA fallback now retains unrounded intermediate values; rounding remains presentation-level. These are chart/data correctness changes and do not edit the screener's selection thresholds or tier classifier.
+- Potential edge to keep visible for final integration: latest-date chart selection prefers EQ if multiple valid series rows coexist on that date, otherwise takes the last valid row. The backend loader currently normalizes one row per symbol/session and rejects conflicting same-session series, so this fallback should not be reached with normal pipeline-produced histories; test fixture confirms deterministic EQ preference. Revalidate if a future chart caller supplies unnormalized multi-series rows.
+- Rechecked `server/nsePipeline.ts`: EMA20/EMA50 are each calculated once in the Stock Detail history mapping; no duplicate EMA assignment remains in the current branch source. No cleanup change was needed.
+- Full CI #885 (run `48242208000`) at review time: lint SUCCESS; full unit/regression suite IN_PROGRESS; production build pending. Focused Dashboard Refresh #152, Paper Trading #173, and EMA21/RSI14 #369 all SUCCESS on exact PR head `f40f03bb2c1ed6f5c4ec8fe1567f5ebe3bae71e6`. PR remains Draft/Open/Unmerged; no main write or Google AI Studio sync.
+
+
+### Module 12 continuation — Candlestick chart lifecycle and trade-level mapping review (2026-12-09)
+- Reviewed `BhavcopyCandlestickChart.tsx` lifecycle: chart setup is gated on at least two valid candles; ResizeObserver and window resize listener are both disconnected on cleanup; crosshair listener is unsubscribed; chart instance is removed; stale hover metadata is reset when symbol/latest date changes. No chart lifecycle leak or fabricated-candle path found.
+- Checked data/series alignment: candle and volume points are generated from the same validated, date-sorted rows; EMA series use the same session dates; crosshair metadata is keyed by the exact candle date. Invalid/insufficient data produces an explicit “Insufficient valid Bhavcopy OHLC bars” state rather than synthetic candles.
+- Reviewed mapped price levels: institutional footprint plans with veto/non-actionable buckets are suppressed; pre-result plans require unrestricted entry and `rrValid === true`; invalid stop/target ordering is rejected; NSE V8 AVOID plans do not show trade entry/stop/target levels. Autoscale includes only validated positive mapped levels. No Stock Selection classifier or threshold change found in these chart mapping functions.
+- Exact PR head `5c2cc8608ff8cfadd31f8ceccbbcfac031866bf6`: focused Dashboard #153, Paper #174, EMA #370 all SUCCESS. Full CI #886 (run `48242448462`) status captured below; do not mark overall CI complete until regression suite and build finish.
+- PR #43 remains Draft/Open/Unmerged. No dashboard reload repetition, archive mutation, main write, merge, or Google AI Studio sync.
+
+
+### Module 12 continuation — GitHub Bhavcopy reader failure-state accuracy (2026-12-09)
+- Reviewed server/githubBhavcopyReader.ts and its call sites in server.ts. The reader validates downloaded CSVs and counts skippedInvalidFiles, but previously returned ALREADY_CURRENT whenever downloadedFiles === 0, even if one or more listed archive files had failed download/validation. Its message then incorrectly said the local cache already contained the available validated archive files.
+- Corrected the result classification: any skipped/unavailable/invalid archive file now yields status FAILED, with explicit downloaded/skipped counts in the message. Clean zero-download reads still return ALREADY_CURRENT; successful downloads with no skips remain SYNCED. No stock-selection, tier, ranking, signal, or threshold logic changed.
+- Added a regression test simulating a valid GitHub listing followed by HTTP 503 on the CSV download; it asserts FAILED, one checked file, zero downloads, one skipped file, and an incomplete-sync message.
+- Call-site review: server.ts currently awaits the reader for cache hydration but does not branch on its status; the pipeline's separate archive continuity audit remains responsible for user-visible data completeness. The status correction improves diagnostic truthfulness without changing fallback/cache behavior.
+- Source commit: 0c867291b65f74db7d7276a25f130dba1f77754d; test commit: 48adb8f1b5635e410d9b84caa8d68c018456de9a. CI for these commits must be checked on the latest PR head before marking this audit item verified.
+- Latest prior PR head 3509792480df750cddcbfb8b016d30ed29d49cc0: Full CI #887 (run 48242710718), Dashboard Refresh #154 (run 48242710707), Paper Trading #175 (run 48242710712), and EMA21/RSI14 #372 (run 48242710728) all completed SUCCESS; full CI included Typecheck, Lint, full unit/regression tests, and production build.
+- PR #43 remains Draft/Open/Unmerged. No archive files were changed, no dashboard Reload was repeated, and no merge or Google AI Studio sync was performed.
+
+
+### Module 12 continuation — GitHub archive listing metadata fail-closed validation (2026-12-09)
+- Follow-up review found a second reader edge case: dated CSV entries with missing `download_url`, zero/non-integer size, or size above the 50 MB per-file cap were filtered out before accounting. If other entries were already current, these omitted files could be hidden and the reader could incorrectly report `ALREADY_CURRENT`; if all entries were omitted, the generic no-valid-files error did not identify the metadata failures.
+- Updated `server/githubBhavcopyReader.ts` to first enumerate dated CSV entries, separately count entries with invalid listing metadata, and include those failures in `checkedFiles` / `skippedInvalidFiles`. When no downloadable entries remain but dated entries have invalid metadata, the reader now returns `FAILED` with an explicit metadata message. Any metadata failure also forces the final result to `FAILED`, even if other files are already cached or downloaded.
+- Added a regression test with three dated entries covering zero size, missing download URL, and oversized metadata. It asserts fail-closed status, three checked entries, zero downloads, and three invalid entries; no download request is made for malformed metadata.
+- Source commit: `fa2ad79ab7cf290d88d13ecebe2fad99ef0161e2`; regression-test commit: `c2611170311fa783a791b427ef5b6b91060ef5aa`.
+- Verification for exact new PR head `c2611170311fa783a791b427ef5b6b91060ef5aa` is pending; do not mark this change passed until focused and full CI workflows complete.
+- No Bhavcopy archive data, Stock Selection rules, tier thresholds, ranking, signals, main branch, or deployed Google AI Studio app were changed. PR #43 remains Draft/Open/Unmerged.
+
+## Module 12 continuation — downloaded Bhavcopy byte-count consistency (2026-12-09)
+
+- Finding: the GitHub archive reader validated that listing metadata `size` was a positive integer within the 50 MB ceiling, and separately enforced the actual downloaded payload ceiling, but it did not require the downloaded UTF-8 byte count to equal the GitHub Contents API `size` value. A truncated or inconsistent payload could therefore pass CSV validation despite disagreeing with the archive listing metadata.
+- Fix: `server/githubBhavcopyReader.ts` now computes the downloaded payload byte count once and rejects the payload when it exceeds 50 MB **or** differs from the listing's declared size. Rejected payloads increment `skippedInvalidFiles`, are not written to the local cache, and force the existing fail-closed `FAILED` result.
+- Regression: `server/githubBhavcopyReader.test.ts` simulates a valid CSV whose declared GitHub size is one byte larger than the downloaded payload; it asserts `FAILED`, one skipped file, zero downloads, and no cached file written.
+- Source commit: `306d149b36605c5c70ea28d09fb2b5db9f2f1718`; test commit: `d75a8e2e89e1d11a4ae33cc21f79936805d8b813`.
+- Verification: pending fresh exact-head Full CI and focused workflow runs; no pass claimed yet.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
+
+## Module 12 continuation — local Bhavcopy cache versus listing-size consistency (2026-12-09)
+
+- Finding: after validating a GitHub listing entry's declared size, the reader previously accepted an existing local CSV based on CSV validity and the 50 MB ceiling alone. If the local file size disagreed with the current archive listing, it could be treated as current without downloading and checking the archive payload.
+- Fix: local cache reuse now additionally requires `stat.size === entry.size`. A size mismatch makes the entry pending; the downloaded payload must then also match the declared size before it can be written.
+- Regression: pre-populates a valid local CSV, returns a listing size one byte larger, and serves the original payload. The test asserts a download is attempted, sync returns `FAILED`, no replacement is written, and the existing cache bytes remain unchanged.
+- Source commit: `c98d0db88a1df3f447fc22d7de3ce17e797fb0c7`; test commit: `493ab84ab099e9841b6496e97dc3c35c63a02bd8`.
+- Verification: pending fresh exact-head Full CI and focused workflow runs; no pass claimed yet.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
+
+## Module 12 continuation — canonical GitHub Bhavcopy download provenance (2026-12-09)
+
+- Finding: the archive reader trusted the `download_url` string returned by the GitHub Contents listing without checking that it pointed to the configured repository, ref, and Bhavcopy archive path. A malformed listing could therefore direct the CSV fetch away from the expected archive.
+- Fix: accept only HTTPS URLs on `raw.githubusercontent.com` with no credentials, port, query, or fragment, and with the exact path `/{repository}/{ref}/data/cache/delivery/{filename}`. Invalid URLs are counted as invalid listing metadata and are never fetched.
+- Regression: a valid-looking dated CSV entry with a download URL for another repository is rejected; no external download is attempted. Existing fixtures now use canonical raw GitHub paths.
+- Source commit: `7bf5188ca2780c5fd73fbc86666e9fa56e16f692`; fixture commit: `2bd8fdd9ef5a04b4ce9ac2dfe100cd030a22ad8c`; regression commit: `eefaa54a1147ee788bf8460478d6d1aec7420e9d`.
+- Verification: pending fresh exact-head focused workflows and Full CI; no pass claimed yet.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
+
+
+## Module 12 continuation — canonical Bhavcopy reader verification and full CI completion (2026-12-09)
+
+- Exact application/test commit `eefaa54a1147ee788bf8460478d6d1aec7420e9d` completed focused workflows successfully: Dashboard Refresh #168 (run `48245308908`), Paper Trading #189 (run `48245308936`), and EMA21/RSI14 #385 (run `48245309012`).
+- Full CI #901 (run `48245308872`) subsequently completed SUCCESS. All steps passed, including official NSE Security Master snapshot validation, Typecheck, Lint, the full unit/regression test suite, and production Build.
+- The tested application/test code is unchanged after `eefaa54`; later PR head `12cac5c660178356e34c58b754ca56278d6b7dcf` adds the audit ledger only. Therefore the successful workflow run covers the latest application/test changes.
+- PR #43 rechecked: Draft/Open/Unmerged, mergeable true. No merge, main-branch write, Bhavcopy archive mutation, dashboard Reload repeat, or Google AI Studio sync.
+
+
+## Module 12 continuation — strict UTF-8 validation for downloaded Bhavcopy payloads (2026-12-09)
+
+- Follow-up integrity review found that `Response.text()` uses replacement decoding for malformed UTF-8. Although the reader checked the re-encoded UTF-8 byte count against GitHub's declared size, a corrupted byte sequence could theoretically be normalized before CSV validation.
+- Updated the reader to retain the raw response bytes, enforce the 50 MB and exact declared-byte-count checks against the raw payload, then decode with fatal UTF-8 validation. Malformed byte sequences are rejected by the existing fail-closed download error path and are never written to the local cache.
+- Added a regression with an otherwise valid Bhavcopy CSV plus an invalid UTF-8 byte, while declaring the exact raw payload size. It asserts FAILED, one skipped file, zero downloads, and no cache file created.
+- Source commit: `4433f3fbf0f805cac29c1c59088b186b7bef5ffc`; regression-test commit: `19aab470ab08b65549eab76997b084aaa15a11e4`.
+- Verification for this new change is pending focused and Full CI runs; no pass claimed yet.
+- The preceding canonical-URL reader changes have Full CI #901 SUCCESS plus Dashboard #168, Paper Trading #189, and EMA21/RSI14 #385 SUCCESS. PR remains Draft/Open/Unmerged; no archive/main data, selection rules, deployed app, or Google AI Studio sync changed.
+
+
+## Module 12 continuation — strict UTF-8 reader fix verification (2026-12-09)
+
+- Re-inspected the branch implementation: downloaded Bhavcopy payloads are retained as raw bytes; the reader checks the 50 MB ceiling and exact GitHub listing byte count against `payload.byteLength`, then decodes with `new TextDecoder('utf-8', { fatal: true })`. A malformed sequence enters the existing fail-closed error path before CSV validation or cache write.
+- Re-inspected the regression test: the fixture appends byte `0xff` to an otherwise valid CSV, declares the exact raw payload byte length, and asserts `FAILED`, one checked file, zero downloads, one skipped file, and no cache file created.
+- Latest PR head `4196289e3292035fead5500a7b5eb1312e2952de` completed all required workflows successfully: Full CI #906 (run `48246317206`), Dashboard Refresh #173 (run `48246317203`), Paper Trading #194 (run `48246317205`), and EMA21/RSI14 #390 (run `48246317237`).
+- Full CI #906 job `verify` passed dependency installation, official NSE Security Master snapshot validation, Typecheck, Lint, all unit/regression tests, and production Build.
+- The reader implementation and malformed UTF-8 regression are present in the latest branch (source blob `4a83ec71873e291c812b6dbf4f410cddba08aef7`; test blob `c860f01e01436a313cc7500c43ade3d7c958b54b`). The test is at `server/githubBhavcopyReader.test.ts`.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no Bhavcopy archive files, main branch, or deployed Google AI Studio app changed. PR #43 remains Draft/Open/Unmerged. Dashboard Reload was not repeated. Google AI Studio sync remains on hold pending completion of the sequential audit and resolution/acceptance of the separately documented series-provenance impact.
+
+
+## Module 12 continuation — series-provenance correction impact and selection-neutrality gate (2026-12-09)
+
+- Recompared the exact core classifier source on `main` and the audit branch: `server/funnelClassifier.ts` has identical blob SHA `e2575632b819a5308f25ed17c19a3e14b6fdc0c3`. This confirms the classifier implementation, tier thresholds, and rule code were not changed by the series-provenance work.
+- Reconfirmed the production input path is different: audit-branch `server/technicalIndicators.ts` adds series-specific row selectors for RVOL and turnover; `server/nsePipeline.ts` uses those selectors in screener, snapshot, and history paths. Those files differ from `main`.
+- Therefore the change is **not selection-neutral at the output level**, even though classifier rules are unchanged. The full-history diagnostic replay as of 2026-12-08 showed exactly two core tier transitions: ENNATURE and PROZONER moved from `TIER_3_RVOL_WATCH` to `NONE`; T1/T2 counts remained unchanged in that replay.
+- Audit interpretation: this is a data-provenance/input correction with a measurable selection-output impact, not a classifier-threshold/rule change. It must not be described as “no Stock Selection impact.” Whether this correction is acceptable under the owner's no-selection-behaviour-change requirement remains an explicit acceptance gate.
+- Decision/status: KEEP OPEN. Do not merge PR #43 or sync Google AI Studio until the user explicitly accepts the two T3-to-NONE changes as the intended consequence of isolating distinct NSE trading series, or chooses to reject/rework the input correction. No automatic rollback or further selection logic modification performed.
+- Scope: this comparison was source-level plus the already recorded diagnostic replay; it is not a complete upstream screener ranking/fundamental/sector replay. No main-branch file or Bhavcopy archive data changed.
+
+
+## Module 12 continuation — Full Scanner Reload API to GitHub archive dispatch integration audit (2026-12-09)
+
+- Reviewed the backend `POST /api/scanner/reload-all` sequence in `server.ts` against the frontend `handleReloadFullScanner` request and `ScannerReloadNoticePayload` contract. The route performs continuity audit/backfill (when required), 30-session catch-up, pipeline reload, T1/T2 snapshot sync, bulk/block-deal sync, then returns the visible health and date fields with `archivePersistence`.
+- Reviewed `server/githubBhavcopyArchive.ts` and its unit tests. Dispatch is fail-explicit: absent secret => `NOT_CONFIGURED`; malformed repo/workflow/ref or non-204 API response/exception => `FAILED`; GitHub Actions workflow dispatch HTTP 204 => `TRIGGERED`. Token is server-only and omitted from response; configured workflow targets `main`, and workflow uses `contents: write` plus serialized concurrency.
+- Frontend notice parser expects the same status values and warns unless `TRIGGERED` and continuity/backfill/unavailable-date checks are all clear. Important semantic distinction preserved: `TRIGGERED` means GitHub accepted/queued the dispatch, not that the archive workflow has completed or committed data. The notice's dispatch message states it is queued; this audit did not claim durable commit confirmation or capture a correlated run ID.
+- No mismatch found in the inspected request/response field contract or explicit dispatch error handling. This is source-and-test inspection only; no deployed endpoint was called, no dashboard Reload test was repeated, and no new workflow run was dispatched.
+- Evidence blobs: `server.ts` `a01ee594cea98f614f9d1887f715dda0b394283f`; `src/App.tsx` `16ca260dca5d29814426532f9f28e0af8792e26a`; `src/utils/scannerReloadNotice.ts` `3fb024ab00f97f7b4c6b5b6aeddf4fa8f972cca2`; `server/githubBhavcopyArchive.ts` `0f323ce4c43523e1f63951f80a407542d5930f01`; dispatch test `server/githubBhavcopyArchive.test.ts` `95d1a7af993b31738da1511151019a8e8344b8a8`; workflow `.github/workflows/bhavcopy-archive.yml` `be7e402fa6a91fe9d25350e04a3582f83ca26c92`.
+- Scope guard: no Stock Selection rules, thresholds, filters, tiers, ranking, or signal logic changed; no archive files or `main` changed. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold, including the separately open series-provenance acceptance gate.
+
+
+## Module 12 continuation — scheduled GitHub archive persistence workflow and retention gate audit (2026-12-09)
+
+- Reviewed `.github/workflows/bhavcopy-archive.yml` against `scripts/sync-bhavcopy-archive.ts` and the retention guard helper usage. Scheduled run is set to 13:45 UTC (19:15 IST), with manual dispatch, `contents: write`, and a non-canceling concurrency group so archive persistence runs serialize.
+- The script performs up to four catch-up/continuity attempts with five-minute waits. It only enters pruning after the 45-day recent-session continuity audit is complete; pruning is explicitly targeted at 220 sessions and is passed through `requireCompleteBhavcopyRetention` before successful exit. Incomplete continuity/retention ultimately fails the workflow rather than silently reporting success.
+- The workflow stages only `data/cache/delivery/`, commits only when staged changes exist, and pushes `HEAD:main`; no-op archive sync exits without a commit. The script and workflow evidence reviewed: `scripts/sync-bhavcopy-archive.ts` blob `cfe9d6277a448de4e4e38fbff6682ac07ea62111`; `.github/workflows/bhavcopy-archive.yml` blob `be7e402fa6a91fe9d25350e04a3582f83ca26c92`; retention helper invocation covered by the script source.
+- No mismatch found in schedule → retry → continuity gate → 220-session retention → commit/push sequence. This was source inspection only; no workflow was manually dispatched and no archive data was changed.
+- Scope guard: Stock Selection rules/thresholds/filters/tiers/ranking/signals unchanged; main branch and Bhavcopy archive untouched by this audit. PR #43 remains unmerged; Google AI Studio sync remains held pending overall audit and the separate series-provenance acceptance gate.
+
+
+## Module 12 — Deployment/runtime compatibility checkpoint (source-only)
+
+### Scope and evidence
+- Inspected `package.json` (blob `6a4a5aa2089351f32393a1ac775fa452c4d6ed44`), `server.ts` (blob `a01ee594cea98f614f9d1887f715dda0b394283f`), `vite.config.ts` (blob `1992d9f0cb942b9375c918ad5db6815d3dc877ab`), `.env.example` (blob `d9132dfd0288f929451ade7f39c9f1fba3f209c9`), `tsconfig.json` (blob `fca23493e5d16909e0185dde78d031c7edc0180f`), and `index.html` (blob `394dc8d5707811383c361c786e48ecb2c73df218`) on the audit branch.
+- Repository root listing has no `wrangler.toml` or `wrangler.jsonc`; attempts to fetch both paths returned 404. No Cloudflare Worker entrypoint/config was identified in the root listing.
+
+### Findings
+- The project is an Express/Node server app, not a frontend-only static Vite artifact: `package.json` start script is `tsx server.ts`, with Node engine constrained to `>=22.12.0 <23.0.0`; build script alone is `vite build`.
+- Runtime uses Node-specific APIs (`node:fs`, `node:path`, `node:url`), Express middleware/routes, process signals, and deferred timer-driven startup work. Startup binds HTTP on `0.0.0.0`, then hydrates GitHub archive, warms the scanner, and launches background EOD catch-up/fundamental/catalyst tasks.
+- Production frontend serving is conditional on `NODE_ENV=production` and existence of `dist/index.html`; otherwise the Express app dynamically creates Vite middleware. Therefore a static-only deployment would omit backend API functionality, and a generic Cloudflare Worker deployment would not be compatible with this server runtime without a deliberate adapter/architecture change.
+- `.env.example` explicitly describes AI Studio runtime APP_URL as a Cloud Run URL, while scanner archive workflow token is expected as a server secret. No secret is exposed in inspected files.
+
+### Status / limits
+- Deployment architecture mismatch risk identified; this is source evidence only, not a live deployment inspection. No Cloudflare/AI Studio deployment settings changed, no build or runtime test executed in this checkpoint, and no application code changed. Module 12 remains IN_PROGRESS; runtime gate remains OPEN. Do not sync or merge pending completion of the outstanding runtime evidence gate and other acceptance gates.
+
+
+### Module 12 — Startup warmup and health endpoint checkpoint (source-only)
+
+#### Inspected
+- `server.ts` blob `a01ee594cea98f614f9d1887f715dda0b394283f`, lines 126–215, 1829–1865.
+- `server/nsePipeline.ts` blob `881265a7808010df7abdc9bb183e82d62aa7e766`, async loader / warmup coordination around lines 770–830 and reload coordination around lines 392–422.
+- `server/liveFetcher.ts` async continuity audit implementation.
+- `tests/nsePipeline.test.ts` blob `7beee8d808c8397c85e0da2f64f2c2e4a312e3b7`, test around lines 709–770.
+- Repository search for `/api/health` returned no test matches; no dedicated server API integration test file was present in the inspected server/tests directory listings.
+
+#### Verified source behavior
+- HTTP listener binds before expensive startup work; startup defers archive hydration and async pipeline warmup by 150 ms, then starts additional catch-up/fundamental/catalyst work after the first warmup block.
+- `/api/health` bypasses the API warmup middleware. Before pipeline initialization it obtains archive continuity audit data; after initialization it uses the pipeline health report. Response includes `warmingUp`, validated/expected/missing/invalid/duplicate counts, latest validated/expected EOD dates, continuity status, and recent-history completeness.
+- Data API requests (except health and auth routes) first hydrate the local cache from the GitHub archive, then await `ensureLoadedAsync()`; failures return HTTP 500 JSON.
+- `ensureLoadedAsync()` deduplicates concurrent warmup calls via `warmupPromise`, and awaits an active reload promise. `reloadAsync()` waits for startup warmup before resetting/reloading. Existing pipeline regression test verifies refresh/reload does not duplicate history dates and a reload started during warmup completes without self-awaiting.
+
+#### Observation / remaining gate
+- Health endpoint always emits `status: 'ok'` and HTTP success even while `warmingUp: true`, below 200 sessions, or with continuity defects; the detailed flags/counts are present in the same response. This is acceptable only if consumers treat it as a liveness/status payload, not a readiness guarantee. No evidence found that it is a strict readiness endpoint; do not reinterpret `status: ok` alone as proof the scanner is ready.
+- No dedicated endpoint-level test was found for health JSON semantics, the bypass behavior, or middleware's archive-hydration-before-load ordering. Existing pipeline unit coverage does not prove those Express route contracts.
+- No code changed and no runtime/API request or CI test was executed in this checkpoint. Module 12 remains IN_PROGRESS; runtime gate remains OPEN.
+
+
+### Module 12 — API archive-hydration middleware and local-cache fallback audit (source-only)
+
+#### Inspected
+- `server.ts` blob `a01ee594cea98f614f9d1887f715dda0b394283f`, lines 217–235.
+- `server/githubBhavcopyReader.ts` on the audit branch (full reader implementation).
+- `server/githubBhavcopyReader.test.ts` on the audit branch (reader validation and failure-path tests).
+
+#### Verified behavior
+- Every `/api/*` request except `/api/health` and `/api/auth/*` passes through archive hydration before `nsePipeline.ensureLoadedAsync()`. The middleware awaits both operations before calling `next()`.
+- The reader coalesces simultaneous archive syncs by local delivery-directory key using `inFlightByDirectory`; it also memoizes the last result for 60 seconds to avoid querying GitHub on every API request. The memoization applies to successful and failed results alike.
+- Archive listing/download/validation failures are represented as resolved `FAILED` results, not thrown exceptions. The middleware does not inspect the result status; it proceeds to load the existing local cache. A successful partial download may be retained while the overall result remains `FAILED`. Existing local files are not deleted on these failure paths.
+- The reader validates GitHub listing metadata, exact raw download origin/path, declared versus downloaded byte count, strict UTF-8 decoding, CSV content, and uses a temporary file followed by rename for each accepted file. Existing tests cover several malformed metadata, download failure, byte mismatch, untrusted URL, and malformed UTF-8 cases.
+
+#### Observation / remaining gate
+- This fallback is fail-soft for availability, but archive-sync failure is not surfaced by this middleware to the API caller: the returned `FAILED` status/message is discarded and the request continues against local cache. The 60-second memoization also means a transient GitHub failure is not retried by subsequent API requests during that interval. A separate health continuity report may reveal missing/stale EOD data, but it does not necessarily reveal an archive fetch failure when the local cache is already complete.
+- No dedicated Express middleware test was found proving archive-hydration-before-pipeline-load ordering, failure-to-local-cache continuation, or the reader's in-flight/60-second coalescing contract. Existing reader unit tests validate individual fetch/validation failure handling but not the server middleware integration.
+- Classification: operational observability/test-coverage gap; not evidence that cached Bhavcopy is corrupted. No code changed, no endpoint/runtime test or CI run was performed, and no archive data was modified.
+- Module 12 remains IN_PROGRESS; runtime gate remains OPEN. PR #43 remains unmerged and Google AI Studio sync remains on hold pending the outstanding gates.
+
+
+### Module 12 — API middleware / archive reader cache-boundary and regression-coverage audit (2026-12-09)
+
+#### Inspected
+- `server.ts` blob `a01ee594cea98f614f9d1887f715dda0b394283f`, API middleware around lines 217–235; `createExpressApp` exposes only the `skipPipelineWarmup` test option, not an injected archive-sync dependency.
+- `server/githubBhavcopyReader.ts` blob `4a83ec71873e291c812b6dbf4f410cddba08aef7`, sync coordination and archive read path around lines 75–264.
+- `server/githubBhavcopyReader.test.ts` blob `c860f01e01436a313cc7500c43ade3d7c958b54b`, complete reader test suite.
+
+#### Verified behavior / findings
+- Reader in-flight and 60-second recent-result maps are keyed only by the resolved local delivery-directory path. This correctly coalesces same-directory requests under the production's single repository/ref configuration, but the public reader options also permit repository/ref/fetch implementation/maxFiles overrides; two calls using the same root directory but different options can share the first call's in-flight or cached result. No current production route passes those overrides, so this is a testability/configuration-boundary caveat rather than a demonstrated production defect.
+- The 60-second memo stores every resolved status, including `FAILED` and `NOT_CONFIGURED`. A transient GitHub outage or configuration correction is therefore not rechecked by the same process/root directory until the interval expires. Local-cache fallback remains available; this is a freshness/recovery delay, not proof of bad local data.
+- Reader tests cover repository normalization, invalid host, failed downloads, invalid listing metadata, byte mismatch, local cache mismatch, untrusted raw URL, and malformed UTF-8. They do not exercise simultaneous calls, the 60-second memo boundary, retry after a cached failure, or differing repository/ref options sharing a directory.
+- Server middleware tests were not found in the inspected server test set. `createExpressApp` does not currently expose an archive-sync injection seam, so the exact Express ordering/fallback contract cannot be isolated with the existing reader-only tests.
+
+#### Status / limits
+- Classification: focused integration-test coverage gap plus a bounded cache-key/negative-cache design caveat. No evidence of corrupted Bhavcopy, no demonstrated failure under the deployed single-config path, and no Stock Selection logic issue identified in this checkpoint.
+- Source inspection only; no test suite, build, live endpoint, or workflow was run. No code, archive data, or `main` branch changed.
+- Module 12 remains IN_PROGRESS; runtime/integration evidence gate remains OPEN. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold. Stock Selection thresholds, filters, tiers, ranking, and signals remain untouched.
+
+### Module 12 — Full Stock Selection candidate-universe provenance impact (2026-12-09)
+Inspected:
+- `scripts/audit-series-provenance-impact.ts` (blob `0034850868866593d63879e1d03624d661ca561c`, 455 lines)
+- `.github/workflows/ema-rsi-focused.yml` (blob `ced7d86bc0fe9c2e223a75c88ddf03b03e13b155`)
+- `server/nsePipeline.ts` (blob `881265a7808010df7abdc9bb183e82d62aa7e766`), especially `buildScreenerRowForSymbol`, `getExpectedSignalUniverseForEodDate`, `generateSignalsForEodDate`, and `getT1T2SnapshotForDate`.
+
+Source findings:
+- The existing provenance diagnostic is explicitly diagnostic-only. Its own report scope says “Same-archive metric/gate comparison plus core classifySwingTier replay”; it explicitly excludes upstream fundamental/sector ranking filters and labels its combined RVOL/liquidity gate as the RVOL-trigger route only. It does not claim to reproduce the full Stock Selection candidate universe.
+- The focused workflow runs this diagnostic, then funnel-classifier and technical-indicator tests. It does not run a full candidate-universe old-vs-new comparison.
+- Production screener construction first requires latest-session row, verified Mainboard EQ eligibility, then derives IPO/listing context and validated series-specific Delivery A/B evidence. It computes series-selected RVOL and turnover, liquidity gate, series-selected traded-price bars for EMA/RSI, and passes these into the tier classifier. A nonmatching series timeline is represented as missing sessions, not collapsed.
+- Historical signal generation has a separate expected universe gate through `getExpectedSignalUniverseForEodDate`; it requires a valid close and verified Mainboard EQ. This is a signal-generation universe, not identical to the T1/T2 Stock Selection shortlist.
+- `getT1T2SnapshotForDate` uses the current screener rows and effective T1/T2 tier for the latest date. Its historical-date path separately recomputes Delivery A/B, liquidity, delivery-quantity ratio, EMA21 and tier eligibility. Thus a valid full impact replay must compare both current shortlist and historical route, not only `classifySwingTier`.
+- Existing diagnostic's tier replay includes Delivery category/quantity ratio only when IPO vs non-IPO assumptions yield identical values; it excludes IPO-sensitive rows. It does not evaluate official fundamental hard gates, sector ranking, complete screener row construction, or the complete T1/T2 snapshot route.
+
+Conclusion:
+- The previously recorded core classifier replay (2 T3_RVOL_WATCH -> NONE: ENNATURE and PROZONER) remains valid within its declared scope. It is not a full Stock Selection candidate-universe acceptance result.
+- Full candidate-universe impact is NOT YET MEASURED. No defensible full candidate add/remove counts, Delivery A/B route changes, fundamental-gate changes, sector-ranking changes, or final shortlist transitions can be stated from the current diagnostic.
+- To finish, create/run a separate read-only replay against the same complete Bhavcopy, NSE security master, fundamentals/XBRL, sector and signal inputs, with old mixed-series vs selected-series provenance toggled only at the source-row selection boundary. Compare stage-by-stage: verified EQ universe; screener row availability; Delivery A/B and quantity ratio; RVOL/liquidity; EMA21/RSI14; tier; fundamental hard gate; sector/ranking; final T1/T2 shortlist. Keep IPO-sensitive and missing-source cases separately reported. No thresholds or production selection logic may change.
+- Current GitHub connector session can inspect source but has not executed the repository's Bun/Node diagnostic locally or exposed a complete same-head workflow artifact for this full replay. Therefore no new runtime counts are claimed. The existing focused workflow is not sufficient evidence for this gate.
+
+Status: FULL CANDIDATE-UNIVERSE IMPACT AUDIT INCOMPLETE — exact replay and stage-by-stage output required. Stock Selection impact acceptance remains OPEN. No production code, archive data, main branch, or Google AI Studio sync changed. PR #43 remains Draft/Open/Unmerged.
+
+### Module 12 — Live AI Studio preview / durable archive dispatch configuration check (2026-12-09)
+Observed the already-open Google AI Studio preview tab and read its rendered dashboard text without clicking Reload or changing settings.
+
+Live preview evidence:
+- Dashboard currently reports Latest EOD `2026-12-08`, cached 230 NSE sessions (`2026-01-01` to `2026-12-08`), Mainboard Universe 2,425, T1 9, T2 6, T3 153, and watchlist 168.
+- Reload notice simultaneously states: `Scanner synced to latest validated NSE Bhavcopy (2026-12-08). Continuity: COMPLETE.` and `Bhavcopy archive repository configuration is invalid.`
+- Therefore local scanner reload/continuity and permanent GitHub archive dispatch are separate outcomes. The UI confirms the former but explicitly reports failure for the latter. This is not evidence that the dashboard dispatched a workflow or that a GitHub commit was created.
+- The preview also reports some market macro inputs unavailable (VIX, DXY, Brent, Nifty, FII/DII); this is displayed as DATA NOT AVAILABLE, not a verified source failure or part of this archive configuration finding.
+- AI Studio editor tab shows a `Changes from GitHub are available to pull` control. No pull/sync was clicked.
+
+Source correlation:
+- `server/githubBhavcopyArchive.ts` blob `0f323ce4c43523e1f63951f80a407542d5930f01`: `dispatchBhavcopyArchiveWorkflow` returns the exact user-visible message `Bhavcopy archive repository configuration is invalid.` only when the runtime `BHAVCOPY_GITHUB_REPOSITORY` value fails repository normalization. A missing token instead returns `NOT_CONFIGURED`; invalid workflow/ref produce different messages.
+- `.env.example` blob `d9132dfd0288f929451ade7f39c9f1fba3f209c9` documents the expected values: `BHAVCOPY_GITHUB_REPOSITORY=digitalmf78-pixel/Stock-under-observation-`, `BHAVCOPY_ARCHIVE_WORKFLOW=bhavcopy-archive.yml`, `BHAVCOPY_ARCHIVE_REF=main`. Token must be configured as a server-side AI Studio Secret.
+- `src/utils/scannerReloadNotice.ts` blob `3fb024ab00f97f7b4c6b5b6aeddf4fa8f972cca2` explicitly keeps the notice in warning tone unless archive dispatch is `TRIGGERED` and data continuity/backfill/reload checks are complete.
+- This points to an invalid runtime secret/value for `BHAVCOPY_GITHUB_REPOSITORY` in the currently rendered AI Studio deployment, not a failure of the local 2026-12-08 scanner hydration. The exact secret value is not visible to this audit and was not read or modified.
+
+Status:
+- Dashboard Reload was not repeated; no button clicked and no workflow dispatched by this audit.
+- Required operator remediation (when authorized): in AI Studio Settings -> Secrets, inspect `BHAVCOPY_GITHUB_REPOSITORY` and set it exactly to `digitalmf78-pixel/Stock-under-observation-` (without quotes, URL, trailing slash, or `.git`); keep the token server-side and verify Actions: Read/Write plus workflow dispatch permissions. Then a normal authorized Reload can produce a fresh dispatch result. Do not share token contents.
+- Runtime dispatch proof remains OPEN until a later app reload returns `archivePersistence.status=TRIGGERED` and a matching `workflow_dispatch` run is observed. TRIGGERED alone means queued, not committed.
+- No AI Studio pull, GitHub code change, workflow dispatch, or secret change performed by this audit. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
+
+### Module 12 — Exact-head focused CI status refresh (2026-12-09)
+- PR head at this checkpoint: `431cf65266f18b763b90093982eeb1a0cede4a0b`.
+- Dashboard refresh integrity focused audit #182: SUCCESS.
+- Paper Trading integrity focused audit #203: SUCCESS.
+- EMA21 RSI14 focused audit #399: SUCCESS.
+- Full CI #915: still IN_PROGRESS at the latest poll; no success conclusion available yet.
+- The subsequent ledger-only commit `a29ab4668e634831536d397b843b381a1069b0bd` did not produce a new PR workflow run in the queried workflow-run listing. Therefore the four results above are attached to code head `431cf652...`, not falsely attributed to the later documentation-only head.
+- Exact integrated-head CI remains OPEN until the application-code head is established and Full CI plus all required focused workflows have final results on that exact head.
+
+
+### Module 12 — PR/main divergence and latest upstream data reconciliation check (2026-12-09)
+
+Fresh GitHub metadata at PR #43 head `41299fdea82ef45e5919640d7db88b10cc393b71`:
+- PR remains OPEN, Draft, unmerged; base `main`, head `audit/ema21-rsi14-detail-regression`; 88 changed files.
+- Current main tip is `4981c7fb5dcf4cd1c853d0d39132567d19768158`; common merge base is `f6cea27a4af4729441a01239fab8ed54d1dff369`. Compare reports audit branch 433 commits ahead and 2 commits behind main (diverged).
+- The two upstream-only commits are: `668224542df8ccaea9c84a1b7d9a6a564b35bacf` — GitHub Actions "Persist NSE Bhavcopy archive"; and `4981c7fb5dcf4cd1c853d0d39132567d19768158` — "Refresh official NSE security master".
+
+Upstream data differences that must be preserved/reconciled before integration:
+- Main contains the 2026-12-08 delivery Bhavcopy `data/cache/delivery/sec_bhavdata_full_08122026.csv` (3,586 added lines) from the archive persistence commit. The audit branch's current compare shows that this main-only file is not present in its branch-side diff; do not allow the merge to lose this latest session.
+- The upstream security-master refresh changes the snapshot timestamp to `2026-12-09T00:54:43.115Z`, updates the official equity count 2,651 -> 2,644, adds BAJAJNIV, MATANGI, MONOMARK and SWARA, changes BNALTD and SALASAR from EQ to BE, and removes several previously listed securities. This is a fresh official snapshot, not a cosmetic file change. It must be preserved and validated against the audit branch's own security-master edits; do not blindly take either side.
+- Main's Bhavcopy archive persistence commit also prunes multiple early-January delivery files while adding 2026-12-08. The exact retained-session inventory and 220-session guard must be checked after reconciliation; no manual deletion or archive rewrite was performed here.
+
+Exact PR-head workflow refresh:
+- On head `41299fdea82ef45e5919640d7db88b10cc393b71`: Dashboard Refresh focused #184 SUCCESS; Paper Trading focused #205 SUCCESS; EMA21/RSI14 focused #401 SUCCESS; Full CI #917 remains IN_PROGRESS at latest poll.
+- These are PR-head-associated runs; Full CI has no final conclusion yet. No pass claim is made for the complete suite.
+
+Integration decision:
+- Do not merge or sync AI Studio. First reconcile the two upstream commits, preserve 2026-12-08 delivery evidence and the latest official security master, verify the full retained-session inventory/guard, then rerun all required workflows on the resulting exact integration head.
+- No source code, archive data, main branch, or AI Studio settings were changed during this check. PR #43 remains Draft/Open/Unmerged.
+
+### Module 12 — Upstream archive workflow versus fail-closed retention guard (2026-12-09)
+
+Compared the exact main and audit-branch versions of `.github/workflows/bhavcopy-archive.yml`, `scripts/sync-bhavcopy-archive.ts`, `server/liveFetcher.ts`, and the retention guard/tests.
+
+Findings:
+- `.github/workflows/bhavcopy-archive.yml` is byte-identical on main and the audit branch (blob `be7e402fa6a91fe9d25350e04a3582f83ca26c92`). It checks out `main`, runs the archive sync script, and commits all changes under `data/cache/delivery/`.
+- `scripts/sync-bhavcopy-archive.ts` differs: main blob `9154e26fc154610162dff5846ea29978e4e2e7b4` calls `pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 })`, logs the result, and then returns success without enforcing `pruned === true` or `retainedSessions === 220`. Audit blob `cfe9d6277a448de4e4e38fbff6682ac07ea62111` invokes `requireCompleteBhavcopyRetention(retention, 220)` and retries/fails the workflow if the retention result is incomplete.
+- The underlying prune implementation also differs. Main blob `b6f27b137e8e9c19005a369e52d3f7702d602910` silently catches file deletion errors and reports only successful removals; it does not verify that no stale dated paths remain before reporting `pruned: true`. Audit blob `2a4dc654f78e6b10a47625815ccc5b4d0aab9dba` tracks failed paths, detects non-file dated paths, rechecks remaining old dated paths, and returns failure if any remain. This is stronger than the workflow-level guard alone.
+- Audit branch adds `server/bhavcopyArchiveRetention.ts` (blob `a8c1ba3710e95c716b1b5ac32ed114f5b77eb273`) and `server/bhavcopyArchiveRetention.test.ts` (blob `38bdbc717923817086fb8003f5c43fbd571d0ff7`) covering exactly-220 success, incomplete 219-session failure, and wrong-count failure.
+- The main-side archive persistence commit `668224542df8ccaea9c84a1b7d9a6a564b35bacf` modified only delivery archive files: it added the 2026-12-08 file and removed a set of older January files. The workflow-run lookup by that commit SHA did not return a push-event run, so no run conclusion is claimed from that lookup.
+
+Risk/decision:
+- This confirms a real fail-open retention gap on current main: if recent-history continuity passes but the 220-session prune reports incomplete retention, the workflow can still exit successfully and commit its current directory state. A deletion failure or unexpected dated path can also be hidden by main's prune result.
+- The audit branch's fail-closed changes directly address this gap. Preserve those changes when reconciling main's new 2026-12-08 archive file and official security-master snapshot. Do not take main's archive script/liveFetcher implementation wholesale, and do not discard main's new data.
+- No archive files were modified by this audit; no production workflow was dispatched; no main branch or application code was changed. Runtime execution of the scripts/tests was not performed in this connector review.
+
+Status: UPSTREAM ARCHIVE DATA RECONCILIATION AND EXACT-HEAD TEST VERIFICATION REMAIN OPEN. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
+
+### Module 12 — Security Master reconciliation correction: valid symbol-set parity (2026-12-09)
+
+A full JSON record comparison and source/parser review refines the earlier upstream-delta note:
+- Both current branch snapshots carry the same `fetchedAtUtc` (`2026-12-09T00:54:43.115Z`), same NSE source URLs, same 2,644 equity records, same 368 ETF records, and identical meaningful symbol records/fields for the equity, ETF, REIT and InvIT sets.
+- The main snapshot has 3,022 records and counts REIT=4 / InvIT=6; the audit snapshot has 3,020 records and counts REIT=3 / InvIT=5. The only two main-only record keys are literal NOTE footer strings in the REIT/InvIT CSV SYMBOL column. No meaningful tradable symbol is main-only, audit-only, or changed in the record comparison. Thus the 9-Dec official equity refresh (including BAJAJNIV, MATANGI, MONOMARK, SWARA, removal of obsolete symbols, and BNALTD/SALASAR EQ->BE) is already represented identically in the audit branch's snapshot; the earlier concern that these meaningful equity changes might be absent from audit branch is not supported by the exact record comparison.
+- Main `server/nseSecurityMaster.ts` blob `306101d17549185dafb87ebede8abcbe5e44ff24` accepts any non-empty REIT/InvIT `SYMBOL` cell as a symbol and does not validate each persisted record's symbol/type/counts. Consequently the two official NOTE footer lines are persisted as fake REIT/InvIT symbols.
+- Audit `server/nseSecurityMaster.ts` blob `6cc5ead1a07071f67cb0065b5b94fbb10d46953c` explicitly ignores only known NOTE footers, rejects other malformed non-empty symbols, validates persisted record shape/type/series, recomputes per-type counts, and checks duplicates. Audit test blob `ab24651fc0acbeb2fb5aae84f2bc9751a0b45617` adds a regression test for official REIT/InvIT NOTE footers and malformed symbols; main test blob `8b4107d273b8514a5d05cc186d6e99ce190780b0` lacks that case and the broader persisted-record validation tests.
+
+Reconciliation decision:
+- Treat the audit branch's current 2026-12-09 security-master snapshot and parser/validator/tests as the correct canonical set. It preserves all valid current equity and fund symbols while excluding two non-tradable footnote rows. No separate manual import of main's security-master JSON is required; do not overwrite the audit snapshot with main's two NOTE pseudo-records.
+- This correction does not close the Bhavcopy archive integration gate: preserve main's 2026-12-08 delivery file and reconcile the fail-closed archive retention code separately.
+- No source/data changes were made in this check. Source inspection and JSON record comparison only; tests were not executed here.
+
+Status: SECURITY MASTER SYMBOL-SET RECONCILIATION REVIEWED; Bhavcopy data retention reconciliation and exact integration-head CI remain open. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
+
+### Module 12 — Exact Bhavcopy archive inventory reconciliation and latest CI refresh (2026-12-09)
+
+Read-only GitHub directory inventory comparison for `data/cache/delivery/`:
+- Main contains exactly 220 dated delivery CSVs; audit branch also contains exactly 220.
+- The branches share 219 identical dated files. Main-only: `sec_bhavdata_full_08122026.csv` (2026-12-08). Audit-only: `sec_bhavdata_full_14012026.csv` (2026-01-14).
+- Main's inventory spans 2026-01-16 through 2026-12-08; audit's spans 2026-01-14 through 2026-12-07. This confirms the newest 2026-12-08 evidence is present on main, while the audit branch retains one older session instead. A naive merge retaining both unique files would produce 221 files; do not manually delete either file or assume the merged directory already satisfies 220.
+- Intended safe reconciliation: preserve main's 2026-12-08 file, combine the audit branch's fail-closed retention implementation with the current main archive contents, then use the validated latest-220-session retention workflow to remove only the out-of-window older file. Require the workflow result to report `pruned=true` and `retainedSessions=220`; independently re-list the directory and verify 220 files and the latest date. The current main archive script does not enforce this result, so the guard must be integrated before relying on a workflow success.
+- Directory listing is an inventory check only; it does not independently re-parse every CSV or prove content validity. No archive files were changed and no workflow was dispatched.
+
+Exact PR-head CI refresh:
+- PR head `b355cbc38152274145c767760e13d1c18abece29` (documentation-only audit ledger update): Paper Trading focused #207 SUCCESS; Dashboard Refresh focused #186 SUCCESS; EMA21/RSI14 focused #403 SUCCESS; Full CI #919 IN_PROGRESS at latest poll.
+- These are runs reported for this exact PR head. Full CI has not yet completed; complete suite remains unverified.
+- PR #43 remains OPEN, Draft, unmerged, and GitHub currently reports mergeable=true. This does not authorize merge or establish data reconciliation/test acceptance.
+
+Status: Bhavcopy archive inventory delta is precisely identified (one newest main-only session, one oldest audit-only session); retention-guard integration and exact-head Full CI completion remain OPEN. No main write, merge, archive mutation, workflow dispatch, or Google AI Studio sync performed.
+
+### Module 12 — Bhavcopy archive storage-size and workflow activation audit (2026-12-09)
+
+Read-only GitHub metadata inspection of all dated files in `data/cache/delivery/` on both branches:
+- Main: 220 dated CSV files, total 82,887,625 bytes; largest file 407,825 bytes. Audit branch: 220 dated CSV files, total 82,832,103 bytes. No dated Bhavcopy file exceeds the user's 50 MB per-file ceiling; all are below 0.5 MB.
+- Main's 2026-12-08 file is 405,515 bytes (Git blob `d8711dee7cd82a26fe21e995158f5096289d948b`). Audit branch's 2026-12-07 file is 405,918 bytes. These sizes are metadata only; this pass did not download/reparse all 440 CSVs.
+- `.github/workflows/bhavcopy-archive.yml` on the audit branch (also identical on main) checks out `main`, runs `bunx tsx scripts/sync-bhavcopy-archive.ts`, then stages `data/cache/delivery/` and pushes to `main`. The schedule is `45 13 * * 1-6` UTC (19:15 IST), with `workflow_dispatch` enabled and 45-minute job timeout.
+- Important activation caveat: the workflow's checkout is explicitly `main`; therefore the audit branch's fail-closed retention guard is not active in the production scheduled workflow until that code is integrated into main. Merely seeing the corrected code on the draft PR does not change scheduled archive behavior.
+- The audit-branch sync script retries incomplete continuity/retention up to four attempts with five-minute delays and calls `requireCompleteBhavcopyRetention(retention, 220)` before success. The prune implementation re-audits after deletion and rejects failed deletions or remaining old dated paths.
+
+Status: Per-file storage ceiling PASS by GitHub metadata. Full CSV content validation, production activation of fail-closed retention, archive inventory reconciliation, and exact-head Full CI remain OPEN. No workflow dispatch, archive mutation, merge, or AI Studio sync performed.
+
+### Module 12 — Main-only 2026-12-08 Bhavcopy content spot-validation and retention-test coverage (2026-12-09)
+
+Fetched and inspected the actual main-branch raw CSV `data/cache/delivery/sec_bhavdata_full_08122026.csv` (GitHub blob `d8711dee7cd82a26fe21e995158f5096289d948b`, 405,515 bytes):
+- 3,585 data rows plus header; required columns SYMBOL, SERIES, DATE1, CLOSE_PRICE, TTL_TRD_QNTY, DELIV_QTY and DELIV_PER are present; all 3,585 rows carry exactly `08-Dec-2026` in DATE1.
+- No malformed column counts or duplicate `(SYMBOL, SERIES)` pairs were found in the row-level inspection. Series counts: EQ 2,800; BE 170; BZ 32; remaining other series 583.
+- All rows had finite positive CLOSE_PRICE and finite non-negative TTL_TRD_QNTY and TURNOVER_LACS. The 202 rows with dash delivery fields are exactly 170 BE + 32 BZ rows; these are NSE series-specific missing delivery observations, not malformed OHLCV rows. The file has 2,800 EQ rows with numeric delivery percent; no claim is made that BE/BZ delivery values exist.
+- This is a direct content spot-validation of the 8-Dec file, not execution of the repository's TypeScript validator or full content revalidation of all 220 archive files.
+
+Retention test coverage review:
+- `server/bhavcopyValidation.test.ts` (blob `06ed5a7aaab7c8a804d55b5464ce697247a65574`) has 12 tests, including latest-220 pruning, preservation of unrelated state files, injected deletion failure, and refusing to prune when fewer than 220 sessions exist.
+- `server/bhavcopyArchiveRetention.test.ts` (blob `38bdbc717923817086fb8003f5c43fbd571d0ff7`) verifies exactly-220 success, 219-session failure, and incorrect-count failure.
+- The prune implementation explicitly rejects a dated path that is not a regular file, but the inspected tests do not include a regression case for a directory/non-file occupying an old dated Bhavcopy filename. Add this as a targeted test before treating the non-file-path branch as regression-covered. No source change was made in this audit.
+- The GitHub Actions workflow still checks out `main`, so the fail-closed script/retention code on the draft audit branch is not active in scheduled production until integration.
+
+Exact PR-head CI refresh: PR head remains `c798c7c4946bdeb379b5e83d58fe682ed4d89781`; focused Paper Trading #210, EMA21/RSI14 #406, and Dashboard Refresh #189 are SUCCESS; Full CI #922 remains IN_PROGRESS. No test run was executed locally in this connector review.
+
+Status: 2026-12-08 Bhavcopy content spot-check PASS for structure/date/row-level key checks; complete 220-file content validation and non-file retention regression coverage remain OPEN. No source/archive mutation, workflow dispatch, merge, or AI Studio sync performed.
+
+### Module 12 — Added regression test for dated non-file retention obstruction (2026-12-09)
+
+- Added test `retention reports failure when an older dated Bhavcopy path is a directory` to `server/bhavcopyValidation.test.ts`.
+- Test fixture creates 223 valid sessions, replaces the oldest dated CSV path with a directory, then verifies retention returns `pruned=false`, names the unresolved path, retains exactly 220 valid sessions after pruning the other two stale files, leaves the directory untouched, and reports 220 valid cached dates.
+- Change commit: `7d870bac3acfc8b063567e1b39696876c3edc015`; test file blob `20c605cb9333064e0ca005f6cdfd8d8bd4858661`. The commit and inserted test were fetched back and verified. This is a test-only change; no production logic, stock filters, thresholds, archive data, or main branch was changed.
+- At the time this entry was first written, exact-head workflow evidence was pending. Superseded by the later `Exact-head CI and dated non-file retention regression execution` entry below: Full CI #925 explicitly executed this test and reported `ok 15`.
+
+Status: dated non-file retention failure now has explicit regression coverage in the audit branch. PR #43 remains Draft/Open/Unmerged; archive/main reconciliation and exact-head CI remain open. No Google AI Studio sync.
+
+
+### Module 12 — Exact-head CI and dated non-file retention regression execution (2026-12-09)
+
+- PR #43 exact head: `d3fefab452fac5c05ae7735bfee85fc040a41b35` (audit branch `audit/ema21-rsi14-detail-regression`), Draft/Open/Unmerged; 88 files changed. This head contains the test-only commit `7d870bac3acfc8b063567e1b39696876c3edc015` and a subsequent audit-ledger update.
+- Exact-head PR-event workflows all completed SUCCESS: Full CI #925 (run `48280979478`), EMA21/RSI14 #409 (run `48280979428`), Dashboard Refresh #192 (run `48280979855`), Paper Trading #213 (run `48280979422`).
+- Full CI job `verify` completed successfully: Security Master snapshot validation, Typecheck, Lint, complete unit/regression tests, and Build all SUCCESS.
+- Inspected Full CI job logs (job `148223151828`): the newly added test `retention reports failure when an older dated Bhavcopy path is a directory` is explicitly reported as `ok 15`. This confirms the targeted regression test was executed and passed on the exact PR head.
+- Focused EMA21/RSI14 job: snapshot validation, typecheck, lint, same-archive RVOL/turnover impact audit, funnel fixture tests, market-aligned RVOL calendar tests, and EMA21/RSI14 series-provenance tests all SUCCESS.
+- Focused Dashboard Refresh job: independent build, typecheck, lint, pipeline reload/warmup concurrency, partial-data notice, fundamental refresh status, and Bhavcopy archive health dashboard-label regressions all SUCCESS.
+- Focused Paper Trading job: independent build, typecheck, lint, and Paper Trading execution/allocation/provenance/sync/vault regression suite all SUCCESS.
+- Workflow evidence is tied to the exact head above; it does not establish production activation of the audit-branch retention guard, successful live Reload dispatch, complete 220-file CSV content validation, or acceptance of the two T3_RVOL_WATCH-to-NONE impact outcomes.
+
+Status: exact-head required CI gates PASS, including execution of the new dated-directory retention regression. PR remains Draft/Open/Unmerged. Remaining audit blockers include full archive content validation, main/audit integration and preservation plan, live archive-dispatch configuration/evidence, full candidate-universe impact acceptance, and remaining module audits. No merge, main write, archive mutation, workflow dispatch, or Google AI Studio sync performed.
+
+
+### Module 12 — Main archive inventory recheck and six-date CSV content sample (2026-12-09)
+
+- Re-read the live main-branch GitHub directory listing for `data/cache/delivery/`: exactly 220 dated `sec_bhavdata_full_DDMMYYYY.csv` files plus the separate `v8_delivery_scan_streak_state.csv` (197,323 bytes). The directory API returned 221 entries total; the extra entry is the non-session streak-state file, not a 221st Bhavcopy session. This reconciles the earlier count and confirms no accidental inclusion of the state file in the 220-session count.
+- The six sampled main-branch session files were 2026-04-01, 2026-06-30, 2026-09-30, 2026-11-30, 2026-12-07 and 2026-12-08. All six had the expected 15-column NSE Bhavcopy header; every non-empty row had exactly 15 columns; every row's DATE1 matched the filename date; no duplicate (SYMBOL,SERIES) keys were found within a file; CLOSE_PRICE was finite and positive; TTL_TRD_QNTY and TURNOVER_LACS were finite and non-negative.
+- Row counts across the six files: 3,156; 3,270; 3,529; 3,601; 3,592; 3,585 respectively. Series mix varies by session as expected. Rows with dash delivery fields were present (128, 290, 261, 213, 210, 202 respectively); these are not treated as malformed core price/volume rows because NSE series such as BE/BZ may not publish delivery data.
+- This is a six-date content sample, not a full 220-file content validation. It does not execute the repository's TypeScript Bhavcopy validator against every archived file, and it does not independently establish that all 220 dates form the intended consecutive trading-session calendar.
+
+Status: main archive directory count reconciled (220 dated sessions + 1 state file); six sampled CSV contents pass the stated structural/date/key/core-number checks. Full 220-file content validation and exact trading-calendar reconciliation remain OPEN. No archive file was changed, no main write, no workflow dispatch, no merge, and no Google AI Studio sync performed.
+
+
+### Module 12 — Trading-session calendar reconciliation of the 220 main-branch archive dates (2026-12-09)
+
+- Parsed all 220 dated Bhavcopy filenames from the live main-branch directory metadata and sorted them as actual calendar dates: range 2026-01-16 through 2026-12-08.
+- There is exactly one weekend-dated archive file: Sunday 2026-11-08. NSE's official 2026 equities holiday page explicitly states that Muhurat Trading was conducted on Sunday 2026-11-08; NSE's 19-Oct-2026 circular (NSE/CMTR/76941) independently confirms the special live session. Therefore this is a legitimate special trading session, not a weekend-file anomaly, and must be retained.
+- Compared every missing weekday date within the archive's date span against NSE's official 2026 equities holiday list. No missing weekday date fell outside the published NSE holiday dates. All 14 listed NSE weekday holidays within the covered range are absent from the archive, as expected. No Saturday Bhavcopy file exists.
+- This reconciles filename-level trading dates against the published holiday calendar; it does not validate row contents for every date or prove that every official session has a corresponding file beyond the filename-date set itself. Six CSV files have been content-sampled separately as recorded above.
+
+Status: filename-level session-calendar reconciliation PASS for 220 dates; Sunday 2026-11-08 confirmed as official Muhurat session. Full 220-file content validation remains OPEN. Official sources: NSE Market Timings & Holidays (https://www.nseindia.in/resources/exchange-communication-holidays/) and NSE circular NSE/CMTR/76941 dated 2026-10-19. No archive file changed, no main write, no workflow dispatch, no merge, and no Google AI Studio sync.

@@ -47,6 +47,12 @@ function parseSymbolList(csv: string, instrumentType: 'ETF' | 'REIT' | 'INVIT'):
     // NSE unit lists may include trailing control/footnote rows without a tradable symbol.
     // Ignore those rows, but still require at least one actual symbol below.
     if (!symbol) continue;
+    // NSE's REIT/InvIT CSVs append explanatory NOTE rows under the SYMBOL column.
+    // Ignore only those known footnotes; reject every other malformed non-empty symbol.
+    if (!/^[A-Z0-9&._-]+$/.test(symbol)) {
+      if (/^NOTE\s*:/i.test(symbol)) continue;
+      throw new Error('NSE ' + instrumentType + ' master contains malformed symbol: ' + symbol);
+    }
     if (seen.has(symbol)) throw new Error('NSE ' + instrumentType + ' master contains duplicate symbol: ' + symbol);
     seen.add(symbol);
     records.push({
@@ -137,12 +143,57 @@ export function validateNseSecurityMasterSnapshot(
   }
   if (
     !snapshot.counts ||
+    !Number.isInteger(snapshot.counts.equity) ||
+    !Number.isInteger(snapshot.counts.etf) ||
+    !Number.isInteger(snapshot.counts.reit) ||
+    !Number.isInteger(snapshot.counts.invit) ||
+    snapshot.records.length !==
+      snapshot.counts.equity + snapshot.counts.etf + snapshot.counts.reit + snapshot.counts.invit
+  ) {
+    return { valid: false, reason: 'INCOMPLETE_SECURITY_MASTER' };
+  }
+
+  // Validate persisted snapshots independently of the sync builder. This protects
+  // the runtime loader from hand-edited, truncated, or otherwise corrupted JSON.
+  const actualCounts = { equity: 0, etf: 0, reit: 0, invit: 0 };
+  const seenByType = new Map<string, Set<string>>();
+  for (const record of snapshot.records) {
+    if (
+      !record ||
+      typeof record.symbol !== 'string' ||
+      !/^[A-Z0-9&._-]+$/.test(record.symbol) ||
+      typeof record.companyName !== 'string' ||
+      typeof record.series !== 'string' ||
+      typeof record.isin !== 'string' ||
+      !['EQUITY', 'ETF', 'REIT', 'INVIT'].includes(record.instrumentType)
+    ) {
+      return { valid: false, reason: 'INVALID_SECURITY_MASTER_RECORD' };
+    }
+    if (record.instrumentType === 'EQUITY' && !record.series.trim()) {
+      return { valid: false, reason: 'INVALID_SECURITY_MASTER_RECORD' };
+    }
+    const type = record.instrumentType.toLowerCase() as keyof typeof actualCounts;
+    actualCounts[type]++;
+    const seen = seenByType.get(record.instrumentType) ?? new Set<string>();
+    if (seen.has(record.symbol)) {
+      return { valid: false, reason: 'DUPLICATE_SECURITY_MASTER_RECORD' };
+    }
+    seen.add(record.symbol);
+    seenByType.set(record.instrumentType, seen);
+  }
+  if (
+    actualCounts.equity !== snapshot.counts.equity ||
+    actualCounts.etf !== snapshot.counts.etf ||
+    actualCounts.reit !== snapshot.counts.reit ||
+    actualCounts.invit !== snapshot.counts.invit
+  ) {
+    return { valid: false, reason: 'SECURITY_MASTER_COUNT_MISMATCH' };
+  }
+  if (
     snapshot.counts.equity < 1000 ||
     snapshot.counts.etf < 1 ||
     snapshot.counts.reit < 1 ||
-    snapshot.counts.invit < 1 ||
-    snapshot.records.length !==
-      snapshot.counts.equity + snapshot.counts.etf + snapshot.counts.reit + snapshot.counts.invit
+    snapshot.counts.invit < 1
   ) {
     return { valid: false, reason: 'INCOMPLETE_SECURITY_MASTER' };
   }

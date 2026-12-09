@@ -919,9 +919,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               {[
                 { key: 'UNION', label: 'A or B (5D)' },
                 { key: 'UNION_OR_RVOL', label: 'A/B or High Vol' },
-                { key: 'A_AND_B', label: 'Deliv A+B' },
-                { key: 'A_ONLY', label: 'A (5D avg >=60%)' },
-                { key: 'B_ONLY', label: 'B (5 days >=60%)' },
+                { key: 'A_AND_B', label: 'A+B (all 5 sessions >=60%)' },
+                { key: 'A_ONLY', label: 'A only (5D avg >=60%)' },
                 { key: 'ALL', label: 'All' },
               ].map((opt) => (
                 <button

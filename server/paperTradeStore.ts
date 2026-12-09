@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import type {
   LiveStockQuote,
@@ -21,6 +22,10 @@ import {
   NSE_TRADING_CALENDAR_HOLIDAYS,
 } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
+import { mergeClientClosedPaperTrade, validateOpenPaperTradeRestoreAllocation } from './paperTradeSync.ts';
+import { MAX_PAPER_TRADES_FILE_BYTES, serializePaperTradesPayloadWithinLimit } from './paperTradePersistence.ts';
+import { isEodAtLeastAsRecentAsStaleQuote, resolveAutoPaperTradePrice } from './paperTradePrice.ts';
+import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -43,14 +48,55 @@ function paperTradesPath(): string {
 }
 
 function atomicWriteJson(filePath: string, data: PaperTradesFile): void {
-  atomicWriteJsonSync(filePath, data, { pretty: true, preserveBackup: true });
+  serializePaperTradesPayloadWithinLimit(data);
+  const currentFileBytes = fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
+  atomicWriteJsonSync(filePath, data, {
+    pretty: true,
+    preserveBackup: currentFileBytes <= MAX_PAPER_TRADES_FILE_BYTES,
+  });
+}
+
+function isStoredPaperTradeRecordShape(raw: unknown): boolean {
+  const normalized = sanitizeIncomingPaperTrade(raw);
+  if (!normalized || !raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const record = raw as Partial<PaperTrade>;
+  return (
+    record.id === normalized.id &&
+    record.symbol === normalized.symbol &&
+    record.sector === normalized.sector &&
+    record.strategyTag === normalized.strategyTag &&
+    record.status === normalized.status &&
+    record.quantity === normalized.quantity &&
+    record.entryDate === normalized.entryDate &&
+    record.entryPrice === normalized.entryPrice &&
+    record.entryPriceSource === normalized.entryPriceSource &&
+    record.stopLoss === normalized.stopLoss &&
+    record.targetPrice === normalized.targetPrice &&
+    record.exitDate === normalized.exitDate &&
+    record.exitPrice === normalized.exitPrice &&
+    record.exitPriceSource === normalized.exitPriceSource &&
+    record.realizedPnlInr === normalized.realizedPnlInr &&
+    record.realizedPnlPct === normalized.realizedPnlPct &&
+    record.rMultiple === normalized.rMultiple &&
+    record.notes === normalized.notes &&
+    record.createdAtUtc === normalized.createdAtUtc &&
+    record.closedAtUtc === normalized.closedAtUtc
+  );
 }
 
 function isPaperTradesShape(val: unknown): val is Partial<PaperTradesFile> {
-  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
+  const payload = val as Partial<PaperTradesFile>;
+  return (
+    typeof payload.updatedAtUtc === 'string' &&
+    Array.isArray(payload.trades) &&
+    payload.trades.every(isStoredPaperTradeRecordShape) &&
+    (payload.deletedIds === undefined ||
+      (Array.isArray(payload.deletedIds) && payload.deletedIds.every((id) => typeof id === 'string')))
+  );
 }
 
-function loadPaperTradesFile(throwOnCorruptWithoutBackup = false): PaperTradesFile {
+function loadPaperTradesFile(throwOnCorruptWithoutBackup = true): PaperTradesFile {
   const parsed = readJsonSafe<Partial<PaperTradesFile>>(
     paperTradesPath(),
     { updatedAtUtc: '', trades: [], deletedIds: [] },
@@ -336,6 +382,7 @@ function summarizeStrategyStats(
 ): PaperStrategyStat {
   const openList = trades.filter((t) => t.status === 'OPEN');
   const closed = trades.filter((t) => t.status === 'CLOSED');
+  const openMtmComplete = isPaperTradeMtmComplete(openList);
   const wins = closed.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
   const losses = closed.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
 
@@ -380,7 +427,7 @@ function summarizeStrategyStats(
       : null;
 
   const roiPct =
-    capitalDeployedInr > 0
+    capitalDeployedInr > 0 && openMtmComplete
       ? Number(((netPnlInr / capitalDeployedInr) * 100).toFixed(2))
       : null;
 
@@ -401,8 +448,9 @@ function summarizeStrategyStats(
     roiPct,
     avgReturnPct,
     avgRMultiple,
-    profitFactor:
-      grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : grossWin > 0 ? 99 : null,
+    profitFactor: grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : null,
+    profitFactorIsInfinite: grossLoss === 0 && grossWin > 0,
+    openMtmComplete,
   };
 }
 
@@ -438,7 +486,11 @@ export async function listPaperPortfolioSummary(options?: {
             ? 'LIVE_YAHOO'
             : t.exitPriceSource === 'NSE_EOD'
               ? 'NSE_EOD'
-              : 'NSE_EOD',
+              : t.exitPriceSource === 'MANUAL'
+                ? 'MANUAL'
+                : 'DATA NOT AVAILABLE',
+        currentPriceIsLive: false,
+        currentPriceIsMarketClosed: false,
         unrealizedPnlInr: null,
         unrealizedPnlPct: null,
       };
@@ -450,24 +502,29 @@ export async function listPaperPortfolioSummary(options?: {
     let currentPriceSource: PaperTradeMarked['currentPriceSource'] = 'DATA NOT AVAILABLE';
     let currentPriceTimestamp: string | null = null;
     let currentPriceIsStale = false;
+    let currentPriceIsLive = false;
+    let currentPriceIsMarketClosed = false;
 
-    const eodIsNewerThanStaleLive = Boolean(
+    const eodIsAtLeastAsRecentAsStaleLive = Boolean(
       liveQ?.isStale &&
         eodRow &&
         eodRow.closePrice > 0 &&
-        (!liveQ.marketDateIst || (eodRow.latestDate && liveQ.marketDateIst < eodRow.latestDate))
+        isEodAtLeastAsRecentAsStaleQuote(liveQ.marketDateIst ?? null, eodRow.latestDate ?? null)
     );
 
-    if (liveQ?.available && liveQ.livePrice !== null && !eodIsNewerThanStaleLive) {
+    if (liveQ?.available && liveQ.livePrice !== null && !eodIsAtLeastAsRecentAsStaleLive) {
       currentPrice = liveQ.livePrice;
       currentPriceSource = 'LIVE_YAHOO';
       currentPriceTimestamp = liveQ.lastUpdated ?? (liveQ.marketTimeIst || null);
       currentPriceIsStale = Boolean(liveQ.isStale);
+      currentPriceIsLive = Boolean(liveQ.isLive);
+      currentPriceIsMarketClosed = Boolean(liveQ.isMarketClosed);
     } else if (eodRow && eodRow.closePrice > 0) {
       currentPrice = eodRow.closePrice;
       currentPriceSource = 'NSE_EOD';
       currentPriceTimestamp = eodRow.latestDate || null;
       currentPriceIsStale = false;
+      currentPriceIsMarketClosed = true;
     }
 
     const unrealizedPnlInr =
@@ -485,6 +542,8 @@ export async function listPaperPortfolioSummary(options?: {
       currentPriceSource,
       currentPriceTimestamp,
       currentPriceIsStale,
+      currentPriceIsLive,
+      currentPriceIsMarketClosed,
       unrealizedPnlInr,
       unrealizedPnlPct,
     };
@@ -495,6 +554,7 @@ export async function listPaperPortfolioSummary(options?: {
 
   const openTrades = markedAll.filter((t) => t.status === 'OPEN');
   const closedTrades = markedAll.filter((t) => t.status === 'CLOSED');
+  const openMtmComplete = isPaperTradeMtmComplete(openTrades);
   const wins = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
   const losses = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
 
@@ -537,7 +597,7 @@ export async function listPaperPortfolioSummary(options?: {
       ? Number(((totalRealizedPnlInr / closedInvestedCapitalInr) * 100).toFixed(2))
       : null;
   const totalRoiPct =
-    totalInvestedCapitalInr > 0
+    totalInvestedCapitalInr > 0 && openMtmComplete
       ? Number(((netPnlInr / totalInvestedCapitalInr) * 100).toFixed(2))
       : null;
 
@@ -569,11 +629,13 @@ export async function listPaperPortfolioSummary(options?: {
       avgLossPct,
       avgRMultiple: overallClosedStat.avgRMultiple,
       profitFactor: overallClosedStat.profitFactor,
+      profitFactorIsInfinite: overallClosedStat.profitFactorIsInfinite,
       openCapitalInr,
       closedInvestedCapitalInr,
       totalInvestedCapitalInr,
       realizedRoiPct,
       totalRoiPct,
+      openMtmComplete,
     },
     byStrategy,
   };
@@ -626,74 +688,56 @@ export async function createPaperBuyTrade(input: {
 }): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary }> {
   const sym = input.symbol.trim().toUpperCase();
   if (!sym) throw new Error('Symbol is required.');
+  if (sym.length > 24) throw new Error('Paper-trade symbol must be at most 24 characters.');
   const detail = nsePipeline.getStockDetail(sym);
 
-  let entryPrice = Number(input.entryPrice);
+  const suppliedEntryPrice = resolveOptionalPositivePrice(input.entryPrice, 'Paper BUY entry price');
+  const entryWasProvided = suppliedEntryPrice !== null;
+  let entryPrice = suppliedEntryPrice ?? Number.NaN;
   let entryPriceSource: PaperTrade['entryPriceSource'] = 'MANUAL';
 
-  if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
-    if (input.preferLive !== false) {
-      const liveQ = await fetchLiveYahooQuote(sym, false);
-      const eodSuperseded = Boolean(
-        liveQ.isStale &&
-          detail &&
-          detail.summary.closePrice > 0 &&
-          (!liveQ.marketDateIst || (detail.summary.latestDate && liveQ.marketDateIst < detail.summary.latestDate))
-      );
-      if (liveQ.available && liveQ.livePrice !== null && !eodSuperseded) {
-        entryPrice = liveQ.livePrice;
-        entryPriceSource = 'LIVE_YAHOO';
-      }
-    }
-    if ((!Number.isFinite(entryPrice) || entryPrice <= 0) && detail) {
-      entryPrice = detail.summary.closePrice;
-      entryPriceSource = 'NSE_EOD';
-    }
-    if (!Number.isFinite(entryPrice) || entryPrice <= 0) {
-      throw new Error(`Symbol ${sym} not found in NSE dataset and live price unavailable.`);
-    }
-  } else {
-    entryPrice = Number(entryPrice.toFixed(2));
+  if (entryWasProvided) {
     if (input.preferLive) {
       const liveQ = await fetchLiveYahooQuote(sym, false);
-      if (liveQ.available && liveQ.livePrice === entryPrice) {
+      if (liveQ.available && liveQ.livePrice === entryPrice && !liveQ.isStale) {
         entryPriceSource = 'LIVE_YAHOO';
       } else if (detail && detail.summary.closePrice === entryPrice) {
         entryPriceSource = 'NSE_EOD';
       }
     }
-  }
-
-  let qty = Number(input.quantity);
-  if (!Number.isFinite(qty) || qty <= 0) {
-    qty = Math.max(1, Math.floor(25000 / entryPrice));
   } else {
-    qty = Math.max(1, Math.round(qty));
+    const liveQ = input.preferLive !== false ? await fetchLiveYahooQuote(sym, false) : null;
+    const autoPrice = resolveAutoPaperTradePrice({
+      quoteAvailable: Boolean(liveQ?.available),
+      quotePrice: liveQ?.livePrice ?? null,
+      quoteIsStale: Boolean(liveQ?.isStale),
+      quoteMarketDateIst: liveQ?.marketDateIst ?? null,
+      eodPrice: detail?.summary.closePrice ?? null,
+      eodDate: detail?.summary.latestDate ?? null,
+    });
+    entryPrice = autoPrice.price;
+    entryPriceSource = autoPrice.source;
   }
 
-  const stopRaw = Number(input.stopLoss);
+  const suppliedStopLoss = resolveOptionalPositivePrice(input.stopLoss, 'Paper BUY stop-loss');
   const stopLoss =
-    Number.isFinite(stopRaw) && stopRaw > 0
-      ? Number(stopRaw.toFixed(2))
-      : detail?.summary.suggestedStopLoss ?? Number((entryPrice * 0.92).toFixed(2));
+    suppliedStopLoss ?? detail?.summary.suggestedStopLoss ?? Number((entryPrice * 0.92).toFixed(2));
 
-  const targetRaw = Number(input.targetPrice);
-  const targetPrice =
-    Number.isFinite(targetRaw) && targetRaw > 0
-      ? Number(targetRaw.toFixed(2))
-      : Number((entryPrice * 1.15).toFixed(2));
+  const suppliedTargetPrice = resolveOptionalPositivePrice(input.targetPrice, 'Paper BUY target');
+  const targetPrice = suppliedTargetPrice ?? Number((entryPrice * 1.15).toFixed(2));
+  const validatedLevels = validatePaperBuyRiskLevels(entryPrice, stopLoss, targetPrice);
 
   const nowUtc = new Date().toISOString();
   const trade: PaperTrade = {
     id: crypto.randomUUID(),
     symbol: sym,
-    sector: detail?.summary.providerSector || 'Unclassified',
+    sector: typeof detail?.summary.providerSector === 'string' && detail.summary.providerSector.trim() ? detail.summary.providerSector.trim().slice(0, 60) : 'Unclassified',
     strategyTag:
       typeof input.strategyTag === 'string' && input.strategyTag.trim()
         ? input.strategyTag.trim().slice(0, 50)
         : 'v3 Bot',
     status: 'OPEN',
-    quantity: qty,
+    quantity: 1,
     entryDate: toIstDateIso(),
     entryPrice,
     entryPriceSource,
@@ -711,18 +755,26 @@ export async function createPaperBuyTrade(input: {
     closedAtUtc: null,
   };
 
-  await withWriteLock(async () => {
+  const allocatedTrade = await withWriteLock(async () => {
     const file = loadPaperTradesFile(true);
-    const nextTrades = [trade, ...file.trades];
+    const allocation = resolvePaperBuyAllocation(entryPrice, input.quantity, file.trades);
+    const nextTrade: PaperTrade = {
+      ...trade,
+      quantity: allocation.quantity,
+      stopLoss: validatedLevels.stopLoss,
+      targetPrice: validatedLevels.targetPrice,
+    };
+    const nextTrades = [nextTrade, ...file.trades];
     atomicWriteJson(paperTradesPath(), {
       updatedAtUtc: nowUtc,
       trades: nextTrades,
       deletedIds: file.deletedIds || [],
     });
+    return nextTrade;
   });
 
   const portfolio = await listPaperPortfolioSummary({ fetchLive: true });
-  return { trade, portfolio };
+  return { trade: allocatedTrade, portfolio };
 }
 
 export async function closePaperSellTrade(
@@ -736,34 +788,24 @@ export async function closePaperSellTrade(
     throw new Error(`Paper trade ${cur.symbol} is already closed.`);
   }
 
-  let exitPrice = Number(input?.exitPrice);
+  const suppliedExitPrice = resolveOptionalPositivePrice(input?.exitPrice, 'Paper SELL exit price');
+  const exitWasProvided = suppliedExitPrice !== null;
+  let exitPrice = suppliedExitPrice ?? Number.NaN;
   let exitPriceSource: PaperTrade['exitPriceSource'] = 'MANUAL';
 
-  if (!Number.isFinite(exitPrice) || exitPrice <= 0) {
+  if (!exitWasProvided) {
     const liveQ = await fetchLiveYahooQuote(cur.symbol, true);
     const eodDetail = nsePipeline.getStockDetail(cur.symbol)?.summary;
-    const eodSuperseded = Boolean(
-      liveQ.isStale &&
-        eodDetail &&
-        eodDetail.closePrice > 0 &&
-        (!liveQ.marketDateIst || (eodDetail.latestDate && liveQ.marketDateIst < eodDetail.latestDate))
-    );
-    if (liveQ.available && liveQ.livePrice !== null && !eodSuperseded) {
-      exitPrice = liveQ.livePrice;
-      exitPriceSource = 'LIVE_YAHOO';
-    } else {
-      const eod = eodDetail?.closePrice;
-      if (eod && eod > 0) {
-        exitPrice = eod;
-        exitPriceSource = 'NSE_EOD';
-      } else {
-        throw new Error(
-          `Cannot auto-determine exit price for ${cur.symbol} (DATA NOT AVAILABLE). Enter a manual exit price.`
-        );
-      }
-    }
-  } else {
-    exitPrice = Number(exitPrice.toFixed(2));
+    const autoPrice = resolveAutoPaperTradePrice({
+      quoteAvailable: Boolean(liveQ.available),
+      quotePrice: liveQ.livePrice ?? null,
+      quoteIsStale: Boolean(liveQ.isStale),
+      quoteMarketDateIst: liveQ.marketDateIst ?? null,
+      eodPrice: eodDetail?.closePrice ?? null,
+      eodDate: eodDetail?.latestDate ?? null,
+    });
+    exitPrice = autoPrice.price;
+    exitPriceSource = autoPrice.source;
   }
 
   const updated = await withWriteLock(async () => {
@@ -775,22 +817,16 @@ export async function closePaperSellTrade(
       throw new Error(`Paper trade ${latest.symbol} is already closed.`);
     }
 
-    const realizedPnlInr = Number(((exitPrice - latest.entryPrice) * latest.quantity).toFixed(2));
-    const realizedPnlPct = Number(
-      (((exitPrice - latest.entryPrice) / latest.entryPrice) * 100).toFixed(2)
+    const realizedMetrics = calculatePaperTradeRealizedMetrics(
+      latest.entryPrice,
+      latest.quantity,
+      exitPrice,
+      latest.stopLoss
     );
-    const riskPerShare =
-      latest.stopLoss !== null && latest.entryPrice > latest.stopLoss
-        ? latest.entryPrice - latest.stopLoss
-        : null;
-    const rMultiple =
-      riskPerShare !== null && riskPerShare > 0
-        ? Number(((exitPrice - latest.entryPrice) / riskPerShare).toFixed(2))
-        : null;
 
     const nowUtc = new Date().toISOString();
     const extraNote =
-      typeof input?.notes === 'string' && input.notes.trim() ? input.notes.trim() : '';
+      typeof input?.notes === 'string' && input.notes.trim() ? input.notes.trim().slice(0, 300) : '';
 
     const closedTrade: PaperTrade = {
       ...latest,
@@ -798,14 +834,14 @@ export async function closePaperSellTrade(
       exitDate: toIstDateIso(),
       exitPrice,
       exitPriceSource,
-      realizedPnlInr,
-      realizedPnlPct,
-      rMultiple,
-      notes: extraNote
+      realizedPnlInr: realizedMetrics.realizedPnlInr,
+      realizedPnlPct: realizedMetrics.realizedPnlPct,
+      rMultiple: realizedMetrics.rMultiple,
+      notes: (extraNote
         ? latest.notes
           ? `${latest.notes} | Exit: ${extraNote}`
           : `Exit: ${extraNote}`
-        : latest.notes,
+        : latest.notes).slice(0, 600),
       closedAtUtc: nowUtc,
     };
 
@@ -840,67 +876,116 @@ export async function deletePaperTrade(id: string): Promise<PaperPortfolioSummar
   return listPaperPortfolioSummary({ fetchLive: true });
 }
 
-function sanitizeIncomingTrade(raw: unknown): PaperTrade | null {
-  if (!raw || typeof raw !== 'object') return null;
+export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Partial<PaperTrade>;
   const id = typeof r.id === 'string' ? r.id.trim() : '';
   const symbol = typeof r.symbol === 'string' ? r.symbol.trim().toUpperCase() : '';
-  const entryPrice = Number(r.entryPrice);
-  const quantity = Number(r.quantity);
-  if (!id || !symbol || !Number.isFinite(entryPrice) || entryPrice <= 0 || !Number.isFinite(quantity) || quantity <= 0) {
+  const entryPrice = r.entryPrice;
+  const quantity = normalizeIncomingPaperTradeQuantity(r.quantity);
+  const status = r.status === 'OPEN' || r.status === 'CLOSED' ? r.status : null;
+  const entryPriceSource =
+    r.entryPriceSource === 'MANUAL' || r.entryPriceSource === 'LIVE_YAHOO' || r.entryPriceSource === 'NSE_EOD'
+      ? r.entryPriceSource
+      : null;
+  const strategyTag = typeof r.strategyTag === 'string' ? r.strategyTag.trim() : '';
+
+  const isValidIsoDate = (value: unknown): value is string => {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00.000Z');
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
+  const isValidIsoTimestamp = (value: unknown): value is string => {
+    if (typeof value !== 'string') return false;
+    const match = value.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/);
+    if (!match || !isValidIsoDate(match[1])) return false;
+    const parsed = Date.parse(value);
+    if (!Number.isFinite(parsed)) return false;
+    const normalizedFraction = (match[5] ?? '').padEnd(3, '0');
+    const expected = match[1] + 'T' + match[2] + ':' + match[3] + ':' + match[4] + '.' + normalizedFraction + 'Z';
+    return new Date(parsed).toISOString() === expected;
+  };
+
+  if (
+    !id ||
+    !symbol ||
+    !status ||
+    typeof entryPrice !== 'number' ||
+    !Number.isFinite(entryPrice) ||
+    entryPrice <= 0 ||
+    quantity === null ||
+    !entryPriceSource ||
+    !strategyTag ||
+    strategyTag.length > 50 ||
+    !isValidIsoDate(r.entryDate) ||
+    !isValidIsoTimestamp(r.createdAtUtc)
+  ) {
     return null;
   }
-  const status: PaperTrade['status'] = r.status === 'CLOSED' ? 'CLOSED' : 'OPEN';
+
+  const normalizedEntryPrice = Number(entryPrice.toFixed(2));
+  const normalizeNullablePositivePrice = (value: unknown): number | null | undefined => {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
+    return Number(value.toFixed(2));
+  };
+  const normalizedStopLoss = normalizeNullablePositivePrice(r.stopLoss);
+  const normalizedTargetPrice = normalizeNullablePositivePrice(r.targetPrice);
+  if (normalizedStopLoss === undefined || normalizedTargetPrice === undefined) return null;
+  if (normalizedStopLoss !== null && normalizedStopLoss >= normalizedEntryPrice) return null;
+  if (normalizedTargetPrice !== null && normalizedTargetPrice <= normalizedEntryPrice) return null;
+
+  let normalizedExitPrice: number | null = null;
+  let exitPriceSource: PaperTrade['exitPriceSource'] = null;
+  let exitDate: string | null = null;
+  let closedAtUtc: string | null = null;
+  if (status === 'CLOSED') {
+    if (
+      typeof r.exitPrice !== 'number' ||
+      !Number.isFinite(r.exitPrice) ||
+      r.exitPrice <= 0 ||
+      (r.exitPriceSource !== 'MANUAL' && r.exitPriceSource !== 'LIVE_YAHOO' && r.exitPriceSource !== 'NSE_EOD') ||
+      !isValidIsoDate(r.exitDate) ||
+      !isValidIsoTimestamp(r.closedAtUtc)
+    ) {
+      return null;
+    }
+    if (r.exitDate < r.entryDate || Date.parse(r.closedAtUtc) < Date.parse(r.createdAtUtc)) return null;
+    normalizedExitPrice = Number(r.exitPrice.toFixed(2));
+    exitPriceSource = r.exitPriceSource;
+    exitDate = r.exitDate;
+    closedAtUtc = r.closedAtUtc;
+  }
+
+  const realizedMetrics =
+    status === 'CLOSED' && normalizedExitPrice !== null
+      ? calculatePaperTradeRealizedMetrics(normalizedEntryPrice, quantity, normalizedExitPrice, normalizedStopLoss)
+      : null;
+
   return {
     id: id.slice(0, 80),
     symbol: symbol.slice(0, 24),
     sector: typeof r.sector === 'string' && r.sector.trim() ? r.sector.trim().slice(0, 60) : 'Unclassified',
-    strategyTag: typeof r.strategyTag === 'string' && r.strategyTag.trim() ? r.strategyTag.trim().slice(0, 50) : 'Manual',
+    strategyTag,
     status,
-    quantity: Math.max(1, Math.round(quantity)),
-    entryDate: typeof r.entryDate === 'string' && r.entryDate ? r.entryDate.slice(0, 20) : toIstDateIso(),
-    entryPrice: Number(entryPrice.toFixed(2)),
-    entryPriceSource:
-      r.entryPriceSource === 'LIVE_YAHOO' || r.entryPriceSource === 'NSE_EOD'
-        ? r.entryPriceSource
-        : 'MANUAL',
-    stopLoss: r.stopLoss !== null && r.stopLoss !== undefined && Number.isFinite(Number(r.stopLoss))
-      ? Number(Number(r.stopLoss).toFixed(2))
-      : null,
-    targetPrice: r.targetPrice !== null && r.targetPrice !== undefined && Number.isFinite(Number(r.targetPrice))
-      ? Number(Number(r.targetPrice).toFixed(2))
-      : null,
-    exitDate: status === 'CLOSED' && typeof r.exitDate === 'string' ? r.exitDate.slice(0, 20) : null,
-    exitPrice:
-      status === 'CLOSED' && r.exitPrice !== null && r.exitPrice !== undefined && Number.isFinite(Number(r.exitPrice))
-        ? Number(Number(r.exitPrice).toFixed(2))
-        : null,
-    exitPriceSource:
-      status === 'CLOSED' &&
-      (r.exitPriceSource === 'LIVE_YAHOO' || r.exitPriceSource === 'NSE_EOD' || r.exitPriceSource === 'MANUAL')
-        ? r.exitPriceSource
-        : null,
-    realizedPnlInr:
-      status === 'CLOSED' && r.realizedPnlInr !== null && r.realizedPnlInr !== undefined && Number.isFinite(Number(r.realizedPnlInr))
-        ? Number(Number(r.realizedPnlInr).toFixed(2))
-        : null,
-    realizedPnlPct:
-      status === 'CLOSED' && r.realizedPnlPct !== null && r.realizedPnlPct !== undefined && Number.isFinite(Number(r.realizedPnlPct))
-        ? Number(Number(r.realizedPnlPct).toFixed(2))
-        : null,
-    rMultiple:
-      status === 'CLOSED' && r.rMultiple !== null && r.rMultiple !== undefined && Number.isFinite(Number(r.rMultiple))
-        ? Number(Number(r.rMultiple).toFixed(2))
-        : null,
-    notes: typeof r.notes === 'string' ? r.notes.slice(0, 300) : '',
+    quantity,
+    entryDate: r.entryDate,
+    entryPrice: normalizedEntryPrice,
+    entryPriceSource,
+    stopLoss: normalizedStopLoss,
+    targetPrice: normalizedTargetPrice,
+    exitDate,
+    exitPrice: normalizedExitPrice,
+    exitPriceSource,
+    realizedPnlInr: realizedMetrics?.realizedPnlInr ?? null,
+    realizedPnlPct: realizedMetrics?.realizedPnlPct ?? null,
+    rMultiple: realizedMetrics?.rMultiple ?? null,
+    notes: typeof r.notes === 'string' ? r.notes.slice(0, 600) : '',
     setupMetadata: sanitizeSetupMetadata(r.setupMetadata),
-    createdAtUtc:
-      typeof r.createdAtUtc === 'string' && r.createdAtUtc ? r.createdAtUtc.slice(0, 40) : new Date().toISOString(),
-    closedAtUtc:
-      status === 'CLOSED' && typeof r.closedAtUtc === 'string' ? r.closedAtUtc.slice(0, 40) : null,
+    createdAtUtc: r.createdAtUtc,
+    closedAtUtc,
   };
 }
-
 export async function syncPaperTrades(options: {
   clientTrades?: unknown[];
   deletedIds?: unknown[];
@@ -927,19 +1012,24 @@ export async function syncPaperTrades(options: {
 
     if (Array.isArray(options.clientTrades)) {
       for (const raw of options.clientTrades) {
-        const ct = sanitizeIncomingTrade(raw);
+        const ct = sanitizeIncomingPaperTrade(raw);
         if (!ct) continue;
         if (serverDeleted.has(ct.id) || clientDeleted.has(ct.id)) continue;
 
         const existing = byId.get(ct.id);
         if (!existing) {
+          // Restore may recover client-only trades, but must not bypass server-side open allocation caps.
+          validateOpenPaperTradeRestoreAllocation(ct, Array.from(byId.values()));
           byId.set(ct.id, ct);
           restored += 1;
           changed = true;
         } else if (existing.status === 'OPEN' && ct.status === 'CLOSED') {
-          // Preserve explicit client-recorded exit if server rolled back before sell
-          byId.set(ct.id, ct);
-          changed = true;
+          // Recover a client-recorded SELL only when immutable server entry basis still matches.
+          const recoveredClosedTrade = mergeClientClosedPaperTrade(existing, ct);
+          if (recoveredClosedTrade) {
+            byId.set(ct.id, recoveredClosedTrade);
+            changed = true;
+          }
         }
       }
     }

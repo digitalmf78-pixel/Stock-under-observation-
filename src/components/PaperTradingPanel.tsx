@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -15,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { PaperPortfolioSummary, PaperTradeMarked } from '../types/trading';
+import { summarizeTodayPaperPnl } from '../utils/paperTradeClientStats';
 import {
   buildFallbackPortfolioFromVault,
   executePaperBuy,
@@ -70,18 +71,32 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
   const [historyStrategyFilter, setHistoryStrategyFilter] = useState<string>('ALL');
 
   const effectiveRefPrice = livePrice ?? currentClose ?? 0;
+  const previousBuySymbolRef = useRef(symbol);
 
   useEffect(() => {
     if (symbol) setBuySymbol(symbol);
     setBuyStrategy(defaultStrategyTag || 'v3 Bot');
-    if (effectiveRefPrice > 0) {
+    // Refresh suggested prices while the form is closed; preserve manual edits while it is open.
+    if (effectiveRefPrice > 0 && !buyOpen) {
       setBuyPrice(effectiveRefPrice.toFixed(2));
-      setBuyQty(String(Math.max(1, Math.floor(25000 / effectiveRefPrice))));
       const sl = suggestedStopLoss ?? Number((effectiveRefPrice * 0.92).toFixed(2));
       setBuyStop(sl.toFixed(2));
       setBuyTarget((effectiveRefPrice * 1.15).toFixed(2));
     }
-  }, [symbol, effectiveRefPrice, suggestedStopLoss, defaultStrategyTag]);
+  }, [symbol, effectiveRefPrice, suggestedStopLoss, defaultStrategyTag, buyOpen]);
+
+  useEffect(() => {
+    if (previousBuySymbolRef.current !== symbol) {
+      previousBuySymbolRef.current = symbol;
+      setBuyQty('');
+      // If a symbol changes while the form is open, do not carry the prior symbol's prices forward.
+      if (buyOpen) {
+        setBuyPrice('');
+        setBuyStop('');
+        setBuyTarget('');
+      }
+    }
+  }, [symbol, buyOpen]);
 
   const loadPortfolio = useCallback(async () => {
     setLoading(true);
@@ -133,6 +148,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
         `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource})`
       );
       setBuyOpen(false);
+      setBuyQty('');
       setBuyNotes('');
       onPortfolioChanged?.();
     } catch (err) {
@@ -143,12 +159,16 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
   };
 
   const handleQuickSell = async (trade: PaperTradeMarked, customPrice?: number, notes?: string) => {
+    if (customPrice !== undefined && (!Number.isFinite(customPrice) || customPrice <= 0)) {
+      setError('A supplied manual exit price must be finite and greater than zero. Leave it blank for auto quote/EOD.');
+      return;
+    }
     setBusyId(trade.id);
     setError(null);
     setNotice(null);
     try {
       const json = await executePaperSell(trade.id, {
-        exitPrice: customPrice && customPrice > 0 ? customPrice : undefined,
+        exitPrice: customPrice,
         notes: notes || undefined,
       });
       const closed = json.trade;
@@ -194,6 +214,10 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       : allTrades;
 
   const stats = portfolio?.stats;
+  const openMtmComplete = stats?.openMtmComplete ?? false;
+  const displayedNetPnlInr = stats
+    ? openMtmComplete ? stats.netPnlInr : stats.totalRealizedPnlInr
+    : 0;
   const openTrades = visibleTrades.filter((t) => t.status === 'OPEN');
   const closedTrades = visibleTrades.filter((t) => t.status === 'CLOSED');
 
@@ -277,30 +301,10 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     [filteredHistoricalTrades]
   );
 
-  const todaysPnlSummary = useMemo(() => {
-    const realizedInr = Number(
-      todaysClosedTrades.reduce((acc, t) => acc + (t.realizedPnlInr ?? 0), 0).toFixed(2)
-    );
-    const unrealizedInr = Number(
-      openTrades.reduce((acc, t) => acc + (t.unrealizedPnlInr ?? 0), 0).toFixed(2)
-    );
-    const totalInr = Number((realizedInr + unrealizedInr).toFixed(2));
-    const activeCapitalInr =
-      todaysClosedTrades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0) +
-      openTrades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0);
-    const roiPct =
-      activeCapitalInr > 0
-        ? Number(((totalInr / activeCapitalInr) * 100).toFixed(2))
-        : null;
-    const hasData = todaysClosedTrades.length > 0 || openTrades.length > 0;
-    return {
-      realizedInr,
-      unrealizedInr,
-      totalInr,
-      roiPct,
-      hasData,
-    };
-  }, [todaysClosedTrades, openTrades]);
+  const todaysPnlSummary = useMemo(
+    () => summarizeTodayPaperPnl(todaysClosedTrades, openTrades, openMtmComplete),
+    [todaysClosedTrades, openTrades, openMtmComplete]
+  );
 
   const handleExportJournalCsv = () => {
     if (visibleTrades.length === 0) return;
@@ -551,7 +555,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setBuyOpen(false)}
+              onClick={() => { setBuyQty(''); setBuyOpen(false); }}
               className="px-2.5 py-1.5 text-slate-600 bg-white border border-slate-200 rounded"
             >
               Cancel
@@ -602,20 +606,20 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
             })()}
           </div>
 
-          {/* 5 Core Aggregated KPIs: Today's P&L, Historical Win Rate, Avg Profit %, Total Paper ROI %, Capital & Expectancy */}
+          {/* 5 Core Aggregated KPIs: Today's Realized P&L, Historical Win Rate, Avg Profit %, Total Paper ROI %, Capital & Expectancy */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
             <div
-              aria-label="Today's P&L"
+              aria-label="Today's Realized P&L"
               className={`bg-white border rounded-md p-3 ${
-                !todaysPnlSummary.hasData
+                !todaysPnlSummary.hasRealizedData
                   ? 'border-slate-200'
-                  : todaysPnlSummary.totalInr >= 0
+                  : (todaysPnlSummary.realizedPnlInr ?? 0) >= 0
                     ? 'border-emerald-200 bg-emerald-50/20'
                     : 'border-rose-200 bg-rose-50/20'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-600">Today&apos;s P&amp;L</span>
+                <span className="text-[11px] font-medium text-slate-600">Today&apos;s Realized P&amp;L</span>
                 <span className="px-1.5 py-0.5 font-mono text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
                   {todayIst}
                 </span>
@@ -623,68 +627,83 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span
                   className={`font-mono text-lg font-bold ${
-                    !todaysPnlSummary.hasData
+                    !todaysPnlSummary.hasRealizedData
                       ? 'text-slate-900'
-                      : todaysPnlSummary.totalInr >= 0
+                      : (todaysPnlSummary.realizedPnlInr ?? 0) >= 0
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
-                  {todaysPnlSummary.hasData
-                    ? `${todaysPnlSummary.totalInr >= 0 ? '+' : '-'}₹${Math.abs(
-                        todaysPnlSummary.totalInr
+                  {todaysPnlSummary.hasRealizedData && todaysPnlSummary.realizedPnlInr !== null
+                    ? `${todaysPnlSummary.realizedPnlInr >= 0 ? '+' : '-'}₹${Math.abs(
+                        todaysPnlSummary.realizedPnlInr
                       ).toLocaleString('en-IN', {
                         minimumFractionDigits: 2,
                         maximumFractionDigits: 2,
                       })}`
-                    : '—'}
+                    : todaysClosedTrades.length > 0
+                      ? 'N/A'
+                      : '—'}
                 </span>
                 <span
                   className={`font-mono text-[11px] font-semibold ${
-                    todaysPnlSummary.roiPct === null
+                    todaysPnlSummary.realizedRoiPct === null
                       ? 'text-slate-500'
-                      : todaysPnlSummary.roiPct >= 0
+                      : todaysPnlSummary.realizedRoiPct >= 0
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
-                  {todaysPnlSummary.roiPct !== null
-                    ? `${todaysPnlSummary.roiPct >= 0 ? '+' : ''}${todaysPnlSummary.roiPct}%`
+                  {todaysPnlSummary.realizedRoiPct !== null
+                    ? `${todaysPnlSummary.realizedRoiPct >= 0 ? '+' : ''}${todaysPnlSummary.realizedRoiPct}%`
                     : '—'}
                 </span>
               </div>
               <div className="mt-2 font-mono text-[11px] text-slate-600 space-y-0.5">
                 <div className="flex items-center justify-between gap-1">
-                  <span>Realized ({todaysClosedTrades.length}):</span>
+                  <span>Realized today ({todaysPnlSummary.realizedTradeCount}):</span>
                   <strong
                     className={
-                      todaysPnlSummary.realizedInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      todaysPnlSummary.realizedPnlInr === null
+                        ? 'text-slate-500'
+                        : todaysPnlSummary.realizedPnlInr >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
                     }
                   >
-                    {todaysPnlSummary.realizedInr >= 0 ? '+' : '-'}₹
-                    {Math.abs(todaysPnlSummary.realizedInr).toLocaleString('en-IN', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
+                    {todaysPnlSummary.realizedPnlInr !== null
+                      ? `${todaysPnlSummary.realizedPnlInr >= 0 ? '+' : '-'}₹${Math.abs(
+                          todaysPnlSummary.realizedPnlInr
+                        ).toLocaleString('en-IN', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : 'N/A (invalid trade facts)'}
                   </strong>
                 </div>
                 <div className="flex items-center justify-between gap-1">
-                  <span>Unrealized ({openTrades.length}):</span>
+                  <span>Open MTM since entry ({todaysPnlSummary.openTradeCount}):</span>
                   <strong
                     className={
-                      todaysPnlSummary.unrealizedInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      todaysPnlSummary.openMtmInr === null
+                        ? 'text-slate-500'
+                        : todaysPnlSummary.openMtmInr >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
                     }
                   >
-                    {todaysPnlSummary.unrealizedInr >= 0 ? '+' : '-'}₹
-                    {Math.abs(todaysPnlSummary.unrealizedInr).toLocaleString('en-IN', {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}
+                    {todaysPnlSummary.openMtmInr !== null
+                      ? `${todaysPnlSummary.openMtmInr >= 0 ? '+' : '-'}₹${Math.abs(
+                          todaysPnlSummary.openMtmInr
+                        ).toLocaleString('en-IN', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`
+                      : 'N/A (incomplete marks)'}
                   </strong>
                 </div>
               </div>
             </div>
-
             <div className="bg-white border border-slate-200 rounded-md p-3">
               <div className="text-[11px] text-slate-500">Historical Win Rate</div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
@@ -735,7 +754,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     : '—'}
                 </span>
                 <span className="font-mono text-[11px] text-slate-600">
-                  PF: {stats.profitFactor !== null ? stats.profitFactor : '—'}
+                  PF: {stats.profitFactorIsInfinite ? '∞' : stats.profitFactor !== null ? stats.profitFactor : '—'}
                 </span>
               </div>
               <div className="mt-2 font-mono text-[11px] text-slate-600 flex items-center justify-between">
@@ -759,23 +778,25 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span
                   className={`font-mono text-lg font-bold ${
-                    stats.totalRoiPct === null
+                    (!openMtmComplete || stats.totalRoiPct === null)
                       ? 'text-slate-900'
                       : stats.totalRoiPct >= 0
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
-                  {stats.totalRoiPct !== null
+                  {openMtmComplete && stats.totalRoiPct !== null
                     ? `${stats.totalRoiPct >= 0 ? '+' : ''}${stats.totalRoiPct}%`
-                    : '—'}
+                    : 'N/A'}
                 </span>
                 <span
                   className={`font-mono text-[11px] font-semibold ${
-                    stats.netPnlInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    displayedNetPnlInr >= 0 ? 'text-emerald-700' : 'text-rose-700'
                   }`}
                 >
-                  {stats.netPnlInr >= 0 ? '+' : ''}₹{stats.netPnlInr.toLocaleString('en-IN')}
+                  {openMtmComplete
+                    ? `${stats.netPnlInr >= 0 ? '+' : ''}₹${stats.netPnlInr.toLocaleString('en-IN')}`
+                    : `Realized only: ₹${stats.totalRealizedPnlInr.toLocaleString('en-IN')}`}
                 </span>
               </div>
               <div className="mt-2 font-mono text-[11px] text-slate-600 flex items-center justify-between">
@@ -791,7 +812,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                       : '—'}
                   </strong>
                 </span>
-                <span>Open MTM: {stats.totalUnrealizedPnlInr >= 0 ? '+' : ''}₹{stats.totalUnrealizedPnlInr.toLocaleString('en-IN')}</span>
+                <span>Open MTM: {openMtmComplete ? `${stats.totalUnrealizedPnlInr >= 0 ? '+' : ''}₹${stats.totalUnrealizedPnlInr.toLocaleString('en-IN')}` : 'N/A (incomplete marks)'}</span>
               </div>
             </div>
 
@@ -831,13 +852,14 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                       <th className="py-2 px-3 text-right">Avg Profit %</th>
                       <th className="py-2 px-3 text-right">ROI %</th>
                       <th className="py-2 px-3 text-right">Net P&amp;L ₹</th>
-                      <th className="py-2 px-3.5 text-right">Profit Factor</th>
+                      <th className="py-2 px-3.5 text-right" title="∞ means there are no loss trades yet; Profit Factor is undefined when gross loss is zero">Profit Factor</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono">
                     {portfolio.byStrategy.map((s) => {
                       const roiPos = (s.roiPct ?? 0) >= 0;
-                      const netPos = s.netPnlInr >= 0;
+                      const displayedStrategyPnl = s.openMtmComplete ? s.netPnlInr : s.realizedPnlInr;
+                      const netPos = displayedStrategyPnl >= 0;
                       const avgPos = (s.avgReturnPct ?? 0) >= 0;
                       return (
                         <tr key={s.strategyTag} className="hover:bg-slate-50/70">
@@ -882,10 +904,12 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                               netPos ? 'text-emerald-700' : 'text-rose-700'
                             }`}
                           >
-                            {netPos ? '+' : ''}₹{s.netPnlInr.toLocaleString('en-IN')}
+                            {s.openMtmComplete
+                              ? `${netPos ? '+' : ''}₹${s.netPnlInr.toLocaleString('en-IN')}`
+                              : `Realized only: ₹${s.realizedPnlInr.toLocaleString('en-IN')}`}
                           </td>
                           <td className="py-2 px-3.5 text-right text-slate-700">
-                            {s.profitFactor !== null ? s.profitFactor : '—'}
+                            {s.profitFactorIsInfinite ? '∞' : s.profitFactor !== null ? s.profitFactor : '—'}
                           </td>
                         </tr>
                       );
@@ -911,7 +935,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               {sellingTrade.entryPrice.toFixed(2)})
             </div>
             <div className="text-[11px] text-amber-800">
-              Leave Exit Price blank to auto-sell at latest Yahoo Live checking price (or EOD fallback).
+              Leave Exit Price blank for a freshness-checked Yahoo quote or NSE EOD fallback. If neither is valid, enter a manual exit price.
             </div>
           </div>
           <div>
@@ -921,7 +945,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               step="0.05"
               value={exitPriceInput}
               onChange={(e) => setExitPriceInput(e.target.value)}
-              placeholder={sellingTrade.currentPrice?.toFixed(2) || 'Auto Live'}
+              placeholder="Auto Live/EOD"
               className="w-28 px-2 py-1 border border-slate-300 rounded bg-white font-mono"
             />
           </div>
@@ -1043,7 +1067,8 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-400 font-sans block">Check</span>
-                          {t.currentPrice !== null ? `₹${t.currentPrice.toFixed(2)}` : 'N/A'}
+                          <div>{t.currentPrice !== null ? `₹${t.currentPrice.toFixed(2)}` : 'N/A'}</div>
+                          <div className="text-[9px] text-slate-400">{t.currentPriceSource}{t.currentPriceIsStale ? ' · STALE' : t.currentPriceIsLive ? ' · LIVE' : t.currentPriceIsMarketClosed ? ' · CLOSED' : ''}{t.currentPriceTimestamp ? ` · ${t.currentPriceTimestamp}` : ''}</div>
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-400 font-sans block">SL / Tgt</span>
@@ -1064,7 +1089,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                           type="button"
                           onClick={() => {
                             setSellingTrade(t);
-                            setExitPriceInput(t.currentPrice?.toFixed(2) || '');
+                            setExitPriceInput('');
                           }}
                           className="min-h-[38px] px-3 py-1.5 text-xs text-slate-700 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200"
                         >
@@ -1156,7 +1181,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         <td className="py-2.5 px-3 text-right">₹{t.entryPrice.toFixed(2)}</td>
                         <td className="py-2.5 px-3 text-right">
                           {t.currentPrice !== null ? `₹${t.currentPrice.toFixed(2)}` : 'DATA NOT AVAILABLE'}
-                          <div className="text-[10px] text-slate-400">{t.currentPriceSource}</div>
+                          <div className="text-[10px] text-slate-400">{t.currentPriceSource}{t.currentPriceIsStale ? ' · STALE' : t.currentPriceIsLive ? ' · LIVE' : t.currentPriceIsMarketClosed ? ' · CLOSED' : ''}{t.currentPriceTimestamp ? ` · ${t.currentPriceTimestamp}` : ''}</div>
                         </td>
                         <td className="py-2.5 px-3 text-right text-[11px] text-slate-600">
                           {t.stopLoss ? `₹${t.stopLoss}` : '—'} / {t.targetPrice ? `₹${t.targetPrice}` : '—'}
@@ -1187,7 +1212,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                               type="button"
                               onClick={() => {
                                 setSellingTrade(t);
-                                setExitPriceInput(t.currentPrice?.toFixed(2) || '');
+                                setExitPriceInput('');
                               }}
                               className="px-2 py-1 text-[11px] text-slate-700 bg-slate-100 hover:bg-slate-200 rounded border border-slate-200"
                             >

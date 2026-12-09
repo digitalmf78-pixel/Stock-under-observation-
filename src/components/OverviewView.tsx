@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from '../utils/scannerReloadNotice';
+import { buildFundamentalBatchRefreshNotice, type FundamentalBatchRefreshResult } from '../utils/fundamentalRefreshNotice';
+import { formatBhavcopyHealthDisplay } from '../utils/bhavcopyHealthDisplay';
 import {
   Activity,
   AlertTriangle,
@@ -52,6 +55,7 @@ interface OverviewViewProps {
   onFilterBySector: (sector: string) => void;
   onFilterByFreshness: (freshness: FundamentalFreshness | 'ALL') => void;
   onReloadOverview: () => Promise<void>;
+  onRefreshAllViews: () => Promise<void>;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -63,13 +67,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onFilterBySector,
   onFilterByFreshness,
   onReloadOverview,
+  onRefreshAllViews,
 }) => {
   const { funnel, thresholds, fundamentalAudit } = data;
   const maxCount = Math.max(funnel.universeMainboard, 1);
 
   const [syncingBhav, setSyncingBhav] = useState(false);
   const [fetchingFund, setFetchingFund] = useState(false);
-  const [syncNotice, setSyncNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [syncNotice, setSyncNotice] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const [collectStatus, setCollectStatus] = useState<FundamentalCollectionStatus | null>(null);
   const [botMacro, setBotMacro] = useState<MacroNewsDashboardResponse | null>(null);
   const [liveQuotes, setLiveQuotes] = useState<Record<string, LiveStockQuote>>({});
@@ -311,7 +316,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         if (!st) return;
         setCollectStatus(st);
         if (!st.running) {
-          await onReloadOverview();
+          await onRefreshAllViews();
           setSyncNotice({
             tone: 'ok',
             text: `Multi-source collection finished (${st.scope}): ${st.succeeded}/${st.total} updated (NSE XBRL ${st.nseXbrlHits} · Screener.in (Secondary) ${st.yahooNsHits} · BSE Official Filing ${st.bseBoHits}).`,
@@ -322,7 +327,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       }
     }, 1500);
     return () => clearInterval(timer);
-  }, [collectStatus?.running, onReloadOverview]);
+  }, [collectStatus?.running, onRefreshAllViews]);
+
+  const refreshOverviewAfterPartialRefreshFailure = () => {
+    void onRefreshAllViews();
+    void fetch('/api/fundamentals/collect-status')
+      .then((res) => parseOptionalJsonSafe<FundamentalCollectionStatus>(res))
+      .then((status) => {
+        if (status) setCollectStatus(status);
+      })
+      .catch(() => {
+        // Preserve the original refresh error; status polling is best-effort.
+      });
+  };
 
   const handleSaveAllNseToCache = async (
     scope: 'LIQUID' | 'MISSING_OR_OLD' | 'NOT_AVAILABLE' | 'ALL'
@@ -345,7 +362,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           : json.message || 'All Tier 1–3 fundamentals already saved & up to date.',
       });
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Fundamental cache save failed or partially completed: ${(err as Error).message}. Dashboard state refreshed where available.` });
     }
   };
 
@@ -368,7 +386,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         setSyncNotice({ tone: 'ok', text: json.message });
       }
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Fundamental collection failed or partially completed: ${(err as Error).message}. Dashboard state refreshed where available.` });
     }
   };
 
@@ -381,17 +400,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = await parseJsonResponseSafe<{
-        message?: string;
-        latestSessionDate?: string;
-      }>(res);
-      await onReloadOverview();
-      setSyncNotice({
-        tone: 'ok',
-        text: json.message || `Scanner reloaded through ${json.latestSessionDate}.`,
-      });
+      const json = await parseJsonResponseSafe<ScannerReloadNoticePayload>(res);
+      await onRefreshAllViews();
+      setSyncNotice(buildScannerReloadNotice(json));
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Bhavcopy scanner reload failed or partially completed: ${(err as Error).message}. Overview refreshed where available.` });
     } finally {
       setSyncingBhav(false);
     }
@@ -406,19 +420,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ batchMissing: true, limit: 20 }),
       });
-      const json = await parseJsonResponseSafe<{
-        succeeded?: string[];
-        message?: string;
-      }>(res);
+      const json = await parseJsonResponseSafe<FundamentalBatchRefreshResult>(res);
       if ((json.succeeded?.length ?? 0) > 0) {
-        await onReloadOverview();
+        await onRefreshAllViews();
       }
-      setSyncNotice({
-        tone: (json.succeeded?.length ?? 0) > 0 ? 'ok' : 'err',
-        text: json.message || 'Batch refresh complete.',
-      });
+      setSyncNotice(buildFundamentalBatchRefreshNotice(json));
     } catch (err) {
-      setSyncNotice({ tone: 'err', text: (err as Error).message });
+      refreshOverviewAfterPartialRefreshFailure();
+      setSyncNotice({ tone: 'err', text: `Batch fundamental refresh failed or partially completed: ${(err as Error).message}. Dashboard state refreshed where available.` });
     } finally {
       setFetchingFund(false);
     }
@@ -487,15 +496,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     {
       step: '02',
       title: 'Latest 5-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
-      detail: `${funnel.deliveryAAndB} A_AND_B · ${funnel.deliveryAOnly} A_ONLY · ${funnel.deliveryBOnly} B_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
+      detail: `${funnel.deliveryAAndB} A_AND_B (A+B) · ${funnel.deliveryAOnly} A_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
       count: step2FlowCount,
       pct: (step2FlowCount / maxCount) * 100,
       tone: 'bg-blue-700',
       preset: { delivery: 'UNION_OR_RVOL', liquidity: 'ALL', rvol: 'ALL' } as ScreenerFilterPatch,
       chips: [
-        { label: `A_AND_B (${funnel.deliveryAAndB})`, preset: { delivery: 'A_AND_B', liquidity: 'ALL' } },
-        { label: `A_ONLY (${funnel.deliveryAOnly})`, preset: { delivery: 'A_ONLY', liquidity: 'ALL' } },
-        { label: `B_ONLY (${funnel.deliveryBOnly})`, preset: { delivery: 'B_ONLY', liquidity: 'ALL' } },
+        { label: `A+B (all 5 sessions >=60%) · ${funnel.deliveryAAndB}`, preset: { delivery: 'A_AND_B', liquidity: 'ALL' } },
+        { label: `A only (5-session average >=60%) · ${funnel.deliveryAOnly}`, preset: { delivery: 'A_ONLY', liquidity: 'ALL' } },
         { label: `Early RVOL>1.5x (${nonAbHighRvolCount})`, preset: { delivery: 'NON_AB_HIGH_RVOL', liquidity: 'ALL' } },
       ],
     },
@@ -542,6 +550,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       ],
     },
   ];
+
+  const bhavcopyHealthDisplay = formatBhavcopyHealthDisplay(data.bhavcopyHealth);
+  const bhavcopyHealthBadgeClass =
+    bhavcopyHealthDisplay.tone === 'ok'
+      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+      : bhavcopyHealthDisplay.tone === 'err'
+        ? 'border-rose-200 bg-rose-50 text-rose-700'
+        : 'border-amber-200 bg-amber-50 text-amber-700';
 
   return (
     <div className="space-y-6">
@@ -641,6 +657,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <span>
               Cached {data.sessionsLoaded} NSE sessions ({data.sessionDateRange.from} to{' '}
               {data.latestSessionDate})
+            </span>
+            <span
+              className={`ml-2 inline-flex flex-wrap items-center px-1.5 py-0.5 rounded border text-[10px] font-mono ${bhavcopyHealthBadgeClass}`}
+              title="Bhavcopy archive continuity and validation status"
+            >
+              {bhavcopyHealthDisplay.label}
             </span>
           </div>
         </div>
@@ -2611,7 +2633,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       onClick={() =>
                         onSelectSymbol(
                           item.symbol,
-                          item.tradePlan && !item.tradePlan.newEntryRestricted
+                          item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.rrValid
                             ? {
                                 symbol: item.symbol,
                                 sourceLabel: 'Pre-Result 3M Gate',
@@ -2923,7 +2945,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         </span>
                       </div>
                     </div>
-                    {item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.stopLoss !== null && (
+                    {item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.rrValid && item.tradePlan.stopLoss !== null && (
                       <div className="pt-1 border-t border-slate-200/60 text-[11px] flex flex-wrap items-center justify-between gap-2">
                         <span className="text-slate-600">
                           Entry ₹{item.tradePlan.entryZoneLow?.toFixed(1)}–{item.tradePlan.entryZoneHigh?.toFixed(1)} · SL ₹{item.tradePlan.stopLoss.toFixed(1)}
@@ -2962,7 +2984,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     onClick={() =>
                       onSelectSymbol(
                         item.symbol,
-                        item.tradePlan && !item.tradePlan.newEntryRestricted
+                        item.tradePlan && !item.tradePlan.newEntryRestricted && item.tradePlan.rrValid
                           ? {
                               symbol: item.symbol,
                               sourceLabel: 'Pre-Result 3M Gate',

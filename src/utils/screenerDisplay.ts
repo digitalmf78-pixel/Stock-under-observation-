@@ -4,6 +4,7 @@ import type {
   FundamentalFreshness,
   QualitySetupTier,
   ScreenerFilterPatch,
+  ScreenerRow,
   SwingTier,
   TurnaroundTopStatus,
   UTurnStatus,
@@ -12,6 +13,20 @@ import type {
 /** Current Delivery A/B eligibility; legacy B_ONLY is not valid under the latest-five-session rule. */
 export function isCurrentDeliveryABCategory(category: DeliveryCategory | string | null | undefined): boolean {
   return category === 'A_AND_B' || category === 'A_ONLY';
+}
+
+/** Returns N/A when liquidity evidence is not ready, even if a partial numeric average exists. */
+export function resolveLiquidityGatePass(
+  row: Pick<ScreenerRow, 'avgTurnover20DCr' | 'liquidityPass' | 'liquidityTier'>
+): boolean | null {
+  if (
+    row.liquidityTier === 'WAIT_FOR_DATA' ||
+    row.avgTurnover20DCr === null ||
+    !Number.isFinite(row.avgTurnover20DCr)
+  ) {
+    return null;
+  }
+  return row.liquidityPass === true && row.avgTurnover20DCr >= 1.5;
 }
 
 export interface HumanLabelInfo {
@@ -29,14 +44,14 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'High Deliv (A+B)',
         shortLabel: 'Deliv A+B',
-        description: 'Strong 5-day delivery avg (>=60%) and repeated >=60% delivery sessions',
+        description: 'Latest 5-session average >=60% and each of those five sessions individually >=60%',
         tone: 'emerald',
       };
     case 'A_ONLY':
       return {
         label: '5D Deliv >=60% (A)',
         shortLabel: 'Deliv A',
-        description: '5-day average delivery is at least 60%',
+        description: 'Latest five-session average delivery is at least 60%',
         tone: 'blue',
       };
     case 'B_ONLY':
@@ -57,7 +72,7 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'Delivery Pending',
         shortLabel: 'Pending',
-        description: 'Waiting for 30-day delivery session history',
+        description: 'Waiting for the latest five consecutive NSE trading sessions',
         tone: 'amber',
       };
     default:
@@ -87,14 +102,14 @@ export function formatSwingTierLabel(
         label: 'Tier 2 · Accumulation',
         shortLabel: 'T2 Accum',
         description:
-          'Liquid + Delivery A/B + Above EMA21 + DelivQty >=1.2x (awaiting RVOL >1.5x breakout)',
+          'Liquid + Delivery A/B + Above EMA21 + DelivQty >=1.2x (T1 trigger pending: RVOL >1.5x, positive EOD close, and RSI 45–78 are not all satisfied)',
         tone: 'blue',
       };
     case 'TIER_3_RVOL_WATCH':
       return {
         label: 'Tier 3 · Volume Watch',
         shortLabel: 'T3 Vol Watch',
-        description: 'Liquid + RVOL >1.5x + Green close (delivery or EMA21 still building)',
+        description: 'Liquid + RVOL >1.5x + Green close (Delivery A/B, EMA21, or delivery-quantity expansion still building)',
         tone: 'amber',
       };
     default:

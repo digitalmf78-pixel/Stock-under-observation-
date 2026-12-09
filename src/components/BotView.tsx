@@ -26,6 +26,7 @@ import { RecommendedPicksPanel } from './RecommendedPicksPanel';
 import { PaperTradingPanel } from './PaperTradingPanel';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { calculateSimpleRiskSizer } from '../utils/riskSizer';
 
 type ScanScope = 'LIQUID_TIERS' | 'TOP_SECTORS' | 'DELIV_HIGH' | 'WATCHLIST' | 'IPO';
 
@@ -196,6 +197,15 @@ export const BotView: React.FC<BotViewProps> = ({
       return 'bg-rose-50 text-rose-800 border-rose-200';
     return 'bg-slate-100 text-slate-700 border-slate-200';
   };
+
+  const riskSizer = riskModalItem
+    ? calculateSimpleRiskSizer({
+        capitalInr: riskCapital,
+        riskPercent: riskPercentage,
+        entryPrice: riskModalItem.closePrice,
+        stopLoss: riskModalItem.phase7Risk.stopLoss,
+      })
+    : null;
 
   return (
     <div className="space-y-6">
@@ -775,11 +785,12 @@ export const BotView: React.FC<BotViewProps> = ({
                   <div className="grid grid-cols-2 gap-2 font-mono text-[11px] bg-slate-50 border border-slate-100 rounded p-2">
                     <div>
                       <span className="text-[10px] text-slate-400 font-sans block">
-                        Entry / SL / Target
+                        EOD Entry / SL / Target
                       </span>
                       <span className="font-semibold text-slate-900">
-                        ₹{item.phase7Risk.entryPrice.toFixed(1)} · SL ₹{item.phase7Risk.stopLoss.toFixed(0)} · T ₹
-                        {item.phase7Risk.target15Pct.toFixed(0)}
+                        {item.corporateActionSeam?.hasUnadjustedSeamWarning
+                          ? 'N/A · UNVERIFIED PRICE DISCONTINUITY'
+                          : `₹${item.phase7Risk.entryPrice.toFixed(2)} · SL ₹${item.phase7Risk.stopLoss.toFixed(2)} · T ₹${item.phase7Risk.target15Pct.toFixed(2)}`}
                       </span>
                     </div>
                     <div>
@@ -814,6 +825,20 @@ export const BotView: React.FC<BotViewProps> = ({
                         : ''}
                     </span>
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={Boolean(item.corporateActionSeam?.hasUnadjustedSeamWarning)}
+                        title={
+                          item.corporateActionSeam?.hasUnadjustedSeamWarning
+                            ? 'Risk sizing unavailable: price discontinuity is unverified'
+                            : 'Open risk sizer using this stock’s entry and stop-loss levels'
+                        }
+                        onClick={() => setRiskModalItem(item)}
+                        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-[11px] font-sans font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 rounded border border-emerald-200"
+                      >
+                        <Calculator className="w-3 h-3" />
+                        Risk Sizer
+                      </button>
                       <button
                         type="button"
                         onClick={() => void runBacktest(item.symbol)}
@@ -866,7 +891,7 @@ export const BotView: React.FC<BotViewProps> = ({
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
                   <th className="py-2.5 px-4">Symbol / Sector</th>
                   <th className="py-2.5 px-3 text-right">Score / Verdict</th>
-                  <th className="py-2.5 px-3 text-right">Entry / Stop / Target</th>
+                  <th className="py-2.5 px-3 text-right">EOD Entry / Stop / Target</th>
                   <th className="py-2.5 px-3 text-right">Size</th>
                   <th className="py-2.5 px-3">Piotroski &amp; Value Zone</th>
                   <th className="py-2.5 px-3">Burst % (Up/Dn) / RS / Triggers</th>
@@ -948,10 +973,14 @@ export const BotView: React.FC<BotViewProps> = ({
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono">
                           <div className="text-slate-900 font-semibold">
-                            ₹{item.phase7Risk.entryPrice.toFixed(2)}
+                            {item.corporateActionSeam?.hasUnadjustedSeamWarning
+                              ? 'N/A · UNVERIFIED PRICE DISCONTINUITY'
+                              : `₹${item.phase7Risk.entryPrice.toFixed(2)}`}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            SL ₹{item.phase7Risk.stopLoss.toFixed(0)} (-{item.phase7Risk.stopPct}%) · T ₹{item.phase7Risk.target15Pct.toFixed(0)}
+                            {item.corporateActionSeam?.hasUnadjustedSeamWarning
+                              ? 'Risk levels quarantined until price seam is verified'
+                              : `SL ₹${item.phase7Risk.stopLoss.toFixed(2)} (-${item.phase7Risk.stopPct}%) · T ₹${item.phase7Risk.target15Pct.toFixed(2)}`}
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
@@ -1049,6 +1078,20 @@ export const BotView: React.FC<BotViewProps> = ({
                         </td>
                         <td className="py-2.5 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(item.corporateActionSeam?.hasUnadjustedSeamWarning)}
+                              title={
+                                item.corporateActionSeam?.hasUnadjustedSeamWarning
+                                  ? 'Risk sizing unavailable: price discontinuity is unverified'
+                                  : 'Open risk sizer using this stock’s entry and stop-loss levels'
+                              }
+                              onClick={() => setRiskModalItem(item)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 rounded border border-emerald-200"
+                            >
+                              <Calculator className="w-3 h-3" />
+                              Risk Sizer
+                            </button>
                             <button
                               type="button"
                               onClick={() => void runBacktest(item.symbol)}
@@ -1381,6 +1424,7 @@ export const BotView: React.FC<BotViewProps> = ({
               <div className="font-bold text-base flex items-center gap-2">
                 <Calculator className="w-5 h-5 text-emerald-400" />
                 <span>Risk Sizer Calculator ({riskModalItem.symbol})</span>
+                <span className="text-[10px] font-mono font-normal text-slate-400">EOD {riskModalItem.asOfDate}</span>
               </div>
               <button
                 type="button"
@@ -1396,6 +1440,7 @@ export const BotView: React.FC<BotViewProps> = ({
                 <label className="block text-slate-400 mb-1 font-medium">Total Capital (₹)</label>
                 <input
                   type="number"
+                  min={0}
                   value={riskCapital}
                   onChange={(e) => setRiskCapital(Number(e.target.value))}
                   className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-slate-100 font-mono"
@@ -1406,6 +1451,7 @@ export const BotView: React.FC<BotViewProps> = ({
                 <input
                   type="number"
                   step="0.1"
+                  min={0}
                   value={riskPercentage}
                   onChange={(e) => setRiskPercentage(Number(e.target.value))}
                   className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-slate-100 font-mono"
@@ -1414,30 +1460,43 @@ export const BotView: React.FC<BotViewProps> = ({
 
               <div className="p-3 bg-slate-950 border border-slate-800 rounded-lg space-y-1.5 font-mono text-xs">
                 <div className="flex justify-between text-slate-400">
-                  <span>CMP / LTP:</span>
+                  <span>EOD Close (reference):</span>
                   <span className="text-white">₹{riskModalItem.closePrice.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-slate-400">
-                  <span>ATR Stop Loss:</span>
+                  <span>Swing / 8–12% Stop Loss:</span>
                   <span className="text-rose-400">₹{riskModalItem.phase7Risk.stopLoss.toFixed(2)} (-{riskModalItem.phase7Risk.stopPct}%)</span>
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>Risk Budget:</span>
-                  <span className="text-amber-400">₹{(riskCapital * (riskPercentage / 100)).toFixed(2)}</span>
+                  <span className="text-amber-400">
+                    {riskSizer?.available && riskSizer.riskBudgetInr !== null
+                      ? `₹${riskSizer.riskBudgetInr.toFixed(2)}`
+                      : 'N/A'}
+                  </span>
                 </div>
                 <div className="flex justify-between text-white font-bold pt-1.5 border-t border-slate-800">
                   <span>Buy Quantity:</span>
                   <span className="text-emerald-400 text-sm">
-                    {Math.floor((riskCapital * (riskPercentage / 100)) / Math.max(riskModalItem.closePrice - riskModalItem.phase7Risk.stopLoss, 0.01))} Shares
+                    {riskSizer?.available && riskSizer.buyQuantity !== null
+                      ? `${riskSizer.buyQuantity} Shares`
+                      : 'N/A'}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-400">
                   <span>Position Value:</span>
-                  <span>₹{(Math.floor((riskCapital * (riskPercentage / 100)) / Math.max(riskModalItem.closePrice - riskModalItem.phase7Risk.stopLoss, 0.01)) * riskModalItem.closePrice).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
+                  <span>
+                    {riskSizer?.available && riskSizer.positionValueInr !== null
+                      ? `₹${riskSizer.positionValueInr.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+                      : 'N/A'}
+                  </span>
                 </div>
               </div>
             </div>
 
+            <p className="text-[10px] text-slate-400">
+              Quick sizer uses risk budget only; it does not apply single-position, sector, or total-exposure caps. Use Risk Calculator for full portfolio controls.
+            </p>
             <div className="flex justify-end pt-2">
               <button
                 type="button"

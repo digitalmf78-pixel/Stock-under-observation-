@@ -188,11 +188,11 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
     );
     assertClose(delivRatio, 2.0);
 
-    // Now mix unknown/missing delivery (null) on 8 sessions + valid 0 on 2 sessions + 1000 on 10 sessions:
-    // Baseline uses only the 12 known sessions ((10 * 1000 + 2 * 0) / 12 = 833.333...), NEVER converting the 8 nulls to 0!
+    // Now mix unknown/missing delivery (null) on 5 sessions + valid 0 on 2 sessions + 1000 on 13 sessions:
+    // Baseline uses 15 known sessions ((13 * 1000 + 2 * 0) / 15 = 866.666...), meeting the existing 75% coverage rule without converting nulls to 0.
     const mixedDelivRows = validZeroRows.map((r, idx) => ({
       date: r.date,
-      delivQty: idx >= 6 && idx <= 13 ? null : r.delivQty,
+      delivQty: idx >= 6 && idx <= 10 ? null : r.delivQty,
     }));
     const mixedRatio = computeDeliveryQuantityRatio(
       mixedDelivRows,
@@ -201,7 +201,7 @@ describe('Market-session-aligned 20D RVOL, Turnover, and Delivery Ratio baseline
       false,
       20
     );
-    assertClose(mixedRatio, 1_800 / ((10 * 1_000 + 2 * 0) / 12));
+    assertClose(mixedRatio, 1_800 / ((13 * 1_000 + 2 * 0) / 15));
 
     // Unknown latest delivQty (null) must return null (NEVER convert to 0), whereas valid latest 0 returns 0
     const nullLatestDeliv = validZeroRows.map((r, idx) =>
@@ -510,9 +510,9 @@ describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and mis
           );
         }
 
-        // 6) ZERO_DELIV: 20 prior sessions [8..27] have 2 valid DELIV_QTY=0 (days 15,16), 8 unknown DELIV_QTY='-' (days 8..14, 17), 10 valid 1000; day 28 has 1800
+        // 6) ZERO_DELIV: 20 prior sessions [8..27] have 2 valid DELIV_QTY=0 (days 15,16), 5 unknown DELIV_QTY='-' (days 8..12), and 13 valid 1000; 15/20 known rows satisfy the unchanged 75% coverage rule; day 28 has 1800
         {
-          const isUnknownDeliv = dayIdx >= 8 && dayIdx <= 14 || dayIdx === 17;
+          const isUnknownDeliv = dayIdx >= 8 && dayIdx <= 12;
           const isValidZeroDeliv = dayIdx === 15 || dayIdx === 16;
           const dq = isUnknownDeliv ? '-' : isValidZeroDeliv ? '0' : dayIdx === 28 ? '1800' : '1000';
           const dp = isUnknownDeliv ? '-' : isValidZeroDeliv ? '0.00' : '65.00';
@@ -594,8 +594,8 @@ describe('NsePipelineEngine CSV parsing, zero-volume/no-trade isolation, and mis
       // D) Valid DELIV_QTY=0 included in baseline while unknown '-' stays null and excluded from mean
       const zeroDelivRow = bySym.get('ZERO_DELIV')!;
       assert.ok(zeroDelivRow);
-      // 10 sessions @ 1000 + 2 sessions @ 0 = 10000 / 12 = 833.333... -> 1800 / 833.333... = 2.16
-      assertClose(zeroDelivRow.delivQtyRatio, 1_800 / ((10 * 1_000 + 2 * 0) / 12), 1e-6);
+      // 13 sessions @ 1000 + 2 sessions @ 0 = 13000 / 15 = 866.667; unknown rows are excluded, not converted to zero.
+      assertClose(zeroDelivRow.delivQtyRatio, 1_800 / ((13 * 1_000 + 2 * 0) / 15), 1e-6);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

@@ -679,7 +679,7 @@ export function loadNseTradingCalendar(rootDir: string = process.cwd()): NseTrad
 }
 
 export function isNseTradingDay(isoDate: string, calendar?: NseTradingCalendarData): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return false;
+  if (!isValidCalendarIso(isoDate)) return false;
   const cal = calendar ?? loadNseTradingCalendar();
   if (cal.specialSessions.has(isoDate)) return true;
   const d = new Date(`${isoDate}T00:00:00Z`);
@@ -1190,24 +1190,24 @@ function addDaysIso(iso: string, deltaDays: number): string {
   return new Date(ms + deltaDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-function resolveLatestExpectedEodDate(
+export function resolveLatestExpectedEodDate(
   calendar: NseTradingCalendarData,
   validDatesSet: Set<string>,
-  options?: { referenceIsoDate?: string; asOfEodClosed?: boolean }
+  options?: { referenceIsoDate?: string; asOfEodClosed?: boolean; now?: Date }
 ): string {
   let refIso = options?.referenceIsoDate;
   let includeRefDayIfTrading = options?.asOfEodClosed ?? true;
 
   if (!refIso || !isValidCalendarIso(refIso)) {
-    const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const nowIst = new Date((options?.now?.getTime() ?? Date.now()) + 5.5 * 60 * 60 * 1000);
     refIso = nowIst.toISOString().slice(0, 10);
     const istMinutes = nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
     if (options?.asOfEodClosed === undefined) {
-      // When reference date and asOfEodClosed are not explicitly fixed (e.g. pipeline
-      // initializing against existing offline cache), only expect today's EOD if today's
-      // Bhavcopy is already validated on disk. Otherwise evaluate against the latest completed
-      // trading session so offline runs and test suites are not disrupted by time-of-day clock boundaries.
-      includeRefDayIfTrading = validDatesSet.has(refIso);
+      // NSE's delivery Bhavcopy is generally published after market close (~18:00 IST).
+      // Before that window, do not count today's session as missing unless its validated
+      // file is already cached. After the publication window, include today's trading session
+      // so a genuinely missing EOD file is visible in the continuity audit.
+      includeRefDayIfTrading = validDatesSet.has(refIso) || istMinutes >= 18 * 60;
     }
   }
 
@@ -1571,6 +1571,8 @@ export function pruneBhavcopyArchiveToLatestSessions(options?: {
   referenceIsoDate?: string;
   asOfEodClosed?: boolean;
   targetSessions?: number;
+  /** Test seam for exercising filesystem deletion failures deterministically. */
+  unlinkFile?: (filePath: string) => void;
 }): { pruned: boolean; reason: string; retainedSessions: number; removedFiles: string[] } {
   const rootDir = options?.rootDir ?? process.cwd();
   const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
@@ -1603,26 +1605,63 @@ export function pruneBhavcopyArchiveToLatestSessions(options?: {
 
   const oldestRetainedDate = latestWindow[0]!;
   const removedFiles: string[] = [];
+  const failedFiles: string[] = [];
+  const unlinkFile = options?.unlinkFile ?? ((filePath: string) => fs.unlinkSync(filePath));
   if (fs.existsSync(deliveryDir)) {
     for (const filename of fs.readdirSync(deliveryDir)) {
       const fileDate = parseBhavcopyFilenameDate(filename);
       if (!fileDate || fileDate >= oldestRetainedDate) continue;
       const fullPath = path.join(deliveryDir, filename);
       try {
-        if (fs.statSync(fullPath).isFile()) {
-          fs.unlinkSync(fullPath);
-          removedFiles.push(filename);
+        if (!fs.statSync(fullPath).isFile()) {
+          failedFiles.push(filename);
+          continue;
         }
+        unlinkFile(fullPath);
+        removedFiles.push(filename);
       } catch {
-        // A failed deletion is left in place and reported by the next archive audit.
+        // Ignore a concurrent removal, but never report success while a stale path remains.
+        if (fs.existsSync(fullPath)) failedFiles.push(filename);
       }
     }
   }
 
+  const remainingOldFiles = fs.existsSync(deliveryDir)
+    ? fs.readdirSync(deliveryDir).filter((filename) => {
+        const fileDate = parseBhavcopyFilenameDate(filename);
+        return fileDate !== null && fileDate < oldestRetainedDate;
+      })
+    : [];
+  const postAudit = auditBhavcopyArchiveContinuity({
+    rootDir,
+    deliveryDir,
+    referenceIsoDate: options?.referenceIsoDate,
+    asOfEodClosed: options?.asOfEodClosed,
+    minSessions: targetSessions,
+    recentLookbackCalendarDays: 30,
+    useValidationCache: false,
+  });
+  const retainedSessions = postAudit.validatedFileCount;
+  const retentionComplete =
+    failedFiles.length === 0 &&
+    remainingOldFiles.length === 0 &&
+    retainedSessions === targetSessions &&
+    postAudit.recentHistoryComplete;
+
+  if (!retentionComplete) {
+    const unresolved = Array.from(new Set([...failedFiles, ...remainingOldFiles])).sort();
+    return {
+      pruned: false,
+      reason: `Retention incomplete after deletion attempt: expected exactly ${targetSessions} validated sessions; retained ${retainedSessions}; unresolved old paths: ${unresolved.slice(0, 10).join(', ') || 'none'}.`,
+      retainedSessions,
+      removedFiles: removedFiles.sort(),
+    };
+  }
+
   return {
     pruned: true,
-    reason: `Retained the latest ${targetSessions} consecutive validated NSE sessions from ${oldestRetainedDate} through ${audit.latestValidatedEodDate}.`,
-    retainedSessions: targetSessions,
+    reason: `Retained the latest ${targetSessions} consecutive validated NSE sessions from ${oldestRetainedDate} through ${postAudit.latestValidatedEodDate}.`,
+    retainedSessions,
     removedFiles: removedFiles.sort(),
   };
 }

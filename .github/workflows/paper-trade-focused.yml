@@ -1,0 +1,71 @@
+name: Paper Trading integrity focused audit
+
+on:
+  push:
+    branches: [audit/ema21-rsi14-detail-regression]
+    paths:
+      - server/paperTrade*.ts
+      - src/utils/paperTradeClient*.ts
+      - src/components/PaperTradingPanel.tsx
+      - src/types/trading.ts
+      - .github/workflows/paper-trade-focused.yml
+  pull_request:
+    branches: [main, master]
+    paths:
+      - server/paperTrade*.ts
+      - src/utils/paperTradeClient*.ts
+      - src/components/PaperTradingPanel.tsx
+      - src/types/trading.ts
+      - .github/workflows/paper-trade-focused.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  focused-paper-trade-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint
+      - name: Paper Trading execution, allocation, provenance, sync, and vault regressions
+        run: >-
+          bunx tsx --test
+          server/paperTradeAllocation.test.ts
+          server/paperTradePrice.test.ts
+          server/paperTradePersistence.test.ts
+          server/paperTradeSync.test.ts
+          server/paperTradeStore.test.ts
+          src/utils/paperTradeClient.test.ts
+
+  independent-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build application independently of test results
+        run: bun run build

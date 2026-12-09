@@ -13,9 +13,10 @@ import {
   fromPreResultTradePlan,
   fromStockActionPlan,
   normalizeCandlestickLevels,
+  resolveChartPlanOverride,
   type HistoryBarWithIndicators,
 } from '../src/utils/bhavcopyChartData.ts';
-import { deriveStockActionPlan } from '../src/utils/stockActionPlan.ts';
+import { deriveStockActionPlan, isValidLongRiskPlan } from '../src/utils/stockActionPlan.ts';
 
 function makeBaseRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
   return {
@@ -99,6 +100,17 @@ function makeBaseRow(overrides: Partial<ScreenerRow> = {}): ScreenerRow {
     ...overrides,
   };
 }
+
+describe('isValidLongRiskPlan', () => {
+  it('requires a finite positive entry, stop below entry, and target above entry', () => {
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 290, targetPrice: 335 }), true);
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 304, targetPrice: 335 }), false);
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 305, targetPrice: 335 }), false);
+    assert.equal(isValidLongRiskPlan({ refPrice: 304, stopLoss: 290, targetPrice: 304 }), false);
+    assert.equal(isValidLongRiskPlan({ refPrice: 0, stopLoss: 0, targetPrice: 0 }), false);
+    assert.equal(isValidLongRiskPlan(null), false);
+  });
+});
 
 describe('deriveStockActionPlan', () => {
   it('returns BUY IN ZONE when price sits cleanly inside buyZone with strong delivery & constructive tier', () => {
@@ -188,6 +200,25 @@ describe('deriveStockActionPlan', () => {
     assert.equal(stoppedLive.target2Price, null);
     assert.equal(stoppedLive.holdingWindow.available, false);
     assert.equal(stoppedLive.holdingWindow.label, 'N/A');
+  });
+
+  it('uses actual stop distance for displayed R:R when the target-construction floor is active', () => {
+    const plan = deriveStockActionPlan(
+      makeBaseRow({
+        closePrice: 100.4,
+        ema21: 100.2,
+        suggestedStopLoss: 100,
+        atrPct: 2.14,
+        sessionsCount: 120,
+      })
+    );
+
+    // Targets retain the existing ₹0.50 risk/share floor: T2 = 100.40 + (2.5 × 0.50) = 101.65.
+    assert.equal(plan.target2Price, 101.65);
+    // Displayed R:R uses the actual ₹0.40 entry-to-stop distance, matching Risk Calculator math.
+    assert.equal(plan.rewardRiskRatio, 2.8);
+    assert.equal(plan.target1RewardRisk, 1.9);
+    assert.equal(plan.target2RewardRisk, 3.1);
   });
 
   it('computes Target 1, Target 2, and honest ATR holding window, returning N/A when ATR or session count is insufficient', () => {
@@ -328,6 +359,17 @@ describe('buildBhavcopyCandlestickDataset', () => {
       bars.push(
         makeBar({
           date: `2026-${mm}-${dd}`,
+          series: 'BE',
+          open: 1000 + i,
+          high: 1003 + i,
+          low: 999 + i,
+          close: 1001 + i,
+        })
+      );
+      bars.push(
+        makeBar({
+          date: `2026-${mm}-${dd}`,
+          series: 'EQ',
           open: 100 + i,
           high: 103 + i,
           low: 99 + i,
@@ -341,8 +383,48 @@ describe('buildBhavcopyCandlestickDataset', () => {
     assert.equal(dataset.ema20.length, 55 - 19);
     assert.equal(dataset.ema50.length, 55 - 49);
     assert.ok(dataset.latestMeta !== null);
+    assert.equal(dataset.candles.length, 55, 'BE rows must not be mixed into the selected EQ chart');
+    assert.equal(dataset.latestMeta.close, 155);
     assert.ok(dataset.latestMeta.ema20 !== null && dataset.latestMeta.ema20 > 130);
     assert.ok(dataset.latestMeta.ema50 !== null && dataset.latestMeta.ema50 > 115);
+    const expectedEma = (period: number) => {
+      const closes = Array.from({ length: 55 }, (_, index) => 101 + index);
+      let value = closes.slice(0, period).reduce((sum, close) => sum + close, 0) / period;
+      const multiplier = 2 / (period + 1);
+      for (let index = period; index < closes.length; index++) {
+        value = (closes[index] - value) * multiplier + value;
+      }
+      return value;
+    };
+    assert.ok(Math.abs((dataset.latestMeta.ema20 ?? 0) - expectedEma(20)) < 1e-9);
+    assert.ok(Math.abs((dataset.latestMeta.ema50 ?? 0) - expectedEma(50)) < 1e-9);
+
+  });
+
+  it('uses only the latest traded NSE series and does not mix historical EQ/BE candles', () => {
+    const dataset = buildBhavcopyCandlestickDataset([
+      makeBar({ date: '2026-12-01', series: 'BE', open: 89, high: 92, low: 88, close: 90 }),
+      makeBar({ date: '2026-12-01', series: 'EQ', open: 99, high: 102, low: 98, close: 100 }),
+      makeBar({ date: '2026-12-02', series: 'BE', open: 90, high: 93, low: 89, close: 91 }),
+      makeBar({ date: '2026-12-02', series: 'EQ', open: 100, high: 103, low: 99, close: 101 }),
+      makeBar({ date: '2026-12-03', series: 'BE', open: 91, high: 94, low: 90, close: 92 }),
+      makeBar({ date: '2026-12-03', series: 'EQ', open: 101, high: 104, low: 100, close: 102 }),
+    ]);
+    assert.deepEqual(dataset.candles.map((bar) => bar.close), [100, 101, 102]);
+    assert.equal(dataset.candles.length, 3);
+    assert.equal(dataset.skippedBarsCount, 3);
+  });
+
+  it('rejects zero-volume and internally inconsistent OHLC rows rather than drawing repaired candles', () => {
+    const dataset = buildBhavcopyCandlestickDataset([
+      makeBar({ date: '2026-12-01', volume: 0 }),
+      makeBar({ date: '2026-12-02', open: 305, high: 304, low: 300, close: 303 }),
+      makeBar({ date: '2026-12-03', open: 300, high: 305, low: 304, close: 303 }),
+      makeBar({ date: '2026-12-04' }),
+    ]);
+    assert.equal(dataset.candles.length, 1);
+    assert.equal(dataset.candles[0].time, '2026-12-04');
+    assert.equal(dataset.skippedBarsCount, 3);
   });
 
   it('returns empty series safely when history is empty or missing', () => {
@@ -397,6 +479,8 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
     const footprintLevels = normalizeCandlestickLevels(
       fromInstitutionalFootprintRecord({
         symbol: 'HAL',
+        actionableBucket: 'CONFIRMED_SWING',
+        vetoTriggered: false,
         recommendedEntryZone: { low: 4100, high: 4200 },
         stopLoss: 3950,
         target1: 4700,
@@ -408,6 +492,34 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
     assert.equal(footprintLevels.sourceLabel, 'Institutional Footprint');
     assert.equal(footprintLevels.target1Label, 'Target 1 (1:2)');
     assert.equal(footprintLevels.target2Label, 'Target 2 (1:3)');
+    const vetoedFootprint = normalizeCandlestickLevels(
+      fromInstitutionalFootprintRecord({
+        symbol: 'HAL',
+        actionableBucket: 'CONFIRMED_SWING',
+        vetoTriggered: true,
+        recommendedEntryZone: { low: 4100, high: 4200 },
+        stopLoss: 3950,
+        target1: 4700,
+        target2: 4950,
+        riskRewardRatio: 2,
+      } as InstitutionalFootprintRecord)
+    );
+    assert.equal(vetoedFootprint.isMapped, false);
+
+    const waitForDataFootprint = normalizeCandlestickLevels(
+      fromInstitutionalFootprintRecord({
+        symbol: 'HAL',
+        actionableBucket: 'WAIT_FOR_DATA',
+        vetoTriggered: false,
+        recommendedEntryZone: { low: 4100, high: 4200 },
+        stopLoss: 3950,
+        target1: 4700,
+        target2: 4950,
+        riskRewardRatio: 2,
+      } as InstitutionalFootprintRecord)
+    );
+    assert.equal(waitForDataFootprint.isMapped, false);
+
 
     const restrictedPlan: PreResultTradePlan = {
       entryZoneLow: 400,
@@ -427,6 +539,28 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
     assert.equal(restrictedLevels.isMapped, false);
     assert.equal(restrictedLevels.target1, null);
 
+    const validPlanLevels = normalizeCandlestickLevels(
+      fromPreResultTradePlan({
+        ...restrictedPlan,
+        eventRiskLevel: 'LOW',
+        newEntryRestricted: false,
+        rrValid: true,
+      })
+    );
+    assert.equal(validPlanLevels.isMapped, true);
+    assert.equal(validPlanLevels.target1Label, 'Target 1 (1:2)');
+    assert.equal(validPlanLevels.target2Label, 'Target 2 (1:3)');
+
+    const invalidRrLevels = normalizeCandlestickLevels(
+      fromPreResultTradePlan({
+        ...restrictedPlan,
+        eventRiskLevel: 'LOW',
+        newEntryRestricted: false,
+        rrValid: false,
+      })
+    );
+    assert.equal(invalidRrLevels.isMapped, false, 'Invalid RR plans must not map trade levels');
+
     const avoidLevels = normalizeCandlestickLevels(
       fromStockActionPlan(deriveStockActionPlan(makeBaseRow({ liquidityPass: false })))
     );
@@ -436,6 +570,26 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
     assert.equal(avoidLevels.target2, null);
   });
 });
+
+  it('fails closed on inverted stop-loss and target ordering', () => {
+    const normalized = normalizeCandlestickLevels({
+      buyZoneLow: 300, buyZoneHigh: 310, stopLoss: 315,
+      target1: 305, target2: 320, target1RewardRisk: 2, target2RewardRisk: 3,
+    });
+    assert.equal(normalized.stopLoss, null);
+    assert.equal(normalized.target1, null);
+    assert.equal(normalized.target2, null);
+    assert.equal(normalized.target1RewardRisk, null);
+    assert.equal(normalized.target2RewardRisk, null);
+  });
+
+  it('clears a stale chart-plan override when the selected symbol has no matching override', () => {
+    const levels = fromStockActionPlan(deriveStockActionPlan(makeBaseRow()));
+    const override = { symbol: 'bel', sourceLabel: 'Institutional Footprint', levels };
+    assert.equal(resolveChartPlanOverride(' BEL ', override)?.symbol, 'BEL');
+    assert.equal(resolveChartPlanOverride('HAL', override), null);
+    assert.equal(resolveChartPlanOverride('BEL', null), null);
+  });
 
 describe('BhavcopyCandlestickChart component output', () => {
   const sampleHistory: HistoryBarWithIndicators[] = [

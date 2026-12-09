@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { calculateRewardRiskRatio } from './rewardRisk.ts';
 import path from 'node:path';
 import { parseBhavDateToIso, parseCsvLine, parseCsvRecords, toNum } from './csvParser.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
@@ -29,6 +30,8 @@ import {
   calculateMarketAlignedAvgTurnover20DCr,
   calculateMarketAlignedLatestRvol,
   selectTradedPriceBarsForSeries,
+  selectMarketVolumeRowsForSeries,
+  selectMarketTurnoverRowsForSeries,
   calculateMarketAlignedRvolSeries,
   calculateUpDownVolumeRatio10D,
   calculateMarketAlignedReturnPct,
@@ -393,13 +396,20 @@ export class NsePipelineEngine {
 
   public async reloadAsync(): Promise<void> {
     if (this.reloadPromise) return this.reloadPromise;
+    const warmupBeforeReload = this.warmupPromise;
     this.reloadPromise = (async () => {
       try {
-        if (this.warmupPromise) {
-          await this.warmupPromise.catch(() => undefined);
+        if (warmupBeforeReload) {
+          await warmupBeforeReload.catch(() => undefined);
         }
         this.resetState();
-        await this.ensureLoadedAsync();
+        const reloadLoadPromise = this.loadPipelineAsync();
+        this.warmupPromise = reloadLoadPromise;
+        try {
+          await reloadLoadPromise;
+        } finally {
+          this.warmupPromise = null;
+        }
       } finally {
         this.reloadPromise = null;
       }
@@ -764,55 +774,52 @@ export class NsePipelineEngine {
     this.initialized = true;
   }
 
-  public async ensureLoadedAsync(): Promise<void> {
-    if (this.initialized) return;
-    if (this.warmupPromise) return this.warmupPromise;
-    if (this.reloadPromise && !this.warmupPromise) {
-      return this.reloadPromise;
-    }
-
-    this.warmupPromise = (async () => {
-      try {
-        const root = this.getRootDir();
-        this.loadThresholds(root);
-        await this.yieldToEventLoop();
-        this.loadFundamentals(root);
-        await this.yieldToEventLoop();
-        this.mergeFreeSourceCache(root);
-        await this.yieldToEventLoop();
-        this.mergeLiveOverrides();
-        await this.yieldToEventLoop();
-        this.mergeIndianFundamentalsCache();
-        await this.yieldToEventLoop();
-        this.mergeScreenerShareholding(root);
-        this.loadNseSecurityMaster(root);
-        this.loadBseScripSymbols(root);
-            this.loadNiftyBenchmarkCache(root);
-        await this.yieldToEventLoop();
-        this.loadXbrlFilings(root);
-        await this.yieldToEventLoop();
-        await this.loadBhavcopiesAndBuildScreenerAsync(root);
-        await this.yieldToEventLoop();
-        await withFileLock(this.getSignalStatusFilePath(root), async () => {
-          await this.loadRawSignalsAsync(root);
-          await this.yieldToEventLoop();
-          await this.generateSignalsForMissingSessionsAsync();
-          if (this.niftyBenchmarkBars.length > 0) {
-            await this.refreshNiftyRelativeStrengthFromCacheAsync(true);
-          }
-        });
-        this.attachLatestSignalsToScreener();
-        await this.yieldToEventLoop();
-        await this.evaluateSignalOutcomesAsync();
-        this.initialized = true;
-      } finally {
-        this.warmupPromise = null;
+  private async loadPipelineAsync(): Promise<void> {
+    const root = this.getRootDir();
+    this.loadThresholds(root);
+    await this.yieldToEventLoop();
+    this.loadFundamentals(root);
+    await this.yieldToEventLoop();
+    this.mergeFreeSourceCache(root);
+    await this.yieldToEventLoop();
+    this.mergeLiveOverrides();
+    await this.yieldToEventLoop();
+    this.mergeIndianFundamentalsCache();
+    await this.yieldToEventLoop();
+    this.mergeScreenerShareholding(root);
+    this.loadNseSecurityMaster(root);
+    this.loadBseScripSymbols(root);
+    this.loadNiftyBenchmarkCache(root);
+    await this.yieldToEventLoop();
+    this.loadXbrlFilings(root);
+    await this.yieldToEventLoop();
+    await this.loadBhavcopiesAndBuildScreenerAsync(root);
+    await this.yieldToEventLoop();
+    await withFileLock(this.getSignalStatusFilePath(root), async () => {
+      await this.loadRawSignalsAsync(root);
+      await this.yieldToEventLoop();
+      await this.generateSignalsForMissingSessionsAsync();
+      if (this.niftyBenchmarkBars.length > 0) {
+        await this.refreshNiftyRelativeStrengthFromCacheAsync(true);
       }
-    })();
-
-    return this.warmupPromise;
+    });
+    this.attachLatestSignalsToScreener();
+    await this.yieldToEventLoop();
+    await this.evaluateSignalOutcomesAsync();
+    this.initialized = true;
   }
 
+  public ensureLoadedAsync(): Promise<void> {
+    if (this.initialized) return Promise.resolve();
+    if (this.warmupPromise) return this.warmupPromise;
+    if (this.reloadPromise) return this.reloadPromise;
+
+    const warmupPromise = this.loadPipelineAsync();
+    this.warmupPromise = warmupPromise.finally(() => {
+      this.warmupPromise = null;
+    });
+    return this.warmupPromise;
+  }
   private isValidThresholdsPayload(parsed: unknown): parsed is Thresholds {
     return (
       Boolean(parsed) &&
@@ -3016,8 +3023,9 @@ export class NsePipelineEngine {
               ? fund.firstTradeDateIso
               : hist[0]?.date || '';
 
+          const turnoverHistory = selectMarketTurnoverRowsForSeries(hist, latest.series);
           const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
-            hist,
+            turnoverHistory,
             turnoverSessionEvidence.marketSessionDates,
             eodDate,
             isIpo,
@@ -3034,13 +3042,16 @@ export class NsePipelineEngine {
               latest.series,
               delivSessionWindow
             );
+            const latestValidatedDelivPer =
+              seriesHistory.find((session) => session.date === latest.date)?.delivPer ?? null;
             const delivInfo = this.computeDeliveryAtSlice(seriesHistory, eodDate, isIpo);
             const isDeliveryAB =
               !isT2tSeries &&
               isDeliveryABCategory(delivInfo.deliveryCategory);
 
+            const rvolHistory = selectMarketVolumeRowsForSeries(hist, latest.series);
             const rvol = calculateMarketAlignedLatestRvol(
-              hist,
+              rvolHistory,
               this.getExpectedMarketSessionDates(),
               eodDate,
               20
@@ -3061,7 +3072,8 @@ export class NsePipelineEngine {
                 eodDate,
                 isIpo,
                 20,
-                listingAnchorDate
+                listingAnchorDate,
+                turnoverSessionEvidence.unavailableSessionDates
               );
 
               const tradedHist = selectTradedPriceBarsForSeries(hist, latest.series) ?? [];
@@ -3140,7 +3152,12 @@ export class NsePipelineEngine {
                 const riskPerShare = Math.max(0.05, latest.close - stopLoss);
                 const stopDistancePct = Number(((riskPerShare / latest.close) * 100).toFixed(2));
                 const targetPrice = Number((latest.close + 2 * riskPerShare).toFixed(2));
-                const targetRiskReward = `${targetPrice.toFixed(2)} / 2.0R`;
+                const targetRiskRewardRatio = calculateRewardRiskRatio(
+                  entryZoneHigh,
+                  stopLoss,
+                  targetPrice
+                );
+                const targetRiskReward = `${targetPrice.toFixed(2)} / ${targetRiskRewardRatio !== null ? `${targetRiskRewardRatio.toFixed(2)}R` : 'N/A'}`;
 
                 let score = 0;
                 if (delivInfo.deliveryCategory === 'A_AND_B') score += 25;
@@ -3181,7 +3198,7 @@ export class NsePipelineEngine {
                   closePrice: latest.close,
                   prevClose: latest.prevClose,
                   changePct,
-                  delivPer: latest.delivPer,
+                  delivPer: latestValidatedDelivPer,
                   avgDeliv5D,
                   delivQtyRatio,
                   deliveryCategory: delivInfo.deliveryCategory,
@@ -4396,6 +4413,8 @@ export class NsePipelineEngine {
 
       // Preserve chronological trading dates while enforcing latest's series integrity (non-matching series days act as null gaps rather than collapsing timeline)
       const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
+      const latestValidatedDelivPer =
+        seriesTimeline.find((session) => session.date === latest.date)?.delivPer ?? null;
       const isIpoAtDate = (dIso: string): boolean => {
         if (sym.endsWith('-RE') || isSeasonedCompany) return false;
         if (hasKnownFirstTrade) {
@@ -4442,8 +4461,9 @@ export class NsePipelineEngine {
           );
 
       // 20-Session RVOL aligned to actual NSE trading sessions (requires >=21 sessions: 20 prior + 1 current)
+      const rvolHistory = selectMarketVolumeRowsForSeries(history, latest.series);
       const calculatedRvol = calculateMarketAlignedLatestRvol(
-        history,
+        rvolHistory,
         this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
         20
@@ -4472,13 +4492,15 @@ export class NsePipelineEngine {
           : null;
 
       // 20-Session Liquidity Check aligned to actual NSE trading sessions (adaptive >=2 sessions for IPO stocks)
+      const turnoverHistory = selectMarketTurnoverRowsForSeries(history, latest.series);
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
-        history,
-        this.getExpectedMarketSessionDates(),
+        turnoverHistory,
+        turnoverSessionEvidence.marketSessionDates,
         this.latestSessionDate,
         isIpo,
         20,
-        listingDate
+        listingDate,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       let liquidityTier: LiquidityTier = 'WAIT_FOR_DATA';
       let liquidityPass = false;
@@ -4711,7 +4733,7 @@ export class NsePipelineEngine {
         closePrice: latest.close,
         prevClose: latest.prevClose,
         changePct,
-        delivPer: latest.delivPer,
+        delivPer: latestValidatedDelivPer,
         avgDeliv5D,
         delivQtyRatio,
         deliveryCategory,
@@ -4764,7 +4786,7 @@ export class NsePipelineEngine {
         turnoverCr: latest.turnoverLacs !== null ? latest.turnoverLacs / 100 : null,
         avgTurnover20DCr,
         delivQty: latest.delivQty,
-        delivPer: latest.delivPer,
+        delivPer: latestValidatedDelivPer,
         avgDeliv5D,
         delivQtyRatio,
         delivQtyRatioStatus: delivQtyEval.status,
@@ -5195,22 +5217,13 @@ export class NsePipelineEngine {
       .filter(([, agg]) => agg.count >= minDailySamples)
       .sort((a, b) => a[0].localeCompare(b[0]));
 
-    // Precompute sector-wide RVOL across all trading sessions (20-day SMA baseline)
-    const sectorRvolMap = new Map<string, number | null>();
-    for (let i = 0; i < allSectorDates.length; i++) {
-      const [dt, agg] = allSectorDates[i];
-      if (i >= 20) {
-        const prior20 = allSectorDates.slice(i - 20, i);
-        const sma20Vol = prior20.reduce((s, [, p]) => s + p.totalVolSum, 0) / 20;
-        sectorRvolMap.set(dt, sma20Vol > 0 ? Number((agg.totalVolSum / sma20Vol).toFixed(2)) : 1.0);
-      } else if (i > 0) {
-        const prior = allSectorDates.slice(0, i);
-        const smaVol = prior.reduce((s, [, p]) => s + p.totalVolSum, 0) / prior.length;
-        sectorRvolMap.set(dt, smaVol > 0 ? Number((agg.totalVolSum / smaVol).toFixed(2)) : 1.0);
-      } else {
-        sectorRvolMap.set(dt, 1.0);
-      }
-    }
+    // Sector RVOL uses the same strict 20-prior-market-session calendar alignment as stock RVOL.
+    // Missing/under-covered sector sessions remain null and invalidate windows that cross the gap.
+    const sectorRvolMap = calculateMarketAlignedRvolSeries(
+      allSectorDates.map(([date, agg]) => ({ date, volume: agg.totalVolSum })),
+      this.getExpectedMarketSessionDates(),
+      20
+    );
 
     // 30-session delivery trend with cumulative delivery volume and RVOL
     const last30SectorDates = allSectorDates.slice(-30);
@@ -6060,6 +6073,16 @@ export class NsePipelineEngine {
       ? selectTradedPriceBarsForSeries(rawHistory, latestTradedRow.series) ?? []
       : [];
     const selectedSeriesRows = new Set(selectedSeriesHistory);
+    const validatedDeliveryTimeline = latestTradedRow
+      ? buildSeriesDeliveryTimeline(
+          selectedSeriesHistory,
+          latestTradedRow.series,
+          this.getExpectedMarketSessionDates()
+        )
+      : [];
+    const validatedDeliveryByDate = new Map(
+      validatedDeliveryTimeline.map((session) => [session.date, session.delivPer])
+    );
     const tradedCloses: number[] = [];
     const tradedPosByRawIdx = new Map<number, number>();
     for (let i = 0; i < rawHistory.length; i++) {
@@ -6077,7 +6100,14 @@ export class NsePipelineEngine {
     const ema44Traded = this.computeEmaSeries(tradedCloses, 44);
     const ema50Traded = this.computeEmaSeries(tradedCloses, 50);
     const rsi14Traded = calculateWilderRsiSeries(tradedCloses, 14);
-    const rvolMap = calculateMarketAlignedRvolSeries(rawHistory, this.getExpectedMarketSessionDates(), 20);
+    const detailRvolHistory = latestTradedRow
+      ? selectMarketVolumeRowsForSeries(rawHistory, latestTradedRow.series)
+      : [];
+    const rvolMap = calculateMarketAlignedRvolSeries(
+      detailRvolHistory,
+      this.getExpectedMarketSessionDates(),
+      20
+    );
 
     const historyWithMa = rawHistory.map((row, idx) => {
       const tradedPos = tradedPosByRawIdx.get(idx);
@@ -6104,10 +6134,11 @@ export class NsePipelineEngine {
         rsi14 = rawRsi !== null ? Number(rawRsi.toFixed(2)) : null;
       }
 
-      const rawRvol = rvolMap.get(row.date) ?? null;
+      const rawRvol = selectedSeriesRows.has(row) ? rvolMap.get(row.date) ?? null : null;
       const rvol = rawRvol !== null ? Number(rawRvol.toFixed(2)) : null;
       return {
         ...row,
+        delivPer: selectedSeriesRows.has(row) ? validatedDeliveryByDate.get(row.date) ?? null : null,
         sma20,
         ema20,
         ema21,
@@ -6565,12 +6596,15 @@ export class NsePipelineEngine {
       const delivFilter = params.delivery.toUpperCase();
       if (delivFilter === 'A') {
         list = list.filter(
-          (s) => s.deliveryCategory === 'A' || s.deliveryCategory === 'A_ONLY'
+          (s) => s.deliveryCategory === 'A_AND_B' || s.deliveryCategory === 'A_ONLY'
         );
       } else if (delivFilter === 'B') {
-        list = list.filter(
-          (s) => s.deliveryCategory === 'B' || s.deliveryCategory === 'B_ONLY'
-        );
+        // Under the latest-five-session rule, B (all five days >=60%) is always A as well.
+        // Legacy B_ONLY is impossible and must not pass the current filter.
+        list = list.filter((s) => s.deliveryCategory === 'A_AND_B');
+      } else if (delivFilter === 'B_ONLY') {
+        // Persisted legacy B_ONLY labels are diagnostic only and never current eligibility.
+        list = [];
       } else {
         list = list.filter((s) => s.deliveryCategory === delivFilter);
       }
@@ -6634,6 +6668,14 @@ export class NsePipelineEngine {
         .sort((left, right) => right.date.localeCompare(left.date));
       const latestBar = history[0];
       if (!latestBar) continue;
+      const validatedDeliveryTimeline = buildSeriesDeliveryTimeline(
+        history,
+        latest.series,
+        this.getExpectedMarketSessionDates()
+      );
+      const validatedDeliveryByDate = new Map(
+        validatedDeliveryTimeline.map((session) => [session.date, session.delivPer])
+      );
       rows.push({
         symbol,
         series: latest.series,
@@ -6641,10 +6683,10 @@ export class NsePipelineEngine {
         close: latestBar.close,
         volume: latestBar.volume,
         deliveryQty: latestBar.delivQty,
-        deliveryPct: latestBar.delivPer,
+        deliveryPct: validatedDeliveryByDate.get(latestBar.date) ?? null,
         recentSessions: history.slice(0, 5).map((bar) => ({
           date: bar.date,
-          deliveryPct: bar.delivPer,
+          deliveryPct: validatedDeliveryByDate.get(bar.date) ?? null,
           close: bar.close,
           volume: bar.volume,
         })),
@@ -6920,19 +6962,19 @@ export class NsePipelineEngine {
     if (!targetDate) return [];
 
     if (targetDate === this.latestSessionDate) {
-      return this.screenerRows
-        .filter(
-          (r) =>
-            r.swingTier === 'TIER_1_READY' || r.swingTier === 'TIER_2_ACCUMULATION'
-        )
-        .map((r) => ({
+      return this.screenerRows.flatMap((r) => {
+        const swingTier = this.getEffectiveScreenerTier(r);
+        if (swingTier !== 'TIER_1_READY' && swingTier !== 'TIER_2_ACCUMULATION') {
+          return [];
+        }
+        return [{
           symbol: r.symbol,
           companyName: r.companyName || '',
           sector: r.providerSector || (r.isIpo ? 'IPO / Recent Listings' : ''),
           isIpo: r.isIpo,
           listingDate: r.listingDate,
           sessionsCount: r.sessionsCount,
-          swingTier: r.swingTier as 'TIER_1_READY' | 'TIER_2_ACCUMULATION',
+          swingTier,
           closePrice: r.closePrice,
           changePct: r.changePct,
           rvol: r.rvol,
@@ -6942,7 +6984,8 @@ export class NsePipelineEngine {
           ema21: r.ema21,
           aboveEma21: r.aboveEma21,
           avgTurnover20DCr: r.avgTurnover20DCr,
-        }));
+        }];
+      });
     }
 
     const targetMs = Date.parse(`${targetDate}T00:00:00Z`);
@@ -7010,12 +7053,15 @@ export class NsePipelineEngine {
         continue;
       }
       const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
+      const latestValidatedDelivPer =
+        seriesTimeline.find((session) => session.date === targetDate)?.delivPer ?? null;
       const delivSlice = this.computeDeliveryAtSlice(seriesTimeline, targetDate, isIpo);
       if (!isDeliveryABCategory(delivSlice.deliveryCategory)) continue;
 
       if (!isTradedPriceBar(latest)) continue;
+      const turnoverHistory = selectMarketTurnoverRowsForSeries(history, latest.series);
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
-        history,
+        turnoverHistory,
         turnoverSessionEvidence.marketSessionDates,
         targetDate,
         isIpo,
@@ -7025,8 +7071,9 @@ export class NsePipelineEngine {
       );
       if (avgTurnover20DCr === null || avgTurnover20DCr < 1.5) continue;
 
+      const rvolHistory = selectMarketVolumeRowsForSeries(history, latest.series);
       const rvol = calculateMarketAlignedLatestRvol(
-        history,
+        rvolHistory,
         this.getExpectedMarketSessionDates(),
         targetDate,
         20
@@ -7089,7 +7136,7 @@ export class NsePipelineEngine {
         closePrice: latest.close,
         changePct,
         rvol,
-        delivPer: latest.delivPer,
+        delivPer: latestValidatedDelivPer,
         delivQtyRatio,
         rsi14,
         ema21,

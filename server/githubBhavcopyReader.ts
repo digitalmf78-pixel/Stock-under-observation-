@@ -38,6 +38,40 @@ const MINIMUM_RECHECK_INTERVAL_MS = 60_000;
  * Valid local CSVs are retained; absent or invalid files are downloaded and
  * revalidated before an atomic write.
  */
+function normalizeGitHubRepository(value: string): string | null {
+  // Accept owner/repo or a standard GitHub HTTPS/SSH clone URL from deployment secrets.
+  const normalized = value.trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/^git@github\.com:/i, '')
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
+  return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(normalized) ? normalized : null;
+}
+
+
+
+function isExpectedGitHubRawDownloadUrl(
+  value: string,
+  repository: string,
+  ref: string,
+  filename: string
+): boolean {
+  try {
+    const url = new URL(value);
+    const expectedPath = `/${repository}/${ref}/data/cache/delivery/${filename}`;
+    return url.protocol === 'https:' &&
+      url.hostname === 'raw.githubusercontent.com' &&
+      url.port === '' &&
+      url.username === '' &&
+      url.password === '' &&
+      url.search === '' &&
+      url.hash === '' &&
+      url.pathname === expectedPath;
+  } catch {
+    return false;
+  }
+}
+
 export async function syncGitHubBhavcopyArchiveToLocal(
   options: GitHubBhavcopyReaderOptions = {}
 ): Promise<GitHubBhavcopyReadResult> {
@@ -66,7 +100,8 @@ export async function syncGitHubBhavcopyArchiveToLocal(
 async function syncArchive(
   options: GitHubBhavcopyReaderOptions & { rootDir: string; deliveryDir: string }
 ): Promise<GitHubBhavcopyReadResult> {
-  const repository = (options.repository ?? process.env.BHAVCOPY_GITHUB_REPOSITORY ?? DEFAULT_REPOSITORY).trim();
+  const configuredRepository = options.repository ?? process.env.BHAVCOPY_GITHUB_REPOSITORY ?? DEFAULT_REPOSITORY;
+  const repository = normalizeGitHubRepository(configuredRepository) ?? configuredRepository.trim();
   const ref = (options.ref ?? process.env.BHAVCOPY_ARCHIVE_REF ?? DEFAULT_REF).trim();
   const baseResult = {
     repository,
@@ -76,7 +111,7 @@ async function syncArchive(
     latestArchiveDate: null as string | null,
   };
 
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) || !/^[A-Za-z0-9_./-]+$/.test(ref)) {
+  if (!normalizeGitHubRepository(repository) || !/^[A-Za-z0-9_./-]+$/.test(ref)) {
     return { ...baseResult, status: 'NOT_CONFIGURED', message: 'GitHub Bhavcopy archive settings are invalid; local cache will be used.' };
   }
 
@@ -101,12 +136,25 @@ async function syncArchive(
       return { ...baseResult, status: 'FAILED', message: 'GitHub archive listing had an unexpected format; local cache will be used.' };
     }
 
-    const files = listing
+    const datedCsvEntries = listing.filter((entry) =>
+      entry.type === 'file' &&
+      typeof entry.name === 'string' &&
+      parseBhavcopyFilenameDate(entry.name) !== null
+    );
+    const invalidListingEntries = datedCsvEntries.filter((entry) =>
+      typeof entry.name !== 'string' ||
+      typeof entry.download_url !== 'string' ||
+      !isExpectedGitHubRawDownloadUrl(entry.download_url, repository, ref, entry.name) ||
+      !Number.isInteger(entry.size) ||
+      (entry.size ?? 0) <= 0 ||
+      (entry.size ?? 0) > MAX_FILE_BYTES
+    );
+    const files = datedCsvEntries
       .filter((entry) =>
-        entry.type === 'file' &&
         typeof entry.name === 'string' &&
-        parseBhavcopyFilenameDate(entry.name) !== null &&
         typeof entry.download_url === 'string' &&
+        isExpectedGitHubRawDownloadUrl(entry.download_url, repository, ref, entry.name) &&
+        Number.isInteger(entry.size) &&
         (entry.size ?? 0) > 0 &&
         (entry.size ?? 0) <= MAX_FILE_BYTES
       )
@@ -115,8 +163,19 @@ async function syncArchive(
       )
       .slice(0, Math.max(1, Math.min(options.maxFiles ?? MAX_ARCHIVE_FILES, MAX_ARCHIVE_FILES)));
 
+    
+
     if (files.length === 0) {
-      return { ...baseResult, status: 'FAILED', message: 'No valid Bhavcopy CSV files were found in the GitHub archive; local cache will be used.' };
+      const invalidCount = invalidListingEntries.length;
+      return {
+        ...baseResult,
+        status: 'FAILED',
+        checkedFiles: datedCsvEntries.length,
+        skippedInvalidFiles: invalidCount,
+        message: invalidCount > 0
+          ? `GitHub archive listing contained ${invalidCount} dated Bhavcopy file(s) with invalid metadata; local cache will be used.`
+          : 'No valid Bhavcopy CSV files were found in the GitHub archive; local cache will be used.',
+      };
     }
 
     fs.mkdirSync(options.deliveryDir, { recursive: true });
@@ -129,7 +188,7 @@ async function syncArchive(
       if (fs.existsSync(localPath)) {
         try {
           const stat = fs.statSync(localPath);
-          if (stat.isFile() && stat.size > 0 && stat.size <= MAX_FILE_BYTES) {
+          if (stat.isFile() && stat.size === entry.size && stat.size > 0 && stat.size <= MAX_FILE_BYTES) {
             localValid = validateBhavcopyCsvText(fs.readFileSync(localPath, 'utf8'), iso).valid;
           }
         } catch {
@@ -140,7 +199,7 @@ async function syncArchive(
     }
 
     let downloadedFiles = 0;
-    let skippedInvalidFiles = 0;
+    let skippedInvalidFiles = invalidListingEntries.length;
     let nextIndex = 0;
     const worker = async () => {
       while (nextIndex < pending.length) {
@@ -155,11 +214,14 @@ async function syncArchive(
             skippedInvalidFiles++;
             continue;
           }
-          const csv = await response.text();
-          if (Buffer.byteLength(csv, 'utf8') > MAX_FILE_BYTES) {
+          const payload = new Uint8Array(await response.arrayBuffer());
+          const actualBytes = payload.byteLength;
+          if (actualBytes > MAX_FILE_BYTES || actualBytes !== entry.size) {
             skippedInvalidFiles++;
             continue;
           }
+          // Reject malformed UTF-8 rather than silently replacing invalid bytes with U+FFFD.
+          const csv = new TextDecoder('utf-8', { fatal: true }).decode(payload);
           const iso = parseBhavcopyFilenameDate(entry.name!)!;
           if (!validateBhavcopyCsvText(csv, iso).valid) {
             skippedInvalidFiles++;
@@ -178,16 +240,19 @@ async function syncArchive(
     await Promise.all(Array.from({ length: Math.min(6, pending.length) }, () => worker()));
 
     const latestArchiveDate = parseBhavcopyFilenameDate(files[0]!.name!);
+    const hasSkippedInvalidFiles = skippedInvalidFiles > 0;
     return {
       ...baseResult,
-      status: downloadedFiles > 0 ? 'SYNCED' : 'ALREADY_CURRENT',
-      checkedFiles: files.length,
+      status: hasSkippedInvalidFiles ? 'FAILED' : downloadedFiles > 0 ? 'SYNCED' : 'ALREADY_CURRENT',
+      checkedFiles: files.length + invalidListingEntries.length,
       downloadedFiles,
       skippedInvalidFiles,
       latestArchiveDate,
-      message: downloadedFiles > 0
-        ? `Loaded ${downloadedFiles} validated Bhavcopy file(s) from GitHub archive.`
-        : 'Local Bhavcopy cache already contains the available validated GitHub archive files.',
+      message: hasSkippedInvalidFiles
+        ? `GitHub archive sync was incomplete: loaded ${downloadedFiles} validated file(s), but ${skippedInvalidFiles} file(s) could not be downloaded or validated.`
+        : downloadedFiles > 0
+          ? `Loaded ${downloadedFiles} validated Bhavcopy file(s) from GitHub archive.`
+          : 'Local Bhavcopy cache already contains the available validated GitHub archive files.',
     };
   } catch (error) {
     return {

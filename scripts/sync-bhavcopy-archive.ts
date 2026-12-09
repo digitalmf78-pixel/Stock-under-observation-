@@ -1,3 +1,4 @@
+import { requireCompleteBhavcopyRetention } from '../server/bhavcopyArchiveRetention.ts';
 import {
   auditBhavcopyArchiveContinuity,
   pruneBhavcopyArchiveToLatestSessions,
@@ -44,8 +45,18 @@ async function main(): Promise<void> {
     if (audit.recentHistoryComplete) {
       const retention = pruneBhavcopyArchiveToLatestSessions({ targetSessions: 220 });
       console.log(JSON.stringify({ retention }, null, 2));
-      console.log(lastResult.message);
-      return;
+      try {
+        requireCompleteBhavcopyRetention(retention, 220);
+        console.log(lastResult.message);
+        return;
+      } catch (error) {
+        if (attempt === MAX_ATTEMPTS) throw error;
+        console.warn(
+          `Bhavcopy archive retention is not complete yet; retrying in ${RETRY_DELAY_MS / 60000} minutes. ${error instanceof Error ? error.message : 'Retention incomplete.'}`
+        );
+        await sleep(RETRY_DELAY_MS);
+        continue;
+      }
     }
 
     if (attempt < MAX_ATTEMPTS) {

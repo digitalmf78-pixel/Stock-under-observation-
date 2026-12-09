@@ -1,0 +1,65 @@
+name: EMA21 RSI14 focused audit
+
+on:
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  focused-indicator-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Validate checked-in official NSE security master snapshot
+        run: bunx tsx scripts/validate-nse-security-master.ts
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint
+      - name: Same-archive old versus selected-series RVOL and turnover impact audit
+        run: bunx tsx scripts/audit-series-provenance-impact.ts
+      - name: Funnel classification fixture-contract regression tests
+        run: bunx tsx --test server/funnelClassifier.test.ts
+      - name: Market-aligned RVOL source-calendar regression tests
+        run: >-
+          bunx tsx --test
+          --test-name-pattern='Market-aligned RVOL calendar and source integrity'
+          server/technicalIndicators.test.ts
+      - name: EMA21 RSI14 and series-provenance regression tests
+        run: >-
+          bunx tsx --test
+          --test-name-pattern='Technical traded-price history series provenance|EMA \(21, 44, 200\)|RSI \(14\)|keeps standard-period technical indicators unavailable for short IPO histories'
+          server/technicalIndicators.test.ts
+          tests/nsePipeline.test.ts
+
+  independent-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build application independently of test results
+        run: bun run build

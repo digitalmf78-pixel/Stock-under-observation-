@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -28,10 +28,12 @@ import type {
 
 interface InstitutionalFootprintDashboardProps {
   onSelectSymbol?: (symbol: string, planOverride?: ChartTradePlanOverride) => void;
+  externalReloadSeq?: number;
 }
 
 export function InstitutionalFootprintDashboard({
   onSelectSymbol,
+  externalReloadSeq = 0,
 }: InstitutionalFootprintDashboardProps) {
   const [data, setData] = useState<InstitutionalFootprintScanResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,18 +56,21 @@ export function InstitutionalFootprintDashboard({
   >({});
   const [inlineChartLoadingSymbol, setInlineChartLoadingSymbol] = useState<string | null>(null);
   const [inlineChartError, setInlineChartError] = useState<string | null>(null);
+  const inlineChartRequestRef = useRef(0);
 
   const toggleInlineChart = async (symbol: string) => {
     const sym = symbol.trim().toUpperCase();
+    const requestId = ++inlineChartRequestRef.current;
     if (inlineChartSymbol === sym) {
       setInlineChartSymbol(null);
+      setInlineChartLoadingSymbol(null);
+      setInlineChartError(null);
       return;
     }
     setInlineChartSymbol(sym);
     setInlineChartError(null);
-    if (inlineHistoryBySymbol[sym]) {
-      return;
-    }
+    setInlineChartLoadingSymbol(null);
+    if (inlineHistoryBySymbol[sym]) return;
     setInlineChartLoadingSymbol(sym);
     try {
       const res = await fetch(`/api/stock/${encodeURIComponent(sym)}`);
@@ -75,9 +80,13 @@ export function InstitutionalFootprintDashboard({
         [sym]: Array.isArray(detail.history) ? detail.history : [],
       }));
     } catch (err) {
-      setInlineChartError((err as Error).message || `Failed to load OHLC history for ${sym}`);
+      if (requestId === inlineChartRequestRef.current) {
+        setInlineChartError((err as Error).message || `Failed to load OHLC history for ${sym}`);
+      }
     } finally {
-      setInlineChartLoadingSymbol((prev) => (prev === sym ? null : prev));
+      if (requestId === inlineChartRequestRef.current) {
+        setInlineChartLoadingSymbol((prev) => (prev === sym ? null : prev));
+      }
     }
   };
 
@@ -137,9 +146,12 @@ export function InstitutionalFootprintDashboard({
     }
   };
 
+  const initialScanRef = useRef<number | null>(null);
   useEffect(() => {
-    void fetchScan(false, minTurnover20DCr, minTurnover60DCr);
-  }, []);
+    const forceRefresh = initialScanRef.current !== null || externalReloadSeq > 0;
+    initialScanRef.current = externalReloadSeq;
+    void fetchScan(forceRefresh, minTurnover20DCr, minTurnover60DCr);
+  }, [externalReloadSeq]);
 
   const handlePaperBuyRecord = async (rec: (NonNullable<typeof data>['selectedFinalCandidates'])[number]) => {
     if (paperBuyingSymbol) return;
@@ -148,6 +160,7 @@ export function InstitutionalFootprintDashboard({
     try {
       const json = await executePaperBuy({
         symbol: rec.symbol,
+        quantity: rec.positionQuantity,
         entryPrice: rec.recommendedEntryZone.high,
         stopLoss: rec.stopLoss,
         targetPrice: rec.target1,
@@ -211,7 +224,7 @@ export function InstitutionalFootprintDashboard({
             </span>
           </div>
           <p className="text-xs text-slate-600 mt-1 max-w-2xl">
-            100-Point EOD scoring system, hard risk vetoes (R:&ge;1:2), position sizing, and automated cash preservation.
+            100-Point EOD scoring system, hard risk vetoes (R:&ge;1:2), position sizing, and automated cash preservation. Final allocations are proposed; Paper BUY rechecks actual open portfolio capital and position slots.
           </p>
         </div>
 

@@ -15,6 +15,7 @@ import {
   getCachedBhavcopyDates,
   isNseTradingDay,
   loadNseTradingCalendar,
+  resolveLatestExpectedEodDate,
 } from '../server/liveFetcher.ts';
 import { parseCsvLine } from '../server/csvParser.ts';
 import { NsePipelineEngine } from '../server/nsePipeline.ts';
@@ -32,6 +33,120 @@ function makeTradingSessions(
     delivPer,
   }));
 }
+
+describe('NSE trading calendar date validation', () => {
+  it('rejects impossible calendar dates instead of allowing JavaScript date rollover', () => {
+    const emptyCalendar = {
+      holidaysByYear: new Map<string, Set<string>>(),
+      specialSessions: new Set<string>(),
+    } as ReturnType<typeof loadNseTradingCalendar>;
+
+    assert.equal(isNseTradingDay('2026-02-31', emptyCalendar), false);
+    assert.equal(isNseTradingDay('2026-04-31', emptyCalendar), false);
+    assert.equal(isNseTradingDay('2026-13-01', emptyCalendar), false);
+    assert.equal(isNseTradingDay('2024-02-29', emptyCalendar), true);
+  });
+});
+
+describe('NSE expected EOD publication-time boundary', () => {
+  const emptyCalendar = {
+    holidaysByYear: new Map<string, Set<string>>(),
+    specialSessions: new Set<string>(),
+  } as ReturnType<typeof loadNseTradingCalendar>;
+
+  it('does not mark the current trading session missing before ~18:00 IST, but expects it after the publication window', () => {
+    const noCachedFiles = new Set<string>();
+    const beforePublication = resolveLatestExpectedEodDate(emptyCalendar, noCachedFiles, {
+      now: new Date('2026-12-08T12:29:00.000Z'), // 17:59 IST
+    });
+    const afterPublication = resolveLatestExpectedEodDate(emptyCalendar, noCachedFiles, {
+      now: new Date('2026-12-08T12:30:00.000Z'), // 18:00 IST
+    });
+
+    assert.equal(beforePublication, '2026-12-07');
+    assert.equal(afterPublication, '2026-12-08');
+  });
+
+  it('includes an already validated current-day Bhavcopy before publication and honors explicit EOD overrides', () => {
+    const cachedToday = new Set(['2026-12-08']);
+    assert.equal(
+      resolveLatestExpectedEodDate(emptyCalendar, cachedToday, {
+        now: new Date('2026-12-08T12:00:00.000Z'),
+      }),
+      '2026-12-08'
+    );
+    assert.equal(
+      resolveLatestExpectedEodDate(emptyCalendar, new Set(), {
+        now: new Date('2026-12-08T12:30:00.000Z'),
+        asOfEodClosed: false,
+      }),
+      '2026-12-07'
+    );
+    assert.equal(
+      resolveLatestExpectedEodDate(emptyCalendar, new Set(), {
+        now: new Date('2026-12-08T11:00:00.000Z'),
+        asOfEodClosed: true,
+      }),
+      '2026-12-08'
+    );
+  });
+});
+
+describe('Latest T1/T2 snapshot tier evidence', () => {
+  it('recomputes the latest snapshot tier instead of trusting a stale cached label', () => {
+    const engine = new NsePipelineEngine();
+    const state = engine as any;
+    state.initialized = true;
+    state.latestSessionDate = '2026-10-20';
+    state.screenerRows = [{
+      symbol: 'SNAPSHOT_STALE_T1',
+      companyName: 'Snapshot test',
+      providerSector: 'Test',
+      isIpo: false,
+      listingDate: '2020-01-01',
+      sessionsCount: 200,
+      swingTier: 'TIER_1_READY',
+      series: 'EQ',
+      isT2tSeries: false,
+      deliveryCategory: 'A_AND_B',
+      avgTurnover20DCr: 12,
+      liquidityPass: true,
+      aboveEma21: true,
+      delivQtyRatio: 1.5,
+      rvol: 1.2,
+      changePct: 1,
+      rsi14: 60,
+      closePrice: 110,
+      delivPer: 70,
+      ema21: 100,
+    }];
+
+    const snapshot = engine.getT1T2SnapshotForDate('2026-10-20');
+    assert.equal(snapshot.length, 1);
+    assert.equal(snapshot[0].swingTier, 'TIER_2_ACCUMULATION');
+  });
+});
+
+describe('Signal History Delivery A/B filters', () => {
+  it('matches current A and B categories and rejects legacy B_ONLY', () => {
+    const engine = new NsePipelineEngine();
+    const state = engine as any;
+    state.initialized = true;
+    state.signals = [
+      { symbol: 'AB_BOTH', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'A_AND_B' },
+      { symbol: 'A_ONLY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'A_ONLY' },
+      { symbol: 'LEGACY_B_ONLY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'B_ONLY' },
+      { symbol: 'NO_DELIVERY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'NONE' },
+    ];
+
+    const aRows = engine.querySignals({ delivery: 'A' }).rows.map((row) => row.symbol);
+    const bRows = engine.querySignals({ delivery: 'B' }).rows.map((row) => row.symbol);
+    const legacyBOnlyRows = engine.querySignals({ delivery: 'B_ONLY' }).rows;
+    assert.deepEqual(aRows, ['AB_BOTH', 'A_ONLY']);
+    assert.deepEqual(bRows, ['AB_BOTH']);
+    assert.deepEqual(legacyBOnlyRows, []);
+  });
+});
 
 describe('Delivery A/B latest five consecutive trading-session rules', () => {
   it('qualifies only when the latest five sessions meet both A and B', () => {
@@ -359,8 +474,9 @@ describe('Historical backfill and live pipeline integration', () => {
         }
         for (let i = 1; i <= 60; i++) {
           const sym = `FILL${String(i).padStart(3, '0')}`;
+          const deliveryQty = idx === sessions.length - 1 && sym === 'FILL001' ? 1_000 : 30_000;
           lines.push(
-            `${sym}, EQ, ${bhavDate}, 100, 100, 102, 99, 101, 101, 101, 50000, 50.5, 500, 30000, 60.00`
+            `${sym}, EQ, ${bhavDate}, 100, 100, 102, 99, 101, 101, 101, 50000, 50.5, 500, ${deliveryQty}, 60.00`
           );
         }
         fs.writeFileSync(
@@ -394,6 +510,24 @@ describe('Historical backfill and live pipeline integration', () => {
 
       const screenerRows = (engine as any).screenerBySymbol as Map<string, any>;
       const freshYahooRow = screenerRows.get('FILL001');
+      assert.equal(
+        freshYahooRow?.delivPer,
+        null,
+        'Screener must not display raw DELIV_PER when it disagrees with DELIV_QTY / TTL_TRD_QNTY'
+      );
+      const fillDetail = engine.getStockDetail('FILL001');
+      assert.ok(fillDetail, 'Expected Stock Detail fixture for FILL001');
+      assert.equal(
+        fillDetail.summary.delivPer,
+        null,
+        'Stock Detail summary must not display an unverified latest delivery percentage'
+      );
+      const latestFillDetailRow = [...fillDetail.history].reverse().find((bar) => bar.series === 'EQ');
+      assert.equal(
+        latestFillDetailRow?.delivPer,
+        null,
+        'Stock Detail history must not display an unverified delivery percentage'
+      );
       assert.equal(freshYahooRow?.ema200, null, 'Yahoo EMA200 cannot substitute for a missing NSE Bhavcopy EMA200');
       assert.equal(freshYahooRow?.ema200Source, 'UNAVAILABLE');
       assert.equal(freshYahooRow?.ema200AsOfDate, null);
@@ -411,9 +545,72 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.equal(duplicateYahooRow?.ema200Source, 'UNAVAILABLE');
 
       const latestHist = detail.history[detail.history.length - 1];
+      assert.equal(latestHist.ema20, null);
       assert.equal(latestHist.ema21, null);
+      assert.equal(latestHist.ema44, null);
+      assert.equal(latestHist.ema50, null);
       assert.equal(latestHist.rsi14, null);
       assert.equal(latestHist.sma20, null);
+
+      // Stock detail indicators must use the latest traded NSE series only.
+      // Interleave extreme BE closes with 21 steadily rising EQ closes: EQ EMA21
+      // should seed at 110 and RSI14 should be 100, unaffected by the BE series.
+      const historyBySymbol = (engine as any).historyBySymbol as Map<string, any[]>;
+      const isolatedSeriesHistory: Array<Record<string, unknown>> = [];
+      for (let idx = 0; idx < 21; idx++) {
+        const date = sessions[idx + 4];
+        const base = {
+          date,
+          symbol: 'SHORTIPOTEST',
+          prevClose: null,
+          open: null,
+          high: null,
+          low: null,
+          avgPrice: null,
+          turnoverLacs: null,
+          delivQty: null,
+          delivPer: null,
+        };
+        isolatedSeriesHistory.push({
+          ...base,
+          series: 'BE',
+          close: 1000 - idx * 10,
+          volume: 1000,
+          trades: 100,
+        });
+        isolatedSeriesHistory.push({
+          ...base,
+          series: 'EQ',
+          close: 100 + idx,
+          volume: 1000,
+          trades: 100,
+        });
+      }
+      historyBySymbol.set('SHORTIPOTEST', isolatedSeriesHistory as any);
+      const isolatedDetail = engine.getStockDetail('SHORTIPOTEST');
+      assert.ok(isolatedDetail);
+      const latestEqHistory = isolatedDetail.history[isolatedDetail.history.length - 1];
+      const latestBeHistory = isolatedDetail.history[isolatedDetail.history.length - 2];
+      assert.equal(latestEqHistory.series, 'EQ');
+      assert.equal(latestEqHistory.ema20, 110.5);
+      assert.equal(latestEqHistory.ema21, 110);
+      assert.equal(latestEqHistory.ema50, null, 'EMA50 must remain unavailable with only 21 selected-series sessions');
+      assert.equal(latestEqHistory.rsi14, 100);
+      assert.equal(latestBeHistory.series, 'BE');
+      assert.equal(latestBeHistory.ema20, null);
+      assert.equal(latestBeHistory.ema21, null);
+      assert.equal(latestBeHistory.ema50, null);
+      assert.equal(latestBeHistory.rsi14, null);
+      assert.equal(
+        latestEqHistory.rvol,
+        1,
+        'Stock Detail RVOL must use only the latest selected EQ series volume history'
+      );
+      assert.equal(
+        latestBeHistory.rvol,
+        null,
+        'A BE history row must not display the EQ series RVOL value'
+      );
 
       const shortIpoSignals = engine.querySignals({
         q: 'SHORTIPOTEST',
@@ -509,7 +706,7 @@ describe('Historical backfill and live pipeline integration', () => {
     assert.equal(verify('TESTVALIDSRAMMISSINGFUND', 'EQ'), true);
   });
 
-  it('refreshFundamentalsAndCatalystsAsync and reloadAsync never duplicate history dates', async () => {
+  it('refreshFundamentalsAndCatalystsAsync and reloadAsync never duplicate history dates', { timeout: 15000 }, async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-reload-test-'));
     try {
       const deliveryDir = path.join(tmpDir, 'data', 'cache', 'delivery');
@@ -565,6 +762,22 @@ describe('Historical backfill and live pipeline integration', () => {
       assert.ok(afterDetail);
       assert.equal(afterDetail.history.length, 3);
       assert.equal(new Set(afterDetail.history.map((d) => d.date)).size, 3);
+
+      // Regression: a full reload started while startup warmup is active must wait,
+      // reset, and load again without self-awaiting the outer reload promise.
+      const concurrentEngine = new NsePipelineEngine({
+        rootDir: tmpDir,
+        minRows: 1,
+        minSessions: 3,
+      });
+      const startupWarmupPromise = concurrentEngine.ensureLoadedAsync();
+      const reloadDuringWarmupPromise = concurrentEngine.reloadAsync();
+      await Promise.all([startupWarmupPromise, reloadDuringWarmupPromise]);
+      assert.equal(concurrentEngine.isLoaded(), true);
+      const concurrentDetail = concurrentEngine.getStockDetail('TESTSTOCK');
+      assert.ok(concurrentDetail);
+      assert.equal(concurrentDetail.history.length, 3);
+      assert.equal(new Set(concurrentDetail.history.map((d) => d.date)).size, 3);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

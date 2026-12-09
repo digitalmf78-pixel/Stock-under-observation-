@@ -40,6 +40,52 @@ test('Bhavcopy archive dispatch triggers the main-branch GitHub workflow without
   assert.equal(JSON.stringify(result).includes('test-secret-token'), false);
 });
 
+test('Bhavcopy archive dispatch normalizes a GitHub HTTPS clone URL from deployment secrets', async () => {
+  let requestUrl = '';
+  const result = await dispatchBhavcopyArchiveWorkflow({
+    env: {
+      BHAVCOPY_GITHUB_TOKEN: 'test-secret-token',
+      BHAVCOPY_GITHUB_REPOSITORY: 'https://github.com/digitalmf78-pixel/Stock-under-observation-.git',
+      BHAVCOPY_ARCHIVE_WORKFLOW: 'bhavcopy-archive.yml',
+      BHAVCOPY_ARCHIVE_REF: 'main',
+    },
+    fetchImpl: (async (input: RequestInfo | URL) => {
+      requestUrl = String(input);
+      return new Response(null, { status: 204 });
+    }) as typeof fetch,
+  });
+  assert.equal(result.status, 'TRIGGERED');
+  assert.match(requestUrl, /api\.github\.com\/repos\/digitalmf78-pixel\/Stock-under-observation-\//);
+});
+
+test('Bhavcopy archive dispatch accepts SSH clone URLs and rejects unsupported hosts', async () => {
+  let requestUrl = '';
+  const accepted = await dispatchBhavcopyArchiveWorkflow({
+    env: {
+      BHAVCOPY_GITHUB_TOKEN: 'test-secret-token',
+      BHAVCOPY_GITHUB_REPOSITORY: 'git@github.com:digitalmf78-pixel/Stock-under-observation-.git',
+    },
+    fetchImpl: (async (input: RequestInfo | URL) => {
+      requestUrl = String(input);
+      return new Response(null, { status: 204 });
+    }) as typeof fetch,
+  });
+  assert.equal(accepted.status, 'TRIGGERED');
+  assert.match(requestUrl, /api\.github\.com\/repos\/digitalmf78-pixel\/Stock-under-observation-\//);
+
+  const rejected = await dispatchBhavcopyArchiveWorkflow({
+    env: {
+      BHAVCOPY_GITHUB_TOKEN: 'test-secret-token',
+      BHAVCOPY_GITHUB_REPOSITORY: 'https://example.com/digitalmf78-pixel/Stock-under-observation-.git',
+    },
+    fetchImpl: (async () => {
+      throw new Error('fetch must not run for an unsupported host');
+    }) as typeof fetch,
+  });
+  assert.equal(rejected.status, 'FAILED');
+  assert.match(rejected.message, /repository configuration is invalid/i);
+});
+
 test('Bhavcopy archive dispatch reports GitHub permission failures safely', async () => {
   const result = await dispatchBhavcopyArchiveWorkflow({
     env: { BHAVCOPY_GITHUB_TOKEN: 'test-secret-token' },

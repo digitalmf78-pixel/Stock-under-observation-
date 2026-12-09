@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -43,6 +43,7 @@ import { InstitutionalFootprintDashboard } from './components/InstitutionalFootp
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
+import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from './utils/scannerReloadNotice';
 import {
   authFetch,
   getAuthStateSnapshot,
@@ -56,7 +57,7 @@ import {
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { evaluatePriceAlerts } from './utils/priceAlerts';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import type { ChartTradePlanOverride } from './utils/bhavcopyChartData';
+import { resolveChartPlanOverride, type ChartTradePlanOverride } from './utils/bhavcopyChartData';
 import type {
   FundamentalFreshness,
   OverviewData,
@@ -252,6 +253,16 @@ export default function App() {
     }
   };
 
+  const fetchOverviewRef = useRef(fetchOverview);
+  fetchOverviewRef.current = fetchOverview;
+
+  const handleReloadOverview = useCallback(() => fetchOverviewRef.current(false), []);
+  const handleRefreshAllViews = useCallback(async () => {
+    await fetchOverviewRef.current(false);
+    setScannerReloadSeq((n) => n + 1);
+    setStockRefreshSeq((n) => n + 1);
+  }, []);
+
   const fetchWatchlist = async () => {
     try {
       const res = await fetch('/api/watchlist');
@@ -320,34 +331,19 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = await parseJsonResponseSafe<{
+      const json = await parseJsonResponseSafe<ScannerReloadNoticePayload & {
         reloaded?: boolean;
-        latestSessionDate?: string;
-        downloadedDates?: string[];
-        message?: string;
         error?: string;
-        archivePersistence?: {
-          status?: 'TRIGGERED' | 'NOT_CONFIGURED' | 'FAILED';
-          message?: string;
-          workflowUrl?: string;
-        };
       }>(res);
-      await fetchOverview(false);
-      setScannerReloadSeq((n) => n + 1);
-      setStockRefreshSeq((n) => n + 1);
-      const archiveQueued = json.archivePersistence?.status === 'TRIGGERED';
-      setScannerNotice({
-        tone: archiveQueued ? 'ok' : 'warn',
-        text: [
-          json.message || `Scanner reloaded through EOD ${json.latestSessionDate || ''}.`,
-          json.archivePersistence?.message ||
-            'Permanent GitHub archive status was not returned by the server.',
-        ].join(' '),
-      });
+      await handleRefreshAllViews();
+      setScannerNotice(buildScannerReloadNotice(json));
     } catch (err) {
+      // The server may have refreshed the EOD pipeline before a later step failed.
+      // Refresh visible state and child views even for a partial HTTP failure.
+      void handleRefreshAllViews();
       setScannerNotice({
         tone: 'err',
-        text: `Full scanner reload failed: ${(err as Error).message}`,
+        text: `Full scanner reload failed or partially completed: ${(err as Error).message}. Current views were refreshed from server state where available.`,
       });
     } finally {
       setScannerReloading(false);
@@ -510,11 +506,7 @@ export default function App() {
   ) => {
     const cleaned = symbol.trim().toUpperCase();
     if (!cleaned) return;
-    if (planOverride && planOverride.symbol.trim().toUpperCase() === cleaned) {
-      setChartPlanOverride({ ...planOverride, symbol: cleaned });
-    } else {
-      setChartPlanOverride((prev) => (prev && prev.symbol === cleaned ? prev : null));
-    }
+    setChartPlanOverride(resolveChartPlanOverride(cleaned, planOverride));
     navigateTo('stock', cleaned);
   };
 
@@ -532,12 +524,17 @@ export default function App() {
     navigateTo('risk');
   };
 
-  const handleSendStockToRisk = (symbol: string, entryPrice: number, stopLoss: number) => {
+  const handleSendStockToRisk = (
+    symbol: string,
+    entryPrice: number,
+    stopLoss: number,
+    targetPrice?: number | null
+  ) => {
     setRiskPrefill({
       symbol,
       entryPrice,
       stopLoss,
-      targetPrice: Number((entryPrice * 1.15).toFixed(2)),
+      targetPrice: targetPrice ?? Number((entryPrice * 1.15).toFixed(2)),
     });
     navigateTo('risk');
   };
@@ -1291,7 +1288,8 @@ export default function App() {
                       setFreshnessResetSeq((s) => s + 1);
                       navigateTo('screener');
                     }}
-                    onReloadOverview={() => fetchOverview(false)}
+                    onReloadOverview={handleReloadOverview}
+                    onRefreshAllViews={handleRefreshAllViews}
                   />
                 ) : null}
               </>
@@ -1310,6 +1308,7 @@ export default function App() {
                 <RecommendedPicksPanel
                   onSelectSymbol={handleSelectSymbol}
                   onPaperBought={() => setPaperTabSeq((n) => n + 1)}
+                  externalReloadSeq={scannerReloadSeq}
                 />
                 <PaperTradingPanel
                   onSelectSymbol={handleSelectSymbol}
@@ -1403,7 +1402,7 @@ export default function App() {
 
             {activeTab === 'risk' && <RiskCalculatorView prefill={riskPrefill} />}
             {activeTab === 'footprint' && (
-              <InstitutionalFootprintDashboard onSelectSymbol={handleSelectSymbol} />
+              <InstitutionalFootprintDashboard onSelectSymbol={handleSelectSymbol} externalReloadSeq={scannerReloadSeq} />
             )}
           </ErrorBoundary>
         </main>
