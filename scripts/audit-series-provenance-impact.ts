@@ -366,9 +366,22 @@ for (const [symbol, history] of histories) {
         const transition = `${oldSwingTier}->${newSwingTier}`;
         tierTransitions[transition] = (tierTransitions[transition] ?? 0) + 1;
         if (tierChangeExamples.length < 20) {
+          const latestSeriesWindow = marketSessionDates.slice(-21);
+          const latestSeriesSessionCount = latestSeriesWindow.filter((date) =>
+            history.some((row) => row.date === date && row.series === latest.series),
+          ).length;
+          const otherSeriesSessionCount = latestSeriesWindow.filter((date) =>
+            history.some((row) => row.date === date && row.series !== latest.series),
+          ).length;
           tierChangeExamples.push({
             symbol,
             latestSeries: latest.series,
+            latestSeriesSessionCount,
+            otherSeriesSessionCount,
+            missingLatestSeriesSessionCount: latestSeriesWindow.length - latestSeriesSessionCount,
+            latestSeriesWindowTimeline: latestSeriesWindow
+              .map((date) => history.find((row) => row.date === date)?.series ?? '-')
+              .join('/'),
             oldTier: oldSwingTier,
             newTier: newSwingTier,
             oldRvol: oldRvol === null ? null : Number(oldRvol.toFixed(4)),
