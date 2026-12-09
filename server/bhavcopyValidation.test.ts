@@ -530,6 +530,39 @@ test('prunes only files older than the latest 220 complete sessions and preserve
   }
 });
 
+test('retention reports failure when deleting an older dated Bhavcopy file fails', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-retention-delete-failure-'));
+  try {
+    const deliveryDir = copyCalendarIntoTempRoot(tmpRoot);
+    const tradingDays = listTradingDaysInRange(tmpRoot, '2026-01-01', '2026-11-27');
+    assert.equal(tradingDays.length, 223);
+    for (const iso of tradingDays) {
+      fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), buildValidBhavcopyCsv(iso), 'utf8');
+    }
+    const blockedFilename = isoToFilename(tradingDays[0]!);
+    const result = pruneBhavcopyArchiveToLatestSessions({
+      deliveryDir,
+      rootDir: tmpRoot,
+      referenceIsoDate: '2026-11-27',
+      asOfEodClosed: true,
+      targetSessions: 220,
+      unlinkFile: (filePath) => {
+        if (path.basename(filePath) === blockedFilename) throw new Error('simulated permission failure');
+        fs.unlinkSync(filePath);
+      },
+    });
+
+    assert.equal(result.pruned, false);
+    assert.match(result.reason, new RegExp(blockedFilename));
+    assert.equal(result.retainedSessions, 220);
+    assert.equal(result.removedFiles.length, 2);
+    assert.equal(fs.existsSync(path.join(deliveryDir, blockedFilename)), true);
+    assert.equal(getCachedBhavcopyDates(deliveryDir, { useValidationCache: false }).length, 220);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
 test('retention refuses to delete history when fewer than 220 validated sessions exist', () => {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-bhav-retention-guard-'));
   try {
