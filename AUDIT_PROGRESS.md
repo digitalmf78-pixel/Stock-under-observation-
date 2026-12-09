@@ -1547,3 +1547,26 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Classification: focused integration-test coverage gap plus a bounded cache-key/negative-cache design caveat. No evidence of corrupted Bhavcopy, no demonstrated failure under the deployed single-config path, and no Stock Selection logic issue identified in this checkpoint.
 - Source inspection only; no test suite, build, live endpoint, or workflow was run. No code, archive data, or `main` branch changed.
 - Module 12 remains IN_PROGRESS; runtime/integration evidence gate remains OPEN. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold. Stock Selection thresholds, filters, tiers, ranking, and signals remain untouched.
+
+### Module 12 — Full Stock Selection candidate-universe provenance impact (2026-12-09)
+Inspected:
+- `scripts/audit-series-provenance-impact.ts` (blob `0034850868866593d63879e1d03624d661ca561c`, 455 lines)
+- `.github/workflows/ema-rsi-focused.yml` (blob `ced7d86bc0fe9c2e223a75c88ddf03b03e13b155`)
+- `server/nsePipeline.ts` (blob `881265a7808010df7abdc9bb183e82d62aa7e766`), especially `buildScreenerRowForSymbol`, `getExpectedSignalUniverseForEodDate`, `generateSignalsForEodDate`, and `getT1T2SnapshotForDate`.
+
+Source findings:
+- The existing provenance diagnostic is explicitly diagnostic-only. Its own report scope says “Same-archive metric/gate comparison plus core classifySwingTier replay”; it explicitly excludes upstream fundamental/sector ranking filters and labels its combined RVOL/liquidity gate as the RVOL-trigger route only. It does not claim to reproduce the full Stock Selection candidate universe.
+- The focused workflow runs this diagnostic, then funnel-classifier and technical-indicator tests. It does not run a full candidate-universe old-vs-new comparison.
+- Production screener construction first requires latest-session row, verified Mainboard EQ eligibility, then derives IPO/listing context and validated series-specific Delivery A/B evidence. It computes series-selected RVOL and turnover, liquidity gate, series-selected traded-price bars for EMA/RSI, and passes these into the tier classifier. A nonmatching series timeline is represented as missing sessions, not collapsed.
+- Historical signal generation has a separate expected universe gate through `getExpectedSignalUniverseForEodDate`; it requires a valid close and verified Mainboard EQ. This is a signal-generation universe, not identical to the T1/T2 Stock Selection shortlist.
+- `getT1T2SnapshotForDate` uses the current screener rows and effective T1/T2 tier for the latest date. Its historical-date path separately recomputes Delivery A/B, liquidity, delivery-quantity ratio, EMA21 and tier eligibility. Thus a valid full impact replay must compare both current shortlist and historical route, not only `classifySwingTier`.
+- Existing diagnostic's tier replay includes Delivery category/quantity ratio only when IPO vs non-IPO assumptions yield identical values; it excludes IPO-sensitive rows. It does not evaluate official fundamental hard gates, sector ranking, complete screener row construction, or the complete T1/T2 snapshot route.
+
+Conclusion:
+- The previously recorded core classifier replay (2 T3_RVOL_WATCH -> NONE: ENNATURE and PROZONER) remains valid within its declared scope. It is not a full Stock Selection candidate-universe acceptance result.
+- Full candidate-universe impact is NOT YET MEASURED. No defensible full candidate add/remove counts, Delivery A/B route changes, fundamental-gate changes, sector-ranking changes, or final shortlist transitions can be stated from the current diagnostic.
+- To finish, create/run a separate read-only replay against the same complete Bhavcopy, NSE security master, fundamentals/XBRL, sector and signal inputs, with old mixed-series vs selected-series provenance toggled only at the source-row selection boundary. Compare stage-by-stage: verified EQ universe; screener row availability; Delivery A/B and quantity ratio; RVOL/liquidity; EMA21/RSI14; tier; fundamental hard gate; sector/ranking; final T1/T2 shortlist. Keep IPO-sensitive and missing-source cases separately reported. No thresholds or production selection logic may change.
+- Current GitHub connector session can inspect source but has not executed the repository's Bun/Node diagnostic locally or exposed a complete same-head workflow artifact for this full replay. Therefore no new runtime counts are claimed. The existing focused workflow is not sufficient evidence for this gate.
+
+Status: FULL CANDIDATE-UNIVERSE IMPACT AUDIT INCOMPLETE — exact replay and stage-by-stage output required. Stock Selection impact acceptance remains OPEN. No production code, archive data, main branch, or Google AI Studio sync changed. PR #43 remains Draft/Open/Unmerged.
+
