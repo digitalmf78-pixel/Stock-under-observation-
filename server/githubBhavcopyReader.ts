@@ -158,7 +158,7 @@ async function syncArchive(
       if (fs.existsSync(localPath)) {
         try {
           const stat = fs.statSync(localPath);
-          if (stat.isFile() && stat.size > 0 && stat.size <= MAX_FILE_BYTES) {
+          if (stat.isFile() && stat.size === entry.size && stat.size > 0 && stat.size <= MAX_FILE_BYTES) {
             localValid = validateBhavcopyCsvText(fs.readFileSync(localPath, 'utf8'), iso).valid;
           }
         } catch {
