@@ -30,6 +30,8 @@ jobs:
         run: bun run typecheck
       - name: Lint
         run: bun run lint
+      - name: Same-archive old versus selected-series RVOL and turnover impact audit
+        run: bunx tsx scripts/audit-series-provenance-impact.ts
       - name: Funnel classification fixture-contract regression tests
         run: bunx tsx --test server/funnelClassifier.test.ts
       - name: Market-aligned RVOL source-calendar regression tests
