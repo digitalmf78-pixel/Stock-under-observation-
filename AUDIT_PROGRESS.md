@@ -10,13 +10,16 @@ This file is the persistent audit ledger. Update it after each isolated module a
 - Keep ECMS out of scope until NSE V8 scanner is stable and the user approves moving to ECMS.
 
 ## Current scope
-- Product: NSE V8 scanner only
-- Working branch: `audit/ema21-rsi14-detail-regression` (PR #43; draft, open, not merged)
-- Main sync target currently observed: `f6cea27a4af4729441a01239fab8ed54d1dff369`.
-- Latest audit-ledger-only commit: `9a6ceeee33c448c4202ad14541b746bc1c7626fd`; its parent / last fully verified PR-event head: `7269f35449816bbca3dc40cd5dcd223c1482f501`. On that verified head, Full CI #824 (run `48111276974`), EMA21/RSI14 #308 (run `48111276965`), Dashboard Refresh #89 (run `48111276986`), and Paper Trading #112 (run `48111277006`) all completed SUCCESS. No application-code edits were made in the ledger-only commit.
-- Current module: Module 12 — Dashboard / Data Refresh; Module 11 closure is recorded below.
-- Status: Modules 1–11 have verified audit records. Module 12 remains IN_PROGRESS: source-level reload/refresh and fail-closed UI notice checks are green, but independent runtime evidence of the deployed Reload Scanner response and its GitHub archive workflow-run attribution is still incomplete. PR #43 remains Draft/Open/Unmerged; no merge or Google AI Studio sync. No ECMS work.
-
+- Product: NSE V8 scanner only; ECMS remains out of scope until NSE V8 is stable and the user approves.
+- Main branch is active. PR #43 was explicitly merged by user request at squash merge commit `154add8ca297c70aae99eec2b6610b197f295304`.
+- Post-merge Full CI #930 (run `48285621773`) completed SUCCESS on the merge commit. Security Master snapshot validation, Typecheck, Lint, all unit/regression tests, and application Build all completed SUCCESS.
+- A subsequent main-branch Full CI #931 (run `48286215729`) also completed SUCCESS; its verify job confirms snapshot validation, Typecheck, Lint, unit/regression tests, and Build all SUCCESS.
+- Security Master Refresh #3 (run `48285621798`) completed SUCCESS; refreshed main snapshot contains 3,020 records (equity 2,644; ETF 368; REIT 3; InvIT 5).
+- Current module: Module 12 — Dashboard / Data Refresh. Code/CI verification is green; runtime Reload-to-GitHub archive-dispatch proof remains OPEN. Google AI Studio has NOT been synced.
+- Module 12 remaining gates: full content validation of all 220 Bhavcopy CSVs; independent runtime proof that Reload returns archivePersistence.status=TRIGGERED and the corresponding workflow_dispatch run commits/retains the validated archive; confirm deployed runtime readiness; complete full candidate-universe impact review and explicitly accept/reject the two T3_RVOL_WATCH-to-NONE changes.
+- The archive workflow `.github/workflows/bhavcopy-archive.yml` is active and configured for scheduled + manual runs. Its schedule is 13:45 UTC (19:15 IST), Monday–Saturday. No scheduled/manual archive run was verified in this checkpoint; no workflow dispatch was initiated by the assistant.
+- No Google AI Studio sync has been performed. Do not tell the user to sync until runtime configuration/health and archive persistence are independently verified.
+ 
 ## Module register
 
 | Order | Module | Status | Notes |
@@ -1757,3 +1760,18 @@ Status: filename-level session-calendar reconciliation PASS for 220 dates; Sunda
 - Google AI Studio was not synced. Connected browser could list the AI Studio editor/preview tabs but could not read their page contents due host permission denial. Therefore the editor's pending GitHub sync state and deployed runtime health remain unverified at this checkpoint.
 
 Status: PR #43 merged; Security Master refresh PASS; Full CI #930 still running; main archive inventory is 220 files and within per-file size limit; full CSV content validation, final CI result, deployed app health, and AI Studio sync readiness remain OPEN. No Google AI Studio sync performed.
+
+
+### Module 12 — Post-merge Full CI #930/#931 verification (2026-12-09)
+
+- Re-polled post-merge Full CI #930 (run `48285621773`) on merge commit `154add8ca297c70aae99eec2b6610b197f295304`: completed SUCCESS.
+- Retrieved job `verify` (job `148239374905`): Security Master snapshot validation, Typecheck, Lint, unit/regression tests, and Build all completed SUCCESS.
+- Verified the next main-branch Full CI #931 (run `48286215729`) also completed SUCCESS. Its job `verify` (job `148241478954`) confirms the same five gates all completed SUCCESS. This second CI run is associated with the audit-ledger update commit `b727f0b94154448aa00746c8003fe126b5d44905`.
+- Fetched `.github/workflows/bhavcopy-archive.yml`: workflow ID `443101875`, state ACTIVE; scheduled at `45 13 * * 1-6` UTC (19:15 IST, Monday–Saturday) and supports manual dispatch. It checks out `main`, runs `bunx tsx scripts/sync-bhavcopy-archive.ts`, and commits changed validated files under `data/cache/delivery/`.
+- Fetched `server/githubBhavcopyArchive.ts`: if `BHAVCOPY_GITHUB_TOKEN` is absent it returns `NOT_CONFIGURED`; malformed repository env returns `FAILED` with “Bhavcopy archive repository configuration is invalid.” The default repository fallback is valid. Thus the earlier runtime error points to a malformed runtime override, not the checked-in default. No token value was read or changed.
+- Fetched `.env.example`: expected values are `BHAVCOPY_GITHUB_REPOSITORY=digitalmf78-pixel/Stock-under-observation-`, `BHAVCOPY_ARCHIVE_WORKFLOW=bhavcopy-archive.yml`, `BHAVCOPY_ARCHIVE_REF=main`; token must be configured as a server-side AI Studio Secret, never in frontend or committed.
+- Attempted to query workflow run collections for the Bhavcopy workflow, but the GitHub connector did not allow that collection endpoint. Commit-associated `schedule` and `workflow_dispatch` queries for the current ledger commit returned no runs. This is not proof that no run exists; exact scheduled/dispatch attribution remains unverified.
+- Full 220-file CSV content validation remains OPEN; previous six-file sample and filename/calendar reconciliation are not upgraded to full validation.
+- Google AI Studio sync remains NOT DONE; deployed runtime config/health remains unverified. No archive dispatch, secret change, reload click, or scanner threshold/selection change was performed.
+
+Status: post-merge CI #930 and main CI #931 PASS. Bhavcopy workflow is active and its checked-in configuration is correct; live runtime repository override/token and actual archive dispatch/commit proof remain OPEN. Continue Module 12 without repeating completed checks.
