@@ -1654,3 +1654,19 @@ Reconciliation decision:
 - No source/data changes were made in this check. Source inspection and JSON record comparison only; tests were not executed here.
 
 Status: SECURITY MASTER SYMBOL-SET RECONCILIATION REVIEWED; Bhavcopy data retention reconciliation and exact integration-head CI remain open. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
+
+### Module 12 — Exact Bhavcopy archive inventory reconciliation and latest CI refresh (2026-12-09)
+
+Read-only GitHub directory inventory comparison for `data/cache/delivery/`:
+- Main contains exactly 220 dated delivery CSVs; audit branch also contains exactly 220.
+- The branches share 219 identical dated files. Main-only: `sec_bhavdata_full_08122026.csv` (2026-12-08). Audit-only: `sec_bhavdata_full_14012026.csv` (2026-01-14).
+- Main's inventory spans 2026-01-16 through 2026-12-08; audit's spans 2026-01-14 through 2026-12-07. This confirms the newest 2026-12-08 evidence is present on main, while the audit branch retains one older session instead. A naive merge retaining both unique files would produce 221 files; do not manually delete either file or assume the merged directory already satisfies 220.
+- Intended safe reconciliation: preserve main's 2026-12-08 file, combine the audit branch's fail-closed retention implementation with the current main archive contents, then use the validated latest-220-session retention workflow to remove only the out-of-window older file. Require the workflow result to report `pruned=true` and `retainedSessions=220`; independently re-list the directory and verify 220 files and the latest date. The current main archive script does not enforce this result, so the guard must be integrated before relying on a workflow success.
+- Directory listing is an inventory check only; it does not independently re-parse every CSV or prove content validity. No archive files were changed and no workflow was dispatched.
+
+Exact PR-head CI refresh:
+- PR head `b355cbc38152274145c767760e13d1c18abece29` (documentation-only audit ledger update): Paper Trading focused #207 SUCCESS; Dashboard Refresh focused #186 SUCCESS; EMA21/RSI14 focused #403 SUCCESS; Full CI #919 IN_PROGRESS at latest poll.
+- These are runs reported for this exact PR head. Full CI has not yet completed; complete suite remains unverified.
+- PR #43 remains OPEN, Draft, unmerged, and GitHub currently reports mergeable=true. This does not authorize merge or establish data reconciliation/test acceptance.
+
+Status: Bhavcopy archive inventory delta is precisely identified (one newest main-only session, one oldest audit-only session); retention-guard integration and exact-head Full CI completion remain OPEN. No main write, merge, archive mutation, workflow dispatch, or Google AI Studio sync performed.
