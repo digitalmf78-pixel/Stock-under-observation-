@@ -1639,3 +1639,18 @@ Risk/decision:
 - No archive files were modified by this audit; no production workflow was dispatched; no main branch or application code was changed. Runtime execution of the scripts/tests was not performed in this connector review.
 
 Status: UPSTREAM ARCHIVE DATA RECONCILIATION AND EXACT-HEAD TEST VERIFICATION REMAIN OPEN. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
+
+### Module 12 — Security Master reconciliation correction: valid symbol-set parity (2026-12-09)
+
+A full JSON record comparison and source/parser review refines the earlier upstream-delta note:
+- Both current branch snapshots carry the same `fetchedAtUtc` (`2026-12-09T00:54:43.115Z`), same NSE source URLs, same 2,644 equity records, same 368 ETF records, and identical meaningful symbol records/fields for the equity, ETF, REIT and InvIT sets.
+- The main snapshot has 3,022 records and counts REIT=4 / InvIT=6; the audit snapshot has 3,020 records and counts REIT=3 / InvIT=5. The only two main-only record keys are literal NOTE footer strings in the REIT/InvIT CSV SYMBOL column. No meaningful tradable symbol is main-only, audit-only, or changed in the record comparison. Thus the 9-Dec official equity refresh (including BAJAJNIV, MATANGI, MONOMARK, SWARA, removal of obsolete symbols, and BNALTD/SALASAR EQ->BE) is already represented identically in the audit branch's snapshot; the earlier concern that these meaningful equity changes might be absent from audit branch is not supported by the exact record comparison.
+- Main `server/nseSecurityMaster.ts` blob `306101d17549185dafb87ebede8abcbe5e44ff24` accepts any non-empty REIT/InvIT `SYMBOL` cell as a symbol and does not validate each persisted record's symbol/type/counts. Consequently the two official NOTE footer lines are persisted as fake REIT/InvIT symbols.
+- Audit `server/nseSecurityMaster.ts` blob `6cc5ead1a07071f67cb0065b5b94fbb10d46953c` explicitly ignores only known NOTE footers, rejects other malformed non-empty symbols, validates persisted record shape/type/series, recomputes per-type counts, and checks duplicates. Audit test blob `ab24651fc0acbeb2fb5aae84f2bc9751a0b45617` adds a regression test for official REIT/InvIT NOTE footers and malformed symbols; main test blob `8b4107d273b8514a5d05cc186d6e99ce190780b0` lacks that case and the broader persisted-record validation tests.
+
+Reconciliation decision:
+- Treat the audit branch's current 2026-12-09 security-master snapshot and parser/validator/tests as the correct canonical set. It preserves all valid current equity and fund symbols while excluding two non-tradable footnote rows. No separate manual import of main's security-master JSON is required; do not overwrite the audit snapshot with main's two NOTE pseudo-records.
+- This correction does not close the Bhavcopy archive integration gate: preserve main's 2026-12-08 delivery file and reconcile the fail-closed archive retention code separately.
+- No source/data changes were made in this check. Source inspection and JSON record comparison only; tests were not executed here.
+
+Status: SECURITY MASTER SYMBOL-SET RECONCILIATION REVIEWED; Bhavcopy data retention reconciliation and exact integration-head CI remain open. PR #43 remains Draft/Open/Unmerged; Google AI Studio sync remains on hold.
