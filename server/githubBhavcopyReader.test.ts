@@ -98,3 +98,38 @@ test('GitHub Bhavcopy reader rejects unsupported repository hosts without making
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('GitHub Bhavcopy reader reports FAILED when archive files cannot be downloaded or validated', async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-bhavcopy-reader-partial-'));
+  const csv = buildValidBhavcopyCsv();
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith('https://api.github.com/')) {
+      return new Response(JSON.stringify([{
+        name: 'sec_bhavdata_full_27112026.csv',
+        type: 'file',
+        size: Buffer.byteLength(csv),
+        download_url: 'https://raw.githubusercontent.com/test/archive.csv',
+      }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    return new Response('upstream unavailable', { status: 503 });
+  };
+
+  try {
+    const result = await syncGitHubBhavcopyArchiveToLocal({
+      rootDir,
+      repository: 'digitalmf78-pixel/Stock-under-observation-',
+      ref: 'main',
+      fetchImpl,
+      maxFiles: 1,
+    });
+    assert.equal(result.status, 'FAILED');
+    assert.equal(result.checkedFiles, 1);
+    assert.equal(result.downloadedFiles, 0);
+    assert.equal(result.skippedInvalidFiles, 1);
+    assert.match(result.message, /sync was incomplete/);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
