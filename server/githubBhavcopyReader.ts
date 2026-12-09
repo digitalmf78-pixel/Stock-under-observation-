@@ -112,12 +112,21 @@ async function syncArchive(
       return { ...baseResult, status: 'FAILED', message: 'GitHub archive listing had an unexpected format; local cache will be used.' };
     }
 
-    const files = listing
+    const datedCsvEntries = listing.filter((entry) =>
+      entry.type === 'file' &&
+      typeof entry.name === 'string' &&
+      parseBhavcopyFilenameDate(entry.name) !== null
+    );
+    const invalidListingEntries = datedCsvEntries.filter((entry) =>
+      typeof entry.download_url !== 'string' ||
+      !Number.isInteger(entry.size) ||
+      (entry.size ?? 0) <= 0 ||
+      (entry.size ?? 0) > MAX_FILE_BYTES
+    );
+    const files = datedCsvEntries
       .filter((entry) =>
-        entry.type === 'file' &&
-        typeof entry.name === 'string' &&
-        parseBhavcopyFilenameDate(entry.name) !== null &&
         typeof entry.download_url === 'string' &&
+        Number.isInteger(entry.size) &&
         (entry.size ?? 0) > 0 &&
         (entry.size ?? 0) <= MAX_FILE_BYTES
       )
@@ -127,7 +136,16 @@ async function syncArchive(
       .slice(0, Math.max(1, Math.min(options.maxFiles ?? MAX_ARCHIVE_FILES, MAX_ARCHIVE_FILES)));
 
     if (files.length === 0) {
-      return { ...baseResult, status: 'FAILED', message: 'No valid Bhavcopy CSV files were found in the GitHub archive; local cache will be used.' };
+      const invalidCount = invalidListingEntries.length;
+      return {
+        ...baseResult,
+        status: 'FAILED',
+        checkedFiles: datedCsvEntries.length,
+        skippedInvalidFiles: invalidCount,
+        message: invalidCount > 0
+          ? `GitHub archive listing contained ${invalidCount} dated Bhavcopy file(s) with invalid metadata; local cache will be used.`
+          : 'No valid Bhavcopy CSV files were found in the GitHub archive; local cache will be used.',
+      };
     }
 
     fs.mkdirSync(options.deliveryDir, { recursive: true });
@@ -151,7 +169,7 @@ async function syncArchive(
     }
 
     let downloadedFiles = 0;
-    let skippedInvalidFiles = 0;
+    let skippedInvalidFiles = invalidListingEntries.length;
     let nextIndex = 0;
     const worker = async () => {
       while (nextIndex < pending.length) {
@@ -193,7 +211,7 @@ async function syncArchive(
     return {
       ...baseResult,
       status: hasSkippedInvalidFiles ? 'FAILED' : downloadedFiles > 0 ? 'SYNCED' : 'ALREADY_CURRENT',
-      checkedFiles: files.length,
+      checkedFiles: files.length + invalidListingEntries.length,
       downloadedFiles,
       skippedInvalidFiles,
       latestArchiveDate,
