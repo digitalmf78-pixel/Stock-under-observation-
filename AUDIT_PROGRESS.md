@@ -1875,3 +1875,16 @@ Status: SOURCE BEHAVIOR VERIFIED; IPO EVIDENCE-COVERAGE POLICY / REGRESSION COVE
 - No production code changed. No scanner thresholds, candidate selection, or ranking behavior changed. No dispatch, reload, archive mutation, or Google AI Studio sync performed.
 
 Status: UI COUNT LABEL RECONCILIATION PASS; API FIELD NAMING / WHOLE-UNIVERSE EXPECTATION DOCUMENTED, NOT A CONFIRMED UI DEFECT.
+
+
+## Module 12 — GitHub Bhavcopy archive runtime persistence evidence (2026-12-09)
+
+- Read-only inspected the live main-branch `data/cache/delivery/` directory and Actions history after the earlier static durability review.
+- Archive workflow run #8 (`48194868386`, scheduled) completed SUCCESS; both “Download and validate daily NSE Bhavcopy files” and “Persist validated daily CSV files to GitHub” steps completed SUCCESS. Its resulting GitHub Actions bot commit is `668224542df8ccaea9c84a1b7d9a6a564b35bacf` (“Persist NSE Bhavcopy archive”), which added 11 dated daily CSV files under `data/cache/delivery/`, including `sec_bhavdata_full_08122026.csv`. This proves a real scheduled run reached a durable main-branch commit.
+- Archive workflow run #9 (`48224490942`, workflow_dispatch) also completed SUCCESS, with download/validation and persistence steps both SUCCESS. No later “Persist NSE Bhavcopy archive” commit was present in main history after this run; this is consistent with the workflow's no-change/idempotent branch, but the unavailable step logs prevent asserting the exact no-change message.
+- Live main directory currently contains 220 canonical dated Bhavcopy CSV files plus one separate state file (`v8_delivery_scan_streak_state.csv`). The 220 daily files span 2026-01-16 through 2026-12-08. The 2026-12-08 file is present; 2026-12-09 is not present in this snapshot. Aggregate directory size is 83,084,948 bytes; largest daily CSV is 407,825 bytes, well below the 50 MiB per-file limit. This confirms the persisted 220-session inventory and current size boundary.
+- The archive workflow is scheduled at 13:45 UTC (19:15 IST), Monday–Saturday, and retries delayed NSE publication in the sync script. The last observed archive runs do not yet provide a successful 2026-12-09 EOD file/commit. Do not treat the absence of 2026-12-09 at this observation time as a code defect; wait for the scheduled run/retry window and verify its resulting commit.
+- Limitation: Actions job metadata confirms step-level SUCCESS but does not expose the console output here. The scheduled run's resulting commit is direct persistence proof; the manual run's exact no-change outcome is not directly logged in the available evidence.
+- No files were modified by this audit, no workflow was dispatched by the assistant, no secrets were accessed/changed, no production code or thresholds changed, and Google AI Studio was not synced.
+
+Status: SCHEDULED ARCHIVE WORKFLOW-TO-MAIN-COMMIT PROOF PASS (2026-12-08 DATA); 220-FILE INVENTORY / 50 MiB CAP PASS; 2026-12-09 EOD ARCHIVE COMMIT PENDING NEXT SUCCESSFUL POST-PUBLICATION RUN. Module 12 remains IN_PROGRESS because the full candidate-universe impact and 2026-12-09 EOD/runtime reconciliation gates remain open.
