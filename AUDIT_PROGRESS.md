@@ -1405,3 +1405,12 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Source commit: `c98d0db88a1df3f447fc22d7de3ce17e797fb0c7`; test commit: `493ab84ab099e9841b6496e97dc3c35c63a02bd8`.
 - Verification: pending fresh exact-head Full CI and focused workflow runs; no pass claimed yet.
 - Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
+
+## Module 12 continuation — canonical GitHub Bhavcopy download provenance (2026-12-09)
+
+- Finding: the archive reader trusted the `download_url` string returned by the GitHub Contents listing without checking that it pointed to the configured repository, ref, and Bhavcopy archive path. A malformed listing could therefore direct the CSV fetch away from the expected archive.
+- Fix: accept only HTTPS URLs on `raw.githubusercontent.com` with no credentials, port, query, or fragment, and with the exact path `/{repository}/{ref}/data/cache/delivery/{filename}`. Invalid URLs are counted as invalid listing metadata and are never fetched.
+- Regression: a valid-looking dated CSV entry with a download URL for another repository is rejected; no external download is attempted. Existing fixtures now use canonical raw GitHub paths.
+- Source commit: `7bf5188ca2780c5fd73fbc86666e9fa56e16f692`; fixture commit: `2bd8fdd9ef5a04b4ce9ac2dfe100cd030a22ad8c`; regression commit: `eefaa54a1147ee788bf8460478d6d1aec7420e9d`.
+- Verification: pending fresh exact-head focused workflows and Full CI; no pass claimed yet.
+- Scope guard: no Stock Selection scoring, threshold, filter, tier, ranking, or signal logic changed; no archive files or main-branch data changed; PR remains unmerged and Google AI Studio sync remains on hold.
