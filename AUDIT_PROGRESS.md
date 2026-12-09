@@ -1823,3 +1823,15 @@ Status: source-level explanation established; live runtime count and intended re
 - No scanner thresholds, scoring, ranking, filters, eligibility, or selection logic were modified in this checkpoint. No workflow was dispatched, no archive data was changed, and Google AI Studio was not synced.
 
 Status: EXACT-HEAD CORE TIER IMPACT REPLAY VERIFIED; FULL CANDIDATE-UNIVERSE IMPACT AND USER ACCEPTANCE REMAIN OPEN. Continue Module 12; do not repeat this exact replay unless source/archive inputs change.
+
+
+### Module 12 — candidate-universe tier/eligibility mapping static audit (2026-12-09)
+
+- Read the exact main-head source at `server/funnelClassifier.ts` and `server/nsePipeline.ts` around screener-row construction, effective tier resolution, and selection sorting.
+- Confirmed tier classifier contract: allowed series for T1/T2 is EQ only; BE/BZ can only enter T3 watch; unsupported SME/ETF/unknown/conflicting series return NONE. T1 requires turnover20D >=₹1.5Cr and liquidityPass, validated latest-five delivery A/B, close above EMA21, delivery quantity ratio >=1.20, RVOL >1.50, positive EOD change, RSI14 45–78. T2 requires turnover/liquidity, validated delivery A/B, above EMA21, and delivery ratio >=1.20. T3 requires turnover/liquidity, RVOL >1.50 and positive change, if not T1/T2. Strict priority and mutual exclusivity are implemented as T1 -> T2 -> T3 -> NONE.
+- Main pipeline applies fail-closed archive continuity/series integrity: unknown/conflicting series or incomplete recent archive forces delivery WAIT_FOR_DATA and RVOL null; Swing tier becomes NONE when series issue or recentHistoryComplete false. RVOL and turnover rows are isolated to the latest traded series; technical EMA/RSI uses selected-series traded bars.
+- Screener rows carry fundamentals coverage/pass/fail/freshness/source and provider-sector metadata, but the tier classifier itself does not consume fundamental/sector ranking scores. Effective-tier watchlist selection sorts on liquidity pass, tier priority, XBRL filing count, then turnover. This clarifies that fundamental/sector data are separate context/ranking dimensions rather than hidden tier criteria in this classifier.
+- Scope limitation: this static mapping does not yield a numerical full universe transition table. Full candidate-universe replay would require paired old/new inputs for every security including fundamentals, sector strength, IPO listing metadata, delivery A/B validation state, latest-session data provenance, and the exact effective-tier/watchlist selection outputs. The existing diagnostic script explicitly lacks upstream fundamental/sector ranking gates and does not serialize full row-level snapshots; avoid claiming full candidate-universe impact completed.
+- No thresholds, score weights, selection filters, eligibility, or production behavior changed. No reload, dispatch, merge, or Google AI Studio sync was performed.
+
+Status: CANDIDATE-UNIVERSE TIER/ELIGIBILITY RULE MAPPING STATIC REVIEW PASS; NUMERICAL FULL-UNIVERSE IMPACT REMAINS OPEN, AND RUNTIME ARCHIVE PERSISTENCE GATE REMAINS OPEN.
