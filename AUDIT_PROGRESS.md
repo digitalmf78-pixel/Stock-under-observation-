@@ -1800,3 +1800,14 @@ Status: Full archive content scan PASS for the explicitly listed invariants (220
 - No Reload button was clicked, no AI Studio Pull/Sync was clicked, no code or secrets were changed.
 
 Status: preview backend is running and startup catch-up routine logged 2026-12-09; preview UI latest EOD is 2026-12-08. AI Studio editor has GitHub changes available to pull. Runtime archive persistence proof remains OPEN, so do not yet advise/perform Pull/Sync.
+
+
+### Module 12 — Reconciliation of preview 230-session chart label vs 220-file GitHub archive (2026-12-09)
+
+- Read-only source trace on main confirms the preview's chart session count is data-derived, not a hardcoded label: `StockDetailView.tsx` renders `data.history.length`; `server.ts` serves `nsePipeline.getStockDetail()`; `getStockDetail()` returns the full `historyWithMa` array; `getBhavcopyFiles()` loads every valid file returned by `auditBhavcopyArchiveContinuity()`; and `buildBhavcopyCandlestickDataset()` sorts/deduplicates selected-series rows by date without applying a 220-session slice.
+- The archive audit's `minSessions` is a minimum continuity requirement, not a maximum history cap. The archive prune helper targets 220, but the pipeline loader itself does not slice to 220.
+- Therefore the preview label “230 Sessions” means the preview's stock-detail history array currently contains 230 rows before chart-level validity/series filtering; the chart itself may show fewer candles if any rows are skipped. This does not prove that the GitHub main archive has 230 files: the main archive inventory independently remains exactly 220 files. The preview's local runtime cache may differ from the checked-in GitHub archive.
+- The preview runtime's exact local delivery-directory file count and the exact stock history API payload were not accessible via read-only browser context / public API fetch. Do not assert the 230-row source count is 230 distinct NSE sessions or treat it as a confirmed data defect.
+- Finding: runtime history window vs persisted archive retention is an OPEN reconciliation item. Confirm the preview local cache inventory / API payload and decide whether chart history should intentionally expose more than the persisted 220-session archive or be capped consistently. No source changes made.
+
+Status: source-level explanation established; live runtime count and intended retention boundary remain OPEN.
