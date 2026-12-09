@@ -227,7 +227,7 @@ for (const [symbol, history] of histories) {
   if (oldCombined) oldCombinedPass++;
   if (newCombined) newCombinedPass++;
 
-  if ((rvolChanged || turnoverChanged) && examples.length < 20) {
+  if ((oldRvolPass !== newRvolPass || oldLiquidity !== newLiquidity || oldCombined !== newCombined) && examples.length < 20) {
     examples.push({
       symbol,
       latestSeries: latest.series,
