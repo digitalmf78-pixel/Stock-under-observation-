@@ -38,6 +38,21 @@ if (datedFiles.length < 21) {
 const selectedFiles = datedFiles.slice(-21);
 const marketSessionDates = selectedFiles.map((item) => item.date);
 const asOfDate = marketSessionDates[marketSessionDates.length - 1];
+const securityMasterPath = path.resolve(process.cwd(), 'data/inputs/nse_security_master.json');
+const securityMaster = JSON.parse(fs.readFileSync(securityMasterPath, 'utf8')) as {
+  fetchedAtUtc?: string;
+  records?: Array<{ symbol: string; instrumentType: string }>;
+};
+const mainboardEquitySymbols = new Set(
+  (securityMaster.records ?? [])
+    .filter((record) => record.instrumentType === 'EQUITY')
+    .map((record) => record.symbol.trim().toUpperCase())
+    .filter(Boolean),
+);
+if (mainboardEquitySymbols.size === 0) {
+  throw new Error('NSE mainboard equity security-master snapshot is empty or invalid.');
+}
+
 const histories = new Map<string, AuditRow[]>();
 const latestRows = new Map<string, AuditRow>();
 
@@ -165,6 +180,7 @@ let newCombinedPass = 0;
 const examples: Array<Record<string, string | number | null>> = [];
 
 for (const [symbol, history] of histories) {
+  if (!mainboardEquitySymbols.has(symbol)) continue;
   const latest = latestRows.get(symbol);
   if (!latest || !['EQ', 'BE', 'BZ'].includes(latest.series)) continue;
   comparedSymbols++;
@@ -245,6 +261,8 @@ const report = {
   selectionRulesOrThresholdsChanged: false,
   sourceDirectory: 'data/cache/delivery',
   archiveFilesAvailable: datedFiles.length,
+  securityMasterFetchedAtUtc: securityMaster.fetchedAtUtc ?? null,
+  mainboardEquityUniverseCount: mainboardEquitySymbols.size,
   comparisonSessions: marketSessionDates,
   asOfDate,
   comparedSymbols,
