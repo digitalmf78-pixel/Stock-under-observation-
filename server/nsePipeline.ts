@@ -6127,10 +6127,8 @@ export class NsePipelineEngine {
           sma20 = sum / 20;
         }
         ema20 = ema20Traded[tradedPos] ?? null;
-        ema20 = ema20Traded[tradedPos] ?? null;
         ema21 = ema21Traded[tradedPos] ?? null;
         ema44 = ema44Traded[tradedPos] ?? null;
-        ema50 = ema50Traded[tradedPos] ?? null;
         ema50 = ema50Traded[tradedPos] ?? null;
         const rawRsi = rsi14Traded[tradedPos] ?? null;
         rsi14 = rawRsi !== null ? Number(rawRsi.toFixed(2)) : null;
