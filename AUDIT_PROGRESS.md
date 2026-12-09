@@ -1835,3 +1835,12 @@ Status: EXACT-HEAD CORE TIER IMPACT REPLAY VERIFIED; FULL CANDIDATE-UNIVERSE IMP
 - No thresholds, score weights, selection filters, eligibility, or production behavior changed. No reload, dispatch, merge, or Google AI Studio sync was performed.
 
 Status: CANDIDATE-UNIVERSE TIER/ELIGIBILITY RULE MAPPING STATIC REVIEW PASS; NUMERICAL FULL-UNIVERSE IMPACT REMAINS OPEN, AND RUNTIME ARCHIVE PERSISTENCE GATE REMAINS OPEN.
+
+
+## Module 12 — Archive persistence and runtime durability code-path review (2026-12-09)
+
+- Scope: distinct follow-up to candidate eligibility review; inspected `server/githubBhavcopyArchive.ts`, `server/githubBhavcopyReader.ts`, `server/filePersistence.ts`, `server/bhavcopyArchiveRetention.ts`, `server/githubBhavcopyArchive.test.ts`, `server/githubBhavcopyReader.test.ts`, `.github/workflows/bhavcopy-archive.yml`, `.github/workflows/dashboard-refresh-focused.yml`, and `scripts/sync-bhavcopy-archive.ts`.
+- Static code evidence: archive reader hydrates local `data/cache/delivery` from the public GitHub archive (read-only), checks filename dates, exact trusted raw.githubusercontent.com repository/ref/path, listed and actual byte-size agreement, 50 MiB per-file cap, fatal UTF-8 decoding, CSV revalidation, and writes by temp-file rename. It limits archive hydration to 220 files and retains valid local files; failures return FAILED/NOT_CONFIGURED and use local cache fallback.
+- Persistence workflow evidence: scheduled/manual workflow has `contents: write`, retries EOD archive acquisition up to 4 times with 5-minute intervals, audits 200-session recent continuity, prunes archive to 220 sessions, enforces complete retention, then stages CSV archive and pushes to `main`. This describes code configuration only; it does not prove an actual scheduled/manual run or successful push occurred.
+- Dispatch proof distinction: server dispatch helper returns TRIGGERED only after GitHub workflow_dispatch HTTP 204; that means queued, not archive commit completion. Runtime health/config, Reload return payload, corresponding Actions run outcome, and durable commit verification remain OPEN; Google AI Studio sync remains NOT DONE.
+- Result: STATIC CODE REVIEW PASS for expected archive hydrate/validate/atomic-local-write and scheduled persistence path. Runtime durability verification NOT VERIFIED. No thresholds, scanner selection logic, or production source code changed in this checkpoint.
