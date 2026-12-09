@@ -6,6 +6,7 @@ import {
   selectMarketTurnoverRowsForSeries,
   selectMarketVolumeRowsForSeries,
 } from '../server/technicalIndicators.ts';
+import { normalizeSeriesCode } from '../server/deliveryClassifier.ts';
 import { parseBhavDateToIso, parseCsvRecords, toNum } from '../server/csvParser.ts';
 
 interface AuditRow {
@@ -40,24 +41,108 @@ const asOfDate = marketSessionDates[marketSessionDates.length - 1];
 const histories = new Map<string, AuditRow[]>();
 const latestRows = new Map<string, AuditRow>();
 
+const allowedSeries = new Set(['EQ', 'BE', 'BZ']);
+const competingBoardSeries = new Set(['EQ', 'BE', 'BZ', 'SM', 'ST']);
+let seriesConflictSymbolDates = 0;
+
+function nonNegative(raw: string | undefined): number | null {
+  const value = toNum(raw);
+  return value !== null && value >= 0 ? value : null;
+}
+
+function positive(raw: string | undefined): number | null {
+  const value = toNum(raw);
+  return value !== null && value > 0 ? value : null;
+}
+
+function deliveryPct(raw: string | undefined): number | null {
+  const value = toNum(raw);
+  return value !== null && value >= 0 && value <= 100 ? value : null;
+}
+
+function eqDuplicateFingerprint(record: Record<string, string>): string {
+  return JSON.stringify([
+    positive(record.PREV_CLOSE),
+    positive(record.OPEN_PRICE),
+    positive(record.HIGH_PRICE),
+    positive(record.LOW_PRICE),
+    positive(record.CLOSE_PRICE),
+    positive(record.AVG_PRICE),
+    nonNegative(record.TTL_TRD_QNTY),
+    nonNegative(record.TURNOVER_LACS),
+    nonNegative(record.NO_OF_TRADES),
+    nonNegative(record.DELIV_QTY),
+    deliveryPct(record.DELIV_PER),
+  ]);
+}
+
 for (const file of selectedFiles) {
   const content = fs.readFileSync(path.join(deliveryDir, file.name), 'utf8');
   const records = parseCsvRecords(content);
+  const rowsBySymbol = new Map<string, Array<{ row: AuditRow; fingerprint: string }>>();
+  const boardSeriesBySymbol = new Map<string, Set<string>>();
+  const unsupportedSeriesBySymbol = new Map<string, Set<string>>();
+
   for (const record of records) {
     const symbol = (record.SYMBOL ?? '').trim().toUpperCase();
-    const series = (record.SERIES ?? '').trim().toUpperCase();
-    if (!symbol || !series) continue;
+    if (!symbol) continue;
+    const series = normalizeSeriesCode(record.SERIES);
+    const boardSet = boardSeriesBySymbol.get(symbol) ?? new Set<string>();
+    const unsupportedSet = unsupportedSeriesBySymbol.get(symbol) ?? new Set<string>();
+    if (competingBoardSeries.has(series)) boardSet.add(series);
+    else unsupportedSet.add(series);
+    boardSeriesBySymbol.set(symbol, boardSet);
+    unsupportedSeriesBySymbol.set(symbol, unsupportedSet);
+
+    if (!allowedSeries.has(series) && series !== 'UNKNOWN') continue;
     const row: AuditRow = {
       date: parseBhavDateToIso(record.DATE1 ?? ''),
       series,
-      volume: toNum(record.TTL_TRD_QNTY),
-      turnoverLacs: toNum(record.TURNOVER_LACS),
+      volume: nonNegative(record.TTL_TRD_QNTY),
+      turnoverLacs: nonNegative(record.TURNOVER_LACS),
     };
     if (!row.date) continue;
+    const entries = rowsBySymbol.get(symbol) ?? [];
+    entries.push({ row, fingerprint: eqDuplicateFingerprint(record) });
+    rowsBySymbol.set(symbol, entries);
+  }
+
+  const symbols = new Set([
+    ...boardSeriesBySymbol.keys(),
+    ...unsupportedSeriesBySymbol.keys(),
+    ...rowsBySymbol.keys(),
+  ]);
+  for (const symbol of symbols) {
+    const boardSet = boardSeriesBySymbol.get(symbol);
+    const unsupportedSet = unsupportedSeriesBySymbol.get(symbol);
+    const hasBoardConflict =
+      (boardSet !== undefined && boardSet.size > 1) ||
+      (boardSet !== undefined && boardSet.size >= 1 && unsupportedSet !== undefined && unsupportedSet.size > 0);
+
+    let selected: AuditRow | undefined;
+    let selectedFingerprint = '';
+    let duplicateEqConflict = false;
+    for (const entry of rowsBySymbol.get(symbol) ?? []) {
+      const row = entry.row;
+      if (selected && selected.series === 'EQ' && row.series === 'EQ') {
+        if (selectedFingerprint !== entry.fingerprint) duplicateEqConflict = true;
+        continue;
+      }
+      if (selected && selected.series === 'EQ' && row.series !== 'UNKNOWN') continue;
+      selected = row;
+      selectedFingerprint = entry.fingerprint;
+    }
+
+    if (hasBoardConflict || duplicateEqConflict) {
+      seriesConflictSymbolDates++;
+      selected = { date: file.date, series: 'CONFLICT', volume: null, turnoverLacs: null };
+    }
+    if (!selected || selected.date !== file.date) continue;
+
     const history = histories.get(symbol) ?? [];
-    history.push(row);
+    history.push(selected);
     histories.set(symbol, history);
-    if (row.date === file.date) latestRows.set(symbol, row);
+    if (file.date === asOfDate) latestRows.set(symbol, selected);
   }
 }
 
@@ -164,6 +249,7 @@ const report = {
   asOfDate,
   comparedSymbols,
   mixedSeriesSymbols,
+  seriesConflictSymbolDates,
   rvolValueChanged,
   turnoverValueChanged,
   oldRvolNullNewValid,
