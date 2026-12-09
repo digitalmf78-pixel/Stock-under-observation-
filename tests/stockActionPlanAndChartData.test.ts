@@ -7,6 +7,7 @@ import type { InstitutionalFootprintRecord } from '../src/types/institutionalFoo
 import { BhavcopyCandlestickChart } from '../src/components/BhavcopyCandlestickChart.tsx';
 import {
   buildBhavcopyCandlestickDataset,
+  selectLatestTradedSeriesHistory,
   computeCandlestickAutoscaleRange,
   formatVolumeShares,
   fromInstitutionalFootprintRecord,
@@ -271,6 +272,34 @@ function makeBar(overrides: Partial<HistoryBarWithIndicators> = {}) {
     ...overrides,
   };
 }
+
+describe('selectLatestTradedSeriesHistory', () => {
+  it('keeps Stock Detail overlay history on the latest traded series instead of mixing EQ and BE', () => {
+    const selected = selectLatestTradedSeriesHistory([
+      makeBar({ date: '2026-12-01', series: 'BE', open: 89, high: 92, low: 88, close: 90 }),
+      makeBar({ date: '2026-12-01', series: 'EQ', open: 99, high: 102, low: 98, close: 100 }),
+      makeBar({ date: '2026-12-02', series: 'BE', open: 90, high: 93, low: 89, close: 91 }),
+      makeBar({ date: '2026-12-02', series: 'EQ', open: 100, high: 103, low: 99, close: 101 }),
+      makeBar({ date: '2026-12-03', series: 'BE', open: 91, high: 94, low: 90, close: 92 }),
+      makeBar({ date: '2026-12-03', series: 'EQ', open: 101, high: 104, low: 100, close: 102 }),
+    ]);
+
+    assert.equal(selected.length, 3);
+    assert.deepEqual(selected.map((bar) => bar.series), ['EQ', 'EQ', 'EQ']);
+    assert.deepEqual(selected.map((bar) => bar.close), [100, 101, 102]);
+  });
+
+  it('uses the latest traded non-EQ series when EQ is absent from the latest session', () => {
+    const selected = selectLatestTradedSeriesHistory([
+      makeBar({ date: '2026-12-01', series: 'EQ', close: 100 }),
+      makeBar({ date: '2026-12-02', series: 'BE', open: 90, high: 93, low: 89, close: 91 }),
+    ]);
+
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].series, 'BE');
+    assert.equal(selected[0].close, 91);
+  });
+});
 
 describe('buildBhavcopyCandlestickDataset', () => {
   it('sorts ascending, deduplicates dates, preserves real indicators, skips invalid OHLC bars, and never fabricates EMA20/50 on short history', () => {
