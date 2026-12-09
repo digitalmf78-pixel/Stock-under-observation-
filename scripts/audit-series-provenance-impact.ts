@@ -50,7 +50,7 @@ if (datedFiles.length < 21) {
   throw new Error(`Series-provenance impact audit requires at least 21 dated NSE delivery files; found ${datedFiles.length}.`);
 }
 
-const selectedFiles = datedFiles.slice(-21);
+const selectedFiles = datedFiles;
 const marketSessionDates = selectedFiles.map((item) => item.date);
 const asOfDate = marketSessionDates[marketSessionDates.length - 1];
 const securityMasterPath = path.resolve(process.cwd(), 'data/inputs/nse_security_master.json');
@@ -208,7 +208,7 @@ let newLiquidityPass = 0;
 let oldCombinedPass = 0;
 let newCombinedPass = 0;
 let tierReplaySymbols = 0;
-let tierReplaySkippedIncompleteHistory = 0;
+let tierReplaySkippedInsufficientHistory = 0;
 let tierReplaySkippedIpoSensitive = 0;
 let tierChangedSymbols = 0;
 const oldTierCounts: Record<string, number> = {
@@ -291,11 +291,13 @@ for (const [symbol, history] of histories) {
   if (oldCombined) oldCombinedPass++;
   if (newCombined) newCombinedPass++;
 
-  const hasCompleteSessionHistory =
-    history.length === marketSessionDates.length &&
-    history.every((row, index) => row.date === marketSessionDates[index]);
-  if (!hasCompleteSessionHistory) {
-    tierReplaySkippedIncompleteHistory++;
+  const minHistoryDateForTwentyPriorSessions = marketSessionDates[Math.max(0, marketSessionDates.length - 21)];
+  const hasSufficientTierHistory =
+    history.length > 0 &&
+    history[history.length - 1].date === asOfDate &&
+    history[0].date <= minHistoryDateForTwentyPriorSessions;
+  if (!hasSufficientTierHistory) {
+    tierReplaySkippedInsufficientHistory++;
   } else if (latest.close !== null && latest.close > 0 && latest.volume !== null && latest.volume > 0 &&
       (latest.trades === null || latest.trades > 0)) {
     const tradedHistory = selectTradedPriceBarsForSeries(history, latest.series) ?? [];
@@ -377,7 +379,7 @@ for (const [symbol, history] of histories) {
       }
     }
   } else {
-    tierReplaySkippedIncompleteHistory++;
+    tierReplaySkippedInsufficientHistory++;
   }
 
   if ((oldRvolPass !== newRvolPass || oldLiquidity !== newLiquidity || oldCombined !== newCombined) && examples.length < 20) {
@@ -394,13 +396,14 @@ for (const [symbol, history] of histories) {
 
 const report = {
   diagnosticOnly: true,
-  scope: 'Metric and threshold-gate comparison only; not a full Stock Selection candidate-universe replay. The combined gate below is the RVOL-trigger route and excludes Delivery A/B-triggered candidates and downstream filters.',
+  scope: 'Same-archive metric/gate comparison plus core classifySwingTier replay. The replay excludes upstream fundamental/sector ranking filters; the combined gate below is the RVOL-trigger route only.',
   selectionRulesOrThresholdsChanged: false,
   sourceDirectory: 'data/cache/delivery',
   archiveFilesAvailable: datedFiles.length,
   securityMasterFetchedAtUtc: securityMaster.fetchedAtUtc ?? null,
   mainboardEquityUniverseCount: mainboardEquitySymbols.size,
   comparisonSessions: marketSessionDates,
+  metricWindowSessions: marketSessionDates.slice(-21),
   asOfDate,
   comparedSymbols,
   mixedSeriesSymbols,
@@ -420,9 +423,9 @@ const report = {
   oldCombinedRvolAndLiquidityPass: oldCombinedPass,
   newCombinedRvolAndLiquidityPass: newCombinedPass,
   coreTierClassifierReplay: {
-    scope: 'Exact classifySwingTier replay on symbols with a complete 21-session history. Delivery category and delivery-quantity ratio are included only when IPO/non-IPO assumptions produce identical inputs; excludes upstream fundamental/sector ranking filters.',
+    scope: 'Exact classifySwingTier replay using full available archive history for EMA21/RSI14 and calendar-aligned delivery/RVOL/turnover. Symbols must have at least 20 prior market sessions; delivery category and delivery-quantity ratio are included only when IPO/non-IPO assumptions produce identical inputs. Excludes upstream fundamental/sector ranking filters.',
     comparedSymbols: tierReplaySymbols,
-    skippedIncompleteOrUntradedHistory: tierReplaySkippedIncompleteHistory,
+    skippedInsufficient20PriorSessionHistory: tierReplaySkippedInsufficientHistory,
     skippedIpoSensitiveInputs: tierReplaySkippedIpoSensitive,
     oldTierCounts,
     newTierCounts,
