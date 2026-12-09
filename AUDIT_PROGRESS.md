@@ -1699,3 +1699,12 @@ Retention test coverage review:
 Exact PR-head CI refresh: PR head remains `c798c7c4946bdeb379b5e83d58fe682ed4d89781`; focused Paper Trading #210, EMA21/RSI14 #406, and Dashboard Refresh #189 are SUCCESS; Full CI #922 remains IN_PROGRESS. No test run was executed locally in this connector review.
 
 Status: 2026-12-08 Bhavcopy content spot-check PASS for structure/date/row-level key checks; complete 220-file content validation and non-file retention regression coverage remain OPEN. No source/archive mutation, workflow dispatch, merge, or AI Studio sync performed.
+
+### Module 12 — Added regression test for dated non-file retention obstruction (2026-12-09)
+
+- Added test `retention reports failure when an older dated Bhavcopy path is a directory` to `server/bhavcopyValidation.test.ts`.
+- Test fixture creates 223 valid sessions, replaces the oldest dated CSV path with a directory, then verifies retention returns `pruned=false`, names the unresolved path, retains exactly 220 valid sessions after pruning the other two stale files, leaves the directory untouched, and reports 220 valid cached dates.
+- Change commit: `7d870bac3acfc8b063567e1b39696876c3edc015`; test file blob `20c605cb9333064e0ca005f6cdfd8d8bd4858661`. The commit and inserted test were fetched back and verified. This is a test-only change; no production logic, stock filters, thresholds, archive data, or main branch was changed.
+- The GitHub workflow lookup for this commit has not yet returned PR workflow runs, so the new test is not yet claimed as executed or passed. Await exact-head Full CI and focused checks.
+
+Status: dated non-file retention failure now has explicit regression coverage in the audit branch. PR #43 remains Draft/Open/Unmerged; archive/main reconciliation and exact-head CI remain open. No Google AI Studio sync.
