@@ -1471,3 +1471,19 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - The workflow stages only `data/cache/delivery/`, commits only when staged changes exist, and pushes `HEAD:main`; no-op archive sync exits without a commit. The script and workflow evidence reviewed: `scripts/sync-bhavcopy-archive.ts` blob `cfe9d6277a448de4e4e38fbff6682ac07ea62111`; `.github/workflows/bhavcopy-archive.yml` blob `be7e402fa6a91fe9d25350e04a3582f83ca26c92`; retention helper invocation covered by the script source.
 - No mismatch found in schedule → retry → continuity gate → 220-session retention → commit/push sequence. This was source inspection only; no workflow was manually dispatched and no archive data was changed.
 - Scope guard: Stock Selection rules/thresholds/filters/tiers/ranking/signals unchanged; main branch and Bhavcopy archive untouched by this audit. PR #43 remains unmerged; Google AI Studio sync remains held pending overall audit and the separate series-provenance acceptance gate.
+
+
+## Module 12 — Deployment/runtime compatibility checkpoint (source-only)
+
+### Scope and evidence
+- Inspected `package.json` (blob `6a4a5aa2089351f32393a1ac775fa452c4d6ed44`), `server.ts` (blob `a01ee594cea98f614f9d1887f715dda0b394283f`), `vite.config.ts` (blob `1992d9f0cb942b9375c918ad5db6815d3dc877ab`), `.env.example` (blob `d9132dfd0288f929451ade7f39c9f1fba3f209c9`), `tsconfig.json` (blob `fca23493e5d16909e0185dde78d031c7edc0180f`), and `index.html` (blob `394dc8d5707811383c361c786e48ecb2c73df218`) on the audit branch.
+- Repository root listing has no `wrangler.toml` or `wrangler.jsonc`; attempts to fetch both paths returned 404. No Cloudflare Worker entrypoint/config was identified in the root listing.
+
+### Findings
+- The project is an Express/Node server app, not a frontend-only static Vite artifact: `package.json` start script is `tsx server.ts`, with Node engine constrained to `>=22.12.0 <23.0.0`; build script alone is `vite build`.
+- Runtime uses Node-specific APIs (`node:fs`, `node:path`, `node:url`), Express middleware/routes, process signals, and deferred timer-driven startup work. Startup binds HTTP on `0.0.0.0`, then hydrates GitHub archive, warms the scanner, and launches background EOD catch-up/fundamental/catalyst tasks.
+- Production frontend serving is conditional on `NODE_ENV=production` and existence of `dist/index.html`; otherwise the Express app dynamically creates Vite middleware. Therefore a static-only deployment would omit backend API functionality, and a generic Cloudflare Worker deployment would not be compatible with this server runtime without a deliberate adapter/architecture change.
+- `.env.example` explicitly describes AI Studio runtime APP_URL as a Cloud Run URL, while scanner archive workflow token is expected as a server secret. No secret is exposed in inspected files.
+
+### Status / limits
+- Deployment architecture mismatch risk identified; this is source evidence only, not a live deployment inspection. No Cloudflare/AI Studio deployment settings changed, no build or runtime test executed in this checkpoint, and no application code changed. Module 12 remains IN_PROGRESS; runtime gate remains OPEN. Do not sync or merge pending completion of the outstanding runtime evidence gate and other acceptance gates.
