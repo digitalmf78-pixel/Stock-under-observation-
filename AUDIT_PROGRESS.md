@@ -1789,3 +1789,14 @@ Status: post-merge CI #930 and main CI #931 PASS. Bhavcopy workflow is active an
 - No archive file was modified, no workflow was dispatched, no secrets were accessed/changed, no scanner thresholds/selection logic changed, and Google AI Studio was not synced.
 
 Status: Full archive content scan PASS for the explicitly listed invariants (220/220, 730,471 rows); per-file storage cap PASS. Module 12 remains IN_PROGRESS due live Reload-to-GitHub persistence/runtime evidence and candidate-universe impact acceptance gates. Do not repeat the 220-file scan unless archive contents change.
+
+
+### Module 12 — Connected Google AI Studio editor / preview read-only observation (2026-12-09)
+
+- Read the already-open Google AI Studio editor tab in Chat mode (no clicks or edits). The editor shows the control label “Changes from GitHub are available to pull” and “No changes to save”; therefore remote GitHub updates are pending pull into this editor. The assistant did not click Pull/Sync.
+- The editor's visible backend log shows the preview server started on port 3000 and reports “Startup Bhavcopy catchup synced: 2026-12-09”. This is evidence the preview backend started and its startup catch-up routine ran; it is not evidence that the 2026-12-09 EOD Bhavcopy was published, validated, or committed to GitHub.
+- The connected preview tab currently displays Latest EOD 2026-12-08 and a 230-session Bhavcopy chart. As of the observed preview, the displayed latest EOD remains 2026-12-08. The 230-session chart label versus the 220-file GitHub archive retention inventory is a separate source/window reconciliation item; do not assume they are the same dataset or declare a defect without tracing the chart data source.
+- The preview text did not expose the Reload API JSON response, `archivePersistence.status`, a correlated workflow_dispatch run, or a GitHub archive commit. Therefore live archive persistence remains unverified.
+- No Reload button was clicked, no AI Studio Pull/Sync was clicked, no code or secrets were changed.
+
+Status: preview backend is running and startup catch-up routine logged 2026-12-09; preview UI latest EOD is 2026-12-08. AI Studio editor has GitHub changes available to pull. Runtime archive persistence proof remains OPEN, so do not yet advise/perform Pull/Sync.
