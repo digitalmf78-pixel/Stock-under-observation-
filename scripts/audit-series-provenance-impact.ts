@@ -209,6 +209,7 @@ let oldCombinedPass = 0;
 let newCombinedPass = 0;
 let tierReplaySymbols = 0;
 let tierReplaySkippedInsufficientHistory = 0;
+let tierReplaySkippedInvalidLatestBar = 0;
 let tierReplaySkippedIpoSensitive = 0;
 let tierChangedSymbols = 0;
 const oldTierCounts: Record<string, number> = {
@@ -379,7 +380,7 @@ for (const [symbol, history] of histories) {
       }
     }
   } else {
-    tierReplaySkippedInsufficientHistory++;
+    tierReplaySkippedInvalidLatestBar++;
   }
 
   if ((oldRvolPass !== newRvolPass || oldLiquidity !== newLiquidity || oldCombined !== newCombined) && examples.length < 20) {
@@ -426,6 +427,7 @@ const report = {
     scope: 'Exact classifySwingTier replay using full available archive history for EMA21/RSI14 and calendar-aligned delivery/RVOL/turnover. Symbols must have at least 20 prior market sessions; delivery category and delivery-quantity ratio are included only when IPO/non-IPO assumptions produce identical inputs. Excludes upstream fundamental/sector ranking filters.',
     comparedSymbols: tierReplaySymbols,
     skippedInsufficient20PriorSessionHistory: tierReplaySkippedInsufficientHistory,
+    skippedInvalidLatestTradeBar: tierReplaySkippedInvalidLatestBar,
     skippedIpoSensitiveInputs: tierReplaySkippedIpoSensitive,
     oldTierCounts,
     newTierCounts,
