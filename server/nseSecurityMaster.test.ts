@@ -119,7 +119,7 @@ describe('NSE security master parsing and freshness', () => {
   it('ignores official REIT/InvIT NOTE footers but rejects other malformed symbols', () => {
     const note = 'NOTE: market lot updated';
     const withFootnote = buildNseSecurityMasterSnapshot(
-      { equity, etf, reit: reit + '\\n' + note + ',,,', invit: invit + '\\n' + note + ',,,' },
+      { equity, etf, reit: reit + '\n' + note + ',,,', invit: invit + '\n' + note + ',,,' },
       '2026-12-07T12:00:00.000Z'
     );
     assert.equal(withFootnote.counts.reit, 1);
@@ -127,7 +127,7 @@ describe('NSE security master parsing and freshness', () => {
     assert.equal(withFootnote.records.some((record) => record.symbol.startsWith('NOTE')), false);
     assert.throws(
       () => buildNseSecurityMasterSnapshot(
-        { equity, etf, reit: reit + '\\nBAD SYMBOL,Invalid row', invit },
+        { equity, etf, reit: reit + '\nBAD SYMBOL,Invalid row', invit },
         '2026-12-07T12:00:00.000Z'
       ),
       /malformed symbol/
