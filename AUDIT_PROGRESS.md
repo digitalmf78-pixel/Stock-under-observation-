@@ -1226,3 +1226,14 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Corrected file commit: `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. Direct readback confirms lines 513 and 560 contain 220 and 221 respectively.
 - Exact PR head is now `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. The earlier Full CI #854 ran before this correction and is not accepted as final verification. Await a new workflow run against this exact head before declaring Module 12 CI complete.
 - No production code, Stock Selection logic, main branch, or Google AI Studio sync changed. PR #43 remains Draft/Open/Unmerged.
+
+
+
+### Exact-code-head verification — Bhavcopy retention assertions and Module 12 CI (2026-12-09)
+- Exact application/test code commit: `022b3d859005d40921f7ef2f97cb9bbf0eb7a43f`. The two corrected uncached archive-count assertions are 220 after successful pruning and 221 after simulated deletion failure; the separate retainedSessions=221 failure assertion remains intact.
+- Full CI #856 (run `48236975712`) completed SUCCESS on this exact code commit. Checked-in official NSE Security Master snapshot validation, Typecheck, Lint, all unit/regression tests, and application Build passed.
+- EMA21/RSI14 focused audit #340 (run `48236975873`) completed SUCCESS: funnel fixture contract, market-aligned RVOL source-calendar, EMA21/RSI14 series provenance, typecheck, lint, and independent build all passed.
+- Dashboard Refresh #122 (run `48236975714`) completed SUCCESS: reload/warmup concurrency, partial-data notice, fundamental refresh result, Bhavcopy archive-health labels, and independent build passed.
+- Paper Trading #144 (run `48236975744`) completed SUCCESS: execution, allocation, provenance, sync, vault regressions, and independent build passed.
+- These runs validate the corrected code commit `022b3d8`; the current PR head `1102ee7d6cc812bee96a446da358f4e42ee3dac3` is a subsequent audit-ledger-only update. No application code changed after the tested code commit.
+- PR #43 remains Draft/Open/Unmerged; it is cumulative (372 commits, 87 changed files) and main is still ahead/diverged. This does not authorize merge. Remaining Module 12 work: final base/main integration and archive/security-master reconciliation, then required exact integration-head checks. No Stock Selection logic changes, no main write, no Google AI Studio sync.
