@@ -1487,3 +1487,24 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 
 ### Status / limits
 - Deployment architecture mismatch risk identified; this is source evidence only, not a live deployment inspection. No Cloudflare/AI Studio deployment settings changed, no build or runtime test executed in this checkpoint, and no application code changed. Module 12 remains IN_PROGRESS; runtime gate remains OPEN. Do not sync or merge pending completion of the outstanding runtime evidence gate and other acceptance gates.
+
+
+### Module 12 — Startup warmup and health endpoint checkpoint (source-only)
+
+#### Inspected
+- `server.ts` blob `a01ee594cea98f614f9d1887f715dda0b394283f`, lines 126–215, 1829–1865.
+- `server/nsePipeline.ts` blob `881265a7808010df7abdc9bb183e82d62aa7e766`, async loader / warmup coordination around lines 770–830 and reload coordination around lines 392–422.
+- `server/liveFetcher.ts` async continuity audit implementation.
+- `tests/nsePipeline.test.ts` blob `7beee8d808c8397c85e0da2f64f2c2e4a312e3b7`, test around lines 709–770.
+- Repository search for `/api/health` returned no test matches; no dedicated server API integration test file was present in the inspected server/tests directory listings.
+
+#### Verified source behavior
+- HTTP listener binds before expensive startup work; startup defers archive hydration and async pipeline warmup by 150 ms, then starts additional catch-up/fundamental/catalyst work after the first warmup block.
+- `/api/health` bypasses the API warmup middleware. Before pipeline initialization it obtains archive continuity audit data; after initialization it uses the pipeline health report. Response includes `warmingUp`, validated/expected/missing/invalid/duplicate counts, latest validated/expected EOD dates, continuity status, and recent-history completeness.
+- Data API requests (except health and auth routes) first hydrate the local cache from the GitHub archive, then await `ensureLoadedAsync()`; failures return HTTP 500 JSON.
+- `ensureLoadedAsync()` deduplicates concurrent warmup calls via `warmupPromise`, and awaits an active reload promise. `reloadAsync()` waits for startup warmup before resetting/reloading. Existing pipeline regression test verifies refresh/reload does not duplicate history dates and a reload started during warmup completes without self-awaiting.
+
+#### Observation / remaining gate
+- Health endpoint always emits `status: 'ok'` and HTTP success even while `warmingUp: true`, below 200 sessions, or with continuity defects; the detailed flags/counts are present in the same response. This is acceptable only if consumers treat it as a liveness/status payload, not a readiness guarantee. No evidence found that it is a strict readiness endpoint; do not reinterpret `status: ok` alone as proof the scanner is ready.
+- No dedicated endpoint-level test was found for health JSON semantics, the bypass behavior, or middleware's archive-hydration-before-load ordering. Existing pipeline unit coverage does not prove those Express route contracts.
+- No code changed and no runtime/API request or CI test was executed in this checkpoint. Module 12 remains IN_PROGRESS; runtime gate remains OPEN.
