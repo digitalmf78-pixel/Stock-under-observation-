@@ -176,8 +176,8 @@ const report = {
   newRvolGatePass,
   oldLiquidityPass,
   newLiquidityPass,
-  oldCombinedRvolAndLiquidityPass,
-  newCombinedRvolAndLiquidityPass,
+  oldCombinedRvolAndLiquidityPass: oldCombinedPass,
+  newCombinedRvolAndLiquidityPass: newCombinedPass,
   examples,
 };
 
