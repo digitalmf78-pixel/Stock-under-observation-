@@ -1211,3 +1211,10 @@ Reviewed Paper BUY entry-price selection/provenance, default and explicit quanti
 - Focused EMA21/RSI14 #335, Dashboard Refresh #117, and Paper Trading #139 test jobs all completed SUCCESS.
 - Full CI #851 (run `48235800683`) has passed snapshot validation, Typecheck, and Lint; unit/regression tests remain IN_PROGRESS and Build is pending. No full CI PASS claimed.
 - The correction changes test assertions only; production retention behavior remains fail-closed. PR #43 remains Draft/Open/Unmerged.
+
+
+### Full CI #851 retention-test expectation triage and correction (2026-12-09)
+- Full CI #851 (run `48235800683`) completed FAILURE after 463/467 tests passed; Typecheck, Lint, and checked-in official NSE Security Master validation passed. Build was skipped because the unit/regression test command failed.
+- The two failures were both stale uncached-file-count assertions in `server/bhavcopyValidation.test.ts`: the successful 223-to-220 pruning case expected 221 but correctly produced 220; the simulated deletion-failure case expected 220 but correctly retained 221 valid files (220 latest-window files plus the undeleted older file).
+- Corrected only those two test expectations: successful prune now expects 220; failed prune's uncached valid-file count now expects 221. The separate `result.retainedSessions === 221` assertion for failed deletion remains unchanged. Production retention code and all Stock Selection logic remain untouched.
+- Test-only commit: `cd402ef36f38c4ad9c9c2b63b77ab40f4f171176`. Re-run exact-head Full CI and focused retention checks before claiming PASS. No merge, main write, or Google AI Studio sync.
