@@ -63,4 +63,52 @@ describe('NSE security master parsing and freshness', () => {
       'INCOMPLETE_SECURITY_MASTER'
     );
   });
+  it('rejects persisted snapshots with mismatched category counts or duplicate same-type records', () => {
+    const snapshot = buildNseSecurityMasterSnapshot(
+      { equity, etf, reit, invit },
+      '2026-12-07T12:00:00.000Z'
+    );
+    const mismatched = {
+      ...snapshot,
+      counts: { ...snapshot.counts, equity: snapshot.counts.equity + 1 },
+    };
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(mismatched, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'SECURITY_MASTER_COUNT_MISMATCH' }
+    );
+
+    const duplicated = {
+      ...snapshot,
+      records: [...snapshot.records, { ...snapshot.records[0] }],
+      counts: { ...snapshot.counts, equity: snapshot.counts.equity + 1 },
+    };
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(duplicated, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'DUPLICATE_SECURITY_MASTER_RECORD' }
+    );
+  });
+
+  it('rejects malformed persisted records while allowing cross-category overlap', () => {
+    const snapshot = buildNseSecurityMasterSnapshot(
+      { equity, etf, reit, invit },
+      '2026-12-07T12:00:00.000Z'
+    );
+    const malformed = {
+      ...snapshot,
+      records: snapshot.records.map((record, index) =>
+        index === 0 ? { ...record, symbol: 'bad symbol' } : record
+      ),
+    };
+    assert.deepEqual(
+      validateNseSecurityMasterSnapshot(malformed, '2026-12-07T12:00:00.000Z'),
+      { valid: false, reason: 'INVALID_SECURITY_MASTER_RECORD' }
+    );
+    const overlap = {
+      ...snapshot,
+      records: [...snapshot.records, { ...snapshot.records[0], instrumentType: 'ETF' as const }],
+      counts: { ...snapshot.counts, etf: snapshot.counts.etf + 1 },
+    };
+    assert.equal(validateNseSecurityMasterSnapshot(overlap, '2026-12-07T12:00:00.000Z').valid, true);
+  });
+
 });
