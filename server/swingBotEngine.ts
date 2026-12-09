@@ -23,6 +23,7 @@ import type {
   ScreenerRow,
 } from '../src/types/trading.ts';
 import { nsePipeline } from './nsePipeline.ts';
+import { isEligibleRecommendedPickFreshness } from './fundamentalAudit.ts';
 import { classifyMarketCap } from './liveFetcher.ts';
 import {
   type AnnualStatementYear,
@@ -3827,7 +3828,13 @@ export async function recommendStocksWithOpenAnalysis(options?: {
 
   // Score universe candidates pre-filter so we evaluate the highest-probability NSE stocks
   const scoredPool = allRows
-    .filter((r) => r.liquidityPass && r.fundamentalPassCount >= 4 && isDeliveryAB(r.deliveryCategory))
+    .filter(
+      (r) =>
+        r.liquidityPass &&
+        r.fundamentalPassCount >= 4 &&
+        isEligibleRecommendedPickFreshness(r.fundamentalFreshness) &&
+        isDeliveryAB(r.deliveryCategory)
+    )
     .map((r) => {
       let preScore = r.fundamentalPassCount * 12;
       if (r.fundamentalVerified) preScore += 18;
