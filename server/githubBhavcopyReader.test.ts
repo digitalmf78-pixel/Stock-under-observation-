@@ -133,3 +133,36 @@ test('GitHub Bhavcopy reader reports FAILED when archive files cannot be downloa
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('GitHub Bhavcopy reader fails closed when dated archive entries have invalid metadata', async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-bhavcopy-reader-metadata-'));
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith('https://api.github.com/')) {
+      return new Response(JSON.stringify([
+        { name: 'sec_bhavdata_full_27112026.csv', type: 'file', size: 0, download_url: 'https://raw.githubusercontent.com/test/empty.csv' },
+        { name: 'sec_bhavdata_full_26112026.csv', type: 'file', size: 1200 },
+        { name: 'sec_bhavdata_full_25112026.csv', type: 'file', size: 60 * 1024 * 1024, download_url: 'https://raw.githubusercontent.com/test/oversized.csv' },
+      ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    throw new Error('invalid listing metadata must not trigger downloads');
+  };
+
+  try {
+    const result = await syncGitHubBhavcopyArchiveToLocal({
+      rootDir,
+      repository: 'digitalmf78-pixel/Stock-under-observation-',
+      ref: 'main',
+      fetchImpl,
+      maxFiles: 1,
+    });
+    assert.equal(result.status, 'FAILED');
+    assert.equal(result.checkedFiles, 3);
+    assert.equal(result.downloadedFiles, 0);
+    assert.equal(result.skippedInvalidFiles, 3);
+    assert.match(result.message, /invalid metadata/);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
