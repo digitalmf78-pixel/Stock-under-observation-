@@ -151,17 +151,19 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   };
 
   const handleCopyTradePlan = (item: SwingRadarItem) => {
+    const plan = item.tradePlan;
+    if (!plan) return;
     const loc = localizeSwingRadarItem(item, language);
     const text = [
       `🎯 SWING TRADE PLAN: ${item.symbol} (${item.companyName})`,
       `${ui.setupLabel} ${loc.setupTitle} [${item.setupType}]`,
       `${ui.actionLabel} ${loc.stanceLabel} (${loc.actionReason})`,
-      `${ui.entryZone}: ₹${item.tradePlan.entryLow} – ₹${item.tradePlan.entryHigh} (${ui.ideal} ₹${item.tradePlan.idealEntry})`,
-      `${ui.stopLoss}: ₹${item.tradePlan.stopLoss} (${ui.riskPerShare} ₹${item.tradePlan.riskPerShare}/sh)`,
-      `${ui.target1}: ₹${item.tradePlan.target1}`,
-      `${ui.target2}: ₹${item.tradePlan.target2}`,
-      `${ui.target3}: ₹${item.tradePlan.target3}`,
-      `${ui.riskQty} (${item.tradePlan.riskPctUsed ?? riskPct}%): ${item.tradePlan.suggestedQuantity} ${ui.shares} (~₹${item.tradePlan.capitalRequired.toLocaleString('en-IN')})`,
+      `${ui.entryZone}: ₹${plan.entryLow} – ₹${plan.entryHigh} (${ui.ideal} ₹${plan.idealEntry})`,
+      `${ui.stopLoss}: ₹${plan.stopLoss} (${ui.riskPerShare} ₹${plan.riskPerShare}/sh)`,
+      `${ui.target1}: ₹${plan.target1}`,
+      `${ui.target2}: ₹${plan.target2}`,
+      `${ui.target3}: ₹${plan.target3}`,
+      `${ui.riskQty} (${plan.riskPctUsed ?? riskPct}%): ${plan.suggestedQuantity} ${ui.shares} (~₹${plan.capitalRequired.toLocaleString('en-IN')})`,
       `${ui.pyramidingLabel} ${loc.scaleInNote}`,
       `${ui.holdingHorizonLabel} ${ui.holdingWindowValue}`,
       `${ui.fundamentalsLabel} ${loc.fundamentalSummary}`,
@@ -174,14 +176,16 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   };
 
   const handlePaperTrade = async (item: SwingRadarItem) => {
+    const plan = item.tradePlan;
+    if (!plan || plan.suggestedQuantity <= 0) return;
     setPaperBuyingSymbol(item.symbol);
     try {
-      const notes = `${item.setupTitle} · Entry ₹${item.tradePlan.idealEntry} · SL ₹${item.tradePlan.stopLoss} · T1 ₹${item.tradePlan.target1}`;
+      const notes = `${item.setupTitle} · Entry ₹${plan.idealEntry} · SL ₹${plan.stopLoss} · T1 ₹${plan.target1}`;
       const res = await executePaperBuy({
         symbol: item.symbol,
-        entryPrice: item.tradePlan.idealEntry,
-        stopLoss: item.tradePlan.stopLoss,
-        targetPrice: item.tradePlan.target1,
+        entryPrice: plan.idealEntry,
+        stopLoss: plan.stopLoss,
+        targetPrice: plan.target1,
         strategyTag: item.setupType,
         notes,
         preferLive: false,
@@ -813,6 +817,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
         <div className="space-y-4">
           {filteredItems.map((item) => {
             const loc = localizeSwingRadarItem(item, language);
+            const plan = item.tradePlan;
             const isBuyInZone = item.actionStance === 'BUY_IN_ZONE';
             const isWait = item.actionStance === 'WAIT_PULLBACK';
             const isDoNotChase = item.actionStance === 'DO_NOT_CHASE';
@@ -822,31 +827,31 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
             const liveQ = liveQuotes[item.symbol];
             const livePrice = liveQ?.available && liveQ.livePrice !== null ? liveQ.livePrice : null;
             const liveZoneStatus =
-              livePrice === null
+              livePrice === null || !plan
                 ? null
-                : livePrice > item.tradePlan.entryHigh
+                : livePrice > plan.entryHigh
                   ? 'ABOVE'
-                  : livePrice < item.tradePlan.entryLow
+                  : livePrice < plan.entryLow
                     ? 'BELOW'
                     : 'IN_ZONE';
             const recentNews = item.catalystsAndAnnouncements.recentItems ?? [];
             const isNewsExpanded = Boolean(expandedNewsSymbols[item.symbol]);
 
-            const chartPlanOverride: ChartTradePlanOverride = {
+            const chartPlanOverride: ChartTradePlanOverride | null = plan ? {
               symbol: item.symbol,
               sourceLabel: `Swing Radar · ${loc.setupTitle}`,
               levels: {
-                buyZoneLow: item.tradePlan.entryLow,
-                buyZoneHigh: item.tradePlan.entryHigh,
-                maxChaseCap: Number((item.tradePlan.entryHigh * 1.015).toFixed(2)),
-                stopLoss: item.tradePlan.stopLoss,
-                target1: item.tradePlan.target1,
+                buyZoneLow: plan.entryLow,
+                buyZoneHigh: plan.entryHigh,
+                maxChaseCap: Number((plan.entryHigh * 1.015).toFixed(2)),
+                stopLoss: plan.stopLoss,
+                target1: plan.target1,
                 target1RewardRisk: 2.0,
-                target2: item.tradePlan.target2,
-                target2RewardRisk: 3.0,
+                target2: plan.target2,
+                target2RewardRisk: plan.target2RewardRisk,
                 sourceLabel: `Swing Radar (${item.setupType})`,
               },
-            };
+            } : null;
 
             return (
               <div
@@ -1070,6 +1075,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleCopyTradePlan(item)}
+                        disabled={!plan}
                         className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
                         title={ui.copyPlan}
                       >
@@ -1083,7 +1089,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void handlePaperTrade(item)}
-                        disabled={paperBuyingSymbol === item.symbol || isRedFlag}
+                        disabled={paperBuyingSymbol === item.symbol || isRedFlag || !plan || plan.suggestedQuantity <= 0}
                         className={`flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
                           isBuyInZone
                             ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
@@ -1326,10 +1332,12 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
 
                   {/* 3. Layer 5 — Exact Trade Plan Box & 3-Stage Exit Playbook */}
                   <div className="bg-indigo-50/40 border border-indigo-100 rounded-lg p-3.5 space-y-2.5">
+                    {plan ? (
+                      <>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-indigo-950 font-semibold text-xs">
                       <span className="flex items-center gap-1.5">
                         <Zap className="w-3.5 h-3.5 text-indigo-600" />
-                        {`${item.tradePlan.riskPctUsed ?? riskPct}% ${ui.exactPlanRiskPrefix} ₹${portfolioCapital.toLocaleString('en-IN')}`}
+                        {`${plan.riskPctUsed ?? riskPct}% ${ui.exactPlanRiskPrefix} ₹${portfolioCapital.toLocaleString('en-IN')}`}
                       </span>
                       <span className="text-[11px] text-indigo-700 font-normal">
                         {ui.holdingHorizonLabel} <strong className="font-medium text-indigo-900">{ui.holdingWindowValue}</strong>
@@ -1341,19 +1349,19 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <div className="bg-white p-2.5 rounded border border-indigo-100/80">
                         <div className="text-[10px] font-sans font-medium text-slate-500 uppercase">{ui.entryZone}</div>
                         <div className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5">
-                          ₹{item.tradePlan.entryLow} – ₹{item.tradePlan.entryHigh}
+                          ₹{plan.entryLow} – ₹{plan.entryHigh}
                         </div>
-                        <div className="text-[10px] text-slate-500 font-sans">{ui.ideal} ₹{item.tradePlan.idealEntry}</div>
+                        <div className="text-[10px] text-slate-500 font-sans">{ui.ideal} ₹{plan.idealEntry}</div>
                       </div>
 
                       {/* Stop Loss */}
                       <div className="bg-white p-2.5 rounded border border-rose-100">
                         <div className="text-[10px] font-sans font-medium text-rose-600 uppercase">{ui.stopLoss}</div>
                         <div className="text-xs sm:text-sm font-bold text-rose-700 mt-0.5">
-                          ₹{item.tradePlan.stopLoss}
+                          ₹{plan.stopLoss}
                         </div>
                         <div className="text-[10px] text-rose-500 font-sans">
-                          {ui.riskPerShare} ₹{item.tradePlan.riskPerShare}/sh
+                          {ui.riskPerShare} ₹{plan.riskPerShare}/sh
                         </div>
                       </div>
 
@@ -1361,7 +1369,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <div className="bg-white p-2.5 rounded border border-emerald-100">
                         <div className="text-[10px] font-sans font-medium text-emerald-700 uppercase">{ui.target1}</div>
                         <div className="text-xs sm:text-sm font-bold text-emerald-700 mt-0.5">
-                          ₹{item.tradePlan.target1}
+                          ₹{plan.target1}
                         </div>
                         <div className="text-[10px] text-emerald-600 font-sans">{ui.reward2}</div>
                       </div>
@@ -1370,16 +1378,20 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <div className="bg-white p-2.5 rounded border border-emerald-100">
                         <div className="text-[10px] font-sans font-medium text-emerald-700 uppercase">{ui.target2}</div>
                         <div className="text-xs sm:text-sm font-bold text-emerald-700 mt-0.5">
-                          ₹{item.tradePlan.target2}
+                          ₹{plan.target2}
                         </div>
-                        <div className="text-[10px] text-emerald-600 font-sans">{ui.reward3}</div>
+                        <div className="text-[10px] text-emerald-600 font-sans">
+                          {Math.abs(plan.target2RewardRisk - 3) < 0.01
+                            ? ui.reward3
+                            : `1:${plan.target2RewardRisk.toFixed(2)} R:R`}
+                        </div>
                       </div>
 
                       {/* Target 3 (Extended Rally) */}
                       <div className="bg-white p-2.5 rounded border border-emerald-100">
                         <div className="text-[10px] font-sans font-medium text-emerald-700 uppercase">{ui.target3}</div>
                         <div className="text-xs sm:text-sm font-bold text-emerald-700 mt-0.5">
-                          ₹{item.tradePlan.target3}
+                          ₹{plan.target3}
                         </div>
                         <div className="text-[10px] text-emerald-600 font-sans">{ui.reward45}</div>
                       </div>
@@ -1387,20 +1399,20 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       {/* Position Size */}
                       <div className="bg-white p-2.5 rounded border border-indigo-100/80">
                         <div className="text-[10px] font-sans font-medium text-slate-500 uppercase">
-                          {item.tradePlan.riskPctUsed ?? riskPct}% {ui.riskQty}
+                          {plan.riskPctUsed ?? riskPct}% {ui.riskQty}
                         </div>
                         <div className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5">
-                          {item.tradePlan.suggestedQuantity} {ui.shares}
+                          {plan.suggestedQuantity} {ui.shares}
                         </div>
                         <div className="text-[10px] text-slate-500 font-sans">
-                          {item.tradePlan.positionSizeMultiplier !== undefined &&
-                          item.tradePlan.positionSizeMultiplier <= 0
+                          {plan.positionSizeMultiplier !== undefined &&
+                          plan.positionSizeMultiplier <= 0
                             ? ui.cashProtectionQtyNote
-                            : item.tradePlan.positionSizeMultiplier !== undefined &&
-                                item.tradePlan.positionSizeMultiplier < 1
-                              ? `${Math.round(item.tradePlan.positionSizeMultiplier * 100)}% ${ui.regimeScaleTag} (${item.tradePlan.baseSuggestedQuantity ?? item.tradePlan.suggestedQuantity} → ${item.tradePlan.suggestedQuantity})`
-                              : item.tradePlan.maxRiskInr !== undefined
-                                ? `Max Risk ₹${item.tradePlan.maxRiskInr.toLocaleString('en-IN')}`
+                            : plan.positionSizeMultiplier !== undefined &&
+                                plan.positionSizeMultiplier < 1
+                              ? `${Math.round(plan.positionSizeMultiplier * 100)}% ${ui.regimeScaleTag} (${plan.baseSuggestedQuantity ?? plan.suggestedQuantity} → ${plan.suggestedQuantity})`
+                              : plan.maxRiskInr !== undefined
+                                ? `Max Risk ₹${plan.maxRiskInr.toLocaleString('en-IN')}`
                                 : ui.maxRiskNote}
                         </div>
                       </div>
@@ -1409,20 +1421,20 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <div className="bg-white p-2.5 rounded border border-indigo-100/80">
                         <div className="text-[10px] font-sans font-medium text-slate-500 uppercase">{ui.capitalReq}</div>
                         <div className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5">
-                          ₹{item.tradePlan.capitalRequired.toLocaleString('en-IN')}
+                          ₹{plan.capitalRequired.toLocaleString('en-IN')}
                         </div>
                         <div className="text-[10px] text-slate-500 font-sans">{ui.maxPosNote}</div>
                       </div>
                     </div>
 
                     {/* 3-Stage Exit & Trailing Stop-Loss Playbook */}
-                    {item.tradePlan.exitPlaybook && item.tradePlan.exitPlaybook.length > 0 && (
+                    {plan.exitPlaybook && plan.exitPlaybook.length > 0 && (
                       <div className="bg-white/85 rounded border border-indigo-100 p-2.5 space-y-1.5 font-sans">
                         <div className="text-[11px] font-semibold text-indigo-950">
                           {ui.exitPlaybookTitle}
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                          {item.tradePlan.exitPlaybook.map((step) => (
+                          {plan.exitPlaybook.map((step) => (
                             <div
                               key={step.stage}
                               className="text-[11px] bg-slate-50/80 border border-slate-100 rounded px-2.5 py-1.5 flex flex-col gap-0.5"
@@ -1446,6 +1458,13 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     <div className="text-[11px] text-indigo-900 bg-white/70 p-2 rounded border border-indigo-100 flex items-center justify-between font-sans">
                       <span><strong>{ui.pyramidingLabel}</strong> {loc.scaleInNote}</span>
                     </div>
+                    </>
+                    ) : (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        Trade plan unavailable: validated ATR(14) data 
+                         and required EMA inputs are missing. No entry, stop-loss, target, or position size is generated.
+                      </div>
+                    )}
                   </div>
 
                   {/* 4. Layer 4 Guardrails: Upcoming Result, Announcements & Expandable Clickable News */}
@@ -1523,14 +1542,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <div className="flex items-center gap-2 text-slate-500">
                         <button
                           type="button"
-                          onClick={() =>
-                            onSendToRisk(
-                              item.symbol,
-                              item.tradePlan.idealEntry,
-                              item.tradePlan.stopLoss,
-                              item.tradePlan.target1
-                            )
-                          }
+                          onClick={() => {
+                            if (!plan) return;
+                            onSendToRisk(item.symbol, plan.idealEntry, plan.stopLoss, plan.target1);
+                          }}
+                          disabled={!plan}
                           className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline flex items-center gap-1"
                         >
                           {ui.adjustRiskSizer}
