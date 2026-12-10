@@ -3373,7 +3373,7 @@ export class NsePipelineEngine {
     // 2. Merge persisted per-session generated signals idempotently
     for (const list of this.generatedSignalsByDate.values()) {
       for (const s of list) {
-        if (!this.isVerifiedMainboardEquity(s.symbol)) continue;
+        if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
         const key = this.signalKey(s.symbol, s.eodDate);
         if (!deduped.has(key)) {
           deduped.set(key, s);
@@ -3383,7 +3383,7 @@ export class NsePipelineEngine {
 
     // 3. Merge newly generated entries without duplicating or overwriting preserved records
     for (const s of extraGenerated) {
-      if (!this.isVerifiedMainboardEquity(s.symbol)) continue;
+      if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
       const key = this.signalKey(s.symbol, s.eodDate);
       if (!deduped.has(key)) {
         deduped.set(key, s);
