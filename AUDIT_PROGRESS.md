@@ -1972,3 +1972,17 @@ Status: AUDIT LEDGER COMMIT CI #968 PASS; MODULE 12 RUNTIME / FULL-UNIVERSE EVID
 - No source code, selection rules, thresholds, or archive data changed in this cleanup.
 - PR #55 Stock Action Plan integrity follow-up remains merged at 363ff098fb560e34b93cefe652e9e56300dccbf7.
 - Status: no legacy open PRs remain from the prior #9/#26/#30 inventory. Module 12 full candidate-universe impact and AI Studio runtime Reload/archive correlation gates remain OPEN.
+
+
+## Module 12 — candidate-universe replay evidence checkpoint (2026-12-10)
+
+- User explicitly accepted the two core-tier `TIER_3_RVOL_WATCH -> NONE` outcomes: PROZONER and ENNATURE. This acceptance is limited to the selected-series data-provenance result; it does not authorize any threshold, score, ranking, filter, or selection-rule change.
+- Rechecked persisted artifacts rather than repeating the prior core-tier replay:
+  - 2026-12-08 signal session contains 347 saved signal rows. Its `.bak` contains the same 347-symbol set but 56 row-level differences, so it is not a clean paired pre-change baseline.
+  - 2026-12-08 T1/T2 daily snapshot contains 17 rows; its `.bak` has the same 17 rows and does not represent the complete Mainboard candidate universe.
+  - Saved signal sessions are subsets and cannot stand in for the 2,644-symbol verified Mainboard universe or reconstruct missing pipeline stages.
+- Existing exact-head diagnostic remains valid only for same-archive RVOL/turnover metrics and core `classifySwingTier` replay. It excludes complete screener-row reconstruction, Delivery A/B route, fundamental hard gates, sector/ranking, and final T1/T2 shortlist.
+- Therefore full-universe stage-by-stage numerical impact remains OPEN. No full-universe add/remove counts are claimed. The new audit detail explains why current snapshots cannot serve as paired old/new inputs and lists the exact stages required for a valid replay: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
+- No source code, archive data, thresholds, scoring, ranking, stock-selection behavior, or runtime settings changed. No workflow dispatch or Google AI Studio sync occurred. Previously completed Dashboard Reload checks and exact-head core-tier replay were not repeated.
+
+Status: TWO CORE T3 REMOVALS ACCEPTED; FULL CANDIDATE-UNIVERSE NUMERICAL REPLAY STILL OPEN; AI STUDIO RUNTIME RELOAD/ARCHIVE CORRELATION GATE STILL OPEN.
