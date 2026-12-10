@@ -2031,3 +2031,12 @@ Status: CI #996 PASS; REPLAY HARNESS ENTRY POINTS IDENTIFIED; FULL SAME-INPUT SE
 - Detail: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
 
 Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ESTABLISHED; FULL-UNIVERSE REPLAY AND AI STUDIO RUNTIME CORRELATION REMAIN OPEN.
+
+
+### Module 12 — NsePipelineEngine replay dependency map (2026-12-10)
+- Read-only source trace mapped direct `NsePipelineEngine` inputs: NSE calendar + dated Bhavcopy archive; security master and fundamental thresholds/metrics/free-source/override/cache/shareholding data; BSE map; official XBRL filings; Nifty benchmark; catalyst/news caches; and persisted signal log/status/session files.
+- `buildScreenerRowForSymbol()` combines these sources into current rows, including fundamental freshness, filing history, selected-series technical/delivery/liquidity evidence, Nifty relative strength, cached catalyst/news metrics, and latest signal context.
+- `ensureLoadedAsync()` also loads and may generate/persist signal sessions. Each replay variant must therefore use a separate writable clone of the same immutable input bundle; do not reuse one mutated directory between variants.
+- The outer recommendation/pre-analysis/ranking call graph is not yet fully enumerated. This dependency map is limited to the NsePipelineEngine path; no full-universe stage counts or complete replay claim is made. Full replay and Google AI Studio runtime correlation remain OPEN.
+- Detail: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
+- No production code, selection rules, thresholds, ranking, or market data changed.
