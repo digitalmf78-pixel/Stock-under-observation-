@@ -348,9 +348,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   : 'N/A'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                {data.marketRegime?.indiaVix?.value !== null && data.marketRegime?.indiaVix?.value !== undefined && data.marketRegime.indiaVix.value > 20
-                  ? ui.vixHigh
-                  : ui.vixNormal}
+                {data.marketRegime?.indiaVix?.value === null || data.marketRegime?.indiaVix?.value === undefined
+                  ? 'N/A'
+                  : data.marketRegime.indiaVix.value > 20
+                    ? ui.vixHigh
+                    : ui.vixNormal}
               </div>
             </div>
 
@@ -363,11 +365,13 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   : 'N/A'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                {data.marketRegime?.brentCrude?.bias === 'SEVERE_RISK'
-                  ? ui.crudeSevere
-                  : data.marketRegime?.brentCrude?.bias === 'CAUTION'
-                    ? ui.crudeCaution
-                    : ui.crudeManageable}
+                {!data.marketRegime?.brentCrude?.bias || data.marketRegime.brentCrude.bias === 'DATA NOT AVAILABLE'
+                  ? 'N/A'
+                  : data.marketRegime?.brentCrude?.bias === 'SEVERE_RISK'
+                    ? ui.crudeSevere
+                    : data.marketRegime?.brentCrude?.bias === 'CAUTION'
+                      ? ui.crudeCaution
+                      : ui.crudeManageable}
               </div>
             </div>
 
@@ -382,7 +386,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               <div className="text-[11px] text-slate-500 mt-0.5">
                 {data.marketRegime?.usdInr?.change1mPct !== null && data.marketRegime?.usdInr?.change1mPct !== undefined
                   ? `${data.marketRegime.usdInr.change1mPct >= 0 ? '+' : ''}${data.marketRegime.usdInr.change1mPct.toFixed(2)}% (1m)`
-                  : ui.stable}
+                  : 'N/A'}
               </div>
             </div>
 
@@ -395,7 +399,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   : 'N/A'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                {data.marketRegime?.dxy?.bias === 'STRONG_RISK' ? ui.dxyRisk : ui.dxySupportive}
+                {!data.marketRegime?.dxy?.bias || data.marketRegime.dxy.bias === 'DATA NOT AVAILABLE'
+                  ? 'N/A'
+                  : data.marketRegime?.dxy?.bias === 'STRONG_RISK'
+                    ? ui.dxyRisk
+                    : ui.dxySupportive}
               </div>
             </div>
 
@@ -408,7 +416,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   : 'N/A'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                {data.marketRegime?.nifty50?.aboveEma20 ? ui.aboveEma20 : ui.belowEma20}
+                {data.marketRegime?.nifty50?.aboveEma20 === null || data.marketRegime?.nifty50?.aboveEma20 === undefined
+                  ? 'N/A'
+                  : data.marketRegime.nifty50.aboveEma20
+                    ? ui.aboveEma20
+                    : ui.belowEma20}
               </div>
             </div>
 
@@ -996,10 +1008,14 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       </div>
                       <div
                         className={`text-xs font-semibold font-mono ${
-                          (item.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                          typeof item.changePct === 'number' && Number.isFinite(item.changePct)
+                            ? item.changePct >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            : 'text-slate-500'
                         }`}
                       >
-                        {item.changePct !== null ? `${item.changePct >= 0 ? '+' : ''}${item.changePct.toFixed(2)}%` : '0.00%'}
+                        {typeof item.changePct === 'number' && Number.isFinite(item.changePct)
+                          ? `${item.changePct >= 0 ? '+' : ''}${item.changePct.toFixed(2)}%`
+                          : 'N/A'}
                       </div>
                       {livePrice !== null && (
                         <div className="text-[11px] font-mono mt-0.5">
@@ -1151,9 +1167,9 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span>·</span>
                       <span>ROE: <strong className="font-mono text-slate-900">{item.roePct !== null ? `${item.roePct.toFixed(1)}%` : 'N/A'}</strong></span>
                       <span>·</span>
-                      <span>ROCE: <strong className="font-mono text-slate-900">{item.rocePct !== null ? `${item.rocePct.toFixed(1)}%` : ui.exemptBank}</strong></span>
+                      <span>ROCE: <strong className="font-mono text-slate-900">{typeof item.rocePct === 'number' && Number.isFinite(item.rocePct) ? `${item.rocePct.toFixed(1)}%` : 'N/A'}</strong></span>
                       <span>·</span>
-                      <span>D/E: <strong className="font-mono text-slate-900">{item.debtToEquity !== null ? item.debtToEquity.toFixed(2) : ui.exempt}</strong></span>
+                      <span>D/E: <strong className="font-mono text-slate-900">{typeof item.debtToEquity === 'number' && Number.isFinite(item.debtToEquity) ? item.debtToEquity.toFixed(2) : 'N/A'}</strong></span>
                       {item.isDebtFree && (
                         <>
                           <span>·</span>
@@ -1161,7 +1177,9 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         </>
                       )}
                       <span>·</span>
-                      <span>Pledge: <strong className="font-mono text-slate-900">{item.promoterPledgePct !== null ? `${item.promoterPledgePct.toFixed(1)}%` : '0%'}</strong></span>
+                      <span>Pledge: <strong className="font-mono text-slate-900">{typeof item.promoterPledgePct === 'number' && Number.isFinite(item.promoterPledgePct)
+                        ? `${item.promoterPledgePct.toFixed(1)}%`
+                        : 'N/A'}</strong></span>
                       <span>·</span>
                       <span className="text-slate-500">{loc.fundamentalSummary}</span>
                     </div>
@@ -1260,7 +1278,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
                       <span>
                         {ui.rs1mShort}{' '}
-                        <strong className={`font-mono ${(item.rs1mPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <strong className={`font-mono ${typeof item.rs1mPct === 'number' && Number.isFinite(item.rs1mPct) ? item.rs1mPct >= 0 ? 'text-emerald-700' : 'text-rose-700' : 'text-slate-500'}`}>
                           {item.rs1mPct !== null && item.rs1mPct !== undefined
                             ? `${item.rs1mPct >= 0 ? '+' : ''}${item.rs1mPct.toFixed(1)}%`
                             : 'N/A'}
@@ -1269,7 +1287,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span>·</span>
                       <span>
                         {ui.rs3mShort}{' '}
-                        <strong className={`font-mono ${(item.rs3mPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <strong className={`font-mono ${typeof item.rs3mPct === 'number' && Number.isFinite(item.rs3mPct) ? item.rs3mPct >= 0 ? 'text-emerald-700' : 'text-rose-700' : 'text-slate-500'}`}>
                           {item.rs3mPct !== null && item.rs3mPct !== undefined
                             ? `${item.rs3mPct >= 0 ? '+' : ''}${item.rs3mPct.toFixed(1)}%`
                             : 'N/A'}
