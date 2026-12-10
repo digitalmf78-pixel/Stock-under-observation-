@@ -473,7 +473,7 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
         minRows: 5,
         minSessions: 30,
       });
-      const res = engine.querySignals({ q: 'WATCHA', limit: 300 });
+      const res = engine.querySignals({ limit: 300 });
       const signal = res.rows.find((row) => row.symbol === 'WATCHA' && row.eodDate === days[0]);
       assert.ok(signal?.evalHorizons, 'Expected WATCHA day 0 signal with horizon outcomes');
       assert.equal(signal.evalHorizons['5D'].status, 'PENDING');
