@@ -72,9 +72,9 @@ export function computeTrendStrength(data: StockDetailData): TrendStrengthResult
     }
   }
   const rvolHeadline =
-    rvol !== null ? `${rvol.toFixed(2)}x (${summary.rvolBand})` : 'WAIT_FOR_DATA';
+    rvol !== null && rvol !== undefined ? `${rvol.toFixed(2)}x (${summary.rvolBand})` : 'WAIT_FOR_DATA';
   const rvolDetail =
-    summary.upDownVolRatio10d !== null
+    summary.upDownVolRatio10d !== null && summary.upDownVolRatio10d !== undefined
       ? `10D Up/Dn Vol: ${summary.upDownVolRatio10d.toFixed(2)}x`
       : '20-session baseline RVOL';
 
@@ -107,7 +107,7 @@ export function computeTrendStrength(data: StockDetailData): TrendStrengthResult
       ? `${gt60Sessions}/${validSessions} sess >=60%`
       : 'No delivery history';
   const delivDetail = `Cat ${summary.deliveryCategory} · 5D>=60%: ${summary.rolling5dGt60Count} · Qty ${
-    summary.delivQtyRatio !== null ? `${summary.delivQtyRatio.toFixed(2)}x` : '—'
+    summary.delivQtyRatio !== null && summary.delivQtyRatio !== undefined ? `${summary.delivQtyRatio.toFixed(2)}x` : '—'
   }`;
 
   const totalScore = Math.max(0, Math.min(100, epsScore + rvolScore + deliveryScore));
