@@ -561,12 +561,19 @@ export function buildSwingRadarTradePlan(params: {
   riskPct?: number;
 }): SwingRadarTradePlan | null {
   const atr14 = params.atr14;
-  const hasPositive = (value: number | null): boolean =>
-    typeof value === 'number' && Number.isFinite(value) && value > 0;
-  if (!hasPositive(params.closePrice) || !hasPositive(atr14)) return null;
+  if (
+    !Number.isFinite(params.closePrice) ||
+    params.closePrice <= 0 ||
+    typeof atr14 !== 'number' ||
+    !Number.isFinite(atr14) ||
+    atr14 <= 0
+  ) {
+    return null;
+  }
   if (
     params.setupType === 'PULLBACK_IN_UPTREND' &&
-    (!hasPositive(params.ema21) || !hasPositive(params.ema44))
+    (typeof params.ema21 !== 'number' || !Number.isFinite(params.ema21) || params.ema21 <= 0 ||
+      typeof params.ema44 !== 'number' || !Number.isFinite(params.ema44) || params.ema44 <= 0)
   ) {
     return null;
   }
