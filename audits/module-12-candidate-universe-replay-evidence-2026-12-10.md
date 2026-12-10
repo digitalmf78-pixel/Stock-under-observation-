@@ -42,3 +42,25 @@ If exact same-input replay cannot be run in the available environment, the gate 
 - Do not repeat the already-completed Dashboard Reload checks or the exact-head core-tier replay unless relevant inputs/source change or a regression appears.
 
 **Status: TWO CORE T3 REMOVALS ACCEPTED; FULL CANDIDATE-UNIVERSE NUMERICAL REPLAY STILL OPEN.**
+
+
+## Additional read-only code comparison — Delivery Quantity Ratio series isolation (2026-12-10)
+
+Compared `server/deliveryClassifier.ts` at baseline `4981c7fb5dcf4cd1c853d0d39132567d19768158` with current `main`. The delivery quantity classifier and ratio evaluator are materially unchanged across these refs; the series-isolation behavior predates this replay checkpoint.
+
+Verified current production path:
+- `parseBhavcopyFileIntoHistory()` creates each `DailyBhavRow` with its parsed `series` field and passes that history into `computeDeliveryQuantityRatio()`.
+- Same-symbol/same-date ingestion keeps the EQ row over a non-EQ row; duplicate EQ rows are compared, and materially conflicting EQ duplicates invalidate the daily record. The per-symbol history therefore carries the selected daily series rather than a raw mixed list of same-day board rows.
+- `classifyDeliveryQuantityRow()` accepts only EQ as a valid delivery-quantity observation. BE/BZ/SM/unknown rows become `UNKNOWN`; explicit series conflict becomes `CORRUPT`. Such rows do not enter the baseline sample.
+- The evaluator uses the prior NSE session calendar, requires minimum active observations and 75% row presence, and returns a null ratio for insufficient/corrupt evidence rather than filling missing or non-EQ sessions with zero.
+
+Regression coverage in `server/deliveryClassifier.test.ts` includes:
+- Non-EQ BE rows excluded from the EQ baseline while valid EQ observations still produce the expected ratio.
+- Same-date EQ/BE duplicate evidence rejected as `CORRUPT_DATA`.
+- Missing total traded volume and insufficient EQ coverage fail closed.
+
+**Finding:** No Delivery Quantity Ratio series-contamination defect was established in the inspected production path. The absence of an explicit pre-filter at the call site is intentional/covered by the downstream classifier and ingestion's one-row-per-symbol/session handling. No production change is indicated by this check.
+
+Related existing coverage: `server/technicalIndicators.test.ts` independently verifies selected-series RVOL isolation and EQ turnover isolation from interleaved BE/BZ rows. The current full CI #996 previously passed on the audit-ledger head; this read-only inspection did not modify code and does not itself constitute a new test run.
+
+**Boundary:** This closes only the Delivery Quantity Ratio code-level provenance subcheck. It does not supply the missing full-universe paired raw-data replay, does not close the full candidate-universe impact gate, and does not close Google AI Studio runtime Reload/archive correlation.
