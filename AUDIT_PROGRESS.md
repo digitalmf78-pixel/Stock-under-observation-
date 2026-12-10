@@ -2009,3 +2009,13 @@ Status: AUDIT-LEDGER CI #995 PASS; MODULE 12 FULL-UNIVERSE REPLAY AND AI STUDIO 
 - No production source, thresholds, ranking rules, archive data, or AI Studio state changed. No workflow was dispatched and no Google AI Studio sync occurred.
 
 Status: CI #996 PASS; REPLAY HARNESS ENTRY POINTS IDENTIFIED; FULL SAME-INPUT SELECTED-SERIES PIPELINE REPLAY NOT YET EXECUTED; AI STUDIO RUNTIME CORRELATION OPEN.
+
+
+## Module 12 — Delivery Quantity Ratio series-provenance subcheck (2026-12-10)
+
+- Read-only compared `server/deliveryClassifier.ts` at baseline `4981c7fb5dcf4cd1c853d0d39132567d19768158` and current `main`; the delivery quantity classifier/evaluator is materially unchanged.
+- Verified production ingestion attaches the parsed NSE series to each `DailyBhavRow`; same-date EQ is preferred over non-EQ, conflicting duplicate EQ rows invalidate the session, and the resulting per-symbol history is passed to `computeDeliveryQuantityRatio()`.
+- `classifyDeliveryQuantityRow()` admits only EQ observations into the delivery quantity baseline. BE/BZ/SM/unknown are classified UNKNOWN; explicit conflict is CORRUPT. Insufficient EQ evidence returns null rather than manufacturing a ratio.
+- Regression tests in `server/deliveryClassifier.test.ts` cover BE exclusion from EQ baseline, conflicting same-date EQ/BE rows, and insufficient volume/coverage. `server/technicalIndicators.test.ts` also covers selected-series RVOL and EQ turnover isolation from BE/BZ.
+- Finding: no Delivery Quantity Ratio series-contamination defect established; no production change indicated. Detail recorded in `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md` (commit `6073e833a7698b96c545aa6d91de630b238b45fa`).
+- This closes only the delivery-ratio code-level provenance subcheck. Full same-input candidate-universe stage replay and Google AI Studio runtime Reload/archive correlation remain OPEN. No thresholds, scoring, ranking, stock-selection rules, production code, or data archives changed.
