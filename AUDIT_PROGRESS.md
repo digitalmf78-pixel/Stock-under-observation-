@@ -2068,3 +2068,13 @@ Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ES
 - Final returned picks additionally fetch live Yahoo quotes via `fetchLiveYahooQuote()`. This output stage must be reported separately from deterministic pre-score candidates.
 - Important correction to the prior shorthand: no Gemini/Google GenAI invocation was found in the inspected `recommendStocksWithOpenAnalysis()` → `analyzeStockWithV3Bot()` path. The V3 analysis is rule/indicator logic using live/external data; do not label it as a Gemini-generated result without separate evidence.
 - Therefore the deterministic pre-analysis candidate pool can be audited separately, but full recommendation picks, V3 analyses, and live quote fields are not reproducible from the Bhavcopy + pipeline cache bundle alone. No code refactor was made; the recommendation path is still not isolated for paired frozen-input replay. Full replay gate remains OPEN.
+
+
+### My Swing Radar — unavailable-value display integrity audit (2026-12-10)
+- Corrected UI-only misleading fallbacks: null daily change no longer appears as 0.00%; null promoter pledge no longer appears as 0%; missing ROCE/debt-equity no longer claims a bank/finance exemption; unavailable Brent/DXY/Nifty EMA20/USD-INR/VIX states no longer appear as normal, supportive, stable, manageable, or below-EMA20 conclusions.
+- Aligned the VIX normal/manageable label to the existing UI branch (>20 is high-risk; otherwise ≤20). No risk thresholds or engine formulas changed.
+- Files: `src/components/SwingRadarView.tsx`, `src/utils/swingRadarLocalization.ts`, and `audits/my-swing-radar-unavailable-value-display-2026-12-10.md`.
+- Source mapping confirmed absent fundamental fields are null in `server/swingRadarEngine.ts`; UI item contracts explicitly permit nulls. No selection/scoring/sizing changes.
+- Exact-head full CI and PR review pending; AI Studio sync only after merge and CI pass.
+
+Status: UI NULL/UNAVAILABLE VALUE DISPLAY FIXED ON PR BRANCH; CI PENDING.
