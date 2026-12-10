@@ -409,25 +409,25 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
               >
                 C {activeMeta.close.toFixed(2)}
               </span>
-              {activeMeta.volume !== null && (
+              {typeof activeMeta.volume === 'number' && Number.isFinite(activeMeta.volume) && activeMeta.volume >= 0 && (
                 <span>Vol {formatVolumeShares(activeMeta.volume)}</span>
               )}
-              {activeMeta.delivPer !== null && (
+              {typeof activeMeta.delivPer === 'number' && Number.isFinite(activeMeta.delivPer) && activeMeta.delivPer >= 0 && activeMeta.delivPer <= 100 && (
                 <span className="text-blue-700">Deliv {activeMeta.delivPer.toFixed(1)}%</span>
               )}
-              {activeMeta.turnoverLacs !== null && (
+              {typeof activeMeta.turnoverLacs === 'number' && Number.isFinite(activeMeta.turnoverLacs) && activeMeta.turnoverLacs >= 0 && (
                 <span>Turn ₹{(activeMeta.turnoverLacs / 100).toFixed(2)}Cr</span>
               )}
-              {activeMeta.ema20 !== null && (
+              {typeof activeMeta.ema20 === 'number' && Number.isFinite(activeMeta.ema20) && activeMeta.ema20 > 0 && (
                 <span className="text-sky-700">E20 {activeMeta.ema20.toFixed(1)}</span>
               )}
-              {activeMeta.ema21 !== null && (
+              {typeof activeMeta.ema21 === 'number' && Number.isFinite(activeMeta.ema21) && activeMeta.ema21 > 0 && (
                 <span className="text-emerald-700">E21 {activeMeta.ema21.toFixed(1)}</span>
               )}
-              {activeMeta.ema44 !== null && (
+              {typeof activeMeta.ema44 === 'number' && Number.isFinite(activeMeta.ema44) && activeMeta.ema44 > 0 && (
                 <span className="text-violet-700">E44 {activeMeta.ema44.toFixed(1)}</span>
               )}
-              {activeMeta.ema50 !== null && (
+              {typeof activeMeta.ema50 === 'number' && Number.isFinite(activeMeta.ema50) && activeMeta.ema50 > 0 && (
                 <span className="text-slate-600">E50 {activeMeta.ema50.toFixed(1)}</span>
               )}
             </>
