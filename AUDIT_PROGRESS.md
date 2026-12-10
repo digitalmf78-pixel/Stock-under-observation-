@@ -1900,3 +1900,14 @@ Status: SCHEDULED ARCHIVE WORKFLOW-TO-MAIN-COMMIT PROOF PASS (2026-12-08 DATA); 
 - Change boundary: two source files changed in PR #46; no scanner selection rules, thresholds, ranking logic, or new features changed. Google AI Studio sync has NOT been performed; user must pull/sync from GitHub and verify the live AI Studio app separately.
 
 Status: HISTORICAL SIGNAL EQ-SERIES CONTINUITY FIX MERGED; CI VERIFIED. Google AI Studio runtime verification remains NOT DONE.
+
+
+## Open legacy PR triage — 2026-12-10
+
+- Open PR inventory after PR #46 merge: #42, #30, #26, #9. These are not treated as merge-ready merely because their historical CI runs passed.
+- PR #42 (Module 6 technical-history session continuity): old head f221f529 is 48 commits behind current main and GitHub reports mergeable=false. Its historical CI #481 passed, but source review found the proposed generic getTechnicalTradedHistory replacement removes the existing selected-series filter at technical consumers; the helper itself accepts any non-unknown series, including BE/BZ. Its regression test does not cover mixed EQ/BE/BZ history. Do NOT merge as-is. A corrected, current-main-based fix requires a distinct focused review and tests preserving selected-series isolation while handling archive gaps/invalid evidence.
+- PR #9 (Bhavcopy collection): 173 commits behind current main, mergeable=false; broad 24-commit branch overlaps later archive/data-quality work. Historical CI #80 passed, but this is not proof against current main. Do not merge as-is; only revisit if a current-main regression identifies a still-missing fix.
+- PR #26 changes FINAL ENTRY fundamental coverage gates and the displayed selection condition. This is stock-selection behavior and is outside the current bug-fix-only/no-rule-change authorization. Do not merge.
+- PR #30 adds historical event-study calculation foundations, which is a new feature and remains outside current scope. Do not merge.
+
+Status: LEGACY PR TRIAGE RECORDED. No PRs #42/#9/#26/#30 merged or closed. PR #42 technical continuity proposal requires a corrected implementation before it can be considered fixed.
