@@ -1,5 +1,10 @@
 import type { PaperTradeMarked } from '../types/trading.ts';
 
+/** Win classification shared with the journal cards: breakeven is not a win. */
+export function isPositiveRealizedPaperPnl(realizedPnlInr: number | null): boolean {
+  return (realizedPnlInr ?? 0) > 0;
+}
+
 export interface TodayPaperPnlSummary {
   realizedPnlInr: number | null;
   realizedRoiPct: number | null;
