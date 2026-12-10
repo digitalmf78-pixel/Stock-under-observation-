@@ -1888,3 +1888,15 @@ Status: UI COUNT LABEL RECONCILIATION PASS; API FIELD NAMING / WHOLE-UNIVERSE EX
 - No files were modified by this audit, no workflow was dispatched by the assistant, no secrets were accessed/changed, no production code or thresholds changed, and Google AI Studio was not synced.
 
 Status: SCHEDULED ARCHIVE WORKFLOW-TO-MAIN-COMMIT PROOF PASS (2026-12-08 DATA); 220-FILE INVENTORY / 50 MiB CAP PASS; 2026-12-09 EOD ARCHIVE COMMIT PENDING NEXT SUCCESSFUL POST-PUBLICATION RUN. Module 12 remains IN_PROGRESS because the full candidate-universe impact and 2026-12-09 EOD/runtime reconciliation gates remain open.
+
+
+## Historical Signal Outcomes — EQ-series continuity audit (2026-12-10)
+
+- Scope: distinct signal-history audit slice; this does not reopen completed Modules 1–12. Inspected historical CSV signals, persisted per-session generated signals, newly generated entries, synchronous and asynchronous outcome evaluators, NSE history parsing, and the /api/signals query path.
+- Confirmed defect: both synchronous and asynchronous forward-outcome evaluators could count valid-close BE/BZ rows as future EQ sessions. Regression fixture now proves parsed BE/BZ bars do not mature an EQ-origin signal's 5D/10D/20D horizons.
+- Confirmed defect: merged signal reconstruction used the symbol's latest-series eligibility gate for historical records. That could discard a valid historical EQ signal after a later EQ→BE/BZ transition. All three merge sources (historical CSV, persisted generated sessions, and newly generated entries) now use date-specific historical EQ eligibility while retaining the official current NSE security-master Mainboard EQ and ETF/fund exclusions.
+- Real archive evidence: VENUSREM demonstrates an EQ→BE→EQ historical series transition. Persisted signal base-close reconciliation was sampled across four EOD dates (Nov 25, 26, 27, 30): 2,177/2,177 matched official Bhavcopy EQ CLOSE_PRICE, with zero mismatches. This is a four-date sample, not an all-history claim.
+- Validation: PR #46 (Fix signal outcome series continuity) merged to main after Main CI #958 PASS (Typecheck, Lint, NSE Security Master validation, all unit/regression tests, application build); focused Dashboard refresh #206 PASS; focused EMA21/RSI14 #427 PASS. Merge commit: cdab41c955168c14c2582b0d8e71aa533d12e183.
+- Change boundary: two source files changed in PR #46; no scanner selection rules, thresholds, ranking logic, or new features changed. Google AI Studio sync has NOT been performed; user must pull/sync from GitHub and verify the live AI Studio app separately.
+
+Status: HISTORICAL SIGNAL EQ-SERIES CONTINUITY FIX MERGED; CI VERIFIED. Google AI Studio runtime verification remains NOT DONE.
