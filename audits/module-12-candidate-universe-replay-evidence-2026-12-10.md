@@ -97,3 +97,16 @@ Isolation observation: the engine's direct readers shown above accept/use its `r
 Scope limit: this is a verified dependency map for the `NsePipelineEngine` screener-row and signal initialization path, not proof that every dependency of the outer recommendation/pre-analysis/ranking function has been enumerated. The full call graph for the recommendation layer, its sector/ranking inputs, and any AI/live-quote-dependent analysis still needs separate verification. No full-universe replay or stage counts are claimed. Replay gate remains OPEN until that call graph and a byte-identical complete bundle are established.
 
 No production source, scanner rules, thresholds, scoring, ranking, archive data, or runtime settings were changed.
+
+
+## My Swing Radar call-path dependency trace (2026-12-10)
+
+The current-main call path is `NsePipelineEngine.getSwingRadarSummary()` → `computeSwingRadarSummary()` in `server/swingRadarEngine.ts`. The caller passes the engine's actual `screenerRows`, `fundamentalsBySymbol`, `historyBySymbol`, `niftyBenchmarkBars`, `catalystEventsBySymbol`, cached news URL map, and `nseSecurityMasterBySymbol`. This confirms the feature is not an independent raw-data source: its stock/technical/fundamental inputs originate from the NsePipelineEngine bundle already mapped above.
+
+The Swing Radar calculation then applies the existing liquid-universe helper and strict `STRONG_PASS` fundamental gate, calculates 1M/3M returns and sector leadership from supplied history/Nifty data, and uses supplied cached catalyst/news events for risk and positive-catalyst flags. No selection rule was changed during this trace.
+
+Important replay control: `getSwingRadarSummary()` accepts an explicit `macroDashboard`. If omitted, it calls `getOpenMacroAndNewsDashboard()`, which can refresh live macro/news sources and reads the Yahoo cache used for 200-DMA breadth (`data/research/bot_yahoo_cache.json`). A deterministic same-input replay must inject one frozen `macroDashboard` snapshot into both variants; otherwise macro/network/cache drift would confound the comparison. The engine also receives the frozen Nifty bars, security-master map, histories, and catalyst/news maps from the isolated pipeline instance.
+
+Therefore the complete replay bundle must additionally preserve `data/research/bot_yahoo_cache.json` for provenance (even if the macro response is injected), and the replay harness must explicitly supply the same captured `macroDashboard` to both code variants. The outer AI/live-quote V3 analysis remains separate and must not be counted as deterministic Swing Radar candidate selection.
+
+No full-universe replay has yet been executed and no stage counts are claimed. Full replay remains OPEN pending creation/verification of the complete byte-identical bundle and separate clones for both variants. No production code, thresholds, scanner rules, ranking logic, or runtime settings changed.
