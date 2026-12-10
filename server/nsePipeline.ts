@@ -587,9 +587,17 @@ export class NsePipelineEngine {
     if (!['EQ', 'BE', 'BZ'].includes(selectedSeries)) return [];
 
     const { unavailableSessionDates } = this.getTurnoverSessionEvidence();
+    const firstObservedDate = history.reduce(
+      (earliest, row) => (row.date < earliest ? row.date : earliest),
+      asOfDate
+    );
     let resetAfterDate = '';
     for (const date of unavailableSessionDates) {
-      if (date <= asOfDate && date > resetAfterDate) resetAfterDate = date;
+      // A missing market archive before this symbol's first observed row is pre-listing
+      // history, not a continuity break for the symbol.
+      if (date >= firstObservedDate && date <= asOfDate && date > resetAfterDate) {
+        resetAfterDate = date;
+      }
     }
     for (const row of history) {
       if (
