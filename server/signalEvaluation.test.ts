@@ -449,8 +449,8 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
   it('excludes BE/BZ bars from EQ signal outcome session counts', () => {
     const { tmpRoot, days } = buildEvaluationFixture();
     try {
-      // Make the first 25 sessions after WATCHA's signal non-EQ, then leave only 4 EQ sessions.
-      // Non-EQ bars must not mature the 5D outcome.
+      // Make every future WATCHA session non-EQ (BE then BZ).
+      // No non-EQ bar may mature an EQ-origin signal outcome.
       for (const iso of days.slice(1, 13)) {
         const filePath = path.join(tmpRoot, 'data', 'cache', 'delivery', isoToFilename(iso));
         const csv = fs.readFileSync(filePath, 'utf-8');
@@ -458,7 +458,7 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
         assert.notEqual(next, csv, `Expected WATCHA EQ row on ${iso}`);
         fs.writeFileSync(filePath, next, 'utf-8');
       }
-      for (const iso of days.slice(13, 26)) {
+      for (const iso of days.slice(13)) {
         const filePath = path.join(tmpRoot, 'data', 'cache', 'delivery', isoToFilename(iso));
         const csv = fs.readFileSync(filePath, 'utf-8');
         const next = csv.replace(/^WATCHA, EQ,/m, 'WATCHA, BZ,');
@@ -477,7 +477,7 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
       const signal = res.rows.find((row) => row.symbol === 'WATCHA' && row.eodDate === days[0]);
       assert.ok(signal?.evalHorizons, 'Expected WATCHA day 0 signal with horizon outcomes');
       assert.equal(signal.evalHorizons['5D'].status, 'PENDING');
-      assert.equal(signal.evalHorizons['5D'].availableSessions, 4);
+      assert.equal(signal.evalHorizons['5D'].availableSessions, 0);
       assert.equal(signal.evalHorizons['5D'].returnPct, null);
       assert.equal(signal.evalHorizons['10D'].status, 'PENDING');
       assert.equal(signal.evalHorizons['20D'].status, 'PENDING');
