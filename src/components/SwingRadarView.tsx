@@ -1278,7 +1278,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
                       <span>
                         {ui.rs1mShort}{' '}
-                        <strong className={`font-mono ${(item.rs1mPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <strong className={`font-mono ${typeof item.rs1mPct === 'number' && Number.isFinite(item.rs1mPct) ? item.rs1mPct >= 0 ? 'text-emerald-700' : 'text-rose-700' : 'text-slate-500'}`}>
                           {item.rs1mPct !== null && item.rs1mPct !== undefined
                             ? `${item.rs1mPct >= 0 ? '+' : ''}${item.rs1mPct.toFixed(1)}%`
                             : 'N/A'}
@@ -1287,7 +1287,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span>·</span>
                       <span>
                         {ui.rs3mShort}{' '}
-                        <strong className={`font-mono ${(item.rs3mPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        <strong className={`font-mono ${typeof item.rs3mPct === 'number' && Number.isFinite(item.rs3mPct) ? item.rs3mPct >= 0 ? 'text-emerald-700' : 'text-rose-700' : 'text-slate-500'}`}>
                           {item.rs3mPct !== null && item.rs3mPct !== undefined
                             ? `${item.rs3mPct >= 0 ? '+' : ''}${item.rs3mPct.toFixed(1)}%`
                             : 'N/A'}
