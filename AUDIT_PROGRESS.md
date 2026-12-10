@@ -1946,3 +1946,18 @@ Status: SCHEDULED ARCHIVE PERSISTENCE PASS THROUGH 2026-12-09; AI STUDIO RELOAD-
 - No scanner rules, thresholds, selection behavior, features, or app data were changed.
 
 Status: AUDIT LEDGER COMMIT CI #968 PASS; MODULE 12 RUNTIME / FULL-UNIVERSE EVIDENCE GATES REMAIN OPEN.
+
+
+## Module 10 — Stock Action Plan risk-input integrity follow-up (2026-12-10)
+
+- This is a targeted follow-up to the completed Module 10 Entry / SL / Target / R:R audit, not a re-audit of its baseline.
+- Fixed fabricated Buy Zone / Max Chase values when EMA21 is missing; these levels now remain unavailable without the actual EMA21 input.
+- Removed percentage-derived stop-loss fallbacks. Only a supplied suggested stop or a valid recorded U-Turn stop can populate the action plan.
+- Enforced a valid long-risk plan before BUY_IN_ZONE and applied stop-loss invalidation to EOD and live reference prices.
+- Aligned strong-delivery acceptance with current categories A_AND_B / A_ONLY; legacy B_ONLY is not accepted. Five-session delivery rule and all selection thresholds remain unchanged.
+- Removed Stock Detail's closePrice × 0.93 Risk Calculator fallback. Size Position is disabled unless the displayed plan has valid entry, stop-loss, and target.
+- Files changed: src/utils/stockActionPlan.ts, src/components/StockDetailView.tsx, tests/stockActionPlanAndChartData.test.ts.
+- Regression coverage added for missing EMA21, missing sourced stop, EOD stop breach, and legacy B_ONLY.
+- PR #55 merged after exact-head CI and focused workflow passed. Main CI run 48557798537 SUCCESS (NSE Security Master validation, Typecheck, Lint, unit/regression tests, Build); focused EMA21 / RSI14 run 48557798508 SUCCESS (independent build and focused tests).
+- Merge commit: 363ff098fb560e34b93cefe652e9e56300dccbf7. Audit detail: audits/module-10-stock-action-plan-risk-integrity-2026-12-10.md (audit record commit 1741bba314dc3c5dcf2313e6cac040270c56dd46).
+- Status: FIX MERGED; EXACT-HEAD FULL CI + FOCUSED CI GREEN. Do not repeat this follow-up unless the relevant files/dependencies change, a regression appears, or the user explicitly requests re-audit. Google AI Studio sync/runtime verification remains NOT DONE.
