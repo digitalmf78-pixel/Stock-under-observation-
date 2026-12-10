@@ -27,6 +27,6 @@ Read-only audit of the existing My Swing Radar trade-plan generation, presentati
 ## Validation
 PR #56: https://github.com/digitalmf78-pixel/Stock-under-observation-/pull/56
 
-The first CI attempt identified TypeScript narrowing issues after making the plan nullable. Those were corrected. The latest CI run and focused checks are being validated before merge. Do not treat earlier failed runs on the pre-fix commit as the final result.
+The first CI attempt identified TypeScript narrowing issues after making the plan nullable. Those were corrected. Final exact-head CI #1011 passed: NSE Security Master validation, Typecheck, Lint, unit/regression tests, and application Build. Focused Paper Trading integrity #226 passed, and focused EMA21/RSI14 audit #448 passed. PR #56 was merged to `main` at `0d7d5bdc30251a17da5c580fd49fbf6b78dbd0bb`. Earlier failed runs were on superseded commits.
 
 Google AI Studio was not accessed or synced. After merge, the user must manually sync/pull the GitHub changes into Google AI Studio and verify the My Swing Radar view there.
