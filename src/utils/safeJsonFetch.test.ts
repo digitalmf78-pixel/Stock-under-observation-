@@ -20,6 +20,7 @@ describe('safeJsonFetch', () => {
       status: 200,
       headers: { 'content-type': 'text/html; charset=utf-8' },
     });
+    Object.defineProperty(res, 'url', { value: 'https://preview.example/api/scanner/status' });
 
     await assert.rejects(
       () => parseJsonResponseSafe(res),
@@ -27,6 +28,8 @@ describe('safeJsonFetch', () => {
         assert.equal(err.name, 'Error');
         assert.match(err.message, /HTML page instead of JSON/i);
         assert.match(err.message, /HTTP 200/);
+        assert.match(err.message, /content-type: text\/html; charset=utf-8/i);
+        assert.match(err.message, /https:\/\/preview\.example\/api\/scanner\/status/);
         return true;
       }
     );
