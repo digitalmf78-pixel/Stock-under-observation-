@@ -365,7 +365,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   : 'N/A'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                {data.marketRegime?.brentCrude?.bias === 'DATA NOT AVAILABLE'
+                {!data.marketRegime?.brentCrude?.bias || data.marketRegime.brentCrude.bias === 'DATA NOT AVAILABLE'
                   ? 'N/A'
                   : data.marketRegime?.brentCrude?.bias === 'SEVERE_RISK'
                     ? ui.crudeSevere
@@ -399,7 +399,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   : 'N/A'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                {data.marketRegime?.dxy?.bias === 'DATA NOT AVAILABLE'
+                {!data.marketRegime?.dxy?.bias || data.marketRegime.dxy.bias === 'DATA NOT AVAILABLE'
                   ? 'N/A'
                   : data.marketRegime?.dxy?.bias === 'STRONG_RISK'
                     ? ui.dxyRisk
@@ -1008,7 +1008,9 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       </div>
                       <div
                         className={`text-xs font-semibold font-mono ${
-                          (item.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                          typeof item.changePct === 'number' && Number.isFinite(item.changePct)
+                            ? item.changePct >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            : 'text-slate-500'
                         }`}
                       >
                         {typeof item.changePct === 'number' && Number.isFinite(item.changePct)
