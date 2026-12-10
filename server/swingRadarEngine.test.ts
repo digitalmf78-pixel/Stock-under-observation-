@@ -197,7 +197,7 @@ function makeScreenerRow(overrides: Partial<ScreenerRow> & { symbol: string }): 
     marketCapInr: (overrides.marketCapCr ?? 25000) * 1e7,
     marketCapCategory: overrides.marketCapCategory ?? 'LARGE_CAP',
     rsi14: overrides.rsi14 ?? 58,
-    atr14: overrides.atr14 ?? 12,
+    atr14: overrides.atr14 === undefined ? 12 : overrides.atr14,
     atrPct: 2.4,
     suggestedStopLoss: 470,
     suggestedStopPct: 6.0,
@@ -391,6 +391,7 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
     assert.equal(item.symbol, 'TITAN');
     assert.equal(item.setupType, 'PULLBACK_IN_UPTREND');
     assert.equal(item.actionStance, 'BUY_IN_ZONE');
+    assert.ok(item.tradePlan);
     assert.equal(item.tradePlan.riskRewardRatio, 2.0);
     assert.ok(item.tradePlan.stopLoss < item.tradePlan.idealEntry);
     assert.ok(item.tradePlan.target1 > item.tradePlan.idealEntry);
@@ -562,6 +563,7 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       portfolioCapitalInr: 100_000,
     });
 
+    assert.ok(plan);
     assert.equal(plan.idealEntry, 1000);
     assert.ok(plan.stopLoss >= 920 && plan.stopLoss <= 975);
     assert.equal(plan.riskRewardRatio, 2.0);
@@ -570,6 +572,85 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
     // Risk qty = 1000 INR / riskPerShare
     assert.equal(plan.suggestedQuantity, Math.floor(1000 / plan.riskPerShare));
     assert.equal(plan.holdingWindow, '2–6 Weeks (Calm Swing)');
+  });
+
+  it('fails closed when validated ATR or required pullback EMAs are unavailable', () => {
+    assert.equal(
+      buildSwingRadarTradePlan({
+        closePrice: 1000,
+        setupType: 'TIGHT_BASE_BREAKOUT',
+        ema21: null,
+        ema44: null,
+        atr14: null,
+      }),
+      null
+    );
+    assert.equal(
+      buildSwingRadarTradePlan({
+        closePrice: 1000,
+        setupType: 'PULLBACK_IN_UPTREND',
+        ema21: null,
+        ema44: 950,
+        atr14: 25,
+      }),
+      null
+    );
+  });
+
+  it('never forces a one-share quantity beyond risk/capital caps and scales fractional regime quantities down', () => {
+    const capitalCapPlan = buildSwingRadarTradePlan({
+      closePrice: 30_000,
+      setupType: 'TIGHT_BASE_BREAKOUT',
+      ema21: null,
+      ema44: null,
+      atr14: 300,
+      portfolioCapitalInr: 100_000,
+    });
+    assert.ok(capitalCapPlan);
+    assert.equal(capitalCapPlan.baseSuggestedQuantity, 0);
+    assert.equal(capitalCapPlan.suggestedQuantity, 0);
+    assert.equal(capitalCapPlan.capitalRequired, 0);
+    assert.equal(capitalCapPlan.maxRiskInr, 0);
+
+    const riskCapPlan = buildSwingRadarTradePlan({
+      closePrice: 20_000,
+      setupType: 'TIGHT_BASE_BREAKOUT',
+      ema21: null,
+      ema44: null,
+      atr14: 1000,
+      portfolioCapitalInr: 100_000,
+    });
+    assert.ok(riskCapPlan);
+    assert.equal(riskCapPlan.baseSuggestedQuantity, 0);
+    assert.equal(riskCapPlan.suggestedQuantity, 0);
+
+    const halfSizePlan = buildSwingRadarTradePlan({
+      closePrice: 20_000,
+      setupType: 'TIGHT_BASE_BREAKOUT',
+      ema21: null,
+      ema44: null,
+      atr14: 300,
+      portfolioCapitalInr: 100_000,
+      positionSizeMultiplier: 0.5,
+    });
+    assert.ok(halfSizePlan);
+    assert.equal(halfSizePlan.baseSuggestedQuantity, 1);
+    assert.equal(halfSizePlan.suggestedQuantity, 0);
+  });
+
+  it('reports the actual reward/risk when a U-Turn target replaces the standard 3R target', () => {
+    const plan = buildSwingRadarTradePlan({
+      closePrice: 1650,
+      setupType: 'U_TURN_BOTTOM',
+      ema21: null,
+      ema44: null,
+      atr14: 30,
+      uTurnTarget: 1850,
+    });
+    assert.ok(plan);
+    assert.equal(plan.target2, 1850);
+    assert.equal(plan.target2RewardRisk, Number(((1850 - 1650) / plan.riskPerShare).toFixed(2)));
+    assert.equal(plan.exitPlaybook?.[1].rewardLabel, `+${plan.target2RewardRisk}R (1:${plan.target2RewardRisk})`);
   });
 
   it('computes live Swing Radar via NsePipelineEngine on cached Bhavcopy archive', async () => {
@@ -591,6 +672,7 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
 
     for (const item of summary.items) {
       assert.ok(['U_TURN_BOTTOM', 'PULLBACK_IN_UPTREND', 'TIGHT_BASE_BREAKOUT'].includes(item.setupType));
+      if (!item.tradePlan) continue;
       assert.ok(item.tradePlan.idealEntry > 0);
       assert.ok(item.tradePlan.stopLoss < item.tradePlan.idealEntry);
       assert.ok(item.tradePlan.target1 > item.tradePlan.idealEntry);
@@ -650,7 +732,9 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
     // Uses real 1M RS (+8.4), NOT (0.5 - 2.4 = -1.9)
     assert.equal(deploySummary.items[0].relativeStrengthScore, 8.4);
 
-    const deployQty = deploySummary.items[0].tradePlan.suggestedQuantity;
+    const deployPlan = deploySummary.items[0].tradePlan;
+    assert.ok(deployPlan);
+    const deployQty = deployPlan.suggestedQuantity;
     assert.ok(deployQty > 1);
 
     const cautionSummary = computeSwingRadarSummary({
@@ -660,9 +744,10 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       macroDashboard: makeMockMacroDashboard({ regimeVerdict: 'CAUTION_50_PCT', positionSizeMultiplier: 0.5 }),
     });
     const cautionPlan = cautionSummary.items[0].tradePlan;
+    assert.ok(cautionPlan);
     assert.equal(cautionPlan.positionSizeMultiplier, 0.5);
     assert.equal(cautionPlan.baseSuggestedQuantity, deployQty);
-    assert.equal(cautionPlan.suggestedQuantity, Math.max(1, Math.floor(deployQty * 0.5)));
+    assert.equal(cautionPlan.suggestedQuantity, Math.floor(deployQty * 0.5));
 
     const hardStopSummary = computeSwingRadarSummary({
       screenerRows: [titanRow],
@@ -671,6 +756,7 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       macroDashboard: makeMockMacroDashboard({ regimeVerdict: 'HARD_STOP', positionSizeMultiplier: 0 }),
     });
     assert.equal(hardStopSummary.counts.activeActionableSetups, 0);
+    assert.ok(hardStopSummary.items[0].tradePlan);
     assert.equal(hardStopSummary.items[0].tradePlan.suggestedQuantity, 0);
   });
 
@@ -685,6 +771,7 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       portfolioCapitalInr: 500_000,
       riskPct: 1.5,
     });
+    assert.ok(customPlan);
     assert.equal(customPlan.riskPctUsed, 1.5);
     assert.equal(
       customPlan.suggestedQuantity,
@@ -873,8 +960,8 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
     // News URL preserved in recentItems
     assert.equal(leadItem?.catalystsAndAnnouncements.recentItems?.[0]?.url, 'https://example.com/leadco-order');
     // Risk % & exit playbook
-    assert.equal(leadItem?.tradePlan.riskPctUsed, 1.5);
-    assert.equal(leadItem?.tradePlan.exitPlaybook?.length, 3);
+    assert.equal(leadItem?.tradePlan?.riskPctUsed, 1.5);
+    assert.equal(leadItem?.tradePlan?.exitPlaybook?.length, 3);
     // Historical setup backtest populated with non-fabricated status
     assert.ok(leadItem?.historicalBacktest);
     assert.ok(['VERIFIED', 'INSUFFICIENT_DATA'].includes(leadItem?.historicalBacktest?.status ?? ''));
