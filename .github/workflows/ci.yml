@@ -41,3 +41,9 @@ jobs:
 
       - name: Build application
         run: bun run build
+
+      - name: Verify production server runner is installed
+        run: |
+          bun install --production --frozen-lockfile
+          test -x node_modules/.bin/tsx
+          node_modules/.bin/tsx --version
