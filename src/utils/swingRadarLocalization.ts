@@ -518,6 +518,7 @@ export function localizeRegimeBanner(summary: SwingRadarSummary, lang: AppLangua
 }
 
 export function localizeSwingRadarItem(item: SwingRadarItem, lang: AppLanguage) {
+  const tradePlan = item.tradePlan;
   if (lang === 'en') {
     return {
       setupTitle: item.setupTitle,
@@ -537,7 +538,7 @@ export function localizeSwingRadarItem(item: SwingRadarItem, lang: AppLanguage) 
       relativeStrengthLabel: item.relativeStrengthLabel,
       compressionDetail: item.compressionDetail,
       fundamentalSummary: item.fundamentalSummary,
-      scaleInNote: item.tradePlan.scaleInNote,
+      scaleInNote: tradePlan?.scaleInNote || '',
       upcomingResultNote:
         item.upcomingResult &&
         Number.isFinite(item.upcomingResult.daysToResult) &&
@@ -709,10 +710,13 @@ export function localizeSwingRadarItem(item: SwingRadarItem, lang: AppLanguage) 
       ? `मजबूत फंडामेंटल प्रोफाइल (${[roeTxt, roceTxt, deTxt].filter(Boolean).join(', ')})`
       : `Strong Fundamental Profile (${[roeTxt, roceTxt, deTxt].filter(Boolean).join(', ')})`;
 
-  const scaleInNote =
-    lang === 'hi'
-      ? `Target 1 (₹${item.tradePlan.target1}) आने पर Stop-Loss को खरीद भाव (₹${item.tradePlan.idealEntry}) पर ले आएँ और Target 2 व 3 के लिए और शेयर जोड़ें (Pyramid)।`
-      : `Target 1 (₹${item.tradePlan.target1}) hit hone par Stop-Loss ko Cost (₹${item.tradePlan.idealEntry}) par trail karein aur Target 2 & 3 ke liye quantity add (Pyramid) karein.`;
+  const scaleInNote = !tradePlan
+    ? lang === 'hi'
+      ? 'सत्यापित ATR(14)/EMA डेटा उपलब्ध नहीं है; ट्रेड प्लान नहीं बनाया गया।'
+      : 'Validated ATR(14)/EMA data unavailable; no trade plan generated.'
+    : lang === 'hi'
+      ? `Target 1 (₹${tradePlan.target1}) आने पर Stop-Loss को खरीद भाव (₹${tradePlan.idealEntry}) पर ले आएँ और Target 2 व 3 के लिए और शेयर जोड़ें (Pyramid)।`
+      : `Target 1 (₹${tradePlan.target1}) hit hone par Stop-Loss ko Cost (₹${tradePlan.idealEntry}) par trail karein aur Target 2 & 3 ke liye quantity add (Pyramid) karein.`;
 
   let upcomingResultNote = '';
   if (

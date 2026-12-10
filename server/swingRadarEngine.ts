@@ -559,7 +559,25 @@ export function buildSwingRadarTradePlan(params: {
   portfolioCapitalInr?: number;
   positionSizeMultiplier?: number;
   riskPct?: number;
-}): SwingRadarTradePlan {
+}): SwingRadarTradePlan | null {
+  const atr14 = params.atr14;
+  if (
+    !Number.isFinite(params.closePrice) ||
+    params.closePrice <= 0 ||
+    typeof atr14 !== 'number' ||
+    !Number.isFinite(atr14) ||
+    atr14 <= 0
+  ) {
+    return null;
+  }
+  if (
+    params.setupType === 'PULLBACK_IN_UPTREND' &&
+    (typeof params.ema21 !== 'number' || !Number.isFinite(params.ema21) || params.ema21 <= 0 ||
+      typeof params.ema44 !== 'number' || !Number.isFinite(params.ema44) || params.ema44 <= 0)
+  ) {
+    return null;
+  }
+
   const capital = Math.max(25_000, params.portfolioCapitalInr ?? 100_000);
   const rawRiskPct = params.riskPct;
   const riskPctUsed =
@@ -576,18 +594,18 @@ export function buildSwingRadarTradePlan(params: {
       : 1.0;
 
   const idealEntry = round2(params.closePrice);
-  const defaultAtr = params.atr14 && params.atr14 > 0 ? params.atr14 : params.closePrice * 0.025;
-  const safeAtr = Math.max(params.closePrice * 0.015, Math.min(params.closePrice * 0.06, defaultAtr));
+  const safeAtr = Math.max(params.closePrice * 0.015, Math.min(params.closePrice * 0.06, atr14));
 
   let entryLow: number;
   let entryHigh: number;
   let stopLoss: number;
 
   if (params.setupType === 'PULLBACK_IN_UPTREND') {
-    const emaSupport = params.ema21 ?? params.closePrice * 0.985;
+    const emaSupport = params.ema21 as number;
+    const ema44Support = params.ema44 as number;
     entryLow = round2(Math.min(params.closePrice, emaSupport));
     entryHigh = round2(params.closePrice * 1.01);
-    stopLoss = round2(Math.min(entryLow - safeAtr, (params.ema44 ?? params.closePrice * 0.95) * 0.99));
+    stopLoss = round2(Math.min(entryLow - safeAtr, ema44Support * 0.99));
   } else if (params.setupType === 'U_TURN_BOTTOM') {
     entryLow = round2(params.closePrice * 0.985);
     entryHigh = round2(params.closePrice * 1.015);
@@ -603,6 +621,7 @@ export function buildSwingRadarTradePlan(params: {
   const minSlDistance = idealEntry * 0.025;
   const maxSlDistance = idealEntry * 0.08;
   let riskPerShare = idealEntry - stopLoss;
+  if (!Number.isFinite(riskPerShare) || riskPerShare <= 0) return null;
   if (riskPerShare < minSlDistance) {
     stopLoss = round2(idealEntry - minSlDistance);
     riskPerShare = idealEntry - stopLoss;
@@ -617,18 +636,19 @@ export function buildSwingRadarTradePlan(params: {
     params.uTurnTarget && params.uTurnTarget > target1
       ? round2(params.uTurnTarget)
       : round2(idealEntry + 3.0 * riskPerShare);
+  const target2RewardRisk = round2((target2 - idealEntry) / riskPerShare);
   const target3 = round2(idealEntry + 4.5 * riskPerShare);
   const target3RewardRisk = 4.5;
   const scaleInTriggerPrice = target1;
   const scaleInNote = `Hit Target 1 (₹${target1}) -> Trail Stop-Loss to Cost (₹${idealEntry}) & Scale-In (Pyramid) for Target 2 & 3`;
 
-  const riskQty = Math.max(1, Math.floor(maxRiskBudgetInr / riskPerShare));
-  const maxCapQty = Math.max(1, Math.floor(maxPositionCapital / idealEntry));
+  const riskQty = Math.floor(maxRiskBudgetInr / riskPerShare);
+  const maxCapQty = Math.floor(maxPositionCapital / idealEntry);
   const baseSuggestedQuantity = Math.min(riskQty, maxCapQty);
   const suggestedQuantity =
     effectiveMultiplier <= 0
       ? 0
-      : Math.max(1, Math.floor(baseSuggestedQuantity * effectiveMultiplier));
+      : Math.floor(baseSuggestedQuantity * effectiveMultiplier);
   const capitalRequired = round2(suggestedQuantity * idealEntry);
   const maxRiskInr = round2(suggestedQuantity * riskPerShare);
 
@@ -643,7 +663,7 @@ export function buildSwingRadarTradePlan(params: {
     {
       stage: 2,
       triggerPrice: target2,
-      rewardLabel: '+3R (1:3)',
+      rewardLabel: `+${target2RewardRisk}R (1:${target2RewardRisk})`,
       sellPct: 35,
       trailStopTo: `₹${target1} (Target 1 / EMA21)`,
     },
@@ -663,6 +683,7 @@ export function buildSwingRadarTradePlan(params: {
     stopLoss,
     target1,
     target2,
+    target2RewardRisk,
     target3,
     target3RewardRisk,
     scaleInTriggerPrice,

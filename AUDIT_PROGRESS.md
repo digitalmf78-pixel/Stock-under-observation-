@@ -2048,3 +2048,12 @@ Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ES
 - If no explicit `macroDashboard` is supplied, the caller invokes live `getOpenMacroAndNewsDashboard()`; that path can fetch external macro/news data and reads `data/research/bot_yahoo_cache.json` for 200-DMA breadth. Deterministic replay must inject the same frozen macro-dashboard object into both variants and preserve all other supplied maps/inputs.
 - This traces the My Swing Radar calculation path but does not constitute a completed full-universe replay. Full same-input replay and Google AI Studio runtime correlation remain OPEN. No production logic or scanner rules changed.
 - Detail: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
+
+
+### My Swing Radar — Trade Plan Integrity (2026-12-10)
+- Confirmed and fixed in PR #56: synthetic ATR/EMA fallbacks had been displayed as exact trade levels; position sizing forced a minimum one share even beyond risk/capital caps; U-Turn Target 2 could be mislabeled as 1:3 R:R.
+- Fix: fail closed when required indicator evidence is missing; nullable plan + UI action guards; strict risk-budget/25%-capital quantity floors and exact regime scaling; dynamic Target 2 R:R in UI/chart/playbook.
+- Regression tests added for missing ATR/EMA, risk/capital caps, regime scaling, and U-Turn Target 2 R:R.
+- No stock-selection thresholds, tiers, fundamental gates, scoring, or ranking logic changed. Google AI Studio sync/runtime verification remains user-side after merge.
+- Detail: `audits/my-swing-radar-trade-plan-integrity-2026-12-10.md`.
+- PR #56 CI validation pending final completion.
