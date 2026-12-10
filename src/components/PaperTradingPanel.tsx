@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { PaperPortfolioSummary, PaperTradeMarked } from '../types/trading';
-import { summarizeTodayPaperPnl } from '../utils/paperTradeClientStats';
+import { isPositiveRealizedPaperPnl, summarizeTodayPaperPnl } from '../utils/paperTradeClientStats';
 import {
   buildFallbackPortfolioFromVault,
   executePaperBuy,
@@ -380,7 +380,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `paper_trading_journal_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `paper_trading_journal_${todayIst}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1290,7 +1290,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               {/* Mobile Today Closed Cards */}
               <div className="md:hidden divide-y divide-slate-100">
                 {todaysClosedTrades.map((t) => {
-                  const pos = (t.realizedPnlInr ?? 0) >= 0;
+                  const pos = isPositiveRealizedPaperPnl(t.realizedPnlInr);
                   return (
                     <div key={`m-today-${t.id}`} className="p-3.5 flex items-center justify-between gap-2 text-xs">
                       <div className="min-w-0">
@@ -1347,7 +1347,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono">
                   {todaysClosedTrades.map((t) => {
-                    const pos = (t.realizedPnlInr ?? 0) >= 0;
+                    const pos = isPositiveRealizedPaperPnl(t.realizedPnlInr);
                     const isCurrent = Boolean(symbol && t.symbol === symbol.toUpperCase());
                     return (
                       <tr
@@ -1490,7 +1490,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               {/* Mobile Historical Trade Cards */}
               <div className="md:hidden divide-y divide-slate-100">
                 {filteredHistoricalTrades.map((t) => {
-                  const pos = (t.realizedPnlInr ?? 0) >= 0;
+                  const pos = isPositiveRealizedPaperPnl(t.realizedPnlInr);
                   return (
                     <div key={`m-hist-${t.id}`} className="p-3.5 flex items-start justify-between gap-2 text-xs">
                       <div className="min-w-0">
@@ -1551,7 +1551,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono">
                   {filteredHistoricalTrades.map((t) => {
-                    const pos = (t.realizedPnlInr ?? 0) >= 0;
+                    const pos = isPositiveRealizedPaperPnl(t.realizedPnlInr);
                     const isCurrent = Boolean(symbol && t.symbol === symbol.toUpperCase());
                     return (
                       <tr
