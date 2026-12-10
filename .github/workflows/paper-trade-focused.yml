@@ -51,6 +51,7 @@ jobs:
           server/paperTradeSync.test.ts
           server/paperTradeStore.test.ts
           src/utils/paperTradeClient.test.ts
+          src/utils/paperTradeClientStats.test.ts
 
   independent-build:
     runs-on: ubuntu-latest
