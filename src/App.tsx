@@ -154,26 +154,6 @@ export default function App() {
       return next;
     });
   };
-  const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('app_sidebar_collapsed') === '1';
-    } catch {
-      return false;
-    }
-  });
-
-  const toggleSidebarCollapsed = () => {
-    setSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('app_sidebar_collapsed', next ? '1' : '0');
-      } catch {
-        // Ignore storage errors
-      }
-      return next;
-    });
-  };
 
   // Starred Watchlist & U-Turn Entry Trigger notification state
   const [watchlistData, setWatchlistData] = useState<WatchlistResponse>({
