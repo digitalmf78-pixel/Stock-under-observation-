@@ -1986,3 +1986,15 @@ Status: AUDIT LEDGER COMMIT CI #968 PASS; MODULE 12 RUNTIME / FULL-UNIVERSE EVID
 - No source code, archive data, thresholds, scoring, ranking, stock-selection behavior, or runtime settings changed. No workflow dispatch or Google AI Studio sync occurred. Previously completed Dashboard Reload checks and exact-head core-tier replay were not repeated.
 
 Status: TWO CORE T3 REMOVALS ACCEPTED; FULL CANDIDATE-UNIVERSE NUMERICAL REPLAY STILL OPEN; AI STUDIO RUNTIME RELOAD/ARCHIVE CORRELATION GATE STILL OPEN.
+
+
+## Module 12 — replay evidence checkpoint CI verification (2026-12-10)
+
+- Audit evidence commits `16c5fdf3fcdd52bae5c91fe35a63449dbea1c60d` and `a9b36012b1eb58d683ac0616c8740b00a52f1bec` are on `main`.
+- Main CI run #995 (`48561763161`) completed **SUCCESS** on exact head `a9b36012b1eb58d683ac0616c8740b00a52f1bec`.
+- Official NSE Security Master snapshot validation, Typecheck, Lint, full unit/regression tests, and production Build all passed.
+- This CI run validates the audit documentation commit only. It does not close the full candidate-universe numerical replay gate or the Google AI Studio runtime Reload/archive correlation gate.
+- Open pull requests rechecked after CI: zero.
+- No production code, selection thresholds, scanner rules, archived market data, or Google AI Studio state changed.
+
+Status: AUDIT-LEDGER CI #995 PASS; MODULE 12 FULL-UNIVERSE REPLAY AND AI STUDIO RUNTIME CORRELATION REMAIN OPEN.
