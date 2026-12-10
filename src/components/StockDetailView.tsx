@@ -2224,7 +2224,13 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       {data.summary.deliveryCategory}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      5D&gt;=60%: {data.summary.rolling5dGt60Count} · Day&gt;=60%: {data.summary.dailyGt60Count}
+                      5D Avg (A ≥60%): {data.summary.avgDeliv5D !== null && data.summary.avgDeliv5D !== undefined ? `${data.summary.avgDeliv5D.toFixed(1)}%` : 'N/A'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      5D days ≥60% (B = 5/5): {data.summary.rolling5dGt60Count}/5 · 30D days ≥60%: {data.summary.dailyGt60Count}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500">
+                      Valid 30D EQ sessions: {data.summary.valid30dSessions}
                     </div>
                   </div>
                   <div>
