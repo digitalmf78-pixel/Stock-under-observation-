@@ -222,7 +222,7 @@ export const TrendStrengthCard: React.FC<TrendStrengthCardProps> = ({ data }) =>
         </div>
 
         <div className="flex items-baseline gap-4 shrink-0">
-          {result.potentialLeftPct !== null && (
+          {result.potentialLeftPct !== null && result.potentialLeftPct !== undefined && (
             <div className="text-right">
               <div className="text-[11px] text-slate-500">
                 {data.summary.topTurnTarget !== null ? 'Room to Top Target' : 'Room to 35D High'}
