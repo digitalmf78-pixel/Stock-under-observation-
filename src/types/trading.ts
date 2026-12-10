@@ -2625,6 +2625,7 @@ export interface SwingRadarTradePlan {
   stopLoss: number;
   target1: number;
   target2: number;
+  target2RewardRisk: number;
   target3: number;
   target3RewardRisk: number;
   scaleInTriggerPrice: number;
@@ -2773,7 +2774,7 @@ export interface SwingRadarItem {
   weeklyAlignment?: SwingRadarWeeklyAlignment;
   ownership?: SwingRadarOwnershipMeta;
   historicalBacktest?: SwingRadarBacktestMeta;
-  tradePlan: SwingRadarTradePlan;
+  tradePlan: SwingRadarTradePlan | null;
   upcomingResult?: SwingRadarUpcomingResult;
   catalystsAndAnnouncements: SwingRadarCatalystMeta;
   geopoliticalSectorImpact?: SwingRadarGeopoliticalImpact;
