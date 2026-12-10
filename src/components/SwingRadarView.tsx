@@ -1461,8 +1461,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     </>
                     ) : (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                        Trade plan unavailable: validated ATR(14) data 
-                         and required EMA inputs are missing. No entry, stop-loss, target, or position size is generated.
+                        Trade plan unavailable: validated ATR(14) or required EMA inputs are missing. No entry, stop-loss, target, or position size is generated.
                       </div>
                     )}
                   </div>
