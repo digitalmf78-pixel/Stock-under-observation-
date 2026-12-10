@@ -1123,7 +1123,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   actionPlan.isDoNotChase ? 'text-rose-700' : 'text-slate-900'
                 }`}
               >
-                {actionPlan.maxChaseCap !== null
+                {actionPlan.maxChaseCap !== null && actionPlan.maxChaseCap !== undefined
                   ? `₹${actionPlan.maxChaseCap.toFixed(2)}`
                   : 'N/A'}
                 {actionPlan.isDoNotChase ? ' · Exceeded' : ''}
@@ -1132,15 +1132,15 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             <div>
               <div className="text-[10px] font-sans text-slate-500">Stop-Loss</div>
               <div className="font-semibold text-rose-700 mt-0.5">
-                {actionPlan.stopLoss !== null ? `₹${actionPlan.stopLoss.toFixed(2)}` : 'N/A'}
+                {actionPlan.stopLoss !== null && actionPlan.stopLoss !== undefined ? `₹${actionPlan.stopLoss.toFixed(2)}` : 'N/A'}
               </div>
             </div>
             <div>
               <div className="text-[10px] font-sans text-slate-500">Target 1</div>
               <div className="font-semibold text-emerald-800 mt-0.5">
-                {actionPlan.target1Price !== null
+                {actionPlan.target1Price !== null && actionPlan.target1Price !== undefined
                   ? `₹${actionPlan.target1Price.toFixed(2)}${
-                      actionPlan.target1RewardRisk !== null
+                      actionPlan.target1RewardRisk !== null && actionPlan.target1RewardRisk !== undefined
                         ? ` (1:${actionPlan.target1RewardRisk})`
                         : ''
                     }`
@@ -1150,9 +1150,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             <div title="Targets use a ₹0.50 minimum risk/share floor; displayed R:R uses the actual entry-to-stop distance.">
               <div className="text-[10px] font-sans text-slate-500">Target 2</div>
               <div className="font-semibold text-slate-900 mt-0.5">
-                {actionPlan.target2Price !== null
+                {actionPlan.target2Price !== null && actionPlan.target2Price !== undefined
                   ? `₹${actionPlan.target2Price.toFixed(2)}${
-                      actionPlan.target2RewardRisk !== null
+                      actionPlan.target2RewardRisk !== null && actionPlan.target2RewardRisk !== undefined
                         ? ` (1:${actionPlan.target2RewardRisk})`
                         : ''
                     }`
@@ -1160,9 +1160,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               </div>
               <div className="text-[9px] font-sans text-slate-500 mt-1">Quick Paper BUY Target</div>
               <div className="text-[11px] font-semibold text-blue-700 mt-0.5">
-                {actionPlan.targetPrice !== null
+                {actionPlan.targetPrice !== null && actionPlan.targetPrice !== undefined
                   ? `₹${actionPlan.targetPrice.toFixed(2)}${
-                      actionPlan.rewardRiskRatio !== null
+                      actionPlan.rewardRiskRatio !== null && actionPlan.rewardRiskRatio !== undefined
                         ? ` · ${actionPlan.rewardRiskRatio}R at reference price`
                         : ''
                     }`
@@ -1451,7 +1451,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     E44 {activePoint.ema44?.toFixed(1) ?? '—'}
                   </span>
                   <span className="text-blue-700">
-                    Deliv {activePoint.delivPer !== null ? `${activePoint.delivPer.toFixed(1)}%` : '—'}
+                    Deliv {activePoint.delivPer !== null && activePoint.delivPer !== undefined ? `${activePoint.delivPer.toFixed(1)}%` : '—'}
                   </span>
                   <span>Turn {activePoint.turnoverLacs !== null ? `₹${(activePoint.turnoverLacs / 100).toFixed(2)}Cr` : '—'}</span>
                 </div>
@@ -2950,7 +2950,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       <div className="bg-emerald-50/40 border border-emerald-200 rounded-md p-2.5">
                         <div className="text-[10px] font-sans text-emerald-800 font-medium">Upward Burst %</div>
                         <div className="text-base font-bold text-emerald-700 mt-0.5 tabular-nums">
-                          {burstProfile.upwardNorm !== null && burstProfile.upwardNorm !== undefined ? `Up ${burstProfile.upwardNorm.toFixed(1)}%` : 'N/A'}
+                          {burstProfile.upwardNorm !== null && burstProfile.upwardNorm !== undefined && burstProfile.upwardNorm !== undefined ? `Up ${burstProfile.upwardNorm.toFixed(1)}%` : 'N/A'}
                         </div>
                         <div className="text-[10px] text-slate-600">
                           {burstProfile.upwardSharePct !== null
@@ -2961,7 +2961,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       <div className="bg-rose-50/40 border border-rose-200 rounded-md p-2.5">
                         <div className="text-[10px] font-sans text-rose-800 font-medium">Downward Burst %</div>
                         <div className="text-base font-bold text-rose-700 mt-0.5 tabular-nums">
-                          {burstProfile.downwardNorm !== null && burstProfile.downwardNorm !== undefined ? `Down ${burstProfile.downwardNorm.toFixed(1)}%` : 'N/A'}
+                          {burstProfile.downwardNorm !== null && burstProfile.downwardNorm !== undefined && burstProfile.downwardNorm !== undefined ? `Down ${burstProfile.downwardNorm.toFixed(1)}%` : 'N/A'}
                         </div>
                         <div className="text-[10px] text-slate-600">
                           {burstProfile.downwardSharePct !== null
@@ -2980,7 +2980,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                                 : 'text-slate-800'
                           }`}
                         >
-                          {burstProfile.netNorm !== null && burstProfile.netNorm !== undefined
+                          {burstProfile.netNorm !== null && burstProfile.netNorm !== undefined && burstProfile.netNorm !== undefined
                             ? `${burstProfile.netNorm >= 0 ? '+' : ''}${burstProfile.netNorm.toFixed(1)}%`
                             : 'N/A'}
                         </div>
