@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Bot,
+  ChevronLeft,
+  ChevronRight,
   Database,
   RefreshCw,
   Search,
@@ -50,10 +52,16 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('uTurn');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [strategyPage, setStrategyPage] = useState(1);
 
   const [botIpoItems, setBotIpoItems] = useState<BotStockAnalysis[]>([]);
   const [botIpoLoading, setBotIpoLoading] = useState(true);
   const [botIpoError, setBotIpoError] = useState<string | null>(null);
+  const [strategyPage, setStrategyPage] = useState(1);
+
+  useEffect(() => {
+    setStrategyPage(1);
+  }, [ageFilter, uTurnFilter, deliveryFilter, freshnessFilter, searchQuery, sortKey, sortDir]);
 
   const fetchIpoOverview = useCallback(async () => {
     setLoading(true);
@@ -90,6 +98,10 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
     void fetchIpoOverview();
     void fetchBotIpoScan(false);
   }, [fetchIpoOverview, fetchBotIpoScan, externalReloadSeq]);
+
+  useEffect(() => {
+    setStrategyPage(1);
+  }, [ageFilter, uTurnFilter, deliveryFilter, freshnessFilter, searchQuery, sortKey, sortDir]);
 
   const handleSyncIpoUniverse = async () => {
     setSyncingIpos(true);
@@ -467,16 +479,16 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
           </div>
         ) : (
           <>
-            <div className="hidden md:block overflow-x-auto">
+            <div className="hidden md:block overflow-auto max-h-[52vh]">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                    <th className="py-2 px-4">IPO Symbol</th>
-                    <th className="py-2 px-3 text-right">Bot Score / Verdict</th>
-                    <th className="py-2 px-3 text-right">Entry / SL / Target</th>
-                    <th className="py-2 px-3">F-Score &amp; Burst % (Up/Dn)</th>
-                    <th className="py-2 px-3">30D Bulk/Block Sentiment</th>
-                    <th className="py-2 px-4 text-right">Inspect</th>
+                <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
+                  <tr>
+                    <th className="py-2 px-3">IPO Symbol</th>
+                    <th className="py-2 px-2.5 text-right">Bot Score / Verdict</th>
+                    <th className="py-2 px-2.5 text-right">Entry / SL / Target</th>
+                    <th className="py-2 px-2.5">F-Score &amp; Burst % (Up/Dn)</th>
+                    <th className="py-2 px-2.5">30D Bulk/Block Sentiment</th>
+                    <th className="py-2 px-3 text-right">Inspect</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -820,50 +832,58 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
           <div className="py-10 px-4 text-center text-xs text-slate-500">
             No IPO stocks match the active filters. Click &ldquo;Scan All NSE IPOs (&lt;1Y)&rdquo; above to index recent listings across all NSE symbols.
           </div>
-        ) : (
+        ) : (() => {
+          const PAGE_SIZE = 50;
+          const totalStratPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+          const safeStratPage = Math.min(strategyPage, totalStratPages);
+          const pagedStratRows = filteredRows.slice(
+            (safeStratPage - 1) * PAGE_SIZE,
+            safeStratPage * PAGE_SIZE
+          );
+          return (
           <>
-            <div className="hidden md:block overflow-x-auto">
+            <div className="hidden md:block overflow-auto max-h-[64vh]">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                    <th className="py-2.5 px-4">IPO Symbol &amp; Company</th>
+                <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
+                  <tr>
+                    <th className="py-2.5 px-3">IPO Symbol &amp; Company</th>
                     <th
-                      className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
+                      className="py-2.5 px-2.5 cursor-pointer hover:text-slate-900"
                       onClick={() => toggleSort('ipoAge')}
                     >
                       Listing / Age
                     </th>
                     <th
-                      className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                      className="py-2.5 px-2.5 text-right cursor-pointer hover:text-slate-900"
                       onClick={() => toggleSort('close')}
                     >
                       Close / Chg
                     </th>
-                    <th className="py-2.5 px-3">Delivery A/B</th>
+                    <th className="py-2.5 px-2.5">Delivery A/B</th>
                     <th
-                      className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                      className="py-2.5 px-2.5 text-right cursor-pointer hover:text-slate-900"
                       onClick={() => toggleSort('delivPer')}
                     >
                       Deliv % / Ratio
                     </th>
                     <th
-                      className="py-2.5 px-3 text-right cursor-pointer hover:text-slate-900"
+                      className="py-2.5 px-2.5 text-right cursor-pointer hover:text-slate-900"
                       onClick={() => toggleSort('rvol')}
                     >
                       RVOL
                     </th>
                     <th
-                      className="py-2.5 px-3 cursor-pointer hover:text-slate-900"
+                      className="py-2.5 px-2.5 cursor-pointer hover:text-slate-900"
                       onClick={() => toggleSort('uTurn')}
                     >
                       U-Turn &amp; Target
                     </th>
-                    <th className="py-2.5 px-3">Fundamental Audit</th>
-                    <th className="py-2.5 px-4 text-right">Inspect</th>
+                    <th className="py-2.5 px-2.5">Fund Audit</th>
+                    <th className="py-2.5 px-3 text-right">Inspect</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredRows.slice(0, 150).map((row) => (
+                  {pagedStratRows.map((row) => (
                     <tr
                       key={row.symbol}
                       onClick={() => onSelectSymbol(row.symbol)}
@@ -979,7 +999,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
 
             {/* Mobile Cards View */}
             <div className="md:hidden divide-y divide-slate-100">
-              {filteredRows.slice(0, 150).map((row) => (
+              {pagedStratRows.map((row) => (
                 <div
                   key={`m-strat-${row.symbol}`}
                   className="p-4 space-y-2.5"
@@ -1084,8 +1104,39 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                 </div>
               ))}
             </div>
+
+            {totalStratPages > 1 && (
+              <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+                <span>
+                  Showing {(safeStratPage - 1) * PAGE_SIZE + 1}–
+                  {Math.min(safeStratPage * PAGE_SIZE, filteredRows.length)} of {filteredRows.length} IPOs
+                </span>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeStratPage <= 1}
+                    onClick={() => setStrategyPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                  </button>
+                  <span className="font-mono text-[11px] px-2">
+                    {safeStratPage} / {totalStratPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeStratPage >= totalStratPages}
+                    onClick={() => setStrategyPage((p) => Math.min(totalStratPages, p + 1))}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    Next <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
           </>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

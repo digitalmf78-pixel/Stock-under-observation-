@@ -528,18 +528,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
             ) : (
               <>
                 {/* Desktop Table View */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                      <th className="py-2.5 px-4">Symbol &amp; Bucket</th>
-                      <th className="py-2.5 px-3">Date &amp; Provenance</th>
-                      <th className="py-2.5 px-3">Opportunity vs Confidence</th>
-                      <th className="py-2.5 px-3">4Q Trend &amp; Gate</th>
-                      <th className="py-2.5 px-3">Trade Plan (E / SL / R:R)</th>
-                      <th className="py-2.5 px-3 text-right">30D Bulk/Block</th>
-                      <th className="py-2.5 px-3">Deliv / RVOL</th>
-                      <th className="py-2.5 px-4 text-right">Inspect</th>
+                <div className="hidden md:block max-h-[65vh] overflow-auto">
+                  <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+                  <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium leading-tight">
+                      <th className="py-2 px-3">Symbol &amp; Bucket</th>
+                      <th className="py-2 px-2">Date &amp; Source</th>
+                      <th className="py-2 px-2">Opp vs Conf</th>
+                      <th className="py-2 px-2">4Q Trend &amp; Gate</th>
+                      <th className="py-2 px-2">Trade Plan (E / SL / R:R)</th>
+                      <th className="py-2 px-2 text-right">30D Deals</th>
+                      <th className="py-2 px-2">Deliv / RVOL</th>
+                      <th className="py-2 px-3 text-right">Inspect</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -560,8 +560,8 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
 
                         return (
                         <tr key={p.symbol} className="hover:bg-slate-50/70 transition-colors">
-                          <td className="py-2.5 px-4 align-top">
-                            <div className="flex flex-wrap items-center gap-1.5">
+                          <td className="py-2 px-3 align-top">
+                            <div className="flex flex-wrap items-center gap-1">
                               <button
                                 type="button"
                                 onClick={() =>
@@ -583,7 +583,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               {getCapShortLabel(p.marketCapCategory) && (
                                 <span
                                   title={formatMarketCapCr(p.marketCapCr)}
-                                  className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                                  className={`px-1 py-0.5 text-[9px] font-mono font-semibold border rounded ${getCapBadgeClass(
                                     p.marketCapCategory
                                   )}`}
                                 >
@@ -591,23 +591,23 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                 </span>
                               )}
                               {p.ema21Cross44Bullish ? (
-                                <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                                <span className="px-1 py-0.5 text-[9px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
                                   21×44
                                 </span>
                               ) : p.ema21AboveEma44 ? (
-                                <span className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
+                                <span className="px-1 py-0.5 text-[9px] font-mono bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
                                   21&gt;44
                                 </span>
                               ) : null}
                             </div>
                             <div className="mt-1">{renderSetupBucketBadge(p.setupBucket)}</div>
-                            <div className="text-[10px] text-slate-500 truncate max-w-[175px] mt-0.5">
+                            <div className="text-[10px] text-slate-500 truncate max-w-[150px] xl:max-w-[175px] mt-0.5">
                               {p.companyName || p.sector}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 align-top">
+                          <td className="py-2 px-2 align-top">
                             <div>{renderPriorityLabel(p.resultPriority, p.daysToResult)}</div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-slate-700">
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] xl:text-[11px] font-mono text-slate-700">
                               <span>{p.nextResultDate || 'UNAVAILABLE'}</span>
                               {renderDateStatusBadge(p)}
                             </div>
@@ -618,7 +618,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               </div>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 align-top font-mono whitespace-nowrap">
+                          <td className="py-2 px-2 align-top font-mono whitespace-nowrap">
                             <div className="font-semibold text-slate-900">
                               Opp: {p.opportunityScore ?? 0}/100
                             </div>
@@ -634,7 +634,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               </div>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 align-top">
+                          <td className="py-2 px-2 align-top">
                             <div className="flex flex-wrap items-center gap-1">
                               <span
                                 className={`font-mono font-medium ${
@@ -654,13 +654,13 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               )}
                             </div>
                             <div className="mt-0.5">{renderGateVerdict(p.rejectionGate)}</div>
-                            <div className="text-[10px] text-slate-500 max-w-[205px] truncate" title={p.businessTrend?.summary || p.rejectionReasons[0] || p.result3MReason}>
+                            <div className="text-[10px] text-slate-500 max-w-[165px] xl:max-w-[205px] truncate" title={p.businessTrend?.summary || p.rejectionReasons[0] || p.result3MReason}>
                               {p.rejectionReasons[0] || p.businessTrend?.summary || p.result3MReason}
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 align-top font-mono whitespace-nowrap">
+                          <td className="py-2 px-2 align-top font-mono whitespace-nowrap">
                             {p.tradePlan?.newEntryRestricted ? (
-                              <div className="text-[10px] font-semibold text-rose-700 max-w-[145px] whitespace-normal leading-tight">
+                              <div className="text-[10px] font-semibold text-rose-700 max-w-[135px] whitespace-normal leading-tight">
                                 New entry restricted (≤5d event risk)
                               </div>
                             ) : p.tradePlan && p.tradePlan.entryZoneLow !== null && p.tradePlan.stopLoss !== null ? (
@@ -680,7 +680,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                               <span className="text-slate-400">Plan unavailable</span>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 align-top text-right font-mono tabular-nums">
+                          <td className="py-2 px-2 align-top text-right font-mono tabular-nums whitespace-nowrap">
                             {p.bulkBlock30D.totalDeals > 0 ? (
                               <>
                                 <div
@@ -695,31 +695,31 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                                   {p.bulkBlock30D.netValueCr >= 0 ? '+' : '-'}₹
                                   {Math.abs(p.bulkBlock30D.netValueCr).toFixed(2)} Cr
                                 </div>
-                                <div className="text-[11px] text-slate-600">
+                                <div className="text-[10px] text-slate-600">
                                   {p.bulkBlock30D.buyCount}B / {p.bulkBlock30D.sellCount}S
-                                  {p.bulkBlock30D.buyPct !== undefined ? ` · ${p.bulkBlock30D.buyPct}% Buy` : ''}
+                                  {p.bulkBlock30D.buyPct !== undefined ? ` · ${p.bulkBlock30D.buyPct}%` : ''}
                                 </div>
                               </>
                             ) : (
                               <span className="text-slate-400">0 deals</span>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 align-top font-mono">
+                          <td className="py-2 px-2 align-top font-mono">
                             <div className="text-slate-800">
                               {p.deliveryCategory} ·{' '}
                               {p.rvol !== null ? `${p.rvol.toFixed(2)}x` : 'WAIT'}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[10px] text-slate-500">
                               {p.swingTier}
                               {p.uTurnStatus ? ` · ${p.uTurnStatus}` : ''}
                             </div>
                           </td>
-                          <td className="py-2.5 px-4 align-top text-right whitespace-nowrap">
-                            <div className="flex items-center justify-end gap-2">
+                          <td className="py-2 px-3 align-top text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => void handleInspectStockCatalysts(p.symbol, false)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 transition-colors"
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 transition-colors"
                               >
                                 <Newspaper className="w-3 h-3" />
                                 Plan &amp; 4Q

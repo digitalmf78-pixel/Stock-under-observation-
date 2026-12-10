@@ -1688,14 +1688,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             )}
           </div>
 
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium select-none">
+          <div className="hidden md:block max-h-[70vh] overflow-auto">
+            <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium select-none leading-tight">
                   <th
                     onClick={() => handleSort('symbol')}
                     aria-sort={sort === 'symbol' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-4 cursor-pointer transition-colors group ${
+                    className={`py-2 px-2 xl:px-2.5 cursor-pointer transition-colors group ${
                       sort === 'symbol' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="Sort by Symbol (A-Z / Z-A) - click to toggle"
@@ -1708,7 +1708,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   <th
                     onClick={() => handleSort('swingTier')}
                     aria-sort={sort === 'swingTier' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 cursor-pointer transition-colors group ${
                       sort === 'swingTier' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="Sort by Swing Tier (Tier 1 Ready → Tier 2 Accumulation → Watchlist) - click to toggle"
@@ -1721,37 +1721,37 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   <th
                     onClick={() => handleSort('close')}
                     aria-sort={sort === 'close' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'close' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="Previous NSE Bhavcopy EOD Close (scanner basis) - click to toggle high/low"
                   >
                     <div className="flex items-center justify-end gap-1">
-                      <span>Scanner EOD (₹)</span>
+                      <span>EOD (₹)</span>
                       <SortIcon col="close" />
                     </div>
                   </th>
                   <th
                     onClick={() => handleSort('changePct')}
                     aria-sort={sort === 'changePct' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'changePct' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="NSE EOD session % change - click to toggle gainers / losers"
                   >
                     <div className="flex items-center justify-end gap-1">
-                      <span>EOD Chg %</span>
+                      <span>EOD Chg</span>
                       <SortIcon col="changePct" />
                     </div>
                   </th>
                   <th
-                    className="py-2.5 px-3 text-right whitespace-nowrap"
+                    className="py-2 px-1.5 xl:px-2 text-right"
                     title="Current live price & intraday % move vs Scanner EOD Close"
                   >
-                    Live Price &amp; Vs EOD
+                    Live vs EOD
                   </th>
                   <th
-                    className="py-2.5 px-3 whitespace-nowrap"
+                    className="py-2 px-1.5 xl:px-2"
                     title="Action Stance, EMA21 Buy Zone, and Stop-Loss reference"
                   >
                     Action &amp; Plan
@@ -1759,7 +1759,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   <th
                     onClick={() => handleSort('rvol')}
                     aria-sort={sort === 'rvol' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'rvol' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="20-session Relative Volume ratio - click to toggle highest/lowest volume expansion"
@@ -1772,7 +1772,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   <th
                     onClick={() => handleSort('delivPer')}
                     aria-sort={sort === 'delivPer' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'delivPer' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="NSE delivery percentage of traded volume - click to toggle highest/lowest delivery %"
@@ -1785,33 +1785,33 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   <th
                     onClick={() => handleSort('delivQtyRatio')}
                     aria-sort={sort === 'delivQtyRatio' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'delivQtyRatio' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="Delivery quantity expansion ratio vs 10D SMA - click to toggle"
                   >
                     <div className="flex items-center justify-end gap-1">
-                      <span>DelivQty Ratio</span>
+                      <span>Deliv Ratio</span>
                       <SortIcon col="delivQtyRatio" />
                     </div>
                   </th>
                   <th
                     onClick={() => handleSort('rsi14')}
                     aria-sort={sort === 'rsi14' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'rsi14' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="14-period Wilder RSI - click to toggle momentum"
                   >
                     <div className="flex items-center justify-end gap-1">
-                      <span>RSI(14)</span>
+                      <span>RSI</span>
                       <SortIcon col="rsi14" />
                     </div>
                   </th>
                   <th
                     onClick={() => handleSort('atrPct')}
                     aria-sort={sort === 'atrPct' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'atrPct' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="14-period ATR as % of close - click to toggle volatility"
@@ -1821,24 +1821,24 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       <SortIcon col="atrPct" />
                     </div>
                   </th>
-                  <th className="py-2.5 px-3">Trend (EMA 21/44)</th>
+                  <th className="py-2 px-1.5 xl:px-2">EMA 21/44</th>
                   <th
                     onClick={() => handleSort('turnover')}
                     aria-sort={sort === 'turnover' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 text-right cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 text-right cursor-pointer transition-colors group ${
                       sort === 'turnover' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="20-day median turnover in ₹ Crore - click to toggle liquidity"
                   >
                     <div className="flex items-center justify-end gap-1">
-                      <span>20D Avg Turn</span>
+                      <span>20D Turn</span>
                       <SortIcon col="turnover" />
                     </div>
                   </th>
                   <th
                     onClick={() => handleSort('uTurn')}
                     aria-sort={sort === 'uTurn' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 cursor-pointer transition-colors group ${
                       sort === 'uTurn' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="U-Turn Support / Top structure status - click to toggle"
@@ -1851,20 +1851,20 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                   <th
                     onClick={() => handleSort('fundamental')}
                     aria-sort={sort === 'fundamental' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-3 cursor-pointer transition-colors group ${
+                    className={`py-2 px-1.5 xl:px-2 cursor-pointer transition-colors group ${
                       sort === 'fundamental' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="Fundamental metric pass count (out of 7) - click to toggle"
                   >
                     <div className="flex items-center gap-1">
-                      <span>Fundamentals</span>
+                      <span>Fund.</span>
                       <SortIcon col="fundamental" align="left" />
                     </div>
                   </th>
                   <th
                     onClick={() => handleSort('freshness')}
                     aria-sort={sort === 'freshness' ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`py-2.5 px-4 cursor-pointer transition-colors group ${
+                    className={`py-2 px-2 xl:px-2.5 cursor-pointer transition-colors group ${
                       sort === 'freshness' ? 'text-blue-700 font-semibold bg-blue-50/70 border-b-2 border-b-blue-600' : 'hover:text-slate-900 hover:bg-slate-100/60'
                     }`}
                     title="Filing freshness and recency - click to toggle"
@@ -1923,8 +1923,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         justRefreshed ? 'screener-row-flash' : 'screener-row-enter'
                       }`}
                     >
-                      <td className="py-2.5 px-4">
-                        <div className="flex items-center gap-1.5">
+                      <td className="py-2 px-2 xl:px-2.5">
+                        <div className="flex items-center gap-1">
                           {onToggleWatchlist && (
                             <button
                               type="button"
@@ -1961,7 +1961,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                   ? `Market Cap: ₹${row.marketCapCr.toLocaleString('en-IN')} Cr (${row.marketCapCategory.replace('_', ' ')})`
                                   : row.marketCapCategory
                               }
-                              className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded whitespace-nowrap ${getCapBadgeClass(
+                              className={`px-1 py-0.5 text-[9px] font-mono font-semibold border rounded whitespace-nowrap ${getCapBadgeClass(
                                 row.marketCapCategory
                               )}`}
                             >
@@ -1971,7 +1971,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           {row.isIpo && (
                             <span
                               title={`IPO Listed ${row.listingDate} (${row.sessionsCount} sessions)`}
-                              className="px-1.5 py-0.5 text-[10px] font-mono font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded whitespace-nowrap"
+                              className="px-1 py-0.5 text-[9px] font-mono font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded whitespace-nowrap"
                             >
                               IPO · {row.sessionsCount}d
                             </span>
@@ -1979,21 +1979,21 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           {row.nextEarningsDate && (
                             <span
                               title={`Upcoming Quarterly Result Date: ${row.nextEarningsDate}`}
-                              className="px-1.5 py-0.5 text-[10px] font-mono font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded whitespace-nowrap"
+                              className="px-1 py-0.5 text-[9px] font-mono font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded whitespace-nowrap"
                             >
                               Res: {row.nextEarningsDate}
                             </span>
                           )}
                         </div>
                         <div
-                          className="text-[11px] text-slate-500 truncate max-w-[230px]"
+                          className="text-[10px] text-slate-500 truncate max-w-[155px] xl:max-w-[200px]"
                           title={delivInfo.description}
                         >
                           {delivInfo.label}
                           {row.providerSector ? ` · ${row.providerSector}` : ''}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
+                      <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap">
                         <div
                           title={tierInfo.description}
                           className={
@@ -2021,11 +2021,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           </div>
                         )}
                       </td>
-                      <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${sort === 'close' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
+                      <td className={`py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums ${sort === 'close' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
                         {row.closePrice.toFixed(2)}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono tabular-nums font-medium ${sort === 'changePct' ? 'bg-blue-50/30 font-semibold' : ''} ${
+                        className={`py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums font-medium ${sort === 'changePct' ? 'bg-blue-50/30 font-semibold' : ''} ${
                           (row.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
                         }`}
                       >
@@ -2033,7 +2033,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
                           : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                      <td className="py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums whitespace-nowrap">
                         {(() => {
                           if (!lq && liveLoading) {
                             return <span className="text-[11px] text-slate-400">Checking...</span>;
@@ -2107,8 +2107,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           );
                         })()}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap" title={plan.stanceReason}>
-                        <div className="flex items-center gap-1.5">
+                      <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap" title={plan.stanceReason}>
+                        <div className="flex items-center gap-1">
                           <span
                             className={`px-1.5 py-0.5 text-[10px] font-semibold border rounded ${stanceBadgeClasses(
                               plan.stance
@@ -2138,17 +2138,17 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         </div>
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono tabular-nums font-semibold ${sort === 'rvol' ? 'bg-blue-50/30' : ''} ${
+                        className={`py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums font-semibold ${sort === 'rvol' ? 'bg-blue-50/30' : ''} ${
                           row.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-600'
                         }`}
                       >
                         {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'Pending'}
                       </td>
-                      <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${sort === 'delivPer' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
+                      <td className={`py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums ${sort === 'delivPer' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
                         {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
                       </td>
                       <td
-                        className={`py-2.5 px-3 text-right font-mono tabular-nums ${
+                        className={`py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums ${
                           (row.delivQtyRatio ?? 0) >= 1.5
                             ? 'text-emerald-700 font-semibold'
                             : 'text-slate-700'
@@ -2156,13 +2156,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       >
                         {row.delivQtyRatio !== null ? `${row.delivQtyRatio.toFixed(2)}x` : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums text-slate-700">
                         {row.rsi14 !== null ? row.rsi14.toFixed(1) : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums text-slate-700">
                         {row.atrPct !== null ? `${row.atrPct.toFixed(1)}%` : '—'}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
+                      <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap">
                         <div>
                           {row.aboveEma21 === null ? (
                             <span className="text-slate-400">—</span>
@@ -2185,12 +2185,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           <div className="text-[10px] text-slate-400">21 &lt; 44</div>
                         ) : null}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
                         {row.avgTurnover20DCr !== null
-                          ? `₹${row.avgTurnover20DCr.toFixed(2)} Cr`
+                          ? `₹${row.avgTurnover20DCr.toFixed(1)}Cr`
                           : '—'}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
+                      <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap">
                         {(() => {
                           const isTopFilter =
                             uTurn === 'TOP_CONFIRMED_OR_TRIGGER' ||
@@ -2233,7 +2233,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                     {row.topTurnDistPct !== null
                                       ? `${row.topTurnDistPct >= 0 ? '+' : ''}${row.topTurnDistPct.toFixed(1)}%`
                                       : '—'}
-                                    ) · EPS×PE
+                                    )
                                   </div>
                                 )}
                               </div>
@@ -2268,11 +2268,6 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                                       ? `${row.uTurnDistPct >= 0 ? '+' : ''}${row.uTurnDistPct.toFixed(1)}%`
                                       : '—'}
                                     )
-                                    {row.uTurnBasis === 'EPS_PE'
-                                      ? ' · EPS×PE'
-                                      : row.uTurnBasis === 'PCT_10'
-                                        ? ' · -10% Tech'
-                                        : ''}
                                   </div>
                                 )}
                               </div>
@@ -2282,7 +2277,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           return <span className="text-slate-400">—</span>;
                         })()}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap" title={fundCovInfo.description}>
+                      <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap" title={fundCovInfo.description}>
                         <div>
                           <span
                             className={
@@ -2308,11 +2303,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               : 'text-amber-700'
                           }`}
                         >
-                          {row.fundamentalVerified ? 'Verified 2Q EPS/PE' : 'Verify EPS/PE'}
+                          {row.fundamentalVerified ? 'Verified 2Q' : 'Verify EPS/PE'}
                         </div>
                       </td>
-                      <td className="py-2.5 px-4 min-w-[230px]">
-                        <div className="flex items-center gap-1.5 text-[11px]">
+                      <td className="py-2 px-2 xl:px-2.5 min-w-[160px] max-w-[220px]">
+                        <div className="flex items-center gap-1.5 text-[10px] xl:text-[11px]">
                           <span
                             className={
                               row.fundamentalFreshness === 'LATEST'
@@ -2332,7 +2327,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-600 line-clamp-2" title={row.fundamentalRemark}>
+                        <div className="text-[10px] xl:text-[11px] text-slate-600 line-clamp-2" title={row.fundamentalRemark}>
                           {row.fundamentalRemark}
                         </div>
                       </td>

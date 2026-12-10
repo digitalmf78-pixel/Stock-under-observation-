@@ -590,16 +590,16 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
       )}
 
       {/* Table */}
-      <div className="overflow-x-auto">
+      <div className="max-h-[60vh] overflow-auto">
         <table className="w-full text-left border-collapse text-xs">
-          <thead>
+          <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-              <th className="py-2.5 px-4">Symbol</th>
-              <th className="py-2.5 px-3">NSE Exchange Data</th>
-              <th className="py-2.5 px-3">BSE Exchange Data</th>
-              <th className="py-2.5 px-3">Last Update Timestamp</th>
-              <th className="py-2.5 px-3">Freshness</th>
-              <th className="py-2.5 px-4 text-right">Verify</th>
+              <th className="py-2 px-3">Symbol</th>
+              <th className="py-2 px-2.5">NSE Exchange Data</th>
+              <th className="py-2 px-2.5">BSE Exchange Data</th>
+              <th className="py-2 px-2.5">Last Update Timestamp</th>
+              <th className="py-2 px-2.5">Freshness</th>
+              <th className="py-2 px-3 text-right">Verify</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -642,7 +642,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                     }
                   >
                     {/* Symbol */}
-                    <td className="py-2.5 px-4 align-top">
+                    <td className="py-2 px-3 align-top">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -657,14 +657,14 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                      <div className="text-[11px] text-slate-500 truncate max-w-[160px]">
                         {entry.series}
                         {entry.sector ? ` · ${entry.sector}` : ''}
                       </div>
                     </td>
 
                     {/* NSE Exchange Data */}
-                    <td className="py-2.5 px-3 align-top">
+                    <td className="py-2 px-2.5 align-top">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono font-medium text-slate-900">
                           {entry.nseTicker}
@@ -698,7 +698,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                     </td>
 
                     {/* BSE Exchange Data */}
-                    <td className="py-2.5 px-3 align-top">
+                    <td className="py-2 px-2.5 align-top">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono font-medium text-slate-900">
                           {entry.bseTicker}
@@ -715,7 +715,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                           <span className="text-[11px] text-slate-400">Standby</span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[200px]">
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[180px]">
                         {hasBseFiling
                           ? 'BSE Official Filing verified'
                           : hasBseQuoteOnly
@@ -725,7 +725,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                     </td>
 
                     {/* Last Update Timestamp */}
-                    <td className="py-2.5 px-3 align-top">
+                    <td className="py-2 px-2.5 align-top">
                       <div className="font-mono tabular-nums text-slate-900 whitespace-nowrap">
                         {formatUtcTimestamp(entry.lastUpdatedUtc)}
                       </div>
@@ -738,12 +738,12 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
                     </td>
 
                     {/* Freshness Badge */}
-                    <td className="py-2.5 px-3 align-top">
+                    <td className="py-2 px-2.5 align-top">
                       {renderFreshnessBadge(tier, ageDays)}
                     </td>
 
                     {/* Action */}
-                    <td className="py-2.5 px-4 text-right align-top">
+                    <td className="py-2 px-3 text-right align-top">
                       {isActive && activeSwingTier === 'NONE' ? (
                         <span
                           title="Fundamental Deep Audit runs only on stocks selected into Tier 1, Tier 2, or Tier 3."

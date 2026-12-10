@@ -885,17 +885,17 @@ export const BotView: React.FC<BotViewProps> = ({
             })}
           </div>
 
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                  <th className="py-2.5 px-4">Symbol / Sector</th>
-                  <th className="py-2.5 px-3 text-right">Score / Verdict</th>
-                  <th className="py-2.5 px-3 text-right">EOD Entry / Stop / Target</th>
-                  <th className="py-2.5 px-3 text-right">Size</th>
-                  <th className="py-2.5 px-3">Piotroski &amp; Value Zone</th>
-                  <th className="py-2.5 px-3">Burst % (Up/Dn) / RS / Triggers</th>
-                  <th className="py-2.5 px-4 text-right">Actions</th>
+          <div className="hidden md:block max-h-[65vh] overflow-auto">
+            <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium leading-tight">
+                  <th className="py-2 px-3">Symbol / Sector</th>
+                  <th className="py-2 px-2 text-right">Score / Verdict</th>
+                  <th className="py-2 px-2 text-right">EOD Entry / SL / Tgt</th>
+                  <th className="py-2 px-2 text-right">Size</th>
+                  <th className="py-2 px-2">Piotroski &amp; Value</th>
+                  <th className="py-2 px-2">Burst % / RS / Triggers</th>
+                  <th className="py-2 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -904,8 +904,8 @@ export const BotView: React.FC<BotViewProps> = ({
                   return (
                     <React.Fragment key={item.symbol}>
                       <tr className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-4">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        <td className="py-2 px-3">
+                          <div className="flex flex-wrap items-center gap-1">
                             <button
                               type="button"
                               onClick={() => onSelectSymbol(item.symbol)}
@@ -916,7 +916,7 @@ export const BotView: React.FC<BotViewProps> = ({
                             {getCapShortLabel(item.marketCapCategory) && (
                               <span
                                 title={formatMarketCapCr(item.marketCapCr)}
-                                className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                                className={`px-1 py-0.5 text-[9px] font-mono font-semibold border rounded ${getCapBadgeClass(
                                   item.marketCapCategory
                                 )}`}
                               >
@@ -924,23 +924,23 @@ export const BotView: React.FC<BotViewProps> = ({
                               </span>
                             )}
                             {item.isIpo && (
-                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
+                              <span className="px-1 py-0.5 text-[9px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
                                 IPO
                               </span>
                             )}
                             {item.phase6EntryTriggers.ema21Cross44Bullish ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                              <span className="px-1 py-0.5 text-[9px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
                                 21×44 Cross
                               </span>
                             ) : item.phase6EntryTriggers.ema21AboveEma44 ? (
-                              <span className="px-1.5 py-0.5 text-[10px] font-mono font-medium bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
+                              <span className="px-1 py-0.5 text-[9px] font-mono font-medium bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
                                 21&gt;44
                               </span>
                             ) : null}
                             {(item.newsBadge?.hasAnnouncement || item.newsBadge?.hasRiskAlert) && (
                               <span
                                 title={`Recent Announcement/News: ${item.newsBadge.label} (${item.newsBadge.headlineCount} items)`}
-                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${
+                                className={`inline-flex items-center gap-1 px-1 py-0.5 text-[9px] font-mono font-semibold border rounded ${
                                   item.newsBadge.hasRiskAlert
                                     ? 'bg-rose-50 text-rose-800 border-rose-300'
                                     : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -951,14 +951,14 @@ export const BotView: React.FC<BotViewProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                          <div className="text-[10px] text-slate-500 truncate max-w-[165px] xl:max-w-[200px]">
                             {item.sector}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="py-2 px-2 text-right">
                           {!item.phase3Fundamentals.hardRejectPass ? (
-                            <span className="inline-block px-2 py-1 text-[10px] font-mono font-bold bg-rose-100 text-rose-800 border border-rose-300 rounded">
-                              REJECTED: FUNDAMENTAL FAIL
+                            <span className="inline-block px-1.5 py-0.5 text-[10px] font-mono font-bold bg-rose-100 text-rose-800 border border-rose-300 rounded">
+                              REJECTED: FUND FAIL
                             </span>
                           ) : (
                             <>
@@ -971,36 +971,36 @@ export const BotView: React.FC<BotViewProps> = ({
                             </>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono">
+                        <td className="py-2 px-2 text-right font-mono">
                           <div className="text-slate-900 font-semibold">
                             {item.corporateActionSeam?.hasUnadjustedSeamWarning
-                              ? 'N/A · UNVERIFIED PRICE DISCONTINUITY'
+                              ? 'N/A · SEAM WARN'
                               : `₹${item.phase7Risk.entryPrice.toFixed(2)}`}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[10px] text-slate-500">
                             {item.corporateActionSeam?.hasUnadjustedSeamWarning
-                              ? 'Risk levels quarantined until price seam is verified'
-                              : `SL ₹${item.phase7Risk.stopLoss.toFixed(2)} (-${item.phase7Risk.stopPct}%) · T ₹${item.phase7Risk.target15Pct.toFixed(2)}`}
+                              ? 'Quarantined until verified'
+                              : `SL ₹${item.phase7Risk.stopLoss.toFixed(1)} (-${item.phase7Risk.stopPct}%) · T ₹${item.phase7Risk.target15Pct.toFixed(1)}`}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
+                        <td className="py-2 px-2 text-right font-mono font-semibold text-slate-800">
                           {item.phase7Risk.suggestedPositionSizePct}%
                         </td>
-                        <td className="py-2.5 px-3">
-                          <div className="font-mono text-[11px] text-slate-800">
-                            F-Score:{' '}
+                        <td className="py-2 px-2">
+                          <div className="font-mono text-[10px] xl:text-[11px] text-slate-800">
+                            F:{' '}
                             {item.phase3Fundamentals.piotroskiScore !== null
                               ? `${item.phase3Fundamentals.piotroskiScore}/${item.phase3Fundamentals.piotroskiAvailable}`
-                              : 'DATA NOT AVAILABLE'}{' '}
+                              : 'N/A'}{' '}
                             ({item.phase3Fundamentals.hardRejectPassCount}/7 gates)
                           </div>
-                          <div className="font-mono text-[11px] text-slate-500">
+                          <div className="font-mono text-[10px] xl:text-[11px] text-slate-500">
                             Graham: {item.phase3Fundamentals.valuation.grahamZone} · DCF: {item.phase3Fundamentals.valuation.dcfZone}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2 px-2">
                           <div
-                            className="font-mono text-[11px] text-slate-800"
+                            className="font-mono text-[10px] xl:text-[11px] text-slate-800"
                             title="Upward Burst % vs Downward Burst % over 252D (e.g., Up 20% / Dn 20% = balanced chop; Up 25% / Dn 5% = bullish dominance)"
                           >
                             Burst:{' '}
@@ -1025,11 +1025,11 @@ export const BotView: React.FC<BotViewProps> = ({
                             {' · '}RS:{' '}
                             {item.phase4Movement.relativeStrengthPctRank !== null
                               ? `${item.phase4Movement.relativeStrengthPctRank}%ile`
-                              : 'NOT AVAILABLE'}
-                            {' · '}NIFTY RS:{' '}
+                              : 'N/A'}
+                            {' · '}NIFTY:{' '}
                             {typeof item.phase4Movement.relativeStrengthNifty === 'number'
                               ? `${item.phase4Movement.relativeStrengthNifty >= 0 ? '+' : ''}${item.phase4Movement.relativeStrengthNifty}%`
-                              : 'NOT AVAILABLE'}
+                              : 'N/A'}
                           </div>
                           {item.periodicAnalysis && (
                             <div className="font-mono text-[10px] text-slate-600 mt-0.5">
@@ -1052,13 +1052,13 @@ export const BotView: React.FC<BotViewProps> = ({
                               {item.periodicAnalysis.supportResistance.nearestResistance ?? '—'}
                             </div>
                           )}
-                          <div className="text-[11px] text-emerald-700 font-mono truncate max-w-[260px]">
+                          <div className="text-[10px] xl:text-[11px] text-emerald-700 font-mono truncate max-w-[215px] xl:max-w-[260px]">
                             {item.phase6EntryTriggers.fastSignalsTriggered[0] ||
                               (item.phase5Accumulation.wyckoffSpring ? 'Wyckoff Spring' : 'Monitoring')}
                           </div>
                           {item.phase5Accumulation.bulkBlockConfirmation.totalDeals30d > 0 && (
                             <div
-                              className={`text-[10px] font-mono truncate max-w-[260px] mt-0.5 ${
+                              className={`text-[10px] font-mono truncate max-w-[215px] xl:max-w-[260px] mt-0.5 ${
                                 item.phase5Accumulation.bulkBlockConfirmation.confirmationStatus === 'CONFIRMED'
                                   ? 'text-emerald-700 font-semibold'
                                   : item.phase5Accumulation.bulkBlockConfirmation.confirmationStatus === 'SELL_PRESSURE'
@@ -1076,8 +1076,8 @@ export const BotView: React.FC<BotViewProps> = ({
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
                               disabled={Boolean(item.corporateActionSeam?.hasUnadjustedSeamWarning)}
@@ -1090,14 +1090,14 @@ export const BotView: React.FC<BotViewProps> = ({
                               className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 rounded border border-emerald-200"
                             >
                               <Calculator className="w-3 h-3" />
-                              Risk Sizer
+                              Risk
                             </button>
                             <button
                               type="button"
                               onClick={() => void runBacktest(item.symbol)}
                               className="px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200"
                             >
-                              3Y Backtest
+                              3Y BT
                             </button>
                             <button
                               type="button"
@@ -1334,42 +1334,44 @@ export const BotView: React.FC<BotViewProps> = ({
               <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 font-semibold text-slate-800">
                 Phase-by-Phase Value-Add Ablation (Which Filter Improves Risk-Adjusted Return)
               </div>
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2 px-4">Phase Filter Stack</th>
-                    <th className="py-2 px-3 text-right">Trades</th>
-                    <th className="py-2 px-3 text-right">Win %</th>
-                    <th className="py-2 px-3 text-right">Avg Ret</th>
-                    <th className="py-2 px-3 text-right">Profit Factor</th>
-                    <th className="py-2 px-3 text-right">Max DD</th>
-                    <th className="py-2 px-3 text-right">Sharpe</th>
-                    <th className="py-2 px-4 text-right">Compounded</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-mono">
-                  {btReport.phaseAblation.map((p) => (
-                    <tr key={p.label}>
-                      <td className="py-2 px-4 font-sans font-medium text-slate-800">{p.label}</td>
-                      <td className="py-2 px-3 text-right">{p.trades}</td>
-                      <td className="py-2 px-3 text-right">
-                        {p.winRatePct !== null ? `${p.winRatePct}%` : '—'}
-                      </td>
-                      <td className={`py-2 px-3 text-right ${(p.avgReturnPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        {p.avgReturnPct !== null ? `${p.avgReturnPct >= 0 ? '+' : ''}${p.avgReturnPct}%` : '—'}
-                      </td>
-                      <td className="py-2 px-3 text-right">{p.profitFactor ?? '—'}</td>
-                      <td className="py-2 px-3 text-right text-rose-700">
-                        {p.maxDrawdownPct !== null ? `-${p.maxDrawdownPct}%` : '—'}
-                      </td>
-                      <td className="py-2 px-3 text-right">{p.sharpeRatio ?? '—'}</td>
-                      <td className={`py-2 px-4 text-right font-semibold ${(p.compoundedReturnPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        {p.compoundedReturnPct !== null ? `${p.compoundedReturnPct >= 0 ? '+' : ''}${p.compoundedReturnPct}%` : '—'}
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 px-3">Phase Filter Stack</th>
+                      <th className="py-2 px-2.5 text-right">Trades</th>
+                      <th className="py-2 px-2.5 text-right">Win %</th>
+                      <th className="py-2 px-2.5 text-right">Avg Ret</th>
+                      <th className="py-2 px-2.5 text-right">Profit Factor</th>
+                      <th className="py-2 px-2.5 text-right">Max DD</th>
+                      <th className="py-2 px-2.5 text-right">Sharpe</th>
+                      <th className="py-2 px-3 text-right">Compounded</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-mono">
+                    {btReport.phaseAblation.map((p) => (
+                      <tr key={p.label}>
+                        <td className="py-2 px-3 font-sans font-medium text-slate-800">{p.label}</td>
+                        <td className="py-2 px-2.5 text-right">{p.trades}</td>
+                        <td className="py-2 px-2.5 text-right">
+                          {p.winRatePct !== null ? `${p.winRatePct}%` : '—'}
+                        </td>
+                        <td className={`py-2 px-2.5 text-right ${(p.avgReturnPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {p.avgReturnPct !== null ? `${p.avgReturnPct >= 0 ? '+' : ''}${p.avgReturnPct}%` : '—'}
+                        </td>
+                        <td className="py-2 px-2.5 text-right">{p.profitFactor ?? '—'}</td>
+                        <td className="py-2 px-2.5 text-right text-rose-700">
+                          {p.maxDrawdownPct !== null ? `-${p.maxDrawdownPct}%` : '—'}
+                        </td>
+                        <td className="py-2 px-2.5 text-right">{p.sharpeRatio ?? '—'}</td>
+                        <td className={`py-2 px-3 text-right font-semibold ${(p.compoundedReturnPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {p.compoundedReturnPct !== null ? `${p.compoundedReturnPct >= 0 ? '+' : ''}${p.compoundedReturnPct}%` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             {/* Recent Paper Trades */}

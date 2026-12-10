@@ -408,16 +408,16 @@ export const EmaTrendHeatmap: React.FC<EmaTrendHeatmapProps> = ({
           No sectors match the selected trend band filter. Switch back to &ldquo;All&rdquo; to view the full heatmap.
         </div>
       ) : (
-        <div className="overflow-x-auto border border-slate-200 rounded-md">
+        <div className="overflow-auto max-h-[60vh] border border-slate-200 rounded-md">
           <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                <th className="py-2.5 px-3.5 min-w-[190px]">Sector (Count · Regime)</th>
-                <th className="py-2.5 px-2 text-center min-w-[105px]">EMA 21</th>
-                <th className="py-2.5 px-2 text-center min-w-[105px]">EMA 44</th>
-                <th className="py-2.5 px-2 text-center min-w-[115px]">EMA 200</th>
-                <th className="py-2.5 px-2 text-center min-w-[115px]">21 &gt; 44 Stack</th>
-                <th className="py-2.5 px-2 text-center min-w-[110px]">Trend Composite</th>
+            <thead className="sticky top-0 z-10 bg-slate-50 shadow-[inset_0_-1px_0_0_rgba(226,232,240,1)]">
+              <tr className="border-b border-slate-200 text-slate-600 font-medium">
+                <th className="py-2.5 px-3.5 min-w-[180px]">Sector (Count · Regime)</th>
+                <th className="py-2.5 px-2 text-center min-w-[98px]">EMA 21</th>
+                <th className="py-2.5 px-2 text-center min-w-[98px]">EMA 44</th>
+                <th className="py-2.5 px-2 text-center min-w-[105px]">EMA 200</th>
+                <th className="py-2.5 px-2 text-center min-w-[105px]">21 &gt; 44 Stack</th>
+                <th className="py-2.5 px-2 text-center min-w-[105px]">Trend Composite</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

@@ -1115,18 +1115,18 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
               No support zone alerts triggered yet. Armed monitor will fire automatically whenever price enters the calculated EPS × Avg PE Support Zone, or click &ldquo;Scan All EPS×PE Zones&rdquo;.
             </div>
           ) : (
-            <div className="overflow-x-auto max-h-60 overflow-y-auto">
+            <div className="overflow-auto max-h-64">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50/70 border-b border-slate-200 text-slate-600 font-medium">
-                    <th className="py-2 px-3">Symbol</th>
-                    <th className="py-2 px-3">EOD Date</th>
-                    <th className="py-2 px-3 text-right">Close (₹)</th>
-                    <th className="py-2 px-3 text-right">Target (₹)</th>
-                    <th className="py-2 px-3 text-right">Support Zone</th>
-                    <th className="py-2 px-3 text-right">Deliv %</th>
-                    <th className="py-2 px-3 text-right">RVOL</th>
-                    <th className="py-2 px-3">State</th>
+                <thead className="sticky top-0 z-10 bg-slate-50 shadow-[inset_0_-1px_0_0_rgba(226,232,240,1)]">
+                  <tr className="border-b border-slate-200 text-slate-600 font-medium">
+                    <th className="py-2 px-2.5">Symbol</th>
+                    <th className="py-2 px-2.5">EOD Date</th>
+                    <th className="py-2 px-2.5 text-right">Close (₹)</th>
+                    <th className="py-2 px-2.5 text-right">Target (₹)</th>
+                    <th className="py-2 px-2.5 text-right">Support Zone</th>
+                    <th className="py-2 px-2.5 text-right">Deliv %</th>
+                    <th className="py-2 px-2.5 text-right">RVOL</th>
+                    <th className="py-2 px-2.5">State</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1771,20 +1771,20 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
               )}
 
               {evalData.subsequentSessions.length > 0 && !evalData.noEpsDropInData && (
-                <div className="overflow-x-auto border border-slate-200 rounded-md">
+                <div className="overflow-auto max-h-[50vh] border border-slate-200 rounded-md">
                   <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                        <th className="py-2 px-3">Session</th>
-                        <th className="py-2 px-3 text-right">Close (₹)</th>
-                        <th className="py-2 px-3 text-right">Day %</th>
-                        <th className="py-2 px-3 text-right">Low (₹)</th>
-                        <th className="py-2 px-3 text-right">vs Target</th>
-                        <th className="py-2 px-3 text-right">Deliv %</th>
-                        <th className="py-2 px-3 text-right">RVOL</th>
-                        <th className="py-2 px-3 text-right">RSI14</th>
-                        <th className="py-2 px-3">Candle</th>
-                        <th className="py-2 px-3">Verification</th>
+                    <thead className="sticky top-0 z-10 bg-slate-50 shadow-[inset_0_-1px_0_0_rgba(226,232,240,1)]">
+                      <tr className="border-b border-slate-200 text-slate-600 font-medium">
+                        <th className="py-2 px-2.5">Session</th>
+                        <th className="py-2 px-2.5 text-right">Close (₹)</th>
+                        <th className="py-2 px-2.5 text-right">Day %</th>
+                        <th className="py-2 px-2.5 text-right">Low (₹)</th>
+                        <th className="py-2 px-2.5 text-right">vs Target</th>
+                        <th className="py-2 px-2.5 text-right">Deliv %</th>
+                        <th className="py-2 px-2.5 text-right">RVOL</th>
+                        <th className="py-2 px-2.5 text-right">RSI14</th>
+                        <th className="py-2 px-2.5">Candle</th>
+                        <th className="py-2 px-2.5">Verification</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -2171,18 +2171,18 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
               )}
 
               {topData.subsequentSessions.length > 0 && !topData.noDataOrNoJump && (
-                <div className="overflow-x-auto border border-slate-200 rounded-md">
+                <div className="overflow-auto max-h-[50vh] border border-slate-200 rounded-md">
                   <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                        <th className="py-2 px-3">Session</th>
-                        <th className="py-2 px-3 text-right">Close (₹)</th>
-                        <th className="py-2 px-3 text-right">Day %</th>
-                        <th className="py-2 px-3 text-right">High (₹)</th>
-                        <th className="py-2 px-3 text-right">vs Top</th>
-                        <th className="py-2 px-3 text-right">Deliv %</th>
-                        <th className="py-2 px-3 text-right">RVOL</th>
-                        <th className="py-2 px-3">Verification</th>
+                    <thead className="sticky top-0 z-10 bg-slate-50 shadow-[inset_0_-1px_0_0_rgba(226,232,240,1)]">
+                      <tr className="border-b border-slate-200 text-slate-600 font-medium">
+                        <th className="py-2 px-2.5">Session</th>
+                        <th className="py-2 px-2.5 text-right">Close (₹)</th>
+                        <th className="py-2 px-2.5 text-right">Day %</th>
+                        <th className="py-2 px-2.5 text-right">High (₹)</th>
+                        <th className="py-2 px-2.5 text-right">vs Top</th>
+                        <th className="py-2 px-2.5 text-right">Deliv %</th>
+                        <th className="py-2 px-2.5 text-right">RVOL</th>
+                        <th className="py-2 px-2.5">Verification</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">

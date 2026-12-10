@@ -24,6 +24,8 @@ interface StockSymbolSearchInputProps {
   clearable?: boolean;
   disabled?: boolean;
   emptyStateMessage?: string;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+  shortcutHint?: string;
 }
 
 export const StockSymbolSearchInput: React.FC<StockSymbolSearchInputProps> = ({
@@ -43,10 +45,13 @@ export const StockSymbolSearchInput: React.FC<StockSymbolSearchInputProps> = ({
   clearable = true,
   disabled = false,
   emptyStateMessage,
+  inputRef: externalInputRef,
+  shortcutHint,
 }) => {
   const listboxId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const internalInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = externalInputRef ?? internalInputRef;
 
   const [isOpen, setIsOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
@@ -211,7 +216,7 @@ export const StockSymbolSearchInput: React.FC<StockSymbolSearchInputProps> = ({
 
   const baseInputClasses =
     inputClassName ||
-    'w-full min-h-[38px] pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white';
+    `w-full min-h-[38px] pl-9 ${shortcutHint && !value ? 'pr-14' : 'pr-8'} py-2 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white`;
 
   return (
     <div ref={containerRef} className={containerClassName}>
@@ -242,7 +247,12 @@ export const StockSymbolSearchInput: React.FC<StockSymbolSearchInputProps> = ({
           spellCheck={false}
           className={baseInputClasses}
         />
-        {clearable && value.length > 0 && !disabled && (
+        {shortcutHint && value.length === 0 && !disabled && (
+          <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-slate-400 bg-white border border-slate-200 rounded absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
+            {shortcutHint}
+          </kbd>
+        )}
+        {clearable && value.length > 0 && !disabled ? (
           <button
             type="button"
             tabIndex={-1}
@@ -258,6 +268,12 @@ export const StockSymbolSearchInput: React.FC<StockSymbolSearchInputProps> = ({
           >
             <X className="w-3.5 h-3.5" />
           </button>
+        ) : (
+          shortcutHint && !disabled && (
+            <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 rounded absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
+              {shortcutHint}
+            </kbd>
+          )
         )}
       </div>
 

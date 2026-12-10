@@ -299,25 +299,25 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
       {/* Table */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         {/* Desktop Table View */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                <th className="py-2.5 px-4">EOD Date</th>
-                <th className="py-2.5 px-3">Symbol</th>
-                <th className="py-2.5 px-3">Setup &amp; Trend</th>
-                <th className="py-2.5 px-3 text-right">Score</th>
-                <th className="py-2.5 px-3 text-right">RVOL</th>
+        <div className="hidden md:block max-h-[65vh] overflow-auto">
+          <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium leading-tight">
+                <th className="py-2 px-3">EOD Date</th>
+                <th className="py-2 px-2">Symbol</th>
+                <th className="py-2 px-2">Setup &amp; Trend</th>
+                <th className="py-2 px-2 text-right">Score</th>
+                <th className="py-2 px-2 text-right">RVOL</th>
                 <th
-                  className="py-2.5 px-3 text-right"
+                  className="py-2 px-2 text-right"
                   title="Existing EOD scanner stop-distance metric; it retains the scanner's risk/share floor and is not the Risk Calculator's exact entry-to-stop percentage."
                 >
                   EOD Stop %
                 </th>
-                <th className="py-2.5 px-3 text-right">Fwd Return ({activeHorizon})</th>
-                <th className="py-2.5 px-3 text-right">MFE / MAE ({activeHorizon})</th>
-                <th className="py-2.5 px-3">Gate Rejection Reasons</th>
-                <th className="py-2.5 px-4 text-right">Risk Sizer</th>
+                <th className="py-2 px-2 text-right">Fwd ({activeHorizon})</th>
+                <th className="py-2 px-2 text-right">MFE / MAE ({activeHorizon})</th>
+                <th className="py-2 px-2">Gate Rejection Reasons</th>
+                <th className="py-2 px-3 text-right">Risk Sizer</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -345,11 +345,11 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                     key={`${sig.eodDate}-${sig.symbol}-${i}`}
                     className="hover:bg-slate-50 transition-colors"
                   >
-                    <td className="py-2.5 px-4 font-mono text-slate-600 whitespace-nowrap">
+                    <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
                       {sig.eodDate}
                     </td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <td className="py-2 px-2">
+                      <div className="flex flex-wrap items-center gap-1">
                         <button
                           onClick={() => onSelectSymbol(sig.symbol)}
                           className="font-mono font-semibold text-blue-700 hover:underline"
@@ -359,7 +359,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         {getCapShortLabel(sig.marketCapCategory) && (
                           <span
                             title={formatMarketCapCr(sig.marketCapCr)}
-                            className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded ${getCapBadgeClass(
+                            className={`px-1 py-0.5 text-[9px] font-mono font-semibold border rounded ${getCapBadgeClass(
                               sig.marketCapCategory
                             )}`}
                           >
@@ -367,16 +367,16 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                           </span>
                         )}
                         {sig.ema21Cross44Bullish ? (
-                          <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                          <span className="px-1 py-0.5 text-[9px] font-mono font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
                             21×44
                           </span>
                         ) : sig.ema21AboveEma44 ? (
-                          <span className="px-1.5 py-0.5 text-[10px] font-mono bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
+                          <span className="px-1 py-0.5 text-[9px] font-mono bg-emerald-50/60 text-emerald-700 border border-emerald-200 rounded">
                             21&gt;44
                           </span>
                         ) : null}
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500">
+                      <div className="text-[10px] font-mono text-slate-500">
                         <span
                           className={
                             sig.watchlistStatus === 'WATCH'
@@ -391,21 +391,21 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         · {deliveryLabel} · {sig.liquidityTier}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-2 px-2">
                       <div className="font-medium text-slate-900">{sig.setupType}</div>
-                      <div className="text-[11px] text-slate-500">{sig.trendClassification}</div>
+                      <div className="text-[10px] text-slate-500">{sig.trendClassification}</div>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                    <td className="py-2 px-2 text-right font-mono font-semibold text-slate-900">
                       {sig.v8Score ?? '—'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                    <td className="py-2 px-2 text-right font-mono text-slate-700">
                       {sig.rvol !== null ? `${sig.rvol.toFixed(2)}x` : '—'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                    <td className="py-2 px-2 text-right font-mono text-slate-700">
                       {sig.stopDistancePct !== null ? `${sig.stopDistancePct.toFixed(1)}%` : '—'}
                     </td>
                     <td
-                      className={`py-2.5 px-3 text-right font-mono font-semibold whitespace-nowrap ${
+                      className={`py-2 px-2 text-right font-mono font-semibold whitespace-nowrap ${
                         isPending
                           ? 'text-slate-400'
                           : outcome.returnPct! >= 0
@@ -421,21 +421,21 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-700 whitespace-nowrap">
+                    <td className="py-2 px-2 text-right font-mono text-slate-700 whitespace-nowrap">
                       {!isPending && outcome.mfePct !== null && outcome.maePct !== null
                         ? `+${outcome.mfePct.toFixed(1)}% / ${outcome.maePct.toFixed(1)}%`
                         : 'PENDING'}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600 max-w-[220px]">
+                    <td className="py-2 px-2 font-mono text-[10px] xl:text-[11px] text-slate-600 max-w-[180px] xl:max-w-[220px]">
                       {sig.skipReasons.length > 0
                         ? sig.skipReasons.join(' · ')
                         : sig.watchlistStatus}
                     </td>
-                    <td className="py-2.5 px-4 text-right">
+                    <td className="py-2 px-3 text-right">
                       <button
                         onClick={() => onSendToRisk(sig)}
                         disabled={sig.entryZoneHigh === null || sig.stopLoss === null}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-40 rounded transition-colors whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-40 rounded transition-colors whitespace-nowrap shrink-0"
                       >
                         <Calculator className="w-3 h-3" />
                         Size Trade

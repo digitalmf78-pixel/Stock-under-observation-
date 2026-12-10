@@ -1422,20 +1422,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               )}
             </div>
 
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                    <th className="py-2.5 px-4">Sector</th>
-                    <th className="py-2.5 px-3">Rotation</th>
-                    <th className="py-2.5 px-3 w-44">Momentum Score</th>
-                    <th className="py-2.5 px-3 text-right">5D Avg Ret</th>
-                    <th className="py-2.5 px-3 text-right">EOD Chg</th>
-                    <th className="py-2.5 px-3 text-right">Breadth (A/D)</th>
-                    <th className="py-2.5 px-3 text-right">Above EMA21</th>
-                    <th className="py-2.5 px-3 text-right">Avg Deliv (30D Trend)</th>
-                    <th className="py-2.5 px-3 text-right">T1+T2 Setups</th>
-                    <th className="py-2.5 px-4 text-right">Screener</th>
+            <div className="hidden md:block max-h-[520px] overflow-auto">
+              <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+                <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium leading-tight">
+                    <th className="py-2 px-3">Sector</th>
+                    <th className="py-2 px-2">Rotation</th>
+                    <th className="py-2 px-2 w-32 xl:w-40">Momentum</th>
+                    <th className="py-2 px-2 text-right">5D Ret</th>
+                    <th className="py-2 px-2 text-right">EOD Chg</th>
+                    <th className="py-2 px-2 text-right">Breadth (A/D)</th>
+                    <th className="py-2 px-2 text-right">&gt;EMA21</th>
+                    <th className="py-2 px-2 text-right">Avg Deliv (30D)</th>
+                    <th className="py-2 px-2 text-right">T1+T2</th>
+                    <th className="py-2 px-3 text-right">Screener</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1463,8 +1463,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         onClick={() => onFilterBySector(sec.sector)}
                         className="hover:bg-slate-50 cursor-pointer transition-colors"
                       >
-                        <td className="py-2.5 px-4">
-                          <div className="flex items-center gap-2">
+                        <td className="py-2 px-3">
+                          <div className="flex items-center gap-1.5">
                             <span className="font-medium text-slate-900">{sec.sector}</span>
                             {sec.sector === 'IPO / Recent Listings' && (
                               <span className="px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
@@ -1472,15 +1472,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-400">
+                          <div className="text-[10px] font-mono text-slate-400">
                             {sec.stockCount} stocks · {sec.liquidCount} liquid
                           </div>
                         </td>
-                        <td className={`py-2.5 px-3 font-mono ${regimeTone}`}>
+                        <td className={`py-2 px-2 font-mono ${regimeTone}`}>
                           {sec.regime}
                         </td>
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center gap-2">
+                        <td className="py-2 px-2">
+                          <div className="flex items-center gap-1.5">
                             <div className="flex-1 h-2 bg-slate-100 rounded-sm overflow-hidden">
                               <div
                                 className={`h-full ${barTone} transition-all duration-300`}
@@ -1493,7 +1493,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           </div>
                         </td>
                         <td
-                          className={`py-2.5 px-3 text-right font-mono font-medium ${
+                          className={`py-2 px-2 text-right font-mono font-medium whitespace-nowrap ${
                             (sec.avg5dReturnPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
                           }`}
                         >
@@ -1502,24 +1502,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             : '—'}
                         </td>
                         <td
-                          className={`py-2.5 px-3 text-right font-mono ${
+                          className={`py-2 px-2 text-right font-mono whitespace-nowrap ${
                             sec.avgChangePct >= 0 ? 'text-emerald-700' : 'text-rose-700'
                           }`}
                         >
                           {sec.avgChangePct >= 0 ? '+' : ''}
                           {sec.avgChangePct.toFixed(2)}%
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                        <td className="py-2 px-2 text-right font-mono text-slate-700 whitespace-nowrap">
                           {sec.breadthPct.toFixed(0)}%{' '}
                           <span className="text-slate-400">
                             ({sec.advancers}↑/{sec.decliners}↓)
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                        <td className="py-2 px-2 text-right font-mono text-slate-700">
                           {sec.aboveEma21Pct.toFixed(0)}%
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                          <div className="inline-flex items-center justify-end gap-2">
+                        <td className="py-2 px-2 text-right font-mono text-slate-700 whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
                             {sec.deliveryTrend30d && sec.deliveryTrend30d.length >= 3 && (() => {
                               const pts = sec.deliveryTrend30d;
                               const vals = pts.map((p) => p.avgDeliveryPct);
@@ -1543,7 +1543,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                               return (
                                 <svg
                                   viewBox="0 0 52 16"
-                                  className="w-[52px] h-4 shrink-0"
+                                  className="w-[44px] xl:w-[52px] h-4 shrink-0"
                                   aria-hidden="true"
                                 >
                                   <polyline
@@ -1560,7 +1560,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             <span>{sec.avgDeliveryPct.toFixed(1)}%</span>
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono">
+                        <td className="py-2 px-2 text-right font-mono whitespace-nowrap">
                           <span className="font-semibold text-blue-700">
                             {sec.tier1Count + sec.tier2Count}
                           </span>
@@ -1568,7 +1568,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             ({sec.tier1Count} T1)
                           </span>
                         </td>
-                        <td className="py-2.5 px-4 text-right">
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
                           <span className="inline-flex items-center gap-1 text-blue-700 font-medium">
                             Filter
                             <ArrowUpRight className="w-3 h-3" />
@@ -1774,21 +1774,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         )}
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                <th className="py-2.5 px-4">Symbol</th>
-                <th className="py-2.5 px-3">Swing Tier</th>
-                <th className="py-2.5 px-3 text-right">Scanner EOD (₹)</th>
-                <th className="py-2.5 px-3 text-right">EOD Chg %</th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">Live Price &amp; Vs EOD</th>
-                <th className="py-2.5 px-3 text-right">RVOL</th>
-                <th className="py-2.5 px-3 text-right">DelivQty Ratio</th>
-                <th className="py-2.5 px-3 text-right">RSI(14)</th>
-                <th className="py-2.5 px-3 text-right">ATR %</th>
-                <th className="py-2.5 px-3 text-right">20D Avg Turn</th>
-                <th className="py-2.5 px-4">Fundamentals</th>
+        <div className="hidden md:block max-h-[540px] overflow-auto">
+          <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium leading-tight">
+                <th className="py-2 px-3">Symbol</th>
+                <th className="py-2 px-2">Swing Tier</th>
+                <th className="py-2 px-2 text-right">EOD (₹)</th>
+                <th className="py-2 px-2 text-right">EOD Chg</th>
+                <th className="py-2 px-2 text-right">Live vs EOD</th>
+                <th className="py-2 px-2 text-right">RVOL</th>
+                <th className="py-2 px-2 text-right">Deliv Ratio</th>
+                <th className="py-2 px-2 text-right">RSI</th>
+                <th className="py-2 px-2 text-right">ATR %</th>
+                <th className="py-2 px-2 text-right">20D Turn</th>
+                <th className="py-2 px-3">Fundamentals</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -1798,8 +1798,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   onClick={() => onSelectSymbol(row.symbol)}
                   className="hover:bg-slate-50 cursor-pointer transition-colors"
                 >
-                  <td className="py-2.5 px-4">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <td className="py-2 px-3">
+                    <div className="flex flex-wrap items-center gap-1">
                       <span className="font-mono font-semibold text-blue-700">{row.symbol}</span>
                       {getCapShortLabel(row.marketCapCategory) && (
                         <span
@@ -1818,12 +1818,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       )}
                     </div>
                     {row.providerSector && (
-                      <div className="text-[11px] text-slate-500 truncate max-w-[150px]">
+                      <div className="text-[10px] text-slate-500 truncate max-w-[130px] xl:max-w-[155px]">
                         {row.providerSector}
                       </div>
                     )}
                   </td>
-                  <td className="py-2.5 px-3 font-mono">
+                  <td className="py-2 px-2 font-mono">
                     <span
                       className={
                         row.swingTier === 'TIER_1_READY'
@@ -1838,11 +1838,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       {row.swingTier}
                     </span>
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono text-slate-900">
+                  <td className="py-2 px-2 text-right font-mono text-slate-900 tabular-nums">
                     {row.closePrice.toFixed(2)}
                   </td>
                   <td
-                    className={`py-2.5 px-3 text-right font-mono font-medium ${
+                    className={`py-2 px-2 text-right font-mono font-medium tabular-nums ${
                       (row.changePct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
                     }`}
                   >
@@ -1850,7 +1850,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       ? `${row.changePct >= 0 ? '+' : ''}${row.changePct.toFixed(2)}%`
                       : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                  <td className="py-2 px-2 text-right font-mono whitespace-nowrap tabular-nums">
                     {(() => {
                       const lq = liveQuotes[row.symbol];
                       if (!lq && liveLoading) {
@@ -1860,7 +1860,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       if (!lq.available || lq.livePrice === null) {
                         return (
                           <span className="text-[10px] font-medium text-amber-700" title={lq.note}>
-                            DATA NOT AVAILABLE
+                            UNAVAIL
                           </span>
                         );
                       }
@@ -1918,25 +1918,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     })()}
                   </td>
                   <td
-                    className={`py-2.5 px-3 text-right font-mono font-semibold ${
+                    className={`py-2 px-2 text-right font-mono font-semibold tabular-nums ${
                       row.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-600'
                     }`}
                   >
                     {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono text-slate-800">
+                  <td className="py-2 px-2 text-right font-mono text-slate-800 tabular-nums">
                     {row.delivQtyRatio !== null ? `${row.delivQtyRatio.toFixed(2)}x` : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                  <td className="py-2 px-2 text-right font-mono text-slate-700 tabular-nums">
                     {row.rsi14 !== null ? row.rsi14.toFixed(1) : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                  <td className="py-2 px-2 text-right font-mono text-slate-700 tabular-nums">
                     {row.atrPct !== null ? `${row.atrPct.toFixed(1)}%` : '—'}
                   </td>
-                  <td className="py-2.5 px-3 text-right font-mono text-slate-700">
-                    {row.avgTurnover20DCr !== null ? `₹${row.avgTurnover20DCr.toFixed(2)} Cr` : '—'}
+                  <td className="py-2 px-2 text-right font-mono text-slate-700 whitespace-nowrap tabular-nums">
+                    {row.avgTurnover20DCr !== null ? `₹${row.avgTurnover20DCr.toFixed(1)}Cr` : '—'}
                   </td>
-                  <td className="py-2.5 px-4 font-mono">
+                  <td className="py-2 px-3 font-mono">
                     <span
                       className={
                         row.fundamentalCoverage === 'COMPLETE'
@@ -2141,20 +2141,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </button>
         </div>
 
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
-                <th className="py-2.5 px-4">EOD Date</th>
-                <th className="py-2.5 px-3">Symbol</th>
-                <th className="py-2.5 px-3">Watch</th>
-                <th className="py-2.5 px-3">Setup</th>
-                <th className="py-2.5 px-3 text-right">V8 Score</th>
-                <th className="py-2.5 px-3 text-right">RVOL</th>
-                <th className="py-2.5 px-3 text-right">EOD Close</th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">Live Price &amp; Vs EOD</th>
-                <th className="py-2.5 px-3 text-right">Fwd Return</th>
-                <th className="py-2.5 px-4">Notes / Skip Reasons</th>
+        <div className="hidden md:block max-h-[520px] overflow-auto">
+          <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium leading-tight">
+                <th className="py-2 px-3">EOD Date</th>
+                <th className="py-2 px-2">Symbol</th>
+                <th className="py-2 px-2">Watch</th>
+                <th className="py-2 px-2">Setup</th>
+                <th className="py-2 px-2 text-right">Score</th>
+                <th className="py-2 px-2 text-right">RVOL</th>
+                <th className="py-2 px-2 text-right">EOD Close</th>
+                <th className="py-2 px-2 text-right">Live vs EOD</th>
+                <th className="py-2 px-2 text-right">Fwd Ret</th>
+                <th className="py-2 px-3">Notes / Skip Reasons</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -2171,16 +2171,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     onClick={() => onSelectSymbol(sig.symbol)}
                     className="hover:bg-slate-50 cursor-pointer transition-colors"
                   >
-                    <td className="py-2.5 px-4 font-mono text-slate-600 whitespace-nowrap">
+                    <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
                       {sig.eodDate}
                     </td>
-                    <td className="py-2.5 px-3 font-mono font-semibold text-blue-700">
+                    <td className="py-2 px-2 font-mono font-semibold text-blue-700">
                       <div>{sig.symbol}</div>
                       <div className="text-[10px] font-normal text-slate-400">
                         {sig.deliveryCategory} · {sig.liquidityTier}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 font-mono">
+                    <td className="py-2 px-2 font-mono">
                       <span
                         className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${
                           sig.watchlistStatus === 'WATCH'
@@ -2191,17 +2191,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         {sig.watchlistStatus}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-800">{sig.setupType}</td>
-                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                    <td className="py-2 px-2 text-slate-800">{sig.setupType}</td>
+                    <td className="py-2 px-2 text-right font-mono font-semibold text-slate-900">
                       {sig.v8Score ?? '—'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-700">
+                    <td className="py-2 px-2 text-right font-mono text-slate-700">
                       {sig.rvol !== null ? `${sig.rvol.toFixed(2)}x` : '—'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-800">
+                    <td className="py-2 px-2 text-right font-mono text-slate-800 whitespace-nowrap">
                       {sig.closePrice !== null ? `₹${sig.closePrice.toFixed(2)}` : '—'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                    <td className="py-2 px-2 text-right font-mono whitespace-nowrap">
                       {hasLive ? (() => {
                         const freshness = evaluateQuoteFreshness({
                           lastUpdated: lq!.lastUpdated,
@@ -2251,7 +2251,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       )}
                     </td>
                     <td
-                      className={`py-2.5 px-3 text-right font-mono font-medium whitespace-nowrap ${
+                      className={`py-2 px-2 text-right font-mono font-medium whitespace-nowrap ${
                         sig.evalReturnPct === null
                           ? 'text-slate-400'
                           : sig.evalReturnPct >= 0
@@ -2263,7 +2263,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         ? `${sig.evalReturnPct >= 0 ? '+' : ''}${sig.evalReturnPct.toFixed(2)}% (5D)`
                         : `PENDING (${sig.evalHorizons?.['5D']?.availableSessions ?? 0}/5d)`}
                     </td>
-                    <td className="py-2.5 px-4 font-mono text-slate-500">
+                    <td className="py-2 px-3 font-mono text-slate-500 max-w-[240px]">
                       {sig.skipReasons.length > 0 ? sig.skipReasons.join(' · ') : 'All Gates Passed'}
                     </td>
                   </tr>
@@ -2638,18 +2638,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        <div className="hidden md:block overflow-x-auto max-h-[520px] overflow-y-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
+        <div className="hidden md:block max-h-[520px] overflow-auto">
+          <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0] border-b border-slate-200 text-slate-600 font-medium leading-tight">
               <tr>
-                <th className="py-2.5 px-4">Result Date &amp; Provenance</th>
-                <th className="py-2.5 px-3">Symbol &amp; Setup Bucket</th>
-                <th className="py-2.5 px-3">Opportunity vs Confidence</th>
-                <th className="py-2.5 px-3">4Q Trend &amp; Polarity</th>
-                <th className="py-2.5 px-3">Trade Plan (Entry / SL / R:R)</th>
-                <th className="py-2.5 px-3 text-right">RVOL / Deliv%</th>
-                <th className="py-2.5 px-3 text-right whitespace-nowrap">EOD &amp; Live Price</th>
-                <th className="py-2.5 px-4 text-right">30D Bulk/Block</th>
+                <th className="py-2 px-2.5 xl:px-3">Result Date &amp; Source</th>
+                <th className="py-2 px-2">Symbol &amp; Setup</th>
+                <th className="py-2 px-2">Opp vs Conf</th>
+                <th className="py-2 px-2">4Q Trend &amp; Polarity</th>
+                <th className="py-2 px-2">Trade Plan (E / SL / R:R)</th>
+                <th className="py-2 px-2 text-right">RVOL / Deliv%</th>
+                <th className="py-2 px-2 text-right">EOD &amp; Live</th>
+                <th className="py-2 px-2.5 xl:px-3 text-right">30D Deals</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

@@ -208,7 +208,7 @@ export function InstitutionalFootprintDashboard({
   const isStayInCash = selectedCount === 0;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <div className="space-y-6">
       {/* Top Banner Header */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>

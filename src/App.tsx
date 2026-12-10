@@ -16,6 +16,8 @@ import {
   Lock,
   Menu,
   Minus,
+  PanelLeftClose,
+  PanelLeftOpen,
   RefreshCw,
   Sparkles,
   Star,
@@ -132,6 +134,46 @@ export default function App() {
   const sentimentRef = useRef<HTMLDivElement | null>(null);
   const [headerStockSearch, setHeaderStockSearch] = useState('');
   const [mobileHeaderSearchOpen, setMobileHeaderSearchOpen] = useState(false);
+  const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('app_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('app_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+  const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('app_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('app_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Starred Watchlist & U-Turn Entry Trigger notification state
   const [watchlistData, setWatchlistData] = useState<WatchlistResponse>({
@@ -171,17 +213,42 @@ export default function App() {
         setWatchlistOpen(false);
       }
     };
-    const handleEsc = (e: KeyboardEvent) => {
+    const handleKeyShortcuts = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSentimentOpen(false);
         setWatchlistOpen(false);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        Boolean(target?.isContentEditable);
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (desktopSearchInputRef.current && window.innerWidth >= 1024) {
+          desktopSearchInputRef.current.focus();
+          desktopSearchInputRef.current.select();
+        } else {
+          setMobileHeaderSearchOpen(true);
+        }
+        return;
+      }
+
+      if (!isTyping && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === '/') {
+        if (desktopSearchInputRef.current && window.innerWidth >= 1024) {
+          e.preventDefault();
+          desktopSearchInputRef.current.focus();
+        }
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEsc);
+    document.addEventListener('keydown', handleKeyShortcuts);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEsc);
+      document.removeEventListener('keydown', handleKeyShortcuts);
     };
   }, []);
 
@@ -559,22 +626,42 @@ export default function App() {
     navigateTo('risk');
   };
 
-  const navItems: Array<{ key: TabKey; label: string; icon: typeof Activity }> = [
-    { key: 'overview', label: 'Pipeline Overview', icon: BarChart3 },
-    { key: 'radar', label: 'My Swing Radar', icon: Compass },
-    { key: 'bot', label: 'Open-Source Bot (v3)', icon: Bot },
-    { key: 'paper', label: 'Paper Trading & Picks', icon: Wallet },
-    { key: 'screener', label: 'Delivery & RVOL Screener', icon: Filter },
-    { key: 'nochase', label: 'No-Chase Wave Radar', icon: Zap },
-    { key: 't2t', label: 'T2T Exclusion Watch (BE/BZ)', icon: ShieldCheck },
-    { key: 'ipo', label: 'IPO Sentiment & Analysis', icon: Layers },
-    { key: 'catalysts', label: '3M Results & Catalyst Gate', icon: CalendarClock },
-    { key: 'footprint', label: 'Institutional Footprint', icon: ShieldCheck },
-    { key: 'stock', label: 'Stock Deep-Dive & ECMS', icon: Activity },
-    { key: 'ai', label: 'AI Research Desk', icon: Sparkles },
-    { key: 'signals', label: 'Signal History Log', icon: History },
-    { key: 'risk', label: 'Risk & Position Sizer', icon: Calculator },
+  const navGroups: Array<{
+    group: string;
+    items: Array<{ key: TabKey; label: string; icon: typeof Activity }>;
+  }> = [
+    {
+      group: 'Core Scanners',
+      items: [
+        { key: 'overview', label: 'Pipeline Overview', icon: BarChart3 },
+        { key: 'radar', label: 'My Swing Radar', icon: Compass },
+        { key: 'screener', label: 'Delivery & RVOL Screener', icon: Filter },
+        { key: 'nochase', label: 'No-Chase Wave Radar', icon: Zap },
+        { key: 'catalysts', label: '3M Results & Catalyst Gate', icon: CalendarClock },
+      ],
+    },
+    {
+      group: 'Deep Research & AI',
+      items: [
+        { key: 'stock', label: 'Stock Deep-Dive & ECMS', icon: Activity },
+        { key: 'ai', label: 'AI Research Desk', icon: Sparkles },
+        { key: 'footprint', label: 'Institutional Footprint', icon: ShieldCheck },
+        { key: 'ipo', label: 'IPO Sentiment & Analysis', icon: Layers },
+      ],
+    },
+    {
+      group: 'Execution & Risk',
+      items: [
+        { key: 'bot', label: 'Open-Source Bot (v3)', icon: Bot },
+        { key: 'paper', label: 'Paper Trading & Picks', icon: Wallet },
+        { key: 'risk', label: 'Risk & Position Sizer', icon: Calculator },
+        { key: 'signals', label: 'Signal History Log', icon: History },
+        { key: 't2t', label: 'T2T Exclusion Watch (BE/BZ)', icon: ShieldCheck },
+      ],
+    },
   ];
+
+  const navItems = navGroups.flatMap((g) => g.items);
 
   const tabTitles: Record<TabKey, string> = {
     overview: 'Pipeline Overview',
@@ -612,42 +699,103 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex overflow-x-clip">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto w-64 bg-white border-r border-slate-200 shrink-0">
-        <div className="h-14 px-5 flex items-center border-b border-slate-200">
-          <span className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
-            NSE V8 &amp; ECMS Research
-          </span>
+      {/* Desktop Sidebar (Collapsible rail for laptop screens) */}
+      <aside
+        className={`hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen bg-white border-r border-slate-200 shrink-0 transition-[width] duration-200 ${
+          sidebarCollapsed ? 'lg:w-16' : 'lg:w-60'
+        }`}
+      >
+        <div
+          className={`h-14 flex items-center border-b border-slate-200 shrink-0 ${
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <span className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap truncate">
+              NSE V8 &amp; ECMS
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!sidebarCollapsed}
+            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors shrink-0"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.key;
-            return (
-              <button
-                key={item.key}
-                onClick={() => navigateTo(item.key)}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium rounded-md transition-colors text-left whitespace-nowrap ${
-                  active
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto p-2.5 space-y-3">
+          {navGroups.map((group, gIdx) => (
+            <div key={group.group} className="space-y-0.5">
+              {!sidebarCollapsed ? (
+                <div className="px-2.5 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {group.group}
+                </div>
+              ) : (
+                gIdx > 0 && <div className="my-1.5 border-t border-slate-100" />
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => navigateTo(item.key)}
+                    title={item.label}
+                    aria-label={item.label}
+                    className={`w-full flex items-center rounded-md transition-colors text-xs font-medium whitespace-nowrap ${
+                      sidebarCollapsed
+                        ? 'justify-center px-0 py-2.5'
+                        : 'gap-2.5 px-2.5 py-2 text-left'
+                    } ${
+                      active
+                        ? 'bg-blue-50 text-blue-700 font-semibold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 text-[11px] text-slate-500 space-y-1">
-          <div className="font-medium text-slate-700">Research &amp; Shadow Only</div>
-          <div>No automated broker orders</div>
-          {overview && (
-            <div className="font-mono pt-1 text-slate-400">
-              Latest EOD: {overview.latestSessionDate}
+        <div
+          className={`border-t border-slate-200 text-[11px] text-slate-500 shrink-0 ${
+            sidebarCollapsed ? 'p-2.5 text-center' : 'p-3.5 space-y-1'
+          }`}
+        >
+          {sidebarCollapsed ? (
+            <div
+              className="font-mono text-[10px] text-slate-500"
+              title={
+                overview
+                  ? `Research & Shadow Only · Latest EOD: ${overview.latestSessionDate}`
+                  : 'Research & Shadow Only'
+              }
+            >
+              EOD
             </div>
+          ) : (
+            <>
+              <div className="font-medium text-slate-700">Research &amp; Shadow Only</div>
+              <div>No automated broker orders</div>
+              {overview && (
+                <div className="font-mono pt-0.5 text-slate-400">
+                  Latest EOD: {overview.latestSessionDate}
+                </div>
+              )}
+            </>
           )}
         </div>
       </aside>
@@ -795,7 +943,7 @@ export default function App() {
                 className="inline-flex items-center justify-center gap-1 min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 px-2 py-1.5 sm:px-2 sm:py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none border border-slate-200 rounded-md transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Back</span>
+                <span className="hidden 2xl:inline">Back</span>
               </button>
               <button
                 type="button"
@@ -806,22 +954,22 @@ export default function App() {
                 className="hidden sm:inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none border border-slate-200 rounded-md transition-colors"
               >
                 <Home className="w-3.5 h-3.5" />
-                <span>Home</span>
+                <span className="hidden 2xl:inline">Home</span>
               </button>
             </div>
             <div className="text-xs text-slate-500 truncate min-w-0 flex-1">
-              <span className="sm:hidden font-semibold text-slate-900 truncate block">
+              <span className="xl:hidden font-semibold text-slate-900 truncate block">
                 {mobileShortTitles[activeTab]}
               </span>
-              <span className="hidden sm:inline truncate">
+              <span className="hidden xl:inline truncate">
                 <button
                   type="button"
                   onClick={handleGoHome}
-                  className="hover:text-slate-900 hover:underline transition-colors"
+                  className="hidden 2xl:inline hover:text-slate-900 hover:underline transition-colors"
                 >
                   NSE V8 &amp; ECMS
                 </button>
-                <span className="mx-1.5 text-slate-300">/</span>
+                <span className="hidden 2xl:inline mx-1.5 text-slate-300">/</span>
                 <span className="font-medium text-slate-900">{tabTitles[activeTab]}</span>
               </span>
               {cacheSyncNotice && (
@@ -833,10 +981,12 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 xl:gap-2 shrink-0">
             {/* Desktop Quick Stock Search Bar */}
-            <div className="hidden lg:block w-48 xl:w-64 text-slate-900">
+            <div className="hidden lg:block w-44 xl:w-48 2xl:w-60 text-slate-900">
               <StockSymbolSearchInput
+                inputRef={desktopSearchInputRef}
+                shortcutHint="Ctrl+K"
                 value={headerStockSearch}
                 onChange={setHeaderStockSearch}
                 onSelectSuggestion={(item) => {
@@ -851,7 +1001,7 @@ export default function App() {
                   }
                 }}
                 allowEmptySuggestions={true}
-                placeholder="Search stock / company..."
+                placeholder="Search stock..."
                 ariaLabel="Search stock across NSE Mainboard"
                 limit={8}
               />
@@ -925,7 +1075,7 @@ export default function App() {
                     className={`flex items-center gap-1.5 px-2 py-1 sm:px-2.5 sm:py-1.5 min-h-[36px] sm:min-h-0 border rounded-md text-[11px] sm:text-xs transition-colors whitespace-nowrap shrink-0 ${toneBox}`}
                   >
                     <StatusIcon className={`w-3.5 h-3.5 shrink-0 ${toneLabel}`} />
-                    <span className="hidden xl:inline text-[11px] font-medium text-slate-600">
+                    <span className="hidden 2xl:inline text-[11px] font-medium text-slate-600">
                       Market Sentiment:
                     </span>
                     <span className={`font-semibold tracking-tight ${toneLabel}`}>
@@ -935,7 +1085,7 @@ export default function App() {
                       className="hidden sm:flex items-center gap-1.5 pl-1 border-l border-slate-200/80"
                       title={`EOD Score ${ms.score}/100`}
                     >
-                      <div className="w-12 h-1.5 bg-slate-200/80 rounded-sm overflow-hidden">
+                      <div className="w-10 2xl:w-12 h-1.5 bg-slate-200/80 rounded-sm overflow-hidden">
                         <div
                           className={`h-full ${barColor} transition-all duration-300`}
                           style={{ width: `${ms.score}%` }}
@@ -945,7 +1095,7 @@ export default function App() {
                         {ms.score}
                       </span>
                     </div>
-                    <span className="hidden xl:inline font-mono text-[11px] text-slate-500 pl-1 border-l border-slate-200/80">
+                    <span className="hidden 2xl:inline font-mono text-[11px] text-slate-500 pl-1 border-l border-slate-200/80">
                       Deliv {ms.deliveryAccumPct.toFixed(0)}%
                     </span>
                     <ChevronDown
@@ -1109,7 +1259,7 @@ export default function App() {
                   }`}
                 />
                 <span className="hidden sm:inline font-medium">
-                  Watchlist ({watchlistData.symbols.length})
+                  <span className="hidden 2xl:inline">Watchlist </span>({watchlistData.symbols.length})
                 </span>
                 {watchlistData.triggeredCount > 0 && (
                   <span
@@ -1259,44 +1409,55 @@ export default function App() {
                   : 'Download missing NSE Bhavcopies & reload full scanner'
               }
               aria-label="Reload Full Scanner"
-              className="hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${scannerReloading ? 'animate-spin' : ''}`} />
-              <span className="hidden xl:inline">{scannerReloading ? 'Reloading...' : 'Reload Scanner'}</span>
-              <span className="xl:hidden">{scannerReloading ? 'Sync...' : 'Reload'}</span>
+              <span className="hidden 2xl:inline">{scannerReloading ? 'Reloading...' : 'Reload Scanner'}</span>
+              <span className="2xl:hidden">{scannerReloading ? 'Sync...' : 'Sync'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => navigateTo('paper')}
-              className={`hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              title="Paper Trading Journal & All-Filter Picks"
+              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 2xl:px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'paper'
                   ? 'bg-slate-900 text-white border-slate-900'
                   : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
               }`}
             >
               <Wallet className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Paper &amp; Picks</span>
+              <span className="2xl:hidden">Paper</span>
+              <span className="hidden 2xl:inline">Paper &amp; Picks</span>
             </button>
 
             <button
               type="button"
               onClick={() => navigateTo('bot')}
-              className={`hidden 2xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              title="Open-Source v3 Swing Trading Bot"
+              className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 2xl:px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === 'bot'
                   ? 'bg-emerald-700 text-white border-emerald-700'
                   : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
               }`}
             >
               <Bot className="w-3.5 h-3.5" />
-              <span>v3 Swing Bot</span>
+              <span className="2xl:hidden">Bot v3</span>
+              <span className="hidden 2xl:inline">v3 Swing Bot</span>
             </button>
 
             <button
+              type="button"
               onClick={() => navigateTo('screener')}
-              className="hidden 2xl:inline-flex px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              title="Delivery & RVOL Screener"
+              className={`hidden xl:inline-flex px-2.5 2xl:px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'screener'
+                  ? 'bg-blue-800 text-white'
+                  : 'bg-blue-700 hover:bg-blue-800 text-white'
+              }`}
             >
-              Screen Mainboard
+              <span className="2xl:hidden">Screener</span>
+              <span className="hidden 2xl:inline">Screen Mainboard</span>
             </button>
 
             {authState.authenticated ? (
@@ -1304,10 +1465,11 @@ export default function App() {
                 type="button"
                 onClick={() => void logoutAdmin()}
                 title="Admin controls unlocked — click to lock session"
-                className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                aria-label="Admin session unlocked"
+                className="hidden md:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 <Unlock className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Unlocked</span>
+                <span className="hidden 2xl:inline">Unlocked</span>
               </button>
             ) : (
               <button
@@ -1318,10 +1480,11 @@ export default function App() {
                     ? 'Set admin passcode to unlock write controls'
                     : 'Unlock admin write controls'
                 }
-                className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                aria-label={authState.needsSetup ? 'Set Passcode' : 'Unlock Admin Controls'}
+                className="hidden md:inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 <Lock className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">
+                <span className="hidden 2xl:inline">
                   {authState.needsSetup ? 'Set Passcode' : 'Unlock'}
                 </span>
               </button>
@@ -1365,7 +1528,7 @@ export default function App() {
           </div>
         )}
 
-        <main className="flex-1 min-w-0 px-3 sm:px-6 pt-3 sm:pt-6 pb-20 lg:pb-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 min-w-0 px-3 sm:px-6 xl:px-8 pt-3 sm:pt-5 lg:pt-6 pb-20 lg:pb-8 max-w-[1720px] w-full mx-auto">
           <ErrorBoundary
             resetKeys={[activeTab, selectedSymbol]}
             contextLabel={tabTitles[activeTab]}

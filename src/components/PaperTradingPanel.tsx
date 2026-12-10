@@ -1129,17 +1129,17 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                 })}
               </div>
 
-              <div className="hidden md:block overflow-x-auto">
+              <div className="hidden md:block max-h-[55vh] overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 text-[11px] text-slate-500">
-                    <th className="py-2 px-4">Symbol / Strategy</th>
-                    <th className="py-2 px-3 text-right">Qty</th>
-                    <th className="py-2 px-3 text-right">Entry ₹</th>
-                    <th className="py-2 px-3 text-right">Current Check ₹</th>
-                    <th className="py-2 px-3 text-right">SL / Target</th>
-                    <th className="py-2 px-3 text-right">Unrealized P&amp;L</th>
-                    <th className="py-2 px-4 text-right">Action</th>
+                <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_#f1f5f9]">
+                  <tr className="border-b border-slate-100 text-[11px] text-slate-500 bg-slate-50/90">
+                    <th className="py-2 px-3">Symbol / Strategy</th>
+                    <th className="py-2 px-2.5 text-right">Qty</th>
+                    <th className="py-2 px-2.5 text-right">Entry ₹</th>
+                    <th className="py-2 px-2.5 text-right">Current Check ₹</th>
+                    <th className="py-2 px-2.5 text-right">SL / Target</th>
+                    <th className="py-2 px-2.5 text-right">Unrealized P&amp;L</th>
+                    <th className="py-2 px-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono">
@@ -1332,17 +1332,17 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                   );
                 })}
               </div>
-              <div className="hidden md:block overflow-x-auto">
+              <div className="hidden md:block max-h-[45vh] overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 text-[11px] text-slate-500">
-                    <th className="py-2 px-4">Symbol / Strategy</th>
-                    <th className="py-2 px-3">Session</th>
-                    <th className="py-2 px-3 text-right">Qty</th>
-                    <th className="py-2 px-3 text-right">Entry → Exit</th>
-                    <th className="py-2 px-3 text-right">Realized P&amp;L</th>
-                    <th className="py-2 px-3 text-right">R-Mult</th>
-                    <th className="py-2 px-4 text-right">Del</th>
+                <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_#f1f5f9]">
+                  <tr className="border-b border-slate-100 text-[11px] text-slate-500 bg-slate-50/90">
+                    <th className="py-2 px-3">Symbol / Strategy</th>
+                    <th className="py-2 px-2.5">Session</th>
+                    <th className="py-2 px-2.5 text-right">Qty</th>
+                    <th className="py-2 px-2.5 text-right">Entry → Exit</th>
+                    <th className="py-2 px-2.5 text-right">Realized P&amp;L</th>
+                    <th className="py-2 px-2.5 text-right">R-Mult</th>
+                    <th className="py-2 px-3 text-right">Del</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono">
@@ -1535,18 +1535,18 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                   );
                 })}
               </div>
-              <div className="hidden md:block overflow-x-auto">
+              <div className="hidden md:block max-h-[55vh] overflow-auto">
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 text-[11px] text-slate-500 bg-slate-50/50">
-                    <th className="py-2 px-4">Closed Date / Period</th>
-                    <th className="py-2 px-3">Symbol / Strategy</th>
-                    <th className="py-2 px-3 text-right">Qty</th>
-                    <th className="py-2 px-3 text-right">Entry → Exit</th>
-                    <th className="py-2 px-3 text-right">Realized P&amp;L</th>
-                    <th className="py-2 px-3 text-right">R-Mult</th>
-                    <th className="py-2 px-3">Notes</th>
-                    <th className="py-2 px-4 text-right">Del</th>
+                <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                  <tr className="border-b border-slate-100 text-[11px] text-slate-500 bg-slate-50">
+                    <th className="py-2 px-3">Closed Date / Period</th>
+                    <th className="py-2 px-2.5">Symbol / Strategy</th>
+                    <th className="py-2 px-2.5 text-right">Qty</th>
+                    <th className="py-2 px-2.5 text-right">Entry → Exit</th>
+                    <th className="py-2 px-2.5 text-right">Realized P&amp;L</th>
+                    <th className="py-2 px-2.5 text-right">R-Mult</th>
+                    <th className="py-2 px-2.5">Notes</th>
+                    <th className="py-2 px-3 text-right">Del</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono">

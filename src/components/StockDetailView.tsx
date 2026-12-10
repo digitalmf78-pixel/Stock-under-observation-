@@ -2454,6 +2454,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               )}
 
               {data.fundamentals ? (
+                <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
@@ -2544,6 +2545,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     })}
                   </tbody>
                 </table>
+                </div>
               ) : (
                 <div className="p-6 text-xs text-slate-500">
                   Click &ldquo;Verify &amp; Save Fundamentals&rdquo; above to retrieve live Screener.in (Secondary) + BSE Official Filing + NSE XBRL statements and ratios for {data.summary.symbol}.
