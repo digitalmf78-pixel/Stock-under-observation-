@@ -304,6 +304,10 @@ export function buildNoChasePaperBuyPayload(
   preferLive: boolean;
   setupMetadata: PaperTradeSetupMetadata;
 } {
+  if (item.isDoNotChase) {
+    throw new Error('Paper BUY blocked: this setup is marked DO NOT CHASE.');
+  }
+
   const rsSnippet =
     item.relativeStrengthNifty !== null
       ? `${item.niftyRsStatus} (${item.relativeStrengthNifty >= 0 ? '+' : ''}${item.relativeStrengthNifty.toFixed(2)}%)`
@@ -372,11 +376,13 @@ export function filterNoChaseWaveSetups(
     const isOverextended = row.isOverextended || row.qualityTier === 'OVEREXTENDED_CHASE';
     if (isOverextended) continue;
 
-    const ema21 = row.ema21 ?? row.closePrice * 0.98;
-    const distFromEma21 =
-      row.aboveEma21 && row.ema21
-        ? ((row.closePrice - row.ema21) / row.ema21) * 100
-        : 0;
+    // EMA21 is a source indicator, not a value to synthesize from the close.
+    // Exclude rows without a valid EMA21 so the displayed zones/caps remain factual.
+    if (typeof row.ema21 !== 'number' || !Number.isFinite(row.ema21) || row.ema21 <= 0) {
+      continue;
+    }
+    const ema21 = row.ema21;
+    const distFromEma21 = ((row.closePrice - ema21) / ema21) * 100;
 
     if (distFromEma21 > 6.0) continue; // Too extended from EMA21 for a quiet no-chase entry
 
