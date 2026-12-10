@@ -43,7 +43,11 @@ describe('safeJsonFetch', () => {
 
     await assert.rejects(
       () => parseJsonResponseSafe(res),
-      /HTML page instead of JSON \(HTTP 502\)/i
+      (err: Error) => {
+        assert.match(err.message, /HTML page instead of JSON \(HTTP 502(?:,|\))/i);
+        assert.match(err.message, /content-type: application\/json/i);
+        return true;
+      }
     );
   });
 
