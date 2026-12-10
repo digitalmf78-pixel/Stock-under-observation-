@@ -57,7 +57,6 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
   const [botIpoItems, setBotIpoItems] = useState<BotStockAnalysis[]>([]);
   const [botIpoLoading, setBotIpoLoading] = useState(true);
   const [botIpoError, setBotIpoError] = useState<string | null>(null);
-  const [strategyPage, setStrategyPage] = useState(1);
 
   useEffect(() => {
     setStrategyPage(1);
