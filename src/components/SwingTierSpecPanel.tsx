@@ -120,21 +120,21 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <GateMark pass={passDelivRatio} /> DelivQty &gt;=1.2x (
-                  {activeStock.delivQtyRatio !== null && Number.isFinite(activeStock.delivQtyRatio)
+                  {activeStock.delivQtyRatio !== null && activeStock.delivQtyRatio !== undefined && Number.isFinite(activeStock.delivQtyRatio)
                     ? `${activeStock.delivQtyRatio.toFixed(2)}x`
                     : '—'}
                   )
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <GateMark pass={passRvol} /> RVOL &gt;1.5x (
-                  {activeStock.rvol !== null && Number.isFinite(activeStock.rvol) ? `${activeStock.rvol.toFixed(2)}x` : 'WAIT'})
+                  {activeStock.rvol !== null && activeStock.rvol !== undefined && Number.isFinite(activeStock.rvol) ? `${activeStock.rvol.toFixed(2)}x` : 'WAIT'})
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <GateMark pass={passGreen} /> Close +ve
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <GateMark pass={passRsi} /> RSI 45–78 (
-                  {activeStock.rsi14 !== null && Number.isFinite(activeStock.rsi14) ? activeStock.rsi14.toFixed(1) : '—'})
+                  {activeStock.rsi14 !== null && activeStock.rsi14 !== undefined && Number.isFinite(activeStock.rsi14) ? activeStock.rsi14.toFixed(1) : '—'})
                 </span>
               </div>
             </div>
