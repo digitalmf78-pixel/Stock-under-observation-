@@ -1911,3 +1911,17 @@ Status: HISTORICAL SIGNAL EQ-SERIES CONTINUITY FIX MERGED; CI VERIFIED. Google A
 - PR #30 adds historical event-study calculation foundations, which is a new feature and remains outside current scope. Do not merge.
 
 Status: LEGACY PR TRIAGE RECORDED. No PRs #42/#9/#26/#30 merged or closed. PR #42 technical continuity proposal requires a corrected implementation before it can be considered fixed.
+
+
+## Module 6 — technical-history continuity follow-up (2026-12-10)
+
+- Scope: targeted continuity follow-up only; the previously completed Module 6 baseline audit was not repeated. Replaced the unsafe legacy PR #42 proposal with current-main-based PR #47.
+- Confirmed behavior: technical lookback resets after an unavailable expected Bhavcopy session that falls within the symbol's observed history, or after invalid/conflicting evidence affecting the selected series. Pre-listing archive gaps do not reset an IPO's history. A missing symbol row in an otherwise valid archive remains a no-trade gap. Valid non-selected EQ/BE/BZ series rows neither enter selected-series indicators nor poison that selected-series history.
+- Continuity-aware selected-series history is applied to screener technical indicators, generated historical signal setups, Stock Detail indicators, historical T1/T2 snapshots, and synchronous/asynchronous Nifty relative-strength refresh.
+- Regression coverage includes missing archive session, missing symbol row, mixed EQ/BE history, unknown/conflicting series, malformed selected-series OHLC, and short IPO history. The IPO focused regression fixture was corrected to supply valid OHLC evidence; production indicator formulas were not changed.
+- Validation on exact PR head `0f2e5254b3990325ecf034eace342a73401a6942`: Main CI #965, EMA/RSI focused #431, and Dashboard refresh focused #210 all completed SUCCESS, including independent builds and focused tests.
+- PR #47 merged to main by squash merge. Merge commit: `65249e8f7c15138110c74ceac55945fda202fe10`. No EMA/RSI/ATR formula, scoring weight, tier threshold, capital rule, or stock-selection condition changed.
+- Legacy PR #42 is superseded by the merged series-safe implementation and is being closed without merging its stale branch.
+- Google AI Studio has NOT been synced or runtime-verified; user must pull/sync the merged GitHub changes deliberately and test the AI Studio app separately.
+
+Status: TECHNICAL-HISTORY CONTINUITY FOLLOW-UP FIX MERGED; EXACT-HEAD FULL + FOCUSED CI GREEN. No re-audit of the completed Module 6 baseline is required unless source/dependencies change or a new regression appears.
