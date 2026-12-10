@@ -3538,6 +3538,8 @@ export class NsePipelineEngine {
 
         for (let i = futureStart; i < hist.length; i++) {
           const d = hist[i];
+          // Signal outcomes must use verified EQ bars only; BE/BZ/unknown rows are not EQ trading sessions.
+          if (!d.series || !this.isVerifiedMainboardEquity(sig.symbol, d.series)) continue;
           if (d.close === null || !Number.isFinite(d.close) || d.close <= 0) continue;
 
           validCount++;
