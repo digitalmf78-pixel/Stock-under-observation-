@@ -127,6 +127,42 @@ describe('deriveStockActionPlan', () => {
     assert.equal(plan.uTurnTarget, 335);
   });
 
+  it('fails closed when EMA21 is missing instead of fabricating entry and chase levels', () => {
+    const plan = deriveStockActionPlan(
+      makeBaseRow({ ema21: null, suggestedStopLoss: 290 })
+    );
+    assert.equal(plan.buyZoneLow, null);
+    assert.equal(plan.buyZoneHigh, null);
+    assert.equal(plan.maxChaseCap, null);
+    assert.equal(plan.stance, 'WAIT_PULLBACK');
+  });
+
+  it('does not synthesize a stop-loss when both sourced stop levels are missing', () => {
+    const plan = deriveStockActionPlan(
+      makeBaseRow({ suggestedStopLoss: null, uTurnStatus: null, uTurnStopLoss: null })
+    );
+    assert.equal(plan.stopLoss, null);
+    assert.equal(plan.targetPrice, null);
+    assert.equal(plan.stance, 'AVOID');
+    assert.equal(isValidLongRiskPlan(plan), false);
+  });
+
+  it('blocks BUY IN ZONE when the EOD reference price is at or below stop-loss', () => {
+    const plan = deriveStockActionPlan(
+      makeBaseRow({ closePrice: 288, ema21: 300, suggestedStopLoss: 290 })
+    );
+    assert.equal(plan.stance, 'AVOID');
+    assert.equal(plan.target1Price, null);
+    assert.equal(plan.target2Price, null);
+  });
+
+  it('does not treat legacy B_ONLY as current strong delivery for BUY IN ZONE', () => {
+    const plan = deriveStockActionPlan(
+      makeBaseRow({ deliveryCategory: 'B_ONLY' })
+    );
+    assert.notEqual(plan.stance, 'BUY_IN_ZONE');
+  });
+
   it('returns DO NOT CHASE when price exceeds maxChaseCap or isOverextended is true', () => {
     const extendedPlan = deriveStockActionPlan(
       makeBaseRow({ closePrice: 325, ema21: 300, qualityTier: 'OVEREXTENDED_CHASE', isOverextended: true })

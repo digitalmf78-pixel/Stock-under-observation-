@@ -175,26 +175,16 @@ export function deriveStockActionPlan(
         ? round2(summary.accumulationStage.distFromEma21Pct)
         : null;
 
+  // Entry bands and chase limits require the actual EMA21 input; do not synthesize
+  // indicator levels from the closing price when EMA21 is unavailable.
   const buyZoneLow =
-    anchorPrice !== null
-      ? ema21 !== null
-        ? round2(Math.min(anchorPrice, ema21))
-        : round2(anchorPrice * 0.98)
+    anchorPrice !== null && ema21 !== null
+      ? round2(Math.min(anchorPrice, ema21))
       : null;
 
-  const buyZoneHigh =
-    ema21 !== null
-      ? round2(ema21 * 1.025)
-      : anchorPrice !== null
-        ? round2(anchorPrice * 1.02)
-        : null;
+  const buyZoneHigh = ema21 !== null ? round2(ema21 * 1.025) : null;
 
-  const maxChaseCap =
-    ema21 !== null
-      ? round2(ema21 * 1.05)
-      : anchorPrice !== null
-        ? round2(anchorPrice * 1.05)
-        : null;
+  const maxChaseCap = ema21 !== null ? round2(ema21 * 1.05) : null;
 
   const hasValidUTurnBottom =
     summary.uTurnStatus === 'ACTIVE_TRIGGER' ||
@@ -214,6 +204,8 @@ export function deriveStockActionPlan(
       ? round2(summary.uTurnStopLoss)
       : null;
 
+  // Only use an actual supplied stop or the recorded U-Turn invalidation level.
+  // A percentage-derived stop would look like sourced data and can falsely validate a trade.
   const stopLoss =
     typeof summary.suggestedStopLoss === 'number' &&
     Number.isFinite(summary.suggestedStopLoss) &&
@@ -221,11 +213,7 @@ export function deriveStockActionPlan(
       ? round2(summary.suggestedStopLoss)
       : hasValidUTurnBottom && uTurnStopLoss !== null
         ? uTurnStopLoss
-        : ema21 !== null
-          ? round2(ema21 * 0.97)
-          : anchorPrice !== null
-            ? round2(anchorPrice * 0.93)
-            : null;
+        : null;
 
   const anchorRiskPerShare =
     anchorPrice !== null && stopLoss !== null && anchorPrice > stopLoss
@@ -300,11 +288,12 @@ export function deriveStockActionPlan(
       : summary.aboveEma21;
 
   const brokeBelowStopLoss = Boolean(
-    hasLivePrice && refPrice !== null && stopLoss !== null && refPrice <= stopLoss
+    refPrice !== null && stopLoss !== null && refPrice <= stopLoss
   );
 
   const hasAvoidRisk =
     refPrice === null ||
+    !isValidLongRiskPlan({ refPrice, stopLoss, targetPrice }) ||
     brokeBelowStopLoss ||
     summary.liquidityPass === false ||
     summary.uTurnStatus === 'BROKEN_DOWN' ||
@@ -315,8 +304,7 @@ export function deriveStockActionPlan(
 
   const hasStrongDeliv =
     summary.deliveryCategory === 'A_AND_B' ||
-    summary.deliveryCategory === 'A_ONLY' ||
-    summary.deliveryCategory === 'B_ONLY';
+    summary.deliveryCategory === 'A_ONLY';
 
   const hasConstructiveSetup =
     summary.swingTier === 'TIER_1_READY' ||
@@ -342,7 +330,9 @@ export function deriveStockActionPlan(
     if (refPrice === null) {
       stanceReason = 'Valid closing price unavailable';
     } else if (brokeBelowStopLoss && stopLoss !== null) {
-      stanceReason = `Live price fell below stop-loss ₹${stopLoss.toFixed(2)}`;
+      stanceReason = `Reference price is at or below stop-loss ₹${stopLoss.toFixed(2)}`;
+    } else if (!isValidLongRiskPlan({ refPrice, stopLoss, targetPrice })) {
+      stanceReason = 'Valid entry, stop-loss below entry, and target above entry are required';
     } else if (summary.liquidityPass === false) {
       stanceReason = 'Turnover below minimum liquidity threshold';
     } else if (summary.uTurnStatus === 'BROKEN_DOWN') {
