@@ -665,8 +665,11 @@ export class NsePipelineEngine {
       for (const sig of sessionSignals) {
         const hist = this.historyBySymbol.get(sig.symbol);
         if (!hist || hist.length === 0) continue;
+        const targetBar = hist.find((bar) => bar.date === eodDate);
+        if (!targetBar) continue;
+        const technicalHistory = this.getTechnicalTradedHistory(hist, eodDate, targetBar.series);
         const niftyRs = computeNiftyRelativeStrengthForHistory({
-          stockHistory: hist,
+          stockHistory: technicalHistory,
           marketSessionDates: this.getExpectedMarketSessionDates(),
           targetDate: eodDate,
           niftyReturn1mPct,
@@ -690,9 +693,12 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (!hist || hist.length === 0) continue;
+      const targetBar = hist.find((bar) => bar.date === row.latestDate);
+      if (!targetBar) continue;
+      const technicalHistory = this.getTechnicalTradedHistory(hist, row.latestDate, targetBar.series);
       const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
       const niftyRs = computeNiftyRelativeStrengthForHistory({
-        stockHistory: hist,
+        stockHistory: technicalHistory,
         marketSessionDates: this.getExpectedMarketSessionDates(),
         targetDate: row.latestDate,
         niftyReturn1mPct,
@@ -734,8 +740,11 @@ export class NsePipelineEngine {
         for (const sig of sessionSignals) {
           const hist = this.historyBySymbol.get(sig.symbol);
           if (!hist || hist.length === 0) continue;
+          const targetBar = hist.find((bar) => bar.date === eodDate);
+          if (!targetBar) continue;
+          const technicalHistory = this.getTechnicalTradedHistory(hist, eodDate, targetBar.series);
           const niftyRs = computeNiftyRelativeStrengthForHistory({
-            stockHistory: hist,
+            stockHistory: technicalHistory,
             marketSessionDates: this.getExpectedMarketSessionDates(),
             targetDate: eodDate,
             niftyReturn1mPct,
@@ -764,9 +773,12 @@ export class NsePipelineEngine {
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (hist && hist.length > 0) {
+        const targetBar = hist.find((bar) => bar.date === row.latestDate);
+        if (!targetBar) continue;
+        const technicalHistory = this.getTechnicalTradedHistory(hist, row.latestDate, targetBar.series);
         const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
         const niftyRs = computeNiftyRelativeStrengthForHistory({
-          stockHistory: hist,
+          stockHistory: technicalHistory,
           marketSessionDates: this.getExpectedMarketSessionDates(),
           targetDate: row.latestDate,
           niftyReturn1mPct,
