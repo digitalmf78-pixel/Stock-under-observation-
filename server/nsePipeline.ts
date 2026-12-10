@@ -3829,6 +3829,8 @@ export class NsePipelineEngine {
 
           for (let i = futureStart; i < hist.length; i++) {
             const d = hist[i];
+            // Count only EQ trading sessions for historical signal outcomes.
+            if (normalizeSeriesCode(d.series) !== 'EQ') continue;
             if (d.close === null || !Number.isFinite(d.close) || d.close <= 0) continue;
 
             validCount++;
