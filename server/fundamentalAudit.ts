@@ -683,3 +683,14 @@ export function classifyFundamentalFreshness(
     fundamentalRemark: `Old / Stale (>${effectiveMaxAgeDays}d · ${input.ageDays}d ago · Period ${periodLabel} · ${input.sourcesLabel}${xbrlNote})`,
   };
 }
+
+
+/**
+ * Recommended Picks may use current or older-but-within-policy fundamentals,
+ * but must never admit stale or undated fundamental periods.
+ */
+export function isEligibleRecommendedPickFreshness(
+  freshness: FundamentalFreshness
+): boolean {
+  return freshness === 'LATEST' || freshness === 'OLD_3M';
+}
