@@ -1925,3 +1925,14 @@ Status: LEGACY PR TRIAGE RECORDED. No PRs #42/#9/#26/#30 merged or closed. PR #4
 - Google AI Studio has NOT been synced or runtime-verified; user must pull/sync the merged GitHub changes deliberately and test the AI Studio app separately.
 
 Status: TECHNICAL-HISTORY CONTINUITY FOLLOW-UP FIX MERGED; EXACT-HEAD FULL + FOCUSED CI GREEN. No re-audit of the completed Module 6 baseline is required unless source/dependencies change or a new regression appears.
+
+
+## Module 12 — 2026-12-10 scheduled Bhavcopy archive persistence follow-up
+
+- Read-only checked the latest scheduled archive workflow run #11 (run ID 48473031103, event=schedule): job and both data-download/validation and GitHub-persistence steps completed SUCCESS.
+- Direct commit evidence: workflow commit 90573e885f93ba7060a64696ab8e1621103754bb (“Persist NSE Bhavcopy archive”) added data/cache/delivery/sec_bhavdata_full_09122026.csv and removed the oldest retained session file sec_bhavdata_full_16012026.csv.
+- Current main archive directory contains exactly 220 canonical dated daily CSV files after that commit; largest listed file is 407,825 bytes, below the 50 MiB per-file cap. This confirms the 2026-12-09 Bhavcopy was persisted and the 220-session retention window advanced by one session.
+- This is GitHub scheduled-workflow persistence proof only. It does not prove that the Google AI Studio app's Reload action dispatched this workflow, received archivePersistence.status=TRIGGERED, or hydrated/persisted the resulting file in the running app. That independent runtime gate remains OPEN; Google AI Studio is not synced.
+- No source code, scanner rules, thresholds, or app data were modified by this audit.
+
+Status: SCHEDULED ARCHIVE PERSISTENCE PASS THROUGH 2026-12-09; AI STUDIO RELOAD-TO-WORKFLOW CORRELATION STILL OPEN.
