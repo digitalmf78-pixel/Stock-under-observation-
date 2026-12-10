@@ -27,7 +27,7 @@ export async function parseJsonResponseSafe<T = Record<string, unknown>>(
 
   if (isHtmlPayloadText(raw, contentType)) {
     throw new Error(
-      `API returned an HTML page instead of JSON (HTTP ${res.status}). Ensure the API server is running and the route exists.`
+      `API returned an HTML page instead of JSON (HTTP ${res.status}, content-type: ${contentType || 'unknown'}, URL: ${res.url || 'unavailable'}). Ensure the API server is running and the route exists.`
     );
   }
 
