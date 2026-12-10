@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PaperTradeMarked } from '../types/trading.ts';
-import { summarizeTodayPaperPnl } from './paperTradeClientStats.ts';
+import { isPositiveRealizedPaperPnl, summarizeTodayPaperPnl } from './paperTradeClientStats.ts';
 
 function makeMarked(overrides: Partial<PaperTradeMarked> = {}): PaperTradeMarked {
   return {
@@ -84,4 +84,12 @@ test('incomplete realized facts or open MTM evidence remain unavailable rather t
   assert.equal(summary.realizedRoiPct, null);
   assert.equal(summary.openMtmInr, null);
   assert.equal(summary.hasRealizedData, false);
+});
+
+
+test('breakeven realized P&L is not classified as a win', () => {
+  assert.equal(isPositiveRealizedPaperPnl(0), false);
+  assert.equal(isPositiveRealizedPaperPnl(null), false);
+  assert.equal(isPositiveRealizedPaperPnl(-0.01), false);
+  assert.equal(isPositiveRealizedPaperPnl(0.01), true);
 });
