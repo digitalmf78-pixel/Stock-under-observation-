@@ -446,4 +446,50 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+  it('excludes BE/BZ bars from EQ signal outcome session counts', () => {
+    const { tmpRoot, days } = buildEvaluationFixture();
+    try {
+      // Make every future WATCHA session non-EQ (BE then BZ).
+      // No non-EQ bar may mature an EQ-origin signal outcome.
+      for (const iso of days.slice(1, 13)) {
+        const filePath = path.join(tmpRoot, 'data', 'cache', 'delivery', isoToFilename(iso));
+        const csv = fs.readFileSync(filePath, 'utf-8');
+        const next = csv.replace(/^WATCHA, EQ,/m, 'WATCHA, BE,');
+        assert.notEqual(next, csv, `Expected WATCHA EQ row on ${iso}`);
+        fs.writeFileSync(filePath, next, 'utf-8');
+      }
+      for (const iso of days.slice(13)) {
+        const filePath = path.join(tmpRoot, 'data', 'cache', 'delivery', isoToFilename(iso));
+        const csv = fs.readFileSync(filePath, 'utf-8');
+        const next = csv.replace(/^WATCHA, EQ,/m, 'WATCHA, BZ,');
+        assert.notEqual(next, csv, `Expected WATCHA EQ row on ${iso}`);
+        fs.writeFileSync(filePath, next, 'utf-8');
+      }
+
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: days[days.length - 1],
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: 30,
+      });
+      const parsedFutureBars = engine.getHistoryForSymbol('WATCHA').filter((bar) => bar.date > days[0]);
+      assert.ok(parsedFutureBars.length > 0, 'Expected parsed future WATCHA history');
+      assert.ok(
+        parsedFutureBars.every((bar) => bar.series === 'BE' || bar.series === 'BZ'),
+        `Expected only BE/BZ future bars, got ${parsedFutureBars.map((bar) => bar.series).join(',')}`
+      );
+      const res = engine.querySignals({ limit: 300 });
+      const signal = res.rows.find((row) => row.symbol === 'WATCHA' && row.eodDate === days[0]);
+      assert.ok(signal?.evalHorizons, 'Expected WATCHA day 0 signal with horizon outcomes');
+      assert.equal(signal.evalHorizons['5D'].status, 'PENDING');
+      assert.equal(signal.evalHorizons['5D'].availableSessions, 0);
+      assert.equal(signal.evalHorizons['5D'].returnPct, null);
+      assert.equal(signal.evalHorizons['10D'].status, 'PENDING');
+      assert.equal(signal.evalHorizons['20D'].status, 'PENDING');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
 });

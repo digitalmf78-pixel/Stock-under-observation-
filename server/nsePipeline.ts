@@ -2578,6 +2578,32 @@ export class NsePipelineEngine {
     return true;
   }
 
+  private isVerifiedHistoricalMainboardEquitySignal(sym: string, eodDate: string): boolean {
+    const normalizedSym = (sym || '').trim().toUpperCase();
+    if (!normalizedSym || !this.isValidIsoDate(eodDate)) return false;
+
+    const history = this.historyBySymbol.get(normalizedSym);
+    if (!history) return false;
+    const idx = this.findDateIndexInSortedHistory(history, eodDate);
+    if (idx < 0 || normalizeSeriesCode(history[idx].series) !== 'EQ') return false;
+
+    const fund = this.fundamentalsBySymbol.get(normalizedSym);
+    const masterRecord = this.nseSecurityMasterBySymbol.get(normalizedSym);
+    if (!masterRecord || masterRecord.instrumentType !== 'EQUITY' || masterRecord.series !== 'EQ') {
+      return false;
+    }
+    if (this.isEtfOrFundSymbol(normalizedSym, fund?.companyName || '', fund)) return false;
+
+    const instType = (fund?.instrumentType || '').trim().toUpperCase();
+    if (instType === 'UNKNOWN' || instType === 'SME' || instType === 'SME_IPO' || instType === 'SME_EQUITY') {
+      return false;
+    }
+
+    // Historical signal eligibility is based on the series on its own EOD date,
+    // not the symbol's latest observed series, which may have changed afterwards.
+    return true;
+  }
+
   private pickFutureDate(dateStr: string | undefined, refIso: string): string {
     if (!dateStr || !this.isValidIsoDate(dateStr)) return '';
     return dateStr >= refIso ? dateStr : '';
@@ -3337,7 +3363,7 @@ export class NsePipelineEngine {
 
     // 1. Preserve completed historical CSV records with top priority
     for (const s of this.historicalCsvSignals) {
-      if (!this.isVerifiedMainboardEquity(s.symbol)) continue;
+      if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
       const key = this.signalKey(s.symbol, s.eodDate);
       if (!deduped.has(key)) {
         deduped.set(key, s);
@@ -3347,7 +3373,7 @@ export class NsePipelineEngine {
     // 2. Merge persisted per-session generated signals idempotently
     for (const list of this.generatedSignalsByDate.values()) {
       for (const s of list) {
-        if (!this.isVerifiedMainboardEquity(s.symbol)) continue;
+        if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
         const key = this.signalKey(s.symbol, s.eodDate);
         if (!deduped.has(key)) {
           deduped.set(key, s);
@@ -3357,7 +3383,7 @@ export class NsePipelineEngine {
 
     // 3. Merge newly generated entries without duplicating or overwriting preserved records
     for (const s of extraGenerated) {
-      if (!this.isVerifiedMainboardEquity(s.symbol)) continue;
+      if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
       const key = this.signalKey(s.symbol, s.eodDate);
       if (!deduped.has(key)) {
         deduped.set(key, s);
@@ -3538,6 +3564,8 @@ export class NsePipelineEngine {
 
         for (let i = futureStart; i < hist.length; i++) {
           const d = hist[i];
+          // Signal outcomes are measured on EQ sessions only; historical series must not be gated by the symbol's latest observed series.
+          if (normalizeSeriesCode(d.series) !== 'EQ') continue;
           if (d.close === null || !Number.isFinite(d.close) || d.close <= 0) continue;
 
           validCount++;
@@ -3801,6 +3829,8 @@ export class NsePipelineEngine {
 
           for (let i = futureStart; i < hist.length; i++) {
             const d = hist[i];
+            // Count only EQ trading sessions for historical signal outcomes.
+            if (normalizeSeriesCode(d.series) !== 'EQ') continue;
             if (d.close === null || !Number.isFinite(d.close) || d.close <= 0) continue;
 
             validCount++;
