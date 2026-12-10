@@ -1998,3 +1998,14 @@ Status: TWO CORE T3 REMOVALS ACCEPTED; FULL CANDIDATE-UNIVERSE NUMERICAL REPLAY 
 - No production code, selection thresholds, scanner rules, archived market data, or Google AI Studio state changed.
 
 Status: AUDIT-LEDGER CI #995 PASS; MODULE 12 FULL-UNIVERSE REPLAY AND AI STUDIO RUNTIME CORRELATION REMAIN OPEN.
+
+
+## Module 12 — replay harness feasibility and CI #996 (2026-12-10)
+
+- Main CI run #996 (`48564228236`) completed **SUCCESS** on exact audit-ledger head `3bad1cb596e173c78a7e1463abb12adc7763a5cc`: official NSE Security Master validation, Typecheck, Lint, complete unit/regression suite, and production Build all passed.
+- Read-only source inspection confirmed `NsePipelineEngine` accepts an isolated `rootDir`, supports `ensureLoadedAsync()`, and exposes full current `ScreenerRow[]` plus per-symbol historical bars. This provides a deterministic local-data entry point for a future same-input replay without changing production code.
+- Read-only inspection of `recommendStocksWithOpenAnalysis()` confirmed the deterministic pre-analysis candidate gates are: liquidity pass, at least 4 fundamental passes, eligible fundamental freshness, and Delivery A/B. The pre-score then ranks a maximum of 20 candidates using fundamental count/verification, tier, U-Turn, delivery average, RVOL, and top-three sector membership. The subsequent per-stock V3 analysis and live quote lookup are external/AI-dependent and must not be misrepresented as a deterministic offline replay.
+- A defensible full replay must isolate only the selected-series source-row boundary while keeping the rest of the current pipeline identical, use separate temporary copies of the exact same `data/` inputs for both variants, and report the deterministic pre-analysis candidate pool separately from any AI/live-quote picks. The existing persisted signal backups remain unsuitable as a paired baseline.
+- No production source, thresholds, ranking rules, archive data, or AI Studio state changed. No workflow was dispatched and no Google AI Studio sync occurred.
+
+Status: CI #996 PASS; REPLAY HARNESS ENTRY POINTS IDENTIFIED; FULL SAME-INPUT SELECTED-SERIES PIPELINE REPLAY NOT YET EXECUTED; AI STUDIO RUNTIME CORRELATION OPEN.
