@@ -473,6 +473,12 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
         minRows: 5,
         minSessions: 30,
       });
+      const parsedFutureBars = engine.getHistoryForSymbol('WATCHA').filter((bar) => bar.date > days[0]);
+      assert.ok(parsedFutureBars.length > 0, 'Expected parsed future WATCHA history');
+      assert.ok(
+        parsedFutureBars.every((bar) => bar.series === 'BE' || bar.series === 'BZ'),
+        `Expected only BE/BZ future bars, got ${parsedFutureBars.map((bar) => bar.series).join(',')}`
+      );
       const res = engine.querySignals({ limit: 300 });
       const signal = res.rows.find((row) => row.symbol === 'WATCHA' && row.eodDate === days[0]);
       assert.ok(signal?.evalHorizons, 'Expected WATCHA day 0 signal with horizon outcomes');
