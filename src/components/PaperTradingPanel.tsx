@@ -613,7 +613,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
               className={`bg-white border rounded-md p-3 ${
                 !todaysPnlSummary.hasRealizedData
                   ? 'border-slate-200'
-                  : (todaysPnlSummary.realizedPnlInr ?? 0) >= 0
+                  : isPositiveRealizedPaperPnl(todaysPnlSummary.realizedPnlInr)
                     ? 'border-emerald-200 bg-emerald-50/20'
                     : 'border-rose-200 bg-rose-50/20'
               }`}
@@ -629,13 +629,13 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                   className={`font-mono text-lg font-bold ${
                     !todaysPnlSummary.hasRealizedData
                       ? 'text-slate-900'
-                      : (todaysPnlSummary.realizedPnlInr ?? 0) >= 0
+                      : isPositiveRealizedPaperPnl(todaysPnlSummary.realizedPnlInr)
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
                   {todaysPnlSummary.hasRealizedData && todaysPnlSummary.realizedPnlInr !== null
-                    ? `${todaysPnlSummary.realizedPnlInr >= 0 ? '+' : '-'}₹${Math.abs(
+                    ? `${isPositiveRealizedPaperPnl(todaysPnlSummary.realizedPnlInr) ? '+' : '-'}₹${Math.abs(
                         todaysPnlSummary.realizedPnlInr
                       ).toLocaleString('en-IN', {
                         minimumFractionDigits: 2,
@@ -649,13 +649,13 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                   className={`font-mono text-[11px] font-semibold ${
                     todaysPnlSummary.realizedRoiPct === null
                       ? 'text-slate-500'
-                      : todaysPnlSummary.realizedRoiPct >= 0
+                      : isPositiveRealizedPaperPnl(todaysPnlSummary.realizedRoiPct)
                         ? 'text-emerald-700'
                         : 'text-rose-700'
                   }`}
                 >
                   {todaysPnlSummary.realizedRoiPct !== null
-                    ? `${todaysPnlSummary.realizedRoiPct >= 0 ? '+' : ''}${todaysPnlSummary.realizedRoiPct}%`
+                    ? `${isPositiveRealizedPaperPnl(todaysPnlSummary.realizedRoiPct) ? '+' : ''}${todaysPnlSummary.realizedRoiPct}%`
                     : '—'}
                 </span>
               </div>
@@ -666,13 +666,13 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     className={
                       todaysPnlSummary.realizedPnlInr === null
                         ? 'text-slate-500'
-                        : todaysPnlSummary.realizedPnlInr >= 0
+                        : isPositiveRealizedPaperPnl(todaysPnlSummary.realizedPnlInr)
                           ? 'text-emerald-700'
                           : 'text-rose-700'
                     }
                   >
                     {todaysPnlSummary.realizedPnlInr !== null
-                      ? `${todaysPnlSummary.realizedPnlInr >= 0 ? '+' : '-'}₹${Math.abs(
+                      ? `${isPositiveRealizedPaperPnl(todaysPnlSummary.realizedPnlInr) ? '+' : '-'}₹${Math.abs(
                           todaysPnlSummary.realizedPnlInr
                         ).toLocaleString('en-IN', {
                           minimumFractionDigits: 2,
