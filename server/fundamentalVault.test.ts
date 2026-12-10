@@ -663,6 +663,7 @@ describe('Phase 2: Strong Fundamental Vault, Bank/NBFC Gate & Official Calendar'
     const cachedDates = getCachedBhavcopyDates();
     const latestIso = cachedDates[cachedDates.length - 1];
     const engine = new NsePipelineEngine({ referenceIsoDate: latestIso, asOfEodClosed: true });
+    await engine.ensureLoadedAsync();
 
     const liquid = engine.getLiquidSwingUniverse();
     assert.ok(liquid.length >= 200 && liquid.length <= 1500, `Expected liquid EQ universe (~400-800), got ${liquid.length}`);
