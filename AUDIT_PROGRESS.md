@@ -2019,3 +2019,15 @@ Status: CI #996 PASS; REPLAY HARNESS ENTRY POINTS IDENTIFIED; FULL SAME-INPUT SE
 - Regression tests in `server/deliveryClassifier.test.ts` cover BE exclusion from EQ baseline, conflicting same-date EQ/BE rows, and insufficient volume/coverage. `server/technicalIndicators.test.ts` also covers selected-series RVOL and EQ turnover isolation from BE/BZ.
 - Finding: no Delivery Quantity Ratio series-contamination defect established; no production change indicated. Detail recorded in `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md` (commit `6073e833a7698b96c545aa6d91de630b238b45fa`).
 - This closes only the delivery-ratio code-level provenance subcheck. Full same-input candidate-universe stage replay and Google AI Studio runtime Reload/archive correlation remain OPEN. No thresholds, scoring, ranking, stock-selection rules, production code, or data archives changed.
+
+
+## Module 12 — replay input inventory follow-up (2026-12-10)
+
+- Read-only inventory found 220 canonical dated Bhavcopy CSV files in `data/cache/delivery/` (about 83.54 MB combined; each individual file remains below 50 MiB).
+- Current `fundamental_metrics.csv` contains 893 rows across 13 AsOfDate values (2026-10-28 to 2026-11-13), while current research caches have mixed retrieval/as-of times and uneven coverage. They do not form a complete point-in-time fundamental/event bundle for every archived session.
+- Compared baseline `4981c7fb5dcf4cd1c853d0d39132567d19768158` to current head `6554fb8afa0ab6719b362cdbb9659d4241e3731c` (54 commits): raw input changes include new 2026-12-09/10 Bhavcopy files, removal of 2026-01-16, Security Master changes, and material changes to fundamental overrides, bulk/block deals, catalyst caches, T1/T2 snapshots, and signal histories. Cross-commit runs would therefore confound code and data changes.
+- A same-input deterministic replay remains technically plausible via isolated `NsePipelineEngine.rootDir`, but it requires one immutable complete input bundle used by both code variants. AI/live quote-dependent V3 analysis must remain separate from deterministic candidate selection.
+- No full-pipeline numerical replay was executed; no stage counts are claimed. Full-universe replay remains OPEN. No production source, thresholds, ranking, scanner logic, or market data changed.
+- Detail: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
+
+Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ESTABLISHED; FULL-UNIVERSE REPLAY AND AI STUDIO RUNTIME CORRELATION REMAIN OPEN.
