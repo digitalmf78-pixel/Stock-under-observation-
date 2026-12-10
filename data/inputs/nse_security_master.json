@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-09T10:52:57.533Z",
+  "fetchedAtUtc": "2026-12-10T05:12:27.592Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2644,
+    "equity": 2646,
     "etf": 368,
     "reit": 3,
     "invit": 5
@@ -80,7 +80,7 @@
     {
       "symbol": "A2ZINFRA",
       "companyName": "A2Z Infra Engineering Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE619I01012",
       "instrumentType": "EQUITY"
     },
@@ -1382,7 +1382,7 @@
     {
       "symbol": "AQYLON",
       "companyName": "Aqylon Nexus Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE416A01051",
       "instrumentType": "EQUITY"
     },
@@ -4119,7 +4119,7 @@
     {
       "symbol": "CRESTO",
       "companyName": "CRESTO TECHNO LIMITED",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE203Y01012",
       "instrumentType": "EQUITY"
     },
@@ -4840,7 +4840,7 @@
     {
       "symbol": "DOLLEX",
       "companyName": "Dollex Agrotech Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE0JHH01011",
       "instrumentType": "EQUITY"
     },
@@ -5403,6 +5403,13 @@
       "series": "",
       "isin": "INF754K01TF1",
       "instrumentType": "ETF"
+    },
+    {
+      "symbol": "ENCUBE",
+      "companyName": "Encube Ethicals Limited",
+      "series": "EQ",
+      "isin": "INE302V01026",
+      "instrumentType": "EQUITY"
     },
     {
       "symbol": "ENDURANCE",
@@ -7346,7 +7353,7 @@
     {
       "symbol": "HALDER",
       "companyName": "Halder Venture Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE115S01010",
       "instrumentType": "EQUITY"
     },
@@ -9832,7 +9839,7 @@
       "symbol": "KAPSTON",
       "companyName": "Kapston Services Limited",
       "series": "EQ",
-      "isin": "INE542Z01028",
+      "isin": "INE542Z01036",
       "instrumentType": "EQUITY"
     },
     {
@@ -10153,7 +10160,7 @@
     {
       "symbol": "KMSUGAR",
       "companyName": "K.M.Sugar Mills Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE157H01023",
       "instrumentType": "EQUITY"
     },
@@ -14038,7 +14045,7 @@
     {
       "symbol": "ORTINGLOBE",
       "companyName": "ORTIN GLOBAL LIMITED",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE749B01020",
       "instrumentType": "EQUITY"
     },
@@ -17613,6 +17620,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "SKCIL",
+      "companyName": "Shri Keshav Cements and Infra Limited",
+      "series": "EQ",
+      "isin": "INE260E01014",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "SKFINDIA",
       "companyName": "SKF India Limited",
       "series": "EQ",
@@ -17889,7 +17903,7 @@
       "symbol": "SPAL",
       "companyName": "S. P. Apparels Limited",
       "series": "EQ",
-      "isin": "INE212I01016",
+      "isin": "INE212I01024",
       "instrumentType": "EQUITY"
     },
     {
@@ -19379,7 +19393,7 @@
     {
       "symbol": "TOKYOPLAST",
       "companyName": "Tokyo Plast International Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE932C01012",
       "instrumentType": "EQUITY"
     },
@@ -19596,7 +19610,7 @@
     {
       "symbol": "TRU",
       "companyName": "TruCap Finance Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE615R01029",
       "instrumentType": "EQUITY"
     },
