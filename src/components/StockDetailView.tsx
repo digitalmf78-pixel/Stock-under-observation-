@@ -1013,17 +1013,31 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    const plan = actionPlan;
+                    if (
+                      !plan ||
+                      !isValidLongRiskPlan(plan) ||
+                      plan.refPrice === null ||
+                      plan.stopLoss === null ||
+                      plan.targetPrice === null
+                    ) {
+                      return;
+                    }
                     onSendToRisk(
                       data.summary.symbol,
-                      actionPlan?.refPrice ?? data.summary.closePrice,
-                      actionPlan?.stopLoss ??
-                        data.summary.suggestedStopLoss ??
-                        Number((data.summary.closePrice * 0.93).toFixed(2)),
-                      actionPlan?.targetPrice ?? null
-                    )
+                      plan.refPrice,
+                      plan.stopLoss,
+                      plan.targetPrice
+                    );
+                  }}
+                  disabled={!isValidLongRiskPlan(actionPlan)}
+                  title={
+                    !isValidLongRiskPlan(actionPlan)
+                      ? 'Position sizing unavailable: valid entry, stop-loss, and target levels are required'
+                      : 'Size position using the displayed entry, stop-loss, and target plan'
                   }
-                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <Calculator className="w-3.5 h-3.5" />
                   <span>Size Position</span>
