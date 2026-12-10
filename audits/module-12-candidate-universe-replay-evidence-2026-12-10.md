@@ -110,3 +110,25 @@ Important replay control: `getSwingRadarSummary()` accepts an explicit `macroDas
 Therefore the complete replay bundle must additionally preserve `data/research/bot_yahoo_cache.json` for provenance (even if the macro response is injected), and the replay harness must explicitly supply the same captured `macroDashboard` to both code variants. The outer AI/live-quote V3 analysis remains separate and must not be counted as deterministic Swing Radar candidate selection.
 
 No full-universe replay has yet been executed and no stage counts are claimed. Full replay remains OPEN pending creation/verification of the complete byte-identical bundle and separate clones for both variants. No production code, thresholds, scanner rules, ranking logic, or runtime settings changed.
+
+
+## Recommendation-layer call graph and deterministic boundary (2026-12-10)
+
+The recommendation endpoint is `GET /api/bot/recommendations` in `server.ts`, which calls `recommendStocksWithOpenAnalysis()` in `server/swingBotEngine.ts`.
+
+### Deterministic pre-analysis candidate pool
+
+The function obtains the current pipeline's complete `ScreenerRow[]`, overview, and sector 1M return map. Its prefilter requires all four conditions: `liquidityPass`, at least four fundamental passes, eligible fundamental freshness, and Delivery A/B. It then applies a deterministic pre-score using fundamental pass count, verified-fundamental status, T1/T2/T3 tier, eligible U-Turn status, five-day delivery average, RVOL, and top-three sector membership. It sorts by this score and sends at most 20 symbols to V3 analysis. The exact candidate count and symbol list are reproducible only if the complete pipeline input bundle and top-sector data are byte-identical.
+
+### Inputs beyond the pipeline bundle
+
+- The recommendation function obtains `getOpenMacroAndNewsDashboard()` before scoring. That helper can fetch Yahoo macro series, NSE FII/DII data, and ET/Business Standard/LiveMint RSS, and holds a process-global 10-minute dashboard cache. Capture/inject one identical dashboard object for both variants, or exclude this live dashboard from the deterministic pre-score comparison.
+- `analyzeStockWithV3Bot()` fetches/uses Yahoo 3-year OHLCV through `fetchAndCacheYahooForSymbol()` (12-hour cache at `data/research/bot_yahoo_cache.json`, live network fallback). For T1/T2/T3 candidates it calls `getVerifiedFundamentals()`, which reads a process-global LRU/disk cache via `loadIndianFundamentalsCache()` and can make live Screener.in and NSE/BSE quote/filing requests; successful responses are persisted back to the current working directory.
+- `loadBulkDeals30D()` reads `data/research/bulk_block_deals_30d.json` via `process.cwd()`, rather than an injected `rootDir`. Thus an isolated temporary `NsePipelineEngine.rootDir` alone does not isolate the full recommendation layer.
+- Final picks then call `fetchLiveYahooQuote()`; these live quote fields are a separate output stage and must not be included in deterministic candidate-pool counts.
+
+### Scope correction
+
+No Gemini/Google GenAI call was found in the inspected `recommendStocksWithOpenAnalysis()` → `analyzeStockWithV3Bot()` call path. The V3 analysis is rule/indicator logic with live/external data dependencies; do not describe it as Gemini-generated without separate evidence.
+
+**Conclusion:** the deterministic pre-analysis pool can be measured independently after freezing the full pipeline inputs and top-sector inputs. The V3 analysis and returned quote-bearing picks cannot be reproduced from Bhavcopy and the `NsePipelineEngine.rootDir` bundle alone. A paired full recommendation replay would require explicit dependency injection/isolation for macro dashboard, bulk-deal store, Yahoo cache, fundamental service cache/upstream calls, and final quote stage. No code changes or refactor were made. Full replay remains OPEN; no candidate or stage counts are claimed.
