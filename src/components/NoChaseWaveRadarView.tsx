@@ -130,7 +130,7 @@ export const NoChaseWaveRadarView: React.FC<NoChaseWaveRadarViewProps> = ({
   }, [items]);
 
   const handlePaperBuy = async (item: NoChaseRadarItem) => {
-    if (buyingSymbol) return;
+    if (buyingSymbol || item.isDoNotChase) return;
     setBuyingSymbol(item.symbol);
     setActionNotice(null);
     try {
@@ -537,11 +537,11 @@ export const NoChaseWaveRadarView: React.FC<NoChaseWaveRadarViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handlePaperBuy(item)}
-                    disabled={buyingSymbol === item.symbol}
+                    disabled={buyingSymbol === item.symbol || item.isDoNotChase}
                     className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-mono font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors disabled:opacity-50"
                   >
                     <ShoppingCart className="w-3.5 h-3.5" />
-                    <span>{buyingSymbol === item.symbol ? 'Buying...' : 'Paper BUY'}</span>
+                    <span>{item.isDoNotChase ? 'Blocked' : buyingSymbol === item.symbol ? 'Buying...' : 'Paper BUY'}</span>
                   </button>
                 </div>
               </div>
