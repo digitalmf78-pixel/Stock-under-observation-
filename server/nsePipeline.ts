@@ -182,6 +182,23 @@ function isTradedPriceBar(row: DailyBhavRow): boolean {
   );
 }
 
+function isInvalidTechnicalEvidence(row: DailyBhavRow, expectedSeries: string): boolean {
+  if (isUnknownOrConflictingSeries(row.series)) return true;
+  if (normalizeSeriesCode(row.series) !== normalizeSeriesCode(expectedSeries)) return false;
+  if (
+    row.close === null ||
+    !Number.isFinite(row.close) ||
+    row.close <= 0 ||
+    row.volume === null ||
+    !Number.isFinite(row.volume) ||
+    row.volume < 0
+  ) return true;
+  if (row.trades !== null && (!Number.isFinite(row.trades) || row.trades < 0)) return true;
+  if (row.volume === 0 && row.trades === 0) return false;
+  if (row.volume <= 0 || (row.trades !== null && row.trades <= 0)) return true;
+  return !isValidOhlcRange(row);
+}
+
 const MIN_SECTOR_REGIME_SAMPLES = 3;
 
 export function evaluateSectorStrengthStatus(
@@ -559,6 +576,35 @@ export class NsePipelineEngine {
         (date) => !validDates.has(date)
       ),
     };
+  }
+
+  private getTechnicalTradedHistory(
+    history: DailyBhavRow[],
+    asOfDate: string,
+    expectedSeries: string
+  ): DailyBhavRow[] {
+    const selectedSeries = normalizeSeriesCode(expectedSeries);
+    if (!['EQ', 'BE', 'BZ'].includes(selectedSeries)) return [];
+
+    const { unavailableSessionDates } = this.getTurnoverSessionEvidence();
+    let resetAfterDate = '';
+    for (const date of unavailableSessionDates) {
+      if (date <= asOfDate && date > resetAfterDate) resetAfterDate = date;
+    }
+    for (const row of history) {
+      if (
+        row.date <= asOfDate &&
+        row.date > resetAfterDate &&
+        isInvalidTechnicalEvidence(row, selectedSeries)
+      ) {
+        resetAfterDate = row.date;
+      }
+    }
+
+    const contiguousRows = history.filter(
+      (row) => row.date > resetAfterDate && row.date <= asOfDate
+    );
+    return selectTradedPriceBarsForSeries(contiguousRows, selectedSeries) ?? [];
   }
 
   public getBhavcopyHealthReport(): BhavcopyHealthReport {
@@ -3102,7 +3148,7 @@ export class NsePipelineEngine {
                 turnoverSessionEvidence.unavailableSessionDates
               );
 
-              const tradedHist = selectTradedPriceBarsForSeries(hist, latest.series) ?? [];
+              const tradedHist = this.getTechnicalTradedHistory(hist, eodDate, latest.series);
               const closes = tradedHist.map((d) => d.close as number);
               // EMA21 is a real 21-traded-session indicator, not a shortened EMA proxy.
               // Insufficient history remains unavailable and cannot qualify a setup.
@@ -4552,7 +4598,7 @@ export class NsePipelineEngine {
 
       // Technical Swing Indicators isolated from zero-volume/no-trade carry-over sessions
       const latestTraded = isTradedPriceBar(latest);
-      const tradedHistory = selectTradedPriceBarsForSeries(history, latest.series) ?? [];
+      const tradedHistory = this.getTechnicalTradedHistory(history, latest.date, latest.series);
       const closes = tradedHistory.map((d) => d.close as number);
       const refTradedClose = latestTraded && latest.close !== null ? latest.close : null;
 
@@ -6100,7 +6146,7 @@ export class NsePipelineEngine {
     const rawHistory = this.historyBySymbol.get(sym) ?? [];
     const latestTradedRow = [...rawHistory].reverse().find(isTradedPriceBar);
     const selectedSeriesHistory = latestTradedRow
-      ? selectTradedPriceBarsForSeries(rawHistory, latestTradedRow.series) ?? []
+      ? this.getTechnicalTradedHistory(rawHistory, latestTradedRow.date, latestTradedRow.series)
       : [];
     const selectedSeriesRows = new Set(selectedSeriesHistory);
     const validatedDeliveryTimeline = latestTradedRow
@@ -7121,7 +7167,7 @@ export class NsePipelineEngine {
       );
       if ((delivQtyRatio ?? 0) < 1.2) continue;
 
-      const tradedHistory = selectTradedPriceBarsForSeries(history, latest.series) ?? [];
+      const tradedHistory = this.getTechnicalTradedHistory(history, targetDate, latest.series);
       const closes = tradedHistory.map((d) => d.close as number);
       const ema21Series = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
       const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
