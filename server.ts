@@ -47,7 +47,11 @@ import {
   removeWatchlistSymbol,
   toggleWatchlistSymbol,
 } from './server/watchlistStore.ts';
-import { institutionalFootprintStore } from './server/institutionalFootprintStore.ts';
+import {
+  institutionalFootprintStore,
+  selectAndAllocateFinalCandidates,
+} from './server/institutionalFootprintStore.ts';
+import { isDeliveryABCategory } from './server/funnelClassifier.ts';
 import {
   getOpenMacroAndNewsDashboard,
   syncNifty50BenchmarkCache,
@@ -78,6 +82,11 @@ import {
   getFundamentalServiceHealth,
   getVerifiedFundamentals,
 } from './server/services/fundamentalService.ts';
+import {
+  auditAndQuarantineYahooOverrides,
+  fetchScreenerBulkScreenSeed,
+  syncOfficialResultCalendarBatch,
+} from './server/fundamentalVault.ts';
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import { authRateLimiter } from './server/authRateLimiter.ts';
@@ -122,15 +131,56 @@ export async function createExpressApp(
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
+  const hasSufficientLocalBhavcopyCache = (rootDir: string, minCsvFiles = 200): boolean => {
+    try {
+      const deliveryDir = path.join(rootDir, 'data', 'cache', 'delivery');
+      if (!fs.existsSync(deliveryDir)) return false;
+      let count = 0;
+      for (const name of fs.readdirSync(deliveryDir)) {
+        if (name.endsWith('.csv') || name.endsWith('.CSV')) {
+          count++;
+          if (count >= minCsvFiles) return true;
+        }
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
+  let cachedPreInitAudit: {
+    checkedAtMs: number;
+    audit: Awaited<ReturnType<typeof auditBhavcopyArchiveContinuityAsync>>;
+  } | null = null;
+  let inFlightPreInitAudit: Promise<
+    Awaited<ReturnType<typeof auditBhavcopyArchiveContinuityAsync>>
+  > | null = null;
+
+  const getCachedPreInitAudit = async () => {
+    const existing = nsePipeline.getCachedBhavcopyAudit();
+    if (existing) return existing;
+    if (cachedPreInitAudit && Date.now() - cachedPreInitAudit.checkedAtMs < 5000) {
+      return cachedPreInitAudit.audit;
+    }
+    if (inFlightPreInitAudit) return inFlightPreInitAudit;
+    inFlightPreInitAudit = auditBhavcopyArchiveContinuityAsync({ useValidationCache: true })
+      .then((audit) => {
+        cachedPreInitAudit = { checkedAtMs: Date.now(), audit };
+        return audit;
+      })
+      .finally(() => {
+        inFlightPreInitAudit = null;
+      });
+    return inFlightPreInitAudit;
+  };
+
   // Health endpoint responds immediately even while initial Bhavcopy warmup runs after bind
   app.get('/api/health', async (_req, res) => {
     const initialized = nsePipeline.isLoaded();
     const health = initialized
       ? nsePipeline.getBhavcopyHealthReport()
       : await (async () => {
-          const audit =
-            nsePipeline.getCachedBhavcopyAudit() ??
-            (await auditBhavcopyArchiveContinuityAsync({ useValidationCache: true }));
+          const audit = await getCachedPreInitAudit();
           return {
             filenameCount: audit.filenameCount,
             validatedFileCount: audit.validatedFileCount,
@@ -215,20 +265,38 @@ export async function createExpressApp(
   });
 
   if (!options.skipPipelineWarmup) {
-    // Ensure data endpoints await non-blocking async pipeline warmup without blocking Vite or /api/health
+    // Ensure initial requests kick off warmup cleanly and fail fast with 503 warmingUp
+    // instead of hanging browser connections during long cold starts, while never
+    // stalling normal requests on GitHub network checks once initialized.
     app.use('/api', async (req, res, next) => {
       if (req.path === '/health' || req.path.startsWith('/auth/')) {
         return next();
       }
+      if (nsePipeline.isLoaded()) {
+        return next();
+      }
       try {
-        // Pull any newer validated EOD files from the public GitHub archive before
-        // the pipeline reads its local cache. This removes the need for daily AI
-        // Studio GitHub Sync; failures safely fall back to the existing local cache.
-        await syncGitHubBhavcopyArchiveToLocal({
-          rootDir: options.rootDir ?? process.cwd(),
-        });
-        await nsePipeline.ensureLoadedAsync();
-        next();
+        const rootDir = options.rootDir ?? process.cwd();
+        const warmupTask = (async () => {
+          if (!hasSufficientLocalBhavcopyCache(rootDir)) {
+            await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+          }
+          await nsePipeline.ensureLoadedAsync();
+        })();
+        await Promise.race([
+          warmupTask,
+          new Promise<void>((resolve) => setTimeout(resolve, 3500)),
+        ]);
+        if (nsePipeline.isLoaded()) {
+          return next();
+        }
+        return res
+          .status(503)
+          .set('Retry-After', '3')
+          .json({
+            error: 'NSE Bhavcopy & V8 pipeline is warming up. Retrying automatically...',
+            warmingUp: true,
+          });
       } catch (err) {
         res.status(500).json({ error: (err as Error).message });
       }
@@ -331,6 +399,58 @@ export async function createExpressApp(
     }
   });
 
+  // Phase 3: Unified "My Swing Radar" (Market Regime + Geopolitical Matrix + Strong Fundamental Gate + 3 Setups + Trade Plans)
+  app.get('/api/swing-radar', async (req, res) => {
+    try {
+      const cap = typeof req.query.cap === 'string' ? req.query.cap.toUpperCase() : 'ALL';
+      const setup = typeof req.query.setup === 'string' ? req.query.setup.toUpperCase() : 'ALL';
+      const stance = typeof req.query.stance === 'string' ? req.query.stance.toUpperCase() : 'ALL';
+      const minTurnoverNum = Number(req.query.minTurnoverCr);
+      const minTurnoverCr =
+        Number.isFinite(minTurnoverNum) && minTurnoverNum > 0 ? minTurnoverNum : undefined;
+      const capitalNum = Number(req.query.capital);
+      const portfolioCapitalInr =
+        Number.isFinite(capitalNum) && capitalNum > 0 ? capitalNum : undefined;
+      const riskPctNum = Number(req.query.riskPct);
+      const riskPct =
+        Number.isFinite(riskPctNum) && riskPctNum > 0 ? riskPctNum : undefined;
+      const limitNum = Number(req.query.limit);
+      const maxItems =
+        Number.isFinite(limitNum) && limitNum > 0
+          ? Math.min(100, Math.max(1, Math.floor(limitNum)))
+          : 30;
+
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+      const summary = await nsePipeline.getSwingRadarSummary({
+        capFilter: cap === 'LARGE_CAP' || cap === 'MID_CAP' || cap === 'SMALL_CAP' ? cap : 'ALL',
+        setupFilter:
+          setup === 'U_TURN_BOTTOM' ||
+          setup === 'PULLBACK_IN_UPTREND' ||
+          setup === 'TIGHT_BASE_BREAKOUT'
+            ? setup
+            : 'ALL',
+        stanceFilter:
+          stance === 'BUY_IN_ZONE' ||
+          stance === 'WAIT_PULLBACK' ||
+          stance === 'DO_NOT_CHASE' ||
+          stance === 'AVOID_RESULT_RISK' ||
+          stance === 'RED_FLAG_BLOCKED'
+            ? stance
+            : 'ALL',
+        minTurnoverCr,
+        portfolioCapitalInr,
+        riskPct,
+        maxItems,
+        forceRefresh,
+      });
+
+      return res.json(summary);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   // Institutional Footprint Swing Trading Engine Scan
   app.get('/api/institutional-footprint/scan', (req, res) => {
     try {
@@ -354,32 +474,15 @@ export async function createExpressApp(
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
       const recordsWithTier = scanResult.records.map(attachTier);
-      // Apply every allocation gate before ranking and slicing. Filtering the store's
-      // preselected top four can hide lower-ranked T1/T2 candidates behind NONE/T3 records.
-      const eligibleFinalCandidates = recordsWithTier
-        .filter((record) =>
-          (record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION') &&
-          !record.vetoTriggered &&
-          record.actionableBucket !== 'DISTRIBUTION_TRAP' &&
-          (record.actionableBucket === 'EARLY_ACCUMULATION' || record.actionableBucket === 'CONFIRMED_SWING') &&
-          ['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(record.deliveryEligibility.category) &&
-          record.total100Score >= 65 &&
-          record.riskRewardRatio >= 2 &&
-          record.positionQuantity > 0 &&
-          record.estimatedCapitalRequired > 0
-        )
-        .sort((a, b) => b.total100Score - a.total100Score);
-      // Respect total portfolio capital, not an arbitrary ₹25,000 per-stock cap.
-      // A higher-priced share may qualify; fewer than four positions are acceptable.
-      const selectedFinalCandidates: typeof eligibleFinalCandidates = [];
-      let remainingPortfolioCapital = 100000;
-      for (const candidate of eligibleFinalCandidates) {
-        if (selectedFinalCandidates.length >= 4) break;
-        if (candidate.estimatedCapitalRequired <= remainingPortfolioCapital) {
-          selectedFinalCandidates.push(candidate);
-          remainingPortfolioCapital -= candidate.estimatedCapitalRequired;
-        }
-      }
+      // Apply every allocation gate (including T1/T2 screener tier, strict A_ONLY/A_AND_B delivery,
+      // and COMPLETE >=8/10 official fundamentals) before ranking and capital allocation.
+      const eligibleTierRecords = recordsWithTier.filter(
+        (record) =>
+          record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION'
+      );
+      const selectedFinalCandidates = selectAndAllocateFinalCandidates(eligibleTierRecords).map(
+        attachTier
+      );
       const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
       return res.json({
         ...scanResult,
@@ -430,9 +533,7 @@ export async function createExpressApp(
         if (!nsePipeline.isSymbolEligibleForFundamentalAudit(symbol)) {
           const row = screenerRowsBySymbol.get(symbol);
           const tier = row?.swingTier ?? 'NOT_IN_CURRENT_SCREENER';
-          const deliveryPass = row
-            ? ['A_ONLY', 'A_AND_B', 'B_ONLY'].includes(row.deliveryCategory)
-            : false;
+          const deliveryPass = row ? isDeliveryABCategory(row.deliveryCategory) : false;
           const commonLiquidityPass = Boolean(
             row &&
             row.liquidityPass &&
@@ -503,30 +604,13 @@ export async function createExpressApp(
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
       const recordsWithTier = scanResult.records.map(attachTier);
-      const eligibleFinalCandidates = recordsWithTier
-        .filter((record) =>
-          (record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION') &&
-          !record.vetoTriggered &&
-          record.actionableBucket !== 'DISTRIBUTION_TRAP' &&
-          (record.actionableBucket === 'EARLY_ACCUMULATION' || record.actionableBucket === 'CONFIRMED_SWING') &&
-          ['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(record.deliveryEligibility.category) &&
-          record.total100Score >= 65 &&
-          record.riskRewardRatio >= 2 &&
-          record.positionQuantity > 0 &&
-          record.estimatedCapitalRequired > 0
-        )
-        .sort((a, b) => b.total100Score - a.total100Score);
-      // Respect total portfolio capital, not an arbitrary ₹25,000 per-stock cap.
-      // A higher-priced share may qualify; fewer than four positions are acceptable.
-      const selectedFinalCandidates: typeof eligibleFinalCandidates = [];
-      let remainingPortfolioCapital = 100000;
-      for (const candidate of eligibleFinalCandidates) {
-        if (selectedFinalCandidates.length >= 4) break;
-        if (candidate.estimatedCapitalRequired <= remainingPortfolioCapital) {
-          selectedFinalCandidates.push(candidate);
-          remainingPortfolioCapital -= candidate.estimatedCapitalRequired;
-        }
-      }
+      const eligibleTierRecords = recordsWithTier.filter(
+        (record) =>
+          record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION'
+      );
+      const selectedFinalCandidates = selectAndAllocateFinalCandidates(eligibleTierRecords).map(
+        attachTier
+      );
       const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
       const scan = {
         ...scanResult,
@@ -1244,6 +1328,129 @@ export async function createExpressApp(
     }
   });
 
+  // Phase 2: Liquid (~500 stocks) Strong Fundamental Vault Query (Bank/NBFC aware)
+  app.get('/api/fundamentals/vault', (req, res) => {
+    try {
+      const minTurnoverNum = Number(req.query.minTurnoverCr);
+      const result = nsePipeline.getFundamentalVaultSummary({
+        q: typeof req.query.q === 'string' ? req.query.q : undefined,
+        sectorType: typeof req.query.sectorType === 'string' ? req.query.sectorType : undefined,
+        status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        cap: typeof req.query.cap === 'string' ? req.query.cap : undefined,
+        minTurnoverCr:
+          Number.isFinite(minTurnoverNum) && minTurnoverNum > 0 ? minTurnoverNum : undefined,
+        limit: typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined,
+        offset: typeof req.query.offset === 'string' ? Number(req.query.offset) : undefined,
+      });
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Phase 2: Sync Strong Fundamental Vault (Screener Bulk Seed + Official Result Calendar + Deep 4Q/OCF/XBRL Batch + Yahoo Quarantine)
+  app.post('/api/fundamentals/sync-vault', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const runBulkSeed = req.body?.runBulkSeed !== false;
+      const runCalendarSync = req.body?.runCalendarSync !== false;
+      const runDeepBatch = Boolean(req.body?.runDeepBatch);
+      const quarantineYahoo = Boolean(req.body?.quarantineYahoo);
+      const maxPages =
+        Number.isFinite(Number(req.body?.maxPages)) && Number(req.body?.maxPages) > 0
+          ? Math.min(40, Number(req.body.maxPages))
+          : 15;
+      const deepLimit =
+        Number.isFinite(Number(req.body?.deepLimit)) && Number(req.body?.deepLimit) > 0
+          ? Math.min(250, Number(req.body.deepLimit))
+          : 25;
+      const minTurnoverNum = Number(req.body?.minTurnoverCr);
+      const minAvgTurnoverCr =
+        Number.isFinite(minTurnoverNum) && minTurnoverNum > 0 ? minTurnoverNum : undefined;
+
+      const liquidRows = nsePipeline.getLiquidSwingUniverse({ minAvgTurnoverCr });
+      const targetSymbols = new Set(liquidRows.map((r) => r.symbol));
+
+      const quarantine = await auditAndQuarantineYahooOverrides({
+        applyQuarantine: quarantineYahoo,
+      });
+
+      const bulkSeed = runBulkSeed
+        ? await fetchScreenerBulkScreenSeed({ maxPages, targetSymbols })
+        : null;
+
+      const calendarSync = runCalendarSync
+        ? await syncOfficialResultCalendarBatch()
+        : null;
+
+      let deepBatch: Awaited<ReturnType<typeof refreshFundamentalsBatch>> | null = null;
+      if (runDeepBatch) {
+        const targets = nsePipeline.getLiquidSwingVaultTargets({
+          scope: 'MISSING_OR_DEEP_PENDING',
+          minAvgTurnoverCr,
+          limit: deepLimit,
+        });
+        if (targets.length > 0) {
+          deepBatch = await refreshFundamentalsBatch(
+            targets,
+            nsePipeline.getXbrlBySymbolMap(),
+            undefined,
+            { isEligible: (s) => nsePipeline.isSymbolEligibleForLiquidVault(s, minAvgTurnoverCr) }
+          );
+        }
+      }
+
+      await nsePipeline.refreshFundamentalsAndCatalystsAsync();
+
+      return res.json({
+        liquidUniverseCount: liquidRows.length,
+        quarantine,
+        bulkSeed: bulkSeed
+          ? {
+              pagesFetched: bulkSeed.pagesFetched,
+              totalRowsParsed: bulkSeed.totalRowsParsed,
+              matchedTargetCount: bulkSeed.matchedTargetCount,
+              cacheEnrichedCount: bulkSeed.cacheEnrichedCount,
+              warnings: bulkSeed.warnings,
+            }
+          : null,
+        calendarSync,
+        deepBatch,
+        vaultOverview: nsePipeline.getFundamentalVaultSummary({ minTurnoverCr: minAvgTurnoverCr, limit: 25 }),
+      });
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Phase 2: Bulk Official NSE + BSE Forthcoming Result Date Sync
+  app.post('/api/results/sync-official-calendar', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const lookaheadNum = Number(req.body?.lookaheadDays);
+      const result = await syncOfficialResultCalendarBatch({
+        lookaheadDays:
+          Number.isFinite(lookaheadNum) && lookaheadNum > 0 ? lookaheadNum : undefined,
+      });
+      await nsePipeline.refreshFundamentalsAndCatalystsAsync();
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Phase 2: Audit or Quarantine Stale Yahoo-Only Fundamental Overrides
+  app.post('/api/fundamentals/quarantine-yahoo', adminAuth.requireAdminAuth, async (req, res) => {
+    try {
+      const applyQuarantine = req.body?.apply === true;
+      const result = await auditAndQuarantineYahooOverrides({ applyQuarantine });
+      if (applyQuarantine && result.quarantinedUpdatedCount > 0) {
+        await nsePipeline.refreshFundamentalsAndCatalystsAsync();
+      }
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   // Live NSE Bhavcopy Sync (catches up all missing/invalid sessions across >=30D automatically unless target date given)
   app.post('/api/refresh/bhavcopy', adminAuth.requireAdminAuth, async (req, res) => {
     try {
@@ -1685,6 +1892,9 @@ export async function createExpressApp(
       const stockContext = rawSymbol ? nsePipeline.getStockDetail(rawSymbol) : null;
       const overviewContext = !stockContext && attachMarketOverview ? nsePipeline.getOverview() : null;
       const history = Array.isArray(req.body?.history) ? req.body.history : [];
+      const rawLang = typeof req.body?.language === 'string' ? req.body.language.trim() : 'hinglish';
+      const language: SetupIntelligenceLanguage =
+        rawLang === 'hi' || rawLang === 'en' || rawLang === 'hinglish' ? rawLang : 'hinglish';
 
       const report = await runSearchGroundedMarketResearch({
         query,
@@ -1692,6 +1902,7 @@ export async function createExpressApp(
         stockContext,
         overviewContext,
         history,
+        language,
       });
       return res.json(report);
     } catch (err) {
@@ -1832,20 +2043,33 @@ export async function startServer() {
     // Defer yielding Bhavcopy dataset warmup until after port 3000 is bound so Vite/health/TCP probes respond immediately
     setTimeout(() => {
       void (async () => {
+        const rootDir = process.cwd();
+        const hasLocalCache = (() => {
+          try {
+            const dir = path.join(rootDir, 'data', 'cache', 'delivery');
+            return fs.existsSync(dir) && fs.readdirSync(dir).filter((f) => f.endsWith('.csv') || f.endsWith('.CSV')).length >= 200;
+          } catch {
+            return false;
+          }
+        })();
+
         try {
-          // Hydrate the local Bhavcopy archive before the pipeline's first load,
-          // otherwise startup warmup could lock in an older local-only snapshot.
-          await syncGitHubBhavcopyArchiveToLocal({ rootDir: process.cwd() });
+          // If local Bhavcopy cache already has >= 200 files, warm up immediately without waiting
+          // on GitHub network latency; background catchup below will pull newer archive files if any.
+          if (!hasLocalCache) {
+            await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+          }
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
         } catch (err) {
           console.error('Startup dataset warmup error:', (err as Error).message);
         }
 
-        // Non-blocking startup sync: Catch up latest NSE Bhavcopy + 30D Bulk/Block CSV + Quote Calendar & IPO Dates + Auto Fundamental Collector
+        // Non-blocking startup sync: Catch up GitHub archive + latest NSE Bhavcopy + 30D Bulk/Block CSV + Quote Calendar & Auto Fundamental Collector
         setTimeout(() => {
           void (async () => {
             try {
+              const githubSync = await syncGitHubBhavcopyArchiveToLocal({ rootDir });
               const preAudit = await auditBhavcopyArchiveContinuityAsync({
                 minSessions: 200,
                 useValidationCache: true,
@@ -1869,11 +2093,12 @@ export async function startServer() {
                 referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
               });
               if (niftySync && niftySync.bars.length > 0) {
-                nsePipeline.refreshNiftyRelativeStrengthFromCache(true);
+                await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
               }
 
               const catchup = await syncLatestBhavcopiesCatchup(30);
               if (
+                githubSync.downloadedFiles > 0 ||
                 catchup.downloadedDates.length > 0 ||
                 catchup.repairedDates.length > 0 ||
                 backfilledCount > 0
@@ -1882,7 +2107,9 @@ export async function startServer() {
                   `Startup Bhavcopy catchup synced: ${
                     catchup.downloadedDates.length > 0
                       ? catchup.downloadedDates.join(', ')
-                      : `${backfilledCount} historical sessions`
+                      : githubSync.downloadedFiles > 0
+                        ? `${githubSync.downloadedFiles} GitHub archive file(s)`
+                        : `${backfilledCount} historical sessions`
                   }`
                 );
                 await nsePipeline.reloadAsync();
@@ -1891,14 +2118,31 @@ export async function startServer() {
                   referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
                   forceRefresh: true,
                 });
-                nsePipeline.refreshNiftyRelativeStrengthFromCache(true);
+                await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
               }
 
               const refIso = nsePipeline.getLatestSessionRefIso();
               await syncNseBulkBlockDeals(refIso);
 
+              let lastFundRefreshMs = 0;
+              let pendingFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+              const scheduleThrottledFundRefresh = () => {
+                const now = Date.now();
+                if (now - lastFundRefreshMs >= 20_000) {
+                  lastFundRefreshMs = now;
+                  void nsePipeline.refreshFundamentalsAndCatalystsAsync();
+                } else if (!pendingFundRefreshTimer) {
+                  const waitMs = Math.max(500, 20_000 - (now - lastFundRefreshMs));
+                  pendingFundRefreshTimer = setTimeout(() => {
+                    pendingFundRefreshTimer = null;
+                    lastFundRefreshMs = Date.now();
+                    void nsePipeline.refreshFundamentalsAndCatalystsAsync();
+                  }, waitMs);
+                }
+              };
+
               const catalystCacheFile = path.join(
-                process.cwd(),
+                rootDir,
                 'data',
                 'research',
                 'catalysts_cache.json'
@@ -1918,9 +2162,11 @@ export async function startServer() {
               }
 
               if (!lastQuoteSyncMs || Date.now() - lastQuoteSyncMs > 6 * 60 * 60 * 1000) {
-                await syncUniverseQuoteCalendarAndIpo(nsePipeline.getAllSymbols(), refIso, () => {
-                  void nsePipeline.refreshFundamentalsAndCatalystsAsync();
-                });
+                await syncUniverseQuoteCalendarAndIpo(
+                  nsePipeline.getAllSymbols(),
+                  refIso,
+                  scheduleThrottledFundRefresh
+                );
               }
 
               if (!getCollectionJobStatus().running) {
@@ -1930,9 +2176,7 @@ export async function startServer() {
                     missingTargets,
                     'AUTO_MISSING_OR_OLD',
                     nsePipeline.getXbrlBySymbolMap(),
-                    () => {
-                      void nsePipeline.refreshFundamentalsAndCatalystsAsync();
-                    },
+                    scheduleThrottledFundRefresh,
                     { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
                   );
                 }

@@ -80,7 +80,8 @@ import {
   getNiftyReturn1mPctForDate,
   type NiftyBenchmarkBar,
 } from './niftyRelativeStrength.ts';
-import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
+import { loadNiftyBenchmarkCache, getOpenMacroAndNewsDashboard } from './openMacroNewsEngine.ts';
+import { computeSwingRadarSummary } from './swingRadarEngine.ts';
 import {
   computeHistoricalCatalystWinRate,
   computeVolumeDryUpAndTightRange,
@@ -91,7 +92,11 @@ import {
   type StockSuggestionItem,
 } from '../src/utils/stockSuggestions.ts';
 import { loadCachedCatalystEventsBySymbol } from './catalystFetcher.ts';
-import { loadCachedStockNewsEventsBySymbol } from './stockNewsFetcher.ts';
+import {
+  loadCachedStockNewsEventsBySymbol,
+  loadCachedStockNewsUrlsBySymbol,
+} from './stockNewsFetcher.ts';
+import { selectLiquidSwingUniverse, buildFundamentalVaultSummary } from './fundamentalVault.ts';
 import {
   validateNseSecurityMasterSnapshot,
   type NseSecurityMasterRecord,
@@ -137,6 +142,13 @@ import type {
   UTurnEvaluation,
   UTurnStatus,
   XbrlFiling,
+} from '../src/types/trading.ts';
+
+import type {
+  MacroNewsDashboardResponse,
+  SwingRadarSummary,
+  SwingRadarSetupType,
+  SwingRadarActionStance,
 } from '../src/types/trading.ts';
 
 function parseNonNegativeBhavNum(raw: string | undefined): number | null {
@@ -7242,6 +7254,104 @@ export class NsePipelineEngine {
     }
 
     return out;
+  }
+
+  async getSwingRadarSummary(options: {
+    macroDashboard?: MacroNewsDashboardResponse;
+    capFilter?: MarketCapCategory | 'ALL';
+    setupFilter?: SwingRadarSetupType | 'ALL';
+    stanceFilter?: SwingRadarActionStance | 'ALL';
+    minTurnoverCr?: number;
+    portfolioCapitalInr?: number;
+    riskPct?: number;
+    maxItems?: number;
+    forceRefresh?: boolean;
+  } = {}): Promise<SwingRadarSummary> {
+    await this.ensureLoadedAsync();
+    const refDateIso = this.latestSessionDate || new Date().toISOString().slice(0, 10);
+    const macroDashboard =
+      options.macroDashboard ??
+      (await getOpenMacroAndNewsDashboard({
+        allRows: this.screenerRows,
+        marketSentimentScore: null,
+        ema21BreadthPct: null,
+        forceRefresh: options.forceRefresh,
+      }));
+    return computeSwingRadarSummary({
+      screenerRows: this.screenerRows,
+      fundamentalsBySymbol: this.fundamentalsBySymbol,
+      refDateIso,
+      macroDashboard,
+      options: {
+        capFilter: options.capFilter,
+        setupFilter: options.setupFilter,
+        stanceFilter: options.stanceFilter,
+        minTurnoverCr: options.minTurnoverCr,
+        portfolioCapitalInr: options.portfolioCapitalInr,
+        riskPct: options.riskPct,
+        maxItems: options.maxItems,
+        forceRefresh: options.forceRefresh,
+        historyBySymbol: this.historyBySymbol,
+        niftyBenchmarkBars: this.niftyBenchmarkBars,
+        catalystEventsMap: this.catalystEventsBySymbol,
+        newsUrlBySymbol: loadCachedStockNewsUrlsBySymbol(this.getRootDir()),
+        securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+      },
+    });
+  }
+
+  getLiquidSwingUniverse(options: { minAvgTurnoverCr?: number; minClosePrice?: number; maxSymbols?: number; securityMasterBySymbol?: Map<string, NseSecurityMasterRecord>; } = {}) {
+    return selectLiquidSwingUniverse(this.screenerRows, {
+      securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+      ...options,
+    });
+  }
+
+  isSymbolEligibleForLiquidVault(symbol: string, minTurnoverCr?: number): boolean {
+    const sym = (symbol || '').trim().toUpperCase();
+    const row = this.screenerBySymbol.get(sym);
+    if (!row) return false;
+    const liquid = selectLiquidSwingUniverse([row], {
+      minAvgTurnoverCr: minTurnoverCr,
+      securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+    });
+    return liquid.length > 0;
+  }
+
+  getLiquidSwingVaultTargets(options: { scope?: string; minAvgTurnoverCr?: number; limit?: number; } = {}) {
+    const liquid = selectLiquidSwingUniverse(this.screenerRows, {
+      minAvgTurnoverCr: options.minAvgTurnoverCr,
+      securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+    });
+    let targets = liquid;
+    if (options.scope === 'MISSING_OR_DEEP_PENDING') {
+      targets = liquid.filter((row) => {
+        const fund = this.fundamentalsBySymbol.get(row.symbol);
+        const hasDeep = Boolean(fund?.quarterlyHistory && fund.quarterlyHistory.length >= 4);
+        return !hasDeep;
+      });
+    }
+    if (options.limit && options.limit > 0) {
+      return targets.slice(0, options.limit).map((r) => r.symbol);
+    }
+    return targets.map((r) => r.symbol);
+  }
+
+  getFundamentalVaultSummary(options: { q?: string; sectorType?: string; status?: string; cap?: string; minTurnoverCr?: number; limit?: number; offset?: number; } = {}) {
+    return buildFundamentalVaultSummary({
+      rootDir: this.getRootDir(),
+      screenerRows: this.screenerRows,
+      fundamentalsBySymbol: this.fundamentalsBySymbol,
+      refDateIso: this.latestSessionDate || new Date().toISOString().slice(0, 10),
+      securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+      minAvgTurnoverCr: options.minTurnoverCr,
+      sectorTypeFilter: (options.sectorType as any) || 'ALL',
+      statusFilter: (options.status as any) || 'ALL',
+      capFilter: (options.cap as any) || 'ALL',
+      q: options.q,
+      limit: options.limit,
+      offset: options.offset,
+    });
   }
 }
 

@@ -619,9 +619,56 @@ export function evaluateVolumeConfirmation(
 
 export function evaluateVolumeProfile(
   history: DailyBhavRow[],
-  windowSize = 20
+  windowSize = 20,
+  marketSessionDates?: string[],
+  untrustedArchiveSessionDates?: string[],
+  asOfDate?: string
 ): VolumeProfileResult {
-  const alignedWindow = alignHistoryToSessions(history, undefined, windowSize);
+  const unavailable = (rationale: string): VolumeProfileResult => ({
+    sessionWindow: { value: windowSize, provenance: 'CONFIRMED_FACT', calculationRationale: `Window ${windowSize}` },
+    provenance: { value: 'OHLCV_RANGE_APPROXIMATION', provenance: 'DERIVED_METRIC', calculationRationale: 'OHLCV range approx' },
+    pocPrice: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: rationale },
+    vahPrice: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: rationale },
+    valPrice: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: rationale },
+    hvnLevels: { value: [], provenance: 'DERIVED_METRIC', calculationRationale: rationale },
+    lvnLevels: { value: [], provenance: 'DERIVED_METRIC', calculationRationale: rationale },
+    priceLocationVsValue: { value: 'INSIDE_VALUE_AREA', provenance: 'INFERRED_PATTERN', calculationRationale: 'Default' },
+    rationale,
+  });
+
+  let alignedWindow: Array<DailyBhavRow | null> | null = null;
+  if (marketSessionDates?.length || untrustedArchiveSessionDates?.length || asOfDate) {
+    const historyDates = history
+      .filter((bar) => bar && bar.date && (!asOfDate || bar.date <= asOfDate))
+      .map((bar) => bar.date)
+      .sort((a, b) => a.localeCompare(b));
+    const anchorDate = asOfDate || historyDates[historyDates.length - 1] || '';
+    if (!anchorDate) {
+      return unavailable('Insufficient EOD bars for Volume Profile calculation.');
+    }
+    const untrustedDates = new Set(
+      (untrustedArchiveSessionDates ?? []).filter((date) => date <= anchorDate)
+    );
+    const suppliedSessions = marketSessionDates?.length ? marketSessionDates : historyDates;
+    const expectedSessions = Array.from(
+      new Set([
+        ...suppliedSessions.filter((date) => date <= anchorDate),
+        ...untrustedDates,
+      ])
+    ).sort((a, b) => a.localeCompare(b));
+    const profileSessions = expectedSessions.slice(-windowSize);
+    if (
+      expectedSessions.length < windowSize ||
+      profileSessions[profileSessions.length - 1] !== anchorDate ||
+      profileSessions.some((date) => untrustedDates.has(date))
+    ) {
+      return unavailable('Insufficient EOD bars for Volume Profile calculation.');
+    }
+    alignedWindow = alignHistoryToSessions(history, profileSessions, windowSize, anchorDate);
+  } else {
+    alignedWindow = alignHistoryToSessions(history, undefined, windowSize);
+  }
+
   const slice = (alignedWindow ?? []).filter((bar): bar is DailyBhavRow => bar !== null);
   const hasCompleteWindow = slice.length === windowSize && slice.every((h) =>
     h &&
@@ -632,17 +679,7 @@ export function evaluateVolumeProfile(
   ) && slice.reduce((sum, bar) => sum + (bar.volume as number), 0) > 0;
 
   if (!hasCompleteWindow) {
-    return {
-      sessionWindow: { value: windowSize, provenance: 'CONFIRMED_FACT', calculationRationale: `Window ${windowSize}` },
-      provenance: { value: 'OHLCV_RANGE_APPROXIMATION', provenance: 'DERIVED_METRIC', calculationRationale: 'OHLCV range approx' },
-      pocPrice: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      vahPrice: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      valPrice: { value: null, provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      hvnLevels: { value: [], provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      lvnLevels: { value: [], provenance: 'DERIVED_METRIC', calculationRationale: 'Insufficient data' },
-      priceLocationVsValue: { value: 'INSIDE_VALUE_AREA', provenance: 'INFERRED_PATTERN', calculationRationale: 'Default' },
-      rationale: 'Insufficient EOD bars for Volume Profile calculation.',
-    };
+    return unavailable('Insufficient EOD bars for Volume Profile calculation.');
   }
 
   const lows = slice.map((h) => h.low as number);
@@ -1356,8 +1393,20 @@ export function evaluateInstitutionalFootprintRecord(params: {
     deliveryEligibility.category !== 'WAIT_FOR_DATA'
   ) return null;
   const volConf = evaluateVolumeConfirmation(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
-  const vol20 = evaluateVolumeProfile(seriesHistory, 20);
-  const vol60 = evaluateVolumeProfile(seriesHistory, 60);
+  const vol20 = evaluateVolumeProfile(
+    seriesHistory,
+    20,
+    params.marketSessionDates,
+    params.untrustedArchiveSessionDates,
+    deliveryAsOfDate
+  );
+  const vol60 = evaluateVolumeProfile(
+    seriesHistory,
+    60,
+    params.marketSessionDates,
+    params.untrustedArchiveSessionDates,
+    deliveryAsOfDate
+  );
   const accumDist = evaluateAccumulationDistribution(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
   const bigPlayer = evaluateBigPlayerEvidence({ symbol: params.symbol, bulkDeals: params.bulkDeals, fnoData: params.fnoData });
   const relStr = evaluateRelativeStrength({ sectorRs: params.sectorRs, niftyRs: params.niftyRs });

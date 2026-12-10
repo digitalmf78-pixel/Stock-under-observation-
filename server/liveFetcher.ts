@@ -173,8 +173,11 @@ export function loadLiveFundamentalOverrides(
   );
 }
 
-function saveLiveFundamentalOverrides(map: Record<string, LiveFundamentalRecord>): void {
-  atomicWriteJsonSync(overridesPath(), map, { pretty: true, preserveBackup: true });
+function saveLiveFundamentalOverrides(
+  map: Record<string, LiveFundamentalRecord>,
+  rootDir = process.cwd()
+): void {
+  atomicWriteJsonSync(overridesPath(rootDir), map, { pretty: true, preserveBackup: true });
 }
 
 function isTrustedIndianSourceList(sources: string[] | undefined): boolean {
@@ -309,12 +312,14 @@ function mergeFundamentalRecords(
 }
 
 export async function upsertAndSaveFundamentalOverrides(
-  records: LiveFundamentalRecord[]
+  records: LiveFundamentalRecord[],
+  rootDir = process.cwd()
 ): Promise<number> {
   if (records.length === 0) return 0;
-  return withFileLock(overridesPath(), () => {
+  const targetPath = overridesPath(rootDir);
+  return withFileLock(targetPath, () => {
     const current = readJsonSafe<Record<string, LiveFundamentalRecord>>(
-      overridesPath(),
+      targetPath,
       {},
       { validate: isPlainRecord, throwOnCorruptWithoutBackup: true }
     );
@@ -323,7 +328,7 @@ export async function upsertAndSaveFundamentalOverrides(
       if (!sym) continue;
       current[sym] = mergeFundamentalRecords(current[sym], { ...rec, symbol: sym });
     }
-    saveLiveFundamentalOverrides(current);
+    saveLiveFundamentalOverrides(current, rootDir);
     return Object.keys(current).length;
   });
 }

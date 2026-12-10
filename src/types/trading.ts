@@ -209,6 +209,8 @@ export interface FundamentalProfile {
   fiiHoldingPct: number | null;
   diiHoldingPct: number | null;
   mfHoldingPct?: number | null;
+  promoterPledgePct?: number | null;
+  isFinancingFormat?: boolean;
   publicHoldingPct: number | null;
   epsPrev: number | null;
   epsCurr: number | null;
@@ -2466,3 +2468,347 @@ export interface AiResearchQueryResponse {
   webSearchQueries: string[];
   groundingSources: AiGroundingSource[];
 }
+
+export type StrongFundamentalSectorType = 'FINANCIAL' | 'NON_FINANCIAL';
+
+export type StrongFundamentalGateStatus =
+  | 'STRONG_PASS'
+  | 'WATCH_PARTIAL'
+  | 'FAIL_WEAK'
+  | 'UNVERIFIED_BLOCKED';
+
+export interface StrongFundamentalGateResult {
+  symbol: string;
+  sectorType: StrongFundamentalSectorType;
+  sectorReason: string;
+  status: StrongFundamentalGateStatus;
+  qualityScore: number;
+  passedRules: string[];
+  failedRules: string[];
+  missingRules: string[];
+  exemptedRules: string[];
+  reasons: string[];
+  isDebtFree: boolean;
+  hasValidSource: boolean;
+  hasQuarantinedYahooOnly: boolean;
+  pledgeRiskFlag: boolean;
+  quartersEvaluated: number;
+  profitableQuarters4Q: number;
+  summary: string;
+}
+
+export interface ScreenerBulkScreenRow {
+  symbol: string;
+  screenerCompanyId: string;
+  companyName: string;
+  screenerUrl: string;
+  currentPrice: number | null;
+  trailingPE: number | null;
+  marketCapCr: number | null;
+  dividendYieldPct: number | null;
+  netProfitQtrCr: number | null;
+  profitGrowthPct: number | null;
+  salesQtrCr: number | null;
+  revenueGrowthPct: number | null;
+  rocePct: number | null;
+  roePct: number | null;
+  debtToEquity: number | null;
+  promoterHoldingPct: number | null;
+  promoterPledgePct: number | null;
+  fetchedAtUtc: string;
+}
+
+export interface FundamentalVaultEntry {
+  symbol: string;
+  companyName: string;
+  series: string;
+  closePrice: number;
+  avgTurnover20DCr: number | null;
+  marketCapCr: number | null;
+  marketCapCategory: MarketCapCategory;
+  providerSector: string;
+  sectorType: StrongFundamentalSectorType;
+  strongStatus: StrongFundamentalGateStatus;
+  qualityScore: number;
+  roePct: number | null;
+  rocePct: number | null;
+  debtToEquity: number | null;
+  interestCoverage: number | null;
+  operatingCashFlowInr: number | null;
+  revenueGrowthPct: number | null;
+  profitGrowthPct: number | null;
+  trailingPE: number | null;
+  promoterHoldingPct: number | null;
+  fiiHoldingPct: number | null;
+  diiHoldingPct: number | null;
+  mfHoldingPct: number | null;
+  promoterPledgePct: number | null;
+  nextEarningsDate: string;
+  resultDateStatus: ResultDateStatus;
+  resultDateSource: string;
+  fundamentalSources: string[];
+  hasDeep4Q: boolean;
+  isQuarantinedYahoo: boolean;
+  passedRules: string[];
+  failedRules: string[];
+  missingRules: string[];
+  exemptedRules: string[];
+  summary: string;
+}
+
+export interface FundamentalVaultSummary {
+  refDateIso: string;
+  minAvgTurnoverCr: number;
+  liquidUniverseCount: number;
+  seededCount: number;
+  deepVerifiedCount: number;
+  missingVerifiedCount: number;
+  quarantinedYahooOnlyCount: number;
+  strongPassCount: number;
+  watchPartialCount: number;
+  failWeakCount: number;
+  unverifiedBlockedCount: number;
+  financialCount: number;
+  nonFinancialCount: number;
+  officialResultDatesCount: number;
+  estimatedResultDatesCount: number;
+  lastBulkSeedAtUtc: string;
+  lastCalendarSyncAtUtc: string;
+  rows: FundamentalVaultEntry[];
+  total: number;
+}
+
+export interface OfficialResultCalendarSyncResult {
+  refDateIso: string;
+  syncedAtUtc: string;
+  nseBoardMeetingsFetched: number;
+  bseCalendarFetched: number;
+  officialDatesMatched: number;
+  updatedOverridesCount: number;
+  updatedCatalystCacheCount: number;
+  matchedSymbolsSample: Array<{
+    symbol: string;
+    date: string;
+    source: string;
+  }>;
+  warnings: string[];
+}
+
+// ============================================================================
+// Phase 3: Unified "My Swing Radar" Engine Types
+// ============================================================================
+
+export type SwingRadarSetupType =
+  | 'U_TURN_BOTTOM'
+  | 'PULLBACK_IN_UPTREND'
+  | 'TIGHT_BASE_BREAKOUT';
+
+export type SwingRadarActionStance =
+  | 'BUY_IN_ZONE'
+  | 'WAIT_PULLBACK'
+  | 'DO_NOT_CHASE'
+  | 'AVOID_RESULT_RISK'
+  | 'RED_FLAG_BLOCKED';
+
+export interface SwingRadarExitPlaybookStep {
+  stage: 1 | 2 | 3;
+  triggerPrice: number;
+  rewardLabel: string;
+  sellPct: number;
+  trailStopTo: string;
+}
+
+export interface SwingRadarTradePlan {
+  entryLow: number;
+  entryHigh: number;
+  idealEntry: number;
+  stopLoss: number;
+  target1: number;
+  target2: number;
+  target3: number;
+  target3RewardRisk: number;
+  scaleInTriggerPrice: number;
+  scaleInNote: string;
+  riskRewardRatio: number;
+  riskPerShare: number;
+  suggestedQuantity: number;
+  baseSuggestedQuantity?: number;
+  positionSizeMultiplier?: number;
+  riskPctUsed?: number;
+  maxRiskInr?: number;
+  capitalRequired: number;
+  holdingWindow: string;
+  exitPlaybook?: SwingRadarExitPlaybookStep[];
+}
+
+export interface SwingRadarUpcomingResult {
+  date: string;
+  daysToResult: number;
+  status: ResultDateStatus;
+  source: string;
+  isImminentRisk: boolean;
+  isPreResultTailwind: boolean;
+  note: string;
+}
+
+export interface SwingRadarCatalystArticle {
+  dateIso: string;
+  kind: 'ANNOUNCEMENT' | 'NEWS' | 'BULK_BLOCK_DEAL';
+  title: string;
+  source: string;
+  url?: string;
+  sentiment?: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+}
+
+export interface SwingRadarCatalystMeta {
+  orderWins: string[];
+  positiveCatalysts: string[];
+  riskWarnings: string[];
+  hasPositiveOrderWin: boolean;
+  hasRedFlagRisk: boolean;
+  recentItems?: SwingRadarCatalystArticle[];
+}
+
+export interface SwingRadarGeopoliticalImpact {
+  bias: 'BOOST' | 'AVOID' | 'NEUTRAL';
+  reason: string;
+}
+
+export interface SwingRadarWeeklyAlignment {
+  weeklyClose: number | null;
+  weeklyEma20: number | null;
+  aboveWeeklyEma20: boolean | null;
+  weeklyEma20Rising: boolean | null;
+  weeklyTrend: 'UPTREND' | 'RECOVERY' | 'DOWNTREND' | 'UNKNOWN';
+  weeklyChangePct: number | null;
+  weeksEvaluated: number;
+}
+
+export interface SwingRadarContractionMeta {
+  status: 'DRY_UP_AND_TIGHT' | 'VOLUME_DRY_UP' | 'TIGHT_RANGE' | 'NORMAL_ACTIVITY' | 'INSUFFICIENT_DATA';
+  recent5dAvgVolRatio: number | null;
+  rangeContractionRatio: number | null;
+  consolidationRange5dPct: number | null;
+  insideBarCount5d: number;
+  isTrueVcp: boolean;
+}
+
+export interface SwingRadarOwnershipMeta {
+  promoterPct: number | null;
+  promoterDeltaPct: number | null;
+  fiiPct: number | null;
+  fiiDeltaPct: number | null;
+  diiPct: number | null;
+  diiDeltaPct: number | null;
+  mfPct: number | null;
+  mfDeltaPct: number | null;
+  latestQuarterLabel: string | null;
+}
+
+export interface SwingRadarBacktestMeta {
+  sampleCount: number;
+  winRatePct: number | null;
+  avgReturn10dPct: number | null;
+  status: 'VERIFIED' | 'INSUFFICIENT_DATA';
+  catalystWinRatePct: number | null;
+  catalystSamples: number;
+}
+
+export interface SwingRadarItem {
+  symbol: string;
+  companyName: string;
+  series: string;
+  closePrice: number;
+  changePct: number | null;
+  avgTurnover20DCr: number | null;
+  marketCapCr: number | null;
+  marketCapCategory: MarketCapCategory;
+  providerSector: string;
+  setupType: SwingRadarSetupType;
+  matchedSetups?: SwingRadarSetupType[];
+  setupTitle: string;
+  setupDescription: string;
+  confidenceScore: number;
+  actionStance: SwingRadarActionStance;
+  actionReason: string;
+  fundamentalStatus: StrongFundamentalGateStatus;
+  fundamentalQualityScore: number;
+  fundamentalSummary: string;
+  isDebtFree: boolean;
+  roePct: number | null;
+  rocePct: number | null;
+  debtToEquity: number | null;
+  interestCoverage: number | null;
+  operatingCashFlowInr: number | null;
+  promoterHoldingPct: number | null;
+  fiiHoldingPct?: number | null;
+  diiHoldingPct?: number | null;
+  mfHoldingPct?: number | null;
+  promoterPledgePct: number | null;
+  rvol: number | null;
+  delivPer: number | null;
+  delivQtyRatio: number | null;
+  deliveryCategory: DeliveryCategory;
+  clv: number | null;
+  rsi14: number | null;
+  ema21: number | null;
+  ema44: number | null;
+  ema200?: number | null;
+  distFromEma21Pct: number | null;
+  distFrom35dHighPct: number | null;
+  uTurnStatus?: UTurnStatus | null;
+  isVolumeCompressed: boolean;
+  compressionDetail: string;
+  relativeStrengthScore: number | null;
+  relativeStrengthLabel: string;
+  rs1mPct?: number | null;
+  rs3mPct?: number | null;
+  stockReturn1mPct?: number | null;
+  stockReturn3mPct?: number | null;
+  sectorRank?: number | null;
+  sectorTotal?: number | null;
+  sectorAvgReturn1mPct?: number | null;
+  isSectorLeader?: boolean;
+  contraction?: SwingRadarContractionMeta;
+  weeklyAlignment?: SwingRadarWeeklyAlignment;
+  ownership?: SwingRadarOwnershipMeta;
+  historicalBacktest?: SwingRadarBacktestMeta;
+  tradePlan: SwingRadarTradePlan;
+  upcomingResult?: SwingRadarUpcomingResult;
+  catalystsAndAnnouncements: SwingRadarCatalystMeta;
+  geopoliticalSectorImpact?: SwingRadarGeopoliticalImpact;
+  valuationStatus?: 'DEEP_VALUE' | 'FAIR_VALUE' | 'OVERVALUED_PEAK' | 'UNKNOWN';
+  trailingPe?: number | null;
+  pegRatio?: number | null;
+  hybridSignal?: 'HYBRID_BOTTOM_ACCUMULATION' | 'HYBRID_TOP_DISTRIBUTION' | 'NONE';
+}
+
+export interface SwingRadarSummary {
+  refDateIso: string;
+  regimeVerdict: 'DEPLOY' | 'CAUTION_50_PCT' | 'HARD_STOP';
+  regimeBadgeText: string;
+  regimeReasons: string[];
+  marketRegime: MarketRegimeSnapshot;
+  geopoliticalAlerts: string[];
+  headwindSectors: string[];
+  tailwindSectors: string[];
+  counts: {
+    totalLiquidUniverse: number;
+    strongFundamentalPass: number;
+    activeActionableSetups: number;
+    uTurnCount: number;
+    pullbackCount: number;
+    breakoutCount: number;
+    resultRiskBlocked: number;
+    redFlagBlocked: number;
+  };
+  setupWinRates?: Partial<
+    Record<
+      SwingRadarSetupType,
+      { sampleCount: number; winRatePct: number | null; avgReturn10dPct: number | null }
+    >
+  >;
+  items: SwingRadarItem[];
+  lastUpdatedUtc: string;
+}
+

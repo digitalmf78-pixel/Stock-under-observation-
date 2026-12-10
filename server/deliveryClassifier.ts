@@ -1,4 +1,5 @@
 import type { DeliveryCategory } from '../src/types/trading.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 
 export interface DeliverySessionInput {
   readonly date: string;
@@ -427,7 +428,7 @@ export function computeDeliveryCategoryAtSlice(
   asOfDate: string,
   isIpo: boolean
 ): DeliverySliceResult {
-  if (!Number.isFinite(Date.parse(`${asOfDate}T00:00:00Z`))) {
+  if (!isValidIsoCalendarDateFast(asOfDate)) {
     return {
       deliveryCategory: 'WAIT_FOR_DATA',
       passA: false,
@@ -595,9 +596,7 @@ type ClassifiedDeliveryRow =
   | { readonly kind: 'CORRUPT' };
 
 function isValidIsoCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const timestamp = Date.parse(`${value}T00:00:00Z`);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+  return isValidIsoCalendarDateFast(value);
 }
 
 function isInvalidNonNegativeNumber(val: unknown): boolean {
@@ -720,15 +719,26 @@ export function evaluateDeliveryQuantityRatio(
   if (!isValidIsoCalendarDate(asOfDate)) {
     return emptyResult('INSUFFICIENT_DATA', 'asOfDate must be a real YYYY-MM-DD calendar date.');
   }
-  if (
-    marketSessionDates.length === 0 ||
-    marketSessionDates.some((date) => !isValidIsoCalendarDate(date)) ||
-    new Set(marketSessionDates).size !== marketSessionDates.length
-  ) {
+  if (marketSessionDates.length === 0) {
     return emptyResult(
       'CORRUPT_DATA',
       'NSE market-session calendar contains an invalid or duplicate date.'
     );
+  }
+  const sessionSet = new Set<string>();
+  let isAlreadySorted = true;
+  let prevSession = '';
+  for (let i = 0; i < marketSessionDates.length; i++) {
+    const dt = marketSessionDates[i];
+    if (!isValidIsoCalendarDate(dt) || sessionSet.has(dt)) {
+      return emptyResult(
+        'CORRUPT_DATA',
+        'NSE market-session calendar contains an invalid or duplicate date.'
+      );
+    }
+    if (prevSession && dt < prevSession) isAlreadySorted = false;
+    prevSession = dt;
+    sessionSet.add(dt);
   }
   if (isIpo && listingDateIso !== undefined &&
       (!isValidIsoCalendarDate(listingDateIso) || listingDateIso > asOfDate)) {
@@ -738,9 +748,9 @@ export function evaluateDeliveryQuantityRatio(
     );
   }
 
-  const sessions = [...marketSessionDates].sort((a, b) =>
-    a < b ? -1 : a > b ? 1 : 0
-  );
+  const sessions = isAlreadySorted
+    ? marketSessionDates
+    : [...marketSessionDates].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   let asOfIdx = -1;
   for (let i = sessions.length - 1; i >= 0; i--) {
     if (sessions[i] === asOfDate) {
@@ -751,8 +761,6 @@ export function evaluateDeliveryQuantityRatio(
   if (asOfIdx < 1) {
     return emptyResult('INSUFFICIENT_DATA', 'Insufficient NSE session history before asOfDate.');
   }
-
-  const sessionSet = new Set(sessions);
   const unavailableSet = new Set<string>();
   for (const date of unavailableSessionDates) {
     if (!isValidIsoCalendarDate(date) || !sessionSet.has(date) || unavailableSet.has(date)) {
@@ -779,13 +787,13 @@ export function evaluateDeliveryQuantityRatio(
         'Delivery quantity source contains an invalid session date.'
       );
     }
-    if (row.date > asOfDate) continue;
     if (!sessionSet.has(row.date)) {
       return emptyResult(
         'CORRUPT_DATA',
         `Delivery quantity source date ${row.date} is not present in the NSE market-session calendar.`
       );
     }
+    if (row.date > asOfDate) continue;
     if (!earliestRowDate || row.date < earliestRowDate) earliestRowDate = row.date;
     const previous = rawByDate.get(row.date);
     if (previous) {
@@ -940,15 +948,16 @@ export function evaluateDeliveryQuantityRatio(
     );
   }
 
-  const minCoverageCount = Math.max(minRequiredCount, Math.ceil(windowSessionCount * 0.75));
+  const minPresenceCount = Math.max(minRequiredCount, Math.ceil(windowSessionCount * 0.75));
+  const presentRowCount = windowSessionCount - missingRowCount;
   if (
     activeValidCount < minRequiredCount ||
-    validCount < minCoverageCount ||
-    baselineSamples.length < minCoverageCount
+    presentRowCount < minPresenceCount ||
+    baselineSamples.length < minRequiredCount
   ) {
     return emptyResult(
       'INSUFFICIENT_DATA',
-      `Baseline coverage is insufficient: active traded observations=${activeValidCount} (requires >= ${minRequiredCount}); known observations=${validCount} (requires >= ${minCoverageCount} of ${windowSessionCount}; missing=${missingRowCount}, unknown=${unknownCount}, noTrade=${noTradeCount}).`,
+      `Baseline coverage is insufficient: active traded observations=${activeValidCount} (requires >= ${minRequiredCount}); present sessions=${presentRowCount} (requires >= ${minPresenceCount} of ${windowSessionCount}; missing=${missingRowCount}, unknown=${unknownCount}, noTrade=${noTradeCount}).`,
       countsSnapshot
     );
   }

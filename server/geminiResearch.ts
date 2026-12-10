@@ -706,6 +706,7 @@ export async function runSearchGroundedMarketResearch(
     stockContext?: StockDetailData | null;
     overviewContext?: OverviewData | null;
     history?: AiResearchChatTurn[];
+    language?: SetupIntelligenceLanguage;
   },
   deps?: SearchGroundedResearchDeps
 ): Promise<AiResearchQueryResponse> {
@@ -810,12 +811,25 @@ export async function runSearchGroundedMarketResearch(
     contextBlock = `User asked specifically about ticker/topic "${normalizedSymbol}" (not present in local Mainboard Bhavcopy snapshot — rely on Google Search for latest verified public data).`;
   }
 
+  const lang: SetupIntelligenceLanguage =
+    params.language === 'hi' || params.language === 'en' || params.language === 'hinglish'
+      ? params.language
+      : 'hinglish';
+
+  const languageRule =
+    lang === 'hi'
+      ? '5. IMPORTANT LANGUAGE RULE: Write your entire explanation in simple, natural Devanagari Hindi (हिंदी), keeping standard trading terms (like EMA21, RSI, Delivery %, ROE, Order Win, Target) crisp and easy to understand for an Indian retail investor.'
+      : lang === 'hinglish'
+        ? '5. IMPORTANT LANGUAGE RULE: Write your entire explanation in natural, easy-to-read Hinglish (simple conversational Hindi written in English/Roman script mixed with clear stock market terms like Delivery %, RVOL, EMA21, Q-Results, Target, Stop-Loss).'
+        : '5. LANGUAGE: Write in crisp, plain institutional English.';
+
   const systemInstruction = `You are an institutional Indian equity (NSE/BSE) & macro research assistant in the NSE V8 & ECMS Research workstation.
 Rules:
 1. Always use Google Search grounding to retrieve up-to-date facts, recent corporate announcements, quarterly earnings, RBI/SEBI policy developments, sector news, and valuation context.
 2. Combine live Google Search findings cleanly with any VERIFIED LOCAL NSE PIPELINE SNAPSHOT supplied below. Never fabricate figures, dates, or order values, and distinguish clearly between verified local Bhavcopy metrics and live web findings.
 3. Provide structured, concise, actionable research prose (headings and crisp bullets) citing concrete dates and metrics.
 4. Keep this strictly as analytical research — include a brief note when relevant that it is research, not automated buy/sell advice.
+${languageRule}
 
 ${contextBlock}`;
 

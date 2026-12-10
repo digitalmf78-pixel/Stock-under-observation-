@@ -20,6 +20,7 @@ import type {
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
+import { APP_LANGUAGE_OPTIONS, useAppLanguage } from '../utils/appLanguage';
 
 interface AiResearchDeskViewProps {
   initialSymbol?: string;
@@ -164,6 +165,7 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [language, setLanguage] = useAppLanguage();
   const threadEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -227,10 +229,38 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
 
   const quickPrompts = useMemo(() => {
     if (contextMode === 'STOCK' && attachedSymbol) {
+      if (language === 'hi') {
+        return [
+          `${attachedSymbol} के ताज़ा तिमाही नतीजे (Q-Results), मुनाफा मार्जिन और आगे का बिज़नेस आउटलुक क्या है?`,
+          `${attachedSymbol} की हालिया NSE/BSE कॉर्पोरेट घोषणाएं, ऑर्डर विन, बल्क डील्स और रिस्क क्या हैं?`,
+          `${attachedSymbol} का हमारे EOD डिलीवरी/RVOL डेटा और सेक्टर न्यूज़ के साथ पूरा स्विंग विश्लेषण बताएं।`,
+        ];
+      }
+      if (language === 'hinglish') {
+        return [
+          `${attachedSymbol} ke latest quarterly results, profit margin aur aage ka business outlook kya hai?`,
+          `${attachedSymbol} ki haal ki NSE/BSE corporate announcements, order wins, bulk deals aur risks kya hain?`,
+          `${attachedSymbol} ka hamare EOD delivery/RVOL setup aur current sector news ke sath complete analysis batayein.`,
+        ];
+      }
       return [
         `What are the latest quarterly financial results, guidance, and margin trends for ${attachedSymbol}?`,
         `Summarize recent NSE/BSE corporate announcements, order wins, bulk deals, and regulatory risks for ${attachedSymbol}.`,
         `Evaluate ${attachedSymbol} combining our local EOD delivery/RVOL setup with current sector news and peer valuation.`,
+      ];
+    }
+    if (language === 'hi') {
+      return [
+        'अभी भारतीय शेयर बाज़ार (NIFTY 50, RBI नीति, FII/DII फ्लो और सेक्टर रोटेशन) के मुख्य कारण क्या हैं?',
+        'ताज़ा आर्थिक खबरों के हिसाब से इस हफ्ते किन भारतीय सेक्टर्स में बड़ा फायदा या कैपएक्स ग्रोथ है?',
+        'मिड-कैप और स्मॉल-कैप स्टॉक्स पर असर डालने वाली हालिया SEBI या RBI घोषणाएं संक्षेप में बताएं।',
+      ];
+    }
+    if (language === 'hinglish') {
+      return [
+        'Abhi Indian stock market (NIFTY 50, RBI policy, FII/DII flow aur sector rotation) ke main drivers kya hain?',
+        'Taaza financial news ke hisab se is hafte kin Indian sectors mein naye policy, capex ya earnings catalysts hain?',
+        'Mid-cap aur small-cap stocks par asar daalne wali recent SEBI, RBI ya macro news short mein samjhayein.',
       ];
     }
     return [
@@ -238,7 +268,7 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
       'Which Indian equity sectors have fresh policy, capex, or earnings catalysts this week according to current financial news?',
       'Summarize recent SEBI, RBI, or macro developments affecting Indian mid-cap and small-cap stocks.',
     ];
-  }, [contextMode, attachedSymbol]);
+  }, [contextMode, attachedSymbol, language]);
 
   const handleSelectStockMatch = (sym: string) => {
     const cleaned = sym.trim().toUpperCase();
@@ -289,6 +319,7 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
           symbol: targetSym,
           attachMarketOverview: contextMode === 'MARKET_OVERVIEW',
           history: historyPayload,
+          language,
         }),
       });
       const data = await parseJsonResponseSafe<AiResearchQueryResponse>(res);
@@ -339,16 +370,43 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
             </p>
           </div>
 
-          {messages.length > 0 && (
-            <button
-              type="button"
-              onClick={handleResetThread}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors self-start md:self-auto"
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <div
+              role="group"
+              aria-label="AI Research Language"
+              className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 border border-slate-200 rounded-md"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>New Thread</span>
-            </button>
-          )}
+              {APP_LANGUAGE_OPTIONS.map((opt) => {
+                const active = language === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setLanguage(opt.id)}
+                    aria-pressed={active}
+                    className={`px-2 py-1 text-xs font-medium rounded transition-colors ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleResetThread}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{language === 'hi' ? 'नई चैट' : language === 'hinglish' ? 'Nayi Chat' : 'New Thread'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Context Selector Bar */}
@@ -500,13 +558,19 @@ export const AiResearchDeskView: React.FC<AiResearchDeskViewProps> = ({
           {messages.length === 0 ? (
             <div className="py-4 space-y-4">
               <div className="text-xs text-slate-600 max-w-2xl leading-relaxed">
-                Ask any question about NSE stocks, quarterly earnings, corporate filings, SEBI/RBI
-                announcements, or sector catalysts. Responses automatically invoke live Google
-                Search grounding and cite external source links.
+                {language === 'hi'
+                  ? 'किसी भी NSE स्टॉक, तिमाही नतीजों, कॉर्पोरेट घोषणाओं, SEBI/RBI न्यूज़ या सेक्टर के बारे में सवाल पूछें। जवाब Google Search के लाइव डेटा और हमारे लोकल पाइपलाइन से मिलकर हिंदी में मिलेगा।'
+                  : language === 'hinglish'
+                    ? 'Kisi bhi NSE stock, quarterly results, corporate filings, SEBI/RBI news ya sector ke baare mein sawal poochein. Jawab live Google Search aur hamare local pipeline data ko milakar Hinglish mein milega.'
+                    : 'Ask any question about NSE stocks, quarterly earnings, corporate filings, SEBI/RBI announcements, or sector catalysts. Responses automatically invoke live Google Search grounding and cite external source links.'}
               </div>
               <div className="space-y-2">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                  Suggested Research Prompts
+                  {language === 'hi'
+                    ? 'तैयार सवाल (क्लिक करें)'
+                    : language === 'hinglish'
+                      ? 'Ready Questions (Click Karein)'
+                      : 'Suggested Research Prompts'}
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                   {quickPrompts.map((prompt, idx) => (

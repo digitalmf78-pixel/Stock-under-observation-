@@ -561,6 +561,80 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Primary Desktop-Compatible Stock Search & Quick Suggestions Card */}
+      <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-700/80">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <Search className="w-5 h-5 text-indigo-400 shrink-0" />
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
+                NSE Mainboard Stock Search &amp; Deep-Dive
+              </h2>
+              <span className="hidden sm:inline-block px-2 py-0.5 text-[10px] font-mono font-semibold rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
+                Full Universe Real-Time Suggestions
+              </span>
+            </div>
+            <p className="text-xs text-slate-300">
+              Search any symbol or company name for instant Candlestick charts, Bhavcopy institutional delivery, EMA trend alignment &amp; trade plans.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+            <div className="w-full sm:w-80 lg:w-[380px] text-slate-900">
+              <StockSymbolSearchInput
+                value={quickStockSearch}
+                onChange={setQuickStockSearch}
+                onSelectSuggestion={(item) => {
+                  setQuickStockSearch('');
+                  onSelectSymbol(item.symbol);
+                }}
+                onEnterSubmit={(raw, topMatch) => {
+                  const target = topMatch?.symbol || raw.trim().toUpperCase();
+                  if (target) {
+                    setQuickStockSearch('');
+                    onSelectSymbol(target);
+                  }
+                }}
+                allowEmptySuggestions={true}
+                placeholder="Search symbol (e.g. RELIANCE, TATASTEEL)..."
+                ariaLabel="Search stock across NSE Mainboard"
+                limit={10}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const target = quickStockSearch.trim().toUpperCase();
+                if (target) {
+                  setQuickStockSearch('');
+                  onSelectSymbol(target);
+                }
+              }}
+              disabled={!quickStockSearch.trim()}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold rounded-md shadow-xs transition-colors shrink-0"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Search &amp; Open</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Popular Picks Pills */}
+        <div className="mt-3.5 pt-3 border-t border-slate-700/60 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-400 font-medium">Popular NSE Stocks:</span>
+          {['RELIANCE', 'TATASTEEL', 'HDFCBANK', 'INFY', 'ICICIBANK', 'LT', 'TITAN', 'SBIN', 'TCS', 'BHARTIARTL'].map((sym) => (
+            <button
+              key={sym}
+              type="button"
+              onClick={() => onSelectSymbol(sym)}
+              className="px-2.5 py-0.5 font-mono text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white rounded border border-slate-600/70 transition-colors"
+            >
+              {sym}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Open-Source v3 Swing Bot Live Macro & Regime Quick Card */}
       <div className="bg-white border border-emerald-200 rounded-lg p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="space-y-1.5 min-w-0">

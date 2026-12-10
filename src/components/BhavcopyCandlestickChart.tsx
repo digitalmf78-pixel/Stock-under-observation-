@@ -550,6 +550,16 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
                   Chase Cap: ₹{normalizedLevels.maxChaseCap.toFixed(2)}
                 </span>
               )}
+              {normalizedLevels.uTurnTarget !== null && (
+                <span className="text-indigo-700 font-semibold">
+                  U-Turn Target: ₹{normalizedLevels.uTurnTarget.toFixed(2)}
+                </span>
+              )}
+              {normalizedLevels.uTurnStopLoss !== null && (
+                <span className="text-rose-800 font-semibold">
+                  U-Turn Inv: ₹{normalizedLevels.uTurnStopLoss.toFixed(2)}
+                </span>
+              )}
             </>
           )}
         </div>

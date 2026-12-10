@@ -976,6 +976,7 @@ export function mapScreenerToIndianPayload(
       diiPct: s.diiPct,
     })),
     annualYears,
+    isFinancingFormat: isFinFormat,
     metricEvidence,
     fetchedAtUtc: screener.fetchedAtUtc,
   };

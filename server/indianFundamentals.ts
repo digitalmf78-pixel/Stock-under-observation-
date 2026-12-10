@@ -102,6 +102,8 @@ export interface IndianFundamentalsPayload {
   fiiHoldingPct: number | null;
   diiHoldingPct: number | null;
   mfHoldingPct?: number | null;
+  promoterPledgePct?: number | null;
+  isFinancingFormat?: boolean;
   publicHoldingPct: number | null;
   shareholdingQuarters: ScreenerShareholdingQuarter[];
   annualYears: AnnualStatementYear[];
@@ -317,7 +319,7 @@ function releaseScreenerSlot(): void {
   if (next) next();
 }
 
-async function rateLimitedScreenerFetch(
+export async function rateLimitedScreenerFetch(
   url: string,
   headers: Record<string, string>,
   timeoutMs = 8000,
@@ -364,8 +366,8 @@ async function rateLimitedScreenerFetch(
   return null;
 }
 
-function indianCachePath(): string {
-  return path.join(process.cwd(), 'data', 'research', 'indian_fundamentals_cache.json');
+function indianCachePath(rootDir = process.cwd()): string {
+  return path.join(rootDir, 'data', 'research', 'indian_fundamentals_cache.json');
 }
 
 function bseScripMapPath(): string {
@@ -397,15 +399,20 @@ export function loadIndianFundamentalsCache(
   return memoryFundCache;
 }
 
-export async function saveIndianFundamentalsEntry(entry: IndianFundamentalsPayload): Promise<void> {
-  const file = indianCachePath();
+export async function saveIndianFundamentalsEntry(
+  entry: IndianFundamentalsPayload,
+  rootDir = process.cwd()
+): Promise<void> {
+  const file = indianCachePath(rootDir);
   await withFileLock(file, () => {
     const cache = readJsonSafe<Record<string, IndianFundamentalsPayload>>(file, {}, {
       validate: isPlainObjectRecord<IndianFundamentalsPayload>,
       throwOnCorruptWithoutBackup: true,
     });
     cache[entry.symbol] = entry;
-    memoryFundCache = cache;
+    if (rootDir === process.cwd()) {
+      memoryFundCache = cache;
+    }
     atomicWriteJsonSync(file, cache, { preserveBackup: true });
   });
 }
@@ -452,6 +459,8 @@ async function syncScreenerShareholdingCache(entry: IndianFundamentalsPayload): 
         latestPromoterPct: entry.promoterHoldingPct,
         latestFiiPct: entry.fiiHoldingPct,
         latestDiiPct: entry.diiHoldingPct,
+        latestMfPct: entry.mfHoldingPct ?? null,
+        latestPledgePct: entry.promoterPledgePct ?? null,
       };
       atomicWriteJsonSync(file, existing, { preserveBackup: true });
     });
@@ -460,7 +469,7 @@ async function syncScreenerShareholdingCache(entry: IndianFundamentalsPayload): 
   }
 }
 
-function loadBseScripMap(): Record<string, string> {
+export function loadBseScripMap(): Record<string, string> {
   return readJsonSafe<Record<string, string>>(bseScripMapPath(), {}, {
     validate: isPlainObjectRecord<string>,
   });
@@ -1223,6 +1232,17 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   const lastFii = [...trimmedSh].reverse().find((q) => q.fiiPct !== null)?.fiiPct ?? null;
   const lastDii = [...trimmedSh].reverse().find((q) => q.diiPct !== null)?.diiPct ?? null;
   const lastMf = [...trimmedSh].reverse().find((q) => q.mfPct !== null)?.mfPct ?? null;
+  const pledgeRow = findRow(shTable, ['pledged percentage', 'pledged %', 'pledged', 'promoter pledge']);
+  let promoterPledgePct: number | null = topRatios.get('pledged percentage') ?? topRatios.get('pledged %') ?? null;
+  if (promoterPledgePct === null && pledgeRow && shTable) {
+    for (let c = shTable.headers.length - 1; c >= 1; c--) {
+      const val = parseIndianNum(pledgeRow[c]);
+      if (val !== null && val >= 0 && val <= 100) {
+        promoterPledgePct = val;
+        break;
+      }
+    }
+  }
   const pubRow = findRow(shTable, ['public']);
   const lastPub =
     pubRow && shTable && shTable.headers.length > 1
@@ -1394,6 +1414,8 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
     fiiHoldingPct: lastFii,
     diiHoldingPct: lastDii,
     mfHoldingPct: lastMf,
+    promoterPledgePct,
+    isFinancingFormat: isFinFormatGlobal,
     publicHoldingPct: lastPub,
     shareholdingQuarters: trimmedSh,
     annualYears,
@@ -2164,6 +2186,9 @@ export async function fetchTrustedIndianFundamentals(
     promoterHoldingPct: scr?.promoterHoldingPct ?? null,
     fiiHoldingPct: scr?.fiiHoldingPct ?? null,
     diiHoldingPct: scr?.diiHoldingPct ?? null,
+    mfHoldingPct: scr?.mfHoldingPct ?? null,
+    promoterPledgePct: scr?.promoterPledgePct ?? null,
+    isFinancingFormat: scr?.isFinancingFormat ?? undefined,
     publicHoldingPct: scr?.publicHoldingPct ?? null,
     shareholdingQuarters: scr?.shareholdingQuarters ?? [],
     annualYears: scr?.annualYears ?? [],

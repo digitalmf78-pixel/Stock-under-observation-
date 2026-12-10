@@ -1,0 +1,72 @@
+name: Sync Strong Fundamental Vault & Result Calendar
+
+on:
+  schedule:
+    # Nightly weekday official NSE/BSE result calendar sync (20:30 IST = 15:00 UTC)
+    - cron: '0 15 * * 1-5'
+    # Weekly Saturday full ~500-stock Liquid Vault bulk Screener + deep 4Q/XBRL sync
+    - cron: '0 6 * * 6'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Sync mode (calendar | full)'
+        required: false
+        default: 'full'
+        type: choice
+        options:
+          - calendar
+          - full
+      deep_limit:
+        description: 'Max liquid symbols for deep Screener/XBRL refresh'
+        required: false
+        default: '60'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fundamentals-vault-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-vault:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run Fundamental Vault & Official Calendar Sync
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 15 * * 1-5" ]; then
+            bunx tsx scripts/sync-fundamental-vault.ts --calendar-only
+          elif [ "${{ inputs.mode }}" = "calendar" ]; then
+            bunx tsx scripts/sync-fundamental-vault.ts --calendar-only
+          else
+            DEEP_LIMIT="${{ inputs.deep_limit || '60' }}"
+            bunx tsx scripts/sync-fundamental-vault.ts --max-pages=20 --deep-limit="$DEEP_LIMIT" --quarantine-yahoo
+          fi
+
+      - name: Persist updated research caches to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/research/
+          if git diff --cached --quiet; then
+            echo "No fundamental vault cache updates to commit."
+          else
+            git commit -m "Sync Strong Fundamental Vault & Official Result Calendar"
+            git push origin HEAD:main
+          fi

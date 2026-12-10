@@ -4,7 +4,7 @@ import type {
 } from '../src/types/institutionalFootprint.ts';
 import { evaluateInstitutionalFootprintRecord } from './institutionalFootprintEngine.ts';
 import { nsePipeline } from './nsePipeline.ts';
-import { isDeliveryAB } from './deliveryClassifier.ts';
+import { isDeliveryABCategory } from './funnelClassifier.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import { getNiftyReturn1mPctForDate } from './niftyRelativeStrength.ts';
@@ -91,7 +91,7 @@ export function selectAndAllocateFinalCandidates(
       !r.vetoTriggered &&
       r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
       (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
-      isDeliveryAB(r.deliveryEligibility.category) &&
+      isDeliveryABCategory(r.deliveryEligibility.category) &&
       r.riskFundamentals.fundamentalCoverage.value === 'COMPLETE' &&
       r.riskFundamentals.riskFundamentalsScore.value >= 8 &&
       r.total100Score >= 65 &&
@@ -191,7 +191,7 @@ export class InstitutionalFootprintStore {
           marketSessionDates: validArchiveSessionDates,
         })
       : null;
-    const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 500, refIso: activeDate });
+    const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 10000, refIso: activeDate });
     const untrustedArchiveSessionDates = Array.from(new Set([
       ...(archiveAudit?.missingSessionDates ?? []),
       ...(archiveAudit?.invalidFiles ?? [])

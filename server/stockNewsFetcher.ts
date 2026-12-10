@@ -673,3 +673,33 @@ export function loadCachedStockNewsEventsBySymbol(
   }
   return out;
 }
+
+export function loadCachedStockNewsUrlsBySymbol(
+  rootDir = process.cwd()
+): Map<string, Map<string, string>> {
+  const out = new Map<string, Map<string, string>>();
+  const cache =
+    rootDir === process.cwd()
+      ? loadDailyNewsCache()
+      : readJsonSafe<Partial<DailyNewsCacheFile>>(
+          path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json'),
+          { entries: {} },
+          { validate: isNewsCacheShape }
+        );
+  const entries = cache.entries && typeof cache.entries === 'object' ? cache.entries : {};
+  for (const [rawSym, entry] of Object.entries(entries)) {
+    const sym = String(entry?.symbol || rawSym).trim().toUpperCase();
+    if (!sym || !Array.isArray(entry?.items)) continue;
+    const urlMap = new Map<string, string>();
+    for (const item of entry.items) {
+      const headline = String(item?.headline || '').trim();
+      const url = String(item?.url || '').trim();
+      if (headline && url) {
+        urlMap.set(headline.toLowerCase(), url);
+        urlMap.set(headline, url);
+      }
+    }
+    if (urlMap.size > 0) out.set(sym, urlMap);
+  }
+  return out;
+}

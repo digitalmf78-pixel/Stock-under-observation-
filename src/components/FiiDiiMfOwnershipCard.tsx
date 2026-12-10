@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   Building2,
   HelpCircle,
@@ -9,10 +9,8 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import {
-  DECISION_BRIEF_LANG_STORAGE_KEY,
-  type DecisionBriefLanguage,
-} from '../utils/buildStockDecisionBrief';
+import { type DecisionBriefLanguage } from '../utils/buildStockDecisionBrief';
+import { useAppLanguage } from '../utils/appLanguage';
 import {
   analyzeFiiDiiMfOwnership,
   type FiiDiiMfOwnershipAnalysisResult,
@@ -32,20 +30,6 @@ const LANGUAGE_OPTIONS: Array<{ id: DecisionBriefLanguage; label: string }> = [
   { id: 'en', label: 'English' },
 ];
 
-function readSavedLanguage(): DecisionBriefLanguage {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const saved = window.localStorage.getItem(DECISION_BRIEF_LANG_STORAGE_KEY);
-      if (saved === 'hinglish' || saved === 'hi' || saved === 'en') {
-        return saved;
-      }
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return 'hinglish';
-}
-
 export const FiiDiiMfOwnershipCard: React.FC<FiiDiiMfOwnershipCardProps> = ({
   symbol,
   fundamentals,
@@ -53,31 +37,10 @@ export const FiiDiiMfOwnershipCard: React.FC<FiiDiiMfOwnershipCardProps> = ({
   catalystData,
   className = '',
 }) => {
-  const [language, setLanguage] = useState<DecisionBriefLanguage>(() => readSavedLanguage());
-
-  // Listen for storage changes from other components (e.g. StockDecisionBrief / AiSetupIntelligenceCard)
-  useEffect(() => {
-    const handleStorage = (e: StorageEvent) => {
-      if (
-        e.key === DECISION_BRIEF_LANG_STORAGE_KEY &&
-        (e.newValue === 'hinglish' || e.newValue === 'hi' || e.newValue === 'en')
-      ) {
-        setLanguage(e.newValue);
-      }
-    };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
-  }, []);
+  const [language, setLanguage] = useAppLanguage();
 
   const handleSelectLanguage = (nextLang: DecisionBriefLanguage) => {
     setLanguage(nextLang);
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(DECISION_BRIEF_LANG_STORAGE_KEY, nextLang);
-      }
-    } catch {
-      // ignore storage errors
-    }
   };
 
   const analysis: FiiDiiMfOwnershipAnalysisResult = useMemo(

@@ -99,8 +99,8 @@ interface BulkBlockStoreFile {
   deals: BulkBlockDealItem[];
 }
 
-function catalystsCachePath(): string {
-  return path.join(process.cwd(), 'data', 'research', 'catalysts_cache.json');
+function catalystsCachePath(rootDir = process.cwd()): string {
+  return path.join(rootDir, 'data', 'research', 'catalysts_cache.json');
 }
 
 function bulkBlockStorePath(): string {
@@ -115,8 +115,11 @@ function isPlainRecord(val: unknown): val is Record<string, unknown> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
-function loadCatalystCache(throwOnCorruptWithoutBackup = false): CatalystCacheFile {
-  const file = catalystsCachePath();
+export function loadCatalystCache(
+  throwOnCorruptWithoutBackup = false,
+  rootDir = process.cwd()
+): CatalystCacheFile {
+  const file = catalystsCachePath(rootDir);
   const parsed = readJsonSafe<Partial<CatalystCacheFile>>(file, {}, {
     validate: (v): v is Partial<CatalystCacheFile> => isPlainRecord(v),
     throwOnCorruptWithoutBackup,
@@ -129,6 +132,43 @@ function loadCatalystCache(throwOnCorruptWithoutBackup = false): CatalystCacheFi
         ? (parsed.bySymbol as Record<string, CachedStockCatalyst>)
         : {},
   };
+}
+
+export async function upsertCatalystOfficialDates(
+  entries: Array<{ symbol: string; date: string; source: string; companyName?: string; bseScripCode?: string }>,
+  _refIso: string,
+  rootDir = process.cwd()
+): Promise<number> {
+  if (entries.length === 0) return 0;
+  const file = catalystsCachePath(rootDir);
+  const nowIso = new Date().toISOString();
+  return withFileLock(file, () => {
+    const cache = loadCatalystCache(false, rootDir);
+    let updated = 0;
+    for (const item of entries) {
+      const sym = item.symbol.trim().toUpperCase();
+      if (!sym || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) continue;
+      const prev = cache.bySymbol[sym];
+      cache.bySymbol[sym] = {
+        symbol: sym,
+        companyName: prev?.companyName || item.companyName || sym,
+        bseScripCode: prev?.bseScripCode || item.bseScripCode,
+        nextResultDate: item.date,
+        isResultEstimate: false,
+        resultDateStatus: 'OFFICIAL',
+        resultSource: item.source,
+        resultDateUpdatedUtc: nowIso,
+        news7D: prev?.news7D ?? [],
+        announcements: prev?.announcements ?? [],
+        fetchedAtUtc: prev?.fetchedAtUtc || nowIso,
+      };
+      updated += 1;
+    }
+    if (updated > 0) {
+      atomicWriteJsonSync(file, cache, { pretty: true, preserveBackup: true });
+    }
+    return updated;
+  });
 }
 
 function loadBulkBlockStore(throwOnCorruptWithoutBackup = false): BulkBlockStoreFile {
@@ -1147,7 +1187,7 @@ export function getAllBulkBlockDeals30D(params?: {
     filtered = filtered.filter((d) => d.buySell === bs);
   }
 
-  const limit = Math.min(500, Math.max(1, params?.limit ?? 150));
+  const limit = Math.min(10000, Math.max(1, params?.limit ?? 150));
   return {
     lastSyncedUtc: store.lastSyncedUtc,
     distinctDatesCount: dates.length,
@@ -2674,7 +2714,7 @@ export function evaluatePreResultSwingOpportunity(params: {
 
   let institutionalAccumulationScore = 0;
   if (row.deliveryCategory === 'A_AND_B') institutionalAccumulationScore += 9;
-  else if (row.deliveryCategory === 'A_ONLY' || row.deliveryCategory === 'B_ONLY') {
+  else if (row.deliveryCategory === 'A_ONLY') {
     institutionalAccumulationScore += 4;
   }
   if (row.delivQtyRatio !== null && row.delivQtyRatio >= 1.5) institutionalAccumulationScore += 5;
@@ -3530,8 +3570,7 @@ export function getUpcomingResultObservationList(params: {
   const isSwingOrAB = (item: UpcomingResultStockItem) =>
     item.swingTier !== 'NONE' ||
     item.deliveryCategory === 'A_AND_B' ||
-    item.deliveryCategory === 'A_ONLY' ||
-    item.deliveryCategory === 'B_ONLY';
+    item.deliveryCategory === 'A_ONLY';
 
   const counts = {
     within1m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_1M').length,

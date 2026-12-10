@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import {
   buildStockDecisionBrief,
-  DECISION_BRIEF_LANG_STORAGE_KEY,
   type BuildStockDecisionBriefInput,
   type DecisionBriefLanguage,
 } from '../utils/buildStockDecisionBrief';
+import { useAppLanguage } from '../utils/appLanguage';
 
 interface StockDecisionBriefProps {
   input: BuildStockDecisionBriefInput;
@@ -18,35 +18,14 @@ const LANGUAGE_OPTIONS: Array<{ id: DecisionBriefLanguage; label: string }> = [
   { id: 'en', label: 'English' },
 ];
 
-function readSavedLanguage(): DecisionBriefLanguage {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const saved = window.localStorage.getItem(DECISION_BRIEF_LANG_STORAGE_KEY);
-      if (saved === 'hinglish' || saved === 'hi' || saved === 'en') {
-        return saved;
-      }
-    }
-  } catch {
-    // ignore storage errors in restricted contexts
-  }
-  return 'hinglish';
-}
-
 export const StockDecisionBrief: React.FC<StockDecisionBriefProps> = ({
   input,
   className = '',
 }) => {
-  const [language, setLanguage] = useState<DecisionBriefLanguage>(() => readSavedLanguage());
+  const [language, setLanguage] = useAppLanguage();
 
   const handleSelectLanguage = (nextLang: DecisionBriefLanguage) => {
     setLanguage(nextLang);
-    try {
-      if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(DECISION_BRIEF_LANG_STORAGE_KEY, nextLang);
-      }
-    } catch {
-      // ignore storage errors
-    }
   };
 
   const brief = useMemo(

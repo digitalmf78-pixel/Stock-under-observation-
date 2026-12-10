@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { authFetch, hasAdminToken } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
-import { DECISION_BRIEF_LANG_STORAGE_KEY } from '../utils/buildStockDecisionBrief';
+import { useAppLanguage } from '../utils/appLanguage';
 import {
   buildDeterministicSetupIntelligence,
   type SetupConvictionLevel,
@@ -29,19 +29,6 @@ const LANGUAGE_OPTIONS: Array<{ id: SetupIntelligenceLanguage; label: string }> 
   { id: 'en', label: 'English' },
 ];
 
-function readStoredLanguage(): SetupIntelligenceLanguage {
-  if (typeof window === 'undefined') return 'hinglish';
-  try {
-    const raw = window.localStorage.getItem(DECISION_BRIEF_LANG_STORAGE_KEY);
-    if (raw === 'hinglish' || raw === 'hi' || raw === 'en') {
-      return raw;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return 'hinglish';
-}
-
 function getConvictionBadgeStyle(level: SetupConvictionLevel): string {
   switch (level) {
     case 'HIGH':
@@ -59,9 +46,7 @@ export const AiSetupIntelligenceCard: React.FC<AiSetupIntelligenceCardProps> = (
   input,
 }) => {
   const symbol = input.summary.symbol;
-  const [language, setLanguage] = useState<SetupIntelligenceLanguage>(() =>
-    readStoredLanguage()
-  );
+  const [language, setLanguage] = useAppLanguage();
   const [report, setReport] = useState<SetupIntelligenceReport | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -128,11 +113,6 @@ export const AiSetupIntelligenceCard: React.FC<AiSetupIntelligenceCardProps> = (
 
   const handleLanguageChange = (nextLang: SetupIntelligenceLanguage) => {
     setLanguage(nextLang);
-    try {
-      window.localStorage.setItem(DECISION_BRIEF_LANG_STORAGE_KEY, nextLang);
-    } catch {
-      // ignore storage failure
-    }
     if (report) {
       void runAnalysis(nextLang);
     }

@@ -230,6 +230,8 @@ test('Annotated Screener financial period headers parse to valid ISO YYYY-MM-DD 
 });
 
 test('t1T2ReportStore retains historical snapshots (>90 dates) without deletion', { timeout: 60000 }, () => {
+  // Initialize nsePipeline against the real repository cache before chdir into tmpDir.
+  nsePipeline.getOverview();
   const origCwd = process.cwd();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 't1t2-history-test-'));
   try {
@@ -249,20 +251,21 @@ test('t1T2ReportStore retains historical snapshots (>90 dates) without deletion'
       assert.ok(dt in updatedStore.snapshotsByDate, `Historical T1/T2 snapshot ${dt} was unexpectedly deleted`);
     }
     assert.ok(Object.keys(updatedStore.snapshotsByDate).length >= 95);
-
-
   } finally {
     process.chdir(origCwd);
+    if (nsePipeline.getCachedSessionCount() < 200) {
+      nsePipeline.reload();
+    }
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('nsePipeline computes 200-EMA from >=200 Bhavcopy sessions and preserves 35D high window', (t) => {
+test('nsePipeline computes 200-EMA from >=200 Bhavcopy sessions and preserves 35D high window', () => {
   const overview = nsePipeline.getOverview();
-  if (overview.sessionsLoaded < 200) {
-    t.skip(`Requires an independently loaded 200-session NSE cache; found ${overview.sessionsLoaded}.`);
-    return;
-  }
+  assert.ok(
+    overview.sessionsLoaded >= 200,
+    `Expected >=200 loaded Bhavcopy sessions, got ${overview.sessionsLoaded}`
+  );
   assert.ok(
     (overview.marketSentiment.ema200SampleCount ?? 0) >= 1500,
     `Expected Bhavcopy 200-EMA across >=1500 stocks, got ${overview.marketSentiment.ema200SampleCount}`

@@ -1,3 +1,5 @@
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
+
 export type EmaPeriod = 21 | 44 | 200 | number;
 export type NumericInput = number | null | undefined;
 
@@ -73,9 +75,7 @@ export function selectTradedPriceBarsForSeries<T extends TechnicalPriceBarInput>
 }
 
 function isValidIsoCalendarDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const timestamp = Date.parse(`${value}T00:00:00Z`);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+  return isValidIsoCalendarDateFast(value);
 }
 
 /**
@@ -498,20 +498,23 @@ function resolveAsOfSessionIndex(
 
 function normalizeRvolSessionDates(
   marketSessionDates: ReadonlyArray<string>
-): string[] | null {
+): { sessions: string[]; sessionSet: Set<string> } | null {
   const unique = new Set<string>();
-  for (const date of marketSessionDates) {
-    if (
-      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-      !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) ||
-      new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date ||
-      unique.has(date)
-    ) {
+  let isAlreadySorted = true;
+  let prev = '';
+  for (let i = 0; i < marketSessionDates.length; i++) {
+    const date = marketSessionDates[i];
+    if (!isValidIsoCalendarDateFast(date) || unique.has(date)) {
       return null;
     }
+    if (prev && date < prev) isAlreadySorted = false;
+    prev = date;
     unique.add(date);
   }
-  return Array.from(unique).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const sessions = isAlreadySorted
+    ? (marketSessionDates as string[])
+    : Array.from(unique).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return { sessions, sessionSet: unique };
 }
 
 /**
@@ -530,27 +533,18 @@ export function calculateMarketAlignedLatestRvol(
   lookback = 20
 ): number | null {
   assertValidPeriod(lookback, 'RVOL');
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate) ||
-    !Number.isFinite(Date.parse(`${asOfDate}T00:00:00Z`)) ||
-    new Date(`${asOfDate}T00:00:00Z`).toISOString().slice(0, 10) !== asOfDate
-  ) return null;
-  const sessions = normalizeRvolSessionDates(marketSessionDates);
-  if (!sessions) return null;
-  const sessionSet = new Set(sessions);
+  if (!isValidIsoCalendarDateFast(asOfDate)) return null;
+  const normalized = normalizeRvolSessionDates(marketSessionDates);
+  if (!normalized) return null;
+  const { sessions, sessionSet } = normalized;
   const asOfIdx = resolveAsOfSessionIndex(sessions, asOfDate);
   if (asOfIdx < lookback) return null;
 
   const byDate = new Map<string, number | null>();
   for (const row of rows) {
-    if (
-      !row.date ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
-      !Number.isFinite(Date.parse(`${row.date}T00:00:00Z`)) ||
-      new Date(`${row.date}T00:00:00Z`).toISOString().slice(0, 10) !== row.date
-    ) return null;
-    if (row.date > asOfDate) continue;
+    if (!row.date || !isValidIsoCalendarDateFast(row.date)) return null;
     if (!sessionSet.has(row.date)) return null;
+    if (row.date > asOfDate) continue;
     const v = row.volume;
     const normalizedVolume = isFiniteNumber(v) && v >= 0 ? v : null;
     if (byDate.has(row.date)) {
@@ -582,19 +576,15 @@ export function calculateMarketAlignedRvolSeries(
   assertValidPeriod(lookback, 'RVOL');
   const out = new Map<string, number | null>();
   if (rows.length === 0) return out;
-  const sessions = normalizeRvolSessionDates(marketSessionDates);
-  if (!sessions) return out;
-  const sessionSet = new Set(sessions);
+  const normalized = normalizeRvolSessionDates(marketSessionDates);
+  if (!normalized) return out;
+  const { sessions, sessionSet } = normalized;
 
   const byDate = new Map<string, number | null>();
   let minDate = '';
   let maxDate = '';
   for (const row of rows) {
-    if (!row.date ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
-        !Number.isFinite(Date.parse(`${row.date}T00:00:00Z`)) ||
-        new Date(`${row.date}T00:00:00Z`).toISOString().slice(0, 10) !== row.date ||
-        !sessionSet.has(row.date)) return new Map();
+    if (!row.date || !isValidIsoCalendarDateFast(row.date) || !sessionSet.has(row.date)) return new Map();
     if (!minDate || row.date < minDate) minDate = row.date;
     if (!maxDate || row.date > maxDate) maxDate = row.date;
     const v = row.volume;

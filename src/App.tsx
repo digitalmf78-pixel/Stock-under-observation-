@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   Calculator,
   CalendarClock,
   ChevronDown,
+  Compass,
   Filter,
   History,
   Home,
@@ -18,6 +19,7 @@ import {
   RefreshCw,
   Sparkles,
   Star,
+  Search,
   TrendingDown,
   TrendingUp,
   Unlock,
@@ -26,6 +28,7 @@ import {
   ShieldCheck,
   Zap,
 } from 'lucide-react';
+import { StockSymbolSearchInput } from './components/StockSymbolSearchInput';
 import { OverviewView } from './components/OverviewView';
 import { ScreenerView } from './components/ScreenerView';
 import { NoChaseWaveRadarView } from './components/NoChaseWaveRadarView';
@@ -39,11 +42,11 @@ import { BotView } from './components/BotView';
 import { AiResearchDeskView } from './components/AiResearchDeskView';
 import { PaperTradingPanel } from './components/PaperTradingPanel';
 import { RecommendedPicksPanel } from './components/RecommendedPicksPanel';
+import { SwingRadarView } from './components/SwingRadarView';
 import { InstitutionalFootprintDashboard } from './components/InstitutionalFootprintDashboard';
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
-import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from './utils/scannerReloadNotice';
 import {
   authFetch,
   getAuthStateSnapshot,
@@ -57,7 +60,8 @@ import {
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { evaluatePriceAlerts } from './utils/priceAlerts';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { resolveChartPlanOverride, type ChartTradePlanOverride } from './utils/bhavcopyChartData';
+import { APP_LANGUAGE_OPTIONS, useAppLanguage } from './utils/appLanguage';
+import type { ChartTradePlanOverride } from './utils/bhavcopyChartData';
 import type {
   FundamentalFreshness,
   OverviewData,
@@ -69,6 +73,7 @@ import type {
 
 type TabKey =
   | 'overview'
+  | 'radar'
   | 'bot'
   | 'paper'
   | 'screener'
@@ -125,6 +130,8 @@ export default function App() {
   } | null>(null);
   const [sentimentOpen, setSentimentOpen] = useState(false);
   const sentimentRef = useRef<HTMLDivElement | null>(null);
+  const [headerStockSearch, setHeaderStockSearch] = useState('');
+  const [mobileHeaderSearchOpen, setMobileHeaderSearchOpen] = useState(false);
 
   // Starred Watchlist & U-Turn Entry Trigger notification state
   const [watchlistData, setWatchlistData] = useState<WatchlistResponse>({
@@ -153,6 +160,7 @@ export default function App() {
     null
   );
   const [authState, setAuthState] = useState<ClientAuthState>(() => getAuthStateSnapshot());
+  const [appLanguage, setAppLanguage] = useAppLanguage();
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -205,10 +213,14 @@ export default function App() {
       if (isInitial && json.topDeliveryMovers?.[0]?.symbol) {
         setSelectedSymbol(json.topDeliveryMovers[0].symbol);
       }
+      if (isInitial && retryAttempt > 0) {
+        void fetchWatchlist();
+        void syncAndLoadPaperPortfolio({ live: false }).catch(() => undefined);
+      }
     } catch (err) {
       if (!isMountedRef.current) return;
       const errMsg = (err as Error).message || 'Failed to load pipeline overview';
-      if (isInitial && retryAttempt < 8) {
+      if (isInitial && retryAttempt < 45) {
         let warmingUp = false;
         let sessionsInfo = '';
         try {
@@ -227,14 +239,18 @@ export default function App() {
         } catch {
           warmingUp = true;
         }
+        const canRetryNonWarmup = retryAttempt < 8;
         const isTransient =
           warmingUp ||
-          /HTML page|HTTP 50[234]|Failed to fetch|NetworkError|Load failed/i.test(errMsg);
+          (canRetryNonWarmup &&
+            /HTML page|HTTP 50[234]|Failed to fetch|NetworkError|Load failed|warming up/i.test(
+              errMsg
+            ));
         if (isTransient && isMountedRef.current) {
           scheduledRetry = true;
-          const delayMs = Math.min(4000, 1200 + retryAttempt * 600);
+          const delayMs = warmingUp ? 2500 : Math.min(4000, 1200 + retryAttempt * 600);
           setOverviewWarmupNote(
-            `Warming up NSE Bhavcopy & V8 pipeline${sessionsInfo} — retrying automatically (${retryAttempt + 1}/8)...`
+            `NSE Bhavcopy & V8 pipeline load ho raha hai${sessionsInfo} — auto-retry (${retryAttempt + 1})...`
           );
           overviewRetryTimerRef.current = window.setTimeout(() => {
             if (isMountedRef.current) {
@@ -252,16 +268,6 @@ export default function App() {
       }
     }
   };
-
-  const fetchOverviewRef = useRef(fetchOverview);
-  fetchOverviewRef.current = fetchOverview;
-
-  const handleReloadOverview = useCallback(() => fetchOverviewRef.current(false), []);
-  const handleRefreshAllViews = useCallback(async () => {
-    await fetchOverviewRef.current(false);
-    setScannerReloadSeq((n) => n + 1);
-    setStockRefreshSeq((n) => n + 1);
-  }, []);
 
   const fetchWatchlist = async () => {
     try {
@@ -331,19 +337,34 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = await parseJsonResponseSafe<ScannerReloadNoticePayload & {
+      const json = await parseJsonResponseSafe<{
         reloaded?: boolean;
+        latestSessionDate?: string;
+        downloadedDates?: string[];
+        message?: string;
         error?: string;
+        archivePersistence?: {
+          status?: 'TRIGGERED' | 'NOT_CONFIGURED' | 'FAILED';
+          message?: string;
+          workflowUrl?: string;
+        };
       }>(res);
-      await handleRefreshAllViews();
-      setScannerNotice(buildScannerReloadNotice(json));
+      await fetchOverview(false);
+      setScannerReloadSeq((n) => n + 1);
+      setStockRefreshSeq((n) => n + 1);
+      const archiveQueued = json.archivePersistence?.status === 'TRIGGERED';
+      setScannerNotice({
+        tone: archiveQueued ? 'ok' : 'warn',
+        text: [
+          json.message || `Scanner reloaded through EOD ${json.latestSessionDate || ''}.`,
+          json.archivePersistence?.message ||
+            'Permanent GitHub archive status was not returned by the server.',
+        ].join(' '),
+      });
     } catch (err) {
-      // The server may have refreshed the EOD pipeline before a later step failed.
-      // Refresh visible state and child views even for a partial HTTP failure.
-      void handleRefreshAllViews();
       setScannerNotice({
         tone: 'err',
-        text: `Full scanner reload failed or partially completed: ${(err as Error).message}. Current views were refreshed from server state where available.`,
+        text: `Full scanner reload failed: ${(err as Error).message}`,
       });
     } finally {
       setScannerReloading(false);
@@ -369,7 +390,7 @@ export default function App() {
 
   // Periodic background monitor: checks selectedSymbol fundamental state & triggers save-to-cache when stale or unverified
   useEffect(() => {
-    if (!selectedSymbol) return;
+    if (!selectedSymbol || !overview) return;
     let cancelled = false;
 
     const verifyAndAutoCacheSelectedSymbol = async () => {
@@ -506,7 +527,11 @@ export default function App() {
   ) => {
     const cleaned = symbol.trim().toUpperCase();
     if (!cleaned) return;
-    setChartPlanOverride(resolveChartPlanOverride(cleaned, planOverride));
+    if (planOverride && planOverride.symbol.trim().toUpperCase() === cleaned) {
+      setChartPlanOverride({ ...planOverride, symbol: cleaned });
+    } else {
+      setChartPlanOverride((prev) => (prev && prev.symbol === cleaned ? prev : null));
+    }
     navigateTo('stock', cleaned);
   };
 
@@ -524,23 +549,19 @@ export default function App() {
     navigateTo('risk');
   };
 
-  const handleSendStockToRisk = (
-    symbol: string,
-    entryPrice: number,
-    stopLoss: number,
-    targetPrice?: number | null
-  ) => {
+  const handleSendStockToRisk = (symbol: string, entryPrice: number, stopLoss: number) => {
     setRiskPrefill({
       symbol,
       entryPrice,
       stopLoss,
-      targetPrice: targetPrice ?? Number((entryPrice * 1.15).toFixed(2)),
+      targetPrice: Number((entryPrice * 1.15).toFixed(2)),
     });
     navigateTo('risk');
   };
 
   const navItems: Array<{ key: TabKey; label: string; icon: typeof Activity }> = [
     { key: 'overview', label: 'Pipeline Overview', icon: BarChart3 },
+    { key: 'radar', label: 'My Swing Radar', icon: Compass },
     { key: 'bot', label: 'Open-Source Bot (v3)', icon: Bot },
     { key: 'paper', label: 'Paper Trading & Picks', icon: Wallet },
     { key: 'screener', label: 'Delivery & RVOL Screener', icon: Filter },
@@ -557,6 +578,7 @@ export default function App() {
 
   const tabTitles: Record<TabKey, string> = {
     overview: 'Pipeline Overview',
+    radar: 'My Swing Radar (Calm High-Conviction Setups)',
     bot: 'Open-Source v3 Swing Trading Bot',
     paper: 'Paper Trading Journal, Strategy P&L & All-Filter Picks',
     screener: 'Delivery A/B & RVOL Screener',
@@ -573,6 +595,7 @@ export default function App() {
 
   const mobileShortTitles: Record<TabKey, string> = {
     overview: 'Overview',
+    radar: 'Swing Radar',
     bot: 'v3 Swing Bot',
     paper: 'Paper & Picks',
     screener: 'Screener',
@@ -673,6 +696,34 @@ export default function App() {
               })}
             </nav>
             <div className="p-3 border-t border-slate-200 space-y-2 bg-slate-50/70">
+              {/* Language Switcher for mobile */}
+              <div className="flex items-center justify-between gap-2 pb-1">
+                <span className="text-[11px] font-medium text-slate-600">Analysis Bhasha:</span>
+                <div
+                  role="group"
+                  aria-label="Global Analysis Language Mobile"
+                  className="inline-flex items-center gap-0.5 p-0.5 bg-slate-200/80 rounded-md"
+                >
+                  {APP_LANGUAGE_OPTIONS.map((opt) => {
+                    const active = appLanguage === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setAppLanguage(opt.id)}
+                        aria-pressed={active}
+                        className={`px-2 py-1 text-[11px] font-medium rounded transition-colors ${
+                          active
+                            ? 'bg-white text-slate-900 shadow-xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               {/* Admin Lock / Unlock button for mobile */}
               {authState.authenticated ? (
                 <button
@@ -783,6 +834,66 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            {/* Desktop Quick Stock Search Bar */}
+            <div className="hidden lg:block w-48 xl:w-64 text-slate-900">
+              <StockSymbolSearchInput
+                value={headerStockSearch}
+                onChange={setHeaderStockSearch}
+                onSelectSuggestion={(item) => {
+                  setHeaderStockSearch('');
+                  handleSelectSymbol(item.symbol);
+                }}
+                onEnterSubmit={(raw, topMatch) => {
+                  const target = topMatch?.symbol || raw.trim().toUpperCase();
+                  if (target) {
+                    setHeaderStockSearch('');
+                    handleSelectSymbol(target);
+                  }
+                }}
+                allowEmptySuggestions={true}
+                placeholder="Search stock / company..."
+                ariaLabel="Search stock across NSE Mainboard"
+                limit={8}
+              />
+            </div>
+
+            {/* Mobile/Tablet Search Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setMobileHeaderSearchOpen((v) => !v)}
+              title="Search NSE Stocks"
+              aria-label="Search NSE Stocks"
+              className="lg:hidden inline-flex items-center justify-center p-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+            {/* Global Analysis Language Switcher (Hinglish | हिंदी | EN) */}
+            <div
+              role="group"
+              aria-label="Global Analysis Language"
+              title="Analysis Language (Hinglish / हिंदी / English)"
+              className="hidden sm:inline-flex items-center gap-0.5 p-0.5 bg-slate-100 border border-slate-200 rounded-md shrink-0"
+            >
+              {APP_LANGUAGE_OPTIONS.map((opt) => {
+                const active = appLanguage === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAppLanguage(opt.id)}
+                    aria-pressed={active}
+                    className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-xs font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
             {overview?.marketSentiment && (() => {
               const ms = overview.marketSentiment;
               const isBull = ms.status === 'BULLISH';
@@ -1218,6 +1329,42 @@ export default function App() {
           </div>
         </header>
 
+        {mobileHeaderSearchOpen && (
+          <div className="lg:hidden px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center gap-2">
+            <div className="flex-1 text-slate-900">
+              <StockSymbolSearchInput
+                value={headerStockSearch}
+                onChange={setHeaderStockSearch}
+                onSelectSuggestion={(item) => {
+                  setHeaderStockSearch('');
+                  setMobileHeaderSearchOpen(false);
+                  handleSelectSymbol(item.symbol);
+                }}
+                onEnterSubmit={(raw, topMatch) => {
+                  const target = topMatch?.symbol || raw.trim().toUpperCase();
+                  if (target) {
+                    setHeaderStockSearch('');
+                    setMobileHeaderSearchOpen(false);
+                    handleSelectSymbol(target);
+                  }
+                }}
+                allowEmptySuggestions={true}
+                placeholder="Search symbol or company..."
+                ariaLabel="Search stock"
+                limit={8}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileHeaderSearchOpen(false)}
+              className="p-2 text-slate-500 hover:text-slate-800"
+              aria-label="Close search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         <main className="flex-1 min-w-0 px-3 sm:px-6 pt-3 sm:pt-6 pb-20 lg:pb-6 max-w-[1440px] w-full mx-auto">
           <ErrorBoundary
             resetKeys={[activeTab, selectedSymbol]}
@@ -1288,11 +1435,29 @@ export default function App() {
                       setFreshnessResetSeq((s) => s + 1);
                       navigateTo('screener');
                     }}
-                    onReloadOverview={handleReloadOverview}
-                    onRefreshAllViews={handleRefreshAllViews}
+                    onReloadOverview={() => fetchOverview(false)}
+                    onRefreshAllViews={() => fetchOverview(true)}
                   />
                 ) : null}
               </>
+            )}
+
+            {activeTab === 'radar' && (
+              <SwingRadarView
+                onSelectSymbol={handleSelectSymbol}
+                watchlistSymbols={watchlistSet}
+                onToggleWatchlist={handleToggleWatchlist}
+                onSendToRisk={(sym, entry, sl, tgt) => {
+                  setRiskPrefill({
+                    symbol: sym,
+                    entryPrice: entry,
+                    stopLoss: sl,
+                    targetPrice: tgt ?? Number((entry * 1.15).toFixed(2)),
+                  });
+                  navigateTo('risk');
+                }}
+                onOpenPaperTab={() => navigateTo('paper')}
+              />
             )}
 
             {activeTab === 'bot' && (
@@ -1308,7 +1473,6 @@ export default function App() {
                 <RecommendedPicksPanel
                   onSelectSymbol={handleSelectSymbol}
                   onPaperBought={() => setPaperTabSeq((n) => n + 1)}
-                  externalReloadSeq={scannerReloadSeq}
                 />
                 <PaperTradingPanel
                   onSelectSymbol={handleSelectSymbol}
@@ -1402,7 +1566,7 @@ export default function App() {
 
             {activeTab === 'risk' && <RiskCalculatorView prefill={riskPrefill} />}
             {activeTab === 'footprint' && (
-              <InstitutionalFootprintDashboard onSelectSymbol={handleSelectSymbol} externalReloadSeq={scannerReloadSeq} />
+              <InstitutionalFootprintDashboard onSelectSymbol={handleSelectSymbol} />
             )}
           </ErrorBoundary>
         </main>

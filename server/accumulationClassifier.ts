@@ -7,10 +7,10 @@ import type {
   RvolBand,
 } from '../src/types/trading.ts';
 import {
-  isDeliveryAB,
   isTradeToTradeSeries,
   isUnknownOrConflictingSeries,
 } from './deliveryClassifier.ts';
+import { isDeliveryABCategory } from './funnelClassifier.ts';
 
 export type { AccumulationStageCategory, AccumulationStageEvaluation, MarketSectorAlignment, QualitySetupTier };
 
@@ -363,7 +363,7 @@ export function evaluateAccumulationBreakoutStage(
     };
   }
 
-  const hasDeliveryAB = isDeliveryAB(delivCat);
+  const hasDeliveryAB = isDeliveryABCategory(delivCat);
   const delivRatio = input.delivQtyRatio;
   const hasDelivQtyExpansion =
     typeof delivRatio === 'number' && Number.isFinite(delivRatio) && delivRatio >= 1.2;
