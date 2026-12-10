@@ -2071,7 +2071,7 @@ Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ES
 
 
 ### My Swing Radar — unavailable-value display integrity audit (2026-12-10)
-- Corrected UI-only misleading fallbacks: null daily change no longer appears as 0.00%; null promoter pledge no longer appears as 0%; missing ROCE/debt-equity no longer claims a bank/finance exemption; unavailable Brent/DXY/Nifty EMA20/USD-INR/VIX states no longer appear as normal, supportive, stable, manageable, or below-EMA20 conclusions.
+- Corrected UI-only misleading fallbacks: null daily change no longer appears as 0.00%; null promoter pledge no longer appears as 0%; missing ROCE/debt-equity no longer claims a bank/finance exemption; unavailable Brent/DXY/Nifty EMA20/USD-INR/VIX states no longer appear as normal, supportive, stable, manageable, or below-EMA20 conclusions; unavailable 1M/3M relative-strength values no longer receive positive green styling.
 - Aligned the VIX normal/manageable label to the existing UI branch (>20 is high-risk; otherwise ≤20). No risk thresholds or engine formulas changed.
 - Files: `src/components/SwingRadarView.tsx`, `src/utils/swingRadarLocalization.ts`, and `audits/my-swing-radar-unavailable-value-display-2026-12-10.md`.
 - Source mapping confirmed absent fundamental fields are null in `server/swingRadarEngine.ts`; UI item contracts explicitly permit nulls. No selection/scoring/sizing changes.
