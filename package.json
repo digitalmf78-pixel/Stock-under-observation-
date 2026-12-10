@@ -7,7 +7,7 @@
     "node": ">=22.12.0 <23.0.0"
   },
   "scripts": {
-    "dev": "tsx watch server.ts",
+    "dev": "tsx watch --clear-screen=false --exclude 'data/**' --exclude 'outputs/**' --exclude 'dist/**' server.ts",
     "start": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",

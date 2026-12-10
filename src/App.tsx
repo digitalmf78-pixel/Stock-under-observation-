@@ -220,7 +220,7 @@ export default function App() {
     } catch (err) {
       if (!isMountedRef.current) return;
       const errMsg = (err as Error).message || 'Failed to load pipeline overview';
-      if (isInitial && retryAttempt < 45) {
+      if (retryAttempt < 90 && (isInitial || /warming up|HTTP 503/i.test(errMsg))) {
         let warmingUp = false;
         let sessionsInfo = '';
         try {
@@ -239,7 +239,7 @@ export default function App() {
         } catch {
           warmingUp = true;
         }
-        const canRetryNonWarmup = retryAttempt < 8;
+        const canRetryNonWarmup = retryAttempt < 12;
         const isTransient =
           warmingUp ||
           (canRetryNonWarmup &&
@@ -248,13 +248,13 @@ export default function App() {
             ));
         if (isTransient && isMountedRef.current) {
           scheduledRetry = true;
-          const delayMs = warmingUp ? 2500 : Math.min(4000, 1200 + retryAttempt * 600);
+          const delayMs = warmingUp ? 1500 : Math.min(3500, 1000 + retryAttempt * 400);
           setOverviewWarmupNote(
             `NSE Bhavcopy & V8 pipeline load ho raha hai${sessionsInfo} — auto-retry (${retryAttempt + 1})...`
           );
           overviewRetryTimerRef.current = window.setTimeout(() => {
             if (isMountedRef.current) {
-              void fetchOverview(true, retryAttempt + 1);
+              void fetchOverview(isInitial, retryAttempt + 1);
             }
           }, delayMs);
           return;
@@ -1408,15 +1408,28 @@ export default function App() {
             {activeTab === 'overview' && (
               <>
                 {overviewLoading ? (
-                  <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-2">
-                    <div className="text-xs font-medium text-slate-700">
-                      Loading NSE Bhavcopy &amp; V8 pipeline metrics...
+                  <div className="bg-white border border-slate-200 rounded-xl p-8 sm:p-12 text-center space-y-4 shadow-xs">
+                    <div className="mx-auto w-10 h-10 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center">
+                      <RefreshCw className="w-5 h-5 text-blue-700 animate-spin" />
                     </div>
-                    {overviewWarmupNote && (
-                      <div className="text-[11px] font-mono text-blue-700">
-                        {overviewWarmupNote}
+                    <div className="space-y-1.5">
+                      <div className="text-sm font-semibold text-slate-900">
+                        NSE Bhavcopy &amp; V8 Research Pipeline Loading...
                       </div>
-                    )}
+                      <p className="text-xs text-slate-500 max-w-md mx-auto">
+                        {overviewWarmupNote || '220 trading sessions, delivery metrics aur swing radar initialize ho raha hai — kuch hi seconds me screen ready ho jayegi.'}
+                      </p>
+                    </div>
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleGlobalRetry()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Check Now</span>
+                      </button>
+                    </div>
                   </div>
                 ) : overview ? (
                   <OverviewView

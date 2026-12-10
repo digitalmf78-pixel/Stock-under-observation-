@@ -357,9 +357,14 @@ export class NsePipelineEngine {
   private latestBhavcopySeriesBySymbol = new Map<string, { date: string; series: string }>();
   private seriesConflictBySymbol = new Map<string, { date: string; series: string[] }>();
   private niftyBenchmarkBars: NiftyBenchmarkBar[] = [];
+  private lastNiftyRsSignature = '';
   private catalystEventsBySymbol = new Map<string, HistoricalCatalystEvent[]>();
   private warmupPromise: Promise<void> | null = null;
   private reloadPromise: Promise<void> | null = null;
+  private validatedSessionMetaCache = new Map<
+    string,
+    { size: number; mtimeMs: number; signalCount: number }
+  >();
 
   constructor(options: NsePipelineEngineOptions = {}) {
     this.engineOptions = options;
@@ -385,6 +390,7 @@ export class NsePipelineEngine {
     this.historicalCsvKeys.clear();
     this.generatedSignalsByDate.clear();
     this.signalSessionStatuses.clear();
+    this.validatedSessionMetaCache.clear();
     this.screenerRows = [];
     this.screenerBySymbol.clear();
     this.overviewCache = null;
@@ -394,6 +400,7 @@ export class NsePipelineEngine {
     this.latestBhavcopySeriesBySymbol.clear();
     this.seriesConflictBySymbol.clear();
     this.niftyBenchmarkBars = [];
+    this.lastNiftyRsSignature = '';
     this.catalystEventsBySymbol.clear();
     this.signalSummaryStats = createEmptySignalSummaryStats();
   }
@@ -593,25 +600,29 @@ export class NsePipelineEngine {
   private getTechnicalTradedHistory(
     history: DailyBhavRow[],
     asOfDate: string,
-    expectedSeries: string
+    expectedSeries: string,
+    precomputedUnavailableDates?: ReadonlyArray<string>
   ): DailyBhavRow[] {
     const selectedSeries = normalizeSeriesCode(expectedSeries);
     if (!['EQ', 'BE', 'BZ'].includes(selectedSeries)) return [];
 
-    const { unavailableSessionDates } = this.getTurnoverSessionEvidence();
-    const firstObservedDate = history.reduce(
-      (earliest, row) => (row.date < earliest ? row.date : earliest),
-      asOfDate
-    );
+    const unavailableSessionDates =
+      precomputedUnavailableDates ?? this.getTurnoverSessionEvidence().unavailableSessionDates;
+    let firstObservedDate = asOfDate;
+    for (let i = 0; i < history.length; i++) {
+      if (history[i].date < firstObservedDate) firstObservedDate = history[i].date;
+    }
     let resetAfterDate = '';
-    for (const date of unavailableSessionDates) {
+    for (let i = 0; i < unavailableSessionDates.length; i++) {
+      const date = unavailableSessionDates[i];
       // A missing market archive before this symbol's first observed row is pre-listing
       // history, not a continuity break for the symbol.
       if (date >= firstObservedDate && date <= asOfDate && date > resetAfterDate) {
         resetAfterDate = date;
       }
     }
-    for (const row of history) {
+    for (let i = 0; i < history.length; i++) {
+      const row = history[i];
       if (
         row.date <= asOfDate &&
         row.date > resetAfterDate &&
@@ -621,9 +632,13 @@ export class NsePipelineEngine {
       }
     }
 
-    const contiguousRows = history.filter(
-      (row) => row.date > resetAfterDate && row.date <= asOfDate
-    );
+    const contiguousRows: DailyBhavRow[] = [];
+    for (let i = 0; i < history.length; i++) {
+      const row = history[i];
+      if (row.date > resetAfterDate && row.date <= asOfDate) {
+        contiguousRows.push(row);
+      }
+    }
     return selectTradedPriceBarsForSeries(contiguousRows, selectedSeries) ?? [];
   }
 
@@ -743,29 +758,53 @@ export class NsePipelineEngine {
     return { updatedSignals, updatedScreenerRows };
   }
 
-  public async refreshNiftyRelativeStrengthFromCacheAsync(persistUpdatedSessions = true): Promise<{
+  public async refreshNiftyRelativeStrengthFromCacheAsync(
+    persistUpdatedSessions = true,
+    force = false
+  ): Promise<{
     updatedSignals: number;
     updatedScreenerRows: number;
   }> {
     const root = this.getRootDir();
     this.loadNiftyBenchmarkCache(root);
+    const lastBar = this.niftyBenchmarkBars[this.niftyBenchmarkBars.length - 1];
+    const signature = `${this.niftyBenchmarkBars.length}:${this.niftyBenchmarkBars[0]?.date ?? ''}:${lastBar?.date ?? ''}:${lastBar?.close ?? 0}:${this.generatedSignalsByDate.size}:${this.screenerRows.length}`;
+    if (!force && signature === this.lastNiftyRsSignature) {
+      return { updatedSignals: 0, updatedScreenerRows: 0 };
+    }
     await this.yieldToEventLoop();
 
+    const marketSessionDates = this.getExpectedMarketSessionDates();
+    const unavailableSessionDates = this.getTurnoverSessionEvidence().unavailableSessionDates;
+    const niftyReturnByDate = new Map<string, number | null>();
+    const getNiftyRet = (dt: string): number | null => {
+      if (niftyReturnByDate.has(dt)) return niftyReturnByDate.get(dt) ?? null;
+      const val = this.getNiftyReturn1mPctForDate(dt);
+      niftyReturnByDate.set(dt, val);
+      return val;
+    };
+
+    let lastYield = Date.now();
     let updatedSignals = 0;
-    let dateCount = 0;
     for (const [eodDate, sessionSignals] of this.generatedSignalsByDate.entries()) {
-      const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(eodDate);
+      const niftyReturn1mPct = getNiftyRet(eodDate);
       if (niftyReturn1mPct !== null) {
         let sessionChanged = false;
         for (const sig of sessionSignals) {
           const hist = this.historyBySymbol.get(sig.symbol);
           if (!hist || hist.length === 0) continue;
-          const targetBar = hist.find((bar) => bar.date === eodDate);
-          if (!targetBar) continue;
-          const technicalHistory = this.getTechnicalTradedHistory(hist, eodDate, targetBar.series);
+          const targetIdx = this.findDateIndexInSortedHistory(hist, eodDate);
+          if (targetIdx < 0) continue;
+          const targetBar = hist[targetIdx];
+          const technicalHistory = this.getTechnicalTradedHistory(
+            hist,
+            eodDate,
+            targetBar.series,
+            unavailableSessionDates
+          );
           const niftyRs = computeNiftyRelativeStrengthForHistory({
             stockHistory: technicalHistory,
-            marketSessionDates: this.getExpectedMarketSessionDates(),
+            marketSessionDates,
             targetDate: eodDate,
             niftyReturn1mPct,
           });
@@ -777,29 +816,38 @@ export class NsePipelineEngine {
             sessionChanged = true;
             updatedSignals++;
           }
+          if (Date.now() - lastYield >= 15) {
+            await this.yieldToEventLoop();
+            lastYield = Date.now();
+          }
         }
         if (sessionChanged && persistUpdatedSessions) {
           this.persistGeneratedSessionSignals(eodDate, sessionSignals, root, true);
         }
       }
-      dateCount++;
-      if (dateCount % 15 === 0) {
+      if (Date.now() - lastYield >= 15) {
         await this.yieldToEventLoop();
+        lastYield = Date.now();
       }
     }
 
     let updatedScreenerRows = 0;
-    let rowCount = 0;
     for (const row of this.screenerRows) {
       const hist = this.historyBySymbol.get(row.symbol);
       if (hist && hist.length > 0) {
-        const targetBar = hist.find((bar) => bar.date === row.latestDate);
-        if (!targetBar) continue;
-        const technicalHistory = this.getTechnicalTradedHistory(hist, row.latestDate, targetBar.series);
-        const niftyReturn1mPct = this.getNiftyReturn1mPctForDate(row.latestDate);
+        const targetIdx = this.findDateIndexInSortedHistory(hist, row.latestDate);
+        if (targetIdx < 0) continue;
+        const targetBar = hist[targetIdx];
+        const technicalHistory = this.getTechnicalTradedHistory(
+          hist,
+          row.latestDate,
+          targetBar.series,
+          unavailableSessionDates
+        );
+        const niftyReturn1mPct = getNiftyRet(row.latestDate);
         const niftyRs = computeNiftyRelativeStrengthForHistory({
           stockHistory: technicalHistory,
-          marketSessionDates: this.getExpectedMarketSessionDates(),
+          marketSessionDates,
           targetDate: row.latestDate,
           niftyReturn1mPct,
         });
@@ -811,9 +859,9 @@ export class NsePipelineEngine {
           updatedScreenerRows++;
         }
       }
-      rowCount++;
-      if (rowCount % 150 === 0) {
+      if (Date.now() - lastYield >= 15) {
         await this.yieldToEventLoop();
+        lastYield = Date.now();
       }
     }
 
@@ -825,6 +873,7 @@ export class NsePipelineEngine {
       this.overviewCache = null;
     }
 
+    this.lastNiftyRsSignature = signature;
     return { updatedSignals, updatedScreenerRows };
   }
 
@@ -2013,20 +2062,47 @@ export class NsePipelineEngine {
   ): { valid: boolean; reason?: string } {
     const sessionPath = this.getSignalSessionFilePath(eodDate, root);
     if (!fs.existsSync(sessionPath)) {
+      this.validatedSessionMetaCache.delete(eodDate);
       return { valid: false, reason: `Session file missing (${sessionPath})` };
     }
     try {
       const stat = fs.statSync(sessionPath);
       if (!stat.isFile() || stat.size === 0) {
+        this.validatedSessionMetaCache.delete(eodDate);
         return { valid: false, reason: `Session file empty or not a regular file (${sessionPath})` };
       }
+      const mtimeMs = Math.trunc(stat.mtimeMs);
+      const cached = this.validatedSessionMetaCache.get(eodDate);
+      if (cached && cached.size === stat.size && cached.mtimeMs === mtimeMs) {
+        if (expectedSignalCount !== undefined && cached.signalCount !== expectedSignalCount) {
+          return {
+            valid: false,
+            reason: `Session signal count mismatch (${cached.signalCount} vs ${expectedSignalCount})`,
+          };
+        }
+        return { valid: true };
+      }
+
       const raw = fs.readFileSync(sessionPath, 'utf-8');
       if (raw.trim().length === 0) {
+        this.validatedSessionMetaCache.delete(eodDate);
         return { valid: false, reason: `Session file blank (${sessionPath})` };
       }
       const parsed: unknown = JSON.parse(raw);
-      return this.validateSignalSessionPayloadObject(parsed, eodDate, expectedSignalCount);
+      const res = this.validateSignalSessionPayloadObject(parsed, eodDate, expectedSignalCount);
+      if (res.valid) {
+        const len = (parsed as { signals: unknown[] }).signals.length;
+        this.validatedSessionMetaCache.set(eodDate, {
+          size: stat.size,
+          mtimeMs,
+          signalCount: len,
+        });
+      } else {
+        this.validatedSessionMetaCache.delete(eodDate);
+      }
+      return res;
     } catch (err) {
+      this.validatedSessionMetaCache.delete(eodDate);
       return {
         valid: false,
         reason: err instanceof Error ? err.message : String(err),
@@ -2122,8 +2198,10 @@ export class NsePipelineEngine {
     root = this.getRootDir(),
     preserveBackup = true
   ): void {
+    const sessionPath = this.getSignalSessionFilePath(eodDate, root);
+    this.validatedSessionMetaCache.delete(eodDate);
     atomicWriteJsonSync(
-      this.getSignalSessionFilePath(eodDate, root),
+      sessionPath,
       {
         eodDate,
         updatedAtUtc: new Date().toISOString(),
@@ -2135,6 +2213,16 @@ export class NsePipelineEngine {
         validate: (p) => this.validateSignalSessionPayloadObject(p, eodDate).valid,
       }
     );
+    try {
+      const stat = fs.statSync(sessionPath);
+      this.validatedSessionMetaCache.set(eodDate, {
+        size: stat.size,
+        mtimeMs: Math.trunc(stat.mtimeMs),
+        signalCount: signals.length,
+      });
+    } catch {
+      // ignore stat failure
+    }
   }
 
   private loadRawSignals(root: string): void {
@@ -2444,6 +2532,55 @@ export class NsePipelineEngine {
       }
     }
 
+    this.validatedSessionMetaCache.clear();
+    const sessionsDir = this.getSignalSessionsDirPath(root);
+    let lastYield = Date.now();
+    if (fs.existsSync(sessionsDir)) {
+      const files = fs
+        .readdirSync(sessionsDir)
+        .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
+        .sort();
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const fileDate = f.slice(0, 10);
+        const fullSessionPath = path.join(sessionsDir, f);
+        const parsedSession = readJsonSafe<{
+          eodDate: string;
+          signals: SignalLogEntry[];
+        } | null>(fullSessionPath, null, {
+          validate: (p): p is { eodDate: string; signals: SignalLogEntry[] } =>
+            this.validateSignalSessionPayloadObject(p, fileDate).valid,
+        });
+        if (parsedSession && Array.isArray(parsedSession.signals)) {
+          try {
+            const stat = fs.statSync(fullSessionPath);
+            this.validatedSessionMetaCache.set(fileDate, {
+              size: stat.size,
+              mtimeMs: Math.trunc(stat.mtimeMs),
+              signalCount: parsedSession.signals.length,
+            });
+          } catch {
+            // ignore stat error
+          }
+          const dedupForDate = new Map<string, SignalLogEntry>();
+          for (const sig of parsedSession.signals) {
+            if (!sig || typeof sig !== 'object') continue;
+            const sym = (sig.symbol || '').trim().toUpperCase();
+            const eodDate = (sig.eodDate || fileDate).trim();
+            if (!sym || eodDate !== fileDate) continue;
+            if (!dedupForDate.has(sym)) {
+              dedupForDate.set(sym, { ...sig, symbol: sym, eodDate });
+            }
+          }
+          this.generatedSignalsByDate.set(fileDate, Array.from(dedupForDate.values()));
+        }
+        if (Date.now() - lastYield >= 15) {
+          await this.yieldToEventLoop();
+          lastYield = Date.now();
+        }
+      }
+    }
+
     await this.yieldToEventLoop();
     const statusFile = this.getSignalStatusFilePath(root);
     const parsedStatusStore = readJsonSafe<{
@@ -2453,7 +2590,7 @@ export class NsePipelineEngine {
         this.isValidSignalStatusStore(p),
     });
     if (parsedStatusStore) {
-      let statusCount = 0;
+      lastYield = Date.now();
       for (const [dateKey, rawRec] of Object.entries(parsedStatusStore.sessions)) {
         if (!rawRec || typeof rawRec !== 'object') continue;
         const eodDate = (rawRec.eodDate || dateKey || '').trim();
@@ -2514,44 +2651,9 @@ export class NsePipelineEngine {
             ? { completedAtUtc: rawRec.completedAtUtc }
             : {}),
         });
-        statusCount++;
-        if (statusCount % 25 === 0) {
+        if (Date.now() - lastYield >= 15) {
           await this.yieldToEventLoop();
-        }
-      }
-    }
-
-    const sessionsDir = this.getSignalSessionsDirPath(root);
-    if (fs.existsSync(sessionsDir)) {
-      const files = fs
-        .readdirSync(sessionsDir)
-        .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
-        .sort();
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i];
-        const fileDate = f.slice(0, 10);
-        const parsedSession = readJsonSafe<{
-          eodDate: string;
-          signals: SignalLogEntry[];
-        } | null>(path.join(sessionsDir, f), null, {
-          validate: (p): p is { eodDate: string; signals: SignalLogEntry[] } =>
-            this.validateSignalSessionPayloadObject(p, fileDate).valid,
-        });
-        if (parsedSession && Array.isArray(parsedSession.signals)) {
-          const dedupForDate = new Map<string, SignalLogEntry>();
-          for (const sig of parsedSession.signals) {
-            if (!sig || typeof sig !== 'object') continue;
-            const sym = (sig.symbol || '').trim().toUpperCase();
-            const eodDate = (sig.eodDate || fileDate).trim();
-            if (!sym || eodDate !== fileDate) continue;
-            if (!dedupForDate.has(sym)) {
-              dedupForDate.set(sym, { ...sig, symbol: sym, eodDate });
-            }
-          }
-          this.generatedSignalsByDate.set(fileDate, Array.from(dedupForDate.values()));
-        }
-        if ((i + 1) % 15 === 0) {
-          await this.yieldToEventLoop();
+          lastYield = Date.now();
         }
       }
     }
@@ -2870,6 +2972,41 @@ export class NsePipelineEngine {
     return missing;
   }
 
+  private async getExpectedUniverseCountsByDateAsync(): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    let lastYield = Date.now();
+    for (const [sym, fullHistory] of this.historyBySymbol.entries()) {
+      for (const bar of fullHistory) {
+        if (bar.close === null || bar.close <= 0) continue;
+        if (!this.isVerifiedMainboardEquity(sym, bar.series)) continue;
+        counts.set(bar.date, (counts.get(bar.date) ?? 0) + 1);
+      }
+      if (Date.now() - lastYield >= 15) {
+        await this.yieldToEventLoop();
+        lastYield = Date.now();
+      }
+    }
+    return counts;
+  }
+
+  public async getMissingSignalSessionDatesAsync(): Promise<string[]> {
+    if (this.sessionDates.length === 0) return [];
+    const expectedCounts = await this.getExpectedUniverseCountsByDateAsync();
+    const missing: string[] = [];
+    let lastYield = Date.now();
+    for (const eodDate of this.sessionDates) {
+      const expected = expectedCounts.get(eodDate) ?? 0;
+      if (!this.isSessionCompleteForUniverse(eodDate, expected)) {
+        missing.push(eodDate);
+      }
+      if (Date.now() - lastYield >= 15) {
+        await this.yieldToEventLoop();
+        lastYield = Date.now();
+      }
+    }
+    return missing;
+  }
+
   private generateSignalsForMissingSessions(): void {
     if (!this.isRecentHistoryComplete()) return;
     const missingDates = this.getMissingSignalSessionDates();
@@ -2884,18 +3021,50 @@ export class NsePipelineEngine {
 
   private async generateSignalsForMissingSessionsAsync(): Promise<void> {
     if (!this.isRecentHistoryComplete()) return;
-    const missingDates = this.getMissingSignalSessionDates();
+    const missingDates = await this.getMissingSignalSessionDatesAsync();
     if (missingDates.length === 0) return;
 
     const generated: SignalLogEntry[] = [];
     for (const eodDate of missingDates) {
-      this.generateSignalsForEodDate(eodDate, generated);
+      await this.generateSignalsForEodDateAsync(eodDate, generated);
       await this.yieldToEventLoop();
     }
     this.finalizeGeneratedSignals(generated);
   }
 
   private generateSignalsForEodDate(eodDate: string, generated: SignalLogEntry[]): void {
+    const runner = this.createEodSignalSessionRunner(eodDate, generated);
+    try {
+      for (const item of runner.expectedEntries) {
+        runner.processItem(item);
+      }
+    } catch (err) {
+      runner.handleError(err);
+    }
+    runner.finish();
+  }
+
+  private async generateSignalsForEodDateAsync(
+    eodDate: string,
+    generated: SignalLogEntry[]
+  ): Promise<void> {
+    const runner = this.createEodSignalSessionRunner(eodDate, generated);
+    let lastYield = Date.now();
+    try {
+      for (const item of runner.expectedEntries) {
+        runner.processItem(item);
+        if (Date.now() - lastYield >= 15) {
+          await this.yieldToEventLoop();
+          lastYield = Date.now();
+        }
+      }
+    } catch (err) {
+      runner.handleError(err);
+    }
+    runner.finish();
+  }
+
+  private createEodSignalSessionRunner(eodDate: string, generated: SignalLogEntry[]) {
     const root = this.getRootDir();
     const recentHistoryComplete = this.isRecentHistoryComplete();
     const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
@@ -3104,11 +3273,20 @@ export class NsePipelineEngine {
 
     persistSessionProgress('IN_PROGRESS', false);
 
-    try {
-      for (const { sym, idx, bar: latest, fullHistory } of expectedEntries) {
-        if (processedSet.has(sym)) {
-          continue;
-        }
+    const processItem = ({
+      sym,
+      idx,
+      bar: latest,
+      fullHistory,
+    }: {
+      sym: string;
+      idx: number;
+      bar: DailyBhavRow;
+      fullHistory: DailyBhavRow[];
+    }): void => {
+      if (processedSet.has(sym)) {
+        return;
+      }
 
         const key = this.signalKey(sym, eodDate);
         if (
@@ -3424,16 +3602,26 @@ export class NsePipelineEngine {
         if (processedSet.size % checkpointInterval === 0 && processedSet.size < expectedUniverseSize) {
           persistSessionProgress('IN_PROGRESS', false);
         }
-      }
-    } catch (err) {
+    };
+
+    const handleError = (err: unknown): never => {
       persistSessionProgress('IN_PROGRESS', false);
       throw err;
-    }
+    };
 
-    persistSessionProgress('COMPLETED', true);
-    for (const entry of sessionSignalMap.values()) {
-      generated.push(entry);
-    }
+    const finish = (): void => {
+      persistSessionProgress('COMPLETED', true);
+      for (const entry of sessionSignalMap.values()) {
+        generated.push(entry);
+      }
+    };
+
+    return {
+      expectedEntries,
+      processItem,
+      handleError,
+      finish,
+    };
   }
 
   private rebuildMergedSignalsFromStores(extraGenerated: SignalLogEntry[] = []): void {
@@ -4206,6 +4394,7 @@ export class NsePipelineEngine {
     const competingBoardBySym = new Map<string, Set<string>>();
     const unsupportedSeriesBySym = new Map<string, Set<string>>();
     const conflictedToday = new Set<string>();
+    const parsedDateCache = new Map<string, string>();
 
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
@@ -4219,7 +4408,11 @@ export class NsePipelineEngine {
       const rawDateCell = idx.DATE1 >= 0 ? (cols[idx.DATE1] || '').trim() : '';
       let rowIso = iso;
       if (rawDateCell) {
-        const parsedDate = parseBhavDateToIso(rawDateCell);
+        let parsedDate = parsedDateCache.get(rawDateCell);
+        if (parsedDate === undefined) {
+          parsedDate = parseBhavDateToIso(rawDateCell);
+          parsedDateCache.set(rawDateCell, parsedDate);
+        }
         if (!parsedDate) continue;
         rowIso = parsedDate;
       }
@@ -4429,18 +4622,20 @@ export class NsePipelineEngine {
     await this.yieldToEventLoop();
 
     const allowedSeries = NsePipelineEngine.VALID_MAINBOARD_SERIES;
+    let lastYield = Date.now();
     for (let i = 0; i < files.length; i++) {
       const { dir, f, iso } = files[i];
       this.parseBhavcopyFileIntoHistory(dir, f, iso, allowedSeries);
-      if ((i + 1) % 4 === 0) {
+      if (Date.now() - lastYield >= 15) {
         await this.yieldToEventLoop();
+        lastYield = Date.now();
       }
     }
 
     const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
     this.loadHistoricalCatalystEventsCache(root);
     const rows: ScreenerRow[] = [];
-    let processed = 0;
+    lastYield = Date.now();
 
     for (const [sym, history] of this.historyBySymbol.entries()) {
       const row = this.buildScreenerRowForSymbol(sym, history, ipoCutoffDate);
@@ -4448,9 +4643,9 @@ export class NsePipelineEngine {
         rows.push(row);
         this.screenerBySymbol.set(sym, row);
       }
-      processed++;
-      if (processed % 25 === 0) {
+      if (Date.now() - lastYield >= 15) {
         await this.yieldToEventLoop();
+        lastYield = Date.now();
       }
     }
 

@@ -430,9 +430,11 @@ export function calculateMarketAlignedReturnPct(
   if (asOfIdx < lookback) return null;
 
   const sampleSessions = sessions.slice(asOfIdx - lookback, asOfIdx + 1);
+  const minDate = sampleSessions[0];
   const byDate = new Map<string, number | null>();
-  for (const row of rows) {
-    if (!row.date || row.date > asOfDate) continue;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row.date || row.date < minDate || row.date > asOfDate) continue;
     const close = isFiniteNumber(row.close) && row.close > 0 ? row.close : null;
     if (byDate.has(row.date)) {
       const previous = byDate.get(row.date) ?? null;
@@ -444,12 +446,15 @@ export function calculateMarketAlignedReturnPct(
     }
   }
 
-  const alignedCloses = sampleSessions.map((date) => byDate.get(date) ?? null);
-  if (alignedCloses.some((close) => close === null)) return null;
-
-  const baseClose = alignedCloses[0] as number;
-  const latestClose = alignedCloses[alignedCloses.length - 1] as number;
-  if (baseClose <= 0 || latestClose <= 0) return null;
+  const baseClose = byDate.get(sampleSessions[0]) ?? null;
+  const latestClose = byDate.get(sampleSessions[sampleSessions.length - 1]) ?? null;
+  if (baseClose === null || latestClose === null || baseClose <= 0 || latestClose <= 0) {
+    return null;
+  }
+  for (let i = 1; i < sampleSessions.length - 1; i++) {
+    const c = byDate.get(sampleSessions[i]) ?? null;
+    if (c === null) return null;
+  }
   return Number((((latestClose - baseClose) / baseClose) * 100).toFixed(2));
 }
 
@@ -479,6 +484,19 @@ export function selectMarketTurnoverRowsForSeries(
 }
 
 function normalizeMarketSessionDates(marketSessionDates: ReadonlyArray<string>): string[] {
+  let prev = '';
+  let alreadyCanonical = true;
+  for (let i = 0; i < marketSessionDates.length; i++) {
+    const d = marketSessionDates[i];
+    if (!d || d <= prev) {
+      alreadyCanonical = false;
+      break;
+    }
+    prev = d;
+  }
+  if (alreadyCanonical) {
+    return marketSessionDates as string[];
+  }
   const unique = new Set<string>();
   for (const d of marketSessionDates) {
     if (d) unique.add(d);

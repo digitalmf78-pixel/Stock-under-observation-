@@ -957,19 +957,42 @@ export async function syncNseBulkBlockDeals(
   return inFlightBulkSyncPromise;
 }
 
+export function groupBulkBlockDealsBySymbol(
+  deals: BulkBlockDealItem[],
+  refIsoDate?: string,
+  days = 30
+): Map<string, BulkBlockDealItem[]> {
+  const windowDeals = filterDealsWithin30Days(deals, refIsoDate, days);
+  const grouped = new Map<string, BulkBlockDealItem[]>();
+  for (const deal of windowDeals) {
+    const sym = normalizeDealSymbol(deal.symbol);
+    if (!sym) continue;
+    let bucket = grouped.get(sym);
+    if (!bucket) {
+      bucket = [];
+      grouped.set(sym, bucket);
+    }
+    bucket.push(deal);
+  }
+  return grouped;
+}
+
 export function getBulkBlock30DSummaryForSymbol(
   symbol: string,
   store?: BulkBlockStoreFile,
-  refIsoDate?: string
+  refIsoDate?: string,
+  preGroupedWindowDealsBySymbol?: Map<string, BulkBlockDealItem[]>
 ): BulkBlock30DSummary {
   const sym = normalizeDealSymbol(symbol);
-  const data = store ?? loadBulkBlockStore();
-  const windowDeals = filterDealsWithin30Days(data.deals, refIsoDate, 30);
-  const deals = mergeAndDeduplicateBulkBlockDeals(
-    [],
-    windowDeals.filter((d) => normalizeDealSymbol(d.symbol) === sym),
-    refIsoDate
-  );
+  const symbolWindowDeals = preGroupedWindowDealsBySymbol
+    ? (preGroupedWindowDealsBySymbol.get(sym) ?? [])
+    : filterDealsWithin30Days((store ?? loadBulkBlockStore()).deals, refIsoDate, 30).filter(
+        (d) => normalizeDealSymbol(d.symbol) === sym
+      );
+  const deals =
+    symbolWindowDeals.length === 0
+      ? []
+      : mergeAndDeduplicateBulkBlockDeals([], symbolWindowDeals, refIsoDate);
 
   if (deals.length === 0) {
     return {
@@ -2882,9 +2905,19 @@ export function buildStockCatalystProfile(params: {
   sector1mReturnMap?: Map<string, number>;
   cached?: CachedStockCatalyst;
   bulkBlockStore: BulkBlockStoreFile;
+  preGroupedDealsBySymbol?: Map<string, BulkBlockDealItem[]>;
   refIso: string;
 }): StockCatalystProfile {
-  const { row, fund, history = [], sector1mReturnMap, cached, bulkBlockStore, refIso } = params;
+  const {
+    row,
+    fund,
+    history = [],
+    sector1mReturnMap,
+    cached,
+    bulkBlockStore,
+    preGroupedDealsBySymbol,
+    refIso,
+  } = params;
   const reconciled = reconcileUpcomingResultDate({
     cachedDate: cached?.nextResultDate,
     cachedIsEstimate: cached?.isResultEstimate,
@@ -2901,7 +2934,12 @@ export function buildStockCatalystProfile(params: {
   });
 
   const { polarity, reason: polarityReason } = evaluate3MonthResultPolarity(fund);
-  const bulkBlock30D = getBulkBlock30DSummaryForSymbol(row.symbol, bulkBlockStore, refIso);
+  const bulkBlock30D = getBulkBlock30DSummaryForSymbol(
+    row.symbol,
+    bulkBlockStore,
+    refIso,
+    preGroupedDealsBySymbol
+  );
   const gate = evaluateRejectionGate({
     priority: reconciled.resultPriority,
     polarity,
@@ -3211,6 +3249,7 @@ export function buildCatalystScreener(params: {
 }): CatalystScreenerResponse {
   const cache = loadCatalystCache();
   const bulkStore = loadBulkBlockStore();
+  const preGroupedDealsBySymbol = groupBulkBlockDealsBySymbol(bulkStore.deals, params.refIso, 30);
 
   const profiles = params.rows.map((row) =>
     buildStockCatalystProfile({
@@ -3220,6 +3259,7 @@ export function buildCatalystScreener(params: {
       sector1mReturnMap: params.sector1mReturnMap,
       cached: cache.bySymbol[row.symbol],
       bulkBlockStore: bulkStore,
+      preGroupedDealsBySymbol,
       refIso: params.refIso,
     })
   );
@@ -3396,11 +3436,162 @@ export function buildCatalystScreener(params: {
   };
 }
 
-export function getUpcomingResultObservationList(params: {
-  rows: ScreenerRow[];
+interface UpcomingResultCacheEntry {
+  key: string;
+  builtAtMs: number;
+  allUpcoming: UpcomingResultStockItem[];
+  counts: UpcomingResultObservationResponse['counts'];
+}
+
+let upcomingResultCache: UpcomingResultCacheEntry | null = null;
+const UPCOMING_RESULT_CACHE_TTL_MS = 45_000;
+
+function getStatMtimeMsSafe(filePath: string): number {
+  try {
+    return fs.existsSync(filePath) ? fs.statSync(filePath).mtimeMs : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function buildUpcomingObservationItem(params: {
+  row: ScreenerRow;
   fundamentalsBySymbol: Map<string, FundamentalProfile>;
   getHistory?: (symbol: string) => DailyBhavRow[];
   sector1mReturnMap?: Map<string, number>;
+  cache: CatalystCacheFile;
+  bulkStore: BulkBlockStoreFile;
+  preGroupedDealsBySymbol: Map<string, BulkBlockDealItem[]>;
+  refIso: string;
+  includeUnavailable?: boolean;
+}): UpcomingResultStockItem | null {
+  const {
+    row,
+    fundamentalsBySymbol,
+    getHistory,
+    sector1mReturnMap,
+    cache,
+    bulkStore,
+    preGroupedDealsBySymbol,
+    refIso,
+    includeUnavailable,
+  } = params;
+
+  const fund = fundamentalsBySymbol.get(row.symbol);
+  const cached = cache.bySymbol[row.symbol];
+  const reconciled = reconcileUpcomingResultDate({
+    cachedDate: cached?.nextResultDate,
+    cachedIsEstimate: cached?.isResultEstimate,
+    cachedSource: cached?.resultSource,
+    cachedStatus: cached?.resultDateStatus,
+    cachedUpdatedUtc: cached?.resultDateUpdatedUtc,
+    fundDate: fund?.nextEarningsDate,
+    fundIsEstimate: fund?.isEarningsDateEstimate,
+    fundSource: fund?.resultDateSource,
+    fundStatus: fund?.resultDateStatus,
+    fundUpdatedUtc: fund?.resultDateUpdatedUtc || fund?.lastUpdatedUtc,
+    rowDate: row.nextEarningsDate,
+    refIso,
+  });
+
+  if (!includeUnavailable && !reconciled.nextResultDate) return null;
+  if (reconciled.daysToResult !== null && reconciled.daysToResult < 0) return null;
+
+  const { polarity, reason } = evaluate3MonthResultPolarity(fund);
+  const bulkBlock30D = getBulkBlock30DSummaryForSymbol(
+    row.symbol,
+    bulkStore,
+    refIso,
+    preGroupedDealsBySymbol
+  );
+  const gate = evaluateRejectionGate({
+    priority: reconciled.resultPriority,
+    polarity,
+    polarityReason: reason,
+    bulkBlock30D,
+  });
+
+  const news7D = cached?.news7D ?? [];
+  const announcements = cached?.announcements ?? [];
+  const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
+
+  const opp = evaluatePreResultSwingOpportunity({
+    row,
+    fund,
+    history: getHistory ? getHistory(row.symbol) : [],
+    sector1mReturnMap,
+    news7D,
+    announcements,
+    bulkBlock30D,
+    reconciledDate: reconciled,
+    polarity,
+  });
+
+  return {
+    symbol: row.symbol,
+    companyName: cached?.companyName || row.companyName || fund?.companyName || row.symbol,
+    sector: row.providerSector || (row.isIpo ? 'IPO / Recent Listings' : ''),
+    isIpo: row.isIpo,
+    marketCapCr: row.marketCapCr,
+    marketCapCategory: row.marketCapCategory,
+    nextResultDate: reconciled.nextResultDate,
+    daysToResult: reconciled.daysToResult,
+    resultPriority: reconciled.resultPriority,
+    resultSource: reconciled.resultSource,
+    isResultEstimate: reconciled.isResultEstimate,
+    resultDateStatus: reconciled.resultDateStatus,
+    resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc,
+    resultPolarity3M: polarity,
+    result3MReason: reason,
+    rejectionGate: gate.verdict,
+    profitGrowthPct: fund?.profitGrowthPct ?? null,
+    revenueGrowthPct: fund?.revenueGrowthPct ?? null,
+    epsPrev: fund?.epsPrev ?? null,
+    epsCurr: fund?.epsCurr ?? null,
+    quarterlyHistory: fund?.quarterlyHistory,
+    businessTrend: opp.businessTrend,
+    priceAction: opp.priceAction,
+    tradePlan: opp.tradePlan,
+    setupBucket: opp.setupBucket,
+    opportunityScore: opp.opportunityScore,
+    dataConfidenceScore: opp.dataConfidenceScore,
+    dataConfidenceLabel: opp.dataConfidenceLabel,
+    opportunityBreakdown: opp.opportunityBreakdown,
+    closePrice: row.closePrice,
+    changePct: row.changePct,
+    swingTier: row.swingTier,
+    deliveryCategory: row.deliveryCategory,
+    delivPer: row.delivPer,
+    rvol: row.rvol,
+    delivQtyRatio: row.delivQtyRatio,
+    ema21AboveEma44: row.ema21AboveEma44,
+    ema21Cross44Bullish: row.ema21Cross44Bullish,
+    uTurnStatus: row.uTurnStatus,
+    fundamentalCoverage: row.fundamentalCoverage,
+    fundamentalFreshness: row.fundamentalFreshness,
+    bulkBlockNetCr: bulkBlock30D.netValueCr,
+    bulkBlockDealsCount: bulkBlock30D.totalDeals,
+    bulkBlockSentiment: bulkBlock30D.sentiment,
+    bulkBlockTwoWayOffsetting: bulkBlock30D.twoWayOffsetting,
+    orderWinsCount,
+    announcementsCount: announcements.length,
+    avgTurnover20DCr: row.avgTurnover20DCr,
+    liquidityPass: row.liquidityPass,
+    isT2tSeries: row.isT2tSeries,
+    rsi14: row.rsi14,
+    atr14: row.atr14,
+    ema21: row.ema21,
+    ema44: row.ema44,
+    aboveEma21: row.aboveEma21,
+    aboveEma44: row.aboveEma44,
+    relativeStrengthNifty: row.relativeStrengthNifty,
+    sectorRsPct: opp.sectorRsPct,
+  };
+}
+
+function finalizeUpcomingResultResponse(params: {
+  allUpcoming: UpcomingResultStockItem[];
+  counts: UpcomingResultObservationResponse['counts'];
   refIso: string;
   window?: string;
   polarity?: string;
@@ -3408,124 +3599,10 @@ export function getUpcomingResultObservationList(params: {
   dateStatus?: string;
   sortBy?: string;
   swingOnly?: boolean;
-  includeUnavailable?: boolean;
   q?: string;
   limit?: number;
   offset?: number;
 }): UpcomingResultObservationResponse {
-  const cache = loadCatalystCache();
-  const bulkStore = loadBulkBlockStore();
-  const refIso = params.refIso;
-
-  const allUpcoming: UpcomingResultStockItem[] = [];
-  for (const row of params.rows) {
-    const fund = params.fundamentalsBySymbol.get(row.symbol);
-    const cached = cache.bySymbol[row.symbol];
-    const reconciled = reconcileUpcomingResultDate({
-      cachedDate: cached?.nextResultDate,
-      cachedIsEstimate: cached?.isResultEstimate,
-      cachedSource: cached?.resultSource,
-      cachedStatus: cached?.resultDateStatus,
-      cachedUpdatedUtc: cached?.resultDateUpdatedUtc,
-      fundDate: fund?.nextEarningsDate,
-      fundIsEstimate: fund?.isEarningsDateEstimate,
-      fundSource: fund?.resultDateSource,
-      fundStatus: fund?.resultDateStatus,
-      fundUpdatedUtc: fund?.resultDateUpdatedUtc || fund?.lastUpdatedUtc,
-      rowDate: row.nextEarningsDate,
-      refIso,
-    });
-
-    if (!params.includeUnavailable && !reconciled.nextResultDate) continue;
-    if (reconciled.daysToResult !== null && reconciled.daysToResult < 0) continue;
-
-    const { polarity, reason } = evaluate3MonthResultPolarity(fund);
-    const bulkBlock30D = getBulkBlock30DSummaryForSymbol(row.symbol, bulkStore, refIso);
-    const gate = evaluateRejectionGate({
-      priority: reconciled.resultPriority,
-      polarity,
-      polarityReason: reason,
-      bulkBlock30D,
-    });
-
-    const news7D = cached?.news7D ?? [];
-    const announcements = cached?.announcements ?? [];
-    const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
-
-    const opp = evaluatePreResultSwingOpportunity({
-      row,
-      fund,
-      history: params.getHistory ? params.getHistory(row.symbol) : [],
-      sector1mReturnMap: params.sector1mReturnMap,
-      news7D,
-      announcements,
-      bulkBlock30D,
-      reconciledDate: reconciled,
-      polarity,
-    });
-
-    allUpcoming.push({
-      symbol: row.symbol,
-      companyName: cached?.companyName || row.companyName || fund?.companyName || row.symbol,
-      sector: row.providerSector || (row.isIpo ? 'IPO / Recent Listings' : ''),
-      isIpo: row.isIpo,
-      marketCapCr: row.marketCapCr,
-      marketCapCategory: row.marketCapCategory,
-      nextResultDate: reconciled.nextResultDate,
-      daysToResult: reconciled.daysToResult,
-      resultPriority: reconciled.resultPriority,
-      resultSource: reconciled.resultSource,
-      isResultEstimate: reconciled.isResultEstimate,
-      resultDateStatus: reconciled.resultDateStatus,
-      resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc,
-      resultPolarity3M: polarity,
-      result3MReason: reason,
-      rejectionGate: gate.verdict,
-      profitGrowthPct: fund?.profitGrowthPct ?? null,
-      revenueGrowthPct: fund?.revenueGrowthPct ?? null,
-      epsPrev: fund?.epsPrev ?? null,
-      epsCurr: fund?.epsCurr ?? null,
-      quarterlyHistory: fund?.quarterlyHistory,
-      businessTrend: opp.businessTrend,
-      priceAction: opp.priceAction,
-      tradePlan: opp.tradePlan,
-      setupBucket: opp.setupBucket,
-      opportunityScore: opp.opportunityScore,
-      dataConfidenceScore: opp.dataConfidenceScore,
-      dataConfidenceLabel: opp.dataConfidenceLabel,
-      opportunityBreakdown: opp.opportunityBreakdown,
-      closePrice: row.closePrice,
-      changePct: row.changePct,
-      swingTier: row.swingTier,
-      deliveryCategory: row.deliveryCategory,
-      delivPer: row.delivPer,
-      rvol: row.rvol,
-      delivQtyRatio: row.delivQtyRatio,
-      ema21AboveEma44: row.ema21AboveEma44,
-      ema21Cross44Bullish: row.ema21Cross44Bullish,
-      uTurnStatus: row.uTurnStatus,
-      fundamentalCoverage: row.fundamentalCoverage,
-      fundamentalFreshness: row.fundamentalFreshness,
-      bulkBlockNetCr: bulkBlock30D.netValueCr,
-      bulkBlockDealsCount: bulkBlock30D.totalDeals,
-      bulkBlockSentiment: bulkBlock30D.sentiment,
-      bulkBlockTwoWayOffsetting: bulkBlock30D.twoWayOffsetting,
-      orderWinsCount,
-      announcementsCount: announcements.length,
-      avgTurnover20DCr: row.avgTurnover20DCr,
-      liquidityPass: row.liquidityPass,
-      isT2tSeries: row.isT2tSeries,
-      rsi14: row.rsi14,
-      atr14: row.atr14,
-      ema21: row.ema21,
-      ema44: row.ema44,
-      aboveEma21: row.aboveEma21,
-      aboveEma44: row.aboveEma44,
-      relativeStrengthNifty: row.relativeStrengthNifty,
-      sectorRsPct: opp.sectorRsPct,
-    });
-  }
-
   const sortByRaw = (params.sortBy || 'OPPORTUNITY_SCORE').toUpperCase();
   const sortBy: PreResultSortBy =
     sortByRaw === 'DAYS_TO_RESULT' ||
@@ -3540,7 +3617,7 @@ export function getUpcomingResultObservationList(params: {
     RESULT_RISK_AVOID: 2,
   };
 
-  allUpcoming.sort((a, b) => {
+  const sorted = [...params.allUpcoming].sort((a, b) => {
     if (sortBy === 'DAYS_TO_RESULT') {
       const dA = a.daysToResult ?? 9999;
       const dB = b.daysToResult ?? 9999;
@@ -3572,24 +3649,7 @@ export function getUpcomingResultObservationList(params: {
     item.deliveryCategory === 'A_AND_B' ||
     item.deliveryCategory === 'A_ONLY';
 
-  const counts = {
-    within1m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_1M').length,
-    within2m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_2M').length,
-    within3m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_3M').length,
-    beyond3m: allUpcoming.filter((i) => i.resultPriority === 'BEYOND_3M').length,
-    positive3m: allUpcoming.filter((i) => i.resultPolarity3M === 'POSITIVE').length,
-    negative3m: allUpcoming.filter((i) => i.resultPolarity3M === 'NEGATIVE').length,
-    unknown3m: allUpcoming.filter((i) => i.resultPolarity3M === 'UNKNOWN').length,
-    swingOrDelivAb: allUpcoming.filter(isSwingOrAB).length,
-    earlyOpportunity: allUpcoming.filter((i) => i.setupBucket === 'EARLY_OPPORTUNITY').length,
-    preResultBuyingSetup: allUpcoming.filter((i) => i.setupBucket === 'PRE_RESULT_BUYING_SETUP').length,
-    resultRiskAvoid: allUpcoming.filter((i) => i.setupBucket === 'RESULT_RISK_AVOID').length,
-    officialDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'OFFICIAL').length,
-    estimatedDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'ESTIMATED').length,
-    unavailableDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'UNAVAILABLE').length,
-  };
-
-  let filtered = allUpcoming;
+  let filtered = sorted;
   const q = (params.q || '').trim().toUpperCase();
   if (q) {
     filtered = filtered.filter(
@@ -3642,13 +3702,189 @@ export function getUpcomingResultObservationList(params: {
   const limit = Math.min(300, Math.max(1, params.limit ?? 100));
 
   return {
-    asOfDate: refIso,
+    asOfDate: params.refIso,
     sortBy,
-    totalUpcoming: allUpcoming.length,
+    totalUpcoming: params.allUpcoming.length,
     total: filtered.length,
-    counts,
+    counts: params.counts,
     items: filtered.slice(offset, offset + limit),
   };
+}
+
+function computeUpcomingCounts(allUpcoming: UpcomingResultStockItem[]): UpcomingResultObservationResponse['counts'] {
+  const isSwingOrAB = (item: UpcomingResultStockItem) =>
+    item.swingTier !== 'NONE' ||
+    item.deliveryCategory === 'A_AND_B' ||
+    item.deliveryCategory === 'A_ONLY';
+  return {
+    within1m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_1M').length,
+    within2m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_2M').length,
+    within3m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_3M').length,
+    beyond3m: allUpcoming.filter((i) => i.resultPriority === 'BEYOND_3M').length,
+    positive3m: allUpcoming.filter((i) => i.resultPolarity3M === 'POSITIVE').length,
+    negative3m: allUpcoming.filter((i) => i.resultPolarity3M === 'NEGATIVE').length,
+    unknown3m: allUpcoming.filter((i) => i.resultPolarity3M === 'UNKNOWN').length,
+    swingOrDelivAb: allUpcoming.filter(isSwingOrAB).length,
+    earlyOpportunity: allUpcoming.filter((i) => i.setupBucket === 'EARLY_OPPORTUNITY').length,
+    preResultBuyingSetup: allUpcoming.filter((i) => i.setupBucket === 'PRE_RESULT_BUYING_SETUP').length,
+    resultRiskAvoid: allUpcoming.filter((i) => i.setupBucket === 'RESULT_RISK_AVOID').length,
+    officialDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'OFFICIAL').length,
+    estimatedDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'ESTIMATED').length,
+    unavailableDateCount: allUpcoming.filter((i) => i.resultDateStatus === 'UNAVAILABLE').length,
+  };
+}
+
+function getUpcomingCacheKey(params: {
+  refIso: string;
+  rows: ScreenerRow[];
+  fundamentalsBySymbol: Map<string, FundamentalProfile>;
+  includeUnavailable?: boolean;
+}): string {
+  const catMtime = getStatMtimeMsSafe(catalystsCachePath());
+  const bulkMtime = getStatMtimeMsSafe(bulkBlockStorePath());
+  return `${params.refIso}|${params.rows.length}|${params.fundamentalsBySymbol.size}|${params.includeUnavailable ? '1' : '0'}|${catMtime}|${bulkMtime}`;
+}
+
+export function getUpcomingResultObservationList(params: {
+  rows: ScreenerRow[];
+  fundamentalsBySymbol: Map<string, FundamentalProfile>;
+  getHistory?: (symbol: string) => DailyBhavRow[];
+  sector1mReturnMap?: Map<string, number>;
+  refIso: string;
+  window?: string;
+  polarity?: string;
+  bucket?: string;
+  dateStatus?: string;
+  sortBy?: string;
+  swingOnly?: boolean;
+  includeUnavailable?: boolean;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}): UpcomingResultObservationResponse {
+  const cache = loadCatalystCache();
+  const bulkStore = loadBulkBlockStore();
+  const preGroupedDealsBySymbol = groupBulkBlockDealsBySymbol(bulkStore.deals, params.refIso, 30);
+
+  const allUpcoming: UpcomingResultStockItem[] = [];
+  for (const row of params.rows) {
+    const item = buildUpcomingObservationItem({
+      row,
+      fundamentalsBySymbol: params.fundamentalsBySymbol,
+      getHistory: params.getHistory,
+      sector1mReturnMap: params.sector1mReturnMap,
+      cache,
+      bulkStore,
+      preGroupedDealsBySymbol,
+      refIso: params.refIso,
+      includeUnavailable: params.includeUnavailable,
+    });
+    if (item) allUpcoming.push(item);
+  }
+
+  return finalizeUpcomingResultResponse({
+    allUpcoming,
+    counts: computeUpcomingCounts(allUpcoming),
+    refIso: params.refIso,
+    window: params.window,
+    polarity: params.polarity,
+    bucket: params.bucket,
+    dateStatus: params.dateStatus,
+    sortBy: params.sortBy,
+    swingOnly: params.swingOnly,
+    q: params.q,
+    limit: params.limit,
+    offset: params.offset,
+  });
+}
+
+export async function getUpcomingResultObservationListAsync(params: {
+  rows: ScreenerRow[];
+  fundamentalsBySymbol: Map<string, FundamentalProfile>;
+  getHistory?: (symbol: string) => DailyBhavRow[];
+  sector1mReturnMap?: Map<string, number>;
+  refIso: string;
+  window?: string;
+  polarity?: string;
+  bucket?: string;
+  dateStatus?: string;
+  sortBy?: string;
+  swingOnly?: boolean;
+  includeUnavailable?: boolean;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<UpcomingResultObservationResponse> {
+  const cacheKey = getUpcomingCacheKey(params);
+  if (
+    upcomingResultCache &&
+    upcomingResultCache.key === cacheKey &&
+    Date.now() - upcomingResultCache.builtAtMs < UPCOMING_RESULT_CACHE_TTL_MS
+  ) {
+    return finalizeUpcomingResultResponse({
+      allUpcoming: upcomingResultCache.allUpcoming,
+      counts: upcomingResultCache.counts,
+      refIso: params.refIso,
+      window: params.window,
+      polarity: params.polarity,
+      bucket: params.bucket,
+      dateStatus: params.dateStatus,
+      sortBy: params.sortBy,
+      swingOnly: params.swingOnly,
+      q: params.q,
+      limit: params.limit,
+      offset: params.offset,
+    });
+  }
+
+  const cache = loadCatalystCache();
+  const bulkStore = loadBulkBlockStore();
+  const preGroupedDealsBySymbol = groupBulkBlockDealsBySymbol(bulkStore.deals, params.refIso, 30);
+
+  const allUpcoming: UpcomingResultStockItem[] = [];
+  let lastYieldMs = Date.now();
+  for (const row of params.rows) {
+    const item = buildUpcomingObservationItem({
+      row,
+      fundamentalsBySymbol: params.fundamentalsBySymbol,
+      getHistory: params.getHistory,
+      sector1mReturnMap: params.sector1mReturnMap,
+      cache,
+      bulkStore,
+      preGroupedDealsBySymbol,
+      refIso: params.refIso,
+      includeUnavailable: params.includeUnavailable,
+    });
+    if (item) allUpcoming.push(item);
+
+    if (Date.now() - lastYieldMs >= 15) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      lastYieldMs = Date.now();
+    }
+  }
+
+  const counts = computeUpcomingCounts(allUpcoming);
+  upcomingResultCache = {
+    key: cacheKey,
+    builtAtMs: Date.now(),
+    allUpcoming,
+    counts,
+  };
+
+  return finalizeUpcomingResultResponse({
+    allUpcoming,
+    counts,
+    refIso: params.refIso,
+    window: params.window,
+    polarity: params.polarity,
+    bucket: params.bucket,
+    dateStatus: params.dateStatus,
+    sortBy: params.sortBy,
+    swingOnly: params.swingOnly,
+    q: params.q,
+    limit: params.limit,
+    offset: params.offset,
+  });
 }
 
 export function loadCachedCatalystEventsBySymbol(

@@ -39,6 +39,7 @@ interface YahooMacroSeries {
 const MACRO_CACHE_TTL_MS = 10 * 60 * 1000;
 const NIFTY_BENCHMARK_SYNC_TTL_MS = 15 * 60 * 1000;
 let cachedDashboard: { fetchedAt: number; data: MacroNewsDashboardResponse } | null = null;
+let inFlightDashboardPromise: Promise<MacroNewsDashboardResponse> | null = null;
 let cachedNiftyBars: NiftyBenchmarkBar[] = [];
 
 export function getNiftyBenchmarkCachePath(rootDir: string = process.cwd()): string {
@@ -170,7 +171,7 @@ async function fetchYahooMacroSeriesWithPoints(
       const url = `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}?range=${encodeURIComponent(range)}&interval=1d`;
       const res = await fetchFn(url, {
         headers: { 'User-Agent': UA, Accept: 'application/json' },
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(4000),
       });
       if (!res.ok) {
         lastError = `HTTP ${res.status}`;
@@ -460,7 +461,7 @@ async function fetchNseFiiDiiAggregate(): Promise<MarketRegimeSnapshot['fiiDiiDa
     if (cookie) headers.Cookie = cookie;
     return fetch('https://www.nseindia.com/api/fiidiiTradeReact', {
       headers,
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(3000),
     });
   };
 
@@ -470,7 +471,7 @@ async function fetchNseFiiDiiAggregate(): Promise<MarketRegimeSnapshot['fiiDiiDa
       try {
         const home = await fetch('https://www.nseindia.com', {
           headers: { 'User-Agent': UA, Accept: 'text/html' },
-          signal: AbortSignal.timeout(3500),
+          signal: AbortSignal.timeout(2500),
         });
         const setCookies =
           typeof home.headers.getSetCookie === 'function'
@@ -566,7 +567,7 @@ async function fetchFaoParticipantFiiRatioForDate(
     const url = `https://archives.nseindia.com/content/nsccl/fao_participant_oi_${ddmmyyyy}.csv`;
     const res = await fetch(url, {
       headers: { 'User-Agent': UA, Accept: 'text/csv,text/plain,*/*' },
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(2800),
     });
     if (!res.ok) return null;
     const text = await res.text();
@@ -599,14 +600,16 @@ async function fetchFaoParticipantFiiRatioForDate(
 async function fetchNseFiiLongShortRatio(): Promise<MarketRegimeSnapshot['fiiLongShortRatio']> {
   try {
     const now = Date.now();
+    const recentResults = await Promise.all(
+      Array.from({ length: 7 }, (_, d) =>
+        fetchFaoParticipantFiiRatioForDate(formatDdmmyyyyIst(new Date(now - d * 86400_000)))
+      )
+    );
     let latest: Awaited<ReturnType<typeof fetchFaoParticipantFiiRatioForDate>> = null;
     let latestOffsetDays = 0;
-
-    for (let d = 0; d <= 6; d++) {
-      const tag = formatDdmmyyyyIst(new Date(now - d * 86400_000));
-      const parsed = await fetchFaoParticipantFiiRatioForDate(tag);
-      if (parsed) {
-        latest = parsed;
+    for (let d = 0; d < recentResults.length; d++) {
+      if (recentResults[d]) {
+        latest = recentResults[d];
         latestOffsetDays = d;
         break;
       }
@@ -622,15 +625,13 @@ async function fetchNseFiiLongShortRatio(): Promise<MarketRegimeSnapshot['fiiLon
       };
     }
 
-    let twoWeeksAgo: Awaited<ReturnType<typeof fetchFaoParticipantFiiRatioForDate>> = null;
-    for (let d = latestOffsetDays + 14; d <= latestOffsetDays + 19; d++) {
-      const tag = formatDdmmyyyyIst(new Date(now - d * 86400_000));
-      const parsed = await fetchFaoParticipantFiiRatioForDate(tag);
-      if (parsed) {
-        twoWeeksAgo = parsed;
-        break;
-      }
-    }
+    const twoWeekResults = await Promise.all(
+      Array.from({ length: 6 }, (_, idx) => {
+        const d = latestOffsetDays + 14 + idx;
+        return fetchFaoParticipantFiiRatioForDate(formatDdmmyyyyIst(new Date(now - d * 86400_000)));
+      })
+    );
+    const twoWeeksAgo = twoWeekResults.find((item) => item !== null) ?? null;
 
     const falling =
       twoWeeksAgo !== null &&
@@ -888,7 +889,7 @@ async function fetchRssFeed(
   try {
     const res = await fetch(url, {
       headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/xml, text/xml' },
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(4000),
     });
     if (!res.ok) return { status: 'UNAVAILABLE', items: [] };
     const xml = await res.text();
@@ -929,8 +930,12 @@ export async function getOpenMacroAndNewsDashboard(params: {
   if (!params.forceRefresh && cachedDashboard && Date.now() - cachedDashboard.fetchedAt < MACRO_CACHE_TTL_MS) {
     return cachedDashboard.data;
   }
+  if (!params.forceRefresh && inFlightDashboardPromise) {
+    return inFlightDashboardPromise;
+  }
 
-  const [vixRes, dxyRes, brentRes, niftyRes, usdInrRes, fiiDiiRes, fiiLsRes, ...rssResults] =
+  const runFetch = async (): Promise<MacroNewsDashboardResponse> => {
+    const [vixRes, dxyRes, brentRes, niftyRes, usdInrRes, fiiDiiRes, fiiLsRes, ...rssResults] =
     await Promise.all([
       fetchYahooMacroSeries('^INDIAVIX', 'India VIX'),
       fetchYahooMacroSeries('DX-Y.NYB', 'US Dollar Index'),
@@ -1232,6 +1237,15 @@ export async function getOpenMacroAndNewsDashboard(params: {
     sectorImpacts,
   };
 
-  cachedDashboard = { fetchedAt: Date.now(), data: result };
-  return result;
+    cachedDashboard = { fetchedAt: Date.now(), data: result };
+    return result;
+  };
+
+  if (params.forceRefresh) {
+    return runFetch();
+  }
+  inFlightDashboardPromise = runFetch().finally(() => {
+    inFlightDashboardPromise = null;
+  });
+  return inFlightDashboardPromise;
 }

@@ -30,6 +30,7 @@ import {
   getAllBulkBlockDeals30D,
   getUniverseQuoteScanStatus,
   getUpcomingResultObservationList,
+  getUpcomingResultObservationListAsync,
   syncNseBulkBlockDeals,
   syncUniverseQuoteCalendarAndIpo,
   syncUpcomingOfficialAnnouncementsBatch,
@@ -265,9 +266,9 @@ export async function createExpressApp(
   });
 
   if (!options.skipPipelineWarmup) {
-    // Ensure initial requests kick off warmup cleanly and fail fast with 503 warmingUp
-    // instead of hanging browser connections during long cold starts, while never
-    // stalling normal requests on GitHub network checks once initialized.
+    let sharedWarmupTask: Promise<void> | null = null;
+    // Ensure initial requests kick off warmup cleanly once and fail fast with 503 warmingUp
+    // instead of hanging browser connections during cold starts.
     app.use('/api', async (req, res, next) => {
       if (req.path === '/health' || req.path.startsWith('/auth/')) {
         return next();
@@ -277,22 +278,26 @@ export async function createExpressApp(
       }
       try {
         const rootDir = options.rootDir ?? process.cwd();
-        const warmupTask = (async () => {
-          if (!hasSufficientLocalBhavcopyCache(rootDir)) {
-            await syncGitHubBhavcopyArchiveToLocal({ rootDir });
-          }
-          await nsePipeline.ensureLoadedAsync();
-        })();
+        if (!sharedWarmupTask) {
+          sharedWarmupTask = (async () => {
+            if (!hasSufficientLocalBhavcopyCache(rootDir)) {
+              await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+            }
+            await nsePipeline.ensureLoadedAsync();
+          })().finally(() => {
+            sharedWarmupTask = null;
+          });
+        }
         await Promise.race([
-          warmupTask,
-          new Promise<void>((resolve) => setTimeout(resolve, 3500)),
+          sharedWarmupTask,
+          new Promise<void>((resolve) => setTimeout(resolve, 400)),
         ]);
         if (nsePipeline.isLoaded()) {
           return next();
         }
         return res
           .status(503)
-          .set('Retry-After', '3')
+          .set('Retry-After', '2')
           .json({
             error: 'NSE Bhavcopy & V8 pipeline is warming up. Retrying automatically...',
             warmingUp: true,
@@ -635,9 +640,9 @@ export async function createExpressApp(
   });
 
   // Dedicated Upcoming Quarterly Result Date Stocks Observation List
-  app.get('/api/upcoming-results', (req, res) => {
+  app.get('/api/upcoming-results', async (req, res) => {
     try {
-      const result = getUpcomingResultObservationList({
+      const result = await getUpcomingResultObservationListAsync({
         rows: nsePipeline.getAllScreenerRows(),
         fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
         getHistory: (sym) => nsePipeline.getHistoryForSymbol(sym),
@@ -1657,7 +1662,7 @@ export async function createExpressApp(
         forceRefresh,
       });
       if (data.regime.nifty50.available) {
-        nsePipeline.refreshNiftyRelativeStrengthFromCache(true);
+        void nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(false);
       }
       return res.json(data);
     } catch (err) {
@@ -2089,10 +2094,17 @@ export async function startServer() {
                   console.log(backfill.message);
                 }
               }
+              const prevNiftyCacheFile = path.join(rootDir, 'data', 'research', 'nifty50_benchmark_cache.json');
+              const prevNiftyMtimeMs = fs.existsSync(prevNiftyCacheFile)
+                ? fs.statSync(prevNiftyCacheFile).mtimeMs
+                : 0;
               const niftySync = await syncNifty50BenchmarkCache({
                 referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
               });
-              if (niftySync && niftySync.bars.length > 0) {
+              const nextNiftyMtimeMs = fs.existsSync(prevNiftyCacheFile)
+                ? fs.statSync(prevNiftyCacheFile).mtimeMs
+                : 0;
+              if (niftySync && niftySync.bars.length > 0 && nextNiftyMtimeMs !== prevNiftyMtimeMs) {
                 await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
               }
 

@@ -1,294 +1,293 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-09T12:26:41.847Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-10T12:01:10.074Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
-      "companyName": "Reliance Industries Limited",
+      "companyName": "Reliance Industries Ltd",
       "bseScripCode": "500325",
       "nextResultDate": "2027-01-15",
       "isResultEstimate": true,
+      "resultDateStatus": "ESTIMATED",
       "resultSource": "Yahoo Finance Calendar",
+      "resultDateUpdatedUtc": "2026-12-10T12:07:28.274Z",
       "news7D": [
         {
-          "title": "Reliance Industries on course for longest winning streak in 19 years - Moneycontrol.com",
-          "url": "https://news.google.com/rss/articles/CBMiwwFBVV95cUxOdjItdmxaMnZXaUFOMnhBZFFzNzd3Ni1UU3FiQlh6emFoMVd0bUtkODNsVXRjLVotOUp5OXRVNjVFOEx3MDRQcHdKUVZ6ZjNIS2tkNGZ1MFMyNTAxVmNlX0lUZUE2Z0xrenBBTGVXRUtyTG4wRUIweVhiRTNlTEY3ZGNBVUZhampBam0zUFBlbnVRWWduY19vOW9HT1FSdGg5VDJfU2hYaVdiTTdNdHphS3RoQjhqX3Z0YUVEVlhYeUF5RjTSAcgBQVVfeXFMUFI3emhsRHAyS19IMl9mdUZJWFJHTlZic3dla3VXQllKV3RtMjZPVWE3WlphcUlZejViMWV0cWpOV3ZGNnNIWkl0TVFfZ3BYdXBCUVNISW1Jam1vSEFHM2M2VUpoRkxQSVJvUXVWdG14cGR0REw4eFgyQlB4UmlwQndqS096eWJYTjJuMlFiNDdBZ2ppLU15UXQ2UnBzbnR0SlpvMHdldENXZWl3TWZxb19wTEdlMkRmWjBYdGIySWQwOGVGQmNOcEs?oc=5",
+          "title": "Reliance slips 3%, trades lower for third day; down 8% thus far in December - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMi1AFBVV95cUxPdW5JV1dGdlpqVkxVSEY2amVVUW9FbkNHWVhiS1RPWENrdlFaVXEwanN1eTJDNXpZNlQ2ekdycFZ2cDBfaS1yMlhwMjE2UUM3N0d0Um5hNkF3bjBUZkdjTlpSbFktd3BmMDR5T2ZqVEI4dW02Ym40N0dYVER0RW40MjVwSHRvaVdXVHQzajNRN0pjZjJrc3lLcVRwMXh1TFNnTXItTlRpeWxWNlV0UjlaUnBEWU9JTElIMjBTT0xqNzM1ZmQxci1XSEVoR2pFVjU1ZDFhWdIB2gFBVV95cUxQZm8wcFM5bzN1c0tnV05ub2w0RmRPU29NTGI1VHBBendkMkxtQzRkZ1NmV3F5RVdCY1VsQWRkYkROb3lUTEtjRnhVRkdreHZmamhjY3QxQ2M3T1VjZjh4S1BtUERzU1BocjBqQUV6eW41NnFqeFB3Z0tOejJDa1U0bGUzUHdHLUY0NEtUUmd4ZlpyYkdELURqQVQ1dHpaZDhaaVpuVmpoSzhndkpqanBtZkl4bzZibU54SDBPQjBscmpqbEFJOVJDaUJzNlNnRHlWVE5GRHp3R29nQQ?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-10T09:27:19.000Z",
+          "ageDays": 0.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "IT, Reliance lead decline as Indian shares fall after US rate hike - Reuters",
+          "url": "https://news.google.com/rss/articles/CBMiqwFBVV95cUxOcWxNQlZHWndidDNrSkZJT3FXa3lCamIwQzFUR2lBdV85R2RKcVJPTWJGaDFSMHkwdVhCWDFqSTNJcVZJYy16QlpZTDJ3eUdJbEx1b3hxTXVjMjRuemQtNmdkcnNLSlJ3ZnRnRVl2RmdrUVVXU0hVam4tcmI3a08yS3dQNFVvNlhrOWphYjFlSUpWSFl6ZFFNMVd6TW9kVUN6Ui1rMWg1YldUWXM?oc=5",
+          "source": "Reuters",
+          "publishedAtUtc": "2026-12-10T10:22:03.000Z",
+          "ageDays": 0.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Reuters"
+          ]
+        },
+        {
+          "title": "Reliance Industries tops India's most-covered listed companies for seventh consecutive year: Wizikey report - https://www.indiagazette.com/",
+          "url": "https://news.google.com/rss/articles/CBMi4gFBVV95cUxQRlk4ZTRzTkRjQ0dOMW44SmF2TmY4RnNuaVc2MmtvaXRHb0NXS2t0MFF0U1lVM2tWUlF5S3NIdDUxTnhQM1UxdUhkRW1OODV2dHBHdlYwMkd4M0pFbXNiazlva2U3WnlOdFFNTzkzcEhrQmNXOWxIbFZheXE2Uk0zZUNDY18yOXZoNjVGYUw2RG96ZnI0bFhLbGp3TzRYSmQ1UDVSUV92SjhHQ0M4aFZmTnl6Wl9UWWQ2VW5iZm9nTGQ0TUJwQ3BsQ1dVZG9DbFdKR2FlSGJYM2hRTTlwZkJVeVhR?oc=5",
+          "source": "https://www.indiagazette.com/",
+          "publishedAtUtc": "2026-12-09T08:49:00.000Z",
+          "ageDays": 1.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "https://www.indiagazette.com/"
+          ]
+        },
+        {
+          "title": "Reliance Industries Limited falls 21% amid tax and Jio concerns - Multibagg AI",
+          "url": "https://news.google.com/rss/articles/CBMipgFBVV95cUxNYjNBX1FobGRfdVNMWmt6eXhpTjhTdG85MTc3aDR4dzc3LVJ2N0ZVVEdxRWhhSVhIT1lnSEp3bm1Sd1RKSG4wTGhwTG5yNkNNRmQ3OVZlWldTbWc5cEFiVm8ydjNhQVNRTVFPNEwxRXpHRjN4Mkp4Tzc0RVl6OU1vRnRvWndvalhBMHdtOTRFS2JiQ2VyVmJKZVA5RE9ubERNSEI3bUlR?oc=5",
+          "source": "Multibagg AI",
+          "publishedAtUtc": "2026-12-08T17:00:43.000Z",
+          "ageDays": 1.8,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Multibagg AI"
+          ]
+        },
+        {
+          "title": "HDFC Bank, Reliance Industries, Jio Financial, PNB, Mazagon Dock, Ather Energy Share में क्या करें? - YouTube",
+          "url": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFBNTERRTm9OUGI0TVpzY1daeERRSFladS1SeUlwU0NzMlEwZ29MUUFxVEhIS1VVT3dxVnRlR2RxNW1QQQ?oc=5",
+          "source": "YouTube",
+          "publishedAtUtc": "2026-12-08T12:00:08.000Z",
+          "ageDays": 2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "YouTube"
+          ]
+        },
+        {
+          "title": "Citi downgrades Reliance Industries to 'neutral', raises target to ₹1,500 - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMi0gFBVV95cUxNcjVMVWpfek0ybzJzeXpqSF9aNU1YZkdFSFNaRHFnNnlTM19GRHNxQzhxdDJVcU0wc0xVTVd0eTFjQVVGd3hrMzlhWWoyU0ZlNGItM1FUZzExcWtrQTBfS3Jma3pJZUtReEEtQ1RHVWZCRVlYMDhWVGxacE10dHZoNEZ4R0dOcjI0ZFhGWDdUSTM0WEVrQ3cxUU1Va2Y2cl9lOXhMakxGQTROSnRsY0NzNXVybnQ1V3Nob3gzbk9YQzZwTHpEcEVxZnRyMWRUUnVuUkHSAdcBQVVfeXFMTTEwLUpYdlFUdDl4eENmSVlGZUdpWkJudlVGM1BhRnJqTkpyQzNuenp5S3FfdHdoajJrMXpNWFpQXy10UFA5dDctZ3NHOHBNX19BZExiQjVHa0hydU5rVzBLRTZCQUIzcUxTdFVZS0JPb0pjTk0yX2JzMjFJTzZjZmdQZmp0SmlwQm43RmVuMVgtRmI5UXdhX3VJdkY1YVJPQ2dOSmxuYm1ZQ0l6RXdiX1lOaW9pMkFtWHNBQ2NhT2FPTkFIQTc3dWFPdVF3YXhrZ01iLUxVejQ?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-07T13:42:59.000Z",
+          "ageDays": 2.9,
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "Reliance Industries stock rating: Goldman eyes 32% rally as O2C, Jio earnings growth offset retail... - Moneycontrol.com",
+          "url": "https://news.google.com/rss/articles/CBMi_gFBVV95cUxQLW93NmR3ODNnSUthVnA0Zm1jMm5qMWdqa2RnbFJTT3diYmUwejZIT3NkT1FWWXhSX2dnYktmR09MV19Lc09hMW5weTJXeDZyZmRubllTWGIzYi1WVnJIQ0JVSDNIanVJVTF6SDBMS0lZcFRSQV9HdThTZ2tjR0FlN1d5ZGwzQmFod0xHa0s1Z0RtM1loMVpzUEVCa0hjamY2bERGbXhFc0UySGMteFBVZXAxWHQycy1nakdlODg1b3IzallQVThVZlpLNzc2a2ZHQ0VXQWdQVEhFMnY3ZlluQU55cGJTOHNBVVVWYTIySDgtRGZZUVl0SGRITGgzZ9IBgwJBVV95cUxOTG11MWxGUUJwLWxIMG5DekFYaVpaakViamRwZG53MS1OTEQ2cTZ2Q2VwM1hoc20zWXNtT3l6dk1LWjQyRlFpcmJzVXdWY2RRblFDXy1NZlBxb3lJd2hEWEhObG1EbUl3eVRhQjRSN0QxM0NtbVNBQVlYOG1lLUx6Tlp6aWY5SEpsbU1BWkxtRE1PTEtqb0MtREc5bjcwR1JTOFdEdEVMLXdkNy1xUnpQeVpxcGkyRzBUaHhzSExvcUxZYVpDc0ptd3c1d3ZDR2ZhQkc5c1R3bXNXRXZTZ0J1LThaOHhjeXF4VnYyS3FzRzJsbm5VSHlQa1MtTUhSc3pWZ3NV?oc=5",
           "source": "Moneycontrol.com",
-          "publishedAtUtc": "2026-11-18T08:29:50.000Z",
-          "ageDays": 0,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "Reliance seeks manufacturing partners for its 1,600-satellite network - Bloomberg - Yahoo Finance Singapore",
-          "url": "https://news.google.com/rss/articles/CBMikgFBVV95cUxQaUtrbWNnWEVueDMyUjY0Y21HQkg0Y1QxVkdyekdUWk1yY29aMVBIRkxSZDZNaE1qSF9RT3R1Q0U1a3JmU3AwbmptdUczdng0ZUtzeFRYOVFpUU5lQXI5ZE9rUndoU1hyMWloM1VVLUhmZ1p6c25Fc2VNUUcyNldEdU01aVNPX29udjZOTkRhekxOZw?oc=5",
-          "source": "Yahoo Finance Singapore",
-          "publishedAtUtc": "2026-11-18T02:02:00.000Z",
-          "ageDays": 0.3,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "Reliance, Hindustan Zinc and other metal stocks shine in Q2FY27 earnings; while auto sector faces pressure: Check key highlights - Upstox",
-          "url": "https://news.google.com/rss/articles/CBMilAJBVV95cUxQcWtNMHZIZDZ5ZFpRUHg4WVRZaDh3LVVDNkdLTTVia1hkNWlOSTh2VExIZGxIcWQ4SGZYc2o4Wm83S095MUM3OUFxLWZiWTJlQ2VSblk3X1pEVFg2d19RcjlNTjI4dzZTeVFYWlNoZ3E1RVJfZGpCeS14RDFVOEhwOHBvMTlaU1V0b1l1X0Y2ZnlXQVlBOU8tTllkdW1PMm55alNIbGg0UGJMLU9ubEYyOU00NkNQei1GT0poMkpXTV9ETVpmZDZTOXZCX0dyamNIeUlIRnlhVWxmMW43TFVQVl93VXBxeVVXZm95eldoOEJ6dlZ3UjJsSElYTjJaNkVCOWRONkVxbWYydVF6OExTYVN1YTE?oc=5",
-          "source": "Upstox",
-          "publishedAtUtc": "2026-11-17T19:35:47.000Z",
-          "ageDays": 0.5,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "Reliance Industries Limited (RELIANCE.NS) stock price, news, quote and history - Yahoo Finance UK",
-          "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE4xeXJjVnZ0V2gtTms3eTY0ak1yaTZnR0RXVHpEMEQ0bTh1SElpTFBkV3c1R1dIUlk5SEZVMnFzLUM3MmcwS1BPRWxLV0RHS1prbmU1U2NKbTByNm8?oc=5",
-          "source": "Yahoo Finance UK",
-          "publishedAtUtc": "2026-11-17T17:19:45.000Z",
-          "ageDays": 0.6,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "Reliance Industries NSE:RELIANCE JM Financial Conference Update - Kalkine India",
-          "url": "https://news.google.com/rss/articles/CBMi6wFBVV95cUxPVXhEUHNZZEJ4Qzh0SXNKem5CVUVmbWtzaWU1Ym9COFBQOXpEa2JKQWRvOXpWVFR5Rnl5dk5pMWlmaGlWaDdMYzllaFVyODlYc1plMmdCY1R1WkRiZlE5ZnlTUWFrMzI0bnNiYmhoU2w2U2FFZjE1LUE4RzlIYzJlUWVIMzRVZ2V1ZWtYNmNuTjhZQnUxQThLemV0bHA5RTZLaHRtM2Z5WDNVakNsdFAtMkpaSWxkQTRzS3FmTE50cmFURjNqaGlFRG9fc3BOeUdHcjVPQlRKNXVnWF82dFVpWHlnWm1MNWpsUS1N?oc=5",
-          "source": "Kalkine India",
-          "publishedAtUtc": "2026-11-17T13:17:00.000Z",
-          "ageDays": 0.8,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "Green Energy Stocks Gain as Renewable and Battery Shares Drive Market Momentum (17 November 2026) - SolarQuarter",
-          "url": "https://news.google.com/rss/articles/CBMizAFBVV95cUxOMEdzZlQtN3BsLWJ3X1dIQUdXNFA0R1haYUIzT1VPdDhRYU9EWTBuMzNjVHZtZDQyWVdlT0sxMUkyUG1yRzctQVUxcG95bl9iTDN0c1JHQVQ2Qi1TOFc2UHVQNDJrSHlZeUh2THdOV0ZKVWlmd2FJV0loSGVOWHI0WkhiSkZ6UHE5d29DQVlnUmtPQVJNRFFLczZpQ3B1c0pvMGw1d2F5eG5BckF2U2daOFVReTFhWUQ3ejRZeWc1X0k4S1pEQjlVOTZJNnk?oc=5",
-          "source": "SolarQuarter",
-          "publishedAtUtc": "2026-11-17T11:42:33.000Z",
-          "ageDays": 0.9,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "Reliance Industries Share Price Prediction for Tomorrow (17 Nov 2026): Stock Edges Up 0.38% Near Its High - Univest",
-          "url": "https://news.google.com/rss/articles/CBMijwFBVV95cUxNZTdsTnZfaEt1NEM5UlltT3U1dF9HbzJLR21VSHVKY1pUaTJvRUZFbndPNkxURXpnUng1cHI2T2I5aHhpRDduX2xCS1BmOE10X2VYMm55elJhaTRaREc2SU4wRkNxQjBKazFnbDR4QXpFaEpIOWlvZjFtU09YZVhYdzVNVGVQZkhuZFhiRzE1MA?oc=5",
-          "source": "Univest",
-          "publishedAtUtc": "2026-11-16T10:44:00.000Z",
-          "ageDays": 1.9,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "RCOM Share Price Today - Reliance Communications on NSE/BSE - scanx.trade",
-          "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTFBrSWRPSVU1SUotMWM2MW1ZYnFoaDFOb3RNRlhoa01RT3prdGtoMldZY2xyWjJMU3h2YmRTMHpkdWhINWFNOFNNaWtCQ1FnbEpKYnU3STlpM1N1bDRubDJMM29qd2xNUQ?oc=5",
-          "source": "scanx.trade",
-          "publishedAtUtc": "2026-11-15T06:00:51.000Z",
-          "ageDays": 3.1,
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "title": "RELINFRA Share Price Today - Reliance Infrastructure on NSE/BSE - scanx.trade",
-          "url": "https://news.google.com/rss/articles/CBMiZkFVX3lxTE9UMG9mdFVMVFhVek84VDZIbTd3LXZvS2ZLSDN6d2JHQkNGRU9idUFEZUYyMGJrdGk1Ul8zcTZPMV9ibWNsUDlLZlZOS0VVaVBPdDBYMzY2QnlNUEVZdTVYSDRZVm9Ndw?oc=5",
-          "source": "scanx.trade",
-          "publishedAtUtc": "2026-11-15T03:36:50.000Z",
+          "publishedAtUtc": "2026-12-07T06:26:53.000Z",
           "ageDays": 3.2,
-          "sentiment": "NEUTRAL"
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Moneycontrol.com"
+          ]
         },
         {
-          "title": "RELIANCE Outlook for the Week - Equitypandit",
-          "url": "https://news.google.com/rss/articles/CBMia0FVX3lxTFBUa1ZackhmanA0bDFEUFZuYXo1eDJLdjNldV9KN1ROYVZDdXlvS21sOUp6OGp3aldiUHQ1QUdrT3ZOTmF0bXZjLURSOHA5ZzlVclNBdUplZmpJNmxjWFd1VjVSQTNscFRGVWtv?oc=5",
-          "source": "Equitypandit",
-          "publishedAtUtc": "2026-11-13T08:00:00.000Z",
-          "ageDays": 5,
-          "sentiment": "NEUTRAL"
+          "title": "Reliance Industries falls Monday, underperforms market - MarketWatch",
+          "url": "https://news.google.com/rss/articles/CBMiywFBVV95cUxNaS1YSFowajBuNzFDVkxkQkhjQ09rbUhIbXVSTDI5aU04aDNkWWo0eS02V3RXenhra0tXYVZPZlI5Q01nR1NXNDFMa2d2VzhiZ1Y1eDhXeFJwUGRkLW1DNFdFSEVyQm5HanVtMGhPT29QQmVYUXJhQk1ONHY1VmZpb2t4TjBwdGhDOHNWVF9VRXRxb3hZUDloQmJRc2hJbGxtYUFmTUotLUplU3RJc0FUVGNkdmNsVE5hYThlMV9pa095WXBrS01Hd29pOA?oc=5",
+          "source": "MarketWatch",
+          "publishedAtUtc": "2026-12-07T10:30:00.000Z",
+          "ageDays": 3.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketWatch"
+          ]
         },
         {
-          "title": "Top Losers Today - NSE Top Losers Stocks Live, BSE Top Losers Shares Today - The Economic Times",
-          "url": "https://news.google.com/rss/articles/CBMidEFVX3lxTE1pdllieG9walJtZS01eEV5TXozT2d4aHZtby1TSEJ2WHM2ZDVCVG5kOEk2V3VDemRWd0tqajBYOGlILTJncTV4eU1XSUVUU3ljOXNzOFBXUkx6TTN3cTRrTHh3aS1BRE5SUWM5RGxqZTBQQlk0?oc=5",
-          "source": "The Economic Times",
-          "publishedAtUtc": "2026-11-12T21:12:00.000Z",
-          "ageDays": 5.5,
-          "sentiment": "NEUTRAL"
+          "title": "Reliance Industries (NSEI:RELIANCE) Stock Looks Above Fair Value On Cash Flow - Simply Wall St",
+          "url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxNcVpWZGpzTW92UzM2OXBlbk1hblJCbWxSTlVyUFNMc0VvbzhJbmlpeFRWeUxuWnY1c0pDQmpJb2RYWUpiRnF2dm9fdmdGWDh4T01OVjlDLV9pRFFmTVg1VjlyTHFGTUk3d05SOEozWEJuZ0E2MVM5NkhFQVVMNnJRRml3MEpiTW9YczVINnNWNHZ5MXoxWVBOeUVObEIxLXNXSWNaeUg4YV9iUm5IZ01DQVRoQ2NzZE1oLWc5SFBJV2d4bndOM2xCUU4tQmRRWExDX2FtZWxuMUVYUWVz?oc=5",
+          "source": "Simply Wall St",
+          "publishedAtUtc": "2026-12-07T09:10:02.000Z",
+          "ageDays": 3.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Simply Wall St"
+          ]
         },
         {
-          "title": "RELIANCE Share Price — NSE:RELIANCE - TradingView",
-          "url": "https://news.google.com/rss/articles/CBMiXkFVX3lxTE00anNGRF9JdzljQVhoc3o1RDloUllFYW5oVUw2d1hTbkNjZjRLYTUwdkZaTkJXWUhWamRQb285S2JyZkhfQzIzUm5yWS1TQ09wZEl5b29JUE5scTdGMEE?oc=5",
-          "source": "TradingView",
-          "publishedAtUtc": "2026-11-11T15:55:58.000Z",
-          "ageDays": 6.7,
-          "sentiment": "NEUTRAL"
+          "title": "Goldman sees 32% upside in Reliance stock on O2C, Jio gains despite retail drag - FlipItMoney",
+          "url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxQZFJrdWRyNVprZXpYVGI2OFFLTlE1RHVzclNVaDhoUGpuV1YyaG5kMVRvQTdUQ1J5UnI4Tm5NLU1ZdG1iOHBGbGlXM3V3dUs5anBQX25KdnlXdmJzWHMwNktVVll4UFBJbFZ4a2oteWZHaXUxVEV5clpmOVZHSDJVZWp3SzNfQkw4YU8wTWI5cG1oLXF1LWI2WmlCYkFKdUF4R2t0Z2wwOA?oc=5",
+          "source": "FlipItMoney",
+          "publishedAtUtc": "2026-12-07T07:37:13.000Z",
+          "ageDays": 3.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "FlipItMoney"
+          ]
+        },
+        {
+          "title": "Reliance Industries share price can rise 32% led by O2C, Jio, Goldman Sachs projects - CNBC TV18 - LinkedIn",
+          "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxOSmpCWG9TY1N1QW9ON2gxbGhHbzFXQWYxbV91Wk5WMlJhaG01ZU5KUy1NVnoxbGVWTmRsTjVIMVVfYjhZNWdzcURNZi1PR2d5c1RwTTdjNFI5RHplVk84YU9BN0hvYjFiQVFOOGdxZ2JlU2M1T3NkWXkxRVhIRVBYMjQ5R3BNcGZiaVZiLXVzU21vdW16RDk5VnlVX1J3bi1iSGwwZWx1akNYcUlpc3RTTld3c04yZw?oc=5",
+          "source": "LinkedIn",
+          "publishedAtUtc": "2026-12-07T05:49:36.000Z",
+          "ageDays": 3.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "LinkedIn",
+            "CNBC TV18"
+          ]
+        },
+        {
+          "title": "FSSAI finds expired flavouring at Reliance bottler of ex-cricketer Muttiah Muralitharan - BusinessLine",
+          "url": "https://news.google.com/rss/articles/CBMi4wFBVV95cUxPUnVWYmtuX1FiOFRNRzhhTkppNVVDOFAwYi1yLVVrdUg1RFIzSUl5VHJXcFdtTEpTc0c4TGY1X2I2YjQ3aUduNW42dm55YU9wQ2F5d3IxazlPcmVwblIxZ0wyZGoyckVWQ1dpSWtkMC1RMTIyYzdVVWZhLU1vTWVwYmZaSnBtZUNRbE9IbmZUb3ZDNUExM0J5RTZZOWZpeUdxbk5hRmFNdzI5YVpfX0FIZXJtSXFzUXlFNWVvRERGWEh6WkU3a1RTTUo3VkQ1LXE5X2FfQkhPZ2o2OVZ6UUVDbFBVQdIB6gFBVV95cUxOTEZqcl82MDR3RUU3dFJEQ0JxTUI5blhVSXJUZjE4dWtmNTE0c0FpSzdwQXNQUUFzSDhGRkhDT3lqNlRYZGV6NV9SRW9LcjdOU3NJQXVTLXRjd1J1NUlCTE92czU0RmM4TzBMem1hdHhEa09LZ25icHNvRW5MZ09pOWpvZmF4RVZCekJvTlZiLUJ0ek9vLVhZSEExalpaY01mT2MtOTRlSTFvelpUR0g4cF9RTGRyQkpRZkdVdmxhV29XNnpRMkxNWFVJTTNWUk9vOGFVcE9lMnYwQWNYSF9KTG1YbTJBSUNMeEE?oc=5",
+          "source": "BusinessLine",
+          "publishedAtUtc": "2026-12-04T15:06:13.000Z",
+          "ageDays": 5.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "BusinessLine"
+          ]
         }
       ],
       "announcements": [
         {
-          "date": "2026-11-17",
+          "date": "01-Dec-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Update On Institutional Investors'' Meeting - JM Financial India Conference",
-          "details": "This is further to the disclosure dated November 12, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors'' Meeting - ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/eadec632-3d3c-49bd-8f85-6d26d79a4332.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Action(s) taken or orders passed",
+          "details": "Reliance Industries Limited has informed the Exchange about Action(s) taken or orders passed",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/Bparekh_01122026162251_RIL_SE_011226.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
-          "date": "2026-11-16",
+          "date": "30-Nov-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Update On Institutional Investors'' Meeting - CLSA India Forum",
-          "details": "This is further to the disclosure dated November 6, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors'' Meeting - CLSA ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c3e0b430-7329-4925-8c6f-a9a1967bc0f9.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Updates",
+          "details": "Change in the Corporate Office address of KFin Technologies Limited, Registrar and Transfer Agent (RTA) of the Company with effect from December 1, 2026.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_30112026225231_SE_30112026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
-          "date": "2026-11-13",
+          "date": "19-Nov-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
-          "details": "Please note that the Company executives will be participating in the Institutional Investors'' Meeting - Morgan Stanley 25th Annual Asia-Pacific Summit, scheduled to be held on November ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3f614a9e-94b0-42ef-8145-ba0055ba7be5.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Updates",
+          "details": "This is further to the disclosure dated November 13, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors' Meeting - Morgan Stanley 25th Annual Asia-Pacific Summit and no unpublished price sensitive information was shared/discussed in the said one-on-one meeting.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_19112026183441_SE_19112026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
-          "date": "2026-11-12",
+          "date": "17-Nov-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
-          "details": "Please note that the Company executives will be participating in the Institutional Investors'' Meeting - JM Financial India Conference, scheduled to be held on November 17, 2026 at Mumbai. ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/55f9d4f5-8638-4669-abdb-7cc4127221fc.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Updates",
+          "details": "This is further to the disclosure dated November 12, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors' Meeting - JM Financial India Conference and no unpublished price sensitive information was shared/discussed in the said one-on-one meeting.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_17112026184407_SE_17112026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
-          "date": "2026-11-06",
+          "date": "16-Nov-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
-          "details": "Please note that the Company executives will be participating in the Institutional Investors meeting - CLSA India Forum, scheduled to be held on November 16, 2026 at Mumbai. It is expected ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/bab324f6-6fab-42fc-8b79-a3881f4fb7c7.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Updates",
+          "details": "This is further to the disclosure dated November 6, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors' Meeting - CLSA India Forum and no unpublished price sensitive information was shared/discussed in the said one-on-one meeting.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_16112026192449_SE_16112026__1_.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
-          "date": "2026-11-04",
+          "date": "13-Nov-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Announcement under Regulation 30 (LODR)-Credit Rating",
-          "details": "Intimation of re-affirmation of rating by S&P Global Ratings is attached.",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/9a4b00d7-4978-4c75-beb2-78403163cb8e.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "Please note that the Company executives will be participating in the Institutional Investors' Meeting - Morgan Stanley 25th Annual Asia-Pacific Summit, scheduled to be held on November 18 & 19, 2026 at Singapore. It is expected that the meeting with the investors will be on one-on-one basis.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_13112026182446_SE_13112026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
-          "date": "2026-11-01",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Announcement under Regulation 30 (LODR)-Earnings Call Transcript",
-          "details": "Transcript of the discussion on the Unaudited Financial Results (Consolidated and Standalone) of the Company for the quarter and half year ended September 30, 2026, is attached and also ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/8e997741-4d35-4188-933a-cf020fb9c816.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-31",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
-          "details": "Audio recording of the discussion on the unaudited Financial Results (Consolidated and Standalone) of the Company for the quarter and half year ended September 30, 2026, at the analyst ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/0f665e67-b13f-4624-9278-3f4183d817eb.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-30",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Announcement under Regulation 30 (LODR)-Investor Presentation",
-          "details": "Please find attached presentation on the Unaudited Financial Results (Consolidated and Standalone) for the quarter and half year ended September 30, 2026.",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/0dc8ebe7-5e2d-4946-85ee-1e536c461a71.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-30",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
-          "details": "In continuation of our letter of today''s date on the Unaudited Financial Results (Consolidated and Standalone) for the quarter and half year ended September 30, 2026, we attach a copy ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/aacc5fc7-25e5-4901-b682-d9911fe1d21b.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-30",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Unaudited Financial Results (Consolidated And Standalone) For The Quarter And Half Year Ended September 30, 2026.",
-          "details": "Please find attached Unaudited Financial Results (Consolidated and Standalone) for the quarter and half year ended September 30, 2026",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/880087f6-7ecc-40a9-8cac-de48d4616b25.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-30",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Board Meeting Outcome for Board Meeting Outcome For Unaudited Financial Results (Consolidated And Standalone) For The Quarter And Half Year Ended September 30, 2026 And Issuance Non-Convertible Debentures.",
-          "details": "In continuation of our letter dated October 27, 2026, we wish to inform you that the Board of Directors of the Company, at its meeting held today, has, inter alia: approved the Unaudited ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/9d4cb3ed-a184-4662-91fc-f4112ce354b7.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-29",
+          "date": "12-Nov-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Disclosure Under Regulation 30 Of The Securities And Exchange Board Of India (Listing Obligations And Disclosure Requirements) Regulations, 2015 - Voluntary Strike Off Of Hamleys (Franchising) Limited.",
-          "details": "Voluntary strike off of Hamleys (Franchising) Limited.",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/bc9fc5d1-9c04-4a88-b807-79d27dd63697.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "Please note that the Company executives will be participating in the Institutional Investors' Meeting - JM Financial India Conference, scheduled to be held on November 17, 2026 at Mumbai. It is expected that the meeting with the investors will be on one-on-one basis.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_12112026202324_SE_12112026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         },
         {
-          "date": "2026-10-27",
+          "date": "06-Nov-202",
           "symbol": "RELIANCE",
           "category": "GENERAL",
-          "subject": "Listing Of Equity Shares Of Jio Platforms Limited",
-          "details": "Trading in equity shares of Jio Platforms Limited (JPL) will commence from October 28, 2026.   Further, a meeting of board of directors of JPL is scheduled to be held on Friday, October ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/70bfc361-3c9a-45d0-8240-e1b544debd01.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-27",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
-          "details": "The meeting of the Board of Directors of the Company is scheduled on October 30, 2026, inter alia, to consider and approve: a. the standalone and consolidated unaudited financial results ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/abf880ad-357c-4ff9-b6d7-83c1dcf59cba.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-27",
-          "symbol": "RELIANCE",
-          "category": "RESULTS_BOARD_MEETING",
-          "subject": "Board Meeting Intimation for Considering And Approving The Standalone And Consolidated Unaudited Financial Results For The Quarter And Half Year Ended September 30, 2026 And Raising Of Funds By Way Of Issuance Of Debentures",
-          "details": "Reliance Industries Ltdhas informed BSE that the meeting of the Board of Directors of the Company is scheduled on 30/10/2026 ,inter alia, to consider and approve a. the standalone and consolidated ....",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/5670a3e4-4e3c-489d-9160-455cb124704f.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-24",
-          "symbol": "RELIANCE",
-          "category": "GENERAL",
-          "subject": "Initial Public Offer Of Jio Platforms Limited - Update",
-          "details": "JPL has today finalised the Issue Price at Rs. 1,119 per Equity Share and has also filed Prospectus dated October 24, 2026 with the Registrar of Companies, Gujarat at Ahmedabad.",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/0056a3dc-6357-48ff-a037-f1b206624331.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-21",
-          "symbol": "RELIANCE",
-          "category": "GENERAL",
-          "subject": "Media Statement",
-          "details": "Please find attached a media statement issued by the Company.",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3667a6e5-6d63-45c2-b94e-d09043e401b4.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-21",
-          "symbol": "RELIANCE",
-          "category": "GENERAL",
-          "subject": "Announcement under Regulation 30 (LODR)-Credit Rating",
-          "details": "Intimation of Credit Rating assigned by ICRA Limited",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/77e3ec52-056d-4103-8388-14b48756f70d.pdf",
-          "sentiment": "NEUTRAL"
-        },
-        {
-          "date": "2026-10-17",
-          "symbol": "RELIANCE",
-          "category": "GENERAL",
-          "subject": "Newspaper Clipping - Proposed Initial Public Offer Of Jio Platforms Limited -Reservation For Eligible RIL Shareholders",
-          "details": "Newspaper clipping of the advertisement on the captioned subject published today is enclosed.",
-          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1d40c0e3-3bbd-4d47-8085-cae3973ee547.pdf",
-          "sentiment": "NEUTRAL"
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "Please note that the Company executives will be participating in the Institutional Investors' Meeting - CLSA India Forum, scheduled to be held on November 16, 2026 at Mumbai. It is expected that the meeting with the investors will be on one-on-one basis.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_06112026191022_Pre_CLSA_SE_06112026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
         }
       ],
-      "fetchedAtUtc": "2026-11-18T08:42:11.996Z"
+      "fetchedAtUtc": "2026-12-10T12:07:28.274Z"
     },
     "360ONE": {
       "symbol": "360ONE",
@@ -2748,6 +2747,384 @@
         }
       ],
       "fetchedAtUtc": "2026-12-05T13:24:27.516Z"
+    },
+    "TATASTEEL": {
+      "symbol": "TATASTEEL",
+      "companyName": "Tata Steel Limited",
+      "nextResultDate": "2027-01-28",
+      "isResultEstimate": true,
+      "resultDateStatus": "ESTIMATED",
+      "resultSource": "Yahoo Finance Calendar",
+      "resultDateUpdatedUtc": "2026-12-10T12:01:05.182Z",
+      "news7D": [
+        {
+          "title": "APL Apollo Tubes jumps 4% after Tata Steel announces open offer schedule - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMi1AFBVV95cUxNVWVGN0puSFFWMC1qYkVXUTE0ekZqYko4S19aUXNrbEhDT2l4azY5WHdIZWtTUHNERjMwMUU3cjlGNXFHRnJOaTYzcVVXZ1V3SzhMRDN3LTh0ZXB0SGppam02emdueExIY3NET09acEE0TTFwbDFoeVc3cFVIM1JSdjR2c0tJMzhrZENWSkRQLTRqRkpWenV1UnhMVkVseTdGSWp6N1lpUWYtZWRjSnltRmE5MU5MdFBXRld1RUZOQTB4Xzd3alp3YzFCR1lsSE9mcUFOVdIB2gFBVV95cUxPWXhTTGZacDdieDZLZ2w4dy1hb2hHdy1KTlJCZFBlN3liLWtIczB2ZGxyMkxBazY4cUdWNEFlZVU4UkVXN18tTGZmZmZfbmQtTG1YaWIyTjl5Ty1jTm1LVFN3Mnk5X19mbHhrQ19pbW5Uc0VfZWVvQmptX1Fjdk1KOWpQSk1qUjF6dUpSamdSN243eVNHOHRrQVNBbFZ6TzFDZF8zNGlKUHRTQkpOVG80eVcyb0ZwQ2RxcGxtNXdmcHNPYTJIVDVGZXI0QTBqamF1bk5EZWlieDJNUQ?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-09T06:48:08.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "Stocks to watch: SpiceJet, Swiggy, Ixigo, SML Mahindra, Infosys, Tata Steel - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMi0gFBVV95cUxOSEh1SFppaVBfWUhidjJWSENKRzU4ZXNmMkNiRF9weUV3TkE5Mjl1RUp3XzZRSTRfdTZaemRnZUtEWjVpeXotelU0TkFxOVF2VTNVa2FDSGpfLTVGeGxFYkUtdGNWVG9VT2pZSy1HTU0xb3A1dkhNQWlXWXNRYWNXYU96bFVaN20yZXpKWHMyU0UzWHctRWZtOHV0VkJYNUVBVnBUWHZlMUJldF95bTBfXzRscmtnVmRUVF9peGp4UkNzYTFHNTBmcTBoTUdXdjdYZXfSAdcBQVVfeXFMT2ptZ18xRzBGREtLcldONVBpNkJfNjlmZmxZanhZaGR6aVNQdG9mUTQ2bnJUVk9sLXUyYnUxaUFJbFR4Z0x2VWM5Wk10OHNUdEpudzhtVWdOUWR3NlVrNTRrUXhpelE0NGg0NXhzUVF1QTFScTN4NEg4WGhfZEZsbk9wVlk4dk1TRmk1dDQ0bU9kSjZia2QyOGtGZV9uVmpiOU1EaWMxOFNIMUFKdDhKSjJJckRRV1V1N0RaQmpxRVZPWHdyemFWMHpjN0Eta2NONU1sOS1pRTg?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-09T02:31:35.000Z",
+          "ageDays": 1.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "APL Apollo shares trades below Tata Steel’s ₹2,301 open offer price - BusinessLine",
+          "url": "https://news.google.com/rss/articles/CBMi2gFBVV95cUxOaE40UEhrd2hFRE5IR2NybUNhcVNRaFFsTkdUbFh4elZhSzNYNEppNUdELUR1Z2VGUWNUWWN3bXlrS2l6em1wUC1ONVFzekFJYm9rczRMZDh0MmM2RzJ2d1F1eERqaWMzRHNjQjdLaTJodUFzNk5ma1RYbjA3eUhlU29mUGpkdXJLRGtPMWpobkpIbWIyZ3prUkIybUFmX2JrQXItU0ZGWnlGSVBfX09wYWFLMTBjY0xyTTlDUm1ZTXNfYzVtV2NxSVROa0ZWR2JYdkx4WGJYaWVmUdIB4AFBVV95cUxNMkZnN3RrOFB6Ti1tS3B0SF90WVhQYkRMcVpnbk1DLWdQTHQtRWRMd2NKT0JSa3ZXZE9GNlVmcjJZU3Q0NUZFX2RMZ29xNmVianBBbG9XamtCVFN3ZEpKb2VMb2tuS2ZyU1BuS20wS3AtYlJsalpkSEpFVXBwT0VRYWJ0LXVmNHJub3VjeGVOLUZfUVN4WFV2LWl2MXJBWE5INGpUeUJXd1VGM3JOZzJZY3dvb1Q4aHFndUtHZ25GT0dpZEhLUzRkUHBvdDlzRXlnWkN2d3dhbVpCbUVGem9DaQ?oc=5",
+          "source": "BusinessLine",
+          "publishedAtUtc": "2026-12-09T07:12:07.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "BusinessLine"
+          ]
+        },
+        {
+          "title": "Tata Steel APL Apollo Open Offer: 26% Stake Acquisition at ₹2,301.40 per Share to Begin on 15 January 2027 - Kotak Neo",
+          "url": "https://news.google.com/rss/articles/CBMi4gFBVV95cUxPb0N1dFZXei1WV2VseEtqSlZuWDVtaUJyTE02ajFiWlIwSjV1RVFiU2lya2NaS001MUdwdGFHUGJob3dXTloySV9tbWVSX29xRl80eDRjcWhrbUVOcHg1b2h3UWhudjkyOElmMHN1VEl6UlNfWUlSTGlJZHgzRko4cWhmZU5yanFHTUpiQXlxMWZBTVc2M09UTHFvMVU4MVF2Q09FMGRacndzdmhZNHpjRjVwQjJBZ0dDcXdFUXo2RzN4cWpfMGtFMVU3aUxRaUZ3M2xFa0lYSWRnU0dCMlNtMlFn?oc=5",
+          "source": "Kotak Neo",
+          "publishedAtUtc": "2026-12-09T06:30:19.000Z",
+          "ageDays": 1.2,
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kotak Neo"
+          ]
+        },
+        {
+          "title": "Tata Steel sets open offer for Apollo on January 15 - The New Indian Express",
+          "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxPSy1qOVhOZmszZWJMSklWaXJ1Y05PODhrUDN1MDk2N3N2cWlYT0E5dU1vbXJfci03MEpBUXQwY2x3bUdxWVVRS0xaNzNFVG9uelM5RndOZF9TNWp6N0dfNGsteTNxaF9zRXdmZ0pWc2Y1aktuMnNJbXk1T05oOU96VjdhQUV5Rmp0X1pIRHp6TnF4ZHBZdExRZGl1aEZiRm1ldGFGcHBJWWrSAbYBQVVfeXFMT2YzdU9tNmdZVmRLcFV1MzZaLTJnQmVBQm1UdHFGRWdLbldwaDVrZ1VaUkdwcmNvMXByTEJRb1FueEo3V054cDY2NW9KMG5VT1N2V1lRTnpIcFA0TnpHWndGTy1EV2tlc0c3ZmlteC1naTlHcnZseF91bU94Rzg2R2JrbDFtbEs3MkQwbmMyOVF2cE84OE9DNDJNZnhKend1YkloNVZsYThIX0c1YmdPd196dm1hdWc?oc=5",
+          "source": "The New Indian Express",
+          "publishedAtUtc": "2026-12-09T03:55:21.000Z",
+          "ageDays": 1.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The New Indian Express"
+          ]
+        },
+        {
+          "title": "Tata Steel To Buy Up To 26% In APL Apollo Through January Open Offer - TradingView",
+          "url": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxOQnU4QVEzdy00Slk5VHhacFhTWVZPTk9FQWl3M19PVFc1Vnoxc29nWHZQQXM3dzlkUmJsRmxKbkl2alp0Ql9XczZPOTNBOVg3RnRtaWR2VGVISzBKdXZnc3BEX09qSW9kalc3akhobzdSYzN6MEtCajJBY3JPVVRTSUE5UllORTVvdmY5aFpIY01mbm41bXRnbmhCZmZMdHhwWG9hVEd0OFZvLURoZjZrSkhuSEZLdU5ua1Vrbm5BQ21TQQ?oc=5",
+          "source": "TradingView",
+          "publishedAtUtc": "2026-12-09T01:30:00.000Z",
+          "ageDays": 1.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "TradingView"
+          ]
+        },
+        {
+          "title": "Tata Steel to open Rs 16,756 crore offer for 26% stake in APL Apollo Tubes on Jan 15 - The Economic Times",
+          "url": "https://news.google.com/rss/articles/CBMi7AFBVV95cUxPdm5OZVdLQmxLb3p5RjJ0MHp0UVlneXRLZ1lILWVNMkRkTWhZSXNZWS1DTHYwcl85RXpFR2RySUJiSG9UamZ5ZV9rbEY5RUgzcDNMY1VXdWZ6aHFhNFB6cC14MVdCQ0I2cjZsRGt0RzA5clRWb0dGWWE1cXlMc3h0WWg3TFNpaWVNSFUtOTVlLUNNb0J4MWN6MmlocU42R2NxNG82X0ItWDlwb1NZZnRhUmdrTk9uZFctdXVaYl9yNUwyR1M0RUdOMzUzbHZzWGNYR3QyX09uT3g1MVVPajkwdWxYVnplSGN6ZmpEV9IB8gFBVV95cUxNZGFRS2V1WlFCOTMyRVYwYWdaNmk2R09zNDNwX3BoNTdTZm5pT0t5NHdhQ2FwU21rekc5Wll1RVF4N0xUZkpfaTVoekFpamJOSk0xWElpSV81em5qd1E5dWpLRGJsekdBRmlBbFpNeXVybWJHaFpTUHpxOHdNdjJtbzlkdTVWNjllR3kySVU3aTBGNE1QcTVfVnlEWG0xV3V3cUFJaGVpa2tZSmVZVlk3dU5wQ29MTUxWcXN0TXg4VXJibV9Ha055ektmMEcwZWxHU3pXYXNPdFNvY3FzT3M0MTJlWmllcDNVWTBDMHVtTTRPdw?oc=5",
+          "source": "The Economic Times",
+          "publishedAtUtc": "2026-12-08T12:12:13.000Z",
+          "ageDays": 2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The Economic Times",
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "Tata Steel's ₹16,756 crore open offer for APL Apollo: Check dates, price and other key details, should you participate? - Livemint",
+          "url": "https://news.google.com/rss/articles/CBMikAJBVV95cUxPR0g0UzBSM0NqeHotV183dmNEam83UUw5UXBzclFyNnpweTZzdmxfby03SEU2Yi1mU1BMV0NCRmQzWTJTM2lidWlUZzRkcjB0MG4xb25ZRTc0MFFWWUo0OENKS0hkakRNS3F6QkhQU3llNnpvTU10S3BxT0E0RF9nTVIyQ2dwUWVtXzJ1ME91VllzelpkQVpFZ1dZNVpfRjdyeGtuVlRIQXlabWNfZzdxZVEyUTNsS1FRaVRzbllxMFlEdlJQTlJwaUt1RWdrQ082OUtUeVo5bm5FN0pmUmI1M0pUWUlMcU5TelcxVGVwLTRTQnBjaEV0M3pIZTZwQzI4emdMUGlabHV6dDdiZW91cNIBlgJBVV95cUxPRlBIaVgyRlM0OWRyN0pKWnB1SHJ6LWRqZ19HaVZaTC1Ba1dNc2UyQ182NXVCMUpWVm54eFMyelRfRmVDSmVZaG5RX0NhaERXa2NzWEhFeTNVczFHTklDQ2EtcF9wajc4NnRJeno5REZNX1gyUzZkODlJcEpqb2s1WlhmbURpMF9OWGJpNHNIV1dDTHNnWUtaOTlsVWRyRUhvVXAzZ1NjMDBMYjdxdkJPaVlsVDVxdkRoS2ZnZVJuUGRxTWRYSDVNbWxuc2JSeWpzTkhKbFYtNlA3U3JMQktvMU5qUWU3aWFpVmEzNE1IVXdxSk9VTEdhQTdaTWNXdlNNY2diaENaVUtZUXExX0NIZkRNSjFEdw?oc=5",
+          "source": "Livemint",
+          "publishedAtUtc": "2026-12-08T12:00:52.000Z",
+          "ageDays": 2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Livemint"
+          ]
+        },
+        {
+          "title": "Tata Steel to launch over ₹16,000 crore open offer for APL Apollo in January - The Hindu",
+          "url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxNYmVPM0pkd09Jd3NNMHViYzE1N0Q5MWRnYmJ1U2Q0bnpWZTI5cThSN1A3LXVHUXktSkZHa1d1bkFzaGRxYjJpZ2dmVEFIaHh2WDJSdldjeWstaENvMEVqVDhEbU5maEZVb3Q3a1hjWkhteFVhRjVMNUdVYUpaN2lhd3F1ZWxmb3pNZ2Y3VFpKSGJEVUpKam5OLUxicThYZkM1WTZlUXFkb2MtSWdpUThXeWowcDIzQ2prX1c2eW5wVFRLYzVuOXRz0gHOAUFVX3lxTE40TVoxREF0bkcySS1HTFpxMEo1dXhpbzJNUnp4blZUQ1JxRjZkby02R2dINENqOGU0SExkOGFhOG9GNEVhQ2lGRVdiLV9kWjYteWYtcUxhZ2tFekhCanBpUDZJYzZJQTQybVBvTG95aDJPd0dneWVjaThVTzlOTF9wZTVfRlVuV1RpcFZqV2RWRGRRbmpJNGt4dmkwbUd1aHZNVXptTlpoTVRtbUhJWFU2LTY0YUNYTFlLZEJ6QlZsbjJnd2k2WXpWX0ZkZ2d3?oc=5",
+          "source": "The Hindu",
+          "publishedAtUtc": "2026-12-08T16:50:47.000Z",
+          "ageDays": 1.8,
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The Hindu"
+          ]
+        },
+        {
+          "title": "Tata Sons IPO May Include Stake Sales by Tata Steel, Tata Motors, Tata Power and Indian Hotels as Talks Begin - Kotak Neo",
+          "url": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxOQ2t5QUwtLUl4NE5DZ1hTUFFWOTVPLTBDczdSbTV4NVZvQ0pXVXF3TS1IcVJFZWNZdUpzYW5tZVZSVUxBbHBpbmc2YlBGam00NkJBMThBbFlWNURWbHotMmlGdzhkVExhR2FQdmVKejMwaWd3cGk1TkkwZmhEV0dod25mMTYwRmdWbEJvVFBiS0I3Sm9fSTNXQkhOakhYT1JmNkhyWnpBNUNMd3ZVNVpSSFFsb2VBU25CdVVzaWdXWWMxbW9PNldaenBOUmpuY1hIREI1bGZR?oc=5",
+          "source": "Kotak Neo",
+          "publishedAtUtc": "2026-12-07T15:21:58.000Z",
+          "ageDays": 2.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kotak Neo"
+          ]
+        },
+        {
+          "title": "TATASTEEL Share Price Today - Tata Steel Stock Analysis - Equitypandit",
+          "url": "https://news.google.com/rss/articles/CBMiX0FVX3lxTFAzMFVLempaUGIxMlFwOGxlRnNmLTJzUzd4bHVXMDg3cFZjOVg0ZTlXNHNmREpEV3RldkNyTzVZZWVIZk9fRlRlMlh2NURHaE9pYUFQcmFiM3lNWFljUnhV?oc=5",
+          "source": "Equitypandit",
+          "publishedAtUtc": "2026-12-07T08:00:00.000Z",
+          "ageDays": 3.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Equitypandit"
+          ]
+        },
+        {
+          "title": "Top stocks to watch today: Tata Steel, Dr Reddy's, TVS Motor, Paras Defence, IEX and 10 others in focus on 4 December - Livemint",
+          "url": "https://news.google.com/rss/articles/CBMijgJBVV95cUxQQ3MweHQ4aDRtd2I1SWtsRmR5Q05ZVHc0Z2lGdkJJNW8zcDlKZWhpbG9LR01uVHBqaTR2VlI2QlZoR3RGclZ3T1pRc1JXVFZIRDJkakhNc0xudURHdWUxeGVJVGRtVGV6TVpHcmw5UlBqOHVXSnRDS0NWVHotNzNuamFRTkI4a1FSaTF4N3p5RVN5UFk3RkpFUlZ5cGxoUHliUEVIcUgtekxPZ3pjQVA0X3hPYnJJcnVrdzFzVkFWN0pqOGFwMmpTSEVYS3Rsc2gyUWk2OElOTEZEVUFQTzN2dXNXWEtCbTBibmw5T3VGU2xJTmozR0YteUNQdGdrdHRrUEVTWllMYVpCVGhGNVHSAZMCQVVfeXFMT1FRMTZNMi1wamNRdmJkUnNHc2p2Z2ZnVk1NclFLZHVnTDUxMkFLTTNKTGl2Y2VLTEVzYW1QVEVhNFVIeGJrYlJ6LUxkN1VjVHJwMENUVnBXcTdfUi1IX2pDN3ZYVnI5cnR5YUtZWTZEXzBKcUYzMlpFYU10UXl2RGxydHVNUmdKWGsweFdleG5BVkt4dGJNRkJBdlFGanlSTGJqMllyOGk4cHF3WU5DRjlYSlJQWlExNy1iR0lqMV9lN011LUZLbFdlS2NzakQ2cXEtSmlOU05lWE5VUzR1cHctTThHdElfdWp5Tkh2aGttSVhXS3VlejJBSmhuZVlRS0w5clVvTE1KU1F0NFlSOUpiQTA?oc=5",
+          "source": "Livemint",
+          "publishedAtUtc": "2026-12-04T03:16:35.000Z",
+          "ageDays": 6.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Livemint"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "04-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Copy of Newspaper Publication",
+          "details": "Tata Steel Limited has informed the Exchange about Newspaper Advertisement   Disclosure under Regulation 30 of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_04122026172954_BSENSE.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "03-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Acquisition",
+          "details": "Tata Steel Limited has informed the Exchange about disclosure under Regulations 30, 51, Schedule III and other applicable provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_03122026213658_Reg_30_-_WOS_of_mjunction.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "02-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Resignation of Director/KMP/SMP",
+          "details": "Tata Steel Limited has informed the Exchange about Resignation of Director/KMP/SMP",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/TATASTEEL_ROID_105526_KMP_Doc.zip",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "02-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Resignation of Director/KMP/SMP",
+          "details": "Tata Steel Limited has informed the Exchange about Resignation of Director/KMP/SMP",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/TATASTEEL_ROID_105523_KMP_Doc.zip",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "02-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Change in Management",
+          "details": "Tata Steel Limited has informed the Exchange about change in Management",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_02122026202628_BSENSE.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Update to Open Offer",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026175930_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Termination of SPA entered on November 22, 2026 for sale of stake of Tata Steel Colors Private Limited to APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026175644_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Press Release",
+          "details": "Tata Steel Limited has informed the Exchange regarding a press release dated December 01, 2026, titled \"Tata Steel Revises Transaction Terms for APL Apollo Tubes while Remaining Committed to Building an Indian Downstream Powerhouse\".",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026175045_BSENSE_Combined_Signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Termination of Business Transfer Agreement entered on November 22, 2026 between Tata Steel Limited and APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026174459_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Acquisition",
+          "details": "Tata Steel Limited has informed the Exchange about Amendment to SPA entered on November 23, 2026 executed between Tata Steel Limited, S Gupta Holding Private Limited and APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026173747_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Outcome of Board Meeting",
+          "details": "Tata Steel Limited has informed the Exchange regarding Outcome of Board Meeting held on December 01, 2026.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026173409_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Intimation of Schedule of Analyst / Institutional Investor Meeting under the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015, as amended",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026160927_BSENSEANALYSTCALL_Signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "29-Nov-202",
+          "symbol": "TATASTEEL",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Board Meeting and update on Open Offer for APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SAKSHIKAPUR_29112026210024_BSENSE.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "25-Nov-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Updates",
+          "details": "Tata Steel Limited has Submitted to the Exchange a copy of Disclosure under Regulation 18 (6) of the Securities and Exchange Board of India (Substantial Acquisition of Shares and Takeovers) Regulations, 2011.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/team_sandeshc_25112026114630_Tata.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "23-Nov-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Acquisition",
+          "details": "Tata Steel Limited has informed the Exchange about Acquisition of equity stake in APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_23112026201346_BSENSE_Reg30.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-10T12:16:39.156Z"
     }
   }
 }
