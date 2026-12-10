@@ -2040,3 +2040,11 @@ Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ES
 - The outer recommendation/pre-analysis/ranking call graph is not yet fully enumerated. This dependency map is limited to the NsePipelineEngine path; no full-universe stage counts or complete replay claim is made. Full replay and Google AI Studio runtime correlation remain OPEN.
 - Detail: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
 - No production code, selection rules, thresholds, ranking, or market data changed.
+
+
+### Module 12 — My Swing Radar call-path trace (2026-12-10)
+- Verified current-main call path: `NsePipelineEngine.getSwingRadarSummary()` → `computeSwingRadarSummary()`. The caller explicitly supplies actual screener rows, fundamental profiles, histories, Nifty bars, catalyst events, cached news URLs, and the current NSE security-master map from the pipeline instance.
+- Swing Radar applies the liquid-universe helper and strict `STRONG_PASS` fundamental gate; sector ranks depend on stock history, Nifty returns, and provider-sector labels. Cached catalyst/news evidence feeds event risk and positive-catalyst flags.
+- If no explicit `macroDashboard` is supplied, the caller invokes live `getOpenMacroAndNewsDashboard()`; that path can fetch external macro/news data and reads `data/research/bot_yahoo_cache.json` for 200-DMA breadth. Deterministic replay must inject the same frozen macro-dashboard object into both variants and preserve all other supplied maps/inputs.
+- This traces the My Swing Radar calculation path but does not constitute a completed full-universe replay. Full same-input replay and Google AI Studio runtime correlation remain OPEN. No production logic or scanner rules changed.
+- Detail: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
