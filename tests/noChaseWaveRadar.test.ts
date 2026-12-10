@@ -117,6 +117,38 @@ function generateMockBars(count: number, opts?: { dryUpLast5?: boolean }): Daily
 }
 
 test('No-Chase Wave Radar Helper & Threshold Audit', async (t) => {
+  await t.test('0. Fails closed without EMA21 and calculates distance below EMA21 accurately', () => {
+    const missingEma = createMockScreenerRow({ symbol: 'NOEMA', ema21: null });
+    const belowEma = createMockScreenerRow({
+      symbol: 'BELOWEMA',
+      closePrice: 95,
+      ema21: 100,
+      aboveEma21: false,
+      qualityTier: 'PULLBACK_SUPPORT',
+      swingTier: 'TIER_2_ACCUMULATION',
+    });
+    const results = filterNoChaseWaveSetups([missingEma, belowEma]);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].symbol, 'BELOWEMA');
+    assert.equal(results[0].ema21, 100);
+    assert.equal(results[0].distFromEma21Pct, -5);
+  });
+
+  await t.test('0b. Refuses to build a Paper BUY payload for a DO NOT CHASE setup', () => {
+    const row = createMockScreenerRow({
+      symbol: 'ABOVECAP',
+      closePrice: 105.5,
+      ema21: 100,
+      aboveEma21: true,
+    });
+    const [item] = filterNoChaseWaveSetups([row]);
+    assert.equal(item.isDoNotChase, true);
+    assert.throws(
+      () => buildNoChasePaperBuyPayload(item, 'BULLISH'),
+      /Paper BUY blocked: this setup is marked DO NOT CHASE/
+    );
+  });
+
   await t.test('1. Rejects overextended stocks (OVEREXTENDED_CHASE or distFromEma21 > 6%)', () => {
     const normalRow = createMockScreenerRow({ symbol: 'NORMAL', closePrice: 103.0, ema21: 100.0, isOverextended: false });
     const extendedByFlag = createMockScreenerRow({
