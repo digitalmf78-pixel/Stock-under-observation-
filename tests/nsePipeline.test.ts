@@ -576,9 +576,9 @@ describe('Historical backfill and live pipeline integration', () => {
           date,
           symbol: 'SHORTIPOTEST',
           prevClose: null,
-          open: null,
-          high: null,
-          low: null,
+          open: 100 + idx,
+          high: 101 + idx,
+          low: 99 + idx,
           avgPrice: null,
           turnoverLacs: null,
           delivQty: null,
@@ -809,5 +809,96 @@ describe('Historical backfill and live pipeline integration', () => {
       'She said "Hi"',
       '100',
     ]);
+  });
+});
+
+
+describe('technical history continuity with selected-series isolation', () => {
+  it('resets across unavailable/invalid archive sessions while keeping other valid series out of indicators', () => {
+    const engine = Object.create(NsePipelineEngine.prototype) as NsePipelineEngine;
+    const internals = engine as unknown as {
+      bhavcopyAudit: {
+        expectedTradingSessionDates: string[];
+        validDates: string[];
+      } | null;
+      sessionDates: string[];
+      getTechnicalTradedHistory: (
+        history: Array<Record<string, unknown>>,
+        asOfDate: string,
+        expectedSeries: string
+      ) => Array<Record<string, unknown>>;
+    };
+    const sessions = Array.from(
+      { length: 25 },
+      (_, idx) => `2026-01-${String(idx + 1).padStart(2, '0')}`
+    );
+    const bars = sessions.map((date) => ({
+      date,
+      symbol: 'TECHTEST',
+      series: 'EQ',
+      prevClose: 100,
+      open: 100,
+      high: 102,
+      low: 98,
+      close: 101,
+      avgPrice: 101,
+      volume: 1000,
+      turnoverLacs: 1.01,
+      trades: 10,
+      delivQty: 600,
+      delivPct: 60,
+    }));
+    const asOfDate = sessions[sessions.length - 1];
+
+    internals.bhavcopyAudit = {
+      expectedTradingSessionDates: sessions,
+      validDates: sessions.filter((date) => date !== sessions[10]),
+    };
+    internals.sessionDates = internals.bhavcopyAudit.validDates;
+    const afterMissingFile = internals.getTechnicalTradedHistory(bars, asOfDate, 'EQ');
+    assert.equal(afterMissingFile.length, 14);
+    assert.equal(afterMissingFile[0].date, sessions[11]);
+
+    internals.bhavcopyAudit = { expectedTradingSessionDates: sessions, validDates: sessions };
+    internals.sessionDates = sessions;
+    const validNoTradeGap = internals.getTechnicalTradedHistory(
+      bars.filter((bar) => bar.date !== sessions[10]),
+      asOfDate,
+      'EQ'
+    );
+    assert.equal(validNoTradeGap.length, 24);
+
+    const mixedSeriesHistory = bars.map((bar, idx) =>
+      idx === 10 ? { ...bar, series: 'BE' } : bar
+    );
+    const eqOnlyHistory = internals.getTechnicalTradedHistory(
+      mixedSeriesHistory,
+      asOfDate,
+      'EQ'
+    );
+    assert.equal(eqOnlyHistory.length, 24);
+    assert.ok(eqOnlyHistory.every((bar) => bar.series === 'EQ'));
+
+    const conflictingHistory = bars.map((bar, idx) =>
+      idx === 10 ? { ...bar, series: 'UNKNOWN' } : bar
+    );
+    const afterConflict = internals.getTechnicalTradedHistory(
+      conflictingHistory,
+      asOfDate,
+      'EQ'
+    );
+    assert.equal(afterConflict.length, 14);
+    assert.equal(afterConflict[0].date, sessions[11]);
+
+    const malformedHistory = bars.map((bar, idx) =>
+      idx === 10 ? { ...bar, high: 97 } : bar
+    );
+    const afterMalformedBar = internals.getTechnicalTradedHistory(
+      malformedHistory,
+      asOfDate,
+      'EQ'
+    );
+    assert.equal(afterMalformedBar.length, 14);
+    assert.equal(afterMalformedBar[0].date, sessions[11]);
   });
 });
