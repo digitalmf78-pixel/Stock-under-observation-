@@ -1405,15 +1405,16 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           {plan.suggestedQuantity} {ui.shares}
                         </div>
                         <div className="text-[10px] text-slate-500 font-sans">
+                          {plan.maxRiskInr !== undefined
+                            ? `Actual Risk ₹${plan.maxRiskInr.toLocaleString('en-IN')}`
+                            : ui.maxRiskNote}
                           {plan.positionSizeMultiplier !== undefined &&
-                          plan.positionSizeMultiplier <= 0
-                            ? ui.cashProtectionQtyNote
+                            plan.positionSizeMultiplier <= 0
+                            ? ` · ${ui.cashProtectionQtyNote}`
                             : plan.positionSizeMultiplier !== undefined &&
                                 plan.positionSizeMultiplier < 1
-                              ? `${Math.round(plan.positionSizeMultiplier * 100)}% ${ui.regimeScaleTag} (${plan.baseSuggestedQuantity ?? plan.suggestedQuantity} → ${plan.suggestedQuantity})`
-                              : plan.maxRiskInr !== undefined
-                                ? `Max Risk ₹${plan.maxRiskInr.toLocaleString('en-IN')}`
-                                : ui.maxRiskNote}
+                              ? ` · ${Math.round(plan.positionSizeMultiplier * 100)}% ${ui.regimeScaleTag} (${plan.baseSuggestedQuantity ?? plan.suggestedQuantity} → ${plan.suggestedQuantity})`
+                              : null}
                         </div>
                       </div>
 
