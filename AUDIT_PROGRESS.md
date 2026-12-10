@@ -1961,3 +1961,14 @@ Status: AUDIT LEDGER COMMIT CI #968 PASS; MODULE 12 RUNTIME / FULL-UNIVERSE EVID
 - PR #55 merged after exact-head CI and focused workflow passed. Main CI run 48557798537 SUCCESS (NSE Security Master validation, Typecheck, Lint, unit/regression tests, Build); focused EMA21 / RSI14 run 48557798508 SUCCESS (independent build and focused tests).
 - Merge commit: 363ff098fb560e34b93cefe652e9e56300dccbf7. Audit detail: audits/module-10-stock-action-plan-risk-integrity-2026-12-10.md (audit record commit 1741bba314dc3c5dcf2313e6cac040270c56dd46).
 - Status: FIX MERGED; EXACT-HEAD FULL CI + FOCUSED CI GREEN. Do not repeat this follow-up unless the relevant files/dependencies change, a regression appears, or the user explicitly requests re-audit. Google AI Studio sync/runtime verification remains NOT DONE.
+
+
+## Legacy PR cleanup — 2026-12-10
+
+- Closed stale / out-of-scope legacy PRs after rechecking their current open state:
+  - PR #9 closed: stale Bhavcopy branch is superseded/overlaps later current-main archive validation; not merged.
+  - PR #26 closed: changes FINAL ENTRY fundamental selection gates, outside the current no-rule-change authorization; not merged.
+  - PR #30 closed: introduces a historical event-study feature, outside the current no-new-features scope; not merged.
+- No source code, selection rules, thresholds, or archive data changed in this cleanup.
+- PR #55 Stock Action Plan integrity follow-up remains merged at 363ff098fb560e34b93cefe652e9e56300dccbf7.
+- Status: no legacy open PRs remain from the prior #9/#26/#30 inventory. Module 12 full candidate-universe impact and AI Studio runtime Reload/archive correlation gates remain OPEN.
