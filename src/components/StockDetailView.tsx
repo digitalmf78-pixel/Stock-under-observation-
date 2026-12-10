@@ -2216,13 +2216,13 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   <div>
                     <div className="text-slate-500">Deliv % &amp; Qty Ratio</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                      {data.summary.delivPer !== null ? `${data.summary.delivPer.toFixed(1)}%` : '—'}{' '}
+                      {data.summary.delivPer !== null && data.summary.delivPer !== undefined ? `${data.summary.delivPer.toFixed(1)}%` : '—'}{' '}
                       <span className="text-blue-700">
-                        ({data.summary.delivQtyRatio !== null ? `${data.summary.delivQtyRatio.toFixed(2)}x` : '—'})
+                        ({data.summary.delivQtyRatio !== null && data.summary.delivQtyRatio !== undefined ? `${data.summary.delivQtyRatio.toFixed(2)}x` : '—'})
                       </span>
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      Deliv Val: {data.summary.delivValueCr !== null ? `₹${data.summary.delivValueCr.toFixed(2)} Cr` : '—'}
+                      Deliv Val: {data.summary.delivValueCr !== null && data.summary.delivValueCr !== undefined ? `₹${data.summary.delivValueCr.toFixed(2)} Cr` : '—'}
                     </div>
                   </div>
                   <div>
@@ -2232,28 +2232,28 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                         data.summary.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-900'
                       }`}
                     >
-                      {data.summary.rvol !== null ? `${data.summary.rvol.toFixed(2)}x` : 'WAIT'} ({data.summary.rvolBand})
+                      {data.summary.rvol !== null && data.summary.rvol !== undefined ? `${data.summary.rvol.toFixed(2)}x` : 'WAIT'} ({data.summary.rvolBand})
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      10D U/D: {data.summary.upDownVolRatio10d !== null ? `${data.summary.upDownVolRatio10d.toFixed(2)}x` : '—'}
+                      10D U/D: {data.summary.upDownVolRatio10d !== null && data.summary.upDownVolRatio10d !== undefined ? `${data.summary.upDownVolRatio10d.toFixed(2)}x` : '—'}
                     </div>
                   </div>
                   <div>
                     <div className="text-slate-500">EMA 21 / 44 &amp; RSI(14)</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                      {data.summary.ema21 !== null ? `₹${data.summary.ema21.toFixed(1)}` : '—'} /{' '}
+                      {data.summary.ema21 !== null && data.summary.ema21 !== undefined ? `₹${data.summary.ema21.toFixed(1)}` : '—'} /{' '}
                       <span className="text-violet-700">
-                        {data.summary.ema44 !== null ? `₹${data.summary.ema44.toFixed(1)}` : '—'}
+                        {data.summary.ema44 !== null && data.summary.ema44 !== undefined ? `₹${data.summary.ema44.toFixed(1)}` : '—'}
                       </span>
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      RSI: {data.summary.rsi14 !== null ? data.summary.rsi14.toFixed(1) : '—'}
+                      RSI: {data.summary.rsi14 !== null && data.summary.rsi14 !== undefined ? data.summary.rsi14.toFixed(1) : '—'}
                     </div>
                   </div>
                   <div>
                     <div className="text-slate-500">ATR(14) &amp; Stop</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                      {data.summary.atrPct !== null ? `${data.summary.atrPct.toFixed(2)}%` : '—'}
+                      {data.summary.atrPct !== null && data.summary.atrPct !== undefined ? `${data.summary.atrPct.toFixed(2)}%` : '—'}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
                       1.5x ATR Stop: {data.summary.suggestedStopLoss !== null ? `₹${data.summary.suggestedStopLoss}` : '—'}
@@ -2266,12 +2266,12 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                         data.summary.liquidityPass ? 'text-emerald-700' : 'text-rose-700'
                       }`}
                     >
-                      {data.summary.avgTurnover20DCr !== null
+                      {data.summary.avgTurnover20DCr !== null && data.summary.avgTurnover20DCr !== undefined
                         ? `₹${data.summary.avgTurnover20DCr.toFixed(2)} Cr`
                         : '—'}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      35D High: {data.summary.distFrom35dHighPct !== null ? `${data.summary.distFrom35dHighPct.toFixed(1)}%` : '—'}
+                      35D High: {data.summary.distFrom35dHighPct !== null && data.summary.distFrom35dHighPct !== undefined ? `${data.summary.distFrom35dHighPct.toFixed(1)}%` : '—'}
                     </div>
                   </div>
                 </div>
@@ -2559,7 +2559,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   <div className="py-2 flex justify-between">
                     <dt className="text-slate-500">Dividend Yield</dt>
                     <dd className="font-mono text-slate-900">
-                      {data.fundamentals.dividendYieldPct !== null
+                      {data.fundamentals.dividendYieldPct !== null && data.fundamentals.dividendYieldPct !== undefined
                         ? `${data.fundamentals.dividendYieldPct.toFixed(2)}%`
                         : '—'}
                     </dd>
@@ -2567,7 +2567,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   <div className="py-2 flex justify-between">
                     <dt className="text-slate-500">Promoter Holding</dt>
                     <dd className="font-mono text-slate-900">
-                      {data.fundamentals.promoterHoldingPct !== null
+                      {data.fundamentals.promoterHoldingPct !== null && data.fundamentals.promoterHoldingPct !== undefined
                         ? `${data.fundamentals.promoterHoldingPct.toFixed(2)}%`
                         : '—'}
                     </dd>
@@ -2575,11 +2575,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   <div className="py-2 flex justify-between">
                     <dt className="text-slate-500">FII / DII Holding</dt>
                     <dd className="font-mono text-slate-900">
-                      {data.fundamentals.fiiHoldingPct !== null
+                      {data.fundamentals.fiiHoldingPct !== null && data.fundamentals.fiiHoldingPct !== undefined
                         ? `${data.fundamentals.fiiHoldingPct.toFixed(1)}%`
                         : '—'}{' '}
                       /{' '}
-                      {data.fundamentals.diiHoldingPct !== null
+                      {data.fundamentals.diiHoldingPct !== null && data.fundamentals.diiHoldingPct !== undefined
                         ? `${data.fundamentals.diiHoldingPct.toFixed(1)}%`
                         : '—'}
                     </dd>
@@ -2950,7 +2950,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       <div className="bg-emerald-50/40 border border-emerald-200 rounded-md p-2.5">
                         <div className="text-[10px] font-sans text-emerald-800 font-medium">Upward Burst %</div>
                         <div className="text-base font-bold text-emerald-700 mt-0.5 tabular-nums">
-                          {burstProfile.upwardNorm !== null ? `Up ${burstProfile.upwardNorm.toFixed(1)}%` : 'N/A'}
+                          {burstProfile.upwardNorm !== null && burstProfile.upwardNorm !== undefined ? `Up ${burstProfile.upwardNorm.toFixed(1)}%` : 'N/A'}
                         </div>
                         <div className="text-[10px] text-slate-600">
                           {burstProfile.upwardSharePct !== null
@@ -2961,7 +2961,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       <div className="bg-rose-50/40 border border-rose-200 rounded-md p-2.5">
                         <div className="text-[10px] font-sans text-rose-800 font-medium">Downward Burst %</div>
                         <div className="text-base font-bold text-rose-700 mt-0.5 tabular-nums">
-                          {burstProfile.downwardNorm !== null ? `Down ${burstProfile.downwardNorm.toFixed(1)}%` : 'N/A'}
+                          {burstProfile.downwardNorm !== null && burstProfile.downwardNorm !== undefined ? `Down ${burstProfile.downwardNorm.toFixed(1)}%` : 'N/A'}
                         </div>
                         <div className="text-[10px] text-slate-600">
                           {burstProfile.downwardSharePct !== null
@@ -2980,7 +2980,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                                 : 'text-slate-800'
                           }`}
                         >
-                          {burstProfile.netNorm !== null
+                          {burstProfile.netNorm !== null && burstProfile.netNorm !== undefined
                             ? `${burstProfile.netNorm >= 0 ? '+' : ''}${burstProfile.netNorm.toFixed(1)}%`
                             : 'N/A'}
                         </div>
