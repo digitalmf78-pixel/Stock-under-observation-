@@ -10,6 +10,7 @@ Read-only trace of the existing Swing Radar response fields into the UI, followe
 - Unavailable Brent and DXY bias values previously fell through to manageable/supportive labels. They now render `N/A`.
 - Missing Nifty EMA20 direction previously fell through to “below EMA20”; it now renders `N/A`.
 - Missing USD/INR monthly change previously displayed “Stable”; it now renders `N/A`.
+- Missing 1M/3M relative-strength values previously received positive (green) styling because null was coerced to zero; unavailable values now use neutral styling.
 - Missing India VIX previously received a “Normal” label; it now renders `N/A`. The existing high-risk decision remains strictly >20; the normal/manageable label was aligned to the existing ≤20 branch without changing that decision.
 
 ## Source trace
