@@ -2056,4 +2056,4 @@ Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ES
 - Regression tests added for missing ATR/EMA, risk/capital caps, regime scaling, and U-Turn Target 2 R:R.
 - No stock-selection thresholds, tiers, fundamental gates, scoring, or ranking logic changed. Google AI Studio sync/runtime verification remains user-side after merge.
 - Detail: `audits/my-swing-radar-trade-plan-integrity-2026-12-10.md`.
-- PR #56 CI validation pending final completion.
+- PR #56 merged to `main` at `0d7d5bdc30251a17da5c580fd49fbf6b78dbd0bb`. Exact-head CI #1011 PASS (NSE Security Master, Typecheck, Lint, unit/regression tests, Build); focused Paper Trading #226 PASS; focused EMA21/RSI14 #448 PASS.
