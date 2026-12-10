@@ -60,10 +60,6 @@ export const NoChaseWaveRadarView: React.FC<NoChaseWaveRadarViewProps> = ({
     typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'TABLE' : 'CARDS'
   );
   const [page, setPage] = useState(1);
-  const [viewMode, setViewMode] = useState<'TABLE' | 'CARDS'>(() =>
-    typeof window !== 'undefined' && window.innerWidth >= 1024 ? 'TABLE' : 'CARDS'
-  );
-  const [page, setPage] = useState(1);
 
   const fetchScreenerData = async () => {
     setLoading(true);
@@ -129,18 +125,6 @@ export const NoChaseWaveRadarView: React.FC<NoChaseWaveRadarViewProps> = ({
       return matchQ && matchQuality;
     });
   }, [items, filterQuery, selectedQuality]);
-
-  const pageSize = viewMode === 'TABLE' ? 50 : 24;
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pagedItems = useMemo(() => {
-    const start = (safePage - 1) * pageSize;
-    return filteredItems.slice(start, start + pageSize);
-  }, [filteredItems, safePage, pageSize]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [filterQuery, selectedQuality, viewMode]);
 
   useEffect(() => {
     setPage(1);
