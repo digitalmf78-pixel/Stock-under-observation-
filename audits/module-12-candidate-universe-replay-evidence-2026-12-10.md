@@ -79,3 +79,21 @@ A second read-only inventory checked whether the current checked-in data can ser
 **Next valid path:** preserve one immutable input bundle (all Bhavcopy sessions, security master, trading calendar, thresholds, fundamentals, XBRL/free-source caches, overrides, sector mappings, and any ranking dependencies); run both code variants against that exact bundle; capture counts and symbol-level deltas at each deterministic stage. Keep AI/live quote-dependent V3 analysis separate from deterministic candidate selection. If a complete frozen bundle cannot be produced, retain the full-universe replay gate as OPEN.
 
 No production source, scanner rule, threshold, ranking, archived market data, or runtime setting was changed by this inspection.
+
+
+## Read-only replay dependency map — NsePipelineEngine (2026-12-10)
+
+Inspected the current-main implementation of `NsePipelineEngine.ensureLoadedAsync()`, `loadPipelineAsync()`, `loadBhavcopiesAndBuildScreenerAsync()`, and `buildScreenerRowForSymbol()`. The engine's `rootDir` is passed through its core input readers. The following files/directories are direct dependencies of the engine's screener-row build and/or persisted-signal lifecycle:
+
+- Market sessions / prices: `data/inputs/nse_trading_calendar.json`; all validated dated files in `data/cache/delivery/sec_bhavdata_full_*.csv`.
+- Universe / fundamentals: `data/inputs/nse_security_master.json`, `data/inputs/fundamental_thresholds.json`, `data/inputs/fundamental_metrics.csv`, `data/research/fundamental_free_source_cache.csv`, `data/research/live_fundamental_overrides.json`, `data/research/indian_fundamentals_cache.json`, `data/research/bot_screener_cache.json`, and `data/research/bse_scrip_map.json`.
+- Filing / benchmark / event evidence: `outputs/v8_official_financial_results_filings.csv`, `data/research/nifty50_benchmark_cache.json`, `data/research/catalysts_cache.json`, and `data/research/daily_stock_news_cache.json`.
+- Persisted signal state read by initialization: `data/signal_history/signal_log.csv`, `data/signal_history/signal_session_status.json`, and the dated files under `data/signal_history/sessions/`.
+
+The screener-row builder consumes selected-series Bhavcopy history, archive continuity/session calendar, fundamental profiles and freshness, XBRL filing history, BSE mapping evidence, cached catalyst/news events, Nifty benchmark history, and latest persisted/generated signal context. Thus a reproducible pipeline snapshot must include these inputs, not only the 220 Bhavcopy CSVs.
+
+Isolation observation: the engine's direct readers shown above accept/use its `rootDir`; the Indian-fundamentals and stock-news cache loaders explicitly read the supplied root when it differs from `process.cwd()`. However, initialization also reads and may write signal-session state (including generating missing sessions). Each replay variant therefore needs its own writable clone of the same immutable input bundle, with output/state changes captured separately. Do not run both variants sequentially against one mutable directory.
+
+Scope limit: this is a verified dependency map for the `NsePipelineEngine` screener-row and signal initialization path, not proof that every dependency of the outer recommendation/pre-analysis/ranking function has been enumerated. The full call graph for the recommendation layer, its sector/ranking inputs, and any AI/live-quote-dependent analysis still needs separate verification. No full-universe replay or stage counts are claimed. Replay gate remains OPEN until that call graph and a byte-identical complete bundle are established.
+
+No production source, scanner rules, thresholds, scoring, ranking, archive data, or runtime settings were changed.
