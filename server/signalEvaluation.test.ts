@@ -442,6 +442,24 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
       assert.equal(skipA0.watchlistStatus, 'SKIP');
       assert.ok(skipA0.skipReasons.includes('Sector FAIL'));
       assert.ok(skipA0.skipReasons.includes('Score < 70'));
+
+      const expectedSkipReasonCounts = new Map<string, number>();
+      for (const row of rows.filter((item) => item.watchlistStatus === 'SKIP')) {
+        for (const reason of row.skipReasons) {
+          expectedSkipReasonCounts.set(reason, (expectedSkipReasonCounts.get(reason) ?? 0) + 1);
+        }
+      }
+      const actualSkipReasonCounts = new Map(
+        summary.rejectionBreakdown.map((item) => [item.reason, item.count])
+      );
+      assert.deepEqual(
+        [...actualSkipReasonCounts.entries()].sort(([a], [b]) => a.localeCompare(b)),
+        [...expectedSkipReasonCounts.entries()].sort(([a], [b]) => a.localeCompare(b))
+      );
+      assert.ok(
+        !summary.rejectionBreakdown.some((item) => item.reason.includes('WAIT_FOR_DATA')),
+        'WAIT_FOR_DATA diagnostics must not be counted as SKIP rejections'
+      );
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
