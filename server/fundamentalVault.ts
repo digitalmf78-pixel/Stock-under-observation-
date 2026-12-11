@@ -338,7 +338,7 @@ function hasVerifiedNonYahooSource(profile: Partial<FundamentalProfile> | undefi
   return { hasValidSource: false, hasQuarantinedYahooOnly: mentionsYahoo };
 }
 
-function getMetricOrSecondary(
+export function getMetricOrSecondary(
   profile: Partial<FundamentalProfile>,
   key: SevenMetricKey
 ): number | null {

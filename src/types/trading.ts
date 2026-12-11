@@ -2,6 +2,12 @@ export type DeliveryCategory = 'A_AND_B' | 'A_ONLY' | 'B_ONLY' | 'NONE' | 'WAIT_
 export type RvolBand = 'HIGH' | 'LOW' | 'WAIT_FOR_DATA';
 export type LiquidityTier = 'STRONG' | 'MODERATE' | 'LOW' | 'BELOW_MIN' | 'WAIT_FOR_DATA';
 
+export type PriceEmaSignalTag =
+  | 'PRICE_CROSS_EMA21'
+  | 'EMA21_RETEST_BOUNCE'
+  | 'PRICE_CROSS_EMA44'
+  | 'EMA44_RETEST_BOUNCE';
+
 export type AccumulationStageCategory =
   | 'EARLY ACCUMULATION'
   | 'BREAKOUT CONFIRMATION'
@@ -52,7 +58,7 @@ export interface ScreenerFilterPatch {
   fundamental?: string;
   freshness?: FundamentalFreshness | 'ALL';
   cap?: 'ALL' | MarketCapCategory;
-  emaCross?: 'ALL' | 'BULLISH_ALIGNED' | 'RECENT_CROSS' | 'BELOW';
+  emaCross?: 'ALL' | 'BULLISH_ALIGNED' | 'RECENT_CROSS' | 'BELOW' | 'PRICE_CROSS_EMA21' | 'EMA21_RETEST_BOUNCE' | 'PRICE_CROSS_EMA44' | 'EMA44_RETEST_BOUNCE';
   watchlistOnly?: boolean;
   upcomingResultsOnly?: boolean;
   sort?: string;
@@ -234,6 +240,13 @@ export interface FundamentalProfile {
   resultDateSource?: string;
   resultDateUpdatedUtc?: string;
   quarterlyHistory?: QuarterlyFinancialPoint[];
+  shareholdingQuarters?: Array<{
+    period?: string;
+    promoterPct?: number | null;
+    fiiPct?: number | null;
+    diiPct?: number | null;
+    mfPct?: number | null;
+  }>;
   companyName?: string;
   instrumentType?: string;
   metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
@@ -302,6 +315,11 @@ export interface SignalLogEntry {
   marketCapCategory?: MarketCapCategory;
   ema21AboveEma44?: boolean | null;
   ema21Cross44Bullish?: boolean | null;
+  priceCrossEma21?: boolean | null;
+  ema21RetestBounce?: boolean | null;
+  priceCrossEma44?: boolean | null;
+  ema44RetestBounce?: boolean | null;
+  priceEmaTags?: PriceEmaSignalTag[];
   accumulationStage?: AccumulationStageEvaluation;
   marketSectorAlignment?: MarketSectorAlignment;
   qualityTier?: QualitySetupTier;
@@ -626,6 +644,13 @@ export interface ScreenerRow {
   ema21AboveEma44: boolean | null;
   ema21Cross44Bullish: boolean | null;
   ema21Cross44DaysAgo: number | null;
+  priceCrossEma21?: boolean | null;
+  ema21RetestBounce?: boolean | null;
+  priceCrossEma44?: boolean | null;
+  ema44RetestBounce?: boolean | null;
+  priceEmaTags?: PriceEmaSignalTag[];
+  ema21BreakoutDaysAgo?: number | null;
+  ema44BreakoutDaysAgo?: number | null;
   marketCapInr: number | null;
   marketCapCr: number | null;
   marketCapCategory: MarketCapCategory;
@@ -968,6 +993,7 @@ export interface StockDetailData {
       ema50?: number | null;
       rvol?: number | null;
       rsi14?: number | null;
+      isLiveProvisional?: boolean;
     }
   >;
   fundamentals: FundamentalProfile | null;
@@ -2112,6 +2138,7 @@ export interface LiveStockQuote {
   livePrice: number | null;
   prevClose: number | null;
   changePct: number | null;
+  dayOpen?: number | null;
   dayHigh: number | null;
   dayLow: number | null;
   volume: number | null;
@@ -2757,6 +2784,11 @@ export interface SwingRadarItem {
   ema200?: number | null;
   distFromEma21Pct: number | null;
   distFrom35dHighPct: number | null;
+  priceCrossEma21?: boolean | null;
+  ema21RetestBounce?: boolean | null;
+  priceCrossEma44?: boolean | null;
+  ema44RetestBounce?: boolean | null;
+  priceEmaTags?: PriceEmaSignalTag[];
   uTurnStatus?: UTurnStatus | null;
   isVolumeCompressed: boolean;
   compressionDetail: string;
@@ -2802,6 +2834,14 @@ export interface SwingRadarSummary {
     breakoutCount: number;
     resultRiskBlocked: number;
     redFlagBlocked: number;
+  };
+  filteredTotal?: number;
+  filteredCounts?: {
+    total: number;
+    activeActionableSetups: number;
+    uTurnCount: number;
+    pullbackCount: number;
+    breakoutCount: number;
   };
   setupWinRates?: Partial<
     Record<

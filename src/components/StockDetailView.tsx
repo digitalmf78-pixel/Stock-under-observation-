@@ -58,7 +58,7 @@ import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
 import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
-import { fromStockActionPlan, selectLatestTradedSeriesHistory, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
+import { fromStockActionPlan, mergeLiveProvisionalCandle, selectLatestTradedSeriesHistory, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import { calculateWilderAtrSeries } from '../utils/wilderAtr';
 import {
   detectRsiDivergences,
@@ -142,6 +142,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const chartHistory = useMemo(
     () => (data ? selectLatestTradedSeriesHistory(data.history) : []),
     [data?.history]
+  );
+
+  const chartHistoryWithLiveCandle = useMemo(
+    () => mergeLiveProvisionalCandle(chartHistory, liveQuote).history,
+    [chartHistory, liveQuote]
   );
 
   const rsiDivergence = useMemo(
@@ -1430,8 +1435,10 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               {chartOverlayMode === 'CANDLESTICK' ? (
                 <BhavcopyCandlestickChart
                   symbol={data.summary.symbol}
-                  history={data.history}
+                  history={chartHistoryWithLiveCandle}
                   levels={candlestickLevels}
+                  onRefreshLiveCandle={() => void loadLiveQuote(data.summary.symbol, true)}
+                  liveCandleRefreshing={liveQuoteLoading}
                 />
               ) : chartModel && activePoint ? (
                 <>

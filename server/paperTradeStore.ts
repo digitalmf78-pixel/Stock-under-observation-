@@ -18,9 +18,12 @@ import { loadNseTradingCalendar, toIstDateIso } from './liveFetcher.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import {
   evaluateQuoteFreshness,
+  extractQuoteTimestamp,
   NSE_SPECIAL_SESSIONS,
   NSE_TRADING_CALENDAR_HOLIDAYS,
+  toIstCalendarDate,
 } from '../src/utils/quoteFreshness.ts';
+import { defaultIndianStockDataService } from './services/indianStockDataService.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { mergeClientClosedPaperTrade, validateOpenPaperTradeRestoreAllocation } from './paperTradeSync.ts';
 import { MAX_PAPER_TRADES_FILE_BYTES, serializePaperTradesPayloadWithinLimit } from './paperTradePersistence.ts';
@@ -36,7 +39,7 @@ interface PaperTradesFile {
   deletedIds?: string[];
 }
 
-const LIVE_QUOTE_TTL_MS = 60 * 1000;
+const LIVE_QUOTE_TTL_MS = 25 * 1000;
 const liveQuoteCache = new Map<string, { fetchedAt: number; quote: LiveStockQuote }>();
 
 function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -152,6 +155,7 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
           meta?: {
             symbol?: string;
             regularMarketPrice?: number;
+            regularMarketOpen?: number;
             chartPreviousClose?: number;
             previousClose?: number;
             regularMarketDayHigh?: number;
@@ -160,12 +164,19 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
             regularMarketTime?: number;
             marketState?: string;
           };
+          timestamp?: number[];
+          indicators?: {
+            quote?: Array<{
+              open?: Array<number | null>;
+            }>;
+          };
         }>;
       };
     }>(res, 'Yahoo Paper Quote API');
     if (!parsed.ok || !parsed.data) return null;
     const json = parsed.data;
-    const meta = json.chart?.result?.[0]?.meta;
+    const result0 = json.chart?.result?.[0];
+    const meta = result0?.meta;
     const price = meta?.regularMarketPrice;
     if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
       return null;
@@ -199,6 +210,35 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
       specialSessions: calSets.specialSessions,
     });
 
+    let dayOpen: number | null =
+      typeof meta?.regularMarketOpen === 'number' &&
+      Number.isFinite(meta.regularMarketOpen) &&
+      meta.regularMarketOpen > 0
+        ? Number(meta.regularMarketOpen.toFixed(2))
+        : null;
+
+    if (dayOpen === null && freshness.quoteDateIst && Array.isArray(result0?.timestamp)) {
+      const opens = result0.indicators?.quote?.[0]?.open;
+      if (Array.isArray(opens)) {
+        for (let i = 0; i < result0.timestamp.length; i++) {
+          const ts = result0.timestamp[i];
+          const barOpen = opens[i];
+          if (
+            typeof ts === 'number' &&
+            Number.isFinite(ts) &&
+            ts > 0 &&
+            typeof barOpen === 'number' &&
+            Number.isFinite(barOpen) &&
+            barOpen > 0 &&
+            toIstCalendarDate(new Date(ts * 1000)) === freshness.quoteDateIst
+          ) {
+            dayOpen = Number(barOpen.toFixed(2));
+            break;
+          }
+        }
+      }
+    }
+
     return {
       available: true,
       symbol: tickerWithSuffix.replace(/\.(NS|BO)$/i, ''),
@@ -206,6 +246,7 @@ async function fetchSingleYahooQuote(tickerWithSuffix: string): Promise<LiveStoc
       livePrice: Number(price.toFixed(2)),
       prevClose: prev !== null ? Number(prev.toFixed(2)) : null,
       changePct,
+      dayOpen,
       dayHigh:
         typeof meta?.regularMarketDayHigh === 'number' && Number.isFinite(meta.regularMarketDayHigh)
           ? Number(meta.regularMarketDayHigh.toFixed(2))
@@ -289,6 +330,7 @@ export async function fetchLiveYahooQuote(
       livePrice: null,
       prevClose: null,
       changePct: null,
+      dayOpen: null,
       dayHigh: null,
       dayLow: null,
       volume: null,
@@ -328,6 +370,7 @@ export async function fetchLiveYahooQuote(
     livePrice: null,
     prevClose: null,
     changePct: null,
+    dayOpen: null,
     dayHigh: null,
     dayLow: null,
     volume: null,
@@ -350,6 +393,140 @@ export async function fetchLiveYahooQuote(
 }
 
 export const fetchLiveQuote = fetchLiveYahooQuote;
+
+function hasValidIntradayOhlc(quote: {
+  dayOpen?: number | null;
+  dayHigh?: number | null;
+  dayLow?: number | null;
+  livePrice?: number | null;
+}): boolean {
+  return (
+    typeof quote.dayOpen === 'number' &&
+    Number.isFinite(quote.dayOpen) &&
+    quote.dayOpen > 0 &&
+    typeof quote.dayHigh === 'number' &&
+    Number.isFinite(quote.dayHigh) &&
+    quote.dayHigh > 0 &&
+    typeof quote.dayLow === 'number' &&
+    Number.isFinite(quote.dayLow) &&
+    quote.dayLow > 0 &&
+    typeof quote.livePrice === 'number' &&
+    Number.isFinite(quote.livePrice) &&
+    quote.livePrice > 0 &&
+    quote.dayHigh >= quote.dayLow
+  );
+}
+
+/**
+ * Primary free live quote resolver for Stock Deep Dive & Live Provisional Candle:
+ * 1) Prefers `nse-bse-api` via `defaultIndianStockDataService.getLiveQuote()` (30s TTL cache),
+ * 2) Falls back safely to free Yahoo quote (`fetchLiveYahooQuote`, 25s TTL cache)
+ *    if `nse-bse-api` fails, is stale, or lacks OHLC bounds.
+ */
+export async function fetchLiveStockQuoteWithFallback(
+  symbol: string,
+  forceRefresh = false,
+  now?: Date
+): Promise<LiveStockQuote> {
+  const sym = symbol.trim().toUpperCase();
+  if (!sym) {
+    return fetchLiveYahooQuote(symbol, forceRefresh, now);
+  }
+
+  let primaryQuote: LiveStockQuote | null = null;
+  try {
+    const res = await defaultIndianStockDataService.getLiveQuote(sym, {
+      forceRefresh,
+      now,
+    });
+    if (res.ok && res.data && Number.isFinite(res.data.lastPrice) && res.data.lastPrice > 0) {
+      const q = res.data;
+      const parsedTs = extractQuoteTimestamp({
+        lastUpdated: q.lastUpdated ?? q.timestamp,
+        marketDateIst: q.quoteDateIst,
+        timestamp: q.timestamp,
+      });
+      const marketTimestampSec =
+        parsedTs.timestampMs !== null ? Math.floor(parsedTs.timestampMs / 1000) : null;
+      const marketTimeIst =
+        marketTimestampSec !== null
+          ? formatIstTimestamp(marketTimestampSec)
+          : q.timestamp || '';
+
+      primaryQuote = applyLiveQuoteFreshness(
+        {
+          available: true,
+          symbol: sym,
+          tickerUsed:
+            q.exchange === 'BSE' && q.bseScripCode
+              ? `${sym}.BO (${q.bseScripCode})`
+              : `${sym}.NS`,
+          livePrice: Number(q.lastPrice.toFixed(2)),
+          prevClose:
+            q.previousClose !== null && Number.isFinite(q.previousClose)
+              ? Number(q.previousClose.toFixed(2))
+              : null,
+          changePct:
+            q.changePct !== null && Number.isFinite(q.changePct)
+              ? Number(q.changePct.toFixed(2))
+              : null,
+          dayOpen:
+            q.open !== null && Number.isFinite(q.open) ? Number(q.open.toFixed(2)) : null,
+          dayHigh:
+            q.high !== null && Number.isFinite(q.high) ? Number(q.high.toFixed(2)) : null,
+          dayLow:
+            q.low !== null && Number.isFinite(q.low) ? Number(q.low.toFixed(2)) : null,
+          volume:
+            q.volume !== null && Number.isFinite(q.volume) ? Math.round(q.volume) : null,
+          marketTimeIst,
+          marketState: q.isMarketClosed ? 'CLOSED' : q.isLive ? 'REGULAR' : '',
+          lastUpdated: q.lastUpdated ?? (q.timestamp || null),
+          marketTimestampSec,
+          marketDateIst: q.quoteDateIst ?? parsedTs.quoteDateIst,
+          systemDateIst: q.systemDateIst ?? toIstDateIso(now),
+          isLive: q.isLive,
+          isStale: q.isStale,
+          isMarketClosed: q.isMarketClosed,
+          quoteAgeMinutes: q.quoteAgeMinutes,
+          staleReason: q.staleReason,
+          source: q.source,
+          note: `Live / Intraday Reference Quote (${q.source} free feed)`,
+        },
+        now
+      );
+    }
+  } catch {
+    primaryQuote = null;
+  }
+
+  if (
+    primaryQuote &&
+    primaryQuote.available &&
+    primaryQuote.isStale !== true &&
+    hasValidIntradayOhlc(primaryQuote)
+  ) {
+    return primaryQuote;
+  }
+
+  const yahooQuote = await fetchLiveYahooQuote(sym, forceRefresh, now);
+  if (
+    yahooQuote.available &&
+    yahooQuote.isStale !== true &&
+    hasValidIntradayOhlc(yahooQuote)
+  ) {
+    return yahooQuote;
+  }
+
+  if (primaryQuote && primaryQuote.available && primaryQuote.isStale !== true) {
+    return primaryQuote;
+  }
+
+  if (yahooQuote.available) {
+    return yahooQuote;
+  }
+
+  return primaryQuote ?? yahooQuote;
+}
 
 export async function fetchBatchLiveYahooQuotes(
   symbols: string[],

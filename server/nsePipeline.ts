@@ -38,6 +38,8 @@ import {
   calculateUpDownVolumeRatio10D,
   calculateMarketAlignedReturnPct,
   calculateWilderRsiSeries,
+  calculatePriceEmaSignals,
+  type PriceEmaSignalTag,
   type NumericInput,
 } from './technicalIndicators.ts';
 import {
@@ -83,7 +85,10 @@ import {
   type NiftyBenchmarkBar,
 } from './niftyRelativeStrength.ts';
 import { loadNiftyBenchmarkCache, getOpenMacroAndNewsDashboard } from './openMacroNewsEngine.ts';
-import { computeSwingRadarSummary } from './swingRadarEngine.ts';
+import {
+  computeSwingRadarSummary,
+  type SwingRadarValuationFilter,
+} from './swingRadarEngine.ts';
 import {
   computeHistoricalCatalystWinRate,
   computeVolumeDryUpAndTightRange,
@@ -4697,6 +4702,18 @@ export class NsePipelineEngine {
       }
       const ema21Cross44Bullish = ema21AboveEma44 === true && ema21Cross44DaysAgo !== null;
 
+      const priceEmaEval = calculatePriceEmaSignals(tradedHistory, {
+        ema21Series: ema21FullSeries,
+        ema44Series,
+      });
+      const priceCrossEma21 = priceEmaEval.priceCrossEma21;
+      const ema21RetestBounce = priceEmaEval.ema21RetestBounce;
+      const priceCrossEma44 = priceEmaEval.priceCrossEma44;
+      const ema44RetestBounce = priceEmaEval.ema44RetestBounce;
+      const priceEmaTags = priceEmaEval.tags;
+      const ema21BreakoutDaysAgo = priceEmaEval.ema21BreakoutDaysAgo;
+      const ema44BreakoutDaysAgo = priceEmaEval.ema44BreakoutDaysAgo;
+
       const rsi14 = closes.length >= 15 ? this.computeRsi14(closes, 14) : null;
       const atr14 = tradedHistory.length >= 15 ? this.computeAtr14(tradedHistory, 14) : null;
       const atrPct =
@@ -4976,6 +4993,13 @@ export class NsePipelineEngine {
         ema21AboveEma44,
         ema21Cross44Bullish,
         ema21Cross44DaysAgo,
+        priceCrossEma21,
+        ema21RetestBounce,
+        priceCrossEma44,
+        ema44RetestBounce,
+        priceEmaTags,
+        ema21BreakoutDaysAgo,
+        ema44BreakoutDaysAgo,
         rsi14,
         atr14,
         atrPct,
@@ -5818,6 +5842,22 @@ export class NsePipelineEngine {
       list = list.filter((r) => r.ema21AboveEma44 === true);
     } else if (emaCross === 'BELOW') {
       list = list.filter((r) => r.ema21AboveEma44 === false);
+    } else if (emaCross === 'PRICE_CROSS_EMA21') {
+      list = list.filter((r) => r.priceCrossEma21 === true);
+    } else if (emaCross === 'EMA21_RETEST_BOUNCE') {
+      list = list.filter((r) => r.ema21RetestBounce === true);
+    } else if (emaCross === 'PRICE_CROSS_EMA44') {
+      list = list.filter((r) => r.priceCrossEma44 === true);
+    } else if (emaCross === 'EMA44_RETEST_BOUNCE') {
+      list = list.filter((r) => r.ema44RetestBounce === true);
+    } else if (emaCross === 'PRICE_EMA_ANY') {
+      list = list.filter(
+        (r) =>
+          r.priceCrossEma21 === true ||
+          r.ema21RetestBounce === true ||
+          r.priceCrossEma44 === true ||
+          r.ema44RetestBounce === true
+      );
     }
 
     const sortKey = params.sort || 'rvol';
@@ -6747,6 +6787,11 @@ export class NsePipelineEngine {
         marketCapCategory: sr.marketCapCategory,
         ema21AboveEma44: sr.ema21AboveEma44,
         ema21Cross44Bullish: sr.ema21Cross44Bullish,
+        priceCrossEma21: sr.priceCrossEma21,
+        ema21RetestBounce: sr.ema21RetestBounce,
+        priceCrossEma44: sr.priceCrossEma44,
+        ema44RetestBounce: sr.ema44RetestBounce,
+        priceEmaTags: sr.priceEmaTags,
       };
     });
     return {
@@ -7280,6 +7325,8 @@ export class NsePipelineEngine {
     capFilter?: MarketCapCategory | 'ALL';
     setupFilter?: SwingRadarSetupType | 'ALL';
     stanceFilter?: SwingRadarActionStance | 'ALL';
+    valuationFilter?: SwingRadarValuationFilter;
+    searchQuery?: string;
     minTurnoverCr?: number;
     portfolioCapitalInr?: number;
     riskPct?: number;
@@ -7288,14 +7335,54 @@ export class NsePipelineEngine {
   } = {}): Promise<SwingRadarSummary> {
     await this.ensureLoadedAsync();
     const refDateIso = this.latestSessionDate || new Date().toISOString().slice(0, 10);
-    const macroDashboard =
+
+    const liquidUniverse = selectLiquidSwingUniverse(this.screenerRows, {
+      minAvgTurnoverCr: options.minTurnoverCr,
+      minClosePrice: 20,
+      securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+    });
+    const eligibleEma21 = liquidUniverse.filter(
+      (r) => typeof r.ema21 === 'number' && Number.isFinite(r.ema21) && r.ema21 > 0
+    );
+    const ema21BreadthPct =
+      eligibleEma21.length > 0
+        ? Number(
+            (
+              (eligibleEma21.filter((r) => r.closePrice > (r.ema21 as number)).length /
+                eligibleEma21.length) *
+              100
+            ).toFixed(1)
+          )
+        : null;
+    const marketSentimentScore = this.getOverview().marketSentiment?.score ?? null;
+
+    let macroDashboard =
       options.macroDashboard ??
       (await getOpenMacroAndNewsDashboard({
         allRows: this.screenerRows,
-        marketSentimentScore: null,
-        ema21BreadthPct: null,
+        marketSentimentScore,
+        ema21BreadthPct,
         forceRefresh: options.forceRefresh,
       }));
+
+    if (
+      !options.macroDashboard &&
+      macroDashboard?.regime?.breadth200Dma &&
+      macroDashboard.regime.breadth200Dma.ema21BreadthPct === null &&
+      ema21BreadthPct !== null
+    ) {
+      macroDashboard = {
+        ...macroDashboard,
+        regime: {
+          ...macroDashboard.regime,
+          breadth200Dma: {
+            ...macroDashboard.regime.breadth200Dma,
+            ema21BreadthPct,
+          },
+        },
+      };
+    }
+
     return computeSwingRadarSummary({
       screenerRows: this.screenerRows,
       fundamentalsBySymbol: this.fundamentalsBySymbol,
@@ -7305,6 +7392,8 @@ export class NsePipelineEngine {
         capFilter: options.capFilter,
         setupFilter: options.setupFilter,
         stanceFilter: options.stanceFilter,
+        valuationFilter: options.valuationFilter,
+        searchQuery: options.searchQuery,
         minTurnoverCr: options.minTurnoverCr,
         portfolioCapitalInr: options.portfolioCapitalInr,
         riskPct: options.riskPct,

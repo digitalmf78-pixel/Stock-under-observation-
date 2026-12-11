@@ -32,6 +32,7 @@ import { isDeliveryABCategory } from './funnelClassifier.ts';
 import {
   DEFAULT_LIQUID_MIN_TURNOVER_CR,
   evaluateStrongFundamentalGate,
+  getMetricOrSecondary,
   loadNseSecurityMasterMap,
   selectLiquidSwingUniverse,
 } from './fundamentalVault.ts';
@@ -126,22 +127,25 @@ function isoWeekKey(dateIso: string): string {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+function selectCleanEqTradedBars(
+  bars: ReadonlyArray<DailyBhavRow> | undefined
+): DailyBhavRow[] {
+  if (!bars || bars.length === 0) return [];
+  return bars.filter((b) => {
+    const ser = (b.series || '').trim().toUpperCase();
+    if (ser && ser !== 'EQ') return false;
+    if (typeof b.close !== 'number' || !Number.isFinite(b.close) || b.close <= 0) return false;
+    if (b.volume !== null && b.volume !== undefined && (!Number.isFinite(b.volume) || b.volume <= 0)) {
+      return false;
+    }
+    return true;
+  });
+}
+
 export function computeWeeklyAlignment(
   bars: ReadonlyArray<DailyBhavRow> | undefined
 ): SwingRadarWeeklyAlignment {
-  if (!bars || bars.length === 0) {
-    return {
-      weeklyClose: null,
-      weeklyEma20: null,
-      aboveWeeklyEma20: null,
-      weeklyEma20Rising: null,
-      weeklyTrend: 'UNKNOWN',
-      weeklyChangePct: null,
-      weeksEvaluated: 0,
-    };
-  }
-
-  const valid = bars.filter((b) => typeof b.close === 'number' && Number.isFinite(b.close) && b.close > 0);
+  const valid = selectCleanEqTradedBars(bars);
   if (valid.length === 0) {
     return {
       weeklyClose: null,
@@ -220,10 +224,7 @@ function computeStockLookbackReturn(
   lookback: number,
   maxCalendarSpanDays: number
 ): number | null {
-  if (!bars || bars.length <= lookback) return null;
-  const valid = bars.filter(
-    (b) => typeof b.close === 'number' && Number.isFinite(b.close) && b.close > 0 && typeof b.date === 'string'
-  );
+  const valid = selectCleanEqTradedBars(bars).filter((b) => typeof b.date === 'string');
   if (valid.length <= lookback) return null;
   const latest = valid[valid.length - 1];
   const base = valid[valid.length - 1 - lookback];
@@ -269,10 +270,11 @@ function computeContractionMeta(
   bars: ReadonlyArray<DailyBhavRow> | undefined,
   existing?: VolumeDryUpTightRangeMetrics | null
 ): SwingRadarContractionMeta {
-  const base = existing ?? computeVolumeDryUpAndTightRange(bars ? [...bars] : []);
+  const cleanBars = selectCleanEqTradedBars(bars);
+  const base = existing ?? computeVolumeDryUpAndTightRange(cleanBars);
   let insideBarCount5d = 0;
-  if (bars && bars.length >= 6) {
-    const tail = bars.slice(-6);
+  if (cleanBars.length >= 6) {
+    const tail = cleanBars.slice(-6);
     for (let i = 1; i < tail.length; i++) {
       const prev = tail[i - 1];
       const curr = tail[i];
@@ -311,9 +313,7 @@ function computeStockHistoricalSetupBacktest(params: {
   const catalystWinRatePct = params.catalystWinRate?.winRatePct ?? null;
   const catalystSamples = params.catalystWinRate?.matchedEventsCount ?? 0;
 
-  const valid = (params.bars ?? []).filter(
-    (b) => typeof b.close === 'number' && Number.isFinite(b.close) && b.close > 0
-  );
+  const valid = selectCleanEqTradedBars(params.bars);
   if (valid.length < 65) {
     return {
       sampleCount: 0,
@@ -418,7 +418,10 @@ function buildOwnershipMeta(
   shareholdingBySymbol?: Map<string, ShareholdingTrendEntry>
 ): SwingRadarOwnershipMeta | undefined {
   const sh = shareholdingBySymbol?.get(sym);
-  const quarters = sh?.quarters ?? [];
+  const quarters =
+    sh?.quarters && sh.quarters.length > 0
+      ? sh.quarters
+      : (fund?.shareholdingQuarters ?? []);
   const latest = quarters.length > 0 ? quarters[quarters.length - 1] : null;
   const prev = quarters.length >= 2 ? quarters[quarters.length - 2] : null;
 
@@ -701,10 +704,18 @@ export function buildSwingRadarTradePlan(params: {
   };
 }
 
+export type SwingRadarValuationFilter =
+  | 'ALL'
+  | 'HYBRID_BOTTOM'
+  | 'DEEP_VALUE'
+  | 'SAFE_VALUATION';
+
 export interface SwingRadarEngineOptions {
   capFilter?: MarketCapCategory | 'ALL';
   setupFilter?: SwingRadarSetupType | 'ALL';
   stanceFilter?: SwingRadarActionStance | 'ALL';
+  valuationFilter?: SwingRadarValuationFilter;
+  searchQuery?: string;
   minTurnoverCr?: number;
   maxItems?: number;
   portfolioCapitalInr?: number;
@@ -731,6 +742,8 @@ export function computeSwingRadarSummary(params: {
   const capFilter = params.options?.capFilter ?? 'ALL';
   const setupFilter = params.options?.setupFilter ?? 'ALL';
   const stanceFilter = params.options?.stanceFilter ?? 'ALL';
+  const valuationFilter = params.options?.valuationFilter ?? 'ALL';
+  const searchQuery = (params.options?.searchQuery ?? '').trim().toUpperCase();
   const maxItems = params.options?.maxItems ?? 30;
 
   // 1. Layer 1 — Macro Regime Verdict
@@ -750,20 +763,27 @@ export function computeSwingRadarSummary(params: {
         : '🔴 HARD STOP / STAY IN CASH — Hostile Macro Volatility';
 
   const geopoliticalAlerts = params.macroDashboard.geopoliticalAlerts || [];
+  const hasOilOrGeoRisk =
+    (params.macroDashboard.regime?.brentCrude?.value ?? 0) >= 90 ||
+    geopoliticalAlerts.length > 0;
+  const dxyStrongRisk = params.macroDashboard.regime?.dxy?.bias === 'STRONG_RISK';
+
   const headwindSectors = Array.from(
     new Set([
-      ...GEOPOLITICAL_HEADWIND_SECTORS,
       ...(params.macroDashboard.sectorImpacts || [])
         .filter((s) => s.bias === 'AVOID')
         .map((s) => s.sector),
+      ...(dxyStrongRisk ? (params.macroDashboard.dxyAvoidSectors || []) : []),
+      ...(hasOilOrGeoRisk ? GEOPOLITICAL_HEADWIND_SECTORS : []),
     ])
   );
   const tailwindSectors = Array.from(
     new Set([
-      ...GEOPOLITICAL_TAILWIND_SECTORS,
       ...(params.macroDashboard.sectorImpacts || [])
         .filter((s) => s.bias === 'BOOST')
         .map((s) => s.sector),
+      ...(dxyStrongRisk ? (params.macroDashboard.dxyDefensiveSectors || []) : []),
+      ...(hasOilOrGeoRisk ? GEOPOLITICAL_TAILWIND_SECTORS : []),
     ])
   );
 
@@ -885,6 +905,15 @@ export function computeSwingRadarSummary(params: {
     }
     strongFundamentalPass += 1;
 
+    const resolvedRoePct = fund ? getMetricOrSecondary(fund, 'roePct') : null;
+    const resolvedRocePct = fund ? getMetricOrSecondary(fund, 'rocePct') : null;
+    const resolvedDebtToEquity = fund ? getMetricOrSecondary(fund, 'debtToEquity') : null;
+    const resolvedInterestCoverage = fund ? getMetricOrSecondary(fund, 'interestCoverage') : null;
+    const resolvedOperatingCashFlowInr = fund
+      ? getMetricOrSecondary(fund, 'operatingCashFlowInr')
+      : null;
+    const resolvedProfitGrowthPct = fund ? getMetricOrSecondary(fund, 'profitGrowthPct') : null;
+
     // Upcoming Result Guardrail
     const nextDate = fund?.nextEarningsDate || row.nextEarningsDate;
     let upcomingResult: SwingRadarUpcomingResult | undefined;
@@ -898,7 +927,8 @@ export function computeSwingRadarSummary(params: {
         isPreResultTailwind =
           days >= 10 &&
           days <= 45 &&
-          (Boolean(fund?.profitGrowthPct && fund.profitGrowthPct > 0) || gate.profitableQuarters4Q >= 3);
+          (Boolean(resolvedProfitGrowthPct && resolvedProfitGrowthPct > 0) ||
+            gate.profitableQuarters4Q >= 3);
 
         const statusLabel = fund?.resultDateStatus || 'ESTIMATED';
         upcomingResult = {
@@ -921,12 +951,6 @@ export function computeSwingRadarSummary(params: {
     const events = params.options?.catalystEventsMap?.get(sym);
     const urlMap = params.options?.newsUrlBySymbol?.get(sym);
     const catMeta = extractCatalystsAndAnnouncements(events, urlMap);
-    if (catMeta.hasRedFlagRisk) {
-      redFlagBlocked += 1;
-    }
-    if (isImminentRisk) {
-      resultRiskBlocked += 1;
-    }
 
     // Geopolitical Sector Impact
     const geoImpact = evaluateGeopoliticalSectorImpact(row.providerSector, params.macroDashboard);
@@ -946,12 +970,26 @@ export function computeSwingRadarSummary(params: {
     const distFrom35dHighPct = row.distFrom35dHighPct ?? null;
 
     // Evaluate 3 Swing Entry Setups
-    // Setup A: U-Turn Bottom
+    // Setup A: U-Turn Bottom (require target not exceeded, not near 35D peak, & genuine participation)
+    const uTurnTargetNotExceeded =
+      row.uTurnTarget === null ||
+      row.uTurnTarget === undefined ||
+      close < row.uTurnTarget * 1.01;
+    const notNear35dPeak = distFrom35dHighPct === null || distFrom35dHighPct <= -3.0;
+    const hasUTurnParticipation =
+      (delivPer !== null &&
+        delivPer >= 50 &&
+        (rvol === null || rvol >= 0.75) &&
+        (delivQtyRatio === null || delivQtyRatio >= 0.85)) ||
+      (rvol !== null && rvol >= 1.2);
+
     const isUTurnSetup =
       (row.uTurnStatus === 'CONFIRMED_SUPPORT' || row.uTurnStatus === 'ACTIVE_TRIGGER') &&
       close >= prevClose &&
       (clv === null || clv >= 0.45) &&
-      (delivPer !== null && delivPer >= 50 || (rvol !== null && rvol >= 1.2));
+      uTurnTargetNotExceeded &&
+      notNear35dPeak &&
+      hasUTurnParticipation;
 
     // Setup B: Pullback in Uptrend
     const hasUptrend = ema44 !== null && close > ema44 && (ema21 === null || ema21 >= ema44 * 0.99);
@@ -975,10 +1013,26 @@ export function computeSwingRadarSummary(params: {
       continue;
     }
 
+    if (catMeta.hasRedFlagRisk) {
+      redFlagBlocked += 1;
+    }
+    if (isImminentRisk) {
+      resultRiskBlocked += 1;
+    }
+
     const matchedSetups: SwingRadarSetupType[] = [];
-    if (isUTurnSetup) matchedSetups.push('U_TURN_BOTTOM');
-    if (isBreakoutSetup) matchedSetups.push('TIGHT_BASE_BREAKOUT');
-    if (isPullbackSetup) matchedSetups.push('PULLBACK_IN_UPTREND');
+    if (isUTurnSetup) {
+      matchedSetups.push('U_TURN_BOTTOM');
+      uTurnCount += 1;
+    }
+    if (isBreakoutSetup) {
+      matchedSetups.push('TIGHT_BASE_BREAKOUT');
+      breakoutCount += 1;
+    }
+    if (isPullbackSetup) {
+      matchedSetups.push('PULLBACK_IN_UPTREND');
+      pullbackCount += 1;
+    }
 
     const bars = histMap?.get(sym);
     const contraction = computeContractionMeta(bars, row.baseContraction);
@@ -1019,7 +1073,6 @@ export function computeSwingRadarSummary(params: {
       setupTitle = 'U-Turn Bottom Reversal';
       setupDescription =
         'Confirmed valuation/price support reversal with bullish reclaim candle and heavy delivery absorption.';
-      uTurnCount += 1;
       confidenceScore += 8;
       if (row.uTurnStatus === 'ACTIVE_TRIGGER') confidenceScore += 4;
     } else if (isBreakoutSetup) {
@@ -1029,7 +1082,6 @@ export function computeSwingRadarSummary(params: {
         : 'Tight Base RVOL Breakout';
       setupDescription =
         'Consolidation breakout above 35D resistance backed by burst volume (RVOL >= 1.4x) and strong upper close.';
-      breakoutCount += 1;
       confidenceScore += 8;
       if (rvol !== null && rvol >= 2.0) confidenceScore += 4;
       if (contraction.isTrueVcp) confidenceScore += 3;
@@ -1038,7 +1090,6 @@ export function computeSwingRadarSummary(params: {
       setupTitle = 'Pullback to EMA21 Support';
       setupDescription =
         'Orderly dip into rising EMA21/44 moving average support with institutional delivery accumulation.';
-      pullbackCount += 1;
       confidenceScore += 8;
       if (row.deliveryCategory === 'A_AND_B') confidenceScore += 4;
     }
@@ -1133,8 +1184,8 @@ export function computeSwingRadarSummary(params: {
 
       const trailingPe = fund?.trailingPE ?? null;
       const pegRatio =
-        trailingPe !== null && fund?.profitGrowthPct && fund.profitGrowthPct > 0
-          ? round2(trailingPe / fund.profitGrowthPct)
+        trailingPe !== null && resolvedProfitGrowthPct && resolvedProfitGrowthPct > 0
+          ? round2(trailingPe / resolvedProfitGrowthPct)
           : null;
       const valuationStatus: 'DEEP_VALUE' | 'FAIR_VALUE' | 'OVERVALUED_PEAK' | 'UNKNOWN' =
         trailingPe !== null && trailingPe > 0
@@ -1185,11 +1236,11 @@ export function computeSwingRadarSummary(params: {
       fundamentalQualityScore: gate.qualityScore,
       fundamentalSummary: gate.summary,
       isDebtFree: gate.isDebtFree,
-      roePct: fund?.roePct ?? null,
-      rocePct: fund?.rocePct ?? null,
-      debtToEquity: fund?.debtToEquity ?? null,
-      interestCoverage: fund?.interestCoverage ?? null,
-      operatingCashFlowInr: fund?.operatingCashFlowInr ?? null,
+      roePct: resolvedRoePct,
+      rocePct: resolvedRocePct,
+      debtToEquity: resolvedDebtToEquity,
+      interestCoverage: resolvedInterestCoverage,
+      operatingCashFlowInr: resolvedOperatingCashFlowInr,
       promoterHoldingPct: ownership?.promoterPct ?? fund?.promoterHoldingPct ?? null,
       fiiHoldingPct: ownership?.fiiPct ?? fund?.fiiHoldingPct ?? null,
       diiHoldingPct: ownership?.diiPct ?? fund?.diiHoldingPct ?? null,
@@ -1206,6 +1257,11 @@ export function computeSwingRadarSummary(params: {
       ema200,
       distFromEma21Pct,
       distFrom35dHighPct,
+      priceCrossEma21: row.priceCrossEma21,
+      ema21RetestBounce: row.ema21RetestBounce,
+      priceCrossEma44: row.priceCrossEma44,
+      ema44RetestBounce: row.ema44RetestBounce,
+      priceEmaTags: row.priceEmaTags,
       uTurnStatus: row.uTurnStatus,
       isVolumeCompressed,
       compressionDetail,
@@ -1234,7 +1290,7 @@ export function computeSwingRadarSummary(params: {
     });
   }
 
-  // Filter items based on options
+  // Filter items based on options (including valuationFilter & searchQuery BEFORE maxItems slice)
   let filtered = items;
   if (capFilter !== 'ALL') {
     filtered = filtered.filter((i) => i.marketCapCategory === capFilter);
@@ -1246,6 +1302,25 @@ export function computeSwingRadarSummary(params: {
   }
   if (stanceFilter !== 'ALL') {
     filtered = filtered.filter((i) => i.actionStance === stanceFilter);
+  }
+  if (valuationFilter === 'HYBRID_BOTTOM') {
+    filtered = filtered.filter((i) => i.hybridSignal === 'HYBRID_BOTTOM_ACCUMULATION');
+  } else if (valuationFilter === 'DEEP_VALUE') {
+    filtered = filtered.filter((i) => i.valuationStatus === 'DEEP_VALUE');
+  } else if (valuationFilter === 'SAFE_VALUATION') {
+    filtered = filtered.filter(
+      (i) =>
+        i.hybridSignal !== 'HYBRID_TOP_DISTRIBUTION' &&
+        i.valuationStatus !== 'OVERVALUED_PEAK'
+    );
+  }
+  if (searchQuery) {
+    filtered = filtered.filter(
+      (i) =>
+        i.symbol.toUpperCase().includes(searchQuery) ||
+        i.companyName.toUpperCase().includes(searchQuery) ||
+        i.providerSector.toUpperCase().includes(searchQuery)
+    );
   }
 
   // Ranking: BUY_IN_ZONE first, then WAIT_PULLBACK, then DO_NOT_CHASE, then AVOID_RESULT_RISK
@@ -1269,37 +1344,72 @@ export function computeSwingRadarSummary(params: {
     regimeVerdict === 'HARD_STOP'
       ? 0
       : items.filter(
-          (i) => i.actionStance === 'BUY_IN_ZONE' || i.actionStance === 'WAIT_PULLBACK'
+          (i) =>
+            (i.actionStance === 'BUY_IN_ZONE' || i.actionStance === 'WAIT_PULLBACK') &&
+            i.tradePlan !== null
         ).length;
 
-  // Aggregate setup historical backtest win-rates across verified setups
+  const filteredCounts = {
+    total: filtered.length,
+    activeActionableSetups:
+      regimeVerdict === 'HARD_STOP'
+        ? 0
+        : filtered.filter(
+            (i) =>
+              (i.actionStance === 'BUY_IN_ZONE' || i.actionStance === 'WAIT_PULLBACK') &&
+              i.tradePlan !== null
+          ).length,
+    uTurnCount: filtered.filter(
+      (i) => i.setupType === 'U_TURN_BOTTOM' || i.matchedSetups?.includes('U_TURN_BOTTOM')
+    ).length,
+    pullbackCount: filtered.filter(
+      (i) =>
+        i.setupType === 'PULLBACK_IN_UPTREND' ||
+        i.matchedSetups?.includes('PULLBACK_IN_UPTREND')
+    ).length,
+    breakoutCount: filtered.filter(
+      (i) =>
+        i.setupType === 'TIGHT_BASE_BREAKOUT' ||
+        i.matchedSetups?.includes('TIGHT_BASE_BREAKOUT')
+    ).length,
+  };
+
+  // Aggregate setup historical backtest win-rates across all matched setups (not just primary setupType)
   const setupWinRates: SwingRadarSummary['setupWinRates'] = {};
   for (const st of ['PULLBACK_IN_UPTREND', 'U_TURN_BOTTOM', 'TIGHT_BASE_BREAKOUT'] as const) {
-    const group = items.filter(
-      (i) => i.setupType === st && i.historicalBacktest?.status === 'VERIFIED'
+    const matchedItems = items.filter(
+      (i) => i.setupType === st || i.matchedSetups?.includes(st)
     );
-    const totalSamples = group.reduce((s, i) => s + (i.historicalBacktest?.sampleCount ?? 0), 0);
-    if (group.length > 0 && totalSamples > 0) {
-      const weightedWin = group.reduce(
-        (s, i) =>
-          s +
-          ((i.historicalBacktest?.winRatePct ?? 0) * (i.historicalBacktest?.sampleCount ?? 0)),
-        0
-      );
-      const weightedRet = group.reduce(
-        (s, i) =>
-          s +
-          ((i.historicalBacktest?.avgReturn10dPct ?? 0) *
-            (i.historicalBacktest?.sampleCount ?? 0)),
-        0
-      );
+    let totalSamples = 0;
+    let weightedWin = 0;
+    let weightedRet = 0;
+    for (const i of matchedItems) {
+      const bt =
+        i.setupType === st
+          ? i.historicalBacktest
+          : computeStockHistoricalSetupBacktest({
+              bars: histMap?.get(i.symbol),
+              setupType: st,
+            });
+      if (
+        bt?.status === 'VERIFIED' &&
+        bt.sampleCount > 0 &&
+        bt.winRatePct !== null &&
+        bt.avgReturn10dPct !== null
+      ) {
+        totalSamples += bt.sampleCount;
+        weightedWin += bt.winRatePct * bt.sampleCount;
+        weightedRet += bt.avgReturn10dPct * bt.sampleCount;
+      }
+    }
+    if (totalSamples > 0) {
       setupWinRates[st] = {
         sampleCount: totalSamples,
         winRatePct: round2(weightedWin / totalSamples),
         avgReturn10dPct: round2(weightedRet / totalSamples),
       };
     } else {
-      setupWinRates[st] = { sampleCount: totalSamples, winRatePct: null, avgReturn10dPct: null };
+      setupWinRates[st] = { sampleCount: 0, winRatePct: null, avgReturn10dPct: null };
     }
   }
 
@@ -1322,6 +1432,8 @@ export function computeSwingRadarSummary(params: {
       resultRiskBlocked,
       redFlagBlocked,
     },
+    filteredTotal: filtered.length,
+    filteredCounts,
     setupWinRates,
     items: filtered.slice(0, maxItems),
     lastUpdatedUtc: new Date().toISOString(),

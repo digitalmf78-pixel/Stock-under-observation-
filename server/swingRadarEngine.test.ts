@@ -11,6 +11,7 @@ import {
 import type { NiftyBenchmarkBar } from './niftyRelativeStrength.ts';
 import type {
   DailyBhavRow,
+  FundamentalMetricCheck,
   FundamentalProfile,
   MacroNewsDashboardResponse,
   MarketRegimeSnapshot,
@@ -966,5 +967,170 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
     assert.ok(leadItem?.historicalBacktest);
     assert.ok(['VERIFIED', 'INSUFFICIENT_DATA'].includes(leadItem?.historicalBacktest?.status ?? ''));
     assert.ok(summary.setupWinRates);
+  });
+
+  it('resolves metrics via checks.secondaryValue, falls back to shareholdingQuarters, applies pre-limit filters, and gates counters properly', () => {
+    const macroCalm = makeMockMacroDashboard({
+      brentCrude: { available: true, value: 78.0, bias: 'PROCEED', change1mPct: -1.0, statusLabel: 'PROCEED', detail: 'Brent $78', source: '', asOfDate: '' },
+      dxy: { available: true, value: 100.0, bias: 'NEUTRAL', change1mPct: 0, statusLabel: 'NEUTRAL', detail: 'DXY 100', source: '', asOfDate: '' },
+    });
+    macroCalm.geopoliticalAlerts = [];
+    macroCalm.sectorImpacts = [];
+
+    // Stock 1: Dual setup (Breakout + Pullback) with null top-level roePct/rocePct/debtToEquity/profitGrowthPct
+    // stored in checks[].secondaryValue, plus shareholdingQuarters QoQ fallback.
+    const dualRow = makeScreenerRow({
+      symbol: 'DUALMETRIC',
+      closePrice: 500,
+      prevClose: 490,
+      ema21: 492,
+      ema44: 470,
+      distFrom35dHighPct: -1.2,
+      rvol: 1.7,
+      delivPer: 64,
+      delivQtyRatio: 1.5,
+      deliveryCategory: 'A_AND_B',
+      clv: 0.85,
+    });
+
+    const makeSecondaryCheck = (key: FundamentalMetricCheck['key'], label: string, secondaryValue: number): FundamentalMetricCheck => ({
+      key,
+      label,
+      value: null,
+      formattedValue: String(secondaryValue),
+      thresholdLabel: '>= 15',
+      status: 'PASS',
+      period: '2026-03-31',
+      periodType: 'ANNUAL',
+      source: 'Screener.in (Secondary)',
+      sourceUrl: 'https://www.screener.in/company/DUALMETRIC/',
+      units: '%',
+      basis: 'CONSOLIDATED',
+      calculationBasis: 'Verified Secondary',
+      secondaryValue,
+    });
+
+    const dualFund = makeStrongProfile('DUALMETRIC', {
+      roePct: null,
+      rocePct: null,
+      debtToEquity: null,
+      profitGrowthPct: null,
+      trailingPE: 16,
+      shareholdingQuarters: [
+        { period: 'Dec 2025', promoterPct: 58.0, fiiPct: 12.0, diiPct: 10.0, mfPct: 6.0 },
+        { period: 'Mar 2026', promoterPct: 58.5, fiiPct: 13.4, diiPct: 10.6, mfPct: 6.4 },
+      ],
+      checks: [
+        makeSecondaryCheck('roePct', 'ROE', 21.5),
+        makeSecondaryCheck('rocePct', 'ROCE', 25.8),
+        makeSecondaryCheck('debtToEquity', 'D/E', 0.18),
+        makeSecondaryCheck('profitGrowthPct', 'PAT Growth', 20.0),
+      ],
+    });
+
+    // Stock 2: STRONG_PASS with imminent earnings + red flag notice, but fails ALL 3 technical setups
+    const nonMatchingBlockedRow = makeScreenerRow({
+      symbol: 'NOSETUP',
+      closePrice: 400,
+      prevClose: 405,
+      ema21: 430,
+      ema44: 450,
+      distFrom35dHighPct: -15.0,
+      rvol: 0.6,
+      delivPer: 40,
+      delivQtyRatio: 0.7,
+      deliveryCategory: 'NONE',
+      uTurnStatus: null,
+      nextEarningsDate: '2026-04-04',
+    });
+
+    // Stock 3: U-Turn candidate rejected because it already hit/exceeded uTurnTarget & dead RVOL 0.4x
+    const extendedUTurnRow = makeScreenerRow({
+      symbol: 'EXTUTURN',
+      closePrice: 310,
+      prevClose: 308,
+      ema21: 300,
+      ema44: 290,
+      distFrom35dHighPct: -2.0,
+      rvol: 0.4,
+      delivPer: 58,
+      delivQtyRatio: 1.0,
+      uTurnStatus: 'ACTIVE_TRIGGER',
+      uTurnTarget: 305,
+      clv: 0.65,
+    });
+
+    // Stock 4: Dead-volume U-Turn candidate (0.4x RVOL) even below target
+    const deadVolUTurnRow = makeScreenerRow({
+      symbol: 'DEADUTURN',
+      closePrice: 250,
+      prevClose: 248,
+      ema21: 255,
+      ema44: 260,
+      distFrom35dHighPct: -12.0,
+      rvol: 0.4,
+      delivPer: 55,
+      delivQtyRatio: 0.9,
+      uTurnStatus: 'ACTIVE_TRIGGER',
+      uTurnTarget: 290,
+      clv: 0.65,
+    });
+
+    const funds = new Map<string, FundamentalProfile>([
+      ['DUALMETRIC', dualFund],
+      ['NOSETUP', makeStrongProfile('NOSETUP', { nextEarningsDate: '2026-04-04', resultDateStatus: 'OFFICIAL' })],
+      ['EXTUTURN', makeStrongProfile('EXTUTURN')],
+      ['DEADUTURN', makeStrongProfile('DEADUTURN')],
+    ]);
+
+    const catalystMap = new Map<string, HistoricalCatalystEvent[]>([
+      [
+        'NOSETUP',
+        [
+          {
+            dateIso: '2026-04-01',
+            kind: 'ANNOUNCEMENT',
+            title: 'SEBI Notice for audit compliance',
+            source: 'BSE Announcements',
+          },
+        ],
+      ],
+    ]);
+
+    const summary = computeSwingRadarSummary({
+      screenerRows: [dualRow, nonMatchingBlockedRow, extendedUTurnRow, deadVolUTurnRow],
+      fundamentalsBySymbol: funds,
+      refDateIso: '2026-04-02',
+      macroDashboard: macroCalm,
+      options: {
+        catalystEventsMap: catalystMap,
+        valuationFilter: 'DEEP_VALUE',
+        searchQuery: 'DUAL',
+        maxItems: 1,
+      },
+    });
+
+    // Conditional geo sectors remain empty under calm macro
+    assert.equal(summary.headwindSectors.length, 0);
+    // Blocked counters NOT incremented by stock failing technical setups
+    assert.equal(summary.counts.resultRiskBlocked, 0);
+    assert.equal(summary.counts.redFlagBlocked, 0);
+    // Extended/dead-volume U-Turn stocks rejected; DUALMETRIC is dual setup (Breakout + Pullback)
+    assert.equal(summary.counts.uTurnCount, 0);
+    assert.equal(summary.counts.breakoutCount, 1);
+    assert.equal(summary.counts.pullbackCount, 1);
+    assert.equal(summary.filteredTotal, 1);
+    assert.equal(summary.filteredCounts?.pullbackCount, 1);
+    assert.equal(summary.filteredCounts?.breakoutCount, 1);
+
+    const item = summary.items.find((i) => i.symbol === 'DUALMETRIC');
+    assert.ok(item);
+    assert.equal(item?.roePct, 21.5);
+    assert.equal(item?.rocePct, 25.8);
+    assert.equal(item?.debtToEquity, 0.18);
+    // PEG = trailingPE (16) / resolvedProfitGrowthPct (20) = 0.80
+    assert.equal(item?.pegRatio, 0.8);
+    assert.equal(item?.ownership?.promoterDeltaPct, 0.5);
+    assert.equal(item?.ownership?.fiiDeltaPct, 1.4);
   });
 });

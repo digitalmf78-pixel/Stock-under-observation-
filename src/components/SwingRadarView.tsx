@@ -41,6 +41,10 @@ import {
   localizeRegimeBanner,
   localizeSwingRadarItem,
 } from '../utils/swingRadarLocalization';
+import {
+  computeTimeAdjustedVolumePace,
+  evaluateLiveSwingRadarAction,
+} from '../utils/swingRadarLivePace';
 import { addTrackedPullbackItem } from '../utils/pullbackLifecycleStore';
 import { PullbackLifecycleTrackerPanel } from './PullbackLifecycleTrackerPanel';
 
@@ -64,7 +68,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [copySuccess, setCopySuccess] = useState<string | null>(null);
   const [paperBuyingSymbol, setPaperBuyingSymbol] = useState<string | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [language, setLanguage] = useAppLanguage();
   const ui = useMemo(() => getSwingRadarUiStrings(language), [language]);
   const regimeBanner = useMemo(
@@ -75,6 +79,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   // Filter & Sizing states
   const [viewMode, setViewMode] = useState<'radar' | 'tracker'>('radar');
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [capFilter, setCapFilter] = useState<MarketCapCategory | 'ALL'>('ALL');
   const [setupFilter, setSetupFilter] = useState<SwingRadarSetupType | 'ALL'>('ALL');
   const [stanceFilter, setStanceFilter] = useState<SwingRadarActionStance | 'ALL'>('ALL');
@@ -89,6 +94,13 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   const [liveCheckedAt, setLiveCheckedAt] = useState<string | null>(null);
   const [expandedNewsSymbols, setExpandedNewsSymbols] = useState<Record<string, boolean>>({});
 
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery.trim());
+    }, 250);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
   const fetchRadarData = async (forceRefresh = false) => {
     setLoading(true);
     setError(null);
@@ -97,9 +109,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       if (capFilter !== 'ALL') params.set('cap', capFilter);
       if (setupFilter !== 'ALL') params.set('setup', setupFilter);
       if (stanceFilter !== 'ALL') params.set('stance', stanceFilter);
+      if (valuationFilter !== 'ALL') params.set('valuation', valuationFilter);
+      if (debouncedSearchQuery) params.set('q', debouncedSearchQuery);
       params.set('capital', String(portfolioCapital));
       params.set('riskPct', String(riskPct));
-      params.set('limit', '40');
+      params.set('limit', '60');
       if (forceRefresh) params.set('refresh', '1');
 
       const res = await fetch(`/api/swing-radar?${params.toString()}`);
@@ -114,7 +128,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
 
   useEffect(() => {
     void fetchRadarData();
-  }, [capFilter, setupFilter, stanceFilter, portfolioCapital, riskPct]);
+  }, [capFilter, setupFilter, stanceFilter, valuationFilter, debouncedSearchQuery, portfolioCapital, riskPct]);
 
   const applyCustomCapital = () => {
     const parsed = Number(customCapitalInput.replace(/[^\d.]/g, ''));
@@ -135,7 +149,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       const res = await authFetch('/api/stocks/live-quotes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbols: targetSymbols, refresh: true }),
+        body: JSON.stringify({ symbols: targetSymbols, refresh: false }),
       });
       const json = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);
       if (json.quotes && typeof json.quotes === 'object') {
@@ -143,7 +157,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
         setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false }));
       }
     } catch (err) {
-      setActionNotice((err as Error).message || 'Live quote check failed');
+      setActionNotice({ text: (err as Error).message || 'Live quote check failed', isError: true });
       setTimeout(() => setActionNotice(null), 4000);
     } finally {
       setLiveLoading(false);
@@ -192,14 +206,14 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       });
 
       if (res && res.trade) {
-        setActionNotice(`${item.symbol} ${ui.paperTradeOkPrefix}`);
+        setActionNotice({ text: `${item.symbol} ${ui.paperTradeOkPrefix}`, isError: false });
         setTimeout(() => setActionNotice(null), 4000);
         if (onOpenPaperTab) {
           onOpenPaperTab();
         }
       }
     } catch (err) {
-      setActionNotice(`${ui.paperTradeErrPrefix} ${(err as Error).message}`);
+      setActionNotice({ text: `${ui.paperTradeErrPrefix} ${(err as Error).message}`, isError: true });
       setTimeout(() => setActionNotice(null), 4000);
     } finally {
       setPaperBuyingSymbol(null);
@@ -296,14 +310,29 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       </div>
 
       {actionNotice && (
-        <div className="p-3 bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs sm:text-sm rounded-lg flex items-center justify-between">
+        <div
+          className={`p-3 border text-xs sm:text-sm rounded-lg flex items-center justify-between ${
+            actionNotice.isError
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+          }`}
+        >
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
-            {actionNotice}
+            {actionNotice.isError ? (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
+            )}
+            {actionNotice.text}
           </span>
           <button
+            type="button"
             onClick={() => setActionNotice(null)}
-            className="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+            className={`text-xs font-medium ${
+              actionNotice.isError
+                ? 'text-rose-600 hover:text-rose-800'
+                : 'text-indigo-600 hover:text-indigo-800'
+            }`}
           >
             {ui.dismiss}
           </button>
@@ -437,7 +466,13 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     : 'N/A'}
               </div>
               <div className="text-[11px] text-slate-500 mt-0.5">
-                {ui.stocksAboveEma21}
+                {data.marketRegime?.breadth200Dma?.ema21BreadthPct !== null &&
+                data.marketRegime?.breadth200Dma?.ema21BreadthPct !== undefined
+                  ? ui.stocksAboveEma21
+                  : data.marketRegime?.breadth200Dma?.value !== null &&
+                    data.marketRegime?.breadth200Dma?.value !== undefined
+                    ? ui.stocksAbove200Dma
+                    : ui.stocksAboveEma21}
               </div>
             </div>
           </div>
@@ -451,10 +486,10 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   <TrendingDown className="w-3.5 h-3.5" />
                   {ui.headwindLabel}
                 </span>
-                <span className="capitalize">
+                <span className={data.headwindSectors.length > 0 ? 'capitalize' : 'text-slate-400'}>
                   {data.headwindSectors.length > 0
                     ? data.headwindSectors.slice(0, 6).join(', ')
-                    : ui.headwindSectors}
+                    : ui.noActiveHeadwindSectors}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
@@ -462,10 +497,10 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   <TrendingUp className="w-3.5 h-3.5" />
                   {ui.tailwindLabel}
                 </span>
-                <span className="capitalize">
+                <span className={data.tailwindSectors.length > 0 ? 'capitalize' : 'text-slate-400'}>
                   {data.tailwindSectors.length > 0
                     ? data.tailwindSectors.slice(0, 6).join(', ')
-                    : ui.tailwindSectors}
+                    : ui.noActiveTailwindSectors}
                 </span>
               </div>
             </div>
@@ -696,6 +731,19 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               <span>
                 Breakout: {data.counts.breakoutCount} · Pullback: {data.counts.pullbackCount} · U-Turn: {data.counts.uTurnCount}
               </span>
+              {data.filteredCounts &&
+                (capFilter !== 'ALL' ||
+                  setupFilter !== 'ALL' ||
+                  stanceFilter !== 'ALL' ||
+                  valuationFilter !== 'ALL' ||
+                  debouncedSearchQuery !== '') && (
+                  <>
+                    <span>·</span>
+                    <span className="text-indigo-700 font-medium">
+                      Filtered: {data.filteredCounts.total} (Breakout: {data.filteredCounts.breakoutCount} · Pullback: {data.filteredCounts.pullbackCount} · U-Turn: {data.filteredCounts.uTurnCount})
+                    </span>
+                  </>
+                )}
               {data.counts.resultRiskBlocked > 0 && (
                 <>
                   <span>·</span>
@@ -745,13 +793,6 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
           </div>
         )}
       </div>
-
-      {actionNotice && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium rounded-lg flex items-center justify-between">
-          <span>{actionNotice}</span>
-          <button type="button" onClick={() => setActionNotice(null)} className="text-emerald-600 hover:text-emerald-900 font-bold">×</button>
-        </div>
-      )}
 
       {/* View Mode Tabs */}
       <div className="flex items-center gap-2 bg-white p-1.5 rounded-lg border border-slate-200 shadow-xs">
@@ -838,14 +879,35 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
             const isWatched = Boolean(watchlistSymbols?.has(item.symbol));
             const liveQ = liveQuotes[item.symbol];
             const livePrice = liveQ?.available && liveQ.livePrice !== null ? liveQ.livePrice : null;
-            const liveZoneStatus =
-              livePrice === null || !plan
-                ? null
-                : livePrice > plan.entryHigh
-                  ? 'ABOVE'
-                  : livePrice < plan.entryLow
-                    ? 'BELOW'
-                    : 'IN_ZONE';
+            const avg20dVolumeEst =
+              item.avgTurnover20DCr && item.closePrice > 0
+                ? Math.round((item.avgTurnover20DCr * 1e7) / item.closePrice)
+                : null;
+            const liveEval =
+              livePrice !== null && plan
+                ? evaluateLiveSwingRadarAction({
+                    livePrice,
+                    prevClose: liveQ?.prevClose ?? item.closePrice,
+                    idealEntry: plan.idealEntry,
+                    stopLoss: plan.stopLoss,
+                    target1: plan.target1,
+                    eodDeliveryPer: item.delivPer,
+                    liveVolume: liveQ?.volume ?? null,
+                    avg20dVolume: avg20dVolumeEst,
+                  })
+                : null;
+            const liveVolumePace =
+              liveQ?.available && liveQ.volume !== null
+                ? computeTimeAdjustedVolumePace({
+                    liveVolume: liveQ.volume,
+                    avg20dVolume: avg20dVolumeEst,
+                  })
+                : null;
+            const isActionBlocked = isRedFlag || isResultRisk;
+            const isLiveOrderUnsafe =
+              isDoNotChase ||
+              liveEval?.liveStance === 'STOPPED_OUT' ||
+              liveEval?.liveStance === 'DO_NOT_CHASE';
             const recentNews = item.catalystsAndAnnouncements.recentItems ?? [];
             const isNewsExpanded = Boolean(expandedNewsSymbols[item.symbol]);
 
@@ -855,7 +917,15 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               levels: {
                 buyZoneLow: plan.entryLow,
                 buyZoneHigh: plan.entryHigh,
-                maxChaseCap: Number((plan.entryHigh * 1.015).toFixed(2)),
+                maxChaseCap:
+                  item.ema21 && item.ema21 > 0
+                    ? Number(
+                        (
+                          item.ema21 *
+                          (item.setupType === 'TIGHT_BASE_BREAKOUT' ? 1.075 : 1.045)
+                        ).toFixed(2)
+                      )
+                    : Number((plan.entryHigh * 1.015).toFixed(2)),
                 stopLoss: plan.stopLoss,
                 target1: plan.target1,
                 target1RewardRisk: 2.0,
@@ -932,6 +1002,28 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           + {secLbl}
                         </span>
                       ))}
+
+                      {/* Price-vs-EMA Breakout / Retest Badges */}
+                      {item.priceCrossEma21 && (
+                        <span className="text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded" title="Price crossed above 21 EMA">
+                          ⚡ Price &gt; 21 EMA
+                        </span>
+                      )}
+                      {item.ema21RetestBounce && (
+                        <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-300 px-2 py-0.5 rounded" title="21 EMA Retest Bounce entry">
+                          🎯 21 EMA Retest
+                        </span>
+                      )}
+                      {item.priceCrossEma44 && (
+                        <span className="text-[11px] font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded" title="Price crossed above 44 EMA">
+                          ⚡ Price &gt; 44 EMA
+                        </span>
+                      )}
+                      {item.ema44RetestBounce && (
+                        <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 border border-teal-300 px-2 py-0.5 rounded" title="44 EMA Retest Bounce entry">
+                          🎯 44 EMA Retest
+                        </span>
+                      )}
 
                       {/* Stance Badge */}
                       <span
@@ -1018,24 +1110,37 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           : 'N/A'}
                       </div>
                       {livePrice !== null && (
-                        <div className="text-[11px] font-mono mt-0.5">
-                          <span className="text-slate-500">{ui.liveCmpLabel} </span>
-                          <strong className="text-slate-900">₹{livePrice.toLocaleString('en-IN')}</strong>{' '}
-                          <span
-                            className={`font-sans font-semibold ${
-                              liveZoneStatus === 'IN_ZONE'
-                                ? 'text-emerald-700'
-                                : liveZoneStatus === 'ABOVE'
-                                  ? 'text-amber-700'
-                                  : 'text-sky-700'
-                            }`}
-                          >
-                            {liveZoneStatus === 'IN_ZONE'
-                              ? ui.stillInBuyZone
-                              : liveZoneStatus === 'ABOVE'
-                                ? ui.aboveBuyZone
-                                : ui.belowBuyZone}
-                          </span>
+                        <div className="text-[11px] font-mono mt-1 space-y-0.5">
+                          <div>
+                            <span className="text-slate-500">{ui.liveCmpLabel} </span>
+                            <strong className="text-slate-900">₹{livePrice.toLocaleString('en-IN')}</strong>
+                            {liveEval?.liveChangePct !== null && liveEval?.liveChangePct !== undefined && (
+                              <span className={`ml-1 ${liveEval.liveChangePct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                ({liveEval.liveChangePct >= 0 ? '+' : ''}{liveEval.liveChangePct.toFixed(2)}%)
+                              </span>
+                            )}{' '}
+                            {liveEval && (
+                              <span
+                                className={`font-sans font-semibold px-1.5 py-0.5 rounded border text-[10px] ${liveEval.stanceColorClass}`}
+                              >
+                                {liveEval.stanceLabel}
+                              </span>
+                            )}
+                          </div>
+                          {(liveVolumePace?.statusBadge || liveEval?.intradayNewsFlag || liveEval?.warningNote) && (
+                            <div className="font-sans text-[10px] text-slate-600 max-w-xs ml-auto">
+                              {liveVolumePace?.statusBadge && (
+                                <span className="font-medium text-slate-700 mr-1.5">
+                                  {liveVolumePace.statusBadge}
+                                </span>
+                              )}
+                              {(liveEval?.intradayNewsFlag || liveEval?.warningNote) && (
+                                <span className="text-amber-800">
+                                  {liveEval.intradayNewsFlag || liveEval.warningNote}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1079,7 +1184,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                             stage: 'DISCOVERED',
                             lastClosePrice: item.closePrice,
                           });
-                          setActionNotice(`Added ${item.symbol} to Pullback & Retest Tracker!`);
+                          setActionNotice({ text: `Added ${item.symbol} to Pullback & Retest Tracker!`, isError: false });
                           setTimeout(() => setActionNotice(null), 3000);
                         }}
                         className="p-2 text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors"
@@ -1091,8 +1196,8 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleCopyTradePlan(item)}
-                        disabled={!plan}
-                        className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                        disabled={isActionBlocked || !plan}
+                        className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                         title={ui.copyPlan}
                       >
                         {copySuccess === item.symbol ? (
@@ -1105,9 +1210,15 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void handlePaperTrade(item)}
-                        disabled={paperBuyingSymbol === item.symbol || isRedFlag || !plan || plan.suggestedQuantity <= 0}
-                        className={`flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
-                          isBuyInZone
+                        disabled={
+                          paperBuyingSymbol === item.symbol ||
+                          isActionBlocked ||
+                          isLiveOrderUnsafe ||
+                          !plan ||
+                          plan.suggestedQuantity <= 0
+                        }
+                        className={`flex items-center gap-1 px-3 py-2 text-xs font-medium rounded-lg disabled:opacity-45 disabled:cursor-not-allowed transition-colors ${
+                          isBuyInZone && !isLiveOrderUnsafe
                             ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs'
                             : 'bg-slate-800 text-white hover:bg-slate-900'
                         }`}
@@ -1561,11 +1672,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (!plan) return;
+                            if (isActionBlocked || !plan) return;
                             onSendToRisk(item.symbol, plan.idealEntry, plan.stopLoss, plan.target1);
                           }}
-                          disabled={!plan}
-                          className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline flex items-center gap-1"
+                          disabled={isActionBlocked || !plan}
+                          className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline disabled:opacity-45 disabled:cursor-not-allowed disabled:no-underline flex items-center gap-1"
                         >
                           {ui.adjustRiskSizer}
                           <ArrowRight className="w-3 h-3" />

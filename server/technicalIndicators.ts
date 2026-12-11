@@ -1149,3 +1149,327 @@ export function calculateUpDownVolumeRatio10D(
   }
   return downVolume > 0 ? upVolume / downVolume : upVolume > 0 ? 5.0 : null;
 }
+
+export type PriceEmaSignalTag =
+  | 'PRICE_CROSS_EMA21'
+  | 'EMA21_RETEST_BOUNCE'
+  | 'PRICE_CROSS_EMA44'
+  | 'EMA44_RETEST_BOUNCE';
+
+export interface PriceEmaBar {
+  readonly date: string;
+  readonly open?: number | null;
+  readonly high?: number | null;
+  readonly low?: number | null;
+  readonly close: number | null;
+  readonly prevClose?: number | null;
+  readonly volume: number | null;
+  readonly trades?: number | null;
+  readonly series?: string;
+}
+
+export interface PriceEmaSignalsResult {
+  readonly priceCrossEma21: boolean;
+  readonly ema21RetestBounce: boolean;
+  readonly priceCrossEma44: boolean;
+  readonly ema44RetestBounce: boolean;
+  readonly tags: PriceEmaSignalTag[];
+  readonly ema21BreakoutDate?: string | null;
+  readonly ema21BreakoutDaysAgo?: number | null;
+  readonly ema44BreakoutDate?: string | null;
+  readonly ema44BreakoutDaysAgo?: number | null;
+}
+
+/**
+ * Detects whether the latest price bar crossed above an EMA line:
+ * - Prior valid session had prevClose <= prevEma
+ * - Latest session closed strictly above EMA (close > currEma)
+ * - Valid EOD traded volume and price
+ */
+export function detectPriceCrossAboveEma(
+  closes: ReadonlyArray<NumericInput>,
+  emaSeries: ReadonlyArray<NumericInput>,
+  volumes?: ReadonlyArray<NumericInput>
+): boolean {
+  if (closes.length < 2 || emaSeries.length < 2) return false;
+  const n = closes.length;
+  const currClose = closes[n - 1];
+  const prevClose = closes[n - 2];
+  const currEma = emaSeries[n - 1];
+  const prevEma = emaSeries[n - 2];
+
+  if (!isFiniteNumber(currClose) || currClose <= 0) return false;
+  if (!isFiniteNumber(prevClose) || prevClose <= 0) return false;
+  if (!isFiniteNumber(currEma) || !isFiniteNumber(prevEma)) return false;
+
+  if (volumes && volumes.length >= n) {
+    const currVol = volumes[n - 1];
+    if (!isFiniteNumber(currVol) || currVol <= 0) return false;
+  }
+
+  return prevClose <= prevEma && currClose > currEma;
+}
+
+/**
+ * Detects whether price pulled back and executed a retest bounce of an EMA line:
+ * - Prior PRICE_CROSS_EMA breakout occurred within `[lookbackMin, lookbackMax]` sessions ago.
+ * - No sustained breakdown between breakout and current bar (no 2 consecutive closes below EMA, and no >3% deep close below EMA).
+ * - Price touched or dipped into the EMA zone: `low <= ema * (1 + tolerance)` on either current or prior session while holding support.
+ * - Retest volume shows lighter pullback volume (not high distribution dump) compared to breakout session.
+ * - Current session closes bullishly: `close > open` and `close > currEma`.
+ */
+export function detectEmaRetestBounce(params: {
+  bars: ReadonlyArray<PriceEmaBar>;
+  emaSeries: ReadonlyArray<NumericInput>;
+  period: 21 | 44;
+  lookbackMin?: number;
+  lookbackMax?: number;
+  tolerance?: number;
+}): {
+  isBounce: boolean;
+  breakoutIdx: number | null;
+  breakoutDate: string | null;
+  daysAgo: number | null;
+} {
+  const { bars, emaSeries, period } = params;
+  const lookbackMin = params.lookbackMin ?? 2;
+  const lookbackMax = params.lookbackMax ?? (period === 21 ? 15 : 20);
+  const tolerance = params.tolerance ?? (period === 21 ? 0.015 : 0.02);
+
+  const fail = { isBounce: false, breakoutIdx: null, breakoutDate: null, daysAgo: null };
+
+  if (bars.length < period || emaSeries.length < period || bars.length !== emaSeries.length) {
+    return fail;
+  }
+
+  const n = bars.length;
+  const lastIdx = n - 1;
+  const currBar = bars[lastIdx];
+  const currClose = currBar.close;
+  const currEma = emaSeries[lastIdx];
+
+  if (!isFiniteNumber(currClose) || currClose <= 0 || !isFiniteNumber(currEma) || currEma <= 0) {
+    return fail;
+  }
+
+  // 1. Current bar must close strictly above EMA
+  if (currClose <= currEma) return fail;
+
+  // 2. Current bar must close bullishly (close > open)
+  const prevBar = bars[lastIdx - 1];
+  const refOpen = isFiniteNumber(currBar.open) && currBar.open > 0
+    ? currBar.open
+    : isFiniteNumber(prevBar?.close)
+      ? prevBar.close
+      : null;
+  if (refOpen === null || currClose <= refOpen) {
+    return fail;
+  }
+
+  // 3. Price tested the EMA zone: low <= ema * (1 + tolerance)
+  // Check either current bar or prior bar
+  const currLow = isFiniteNumber(currBar.low) && currBar.low > 0 ? currBar.low : currClose;
+  const prevEma = emaSeries[lastIdx - 1];
+  const prevLow = isFiniteNumber(prevBar?.low) && prevBar.low > 0 ? prevBar.low : prevBar?.close;
+
+  const currTested = currLow <= currEma * (1 + tolerance);
+  const prevTested = prevEma !== null && prevLow !== null && isFiniteNumber(prevLow) && isFiniteNumber(prevEma)
+    ? prevLow <= prevEma * (1 + tolerance)
+    : false;
+
+  if (!currTested && !prevTested) {
+    return fail;
+  }
+
+  // 4. Find prior Price-Above-EMA breakout in the lookback window [lookbackMin, lookbackMax]
+  const minBreakoutIdx = Math.max(period - 1, lastIdx - lookbackMax);
+  const maxBreakoutIdx = lastIdx - lookbackMin;
+
+  let matchedBreakoutIdx: number | null = null;
+  let matchedBreakoutDate: string | null = null;
+  let matchedDaysAgo: number | null = null;
+
+  for (let b = maxBreakoutIdx; b >= minBreakoutIdx; b--) {
+    if (b < 1) break;
+    const bClose = bars[b].close;
+    const bPrevClose = bars[b - 1].close;
+    const bEma = emaSeries[b];
+    const bPrevEma = emaSeries[b - 1];
+
+    if (
+      isFiniteNumber(bClose) &&
+      isFiniteNumber(bPrevClose) &&
+      isFiniteNumber(bEma) &&
+      isFiniteNumber(bPrevEma) &&
+      bPrevClose <= bPrevEma &&
+      bClose > bEma
+    ) {
+      // Prior PRICE_CROSS_EMA breakout found!
+      // 5. Invalidation check between breakout bar b and current bar lastIdx:
+      // - No 2 consecutive closes below EMA
+      // - No deep breakdown (>3% below EMA)
+      let sustainedBreakdown = false;
+      let consecutiveClosesBelow = 0;
+
+      for (let k = b + 1; k < lastIdx; k++) {
+        const kClose = bars[k].close;
+        const kEma = emaSeries[k];
+        if (!isFiniteNumber(kClose) || !isFiniteNumber(kEma)) continue;
+
+        if (kClose < kEma) {
+          consecutiveClosesBelow++;
+          if (consecutiveClosesBelow >= 2) {
+            sustainedBreakdown = true;
+            break;
+          }
+          if (kClose < kEma * 0.97) {
+            sustainedBreakdown = true;
+            break;
+          }
+        } else {
+          consecutiveClosesBelow = 0;
+        }
+      }
+
+      if (sustainedBreakdown) continue;
+
+      // 6. Volume confirmation: Pullback volume should not exceed breakout volume by heavy margin
+      const breakoutVol = bars[b].volume;
+      const retestVol = currBar.volume;
+      if (
+        isFiniteNumber(breakoutVol) &&
+        breakoutVol > 0 &&
+        isFiniteNumber(retestVol) &&
+        retestVol > breakoutVol * 1.25
+      ) {
+        // High-volume distribution on retest/bounce
+        continue;
+      }
+
+      matchedBreakoutIdx = b;
+      matchedBreakoutDate = bars[b].date;
+      matchedDaysAgo = lastIdx - b;
+      break;
+    }
+  }
+
+  if (matchedBreakoutIdx === null) {
+    return fail;
+  }
+
+  return {
+    isBounce: true,
+    breakoutIdx: matchedBreakoutIdx,
+    breakoutDate: matchedBreakoutDate,
+    daysAgo: matchedDaysAgo,
+  };
+}
+
+/**
+ * Comprehensive calculator for all 4 distinct Price-vs-EMA signals:
+ * 1. PRICE_CROSS_EMA21 (Event 1A): Initial Price breakout above 21 EMA
+ * 2. EMA21_RETEST_BOUNCE (Event 2A): Pullback retest of 21 EMA holding support and bouncing bullishly
+ * 3. PRICE_CROSS_EMA44 (Event 1B): Initial Price breakout above 44 EMA
+ * 4. EMA44_RETEST_BOUNCE (Event 2B): Pullback retest of 44 EMA holding support and bouncing bullishly
+ *
+ * Strict Rules:
+ * - Fail closed if history < 21 (for EMA21) or < 44 (for EMA44).
+ * - Fail closed if corporate action discontinuity quarantine is active.
+ * - Distinct from EMA-to-EMA crossover (21 EMA crossing 44 EMA).
+ */
+export function calculatePriceEmaSignals(
+  bars: ReadonlyArray<PriceEmaBar>,
+  options?: {
+    quarantineDiscontinuity?: boolean;
+    ema21Series?: Array<number | null>;
+    ema44Series?: Array<number | null>;
+  }
+): PriceEmaSignalsResult {
+  const empty: PriceEmaSignalsResult = {
+    priceCrossEma21: false,
+    ema21RetestBounce: false,
+    priceCrossEma44: false,
+    ema44RetestBounce: false,
+    tags: [],
+    ema21BreakoutDate: null,
+    ema21BreakoutDaysAgo: null,
+    ema44BreakoutDate: null,
+    ema44BreakoutDaysAgo: null,
+  };
+
+  if (options?.quarantineDiscontinuity) {
+    return empty;
+  }
+
+  if (!bars || bars.length < 21) {
+    return empty;
+  }
+
+  const closes = bars.map((b) => b.close);
+  const volumes = bars.map((b) => b.volume);
+
+  const ema21Series = options?.ema21Series ?? calculateEmaSeries(closes, 21);
+  const ema44Series = bars.length >= 44
+    ? (options?.ema44Series ?? calculateEmaSeries(closes, 44))
+    : [];
+
+  // 1. Event 1A: PRICE_CROSS_EMA21
+  const priceCrossEma21 = detectPriceCrossAboveEma(closes, ema21Series, volumes);
+
+  // 2. Event 2A: EMA21_RETEST_BOUNCE
+  // If price broke out today, it is Event 1A (initial breakout), not retest bounce
+  let ema21RetestBounce = false;
+  let ema21BreakoutDate: string | null = null;
+  let ema21BreakoutDaysAgo: number | null = null;
+
+  if (!priceCrossEma21) {
+    const retest21 = detectEmaRetestBounce({
+      bars,
+      emaSeries: ema21Series,
+      period: 21,
+    });
+    ema21RetestBounce = retest21.isBounce;
+    ema21BreakoutDate = retest21.breakoutDate;
+    ema21BreakoutDaysAgo = retest21.daysAgo;
+  }
+
+  // 3. Event 1B: PRICE_CROSS_EMA44
+  let priceCrossEma44 = false;
+  let ema44RetestBounce = false;
+  let ema44BreakoutDate: string | null = null;
+  let ema44BreakoutDaysAgo: number | null = null;
+
+  if (bars.length >= 44 && ema44Series.length >= 44) {
+    priceCrossEma44 = detectPriceCrossAboveEma(closes, ema44Series, volumes);
+
+    // 4. Event 2B: EMA44_RETEST_BOUNCE
+    if (!priceCrossEma44) {
+      const retest44 = detectEmaRetestBounce({
+        bars,
+        emaSeries: ema44Series,
+        period: 44,
+      });
+      ema44RetestBounce = retest44.isBounce;
+      ema44BreakoutDate = retest44.breakoutDate;
+      ema44BreakoutDaysAgo = retest44.daysAgo;
+    }
+  }
+
+  const tags: PriceEmaSignalTag[] = [];
+  if (priceCrossEma21) tags.push('PRICE_CROSS_EMA21');
+  if (ema21RetestBounce) tags.push('EMA21_RETEST_BOUNCE');
+  if (priceCrossEma44) tags.push('PRICE_CROSS_EMA44');
+  if (ema44RetestBounce) tags.push('EMA44_RETEST_BOUNCE');
+
+  return {
+    priceCrossEma21,
+    ema21RetestBounce,
+    priceCrossEma44,
+    ema44RetestBounce,
+    tags,
+    ema21BreakoutDate,
+    ema21BreakoutDaysAgo,
+    ema44BreakoutDate,
+    ema44BreakoutDaysAgo,
+  };
+}

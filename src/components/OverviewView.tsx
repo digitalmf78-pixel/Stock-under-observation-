@@ -983,6 +983,42 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             5D EMA 21×44 Cross ({data.marketSentiment.emaCrossBullishCount ?? 0})
             <ArrowUpRight className="w-3 h-3" />
           </button>
+          <button
+            type="button"
+            onClick={() => openScreenerPreset({ delivery: 'ALL', liquidity: 'ALL', emaCross: 'PRICE_CROSS_EMA21' })}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-blue-300 bg-blue-50 hover:bg-blue-100 text-blue-800 font-mono text-[11px] font-semibold transition-colors"
+            title="Event 1A: Price crossed above 21 EMA"
+          >
+            ⚡ Price &gt; 21 EMA
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openScreenerPreset({ delivery: 'ALL', liquidity: 'ALL', emaCross: 'EMA21_RETEST_BOUNCE' })}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-mono text-[11px] font-semibold transition-colors"
+            title="Event 2A: 21 EMA Pullback Retest Bounce"
+          >
+            🎯 21 Retest
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openScreenerPreset({ delivery: 'ALL', liquidity: 'ALL', emaCross: 'PRICE_CROSS_EMA44' })}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-mono text-[11px] font-semibold transition-colors"
+            title="Event 1B: Price crossed above 44 EMA"
+          >
+            ⚡ Price &gt; 44 EMA
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => openScreenerPreset({ delivery: 'ALL', liquidity: 'ALL', emaCross: 'EMA44_RETEST_BOUNCE' })}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 font-mono text-[11px] font-semibold transition-colors"
+            title="Event 2B: 44 EMA Pullback Retest Bounce"
+          >
+            🎯 44 Retest
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 font-mono">
@@ -1809,6 +1845,46 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           )}`}
                         >
                           {getCapShortLabel(row.marketCapCategory)}
+                        </span>
+                      )}
+                      {row.priceCrossEma21 && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded" title="Price crossed above 21 EMA">
+                          P&gt;21
+                        </span>
+                      )}
+                      {row.ema21RetestBounce && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 rounded" title="21 EMA Retest Bounce">
+                          21 Retest
+                        </span>
+                      )}
+                      {row.priceCrossEma44 && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded" title="Price crossed above 44 EMA">
+                          P&gt;44
+                        </span>
+                      )}
+                      {row.ema44RetestBounce && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-teal-50 text-teal-800 border border-teal-300 rounded" title="44 EMA Retest Bounce">
+                          44 Retest
+                        </span>
+                      )}
+                      {row.priceCrossEma21 && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded" title="Price crossed above 21 EMA">
+                          P&gt;21
+                        </span>
+                      )}
+                      {row.ema21RetestBounce && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 rounded" title="21 EMA Retest Bounce">
+                          21 Retest
+                        </span>
+                      )}
+                      {row.priceCrossEma44 && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded" title="Price crossed above 44 EMA">
+                          P&gt;44
+                        </span>
+                      )}
+                      {row.ema44RetestBounce && (
+                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-teal-50 text-teal-800 border border-teal-300 rounded" title="44 EMA Retest Bounce">
+                          44 Retest
                         </span>
                       )}
                       {row.ema21Cross44Bullish && (

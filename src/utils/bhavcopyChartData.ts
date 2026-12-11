@@ -1,6 +1,12 @@
-import type { DailyBhavRow, PreResultTradePlan } from '../types/trading.ts';
+import type { DailyBhavRow, LiveStockQuote, PreResultTradePlan } from '../types/trading.ts';
 import type { InstitutionalFootprintRecord } from '../types/institutionalFootprint.ts';
 import type { StockActionPlan } from './stockActionPlan.ts';
+import {
+  extractQuoteDateIst,
+  isNseTradingSessionDate,
+  toIstCalendarDate,
+  type NseCalendarInput,
+} from './quoteFreshness.ts';
 
 export type HistoryBarWithIndicators = DailyBhavRow & {
   sma20?: number | null;
@@ -10,6 +16,7 @@ export type HistoryBarWithIndicators = DailyBhavRow & {
   ema50?: number | null;
   rvol?: number | null;
   rsi14?: number | null;
+  isLiveProvisional?: boolean;
 };
 
 export interface CandlePoint {
@@ -44,6 +51,7 @@ export interface ChartSessionMeta {
   ema21: number | null;
   ema44: number | null;
   ema50: number | null;
+  isLiveProvisional?: boolean;
 }
 
 export interface BhavcopyCandlestickDataset {
@@ -150,6 +158,173 @@ export function formatVolumeShares(volume: number | null | undefined): string {
 }
 
 
+function isValidBarVolume(bar: HistoryBarWithIndicators): boolean {
+  if (bar.isLiveProvisional) {
+    return (
+      bar.volume === null ||
+      (typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0)
+    );
+  }
+  return isPositiveFinite(bar.volume);
+}
+
+function stepEmaFromPrevious(
+  prevEma: number | null | undefined,
+  close: number,
+  period: number
+): number | null {
+  if (!isPositiveFinite(prevEma) || !isPositiveFinite(close)) return null;
+  const k = 2 / (period + 1);
+  return Number(((close - prevEma) * k + prevEma).toFixed(4));
+}
+
+export interface MergeLiveProvisionalCandleResult {
+  history: HistoryBarWithIndicators[];
+  provisionalBar: HistoryBarWithIndicators | null;
+}
+
+/**
+ * Strictly non-destructive, in-memory merger that appends today's developing live
+ * daily candle ONLY when:
+ * 1) Live quote is valid & non-stale,
+ * 2) quoteDate matches today's active NSE trading session date (rejects holidays/weekends),
+ * 3) quoteDate is strictly newer than the latest EOD Bhavcopy bar (official EOD automatically wins),
+ * 4) OHLC values are valid positive numbers with high >= low.
+ */
+export function mergeLiveProvisionalCandle(
+  history: ReadonlyArray<HistoryBarWithIndicators> | null | undefined,
+  liveQuote: LiveStockQuote | null | undefined,
+  options?: {
+    now?: Date;
+    calendar?: NseCalendarInput;
+  }
+): MergeLiveProvisionalCandleResult {
+  const baseHistory = Array.isArray(history) ? [...history] : [];
+  if (!liveQuote || !liveQuote.available || liveQuote.isStale === true) {
+    return { history: baseHistory, provisionalBar: null };
+  }
+
+  const open = liveQuote.dayOpen;
+  const high = liveQuote.dayHigh;
+  const low = liveQuote.dayLow;
+  const close = liveQuote.livePrice;
+
+  if (
+    !isPositiveFinite(open) ||
+    !isPositiveFinite(high) ||
+    !isPositiveFinite(low) ||
+    !isPositiveFinite(close) ||
+    high < low
+  ) {
+    return { history: baseHistory, provisionalBar: null };
+  }
+
+  const quoteDate =
+    typeof liveQuote.marketDateIst === 'string' &&
+    isStrictIsoCalendarDate(liveQuote.marketDateIst.trim())
+      ? liveQuote.marketDateIst.trim()
+      : extractQuoteDateIst({
+          lastUpdated: liveQuote.lastUpdated,
+          marketTimeUnixSec: liveQuote.marketTimestampSec,
+          marketTimeIst: liveQuote.marketTimeIst,
+          marketDateIst: liveQuote.marketDateIst,
+        });
+
+  if (!quoteDate || !isStrictIsoCalendarDate(quoteDate)) {
+    return { history: baseHistory, provisionalBar: null };
+  }
+
+  const todayIst = options?.now
+    ? toIstCalendarDate(options.now)
+    : typeof liveQuote.systemDateIst === 'string' &&
+        isStrictIsoCalendarDate(liveQuote.systemDateIst.trim())
+      ? liveQuote.systemDateIst.trim()
+      : toIstCalendarDate(new Date());
+
+  if (quoteDate !== todayIst) {
+    return { history: baseHistory, provisionalBar: null };
+  }
+
+  if (!isNseTradingSessionDate(quoteDate, options?.calendar)) {
+    return { history: baseHistory, provisionalBar: null };
+  }
+
+  const officialEodBars = selectLatestTradedSeriesHistory(baseHistory).filter(
+    (bar) => !bar.isLiveProvisional
+  );
+  const lastEodBar =
+    officialEodBars.length > 0 ? officialEodBars[officialEodBars.length - 1] : null;
+  const lastEodDate = lastEodBar ? lastEodBar.date : null;
+
+  // Official EOD Bhavcopy for quoteDate (or newer) automatically supersedes provisional bar
+  if (lastEodDate !== null && quoteDate <= lastEodDate) {
+    return { history: baseHistory, provisionalBar: null };
+  }
+
+  const normalizedOpen = Number(open.toFixed(2));
+  const normalizedClose = Number(close.toFixed(2));
+  const normalizedHigh = Number(Math.max(high, normalizedOpen, normalizedClose).toFixed(2));
+  const normalizedLow = Number(Math.min(low, normalizedOpen, normalizedClose).toFixed(2));
+
+  const volume =
+    typeof liveQuote.volume === 'number' &&
+    Number.isFinite(liveQuote.volume) &&
+    liveQuote.volume >= 0
+      ? Math.round(liveQuote.volume)
+      : null;
+
+  const turnoverLacs =
+    volume !== null && volume > 0
+      ? Number(((volume * normalizedClose) / 100000).toFixed(2))
+      : null;
+
+  const prevClose =
+    lastEodBar && isPositiveFinite(lastEodBar.close)
+      ? lastEodBar.close
+      : isPositiveFinite(liveQuote.prevClose)
+        ? Number(liveQuote.prevClose.toFixed(2))
+        : null;
+
+  let sma20: number | null = null;
+  if (officialEodBars.length >= 19) {
+    const tail19 = officialEodBars.slice(-19).map((b) => b.close as number);
+    if (tail19.every(isPositiveFinite)) {
+      const sum = tail19.reduce((acc, v) => acc + v, 0) + normalizedClose;
+      sma20 = Number((sum / 20).toFixed(4));
+    }
+  }
+
+  const provisionalBar: HistoryBarWithIndicators = {
+    symbol: (lastEodBar?.symbol || liveQuote.symbol || '').trim().toUpperCase(),
+    series: lastEodBar?.series || 'EQ',
+    date: quoteDate,
+    open: normalizedOpen,
+    high: normalizedHigh,
+    low: normalizedLow,
+    close: normalizedClose,
+    prevClose,
+    avgPrice: null,
+    volume,
+    trades: null,
+    delivQty: null,
+    delivPer: null,
+    turnoverLacs,
+    sma20,
+    ema20: stepEmaFromPrevious(lastEodBar?.ema20, normalizedClose, 20),
+    ema21: stepEmaFromPrevious(lastEodBar?.ema21, normalizedClose, 21),
+    ema44: stepEmaFromPrevious(lastEodBar?.ema44, normalizedClose, 44),
+    ema50: stepEmaFromPrevious(lastEodBar?.ema50, normalizedClose, 50),
+    rvol: null,
+    rsi14: null,
+    isLiveProvisional: true,
+  };
+
+  return {
+    history: [...baseHistory, provisionalBar],
+    provisionalBar,
+  };
+}
+
 /**
  * Select the latest traded NSE series and return its valid daily OHLC bars.
  * Stock Detail overlays must use the same series as the candlestick chart;
@@ -167,7 +342,7 @@ export function selectLatestTradedSeriesHistory<T extends HistoryBarWithIndicato
       typeof bar.series === 'string' &&
       bar.series.trim() &&
       isPositiveFinite(bar.close) &&
-      isPositiveFinite(bar.volume) &&
+      isValidBarVolume(bar) &&
       (bar.trades === null || (
         typeof bar.trades === 'number' &&
         Number.isFinite(bar.trades) &&
@@ -202,6 +377,10 @@ export function selectLatestTradedSeriesHistory<T extends HistoryBarWithIndicato
       bar.high < Math.max(bar.open, bar.close) ||
       bar.low > Math.min(bar.open, bar.close)
     ) continue;
+    const existing = byDate.get(date);
+    if (existing && !existing.isLiveProvisional && bar.isLiveProvisional) {
+      continue;
+    }
     byDate.set(date, { ...bar, date });
   }
   return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
@@ -220,7 +399,7 @@ export function buildBhavcopyCandlestickDataset(
       typeof bar.series === 'string' &&
       bar.series.trim() &&
       isPositiveFinite(bar.close) &&
-      isPositiveFinite(bar.volume) &&
+      isValidBarVolume(bar) &&
       (bar.trades === null || (
         typeof bar.trades === 'number' &&
         Number.isFinite(bar.trades) &&
@@ -263,7 +442,7 @@ export function buildBhavcopyCandlestickDataset(
     }
     if (
       !isPositiveFinite(bar.close) ||
-      !isPositiveFinite(bar.volume) ||
+      !isValidBarVolume(bar) ||
       (bar.trades !== null && (
         typeof bar.trades !== 'number' ||
         !Number.isFinite(bar.trades) ||
@@ -277,6 +456,11 @@ export function buildBhavcopyCandlestickDataset(
       bar.low > Math.min(bar.open, bar.close)
     ) {
       skippedBarsCount += 1;
+      continue;
+    }
+    // Official EOD Bhavcopy always wins over a provisional candle on the same date
+    const existing = byDate.get(date);
+    if (existing && !existing.isLiveProvisional && bar.isLiveProvisional) {
       continue;
     }
     byDate.set(date, { ...bar, date });
@@ -303,18 +487,29 @@ export function buildBhavcopyCandlestickDataset(
     const close = bar.close as number;
     const high = bar.high as number;
     const low = bar.low as number;
+    const isLiveProvisional = Boolean(bar.isLiveProvisional);
     candles.push({ time: bar.date, open, high, low, close });
     const isUp = close >= open;
-    const hasHighDeliv = (bar.delivPer ?? 0) >= 60;
-    volume.push({
-      time: bar.date,
-      value: bar.volume as number,
-      color: isUp
-        ? hasHighDeliv
-          ? 'rgba(5, 150, 105, 0.42)'
-          : 'rgba(16, 185, 129, 0.25)'
-        : 'rgba(225, 29, 72, 0.25)',
-    });
+    const hasHighDeliv = !isLiveProvisional && (bar.delivPer ?? 0) >= 60;
+    const barVolume =
+      typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
+        ? bar.volume
+        : null;
+    if (barVolume !== null) {
+      volume.push({
+        time: bar.date,
+        value: barVolume,
+        color: isLiveProvisional
+          ? isUp
+            ? 'rgba(245, 158, 11, 0.35)'
+            : 'rgba(244, 63, 94, 0.32)'
+          : isUp
+            ? hasHighDeliv
+              ? 'rgba(5, 150, 105, 0.42)'
+              : 'rgba(16, 185, 129, 0.25)'
+            : 'rgba(225, 29, 72, 0.25)',
+      });
+    }
     const barEma20 = isPositiveFinite(bar.ema20)
       ? bar.ema20
       : computedEma20 && isPositiveFinite(computedEma20[idx]) ? computedEma20[idx] : null;
@@ -328,10 +523,23 @@ export function buildBhavcopyCandlestickDataset(
     if (barEma44 !== null) ema44.push({ time: bar.date, value: barEma44 });
     if (barEma50 !== null) ema50.push({ time: bar.date, value: barEma50 });
     metaByTime[bar.date] = {
-      time: bar.date, open, high, low, close, volume: bar.volume as number,
-      delivPer: typeof bar.delivPer === 'number' && Number.isFinite(bar.delivPer) && bar.delivPer >= 0 && bar.delivPer <= 100 ? bar.delivPer : null,
+      time: bar.date,
+      open,
+      high,
+      low,
+      close,
+      volume: barVolume,
+      delivPer: isLiveProvisional
+        ? null
+        : typeof bar.delivPer === 'number' && Number.isFinite(bar.delivPer) && bar.delivPer >= 0 && bar.delivPer <= 100
+          ? bar.delivPer
+          : null,
       turnoverLacs: typeof bar.turnoverLacs === 'number' && Number.isFinite(bar.turnoverLacs) && bar.turnoverLacs >= 0 ? bar.turnoverLacs : null,
-      ema20: barEma20, ema21: barEma21, ema44: barEma44, ema50: barEma50,
+      ema20: barEma20,
+      ema21: barEma21,
+      ema44: barEma44,
+      ema50: barEma50,
+      isLiveProvisional,
     };
   }
   const latestCandle = candles[candles.length - 1];

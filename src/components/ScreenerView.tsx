@@ -419,6 +419,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       'EMA21',
       'EMA44',
       'AboveEMA21',
+      'PriceCrossEMA21',
+      'EMA21RetestBounce',
+      'PriceCrossEMA44',
+      'EMA44RetestBounce',
+      'PriceEMATags',
       'EMA21AboveEMA44',
       'EMA21Cross44Bullish',
       'AvgTurnover20DCr',
@@ -466,6 +471,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           r.ema21 !== null ? r.ema21.toFixed(2) : '',
           r.ema44 !== null ? r.ema44.toFixed(2) : '',
           r.aboveEma21 ?? '',
+          r.priceCrossEma21 ?? '',
+          r.ema21RetestBounce ?? '',
+          r.priceCrossEma44 ?? '',
+          r.ema44RetestBounce ?? '',
+          (r.priceEmaTags || []).join(';'),
           r.ema21AboveEma44 ?? '',
           r.ema21Cross44Bullish ?? '',
           r.avgTurnover20DCr !== null ? r.avgTurnover20DCr.toFixed(2) : '',
@@ -583,6 +593,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     }
     if (emaCross !== 'ALL') {
       const eMap: Record<string, string> = {
+        PRICE_CROSS_EMA21: 'Price > 21 EMA',
+        EMA21_RETEST_BOUNCE: '21 EMA Retest Bounce',
+        PRICE_CROSS_EMA44: 'Price > 44 EMA',
+        EMA44_RETEST_BOUNCE: '44 EMA Retest Bounce',
+        PRICE_EMA_ANY: 'Any Price-EMA Signal',
         BULLISH_ALIGNED: 'EMA 21>44',
         RECENT_CROSS: 'EMA 5D Cross',
         BELOW: 'EMA 21<44',
@@ -1139,13 +1154,33 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 {[
                   { key: 'ALL', label: 'All', tip: 'Show all EMA trends' },
                   {
+                    key: 'PRICE_CROSS_EMA21',
+                    label: '⚡ Price > 21 EMA',
+                    tip: 'Event 1A: Price crossed above 21 EMA in latest session',
+                  },
+                  {
+                    key: 'EMA21_RETEST_BOUNCE',
+                    label: '🎯 21 EMA Retest',
+                    tip: 'Event 2A: 21 EMA pullback retest bounce with bullish close',
+                  },
+                  {
+                    key: 'PRICE_CROSS_EMA44',
+                    label: '⚡ Price > 44 EMA',
+                    tip: 'Event 1B: Price crossed above 44 EMA in latest session',
+                  },
+                  {
+                    key: 'EMA44_RETEST_BOUNCE',
+                    label: '🎯 44 EMA Retest',
+                    tip: 'Event 2B: 44 EMA pullback retest bounce with bullish close',
+                  },
+                  {
                     key: 'BULLISH_ALIGNED',
                     label: '21 > 44 Bullish',
                     tip: 'EMA 21 above EMA 44 bullish alignment',
                   },
                   {
                     key: 'RECENT_CROSS',
-                    label: '5D Crossover',
+                    label: '5D 21×44 Cross',
                     tip: 'Fresh bullish EMA 21 crossing above EMA 44 within last 5 sessions',
                   },
                   {
@@ -2163,7 +2198,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         {row.atrPct !== null ? `${row.atrPct.toFixed(1)}%` : '—'}
                       </td>
                       <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap">
-                        <div>
+                        <div className="flex items-center gap-1">
                           {row.aboveEma21 === null ? (
                             <span className="text-slate-400">—</span>
                           ) : row.aboveEma21 ? (
@@ -2172,17 +2207,57 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                             <span className="text-rose-700">Below EMA21</span>
                           )}
                         </div>
+
+                        {/* Distinct Price-vs-EMA Event Tags (Breakout 1A/1B & Retest Bounce 2A/2B) */}
+                        {(row.priceCrossEma21 || row.ema21RetestBounce || row.priceCrossEma44 || row.ema44RetestBounce) && (
+                          <div className="flex flex-col gap-0.5 mt-0.5">
+                            {row.priceCrossEma21 && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200"
+                                title="Event 1A: Price crossed strictly above 21 EMA in latest session"
+                              >
+                                ⚡ Price &gt; 21 EMA
+                              </span>
+                            )}
+                            {row.ema21RetestBounce && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300"
+                                title={`Event 2A: 21 EMA Retest Bounce (${row.ema21BreakoutDaysAgo ?? 0}d after breakout)`}
+                              >
+                                🎯 21 EMA Retest
+                              </span>
+                            )}
+                            {row.priceCrossEma44 && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200"
+                                title="Event 1B: Price crossed strictly above 44 EMA in latest session"
+                              >
+                                ⚡ Price &gt; 44 EMA
+                              </span>
+                            )}
+                            {row.ema44RetestBounce && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-300"
+                                title={`Event 2B: 44 EMA Retest Bounce (${row.ema44BreakoutDaysAgo ?? 0}d after breakout)`}
+                              >
+                                🎯 44 EMA Retest
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Separate EMA-to-EMA Indicator Line Relationship */}
                         {row.ema21Cross44Bullish ? (
                           <div
                             title={`Bullish EMA 21 crossed above EMA 44 (${row.ema21Cross44DaysAgo ?? 0}d ago)`}
-                            className="text-[10px] font-semibold text-emerald-700"
+                            className="text-[10px] font-semibold text-emerald-700 mt-0.5"
                           >
                             21×44 Cross ({row.ema21Cross44DaysAgo ?? 0}d)
                           </div>
                         ) : row.ema21AboveEma44 === true ? (
-                          <div className="text-[10px] text-emerald-600">21 &gt; 44 Bullish</div>
+                          <div className="text-[10px] text-emerald-600 mt-0.5">21 &gt; 44 Bullish</div>
                         ) : row.ema21AboveEma44 === false ? (
-                          <div className="text-[10px] text-slate-400">21 &lt; 44</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">21 &lt; 44</div>
                         ) : null}
                       </td>
                       <td className="py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">

@@ -68,6 +68,7 @@ import {
   createPaperBuyTrade,
   deletePaperTrade,
   fetchBatchLiveYahooQuotes,
+  fetchLiveStockQuoteWithFallback,
   fetchLiveYahooQuote,
   listPaperPortfolioSummary,
   syncPaperTrades,
@@ -419,6 +420,8 @@ export async function createExpressApp(
       const cap = typeof req.query.cap === 'string' ? req.query.cap.toUpperCase() : 'ALL';
       const setup = typeof req.query.setup === 'string' ? req.query.setup.toUpperCase() : 'ALL';
       const stance = typeof req.query.stance === 'string' ? req.query.stance.toUpperCase() : 'ALL';
+      const valuation = typeof req.query.valuation === 'string' ? req.query.valuation.toUpperCase() : 'ALL';
+      const searchQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
       const minTurnoverNum = Number(req.query.minTurnoverCr);
       const minTurnoverCr =
         Number.isFinite(minTurnoverNum) && minTurnoverNum > 0 ? minTurnoverNum : undefined;
@@ -452,6 +455,13 @@ export async function createExpressApp(
           stance === 'RED_FLAG_BLOCKED'
             ? stance
             : 'ALL',
+        valuationFilter:
+          valuation === 'HYBRID_BOTTOM' ||
+          valuation === 'DEEP_VALUE' ||
+          valuation === 'SAFE_VALUATION'
+            ? valuation
+            : 'ALL',
+        searchQuery: searchQuery || undefined,
         minTurnoverCr,
         portfolioCapitalInr,
         riskPct,
@@ -1749,11 +1759,11 @@ export async function createExpressApp(
     }
   });
 
-  // Live Checking Price Quote (Yahoo Finance .NS/.BO open-source feed — DATA NOT AVAILABLE if unreachable)
+  // Live Checking Price Quote (nse-bse-api primary + Yahoo Finance free fallback — DATA NOT AVAILABLE if unreachable)
   app.get('/api/stock/:symbol/live-quote', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
-      const quote = await fetchLiveYahooQuote(req.params.symbol, forceRefresh);
+      const quote = await fetchLiveStockQuoteWithFallback(req.params.symbol, forceRefresh);
       return res.json(quote);
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });

@@ -15,7 +15,7 @@ import {
   type MouseEventParams,
   type Time,
 } from 'lightweight-charts';
-import { RotateCcw } from 'lucide-react';
+import { RefreshCw, RotateCcw } from 'lucide-react';
 import {
   buildBhavcopyCandlestickDataset,
   computeCandlestickAutoscaleRange,
@@ -33,6 +33,8 @@ interface BhavcopyCandlestickChartProps {
   history: ReadonlyArray<HistoryBarWithIndicators>;
   levels: CandlestickPriceLevels;
   height?: number;
+  onRefreshLiveCandle?: () => void;
+  liveCandleRefreshing?: boolean;
 }
 
 function formatTimeKey(time: Time | undefined): string | null {
@@ -51,6 +53,8 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   history,
   levels,
   height = 380,
+  onRefreshLiveCandle,
+  liveCandleRefreshing = false,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -393,12 +397,35 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
 
   return (
     <div className="space-y-3">
+      {dataset.latestMeta?.isLiveProvisional && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-amber-50/90 border border-amber-200 rounded-md text-[11px]">
+          <span
+            data-testid="live-session-candle-badge"
+            className="inline-flex items-center gap-1.5 font-semibold text-amber-900"
+          >
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
+            <span>LIVE SESSION CANDLE (Provisional • EOD Delivery Pending)</span>
+          </span>
+          <span className="text-amber-800 font-mono">
+            Intraday OHLC + live EMAs · EOD Bhavcopy cache untouched
+          </span>
+        </div>
+      )}
+
       {/* Crosshair Readout + Overlay Controls */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 px-3 py-2 bg-slate-50 border border-slate-200/80 rounded-md">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums text-slate-700">
           {activeMeta && (
             <>
               <span className="font-semibold text-slate-900">{activeMeta.time}</span>
+              {activeMeta.isLiveProvisional && (
+                <span
+                  data-testid="live-provisional-crosshair-tag"
+                  className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-sans text-[10px] font-semibold"
+                >
+                  Provisional
+                </span>
+              )}
               <span>O {activeMeta.open.toFixed(2)}</span>
               <span>H {activeMeta.high.toFixed(2)}</span>
               <span>L {activeMeta.low.toFixed(2)}</span>
@@ -412,8 +439,15 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
               {typeof activeMeta.volume === 'number' && Number.isFinite(activeMeta.volume) && activeMeta.volume >= 0 && (
                 <span>Vol {formatVolumeShares(activeMeta.volume)}</span>
               )}
-              {typeof activeMeta.delivPer === 'number' && Number.isFinite(activeMeta.delivPer) && activeMeta.delivPer >= 0 && activeMeta.delivPer <= 100 && (
-                <span className="text-blue-700">Deliv {activeMeta.delivPer.toFixed(1)}%</span>
+              {activeMeta.isLiveProvisional ? (
+                <span className="text-amber-700 font-medium">Deliv %: Live Pending</span>
+              ) : (
+                typeof activeMeta.delivPer === 'number' &&
+                Number.isFinite(activeMeta.delivPer) &&
+                activeMeta.delivPer >= 0 &&
+                activeMeta.delivPer <= 100 && (
+                  <span className="text-blue-700">Deliv {activeMeta.delivPer.toFixed(1)}%</span>
+                )
               )}
               {typeof activeMeta.turnoverLacs === 'number' && Number.isFinite(activeMeta.turnoverLacs) && activeMeta.turnoverLacs >= 0 && (
                 <span>Turn ₹{(activeMeta.turnoverLacs / 100).toFixed(2)}Cr</span>
@@ -489,6 +523,18 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
             <RotateCcw className="w-3 h-3" />
             <span>Fit</span>
           </button>
+          {onRefreshLiveCandle && (
+            <button
+              type="button"
+              onClick={onRefreshLiveCandle}
+              disabled={liveCandleRefreshing}
+              title="Refresh today's live provisional candle from free quote feed"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3 h-3 ${liveCandleRefreshing ? 'animate-spin' : ''}`} />
+              <span>{liveCandleRefreshing ? 'Refreshing...' : 'Refresh Live Candle'}</span>
+            </button>
+          )}
         </div>
       </div>
 

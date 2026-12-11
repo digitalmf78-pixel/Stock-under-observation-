@@ -1492,12 +1492,20 @@ export class IndianStockDataService {
 
   private async fetchNseLiveQuote(symbol: string): Promise<LiveQuote> {
     // Rich quote payload from NSE API gives priceInfo, metadata, and companyName;
+    // trade_info provides live intraday securityWiseDP.quantityTraded;
     // fallback to simplified equityQuote if needed.
     let rawQuote: Record<string, unknown> | null = null;
+    let tradeInfoQuote: Record<string, unknown> | null = null;
     try {
-      rawQuote = await this.nse.quote({ symbol, type: 'equity' });
+      const [mainRes, tradeRes] = await Promise.all([
+        this.nse.quote({ symbol, type: 'equity' }),
+        this.nse.quote({ symbol, type: 'equity', section: 'trade_info' }).catch(() => null),
+      ]);
+      rawQuote = mainRes;
+      tradeInfoQuote = tradeRes;
     } catch {
       rawQuote = null;
+      tradeInfoQuote = null;
     }
 
     const priceInfo = readNestedRecord(rawQuote, 'priceInfo');
@@ -1505,6 +1513,7 @@ export class IndianStockDataService {
     const metadata = readNestedRecord(rawQuote, 'metadata');
     const intraDay = readNestedRecord(priceInfo, 'intraDayHighLow');
     const preOpen = readNestedRecord(rawQuote, 'preOpenMarket');
+    const securityWiseDp = readNestedRecord(tradeInfoQuote, 'securityWiseDP');
 
     const richLastPrice =
       parseNumericValue(priceInfo?.lastPrice) ?? parseNumericValue(priceInfo?.close);
@@ -1527,6 +1536,10 @@ export class IndianStockDataService {
             ? rawQuote.timestamp.trim()
             : '';
 
+      const tradedVolume =
+        parseNumericValue(securityWiseDp?.quantityTraded) ??
+        parseNumericValue(preOpen?.totalTradedVolume);
+
       return {
         symbol,
         exchange: 'NSE',
@@ -1538,7 +1551,7 @@ export class IndianStockDataService {
         previousClose: prevClose,
         change,
         changePct,
-        volume: parseNumericValue(preOpen?.totalTradedVolume),
+        volume: tradedVolume,
         timestamp: rawApiTimestamp,
         lastUpdated: rawApiTimestamp || null,
         source: 'nse-bse-api:NSE',

@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-10T12:05:45.547Z",
+  "updatedAtUtc": "2026-12-11T14:22:49.443Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -23705,6 +23705,80 @@
         "ema21": 166.2490519758713,
         "aboveEma21": true,
         "avgTurnover20DCr": 3.7062299999999997
+      }
+    ],
+    "2026-12-11": [
+      {
+        "symbol": "SHRIPISTON",
+        "companyName": "SPR Auto Technologies Ltd",
+        "sector": "Auto Components & Equipments",
+        "isIpo": false,
+        "listingDate": "2016-06-09",
+        "sessionsCount": 221,
+        "swingTier": "TIER_1_READY",
+        "closePrice": 4337.9,
+        "changePct": 1.6449141223609864,
+        "rvol": 4.025140448539673,
+        "delivPer": 79.81,
+        "delivQtyRatio": 5.788521110176065,
+        "rsi14": 54.16577357042917,
+        "ema21": 4262.054636397096,
+        "aboveEma21": true,
+        "avgTurnover20DCr": 27.371219999999997
+      },
+      {
+        "symbol": "EMUDHRA",
+        "companyName": "eMudhra Ltd",
+        "sector": "IT Enabled Services",
+        "isIpo": false,
+        "listingDate": "2022-06-01",
+        "sessionsCount": 221,
+        "swingTier": "TIER_2_ACCUMULATION",
+        "closePrice": 557.95,
+        "changePct": 3.7274586354341084,
+        "rvol": 2.628320712945087,
+        "delivPer": 40.87,
+        "delivQtyRatio": 2.719444915855453,
+        "rsi14": 81.0492553480253,
+        "ema21": 431.3980222372147,
+        "aboveEma21": true,
+        "avgTurnover20DCr": 19.438225000000003
+      },
+      {
+        "symbol": "GUJENERGY",
+        "companyName": "Gujarat Energy Ltd",
+        "sector": "LPG/CNG/PNG/LNG Supplier",
+        "isIpo": false,
+        "listingDate": "2015-09-15",
+        "sessionsCount": 114,
+        "swingTier": "TIER_1_READY",
+        "closePrice": 234.65,
+        "changePct": 0.02557653778933555,
+        "rvol": 1.783856981014637,
+        "delivPer": 60.3,
+        "delivQtyRatio": 1.6941680637285845,
+        "rsi14": 51.302388485720996,
+        "ema21": 234.16101507387583,
+        "aboveEma21": true,
+        "avgTurnover20DCr": 27.29989
+      },
+      {
+        "symbol": "ASHIKAG",
+        "companyName": "Ashika Global Securities Ltd.",
+        "sector": "Financial Services",
+        "isIpo": true,
+        "listingDate": "2026-08-18",
+        "sessionsCount": 96,
+        "swingTier": "TIER_1_READY",
+        "closePrice": 412.3,
+        "changePct": 0.954946131243887,
+        "rvol": 1.7535567049338265,
+        "delivPer": 57.44,
+        "delivQtyRatio": 1.7090921334058686,
+        "rsi14": 55.3962410360179,
+        "ema21": 402.5415852008838,
+        "aboveEma21": true,
+        "avgTurnover20DCr": 4.126805000000001
       }
     ]
   }
