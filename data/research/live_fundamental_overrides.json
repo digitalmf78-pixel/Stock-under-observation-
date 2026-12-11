@@ -14495,14 +14495,14 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "companyName": "Coforge Limited",
     "firstTradeDateIso": "2004-08-30",
-    "nextEarningsDate": "2027-01-21",
+    "nextEarningsDate": "2027-01-22",
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-10T12:01:05.183Z"
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-11T07:23:27.646Z"
   },
   "TECHM": {
     "symbol": "TECHM",
@@ -17329,7 +17329,7 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "companyName": "UltraTech Cement Limited",
     "firstTradeDateIso": "2002-08-12",
-    "nextEarningsDate": "2027-01-21",
+    "nextEarningsDate": "2027-01-18",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -17401,10 +17401,10 @@
         "calculationBasis": "Annual Cash from Operating Activities (2026-03-31)"
       }
     },
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-10T12:01:02.298Z"
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-11T07:23:27.646Z"
   },
   "TVSMOTOR": {
     "symbol": "TVSMOTOR",
@@ -26483,7 +26483,7 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "companyName": "The India Cements Limited",
     "firstTradeDateIso": "1996-01-02",
-    "nextEarningsDate": "2025-08-11",
+    "nextEarningsDate": "2027-01-16",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -26555,10 +26555,10 @@
         "calculationBasis": "Annual Cash from Operating Activities (2026-03-31)"
       }
     },
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-11-30T15:40:42.792Z"
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-11T07:23:27.646Z"
   },
   "ZEEL": {
     "symbol": "ZEEL",

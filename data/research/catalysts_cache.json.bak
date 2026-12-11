@@ -2747,6 +2747,384 @@
         }
       ],
       "fetchedAtUtc": "2026-12-05T13:24:27.516Z"
+    },
+    "TATASTEEL": {
+      "symbol": "TATASTEEL",
+      "companyName": "Tata Steel Limited",
+      "nextResultDate": "2027-01-28",
+      "isResultEstimate": true,
+      "resultDateStatus": "ESTIMATED",
+      "resultSource": "Yahoo Finance Calendar",
+      "resultDateUpdatedUtc": "2026-12-10T12:01:05.182Z",
+      "news7D": [
+        {
+          "title": "APL Apollo Tubes jumps 4% after Tata Steel announces open offer schedule - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMi1AFBVV95cUxNVWVGN0puSFFWMC1qYkVXUTE0ekZqYko4S19aUXNrbEhDT2l4azY5WHdIZWtTUHNERjMwMUU3cjlGNXFHRnJOaTYzcVVXZ1V3SzhMRDN3LTh0ZXB0SGppam02emdueExIY3NET09acEE0TTFwbDFoeVc3cFVIM1JSdjR2c0tJMzhrZENWSkRQLTRqRkpWenV1UnhMVkVseTdGSWp6N1lpUWYtZWRjSnltRmE5MU5MdFBXRld1RUZOQTB4Xzd3alp3YzFCR1lsSE9mcUFOVdIB2gFBVV95cUxPWXhTTGZacDdieDZLZ2w4dy1hb2hHdy1KTlJCZFBlN3liLWtIczB2ZGxyMkxBazY4cUdWNEFlZVU4UkVXN18tTGZmZmZfbmQtTG1YaWIyTjl5Ty1jTm1LVFN3Mnk5X19mbHhrQ19pbW5Uc0VfZWVvQmptX1Fjdk1KOWpQSk1qUjF6dUpSamdSN243eVNHOHRrQVNBbFZ6TzFDZF8zNGlKUHRTQkpOVG80eVcyb0ZwQ2RxcGxtNXdmcHNPYTJIVDVGZXI0QTBqamF1bk5EZWlieDJNUQ?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-09T06:48:08.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "Stocks to watch: SpiceJet, Swiggy, Ixigo, SML Mahindra, Infosys, Tata Steel - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMi0gFBVV95cUxOSEh1SFppaVBfWUhidjJWSENKRzU4ZXNmMkNiRF9weUV3TkE5Mjl1RUp3XzZRSTRfdTZaemRnZUtEWjVpeXotelU0TkFxOVF2VTNVa2FDSGpfLTVGeGxFYkUtdGNWVG9VT2pZSy1HTU0xb3A1dkhNQWlXWXNRYWNXYU96bFVaN20yZXpKWHMyU0UzWHctRWZtOHV0VkJYNUVBVnBUWHZlMUJldF95bTBfXzRscmtnVmRUVF9peGp4UkNzYTFHNTBmcTBoTUdXdjdYZXfSAdcBQVVfeXFMT2ptZ18xRzBGREtLcldONVBpNkJfNjlmZmxZanhZaGR6aVNQdG9mUTQ2bnJUVk9sLXUyYnUxaUFJbFR4Z0x2VWM5Wk10OHNUdEpudzhtVWdOUWR3NlVrNTRrUXhpelE0NGg0NXhzUVF1QTFScTN4NEg4WGhfZEZsbk9wVlk4dk1TRmk1dDQ0bU9kSjZia2QyOGtGZV9uVmpiOU1EaWMxOFNIMUFKdDhKSjJJckRRV1V1N0RaQmpxRVZPWHdyemFWMHpjN0Eta2NONU1sOS1pRTg?oc=5",
+          "source": "Business Standard",
+          "publishedAtUtc": "2026-12-09T02:31:35.000Z",
+          "ageDays": 1.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "APL Apollo shares trades below Tata Steel’s ₹2,301 open offer price - BusinessLine",
+          "url": "https://news.google.com/rss/articles/CBMi2gFBVV95cUxOaE40UEhrd2hFRE5IR2NybUNhcVNRaFFsTkdUbFh4elZhSzNYNEppNUdELUR1Z2VGUWNUWWN3bXlrS2l6em1wUC1ONVFzekFJYm9rczRMZDh0MmM2RzJ2d1F1eERqaWMzRHNjQjdLaTJodUFzNk5ma1RYbjA3eUhlU29mUGpkdXJLRGtPMWpobkpIbWIyZ3prUkIybUFmX2JrQXItU0ZGWnlGSVBfX09wYWFLMTBjY0xyTTlDUm1ZTXNfYzVtV2NxSVROa0ZWR2JYdkx4WGJYaWVmUdIB4AFBVV95cUxNMkZnN3RrOFB6Ti1tS3B0SF90WVhQYkRMcVpnbk1DLWdQTHQtRWRMd2NKT0JSa3ZXZE9GNlVmcjJZU3Q0NUZFX2RMZ29xNmVianBBbG9XamtCVFN3ZEpKb2VMb2tuS2ZyU1BuS20wS3AtYlJsalpkSEpFVXBwT0VRYWJ0LXVmNHJub3VjeGVOLUZfUVN4WFV2LWl2MXJBWE5INGpUeUJXd1VGM3JOZzJZY3dvb1Q4aHFndUtHZ25GT0dpZEhLUzRkUHBvdDlzRXlnWkN2d3dhbVpCbUVGem9DaQ?oc=5",
+          "source": "BusinessLine",
+          "publishedAtUtc": "2026-12-09T07:12:07.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "BusinessLine"
+          ]
+        },
+        {
+          "title": "Tata Steel APL Apollo Open Offer: 26% Stake Acquisition at ₹2,301.40 per Share to Begin on 15 January 2027 - Kotak Neo",
+          "url": "https://news.google.com/rss/articles/CBMi4gFBVV95cUxPb0N1dFZXei1WV2VseEtqSlZuWDVtaUJyTE02ajFiWlIwSjV1RVFiU2lya2NaS001MUdwdGFHUGJob3dXTloySV9tbWVSX29xRl80eDRjcWhrbUVOcHg1b2h3UWhudjkyOElmMHN1VEl6UlNfWUlSTGlJZHgzRko4cWhmZU5yanFHTUpiQXlxMWZBTVc2M09UTHFvMVU4MVF2Q09FMGRacndzdmhZNHpjRjVwQjJBZ0dDcXdFUXo2RzN4cWpfMGtFMVU3aUxRaUZ3M2xFa0lYSWRnU0dCMlNtMlFn?oc=5",
+          "source": "Kotak Neo",
+          "publishedAtUtc": "2026-12-09T06:30:19.000Z",
+          "ageDays": 1.2,
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kotak Neo"
+          ]
+        },
+        {
+          "title": "Tata Steel sets open offer for Apollo on January 15 - The New Indian Express",
+          "url": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxPSy1qOVhOZmszZWJMSklWaXJ1Y05PODhrUDN1MDk2N3N2cWlYT0E5dU1vbXJfci03MEpBUXQwY2x3bUdxWVVRS0xaNzNFVG9uelM5RndOZF9TNWp6N0dfNGsteTNxaF9zRXdmZ0pWc2Y1aktuMnNJbXk1T05oOU96VjdhQUV5Rmp0X1pIRHp6TnF4ZHBZdExRZGl1aEZiRm1ldGFGcHBJWWrSAbYBQVVfeXFMT2YzdU9tNmdZVmRLcFV1MzZaLTJnQmVBQm1UdHFGRWdLbldwaDVrZ1VaUkdwcmNvMXByTEJRb1FueEo3V054cDY2NW9KMG5VT1N2V1lRTnpIcFA0TnpHWndGTy1EV2tlc0c3ZmlteC1naTlHcnZseF91bU94Rzg2R2JrbDFtbEs3MkQwbmMyOVF2cE84OE9DNDJNZnhKend1YkloNVZsYThIX0c1YmdPd196dm1hdWc?oc=5",
+          "source": "The New Indian Express",
+          "publishedAtUtc": "2026-12-09T03:55:21.000Z",
+          "ageDays": 1.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The New Indian Express"
+          ]
+        },
+        {
+          "title": "Tata Steel To Buy Up To 26% In APL Apollo Through January Open Offer - TradingView",
+          "url": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxOQnU4QVEzdy00Slk5VHhacFhTWVZPTk9FQWl3M19PVFc1Vnoxc29nWHZQQXM3dzlkUmJsRmxKbkl2alp0Ql9XczZPOTNBOVg3RnRtaWR2VGVISzBKdXZnc3BEX09qSW9kalc3akhobzdSYzN6MEtCajJBY3JPVVRTSUE5UllORTVvdmY5aFpIY01mbm41bXRnbmhCZmZMdHhwWG9hVEd0OFZvLURoZjZrSkhuSEZLdU5ua1Vrbm5BQ21TQQ?oc=5",
+          "source": "TradingView",
+          "publishedAtUtc": "2026-12-09T01:30:00.000Z",
+          "ageDays": 1.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "TradingView"
+          ]
+        },
+        {
+          "title": "Tata Steel to open Rs 16,756 crore offer for 26% stake in APL Apollo Tubes on Jan 15 - The Economic Times",
+          "url": "https://news.google.com/rss/articles/CBMi7AFBVV95cUxPdm5OZVdLQmxLb3p5RjJ0MHp0UVlneXRLZ1lILWVNMkRkTWhZSXNZWS1DTHYwcl85RXpFR2RySUJiSG9UamZ5ZV9rbEY5RUgzcDNMY1VXdWZ6aHFhNFB6cC14MVdCQ0I2cjZsRGt0RzA5clRWb0dGWWE1cXlMc3h0WWg3TFNpaWVNSFUtOTVlLUNNb0J4MWN6MmlocU42R2NxNG82X0ItWDlwb1NZZnRhUmdrTk9uZFctdXVaYl9yNUwyR1M0RUdOMzUzbHZzWGNYR3QyX09uT3g1MVVPajkwdWxYVnplSGN6ZmpEV9IB8gFBVV95cUxNZGFRS2V1WlFCOTMyRVYwYWdaNmk2R09zNDNwX3BoNTdTZm5pT0t5NHdhQ2FwU21rekc5Wll1RVF4N0xUZkpfaTVoekFpamJOSk0xWElpSV81em5qd1E5dWpLRGJsekdBRmlBbFpNeXVybWJHaFpTUHpxOHdNdjJtbzlkdTVWNjllR3kySVU3aTBGNE1QcTVfVnlEWG0xV3V3cUFJaGVpa2tZSmVZVlk3dU5wQ29MTUxWcXN0TXg4VXJibV9Ha055ektmMEcwZWxHU3pXYXNPdFNvY3FzT3M0MTJlWmllcDNVWTBDMHVtTTRPdw?oc=5",
+          "source": "The Economic Times",
+          "publishedAtUtc": "2026-12-08T12:12:13.000Z",
+          "ageDays": 2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The Economic Times",
+            "Business Standard"
+          ]
+        },
+        {
+          "title": "Tata Steel's ₹16,756 crore open offer for APL Apollo: Check dates, price and other key details, should you participate? - Livemint",
+          "url": "https://news.google.com/rss/articles/CBMikAJBVV95cUxPR0g0UzBSM0NqeHotV183dmNEam83UUw5UXBzclFyNnpweTZzdmxfby03SEU2Yi1mU1BMV0NCRmQzWTJTM2lidWlUZzRkcjB0MG4xb25ZRTc0MFFWWUo0OENKS0hkakRNS3F6QkhQU3llNnpvTU10S3BxT0E0RF9nTVIyQ2dwUWVtXzJ1ME91VllzelpkQVpFZ1dZNVpfRjdyeGtuVlRIQXlabWNfZzdxZVEyUTNsS1FRaVRzbllxMFlEdlJQTlJwaUt1RWdrQ082OUtUeVo5bm5FN0pmUmI1M0pUWUlMcU5TelcxVGVwLTRTQnBjaEV0M3pIZTZwQzI4emdMUGlabHV6dDdiZW91cNIBlgJBVV95cUxPRlBIaVgyRlM0OWRyN0pKWnB1SHJ6LWRqZ19HaVZaTC1Ba1dNc2UyQ182NXVCMUpWVm54eFMyelRfRmVDSmVZaG5RX0NhaERXa2NzWEhFeTNVczFHTklDQ2EtcF9wajc4NnRJeno5REZNX1gyUzZkODlJcEpqb2s1WlhmbURpMF9OWGJpNHNIV1dDTHNnWUtaOTlsVWRyRUhvVXAzZ1NjMDBMYjdxdkJPaVlsVDVxdkRoS2ZnZVJuUGRxTWRYSDVNbWxuc2JSeWpzTkhKbFYtNlA3U3JMQktvMU5qUWU3aWFpVmEzNE1IVXdxSk9VTEdhQTdaTWNXdlNNY2diaENaVUtZUXExX0NIZkRNSjFEdw?oc=5",
+          "source": "Livemint",
+          "publishedAtUtc": "2026-12-08T12:00:52.000Z",
+          "ageDays": 2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Livemint"
+          ]
+        },
+        {
+          "title": "Tata Steel to launch over ₹16,000 crore open offer for APL Apollo in January - The Hindu",
+          "url": "https://news.google.com/rss/articles/CBMixwFBVV95cUxNYmVPM0pkd09Jd3NNMHViYzE1N0Q5MWRnYmJ1U2Q0bnpWZTI5cThSN1A3LXVHUXktSkZHa1d1bkFzaGRxYjJpZ2dmVEFIaHh2WDJSdldjeWstaENvMEVqVDhEbU5maEZVb3Q3a1hjWkhteFVhRjVMNUdVYUpaN2lhd3F1ZWxmb3pNZ2Y3VFpKSGJEVUpKam5OLUxicThYZkM1WTZlUXFkb2MtSWdpUThXeWowcDIzQ2prX1c2eW5wVFRLYzVuOXRz0gHOAUFVX3lxTE40TVoxREF0bkcySS1HTFpxMEo1dXhpbzJNUnp4blZUQ1JxRjZkby02R2dINENqOGU0SExkOGFhOG9GNEVhQ2lGRVdiLV9kWjYteWYtcUxhZ2tFekhCanBpUDZJYzZJQTQybVBvTG95aDJPd0dneWVjaThVTzlOTF9wZTVfRlVuV1RpcFZqV2RWRGRRbmpJNGt4dmkwbUd1aHZNVXptTlpoTVRtbUhJWFU2LTY0YUNYTFlLZEJ6QlZsbjJnd2k2WXpWX0ZkZ2d3?oc=5",
+          "source": "The Hindu",
+          "publishedAtUtc": "2026-12-08T16:50:47.000Z",
+          "ageDays": 1.8,
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The Hindu"
+          ]
+        },
+        {
+          "title": "Tata Sons IPO May Include Stake Sales by Tata Steel, Tata Motors, Tata Power and Indian Hotels as Talks Begin - Kotak Neo",
+          "url": "https://news.google.com/rss/articles/CBMi1gFBVV95cUxOQ2t5QUwtLUl4NE5DZ1hTUFFWOTVPLTBDczdSbTV4NVZvQ0pXVXF3TS1IcVJFZWNZdUpzYW5tZVZSVUxBbHBpbmc2YlBGam00NkJBMThBbFlWNURWbHotMmlGdzhkVExhR2FQdmVKejMwaWd3cGk1TkkwZmhEV0dod25mMTYwRmdWbEJvVFBiS0I3Sm9fSTNXQkhOakhYT1JmNkhyWnpBNUNMd3ZVNVpSSFFsb2VBU25CdVVzaWdXWWMxbW9PNldaenBOUmpuY1hIREI1bGZR?oc=5",
+          "source": "Kotak Neo",
+          "publishedAtUtc": "2026-12-07T15:21:58.000Z",
+          "ageDays": 2.9,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kotak Neo"
+          ]
+        },
+        {
+          "title": "TATASTEEL Share Price Today - Tata Steel Stock Analysis - Equitypandit",
+          "url": "https://news.google.com/rss/articles/CBMiX0FVX3lxTFAzMFVLempaUGIxMlFwOGxlRnNmLTJzUzd4bHVXMDg3cFZjOVg0ZTlXNHNmREpEV3RldkNyTzVZZWVIZk9fRlRlMlh2NURHaE9pYUFQcmFiM3lNWFljUnhV?oc=5",
+          "source": "Equitypandit",
+          "publishedAtUtc": "2026-12-07T08:00:00.000Z",
+          "ageDays": 3.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Equitypandit"
+          ]
+        },
+        {
+          "title": "Top stocks to watch today: Tata Steel, Dr Reddy's, TVS Motor, Paras Defence, IEX and 10 others in focus on 4 December - Livemint",
+          "url": "https://news.google.com/rss/articles/CBMijgJBVV95cUxQQ3MweHQ4aDRtd2I1SWtsRmR5Q05ZVHc0Z2lGdkJJNW8zcDlKZWhpbG9LR01uVHBqaTR2VlI2QlZoR3RGclZ3T1pRc1JXVFZIRDJkakhNc0xudURHdWUxeGVJVGRtVGV6TVpHcmw5UlBqOHVXSnRDS0NWVHotNzNuamFRTkI4a1FSaTF4N3p5RVN5UFk3RkpFUlZ5cGxoUHliUEVIcUgtekxPZ3pjQVA0X3hPYnJJcnVrdzFzVkFWN0pqOGFwMmpTSEVYS3Rsc2gyUWk2OElOTEZEVUFQTzN2dXNXWEtCbTBibmw5T3VGU2xJTmozR0YteUNQdGdrdHRrUEVTWllMYVpCVGhGNVHSAZMCQVVfeXFMT1FRMTZNMi1wamNRdmJkUnNHc2p2Z2ZnVk1NclFLZHVnTDUxMkFLTTNKTGl2Y2VLTEVzYW1QVEVhNFVIeGJrYlJ6LUxkN1VjVHJwMENUVnBXcTdfUi1IX2pDN3ZYVnI5cnR5YUtZWTZEXzBKcUYzMlpFYU10UXl2RGxydHVNUmdKWGsweFdleG5BVkt4dGJNRkJBdlFGanlSTGJqMllyOGk4cHF3WU5DRjlYSlJQWlExNy1iR0lqMV9lN011LUZLbFdlS2NzakQ2cXEtSmlOU05lWE5VUzR1cHctTThHdElfdWp5Tkh2aGttSVhXS3VlejJBSmhuZVlRS0w5clVvTE1KU1F0NFlSOUpiQTA?oc=5",
+          "source": "Livemint",
+          "publishedAtUtc": "2026-12-04T03:16:35.000Z",
+          "ageDays": 6.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Livemint"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "04-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Copy of Newspaper Publication",
+          "details": "Tata Steel Limited has informed the Exchange about Newspaper Advertisement   Disclosure under Regulation 30 of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_04122026172954_BSENSE.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "03-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Acquisition",
+          "details": "Tata Steel Limited has informed the Exchange about disclosure under Regulations 30, 51, Schedule III and other applicable provisions of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_03122026213658_Reg_30_-_WOS_of_mjunction.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "02-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Resignation of Director/KMP/SMP",
+          "details": "Tata Steel Limited has informed the Exchange about Resignation of Director/KMP/SMP",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/TATASTEEL_ROID_105526_KMP_Doc.zip",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "02-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Resignation of Director/KMP/SMP",
+          "details": "Tata Steel Limited has informed the Exchange about Resignation of Director/KMP/SMP",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/TATASTEEL_ROID_105523_KMP_Doc.zip",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "02-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Change in Management",
+          "details": "Tata Steel Limited has informed the Exchange about change in Management",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_02122026202628_BSENSE.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Update to Open Offer",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026175930_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Termination of SPA entered on November 22, 2026 for sale of stake of Tata Steel Colors Private Limited to APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026175644_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Press Release",
+          "details": "Tata Steel Limited has informed the Exchange regarding a press release dated December 01, 2026, titled \"Tata Steel Revises Transaction Terms for APL Apollo Tubes while Remaining Committed to Building an Indian Downstream Powerhouse\".",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026175045_BSENSE_Combined_Signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Termination of Business Transfer Agreement entered on November 22, 2026 between Tata Steel Limited and APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026174459_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEGATIVE",
+          "classification": "NEGATIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Acquisition",
+          "details": "Tata Steel Limited has informed the Exchange about Amendment to SPA entered on November 23, 2026 executed between Tata Steel Limited, S Gupta Holding Private Limited and APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026173747_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Outcome of Board Meeting",
+          "details": "Tata Steel Limited has informed the Exchange regarding Outcome of Board Meeting held on December 01, 2026.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026173409_OUTCOME_OF_BM_SIGNED.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "TATASTEEL",
+          "category": "GENERAL",
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Intimation of Schedule of Analyst / Institutional Investor Meeting under the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015, as amended",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_01122026160927_BSENSEANALYSTCALL_Signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "29-Nov-202",
+          "symbol": "TATASTEEL",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "General Updates",
+          "details": "Tata Steel Limited has informed the Exchange about Board Meeting and update on Open Offer for APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SAKSHIKAPUR_29112026210024_BSENSE.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "25-Nov-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Updates",
+          "details": "Tata Steel Limited has Submitted to the Exchange a copy of Disclosure under Regulation 18 (6) of the Securities and Exchange Board of India (Substantial Acquisition of Shares and Takeovers) Regulations, 2011.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/team_sandeshc_25112026114630_Tata.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "23-Nov-202",
+          "symbol": "TATASTEEL",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Acquisition",
+          "details": "Tata Steel Limited has informed the Exchange about Acquisition of equity stake in APL Apollo Tubes Limited",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_23112026201346_BSENSE_Reg30.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-10T12:16:39.156Z"
     }
   }
 }
