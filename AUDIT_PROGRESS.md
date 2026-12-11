@@ -2540,3 +2540,10 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Existing `server/recommendedStocksCounts.test.ts` covers only the count-summary helper; there is no `server/swingBotEngine.test.ts` integration test in the inspected path. It does not exercise candidate scoring, symbol analysis, network isolation, cache isolation, or replay equality.
 - Audit conclusion: a valid frozen replay requires a test-only dependency boundary for pipeline/root, clock and external data/network; do not create a helper-only “replay” test and do not alter production scoring/selection rules. No production code changed in this check.
 - Module 12 remains OPEN pending a genuine end-to-end replay and runtime persistence evidence.
+
+
+### Module 12 — recommendation dependency boundary detail (2026-12-11)
+- Exact source inspection: `recommendStocksWithOpenAnalysis()` reads global `nsePipeline` for rows/overview/sector map, reads bulk-deal JSON from process cwd, invokes `analyzeStockWithV3Bot()` in batches of four for at most 20 candidates, and silently maps per-symbol exceptions to `null` (source lines 3813–3883 at inspected revision).
+- `analyzeStockWithV3Bot()` already accepts dashboard, sector map, bulk deals and allRows, but still directly reads singleton pipeline detail/XBRL/session dates and calls Yahoo chart fetch/cache, fundamentals service, news and quote providers. Existing options are therefore only a partial injection seam, not enough for offline deterministic replay (source lines 2599–2649).
+- Safe test-only boundary scope identified: inject pipeline read interface and fixed data root; inject external provider adapters for Yahoo/fundamentals/news/quote; inject clock; record per-symbol failure outcomes. Preserve existing production defaults and all scoring formulas. These are audit harness dependencies, not new user-facing features.
+- CI run `48783272442` remains in progress at last check (tests running; build pending). No open PRs were returned by the latest open-PR search. Module 12 remains OPEN.
