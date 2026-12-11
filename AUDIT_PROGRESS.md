@@ -2577,3 +2577,10 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - `loadBulkDeals30D()` in `server/swingBotEngine.ts` reads `process.cwd()/data/research/bulk_block_deals_30d.json` directly and converts read/parse errors to an empty array. The recommendation path calls it without a fixture root. This can silently substitute empty/live-working-directory bulk-deal evidence during a fixture replay.
 - The news cache loader can read a supplied alternate root, but its default-root path uses module-level in-memory cache; replay must use a fresh process or explicit cache isolation. Catalyst loader accepts a root directly.
 - Audit disposition: no production behavior or stock-selection rules changed. These are test-harness isolation blockers. Module 12 remains OPEN; frozen recommendation replay and Google AI Studio runtime persistence are not yet verified.
+
+
+### Module 12 — recommendation entry-point dependency map (2026-12-11)
+- Inspected the complete `analyzeStockWithV3Bot` body (lines 2599–3260). It contains six direct singleton reads: `getStockDetail`, fallback `getAllScreenerRows`, `getOverview`, fallback `getSector1mReturnMap`, `getXbrlFilingsForSymbol`, and `getTradingSessionDates`.
+- This confirms a narrow, test-only pipeline interface can cover the direct data dependency, but a credible frozen replay still needs provider boundaries for Yahoo chart/quote, verified fundamentals, macro/news dashboard, and per-symbol news enrichment, plus fixed clock and fresh-process cache isolation. The recommendation function also needs an explicit fixture-root bulk-deal read or a supplied immutable deal set.
+- No safe isolated patch was applied: adding only a pipeline parameter would leave live provider calls and global caches active, creating a misleading replay that could pass on mixed data. No scoring/rule changes made.
+- CI for commit `acf66e53d6796196141607dd8993e710526326ae` is progressing: Typecheck, Lint, and unit/regression tests completed successfully; application build was running at last check. Module 12 remains OPEN.
