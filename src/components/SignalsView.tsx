@@ -222,7 +222,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
 
           <div className="bg-white border border-slate-200 rounded-lg p-4">
             <div className="text-xs font-semibold text-slate-900 mb-2">
-              Why Signals Were Marked SKIP (Gate Rejection Breakdown)
+              All-History SKIP Rejections (not affected by table filters)
             </div>
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               {summary.rejectionBreakdown.slice(0, 6).map((item) => (
