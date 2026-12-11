@@ -2185,3 +2185,15 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - GitHub open-PR search returned no open PRs at this checkpoint. No production source, Bhavcopy archive, scanner formula, threshold, scoring, ranking, selection rule, or UI was changed.
 
 **Consolidated status: Module 12 IN PROGRESS. Four gates remain open (candidate replay, offline isolation, live archive dispatch/persistence, deployed AI Studio runtime). The two limited core-tier T3 removals remain ACCEPTED.**
+
+
+### Module 12 — Full Scanner Reload notice UI consistency fix (2026-12-11)
+- Found a real UI integrity defect in `src/App.tsx`: `handleReloadFullScanner()` set the notice tone to green solely when `archivePersistence.status === 'TRIGGERED'`. It bypassed the already-existing `buildScannerReloadNotice()` validator, which also requires `reloaded === true`, complete Bhavcopy continuity, no historical unavailable dates, and no unmet 200-session backfill. Thus a partial/incomplete data reload could appear green if the archive dispatch alone queued successfully.
+- Fixed by typing the response as `ScannerReloadNoticePayload` and routing the Full Reload result through the shared `buildScannerReloadNotice(json)` helper. HTML/non-JSON and non-2xx responses continue to fail through `parseJsonResponseSafe` into the explicit error notice.
+- Existing `scannerReloadNotice.test.ts` covers archive-triggered success, unpublished current EOD, historical unavailable dates, incomplete/missing health, unmet backfill, unconfirmed reload, and failed/unconfigured archive dispatch. No thresholds, scanner formulas, stock selection, scoring, ranking, strategy, or features changed.
+- Commit: `2ddb7538272b6dd988bdf1f154d3f22864f91701`. Exact-head Full CI run `48751043999` was queued/in progress at checkpoint; do not mark this fix verified until it completes SUCCESS.
+- This closes the source-level mismatch in the Full Reload notice handler only. App-triggered workflow dispatch, actual deployed runtime and complete frozen replay remain open.
+
+### Module 12 — scheduled archive workflow execution evidence refinement (2026-12-11)
+- Re-read scheduled workflow run `48731211705` job logs and job steps. Event is `schedule`, conclusion SUCCESS. Validation log reports latest validated/expected EOD `2026-12-10`, 221 valid files before retention, zero invalid files and no recent missing sessions. Retention reports `pruned: true`, 220 consecutive validated sessions `2026-01-20` through `2026-12-10`, deleting only `sec_bhavdata_full_19012026.csv`.
+- Persistence step committed that deletion as bot-authored commit `433639c9e8038916efed59db1cba64b7ea88e591` (1 file changed, 3,116 deletions). This proves scheduled archive workflow + retention + durable commit; it does NOT prove the app-triggered `workflow_dispatch` from Full Scanner Reload. Keep that runtime correlation gate open.
