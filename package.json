@@ -14,7 +14,7 @@
     "clean": "rm -rf dist server.js",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit --noFallthroughCasesInSwitch --forceConsistentCasingInFileNames --noUncheckedSideEffectImports",
-    "test": "tsx --test server/*.test.ts server/services/*.test.ts src/utils/*.test.ts tests/*.test.ts"
+    "test": "tsx --test --test-concurrency=1 server/*.test.ts server/services/*.test.ts src/utils/*.test.ts tests/*.test.ts"
   },
   "dependencies": {
     "@ethosagent/tools-india-news": "^0.1.2",
