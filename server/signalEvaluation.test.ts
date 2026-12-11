@@ -497,6 +497,16 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
       assert.equal(res.summary.watchTotal, 4);
       assert.equal(res.summary.skipTotal, 2);
       assert.equal(res.summary.waitTotal, 1);
+      const asyncExpectedSkipReasons = new Map<string, number>();
+      for (const row of res.rows.filter((item) => item.watchlistStatus === 'SKIP')) {
+        for (const reason of row.skipReasons) {
+          asyncExpectedSkipReasons.set(reason, (asyncExpectedSkipReasons.get(reason) ?? 0) + 1);
+        }
+      }
+      assert.deepEqual(
+        res.summary.rejectionBreakdown.map((item) => [item.reason, item.count]).sort(([a], [b]) => String(a).localeCompare(String(b))),
+        [...asyncExpectedSkipReasons.entries()].sort(([a], [b]) => a.localeCompare(b))
+      );
       assert.equal(res.summary.watch.horizons['5D'].maturedCount, 3);
       assert.equal(res.summary.watch.horizons['5D'].pendingCount, 1);
       assert.equal(res.summary.skip.horizons['5D'].maturedCount, 2);
