@@ -157,7 +157,7 @@ test('filterDealsWithin30Days drops expired and invalid dates cleanly', () => {
 test('filterDealsWithin30Days rejects future dates and impossible calendar dates', () => {
   const deals: BulkBlockDealItem[] = [
     {
-      date: '2026-12-10',
+      date: '2099-12-10',
       dealType: 'BULK',
       symbol: 'INFY',
       clientName: 'TODAY',
@@ -167,7 +167,7 @@ test('filterDealsWithin30Days rejects future dates and impossible calendar dates
       valueCr: 0.15,
     },
     {
-      date: '2026-12-11',
+      date: '2099-12-11',
       dealType: 'BULK',
       symbol: 'INFY',
       clientName: 'FUTURE',
@@ -177,7 +177,7 @@ test('filterDealsWithin30Days rejects future dates and impossible calendar dates
       valueCr: 0.15,
     },
     {
-      date: '2026-02-30',
+      date: '2099-11-31',
       dealType: 'BULK',
       symbol: 'INFY',
       clientName: 'INVALID',
@@ -188,7 +188,7 @@ test('filterDealsWithin30Days rejects future dates and impossible calendar dates
     },
   ];
 
-  const filtered = filterDealsWithin30Days(deals, '2026-12-10', 30);
+  const filtered = filterDealsWithin30Days(deals, '2099-12-10', 30);
   assert.equal(filtered.length, 1);
   assert.equal(filtered[0].clientName, 'TODAY');
 });

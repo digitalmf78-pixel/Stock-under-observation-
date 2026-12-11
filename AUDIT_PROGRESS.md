@@ -2075,6 +2075,14 @@ Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ES
 - Aligned the VIX normal/manageable label to the existing UI branch (>20 is high-risk; otherwise ≤20). No risk thresholds or engine formulas changed.
 - Files: `src/components/SwingRadarView.tsx`, `src/utils/swingRadarLocalization.ts`, and `audits/my-swing-radar-unavailable-value-display-2026-12-10.md`.
 - Source mapping confirmed absent fundamental fields are null in `server/swingRadarEngine.ts`; UI item contracts explicitly permit nulls. No selection/scoring/sizing changes.
-- Exact-head full CI and PR review pending; AI Studio sync only after merge and CI pass.
+- PR #60 merged to `main` at `001657058f47ad782e6bfdbd6719795ecb80d5bc`; exact-head focused audit and full CI PASS. Main push CI #48599264241 PASS. AI Studio sync/runtime check is user-side.
 
-Status: UI NULL/UNAVAILABLE VALUE DISPLAY FIXED ON PR BRANCH; CI PENDING.
+
+### Google AI Studio API runtime entrypoint audit (2026-12-10)
+- Confirmed frontend calls same-origin `GET /api/swing-radar`; `server.ts` registers that JSON route and a JSON `/api/*` not-found handler before production static serving and SPA fallback. If this Express entrypoint handles the request, an HTML 200 response should not occur.
+- Found a production packaging defect: `package.json` uses `tsx server.ts` as the production `start` command, but `tsx` was listed only in `devDependencies`. A production-only install can omit the executable needed to start the Express API server. Moved `tsx` into runtime `dependencies` and synchronized `bun.lock`.
+- Added a CI production-only install check that verifies the `tsx` executable is present. No API payload schema, scanner formula, selection rule, threshold, ranking, or strategy changed.
+- The reported HTTP 200 HTML response proves the live request did not reach the expected JSON handler; repository inspection alone cannot confirm the deployed AI Studio container's active startup command. After merge, redeploy/restart from AI Studio and verify `/api/health` returns JSON before testing Swing Radar. If it still returns HTML, capture the response body/title and deployment logs; investigate AI Studio runtime routing rather than altering scanner logic.
+- Detail: `audits/aistudio-api-runtime-entrypoint-2026-12-10.md`.
+
+Status: PRODUCTION API SERVER RUNNER PACKAGING FIX ON PR; EXACT-HEAD CI AND AI STUDIO RUNTIME VERIFICATION PENDING.
