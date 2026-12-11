@@ -3789,8 +3789,10 @@ export class NsePipelineEngine {
     diagnosticTagCounts: Map<string, number>,
     onWait: (isWait: boolean) => void
   ): void {
-    for (const reason of sig.skipReasons) {
-      reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+    if (sig.watchlistStatus === 'SKIP') {
+      for (const reason of sig.skipReasons) {
+        reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+      }
     }
 
     const hist = this.historyBySymbol.get(sig.symbol);
@@ -4053,8 +4055,10 @@ export class NsePipelineEngine {
     const diagnosticTagCounts = new Map<string, number>();
 
     for (const sig of this.signals) {
-      for (const reason of sig.skipReasons) {
-        reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+      if (sig.watchlistStatus === 'SKIP') {
+        for (const reason of sig.skipReasons) {
+          reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+        }
       }
 
       const hist = this.historyBySymbol.get(sig.symbol);
