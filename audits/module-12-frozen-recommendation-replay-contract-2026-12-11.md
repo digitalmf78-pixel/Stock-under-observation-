@@ -42,3 +42,14 @@ This is an implementation-free audit contract defining the minimum evidence requ
 The recommendation flow reads shared `nsePipeline` singleton histories, uses process-cwd bulk/block-deal and catalyst/BSE-map inputs, has module-global Yahoo/fundamental/macro-news caches and live provider fallback, and separately enriches picks with live Yahoo quotes/news. An isolated `NsePipelineEngine.rootDir` alone cannot satisfy the contract. No full replay is claimed here.
 
 No production code, market data, scanner formulas, selection rules, scoring, thresholds, ranking, or UI changed.
+
+
+## Additional source-level isolation check (2026-12-11)
+
+Checked the current `main` source locations against the proposed replay boundary:
+- `server/swingBotEngine.ts` imports `nsePipeline` as a module singleton (top-level import), so recommendation execution is coupled to the default pipeline instance rather than a passed replay instance.
+- `loadBulkDeals30D()` reads `data/research/bulk_block_deals_30d.json` using `process.cwd()` directly; missing or parse-failed file returns an empty deals array. A replay root passed only to `NsePipelineEngine` will not redirect this read.
+- `hasRecentPromoterBuyingInCatalystCache()` likewise reads `data/research/catalysts_cache.json` from `process.cwd()` directly, returning false when absent or invalid.
+- `server/nsePipeline.ts` exports `nsePipeline = new NsePipelineEngine()` as a singleton.
+
+**Result:** source-level check confirms the isolation blockers described above remain present on `main`; no claim that a replay was executed. A valid offline paired replay currently requires an explicit dependency-boundary implementation (or a rigorously bound separate process), plus frozen provider/cache fixtures and a network-call guard. Since current user mandate is audit-only/no new features and no scanner rule changes, this is recorded as a replay blocker rather than implemented as a refactor. Production code and selection behavior remain unchanged.
