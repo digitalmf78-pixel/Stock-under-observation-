@@ -2101,3 +2101,10 @@ Status: PRODUCTION API SERVER RUNNER PACKAGING FIX ON PR; EXACT-HEAD CI AND AI S
 - Google AI Studio sync and Stock Detail visual runtime confirmation remain user-side and NOT DONE.
 
 Status: PR #62 MERGED; EXACT-HEAD PR CI GREEN; POST-MERGE MAIN CI QUEUED; AI STUDIO RUNTIME CHECK OPEN.
+
+
+### Module 12 follow-up — startup archive hydration freshness (2026-12-11)
+- Finding: startup previously skipped GitHub archive reconciliation when the local delivery directory contained 200+ CSV filenames. Filename count alone does not establish that files are current or valid; a recreated/stale cache could therefore miss newer durable archive sessions.
+- Fix merged in PR #63 at `9007f0a28b6f4912d1d93db0d21f16d9d8fc85e1` (source head `6d7e69cc4bcd0b1bdba14589bac3820cff3b9611`). Startup now always calls the existing GitHub archive reader before pipeline warmup; reader validation and missing/invalid-file reconciliation remain authoritative.
+- Exact-head checks all completed SUCCESS: `verify`, `focused-dashboard-refresh-tests`, `focused-indicator-tests`, and both `independent-build` jobs. No scanner formulas, thresholds, scoring, ranking, selection rules, or UI features changed.
+- This closes the code-level startup freshness gap only. Live Google AI Studio runtime, actual Reload response, GitHub workflow_dispatch completion, durable archive commit, and full same-input numerical replay remain OPEN. Do not mark Module 12 complete or request AI Studio sync until those runtime gates are independently established.
