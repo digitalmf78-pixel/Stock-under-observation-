@@ -3832,21 +3832,15 @@ export class NsePipelineEngine {
     if (hist && hist.length > 0 && baseClose !== null && Number.isFinite(baseClose) && baseClose > 0) {
       const calendar = this.nseTradingCalendar ??= loadNseTradingCalendar(this.getRootDir());
       const expectedDates: string[] = [];
-      let calendarCoverageComplete = true;
       const signalDateMs = Date.parse(`${sig.eodDate}T00:00:00Z`);
 
       if (Number.isFinite(signalDateMs)) {
         for (let ms = signalDateMs + 86_400_000; expectedDates.length < 20; ms += 86_400_000) {
           const isoDate = new Date(ms).toISOString().slice(0, 10);
           // Do not infer official trading sessions for years missing from the checked-in NSE calendar.
-          if (!calendar.holidaysByYear.has(isoDate.slice(0, 4))) {
-            calendarCoverageComplete = false;
-            break;
-          }
+          if (!calendar.holidaysByYear.has(isoDate.slice(0, 4))) break;
           if (isNseTradingDay(isoDate, calendar)) expectedDates.push(isoDate);
         }
-      } else {
-        calendarCoverageComplete = false;
       }
 
       const eqBarsByDate = new Map<string, (typeof hist)[number]>();
@@ -3876,7 +3870,6 @@ export class NsePipelineEngine {
 
         if (
           dates.length !== sessions ||
-          !calendarCoverageComplete ||
           horizonBars.length !== sessions
         ) {
           return {
