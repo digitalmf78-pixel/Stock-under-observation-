@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { calculateWilderAtrSeries } from './wilderAtr.ts';
 
-function makeBars(count: number) {
+function makeBars(count: number): Array<{ high: number | null; low: number | null; close: number | null; prevClose: number | null }> {
   return Array.from({ length: count }, () => ({
     high: 102, low: 98, close: 100, prevClose: 100,
   }));
