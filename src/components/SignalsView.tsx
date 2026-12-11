@@ -184,7 +184,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                   Fixed-Horizon Signal Outcomes ({activeHorizon} Forward Sessions)
                 </div>
                 <div className="text-[11px] text-slate-500 font-mono">
-                  WATCH ({summary.watchTotal}) and SKIP ({summary.skipTotal}) cohorts evaluated separately
+                  All-history summary (not affected by the table filters): WATCH ({summary.watchTotal}) and SKIP ({summary.skipTotal}) cohorts
                   {summary.waitTotal > 0 ? ` · ${summary.waitTotal} WAIT_FOR_DATA` : ''}
                 </div>
               </div>
@@ -292,7 +292,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
         </div>
 
         <div className="text-xs font-mono text-slate-500">
-          {total.toLocaleString()} logged entries
+          Showing {rows.length.toLocaleString()} of {total.toLocaleString()} filtered entries
         </div>
       </div>
 
