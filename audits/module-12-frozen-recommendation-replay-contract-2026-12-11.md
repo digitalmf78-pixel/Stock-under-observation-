@@ -53,3 +53,14 @@ Checked the current `main` source locations against the proposed replay boundary
 - `server/nsePipeline.ts` exports `nsePipeline = new NsePipelineEngine()` as a singleton.
 
 **Result:** source-level check confirms the isolation blockers described above remain present on `main`; no claim that a replay was executed. A valid offline paired replay currently requires an explicit dependency-boundary implementation (or a rigorously bound separate process), plus frozen provider/cache fixtures and a network-call guard. Since current user mandate is audit-only/no new features and no scanner rule changes, this is recorded as a replay blocker rather than implemented as a refactor. Production code and selection behavior remain unchanged.
+
+
+## Test-fixture coverage review (2026-12-11)
+
+Reviewed the current test suite entries relevant to replay isolation and recommendation flow: `server/recommendedStocksCounts.test.ts`, `server/swingRadarEngine.test.ts`, `server/services/indianStockDataService.test.ts`, `tests/nsePipeline.test.ts`, `server/dataStoragePersistence.test.ts`, and `server/catalystBulkBlock.test.ts`.
+
+- Coverage present: count summarization unit cases; swing-radar computation with synthetic Screener/fundamental/macro/catalyst objects; selected Indian-data-service provider mock cases; direct `NsePipelineEngine` fixture/state tests; durable JSON store atomic-write/schema-recovery/locking tests; and bulk/block CSV parsing/dedup/window behavior.
+- Coverage limitation: these tests exercise component functions and pipeline/persistence in isolation. They do not assemble the complete `recommendStocksWithOpenAnalysis` path with all required captured sources in two clean roots, compare same-head stage membership outputs, or demonstrate a process-wide outbound-network guard. CI workflow `.github/workflows/ci.yml` runs the standard test suite, typecheck, lint, build, and production runner check; no dedicated replay/network-guard job is defined there.
+- Therefore, component tests/CI passing would not substantiate an end-to-end deterministic recommendation replay. This adds evidence for the existing replay gate; it does not duplicate the source-isolation finding or claim the replay was executed.
+
+No production behavior changed. Full replay remains NOT RUN; gate OPEN.
