@@ -165,3 +165,17 @@ A further read-only trace of the recommendation call path identified an addition
 **Finding:** A separate `NsePipelineEngine.rootDir` clone alone cannot produce an end-to-end isolated replay of the recommendation/V3 layer. The singleton pipeline reads are a separate, code-level dependency from the previously documented CWD file reads and live service caches. A valid deterministic replay needs explicit dependency injection for the pipeline/history context (or a dedicated isolated process with all singleton imports bound to the frozen snapshot), plus frozen external/cache inputs and network-disabled fixtures. No such replay was executed in this check.
 
 **Next valid path:** keep the full candidate-universe/recommendation replay gate OPEN. Do not report full-universe candidate counts, ranking deltas, or V3 outcome comparisons from a replay that only isolates the pipeline files while retaining the singleton `nsePipeline`. No production code, formulas, scoring, thresholds, ranking, selection rules, UI, or market data were changed by this read-only inspection.
+
+
+## Additional replay-test infrastructure check — current unit-test boundary (2026-12-11)
+
+A read-only inspection of `tests/nsePipeline.test.ts` and `server/nsePipeline.ts` checked whether the existing tests already provide an isolated recommendation replay harness:
+
+- The test file imports and constructs `NsePipelineEngine` directly (7 constructor occurrences), which supports isolated tests of the pipeline engine itself.
+- The inspected test file contains no module-mocking setup (`vi.mock`, `vi.doMock`, `mock.module`, or `jest.mock`) and no explicit replay/offline/frozen-input harness.
+- `NsePipelineEngine` accepts `rootDir` through its constructor, but `server/swingBotEngine.ts` imports and calls the exported singleton `nsePipeline`. The existing engine tests therefore do not demonstrate that recommendation/V3 analysis can be rebound to a separate engine instance.
+- This check is limited to the inspected test file and the identified call path; it is not a claim that no other test anywhere in the repository has mocks or replay helpers.
+
+**Finding:** Current test evidence validates individual pipeline behavior but does not establish deterministic, offline, end-to-end replay of the recommendation/V3 path. A future replay harness must explicitly bind the recommendation engine to a supplied pipeline context, freeze file-backed and service-cache inputs, stub or capture network responses, and assert that no live network request occurs during replay. Keep this as an evidence gap; do not change production behavior or scanner formulas merely to make a replay report look complete.
+
+No production code, market data, UI, scoring, thresholds, ranking, or selection rules were changed in this check.
