@@ -49,6 +49,7 @@ import { InstitutionalFootprintDashboard } from './components/InstitutionalFootp
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
+import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from './utils/scannerReloadNotice';
 import {
   authFetch,
   getAuthStateSnapshot,
@@ -384,30 +385,11 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
-      const json = await parseJsonResponseSafe<{
-        reloaded?: boolean;
-        latestSessionDate?: string;
-        downloadedDates?: string[];
-        message?: string;
-        error?: string;
-        archivePersistence?: {
-          status?: 'TRIGGERED' | 'NOT_CONFIGURED' | 'FAILED';
-          message?: string;
-          workflowUrl?: string;
-        };
-      }>(res);
+      const json = await parseJsonResponseSafe<ScannerReloadNoticePayload>(res);
       await fetchOverview(false);
       setScannerReloadSeq((n) => n + 1);
       setStockRefreshSeq((n) => n + 1);
-      const archiveQueued = json.archivePersistence?.status === 'TRIGGERED';
-      setScannerNotice({
-        tone: archiveQueued ? 'ok' : 'warn',
-        text: [
-          json.message || `Scanner reloaded through EOD ${json.latestSessionDate || ''}.`,
-          json.archivePersistence?.message ||
-            'Permanent GitHub archive status was not returned by the server.',
-        ].join(' '),
-      });
+      setScannerNotice(buildScannerReloadNotice(json));
     } catch (err) {
       setScannerNotice({
         tone: 'err',
