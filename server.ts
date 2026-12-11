@@ -132,23 +132,6 @@ export async function createExpressApp(
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
-  const hasSufficientLocalBhavcopyCache = (rootDir: string, minCsvFiles = 200): boolean => {
-    try {
-      const deliveryDir = path.join(rootDir, 'data', 'cache', 'delivery');
-      if (!fs.existsSync(deliveryDir)) return false;
-      let count = 0;
-      for (const name of fs.readdirSync(deliveryDir)) {
-        if (name.endsWith('.csv') || name.endsWith('.CSV')) {
-          count++;
-          if (count >= minCsvFiles) return true;
-        }
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  };
-
   let cachedPreInitAudit: {
     checkedAtMs: number;
     audit: Awaited<ReturnType<typeof auditBhavcopyArchiveContinuityAsync>>;
@@ -280,9 +263,10 @@ export async function createExpressApp(
         const rootDir = options.rootDir ?? process.cwd();
         if (!sharedWarmupTask) {
           sharedWarmupTask = (async () => {
-            if (!hasSufficientLocalBhavcopyCache(rootDir)) {
-              await syncGitHubBhavcopyArchiveToLocal({ rootDir });
-            }
+            // Always reconcile the local cache with the durable GitHub archive.
+            // A raw file count cannot prove that the cache is current or valid.
+            // The reader validates existing files and downloads only missing/invalid entries.
+            await syncGitHubBhavcopyArchiveToLocal({ rootDir });
             await nsePipeline.ensureLoadedAsync();
           })().finally(() => {
             sharedWarmupTask = null;
