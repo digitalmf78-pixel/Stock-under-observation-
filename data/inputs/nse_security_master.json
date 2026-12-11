@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-10T05:12:27.592Z",
+  "fetchedAtUtc": "2026-12-11T07:15:40.146Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2646,
+    "equity": 2648,
     "etf": 368,
     "reit": 3,
     "invit": 5
@@ -3064,13 +3064,6 @@
       "companyName": "Bonlon Industries Limited",
       "series": "EQ",
       "isin": "INE0B9A01018",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "BONLON-RE",
-      "companyName": "Bonlon Industries Limited-RE",
-      "series": "BE",
-      "isin": "INE0B9A20018",
       "instrumentType": "EQUITY"
     },
     {
@@ -7766,7 +7759,7 @@
     {
       "symbol": "HEGRAPHITE",
       "companyName": "HEG Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE0Y9J01020",
       "instrumentType": "EQUITY"
     },
@@ -7964,13 +7957,6 @@
       "companyName": "Hindustan Unilever Limited",
       "series": "EQ",
       "isin": "INE030A01027",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "HINDWAREAP",
-      "companyName": "Hindware Home Innovation Limited",
-      "series": "EQ",
-      "isin": "INE05AN01011",
       "instrumentType": "EQUITY"
     },
     {
@@ -8847,6 +8833,13 @@
       "series": "",
       "isin": "INF109K1A567",
       "instrumentType": "ETF"
+    },
+    {
+      "symbol": "INTEGRIS",
+      "companyName": "Integris Medtech Limited",
+      "series": "EQ",
+      "isin": "INE05GT01023",
+      "instrumentType": "EQUITY"
     },
     {
       "symbol": "INTELLECT",
@@ -12085,7 +12078,7 @@
     {
       "symbol": "MLKFOOD",
       "companyName": "Milkfood Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE588G01021",
       "instrumentType": "EQUITY"
     },
@@ -13443,7 +13436,7 @@
     {
       "symbol": "NINSYS",
       "companyName": "NINtec Systems Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE395U01014",
       "instrumentType": "EQUITY"
     },
@@ -15501,7 +15494,7 @@
     {
       "symbol": "RAYMOND",
       "companyName": "Raymond Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE301A01014",
       "instrumentType": "EQUITY"
     },
@@ -17384,7 +17377,7 @@
     {
       "symbol": "SIGMAADV",
       "companyName": "SIGMA ADVANCED SYSTEMS LIMITED",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE933B01012",
       "instrumentType": "EQUITY"
     },
@@ -19230,6 +19223,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "TIERAMET",
+      "companyName": "Tieramet Limited",
+      "series": "BE",
+      "isin": "INE2S5801018",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "TIGERLOGS",
       "companyName": "Tiger Logistics (India) Limited",
       "series": "EQ",
@@ -19346,6 +19346,13 @@
       "companyName": "Tamilnad Mercantile Bank Limited",
       "series": "EQ",
       "isin": "INE668A01016",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "TMCINDIA",
+      "companyName": "TMC Transformers (India) Limited",
+      "series": "EQ",
+      "isin": "INE1EKW01013",
       "instrumentType": "EQUITY"
     },
     {
@@ -19528,6 +19535,13 @@
       "companyName": "Travel Food Services Limited",
       "series": "EQ",
       "isin": "INE103V01028",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "TRAVELPLUS",
+      "companyName": "Travelstack Tech Limited",
+      "series": "EQ",
+      "isin": "INE077301021",
       "instrumentType": "EQUITY"
     },
     {
