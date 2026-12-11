@@ -134,7 +134,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
         <div className="p-4 space-y-4">
           <div className="text-[11px] font-mono text-slate-500 flex flex-wrap items-center justify-between gap-2">
             <span>
-              Pre-Score Candidates {data.scannedUniverseCount} · Successfully Analyzed {data.successfullyAnalyzedCount} · Fundamental Hard-Gate Passes in Displayed Picks:{' '}
+              Top Candidates Sent to V3 Analysis {data.scannedUniverseCount} · Successfully Analyzed {data.successfullyAnalyzedCount} · Fundamental Hard-Gate Passes in Displayed Picks:{' '}
               <strong className="text-slate-900">{data.strictPassCount}</strong> · Regime:{' '}
               <strong className="text-slate-900">{data.regimeVerdict}</strong>
             </span>
@@ -352,7 +352,7 @@ export const RecommendedPicksPanel: React.FC<RecommendedPicksPanelProps> = ({
           No confluence recommendations returned.
           {data && (
             <div className="mt-2 font-mono">
-              Pre-score candidates {data.scannedUniverseCount} · Successfully analyzed {data.successfullyAnalyzedCount} · Fundamental hard-gate passes in displayed picks {data.strictPassCount} · Regime {data.regimeVerdict}
+              Top candidates sent to V3 analysis {data.scannedUniverseCount} · Successfully analyzed {data.successfullyAnalyzedCount} · Fundamental hard-gate passes in displayed picks {data.strictPassCount} · Regime {data.regimeVerdict}
             </div>
           )}
         </div>
