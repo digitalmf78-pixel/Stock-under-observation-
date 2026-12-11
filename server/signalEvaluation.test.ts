@@ -398,6 +398,22 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
       assert.equal(summary.skipTotal, 2);
       assert.equal(summary.waitTotal, 1);
 
+      // Filtered table totals and limited rows must not alter the all-history summary.
+      const filtered = engine.querySignals({
+        q: 'SKIP',
+        date: days[0],
+        setup: 'No Clear Setup',
+        delivery: 'A',
+        limit: 1,
+      });
+      assert.equal(filtered.total, 1);
+      assert.equal(filtered.rows.length, 1);
+      assert.equal(filtered.rows[0].symbol, 'SKIPA');
+      assert.equal(filtered.summary.total, 7);
+      assert.equal(filtered.summary.watchTotal, 4);
+      assert.equal(filtered.summary.skipTotal, 2);
+      assert.equal(filtered.summary.waitTotal, 1);
+
       // On 5D: WATCH has 3/3 positive (100% win rate); SKIP has 0/2 positive (0% win rate)
       assert.equal(summary.watch.horizons['5D'].maturedCount, 3);
       assert.equal(summary.watch.horizons['5D'].positiveReturnCount, 3);
