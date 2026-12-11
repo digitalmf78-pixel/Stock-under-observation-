@@ -75,3 +75,17 @@ The current `main` tree contains the principal replay data families: retained `d
 `getOpenMacroAndNewsDashboard()` currently accepts only `allRows`, `marketSentimentScore`, `ema21BreadthPct`, and optional `forceRefresh`. On a cold module cache it directly starts Yahoo macro requests, NSE FII/DII requests, and RSS feed requests; it has no parameter for a frozen dashboard response or injected provider functions. It also relies on module-level `cachedDashboard` and `inFlightDashboardPromise`. Therefore the earlier replay-contract requirement to "inject the same frozen dashboard object" is not currently achievable through this public function signature alone. A valid replay needs a test-only dependency seam or a separately captured/replayed process boundary, plus reset/guarding of the module globals; no such seam or full process harness was found in the reviewed tests.
 
 This is an audit finding, not an implementation request under the current no-new-feature/no-rule-change instruction. No production code or market data changed. Full replay remains NOT RUN; gate OPEN.
+
+
+## Fundamental/Yahoo cache and working-directory isolation check (2026-12-11)
+
+### Newly confirmed source-level blockers
+- `server/swingBotEngine.ts`: Yahoo 3Y OHLCV cache is a module-global `memoryBotCache`; both disk reads and writes target `process.cwd()/data/research/bot_yahoo_cache.json`. A fresh replay root is not accepted by `fetchAndCacheYahooForSymbol()`; on cache miss/expiry it makes live Yahoo requests, and successful bars are persisted.
+- `server/services/fundamentalService.ts`: fundamental lookup uses module-global LRU (max 500, 12h TTL), in-flight request map, failure-cooldown map, and service metrics. `getVerifiedFundamentals()` loads its disk cache via `loadIndianFundamentalsCache()` without a root argument, performs live Screener and NSE/BSE quote calls, may invoke further BSE/NSE filing probes, and saves through the default process-cwd path. No reset/injection API for these service globals was found in the inspected module.
+- `server/indianFundamentals.ts`: although `loadIndianFundamentalsCache(rootDir)` can read an explicitly supplied root, the fundamental service does not pass one. Additional Screener shareholding cache and BSE scrip-map helpers always use `process.cwd()`; rate-limit/circuit-breaker counters and wait queue are module-global. The isolated-root option on one cache helper therefore does not isolate the complete fundamental lookup path.
+- `server/openMacroNewsEngine.ts`: Nifty benchmark helpers accept `rootDir`, but dashboard cache/in-flight promise and fallback Nifty bars are module globals. Dashboard fetch path remains live-network based, as separately documented above.
+
+### Replay impact
+Two replay variants in the same process can share warmed cache state or cooldown state; a cold/expired cache can issue live outbound requests and write to the real working-directory cache. A cloned pipeline root alone does not isolate Yahoo or fundamental inputs. The current replay contract therefore still lacks a demonstrated way to bind all data reads/writes, reset all relevant globals, and fail closed on outbound networking.
+
+No production code or tests changed. This is audit evidence only; no scanner formula, threshold, score, ranking, stock-selection behavior, UI, or market data changed. Full replay remains NOT RUN; gate OPEN.
