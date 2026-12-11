@@ -2119,3 +2119,14 @@ Status: PR #62 MERGED; EXACT-HEAD PR CI GREEN; POST-MERGE MAIN CI QUEUED; AI STU
 - Live Google AI Studio runtime, actual reload response, workflow_dispatch/archive persistence, and full same-input numerical replay remain OPEN. Module 12 remains IN PROGRESS.
 
 Status: PR #64 MERGED; EXACT-HEAD CI AND FOCUSED CHECKS GREEN; POST-MERGE MAIN CI QUEUED; RUNTIME AND FULL REPLAY GATES OPEN.
+
+### Module 12 — scheduled Bhavcopy archive retention validation (2026-12-11)
+
+- Scheduled GitHub archive workflow run **48731211705** completed SUCCESS, including download/validation and persistence steps.
+- Workflow log reported latest validated EOD **2026-12-10**, 221 valid files before retention, zero invalid files, recent continuity COMPLETE, and no recent missing sessions. 11-Dec was unavailable as expected before its post-market publication window.
+- Retention succeeded with **220 consecutive validated sessions from 2026-01-20 through 2026-12-10**; the workflow removed the oldest 19-Jan file and persisted this in commit `433639c9e8038916efed59db1cba64b7ea88e591`.
+- Independent main tree count confirms 220 canonical Bhavcopy CSVs, aggregate 82,989,222 bytes, each under 50 MiB.
+- Evidence note: `audits/module-12-candidate-universe-replay-evidence-2026-12-10.md`.
+- This closes the archive retention verification slice for this scheduled run only. Full frozen SHA-256 manifest/recommendation replay and Google AI Studio live runtime confirmation remain OPEN. No scanner formulas or selection behavior changed.
+
+Status: SCHEDULED ARCHIVE RUN PASS; 220-SESSION RETENTION VERIFIED; MODULE 12 FULL REPLAY AND AI STUDIO RUNTIME GATES OPEN.
