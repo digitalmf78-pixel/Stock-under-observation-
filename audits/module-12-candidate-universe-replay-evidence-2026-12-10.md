@@ -148,3 +148,20 @@ Verified call path and input boundaries:
 **Conclusion:** The isolated pipeline-root mechanism is sufficient for many core NSE pipeline readers, but not for a byte-identical end-to-end recommendation replay. A valid full replay still needs a frozen snapshot of the recommendation-specific stores, controlled module-cache reset or explicit injected snapshots, and network-disabled execution (or captured response fixtures) for Yahoo, fundamental, macro/news, and quote enrichments. No such replay was run in this inspection. No code, data, thresholds, formulas, rankings, selection rules, or UI were changed; no numerical impact counts are claimed.
 
 **Next valid step:** Build the replay evidence bundle from one immutable main-head snapshot, record SHA-256 for every included input file, and execute old/new variants in separate clean processes against separate writable copies. If the required inputs or offline stubs are unavailable, keep the full-universe impact gate OPEN rather than presenting partial tier results as full replay.
+
+
+## Additional exact recommendation replay isolation check — singleton pipeline reads (2026-12-11)
+
+A further read-only trace of the recommendation call path identified an additional isolation boundary beyond the previously recorded process-working-directory caches:
+
+- `recommendStocksWithOpenAnalysis()` reads the module singleton `nsePipeline` for the complete screener rows, overview, sector return map, and then passes those rows into `analyzeStockWithV3Bot()`.
+- `analyzeStockWithV3Bot()` independently resolves stock detail, overview, XBRL filings, trading-session dates, and cached Nifty return through the same module singleton `nsePipeline`. Its options allow frozen dashboard, sector map, bulk deals, and allRows, but do not allow an isolated pipeline instance or root directory.
+- `computeUniverseRsRank()`, used by Phase 4 movement analysis, iterates the supplied `allRows` but obtains each symbol's price history from the module singleton `nsePipeline.getHistoryForSymbol()`. Thus the universe percentile rank is not guaranteed to use the same pipeline instance/history snapshot as the candidate rows in a hypothetical isolated replay.
+- Yahoo 3Y OHLCV cache remains module-global and is persisted under `process.cwd()/data/research/bot_yahoo_cache.json`; stale/missing entries can invoke live Yahoo fetches.
+- Bulk/block deals and BSE scrip map use process-working-directory paths. Promoter-buying catalyst detection also reads `process.cwd()/data/research/catalysts_cache.json`.
+- Fundamental service maintains module-level LRU, in-flight, cooldown, and rate-limit state and may call external providers. Macro/news dashboard maintains module-level caches and live-fetch paths.
+- Final picks fetch live Yahoo quotes; stock-news enrichment separately fetches/caches news. These output enrichments must be frozen or excluded from deterministic core comparisons and reported separately.
+
+**Finding:** A separate `NsePipelineEngine.rootDir` clone alone cannot produce an end-to-end isolated replay of the recommendation/V3 layer. The singleton pipeline reads are a separate, code-level dependency from the previously documented CWD file reads and live service caches. A valid deterministic replay needs explicit dependency injection for the pipeline/history context (or a dedicated isolated process with all singleton imports bound to the frozen snapshot), plus frozen external/cache inputs and network-disabled fixtures. No such replay was executed in this check.
+
+**Next valid path:** keep the full candidate-universe/recommendation replay gate OPEN. Do not report full-universe candidate counts, ranking deltas, or V3 outcome comparisons from a replay that only isolates the pipeline files while retaining the singleton `nsePipeline`. No production code, formulas, scoring, thresholds, ranking, selection rules, UI, or market data were changed by this read-only inspection.
