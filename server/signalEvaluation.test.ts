@@ -79,7 +79,7 @@ function writeBhavcopyFile(deliveryDir: string, iso: string, bars: BarSpec[]): v
   fs.writeFileSync(path.join(deliveryDir, isoToFilename(iso)), `${lines.join('\n')}\n`, 'utf-8');
 }
 
-function buildEvaluationFixture() {
+function buildEvaluationFixture(options: { omitSessionIndexes?: number[] } = {}) {
   const allDays = listTradingDaysInRange('2026-10-05', '2026-11-27');
   assert.ok(allDays.length >= 30, `Expected >= 30 trading days, got ${allDays.length}`);
   const days = allDays.slice(allDays.length - 30);
@@ -210,7 +210,7 @@ function buildEvaluationFixture() {
     else if (i === 20) wtaClose = 50;
     bars.push({ symbol: 'WAITA', prevClose: 100, high: 101, low: wtaClose, close: wtaClose });
 
-    writeBhavcopyFile(deliveryDir, iso, bars);
+    if (!options.omitSessionIndexes?.includes(i)) writeBhavcopyFile(deliveryDir, iso, bars);
   }
 
   // Mark all 30 sessions COMPLETED in signal_session_status.json so engine reads our controlled signal_log.csv cleanly
@@ -320,6 +320,57 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
       assert.equal(wb17.evalHorizons['20D'].returnPct, null);
       assert.equal(wb17.evalHorizons['20D'].mfePct, null);
       assert.equal(wb17.evalHorizons['20D'].maePct, null);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps all outcome horizons pending when a market Bhavcopy session is missing inside the measured window', () => {
+    const { tmpRoot, days } = buildEvaluationFixture({ omitSessionIndexes: [2] });
+    try {
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: days[days.length - 1],
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: 30,
+      });
+      const res = engine.querySignals({ limit: 300 });
+      const signal = res.rows.find((row) => row.symbol === 'WATCHA' && row.eodDate === days[0]);
+      assert.ok(signal?.evalHorizons, 'Expected WATCHA day 0 signal with horizon outcomes');
+      for (const horizon of ['5D', '10D', '20D'] as const) {
+        assert.equal(signal.evalHorizons[horizon].status, 'PENDING');
+        assert.equal(signal.evalHorizons[horizon].returnPct, null);
+        assert.equal(signal.evalHorizons[horizon].mfePct, null);
+        assert.equal(signal.evalHorizons[horizon].maePct, null);
+      }
+      assert.equal(signal.evalHorizons['5D'].availableSessions, 5);
+      assert.equal(signal.evalHorizons['10D'].availableSessions, 10);
+      assert.equal(signal.evalHorizons['20D'].availableSessions, 20);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves a complete 5D outcome but keeps longer horizons pending when a later market session is missing', () => {
+    const { tmpRoot, days } = buildEvaluationFixture({ omitSessionIndexes: [7] });
+    try {
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: days[days.length - 1],
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: 30,
+      });
+      const res = engine.querySignals({ limit: 300 });
+      const signal = res.rows.find((row) => row.symbol === 'WATCHA' && row.eodDate === days[0]);
+      assert.ok(signal?.evalHorizons, 'Expected WATCHA day 0 signal with horizon outcomes');
+      assert.equal(signal.evalHorizons['5D'].status, 'MATURED');
+      assert.equal(signal.evalHorizons['5D'].returnPct, 5);
+      for (const horizon of ['10D', '20D'] as const) {
+        assert.equal(signal.evalHorizons[horizon].status, 'PENDING');
+        assert.equal(signal.evalHorizons[horizon].returnPct, null);
+      }
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
