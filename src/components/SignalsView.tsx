@@ -512,7 +512,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         >
                           {sig.watchlistStatus}
                         </span>{' '}
-                        · {sig.deliveryCategory} · {sig.liquidityTier}
+                        · {deliveryLabel} · {sig.liquidityTier}
                       </div>
                     </div>
                     <span className="font-mono text-[11px] text-slate-500 shrink-0">
