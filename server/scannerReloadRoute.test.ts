@@ -151,3 +151,54 @@ test('scanner reload returns 500 and does not dispatch archive when pipeline rel
     assert.equal(events.includes('archive-dispatch'), false);
   });
 });
+
+
+test('scanner reload merges date outcomes without duplicates and returns catch-up health fields unchanged', async () => {
+  const events: string[] = [];
+  const dependencies = createDependencies(events, {
+    auditBhavcopyArchiveContinuity: () => {
+      events.push('audit');
+      return { validatedFileCount: 198, missingSessionCount: 2, invalidFileCount: 0 };
+    },
+    backfillNseBhavcopiesToMinSessions: async () => ({
+      downloadedDates: ['2026-01-01', '2026-01-02'],
+      repairedDates: ['2026-01-03'],
+      unavailableDates: ['2026-01-04'],
+      meetsMinSessions: false,
+    }),
+    syncLatestBhavcopiesCatchup: async () => ({
+      downloadedDates: ['2026-01-02', '2026-12-10'],
+      repairedDates: ['2026-01-03', '2026-12-09'],
+      unavailableDates: ['2026-01-04', '2026-12-08'],
+      latestCachedDate: '2026-12-10',
+      todayIstIso: '2026-12-11T12:00:00+05:30',
+      todayPublishedYet: false,
+      message: 'Catch-up complete.',
+    }),
+    pipeline: {
+      reloadAsync: async () => { events.push('reload'); },
+      getLatestSessionRefIso: () => '2026-12-10T00:00:00.000Z',
+      getOverview: () => ({
+        latestSessionDate: '2026-12-10',
+        sessionsLoaded: 198,
+        funnel: { universeMainboard: 747 },
+        bhavcopyHealth: { dataContinuityStatus: 'INCOMPLETE', missingSessionCount: 2 },
+      }),
+    },
+  });
+
+  await withReloadApp(dependencies, allowAdmin, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/scanner/reload-all`, { method: 'POST' });
+    assert.equal(response.status, 200);
+    const body = await response.json() as Record<string, unknown>;
+    assert.deepEqual(body.downloadedDates, ['2026-01-01', '2026-01-02', '2026-12-10']);
+    assert.deepEqual(body.repairedDates, ['2026-01-03', '2026-12-09']);
+    assert.deepEqual(body.unavailableDates, ['2026-01-04', '2026-12-08']);
+    assert.equal(body.backfillMeetsMinSessions, false);
+    assert.equal(body.latestCachedDate, '2026-12-10');
+    assert.equal(body.todayIstIso, '2026-12-11T12:00:00+05:30');
+    assert.equal(body.todayPublishedYet, false);
+    assert.deepEqual(body.bhavcopyHealth, { dataContinuityStatus: 'INCOMPLETE', missingSessionCount: 2 });
+    assert.equal(body.message, 'Catch-up complete. Historical backfill updated 1 date(s).');
+  });
+});
