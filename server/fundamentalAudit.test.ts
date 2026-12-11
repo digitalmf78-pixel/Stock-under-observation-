@@ -1,7 +1,8 @@
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import {
   classifyFundamentalFreshness,
   DEFAULT_MAX_DATA_AGE_DAYS,
@@ -81,9 +82,17 @@ describe('Fundamental Audit Freshness Classification (aligned with fundamental_t
 describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', async () => {
   const { getCachedBhavcopyDates } = await import('./liveFetcher.ts');
   const { NsePipelineEngine } = await import('./nsePipeline.ts');
-  const cachedDates = getCachedBhavcopyDates();
+  // This deep-audit test calls getOverview(), which can generate and persist signal sessions.
+  // Give it a private copy of the repository data so it cannot mutate the checkout or race
+  // other tests that read/write the same signal-history files.
+  const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fundamental-audit-'));
+  fs.cpSync(path.join(process.cwd(), 'data'), path.join(testRoot, 'data'), { recursive: true });
+  after(() => fs.rmSync(testRoot, { recursive: true, force: true }));
+  const testDeliveryDir = path.join(testRoot, 'data', 'cache', 'delivery');
+  const cachedDates = getCachedBhavcopyDates(testDeliveryDir);
   const latestCachedIso = cachedDates[cachedDates.length - 1];
   const nsePipeline = new NsePipelineEngine({
+    rootDir: testRoot,
     referenceIsoDate: latestCachedIso,
     asOfEodClosed: true,
   });
