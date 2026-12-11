@@ -42,9 +42,6 @@ export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): S
   const healthIncomplete = !health || health.dataContinuityStatus !== 'COMPLETE';
   const backfillIncomplete = payload.backfillMeetsMinSessions !== true;
   const reloadUnconfirmed = payload.reloaded !== true;
-  const dataIncomplete = unavailableDates.length > 0 || healthIncomplete || backfillIncomplete || reloadUnconfirmed;
-  const archiveQueued = payload.archivePersistence?.status === 'TRIGGERED';
-
   const mainMessage =
     payload.message || `Scanner reloaded through EOD ${payload.latestSessionDate || ''}.`;
   const dataWarnings: string[] = [];
