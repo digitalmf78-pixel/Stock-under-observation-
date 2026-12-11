@@ -59,6 +59,7 @@ import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
 import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
 import { fromStockActionPlan, selectLatestTradedSeriesHistory, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
+import { calculateWilderAtrSeries } from '../utils/wilderAtr';
 import {
   detectRsiDivergences,
   type RsiDivergenceSignal,
@@ -573,24 +574,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     const padR = 52;
     const plotW = width - padL - padR;
 
-    // Compute per-session True Range, 14-session rolling ATR, ATR%, and 30-day rolling ATR% baseline
-    const trueRanges: number[] = h.map((d, i) => {
-      const prevClose =
-        i > 0
-          ? (h[i - 1].close ?? d.prevClose ?? d.open ?? d.close)
-          : (d.prevClose ?? d.open ?? d.close);
-      const hi = d.high ?? d.close ?? prevClose ?? 0;
-      const lo = d.low ?? d.close ?? prevClose ?? 0;
-      if (prevClose === null || prevClose === undefined) return Math.max(0, hi - lo);
-      return Math.max(hi - lo, Math.abs(hi - prevClose), Math.abs(lo - prevClose));
-    });
-
-    const atr14Series: Array<number | null> = h.map((_, i) => {
-      const lookback = Math.min(14, i + 1);
-      if (lookback < 2) return null;
-      const slice = trueRanges.slice(i - lookback + 1, i + 1);
-      return slice.reduce((a, b) => a + b, 0) / slice.length;
-    });
+    // Match scanner ATR(14): 14 true ranges need 15 valid traded bars,
+    // with Wilder smoothing and no partial/malformed history fallback.
+    const atr14Series = calculateWilderAtrSeries(h, 14);
 
     const atrPctSeries: Array<number | null> = h.map((d, i) => {
       const atr = atr14Series[i];
@@ -1195,9 +1181,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 className={`font-semibold mt-0.5 ${
                   actionPlan.isDoNotChase
                     ? 'text-rose-700'
-                    : (actionPlan.distFromEma21Pct ?? 0) >= 0
-                      ? 'text-emerald-700'
-                      : 'text-amber-700'
+                    : actionPlan.distFromEma21Pct === null
+                      ? 'text-slate-500'
+                      : actionPlan.distFromEma21Pct >= 0
+                        ? 'text-emerald-700'
+                        : 'text-amber-700'
                 }`}
               >
                 {actionPlan.distFromEma21Pct !== null
