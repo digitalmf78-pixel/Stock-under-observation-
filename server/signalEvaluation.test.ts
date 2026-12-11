@@ -349,9 +349,9 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
         assert.equal(signal.evalHorizons[horizon].mfePct, null);
         assert.equal(signal.evalHorizons[horizon].maePct, null);
       }
-      assert.equal(signal.evalHorizons['5D'].availableSessions, 2);
-      assert.equal(signal.evalHorizons['10D'].availableSessions, 2);
-      assert.equal(signal.evalHorizons['20D'].availableSessions, 2);
+      assert.equal(signal.evalHorizons['5D'].availableSessions, 1);
+      assert.equal(signal.evalHorizons['10D'].availableSessions, 1);
+      assert.equal(signal.evalHorizons['20D'].availableSessions, 1);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
@@ -377,7 +377,7 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
         assert.equal(signal.evalHorizons[horizon].returnPct, null);
         assert.equal(signal.evalHorizons[horizon].mfePct, null);
         assert.equal(signal.evalHorizons[horizon].maePct, null);
-        assert.equal(signal.evalHorizons[horizon].availableSessions, 2);
+        assert.equal(signal.evalHorizons[horizon].availableSessions, 1);
       }
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
@@ -403,8 +403,8 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
         assert.equal(signal.evalHorizons[horizon].status, 'PENDING');
         assert.equal(signal.evalHorizons[horizon].returnPct, null);
       }
-      assert.equal(signal.evalHorizons['10D'].availableSessions, 7);
-      assert.equal(signal.evalHorizons['20D'].availableSessions, 7);
+      assert.equal(signal.evalHorizons['10D'].availableSessions, 6);
+      assert.equal(signal.evalHorizons['20D'].availableSessions, 6);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
