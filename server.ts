@@ -120,16 +120,41 @@ function buildFootprintTierDiagnostics(rows: ReturnType<typeof nsePipeline.getAl
   });
 }
 
+export interface ScannerReloadDependencies {
+  auditBhavcopyArchiveContinuity: typeof auditBhavcopyArchiveContinuity;
+  backfillNseBhavcopiesToMinSessions: typeof backfillNseBhavcopiesToMinSessions;
+  syncLatestBhavcopiesCatchup: typeof syncLatestBhavcopiesCatchup;
+  pipeline: Pick<typeof nsePipeline, 'reloadAsync' | 'getLatestSessionRefIso' | 'getOverview'>;
+  syncT1T2DailySnapshots: typeof syncT1T2DailySnapshots;
+  syncNseBulkBlockDeals: typeof syncNseBulkBlockDeals;
+  dispatchBhavcopyArchiveWorkflow: typeof dispatchBhavcopyArchiveWorkflow;
+}
+
 export interface CreateExpressAppOptions {
   skipPipelineWarmup?: boolean;
   serveFrontend?: boolean;
   rootDir?: string;
+  /** Test seam. Defaults preserve the production admin-auth middleware. */
+  reloadAdminAuth?: express.RequestHandler;
+  /** Test seam. Omitted dependencies retain their existing production implementations. */
+  reloadDependencies?: Partial<ScannerReloadDependencies>;
 }
 
 export async function createExpressApp(
   options: CreateExpressAppOptions = {}
 ): Promise<express.Express> {
   const app = express();
+  const reloadDependencies: ScannerReloadDependencies = {
+    auditBhavcopyArchiveContinuity,
+    backfillNseBhavcopiesToMinSessions,
+    syncLatestBhavcopiesCatchup,
+    pipeline: nsePipeline,
+    syncT1T2DailySnapshots,
+    syncNseBulkBlockDeals,
+    dispatchBhavcopyArchiveWorkflow,
+    ...options.reloadDependencies,
+  };
+  const reloadAdminAuth = options.reloadAdminAuth ?? adminAuth.requireAdminAuth;
   app.use(express.json({ limit: '1mb' }));
 
   let cachedPreInitAudit: {
@@ -1477,9 +1502,9 @@ export async function createExpressApp(
   });
 
   // 1-Click Full Scanner Reload: Audit/repair missing & invalid Bhavcopies + Catch up 30D + Sync Bulk/Block + Recompute Pipeline
-  app.post('/api/scanner/reload-all', adminAuth.requireAdminAuth, async (_req, res) => {
+  app.post('/api/scanner/reload-all', reloadAdminAuth, async (_req, res) => {
     try {
-      const preAudit = auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: false });
+      const preAudit = reloadDependencies.auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: false });
       let backfilledDates: string[] = [];
       let backfilledRepairedDates: string[] = [];
       let backfilledUnavailableDates: string[] = [];
@@ -1490,7 +1515,7 @@ export async function createExpressApp(
         preAudit.missingSessionCount > 0 ||
         preAudit.invalidFileCount > 0
       ) {
-        const backfill = await backfillNseBhavcopiesToMinSessions({
+        const backfill = await reloadDependencies.backfillNseBhavcopiesToMinSessions({
           minSessions: 200,
           targetSessions: 220,
         });
@@ -1499,12 +1524,12 @@ export async function createExpressApp(
         backfilledUnavailableDates = backfill.unavailableDates;
         backfillMeetsMinSessions = backfill.meetsMinSessions;
       }
-      const catchup = await syncLatestBhavcopiesCatchup(30);
-      await nsePipeline.reloadAsync();
-      syncT1T2DailySnapshots();
-      const refIso = nsePipeline.getLatestSessionRefIso();
-      const bulkStore = await syncNseBulkBlockDeals(refIso, { force: true });
-      const overview = nsePipeline.getOverview();
+      const catchup = await reloadDependencies.syncLatestBhavcopiesCatchup(30);
+      await reloadDependencies.pipeline.reloadAsync();
+      reloadDependencies.syncT1T2DailySnapshots();
+      const refIso = reloadDependencies.pipeline.getLatestSessionRefIso();
+      const bulkStore = await reloadDependencies.syncNseBulkBlockDeals(refIso, { force: true });
+      const overview = reloadDependencies.pipeline.getOverview();
       const allRepaired = Array.from(new Set([...backfilledRepairedDates, ...catchup.repairedDates])).sort();
       const allUnavailable = Array.from(new Set([...backfilledUnavailableDates, ...catchup.unavailableDates])).sort();
       const actualBackfillDownloads = backfilledDates.filter((date) => !backfilledRepairedDates.includes(date));
@@ -1532,7 +1557,7 @@ export async function createExpressApp(
         bhavcopyHealth: overview.bhavcopyHealth,
         bulkDeals30D: bulkStore.deals.length,
         message: [catchup.message, backfillMessage].filter(Boolean).join(' '),
-        archivePersistence: await dispatchBhavcopyArchiveWorkflow(),
+        archivePersistence: await reloadDependencies.dispatchBhavcopyArchiveWorkflow(),
       });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
