@@ -2283,3 +2283,11 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Source changed only in `src/components/SignalsView.tsx`; no API, data, strategy, formula, threshold, or candidate-selection changes.
 - UI commits: `7d8e5c9` (summary scope + visible row count) and `fbd2a07` (mobile delivery label parity). CI for the later commit is pending; earlier ledger/evaluation correction run `48753810682` was still running tests at last inspection.
 - Module 12 remains IN_PROGRESS; full same-input candidate-universe replay, frozen/offline provider isolation, app-triggered archive dispatch-to-persistence correlation, and deployed/Google AI Studio runtime verification remain OPEN.
+
+
+### Module 12 — Async signal outcome evaluation parity coverage (2026-12-11)
+- Reviewed both evaluator call paths: synchronous `ensureLoaded()` invokes `evaluateSignalOutcomes()`; production asynchronous warmup/reload invokes `evaluateSignalOutcomesAsync()`. They maintain separate implementations of the same fixed 5D/10D/20D and WATCH/SKIP accounting.
+- Existing `server/signalEvaluation.test.ts` exercised the synchronous query path only. Added a fixture-backed test that explicitly awaits `ensureLoadedAsync()` and asserts WATCH/SKIP/WAIT totals, matured/pending counts, cohort win rates, exact 5D outcome, and pending nulls. This closes a meaningful test gap for the async evaluator path without changing production logic.
+- Commit: `ff2992e`. CI pending at audit update time.
+- Existing UI-only Signal History corrections remain in `SignalsView.tsx`; no scanner rules, scoring, thresholds, ranking, selection, or data changed.
+- Module 12 remains IN_PROGRESS; full same-input universe replay, frozen/offline provider isolation, app-triggered archive persistence correlation, and deployed/Google AI Studio runtime verification remain OPEN.
