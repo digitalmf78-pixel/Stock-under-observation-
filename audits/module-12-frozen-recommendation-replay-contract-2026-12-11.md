@@ -1,0 +1,44 @@
+# Module 12 — frozen recommendation replay contract (2026-12-11)
+
+## Status and scope
+This is an implementation-free audit contract defining the minimum evidence required before a full candidate-universe/recommendation replay can be considered valid. It does not claim a replay was run, provide candidate counts, or change production behavior.
+
+**Gate: OPEN.** The existing source trace establishes that cloning only `NsePipelineEngine.rootDir` is insufficient to isolate the recommendation path. Do not report stage totals, candidate deltas, V3 outcomes, or final-pick comparisons until the controls below are met.
+
+## Frozen input dependency matrix
+
+| Dependency group | Required captured inputs / boundaries | Comparison treatment |
+|---|---|---|
+| NSE pipeline core | All retained validated Bhavcopy sessions; NSE trading calendar; security master; fundamental thresholds and metrics; free-source fundamental cache; live overrides; Indian fundamentals cache; bot screener cache; BSE scrip map; official XBRL filings; Nifty benchmark bars; catalysts and daily news caches; signal log/status/session history | Freeze byte-identically for both variants; use separate writable clones because pipeline initialization can generate/update signal state. |
+| Pipeline-derived context | Full screener rows, symbol histories, overview, sector 1M return map, top-sector membership, trading-session dates, filings/XBRL and Nifty inputs consumed by the analysis | Capture and compare at each deterministic boundary; same source snapshot and same code except the explicitly selected series-row boundary. |
+| Bulk/block deals | `data/research/bulk_block_deals_30d.json` read via `process.cwd()` | Freeze exact bytes and bind replay process to snapshot; temporary pipeline root alone does not isolate it. |
+| Yahoo OHLCV / Nifty | Three-year per-symbol Yahoo bars; `bot_yahoo_cache.json`; Nifty cached history; module-global cache/in-flight state | Freeze cache contents and explicit bars. Disable network fallback and cache writes during replay. |
+| Fundamental service | Disk cache plus module-level LRU, in-flight, cooldown, and rate-limit state; Screener/NSE/BSE fetched payloads used by the analysis | Capture provider responses and service state as replay fixtures. Network guard must reject outbound requests. No live provider calls during paired run. |
+| Macro/news dashboard | One captured dashboard response including Yahoo macro series, NSE FII/DII and RSS-derived content as applicable; dashboard global TTL/in-flight cache | Inject same frozen dashboard object into both variants; no refresh/network access. |
+| Catalyst / promoter inputs | Catalyst cache, promoter-buying evidence, news caches, BSE mapping and bulk/block-deal stores read from process working directory | Freeze exact files and make process working directory point at the snapshot. Include only evidence actually read by the path. |
+| Watchlist scope | `watchlist.json` and selected scope, only if the replay is explicitly watchlist-scoped | Freeze selected scope; keep distinct from all-universe replay and label output accordingly. |
+| Final output enrichment | Live Yahoo quote fields and stock-news badges | Either capture/freeze them as fixtures or exclude them from deterministic core comparison and report them separately. Never use them to define deterministic candidate counts. |
+
+## Required replay procedure and evidence
+1. Produce one immutable input bundle ID. Record Git commit, archive/session window, capture timestamp/as-of for each external dataset, file path, byte length, and **SHA-256** for every file. Git blob IDs alone are not SHA-256.
+2. Materialize two independent writable roots from the exact same bundle. Verify the file manifests match before each run. Any generated signal/cache/output writes must stay inside that run's root.
+3. Run a network-call guard that fails the replay immediately on any outbound request. Freeze or reset module-global caches between runs; do not let first-run cache mutations affect the second.
+4. Toggle only the selected-series source-row boundary under audit. Keep all other code, parameters, filters, formulas, thresholds, score weights, rank behavior, and input bytes identical.
+5. Capture per-stage counts and symbol-level membership/reason outputs at minimum: validated universe/security-master rows; screener-row availability; Delivery A/B and delivery quantity ratio; liquidity/RVOL; EMA21/RSI14 and tier; fundamental hard gate/freshness; pre-score and sector/ranking; deterministic pre-analysis candidate pool (including the top-20 cap); V3 stage only if all required inputs are frozen; final quote/news enrichments separately.
+6. Store machine-readable stage output and deltas, plus run logs, bundle manifest, network-guard report, and test/CI evidence. Counts must reconcile from stage to stage; unavailable or incomplete stages are marked NOT RUN, never filled with inferred numbers.
+7. Validate reproducibility: repeat each variant from fresh clones of the same bundle and confirm identical deterministic outputs/manifests. Any discrepancy blocks the gate and must be explained.
+
+## Acceptance criteria
+- [ ] Complete dependency call graph and required files are captured; no unbound process-cwd or module-global state remains.
+- [ ] Byte-identical SHA-256 input manifests for both variants; separate writable roots.
+- [ ] Network guard proves zero outbound calls and zero external cache refreshes.
+- [ ] Same-head paired run changes only the selected-series boundary.
+- [ ] Stage-level counts and symbol-level deltas are complete, reconciled, and reproducible.
+- [ ] Live quote/news fields are either frozen or clearly excluded from deterministic comparison.
+- [ ] CI/test evidence is recorded and the audit ledger is updated.
+- [ ] Google AI Studio runtime behavior is separately correlated by user sync/runtime observation; repository CI does not establish deployed UI correctness.
+
+## Known blockers from the current source trace
+The recommendation flow reads shared `nsePipeline` singleton histories, uses process-cwd bulk/block-deal and catalyst/BSE-map inputs, has module-global Yahoo/fundamental/macro-news caches and live provider fallback, and separately enriches picks with live Yahoo quotes/news. An isolated `NsePipelineEngine.rootDir` alone cannot satisfy the contract. No full replay is claimed here.
+
+No production code, market data, scanner formulas, selection rules, scoring, thresholds, ranking, or UI changed.
