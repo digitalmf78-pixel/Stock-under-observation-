@@ -2238,3 +2238,12 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - The same swing engine reads bulk/block-deal and catalyst JSON from fixed `process.cwd()/data/research` paths and maintains module-global Yahoo OHLCV cache state with live Yahoo fallback. Other fundamental and macro/news services also have module-global caches and live fetch paths, as previously noted.
 - Conclusion: a second `NsePipelineEngine({rootDir: frozenRoot})` by itself cannot make recommendation replay deterministic or offline. Do not report frozen replay PASS or start a partial replay against mixed live/cwd inputs.
 - No production code changed in this inspection; no scanner rules/formulas altered. Module 12 remains IN_PROGRESS with frozen-provider/offline harness gate OPEN.
+
+
+### Module 12 — Archive workflow correlation and CI wait review (2026-12-11)
+- Inspected `.github/workflows/bhavcopy-archive.yml`: it supports scheduled and manual `workflow_dispatch` triggers, checks out `main`, downloads/validates the archive, and commits/pushes validated CSVs. It does not publish a workflow-run identifier or a machine-readable completion result back to the initiating `/api/scanner/reload-all` request.
+- Therefore an app-side GitHub API HTTP 204 can confirm only that dispatch was accepted/queued. It cannot be joined to a particular completed run or its persisted commit from the current response contract. The fail-closed UI behavior is correct; scheduled workflow success remains independent evidence, not proof of app-triggered dispatch completion.
+- Workflow change deliberately deferred: adding a completion callback/dispatch correlation would alter operational behavior and needs a separate design decision. No such change is required to keep the UI honest.
+- CI status rechecked: runs `48752425918`, `48752732332`, and ledger run `48752760886` still have Security Master, Typecheck, and Lint PASS; unit/regression tests remain IN_PROGRESS, with Build and production-runner checks pending. No final CI PASS is claimed.
+- Workflow job-log retrieval returned a missing-blob error, so no test failure or success can be inferred from logs. No scanner logic, thresholds, formulas, ranking, or stock-selection behavior changed.
+- Module 12 remains IN_PROGRESS; archive runtime correlation, frozen replay isolation, and deployed/AI Studio runtime confirmation remain OPEN.
