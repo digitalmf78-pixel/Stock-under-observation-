@@ -2230,3 +2230,11 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - This does not alter download/reload/selection logic; it reports the existing verified state accurately.
 - Commit: `500b0f04f43355fb57af9d3c81a1aa85574d70a1`. CI pending at checkpoint.
 - The UI intentionally remains warning after dispatch HTTP 204 because archive persistence is only queued, not completed. Module 12 remains IN_PROGRESS.
+
+
+### Module 12 — Frozen replay isolation boundary inspection (2026-12-11)
+- Inspected current `NsePipelineEngine` construction and replay dependencies. The engine accepts `rootDir` and most core archive reads are rooted through `getRootDir()`; this is useful but insufficient to claim an isolated replay.
+- `server/swingBotEngine.ts` imports the process-wide `nsePipeline` singleton and uses it inside candidate recommendation/ranking and per-stock analysis paths for screener rows, overview, sector returns, symbol history, stock detail, XBRL filings, and trading dates.
+- The same swing engine reads bulk/block-deal and catalyst JSON from fixed `process.cwd()/data/research` paths and maintains module-global Yahoo OHLCV cache state with live Yahoo fallback. Other fundamental and macro/news services also have module-global caches and live fetch paths, as previously noted.
+- Conclusion: a second `NsePipelineEngine({rootDir: frozenRoot})` by itself cannot make recommendation replay deterministic or offline. Do not report frozen replay PASS or start a partial replay against mixed live/cwd inputs.
+- No production code changed in this inspection; no scanner rules/formulas altered. Module 12 remains IN_PROGRESS with frozen-provider/offline harness gate OPEN.
