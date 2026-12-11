@@ -1,4 +1,5 @@
 export interface WilderAtrBar {
+  readonly open: number | null | undefined;
   readonly high: number | null | undefined;
   readonly low: number | null | undefined;
   readonly close: number | null | undefined;
@@ -25,11 +26,12 @@ export function calculateWilderAtrSeries(
   const trueRanges: number[] = [];
   for (let i = 0; i < history.length; i++) {
     const bar = history[i];
-    const { high, low, close } = bar;
+    const { open, high, low, close } = bar;
     if (
-      !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close) ||
-      (high as number) <= 0 || (low as number) <= 0 || (close as number) <= 0 ||
+      !Number.isFinite(open) || !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close) ||
+      (open as number) <= 0 || (high as number) <= 0 || (low as number) <= 0 || (close as number) <= 0 ||
       (high as number) < (low as number) ||
+      (open as number) < (low as number) || (open as number) > (high as number) ||
       (close as number) < (low as number) || (close as number) > (high as number)
     ) return out;
 
