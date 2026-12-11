@@ -2033,21 +2033,10 @@ export async function startServer() {
     setTimeout(() => {
       void (async () => {
         const rootDir = process.cwd();
-        const hasLocalCache = (() => {
-          try {
-            const dir = path.join(rootDir, 'data', 'cache', 'delivery');
-            return fs.existsSync(dir) && fs.readdirSync(dir).filter((f) => f.endsWith('.csv') || f.endsWith('.CSV')).length >= 200;
-          } catch {
-            return false;
-          }
-        })();
-
         try {
-          // If local Bhavcopy cache already has >= 200 files, warm up immediately without waiting
-          // on GitHub network latency; background catchup below will pull newer archive files if any.
-          if (!hasLocalCache) {
-            await syncGitHubBhavcopyArchiveToLocal({ rootDir });
-          }
+          // Always reconcile with the durable archive before loading the scanner dataset.
+          // A filename count cannot prove the local cache is current or valid.
+          await syncGitHubBhavcopyArchiveToLocal({ rootDir });
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
         } catch (err) {
