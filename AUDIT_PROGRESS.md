@@ -2425,3 +2425,17 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - `server/indianFundamentals.ts` has a root-aware fundamentals cache read/write path, but BSE scrip-map and bot Screener cache paths remain hardwired to `process.cwd()/data/research`; other live fetch and cooldown state is process-global. Root-aware cache support is therefore partial, not an end-to-end replay boundary.
 - This establishes two additional concrete blockers to strict same-input replay. Any harness that relies only on cloned `data/` files or low-level mocked service tests could still read shared process caches or contact live upstreams. Strict network denial plus complete per-call provider/cache injection (or separate isolated process with full captured input) is required before replay results can be trusted.
 - Audit only; no production code or strategy logic changed. Module 12 remains OPEN.
+
+### Module 12 — Frozen replay input inventory consolidated (2026-12-11)
+| Input family | Current source/path | Existing injection or isolation | Replay status |
+|---|---|---|---|
+| NSE/EQ history, screener, overview, sector map, XBRL, session calendar | Imported process-wide `nsePipeline` singleton | `analyzeStockWithV3Bot` has no pipeline/provider option | Not isolated |
+| Yahoo symbol OHLCV | `data/research/bot_yahoo_cache.json` + module-global memory cache + Yahoo chart live fetch | No fetch/root/cache injection in analysis options | Not isolated |
+| Macro/news | Yahoo macro series, NSE FII/DII and participant OI, RSS feeds; module-global dashboard/in-flight cache | Caller may supply a prebuilt dashboard, but dashboard builder has no provider/root/cache/clock injection | Frozen only if caller captures and supplies complete dashboard; not end-to-end isolated |
+| Fundamentals / live quote / XBRL | Imported `defaultIndianStockDataService`, legacy provider paths, global orchestration LRU/in-flight/cooldown; some cwd cache files | Low-level service supports client mocks; production orchestration has no service/cache-state injection | Not isolated |
+| Bulk/block deals | `data/research/bulk_block_deals_30d.json` | `bulkDeals` array can be passed per call | Can be frozen at analysis boundary if exact snapshot is supplied |
+| Promoter / insider catalyst evidence | `data/research/catalysts_cache.json` | No per-call evidence/provider option identified | Not isolated |
+| Clock / freshness | Direct `Date.now()`, `new Date()`, TTL checks across services | No common frozen clock parameter | Not deterministic under replay |
+- This inventory is a source-level dependency map, not a completed replay. Supplying only dashboard/deal arrays is insufficient because pipeline, Yahoo, fundamentals, catalysts and clock remain uncontrolled. A strict replay must pin the exact data snapshot and versions, inject or isolate all listed dependencies, deny outbound network access (and fail on any attempted request), and compare complete universe plus final ranked outputs.
+- Existing two limited core-tier T3-to-NONE removals remain the only user-accepted deltas; they are not a substitute for full candidate-universe replay. No new production code, strategy logic, formulas, thresholds or ranking changes were made.
+- Latest CI status at this audit point: run `48764587095` for `d939055` and earlier runs `48764427853`, `48764194781`, `48764133494`, `48763973562`, `48763744611` were still in progress. Last confirmed full CI success remains `48762427815` (`f009983`).
