@@ -20,7 +20,7 @@ describe('calculateWilderAtrSeries', () => {
 
   it('uses Wilder smoothing after the initial 14-true-range SMA seed', () => {
     const bars = makeBars(16);
-    bars[15] = { ...bars[15], high: 106 };
+    bars[15] = { ...bars[15], high: 106, low: 100 };
     const values = calculateWilderAtrSeries(bars);
     assert.equal(values[14], 4);
     assert.ok(Math.abs((values[15] ?? 0) - (4 * 13 + 6) / 14) < 1e-12);
