@@ -2086,3 +2086,18 @@ Status: REPLAY INPUT INVENTORY RECORDED; BYTE-IDENTICAL FULL INPUT BUNDLE NOT ES
 - Detail: `audits/aistudio-api-runtime-entrypoint-2026-12-10.md`.
 
 Status: PRODUCTION API SERVER RUNNER PACKAGING FIX ON PR; EXACT-HEAD CI AND AI STUDIO RUNTIME VERIFICATION PENDING.
+
+
+### Stock Detail — ATR / EMA display integrity (2026-12-11)
+
+- PR #62 merged to `main` at squash merge commit `c60712b2ca8e6dccd53d4655328a1454ae6db52c`; merged PR state verified closed/merged.
+- Exact-head PR checks for `260008b4c5d8080bdf1d20b1ee0d3dd4bb645018` all completed SUCCESS: focused indicator tests, independent build, and full verify.
+- Stock Detail ATR display now uses the same Wilder ATR(14) method as the scanner rather than a rolling arithmetic average; it requires 15 valid OHLC sessions, seeds with the 14-TR SMA, then applies Wilder smoothing. Invalid OHLC or missing previous close remains unavailable.
+- EMA21 Distance with missing EMA now displays a neutral unavailable state instead of treating null as zero/green.
+- Regression coverage includes warm-up, seed, Wilder recurrence, malformed OHLC, missing previous close, and invalid period. The smoothing test fixture was corrected to make its intended true range equal 6; production ATR formula was not changed.
+- Files: `src/utils/wilderAtr.ts`, `src/utils/wilderAtr.test.ts`, `src/components/StockDetailView.tsx`, `audits/stock-detail-atr-and-ema-display-2026-12-11.md`.
+- No scanner selection logic, scoring, setup thresholds, entry/stop/target rules, backend indicator calculation, or position sizing changed.
+- Post-merge main CI for merge commit `c60712b2ca8e6dccd53d4655328a1454ae6db52c` was queued at the time this entry was written; do not mark main-branch CI green until it completes successfully.
+- Google AI Studio sync and Stock Detail visual runtime confirmation remain user-side and NOT DONE.
+
+Status: PR #62 MERGED; EXACT-HEAD PR CI GREEN; POST-MERGE MAIN CI QUEUED; AI STUDIO RUNTIME CHECK OPEN.
