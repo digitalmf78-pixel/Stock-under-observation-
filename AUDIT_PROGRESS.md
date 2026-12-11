@@ -2222,3 +2222,11 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Exact-head Full CI run `48752425918` is IN_PROGRESS at checkpoint; do not mark verified until SUCCESS.
 - No scanner formula, threshold, score, ranking, candidate selection, entry/stop/target, sizing, or feature behavior changed. This is a truthful UI status correction only.
 - Full live workflow-dispatch correlation, frozen candidate replay, offline isolation, and Google AI Studio runtime remain OPEN. Module 12 remains IN_PROGRESS.
+
+
+### Module 12 — Preserve already-satisfied backfill evidence on Full Reload (2026-12-11)
+- Reviewing `POST /api/scanner/reload-all` after making the UI fail closed revealed a related API contract issue: when the pre-audit already had >=200 validated sessions with zero missing and zero invalid files, the route skipped backfill but left `backfillMeetsMinSessions` as null.
+- Since the UI now correctly requires an explicit true value, that legitimate already-complete archive would be shown as an unverified backfill warning. Fixed the route to derive the flag from the pre-audit only when all three conditions are true; if a backfill is actually run, its returned result still overwrites the flag.
+- This does not alter download/reload/selection logic; it reports the existing verified state accurately.
+- Commit: `500b0f04f43355fb57af9d3c81a1aa85574d70a1`. CI pending at checkpoint.
+- The UI intentionally remains warning after dispatch HTTP 204 because archive persistence is only queued, not completed. Module 12 remains IN_PROGRESS.
