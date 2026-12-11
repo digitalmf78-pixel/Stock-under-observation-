@@ -2247,3 +2247,11 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - CI status rechecked: runs `48752425918`, `48752732332`, and ledger run `48752760886` still have Security Master, Typecheck, and Lint PASS; unit/regression tests remain IN_PROGRESS, with Build and production-runner checks pending. No final CI PASS is claimed.
 - Workflow job-log retrieval returned a missing-blob error, so no test failure or success can be inferred from logs. No scanner logic, thresholds, formulas, ranking, or stock-selection behavior changed.
 - Module 12 remains IN_PROGRESS; archive runtime correlation, frozen replay isolation, and deployed/AI Studio runtime confirmation remain OPEN.
+
+
+### Module 12 — Recommendation replay test-surface audit (2026-12-11)
+- Reviewed the configured test command (`tsx --test server/*.test.ts server/services/*.test.ts src/utils/*.test.ts tests/*.test.ts`) and enumerated the current `server/*.test.ts` files.
+- Existing targeted tests cover adjacent pieces: `recommendedStocksCounts.test.ts` imports only the pure `summarizeRecommendedStocksCounts` helper from `swingBotEngine.ts`; `catalystBulkBlock.test.ts` covers deal parsing/scoring guardrails; `swingRadarEngine.test.ts` exercises the separate Swing Radar engine; `backtester.test.ts` exercises backtest/pipeline logic.
+- No dedicated `swingBotEngine.test.ts` file exists in the server test directory. In the reviewed tests, there is no end-to-end test that runs `recommendStocksWithOpenAnalysis()` against a frozen complete candidate/provider bundle and asserts candidate counts, tier decisions, ranking, and final picks. This is a test-coverage gap, not evidence that current production outputs are wrong.
+- Safe next replay design boundary: preserve existing recommendation functions/rules, but provide a per-run dependency context (pipeline instance + read-only deal/catalyst/fundamental/macro/Yahoo providers + cache namespace) and enforce no outbound network in the replay process. Capture one immutable input manifest with SHA-256 hashes before replay; use identical bundle and code SHA for paired runs. This is architecture/audit guidance only; no implementation started.
+- No production logic, scanner thresholds, formulas, scoring, ranking, selection, or UI changed. Module 12 remains IN_PROGRESS; full paired replay and offline isolation remain OPEN.
