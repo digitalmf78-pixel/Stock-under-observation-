@@ -2299,3 +2299,6 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Added fixture-backed regression assertion deriving expected reason counts directly from SKIP rows and verifying WAIT_FOR_DATA reasons are absent.
 - Commits: `0f408d5` (both evaluator paths) and `6ed995c` (regression test). CI pending.
 - Module 12 remains IN_PROGRESS; full same-input candidate-universe replay, frozen/offline provider isolation, app-triggered archive persistence correlation, and deployed/Google AI Studio runtime verification remain OPEN.
+
+
+- UI scope clarification: the rejection panel now explicitly says its SKIP counts are all-history and unaffected by table filters, matching the WATCH/SKIP outcome summary. Commit: `7762b2e`.
