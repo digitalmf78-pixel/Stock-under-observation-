@@ -2139,3 +2139,10 @@ Status: SCHEDULED ARCHIVE RUN PASS; 220-SESSION RETENTION VERIFIED; MODULE 12 FU
 - Full frozen-input paired replay remains NOT RUN. Replay gate remains OPEN because process-global/cwd dependencies need actual isolated capture, network guard, SHA-256 manifests, and reproducible stage outputs. Google AI Studio live runtime confirmation also remains OPEN.
 
 Status: REPLAY CONTRACT COMMITTED; CI PASS; FULL REPLAY AND AI STUDIO RUNTIME GATES OPEN.
+
+
+### Module 12 — recommendation replay source-isolation blocker confirmed (2026-12-11)
+- Read current `main` source: `server/swingBotEngine.ts` imports the module singleton `nsePipeline`; `loadBulkDeals30D()` and `hasRecentPromoterBuyingInCatalystCache()` read files under `process.cwd()` directly; `server/nsePipeline.ts` exports a default singleton instance.
+- This confirms that merely cloning `NsePipelineEngine.rootDir` cannot isolate recommendation replay inputs. A valid offline replay needs an explicit dependency boundary or separate process binding, frozen external/cache fixtures, and a network-call guard.
+- Evidence appended to `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md` at commit `4b13c8ec7fddc53963f3a0bad2b3bce82fc73e7a`.
+- No implementation/refactor is made under the current audit-only constraint; no formulas, thresholds, ranking, selection logic, UI, or data changed. Full replay remains NOT RUN; gate OPEN.
