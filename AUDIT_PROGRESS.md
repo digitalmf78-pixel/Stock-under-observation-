@@ -2108,3 +2108,14 @@ Status: PR #62 MERGED; EXACT-HEAD PR CI GREEN; POST-MERGE MAIN CI QUEUED; AI STU
 - Fix merged in PR #63 at `9007f0a28b6f4912d1d93db0d21f16d9d8fc85e1` (source head `6d7e69cc4bcd0b1bdba14589bac3820cff3b9611`). Startup now always calls the existing GitHub archive reader before pipeline warmup; reader validation and missing/invalid-file reconciliation remain authoritative.
 - Exact-head checks all completed SUCCESS: `verify`, `focused-dashboard-refresh-tests`, `focused-indicator-tests`, and both `independent-build` jobs. No scanner formulas, thresholds, scoring, ranking, selection rules, or UI features changed.
 - This closes the code-level startup freshness gap only. Live Google AI Studio runtime, actual Reload response, GitHub workflow_dispatch completion, durable archive commit, and full same-input numerical replay remain OPEN. Do not mark Module 12 complete or request AI Studio sync until those runtime gates are independently established.
+
+### Module 12 follow-up — second startup archive reconciliation path (2026-12-11)
+- Follow-up inspection found a second startup path in `startServer()` that still skipped GitHub Bhavcopy archive reconciliation when the local delivery directory contained 200+ CSV filenames. This was separate from the API-app warmup path fixed in PR #63.
+- Removed the filename-count gate. `startServer()` now always calls the existing `syncGitHubBhavcopyArchiveToLocal({ rootDir })` before `nsePipeline.ensureLoadedAsync()`, so both startup paths reconcile the durable archive before loading the scanner dataset.
+- PR #64 merged to `main` at `fc4fe32b8fe771afa759fd055ab8d4edf8b67982`; source head `5e8a6e6b5f81b7d79afc1e7dbef86110cda75389`.
+- Exact-head checks all completed SUCCESS: full CI `48698210448`, focused indicator audit `48698210455` (both jobs), and dashboard refresh audit `48698210470` (both jobs).
+- Only `server.ts` startup reconciliation changed. No scanner formulas, thresholds, scoring, ranking, selection rules, position sizing, or UI features changed. No archive data files were modified.
+- Post-merge main CI run `48698535613` was queued when this note was added; do not call main CI green until it completes.
+- Live Google AI Studio runtime, actual reload response, workflow_dispatch/archive persistence, and full same-input numerical replay remain OPEN. Module 12 remains IN PROGRESS.
+
+Status: PR #64 MERGED; EXACT-HEAD CI AND FOCUSED CHECKS GREEN; POST-MERGE MAIN CI QUEUED; RUNTIME AND FULL REPLAY GATES OPEN.
