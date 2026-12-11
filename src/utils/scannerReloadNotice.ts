@@ -40,10 +40,10 @@ export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): S
     (date) => !(todayIsNotExpectedYet && date === payload.todayIstIso)
   );
   const healthIncomplete = !health || health.dataContinuityStatus !== 'COMPLETE';
-  const backfillIncomplete = payload.backfillMeetsMinSessions === false;
+  const backfillIncomplete = payload.backfillMeetsMinSessions !== true;
   const reloadUnconfirmed = payload.reloaded !== true;
   const dataIncomplete = unavailableDates.length > 0 || healthIncomplete || backfillIncomplete || reloadUnconfirmed;
-  const archiveTriggered = payload.archivePersistence?.status === 'TRIGGERED';
+  const archiveQueued = payload.archivePersistence?.status === 'TRIGGERED';
 
   const mainMessage =
     payload.message || `Scanner reloaded through EOD ${payload.latestSessionDate || ''}.`;
@@ -58,8 +58,10 @@ export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): S
       `Partial Bhavcopy catch-up: ${unavailableDates.length} unavailable session(s): ${preview}${more}.`
     );
   }
-  if (backfillIncomplete) {
+  if (payload.backfillMeetsMinSessions === false) {
     dataWarnings.push('Historical Bhavcopy backfill did not reach the minimum 200 validated sessions.');
+  } else if (backfillIncomplete) {
+    dataWarnings.push('Historical Bhavcopy backfill completion was not confirmed; the minimum 200 validated sessions are unverified.');
   }
   if (healthIncomplete) {
     dataWarnings.push(
@@ -76,7 +78,8 @@ export function buildScannerReloadNotice(payload: ScannerReloadNoticePayload): S
     'Permanent GitHub archive status was not returned by the server.';
 
   return {
-    tone: archiveTriggered && !dataIncomplete ? 'ok' : 'warn',
+    // HTTP 204 only confirms that GitHub accepted the workflow dispatch; it does not prove archive persistence.
+    tone: 'warn',
     text: [mainMessage, ...dataWarnings, repairMessage, archiveMessage].filter(Boolean).join(' '),
   };
 }
