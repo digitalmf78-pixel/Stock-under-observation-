@@ -2163,3 +2163,13 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - New blocker: `getOpenMacroAndNewsDashboard()` accepts no frozen dashboard/provider injection argument. On a cold cache it directly starts Yahoo macro, NSE FII/DII and RSS requests, while relying on module-global dashboard/in-flight promises. Thus the contract's frozen-dashboard injection cannot be done through the current public function signature; it needs a test-only seam or a separately captured process boundary plus global-state reset and outbound-network guard.
 - Evidence added to `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md`, commit `193bdda90af75a65fa10fa8f03b72032168e210f`.
 - Audit-only record; no production code, scanner logic, formulas, thresholds, ranking, selection, UI, or market data changed. Full replay remains NOT RUN; Module 12 gate OPEN.
+
+
+### Module 12 — Yahoo/fundamental cache and cwd isolation audit (2026-12-11)
+- Inspected current `main` implementations in `server/swingBotEngine.ts`, `server/services/fundamentalService.ts`, `server/indianFundamentals.ts`, and `server/openMacroNewsEngine.ts`.
+- Confirmed Yahoo 3Y OHLCV uses a module-global memory cache and fixed `process.cwd()/data/research/bot_yahoo_cache.json` disk path; cache misses/expiry invoke live Yahoo requests and persist results.
+- Confirmed fundamental service uses module-global LRU, in-flight and failure-cooldown maps/metrics; it calls Screener and NSE/BSE providers, and its default cache load/save path is process-cwd. The optional `rootDir` argument on `loadIndianFundamentalsCache` is not passed by `getVerifiedFundamentals`; Screener shareholding and BSE scrip-map helpers also use process-cwd. No service-global reset/injection API was found in the inspected source.
+- Nifty cache helper supports rootDir, but macro dashboard/in-flight and fallback bar state remains module-global and the dashboard fetch path uses live providers.
+- Consequence: separate pipeline roots alone cannot guarantee byte-identical replay inputs; shared globals, cwd files, live fallback and cache writes can contaminate paired runs. Requires an explicit frozen-provider/root boundary or isolated process harness plus a strict outbound-network guard. No production fix made under audit-only/no-new-feature instruction.
+- Evidence appended to `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md`.
+- No scanner formulas, thresholds, scoring, ranking, selection rules, UI, or market data changed. Full replay remains NOT RUN; Module 12 gate OPEN.
