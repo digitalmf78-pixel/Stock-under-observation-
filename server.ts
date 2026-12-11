@@ -1483,7 +1483,8 @@ export async function createExpressApp(
       let backfilledDates: string[] = [];
       let backfilledRepairedDates: string[] = [];
       let backfilledUnavailableDates: string[] = [];
-      let backfillMeetsMinSessions: boolean | null = null;
+      let backfillMeetsMinSessions: boolean | null =
+        preAudit.validatedFileCount >= 200 && preAudit.missingSessionCount === 0 && preAudit.invalidFileCount === 0;
       if (
         preAudit.validatedFileCount < 200 ||
         preAudit.missingSessionCount > 0 ||
