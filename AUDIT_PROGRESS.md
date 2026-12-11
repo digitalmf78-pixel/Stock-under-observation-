@@ -2146,3 +2146,13 @@ Status: REPLAY CONTRACT COMMITTED; CI PASS; FULL REPLAY AND AI STUDIO RUNTIME GA
 - This confirms that merely cloning `NsePipelineEngine.rootDir` cannot isolate recommendation replay inputs. A valid offline replay needs an explicit dependency boundary or separate process binding, frozen external/cache fixtures, and a network-call guard.
 - Evidence appended to `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md` at commit `4b13c8ec7fddc53963f3a0bad2b3bce82fc73e7a`.
 - No implementation/refactor is made under the current audit-only constraint; no formulas, thresholds, ranking, selection logic, UI, or data changed. Full replay remains NOT RUN; gate OPEN.
+
+
+### Module 12 — recommendation replay test-fixture coverage review (2026-12-11)
+- Reviewed `server/recommendedStocksCounts.test.ts`, `server/swingRadarEngine.test.ts`, `server/services/indianStockDataService.test.ts`, `tests/nsePipeline.test.ts`, `server/dataStoragePersistence.test.ts`, and `server/catalystBulkBlock.test.ts` for existing test coverage relevant to deterministic replay.
+- Confirmed component-level synthetic tests, selected provider mocks, direct pipeline fixtures, storage persistence/recovery tests, and deal parser/dedup tests exist. They do not provide a complete end-to-end `recommendStocksWithOpenAnalysis` paired replay from two clean captured roots, stage-by-stage symbol membership comparison, or a process-wide outbound-network guard.
+- `.github/workflows/ci.yml` has the regular validate-security-master/typecheck/lint/unit-regression/build/production-runner pipeline; no dedicated replay/network-guard job is declared.
+- Evidence appended to `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md`, commit `802dbf0bd259e288c64016d684c3c4feb5949a03`.
+- This is a coverage gap record, not a claim that CI failed or that replay ran. No production behavior, scanner rules, formulas, thresholds, ranking, selection, UI, or data changed.
+
+Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
