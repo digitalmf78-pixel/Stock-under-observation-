@@ -2156,3 +2156,10 @@ Status: REPLAY CONTRACT COMMITTED; CI PASS; FULL REPLAY AND AI STUDIO RUNTIME GA
 - This is a coverage gap record, not a claim that CI failed or that replay ran. No production behavior, scanner rules, formulas, thresholds, ranking, selection, UI, or data changed.
 
 Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
+
+
+### Module 12 — frozen-input inventory and macro dashboard replay injection (2026-12-11)
+- Inventory check found the expected tracked source families on `main`: Bhavcopy delivery CSVs; fundamental metrics/thresholds; NSE security master/calendar; Screener/Yahoo/BSE/bulk-block/catalyst/news/Indian-fundamental/live-override/Nifty research caches; signal-history sessions; and the official XBRL filing-index CSV. Tracked presence is not proof of a consistent capture or freshness; SHA-256 manifest and as-of validation remain mandatory.
+- New blocker: `getOpenMacroAndNewsDashboard()` accepts no frozen dashboard/provider injection argument. On a cold cache it directly starts Yahoo macro, NSE FII/DII and RSS requests, while relying on module-global dashboard/in-flight promises. Thus the contract's frozen-dashboard injection cannot be done through the current public function signature; it needs a test-only seam or a separately captured process boundary plus global-state reset and outbound-network guard.
+- Evidence added to `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md`, commit `193bdda90af75a65fa10fa8f03b72032168e210f`.
+- Audit-only record; no production code, scanner logic, formulas, thresholds, ranking, selection, UI, or market data changed. Full replay remains NOT RUN; Module 12 gate OPEN.
