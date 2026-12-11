@@ -64,3 +64,14 @@ Reviewed the current test suite entries relevant to replay isolation and recomme
 - Therefore, component tests/CI passing would not substantiate an end-to-end deterministic recommendation replay. This adds evidence for the existing replay gate; it does not duplicate the source-isolation finding or claim the replay was executed.
 
 No production behavior changed. Full replay remains NOT RUN; gate OPEN.
+
+
+## Frozen-input inventory and macro-dashboard injection check (2026-12-11)
+
+### Tracked fixture inventory
+The current `main` tree contains the principal replay data families: retained `data/cache/delivery` Bhavcopy CSVs; `data/inputs/fundamental_metrics.csv`, `fundamental_thresholds.json`, `nse_security_master.json`, and `nse_trading_calendar.json`; research caches for Screener, Yahoo OHLCV, BSE scrip map, bulk/block deals, catalysts, daily stock news, Indian fundamentals, live overrides, and Nifty benchmark; signal-history sessions/log/status; and `outputs/v8_official_financial_results_filings.csv` (the XBRL filing index). Presence in Git does not by itself prove the data is complete, current, or captured at a consistent as-of time; per-file byte/SHA-256 manifest and freshness validation remain required.
+
+### Newly confirmed replay blocker
+`getOpenMacroAndNewsDashboard()` currently accepts only `allRows`, `marketSentimentScore`, `ema21BreadthPct`, and optional `forceRefresh`. On a cold module cache it directly starts Yahoo macro requests, NSE FII/DII requests, and RSS feed requests; it has no parameter for a frozen dashboard response or injected provider functions. It also relies on module-level `cachedDashboard` and `inFlightDashboardPromise`. Therefore the earlier replay-contract requirement to "inject the same frozen dashboard object" is not currently achievable through this public function signature alone. A valid replay needs a test-only dependency seam or a separately captured/replayed process boundary, plus reset/guarding of the module globals; no such seam or full process harness was found in the reviewed tests.
+
+This is an audit finding, not an implementation request under the current no-new-feature/no-rule-change instruction. No production code or market data changed. Full replay remains NOT RUN; gate OPEN.
