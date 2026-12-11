@@ -2302,3 +2302,10 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 
 
 - UI scope clarification: the rejection panel now explicitly says its SKIP counts are all-history and unaffected by table filters, matching the WATCH/SKIP outcome summary. Commit: `7762b2e`.
+
+
+### Module 12 — Signal History API filtered totals and summary isolation (2026-12-11)
+- Confirmed `querySignals()` applies symbol/date/setup/delivery filters before computing `total`, and slices the returned rows separately (API cap 300; UI requests 120). The all-history WATCH/SKIP/WAIT summary remains unfiltered by design and is now labelled as such in the UI.
+- Added fixture-backed regression coverage proving a filtered one-row result reports `total=1` while retaining the independent all-history summary totals (7 overall; 4 WATCH, 2 SKIP, 1 WAIT_FOR_DATA).
+- Test-only commit: `8ea666e`. No selection rules, ranking, scoring, formulas, or production data changed.
+- Module 12 remains IN_PROGRESS pending CI and the larger replay/runtime/persistence gates already recorded above.
