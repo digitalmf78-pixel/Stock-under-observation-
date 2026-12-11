@@ -446,6 +446,43 @@ describe('Signal Outcome Evaluation Fixed Horizons & WATCH/SKIP Separation', () 
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it('keeps async pipeline warmup outcome summaries identical to the sync query path', async () => {
+    const { tmpRoot, days } = buildEvaluationFixture();
+    try {
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: days[days.length - 1],
+        asOfEodClosed: true,
+        minRows: 5,
+        minSessions: 30,
+      });
+      await engine.ensureLoadedAsync();
+      const res = engine.querySignals({ limit: 50 });
+      assert.equal(res.summary.total, 7);
+      assert.equal(res.summary.watchTotal, 4);
+      assert.equal(res.summary.skipTotal, 2);
+      assert.equal(res.summary.waitTotal, 1);
+      assert.equal(res.summary.watch.horizons['5D'].maturedCount, 3);
+      assert.equal(res.summary.watch.horizons['5D'].pendingCount, 1);
+      assert.equal(res.summary.skip.horizons['5D'].maturedCount, 2);
+      assert.equal(res.summary.skip.horizons['5D'].positiveReturnCount, 0);
+      assert.ok(Math.abs((res.summary.watch.horizons['5D'].winRatePct ?? -1) - 100) < 1e-6);
+      assert.ok(Math.abs((res.summary.skip.horizons['5D'].winRatePct ?? -1) - 0) < 1e-6);
+      const watchA = res.rows.find((row) => row.symbol === 'WATCHA' && row.eodDate === days[0]);
+      assert.ok(watchA?.evalHorizons);
+      assert.equal(watchA.evalHorizons['5D'].status, 'MATURED');
+      assert.ok(Math.abs((watchA.evalHorizons['5D'].returnPct ?? 0) - 5) < 1e-6);
+      assert.equal(watchA.evalHorizons['20D'].status, 'MATURED');
+      const pending = res.rows.find((row) => row.symbol === 'WATCHB' && row.eodDate === days[27]);
+      assert.ok(pending?.evalHorizons);
+      assert.equal(pending.evalHorizons['5D'].status, 'PENDING');
+      assert.equal(pending.evalHorizons['5D'].returnPct, null);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   it('excludes BE/BZ bars from EQ signal outcome session counts', () => {
     const { tmpRoot, days } = buildEvaluationFixture();
     try {
