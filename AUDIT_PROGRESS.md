@@ -2130,3 +2130,12 @@ Status: PR #64 MERGED; EXACT-HEAD CI AND FOCUSED CHECKS GREEN; POST-MERGE MAIN C
 - This closes the archive retention verification slice for this scheduled run only. Full frozen SHA-256 manifest/recommendation replay and Google AI Studio live runtime confirmation remain OPEN. No scanner formulas or selection behavior changed.
 
 Status: SCHEDULED ARCHIVE RUN PASS; 220-SESSION RETENTION VERIFIED; MODULE 12 FULL REPLAY AND AI STUDIO RUNTIME GATES OPEN.
+
+
+### Module 12 — frozen recommendation replay contract CI verification (2026-12-11)
+- Contract document committed to `main`: `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md` (commit `c507d4c659e1e6f2ca8cd9a1b75c93e7201c5e30`).
+- Full CI run `48736290750` completed SUCCESS: NSE Security Master snapshot validation, typecheck, lint, unit/regression tests, application build, and production server runner verification all passed.
+- This is documentation/acceptance-criteria only. No production code, market data, scanner formula, thresholds, ranking, stock selection, or UI changed.
+- Full frozen-input paired replay remains NOT RUN. Replay gate remains OPEN because process-global/cwd dependencies need actual isolated capture, network guard, SHA-256 manifests, and reproducible stage outputs. Google AI Studio live runtime confirmation also remains OPEN.
+
+Status: REPLAY CONTRACT COMMITTED; CI PASS; FULL REPLAY AND AI STUDIO RUNTIME GATES OPEN.
