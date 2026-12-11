@@ -214,3 +214,13 @@ No production source, market data, UI, formulas, thresholds, ranking, selection 
 - Replay bundle conclusion remains unchanged: GitHub tree blob IDs and file sizes identify repository objects but are not a SHA-256 manifest of a captured runtime snapshot. Full deterministic recommendation replay still requires an immutable manifest/snapshot for every relevant data input and explicit isolation of shared singleton, process-working-directory caches, and live external providers.
 
 No production source, Bhavcopy data, UI, formulas, thresholds, ranking, selection rules, or runtime settings were changed by this audit note.
+
+## Scheduled NSE archive workflow run and retained-window verification (2026-12-11)
+
+- GitHub Actions scheduled archive run **48731211705** completed **SUCCESS** (job `sync-and-persist` all steps green): [run](https://github.com/digitalmf78-pixel/Stock-under-observation-/actions/runs/48731211705).
+- Run log's validation summary at that point: latest cached and latest expected EOD both `2026-12-10`; 221 validated files before retention; invalid files 0; recent history complete true; recent missing sessions empty. `2026-12-11` was listed unavailable because that day's EOD Bhavcopy is expected after market close, not as a data-integrity failure.
+- Archive retention then succeeded with exactly **220 consecutive validated NSE sessions**, from **2026-01-20 through 2026-12-10**. The workflow pruned the oldest `sec_bhavdata_full_19012026.csv` and persisted the removal to `main` in commit `433639c9e8038916efed59db1cba64b7ea88e591`.
+- Independent current-main tree inspection after that commit: 220 canonical dated Bhavcopy CSV files, aggregate 82,989,222 bytes (~82.99 MB); latest date 2026-12-10, earliest date 2026-01-20; no file exceeds 50 MiB. The archive therefore now matches the configured 220-session retention window, not the previous 221-file inventory.
+- This establishes the scheduled archive job's validation/retention result for this run and durable pruning commit. It does not establish a complete frozen multi-input SHA-256 replay manifest or close recommendation-layer deterministic replay.
+
+No scanner formulas, thresholds, score, ranking, selection rules, UI, or production code changed; the scheduled job only validated/persisted Bhavcopy archive retention.
