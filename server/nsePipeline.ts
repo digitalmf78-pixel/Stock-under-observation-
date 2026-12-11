@@ -3758,23 +3758,6 @@ export class NsePipelineEngine {
     );
   }
 
-  private hasCompleteBhavcopySessionCoverage(startIso: string, endIso: string): boolean {
-    const startMs = Date.parse(`${startIso}T00:00:00Z`);
-    const endMs = Date.parse(`${endIso}T00:00:00Z`);
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return false;
-
-    const calendar = this.nseTradingCalendar ??= loadNseTradingCalendar(this.getRootDir());
-    for (let ms = startMs + 86_400_000; ms <= endMs; ms += 86_400_000) {
-      const isoDate = new Date(ms).toISOString().slice(0, 10);
-      // A weekday-only fallback is not sufficient evidence of a complete NSE session calendar.
-      if (!calendar.holidaysByYear.has(isoDate.slice(0, 4))) return false;
-      if (isNseTradingDay(isoDate, calendar) && !this.validatedBhavcopySessionDates.has(isoDate)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   private evaluateSingleSignalOutcome(
     sig: SignalLogEntry,
     HORIZONS: Array<{ key: SignalHorizonKey; sessions: 5 | 10 | 20 }>,
@@ -3847,63 +3830,90 @@ export class NsePipelineEngine {
     };
 
     if (hist && hist.length > 0 && baseClose !== null && Number.isFinite(baseClose) && baseClose > 0) {
-      const futureStart = this.upperBoundDateIndex(hist, sig.eodDate);
-      if (futureStart < hist.length) {
-        let validCount = 0;
-        let runningMaxHigh = -Infinity;
-        let runningMinLow = Infinity;
+      const calendar = this.nseTradingCalendar ??= loadNseTradingCalendar(this.getRootDir());
+      const expectedDates: string[] = [];
+      let calendarCoverageComplete = true;
+      const signalDateMs = Date.parse(`${sig.eodDate}T00:00:00Z`);
 
-        for (let i = futureStart; i < hist.length; i++) {
-          const d = hist[i];
-          // Signal outcomes are measured on EQ sessions only; historical series must not be gated by the symbol's latest observed series.
-          if (normalizeSeriesCode(d.series) !== 'EQ') continue;
-          if (d.close === null || !Number.isFinite(d.close) || d.close <= 0) continue;
-
-          validCount++;
-          const barHigh =
-            d.high !== null && Number.isFinite(d.high) && d.high > 0 ? d.high : d.close;
-          const barLow =
-            d.low !== null && Number.isFinite(d.low) && d.low > 0 ? d.low : d.close;
-          if (barHigh > runningMaxHigh) runningMaxHigh = barHigh;
-          if (barLow < runningMinLow) runningMinLow = barLow;
-
-          if (validCount === 5 && this.hasCompleteBhavcopySessionCoverage(sig.eodDate, d.date)) {
-            h5Outcome = {
-              horizonSessions: 5,
-              status: 'MATURED',
-              availableSessions: 5,
-              returnPct: ((d.close - baseClose) / baseClose) * 100,
-              mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
-              maePct: ((runningMinLow - baseClose) / baseClose) * 100,
-            };
-          } else if (validCount === 10 && this.hasCompleteBhavcopySessionCoverage(sig.eodDate, d.date)) {
-            h10Outcome = {
-              horizonSessions: 10,
-              status: 'MATURED',
-              availableSessions: 10,
-              returnPct: ((d.close - baseClose) / baseClose) * 100,
-              mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
-              maePct: ((runningMinLow - baseClose) / baseClose) * 100,
-            };
-          } else if (validCount === 20 && this.hasCompleteBhavcopySessionCoverage(sig.eodDate, d.date)) {
-            h20Outcome = {
-              horizonSessions: 20,
-              status: 'MATURED',
-              availableSessions: 20,
-              returnPct: ((d.close - baseClose) / baseClose) * 100,
-              mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
-              maePct: ((runningMinLow - baseClose) / baseClose) * 100,
-            };
+      if (Number.isFinite(signalDateMs)) {
+        for (let ms = signalDateMs + 86_400_000; expectedDates.length < 20; ms += 86_400_000) {
+          const isoDate = new Date(ms).toISOString().slice(0, 10);
+          // Do not infer official trading sessions for years missing from the checked-in NSE calendar.
+          if (!calendar.holidaysByYear.has(isoDate.slice(0, 4))) {
+            calendarCoverageComplete = false;
             break;
           }
+          if (isNseTradingDay(isoDate, calendar)) expectedDates.push(isoDate);
+        }
+      } else {
+        calendarCoverageComplete = false;
+      }
+
+      const eqBarsByDate = new Map<string, (typeof hist)[number]>();
+      for (const bar of hist) {
+        if (
+          bar.date > sig.eodDate &&
+          normalizeSeriesCode(bar.series) === 'EQ' &&
+          bar.close !== null &&
+          Number.isFinite(bar.close) &&
+          bar.close > 0
+        ) {
+          eqBarsByDate.set(bar.date, bar);
+        }
+      }
+
+      const buildHorizonOutcome = (sessions: 5 | 10 | 20): SignalHorizonOutcome => {
+        const dates = expectedDates.slice(0, sessions);
+        const horizonBars: Array<(typeof hist)[number]> = [];
+        let availableSessions = 0;
+
+        for (const date of dates) {
+          const bar = eqBarsByDate.get(date);
+          if (!this.validatedBhavcopySessionDates.has(date) || !bar) break;
+          horizonBars.push(bar);
+          availableSessions++;
         }
 
-        if (h5Outcome.status !== 'MATURED') h5Outcome.availableSessions = Math.min(validCount, 5);
-        if (h10Outcome.status !== 'MATURED') h10Outcome.availableSessions = Math.min(validCount, 10);
-        if (h20Outcome.status !== 'MATURED') h20Outcome.availableSessions = Math.min(validCount, 20);
-      }
-    }
+        if (
+          dates.length !== sessions ||
+          !calendarCoverageComplete ||
+          horizonBars.length !== sessions
+        ) {
+          return {
+            horizonSessions: sessions,
+            status: 'PENDING',
+            availableSessions,
+            returnPct: null,
+            mfePct: null,
+            maePct: null,
+          };
+        }
 
+        let maxHigh = -Infinity;
+        let minLow = Infinity;
+        for (const bar of horizonBars) {
+          const high =
+            bar.high !== null && Number.isFinite(bar.high) && bar.high > 0 ? bar.high : bar.close!;
+          const low =
+            bar.low !== null && Number.isFinite(bar.low) && bar.low > 0 ? bar.low : bar.close!;
+          maxHigh = Math.max(maxHigh, high);
+          minLow = Math.min(minLow, low);
+        }
+        const finalClose = horizonBars[sessions - 1].close!;
+        return {
+          horizonSessions: sessions,
+          status: 'MATURED',
+          availableSessions: sessions,
+          returnPct: ((finalClose - baseClose) / baseClose) * 100,
+          mfePct: ((maxHigh - baseClose) / baseClose) * 100,
+          maePct: ((minLow - baseClose) / baseClose) * 100,
+        };
+      };
+
+      h5Outcome = buildHorizonOutcome(5);
+      h10Outcome = buildHorizonOutcome(10);
+      h20Outcome = buildHorizonOutcome(20);
+    }
     sig.evalHorizons = {
       '5D': h5Outcome,
       '10D': h10Outcome,
