@@ -189,3 +189,17 @@ The previous replay-test infrastructure note should be read with the repository'
 The CI workflow for documentation commit `718e22dce6b55da57e6f8ab1455bd4abf4beaf45` subsequently completed successfully (run `48708069362`). All job steps passed, including NSE Security Master validation, typecheck, lint, unit/regression tests, application build, and production server-runner verification.
 
 **Conclusion:** this CI result validates the repository checks for that documentation-only commit; it does not close the deterministic full recommendation replay evidence gap. No production code, market data, UI, formulas, thresholds, ranking, or selection rules were changed by this clarification.
+
+## Additional recommendation-test coverage boundary (2026-12-11)
+
+A repository-wide test-file inventory and targeted test inspection refined the earlier replay-test infrastructure finding:
+
+- The project has dedicated service tests for `IndianStockDataService`. These tests inject mock Screener, NSE, and BSE client interfaces, so the repository does contain useful dependency-injection patterns at the fundamental-service boundary.
+- Those service tests do not establish isolation of the outer `recommendStocksWithOpenAnalysis()` → `analyzeStockWithV3Bot()` flow. The recommendation code imports `getVerifiedFundamentals()` as a module function, imports the shared `nsePipeline` singleton, calls Yahoo through module-level fetch/cache helpers, and reads several research files from `process.cwd()`.
+- `server/recommendedStocksCounts.test.ts` tests only the pure `summarizeRecommendedStocksCounts()` helper. It does not invoke the recommendation candidate filter, pre-score, V3 analysis, or final-pick enrichment.
+- `server/phase5BulkAndNiftyRs.test.ts` tests bulk/block-deal summary helpers and Nifty relative-strength calculations, not the complete recommendation call path.
+- No existing test found in this targeted inspection demonstrates a frozen-input, network-disabled end-to-end recommendation replay with a separately bound pipeline/history context. This is a scoped finding, not a claim that no useful mocks exist elsewhere.
+
+**Updated conclusion:** existing tests provide reusable lower-level service-client injection patterns and unit coverage for selected recommendation helpers, but they do not close the full recommendation replay gap. The next valid implementation-free audit step is to specify the minimum replay contract: explicit pipeline/history context; frozen macro, bulk-deal, Yahoo, fundamental, catalyst and watchlist inputs as applicable; captured final quote/news enrichment or strict exclusion from deterministic comparisons; and a network-call guard that fails if replay attempts live access. Do not refactor production code or alter scanner rules merely to create the evidence. Full-universe replay remains OPEN; no candidate counts or ranking deltas are claimed.
+
+No production source, market data, UI, formulas, thresholds, ranking, selection rules, or runtime settings were changed by this test-coverage inspection.
