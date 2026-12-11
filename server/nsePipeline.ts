@@ -7,6 +7,8 @@ import {
   auditBhavcopyArchiveContinuity,
   auditBhavcopyArchiveContinuityAsync,
   classifyMarketCap,
+  isNseTradingDay,
+  loadNseTradingCalendar,
   loadLiveFundamentalOverrides,
   toIstDateIso,
   type BhavcopyArchiveAudit,
@@ -319,7 +321,9 @@ export class NsePipelineEngine {
   private initialized = false;
   private latestSessionDate = '';
   private sessionDates: string[] = [];
+  private validatedBhavcopySessionDates = new Set<string>();
   private expectedSessionDates: string[] = [];
+  private nseTradingCalendar: ReturnType<typeof loadNseTradingCalendar> | null = null;
   private bhavcopyAudit: BhavcopyArchiveAudit | null = null;
   private thresholds: Thresholds = {
     min_revenue_growth_pct: 0,
@@ -378,7 +382,9 @@ export class NsePipelineEngine {
     this.initialized = false;
     this.latestSessionDate = '';
     this.sessionDates = [];
+    this.validatedBhavcopySessionDates.clear();
     this.expectedSessionDates = [];
+    this.nseTradingCalendar = null;
     this.bhavcopyAudit = null;
     this.historyBySymbol.clear();
     this.fundamentalsBySymbol.clear();
@@ -3752,6 +3758,23 @@ export class NsePipelineEngine {
     );
   }
 
+  private hasCompleteBhavcopySessionCoverage(startIso: string, endIso: string): boolean {
+    const startMs = Date.parse(`${startIso}T00:00:00Z`);
+    const endMs = Date.parse(`${endIso}T00:00:00Z`);
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return false;
+
+    const calendar = this.nseTradingCalendar ??= loadNseTradingCalendar(this.getRootDir());
+    for (let ms = startMs + 86_400_000; ms <= endMs; ms += 86_400_000) {
+      const isoDate = new Date(ms).toISOString().slice(0, 10);
+      // A weekday-only fallback is not sufficient evidence of a complete NSE session calendar.
+      if (!calendar.holidaysByYear.has(isoDate.slice(0, 4))) return false;
+      if (isNseTradingDay(isoDate, calendar) && !this.validatedBhavcopySessionDates.has(isoDate)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private evaluateSingleSignalOutcome(
     sig: SignalLogEntry,
     HORIZONS: Array<{ key: SignalHorizonKey; sessions: 5 | 10 | 20 }>,
@@ -3844,7 +3867,7 @@ export class NsePipelineEngine {
           if (barHigh > runningMaxHigh) runningMaxHigh = barHigh;
           if (barLow < runningMinLow) runningMinLow = barLow;
 
-          if (validCount === 5) {
+          if (validCount === 5 && this.hasCompleteBhavcopySessionCoverage(sig.eodDate, d.date)) {
             h5Outcome = {
               horizonSessions: 5,
               status: 'MATURED',
@@ -3853,7 +3876,7 @@ export class NsePipelineEngine {
               mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
               maePct: ((runningMinLow - baseClose) / baseClose) * 100,
             };
-          } else if (validCount === 10) {
+          } else if (validCount === 10 && this.hasCompleteBhavcopySessionCoverage(sig.eodDate, d.date)) {
             h10Outcome = {
               horizonSessions: 10,
               status: 'MATURED',
@@ -3862,7 +3885,7 @@ export class NsePipelineEngine {
               mfePct: ((runningMaxHigh - baseClose) / baseClose) * 100,
               maePct: ((runningMinLow - baseClose) / baseClose) * 100,
             };
-          } else if (validCount === 20) {
+          } else if (validCount === 20 && this.hasCompleteBhavcopySessionCoverage(sig.eodDate, d.date)) {
             h20Outcome = {
               horizonSessions: 20,
               status: 'MATURED',
@@ -3875,9 +3898,9 @@ export class NsePipelineEngine {
           }
         }
 
-        if (validCount < 5) h5Outcome.availableSessions = validCount;
-        if (validCount < 10) h10Outcome.availableSessions = validCount;
-        if (validCount < 20) h20Outcome.availableSessions = validCount;
+        if (h5Outcome.status !== 'MATURED') h5Outcome.availableSessions = Math.min(validCount, 5);
+        if (h10Outcome.status !== 'MATURED') h10Outcome.availableSessions = Math.min(validCount, 10);
+        if (h20Outcome.status !== 'MATURED') h20Outcome.availableSessions = Math.min(validCount, 20);
       }
     }
 
@@ -4335,6 +4358,7 @@ export class NsePipelineEngine {
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
     this.sessionDates = files.map((x) => x.iso);
+    this.validatedBhavcopySessionDates = new Set(this.sessionDates);
     this.expectedSessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
@@ -4361,6 +4385,7 @@ export class NsePipelineEngine {
 
     const files = audit.validFiles.map(({ dir, f, iso }) => ({ dir, f, iso }));
     this.sessionDates = files.map((x) => x.iso);
+    this.validatedBhavcopySessionDates = new Set(this.sessionDates);
     this.expectedSessionDates = [...audit.expectedTradingSessionDates];
     this.latestSessionDate = files[files.length - 1]?.iso || '';
     return files;
