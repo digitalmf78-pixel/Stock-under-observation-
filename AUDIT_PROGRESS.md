@@ -2309,3 +2309,5 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Added fixture-backed regression coverage proving a filtered one-row result reports `total=1` while retaining the independent all-history summary totals (7 overall; 4 WATCH, 2 SKIP, 1 WAIT_FOR_DATA).
 - Test-only commit: `8ea666e`. No selection rules, ranking, scoring, formulas, or production data changed.
 - Module 12 remains IN_PROGRESS pending CI and the larger replay/runtime/persistence gates already recorded above.
+
+- Extended the async warmup-path fixture to independently assert the same SKIP-only rejection reason counts, guarding both evaluator implementations. Test commit: `6672b3b`.
