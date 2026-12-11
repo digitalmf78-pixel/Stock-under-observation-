@@ -2320,3 +2320,9 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - The tracked Bhavcopy archive inventory remains 220 validated session files from 2026-01-20 through 2026-12-10 as separately recorded above; signal snapshots dated before 2026-01-20 do not have matching retained Bhavcopy coverage in that archive.
 - Latest relevant CI recheck: runs `48755138632`, `48755166890`, `48755227871`, and `48755250291` all completed SUCCESS, including Security Master validation, Typecheck, Lint, unit/regression tests, Build, and production runner verification. Open PR count is 0.
 - This was a read-only data inventory/audit-ledger update. No production code, signal data, scanner rules, formulas, thresholds, ranking, selection, or UI changed. Module 12 remains IN_PROGRESS; full paired candidate-universe replay, frozen/offline isolation, app-triggered archive persistence correlation, and deployed/Google AI Studio runtime proof remain OPEN.
+
+### Module 12 — Exact signal-session / retained-Bhavcopy date intersection (2026-12-11)
+- Parsed the dated filename set from the full `data/cache/delivery/` tree and intersected it with primary signal-session dates. All 220 retained Bhavcopy dates have a matching signal-session JSON; 220/232 signal-session dates therefore have retained Bhavcopy coverage.
+- The 12 signal dates without retained Bhavcopy files are exactly 2026-01-01, 2026-01-02, 2026-01-05, 2026-01-06, 2026-01-07, 2026-01-08, 2026-01-09, 2026-01-12, 2026-01-13, 2026-01-14, 2026-01-16, and 2026-01-19. No retained Bhavcopy date lacks a primary signal snapshot.
+- This is a date-coverage intersection only; it does not prove that other replay inputs (fundamentals, deals, catalysts, Yahoo OHLCV, macro/news) are frozen or point-in-time correct. Full paired replay remains NOT RUN.
+- Read-only audit result; no production data or scanner behavior changed. Module 12 remains IN_PROGRESS.
