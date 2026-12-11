@@ -2211,3 +2211,14 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Re-read the `POST /api/scanner/reload-all` response construction and shared notice helper. The route returns the reload confirmation, unavailable/repaired dates, backfill result, current Bhavcopy health and archive dispatch result consumed by the UI helper. Existing helper tests exercise complete success, unpublished current EOD, historical missing dates, incomplete/missing health, unmet 200-session backfill, missing reload confirmation and failed archive dispatch.
 - Result: source-level Full Reload notice consistency fix is CI-verified. This does not prove deployed Google AI Studio behavior or an app-triggered GitHub workflow_dispatch completion/persistence correlation. Those runtime gates remain OPEN; full same-input candidate replay and offline isolation remain OPEN.
 - No scanner formulas, thresholds, ranking, stock selection, strategy, or feature behavior changed.
+
+
+### Module 12 — Reload UI archive-queue and missing-backfill false-green correction (2026-12-11)
+- Follow-up audit of `src/utils/scannerReloadNotice.ts`, its tests, and `server/githubBhavcopyArchive.ts` found two false-green paths.
+- The server dispatcher returns `TRIGGERED` only after GitHub Actions dispatch API HTTP 204 and explicitly says the archive sync is **queued**; it does not wait for workflow completion or a durable archive commit. The UI helper previously treated `TRIGGERED` as sufficient for green success. It now keeps the notice in warning state because the current response contract contains no completed/persisted status.
+- The helper previously treated only `backfillMeetsMinSessions === false` as incomplete. A missing or null value could pass the success gate. It now requires the value to be exactly `true`; false and unknown states produce distinct warning text.
+- Added regression coverage for queued-but-not-persisted dispatch and missing backfill confirmation; updated the expected-unpublished EOD test to confirm it is not misreported as a missing Bhavcopy date, while archive persistence remains unconfirmed.
+- Source commits: `5946b30e90d6037746f60aa307a2f9d216d03dc6` (backfill/archive gate + tests), `8063f5abd95d958e77b2214aab18e1992c6d2565` (regression tests), `af1a981a2eb98092f7bfc16da6618ba53e1bc198` (cleanup).
+- Exact-head Full CI run `48752425918` is IN_PROGRESS at checkpoint; do not mark verified until SUCCESS.
+- No scanner formula, threshold, score, ranking, candidate selection, entry/stop/target, sizing, or feature behavior changed. This is a truthful UI status correction only.
+- Full live workflow-dispatch correlation, frozen candidate replay, offline isolation, and Google AI Studio runtime remain OPEN. Module 12 remains IN_PROGRESS.
