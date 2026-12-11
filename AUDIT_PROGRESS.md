@@ -2291,3 +2291,11 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Commit: `ff2992e`. CI pending at audit update time.
 - Existing UI-only Signal History corrections remain in `SignalsView.tsx`; no scanner rules, scoring, thresholds, ranking, selection, or data changed.
 - Module 12 remains IN_PROGRESS; full same-input universe replay, frozen/offline provider isolation, app-triggered archive persistence correlation, and deployed/Google AI Studio runtime verification remain OPEN.
+
+
+### Module 12 — SKIP rejection breakdown cohort integrity (2026-12-11)
+- Found a genuine summary correctness defect: `rejectionBreakdown` was incremented from every signal's `skipReasons`, including `WAIT_FOR_DATA` and any non-SKIP rows, while the UI explicitly labels the panel "Why Signals Were Marked SKIP". This could overstate SKIP gate rejection counts.
+- Corrected both synchronous and asynchronous signal outcome evaluators to count rejection reasons only when `watchlistStatus === 'SKIP'`. WATCH/SKIP classification, outcomes, scoring, selection, and scanner rules are unchanged.
+- Added fixture-backed regression assertion deriving expected reason counts directly from SKIP rows and verifying WAIT_FOR_DATA reasons are absent.
+- Commits: `0f408d5` (both evaluator paths) and `6ed995c` (regression test). CI pending.
+- Module 12 remains IN_PROGRESS; full same-input candidate-universe replay, frozen/offline provider isolation, app-triggered archive persistence correlation, and deployed/Google AI Studio runtime verification remain OPEN.
