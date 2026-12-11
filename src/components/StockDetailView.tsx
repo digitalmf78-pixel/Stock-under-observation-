@@ -30,7 +30,7 @@ import type {
 import { classifyBurstPowerProfile } from '../utils/burstPowerProfile';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
 import { resolveStockQuotePresentation } from '../utils/liveQuoteDisplay';
-import { authFetch, hasAdminToken } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import { StockBacktestCard } from './StockBacktestCard';
 import { InstitutionalFlowChart } from './InstitutionalFlowChart';
@@ -235,11 +235,12 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setLiveQuoteLoading(true);
     setLiveQuoteError(null);
     try {
-      const useAdminRefresh = forceRefresh && hasAdminToken();
-      const fetcher = useAdminRefresh ? authFetch : fetch;
-      const res = await fetcher(
-        `/api/stock/${encodeURIComponent(sym)}/live-quote${useAdminRefresh ? '?refresh=1' : ''}`
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        `/api/stock/${encodeURIComponent(sym)}/live-quote`,
+        forceRefresh
       );
+      const fetcher = useAdminAuth ? authFetch : fetch;
+      const res = await fetcher(url);
       if (!res.ok) {
         const errBody = await parseOptionalJsonSafe<{ error?: string }>(res);
         setLiveQuote(null);
@@ -269,8 +270,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setCatalystLoading(true);
     setCatalystError(null);
     try {
-      const url = `/api/stock/${encodeURIComponent(sym)}/catalysts${forceRefresh ? '?refresh=1' : ''}`;
-      const fetcher = forceRefresh ? authFetch : fetch;
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        `/api/stock/${encodeURIComponent(sym)}/catalysts`,
+        forceRefresh
+      );
+      const fetcher = useAdminAuth ? authFetch : fetch;
       const res = await fetcher(url);
       const json = await parseJsonResponseSafe<StockCatalystProfile>(res);
       setCatalystData(json);
@@ -285,8 +289,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     setStockNewsLoading(true);
     setStockNewsError(null);
     try {
-      const url = `/api/stock/${encodeURIComponent(sym)}/news${forceRefresh ? '?refresh=1' : ''}`;
-      const fetcher = forceRefresh ? authFetch : fetch;
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        `/api/stock/${encodeURIComponent(sym)}/news`,
+        forceRefresh
+      );
+      const fetcher = useAdminAuth ? authFetch : fetch;
       const res = await fetcher(url);
       const json = await parseJsonResponseSafe<StockLiveNewsResponse>(res);
       setStockNews(json);

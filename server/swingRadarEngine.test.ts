@@ -1133,4 +1133,342 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
     assert.equal(item?.ownership?.promoterDeltaPct, 0.5);
     assert.equal(item?.ownership?.fiiDeltaPct, 1.4);
   });
+
+  it('merges shareholdingQuarters from indian_fundamentals_cache.json and reloads fresh disk announcements + bounded radar news', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { isNseTradingDay, loadNseTradingCalendar } = await import('./liveFetcher.ts');
+    const { NsePipelineEngine } = await import('./nsePipeline.ts');
+    const { writeNseSecurityMasterTestFixture } = await import('../tests/helpers/nseSecurityMasterFixture.ts');
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-radar-fixes-'));
+    try {
+      const inputsDir = path.join(tmpRoot, 'data', 'inputs');
+      const researchDir = path.join(tmpRoot, 'data', 'research');
+      const deliveryDir = path.join(tmpRoot, 'data', 'cache', 'delivery');
+      fs.mkdirSync(inputsDir, { recursive: true });
+      fs.mkdirSync(researchDir, { recursive: true });
+      fs.mkdirSync(deliveryDir, { recursive: true });
+
+      fs.copyFileSync(
+        path.join(process.cwd(), 'data', 'inputs', 'nse_trading_calendar.json'),
+        path.join(inputsDir, 'nse_trading_calendar.json')
+      );
+      fs.copyFileSync(
+        path.join(process.cwd(), 'data', 'inputs', 'fundamental_thresholds.json'),
+        path.join(inputsDir, 'fundamental_thresholds.json')
+      );
+
+      // Deliberately leave bot_screener_cache.json empty to prove shareholdingQuarters merges from indian_fundamentals_cache.json
+      fs.writeFileSync(path.join(researchDir, 'bot_screener_cache.json'), JSON.stringify({}), 'utf-8');
+      fs.writeFileSync(
+        path.join(researchDir, 'indian_fundamentals_cache.json'),
+        JSON.stringify(
+          {
+            TESTSH: {
+              symbol: 'TESTSH',
+              asOfDate: '2026-10-20',
+              source: 'Screener.in (Secondary)',
+              sourceUrl: 'https://www.screener.in/company/TESTSH/',
+              sources: ['Screener.in (Secondary)', 'BSE Official Filing'],
+              reportingBasis: 'CONSOLIDATED',
+              financialPeriodEnd: '2026-06-30',
+              publicationDate: '2026-08-10',
+              officialFilingUrl: 'https://www.bseindia.com/testsh.pdf',
+              officialFilingSource: 'BSE XBRL',
+              bseFilingVerified: true,
+              bseQuoteMapped: true,
+              companyName: 'Test Shareholding Ltd',
+              providerSector: 'Capital Goods',
+              marketCapInr: 8_500_00_00_000,
+              currentPrice: 550,
+              trailingPE: 18,
+              priceToBook: 3.1,
+              dividendYieldPct: 0.8,
+              roePct: 22.4,
+              rocePct: 25.1,
+              revenueGrowthPct: 18.2,
+              profitGrowthPct: 24.5,
+              debtToEquity: 0.12,
+              interestCoverage: 14.0,
+              operatingCashFlowInr: 2_500_000_000,
+              freeCashFlowInr: 1_900_000_000,
+              promoterHoldingPct: 60.6,
+              fiiHoldingPct: 11.4,
+              diiHoldingPct: 8.5,
+              mfHoldingPct: 5.4,
+              publicHoldingPct: 19.5,
+              shareholdingQuarters: [
+                { period: 'Dec 2025', promoterPct: 60.0, fiiPct: 10.0, diiPct: 8.0, mfPct: 5.0 },
+                { period: 'Mar 2026', promoterPct: 60.6, fiiPct: 11.4, diiPct: 8.5, mfPct: 5.4 },
+              ],
+              metricEvidence: {
+                revenueGrowthPct: {
+                  period: '2026-06-30',
+                  periodType: 'ANNUAL',
+                  source: 'Screener.in (Secondary)',
+                  sourceUrl: 'https://www.screener.in/company/TESTSH/',
+                  units: '%',
+                  basis: 'CONSOLIDATED',
+                  calculationBasis: 'Verified Screener.in',
+                  secondaryValue: 18.2,
+                },
+                profitGrowthPct: {
+                  period: '2026-06-30',
+                  periodType: 'ANNUAL',
+                  source: 'Screener.in (Secondary)',
+                  sourceUrl: 'https://www.screener.in/company/TESTSH/',
+                  units: '%',
+                  basis: 'CONSOLIDATED',
+                  calculationBasis: 'Verified Screener.in',
+                  secondaryValue: 24.5,
+                },
+                roePct: {
+                  period: '2026-06-30',
+                  periodType: 'ANNUAL',
+                  source: 'Screener.in (Secondary)',
+                  sourceUrl: 'https://www.screener.in/company/TESTSH/',
+                  units: '%',
+                  basis: 'CONSOLIDATED',
+                  calculationBasis: 'Verified Screener.in',
+                  secondaryValue: 22.4,
+                },
+                rocePct: {
+                  period: '2026-06-30',
+                  periodType: 'ANNUAL',
+                  source: 'Screener.in (Secondary)',
+                  sourceUrl: 'https://www.screener.in/company/TESTSH/',
+                  units: '%',
+                  basis: 'CONSOLIDATED',
+                  calculationBasis: 'Verified Screener.in',
+                  secondaryValue: 25.1,
+                },
+                debtToEquity: {
+                  period: '2026-06-30',
+                  periodType: 'ANNUAL',
+                  source: 'Screener.in (Secondary)',
+                  sourceUrl: 'https://www.screener.in/company/TESTSH/',
+                  units: 'x',
+                  basis: 'CONSOLIDATED',
+                  calculationBasis: 'Verified Screener.in',
+                  secondaryValue: 0.12,
+                },
+                interestCoverage: {
+                  period: '2026-06-30',
+                  periodType: 'ANNUAL',
+                  source: 'Screener.in (Secondary)',
+                  sourceUrl: 'https://www.screener.in/company/TESTSH/',
+                  units: 'x',
+                  basis: 'CONSOLIDATED',
+                  calculationBasis: 'Verified Screener.in',
+                  secondaryValue: 14.0,
+                },
+                operatingCashFlowInr: {
+                  period: '2026-06-30',
+                  periodType: 'ANNUAL',
+                  source: 'Screener.in (Secondary)',
+                  sourceUrl: 'https://www.screener.in/company/TESTSH/',
+                  units: 'INR',
+                  basis: 'CONSOLIDATED',
+                  calculationBasis: 'Verified Screener.in',
+                  secondaryValue: 2_500_000_000,
+                },
+              },
+              annualYears: [],
+              fetchedAtUtc: '2026-10-20T09:00:00.000Z',
+            },
+          },
+          null,
+          2
+        ),
+        'utf-8'
+      );
+
+      // Build 50 clean trading sessions with strong uptrend + tight consolidation breakout
+      const cal = loadNseTradingCalendar(process.cwd());
+      const days: string[] = [];
+      for (
+        let ms = Date.parse('2026-08-10T00:00:00Z');
+        ms <= Date.parse('2026-10-20T00:00:00Z');
+        ms += 86_400_000
+      ) {
+        const iso = new Date(ms).toISOString().slice(0, 10);
+        if (isNseTradingDay(iso, cal)) days.push(iso);
+      }
+      const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const header =
+        'SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, LAST_PRICE, CLOSE_PRICE, AVG_PRICE, TTL_TRD_QNTY, TURNOVER_LACS, NO_OF_TRADES, DELIV_QTY, DELIV_PER';
+      let price = 440;
+      for (let i = 0; i < days.length; i++) {
+        const iso = days[i];
+        const [y, m, d] = iso.split('-');
+        const bhavDate = `${d}-${monthsShort[Number(m) - 1]}-${y}`;
+        const prev = price;
+        if (i >= days.length - 6 && i < days.length - 1) {
+          // Tight dry base
+          price = Number((prev * 1.001).toFixed(2));
+        } else if (i === days.length - 1) {
+          // High delivery, high RVOL breakout bar near highs
+          price = Number((prev * 1.035).toFixed(2));
+        } else {
+          price = Number((prev * 1.005).toFixed(2));
+        }
+        const high = i === days.length - 1 ? Number((price * 1.005).toFixed(2)) : Number((price * 1.012).toFixed(2));
+        const low = Number((price * 0.992).toFixed(2));
+        const vol = i === days.length - 1 ? 1_200_000 : 500_000;
+        const delivPer = i === days.length - 1 ? 68.5 : 54.0;
+        const delivQty = Math.round((vol * delivPer) / 100);
+        const turnoverLacs = Number(((price * vol) / 100_000).toFixed(2));
+        const lines = [
+          header,
+          `TESTSH, EQ, ${bhavDate}, ${prev}, ${prev}, ${high}, ${low}, ${price}, ${price}, ${price}, ${vol}, ${turnoverLacs}, 15000, ${delivQty}, ${delivPer}`,
+        ];
+        for (let k = 1; k <= 105; k++) {
+          const fillerSym = `FILL${String(k).padStart(4, '0')}`;
+          lines.push(
+            `${fillerSym}, EQ, ${bhavDate}, 100.00, 100.00, 102.00, 99.00, 101.00, 101.00, 100.50, 200000, 201.00, 1200, 100000, 50.00`
+          );
+        }
+        fs.writeFileSync(
+          path.join(deliveryDir, `sec_bhavdata_full_${d}${m}${y}.csv`),
+          `${lines.join('\n')}\n`,
+          'utf-8'
+        );
+      }
+      writeNseSecurityMasterTestFixture(tmpRoot);
+
+      const latestIso = days[days.length - 1];
+      const engine = new NsePipelineEngine({
+        rootDir: tmpRoot,
+        referenceIsoDate: latestIso,
+        asOfEodClosed: true,
+      });
+
+      const fetchedSymbols: string[] = [];
+      const mockNewsFetcher = async (symbol: string) => {
+        fetchedSymbols.push(symbol);
+        // Persist into isolated tmpRoot daily_stock_news_cache.json just as fetchStockNews does in prod
+        fs.writeFileSync(
+          path.join(researchDir, 'daily_stock_news_cache.json'),
+          JSON.stringify(
+            {
+              entries: {
+                [symbol]: {
+                  symbol,
+                  companyName: 'Test Shareholding Ltd',
+                  fetchedAtUtc: `${latestIso}T10:00:00.000Z`,
+                  cacheDateIst: latestIso,
+                  hasRecentNews: true,
+                  hasRecentAnnouncement: false,
+                  recentNewsLabel: `1 news · ${latestIso}`,
+                  recentAnnouncementLabel: null,
+                  hasRiskAlert: false,
+                  items: [
+                    {
+                      id: 'news-testsh-1',
+                      kind: 'NEWS',
+                      headline: 'TESTSH secured order worth ₹310 Cr in grid equipment',
+                      source: 'Moneycontrol',
+                      url: 'https://example.com/testsh-order',
+                      publishedAt: `${latestIso}T09:30:00.000Z`,
+                      dateIso: latestIso,
+                      dateStatus: 'VERIFIED',
+                      ageDays: 0,
+                      isFresh: true,
+                      sentiment: 'POSITIVE',
+                      matchedKeywords: ['order'],
+                    },
+                  ],
+                },
+              },
+            },
+            null,
+            2
+          ),
+          'utf-8'
+        );
+      };
+
+      const summary1 = await engine.getSwingRadarSummary({
+        macroDashboard: makeMockMacroDashboard(),
+        newsFetcher: mockNewsFetcher,
+      });
+
+      const radarItem1 = summary1.items.find((i) => i.symbol === 'TESTSH');
+      assert.ok(
+        radarItem1,
+        `TESTSH should appear in Swing Radar (counts=${JSON.stringify(summary1.counts)}, fund=${JSON.stringify(engine.getStockDetail('TESTSH')?.fundamentals?.availabilityStatus)}, summary=${JSON.stringify(engine.getStockDetail('TESTSH')?.summary)})`
+      );
+      assert.deepEqual(fetchedSymbols, ['TESTSH']);
+      // 1. Shareholding QoQ deltas computed from indian_fundamentals_cache.json shareholdingQuarters
+      assert.equal(radarItem1.ownership?.promoterDeltaPct, 0.6);
+      assert.equal(radarItem1.ownership?.fiiDeltaPct, 1.4);
+      assert.equal(radarItem1.ownership?.diiDeltaPct, 0.5);
+      // 2. Bounded newsFetcher item attached cleanly with clickable URL
+      assert.equal(radarItem1.catalystsAndAnnouncements.hasPositiveOrderWin, true);
+      assert.equal(
+        radarItem1.catalystsAndAnnouncements.recentItems?.filter((ev) => ev.kind === 'NEWS').length,
+        1
+      );
+      assert.equal(
+        radarItem1.catalystsAndAnnouncements.recentItems?.[0]?.title,
+        'TESTSH secured order worth ₹310 Cr in grid equipment'
+      );
+      assert.equal(
+        radarItem1.catalystsAndAnnouncements.recentItems?.[0]?.url,
+        'https://example.com/testsh-order'
+      );
+
+      // Write fresh BSE corporate announcement to catalysts_cache.json AFTER initial load
+      fs.writeFileSync(
+        path.join(researchDir, 'catalysts_cache.json'),
+        JSON.stringify(
+          {
+            schemaVersion: 1,
+            bySymbol: {
+              TESTSH: {
+                symbol: 'TESTSH',
+                bseScripCode: '543210',
+                announcements: [
+                  {
+                    date: latestIso,
+                    category: 'Award of Order',
+                    subject: 'TESTSH Board approves ₹180 Cr capex expansion',
+                    attachmentUrl: 'https://www.bseindia.com/ann-testsh.pdf',
+                  },
+                ],
+                news7D: [],
+              },
+            },
+          },
+          null,
+          2
+        ),
+        'utf-8'
+      );
+
+      const summary2 = await engine.getSwingRadarSummary({
+        macroDashboard: makeMockMacroDashboard(),
+        enrichNews: false,
+      });
+      const radarItem2 = summary2.items.find((i) => i.symbol === 'TESTSH');
+      assert.ok(radarItem2);
+      assert.equal(
+        radarItem2.catalystsAndAnnouncements.recentItems?.filter((ev) => ev.kind === 'ANNOUNCEMENT').length,
+        1
+      );
+      assert.equal(
+        radarItem2.catalystsAndAnnouncements.recentItems?.filter((ev) => ev.kind === 'NEWS').length,
+        1
+      );
+      assert.ok(
+        radarItem2.catalystsAndAnnouncements.recentItems?.some((ev) =>
+          ev.title.includes('Board approves ₹180 Cr capex expansion')
+        )
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });

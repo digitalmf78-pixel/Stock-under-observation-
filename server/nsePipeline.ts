@@ -100,6 +100,7 @@ import {
 } from '../src/utils/stockSuggestions.ts';
 import { loadCachedCatalystEventsBySymbol } from './catalystFetcher.ts';
 import {
+  fetchStockNews,
   loadCachedStockNewsEventsBySymbol,
   loadCachedStockNewsUrlsBySymbol,
 } from './stockNewsFetcher.ts';
@@ -1717,6 +1718,9 @@ export class NsePipelineEngine {
         enterpriseValueInr: rec.enterpriseValueInr ?? baseForMetrics.enterpriseValueInr,
         dividendYieldPct: rec.dividendYieldPct ?? baseForMetrics.dividendYieldPct,
         promoterHoldingPct: rec.promoterHoldingPct ?? existing.promoterHoldingPct,
+        mfHoldingPct: existing.mfHoldingPct ?? null,
+        promoterPledgePct: existing.promoterPledgePct ?? null,
+        shareholdingQuarters: existing.shareholdingQuarters,
         epsPrev: rec.epsPrev ?? baseForMetrics.epsPrev,
         epsCurr: rec.epsCurr ?? baseForMetrics.epsCurr,
         epsPrevPeriod: rec.epsPrevPeriod || baseForMetrics.epsPrevPeriod,
@@ -1883,7 +1887,13 @@ export class NsePipelineEngine {
         promoterHoldingPct: rec.promoterHoldingPct ?? existing.promoterHoldingPct,
         fiiHoldingPct: rec.fiiHoldingPct ?? existing.fiiHoldingPct,
         diiHoldingPct: rec.diiHoldingPct ?? existing.diiHoldingPct,
+        mfHoldingPct: rec.mfHoldingPct ?? existing.mfHoldingPct ?? null,
+        promoterPledgePct: rec.promoterPledgePct ?? existing.promoterPledgePct ?? null,
         publicHoldingPct: rec.publicHoldingPct ?? existing.publicHoldingPct,
+        shareholdingQuarters:
+          Array.isArray(rec.shareholdingQuarters) && rec.shareholdingQuarters.length > 0
+            ? rec.shareholdingQuarters
+            : existing.shareholdingQuarters,
         epsPrev: rec.epsPrev ?? baseForMetrics.epsPrev,
         epsCurr: rec.epsCurr ?? baseForMetrics.epsCurr,
         epsPrevPeriod: rec.epsPrevPeriod || baseForMetrics.epsPrevPeriod,
@@ -1909,6 +1919,8 @@ export class NsePipelineEngine {
             latestPromoterPct?: number | null;
             latestFiiPct?: number | null;
             latestDiiPct?: number | null;
+            latestMfPct?: number | null;
+            quarters?: FundamentalProfile['shareholdingQuarters'];
           }
         >;
         if (parsed && typeof parsed === 'object') {
@@ -1921,6 +1933,16 @@ export class NsePipelineEngine {
             }
             if (typeof rec.latestDiiPct === 'number' && Number.isFinite(rec.latestDiiPct)) {
               prof.diiHoldingPct = prof.diiHoldingPct ?? rec.latestDiiPct;
+            }
+            if (typeof rec.latestMfPct === 'number' && Number.isFinite(rec.latestMfPct)) {
+              prof.mfHoldingPct = prof.mfHoldingPct ?? rec.latestMfPct;
+            }
+            if (
+              Array.isArray(rec.quarters) &&
+              rec.quarters.length > 0 &&
+              (!prof.shareholdingQuarters || prof.shareholdingQuarters.length === 0)
+            ) {
+              prof.shareholdingQuarters = rec.quarters;
             }
             if (
               typeof rec.latestPromoterPct === 'number' &&
@@ -7332,8 +7354,13 @@ export class NsePipelineEngine {
     riskPct?: number;
     maxItems?: number;
     forceRefresh?: boolean;
+    enrichNews?: boolean;
+    newsFetcher?: (symbol: string, companyName: string, forceRefresh?: boolean) => Promise<unknown>;
   } = {}): Promise<SwingRadarSummary> {
     await this.ensureLoadedAsync();
+    const rootDir = this.getRootDir();
+    // Always pick up the latest catalysts_cache.json, daily_stock_news_cache.json, and bulk/block deals from disk
+    this.loadHistoricalCatalystEventsCache(rootDir);
     const refDateIso = this.latestSessionDate || new Date().toISOString().slice(0, 10);
 
     const liquidUniverse = selectLiquidSwingUniverse(this.screenerRows, {
@@ -7383,29 +7410,60 @@ export class NsePipelineEngine {
       };
     }
 
-    return computeSwingRadarSummary({
-      screenerRows: this.screenerRows,
-      fundamentalsBySymbol: this.fundamentalsBySymbol,
-      refDateIso,
-      macroDashboard,
-      options: {
-        capFilter: options.capFilter,
-        setupFilter: options.setupFilter,
-        stanceFilter: options.stanceFilter,
-        valuationFilter: options.valuationFilter,
-        searchQuery: options.searchQuery,
-        minTurnoverCr: options.minTurnoverCr,
-        portfolioCapitalInr: options.portfolioCapitalInr,
-        riskPct: options.riskPct,
-        maxItems: options.maxItems,
-        forceRefresh: options.forceRefresh,
-        historyBySymbol: this.historyBySymbol,
-        niftyBenchmarkBars: this.niftyBenchmarkBars,
-        catalystEventsMap: this.catalystEventsBySymbol,
-        newsUrlBySymbol: loadCachedStockNewsUrlsBySymbol(this.getRootDir()),
-        securityMasterBySymbol: this.nseSecurityMasterBySymbol,
-      },
-    });
+    const computeWithCurrentCaches = () =>
+      computeSwingRadarSummary({
+        screenerRows: this.screenerRows,
+        fundamentalsBySymbol: this.fundamentalsBySymbol,
+        refDateIso,
+        macroDashboard,
+        options: {
+          capFilter: options.capFilter,
+          setupFilter: options.setupFilter,
+          stanceFilter: options.stanceFilter,
+          valuationFilter: options.valuationFilter,
+          searchQuery: options.searchQuery,
+          minTurnoverCr: options.minTurnoverCr,
+          portfolioCapitalInr: options.portfolioCapitalInr,
+          riskPct: options.riskPct,
+          maxItems: options.maxItems,
+          forceRefresh: options.forceRefresh,
+          historyBySymbol: this.historyBySymbol,
+          niftyBenchmarkBars: this.niftyBenchmarkBars,
+          catalystEventsMap: this.catalystEventsBySymbol,
+          newsUrlBySymbol: loadCachedStockNewsUrlsBySymbol(rootDir),
+          securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+        },
+      });
+
+    let summary = computeWithCurrentCaches();
+
+    const shouldEnrichNews =
+      options.enrichNews !== false &&
+      (!options.macroDashboard || typeof options.newsFetcher === 'function') &&
+      (path.resolve(rootDir) === path.resolve(process.cwd()) ||
+        typeof options.newsFetcher === 'function');
+
+    if (shouldEnrichNews && summary.items.length > 0) {
+      const missingNewsTargets = summary.items
+        .filter((item) => (item.catalystsAndAnnouncements?.recentItems?.length ?? 0) === 0)
+        .slice(0, 6);
+
+      if (missingNewsTargets.length > 0) {
+        const fetcher = options.newsFetcher ?? fetchStockNews;
+        await Promise.allSettled(
+          missingNewsTargets.map((item) =>
+            Promise.race([
+              fetcher(item.symbol, item.companyName || item.symbol, false),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+            ])
+          )
+        );
+        this.loadHistoricalCatalystEventsCache(rootDir);
+        summary = computeWithCurrentCaches();
+      }
+    }
+
+    return summary;
   }
 
   getLiquidSwingUniverse(options: { minAvgTurnoverCr?: number; minClosePrice?: number; maxSymbols?: number; securityMasterBySymbol?: Map<string, NseSecurityMasterRecord>; } = {}) {

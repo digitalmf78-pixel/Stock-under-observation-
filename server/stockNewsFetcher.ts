@@ -645,14 +645,11 @@ export function loadCachedStockNewsEventsBySymbol(
   rootDir = process.cwd()
 ): Map<string, HistoricalCatalystEvent[]> {
   const out = new Map<string, HistoricalCatalystEvent[]>();
-  const cache =
-    rootDir === process.cwd()
-      ? loadDailyNewsCache()
-      : readJsonSafe<Partial<DailyNewsCacheFile>>(
-          path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json'),
-          { entries: {} },
-          { validate: isNewsCacheShape }
-        );
+  const cache = readJsonSafe<Partial<DailyNewsCacheFile>>(
+    path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json'),
+    { entries: {} },
+    { validate: isNewsCacheShape }
+  );
   const entries = cache.entries && typeof cache.entries === 'object' ? cache.entries : {};
   for (const [rawSym, entry] of Object.entries(entries)) {
     const sym = String(entry?.symbol || rawSym).trim().toUpperCase();
@@ -678,14 +675,11 @@ export function loadCachedStockNewsUrlsBySymbol(
   rootDir = process.cwd()
 ): Map<string, Map<string, string>> {
   const out = new Map<string, Map<string, string>>();
-  const cache =
-    rootDir === process.cwd()
-      ? loadDailyNewsCache()
-      : readJsonSafe<Partial<DailyNewsCacheFile>>(
-          path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json'),
-          { entries: {} },
-          { validate: isNewsCacheShape }
-        );
+  const cache = readJsonSafe<Partial<DailyNewsCacheFile>>(
+    path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json'),
+    { entries: {} },
+    { validate: isNewsCacheShape }
+  );
   const entries = cache.entries && typeof cache.entries === 'object' ? cache.entries : {};
   for (const [rawSym, entry] of Object.entries(entries)) {
     const sym = String(entry?.symbol || rawSym).trim().toUpperCase();

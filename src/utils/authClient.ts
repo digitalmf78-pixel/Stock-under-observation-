@@ -44,6 +44,19 @@ export function hasAdminToken(): boolean {
   return Boolean(adminToken);
 }
 
+export function buildAdminRefreshRequest(
+  baseUrl: string,
+  forceRefresh = false,
+  adminPresent = hasAdminToken()
+): { url: string; useAdminAuth: boolean } {
+  const useAdminAuth = Boolean(forceRefresh && adminPresent);
+  if (!useAdminAuth) {
+    return { url: baseUrl, useAdminAuth: false };
+  }
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  return { url: `${baseUrl}${sep}refresh=1`, useAdminAuth: true };
+}
+
 export function getAuthHeaders(extra?: HeadersInit): Headers {
   const headers = new Headers(extra);
   if (adminToken) {
