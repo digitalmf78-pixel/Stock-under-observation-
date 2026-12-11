@@ -14,16 +14,17 @@ const archiveTriggered = {
   message: 'Permanent GitHub archive workflow triggered.',
 };
 
-test('full reload notice is green only when archive dispatch and EOD continuity are complete', () => {
+test('queued archive dispatch is not presented as persisted success', () => {
   const notice = buildScannerReloadNotice({
     reloaded: true,
     message: 'Scanner reloaded through latest validated EOD.',
     unavailableDates: [],
     repairedDates: [],
     bhavcopyHealth: completeHealth,
+    backfillMeetsMinSessions: true,
     archivePersistence: archiveTriggered,
   });
-  assert.equal(notice.tone, 'ok');
+  assert.equal(notice.tone, 'warn');
   assert.match(notice.text, /Scanner reloaded/);
   assert.match(notice.text, /archive workflow triggered/);
 });
@@ -36,9 +37,10 @@ test('expected-unpublished current EOD date is not counted as a partial archive 
     todayIstIso: '2026-12-08',
     todayPublishedYet: false,
     bhavcopyHealth: completeHealth,
+    backfillMeetsMinSessions: true,
     archivePersistence: archiveTriggered,
   });
-  assert.equal(notice.tone, 'ok');
+  assert.equal(notice.tone, 'warn');
   assert.doesNotMatch(notice.text, /unavailable session\(s\)/);
 });
 
@@ -89,6 +91,18 @@ test('incomplete health report or missing health evidence keeps reload notice wa
   });
   assert.equal(missingHealth.tone, 'warn');
   assert.match(missingHealth.text, /health report was not returned/);
+});
+
+
+test('missing backfill confirmation keeps reload notice warning', () => {
+  const notice = buildScannerReloadNotice({
+    reloaded: true,
+    message: 'Scanner reloaded through latest validated EOD.',
+    bhavcopyHealth: completeHealth,
+    archivePersistence: archiveTriggered,
+  });
+  assert.equal(notice.tone, 'warn');
+  assert.match(notice.text, /backfill completion was not confirmed/);
 });
 
 test('missing server reload confirmation is warning even when health and archive look complete', () => {
