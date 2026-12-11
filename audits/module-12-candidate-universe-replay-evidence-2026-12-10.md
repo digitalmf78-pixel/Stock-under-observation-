@@ -179,3 +179,13 @@ A read-only inspection of `tests/nsePipeline.test.ts` and `server/nsePipeline.ts
 **Finding:** Current test evidence validates individual pipeline behavior but does not establish deterministic, offline, end-to-end replay of the recommendation/V3 path. A future replay harness must explicitly bind the recommendation engine to a supplied pipeline context, freeze file-backed and service-cache inputs, stub or capture network responses, and assert that no live network request occurs during replay. Keep this as an evidence gap; do not change production behavior or scanner formulas merely to make a replay report look complete.
 
 No production code, market data, UI, scoring, thresholds, ranking, or selection rules were changed in this check.
+
+
+
+## Test framework clarification and verification result (2026-12-11)
+
+The previous replay-test infrastructure note should be read with the repository's actual test runner in mind. Current `package.json` defines the test command as `tsx --test server/*.test.ts server/services/*.test.ts src/utils/*.test.ts tests/*.test.ts`, and the inspected `tests/nsePipeline.test.ts` imports `describe` and `it` from Node's built-in `node:test`. It is not a Vitest test file. Therefore, the earlier mention of `vi.mock` was only one searched pattern and is not an appropriate framework-specific criterion; absence of that pattern does not itself prove that repository-wide mocking is unavailable. The scoped observation remains: the inspected test file shows no explicit module-mocking or offline replay setup, and the recommendation path remains bound to the module singleton described above.
+
+The CI workflow for documentation commit `718e22dce6b55da57e6f8ab1455bd4abf4beaf45` subsequently completed successfully (run `48708069362`). All job steps passed, including NSE Security Master validation, typecheck, lint, unit/regression tests, application build, and production server-runner verification.
+
+**Conclusion:** this CI result validates the repository checks for that documentation-only commit; it does not close the deterministic full recommendation replay evidence gap. No production code, market data, UI, formulas, thresholds, ranking, or selection rules were changed by this clarification.
