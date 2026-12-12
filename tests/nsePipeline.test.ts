@@ -124,7 +124,7 @@ describe('Latest T1/T2 snapshot tier evidence', () => {
       deliveryCategory: 'A_AND_B',
       avgTurnover20DCr: 12,
       liquidityPass: true,
-      aboveEma21: true,
+      aboveEma21: false, aboveEma44: true, ema44: 101,
       delivQtyRatio: 1.5,
       rvol: 1.2,
       changePct: 1,
@@ -215,10 +215,10 @@ describe('Dynamic consecutive rolling A_AND_B eligibility streak', () => {
 });
 
 describe('Missing NSE sessions and series integrity', () => {
-  it('fails closed when a delivery value or a market session is missing', () => {
+  it('excludes missing observations from the valid count without shifting the session window', () => {
     const withNull = makeTradingSessions([...new Array(29).fill(70), null]);
     const nullResult = computeDeliveryCategoryAtSlice(withNull, withNull[29].date, false);
-    assert.equal(nullResult.deliveryCategory, 'WAIT_FOR_DATA');
+    assert.equal(nullResult.deliveryCategory, 'A_AND_B');
     assert.equal(nullResult.valid30dCount, 29);
     assert.equal(computeAverageDelivery5D(makeTradingSessions([70, 70, 70, Number.NaN, 70]), false), null);
 
