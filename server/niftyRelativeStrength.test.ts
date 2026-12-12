@@ -117,7 +117,7 @@ function buildPipelineFixture(options?: { withNiftyCacheUpToIdx?: number }) {
       const high = Number((close * 1.01).toFixed(2));
       const low = Number((close * 0.99).toFixed(2));
       lines.push(
-        `${sym}, EQ, ${bhavDate}, ${prevClose.toFixed(2)}, ${prevClose.toFixed(2)}, ${high.toFixed(2)}, ${low.toFixed(2)}, ${close.toFixed(2)}, ${close.toFixed(2)}, ${close.toFixed(2)}, 300000, 300.00, 2000, 210000, 70.00`
+        `${sym}, EQ, ${bhavDate}, ${prevClose.toFixed(2)}, ${prevClose.toFixed(2)}, ${high.toFixed(2)}, ${low.toFixed(2)}, ${close.toFixed(2)}, ${close.toFixed(2)}, ${close.toFixed(2)}, 600000, ${(close * 6).toFixed(2)}, 2000, 420000, 70.00`
       );
     };
 

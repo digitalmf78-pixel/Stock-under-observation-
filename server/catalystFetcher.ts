@@ -1460,6 +1460,20 @@ function decodeHtmlEntities(str: string): string {
     .trim();
 }
 
+// Seven IST calendar dates including the report date. Recheck cached items on read.
+export function inNewsWindow(pubMs: number, refIso: string): boolean {
+  const start = Date.parse(refIso + 'T00:00:00+05:30');
+  return pubMs >= start - 6 * 86400000 && pubMs < start + 86400000;
+}
+
+function newsForReport(items: StockNewsItem[], refIso: string): StockNewsItem[] {
+  const now = Date.now();
+  return items.filter(item => {
+    const published = Date.parse(item.publishedAtUtc);
+    return published <= now && inNewsWindow(published, refIso);
+  });
+}
+
 export async function fetch7DayGoogleNews(
   symbol: string,
   companyName?: string
@@ -1512,7 +1526,7 @@ export async function fetch7DayGoogleNews(
     const xml = await res.text();
     const items: StockNewsItem[] = [];
     const nowMs = Date.now();
-    const maxAgeMs = 7.5 * 24 * 60 * 60 * 1000;
+    const todayIst = new Date(nowMs + 19800000).toISOString().slice(0, 10);
 
     for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
       const block = m[1];
@@ -1538,8 +1552,8 @@ export async function fetch7DayGoogleNews(
         nameTokens.length > 0 && nameTokens.some((tok) => haystack.includes(tok));
       if (!matchesSymbol && !matchesFullName && !matchesToken) continue;
 
-      const diffMs = Math.max(0, nowMs - pubMs);
-      if (diffMs > maxAgeMs) continue;
+      const diffMs = nowMs - pubMs;
+      if (diffMs < 0 || !inNewsWindow(pubMs, todayIst)) continue;
       const ageDays = Number((diffMs / 86400000).toFixed(1));
 
       const assessed = classifyNewsHeadline(title, { source, kind: 'NEWS' });
@@ -2947,7 +2961,7 @@ export function buildStockCatalystProfile(params: {
     bulkBlock30D,
   });
 
-  const news7D = cached?.news7D ?? [];
+  const news7D = newsForReport(cached?.news7D ?? [], refIso);
   const announcements = cached?.announcements ?? [];
   const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
 
@@ -3511,7 +3525,7 @@ function buildUpcomingObservationItem(params: {
     bulkBlock30D,
   });
 
-  const news7D = cached?.news7D ?? [];
+  const news7D = newsForReport(cached?.news7D ?? [], refIso);
   const announcements = cached?.announcements ?? [];
   const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
 

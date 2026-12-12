@@ -247,7 +247,7 @@ test('Phase 4: Early Accumulation vs. Breakout Confirmation classifier', async (
     assert.equal(missingPrice.category, 'WAIT / INSUFFICIENT DATA');
     assert.ok(missingPrice.waitReason?.includes('MISSING_PRICE'));
 
-    // Insufficient liquidity (< ₹1.5 Cr)
+    // Insufficient liquidity (< ₹5 Cr)
     const lowLiquidity = evaluateAccumulationBreakoutStage({
       symbol: 'XYZ',
       series: 'EQ',

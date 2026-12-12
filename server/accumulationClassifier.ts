@@ -257,7 +257,7 @@ function buildSummary(
  *
  * Rules:
  * - Never classifies single-day high delivery or oversold RSI alone as accumulation.
- * - Preserves all liquidity (>= ₹1.5 Cr), Mainboard EQ series, and indicator thresholds.
+ * - Preserves all liquidity (>= ₹5 Cr), Mainboard EQ series, and indicator thresholds.
  * - Outputs Supporting evidence, Missing/Contradicting evidence, Category, and WAIT reason.
  */
 export function evaluateAccumulationBreakoutStage(
@@ -335,10 +335,10 @@ export function evaluateAccumulationBreakoutStage(
     };
   }
 
-  // 4. Mainboard Liquidity check (>= ₹1.5 Cr 20D turnover)
-  if (turnover < 1.5 || input.liquidityPass === false) {
-    const waitReason = `INSUFFICIENT_LIQUIDITY: 20-day average turnover ₹${turnover.toFixed(2)} Cr is below the ₹1.5 Cr threshold.`;
-    missing.push(`20D turnover ₹${turnover.toFixed(2)} Cr < ₹1.5 Cr`);
+  // 4. Mainboard Liquidity check (>= ₹5 Cr 20D turnover)
+  if (turnover < 5 || input.liquidityPass === false) {
+    const waitReason = `INSUFFICIENT_LIQUIDITY: 20-day average turnover ₹${turnover.toFixed(2)} Cr is below the ₹5 Cr threshold.`;
+    missing.push(`20D turnover ₹${turnover.toFixed(2)} Cr < ₹5 Cr`);
     return {
       category: 'WAIT / INSUFFICIENT DATA',
       supportingEvidence: supporting,
@@ -347,7 +347,7 @@ export function evaluateAccumulationBreakoutStage(
       summary: buildSummary('WAIT / INSUFFICIENT DATA', supporting, missing, waitReason),
     };
   }
-  supporting.push(`Liquidity PASS (20D Turnover ₹${turnover.toFixed(2)} Cr >= ₹1.5 Cr)`);
+  supporting.push(`Liquidity PASS (20D Turnover ₹${turnover.toFixed(2)} Cr >= ₹5 Cr)`);
 
   // 5. Delivery timeline completeness check
   const delivCat = input.deliveryCategory as DeliveryCategory | undefined;

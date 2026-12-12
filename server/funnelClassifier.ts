@@ -118,14 +118,14 @@ export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): b
  * via `if (isT1) ... else if (isT2) ... else if (isT3)`.
  *
  * 1. T1 (TIER_1_READY):
- *    20D Turnover >= 1.5 Cr AND sequence-validated Delivery A/B AND Price > EMA44
- *    AND DelivQty Ratio >= 1.20 AND RVOL > 1.50 AND EOD Change > 0 AND RSI(14) between 45 and 78.
+ *    20D Turnover >= 5 Cr AND sequence-validated Delivery A/B AND Price > EMA44
+ *    AND DelivQty Ratio >= 1.20 AND RVOL > 1.50 AND EOD Change > 0.
  * 2. T2 (TIER_2_ACCUMULATION):
- *    Meets all T1 criteria EXCEPT RVOL, Green Candle, and RSI:
- *    20D Turnover >= 1.5 Cr AND sequence-validated Delivery A/B AND Price > EMA44
+ *    Meets all T1 criteria EXCEPT RVOL and Green Candle:
+ *    20D Turnover >= 5 Cr AND sequence-validated Delivery A/B AND Price > EMA44
  *    AND DelivQty Ratio >= 1.20.
  * 3. T3 (TIER_3_RVOL_WATCH):
- *    Meets 20D Turnover >= 1.5 Cr AND RVOL > 1.50 AND Green Candle,
+ *    Meets 20D Turnover >= 5 Cr AND RVOL > 1.50 AND Green Candle,
  *    when not already qualified for T1 or T2 (e.g. missing Delivery A/B, EMA44, or DelivQty >= 1.20).
  */
 export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
@@ -145,7 +145,7 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   const hasLiquidTurnover =
     typeof input.avgTurnover20DCr === 'number' &&
     Number.isFinite(input.avgTurnover20DCr) &&
-    input.avgTurnover20DCr >= 1.5 &&
+    input.avgTurnover20DCr >= 5 &&
     input.liquidityPass === true;
 
   if (!hasLiquidTurnover) {
@@ -166,19 +166,12 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
     Number.isFinite(input.changePct) &&
     input.changePct > 0;
 
-  const isRsiInZone =
-    typeof input.rsi14 === 'number' &&
-    Number.isFinite(input.rsi14) &&
-    input.rsi14 >= 45 &&
-    input.rsi14 <= 78;
-
   const isT1 =
     hasDeliveryAB &&
     isAboveEma44 &&
     hasDelivQtyExpansion &&
     hasHighRvol &&
-    isGreenCandle &&
-    isRsiInZone;
+    isGreenCandle;
 
   const isT2 = hasDeliveryAB && isAboveEma44 && hasDelivQtyExpansion;
 
@@ -422,7 +415,7 @@ export function isDelivQtyExpanding(row: {
  * Evaluates the 5-step Selection Funnel using a strict sequential `.filter()` chain:
  * 1. universe ->
  * 2. .filter(latestFiveSessionValidatedDeliveryAorB || rvol > 1.5x) ->
- * 3. .filter(liquidity >= 1.5Cr) ->
+ * 3. .filter(liquidity >= 5Cr) ->
  * 4. .filter(rvol > 1.5x || (validatedDeliveryAorB && delivQty >= 1.2x)) ->
  * 5. .filter(effectiveTierLogic !== 'NONE')
  *
@@ -464,7 +457,7 @@ export function computeSequentialFunnelMetrics(
       (isDeliveryABCategory(r.deliveryCategory) || isHighRvolEvidence(r))
   );
 
-  // Step 3: 20-Session Liquidity Gate (>= 1.5 Cr) strictly within Step 2
+  // Step 3: 20-Session Liquidity Gate (>= 5 Cr) strictly within Step 2
   const step3Liquidity = step2Flow.filter((r) => r.liquidityPass === true);
 
   // Step 4: Breakout / Accumulation Trigger strictly within Step 3

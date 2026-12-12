@@ -648,7 +648,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const emptyMessage = archiveWarning
     ? 'Refresh after the missing Bhavcopy sessions are restored.'
     : ['T1_T2', 'TIER_1_READY', 'TIER_2_ACCUMULATION'].includes(swingTier)
-      ? 'No matches with these filters. T1 and T2 require liquid EQ stocks with Delivery A/B, price above EMA44 and delivery quantity ≥1.2×. T1 also requires RVOL >1.5×, positive change and RSI 45–78. T2 excludes T1.'
+      ? 'No matches with these filters. T1 and T2 require liquid EQ stocks with Delivery A/B, price above EMA44 and delivery quantity ≥1.2×. T1 also requires RVOL >1.5×, positive change. T2 excludes T1.'
       : 'No stocks match the selected pipeline filters. Try clicking All Stocks or Clear Filters above.';
 
   return (
@@ -869,7 +869,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
             <button
               type="button"
               onClick={() => applyQuickPreset('CLEAR_FILTERS')}
-              title="Reset to default V8 swing filters (Delivery A/B + Liquid >=1.5 Cr)"
+              title="Reset to default V8 swing filters (Delivery A/B + Liquid >=5 Cr)"
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -923,7 +923,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 {
                   key: 'TIER_1_READY',
                   label: 'T1 Breakout',
-                  tip: 'Breakout Ready: Liquid + Deliv A/B + EMA44 + DelivQty>=1.2x + RVOL>1.5x + Green + RSI 45-78',
+                  tip: 'Breakout Ready: Liquid + Deliv A/B + EMA44 + DelivQty>=1.2x + RVOL>1.5x + Green',
                 },
                 {
                   key: 'TIER_2_ACCUMULATION',
@@ -1037,7 +1037,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
                 {[
                   { key: 'ALL', label: 'All' },
-                  { key: 'PASS', label: 'Liquid (>=1.5 Cr)' },
+                  { key: 'PASS', label: 'Liquid (>=5 Cr)' },
                   { key: 'BELOW_MIN', label: 'Below Min' },
                 ].map((opt) => (
                   <button
