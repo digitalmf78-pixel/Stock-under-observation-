@@ -1,3 +1,4 @@
+import type { RiskCalculatorPrefill } from './utils/riskCalculatorPrefill';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -113,12 +114,7 @@ export default function App() {
   const [overviewError, setOverviewError] = useState<string | null>(null);
   const overviewRetryTimerRef = useRef<number | null>(null);
   const isMountedRef = useRef(true);
-  const [riskPrefill, setRiskPrefill] = useState<{
-    symbol: string;
-    entryPrice: number;
-    stopLoss: number;
-    targetPrice?: number | null;
-  } | null>(null);
+  const [riskPrefill, setRiskPrefill] = useState<RiskCalculatorPrefill | null>(null);
   const [screenerSector, setScreenerSector] = useState<string>('ALL');
   const [sectorResetSeq, setSectorResetSeq] = useState(0);
   const [screenerFreshness, setScreenerFreshness] = useState<FundamentalFreshness | 'ALL'>('ALL');
@@ -1585,12 +1581,13 @@ export default function App() {
                 onSelectSymbol={handleSelectSymbol}
                 watchlistSymbols={watchlistSet}
                 onToggleWatchlist={handleToggleWatchlist}
-                onSendToRisk={(sym, entry, sl, tgt) => {
+                onSendToRisk={(sym, entry, sl, tgt, radar) => {
                   setRiskPrefill({
                     symbol: sym,
                     entryPrice: entry,
                     stopLoss: sl,
-                    targetPrice: tgt ?? Number((entry * 1.15).toFixed(2)),
+                    targetPrice: tgt ?? (radar ? null : Number((entry * 1.15).toFixed(2))),
+                    radar,
                   });
                   navigateTo('risk');
                 }}

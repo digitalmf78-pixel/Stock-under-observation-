@@ -1,5 +1,6 @@
+import { defaultPaperShares, PAPER_TRADING_MAX_POSITION_CAPITAL_INR } from '../src/utils/paperSizing.ts';
 export const PAPER_TRADING_MAX_OPEN_POSITIONS = 4;
-export const PAPER_TRADING_MAX_POSITION_CAPITAL_INR = 25_000;
+export { PAPER_TRADING_MAX_POSITION_CAPITAL_INR } from '../src/utils/paperSizing.ts';
 export const PAPER_TRADING_MAX_PORTFOLIO_CAPITAL_INR = 100_000;
 
 export interface PaperTradingOpenPosition {
@@ -36,7 +37,7 @@ export function resolvePaperBuyAllocation(
 
   let quantity: number;
   if (autoQuantity) {
-    quantity = Math.floor(PAPER_TRADING_MAX_POSITION_CAPITAL_INR / entryPrice);
+    quantity = defaultPaperShares(entryPrice);
     if (quantity < 1) {
       throw new Error('No whole share fits within the ₹25,000 default paper-position allocation.');
     }

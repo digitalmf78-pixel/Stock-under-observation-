@@ -158,3 +158,12 @@ test('MTM completeness requires sourced, non-stale marks for every open position
     { currentPrice: 100, currentPriceSource: 'NSE_EOD', unrealizedPnlInr: null },
   ]), false);
 });
+
+test('Radar paper preview matches automatic sizing without creating an order', async () => {
+  const { defaultPaperShares } = await import('../src/utils/paperSizing.ts');
+  for (const [price, expected] of [[41.12,607],[4337.90,5],[557.95,44]]) {
+    assert.equal(defaultPaperShares(price),expected);
+    assert.equal(resolvePaperBuyAllocation(price,undefined,[]).quantity,expected);
+  }
+  assert.equal(defaultPaperShares(25001),0);
+});
