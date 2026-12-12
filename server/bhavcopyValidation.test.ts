@@ -704,3 +704,24 @@ test('NsePipelineEngine uses quoted CSV parsing in parseBhavcopyFileIntoHistory 
   }
 });
 
+
+test('11 Dec: retry official mirror after 503, validate date, and reuse the validated cache', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-mirror-'));
+  try {
+    const hosts: string[] = [];
+    const fetchImpl: typeof fetch = async input => {
+      hosts.push(new URL(String(input)).hostname);
+      return hosts.length === 1 ? new Response(null, {status: 503})
+        : new Response(buildValidBhavcopyCsv('2026-12-11'));
+    };
+    const get = (date: string) => downloadAndValidateBhavcopyForDate(date, dir, {fetchImpl});
+    assert.equal((await get('2026-12-11')).status, 'DOWNLOADED');
+    assert.equal((await get('2026-12-11')).status, 'ALREADY_CACHED');
+    assert.deepEqual(hosts, ['nsearchives.nseindia.com', 'archives.nseindia.com']);
+    const wrong = await get('2026-12-10');
+    assert.equal(wrong.status, 'UNAVAILABLE');
+    assert.equal(fs.existsSync(wrong.filePath), false);
+  } finally {
+    fs.rmSync(dir, {recursive:true, force:true});
+  }
+});
