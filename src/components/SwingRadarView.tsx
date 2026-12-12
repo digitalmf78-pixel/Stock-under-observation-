@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { radarBatches } from '../utils/radarBatches';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -101,7 +102,12 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
     return () => clearTimeout(t);
   }, [searchQuery]);
 
+  const generation = useRef(0);
   const fetchRadarData = async (forceRefresh = false) => {
+    const request = ++generation.current;
+    setLiveLoading(false);
+    setLiveQuotes({});
+    setLiveCheckedAt(null);
     setLoading(true);
     setError(null);
     try {
@@ -118,16 +124,17 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
 
       const res = await fetch(`/api/swing-radar?${params.toString()}`);
       const json = await parseJsonResponseSafe<SwingRadarSummary>(res);
-      setData(json);
+      if (request === generation.current) setData(json);
     } catch (err) {
-      setError((err as Error).message || 'Failed to load Swing Radar data');
+      if (request === generation.current) setError((err as Error).message || 'Failed to load Swing Radar data');
     } finally {
-      setLoading(false);
+      if (request === generation.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     void fetchRadarData();
+    return () => { generation.current++; };
   }, [capFilter, setupFilter, stanceFilter, valuationFilter, debouncedSearchQuery, portfolioCapital, riskPct]);
 
   const applyCustomCapital = () => {
@@ -142,25 +149,31 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   };
 
   const handleCheckLiveQuotes = async () => {
-    const targetSymbols = filteredItems.slice(0, 50).map((i) => i.symbol);
-    if (targetSymbols.length === 0) return;
+    const request = generation.current;
+    const batches = radarBatches(filteredItems.map(item => item.symbol));
+    if (!batches.length) return;
     setLiveLoading(true);
+    setLiveCheckedAt(null);
+    setLiveQuotes({});
     try {
-      const res = await authFetch('/api/stocks/live-quotes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbols: targetSymbols, refresh: false }),
-      });
-      const json = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);
-      if (json.quotes && typeof json.quotes === 'object') {
-        setLiveQuotes((prev) => ({ ...prev, ...json.quotes }));
-        setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false }));
+      for (const symbols of batches) {
+        const res = await authFetch('/api/stocks/live-quotes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbols, refresh: false }),
+        });
+        const { quotes } = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);
+        if (request !== generation.current) return;
+        if (!quotes || symbols.some(symbol => !quotes[symbol])) throw new Error('Incomplete quote response');
+        setLiveQuotes(prev => ({ ...prev, ...quotes }));
       }
+      setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' }));
     } catch (err) {
+      if (request !== generation.current) return;
       setActionNotice({ text: (err as Error).message || 'Live quote check failed', isError: true });
       setTimeout(() => setActionNotice(null), 4000);
     } finally {
-      setLiveLoading(false);
+      if (request === generation.current) setLiveLoading(false);
     }
   };
 
@@ -288,10 +301,15 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               EOD: {data.refDateIso}
             </span>
           )}
+          {data && !loading && !error && searchQuery.trim() === debouncedSearchQuery && (
+            <span className="text-xs text-slate-600">
+              Showing {filteredItems.length}{data.filteredTotal != null && <> of {data.filteredTotal} matches</>}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => void handleCheckLiveQuotes()}
-            disabled={liveLoading || filteredItems.length === 0}
+            disabled={loading || !!error || liveLoading || filteredItems.length === 0}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 disabled:opacity-50 transition-colors"
           >
             <Activity className={`w-3.5 h-3.5 ${liveLoading ? 'animate-pulse' : ''}`} />

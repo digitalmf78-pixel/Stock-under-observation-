@@ -382,7 +382,12 @@ export async function createExpressApp(
         limit: typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined,
         offset: typeof req.query.offset === 'string' ? Number(req.query.offset) : undefined,
       });
-      res.json(result);
+      const audit = nsePipeline.getCachedBhavcopyAudit();
+      res.json({
+        ...result,
+        recentHistoryComplete: audit?.recentHistoryComplete ?? false,
+        recentMissingSessionDates: audit?.recentMissingSessionDates ?? [],
+      });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }

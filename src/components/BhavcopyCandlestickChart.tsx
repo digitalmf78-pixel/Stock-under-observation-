@@ -78,7 +78,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
 
   useEffect(() => {
     setHoveredMeta(null);
-  }, [symbol, dataset.latestMeta?.time]);
+  }, [symbol, dataset]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -446,7 +446,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
                 Number.isFinite(activeMeta.delivPer) &&
                 activeMeta.delivPer >= 0 &&
                 activeMeta.delivPer <= 100 && (
-                  <span className="text-blue-700">Deliv {activeMeta.delivPer.toFixed(1)}%</span>
+                  <span className="text-blue-700">Deliv {activeMeta.delivPer.toFixed(2)}%</span>
                 )
               )}
               {typeof activeMeta.turnoverLacs === 'number' && Number.isFinite(activeMeta.turnoverLacs) && activeMeta.turnoverLacs >= 0 && (
@@ -459,7 +459,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
                 <span className="text-emerald-700">E21 {activeMeta.ema21.toFixed(1)}</span>
               )}
               {typeof activeMeta.ema44 === 'number' && Number.isFinite(activeMeta.ema44) && activeMeta.ema44 > 0 && (
-                <span className="text-violet-700">E44 {activeMeta.ema44.toFixed(1)}</span>
+                <span className="text-violet-700">E44 {activeMeta.ema44.toFixed(2)}</span>
               )}
               {typeof activeMeta.ema50 === 'number' && Number.isFinite(activeMeta.ema50) && activeMeta.ema50 > 0 && (
                 <span className="text-slate-600">E50 {activeMeta.ema50.toFixed(1)}</span>
