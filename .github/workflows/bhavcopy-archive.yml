@@ -3,8 +3,14 @@ name: Persist NSE Bhavcopy Archive
 on:
   # NSE EOD files are generally published after 18:00 IST.
   # Retry window in the script handles delayed publication.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bhavcopy-archive.yml'
+      - 'scripts/sync-bhavcopy-archive.ts'
   schedule:
     - cron: '45 13 * * 1-6'
+    - cron: '40 16 * * 1-5'  # 22:10 IST catch-up
   workflow_dispatch:
 
 permissions:
@@ -23,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 2
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v1
@@ -45,5 +51,6 @@ jobs:
             echo "No new or repaired Bhavcopy files to commit."
           else
             git commit -m "Persist NSE Bhavcopy archive"
+            git pull --rebase origin main
             git push origin HEAD:main
           fi

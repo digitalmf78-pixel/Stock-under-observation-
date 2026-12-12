@@ -1735,31 +1735,19 @@ export async function downloadAndValidateBhavcopyForDate(
   }
 
   fs.mkdirSync(deliveryDir, { recursive: true });
-  const url = `https://nsearchives.nseindia.com/products/content/${filename}`;
   const headers = {
     'User-Agent': UA,
     Accept: 'text/csv,text/plain,*/*',
     Referer: 'https://www.nseindia.com/all-reports',
   };
-  try {
-    let statusCode = 0;
-    let text = '';
-    if (options?.fetchImpl) {
-      const res = await options.fetchImpl(url, {
-        headers,
-        signal: AbortSignal.timeout(12000),
-      });
-      statusCode = res.status;
-      if (res.ok) {
-        text = await readResponseTextWithLimit(res);
-      }
-    } else {
-      try {
-        const ipv4Res = await fetchTextIpv4Http1(url, headers, 12000, MAX_BHAVCOPY_FILE_BYTES);
-        statusCode = ipv4Res.status;
-        text = ipv4Res.text;
-      } catch {
-        const res = await fetch(url, {
+  const failures: string[] = [];
+  for (const host of ['nsearchives.nseindia.com', 'archives.nseindia.com']) {
+    const url = `https://${host}/products/content/${filename}`;
+    try {
+      let statusCode = 0;
+      let text = '';
+      if (options?.fetchImpl) {
+        const res = await options.fetchImpl(url, {
           headers,
           signal: AbortSignal.timeout(12000),
         });
@@ -1767,46 +1755,45 @@ export async function downloadAndValidateBhavcopyForDate(
         if (res.ok) {
           text = await readResponseTextWithLimit(res);
         }
+      } else {
+        try {
+          const ipv4Res = await fetchTextIpv4Http1(url, headers, 12000, MAX_BHAVCOPY_FILE_BYTES);
+          statusCode = ipv4Res.status;
+          text = ipv4Res.text;
+        } catch {
+          const res = await fetch(url, {
+            headers,
+            signal: AbortSignal.timeout(12000),
+          });
+          statusCode = res.status;
+          if (res.ok) {
+            text = await readResponseTextWithLimit(res);
+          }
+        }
       }
-    }
 
-    if (statusCode < 200 || statusCode >= 300) {
+      if (statusCode < 200 || statusCode >= 300) {
+        failures.push(`${host} HTTP ${statusCode}`);
+        continue;
+      }
+      const validation = validateBhavcopyCsvText(text, iso, { minRows });
+      if (!validation.valid) {
+        failures.push(`${host} ${validation.errorCode || 'INVALID_CSV'}`);
+        continue;
+      }
+      atomicWriteFileSync(filePath, text);
       return {
-        status: 'UNAVAILABLE',
-        filePath,
-        filename,
-        hadInvalidExistingFile: existedBefore,
-        error: `${iso}: HTTP ${statusCode}`,
+        status: existedBefore ? 'REPAIRED' : 'DOWNLOADED',
+        filePath, filename, rowsCount: validation.rowsCount, hadInvalidExistingFile: existedBefore,
       };
+    } catch (err) {
+      failures.push(`${host} ${(err as Error).message}`);
     }
-    const validation = validateBhavcopyCsvText(text, iso, { minRows });
-    if (!validation.valid) {
-      return {
-        status: 'UNAVAILABLE',
-        filePath,
-        filename,
-        hadInvalidExistingFile: existedBefore,
-        error: `${iso}: ${validation.reason || validation.errorCode || 'Invalid CSV payload'}`,
-      };
-    }
-
-    atomicWriteFileSync(filePath, text);
-    return {
-      status: existedBefore ? 'REPAIRED' : 'DOWNLOADED',
-      filePath,
-      filename,
-      rowsCount: validation.rowsCount,
-      hadInvalidExistingFile: existedBefore,
-    };
-  } catch (err) {
-    return {
-      status: 'UNAVAILABLE',
-      filePath,
-      filename,
-      hadInvalidExistingFile: existedBefore,
-      error: `${iso}: ${(err as Error).message}`,
-    };
   }
+  return {
+    status: 'UNAVAILABLE', filePath, filename, hadInvalidExistingFile: existedBefore,
+    error: `${iso}: ${failures.join(' | ')}`,
+  };
 }
 
 function fetchTextIpv4Http1(
@@ -2110,6 +2097,7 @@ export async function syncLatestBhavcopiesCatchup(
   downloadedDates: string[];
   repairedDates: string[];
   unavailableDates: string[];
+  downloadErrors?: string[];
   latestCachedDate: string;
   latestExpectedEodDate: string;
   todayIstIso: string;
@@ -2158,6 +2146,7 @@ export async function syncLatestBhavcopiesCatchup(
   const downloadedDates: string[] = [];
   const repairedDates: string[] = [];
   const unavailableDates: string[] = [];
+  const downloadErrors: string[] = [];
   const checkedDates: string[] = [];
   let todayPublishedYet = false;
 
@@ -2180,6 +2169,7 @@ export async function syncLatestBhavcopiesCatchup(
       if (iso === todayIstIso) todayPublishedYet = true;
     } else if (res.status === 'UNAVAILABLE') {
       unavailableDates.push(iso);
+      if (res.error) downloadErrors.push(res.error);
     }
   }
 
@@ -2212,6 +2202,7 @@ export async function syncLatestBhavcopiesCatchup(
     downloadedDates,
     repairedDates,
     unavailableDates,
+    downloadErrors,
     latestCachedDate,
     latestExpectedEodDate: postAudit.latestExpectedEodDate,
     todayIstIso,

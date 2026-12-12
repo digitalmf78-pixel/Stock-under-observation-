@@ -32,6 +32,7 @@ async function main(): Promise<void> {
           downloadedDates: lastResult.downloadedDates,
           repairedDates: lastResult.repairedDates,
           unavailableDates: lastResult.unavailableDates,
+          downloadErrors: lastResult.downloadErrors,
           validatedFileCount: audit.validatedFileCount,
           recentHistoryComplete: audit.recentHistoryComplete,
           recentMissingSessionDates: audit.recentMissingSessionDates,
