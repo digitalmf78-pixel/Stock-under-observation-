@@ -54,7 +54,7 @@ function assertNeverTier(value: never): never {
 }
 
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
+  return category === 'A_AND_B' || category === 'A_ONLY';
 }
 
 /** Resolve RVOL status from its numeric evidence; a cached HIGH band alone is not proof. */
@@ -99,11 +99,7 @@ export function resolveValidatedDeliveryCategory(
 
   const valid = input.valid30dCount ?? input.valid30dSessions;
   if (valid != null && (!Number.isInteger(valid) || valid < 5 || valid > 30)) return 'WAIT_FOR_DATA';
-  // B-only requires evidence of qualifying days plus at least one below-threshold day.
-  if (raw === 'B_ONLY') {
-    const days = input.dailyGt60Count;
-    if (valid == null || days == null || !Number.isInteger(days) || days < 5 || days >= valid) return 'NONE';
-  }
+  if (raw === 'B_ONLY') return 'NONE';
   return raw;
 }
 
@@ -449,7 +445,7 @@ export function computeSequentialFunnelMetrics(
     };
   });
 
-  // Step 2: 30-session validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
+  // Step 2: 5-session validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
   // Retains all validated Delivery A/B candidates (T1/T2) AND early High-RVOL candidates (T3).
   const step2Flow = step1Universe.filter(
     (r) =>

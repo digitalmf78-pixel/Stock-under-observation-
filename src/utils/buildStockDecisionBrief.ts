@@ -330,7 +330,7 @@ export function buildStockDecisionBrief(
       );
     } else {
       whyAvoidParts.push(
-        `Delivery buying weak hai (latest delivery ${fmtPct(summary.delivPer)}, 5D avg ${fmtPct(summary.avgDeliv5D)}) aur 30D A/B accumulation criteria pass nahi hua.`
+        `Delivery buying weak hai (latest delivery ${fmtPct(summary.delivPer)}, 5D avg ${fmtPct(summary.avgDeliv5D)}) aur 5D A/B accumulation criteria pass nahi hua.`
       );
     }
     if (summary.upDownVolRatio10d !== null && summary.upDownVolRatio10d < 1.0) {
@@ -516,7 +516,7 @@ export function buildStockDecisionBrief(
       whyAvoidParts.push(`नवीनतम डिलीवरी डेटा अभी प्रतीक्षा में है, इसलिए संस्थागत जमाव की पुष्टि नहीं हुई है।`);
     } else {
       whyAvoidParts.push(
-        `डिलीवरी खरीदारी कमजोर है (नवीनतम ${fmtPct(summary.delivPer)}, 5-दिन औसत ${fmtPct(summary.avgDeliv5D)}) और 30D डिलीवरी A/B नियम पूरा नहीं हुआ है।`
+        `डिलीवरी खरीदारी कमजोर है (नवीनतम ${fmtPct(summary.delivPer)}, 5-दिन औसत ${fmtPct(summary.avgDeliv5D)}) और 5D डिलीवरी A/B नियम पूरा नहीं हुआ है।`
       );
     }
     if (summary.upDownVolRatio10d !== null && summary.upDownVolRatio10d < 1.0) {
@@ -683,7 +683,7 @@ export function buildStockDecisionBrief(
       whyAvoidParts.push(`Latest Bhavcopy delivery data is pending, leaving accumulation strength unverified.`);
     } else {
       whyAvoidParts.push(
-        `Delivery backing is soft (latest ${fmtPct(summary.delivPer)}, 5D avg ${fmtPct(summary.avgDeliv5D)}) and did not qualify for 30D A/B accumulation.`
+        `Delivery backing is soft (latest ${fmtPct(summary.delivPer)}, 5D avg ${fmtPct(summary.avgDeliv5D)}) and did not qualify for 5D A/B accumulation.`
       );
     }
     if (summary.upDownVolRatio10d !== null && summary.upDownVolRatio10d < 1.0) {

@@ -1373,9 +1373,14 @@ export function evaluateInstitutionalFootprintRecord(params: {
     passB: deliveryResult.passB,
     average5D: deliveryAverage5D,
     latestFiveDeliveryPct: latestFiveValid ? latestFive.map((bar) => bar.delivPer as number) : [],
-    reason: deliveryResult.deliveryCategory === 'WAIT_FOR_DATA'
-      ? 'WAIT: verify the current EQ session and at least five valid reports in the last 30 sessions.'
-      : `A ${deliveryResult.passA ? 'PASS' : 'FAIL'} (mean ≥60%, ${deliveryResult.valid30dCount}/30 valid EQ) · B ${deliveryResult.passB ? 'PASS' : 'FAIL'} (${deliveryResult.dailyGt60Count}/30 days ≥60%, minimum 5).`,
+    reason:
+      deliveryResult.deliveryCategory === 'A_AND_B'
+        ? 'A PASS: latest 5-session average >=60%; B PASS: every one of the latest 5 sessions >=60%.'
+        : deliveryResult.deliveryCategory === 'A_ONLY'
+          ? 'A PASS: latest 5-session average >=60%; B FAIL: at least one of the latest 5 sessions is below 60%. A is independently eligible.'
+          : deliveryResult.deliveryCategory === 'NONE'
+            ? 'A and B both fail, or the security is not eligible EQ series.'
+            : 'WAIT: latest EOD session or five consecutive valid EQ delivery observations are missing.',
   };
   const priceStruct = evaluatePriceStructure(
     seriesHistory,

@@ -425,7 +425,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       'EodChangePct',
       'LivePrice',
       'LiveVsScannerEODPct',
-      'DeliveryCategory', 'AvgDelivery30D', 'ValidEQSessions30', 'DaysAtLeast60Pct30', 'AboveEMA44',
+      'DeliveryCategory', 'AvgDelivery5D', 'AStreak21', 'BStreak21', 'AboveEMA44',
       'DeliveryPct',
       'DelivQtyRatio',
       'RVOL',
@@ -477,7 +477,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           r.changePct !== null ? r.changePct.toFixed(2) : '',
           liveP !== null ? liveP.toFixed(2) : '',
           liveVsEod !== null ? liveVsEod.toFixed(2) : '',
-          r.deliveryCategory, r.avgDeliv30D ?? '', r.valid30dSessions, r.dailyGt60Count, r.aboveEma44 ?? '',
+          r.deliveryCategory, r.deliveryMean5 ?? '', r.aStreak21 ?? '', r.bStreak21 ?? '', r.aboveEma44 ?? '',
           r.delivPer !== null ? r.delivPer.toFixed(2) : '',
           r.delivQtyRatio !== null ? r.delivQtyRatio.toFixed(2) : '',
           r.rvol !== null ? r.rvol.toFixed(2) : '',
@@ -956,10 +956,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500 whitespace-nowrap" >Delivery (30 sessions):</span>
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap" >Delivery (5 sessions):</span>
             <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
               {[
-                { key: 'UNION', label: 'A or B (30 sessions)' },
+                { key: 'UNION', label: 'A or B (5 sessions)' },
                 { key: 'UNION_OR_RVOL', label: 'A/B or High Vol' },
                 { key: 'A_AND_B', label: 'A+B' },
                 { key: 'A_ONLY', label: 'A only' },

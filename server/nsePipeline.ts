@@ -2828,7 +2828,9 @@ export class NsePipelineEngine {
     isIpo: boolean
   ): {
     deliveryCategory: DeliveryCategory;
-    average30d?: number;
+    deliveryMean5?: number;
+    aStreak21?: number;
+    bStreak21?: number;
     rolling5dGt60Count: number;
     maxConsecutiveRolling5dGt60: number;
     dailyGt60Count: number;
@@ -2838,7 +2840,9 @@ export class NsePipelineEngine {
     const streak = computeDynamicDeliveryStreak(seriesSlice, isIpo, asOfDate);
     return {
       deliveryCategory: res.deliveryCategory,
-      average30d: res.average30d,
+      deliveryMean5: res.deliveryMean5,
+      aStreak21: res.aStreak21,
+      bStreak21: res.bStreak21,
       rolling5dGt60Count: res.rolling5dGt60Count,
       maxConsecutiveRolling5dGt60: streak.consecutiveStreak,
       dailyGt60Count: res.dailyGt60Count,
@@ -4972,7 +4976,9 @@ export class NsePipelineEngine {
         maxConsecutiveRolling5dGt60: hasSeriesIssue ? 0 : delivSlice.maxConsecutiveRolling5dGt60,
         dailyGt60Count,
         valid30dSessions: valid30dCount,
-        avgDeliv30D: deliveryCategory === 'WAIT_FOR_DATA' ? null : delivSlice.average30d ?? null,
+        deliveryMean5: deliveryCategory === 'WAIT_FOR_DATA' ? null : delivSlice.deliveryMean5 ?? null,
+        aStreak21: deliveryCategory === 'WAIT_FOR_DATA' ? null : delivSlice.aStreak21 ?? null,
+        bStreak21: deliveryCategory === 'WAIT_FOR_DATA' ? null : delivSlice.bStreak21 ?? null,
         consecutiveStreak: dynamicStreak.consecutiveStreak,
         totalQualifyingSessions: dynamicStreak.totalQualifyingSessions,
         firstStreakDate: dynamicStreak.firstStreakDate,
@@ -6790,7 +6796,9 @@ export class NsePipelineEngine {
           (s) => s.deliveryCategory === 'A_AND_B' || s.deliveryCategory === 'A_ONLY'
         );
       } else if (delivFilter === 'B') {
-        list = list.filter((s) => s.deliveryCategory === 'A_AND_B' || s.deliveryCategory === 'B_ONLY');
+        list = list.filter((s) => s.deliveryCategory === 'A_AND_B');
+      } else if (delivFilter === 'B_ONLY') {
+        list = [];
       } else {
         list = list.filter((s) => s.deliveryCategory === delivFilter);
       }
@@ -7146,7 +7154,9 @@ export class NsePipelineEngine {
     ema21: number | null;
     ema44?: number | null;
     aboveEma44?: boolean | null;
-    avgDeliv30D?: number | null;
+    deliveryMean5?: number | null;
+    aStreak21?: number | null;
+    bStreak21?: number | null;
     dailyGt60Count?: number;
     valid30dSessions?: number;
     aboveEma21: boolean | null;
@@ -7179,7 +7189,9 @@ export class NsePipelineEngine {
           ema21: r.ema21,
           ema44: r.ema44,
           aboveEma44: r.aboveEma44,
-          avgDeliv30D: r.avgDeliv30D,
+          deliveryMean5: r.deliveryMean5,
+          aStreak21: r.aStreak21,
+          bStreak21: r.bStreak21,
           dailyGt60Count: r.dailyGt60Count,
           valid30dSessions: r.valid30dSessions,
           aboveEma21: r.aboveEma21,
@@ -7209,7 +7221,9 @@ export class NsePipelineEngine {
       ema21: number | null;
       ema44?: number | null;
       aboveEma44?: boolean | null;
-      avgDeliv30D?: number | null;
+      deliveryMean5?: number | null;
+      aStreak21?: number | null;
+      bStreak21?: number | null;
       dailyGt60Count?: number;
       valid30dSessions?: number;
       aboveEma21: boolean | null;
@@ -7350,7 +7364,9 @@ export class NsePipelineEngine {
         aboveEma21,
         ema44,
         aboveEma44,
-        avgDeliv30D: delivSlice.average30d ?? null,
+        deliveryMean5: delivSlice.deliveryMean5 ?? null,
+        aStreak21: delivSlice.aStreak21 ?? null,
+        bStreak21: delivSlice.bStreak21 ?? null,
         dailyGt60Count: delivSlice.dailyGt60Count,
         valid30dSessions: delivSlice.valid30dCount,
         avgTurnover20DCr,

@@ -147,11 +147,11 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Latest 30-session delivery condition, volume breakout, green candle aur momentum checks sab pass hue hain. Yeh highest-priority swing setup hai.
+                <strong>Matlab:</strong> Latest 5-session delivery condition, volume breakout, green candle aur momentum checks sab pass hue hain. Yeh highest-priority swing setup hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹5 Cr (Liquid)</li>
-                <li>Latest 30-session Delivery A OR B qualified</li>
+                <li>Latest 5-session Delivery A OR B qualified</li>
                 <li>Price &gt; 44-Session EMA (Uptrend)</li>
                 <li>DelivQty Ratio &gt;= 1.20x</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
@@ -171,11 +171,11 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Latest 30-session Delivery A/B condition, EMA44 aur DelivQty expansion pass hain; remaining RVOL or green-close gate abhi baaki hai.
+                <strong>Matlab:</strong> Latest 5-session Delivery A/B condition, EMA44 aur DelivQty expansion pass hain; remaining RVOL or green-close gate abhi baaki hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹5 Cr (Liquid)</li>
-                <li>Latest 30-session Delivery A OR B qualified</li>
+                <li>Latest 5-session Delivery A OR B qualified</li>
                 <li>Price &gt; 44-Session EMA (Uptrend)</li>
                 <li>DelivQty Ratio &gt;= 1.20x (Accumulation)</li>
                 <li className="text-slate-500">
@@ -195,14 +195,14 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Aaj high RVOL ke saath green move aaya hai, lekin T1/T2 ke liye latest 30-session Delivery A/B, EMA44 ya DelivQty expansion me se koi gate abhi pass nahi hua. Radar par rakhen.
+                <strong>Matlab:</strong> Aaj high RVOL ke saath green move aaya hai, lekin T1/T2 ke liye latest 5-session Delivery A/B, EMA44 ya DelivQty expansion me se koi gate abhi pass nahi hua. Radar par rakhen.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹5 Cr (Liquid)</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
                 <li>EOD Change % &gt; 0% (Green close)</li>
                 <li className="text-slate-500">
-                  Missing T1/T2 gate: latest 30-session Delivery A/B, EMA44, or DelivQty &gt;= 1.2x
+                  Missing T1/T2 gate: latest 5-session Delivery A/B, EMA44, or DelivQty &gt;= 1.2x
                 </li>
               </ul>
             </div>
@@ -214,7 +214,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
               <strong>T2</strong> (Accumulation) filter karo → 3M Result Gate &amp; Fundamental Audit (&gt;=4/7) check karo → Stock Detail me U-Turn Zone &amp; ATR Stop dekho.
             </span>
             <span className="font-mono text-slate-500">
-              Last 30 sessions · Minimum 5 valid EQ reports · A = mean ≥60% · B = at least 5 distinct days ≥60%
+              Latest 5 consecutive EQ sessions · A = mean ≥60% · B = each day ≥60% · Streaks capped at 21 sessions
             </span>
             <span className="font-mono text-slate-500">
               T1/T2 require EQ series; BE/BZ may qualify only for T3 RVOL Watch.

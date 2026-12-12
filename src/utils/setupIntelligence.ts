@@ -105,7 +105,7 @@ function deriveConvictionAndPriority(
   }
 
   const strongDelivery =
-    summary.deliveryCategory === 'A_AND_B' || summary.deliveryCategory === 'A_ONLY' || summary.deliveryCategory === 'B_ONLY';
+    summary.deliveryCategory === 'A_AND_B' || summary.deliveryCategory === 'A_ONLY';
   const strongTrend = Boolean(summary.aboveEma21 && summary.aboveEma44);
   const strongTier =
     summary.swingTier === 'TIER_1_READY' ||

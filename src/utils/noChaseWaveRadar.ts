@@ -421,7 +421,7 @@ export function filterNoChaseWaveSetups(
 
     // Base & Institutional Footprint Notes (Zero Fabrication)
     const footprintNotes: string[] = [];
-    if (row.deliveryCategory === 'A_AND_B' || row.deliveryCategory === 'A_ONLY' || row.deliveryCategory === 'B_ONLY') {
+    if (row.deliveryCategory === 'A_AND_B' || row.deliveryCategory === 'A_ONLY') {
       footprintNotes.push(
         `Verified Delivery Accumulation (${row.deliveryCategory}: ${row.delivPer?.toFixed(1)}% deliv)`
       );

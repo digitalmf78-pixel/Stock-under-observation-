@@ -36,7 +36,7 @@ function makeSessions(
   }));
 }
 
-describe('Delivery A/B over up to 30 trading sessions', () => {
+describe('Delivery A/B over the latest five consecutive trading sessions', () => {
   it('passes A and B at the inclusive 60% boundary on the latest five sessions', () => {
     const sessions = makeSessions(new Array(5).fill(60));
     const res = computeDeliveryCategoryAtSlice(sessions, sessions[4].date, false);
@@ -49,26 +49,25 @@ describe('Delivery A/B over up to 30 trading sessions', () => {
     assert.equal(res.deliveryCategory, 'A_AND_B');
   });
 
-  it('counts qualifying days anywhere in the last 30 and accepts exact 60 percent mean', () => {
+  it('does not select any arbitrary five qualifying days from the older 30-session lookback', () => {
     const olderFiveOnly = makeSessions([...new Array(5).fill(80), ...new Array(10).fill(40)]);
     const res = computeDeliveryCategoryAtSlice(olderFiveOnly, olderFiveOnly[14].date, false);
     assert.equal(res.total30dSessions, 15);
     assert.equal(res.valid30dCount, 15);
     assert.equal(res.dailyGt60Count, 5);
     assert.equal(res.passA, false);
-    assert.equal(res.passB, true);
-    assert.equal(res.deliveryCategory, 'B_ONLY');
+    assert.equal(res.passB, false);
+    assert.equal(res.deliveryCategory, 'NONE');
 
     const oldSixOnly = makeSessions([...new Array(6).fill(100), ...new Array(24).fill(50)]);
     const six = computeDeliveryCategoryAtSlice(oldSixOnly, oldSixOnly[29].date, false);
     assert.equal(six.dailyGt60Count, 6);
-    assert.equal(six.average30d, 60);
-    assert.equal(six.passA, true);
-    assert.equal(six.passB, true);
-    assert.equal(six.deliveryCategory, 'A_AND_B');
+    assert.equal(six.passA, false);
+    assert.equal(six.passB, false);
+    assert.equal(six.deliveryCategory, 'NONE');
   });
 
-  it('requires five valid EQ observations and distinguishes mean from daily count', () => {
+  it('requires all five latest sessions to be valid EQ sessions and each daily delivery to be >=60%', () => {
     const oneBelow = makeSessions([70, 70, 70, 70, 59]);
     const below = computeDeliveryCategoryAtSlice(oneBelow, oneBelow[4].date, false);
     assert.equal(below.passA, true);
@@ -82,7 +81,7 @@ describe('Delivery A/B over up to 30 trading sessions', () => {
     assert.equal(missing.passB, false);
   });
 
-  it('excludes all observations older than 30 sessions', () => {
+  it('keeps the 30-session lookback as diagnostic context only', () => {
     const sessions = makeSessions([...new Array(30).fill(70), ...new Array(30).fill(10)]);
     const first = computeDeliveryCategoryAtSlice(sessions, sessions[29].date, false);
     assert.equal(first.total30dSessions, 30);
@@ -1098,30 +1097,22 @@ describe('Delivery quantity ratio calendar integrity', () => {
   });
 });
 
-describe('30-session delivery boundaries', () => {
-  it('counts nonconsecutive distinct EQ dates, expires session 31 and ignores future rows', () => {
-    const days = makeSessions(Array.from({length: 32}, (_, i) => i % 6 === 0 ? 60 : 20));
-    const sample = [...days, {...days[6]}].reverse();
-    const first = computeDeliveryCategoryAtSlice(sample, days[29].date, false);
-    assert.equal(first.deliveryCategory, 'B_ONLY');
-    assert.equal(first.dailyGt60Count, 5);
-    assert.equal(first.valid30dCount, 30);
-    assert.equal(first.rolling5dGt60Count, 0);
-    const shifted = sample.map(d => d.date === days[30].date ? {...d, delivPer:20} : d);
-    const next = computeDeliveryCategoryAtSlice(shifted, days[30].date, false);
-    assert.equal(next.dailyGt60Count, 4);
-    assert.equal(next.deliveryCategory, 'NONE');
-  });
-
-  it('averages all valid values including lows and leaves five-day average independent', () => {
-    const days = makeSessions([80, null, 70, null, 40, 55, 55]);
-    const result = computeDeliveryCategoryAtSlice(days, days[6].date, false);
-    assert.equal(result.valid30dCount, 5);
-    assert.equal(result.average30d, 60);
-    assert.equal(result.dailyGt60Count, 2);
-    assert.equal(result.deliveryCategory, 'A_ONLY');
-    assert.equal(computeAverageDelivery5D(days, false), null);
-    const below = [...days.slice(0,6), {...days[6], delivPer:54.99}];
-    assert.equal(computeDeliveryCategoryAtSlice(below, days[6].date, false).deliveryCategory, 'NONE');
+describe('Five-session selection and 21-session continuity', () => {
+  const run = (values: (number | null)[]) => {
+    const rows = makeSessions(values);
+    return computeDeliveryCategoryAtSlice(rows, rows[rows.length - 1].date, false);
+  };
+  it('starts at five, caps at 21 and resets A and B independently', () => {
+    for (const n of [5, 6, 21, 29]) {
+      const r = run(Array(n).fill(60));
+      assert.deepEqual([r.aStreak21, r.bStreak21], [Math.min(n,21), Math.min(n,21)]);
+    }
+    const mixed = run([70,70,70,50,70,70,70]);
+    assert.deepEqual([mixed.deliveryCategory,mixed.aStreak21,mixed.bStreak21], ['A_ONLY',7,3]);
+    const reset = run([90,90,90,90,90,10,10,10,70,70]);
+    assert.deepEqual([reset.deliveryCategory,reset.aStreak21,reset.bStreak21], ['NONE',0,2]);
+    assert.equal(run([90,90,90,90,90,null,90,90,90,90]).deliveryCategory,'WAIT_FOR_DATA');
+    const fresh = run([90,90,null,60,60,60,60,60]);
+    assert.deepEqual([fresh.aStreak21,fresh.bStreak21],[5,5]);
   });
 });

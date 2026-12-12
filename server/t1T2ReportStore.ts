@@ -27,7 +27,9 @@ interface StoredSnapshotEntry {
   ema21: number | null;
   ema44?: number | null;
   aboveEma44?: boolean | null;
-  avgDeliv30D?: number | null;
+  deliveryMean5?: number | null;
+  aStreak21?: number | null;
+  bStreak21?: number | null;
   dailyGt60Count?: number;
   valid30dSessions?: number;
   aboveEma21: boolean | null;
@@ -279,7 +281,9 @@ export async function buildT1T2DailyReport(options?: {
       ema21: cur?.ema21 ?? base.ema21,
       ema44: cur ? cur.ema44 : base.ema44,
       aboveEma44: cur ? cur.aboveEma44 : base.aboveEma44,
-      avgDeliv30D: cur ? cur.avgDeliv30D : base.avgDeliv30D,
+      deliveryMean5: cur ? cur.deliveryMean5 : base.deliveryMean5,
+      aStreak21: cur ? cur.aStreak21 : base.aStreak21,
+      bStreak21: cur ? cur.bStreak21 : base.bStreak21,
       dailyGt60Count: cur ? cur.dailyGt60Count : base.dailyGt60Count,
       valid30dSessions: cur ? cur.valid30dSessions : base.valid30dSessions,
       aboveEma21: cur?.aboveEma21 ?? base.aboveEma21,
@@ -384,7 +388,7 @@ export function formatT1T2ReportCsv(report: T1T2DailyReportResponse): string {
     'RSI14',
     'EMA21',
     'AboveEMA21',
-    'EMA44', 'AboveEMA44', 'AvgDelivery30D', 'DaysAtLeast60Pct30', 'ValidEQSessions30',
+    'EMA44', 'AboveEMA44', 'AvgDelivery5D', 'AStreak21', 'BStreak21',
     'EMA21AboveEMA44',
     'EMA21Cross44Bullish',
     'AvgTurnover20DCr',
@@ -429,9 +433,9 @@ export function formatT1T2ReportCsv(report: T1T2DailyReportResponse): string {
         csvCell(row.aboveEma21 === null ? '' : row.aboveEma21 ? 'YES' : 'NO'),
         csvCell(row.ema44?.toFixed(2) ?? ''),
         csvCell(row.aboveEma44 == null ? '' : row.aboveEma44 ? 'YES' : 'NO'),
-        csvCell(row.avgDeliv30D?.toFixed(4) ?? ''),
-        csvCell(row.dailyGt60Count ?? ''),
-        csvCell(row.valid30dSessions ?? ''),
+        csvCell(row.deliveryMean5?.toFixed(4) ?? ''),
+        csvCell(row.aStreak21 ?? ''),
+        csvCell(row.bStreak21 ?? ''),
         csvCell(row.ema21AboveEma44 === null ? '' : row.ema21AboveEma44 ? 'YES' : 'NO'),
         csvCell(row.ema21Cross44Bullish ? 'YES' : 'NO'),
         csvCell(row.avgTurnover20DCr !== null ? row.avgTurnover20DCr.toFixed(2) : ''),
