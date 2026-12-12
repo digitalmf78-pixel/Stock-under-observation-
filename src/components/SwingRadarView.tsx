@@ -964,7 +964,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                 target1RewardRisk: plan.riskRewardRatio,
                 target2: plan.target2,
                 target2RewardRisk: plan.target2RewardRisk,
-                sourceLabel: `Swing Radar (${item.setupType})`,
+                sourceLabel: `Swing Radar (${item.setupType}) · R:R at ₹${plan.idealEntry.toFixed(2)}`,
               },
             } : null;
 

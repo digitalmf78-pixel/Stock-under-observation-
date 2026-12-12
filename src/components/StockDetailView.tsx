@@ -1448,6 +1448,16 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               </div>
 
               {chartOverlayMode === 'CANDLESTICK' ? (
+                <>
+                {!chartSR && (
+                  <button type="button" className="text-xs text-indigo-700 underline"
+                    onClick={() => {
+                      setActiveSectionTab('EXECUTION');
+                      requestAnimationFrame(() => document.getElementById('v3-bot-audit')?.scrollIntoView({ block: 'start' }));
+                    }}>
+                    S1 / R1 · Open Bot, Backtest &amp; Research to load EOD levels
+                  </button>
+                )}
                 <BhavcopyCandlestickChart
                   symbol={data.summary.symbol}
                   history={chartHistoryWithLiveCandle}
@@ -1457,6 +1467,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   onRefreshLiveCandle={() => void loadLiveQuote(data.summary.symbol, true)}
                   liveCandleRefreshing={liveQuoteLoading}
                 />
+                </>
               ) : chartModel && activePoint ? (
                 <>
 

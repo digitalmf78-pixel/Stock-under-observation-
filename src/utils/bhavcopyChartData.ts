@@ -556,7 +556,7 @@ export function buildBhavcopyCandlestickDataset(
 
 function formatRatioTag(ratio: number | null): string {
   if (ratio === null) return '';
-  const text = Number.isInteger(ratio) ? String(ratio) : ratio.toFixed(1).replace(/\.0$/, '');
+  const text = String(Number(ratio.toFixed(2)));
   return ` (1:${text})`;
 }
 

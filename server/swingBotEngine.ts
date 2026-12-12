@@ -1260,7 +1260,7 @@ function resampleOhlcvTimeframe(
   return Array.from(buckets.values()).sort((a, b) => a.date.localeCompare(b.date));
 }
 
-function computeSupportResistance(
+export function computeSupportResistance(
   closePrice: number,
   bars: OhlcvBar[]
 ): BotStockAnalysis['periodicAnalysis']['supportResistance'] {
@@ -1395,7 +1395,8 @@ function computeSupportResistance(
       );
       if (!existing) {
         clustered.push(item);
-      } else if (item.priority > existing.priority) {
+      } else if (item.price === existing.price && item.priority > existing.priority) {
+        // Never attribute the retained price to a different nearby pivot.
         existing.label = item.label;
         existing.date = item.date;
         existing.priority = item.priority;
