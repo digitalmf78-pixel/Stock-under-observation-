@@ -214,7 +214,7 @@ describe('Live Provisional Today Candle pipeline', () => {
   it('renders live provisional badge, Deliv %: Live Pending readout, and Refresh Live Candle button on BhavcopyCandlestickChart', () => {
     const eodHistory: HistoryBarWithIndicators[] = [
       makeEodBar({ date: '2026-12-09', close: 300 }),
-      makeEodBar({ date: '2026-12-10', close: 304, delivPer: 65 }),
+      makeEodBar({ date: '2026-12-10', close: 304, delivPer: 59.99 }),
     ];
     const now = new Date('2026-12-11T06:16:00.000Z');
     const merged = mergeLiveProvisionalCandle(eodHistory, makeLiveQuote(), { now });
@@ -249,7 +249,7 @@ describe('Live Provisional Today Candle pipeline', () => {
     );
     assert.ok(!eodOnlyHtml.includes('LIVE SESSION CANDLE'));
     assert.ok(!eodOnlyHtml.includes('Deliv %: Live Pending'));
-    assert.ok(eodOnlyHtml.includes('Deliv 65.0%'));
+    assert.ok(eodOnlyHtml.includes('Deliv 59.99%'));
   });
 
   it('prefers NSE trade_info securityWiseDP.quantityTraded for live intraday volume when available', async () => {
