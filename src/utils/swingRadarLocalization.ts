@@ -698,10 +698,10 @@ export function localizeSwingRadarItem(item: SwingRadarItem, lang: AppLanguage) 
     }
   }
 
-  const roeTxt = item.roePct !== null ? `ROE ${item.roePct.toFixed(1)}%` : 'ROE N/A';
+  const roeTxt = item.roePct !== null ? `ROE ${item.roePct.toFixed(2)}%` : 'ROE N/A';
   const roceTxt =
     item.rocePct !== null
-      ? `ROCE ${item.rocePct.toFixed(1)}%`
+      ? `ROCE ${item.rocePct.toFixed(2)}%`
       : lang === 'hi'
         ? 'बैंक/NBFC छूट'
         : 'Bank/NBFC Exempt';

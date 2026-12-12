@@ -2753,6 +2753,13 @@ export interface SwingRadarBacktestMeta {
 }
 
 export interface SwingRadarItem {
+  fundamentalDetails?: {
+    eps: number | null;
+    period: string;
+    ttm: number | null;
+    roePeriod?: string;
+    rocePeriod?: string;
+  };
   symbol: string;
   companyName: string;
   series: string;

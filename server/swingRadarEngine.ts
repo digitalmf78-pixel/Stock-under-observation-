@@ -412,7 +412,14 @@ function computeStockHistoricalSetupBacktest(params: {
   };
 }
 
-function buildOwnershipMeta(
+function quarterIndex(period: string): number {
+  const label = /^(Mar|Jun|Sep|Dec) (\d{4})$/.exec(period);
+  if (label) return Number(label[2]) * 4 + ['Mar','Jun','Sep','Dec'].indexOf(label[1]);
+  const iso = /^(\d{4})-(03-31|06-30|09-30|12-31)$/.exec(period);
+  return iso ? Number(iso[1]) * 4 + ['03-31','06-30','09-30','12-31'].indexOf(iso[2]) : NaN;
+}
+
+export function buildOwnershipMeta(
   sym: string,
   fund: FundamentalProfile | undefined,
   shareholdingBySymbol?: Map<string, ShareholdingTrendEntry>
@@ -422,14 +429,19 @@ function buildOwnershipMeta(
     sh?.quarters && sh.quarters.length > 0
       ? sh.quarters
       : (fund?.shareholdingQuarters ?? []);
-  const latest = quarters.length > 0 ? quarters[quarters.length - 1] : null;
-  const prev = quarters.length >= 2 ? quarters[quarters.length - 2] : null;
+  // Only compare two uniquely identified, consecutive reporting quarters.
+  const rows = quarters.map(row => ({ row, index: quarterIndex(row.period ?? '') }));
+  const ordered = rows.every(q => Number.isFinite(q.index))
+    ? rows.sort((a, b) => b.index - a.index) : [];
+  const [current, prior, third] = ordered;
+  const latest = current && current.index !== prior?.index ? current.row : null;
+  const prev = latest && prior && current.index - prior.index === 1 && prior.index !== third?.index
+    ? prior.row : null;
 
-  const promoterPct = fund?.promoterHoldingPct ?? sh?.latestPromoterPct ?? latest?.promoterPct ?? null;
-  const fiiPct = fund?.fiiHoldingPct ?? sh?.latestFiiPct ?? latest?.fiiPct ?? null;
-  const diiPct = fund?.diiHoldingPct ?? sh?.latestDiiPct ?? latest?.diiPct ?? null;
-  const mfPct = fund?.mfHoldingPct ?? sh?.latestMfPct ?? latest?.mfPct ?? null;
-
+  const promoterPct = latest ? latest.promoterPct ?? null : fund?.promoterHoldingPct ?? sh?.latestPromoterPct ?? null;
+  const fiiPct = latest ? latest.fiiPct ?? null : fund?.fiiHoldingPct ?? sh?.latestFiiPct ?? null;
+  const diiPct = latest ? latest.diiPct ?? null : fund?.diiHoldingPct ?? sh?.latestDiiPct ?? null;
+  const mfPct = latest ? latest.mfPct ?? null : fund?.mfHoldingPct ?? sh?.latestMfPct ?? null;
   if (promoterPct === null && fiiPct === null && diiPct === null && mfPct === null) {
     return undefined;
   }
@@ -1240,6 +1252,11 @@ export function computeSwingRadarSummary(params: {
       fundamentalQualityScore: gate.qualityScore,
       fundamentalSummary: gate.summary,
       isDebtFree: gate.isDebtFree,
+      fundamentalDetails: fund ? {
+        eps: fund.epsCurr, period: fund.epsCurrPeriod, ttm: fund.epsTtmCurr,
+        roePeriod: resolvedRoePct != null ? fund.metricEvidence?.roePct?.period : undefined,
+        rocePeriod: resolvedRocePct != null ? fund.metricEvidence?.rocePct?.period : undefined,
+      } : undefined,
       roePct: resolvedRoePct,
       rocePct: resolvedRocePct,
       debtToEquity: resolvedDebtToEquity,

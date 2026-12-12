@@ -1283,10 +1283,10 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-600">
                       <span className="font-semibold text-slate-800">{ui.fundamentalsLabel}</span>
                       <span>
-                        P/E:{' '}
+                        P/E (source):{' '}
                         <strong className="font-mono text-slate-900">
                           {typeof item.trailingPe === 'number' && Number.isFinite(item.trailingPe)
-                            ? item.trailingPe.toFixed(1)
+                            ? item.trailingPe.toFixed(2)
                             : 'N/A'}
                         </strong>
                       </span>
@@ -1312,9 +1312,12 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         {loc.valuationStatusLabel}
                       </span>
                       <span>·</span>
-                      <span>ROE: <strong className="font-mono text-slate-900">{item.roePct !== null ? `${item.roePct.toFixed(1)}%` : 'N/A'}</strong></span>
+                      {item.fundamentalDetails && (
+                        <span>EPS ({item.fundamentalDetails.period || 'quarter'}): {item.fundamentalDetails.eps?.toFixed(2) ?? 'N/A'} · TTM EPS: {item.fundamentalDetails.ttm?.toFixed(2) ?? 'N/A'}</span>
+                      )}
+                      <span>ROE{item.fundamentalDetails?.roePeriod && ` (${item.fundamentalDetails.roePeriod})`}: <strong className="font-mono text-slate-900">{item.roePct !== null ? `${item.roePct.toFixed(2)}%` : 'N/A'}</strong></span>
                       <span>·</span>
-                      <span>ROCE: <strong className="font-mono text-slate-900">{typeof item.rocePct === 'number' && Number.isFinite(item.rocePct) ? `${item.rocePct.toFixed(1)}%` : 'N/A'}</strong></span>
+                      <span>ROCE{item.fundamentalDetails?.rocePeriod && ` (${item.fundamentalDetails.rocePeriod})`}: <strong className="font-mono text-slate-900">{typeof item.rocePct === 'number' && Number.isFinite(item.rocePct) ? `${item.rocePct.toFixed(2)}%` : 'N/A'}</strong></span>
                       <span>·</span>
                       <span>D/E: <strong className="font-mono text-slate-900">{typeof item.debtToEquity === 'number' && Number.isFinite(item.debtToEquity) ? item.debtToEquity.toFixed(2) : 'N/A'}</strong></span>
                       {item.isDebtFree && (
@@ -1340,11 +1343,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         <span>
                           {ui.promoterShort}:{' '}
                           <strong className="font-mono text-slate-900">
-                            {item.ownership.promoterPct !== null ? `${item.ownership.promoterPct.toFixed(1)}%` : 'N/A'}
+                            {item.ownership.promoterPct !== null ? `${item.ownership.promoterPct.toFixed(2)}%` : 'N/A'}
                           </strong>
                           {item.ownership.promoterDeltaPct !== null && (
                             <span className={`font-mono ml-0.5 ${item.ownership.promoterDeltaPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                              ({item.ownership.promoterDeltaPct >= 0 ? '+' : ''}{item.ownership.promoterDeltaPct.toFixed(2)}%)
+                              ({item.ownership.promoterDeltaPct >= 0 ? '+' : ''}{item.ownership.promoterDeltaPct.toFixed(2)} pp)
                             </span>
                           )}
                         </span>
@@ -1352,11 +1355,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         <span>
                           {ui.fiiShort}:{' '}
                           <strong className="font-mono text-slate-900">
-                            {item.ownership.fiiPct !== null ? `${item.ownership.fiiPct.toFixed(1)}%` : 'N/A'}
+                            {item.ownership.fiiPct !== null ? `${item.ownership.fiiPct.toFixed(2)}%` : 'N/A'}
                           </strong>
                           {item.ownership.fiiDeltaPct !== null && (
                             <span className={`font-mono ml-0.5 ${item.ownership.fiiDeltaPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                              ({item.ownership.fiiDeltaPct >= 0 ? '+' : ''}{item.ownership.fiiDeltaPct.toFixed(2)}%)
+                              ({item.ownership.fiiDeltaPct >= 0 ? '+' : ''}{item.ownership.fiiDeltaPct.toFixed(2)} pp)
                             </span>
                           )}
                         </span>
@@ -1364,11 +1367,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         <span>
                           {ui.diiShort}:{' '}
                           <strong className="font-mono text-slate-900">
-                            {item.ownership.diiPct !== null ? `${item.ownership.diiPct.toFixed(1)}%` : 'N/A'}
+                            {item.ownership.diiPct !== null ? `${item.ownership.diiPct.toFixed(2)}%` : 'N/A'}
                           </strong>
                           {item.ownership.diiDeltaPct !== null && (
                             <span className={`font-mono ml-0.5 ${item.ownership.diiDeltaPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                              ({item.ownership.diiDeltaPct >= 0 ? '+' : ''}{item.ownership.diiDeltaPct.toFixed(2)}%)
+                              ({item.ownership.diiDeltaPct >= 0 ? '+' : ''}{item.ownership.diiDeltaPct.toFixed(2)} pp)
                             </span>
                           )}
                         </span>
@@ -1376,11 +1379,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         <span>
                           {ui.mfShort}:{' '}
                           <strong className="font-mono text-slate-900">
-                            {item.ownership.mfPct !== null ? `${item.ownership.mfPct.toFixed(1)}%` : 'N/A'}
+                            {item.ownership.mfPct !== null ? `${item.ownership.mfPct.toFixed(2)}%` : 'N/A'}
                           </strong>
                           {item.ownership.mfDeltaPct !== null && (
                             <span className={`font-mono ml-0.5 ${item.ownership.mfDeltaPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                              ({item.ownership.mfDeltaPct >= 0 ? '+' : ''}{item.ownership.mfDeltaPct.toFixed(2)}%)
+                              ({item.ownership.mfDeltaPct >= 0 ? '+' : ''}{item.ownership.mfDeltaPct.toFixed(2)} pp)
                             </span>
                           )}
                         </span>
