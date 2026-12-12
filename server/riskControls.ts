@@ -90,11 +90,18 @@ export function evaluateRiskControls(input: RiskInput): RiskResult {
     };
   }
 
-  const stopDistanceInr = input.entryPrice - input.stopLoss;
+  // Subtract whole paise before dividing the budget. Preserve finer input precision.
+  const entryPaise = Math.round(input.entryPrice * 100);
+  const stopPaise = Math.round(input.stopLoss * 100);
+  const wholePaise = Number.isSafeInteger(entryPaise) && entryPaise / 100 === input.entryPrice
+    && stopPaise / 100 === input.stopLoss && entryPaise > stopPaise;
+  const stopDistanceInr = wholePaise ? (entryPaise - stopPaise) / 100 : input.entryPrice - input.stopLoss;
   const stopDistancePct = (stopDistanceInr / input.entryPrice) * 100;
   const riskBudgetInr = input.accountEquityInr * (input.riskPerTradePct / 100);
 
-  const rawSharesByRisk = Math.floor(riskBudgetInr / stopDistanceInr);
+  const rawSharesByRisk = wholePaise
+    ? Math.floor((input.accountEquityInr * input.riskPerTradePct) / (entryPaise - stopPaise))
+    : Math.floor(riskBudgetInr / stopDistanceInr);
   const maxSingleValue = input.accountEquityInr * (input.maxSinglePositionPct / 100);
   const maxSharesBySingleCap = Math.floor(maxSingleValue / input.entryPrice);
 

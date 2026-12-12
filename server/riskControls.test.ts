@@ -77,3 +77,13 @@ test('risk controls leave reward:risk unavailable when target is not above entry
     assert.equal(result.potentialProfitInr, null);
   }
 });
+
+test('exact paise risk sizing keeps the final share without exceeding the budget', () => {
+  const input = makeRiskInput({ accountEquityInr: 27000, entryPrice: 20, stopLoss: 18.65, targetPrice: 22.70 });
+  const result = evaluateRiskControls(input);
+  assert.equal(result.rawSharesByRisk, 200);
+  assert.equal(result.recommendedShares, 200);
+  assert.equal(result.actualRiskInr, 270);
+  assert.equal(evaluateRiskControls({ ...input, accountEquityInr: 26999 }).recommendedShares, 199);
+  assert.equal(evaluateRiskControls({ ...input, stopLoss: 18.649 }).recommendedShares, 199);
+});

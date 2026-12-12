@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveRiskCalculatorPriceValues } from './riskCalculatorPrefill.ts';
+import { resolveCalculatorSizing, resolveRiskCalculatorPriceValues } from './riskCalculatorPrefill.ts';
 
 test('risk calculator uses demonstration defaults only when no prefill is present', () => {
   assert.deepEqual(resolveRiskCalculatorPriceValues(), {
@@ -42,4 +42,10 @@ test('missing prefilled target clears any stale prior target instead of retainin
       targetPrice: null,
     }
   );
+});
+
+test('Radar supplies its actual capital and risk without overriding calculator position limits', () => {
+  assert.deepEqual(resolveCalculatorSizing({ capital: 100000, riskPct: 0.5, radarShares: 2 }),
+    { accountEquityInr: 100000, riskPerTradePct: 0.5 });
+  assert.deepEqual(resolveCalculatorSizing(), { accountEquityInr: 1000000, riskPerTradePct: 1 });
 });

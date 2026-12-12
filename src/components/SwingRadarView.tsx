@@ -1,3 +1,5 @@
+import type { RadarSizingContext } from '../utils/riskCalculatorPrefill';
+import { defaultPaperShares } from '../utils/paperSizing';
 import { deliveryWindowText } from '../utils/screenerDisplay';
 import { radarBatches } from '../utils/radarBatches';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -52,7 +54,7 @@ import { PullbackLifecycleTrackerPanel } from './PullbackLifecycleTrackerPanel';
 
 interface SwingRadarViewProps {
   onSelectSymbol: (symbol: string, planOverride?: ChartTradePlanOverride | null) => void;
-  onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number, targetPrice?: number | null) => void;
+  onSendToRisk: (symbol: string, entryPrice: number, stopLoss: number, targetPrice?: number | null, radar?: RadarSizingContext) => void;
   onOpenPaperTab?: () => void;
   watchlistSymbols?: Set<string>;
   onToggleWatchlist?: (symbol: string) => void;
@@ -1258,6 +1260,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       >
                         <Wallet className="w-3.5 h-3.5" />
                         <span>{paperBuyingSymbol === item.symbol ? ui.buying : ui.paperTrade}</span>
+                        {plan && <span className="font-mono">· Auto ₹25k · {defaultPaperShares(plan.idealEntry)} {ui.shares}</span>}
                       </button>
                     </div>
                   </div>
@@ -1712,9 +1715,13 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           type="button"
                           onClick={() => {
                             if (isActionBlocked || !plan) return;
-                            onSendToRisk(item.symbol, plan.idealEntry, plan.stopLoss, plan.target1);
+                            onSendToRisk(item.symbol, plan.idealEntry, plan.stopLoss, plan.target1, {
+                              capital: portfolioCapital,
+                              riskPct: plan.riskPctUsed ?? riskPct,
+                              radarShares: plan.suggestedQuantity,
+                            });
                           }}
-                          disabled={isActionBlocked || !plan}
+                          disabled={loading || isActionBlocked || !plan}
                           className="text-xs text-indigo-600 hover:text-indigo-800 font-medium hover:underline disabled:opacity-45 disabled:cursor-not-allowed disabled:no-underline flex items-center gap-1"
                         >
                           {ui.adjustRiskSizer}

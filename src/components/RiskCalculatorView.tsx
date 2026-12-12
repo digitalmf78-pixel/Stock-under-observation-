@@ -2,22 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import type { RiskInput, RiskResult } from '../types/trading';
 import { parseOptionalJsonSafe } from '../utils/safeJsonFetch';
-import { resolveRiskCalculatorPriceValues } from '../utils/riskCalculatorPrefill';
+import { resolveRiskCalculatorPriceValues, resolveCalculatorSizing, type RiskCalculatorPrefill } from '../utils/riskCalculatorPrefill';
 
 interface RiskCalculatorViewProps {
-  prefill?: {
-    symbol: string;
-    entryPrice: number;
-    stopLoss: number;
-    targetPrice?: number | null;
-  } | null;
+  prefill?: RiskCalculatorPrefill | null;
 }
 
 export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill }) => {
   const [input, setInput] = useState<RiskInput>(() => ({
     symbol: prefill?.symbol || '360ONE',
-    accountEquityInr: 1000000,
-    riskPerTradePct: 1.0,
+    ...resolveCalculatorSizing(prefill?.radar),
     maxSinglePositionPct: 15.0,
     maxSectorExposurePct: 30.0,
     maxTotalExposurePct: 75.0,
@@ -37,6 +31,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
       setInput((prev) => ({
         ...prev,
         symbol: prefill.symbol,
+        ...resolveCalculatorSizing(prefill.radar),
         ...resolveRiskCalculatorPriceValues(prefill),
       }));
     }
@@ -87,6 +82,15 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
           <p className="text-xs text-slate-500 mt-0.5">
             Replicates risk_controls.py rules: sizes shares to risk budget, caps by single-position, sector, total exposure, and max stop distance.
           </p>
+          {prefill?.radar && (
+            <p className="mt-2 rounded bg-indigo-50 p-2 text-xs text-indigo-900">
+              Radar plan · {prefill.symbol} · ₹{prefill.radar.capital.toLocaleString('en-IN')} · {prefill.radar.riskPct}% risk · {prefill.radar.radarShares} shares.
+              The calculator uses its own position and exposure limits. Radar’s market-regime multiplier applies only to the Radar plan.
+            </p>
+          )}
+          {prefill && (
+            <p className="text-xs text-amber-700 mt-1">Exposure and open positions are example inputs. Check them before comparing quantities.</p>
+          )}
           {!prefill && (
             <p className="text-[11px] text-amber-700 mt-1">
               Initial symbol, prices, and portfolio settings are illustrative inputs only—not live market or account data.
@@ -291,7 +295,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
                 {result.recommendedShares.toLocaleString()}
               </div>
               <div className="text-xs font-mono text-slate-600 mt-1">
-                Position Value: ₹{result.positionValueInr.toLocaleString('en-IN', { maximumFractionDigits: 0 })} ({result.positionPctOfEquity.toFixed(2)}% of equity)
+                Position Value: ₹{result.positionValueInr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ({result.positionPctOfEquity.toFixed(2)}% of equity)
               </div>
             </div>
 
@@ -307,7 +311,7 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
               <div className="py-2 flex justify-between">
                 <dt className="text-slate-500">Actual Trade Risk</dt>
                 <dd className="font-mono text-slate-900">
-                  ₹{result.actualRiskInr.toLocaleString('en-IN', { maximumFractionDigits: 0 })} ({result.actualRiskPct.toFixed(2)}%)
+                  ₹{result.actualRiskInr.toLocaleString('en-IN', { maximumFractionDigits: 2 })} ({result.actualRiskPct.toFixed(2)}%)
                 </dd>
               </div>
               <div className="py-2 flex justify-between">

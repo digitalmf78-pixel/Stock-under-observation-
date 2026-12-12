@@ -34,3 +34,21 @@ export function resolveRiskCalculatorPriceValues(
     targetPrice: prefill.targetPrice ?? null,
   };
 }
+
+export interface RadarSizingContext {
+  capital: number;
+  riskPct: number;
+  radarShares: number;
+}
+
+export interface RiskCalculatorPrefill extends RiskCalculatorPricePrefill {
+  symbol: string;
+  radar?: RadarSizingContext;
+}
+
+export function resolveCalculatorSizing(radar?: RadarSizingContext) {
+  return {
+    accountEquityInr: radar?.capital ?? 1_000_000,
+    riskPerTradePct: radar?.riskPct ?? 1,
+  };
+}
