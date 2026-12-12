@@ -123,7 +123,16 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       params.set('limit', '60');
       if (forceRefresh) params.set('refresh', '1');
 
-      const res = await fetch(`/api/swing-radar?${params.toString()}`);
+      const url = `/api/swing-radar?${params.toString()}`;
+      let res = await fetch(url);
+      // Studio may serve its HTML shell while the API starts. Retry ordinary reads only.
+      for (const delay of [2000, 5000, 10000]) {
+        if (forceRefresh || !res.ok || !res.headers.get('content-type')?.includes('text/html')) break;
+        if (request !== generation.current) return;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        if (request !== generation.current) return;
+        res = await fetch(url, { cache: 'no-store' });
+      }
       const json = await parseJsonResponseSafe<SwingRadarSummary>(res);
       if (request === generation.current) setData(json);
     } catch (err) {
@@ -997,12 +1006,6 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
                         {loc.setupTitle}
                       </span>
-
-                      {item.matchedSetups?.filter(st => st !== item.setupType).map(st => (
-                        <span key={st} className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
-                          + {st === 'PULLBACK_IN_UPTREND' ? ui.pullbackOpt : st === 'U_TURN_BOTTOM' ? ui.uturnOpt : ui.breakoutOpt}
-                        </span>
-                      ))}
 
                       {/* Hybrid Bottom / Top Valuation Badge */}
                       {loc.hybridBottomBadge && (
