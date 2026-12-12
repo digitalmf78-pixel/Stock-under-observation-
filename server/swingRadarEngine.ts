@@ -645,8 +645,12 @@ export function buildSwingRadarTradePlan(params: {
   const scaleInTriggerPrice = target1;
   const scaleInNote = `Hit Target 1 (₹${target1}) -> Trail Stop-Loss to Cost (₹${idealEntry}) & Scale-In (Pyramid) for Target 2 & 3`;
 
-  const riskQty = Math.floor(maxRiskBudgetInr / riskPerShare);
-  const maxCapQty = Math.floor(maxPositionCapital / idealEntry);
+  // Divide whole paise so an exact budget boundary cannot lose a share.
+  const entryPaise = Math.round(idealEntry * 100);
+  const riskPaise = entryPaise - Math.round(stopLoss * 100);
+  if (entryPaise <= 0 || riskPaise <= 0) return null;
+  const riskQty = Math.floor((maxRiskBudgetInr * 100) / riskPaise);
+  const maxCapQty = Math.floor((maxPositionCapital * 100) / entryPaise);
   const baseSuggestedQuantity = Math.min(riskQty, maxCapQty);
   const suggestedQuantity =
     effectiveMultiplier <= 0
