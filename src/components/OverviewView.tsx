@@ -7,6 +7,7 @@ import { formatBhavcopyHealthDisplay } from '../utils/bhavcopyHealthDisplay';
 import {
   Activity,
   AlertTriangle,
+  ArrowDownRight,
   ArrowUpRight,
   Bot,
   CalendarClock,
@@ -14,11 +15,13 @@ import {
   Database,
   Download,
   Filter,
+  Landmark,
   Layers,
   RefreshCw,
   Search,
   ShieldAlert,
   Sparkles,
+  TrendingDown,
   TrendingUp,
 } from 'lucide-react';
 import type {
@@ -45,6 +48,8 @@ import {
   fromPreResultTradePlan,
   type ChartTradePlanOverride,
 } from '../utils/bhavcopyChartData';
+import { evaluatePriceAlerts } from '../utils/priceAlerts';
+import { buildMoneyRotationSummary } from '../utils/moneyRotationSummary';
 
 interface OverviewViewProps {
   data: OverviewData;
@@ -164,6 +169,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         if (json.quotes && typeof json.quotes === 'object') {
           setLiveQuotes((prev) => ({ ...prev, ...json.quotes }));
           setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false }));
+          const livePriceSnap: Record<string, number> = {};
+          for (const [qSym, qObj] of Object.entries(json.quotes)) {
+            if (qObj?.available && typeof qObj.livePrice === 'number' && qObj.livePrice > 0) {
+              livePriceSnap[qSym] = qObj.livePrice;
+            }
+          }
+          evaluatePriceAlerts(livePriceSnap);
         }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
@@ -1358,6 +1370,329 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
+      {/* Weekly Money Rotation & FII/DII Institutional Flow Briefing */}
+      {data.sectorSentiment && data.sectorSentiment.length > 0 && (() => {
+        const rotationBrief = buildMoneyRotationSummary({
+          sectors: data.sectorSentiment,
+          fiiDiiDaily: botMacro?.regime?.fiiDiiDaily ?? null,
+          fiiLongShortRatio: botMacro?.regime?.fiiLongShortRatio ?? null,
+        });
+        const verdictStyle =
+          rotationBrief.fiiDii.verdict === 'BOTH_BUYING'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            : rotationBrief.fiiDii.verdict === 'DII_ABSORBING'
+              ? 'bg-blue-50 text-blue-800 border-blue-200'
+              : rotationBrief.fiiDii.verdict === 'BOTH_SELLING'
+                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                : rotationBrief.fiiDii.verdict === 'FII_BUY_DII_SELL' || rotationBrief.fiiDii.verdict === 'MIXED'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-slate-100 text-slate-700 border-slate-200';
+        return (
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+            <div className="px-5 py-4 border-b border-slate-200 bg-gradient-to-r from-slate-900 via-slate-900 to-blue-950 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Compass className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <h2 className="text-sm sm:text-base font-semibold tracking-tight">
+                    Weekly Money Rotation &amp; FII / DII Flow Briefing
+                  </h2>
+                  <span className="px-2 py-0.5 text-[10px] font-mono rounded bg-white/10 text-slate-200 border border-white/15">
+                    As of {data.latestSessionDate}
+                  </span>
+                </div>
+                <span className="text-[11px] font-mono text-emerald-300">
+                  Paisa Inflow → Stock Picks &amp; Sector Exit Tracker
+                </span>
+              </div>
+
+              {/* Weekly Hinglish Caption */}
+              <div className="mt-3 p-3 rounded-md bg-white/10 border border-white/15 space-y-1">
+                <p className="text-xs sm:text-sm font-medium text-white leading-snug">
+                  {rotationBrief.weeklyCaptionHeadline}
+                </p>
+                {rotationBrief.weeklyCaptionDetail && (
+                  <p className="text-[11px] font-mono text-slate-200/90 leading-relaxed">
+                    {rotationBrief.weeklyCaptionDetail}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* FII / DII Cash, Index Futures & Sector Bulk/Block Institutional Strip */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 p-4 bg-slate-50/70 border-b border-slate-200">
+              <div className="bg-white border border-slate-200 rounded-md p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">
+                    <Landmark className="w-3.5 h-3.5 text-blue-700" />
+                    FII / DII Daily Cash Flow
+                  </span>
+                  <span className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded border ${verdictStyle}`}>
+                    {rotationBrief.fiiDii.verdict.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                {rotationBrief.fiiDii.dailyAvailable ? (
+                  <div className="flex flex-wrap items-center gap-3 font-mono text-xs pt-0.5">
+                    <span className={(rotationBrief.fiiDii.fiiNetCr ?? 0) >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
+                      FII: {rotationBrief.fiiDii.fiiNetCr !== null ? `${rotationBrief.fiiDii.fiiNetCr >= 0 ? '+' : ''}₹${rotationBrief.fiiDii.fiiNetCr.toLocaleString('en-IN')} Cr` : 'N/A'}
+                    </span>
+                    <span className="text-slate-300">|</span>
+                    <span className={(rotationBrief.fiiDii.diiNetCr ?? 0) >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
+                      DII: {rotationBrief.fiiDii.diiNetCr !== null ? `${rotationBrief.fiiDii.diiNetCr >= 0 ? '+' : ''}₹${rotationBrief.fiiDii.diiNetCr.toLocaleString('en-IN')} Cr` : 'N/A'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="text-xs font-mono text-amber-800 font-medium pt-0.5">
+                    NSE Daily Cash FII/DII: UNAVAILABLE
+                  </div>
+                )}
+                <p className="text-[11px] text-slate-600 leading-snug">
+                  {rotationBrief.fiiDii.dailyCaption}
+                </p>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-md p-3 space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  FII Futures &amp; Derivatives Bias
+                </div>
+                <div className="text-xs font-mono font-semibold text-slate-900 pt-0.5">
+                  {rotationBrief.fiiDii.futuresNote || 'NSE F&O Participant OI: Checking / Unavailable'}
+                </div>
+                <p className="text-[11px] text-slate-600 leading-snug">
+                  {botMacro?.regime?.fiiLongShortRatio?.note ||
+                    'FII index futures long % aur cash flow milkar batate hain ki smart money hedge kar raha hai ya aggressive long hai.'}
+                </p>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-md p-3 space-y-1.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  30D Bulk/Block &amp; QoQ FII/DII Breadth
+                </div>
+                <div className="flex flex-wrap items-center gap-3 font-mono text-xs pt-0.5">
+                  <span
+                    className={
+                      rotationBrief.fiiDii.sectorBulkTotalCr === null
+                        ? 'text-slate-600'
+                        : rotationBrief.fiiDii.sectorBulkTotalCr >= 0
+                          ? 'text-emerald-700 font-bold'
+                          : 'text-rose-700 font-bold'
+                    }
+                  >
+                    30D Deals:{' '}
+                    {rotationBrief.fiiDii.sectorBulkTotalCr !== null
+                      ? `${rotationBrief.fiiDii.sectorBulkTotalCr >= 0 ? '+' : ''}₹${rotationBrief.fiiDii.sectorBulkTotalCr.toLocaleString('en-IN')} Cr (${rotationBrief.fiiDii.sectorBulkDealsTotal})`
+                      : '0 Cached'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-snug">
+                  <strong className="text-slate-800">{rotationBrief.fiiDii.fiiDiiRisingTotalStocks} stocks</strong> me latest quarter me FII+DII stake badha hai
+                  {rotationBrief.fiiDii.topInstitutionalSector ? ` · Lead: ${rotationBrief.fiiDii.topInstitutionalSector}` : ''}.
+                </p>
+              </div>
+            </div>
+
+            {/* 2-Column Side-by-Side: Paisa Aa Raha Hai (Sectors + Stocks) vs Paisa Nikal Raha Hai */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+              {/* Left: Cash Inflow Sectors & Top Stocks */}
+              <div className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-emerald-800 flex items-center gap-1.5">
+                    <ArrowUpRight className="w-4 h-4 text-emerald-600" />
+                    Paisa Aa Raha Hai (Cash Inflow Sectors &amp; Top Stocks)
+                  </h3>
+                  <span className="text-[10px] font-mono text-slate-500">Click stock for Deep-Dive</span>
+                </div>
+                <div className="space-y-3">
+                  {rotationBrief.inflowSectors.map((sec) => (
+                    <div
+                      key={`inflow-${sec.sector}`}
+                      className="p-3 rounded-md border border-emerald-200 bg-emerald-50/35 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onFilterBySector(sec.sector)}
+                            className="text-xs font-bold text-slate-900 hover:text-blue-700 hover:underline text-left"
+                          >
+                            {sec.sector}
+                          </button>
+                          <span className="px-1.5 py-0.5 text-[9px] font-mono font-semibold rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            {sec.flowLabel}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                          <span className="font-bold text-emerald-800">Score {sec.rotationScore}</span>
+                          <span className={(sec.avg5dReturnPct ?? 0) >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700'}>
+                            {sec.avg5dReturnPct !== null ? `${sec.avg5dReturnPct >= 0 ? '+' : ''}${sec.avg5dReturnPct.toFixed(1)}% 5D` : '—'}
+                          </span>
+                          <span className={sec.deliveryShiftPp >= 0 ? 'text-blue-700 font-semibold' : 'text-amber-700'}>
+                            Deliv Δ {sec.deliveryShiftPp >= 0 ? '+' : ''}{sec.deliveryShiftPp.toFixed(1)}pp
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-slate-600">
+                        <span>T1/T2: <strong className="text-slate-900">{sec.tier1Plus2Count}</strong></span>
+                        <span>·</span>
+                        <span>FII/DII↑ Stocks: <strong className="text-slate-900">{sec.fiiDiiRisingStocksCount}</strong></span>
+                        {sec.weeklyMomentumShiftPct !== null && (
+                          <>
+                            <span>·</span>
+                            <span>
+                              Wk Shift:{' '}
+                              <strong className={sec.weeklyMomentumShiftPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                                {sec.weeklyMomentumShiftPct >= 0 ? '+' : ''}{sec.weeklyMomentumShiftPct.toFixed(1)}%
+                              </strong>
+                            </span>
+                          </>
+                        )}
+                        {sec.bulkNetCr30D !== null && (
+                          <>
+                            <span>·</span>
+                            <span className={sec.bulkNetCr30D >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                              30D Bulk: {sec.bulkNetCr30D >= 0 ? '+' : ''}₹{sec.bulkNetCr30D.toFixed(1)}Cr
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      {sec.stocks.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {sec.stocks.map((st) => (
+                            <button
+                              key={`in-st-${sec.sector}-${st.symbol}`}
+                              type="button"
+                              onClick={() => onSelectSymbol(st.symbol)}
+                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white hover:bg-emerald-50 border border-emerald-200/90 text-[11px] font-mono transition-colors"
+                              title={`${st.companyName} · Close ₹${st.closePrice.toFixed(2)} · RVOL ${st.rvol ?? '—'}x${st.fiiDiiRising ? ' · FII/DII QoQ Rising' : ''}`}
+                            >
+                              <span className="font-bold text-slate-900">{st.symbol}</span>
+                              <span className={(st.ret5dPct ?? st.changePct ?? 0) >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700'}>
+                                {st.ret5dPct !== null
+                                  ? `${st.ret5dPct >= 0 ? '+' : ''}${st.ret5dPct.toFixed(1)}%`
+                                  : st.changePct !== null
+                                    ? `${st.changePct >= 0 ? '+' : ''}${st.changePct.toFixed(1)}%`
+                                    : ''}
+                              </span>
+                              {st.delivPer !== null && (
+                                <span className="text-blue-700">D:{st.delivPer.toFixed(0)}%</span>
+                              )}
+                              {st.fiiDiiRising && (
+                                <span className="text-[9px] font-sans font-semibold text-emerald-700">FII↑</span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-500">
+                          Is sector me liquid inflow stocks filter karne ke liye sector par click karein.
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right: Cash Outflow / Lagging Sectors */}
+              <div className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-rose-800 flex items-center gap-1.5">
+                    <ArrowDownRight className="w-4 h-4 text-rose-600" />
+                    Paisa Nikal Raha Hai (Outflow / Weak Sectors)
+                  </h3>
+                  <span className="text-[10px] font-mono text-slate-500">Avoid / Profit Booking Alert</span>
+                </div>
+                <div className="space-y-3">
+                  {rotationBrief.outflowSectors.length > 0 ? (
+                    rotationBrief.outflowSectors.map((sec) => (
+                      <div
+                        key={`outflow-${sec.sector}`}
+                        className="p-3 rounded-md border border-rose-200 bg-rose-50/35 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onFilterBySector(sec.sector)}
+                              className="text-xs font-bold text-slate-900 hover:text-blue-700 hover:underline text-left"
+                            >
+                              {sec.sector}
+                            </button>
+                            <span className="px-1.5 py-0.5 text-[9px] font-mono font-semibold rounded bg-rose-100 text-rose-800 border border-rose-200">
+                              {sec.flowLabel}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                            <span className="font-bold text-rose-800">Score {sec.rotationScore}</span>
+                            <span className={(sec.avg5dReturnPct ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-700 font-semibold'}>
+                              {sec.avg5dReturnPct !== null ? `${sec.avg5dReturnPct >= 0 ? '+' : ''}${sec.avg5dReturnPct.toFixed(1)}% 5D` : '—'}
+                            </span>
+                            <span className={sec.deliveryShiftPp < 0 ? 'text-rose-700 font-semibold' : 'text-slate-600'}>
+                              Deliv Δ {sec.deliveryShiftPp >= 0 ? '+' : ''}{sec.deliveryShiftPp.toFixed(1)}pp
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-slate-600">
+                          <span>Regime: <strong className="text-rose-800">{sec.regime}</strong></span>
+                          {sec.weeklyMomentumShiftPct !== null && (
+                            <>
+                              <span>·</span>
+                              <span>
+                                Wk Shift:{' '}
+                                <strong className={sec.weeklyMomentumShiftPct >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                                  {sec.weeklyMomentumShiftPct >= 0 ? '+' : ''}{sec.weeklyMomentumShiftPct.toFixed(1)}%
+                                </strong>
+                              </span>
+                            </>
+                          )}
+                          {sec.bulkNetCr30D !== null && (
+                            <>
+                              <span>·</span>
+                              <span className={sec.bulkNetCr30D >= 0 ? 'text-emerald-700' : 'text-rose-700 font-semibold'}>
+                                30D Bulk: {sec.bulkNetCr30D >= 0 ? '+' : ''}₹{sec.bulkNetCr30D.toFixed(1)}Cr
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {sec.stocks.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {sec.stocks.map((st) => (
+                              <button
+                                key={`out-st-${sec.sector}-${st.symbol}`}
+                                type="button"
+                                onClick={() => onSelectSymbol(st.symbol)}
+                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white hover:bg-rose-50 border border-rose-200/90 text-[11px] font-mono transition-colors"
+                                title={`${st.companyName} · Close ₹${st.closePrice.toFixed(2)}`}
+                              >
+                                <span className="font-bold text-slate-900">{st.symbol}</span>
+                                <span className="text-rose-700 font-semibold">
+                                  {st.ret5dPct !== null
+                                    ? `${st.ret5dPct >= 0 ? '+' : ''}${st.ret5dPct.toFixed(1)}%`
+                                    : st.changePct !== null
+                                      ? `${st.changePct >= 0 ? '+' : ''}${st.changePct.toFixed(1)}%`
+                                      : ''}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="p-4 rounded-md border border-slate-200 bg-slate-50 text-xs text-slate-600 flex items-center gap-2">
+                      <TrendingDown className="w-4 h-4 text-slate-400" />
+                      <span>Koi major lagging outflow sector detect nahi hua — market broad strength me hai.</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Top 3 Rotating Sectors Progress Bar */}
       {data.sectorSentiment && data.sectorSentiment.length > 0 && (() => {
         const top3Sectors = [...data.sectorSentiment]
@@ -1460,6 +1795,71 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   </span>
                 </div>
               )}
+            </div>
+
+            {/* Visual Sector Rotation Heatmap Tiles */}
+            <div className="p-4 border-b border-slate-200 bg-slate-50/60">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 font-mono">
+                  Sector Rotation Heatmap (Click tile to open in Screener)
+                </span>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-slate-500">
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" /> Leading</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-blue-500" /> Improving</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-amber-400" /> Neutral</span>
+                  <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500" /> Lagging</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2">
+                {sectors.slice(0, 18).map((sec) => {
+                  const tileStyle =
+                    sec.regime === 'LEADING'
+                      ? 'bg-emerald-50/90 border-emerald-300 hover:bg-emerald-100/80 text-emerald-950'
+                      : sec.regime === 'IMPROVING'
+                        ? 'bg-blue-50/80 border-blue-200 hover:bg-blue-100/70 text-blue-950'
+                        : sec.regime === 'NEUTRAL'
+                          ? 'bg-amber-50/70 border-amber-200 hover:bg-amber-100/70 text-amber-950'
+                          : 'bg-rose-50/80 border-rose-200 hover:bg-rose-100/70 text-rose-950';
+                  const scoreBadge =
+                    sec.regime === 'LEADING'
+                      ? 'bg-emerald-600 text-white'
+                      : sec.regime === 'IMPROVING'
+                        ? 'bg-blue-600 text-white'
+                        : sec.regime === 'NEUTRAL'
+                          ? 'bg-amber-500 text-white'
+                          : 'bg-rose-600 text-white';
+                  return (
+                    <button
+                      key={`heat-${sec.sector}`}
+                      type="button"
+                      onClick={() => onFilterBySector(sec.sector)}
+                      className={`text-left p-2.5 rounded-md border transition-colors ${tileStyle}`}
+                    >
+                      <div className="flex items-start justify-between gap-1.5">
+                        <span className="text-[11px] font-semibold leading-tight line-clamp-1" title={sec.sector}>
+                          {sec.sector}
+                        </span>
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${scoreBadge}`}>
+                          {sec.rotationScore}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono tabular-nums">
+                        <span className={(sec.avg5dReturnPct ?? 0) >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
+                          5D {sec.avg5dReturnPct !== null ? `${sec.avg5dReturnPct >= 0 ? '+' : ''}${sec.avg5dReturnPct.toFixed(1)}%` : '—'}
+                        </span>
+                        <span className="text-slate-600">
+                          T1/2: <strong className="text-slate-900">{sec.tier1Count + sec.tier2Count}</strong>
+                        </span>
+                      </div>
+                      {typeof sec.deliveryShiftPp === 'number' && Number.isFinite(sec.deliveryShiftPp) && (
+                        <div className="mt-0.5 text-[10px] font-mono text-slate-500">
+                          Deliv Δ {sec.deliveryShiftPp >= 0 ? '+' : ''}{sec.deliveryShiftPp.toFixed(1)}pp
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="hidden md:block max-h-[520px] overflow-auto">

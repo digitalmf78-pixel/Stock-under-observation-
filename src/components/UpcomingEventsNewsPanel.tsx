@@ -11,12 +11,17 @@ import {
   Search,
   ShieldAlert,
 } from 'lucide-react';
-import type { CorporateAnnouncementItem, StockCatalystProfile } from '../types/trading';
+import type {
+  CorporateAnnouncementItem,
+  HistoricalCatalystWinRateSummary,
+  StockCatalystProfile,
+} from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
 
 interface UpcomingEventsNewsPanelProps {
   symbol: string;
   data: StockCatalystProfile | null;
+  catalystWinRate?: HistoricalCatalystWinRateSummary | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
@@ -25,6 +30,7 @@ interface UpcomingEventsNewsPanelProps {
 export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = ({
   symbol,
   data,
+  catalystWinRate = null,
   loading,
   error,
   onRefresh,
@@ -973,6 +979,102 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
               )}
             </div>
           </div>
+
+          {/* Historical Catalyst Win-Rate & +5D Bhavcopy Reaction Log */}
+          {catalystWinRate && (
+            <div className="border border-slate-200 rounded-md overflow-hidden">
+              <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-900">
+                    Historical Catalyst Win-Rate &amp; +5D Reaction Log
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-mono font-semibold rounded border ${
+                      catalystWinRate.status === 'ELIGIBLE' && (catalystWinRate.winRatePct ?? 0) >= 60
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : catalystWinRate.status === 'ELIGIBLE'
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {catalystWinRate.label}
+                  </span>
+                </div>
+                <div className="font-mono text-[11px] text-slate-600 flex flex-wrap items-center gap-2">
+                  <span>Announcements: {catalystWinRate.announcementEventsCount}</span>
+                  <span>·</span>
+                  <span>News: {catalystWinRate.newsEventsCount}</span>
+                  <span>·</span>
+                  <span>Bulk/Block: {catalystWinRate.bulkBlockEventsCount}</span>
+                </div>
+              </div>
+
+              {catalystWinRate.matchedEvents && catalystWinRate.matchedEvents.length > 0 ? (
+                <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="sticky top-0 bg-slate-50/90 border-b border-slate-200 text-slate-600 font-medium">
+                      <tr>
+                        <th className="py-2 px-3">Event Date</th>
+                        <th className="py-2 px-3">Type</th>
+                        <th className="py-2 px-3">Catalyst / Headline</th>
+                        <th className="py-2 px-3 text-right">Base → +5D Close</th>
+                        <th className="py-2 px-3 text-right">+5D Return</th>
+                        <th className="py-2 px-3 text-center">Outcome</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {catalystWinRate.matchedEvents.map((ev, idx) => (
+                        <tr
+                          key={`${ev.dateIso}-${ev.kind}-${idx}`}
+                          className={
+                            ev.isWin ? 'bg-emerald-50/20 hover:bg-emerald-50/40' : 'bg-rose-50/20 hover:bg-rose-50/40'
+                          }
+                        >
+                          <td className="py-2 px-3 font-mono text-slate-700 whitespace-nowrap">
+                            {ev.dateIso}
+                          </td>
+                          <td className="py-2 px-3 font-mono text-[10px] text-slate-600 whitespace-nowrap">
+                            {ev.kind === 'BULK_BLOCK_DEAL' ? 'BULK/BLOCK' : ev.kind}
+                          </td>
+                          <td className="py-2 px-3 text-slate-900 max-w-[300px] truncate" title={ev.title || ev.source}>
+                            {ev.title || ev.source}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                            ₹{ev.baseClose.toFixed(2)} → ₹{ev.targetClose.toFixed(2)}
+                          </td>
+                          <td
+                            className={`py-2 px-3 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
+                              ev.isWin ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {ev.forwardReturnPct >= 0 ? '+' : ''}
+                            {ev.forwardReturnPct.toFixed(2)}%
+                          </td>
+                          <td className="py-2 px-3 text-center font-mono">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                ev.isWin
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {ev.isWin ? 'WIN' : 'LOSS'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="p-3.5 text-[11px] text-slate-500 bg-white">
+                  {catalystWinRate.matchedEventsCount === 0
+                    ? `No matured +5D Bhavcopy forward reactions matched yet for ${symbol} (need at least ${catalystWinRate.minRequiredEvents} cached events with 5 subsequent trading sessions).`
+                    : `${catalystWinRate.matchedEventsCount}/${catalystWinRate.minRequiredEvents} events matched so far (win rate unlocked at ${catalystWinRate.minRequiredEvents}+ events).`}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

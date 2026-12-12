@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-11T14:01:48.762Z",
+  "updatedAtUtc": "2026-12-11T14:22:49.443Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -23714,15 +23714,15 @@
         "sector": "Auto Components & Equipments",
         "isIpo": false,
         "listingDate": "2016-06-09",
-        "sessionsCount": 222,
+        "sessionsCount": 221,
         "swingTier": "TIER_1_READY",
         "closePrice": 4337.9,
         "changePct": 1.6449141223609864,
         "rvol": 4.025140448539673,
         "delivPer": 79.81,
         "delivQtyRatio": 5.788521110176065,
-        "rsi14": 54.165771969243806,
-        "ema21": 4262.054636401049,
+        "rsi14": 54.16577357042917,
+        "ema21": 4262.054636397096,
         "aboveEma21": true,
         "avgTurnover20DCr": 27.371219999999997
       },
@@ -23732,15 +23732,15 @@
         "sector": "IT Enabled Services",
         "isIpo": false,
         "listingDate": "2022-06-01",
-        "sessionsCount": 222,
+        "sessionsCount": 221,
         "swingTier": "TIER_2_ACCUMULATION",
         "closePrice": 557.95,
         "changePct": 3.7274586354341084,
         "rvol": 2.628320712945087,
         "delivPer": 40.87,
         "delivQtyRatio": 2.719444915855453,
-        "rsi14": 81.04925496447466,
-        "ema21": 431.39802223863035,
+        "rsi14": 81.0492553480253,
+        "ema21": 431.3980222372147,
         "aboveEma21": true,
         "avgTurnover20DCr": 19.438225000000003
       },

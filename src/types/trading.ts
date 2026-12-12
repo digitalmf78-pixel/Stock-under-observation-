@@ -692,6 +692,19 @@ export interface ScreenerRow {
   catalystWinRate?: HistoricalCatalystWinRateSummary | null;
 }
 
+export interface HistoricalCatalystMatchedEvent {
+  dateIso: string;
+  kind: 'ANNOUNCEMENT' | 'NEWS' | 'BULK_BLOCK_DEAL';
+  title: string;
+  source: string;
+  baseDate: string;
+  baseClose: number;
+  targetDate: string;
+  targetClose: number;
+  forwardReturnPct: number;
+  isWin: boolean;
+}
+
 export interface HistoricalCatalystWinRateSummary {
   status: 'ELIGIBLE' | 'INSUFFICIENT_DATA';
   matchedEventsCount: number;
@@ -705,6 +718,7 @@ export interface HistoricalCatalystWinRateSummary {
   bulkBlockEventsCount: number;
   sources: string[];
   label: string;
+  matchedEvents?: HistoricalCatalystMatchedEvent[];
 }
 
 export interface VolumeDryUpTightRangeMetrics {
@@ -766,6 +780,20 @@ export interface SectorDeliveryTrendPoint {
   rvol?: number | null;
 }
 
+export interface SectorMoneyFlowStock {
+  symbol: string;
+  companyName: string;
+  closePrice: number;
+  changePct: number | null;
+  ret5dPct: number | null;
+  delivPer: number | null;
+  rvol: number | null;
+  swingTier: string;
+  deliveryCategory: string;
+  bulkNetCr30D: number | null;
+  fiiDiiRising: boolean;
+}
+
 export interface SectorSentimentItem {
   sector: string;
   stockCount: number;
@@ -775,6 +803,8 @@ export interface SectorSentimentItem {
   breadthPct: number;
   avgChangePct: number;
   avg5dReturnPct: number | null;
+  prior5dReturnPct?: number | null;
+  weeklyMomentumShiftPct?: number | null;
   avgDeliveryPct: number;
   deliveryTrend30d?: SectorDeliveryTrendPoint[];
   delivery30dAvg?: number;
@@ -800,6 +830,11 @@ export interface SectorSentimentItem {
   tier2Count: number;
   rotationScore: number; // 0 to 100
   regime: 'LEADING' | 'IMPROVING' | 'NEUTRAL' | 'LAGGING';
+  bulkNetCr30D?: number | null;
+  bulkDealsCount30D?: number;
+  fiiDiiRisingStocksCount?: number;
+  topInflowStocks?: SectorMoneyFlowStock[];
+  topOutflowStocks?: SectorMoneyFlowStock[];
 }
 
 export type BhavcopyDataContinuityStatus =

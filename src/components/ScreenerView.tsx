@@ -42,6 +42,7 @@ import {
 import { T1T2DailyReportModal } from './T1T2DailyReportModal';
 import { SwingTierSpecPanel } from './SwingTierSpecPanel';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
+import { evaluatePriceAlerts } from '../utils/priceAlerts';
 
 interface ScreenerViewProps {
   onSelectSymbol: (symbol: string) => void;
@@ -301,6 +302,13 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         if (json.quotes && typeof json.quotes === 'object') {
           setLiveQuotes((prev) => ({ ...prev, ...json.quotes }));
           setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false }));
+          const livePriceSnap: Record<string, number> = {};
+          for (const [qSym, qObj] of Object.entries(json.quotes)) {
+            if (qObj?.available && typeof qObj.livePrice === 'number' && qObj.livePrice > 0) {
+              livePriceSnap[qSym] = qObj.livePrice;
+            }
+          }
+          evaluatePriceAlerts(livePriceSnap);
         }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
@@ -1982,7 +1990,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                     return (
                     <tr
                       key={`${dataRenderSeq}-${row.symbol}`}
-                      style={{ animationDelay: `${Math.min(idx * 14, 210)}ms` }}
+                      style={{ animationDelay: `${Math.min(idx * 14, 210)}ms`, contentVisibility: 'auto', containIntrinsicSize: '0 45px' }}
                       onClick={() => onSelectSymbol(row.symbol)}
                       className={`hover:bg-slate-50 cursor-pointer transition-colors duration-200 ${
                         justRefreshed ? 'screener-row-flash' : 'screener-row-enter'

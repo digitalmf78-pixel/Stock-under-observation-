@@ -78,7 +78,7 @@ export const QuarterlyEpsValuationPanel: React.FC<QuarterlyEpsValuationPanelProp
 
   const peakPe =
     trailingPE !== null && effectiveTtmEps !== null && effectiveTtmEps > 0
-      ? Math.max(trailingPE, peak / effectiveTtmEps)
+      ? Number(Math.max(trailingPE, peak / effectiveTtmEps).toFixed(2))
       : trailingPE;
 
   // 1) U-Turn Support Formula (Peak - (EPS Drop * Avg PE))
@@ -94,10 +94,10 @@ export const QuarterlyEpsValuationPanel: React.FC<QuarterlyEpsValuationPanelProp
   const uTurnSupportLow = uTurnSupportPrice !== null ? uTurnSupportPrice * 0.98 : null;
   const uTurnSupportHigh = uTurnSupportPrice !== null ? uTurnSupportPrice * 1.02 : null;
 
-  // When EPS did not drop (growth stock), compute Earnings Valuation Floor + 10% Pullback reference
+  // When EPS did not drop (growth stock), compute Earnings Valuation Floor using TTM-aligned EPS * 0.9 * trailingPE
   const earningsValuationFloor =
-    !hasEpsDropFormula && twoQAnnualizedEps !== null && twoQAnnualizedEps > 0 && trailingPE !== null
-      ? Number((twoQAnnualizedEps * (trailingPE * 0.9)).toFixed(2))
+    !hasEpsDropFormula && effectiveTtmEps !== null && effectiveTtmEps > 0 && trailingPE !== null
+      ? Number((effectiveTtmEps * (trailingPE * 0.9)).toFixed(2))
       : !hasEpsDropFormula
         ? Number((peak * 0.9).toFixed(2))
         : null;

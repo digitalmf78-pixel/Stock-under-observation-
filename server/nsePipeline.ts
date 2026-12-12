@@ -98,7 +98,12 @@ import {
   rankStockSuggestions,
   type StockSuggestionItem,
 } from '../src/utils/stockSuggestions.ts';
-import { loadCachedCatalystEventsBySymbol } from './catalystFetcher.ts';
+import {
+  getBulkBlock30DSummaryForSymbol,
+  groupBulkBlockDealsBySymbol,
+  loadBulkBlockStore,
+  loadCachedCatalystEventsBySymbol,
+} from './catalystFetcher.ts';
 import {
   fetchStockNews,
   loadCachedStockNewsEventsBySymbol,
@@ -113,6 +118,7 @@ import {
 import type {
   AuditFreshnessTier,
   BhavcopyHealthReport,
+  BulkBlockDealItem,
   CorrelationCellStats,
   CorrelationPeerMeta,
   DailyBhavRow,
@@ -134,6 +140,7 @@ import type {
   QualitySetupTier,
   RvolBand,
   ScreenerRow,
+  SectorMoneyFlowStock,
   SectorSentimentItem,
   SevenMetricKey,
   SignalGroupHorizonStats,
@@ -5291,13 +5298,19 @@ export class NsePipelineEngine {
     };
   }
 
-  private buildSectorSentimentItem(sector: string, rawList: ScreenerRow[]): SectorSentimentItem {
+  private buildSectorSentimentItem(
+    sector: string,
+    rawList: ScreenerRow[],
+    bulkDealsBySymbol?: Map<string, BulkBlockDealItem[]>
+  ): SectorSentimentItem {
     const list = deduplicateBreadthRows(rawList);
     const secBreadth = calculateSectorBreadth(list);
     let chgSum = 0;
     let chgCount = 0;
     let ret5dSum = 0;
     let ret5dCount = 0;
+    let prior5dSum = 0;
+    let prior5dCount = 0;
     let delivSum = 0;
     let delivCount = 0;
     let rvolSum = 0;
@@ -5307,6 +5320,19 @@ export class NsePipelineEngine {
     let liquidCount = 0;
     let tier1Count = 0;
     let tier2Count = 0;
+    let bulkNetCr30DSum = 0;
+    let bulkDealsCount30D = 0;
+    let fiiDiiRisingStocksCount = 0;
+
+    interface StockFlowCandidate {
+      row: ScreenerRow;
+      ret5dPct: number | null;
+      bulkNetCr30D: number | null;
+      fiiDiiRising: boolean;
+      inflowScore: number;
+      outflowScore: number;
+    }
+    const flowCandidates: StockFlowCandidate[] = [];
 
     interface SectorSessionAgg {
       sum: number;
@@ -5316,6 +5342,21 @@ export class NsePipelineEngine {
       delivValCrSum: number;
     }
     const sectorDelivByDate = new Map<string, SectorSessionAgg>();
+
+    const parseQuarterKey = (period: string): number => {
+      const m = /^([A-Za-z]{3,4})[\s\-/']+(\d{2,4})$/.exec(period.trim());
+      if (!m) return 0;
+      const monMap: Record<string, number> = {
+        jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+        jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11,
+      };
+      const mon = monMap[m[1].toLowerCase()];
+      const yrRaw = Number(m[2]);
+      const yr = yrRaw < 100 ? 2000 + yrRaw : yrRaw;
+      return mon !== undefined && Number.isFinite(yr) ? yr * 12 + mon : 0;
+    };
+
+    const unavailableSessionDates = this.getTurnoverSessionEvidence().unavailableSessionDates;
 
     for (const r of list) {
       if (r.liquidityPass) liquidCount++;
@@ -5328,14 +5369,91 @@ export class NsePipelineEngine {
         chgCount++;
       }
 
-      // 5-session return & 30-session delivery history from cached Bhavcopy
+      // 5-session return & prior-5D return using clean traded history (excludes CONFLICT / zero-volume bars)
       const hist = this.historyBySymbol.get(r.symbol);
-      if (hist && hist.length >= 6) {
-        const base5 = hist[hist.length - 6]?.close;
+      const tradedHist =
+        hist && hist.length > 0
+          ? this.getTechnicalTradedHistory(hist, r.latestDate, r.series, unavailableSessionDates)
+          : [];
+      let stockRet5d: number | null = null;
+      if (tradedHist.length >= 6) {
+        const base5 = tradedHist[tradedHist.length - 6]?.close;
         if (base5 && base5 > 0) {
-          ret5dSum += ((r.closePrice - base5) / base5) * 100;
+          stockRet5d = ((r.closePrice - base5) / base5) * 100;
+          ret5dSum += stockRet5d;
           ret5dCount++;
         }
+        if (tradedHist.length >= 11) {
+          const base10 = tradedHist[tradedHist.length - 11]?.close;
+          if (base10 && base10 > 0 && base5 && base5 > 0) {
+            prior5dSum += ((base5 - base10) / base10) * 100;
+            prior5dCount++;
+          }
+        }
+      }
+
+      // Per-stock 30D bulk/block deal net flow & QoQ FII/DII increase check
+      let stockBulkNet: number | null = null;
+      if (bulkDealsBySymbol) {
+        const bulkSummary = getBulkBlock30DSummaryForSymbol(
+          r.symbol,
+          undefined,
+          this.latestSessionDate,
+          bulkDealsBySymbol
+        );
+        if (bulkSummary.totalDeals > 0) {
+          stockBulkNet = bulkSummary.netValueCr;
+          bulkNetCr30DSum += bulkSummary.netValueCr;
+          bulkDealsCount30D += bulkSummary.totalDeals;
+        }
+      }
+
+      let fiiDiiRising = false;
+      const fund = this.fundamentalsBySymbol.get(r.symbol.toUpperCase());
+      if (fund?.shareholdingQuarters && fund.shareholdingQuarters.length >= 2) {
+        const sortedQ = [...fund.shareholdingQuarters].sort(
+          (a, b) => parseQuarterKey(a.period ?? '') - parseQuarterKey(b.period ?? '')
+        );
+        const prevQ = sortedQ[sortedQ.length - 2];
+        const currQ = sortedQ[sortedQ.length - 1];
+        const fiiDelta =
+          currQ.fiiPct !== null && currQ.fiiPct !== undefined &&
+          prevQ.fiiPct !== null && prevQ.fiiPct !== undefined
+            ? currQ.fiiPct - prevQ.fiiPct
+            : 0;
+        const diiDelta =
+          currQ.diiPct !== null && currQ.diiPct !== undefined &&
+          prevQ.diiPct !== null && prevQ.diiPct !== undefined
+            ? currQ.diiPct - prevQ.diiPct
+            : 0;
+        if (fiiDelta + diiDelta > 0.05) {
+          fiiDiiRising = true;
+          fiiDiiRisingStocksCount++;
+        }
+      }
+
+      if (r.liquidityPass) {
+        const tierPts =
+          r.swingTier === 'TIER_1_READY' ? 40 : r.swingTier === 'TIER_2_ACCUMULATION' ? 25 : r.swingTier === 'TIER_3_RVOL_WATCH' ? 12 : 0;
+        const delivPts = r.deliveryCategory === 'A_AND_B' ? 20 : r.deliveryCategory !== 'NONE' ? 10 : (r.delivPer ?? 0) >= 50 ? 6 : 0;
+        const retPts = stockRet5d !== null ? Math.max(-25, Math.min(25, stockRet5d * 2.5)) : chg * 2;
+        const rvolPts = r.rvol !== null ? Math.min(15, Math.max(0, (r.rvol - 1) * 6)) : 0;
+        const instPts = (fiiDiiRising ? 10 : 0) + (stockBulkNet !== null && stockBulkNet > 0 ? 12 : stockBulkNet !== null && stockBulkNet < 0 ? -10 : 0);
+        const inflowScore = tierPts + delivPts + retPts + rvolPts + instPts;
+
+        const negRetPts = stockRet5d !== null && stockRet5d < 0 ? Math.abs(stockRet5d) * 3 : chg < 0 ? Math.abs(chg) * 2 : 0;
+        const distPts = r.delivQtyRatio !== null && r.delivQtyRatio >= 1.2 && chg < 0 ? 15 : 0;
+        const bulkSellPts = stockBulkNet !== null && stockBulkNet < 0 ? 15 : 0;
+        const outflowScore = negRetPts + distPts + bulkSellPts + ((r.rvol ?? 0) >= 1.3 && (stockRet5d ?? chg) < 0 ? 10 : 0);
+
+        flowCandidates.push({
+          row: r,
+          ret5dPct: stockRet5d !== null ? Number(stockRet5d.toFixed(2)) : null,
+          bulkNetCr30D: stockBulkNet,
+          fiiDiiRising,
+          inflowScore,
+          outflowScore,
+        });
       }
       if (hist && hist.length > 0) {
         for (const pt of hist) {
@@ -5453,6 +5571,11 @@ export class NsePipelineEngine {
 
     const avgChangePct = chgCount > 0 ? chgSum / chgCount : 0;
     const avg5dReturnPct = ret5dCount > 0 ? ret5dSum / ret5dCount : null;
+    const prior5dReturnPct = prior5dCount > 0 ? prior5dSum / prior5dCount : null;
+    const weeklyMomentumShiftPct =
+      avg5dReturnPct !== null && prior5dReturnPct !== null
+        ? Number((avg5dReturnPct - prior5dReturnPct).toFixed(2))
+        : null;
     const avgDeliveryPct = delivCount > 0 ? delivSum / delivCount : 0;
     const avgRvol = rvolCount > 0 ? rvolSum / rvolCount : null;
 
@@ -5482,6 +5605,32 @@ export class NsePipelineEngine {
             ? 'NEUTRAL'
             : 'LAGGING';
 
+    const mapFlowStock = (c: StockFlowCandidate): SectorMoneyFlowStock => ({
+      symbol: c.row.symbol,
+      companyName: c.row.companyName || c.row.symbol,
+      closePrice: c.row.closePrice,
+      changePct: c.row.changePct,
+      ret5dPct: c.ret5dPct,
+      delivPer: c.row.delivPer,
+      rvol: c.row.rvol,
+      swingTier: c.row.swingTier,
+      deliveryCategory: c.row.deliveryCategory,
+      bulkNetCr30D: c.bulkNetCr30D,
+      fiiDiiRising: c.fiiDiiRising,
+    });
+
+    const topInflowStocks = flowCandidates
+      .filter((c) => (c.ret5dPct !== null ? c.ret5dPct > 0 : (c.row.changePct ?? 0) > 0) || c.row.swingTier === 'TIER_1_READY' || c.row.swingTier === 'TIER_2_ACCUMULATION')
+      .sort((a, b) => b.inflowScore - a.inflowScore)
+      .slice(0, 4)
+      .map(mapFlowStock);
+
+    const topOutflowStocks = flowCandidates
+      .filter((c) => (c.ret5dPct !== null ? c.ret5dPct < 0 : (c.row.changePct ?? 0) < 0) || (c.bulkNetCr30D !== null && c.bulkNetCr30D < 0))
+      .sort((a, b) => b.outflowScore - a.outflowScore)
+      .slice(0, 3)
+      .map(mapFlowStock);
+
     return {
       sector,
       stockCount: list.length,
@@ -5491,6 +5640,8 @@ export class NsePipelineEngine {
       breadthPct,
       avgChangePct: Number(avgChangePct.toFixed(2)),
       avg5dReturnPct: avg5dReturnPct !== null ? Number(avg5dReturnPct.toFixed(2)) : null,
+      prior5dReturnPct: prior5dReturnPct !== null ? Number(prior5dReturnPct.toFixed(2)) : null,
+      weeklyMomentumShiftPct,
       avgDeliveryPct: Number(avgDeliveryPct.toFixed(1)),
       deliveryTrend30d,
       delivery30dAvg,
@@ -5515,10 +5666,22 @@ export class NsePipelineEngine {
       tier2Count,
       rotationScore,
       regime,
+      bulkNetCr30D: bulkDealsCount30D > 0 ? Number(bulkNetCr30DSum.toFixed(2)) : null,
+      bulkDealsCount30D,
+      fiiDiiRisingStocksCount,
+      topInflowStocks,
+      topOutflowStocks,
     };
   }
 
   private computeSectorSentiment(): SectorSentimentItem[] {
+    const bulkStore = loadBulkBlockStore();
+    const bulkDealsBySymbol = groupBulkBlockDealsBySymbol(
+      bulkStore.deals,
+      this.latestSessionDate,
+      30
+    );
+
     const bySector = new Map<string, ScreenerRow[]>();
     const seenBySector = new Map<string, Set<string>>();
     const ipoList: ScreenerRow[] = [];
@@ -5550,11 +5713,11 @@ export class NsePipelineEngine {
     const items: SectorSentimentItem[] = [];
     for (const [sector, list] of bySector.entries()) {
       if (list.length < 3) continue;
-      items.push(this.buildSectorSentimentItem(sector, list));
+      items.push(this.buildSectorSentimentItem(sector, list, bulkDealsBySymbol));
     }
 
     if (ipoList.length >= 3) {
-      items.push(this.buildSectorSentimentItem('IPO / Recent Listings', ipoList));
+      items.push(this.buildSectorSentimentItem('IPO / Recent Listings', ipoList, bulkDealsBySymbol));
     }
 
     return items.sort((a, b) => b.rotationScore - a.rotationScore);
@@ -6397,8 +6560,24 @@ export class NsePipelineEngine {
       }
     }
 
+    const root = this.getRootDir();
+    const freshCatEvents = loadCachedCatalystEventsBySymbol(root).get(sym) ?? [];
+    const freshNewsEvents = loadCachedStockNewsEventsBySymbol(root).get(sym) ?? [];
+    const combinedCatalystEvents =
+      freshCatEvents.length > 0 || freshNewsEvents.length > 0
+        ? [...freshCatEvents, ...freshNewsEvents]
+        : this.catalystEventsBySymbol.get(sym);
+    const liveCatalystWinRate = computeHistoricalCatalystWinRate(
+      combinedCatalystEvents,
+      selectedSeriesHistory
+    );
+    const summaryWithCatalyst: ScreenerRow = {
+      ...summary,
+      catalystWinRate: liveCatalystWinRate,
+    };
+
     return {
-      summary,
+      summary: summaryWithCatalyst,
       history: historyWithMa,
       fundamentals: fund ?? this.recomputeChecks(this.emptyFundamentalProfile(sym)),
       xbrlFilings: this.xbrlBySymbol.get(sym) ?? [],

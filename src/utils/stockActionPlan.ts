@@ -179,7 +179,7 @@ export function deriveStockActionPlan(
   // indicator levels from the closing price when EMA21 is unavailable.
   const buyZoneLow =
     anchorPrice !== null && ema21 !== null
-      ? round2(Math.min(anchorPrice, ema21))
+      ? round2(Math.max(ema21 * 0.985, Math.min(anchorPrice, ema21)))
       : null;
 
   const buyZoneHigh = ema21 !== null ? round2(ema21 * 1.025) : null;
@@ -217,7 +217,7 @@ export function deriveStockActionPlan(
 
   const anchorRiskPerShare =
     anchorPrice !== null && stopLoss !== null && anchorPrice > stopLoss
-      ? Math.max(0.5, anchorPrice - stopLoss)
+      ? Math.max(0.05, anchorPrice - stopLoss)
       : null;
 
   const targetPrice =
@@ -245,25 +245,25 @@ export function deriveStockActionPlan(
         )
       : null;
 
-  // R:R must use the actual entry-to-stop distance; the ₹0.50 floor belongs only to target construction.
+  // R:R uses the actual live entry-to-stop distance and returns null if live price already exceeded target.
   const liveRiskPerShare =
     refPrice !== null && stopLoss !== null && refPrice > stopLoss
       ? refPrice - stopLoss
       : null;
 
   const rewardRiskRatio =
-    refPrice !== null && targetPrice !== null && liveRiskPerShare !== null
-      ? roundRewardRiskRatio(Math.max(0, (targetPrice - refPrice) / liveRiskPerShare))
+    refPrice !== null && targetPrice !== null && targetPrice > refPrice && liveRiskPerShare !== null
+      ? roundRewardRiskRatio((targetPrice - refPrice) / liveRiskPerShare)
       : null;
 
   const target1RewardRisk =
-    refPrice !== null && target1Price !== null && liveRiskPerShare !== null
-      ? roundRewardRiskRatio(Math.max(0, (target1Price - refPrice) / liveRiskPerShare))
+    refPrice !== null && target1Price !== null && target1Price > refPrice && liveRiskPerShare !== null
+      ? roundRewardRiskRatio((target1Price - refPrice) / liveRiskPerShare)
       : null;
 
   const target2RewardRisk =
-    refPrice !== null && target2Price !== null && liveRiskPerShare !== null
-      ? roundRewardRiskRatio(Math.max(0, (target2Price - refPrice) / liveRiskPerShare))
+    refPrice !== null && target2Price !== null && target2Price > refPrice && liveRiskPerShare !== null
+      ? roundRewardRiskRatio((target2Price - refPrice) / liveRiskPerShare)
       : null;
 
   const isOverextended = hasLivePrice

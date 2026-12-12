@@ -44,6 +44,8 @@ export interface ChartSessionMeta {
   high: number;
   low: number;
   close: number;
+  prevClose?: number | null;
+  changePct?: number | null;
   volume: number | null;
   delivPer: number | null;
   turnoverLacs: number | null;
@@ -80,12 +82,14 @@ export interface CandlestickPriceLevels {
   uTurnTarget?: number | null;
   uTurnStopLoss?: number | null;
   sourceLabel?: string | null;
+  isReferenceEntryZone?: boolean;
 }
 
 export interface NormalizedCandlestickLevels {
   entryLow: number | null;
   entryHigh: number | null;
   hasEntryBand: boolean;
+  isReferenceEntryZone: boolean;
   maxChaseCap: number | null;
   stopLoss: number | null;
   target1: number | null;
@@ -525,12 +529,16 @@ export function buildBhavcopyCandlestickDataset(
     if (barEma21 !== null) ema21.push({ time: bar.date, value: barEma21 });
     if (barEma44 !== null) ema44.push({ time: bar.date, value: barEma44 });
     if (barEma50 !== null) ema50.push({ time: bar.date, value: barEma50 });
+    const prevClose = idx > 0 ? sortedBars[idx - 1].close : null;
+    const changePct = prevClose !== null && prevClose > 0 ? ((close - prevClose) / prevClose) * 100 : null;
     metaByTime[bar.date] = {
       time: bar.date,
       open,
       high,
       low,
       close,
+      prevClose,
+      changePct,
       volume: barVolume,
       delivPer: isLiveProvisional
         ? null
@@ -564,7 +572,7 @@ export function normalizeCandlestickLevels(
   levels: CandlestickPriceLevels | null | undefined
 ): NormalizedCandlestickLevels {
   if (!levels) return {
-    entryLow: null, entryHigh: null, hasEntryBand: false, maxChaseCap: null,
+    entryLow: null, entryHigh: null, hasEntryBand: false, isReferenceEntryZone: false, maxChaseCap: null,
     stopLoss: null, target1: null, target1RewardRisk: null, target1Label: 'Target 1',
     target2: null, target2RewardRisk: null, target2Label: 'Target 2',
     uTurnTarget: null, uTurnStopLoss: null, sourceLabel: null, isMapped: false,
@@ -578,6 +586,7 @@ export function normalizeCandlestickLevels(
     entryHigh = Math.max(rawLow, rawHigh);
   } else if (rawLow !== null) entryHigh = rawLow;
   const hasEntryBand = entryLow !== null && entryHigh !== null && Math.abs(entryHigh - entryLow) >= 0.05;
+  const isReferenceEntryZone = Boolean(levels.isReferenceEntryZone);
   const entryFloor = entryLow ?? entryHigh;
   const entryCeiling = entryHigh ?? entryLow;
   const rawStopLoss = sanitizePositive(levels.stopLoss);
@@ -596,7 +605,7 @@ export function normalizeCandlestickLevels(
   const target2RewardRisk = target2 !== null ? sanitizePositiveRatio(levels.target2RewardRisk) : null;
   const isMapped = Boolean(entryLow !== null || entryHigh !== null || stopLoss !== null || target1 !== null || target2 !== null);
   return {
-    entryLow, entryHigh, hasEntryBand, maxChaseCap, stopLoss, target1, target1RewardRisk,
+    entryLow, entryHigh, hasEntryBand, isReferenceEntryZone, maxChaseCap, stopLoss, target1, target1RewardRisk,
     target1Label: `Target 1${formatRatioTag(target1RewardRisk)}`,
     target2, target2RewardRisk, target2Label: `Target 2${formatRatioTag(target2RewardRisk)}`,
     uTurnTarget, uTurnStopLoss, sourceLabel: levels.sourceLabel ?? null, isMapped,
@@ -607,7 +616,11 @@ export function computeCandlestickAutoscaleRange(
   baseRange: { minValue: number; maxValue: number } | null | undefined,
   candles: ReadonlyArray<CandlePoint>,
   levels: NormalizedCandlestickLevels,
-  includeLevels: boolean
+  includeLevels: boolean,
+  zones?: {
+    supportZone?: { low: number; high: number } | null;
+    resistanceZone?: { low: number; high: number } | null;
+  }
 ): { minValue: number; maxValue: number } | null {
   let minValue =
     baseRange && Number.isFinite(baseRange.minValue)
@@ -618,40 +631,72 @@ export function computeCandlestickAutoscaleRange(
       ? baseRange.maxValue
       : Number.NEGATIVE_INFINITY;
 
+  let candleMin = Number.POSITIVE_INFINITY;
+  let candleMax = Number.NEGATIVE_INFINITY;
+  for (const c of candles) {
+    if (c.low < candleMin) candleMin = c.low;
+    if (c.high > candleMax) candleMax = c.high;
+  }
+
   if (!Number.isFinite(minValue) || !Number.isFinite(maxValue)) {
-    for (const c of candles) {
-      if (c.low < minValue) minValue = c.low;
-      if (c.high > maxValue) maxValue = c.high;
-    }
+    minValue = candleMin;
+    maxValue = candleMax;
   }
 
   if (!Number.isFinite(minValue) || !Number.isFinite(maxValue)) {
     return null;
   }
 
-  if (includeLevels && levels.isMapped) {
-    const mappedPrices = [
-      levels.entryLow,
-      levels.entryHigh,
-      levels.maxChaseCap,
-      levels.stopLoss,
-      levels.target1,
-      levels.target2,
-      levels.uTurnTarget,
-      levels.uTurnStopLoss,
-    ].filter((p): p is number => typeof p === 'number' && Number.isFinite(p) && p > 0);
+  if (includeLevels) {
+    const mappedPrices: number[] = [];
 
-    for (const p of mappedPrices) {
-      if (p < minValue) minValue = p;
-      if (p > maxValue) maxValue = p;
+    if (levels.isMapped) {
+      for (const p of [
+        levels.entryLow,
+        levels.entryHigh,
+        levels.maxChaseCap,
+        levels.stopLoss,
+        levels.target1,
+        levels.target2,
+        levels.uTurnTarget,
+        levels.uTurnStopLoss,
+      ]) {
+        if (typeof p === 'number' && Number.isFinite(p) && p > 0) {
+          mappedPrices.push(p);
+        }
+      }
     }
 
-    const span = Math.max(0.5, maxValue - minValue);
-    const pad = span * 0.03;
-    return {
-      minValue: Math.max(0.05, Number((minValue - pad).toFixed(2))),
-      maxValue: Number((maxValue + pad).toFixed(2)),
-    };
+    const minBound = Number.isFinite(candleMin) ? candleMin * 0.35 : 0;
+    const maxBound = Number.isFinite(candleMax) ? candleMax * 2.5 : Number.POSITIVE_INFINITY;
+    for (const z of [zones?.supportZone, zones?.resistanceZone]) {
+      if (!z) continue;
+      for (const p of [z.low, z.high]) {
+        if (
+          typeof p === 'number' &&
+          Number.isFinite(p) &&
+          p > 0 &&
+          p >= minBound &&
+          p <= maxBound
+        ) {
+          mappedPrices.push(p);
+        }
+      }
+    }
+
+    if (mappedPrices.length > 0) {
+      for (const p of mappedPrices) {
+        if (p < minValue) minValue = p;
+        if (p > maxValue) maxValue = p;
+      }
+
+      const span = Math.max(0.5, maxValue - minValue);
+      const pad = span * 0.03;
+      return {
+        minValue: Math.max(0.05, Number((minValue - pad).toFixed(2))),
+        maxValue: Number((maxValue + pad).toFixed(2)),
+      };
+    }
   }
 
   return { minValue, maxValue };
@@ -661,9 +706,11 @@ export function fromStockActionPlan(
   plan: StockActionPlan | null | undefined
 ): CandlestickPriceLevels {
   if (!plan || plan.stance === 'AVOID') {
+    const refLow = sanitizePositive(plan?.buyZoneLow);
+    const refHigh = sanitizePositive(plan?.buyZoneHigh);
     return {
-      buyZoneLow: null,
-      buyZoneHigh: null,
+      buyZoneLow: refLow,
+      buyZoneHigh: refHigh,
       maxChaseCap: null,
       stopLoss: null,
       target1: null,
@@ -672,7 +719,8 @@ export function fromStockActionPlan(
       target2RewardRisk: null,
       uTurnTarget: plan?.uTurnTarget ?? null,
       uTurnStopLoss: plan?.uTurnStopLoss ?? null,
-      sourceLabel: 'NSE V8 Plan',
+      sourceLabel: plan ? 'Ref EMA21 Zone (Avoid)' : 'NSE V8 Plan',
+      isReferenceEntryZone: Boolean(plan && (refLow !== null || refHigh !== null)),
     };
   }
   return {
@@ -687,6 +735,7 @@ export function fromStockActionPlan(
     uTurnTarget: plan.uTurnTarget,
     uTurnStopLoss: plan.uTurnStopLoss,
     sourceLabel: 'NSE V8 Plan',
+    isReferenceEntryZone: false,
   };
 }
 

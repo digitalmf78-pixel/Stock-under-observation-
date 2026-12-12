@@ -460,6 +460,31 @@ describe('U-Turn upgraded anti-falling-knife, candle, momentum, and context guar
     assert.equal(brokenEval.status, 'BROKEN_DOWN');
     assert.ok(brokenEval.stopLoss !== null && brokenEval.latestClose < brokenEval.stopLoss);
   });
+
+  it('breaks Turnaround Top autoPeakPrice tautology by anchoring Peak P/E to baseline TTM EPS and projecting 2Q run-rate EPS', () => {
+    const dates = listTradingDays('2026-09-01', 25);
+    const history = makeRows(dates, (idx) => {
+      if (idx === 0) {
+        return { open: 1490, high: 1511, low: 1480, close: 1500, prevClose: 1485, volume: 100_000, delivPer: 55 };
+      }
+      const c = 1391.2;
+      return { open: c, high: c + 5, low: c - 5, close: c, prevClose: c, volume: 100_000, delivPer: 55 };
+    });
+
+    const topEval = evaluateTurnaroundTopConfirmation(history, {
+      symbol: 'CDSL',
+      epsQPrev: 5.62,
+      epsQCurr: 8.32,
+      epsTtmCurr: 24.16,
+      liveTrailingPE: 59.4,
+      marketSessionDates: dates,
+    });
+    assert.ok(topEval);
+    assert.equal(topEval.peakPeRatio, 62.54);
+    assert.equal(topEval.effectiveEps, 27.88);
+    assert.equal(topEval.topTargetPrice, 1743.62);
+    assert.notEqual(topEval.topTargetPrice, 1511);
+  });
 });
 
 

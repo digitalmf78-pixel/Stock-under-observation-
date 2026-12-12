@@ -60,6 +60,7 @@ import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
 import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
 import { deliveryPlotSegments, fromStockActionPlan, mergeLiveProvisionalCandle, selectLatestTradedSeriesHistory, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
+import { deriveStockChartZones, findLocalSwingSupport, findLocalSwingResistance } from '../utils/chartZones';
 import { calculateWilderAtrSeries } from '../utils/wilderAtr';
 import {
   detectRsiDivergences,
@@ -71,6 +72,13 @@ import {
   PRICE_ALERTS_STORAGE_KEY,
   PRICE_ALERTS_UPDATED_EVENT,
 } from '../utils/priceAlerts';
+import {
+  computeQuickPositionSizing,
+  loadSavedRiskProfile,
+  RISK_PROFILE_STORAGE_KEY,
+  RISK_PROFILE_UPDATED_EVENT,
+  saveRiskProfile,
+} from '../utils/riskCalculatorPrefill';
 
 type DetailSectionTab = 'SETUP' | 'FUNDAMENTALS' | 'NEWS_PEERS' | 'EXECUTION';
 
@@ -135,10 +143,25 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     'CANDLESTICK' | 'PRICE_DELIV' | 'VOLATILITY_ATR' | 'RSI_DIVERGENCE'
   >('CANDLESTICK');
   const [preferOverridePlan, setPreferOverridePlan] = useState(true);
+  const [quickRiskProfile, setQuickRiskProfile] = useState(() => loadSavedRiskProfile());
+  const [quickSizingSource, setQuickSizingSource] = useState<'ACTION_PLAN' | 'VALUATION_ZONE'>('ACTION_PLAN');
 
   useEffect(() => {
     setPreferOverridePlan(true);
   }, [symbol, chartPlanOverride]);
+
+  useEffect(() => {
+    const syncProfile = () => setQuickRiskProfile(loadSavedRiskProfile());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === RISK_PROFILE_STORAGE_KEY) syncProfile();
+    };
+    window.addEventListener(RISK_PROFILE_UPDATED_EVENT, syncProfile);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(RISK_PROFILE_UPDATED_EVENT, syncProfile);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const chartHistory = useMemo(
     () => (data ? selectLatestTradedSeriesHistory(data.history) : []),
@@ -204,6 +227,30 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     (!botAnalysis.series || botAnalysis.series === data.summary.series)
       ? botAnalysis.periodicAnalysis.supportResistance : null;
 
+  const localSR = useMemo(() => {
+    if (!data || !chartHistory || chartHistory.length < 5) return null;
+    const close = activeReferencePrice ?? data.summary.closePrice;
+    if (!close || close <= 0) return null;
+    return {
+      nearestSupport: findLocalSwingSupport(close, chartHistory),
+      nearestResistance: findLocalSwingResistance(close, chartHistory),
+    };
+  }, [data, chartHistory, activeReferencePrice]);
+
+  const effectiveSupport = chartSR?.nearestSupport ?? localSR?.nearestSupport ?? null;
+  const effectiveResistance = chartSR?.nearestResistance ?? localSR?.nearestResistance ?? null;
+
+  const valuationZones = useMemo(() => {
+    if (!data) return null;
+    return deriveStockChartZones({
+      summary: data.summary,
+      fundamentals: data.fundamentals,
+      history: chartHistory,
+      nearestSupport: effectiveSupport,
+      nearestResistance: effectiveResistance,
+    });
+  }, [data, chartHistory, effectiveSupport, effectiveResistance]);
+
   const candlestickLevels = useMemo(
     () =>
       activeOverride && preferOverridePlan
@@ -211,6 +258,69 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         : fromStockActionPlan(actionPlan),
     [activeOverride, preferOverridePlan, actionPlan]
   );
+
+  const actionPlanSizingInputs = useMemo(() => {
+    if (
+      actionPlan &&
+      isValidLongRiskPlan(actionPlan) &&
+      actionPlan.refPrice !== null &&
+      actionPlan.stopLoss !== null &&
+      actionPlan.targetPrice !== null
+    ) {
+      return {
+        label: 'Active Trade Plan',
+        entryPrice: actionPlan.refPrice,
+        stopLoss: actionPlan.stopLoss,
+        targetPrice: actionPlan.target1Price ?? actionPlan.targetPrice,
+      };
+    }
+    return null;
+  }, [actionPlan]);
+
+  const valuationZoneSizingInputs = useMemo(() => {
+    if (!valuationZones || activeReferencePrice === null) return null;
+    const entryPrice = Number(activeReferencePrice.toFixed(2));
+    const zoneStop =
+      entryPrice > valuationZones.supportZone.low
+        ? valuationZones.supportZone.low
+        : Number((valuationZones.supportZone.low * 0.96).toFixed(2));
+    const zoneTarget = valuationZones.resistanceZone.low;
+    if (entryPrice <= zoneStop || zoneTarget <= entryPrice) return null;
+    return {
+      label:
+        valuationZones.supportZone.basis === 'TECHNICAL_EOD'
+          ? 'EOD Zone (Support→Peak)'
+          : 'Valuation Zone (Green→Red)',
+      entryPrice,
+      stopLoss: zoneStop,
+      targetPrice: zoneTarget,
+    };
+  }, [valuationZones, activeReferencePrice]);
+
+  const resolvedQuickSizingSource =
+    quickSizingSource === 'VALUATION_ZONE' && valuationZoneSizingInputs
+      ? 'VALUATION_ZONE'
+      : actionPlanSizingInputs
+        ? 'ACTION_PLAN'
+        : valuationZoneSizingInputs
+          ? 'VALUATION_ZONE'
+          : 'ACTION_PLAN';
+
+  const activeQuickPlan =
+    resolvedQuickSizingSource === 'VALUATION_ZONE'
+      ? valuationZoneSizingInputs
+      : actionPlanSizingInputs;
+
+  const quickSizingResult = useMemo(() => {
+    if (!activeQuickPlan) return null;
+    return computeQuickPositionSizing({
+      capitalInr: quickRiskProfile.capitalInr,
+      riskPct: quickRiskProfile.riskPct,
+      entryPrice: activeQuickPlan.entryPrice,
+      stopLoss: activeQuickPlan.stopLoss,
+      targetPrice: activeQuickPlan.targetPrice,
+    });
+  }, [activeQuickPlan, quickRiskProfile]);
 
   useEffect(() => {
     const syncAlertCount = () => {
@@ -1254,6 +1364,14 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 symbol={data.summary.symbol}
                 currentPrice={activeReferencePrice}
                 suggestedStopLoss={actionPlan?.stopLoss ?? data.summary.suggestedStopLoss}
+                supportZone={valuationZones?.supportZone}
+                resistanceZone={valuationZones?.resistanceZone}
+                entryZone={
+                  actionPlan
+                    ? { low: actionPlan.buyZoneLow, high: actionPlan.buyZoneHigh }
+                    : null
+                }
+                suggestedTarget={actionPlan?.target1Price ?? actionPlan?.targetPrice ?? null}
                 onClose={() => setAlertPanelOpen(false)}
               />
             </div>
@@ -1285,6 +1403,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             fundamentals={data.fundamentals}
             phase5Accumulation={data.phase5Accumulation}
             catalystData={catalystData}
+            deliveryCategory={data.summary.deliveryCategory}
+            swingTier={data.summary.swingTier}
           />
 
           {/* Plain-Language Decision Brief (Hinglish default | हिंदी | English) */}
@@ -1449,7 +1569,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
               {chartOverlayMode === 'CANDLESTICK' ? (
                 <>
-                {!chartSR && (
+                {!chartSR && !localSR?.nearestSupport && (
                   <button type="button" className="text-xs text-indigo-700 underline"
                     onClick={() => {
                       setActiveSectionTab('EXECUTION');
@@ -1462,8 +1582,10 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   symbol={data.summary.symbol}
                   history={chartHistoryWithLiveCandle}
                   levels={candlestickLevels}
-                  support={chartSR?.nearestSupport}
-                  resistance={chartSR?.nearestResistance}
+                  support={effectiveSupport}
+                  resistance={effectiveResistance}
+                  supportZone={valuationZones?.supportZone}
+                  resistanceZone={valuationZones?.resistanceZone}
                   onRefreshLiveCandle={() => void loadLiveQuote(data.summary.symbol, true)}
                   liveCandleRefreshing={liveQuoteLoading}
                 />
@@ -2137,6 +2259,180 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               )}
                 </>
               ) : null}
+
+              {/* Inline Automated Risk:Reward & Position Sizing Strip (Synced with Risk Calculator) */}
+              <div className="mt-4 pt-3.5 border-t border-slate-200/90 flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                      <Calculator className="w-3.5 h-3.5 text-blue-700" />
+                      Quick Position Sizer &amp; Risk:Reward
+                    </span>
+                    {actionPlanSizingInputs && valuationZoneSizingInputs && (
+                      <div className="inline-flex items-center rounded border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setQuickSizingSource('ACTION_PLAN')}
+                          className={`px-2 py-0.5 rounded font-medium transition-colors ${
+                            resolvedQuickSizingSource === 'ACTION_PLAN'
+                              ? 'bg-slate-900 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Trade Plan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setQuickSizingSource('VALUATION_ZONE')}
+                          className={`px-2 py-0.5 rounded font-medium transition-colors ${
+                            resolvedQuickSizingSource === 'VALUATION_ZONE'
+                              ? 'bg-emerald-700 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          Green→Red Zone
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                      <span>Capital (₹)</span>
+                      <input
+                        type="number"
+                        min={1000}
+                        step={25000}
+                        value={quickRiskProfile.capitalInr}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setQuickRiskProfile((prev) => ({
+                            ...prev,
+                            capitalInr: Number.isFinite(val) ? val : prev.capitalInr,
+                          }));
+                          if (Number.isFinite(val) && val >= 1000) {
+                            saveRiskProfile({ capitalInr: val });
+                          }
+                        }}
+                        className="w-28 px-2 py-1 font-mono text-xs bg-slate-50 border border-slate-200 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1 text-[11px] text-slate-600">
+                      <span>Risk (%)</span>
+                      <input
+                        type="number"
+                        min={0.1}
+                        max={25}
+                        step={0.25}
+                        value={quickRiskProfile.riskPct}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          setQuickRiskProfile((prev) => ({
+                            ...prev,
+                            riskPct: Number.isFinite(val) ? val : prev.riskPct,
+                          }));
+                          if (Number.isFinite(val) && val > 0 && val <= 25) {
+                            saveRiskProfile({ riskPct: val });
+                          }
+                        }}
+                        className="w-16 px-2 py-1 font-mono text-xs bg-slate-50 border border-slate-200 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!activeQuickPlan}
+                      onClick={() => {
+                        if (!activeQuickPlan) return;
+                        onSendToRisk(
+                          data.summary.symbol,
+                          activeQuickPlan.entryPrice,
+                          activeQuickPlan.stopLoss,
+                          activeQuickPlan.targetPrice
+                        );
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 border border-blue-200 rounded transition-colors whitespace-nowrap"
+                    >
+                      Full Risk Calculator →
+                    </button>
+                  </div>
+                </div>
+
+                {activeQuickPlan && quickSizingResult && quickSizingResult.valid ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 px-3 py-2.5 bg-slate-50 border border-slate-200/80 rounded-md text-xs font-mono tabular-nums">
+                    <div>
+                      <div className="text-[10px] font-sans text-slate-500">Entry / Stop</div>
+                      <div className="font-semibold text-slate-900 mt-0.5">
+                        ₹{activeQuickPlan.entryPrice.toFixed(2)} /{' '}
+                        <span className="text-rose-700">₹{activeQuickPlan.stopLoss.toFixed(2)}</span>
+                      </div>
+                      <div className="text-[10px] text-rose-700">
+                        -{quickSizingResult.stopDistancePct.toFixed(2)}% stop
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-sans text-slate-500">Target ({activeQuickPlan.label})</div>
+                      <div className="font-semibold text-emerald-800 mt-0.5">
+                        {activeQuickPlan.targetPrice !== null
+                          ? `₹${activeQuickPlan.targetPrice.toFixed(2)}`
+                          : 'N/A'}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {quickSizingResult.expectedProfitInr !== null
+                          ? `+₹${Math.round(quickSizingResult.expectedProfitInr).toLocaleString('en-IN')} est.`
+                          : 'No target set'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-sans text-slate-500">Reward : Risk</div>
+                      <div
+                        className={`font-semibold mt-0.5 ${
+                          quickSizingResult.rewardRiskRatio !== null && quickSizingResult.rewardRiskRatio >= 2
+                            ? 'text-emerald-700'
+                            : quickSizingResult.rewardRiskRatio !== null && quickSizingResult.rewardRiskRatio >= 1.5
+                              ? 'text-amber-700'
+                              : 'text-rose-700'
+                        }`}
+                      >
+                        {quickSizingResult.rewardRiskRatio !== null
+                          ? `1 : ${quickSizingResult.rewardRiskRatio.toFixed(2)}`
+                          : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-sans text-slate-500">Qty (Shares)</div>
+                      <div className="font-bold text-slate-900 mt-0.5">
+                        {quickSizingResult.shares.toLocaleString('en-IN')}
+                      </div>
+                      {quickSizingResult.cappedBySinglePosition && (
+                        <div className="text-[10px] font-sans text-amber-700">15% cap applied</div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-sans text-slate-500">Allocation</div>
+                      <div className="font-semibold text-slate-900 mt-0.5">
+                        ₹{Math.round(quickSizingResult.allocationInr).toLocaleString('en-IN')}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {quickSizingResult.allocationPctOfCapital.toFixed(1)}% of capital
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-sans text-slate-500">Max Risk (₹)</div>
+                      <div className="font-semibold text-rose-700 mt-0.5">
+                        ₹{Math.round(quickSizingResult.actualRiskInr).toLocaleString('en-IN')}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        Budget ₹{Math.round(quickSizingResult.riskBudgetInr).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-3 py-2 bg-amber-50/70 border border-amber-200 rounded text-[11px] text-amber-900">
+                    {quickSizingResult?.reason ||
+                      'Position sizing inactive: current setup does not have a valid Entry > Stop-Loss long risk plan.'}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -2850,6 +3146,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           <UpcomingEventsNewsPanel
             symbol={data.summary.symbol}
             data={catalystData}
+            catalystWinRate={data.summary.catalystWinRate ?? null}
             loading={catalystLoading}
             error={catalystError}
             onRefresh={() => void loadCatalysts(data.summary.symbol, true)}

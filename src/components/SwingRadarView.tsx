@@ -39,6 +39,7 @@ import type { ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import { executePaperBuy } from '../utils/paperTradeClient';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { evaluatePriceAlerts } from '../utils/priceAlerts';
 import { APP_LANGUAGE_OPTIONS, useAppLanguage } from '../utils/appLanguage';
 import {
   getSwingRadarUiStrings,
@@ -178,6 +179,13 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
         if (request !== generation.current) return;
         if (!quotes || symbols.some(symbol => !quotes[symbol])) throw new Error('Incomplete quote response');
         setLiveQuotes(prev => ({ ...prev, ...quotes }));
+        const livePriceSnap: Record<string, number> = {};
+        for (const [qSym, qObj] of Object.entries(quotes)) {
+          if (qObj?.available && typeof qObj.livePrice === 'number' && qObj.livePrice > 0) {
+            livePriceSnap[qSym] = qObj.livePrice;
+          }
+        }
+        evaluatePriceAlerts(livePriceSnap);
       }
       setLiveCheckedAt(new Date().toLocaleTimeString('en-IN', { hour12: false, timeZone: 'Asia/Kolkata' }));
     } catch (err) {
@@ -973,6 +981,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
             return (
               <div
                 key={item.symbol}
+                style={{ contentVisibility: 'auto', containIntrinsicSize: '0 280px' }}
                 className="bg-white rounded-xl border border-slate-200 shadow-xs hover:border-slate-300 transition-all overflow-hidden"
               >
                 {/* Card Header Strip */}

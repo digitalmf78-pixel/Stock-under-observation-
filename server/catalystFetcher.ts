@@ -171,7 +171,7 @@ export async function upsertCatalystOfficialDates(
   });
 }
 
-function loadBulkBlockStore(throwOnCorruptWithoutBackup = false): BulkBlockStoreFile {
+export function loadBulkBlockStore(throwOnCorruptWithoutBackup = false): BulkBlockStoreFile {
   const file = bulkBlockStorePath();
   const parsed = readJsonSafe<Partial<BulkBlockStoreFile>>(file, {}, {
     validate: (v): v is Partial<BulkBlockStoreFile> => isPlainRecord(v),

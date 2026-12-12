@@ -28,12 +28,21 @@ import {
 
 export type { CandlestickPriceLevels } from '../utils/bhavcopyChartData';
 
+interface ChartZoneBandProp {
+  low: number;
+  high: number;
+  basis?: 'NSE_BSE_EPS' | 'TECHNICAL_EOD';
+  label?: string;
+}
+
 interface BhavcopyCandlestickChartProps {
   symbol: string;
   history: ReadonlyArray<HistoryBarWithIndicators>;
   levels: CandlestickPriceLevels;
   support?: number | null;
   resistance?: number | null;
+  supportZone?: ChartZoneBandProp | null;
+  resistanceZone?: ChartZoneBandProp | null;
   height?: number;
   onRefreshLiveCandle?: () => void;
   liveCandleRefreshing?: boolean;
@@ -54,7 +63,10 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   symbol,
   history,
   levels,
-  support, resistance,
+  support,
+  resistance,
+  supportZone,
+  resistanceZone,
   height = 380,
   onRefreshLiveCandle,
   liveCandleRefreshing = false,
@@ -149,24 +161,77 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
 
     chartRef.current = chart;
 
-    // Render shaded Entry Zone band beneath candlesticks when Entry Low & High form a valid band
+    // Render shaded Green Zone band (U-Turn Support Floor)
+    if (showLevels && supportZone && supportZone.low > 0 && supportZone.high > 0) {
+      const greenZoneSeries = chart.addSeries(BaselineSeries, {
+        baseValue: { type: 'price', price: supportZone.low },
+        relativeGradient: false,
+        topFillColor1: 'rgba(16, 185, 129, 0.16)',
+        topFillColor2: 'rgba(16, 185, 129, 0.10)',
+        topLineColor: 'rgba(5, 150, 105, 0.45)',
+        bottomFillColor1: 'rgba(16, 185, 129, 0.0)',
+        bottomFillColor2: 'rgba(16, 185, 129, 0.0)',
+        bottomLineColor: 'rgba(5, 150, 105, 0.0)',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        crosshairMarkerVisible: false,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        autoscaleInfoProvider: () => null,
+      });
+      greenZoneSeries.setData(
+        dataset.candles.map((c) => ({
+          time: c.time,
+          value: supportZone.high,
+        }))
+      );
+    }
+
+    // Render shaded Red Zone band (Turnaround Top Ceiling)
+    if (showLevels && resistanceZone && resistanceZone.low > 0 && resistanceZone.high > 0) {
+      const redZoneSeries = chart.addSeries(BaselineSeries, {
+        baseValue: { type: 'price', price: resistanceZone.low },
+        relativeGradient: false,
+        topFillColor1: 'rgba(239, 68, 68, 0.16)',
+        topFillColor2: 'rgba(239, 68, 68, 0.10)',
+        topLineColor: 'rgba(220, 38, 38, 0.45)',
+        bottomFillColor1: 'rgba(239, 68, 68, 0.0)',
+        bottomFillColor2: 'rgba(239, 68, 68, 0.0)',
+        bottomLineColor: 'rgba(220, 38, 38, 0.0)',
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        crosshairMarkerVisible: false,
+        lastValueVisible: false,
+        priceLineVisible: false,
+        autoscaleInfoProvider: () => null,
+      });
+      redZoneSeries.setData(
+        dataset.candles.map((c) => ({
+          time: c.time,
+          value: resistanceZone.high,
+        }))
+      );
+    }
+
+    // Render shaded Entry Zone band beneath candlesticks when Entry Low & High form a valid band (Yellow)
     if (
       showLevels &&
       normalizedLevels.hasEntryBand &&
       normalizedLevels.entryLow !== null &&
       normalizedLevels.entryHigh !== null
     ) {
+      const isRef = normalizedLevels.isReferenceEntryZone;
       const entryZoneSeries = chart.addSeries(BaselineSeries, {
         baseValue: { type: 'price', price: normalizedLevels.entryLow },
         relativeGradient: false,
-        topFillColor1: 'rgba(16, 185, 129, 0.14)',
-        topFillColor2: 'rgba(16, 185, 129, 0.14)',
-        topLineColor: 'rgba(5, 150, 105, 0.35)',
-        bottomFillColor1: 'rgba(16, 185, 129, 0.0)',
-        bottomFillColor2: 'rgba(16, 185, 129, 0.0)',
-        bottomLineColor: 'rgba(5, 150, 105, 0.0)',
+        topFillColor1: isRef ? 'rgba(234, 179, 8, 0.14)' : 'rgba(234, 179, 8, 0.24)',
+        topFillColor2: isRef ? 'rgba(234, 179, 8, 0.08)' : 'rgba(234, 179, 8, 0.14)',
+        topLineColor: isRef ? 'rgba(202, 138, 4, 0.55)' : 'rgba(202, 138, 4, 0.78)',
+        bottomFillColor1: 'rgba(234, 179, 8, 0.0)',
+        bottomFillColor2: 'rgba(234, 179, 8, 0.0)',
+        bottomLineColor: 'rgba(202, 138, 4, 0.0)',
         lineWidth: 1,
-        lineStyle: LineStyle.Dotted,
+        lineStyle: isRef ? LineStyle.Dashed : LineStyle.Dotted,
         crosshairMarkerVisible: false,
         lastValueVisible: false,
         priceLineVisible: false,
@@ -197,7 +262,8 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
           base?.priceRange ?? null,
           dataset.candles,
           normalizedLevels,
-          showLevels
+          showLevels,
+          { supportZone, resistanceZone }
         );
         if (!expanded) return base;
         return {
@@ -301,14 +367,35 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
 
       addLevelLine(support, '#0F766E', 'S1', LineStyle.Dashed);
       addLevelLine(resistance, '#B45309', 'R1', LineStyle.Dashed);
+      if (supportZone && supportZone.low > 0 && supportZone.high > 0) {
+        addLevelLine(supportZone.low, '#059669', 'Green Zone Low', LineStyle.Dashed, 1);
+        addLevelLine(supportZone.high, '#10B981', 'Green Zone High', LineStyle.Dashed, 2);
+      }
+      if (resistanceZone && resistanceZone.low > 0 && resistanceZone.high > 0) {
+        addLevelLine(resistanceZone.low, '#F87171', 'Red Zone Low', LineStyle.Dashed, 2);
+        addLevelLine(resistanceZone.high, '#DC2626', 'Red Zone High', LineStyle.Dotted, 1);
+      }
       if (normalizedLevels.hasEntryBand) {
-        addLevelLine(normalizedLevels.entryHigh, '#059669', 'Entry High', LineStyle.Dashed, 1);
-        addLevelLine(normalizedLevels.entryLow, '#10B981', 'Entry Low', LineStyle.Dotted, 1);
+        const isRef = normalizedLevels.isReferenceEntryZone;
+        addLevelLine(
+          normalizedLevels.entryHigh,
+          '#CA8A04',
+          isRef ? 'Ref Entry High' : 'Yellow Entry High',
+          LineStyle.Dashed,
+          1
+        );
+        addLevelLine(
+          normalizedLevels.entryLow,
+          '#EAB308',
+          isRef ? 'Ref Entry Low' : 'Yellow Entry Low',
+          LineStyle.Dotted,
+          1
+        );
       } else {
         addLevelLine(
           normalizedLevels.entryHigh ?? normalizedLevels.entryLow,
-          '#059669',
-          'Entry',
+          '#CA8A04',
+          normalizedLevels.isReferenceEntryZone ? 'Ref Entry' : 'Yellow Entry',
           LineStyle.Dashed,
           1
         );
@@ -389,7 +476,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       chartRef.current = null;
       chart.remove();
     };
-  }, [dataset, height, showLevels, showEmas, showVolume, normalizedLevels, support, resistance]);
+  }, [dataset, height, showLevels, showEmas, showVolume, normalizedLevels, support, resistance, supportZone, resistanceZone]);
 
   if (dataset.candles.length < 2) {
     return (
@@ -435,11 +522,18 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
               <span>H {activeMeta.high.toFixed(2)}</span>
               <span>L {activeMeta.low.toFixed(2)}</span>
               <span
-                className={`font-semibold ${
+                className={`font-semibold inline-flex items-center gap-1 ${
                   activeMeta.close >= activeMeta.open ? 'text-emerald-700' : 'text-rose-700'
                 }`}
               >
-                C {activeMeta.close.toFixed(2)}
+                <span>C {activeMeta.close.toFixed(2)}</span>
+                {typeof activeMeta.changePct === 'number' && Number.isFinite(activeMeta.changePct) && (
+                  <span className={`text-[11px] px-1 py-0.2 rounded font-mono font-bold ${
+                    activeMeta.changePct >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                  }`}>
+                    {activeMeta.changePct >= 0 ? '+' : ''}{activeMeta.changePct.toFixed(2)}%
+                  </span>
+                )}
               </span>
               {typeof activeMeta.volume === 'number' && Number.isFinite(activeMeta.volume) && activeMeta.volume >= 0 && (
                 <span title={activeMeta.volume.toLocaleString('en-IN') + ' shares'}>Vol {formatVolumeShares(activeMeta.volume)}</span>
@@ -476,14 +570,21 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          {!normalizedLevels.isMapped && (
+          {!normalizedLevels.isMapped ? (
             <span
               data-testid="unmapped-trade-levels-badge"
               className="px-2.5 py-1 text-[11px] font-medium rounded border border-amber-200 bg-amber-50 text-amber-800 whitespace-nowrap shrink-0"
             >
               Trade Levels: Not Mapped / Unconfirmed
             </span>
-          )}
+          ) : normalizedLevels.isReferenceEntryZone ? (
+            <span
+              data-testid="reference-entry-zone-badge"
+              className="px-2.5 py-1 text-[11px] font-medium rounded border border-amber-200 bg-amber-50 text-amber-800 whitespace-nowrap shrink-0"
+            >
+              Setup: AVOID · Ref EMA21 Zone Only
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => setShowLevels((v) => !v)}
@@ -574,19 +675,42 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
           {showLevels && typeof resistance === 'number' && Number.isFinite(resistance) && resistance > 0 && (
             <span className="text-amber-700">EOD R1 ₹{resistance.toFixed(2)}</span>
           )}
-          {showLevels && normalizedLevels.isMapped && (
-            <>
-              {normalizedLevels.sourceLabel && (
-                <span className="font-sans font-semibold text-slate-700">
-                  [{normalizedLevels.sourceLabel}]
+          {supportZone && supportZone.low > 0 && supportZone.high > 0 && (
+            <span className="text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded font-semibold">
+              🟢 Green Zone: ₹{supportZone.low.toFixed(0)}–₹{supportZone.high.toFixed(0)}
+              {supportZone.basis && (
+                <span className="ml-1 font-normal text-[10px] text-emerald-700">
+                  ({supportZone.basis === 'NSE_BSE_EPS' ? 'NSE/BSE EPS' : 'Tech EOD'})
                 </span>
               )}
+            </span>
+          )}
+          {resistanceZone && resistanceZone.low > 0 && resistanceZone.high > 0 && (
+            <span className="text-rose-800 bg-rose-50 border border-rose-200/80 px-1.5 py-0.5 rounded font-semibold">
+              🔴 Red Zone: ₹{resistanceZone.low.toFixed(0)}–₹{resistanceZone.high.toFixed(0)}
+              {resistanceZone.basis && (
+                <span className="ml-1 font-normal text-[10px] text-rose-700">
+                  ({resistanceZone.basis === 'NSE_BSE_EPS' ? 'NSE/BSE EPS' : 'Tech EOD'})
+                </span>
+              )}
+            </span>
+          )}
+          {showLevels && normalizedLevels.isMapped && (
+            <>
               {(normalizedLevels.entryLow !== null || normalizedLevels.entryHigh !== null) && (
-                <span className="text-emerald-700 font-semibold">
-                  Entry:{' '}
+                <span className="text-amber-900 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded font-semibold">
+                  🟡 Yellow Entry Zone:{' '}
                   {normalizedLevels.hasEntryBand
                     ? `₹${normalizedLevels.entryLow!.toFixed(2)}–₹${normalizedLevels.entryHigh!.toFixed(2)}`
                     : `₹${(normalizedLevels.entryHigh ?? normalizedLevels.entryLow)!.toFixed(2)}`}
+                  {normalizedLevels.isReferenceEntryZone && (
+                    <span className="ml-1 font-normal text-[10px] text-amber-700">(Ref · Avoid)</span>
+                  )}
+                </span>
+              )}
+              {normalizedLevels.sourceLabel && (
+                <span className="font-sans font-semibold text-slate-700">
+                  [{normalizedLevels.sourceLabel}]
                 </span>
               )}
               {normalizedLevels.stopLoss !== null && (

@@ -56,3 +56,20 @@ test('quick risk sizing fails closed when stop loss is equal to or above entry',
     );
   }
 });
+
+test('quick risk sizing preserves exact whole-paise share counts across IEEE-754 decimal subtractions', () => {
+  assert.deepEqual(
+    calculateSimpleRiskSizer({
+      capitalInr: 101000,
+      riskPercent: 1,
+      entryPrice: 110.2,
+      stopLoss: 100.1,
+    }),
+    {
+      available: true,
+      riskBudgetInr: 1010,
+      buyQuantity: 100,
+      positionValueInr: 11020,
+    }
+  );
+});

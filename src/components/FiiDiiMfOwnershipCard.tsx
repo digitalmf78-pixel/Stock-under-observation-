@@ -21,6 +21,8 @@ interface FiiDiiMfOwnershipCardProps {
   fundamentals?: any;
   phase5Accumulation?: any;
   catalystData?: any;
+  deliveryCategory?: string | null;
+  swingTier?: string | null;
   className?: string;
 }
 
@@ -35,6 +37,8 @@ export const FiiDiiMfOwnershipCard: React.FC<FiiDiiMfOwnershipCardProps> = ({
   fundamentals,
   phase5Accumulation,
   catalystData,
+  deliveryCategory = null,
+  swingTier = null,
   className = '',
 }) => {
   const [language, setLanguage] = useAppLanguage();
@@ -49,9 +53,11 @@ export const FiiDiiMfOwnershipCard: React.FC<FiiDiiMfOwnershipCardProps> = ({
         fundamentals,
         phase5Accumulation,
         catalystData,
+        deliveryCategory,
+        swingTier,
         language,
       }),
-    [fundamentals, phase5Accumulation, catalystData, language]
+    [fundamentals, phase5Accumulation, catalystData, deliveryCategory, swingTier, language]
   );
 
   const cleanSymbol = symbol.trim().toUpperCase();
@@ -125,6 +131,24 @@ export const FiiDiiMfOwnershipCard: React.FC<FiiDiiMfOwnershipCardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Institutional + Delivery Synergy Badge */}
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded border ${
+              analysis.synergyStatus === 'INSTITUTIONAL_DELIVERY_MATCH'
+                ? 'bg-emerald-600 text-white border-emerald-700'
+                : analysis.synergyStatus === 'INSTITUTIONAL_ONLY' || analysis.synergyStatus === 'DELIVERY_ONLY'
+                  ? 'bg-blue-50 text-blue-800 border-blue-200'
+                  : 'bg-slate-50 text-slate-600 border-slate-200'
+            }`}
+          >
+            {analysis.synergyStatus === 'INSTITUTIONAL_DELIVERY_MATCH' ? (
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>{analysis.synergyLabel}</span>
+          </span>
+
           {/* Status Badge */}
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded border ${
@@ -281,6 +305,56 @@ export const FiiDiiMfOwnershipCard: React.FC<FiiDiiMfOwnershipCardProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 4-Quarter FII / DII / MF Trend Strip */}
+      {analysis.recentQuarters.length >= 2 && (
+        <div className="border border-slate-200 rounded-md overflow-hidden">
+          <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-700">
+            <span>Quarterly Institutional Flow Trajectory ({analysis.recentQuarters.length}Q)</span>
+            <span className="font-mono text-[10px] text-slate-500">Oldest → Latest</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-[11px] font-mono tabular-nums">
+              <thead>
+                <tr className="bg-white border-b border-slate-100 text-slate-500 font-sans">
+                  <th className="py-1.5 px-3">Quarter</th>
+                  {analysis.recentQuarters.map((q) => (
+                    <th key={q.period} className="py-1.5 px-3 text-right">{q.period}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr>
+                  <td className="py-1.5 px-3 font-sans font-semibold text-slate-700">FII / FPI %</td>
+                  {analysis.recentQuarters.map((q) => (
+                    <td key={`fii-${q.period}`} className="py-1.5 px-3 text-right text-slate-900">
+                      {q.fiiPct !== null ? `${q.fiiPct.toFixed(2)}%` : '—'}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-1.5 px-3 font-sans font-semibold text-slate-700">DII %</td>
+                  {analysis.recentQuarters.map((q) => (
+                    <td key={`dii-${q.period}`} className="py-1.5 px-3 text-right text-slate-900">
+                      {q.diiPct !== null ? `${q.diiPct.toFixed(2)}%` : '—'}
+                    </td>
+                  ))}
+                </tr>
+                {analysis.recentQuarters.some((q) => q.mfPct !== null) && (
+                  <tr>
+                    <td className="py-1.5 px-3 font-sans font-semibold text-slate-700">Mutual Fund %</td>
+                    {analysis.recentQuarters.map((q) => (
+                      <td key={`mf-${q.period}`} className="py-1.5 px-3 text-right text-slate-600">
+                        {q.mfPct !== null ? `${q.mfPct.toFixed(2)}%` : '—'}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* DII & MF Relationship Clarity Callout */}
       <div className="flex items-center gap-2 px-3 py-2 bg-blue-50/60 border border-blue-100 rounded text-xs text-blue-900">

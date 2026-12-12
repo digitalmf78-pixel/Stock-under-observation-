@@ -3,10 +3,13 @@ import { Bell, BellRing, CheckCircle2, RotateCcw, Trash2, TrendingDown, Trending
 import {
   createPriceAlert,
   deletePriceAlert,
+  getBrowserNotificationPermission,
   loadPriceAlerts,
   PRICE_ALERTS_STORAGE_KEY,
   PRICE_ALERTS_UPDATED_EVENT,
   rearmPriceAlert,
+  requestBrowserNotificationPermission,
+  type BrowserNotificationPermission,
   type PriceAlertCondition,
   type PriceAlertRule,
 } from '../utils/priceAlerts';
@@ -15,6 +18,10 @@ interface PriceAlertPanelProps {
   symbol: string;
   currentPrice: number;
   suggestedStopLoss: number | null;
+  supportZone?: { low: number; high: number } | null;
+  resistanceZone?: { low: number; high: number } | null;
+  entryZone?: { low: number | null; high: number | null } | null;
+  suggestedTarget?: number | null;
   onClose: () => void;
 }
 
@@ -22,6 +29,10 @@ export const PriceAlertPanel: React.FC<PriceAlertPanelProps> = ({
   symbol,
   currentPrice,
   suggestedStopLoss,
+  supportZone = null,
+  resistanceZone = null,
+  entryZone = null,
+  suggestedTarget = null,
   onClose,
 }) => {
   const [targetInput, setTargetInput] = useState<string>(() =>
@@ -30,6 +41,9 @@ export const PriceAlertPanel: React.FC<PriceAlertPanelProps> = ({
   const [condition, setCondition] = useState<PriceAlertCondition>('ABOVE_OR_EQUAL');
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [notifPermission, setNotifPermission] = useState<BrowserNotificationPermission>(() =>
+    getBrowserNotificationPermission()
+  );
   const [alerts, setAlerts] = useState<PriceAlertRule[]>(() =>
     loadPriceAlerts().filter((a) => a.symbol === symbol.toUpperCase())
   );
@@ -56,10 +70,16 @@ export const PriceAlertPanel: React.FC<PriceAlertPanelProps> = ({
     };
   }, [symbol]);
 
-  const applyTargetPreset = (price: number, cond: PriceAlertCondition) => {
+  const applyTargetPreset = (price: number, cond: PriceAlertCondition, presetNote?: string) => {
     setTargetInput(price.toFixed(2));
     setCondition(cond);
+    if (presetNote) setNote(presetNote);
     setFormError(null);
+  };
+
+  const handleEnableBrowserAlerts = async () => {
+    const next = await requestBrowserNotificationPermission();
+    setNotifPermission(next);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -95,18 +115,43 @@ export const PriceAlertPanel: React.FC<PriceAlertPanelProps> = ({
             </span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Saved in browser localStorage. A toast notification pops up immediately whenever live or scanned price crosses your threshold.
+            Saved locally. Triggers in-app toast and browser notifications whenever live or scanned price crosses your threshold.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close price alert panel"
-          className="p-1.5 text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {notifPermission !== 'unsupported' && (
+            <button
+              type="button"
+              onClick={() => void handleEnableBrowserAlerts()}
+              disabled={notifPermission === 'granted' || notifPermission === 'denied'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium rounded-md border transition-colors ${
+                notifPermission === 'granted'
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 cursor-default'
+                  : notifPermission === 'denied'
+                    ? 'bg-rose-50 text-rose-700 border-rose-200 cursor-not-allowed'
+                    : 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>
+                {notifPermission === 'granted'
+                  ? 'Browser Alerts ON'
+                  : notifPermission === 'denied'
+                    ? 'Browser Alerts Blocked'
+                    : 'Enable Browser Alerts'}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close price alert panel"
+            className="p-1.5 text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -178,24 +223,63 @@ export const PriceAlertPanel: React.FC<PriceAlertPanelProps> = ({
 
       {/* Quick Target Presets */}
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
-        <span className="text-slate-500 font-medium">Quick Targets:</span>
+        <span className="text-slate-500 font-medium">Smart Presets:</span>
+        {supportZone && supportZone.high > 0 && (
+          <button
+            type="button"
+            onClick={() => applyTargetPreset(supportZone.high, 'BELOW_OR_EQUAL', 'Entered Green Zone (U-Turn Support Floor)')}
+            className="px-2 py-1 rounded border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 font-mono font-semibold transition-colors"
+          >
+            🟢 Green Zone (₹{supportZone.high.toFixed(2)})
+          </button>
+        )}
+        {entryZone && (entryZone.high ?? entryZone.low) !== null && (entryZone.high ?? entryZone.low)! > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              const ep = (entryZone.high ?? entryZone.low)!;
+              applyTargetPreset(ep, currentPrice > ep ? 'BELOW_OR_EQUAL' : 'ABOVE_OR_EQUAL', 'Price inside Entry Zone');
+            }}
+            className="px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 font-mono font-semibold transition-colors"
+          >
+            🟡 Entry Zone (₹{(entryZone.high ?? entryZone.low)!.toFixed(2)})
+          </button>
+        )}
+        {suggestedTarget !== null && suggestedTarget > 0 && (
+          <button
+            type="button"
+            onClick={() => applyTargetPreset(suggestedTarget, 'ABOVE_OR_EQUAL', 'Target 1 Reached')}
+            className="px-2 py-1 rounded border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 font-mono font-semibold transition-colors"
+          >
+            🎯 Target 1 (₹{suggestedTarget.toFixed(2)})
+          </button>
+        )}
+        {resistanceZone && resistanceZone.low > 0 && (
+          <button
+            type="button"
+            onClick={() => applyTargetPreset(resistanceZone.low, 'ABOVE_OR_EQUAL', 'Entered Red Zone (Turnaround Top Ceiling)')}
+            className="px-2 py-1 rounded border border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100 font-mono font-semibold transition-colors"
+          >
+            🔴 Red Zone (₹{resistanceZone.low.toFixed(2)})
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => applyTargetPreset(currentPrice * 1.03, 'ABOVE_OR_EQUAL')}
+          onClick={() => applyTargetPreset(currentPrice * 1.03, 'ABOVE_OR_EQUAL', '+3% Breakout')}
           className="px-2 py-1 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-mono transition-colors"
         >
           +3% (₹{(currentPrice * 1.03).toFixed(2)})
         </button>
         <button
           type="button"
-          onClick={() => applyTargetPreset(currentPrice * 1.05, 'ABOVE_OR_EQUAL')}
+          onClick={() => applyTargetPreset(currentPrice * 1.05, 'ABOVE_OR_EQUAL', '+5% Surge')}
           className="px-2 py-1 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-mono transition-colors"
         >
           +5% (₹{(currentPrice * 1.05).toFixed(2)})
         </button>
         <button
           type="button"
-          onClick={() => applyTargetPreset(currentPrice * 0.97, 'BELOW_OR_EQUAL')}
+          onClick={() => applyTargetPreset(currentPrice * 0.97, 'BELOW_OR_EQUAL', '-3% Pullback')}
           className="px-2 py-1 rounded border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 font-mono transition-colors"
         >
           -3% (₹{(currentPrice * 0.97).toFixed(2)})
@@ -203,7 +287,7 @@ export const PriceAlertPanel: React.FC<PriceAlertPanelProps> = ({
         {suggestedStopLoss !== null && suggestedStopLoss > 0 && (
           <button
             type="button"
-            onClick={() => applyTargetPreset(suggestedStopLoss, 'BELOW_OR_EQUAL')}
+            onClick={() => applyTargetPreset(suggestedStopLoss, 'BELOW_OR_EQUAL', '1.5× ATR Stop Hit')}
             className="px-2 py-1 rounded border border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 font-mono transition-colors"
           >
             1.5× ATR Stop (₹{suggestedStopLoss.toFixed(2)})

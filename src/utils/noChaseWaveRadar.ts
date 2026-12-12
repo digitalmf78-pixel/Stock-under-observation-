@@ -1,5 +1,6 @@
 import type {
   DailyBhavRow,
+  HistoricalCatalystMatchedEvent,
   HistoricalCatalystWinRateSummary,
   PaperTradeSetupMetadata,
   ScreenerRow,
@@ -110,6 +111,7 @@ export function computeHistoricalCatalystWinRate(
   let announcementEventsCount = 0;
   let newsEventsCount = 0;
   let bulkBlockEventsCount = 0;
+  const matchedEventsRaw: HistoricalCatalystMatchedEvent[] = [];
 
   if (validBars.length > horizonSessions && dedupedEvents.length > 0) {
     for (const ev of dedupedEvents) {
@@ -131,17 +133,35 @@ export function computeHistoricalCatalystWinRate(
       if (baseClose <= 0 || targetClose <= 0) continue;
 
       const forwardReturnPct = ((targetClose - baseClose) / baseClose) * 100;
+      const roundedReturnPct = Number(forwardReturnPct.toFixed(2));
+      const isWin = forwardReturnPct > 0;
       matchedEventsCount += 1;
       totalReturnPct += forwardReturnPct;
-      if (forwardReturnPct > 0) {
+      if (isWin) {
         winCount += 1;
       }
       if (ev.kind === 'ANNOUNCEMENT') announcementEventsCount += 1;
       else if (ev.kind === 'NEWS') newsEventsCount += 1;
       else if (ev.kind === 'BULK_BLOCK_DEAL') bulkBlockEventsCount += 1;
+
+      matchedEventsRaw.push({
+        dateIso: ev.dateIso,
+        kind: ev.kind,
+        title: ev.title,
+        source: ev.source,
+        baseDate: validBars[idx0].date,
+        baseClose: Number(baseClose.toFixed(2)),
+        targetDate: validBars[idxTarget].date,
+        targetClose: Number(targetClose.toFixed(2)),
+        forwardReturnPct: roundedReturnPct,
+        isWin,
+      });
     }
   }
 
+  const matchedEvents = matchedEventsRaw
+    .sort((a, b) => b.dateIso.localeCompare(a.dateIso))
+    .slice(0, 20);
   const sources = Array.from(sourceSet).slice(0, 4);
 
   // 4. Strict sample-size guard: never display or fabricate a win rate below minRequiredEvents
@@ -162,6 +182,7 @@ export function computeHistoricalCatalystWinRate(
         matchedEventsCount === 0
           ? 'Catalyst History: No Data'
           : `Catalyst History: Limited (${matchedEventsCount}/${minRequiredEvents} Events)`,
+      matchedEvents,
     };
   }
 
@@ -181,6 +202,7 @@ export function computeHistoricalCatalystWinRate(
     bulkBlockEventsCount,
     sources,
     label: `Catalyst Win Rate: ${winRatePct.toFixed(1)}% (${winCount}/${matchedEventsCount} · +${horizonSessions}D avg ${avgForwardReturnPct >= 0 ? '+' : ''}${avgForwardReturnPct.toFixed(2)}%)`,
+    matchedEvents,
   };
 }
 

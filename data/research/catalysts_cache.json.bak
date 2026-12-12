@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-11T14:23:18.724Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-12T13:19:12.933Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -3133,7 +3133,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-11T07:23:29.474Z",
+      "resultDateUpdatedUtc": "2026-12-12T07:19:22.035Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3145,7 +3145,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-11T07:23:29.474Z",
+      "resultDateUpdatedUtc": "2026-12-12T07:19:22.035Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3157,7 +3157,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-11T07:23:29.474Z",
+      "resultDateUpdatedUtc": "2026-12-12T07:19:22.035Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3173,11 +3173,25 @@
       "resultDateUpdatedUtc": "2026-12-11T14:23:12.108Z",
       "news7D": [
         {
+          "title": "Motherson Sumi Wiring India Share Price, Stock Price Today - NSE/BSE Live - NDTV Profit",
+          "url": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxObEtFcF9TRUxZZ0JwU0FsWjJCYkpwNkd1cUlQa010QXl3bFVsRW1EZ2ZZYzNtLWh6OHR6N2NrbGNtOTV0WXlpUk16YVVwajZiRC12cUhjVXgyTEpkN3NIUDgzNzU2OGZPMGc4TkxKM3MyMkNDdTUtU1RRV014VzYwM1h0QXpuNENIOU40?oc=5",
+          "source": "NDTV Profit",
+          "publishedAtUtc": "2026-12-10T08:00:00.000Z",
+          "ageDays": 2.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "NDTV Profit"
+          ]
+        },
+        {
           "title": "Is Motherson Sumi Wiring India (NSEI:MSUMI) Overvalued on Earnings? - Simply Wall St",
           "url": "https://news.google.com/rss/articles/CBMi6gFBVV95cUxQVWd1S3VtbzZTOGlrOTJKaGJNcF9EdncxbHkyTlFvOGpNaEZZNThfUmYzQkQ2Yjd4aUZJaWtmM2N3MjVqMUE0eVI2QVdudHNJWENOYlVjYXU2RDdzNVpqZEVSa2IwWjkxeVN2SEJUQ1JYc0dLREp2QkZmbVNJUHBkUFFUSUVuZ190aEF2WFM1QUlKV0w4ZFBnSHlGeUt1WE9La3YzMTVmdGdwZE1aYmdHX050ZGdwelFLSlYxMXZUZlZ1NWp0emZ5SkprTDhNRU94WkgzYXhhbXlIdDNnN0dYNmd2OUNpM25OVnfSAe8BQVVfeXFMUDhNNEI5cFRDb0ZWYXJMXzJ1Z0NHSmxWbnFnUmMySkxHYUdvZWgtZlhsWUFLMGNrbUVaekluQWFyS3ZkQ2VvUmNSMnBGRHBzVW5UaXVwVk9uUHdheUFQbm5tcUNIajNkcjlKN1gzMFJuV0FwaGMxZm1WTnhxX0FPVlBwNEFyc1dOaDQ4TjFWb21QSTBhTlVVTlpHS1A4SEIxUFZkd01ka1ZnRnVXLWdQa2ZBOUJYMlNFaUFPa2ZjVHlBUUI1d2l4SU1kVUFiSkNnZ085RkhtUmZxQ3dKaUZQVlVlb0NySTdta1F1aEhDTnM?oc=5",
           "source": "Simply Wall St",
           "publishedAtUtc": "2026-12-07T04:25:00.000Z",
-          "ageDays": 4.4,
+          "ageDays": 5.4,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -3410,7 +3424,597 @@
           "isRiskAlert": false
         }
       ],
-      "fetchedAtUtc": "2026-12-11T14:44:09.293Z"
+      "fetchedAtUtc": "2026-12-12T13:34:06.405Z"
+    },
+    "JKTYRE": {
+      "symbol": "JKTYRE",
+      "companyName": "JK Tyre & Industries Limited",
+      "bseScripCode": "530007",
+      "nextResultDate": "",
+      "isResultEstimate": true,
+      "resultDateStatus": "UNAVAILABLE",
+      "resultSource": "UNAVAILABLE",
+      "resultDateUpdatedUtc": "2026-12-12T13:30:12.142Z",
+      "news7D": [
+        {
+          "title": "JK Tyre & Industries Share Price - Live NSE: JKTYRE Stock Price & Chart - Upstox",
+          "url": "https://news.google.com/rss/articles/CBMibkFVX3lxTE9uZ0hIUURhaENGcTBfUE11cHJNdmlObkpXMmtBbUd4akpEY3FsR2dCQ2ZKRElLdlYzQXJYa29JZDFBSnV0WDJmQzk5MU5PdEZYMWUwQ2pRX3NPNy0tV3RwR21uUUI1TUs0R2dJTDR3?oc=5",
+          "source": "Upstox",
+          "publishedAtUtc": "2026-12-09T19:51:28.000Z",
+          "ageDays": 2.7,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Upstox"
+          ]
+        },
+        {
+          "title": "JK Tyre launches 3 new OTR tyres for surface, underground mining - Motown India",
+          "url": "https://news.google.com/rss/articles/CBMi2wFBVV95cUxNNC1UN1hhcG92RFdhZjdTbVczWkN2cHFhRW1GSWw2elNEMUVyVlFlb0otVHU1RlBFRkhrdEhWOFBlRm5rUlFqYTBRRkgyMHpVclFLU0NJdnA2T2I3WVdUY2RfTGVqTk4waWtMbE01R2hiQ28yVHAzdUxQNHVuSXVWMzVEcklxOUpOei1Ld3JfQkxRZEh6OS1WdkFneDJZX0VFNTF0dU5QNEt3OUJGaFFuc1Z3RFBkWURPU2NlWE5FXzlnalQ4U0FfOHJ1cXE1X3N5SHNZNnd5enBoN1k?oc=5",
+          "source": "Motown India",
+          "publishedAtUtc": "2026-12-07T12:28:39.000Z",
+          "ageDays": 5,
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Motown India"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-12-01",
+          "symbol": "JKTYRE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Submission of notice regarding Special Window for Transfer and Dematerialisation of Physical Securities.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/dd705d45-1ef9-4c44-b510-d90166dd8a71.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-10-30",
+          "symbol": "JKTYRE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Earnings Call Transcript",
+          "details": "Transcript of Results/Earnings Conference Call held on 26th October 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/a15780dc-6b6a-4638-a05c-dd76638cc3bb.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "JKTYRE",
+          "category": "GENERAL",
+          "subject": "Copy of Newspaper Publication",
+          "details": "JK Tyre & Industries Limited has informed the Exchange regarding Special Window for Transfer and Dematerialisation of Physical Securities.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/JKTYRE_01122026154117_SEBIAdvt.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-12T13:30:12.142Z"
+    },
+    "SBIN": {
+      "symbol": "SBIN",
+      "companyName": "State Bank of India",
+      "bseScripCode": "500112",
+      "nextResultDate": "2027-02-04",
+      "isResultEstimate": true,
+      "resultDateStatus": "ESTIMATED",
+      "resultSource": "Yahoo Finance Calendar",
+      "resultDateUpdatedUtc": "2026-12-12T13:19:10.629Z",
+      "news7D": [
+        {
+          "title": "SBI Share Price - Live NSE: SBIN Stock Price & Chart - Upstox",
+          "url": "https://news.google.com/rss/articles/CBMiakFVX3lxTFBPa0lHTFVCTVBxWVRmVXR6cE5FMDhDc25ublZmbVllcFgyMU0wZF9NZmdZQWVjQmJrd0tPSFN2OUdVRnpfVVBWdDFCMmRPSkZFc1R4cFIyOGdMSmdtNThoam1zNGN6WnFKbGc?oc=5",
+          "source": "Upstox",
+          "publishedAtUtc": "2026-12-11T13:54:43.000Z",
+          "ageDays": 1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Upstox"
+          ]
+        },
+        {
+          "title": "SBIN Share Price Today - State Bank of India on NSE/BSE - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMiYEFVX3lxTE1aWHZ5LXcwV0pmVF9BUW1zdktZM3FabWptN3l2d0RpdXhfSm85ZGhJTWY1T0dOSnFCVjFFc05OcDNTOWo2YUpOR2tNZmdJYzRkQmVXaWNtWm53bUdvSTlVWA?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-12-11T12:05:43.000Z",
+          "ageDays": 1.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "State Bank of India SBIN Special Window Physical Share Transfer - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMizwFBVV95cUxNdk14dlZ6T2RBOGlIclk4ekFpaVp0NEstWTZDbTNoZkh0ZjUxZWhkVmdjMDJaaGp0VUJ6RklFc2tqOW5fNk9JVE5SUG5XNTVvVWdwSlpXcVhtenNiVU0yOVU4Y0pvYkg5R2trbVhzX3VsQkxlTG8zS3pmV2IyTlR2eWJMYXhrdUZSWUc2QlF2R1dXSWlTUUd1V1BBU3NKc1R2MzZtb2ZFX3ZiMW5tOXdKd3hCUGlnY3NKQVVUdURmTzRXbGFGVnlKdEhrc04xZUk?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-12-10T11:47:00.000Z",
+          "ageDays": 2.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "State Bank of India – Share Price, Fundamentals & Ratios - Multibagg AI",
+          "url": "https://news.google.com/rss/articles/CBMibkFVX3lxTE1uOTQxYXVyYWU3VjRoSHYwVi14ZF8weVhycVl4ZC1Kczc2YWEzcHV0MFc5VDZpN2hwbWdyREl2cEo2emQwZldPTjlTbTMySmkteERJQWF3bW9xWWdPTENLNFZSQldzRmN3R1kzSkFn?oc=5",
+          "source": "Multibagg AI",
+          "publishedAtUtc": "2026-12-10T11:45:44.000Z",
+          "ageDays": 2.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Multibagg AI"
+          ]
+        },
+        {
+          "title": "Axis Bank , outperforms competitors - MarketWatch",
+          "url": "https://news.google.com/rss/articles/CBMikwFBVV95cUxNY2Jld1E4UEZfcE9xeFRXVE5GNHZWM0lfdm5ZM3NiazRrR29FUnFQbFUtVlJUZkhEUFdPT1gwMG9EUE1MdjltUHhYbFcxbnhlUWJOZTlLN0FzbkVmYk16NmwxcEp2N2pHZlJTdXNuT2IxZWNlWUJlMjNsRWtBZHhmTTZuYUJDWFgxVXRHY0dTN1g0aEk?oc=5",
+          "source": "MarketWatch",
+          "publishedAtUtc": "2026-12-10T10:33:00.000Z",
+          "ageDays": 2.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketWatch"
+          ]
+        },
+        {
+          "title": "ICICI Bank advances Wednesday, underperforms competitors - MarketWatch",
+          "url": "https://news.google.com/rss/articles/CBMiyAFBVV95cUxOZHJfMDQ2U29EY3BYWVdWUGxLaF9adlNFcWxnVnpyX2hsc3hDdkhjbjBHYWU1YkVMeEZIM1BpS3ctdU53b0E2b1RCTlI4RWR3dGpuWDh2TEJCN05Id3FobXNqOS15WUFqS3d4VEVlUkd1UjBHOGpjcUVwWjVVbjZoT1o2Q0JMUjQycFkxUDVDZEsxakkyNFhoeHNFa01QLURHMXVUTHBwYTlqX1F1bFRhU0F0WWw5bHREZE9oa2FQYUNodnRNVEprQQ?oc=5",
+          "source": "MarketWatch",
+          "publishedAtUtc": "2026-12-09T10:32:00.000Z",
+          "ageDays": 3.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketWatch"
+          ]
+        },
+        {
+          "title": "State Bank of India advances Wednesday, outperforms market - MarketWatch",
+          "url": "https://news.google.com/rss/articles/CBMiswFBVV95cUxPLUVod0pLdUxfS0N6QjJBWkYyZEQtVWRoR2pZMVByYjhRRWx4c1RsTDRQQXQyaWtCeGZoVjVld1FCcTk2RWVBUzQyVHVFOENmMnUzSHNTZkFPZ20yMnk0UlNQbFJERDRmbV9YbWVFMlZlWTF0NVNZb2tyZkxhRUMxY0F5aVRGZE0zNkJwUHdwTlpFWl9BVjd2cEhyT0Jmd09wd1lnV3c5YmNDdDZYWmk3ZkEzTQ?oc=5",
+          "source": "MarketWatch",
+          "publishedAtUtc": "2026-12-09T10:30:00.000Z",
+          "ageDays": 3.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketWatch"
+          ]
+        },
+        {
+          "title": "Sensex jumps 422 points, Nifty reclaims 26K mark on buying in IT, banking shares - The New Indian Express",
+          "url": "https://news.google.com/rss/articles/CBMizAFBVV95cUxQS09wSzRKREF2ODZiT1YzSEVIbmpGRURUcG5WUWpuZERVRzQ1Tm1idkxsQUxYcllLdjZWZW8zV2o1UW02RXRNV2VLOExqOXBiRUJYSlNOenVBZ2l0VGVQeFE1UEtZSFphYUQ2cERLLTFjZ0N2RFRZWW5MUXQxeGI0c0NxN3AyeF8xZjZhTkYwWVJLWkhUSmszWXBsSHhMVkEzV3pDY2lkdk43VW9BMktSdjVyeUo1SjY4Njl5TXUzVWZjNm1VakdQdmFaSGTSAdoBQVVfeXFMTTJtODhhMmIyZFhCdTZfanhTM0hvejZWQ2t1dGs5S3BaYl90c01PZlBhV0hZcEF2eVdZNExhdm03TW1qS2VzNkU2bnBjX2FSUndkSWhpZ0w1OUZQemZwQVBSOW1vOFB5MmRiZElwcnRkLUFJU1RVVGw3M2NzaHRmN3h1Rmw1cy1KYXVnanpVRzhCSzFid3dSY0FlUFVBaGdrTEVLT0xLenJRejJOVjZ2STFwWGk2bUkxOWkxczM4ekEyWTVsWlB3QW9PSERSTThFZTh4YkwwdUlVLXc?oc=5",
+          "source": "The New Indian Express",
+          "publishedAtUtc": "2026-12-09T04:56:58.000Z",
+          "ageDays": 3.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The New Indian Express"
+          ]
+        },
+        {
+          "title": "ICICI Bank rises Tuesday, outperforms market - MarketWatch",
+          "url": "https://news.google.com/rss/articles/CBMivgFBVV95cUxPX1F4NElySERwcmFhNlpOOXJSb0wxSnF1Wi0zaG83YnVwbUxUa1FSaUxaRUpBZXRwQXJJX01oNzlHSUhDTkdHQ21TcjY5Y3M3bFBvemZVYlplbnpqVXJ0X2dYaWcyR1RMRkxIWGg2aE1UcnpJcG9xYmFNbTZHTUJQRkNrZFJNOTdzWGtubTFlSWFOU2p6U0gzVTJ3aEFDR1g3Wl82cnV3NUpxM3FHSDNBb3d4WXRHNlpac2pSWmtB?oc=5",
+          "source": "MarketWatch",
+          "publishedAtUtc": "2026-12-08T10:32:00.000Z",
+          "ageDays": 4.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketWatch"
+          ]
+        },
+        {
+          "title": "State Bank of India (NSE:SBIN): What Happened at the Institutional Investor Meet on 7 December 2026? - Kalkine India",
+          "url": "https://news.google.com/rss/articles/CBMi2wFBVV95cUxNUlh0MjByNnFTMTEwdTdGZUFiTm53UUU5TTk5Q0pOcFhfalY2LTNnbHZTU3ZVSW1QQ2txY0dBdnZJUXc3ZDZNcjFoSzBwbDVTZUZLNjMxZVdaZ0p1VFpxMEk4ZnZYM0dqRnQ0V09HWk95V0dnanpfU2dFaXAwMDJmQkdROXgzekZmYV94Z3FYQWRfcUZyc3BlTG1uaGhQSmtNUzdXTGNubjg3U05mSnRQWS1JSVRvOC1KYndpMGJtdzFpNVhpaURhR0tuYXJWMGtWek8yM2ExN1VRZzg?oc=5",
+          "source": "Kalkine India",
+          "publishedAtUtc": "2026-12-07T13:47:00.000Z",
+          "ageDays": 5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kalkine India"
+          ]
+        },
+        {
+          "title": "Got 'AAA' rating, yet SBI terminated him over 'misconduct'; Bombay HC orders reinstatement - The Times of India",
+          "url": "https://news.google.com/rss/articles/CBMi7gFBVV95cUxOX3NteGYxSmxOWGZlZGNaeDVpMUZKXzYyNE5lendjZE50UkdXVjk5VHZZeDVPTG8tcWZESWhkLTJPdnIzRXRydG8tU2VqeDl3Nmt0OXFCbE4ySGd6VTI0M0RoeUI5WGNLeU5xdXIzUHFKeGZQWlZhVVR0Z29ZX2pOOW14NldGN2h1Q0cwdFlock1VNFFubXotY1ZGel9tbmJQaDR5UWV4MmtkNlhaemp6MkE2RHFzZTRKQVFibkl6TUIxTFp2SDlrWl9Ld0M1VUE0R2JjWUZLbGJtb3lQOWJ0YXVrMkc3V0huZkk0ZzJ30gHzAUFVX3lxTFAxZXRtYjRjclM0NmswWnl2VW9XVTRLYXdwc2MtaVBjZ0dYQlVmX2tQZUpHZjFYREIzNGs2TUFJaVl6OXY4bXViOHVWZ04xSHVyYXlUc1FzUmpHVmlLMzBrNEw4a2oyODVSRVdCTy1mRnppcTZSR21heDNtRzNLU0ZiOXc4VzNxaktPZXNnbUpoeko1ejhyaFZfWVVTNzNROUgzUVNXTHZXYVJQZndVWVlfU3ZLRjhwMFNUSXp3d0NLbk9hWC1hbmNHRnZKQXh5N0lKNGttQ1NVcTdmWHdjYzY2THZJNUFYTzNtQTR4SkY0d3o2OA?oc=5",
+          "source": "The Times of India",
+          "publishedAtUtc": "2026-12-07T11:13:00.000Z",
+          "ageDays": 5.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "The Times of India"
+          ]
+        },
+        {
+          "title": "Axis Bank rallies Monday, outperforms competitors - MarketWatch",
+          "url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxNR09wYUJmVWZOR3Nyb3hsMGNXVG5yRUU1cGJXUzh6TjFkLS1BbjRwVXMwekFtRzJ6M0JfS2gya2VHNU4wcFNQYllDUi1wQjY5eWtRbVVzZDVFSmRoVVpoM1pTNm5uc1ZBdnJrbl9uSnpnMGtuSmpROURob0x6b19lU2ZXU0hGQmh2SjQzRnZSTGZieE40cWJ3R1RJTS1MbGo3WjR5RWxMOA?oc=5",
+          "source": "MarketWatch",
+          "publishedAtUtc": "2026-12-07T10:33:00.000Z",
+          "ageDays": 5.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "MarketWatch"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-12-10",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper publication regarding special window for re-lodgement of transfer requests",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/a0cb18c8-e86d-4dd0-8ff6-e741e7d9e17d.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-07",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Interaction with Institutional Investors hosted by Motilal Oswal",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c8b156c3-710d-4591-99f5-350cac04d399.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-01",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Disclosure regarding intimation for analyst / investors meet",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/6088b03e-5fe5-4725-9003-a12db43643f0.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-30",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Disclosure regarding outcome of the analyst / investors meet",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/9eeb0702-2a13-40e1-9e04-f90b02f7fb60.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-30",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Change In Corporate Office Address Of The Bank'S Registrar And Share Transfer Agent (RTA)",
+          "details": "Change in Corporate Office address of the Bank''s Registrar and Share Transfer Agent (RTA)",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/8ce99a29-e09d-4c31-8021-c61c845c84c9.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-23",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Interaction with Institutional Investors organized by Macquarie  Capital",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3169fed4-07a6-49ea-a64b-30219f2c6ab9.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-18",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Disclosure regarding outcome of interaction with Institutional Investors",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/15bf054a-ed95-4eb9-acd1-b4849f549e6e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-17",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Disclosure regarding Analyst / investors meet-Outcome",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/b158fa96-40c5-425c-804f-aad8bae5d68c.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-16",
+          "symbol": "SBIN",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Announcement under Regulation 30 (LODR)-Updates on Acquisition",
+          "details": "Disclosure regarding update on acquisition of stake in CareEdge Global IFSC Limited (CGIL)",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/bd8998ea-02c7-4e68-a15e-8f28e9ae602d.pdf",
+          "sentiment": "POSITIVE",
+          "classification": "POSITIVE",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-11",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Interaction with Institutional Investors",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/068644d8-6a79-4fb7-a225-15c42c0d08a1.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-11",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Interaction with Institutional Investors",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3b3e4091-386f-4b5d-87d5-1d839654249e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-07",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Transcript",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/91e92b69-f201-4d3b-9060-9f75feee9a58.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-06",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Interaction with investors organised by CLSA",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/7117581f-eff4-47fe-8b67-bf7a62cc2fe5.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-04",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper publication of Financial Results for Q2FY27",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/8c3bd4fa-4b9d-47bb-983b-8bdc848e5945.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-03",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Outcome",
+          "details": "Outcome of Analyst Meet Q2FY27",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e32562b9-6395-4e3a-a14c-a3887a2b8358.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-03",
+          "symbol": "SBIN",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Statement Of Deviation / Variation",
+          "details": "Statement of deviation / variation for the quarter ended 30.09.2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/ea79c5cf-6995-4b6d-a62f-cf772bcdd32d.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-03",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Financial Results For The Quarter / Half Year Ended 30.09.2026",
+          "details": "Financial Results for the quarter / half year ended 30.09.2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/1eaa8912-06ca-45d4-8a04-03df01b47497.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-03",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Investor Presentation",
+          "details": "Analyst Presentation Q2FY27",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/211c37d3-4d09-4ba6-a104-b5715dc05ff7.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-03",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
+          "details": "Press Release Q2FY27",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3b3de872-59e6-4ef1-8f2c-95cc3f57887c.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-03",
+          "symbol": "SBIN",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Financial Result For The Quarter Ended 30.09.2026",
+          "details": "financial result for the quarter ended 30.09.2026",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/135fbbec-a65f-4964-9aa0-55655a30103c.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "10-Dec-202",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Copy of Newspaper Publication",
+          "details": "State Bank Of India has informed the Exchange about Copy of Newspaper Publication",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIN_10122026171716_NewsPaper10122026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "07-Dec-202",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "SBIN: State Bank of India has informed the Exchange about Interaction with Institutional Investors hosted by Motilal Oswal.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIN_07122026191644_MeetOutcome07122026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "State Bank Of India has informed the Exchange about Schedule of meet",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIN1_01122026175708_BSE_NSE_InvestorMeet_Intimation_01122026_dsc.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "30-Nov-202",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "State Bank Of India has informed the Exchange about",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIN1_30112026160944_MeetOutcome30112026_SE_dsc.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "30-Nov-202",
+          "symbol": "SBIN",
+          "category": "GENERAL",
+          "subject": "Address Change",
+          "details": "SBIN: State Bank Of India has informed the Exchange regarding change in Corporate Office address of the Registrar and Share Transfer Agent (RTA) of the Bank.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIN1_30112026153905_RTA_AddressChange_SE_dsc.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-12T13:35:58.700Z"
     }
   }
 }

@@ -89,12 +89,16 @@ export const SectorDeliveryTrendChart: React.FC<SectorDeliveryTrendChartProps> =
     top5Sectors.map((s) => s.sector)
   );
 
-  // Sync if top5 changes
+  // Sync if top5 changes across data reloads
   React.useEffect(() => {
-    if (top5Sectors.length > 0 && selectedSectorNames.length === 0) {
-      setSelectedSectorNames(top5Sectors.map((s) => s.sector));
-    }
-  }, [top5Sectors, selectedSectorNames.length]);
+    const validTop5 = new Set(top5Sectors.map((s) => s.sector));
+    setSelectedSectorNames((prev) => {
+      const kept = prev.filter((name) => validTop5.has(name));
+      if (kept.length > 0 && kept.length === prev.length) return prev;
+      if (kept.length > 0) return kept;
+      return top5Sectors.map((s) => s.sector);
+    });
+  }, [top5Sectors]);
 
   const toggleSector = (sectorName: string) => {
     setSelectedSectorNames((prev) => {

@@ -870,18 +870,35 @@ export function evaluateTurnaroundTopConfirmation(
     options.customPeakPe > 0;
   const hasCustomOverride = hasCustomEps || hasCustomPe;
 
+  const twoQAnnualized =
+    epsQPrev !== null && epsQCurr !== null ? round2((epsQPrev + epsQCurr) * 2) : null;
+  const latestQAnnualized = epsQCurr !== null ? round2(epsQCurr * 4) : null;
+
+  const baselineTtmEps =
+    epsTtmCurr !== null && epsTtmCurr > 0
+      ? epsTtmCurr
+      : twoQAnnualized !== null && twoQAnnualized > 0
+        ? twoQAnnualized
+        : latestQAnnualized !== null && latestQAnnualized > 0
+          ? latestQAnnualized
+          : hasCustomEps
+            ? round2(options!.customEffectiveEps!)
+            : null;
+
   const effectiveEps = hasCustomEps
     ? round2(options!.customEffectiveEps!)
-    : epsTtmCurr !== null && epsTtmCurr > 0
-      ? epsTtmCurr
-      : epsQCurr !== null && epsQCurr > 0
-        ? round2(epsQCurr * 4)
-        : null;
+    : twoQAnnualized !== null && twoQAnnualized > 0
+      ? twoQAnnualized
+      : epsTtmCurr !== null && epsTtmCurr > 0
+        ? epsTtmCurr
+        : latestQAnnualized !== null && latestQAnnualized > 0
+          ? latestQAnnualized
+          : null;
 
   const peakPeRatio = hasCustomPe
     ? round2(options!.customPeakPe!)
-    : liveTrailingPE !== null && effectiveEps !== null && effectiveEps > 0
-      ? round2(Math.max(liveTrailingPE, autoPeakPrice / effectiveEps))
+    : liveTrailingPE !== null && baselineTtmEps !== null && baselineTtmEps > 0
+      ? round2(Math.max(liveTrailingPE, autoPeakPrice / baselineTtmEps))
       : liveTrailingPE;
 
   const noEpsJump =

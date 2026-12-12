@@ -127,6 +127,53 @@ export function rearmPriceAlert(id: string): void {
   if (changed) savePriceAlerts(next);
 }
 
+export type BrowserNotificationPermission = NotificationPermission | 'unsupported';
+
+export function getBrowserNotificationPermission(): BrowserNotificationPermission {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+    return 'unsupported';
+  }
+  return Notification.permission;
+}
+
+export async function requestBrowserNotificationPermission(): Promise<BrowserNotificationPermission> {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+    return 'unsupported';
+  }
+  if (Notification.permission === 'granted' || Notification.permission === 'denied') {
+    return Notification.permission;
+  }
+  try {
+    return await Notification.requestPermission();
+  } catch {
+    return Notification.permission;
+  }
+}
+
+function dispatchBrowserPriceAlertNotification(rule: PriceAlertRule): void {
+  if (
+    typeof window === 'undefined' ||
+    typeof Notification === 'undefined' ||
+    Notification.permission !== 'granted'
+  ) {
+    return;
+  }
+  try {
+    const dirLabel = rule.condition === 'ABOVE_OR_EQUAL' ? 'Crossed Above ≥' : 'Crossed Below ≤';
+    const triggeredAtPrice = rule.triggeredPrice ?? rule.targetPrice;
+    const bodyParts = [
+      `${dirLabel} ₹${rule.targetPrice.toFixed(2)} (Now ₹${triggeredAtPrice.toFixed(2)})`,
+    ];
+    if (rule.note) bodyParts.push(rule.note);
+    new Notification(`Price Alert: ${rule.symbol}`, {
+      body: bodyParts.join(' · '),
+      tag: `price-alert-${rule.id}`,
+    });
+  } catch {
+    // ignore browser notification runtime restrictions
+  }
+}
+
 export function evaluatePriceAlerts(
   pricesBySymbol: Record<string, number | null | undefined>
 ): PriceAlertRule[] {
@@ -170,6 +217,9 @@ export function evaluatePriceAlerts(
 
   if (changed) {
     savePriceAlerts(next);
+    for (const triggered of newlyTriggered) {
+      dispatchBrowserPriceAlertNotification(triggered);
+    }
   }
   return newlyTriggered;
 }

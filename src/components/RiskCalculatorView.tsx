@@ -2,36 +2,52 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import type { RiskInput, RiskResult } from '../types/trading';
 import { parseOptionalJsonSafe } from '../utils/safeJsonFetch';
-import { resolveRiskCalculatorPriceValues, resolveCalculatorSizing, type RiskCalculatorPrefill } from '../utils/riskCalculatorPrefill';
+import {
+  resolveRiskCalculatorPriceValues,
+  resolveCalculatorSizing,
+  loadSavedRiskProfile,
+  saveRiskProfile,
+  type RiskCalculatorPrefill,
+} from '../utils/riskCalculatorPrefill';
 
 interface RiskCalculatorViewProps {
   prefill?: RiskCalculatorPrefill | null;
 }
 
 export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill }) => {
-  const [input, setInput] = useState<RiskInput>(() => ({
-    symbol: prefill?.symbol || '360ONE',
-    ...resolveCalculatorSizing(prefill?.radar),
-    maxSinglePositionPct: 15.0,
-    maxSectorExposurePct: 30.0,
-    maxTotalExposurePct: 75.0,
-    maxStopDistancePct: 8.0,
-    currentTotalExposurePct: 20.0,
-    currentSectorExposurePct: 0.0,
-    maxOpenPositions: 8,
-    currentOpenPositions: 2,
-    ...resolveRiskCalculatorPriceValues(prefill),
-  }));
+  const [input, setInput] = useState<RiskInput>(() => {
+    const saved = loadSavedRiskProfile();
+    const sizing = prefill?.radar
+      ? resolveCalculatorSizing(prefill.radar)
+      : { accountEquityInr: saved.capitalInr, riskPerTradePct: saved.riskPct };
+    return {
+      symbol: prefill?.symbol || '360ONE',
+      ...sizing,
+      maxSinglePositionPct: 15.0,
+      maxSectorExposurePct: 30.0,
+      maxTotalExposurePct: 75.0,
+      maxStopDistancePct: 8.0,
+      currentTotalExposurePct: 20.0,
+      currentSectorExposurePct: 0.0,
+      maxOpenPositions: 8,
+      currentOpenPositions: 2,
+      ...resolveRiskCalculatorPriceValues(prefill),
+    };
+  });
 
   const [result, setResult] = useState<RiskResult | null>(null);
   const [resultLoading, setResultLoading] = useState(true);
 
   useEffect(() => {
     if (prefill) {
+      const saved = loadSavedRiskProfile();
+      const sizing = prefill.radar
+        ? resolveCalculatorSizing(prefill.radar)
+        : { accountEquityInr: saved.capitalInr, riskPerTradePct: saved.riskPct };
       setInput((prev) => ({
         ...prev,
         symbol: prefill.symbol,
-        ...resolveCalculatorSizing(prefill.radar),
+        ...sizing,
         ...resolveRiskCalculatorPriceValues(prefill),
       }));
     }
@@ -68,7 +84,13 @@ export const RiskCalculatorView: React.FC<RiskCalculatorViewProps> = ({ prefill 
 
   const updateNum = (field: keyof RiskInput, raw: string) => {
     const num = raw === '' ? 0 : Number(raw);
-    setInput((prev) => ({ ...prev, [field]: Number.isFinite(num) ? num : 0 }));
+    const clean = Number.isFinite(num) ? num : 0;
+    setInput((prev) => ({ ...prev, [field]: clean }));
+    if (field === 'accountEquityInr' && clean >= 1_000) {
+      saveRiskProfile({ capitalInr: clean });
+    } else if (field === 'riskPerTradePct' && clean > 0 && clean <= 25) {
+      saveRiskProfile({ riskPct: clean });
+    }
   };
 
   return (

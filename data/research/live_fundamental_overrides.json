@@ -112,7 +112,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.779Z"
   },
   "RPSGVENT": {
     "symbol": "RPSGVENT",
@@ -690,7 +690,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.598Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.112Z"
   },
   "HINDOILEXP": {
     "symbol": "HINDOILEXP",
@@ -1026,7 +1026,7 @@
   },
   "SHALPAINTS": {
     "symbol": "SHALPAINTS",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/SHALPAINTS/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -1045,7 +1045,7 @@
     "enterpriseValueInr": 19950000000,
     "dividendYieldPct": 0,
     "promoterHoldingPct": 46.26,
-    "fetchedAtUtc": "2026-12-11T14:03:17.414Z",
+    "fetchedAtUtc": "2026-12-12T13:51:36.594Z",
     "sources": [
       "Screener.in (Secondary)",
       "BSE Live Quote",
@@ -2551,7 +2551,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.006Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.596Z"
   },
   "ASIANPAINT": {
     "symbol": "ASIANPAINT",
@@ -2662,7 +2662,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.358Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.945Z"
   },
   "SUPRAJIT": {
     "symbol": "SUPRAJIT",
@@ -3643,7 +3643,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -4283,7 +4283,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.314Z"
   },
   "SPAL": {
     "symbol": "SPAL",
@@ -4511,7 +4511,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.256Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.653Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -4814,7 +4814,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.257Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.654Z"
   },
   "KIMS": {
     "symbol": "KIMS",
@@ -4929,7 +4929,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.313Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -6066,7 +6066,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.639Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.260Z",
     "bseScripCode": "500114",
     "quarterlyHistory": [
       {
@@ -7112,7 +7112,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.727Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.142Z"
   },
   "CERA": {
     "symbol": "CERA",
@@ -8233,7 +8233,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.531Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.111Z"
   },
   "PNB": {
     "symbol": "PNB",
@@ -8275,7 +8275,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.060Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.616Z"
   },
   "MAXHEALTH": {
     "symbol": "MAXHEALTH",
@@ -8390,7 +8390,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.058Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "HDFCLIFE": {
     "symbol": "HDFCLIFE",
@@ -8432,7 +8432,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.228Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.776Z"
   },
   "SGMART": {
     "symbol": "SGMART",
@@ -8586,7 +8586,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.802Z"
   },
   "AONESTEELS": {
     "symbol": "AONESTEELS",
@@ -8700,7 +8700,7 @@
   },
   "KWIL": {
     "symbol": "KWIL",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/KWIL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -8730,7 +8730,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": null,
     "epsTtmCurr": -1.07,
-    "fetchedAtUtc": "2026-12-11T14:03:45.942Z",
+    "fetchedAtUtc": "2026-12-12T14:27:45.717Z",
     "publicationDate": "2026-11-06",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1755042_06112026065924_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -8922,7 +8922,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z",
     "bseScripCode": "532889",
     "quarterlyHistory": [
       {
@@ -9332,7 +9332,7 @@
   },
   "VIJAYA": {
     "symbol": "VIJAYA",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/VIJAYA/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -9362,7 +9362,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 14.8,
     "epsTtmCurr": 19.79,
-    "fetchedAtUtc": "2026-12-11T14:03:59.210Z",
+    "fetchedAtUtc": "2026-12-12T14:28:17.900Z",
     "publicationDate": "2026-11-03",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752300_03112026092343_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -9579,7 +9579,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.639Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.260Z"
   },
   "ROSSTECH": {
     "symbol": "ROSSTECH",
@@ -11174,7 +11174,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.706Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.278Z"
   },
   "RELIANCE": {
     "symbol": "RELIANCE",
@@ -11379,7 +11379,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.531Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.111Z"
   },
   "ICICIBANK": {
     "symbol": "ICICIBANK",
@@ -11580,7 +11580,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.598Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.112Z"
   },
   "BHARTIARTL": {
     "symbol": "BHARTIARTL",
@@ -11695,7 +11695,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.060Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.616Z"
   },
   "INFY": {
     "symbol": "INFY",
@@ -11900,7 +11900,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.280Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.919Z"
   },
   "SBIN": {
     "symbol": "SBIN",
@@ -11942,7 +11942,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.149Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.629Z"
   },
   "BSE": {
     "symbol": "BSE",
@@ -12239,7 +12239,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "TCS": {
     "symbol": "TCS",
@@ -12444,7 +12444,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "ETERNAL": {
     "symbol": "ETERNAL",
@@ -12559,7 +12559,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.357Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.943Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -12763,7 +12763,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.531Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.111Z"
   },
   "LT": {
     "symbol": "LT",
@@ -12809,7 +12809,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.007Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.596Z"
   },
   "M&M": {
     "symbol": "M&M",
@@ -12855,7 +12855,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.007Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.596Z"
   },
   "DIVISLAB": {
     "symbol": "DIVISLAB",
@@ -12970,7 +12970,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.408Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.939Z"
   },
   "AXISBANK": {
     "symbol": "AXISBANK",
@@ -13086,7 +13086,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.639Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.260Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -13333,7 +13333,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.799Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.288Z",
     "bseScripCode": "540222",
     "quarterlyHistory": [
       {
@@ -13934,7 +13934,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.779Z"
   },
   "HINDALCO": {
     "symbol": "HINDALCO",
@@ -14047,7 +14047,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.980Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.465Z"
   },
   "POWERINDIA": {
     "symbol": "POWERINDIA",
@@ -14139,7 +14139,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.357Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.944Z"
   },
   "TDPOWERSYS": {
     "symbol": "TDPOWERSYS",
@@ -14295,7 +14295,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.706Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "ADANIPORTS": {
     "symbol": "ADANIPORTS",
@@ -14341,7 +14341,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.058Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "CUPID": {
     "symbol": "CUPID",
@@ -14550,7 +14550,7 @@
   },
   "SWIGGY": {
     "symbol": "SWIGGY",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/SWIGGY/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -14580,7 +14580,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": -17.48,
     "epsTtmCurr": -12.97,
-    "fetchedAtUtc": "2026-12-11T14:02:48.059Z",
+    "fetchedAtUtc": "2026-12-12T11:33:46.485Z",
     "publicationDate": "2026-10-22",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1744176_22102026064114_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -14913,7 +14913,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.637Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.258Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -15120,7 +15120,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.059Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -15456,11 +15456,11 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.006Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.595Z"
   },
   "INDIGO": {
     "symbol": "INDIGO",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/INDIGO/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -15490,7 +15490,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 132.28,
     "epsTtmCurr": -106.1,
-    "fetchedAtUtc": "2026-12-11T14:02:48.408Z",
+    "fetchedAtUtc": "2026-12-12T11:33:50.834Z",
     "publicationDate": "2026-10-29",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1748899_29102026043942_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -15503,7 +15503,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.279Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.918Z",
     "bseScripCode": "539448",
     "quarterlyHistory": [
       {
@@ -15776,7 +15776,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.778Z"
   },
   "CUMMINSIND": {
     "symbol": "CUMMINSIND",
@@ -15822,7 +15822,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.529Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.974Z"
   },
   "HAL": {
     "symbol": "HAL",
@@ -16028,7 +16028,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.800Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.289Z"
   },
   "APOLLOHOSP": {
     "symbol": "APOLLOHOSP",
@@ -16143,7 +16143,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.798Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.288Z"
   },
   "TATASTEEL": {
     "symbol": "TATASTEEL",
@@ -16189,7 +16189,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.800Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.289Z"
   },
   "IDEA": {
     "symbol": "IDEA",
@@ -16304,7 +16304,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.878Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.449Z"
   },
   "EICHERMOT": {
     "symbol": "EICHERMOT",
@@ -16419,7 +16419,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.799Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.288Z"
   },
   "PERSISTENT": {
     "symbol": "PERSISTENT",
@@ -16624,7 +16624,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.059Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "BAJAJ-AUTO": {
     "symbol": "BAJAJ-AUTO",
@@ -16739,7 +16739,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.638Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.259Z"
   },
   "GVT&D": {
     "symbol": "GVT&D",
@@ -17220,7 +17220,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.798Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.287Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -17424,7 +17424,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.880Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -17628,7 +17628,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.594Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.995Z"
   },
   "ASHOKLEY": {
     "symbol": "ASHOKLEY",
@@ -17743,7 +17743,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.006Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.596Z"
   },
   "ULTRACEMCO": {
     "symbol": "ULTRACEMCO",
@@ -17973,7 +17973,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.639Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.260Z"
   },
   "WIPRO": {
     "symbol": "WIPRO",
@@ -18088,7 +18088,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.980Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.464Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -18334,7 +18334,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.908Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.314Z"
   },
   "SUZLON": {
     "symbol": "SUZLON",
@@ -18380,7 +18380,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.007Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.597Z"
   },
   "CHENNPETRO": {
     "symbol": "CHENNPETRO",
@@ -18476,7 +18476,7 @@
   },
   "DATAPATTNS": {
     "symbol": "DATAPATTNS",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/DATAPATTNS/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -18508,7 +18508,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 41.7,
     "epsTtmCurr": 42.99,
-    "fetchedAtUtc": "2026-12-11T14:02:52.234Z",
+    "fetchedAtUtc": "2026-12-12T11:33:51.167Z",
     "publicationDate": "2026-11-06",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1755160_06112026083251_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -18831,7 +18831,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.813Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.427Z"
   },
   "TRENT": {
     "symbol": "TRENT",
@@ -19038,7 +19038,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.529Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z"
   },
   "OLAELEC": {
     "symbol": "OLAELEC",
@@ -19404,7 +19404,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.150Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.629Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -19609,7 +19609,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -19814,7 +19814,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.229Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.776Z"
   },
   "PPLPHARMA": {
     "symbol": "PPLPHARMA",
@@ -19861,7 +19861,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.798Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.287Z"
   },
   "NTPC": {
     "symbol": "NTPC",
@@ -19976,7 +19976,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.462Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.093Z"
   },
   "SOLARINDS": {
     "symbol": "SOLARINDS",
@@ -20089,7 +20089,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.410Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.944Z"
   },
   "MOTHERSON": {
     "symbol": "MOTHERSON",
@@ -20136,7 +20136,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.410Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.944Z"
   },
   "SONACOMS": {
     "symbol": "SONACOMS",
@@ -20251,7 +20251,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z"
   },
   "DRREDDY": {
     "symbol": "DRREDDY",
@@ -20366,7 +20366,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.281Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.920Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -20570,7 +20570,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.107Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.751Z"
   },
   "WELCORP": {
     "symbol": "WELCORP",
@@ -20687,7 +20687,7 @@
   },
   "TMPV": {
     "symbol": "TMPV",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/TMPV/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -20717,20 +20717,20 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 255.21,
     "epsTtmCurr": -6.69,
-    "fetchedAtUtc": "2026-12-11T14:02:52.610Z",
+    "fetchedAtUtc": "2026-12-12T12:00:08.253Z",
     "publicationDate": "2026-11-13",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1757477_13112026051914_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "companyName": "Tata Motors Passenger Vehicles Ltd",
     "firstTradeDateIso": "1991-01-02",
-    "nextEarningsDate": "2027-02-11",
+    "nextEarningsDate": "2027-02-04",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.107Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.750Z",
     "bseScripCode": "500570",
     "quarterlyHistory": [
       {
@@ -20977,7 +20977,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z",
     "publicationDate": "2026-10-17",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1741019_17102026091927_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -21253,7 +21253,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.060Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.616Z"
   },
   "SAIL": {
     "symbol": "SAIL",
@@ -21299,7 +21299,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.395Z"
   },
   "POWERGRID": {
     "symbol": "POWERGRID",
@@ -21414,7 +21414,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.408Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.939Z"
   },
   "KANOHAR": {
     "symbol": "KANOHAR",
@@ -21497,7 +21497,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.076Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.484Z"
   },
   "WELSPUNLIV": {
     "symbol": "WELSPUNLIV",
@@ -21589,7 +21589,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.779Z"
   },
   "SYRMA": {
     "symbol": "SYRMA",
@@ -21955,7 +21955,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.980Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.464Z"
   },
   "AUBANK": {
     "symbol": "AUBANK",
@@ -22001,7 +22001,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.879Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.449Z"
   },
   "HINDCOPPER": {
     "symbol": "HINDCOPPER",
@@ -22134,7 +22134,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "POLYCAB": {
     "symbol": "POLYCAB",
@@ -22180,7 +22180,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.981Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.465Z"
   },
   "KEI": {
     "symbol": "KEI",
@@ -22295,7 +22295,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.598Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.112Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -22431,7 +22431,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.148Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.627Z"
   },
   "MARICO": {
     "symbol": "MARICO",
@@ -22477,7 +22477,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.813Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.426Z"
   },
   "MUTHOOTFIN": {
     "symbol": "MUTHOOTFIN",
@@ -22524,7 +22524,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.461Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.092Z"
   },
   "GLENMARK": {
     "symbol": "GLENMARK",
@@ -22570,7 +22570,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.637Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.258Z"
   },
   "VBL": {
     "symbol": "VBL",
@@ -22617,7 +22617,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.800Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.289Z",
     "bseScripCode": "540180",
     "quarterlyHistory": [
       {
@@ -22822,7 +22822,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.812Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.425Z"
   },
   "TATAPOWER": {
     "symbol": "TATAPOWER",
@@ -22868,7 +22868,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z"
   },
   "RADICO": {
     "symbol": "RADICO",
@@ -22914,7 +22914,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.059Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "WAAREEENER": {
     "symbol": "WAAREEENER",
@@ -23165,7 +23165,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.411Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.944Z"
   },
   "PIIND": {
     "symbol": "PIIND",
@@ -23280,7 +23280,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.394Z"
   },
   "NAVINFLUOR": {
     "symbol": "NAVINFLUOR",
@@ -23327,7 +23327,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.813Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.427Z",
     "bseScripCode": "532504",
     "quarterlyHistory": [
       {
@@ -23531,7 +23531,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.106Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.750Z"
   },
   "DLF": {
     "symbol": "DLF",
@@ -23577,7 +23577,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.007Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.597Z"
   },
   "PATANJALI": {
     "symbol": "PATANJALI",
@@ -23623,11 +23623,11 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.394Z"
   },
   "HINDPETRO": {
     "symbol": "HINDPETRO",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/HINDPETRO/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -23657,7 +23657,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 65.46,
     "epsTtmCurr": 6.75,
-    "fetchedAtUtc": "2026-12-11T14:03:03.861Z",
+    "fetchedAtUtc": "2026-12-12T12:00:27.463Z",
     "publicationDate": "2026-10-22",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1744295_22102026101224_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -23670,7 +23670,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.934Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.578Z",
     "bseScripCode": "500104",
     "quarterlyHistory": [
       {
@@ -23943,7 +23943,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.979Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.463Z"
   },
   "TFCILTD": {
     "symbol": "TFCILTD",
@@ -24104,7 +24104,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z"
   },
   "NYKAA": {
     "symbol": "NYKAA",
@@ -24219,7 +24219,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.357Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.945Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -24423,7 +24423,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.801Z"
   },
   "ZYDUSLIFE": {
     "symbol": "ZYDUSLIFE",
@@ -24538,7 +24538,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.638Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.259Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -24948,7 +24948,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.409Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.939Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -25153,7 +25153,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.460Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.091Z"
   },
   "SSWL": {
     "symbol": "SSWL",
@@ -25245,7 +25245,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.979Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.464Z"
   },
   "HFCL": {
     "symbol": "HFCL",
@@ -25497,7 +25497,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z",
     "bseScripCode": "531213",
     "quarterlyHistory": [
       {
@@ -25858,7 +25858,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -25994,7 +25994,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.314Z",
     "bseScripCode": "500144",
     "quarterlyHistory": [
       {
@@ -26472,7 +26472,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.801Z"
   },
   "FRACTAL": {
     "symbol": "FRACTAL",
@@ -26559,7 +26559,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.637Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.258Z"
   },
   "VAML": {
     "symbol": "VAML",
@@ -26673,7 +26673,7 @@
   },
   "BPCL": {
     "symbol": "BPCL",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/BPCL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -26703,7 +26703,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 48.92,
     "epsTtmCurr": 36.42,
-    "fetchedAtUtc": "2026-12-11T14:03:10.825Z",
+    "fetchedAtUtc": "2026-12-12T12:00:28.312Z",
     "publicationDate": "2026-10-23",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1744982_23102026071811_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -26784,7 +26784,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.935Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.579Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -26921,7 +26921,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.801Z",
     "bseScripCode": "540005",
     "quarterlyHistory": [
       {
@@ -27465,7 +27465,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z"
   },
   "OFSS": {
     "symbol": "OFSS",
@@ -27580,7 +27580,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.727Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.142Z"
   },
   "TATACONSUM": {
     "symbol": "TATACONSUM",
@@ -27626,7 +27626,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.881Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "REDINGTON": {
     "symbol": "REDINGTON",
@@ -27672,7 +27672,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.150Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.629Z"
   },
   "NATIONALUM": {
     "symbol": "NATIONALUM",
@@ -27718,7 +27718,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.980Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.465Z"
   },
   "DMART": {
     "symbol": "DMART",
@@ -27833,7 +27833,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.531Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.111Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -28289,7 +28289,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.463Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.093Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -28741,7 +28741,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.281Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.920Z"
   },
   "NAUKRI": {
     "symbol": "NAUKRI",
@@ -28856,7 +28856,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.324Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.801Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -29061,7 +29061,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.879Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "LODHA": {
     "symbol": "LODHA",
@@ -29108,7 +29108,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.598Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.112Z"
   },
   "TORNTPHARM": {
     "symbol": "TORNTPHARM",
@@ -29223,7 +29223,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.802Z"
   },
   "RVNL": {
     "symbol": "RVNL",
@@ -29854,7 +29854,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.229Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.777Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -30395,7 +30395,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.060Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.616Z"
   },
   "POONAWALLA": {
     "symbol": "POONAWALLA",
@@ -30441,7 +30441,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.727Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.141Z"
   },
   "KARURVYSYA": {
     "symbol": "KARURVYSYA",
@@ -30484,7 +30484,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.395Z",
     "publicationDate": "2026-10-15",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1739316_15102026070618_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -30780,7 +30780,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.979Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.463Z"
   },
   "RRKABEL": {
     "symbol": "RRKABEL",
@@ -30941,7 +30941,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.408Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.939Z"
   },
   "HEROMOTORS": {
     "symbol": "HEROMOTORS",
@@ -31097,11 +31097,11 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.598Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.112Z"
   },
   "RBLBANK": {
     "symbol": "RBLBANK",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote",
     "sourceUrl": "https://www.screener.in/company/RBLBANK/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -31130,7 +31130,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 8.87,
     "epsTtmCurr": 12.36,
-    "fetchedAtUtc": "2026-12-11T14:02:56.348Z",
+    "fetchedAtUtc": "2026-12-12T12:00:18.755Z",
     "companyName": "RBL Bank Ltd",
     "firstTradeDateIso": "2016-08-31",
     "nextEarningsDate": "2027-01-14",
@@ -31211,7 +31211,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.108Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.752Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -31348,11 +31348,11 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.077Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.485Z"
   },
   "SYMBIOTEC": {
     "symbol": "SYMBIOTEC",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/SYMBIOTEC/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -31361,7 +31361,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Healthcare",
+    "providerSector": "Pharmaceuticals",
     "revenueGrowthPct": 42.86,
     "profitGrowthPct": 173.68,
     "roePct": 11.7,
@@ -31382,7 +31382,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 14.632071,
     "epsTtmCurr": 17.74,
-    "fetchedAtUtc": "2026-12-11T14:03:36.174Z",
+    "fetchedAtUtc": "2026-12-12T13:52:05.338Z",
     "publicationDate": "2026-11-05",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1754154_05112026080310_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -31607,7 +31607,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.599Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.113Z"
   },
   "HBLENGINE": {
     "symbol": "HBLENGINE",
@@ -31859,7 +31859,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.800Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.289Z",
     "bseScripCode": "533150",
     "quarterlyHistory": [
       {
@@ -32104,7 +32104,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.313Z"
   },
   "UPL": {
     "symbol": "UPL",
@@ -32219,7 +32219,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.979Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.464Z"
   },
   "JPL": {
     "symbol": "JPL",
@@ -38117,7 +38117,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Pharmaceuticals",
-    "companyName": "Jubilant Pharmova Ltd",
+    "companyName": "Jubilant Pharmova Limited",
     "firstTradeDateIso": "2002-07-01",
     "nextEarningsDate": "2027-02-05",
     "revenueGrowthPct": 20.55,
@@ -38150,7 +38150,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.393Z",
     "bseScripCode": "530019",
     "quarterlyHistory": [
       {
@@ -39230,7 +39230,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.150Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.629Z"
   },
   "SRD": {
     "symbol": "SRD",
@@ -40324,7 +40324,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.257Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.654Z"
   },
   "JENBURPH": {
     "symbol": "JENBURPH",
@@ -43639,7 +43639,7 @@
   },
   "PTCIL": {
     "symbol": "PTCIL",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/PTCIL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -43672,7 +43672,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 41.45,
     "epsTtmCurr": 93.87,
-    "fetchedAtUtc": "2026-12-11T14:03:25.959Z",
+    "fetchedAtUtc": "2026-12-12T13:51:42.777Z",
     "publicationDate": "2026-08-14",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1715114_14082026084918_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -45004,7 +45004,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.529Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z"
   },
   "NILAINFRA": {
     "symbol": "NILAINFRA",
@@ -45517,7 +45517,7 @@
   },
   "CARBORUNIV": {
     "symbol": "CARBORUNIV",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/CARBORUNIV/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -45550,7 +45550,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 10.52,
     "epsTtmCurr": 7.73,
-    "fetchedAtUtc": "2026-12-11T14:03:17.095Z",
+    "fetchedAtUtc": "2026-12-12T13:51:06.716Z",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -45628,7 +45628,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.755Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.391Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -46139,7 +46139,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.706Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.278Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -46958,7 +46958,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.767Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:12.167Z"
   },
   "CINEVISTA": {
     "symbol": "CINEVISTA",
@@ -50234,7 +50234,7 @@
   },
   "NH": {
     "symbol": "NH",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/NH/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -50269,7 +50269,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 41.35,
     "epsTtmCurr": 42.03,
-    "fetchedAtUtc": "2026-12-11T14:03:54.529Z",
+    "fetchedAtUtc": "2026-12-12T14:28:08.172Z",
     "publicationDate": "2026-10-30",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750508_30102026085540_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -51461,7 +51461,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
-    "companyName": "One Point One Solutions Ltd",
+    "companyName": "One Point One Solutions Limited",
     "firstTradeDateIso": "2017-12-26",
     "nextEarningsDate": "2025-08-15",
     "revenueGrowthPct": 146.48,
@@ -52401,7 +52401,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.313Z"
   },
   "SHYAMCENT": {
     "symbol": "SHYAMCENT",
@@ -54128,7 +54128,7 @@
   },
   "APOLLOTYRE": {
     "symbol": "APOLLOTYRE",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/APOLLOTYRE/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -54163,7 +54163,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 12.48,
     "epsTtmCurr": 27.43,
-    "fetchedAtUtc": "2026-12-11T14:03:41.538Z",
+    "fetchedAtUtc": "2026-12-12T13:52:08.987Z",
     "publicationDate": "2026-11-04",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752659_04112026044438_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -54173,7 +54173,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.394Z",
     "bseScripCode": "500877",
     "quarterlyHistory": [
       {
@@ -54909,7 +54909,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.638Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.260Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -55631,7 +55631,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.638Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.259Z",
     "bseScripCode": "500331",
     "quarterlyHistory": [
       {
@@ -56033,7 +56033,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.325Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.801Z"
   },
   "SIGMA": {
     "symbol": "SIGMA",
@@ -57519,11 +57519,11 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.779Z"
   },
   "EDELWEISS": {
     "symbol": "EDELWEISS",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/EDELWEISS/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -57532,7 +57532,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Financial Services",
+    "providerSector": "Holding Company",
     "companyName": "Edelweiss Financial Services Ltd",
     "firstTradeDateIso": "2007-12-12",
     "nextEarningsDate": "2027-02-10",
@@ -57556,7 +57556,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 4.5,
     "epsTtmCurr": 7.04,
-    "fetchedAtUtc": "2026-12-11T14:03:41.804Z",
+    "fetchedAtUtc": "2026-12-12T14:27:47.469Z",
     "publicationDate": "2026-08-06",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1709089_06082026051724_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -57566,7 +57566,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.935Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.579Z",
     "bseScripCode": "532922",
     "quarterlyHistory": [
       {
@@ -59377,7 +59377,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z"
   },
   "KMCSHIL": {
     "symbol": "KMCSHIL",
@@ -60026,7 +60026,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.638Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.259Z"
   },
   "RKEC": {
     "symbol": "RKEC",
@@ -60593,7 +60593,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.878Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.449Z"
   },
   "GRANDOAK": {
     "symbol": "GRANDOAK",
@@ -61343,7 +61343,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.813Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.427Z"
   },
   "TRITONV": {
     "symbol": "TRITONV",
@@ -61495,7 +61495,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.108Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.752Z"
   },
   "CREST": {
     "symbol": "CREST",
@@ -61846,7 +61846,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "SONAMLTD": {
     "symbol": "SONAMLTD",
@@ -63047,7 +63047,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.107Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.751Z"
   },
   "PHOENIXLTD": {
     "symbol": "PHOENIXLTD",
@@ -63162,7 +63162,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.802Z"
   },
   "PHOENXINTL": {
     "symbol": "PHOENXINTL",
@@ -63624,7 +63624,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.727Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.142Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -63953,7 +63953,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.593Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.994Z"
   },
   "NATHBIOGEN": {
     "symbol": "NATHBIOGEN",
@@ -64115,7 +64115,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.881Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.451Z"
   },
   "SBC": {
     "symbol": "SBC",
@@ -64530,7 +64530,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.779Z"
   },
   "JINDALSAW": {
     "symbol": "JINDALSAW",
@@ -66816,7 +66816,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.813Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.426Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -66999,7 +66999,7 @@
   },
   "UJJIVANSFB": {
     "symbol": "UJJIVANSFB",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote",
     "sourceUrl": "https://www.screener.in/company/UJJIVANSFB/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -67015,7 +67015,7 @@
     "profitGrowthPct": 199.18,
     "roePct": 11,
     "rocePct": null,
-    "debtToEquity": 0.3647490111253225,
+    "debtToEquity": 0.41,
     "interestCoverage": 1.54,
     "operatingCashFlowInr": 18430000000,
     "freeCashFlowInr": 16596170000,
@@ -67031,7 +67031,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 2.15,
     "epsTtmCurr": 5.91,
-    "fetchedAtUtc": "2026-12-11T14:03:19.746Z",
+    "fetchedAtUtc": "2026-12-12T13:51:36.528Z",
     "reportingBasis": "STANDALONE",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -67173,12 +67173,12 @@
       },
       "debtToEquity": {
         "period": "2026-09-30",
-        "periodType": "UNKNOWN",
-        "source": "",
-        "sourceUrl": "",
+        "periodType": "POINT_IN_TIME",
+        "source": "Screener.in (Secondary)",
+        "sourceUrl": "https://www.screener.in/company/UJJIVANSFB/consolidated/",
         "units": "Ratio",
         "basis": "STANDALONE",
-        "calculationBasis": "Unavailable on Screener Balance Sheet"
+        "calculationBasis": "Balance Sheet Borrowings / Equity (2026-09-30)"
       },
       "interestCoverage": {
         "period": "2026-09-30",
@@ -69179,7 +69179,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.598Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.112Z"
   },
   "MAHESHWARI": {
     "symbol": "MAHESHWARI",
@@ -69386,7 +69386,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.150Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.630Z"
   },
   "SIEMENS": {
     "symbol": "SIEMENS",
@@ -69591,7 +69591,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.227Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.775Z"
   },
   "IMAGICAA": {
     "symbol": "IMAGICAA",
@@ -70489,7 +70489,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.228Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.776Z"
   },
   "PARAGMILK": {
     "symbol": "PARAGMILK",
@@ -70893,7 +70893,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.879Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -71754,7 +71754,7 @@
       "NSE XBRL"
     ],
     "providerSector": "Packaged Foods",
-    "companyName": "Mrs Bectors Food Specialities Ltd",
+    "companyName": "Mrs. Bectors Food Specialities Limited",
     "firstTradeDateIso": "2020-12-24",
     "nextEarningsDate": "2025-08-04",
     "revenueGrowthPct": 14.52,
@@ -72392,7 +72392,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.410Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.944Z"
   },
   "BANARBEADS": {
     "symbol": "BANARBEADS",
@@ -74073,7 +74073,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.358Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.945Z"
   },
   "RALLIS": {
     "symbol": "RALLIS",
@@ -74656,7 +74656,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.229Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.776Z"
   },
   "BPL": {
     "symbol": "BPL",
@@ -75469,7 +75469,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.325Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.801Z"
   },
   "HIMATSEIDE": {
     "symbol": "HIMATSEIDE",
@@ -76002,7 +76002,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.799Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.288Z"
   },
   "CTE": {
     "symbol": "CTE",
@@ -77349,7 +77349,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.150Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.629Z"
   },
   "WALCHANNAG": {
     "symbol": "WALCHANNAG",
@@ -78280,7 +78280,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.972Z"
   },
   "PALREDTEC": {
     "symbol": "PALREDTEC",
@@ -79473,7 +79473,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.256Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.653Z"
   },
   "SWISSMLTRY": {
     "symbol": "SWISSMLTRY",
@@ -79844,7 +79844,7 @@
   },
   "MARKSANS": {
     "symbol": "MARKSANS",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/MARKSANS/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -79877,7 +79877,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 7.77,
     "epsTtmCurr": 12.36,
-    "fetchedAtUtc": "2026-12-11T14:27:10.644Z",
+    "fetchedAtUtc": "2026-12-12T14:28:22.377Z",
     "publicationDate": "2026-11-04",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752710_04112026051034_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -80684,7 +80684,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.639Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.260Z"
   },
   "PARKHOSPS": {
     "symbol": "PARKHOSPS",
@@ -80985,7 +80985,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.727Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.142Z",
     "publicationDate": "2026-11-05",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1753991_05112026065454_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -81496,7 +81496,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.727Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.143Z"
   },
   "GEEKAYWIRE": {
     "symbol": "GEEKAYWIRE",
@@ -81726,7 +81726,7 @@
   },
   "JSWINFRA": {
     "symbol": "JSWINFRA",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/JSWINFRA/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -81735,7 +81735,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Industrials",
+    "providerSector": "Port & Port services",
     "companyName": "JSW Infrastructure Ltd",
     "firstTradeDateIso": "2023-10-03",
     "nextEarningsDate": "2025-04-30",
@@ -81759,7 +81759,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 7.55,
     "epsTtmCurr": 6.55,
-    "fetchedAtUtc": "2026-12-11T14:03:26.215Z",
+    "fetchedAtUtc": "2026-12-12T13:51:51.819Z",
     "publicationDate": "2026-10-27",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1747124_27102026065047_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -82430,7 +82430,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z"
   },
   "KALYANIFRG": {
     "symbol": "KALYANIFRG",
@@ -82761,7 +82761,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.426Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.824Z"
   },
   "VLEGOV": {
     "symbol": "VLEGOV",
@@ -83050,7 +83050,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.357Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.944Z"
   },
   "SEMAC": {
     "symbol": "SEMAC",
@@ -83258,7 +83258,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.256Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.653Z"
   },
   "PYRAMID": {
     "symbol": "PYRAMID",
@@ -84259,7 +84259,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.314Z"
   },
   "MENNPIS": {
     "symbol": "MENNPIS",
@@ -85395,7 +85395,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.706Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.278Z"
   },
   "HAWKINCOOK": {
     "symbol": "HAWKINCOOK",
@@ -86532,7 +86532,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.462Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.093Z"
   },
   "AIAENG": {
     "symbol": "AIAENG",
@@ -86578,7 +86578,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.933Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.576Z"
   },
   "PAVNAIND": {
     "symbol": "PAVNAIND",
@@ -86817,7 +86817,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.462Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.093Z"
   },
   "TUTIALKA": {
     "symbol": "TUTIALKA",
@@ -87213,7 +87213,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.879Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "TASTYBITE": {
     "symbol": "TASTYBITE",
@@ -88152,7 +88152,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.972Z"
   },
   "DALBHARAT": {
     "symbol": "DALBHARAT",
@@ -88267,7 +88267,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.462Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.093Z"
   },
   "TECHNOE": {
     "symbol": "TECHNOE",
@@ -88643,7 +88643,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.149Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.628Z"
   },
   "PREMIERPOL": {
     "symbol": "PREMIERPOL",
@@ -89155,7 +89155,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.150Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.629Z"
   },
   "EXICOM": {
     "symbol": "EXICOM",
@@ -89317,7 +89317,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.059Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -89592,7 +89592,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.324Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.800Z"
   },
   "GVKPIL": {
     "symbol": "GVKPIL",
@@ -89956,7 +89956,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.935Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.579Z"
   },
   "WSTCSTPAPR": {
     "symbol": "WSTCSTPAPR",
@@ -90549,7 +90549,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.706Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "VITAL": {
     "symbol": "VITAL",
@@ -90674,7 +90674,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.979Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.464Z"
   },
   "RVTH": {
     "symbol": "RVTH",
@@ -91424,7 +91424,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.880Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "MOHITIND": {
     "symbol": "MOHITIND",
@@ -91651,7 +91651,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.706Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.278Z"
   },
   "EMAMILTD": {
     "symbol": "EMAMILTD",
@@ -91694,7 +91694,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.800Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.289Z",
     "publicationDate": "2026-11-05",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1753697_05112026053623_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -93226,7 +93226,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.637Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.258Z"
   },
   "SHILPAMED": {
     "symbol": "SHILPAMED",
@@ -93322,7 +93322,7 @@
   },
   "SHRIPISTON": {
     "symbol": "SHRIPISTON",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/SHRIPISTON/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -93355,7 +93355,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 122.57,
     "epsTtmCurr": 130.35,
-    "fetchedAtUtc": "2026-12-11T14:02:35.962Z",
+    "fetchedAtUtc": "2026-12-12T11:33:35.663Z",
     "publicationDate": "2026-10-30",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750492_30102026084121_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -93818,7 +93818,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.767Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:12.168Z"
   },
   "BLISSGVS": {
     "symbol": "BLISSGVS",
@@ -94779,7 +94779,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.879Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.449Z",
     "bseScripCode": "541143",
     "quarterlyHistory": [
       {
@@ -95113,7 +95113,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.256Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.653Z"
   },
   "GSPLTRANS": {
     "symbol": "GSPLTRANS",
@@ -95277,7 +95277,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Other Telecom Services",
-    "companyName": "Railtel Corporation of India Ltd",
+    "companyName": "RailTel Corporation of India Limited",
     "firstTradeDateIso": "2021-02-26",
     "nextEarningsDate": "2025-08-02",
     "revenueGrowthPct": 39.63,
@@ -95765,7 +95765,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "NIRAJISPAT": {
     "symbol": "NIRAJISPAT",
@@ -96177,7 +96177,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.426Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.824Z"
   },
   "BAHETI": {
     "symbol": "BAHETI",
@@ -96345,7 +96345,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.108Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.751Z"
   },
   "CIEINDIA": {
     "symbol": "CIEINDIA",
@@ -96516,7 +96516,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Healthcare Research, Analytics & Technology",
-    "companyName": "Suven Life Sciences Ltd",
+    "companyName": "Suven Life Sciences Limited",
     "firstTradeDateIso": "2003-10-24",
     "nextEarningsDate": "2025-08-08",
     "revenueGrowthPct": 0,
@@ -97084,7 +97084,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.462Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.092Z"
   },
   "DHUNINV": {
     "symbol": "DHUNINV",
@@ -97798,7 +97798,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.227Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.775Z"
   },
   "ACI": {
     "symbol": "ACI",
@@ -98142,7 +98142,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.314Z"
   },
   "VMM": {
     "symbol": "VMM",
@@ -98348,7 +98348,7 @@
   },
   "JUBLFOOD": {
     "symbol": "JUBLFOOD",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/JUBLFOOD/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -98357,7 +98357,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Consumer Cyclical",
+    "providerSector": "Restaurants",
     "companyName": "Jubilant Foodworks Ltd",
     "firstTradeDateIso": "2010-02-08",
     "nextEarningsDate": "2027-02-02",
@@ -98381,7 +98381,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 5.59,
     "epsTtmCurr": 5.39,
-    "fetchedAtUtc": "2026-12-11T14:03:35.929Z",
+    "fetchedAtUtc": "2026-12-12T13:52:01.923Z",
     "publicationDate": "2026-11-06",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1754883_06112026053355_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -98391,7 +98391,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.281Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.920Z",
     "bseScripCode": "533155",
     "quarterlyHistory": [
       {
@@ -98990,7 +98990,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.907Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.314Z"
   },
   "BALAMINES": {
     "symbol": "BALAMINES",
@@ -99307,7 +99307,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -99683,7 +99683,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z"
   },
   "NECCLTD": {
     "symbol": "NECCLTD",
@@ -99960,7 +99960,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.357Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.944Z"
   },
   "SRF": {
     "symbol": "SRF",
@@ -100077,7 +100077,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.779Z"
   },
   "BLUECOAST": {
     "symbol": "BLUECOAST",
@@ -102549,7 +102549,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.078Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.485Z"
   },
   "VINNY": {
     "symbol": "VINNY",
@@ -103579,7 +103579,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.060Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.616Z"
   },
   "SICAGEN": {
     "symbol": "SICAGEN",
@@ -104056,7 +104056,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Civil Construction",
-    "companyName": "Patel Engineering Ltd",
+    "companyName": "Patel Engineering Limited",
     "firstTradeDateIso": "2005-02-24",
     "nextEarningsDate": "2025-08-15",
     "revenueGrowthPct": 0.25,
@@ -105108,7 +105108,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.257Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.654Z"
   },
   "RUBICON": {
     "symbol": "RUBICON",
@@ -105354,7 +105354,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.425Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.823Z"
   },
   "STEELCITY": {
     "symbol": "STEELCITY",
@@ -105414,7 +105414,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Tyres & Rubber Products",
-    "companyName": "JK Tyre & Industries Ltd",
+    "companyName": "JK Tyre & Industries Limited",
     "firstTradeDateIso": "2004-06-14",
     "nextEarningsDate": "2025-08-05",
     "revenueGrowthPct": 20.69,
@@ -105701,7 +105701,7 @@
   },
   "IDEAFORGE": {
     "symbol": "IDEAFORGE",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/IDEAFORGE/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -105710,7 +105710,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Industrials",
+    "providerSector": "Aerospace & Defense",
     "companyName": "Ideaforge Technology Ltd",
     "firstTradeDateIso": "2023-07-07",
     "nextEarningsDate": "2025-09-03",
@@ -105734,9 +105734,9 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": -21.54,
     "epsTtmCurr": 6.73,
-    "fetchedAtUtc": "2026-12-11T14:03:54.336Z",
+    "fetchedAtUtc": "2026-12-12T14:27:55.858Z",
     "publicationDate": "2026-11-02",
-    "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751485_02112026083634_WEB.xml",
+    "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751484_02112026083558_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "reportingBasis": "STANDALONE",
     "bseFilingVerified": false,
@@ -106082,7 +106082,7 @@
   },
   "CROMPTON": {
     "symbol": "CROMPTON",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/CROMPTON/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -106115,7 +106115,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 7.35,
     "epsTtmCurr": -2.73,
-    "fetchedAtUtc": "2026-12-11T14:03:10.965Z",
+    "fetchedAtUtc": "2026-12-12T12:20:19.416Z",
     "publicationDate": "2026-10-16",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1740293_16102026062052_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -106125,7 +106125,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.933Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.577Z",
     "bseScripCode": "539876",
     "quarterlyHistory": [
       {
@@ -106416,7 +106416,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.598Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.112Z"
   },
   "LLOYDSENGG": {
     "symbol": "LLOYDSENGG",
@@ -106508,7 +106508,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.325Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.801Z"
   },
   "J&KBANK": {
     "symbol": "J&KBANK",
@@ -106640,7 +106640,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.184Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.778Z"
   },
   "GALAPREC": {
     "symbol": "GALAPREC",
@@ -108737,7 +108737,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.461Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.092Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -109312,7 +109312,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.228Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.776Z"
   },
   "HNDFDS": {
     "symbol": "HNDFDS",
@@ -109878,7 +109878,7 @@
   },
   "HPL": {
     "symbol": "HPL",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/HPL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -109887,7 +109887,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Industrials",
+    "providerSector": "Industrial Products",
     "companyName": "HPL Electric & Power Ltd",
     "firstTradeDateIso": "2016-10-04",
     "nextEarningsDate": "2025-08-04",
@@ -109911,7 +109911,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 14.92,
     "epsTtmCurr": 14.36,
-    "fetchedAtUtc": "2026-12-11T14:03:34.213Z",
+    "fetchedAtUtc": "2026-12-12T13:51:36.556Z",
     "publicationDate": "2026-11-05",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1753756_05112026054247_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -110125,7 +110125,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.357Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.944Z"
   },
   "SUNDRMFAST": {
     "symbol": "SUNDRMFAST",
@@ -110171,7 +110171,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.933Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.576Z"
   },
   "IKS": {
     "symbol": "IKS",
@@ -110332,7 +110332,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.799Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.288Z"
   },
   "BCONCEPTS": {
     "symbol": "BCONCEPTS",
@@ -111090,7 +111090,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.881Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "EIHOTEL": {
     "symbol": "EIHOTEL",
@@ -111337,7 +111337,7 @@
   },
   "DHOOTTRANS": {
     "symbol": "DHOOTTRANS",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/DHOOTTRANS/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -111359,8 +111359,8 @@
     "freeCashFlowInr": -144550000,
     "trailingPE": 82,
     "priceToBook": 9.02,
-    "marketCapInr": 365230000000,
-    "enterpriseValueInr": 374410000000,
+    "marketCapInr": 365410000000,
+    "enterpriseValueInr": 374590000000,
     "dividendYieldPct": 0,
     "promoterHoldingPct": 82.78,
     "epsPrev": 7.04,
@@ -111369,7 +111369,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 21.170135,
     "epsTtmCurr": 24.12,
-    "fetchedAtUtc": "2026-12-11T14:03:33.671Z",
+    "fetchedAtUtc": "2026-12-12T13:51:51.596Z",
     "publicationDate": "2026-11-04",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752371_04112026120402_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -111696,7 +111696,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.880Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "SUDARSCHEM": {
     "symbol": "SUDARSCHEM",
@@ -112227,7 +112227,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.881Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "VAKRANGEE": {
     "symbol": "VAKRANGEE",
@@ -113709,7 +113709,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.461Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.091Z",
     "quarterlyHistory": [
       {
         "period": "2013-06-30",
@@ -115843,7 +115843,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.932Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.576Z"
   },
   "MMFL": {
     "symbol": "MMFL",
@@ -117803,7 +117803,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.799Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.288Z"
   },
   "BCPL": {
     "symbol": "BCPL",
@@ -117887,7 +117887,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.324Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.800Z"
   },
   "SUBEXLTD": {
     "symbol": "SUBEXLTD",
@@ -119123,7 +119123,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.460Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.091Z"
   },
   "INVENTURE": {
     "symbol": "INVENTURE",
@@ -119708,7 +119708,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.007Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.596Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -120037,7 +120037,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z"
   },
   "INDORAMA": {
     "symbol": "INDORAMA",
@@ -120751,7 +120751,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.529Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.974Z"
   },
   "ELANTAS": {
     "symbol": "ELANTAS",
@@ -120880,7 +120880,7 @@
   },
   "CHOICEIN": {
     "symbol": "CHOICEIN",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/CHOICEIN/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -120889,7 +120889,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Financial Services",
+    "providerSector": "Holding Company",
     "companyName": "Choice International Ltd",
     "firstTradeDateIso": "2022-04-08",
     "nextEarningsDate": "2025-07-21",
@@ -120913,7 +120913,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 8.93,
     "epsTtmCurr": 10.76,
-    "fetchedAtUtc": "2026-12-11T14:03:47.706Z",
+    "fetchedAtUtc": "2026-12-12T14:27:55.728Z",
     "publicationDate": "2026-11-02",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751539_02112026094124_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -121123,7 +121123,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.106Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.750Z"
   },
   "ESABINDIA": {
     "symbol": "ESABINDIA",
@@ -121739,7 +121739,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.357Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.944Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -122174,7 +122174,7 @@
   },
   "CEATLTD": {
     "symbol": "CEATLTD",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/CEATLTD/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -122209,7 +122209,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 122.28,
     "epsTtmCurr": 127.51,
-    "fetchedAtUtc": "2026-12-11T14:04:03.032Z",
+    "fetchedAtUtc": "2026-12-12T14:28:18.256Z",
     "publicationDate": "2026-10-14",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738174_14102026083714_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -123167,7 +123167,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.425Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.823Z"
   },
   "MOLBIO": {
     "symbol": "MOLBIO",
@@ -123925,7 +123925,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.108Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.752Z"
   },
   "MAITHANALL": {
     "symbol": "MAITHANALL",
@@ -124756,7 +124756,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.060Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.616Z"
   },
   "VETO": {
     "symbol": "VETO",
@@ -125608,7 +125608,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.980Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.465Z"
   },
   "GUJRAFFIA": {
     "symbol": "GUJRAFFIA",
@@ -125983,7 +125983,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.528Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.973Z"
   },
   "GATECHDVR": {
     "symbol": "GATECHDVR",
@@ -126664,7 +126664,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.228Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.776Z"
   },
   "AARON": {
     "symbol": "AARON",
@@ -128095,7 +128095,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.058Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "ISGEC": {
     "symbol": "ISGEC",
@@ -128681,7 +128681,7 @@
   },
   "GUJENERGY": {
     "symbol": "GUJENERGY",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/GUJENERGY/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -128714,7 +128714,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 22.09,
     "epsTtmCurr": 24.94,
-    "fetchedAtUtc": "2026-12-11T14:02:36.201Z",
+    "fetchedAtUtc": "2026-12-12T11:33:36.027Z",
     "publicationDate": "2026-11-05",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1753874_05112026061948_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -128792,7 +128792,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.107Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.751Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -129082,7 +129082,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z"
   },
   "ARENTERP": {
     "symbol": "ARENTERP",
@@ -129451,7 +129451,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.800Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.289Z"
   },
   "SIS": {
     "symbol": "SIS",
@@ -129658,7 +129658,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:16.257Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:11.654Z"
   },
   "RENUKA": {
     "symbol": "RENUKA",
@@ -130495,7 +130495,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.802Z"
   },
   "PURVA": {
     "symbol": "PURVA",
@@ -130957,7 +130957,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.410Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.944Z"
   },
   "AVTNPL": {
     "symbol": "AVTNPL",
@@ -131238,7 +131238,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.280Z"
   },
   "KUANTUM": {
     "symbol": "KUANTUM",
@@ -132036,7 +132036,7 @@
   },
   "JSWENERGY": {
     "symbol": "JSWENERGY",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/JSWENERGY/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -132069,7 +132069,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 11.57,
     "epsTtmCurr": 12.84,
-    "fetchedAtUtc": "2026-12-11T14:03:14.057Z",
+    "fetchedAtUtc": "2026-12-12T12:00:38.120Z",
     "publicationDate": "2026-10-28",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1748147_28102026071428_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -132079,7 +132079,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.395Z",
     "bseScripCode": "533148",
     "quarterlyHistory": [
       {
@@ -132530,7 +132530,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.461Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.092Z"
   },
   "DRCSYSTEMS": {
     "symbol": "DRCSYSTEMS",
@@ -135771,7 +135771,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.880Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.450Z"
   },
   "AMJLAND": {
     "symbol": "AMJLAND",
@@ -135944,7 +135944,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.638Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.259Z"
   },
   "SHAKTIPUMP": {
     "symbol": "SHAKTIPUMP",
@@ -136833,7 +136833,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:15.326Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.802Z",
     "bseScripCode": "500086",
     "quarterlyHistory": [
       {
@@ -138819,7 +138819,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.410Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.944Z"
   },
   "PERNIASPOP": {
     "symbol": "PERNIASPOP",
@@ -139216,7 +139216,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.059Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "GANGESSECU": {
     "symbol": "GANGESSECU",
@@ -141368,7 +141368,7 @@
   },
   "SHADOWFAX": {
     "symbol": "SHADOWFAX",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/SHADOWFAX/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -141400,7 +141400,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 0.35,
     "epsTtmCurr": 3.94,
-    "fetchedAtUtc": "2026-12-11T14:03:14.322Z",
+    "fetchedAtUtc": "2026-12-12T13:50:52.431Z",
     "publicationDate": "2026-10-29",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1749254_29102026070627_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -142540,7 +142540,7 @@
   },
   "MOBIKWIK": {
     "symbol": "MOBIKWIK",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/MOBIKWIK/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -142549,7 +142549,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Technology",
+    "providerSector": "Financial Technology (Fintech)",
     "companyName": "One Mobikwik Systems Ltd",
     "firstTradeDateIso": "2024-12-18",
     "nextEarningsDate": "2025-05-19",
@@ -142573,9 +142573,9 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": -23.33,
     "epsTtmCurr": 3.54,
-    "fetchedAtUtc": "2026-12-11T14:03:56.698Z",
+    "fetchedAtUtc": "2026-12-12T14:28:15.258Z",
     "publicationDate": "2026-11-02",
-    "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751341_02112026064824_WEB.xml",
+    "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751343_02112026064923_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "reportingBasis": "STANDALONE",
     "bseFilingVerified": false,
@@ -145181,7 +145181,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.800Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:10.289Z"
   },
   "ALKALI": {
     "symbol": "ALKALI",
@@ -145893,7 +145893,7 @@
   },
   "CRAFTSMAN": {
     "symbol": "CRAFTSMAN",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/CRAFTSMAN/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -145902,7 +145902,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Consumer Cyclical",
+    "providerSector": "Auto Components & Equipments",
     "companyName": "Craftsman Automation Ltd",
     "firstTradeDateIso": "2021-03-25",
     "revenueGrowthPct": 47.1,
@@ -145925,9 +145925,9 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 100.68,
     "epsTtmCurr": 209.83,
-    "fetchedAtUtc": "2026-12-11T14:03:38.859Z",
+    "fetchedAtUtc": "2026-12-12T13:52:05.688Z",
     "publicationDate": "2026-10-28",
-    "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1748050_28102026062932_WEB.xml",
+    "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1748199_28102026075021_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "reportingBasis": "STANDALONE",
     "bseFilingVerified": false,
@@ -146867,7 +146867,7 @@
   },
   "BANCOINDIA": {
     "symbol": "BANCOINDIA",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/BANCOINDIA/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -146876,7 +146876,7 @@
       "BSE Live Quote",
       "NSE XBRL"
     ],
-    "providerSector": "",
+    "providerSector": "Auto Components & Equipments",
     "companyName": "Banco Products (India) Ltd",
     "firstTradeDateIso": "2006-12-22",
     "nextEarningsDate": "2025-08-11",
@@ -146900,7 +146900,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 30.26,
     "epsTtmCurr": 36.43,
-    "fetchedAtUtc": "2026-12-11T14:03:20.099Z",
+    "fetchedAtUtc": "2026-12-12T13:51:42.488Z",
     "reportingBasis": "CONSOLIDATED",
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
@@ -147151,7 +147151,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.007Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.596Z"
   },
   "DEEPA": {
     "symbol": "DEEPA",
@@ -148108,7 +148108,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.358Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.945Z"
   },
   "KOTYARK": {
     "symbol": "KOTYARK",
@@ -148653,7 +148653,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.460Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.091Z"
   },
   "BALRAMCHIN": {
     "symbol": "BALRAMCHIN",
@@ -148953,7 +148953,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.532Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.112Z",
     "bseScripCode": "532478",
     "quarterlyHistory": [
       {
@@ -149502,7 +149502,7 @@
   },
   "HIKAL": {
     "symbol": "HIKAL",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/HIKAL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -149511,7 +149511,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Healthcare",
+    "providerSector": "Pharmaceuticals",
     "companyName": "Hikal Ltd",
     "firstTradeDateIso": "2002-07-01",
     "nextEarningsDate": "2025-08-04",
@@ -149535,7 +149535,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 0.81,
     "epsTtmCurr": -0.4,
-    "fetchedAtUtc": "2026-12-11T14:03:39.134Z",
+    "fetchedAtUtc": "2026-12-12T13:51:36.659Z",
     "publicationDate": "2026-11-03",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752083_03112026064803_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -151273,7 +151273,7 @@
   },
   "MSUMI": {
     "symbol": "MSUMI",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/MSUMI/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -151306,7 +151306,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 0.93,
     "epsTtmCurr": 1.04,
-    "fetchedAtUtc": "2026-12-11T14:03:58.835Z",
+    "fetchedAtUtc": "2026-12-12T13:50:48.826Z",
     "publicationDate": "2026-10-30",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750004_30102026050634_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -151316,7 +151316,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.108Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.752Z",
     "bseScripCode": "543498",
     "quarterlyHistory": [
       {
@@ -152565,7 +152565,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.059Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "TARAPUR": {
     "symbol": "TARAPUR",
@@ -152802,7 +152802,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:12.813Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:08.427Z",
     "publicationDate": "2026-10-28",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1748208_28102026075131_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -153300,7 +153300,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "JTLIND": {
     "symbol": "JTLIND",
@@ -153692,7 +153692,7 @@
   },
   "FAZE3Q": {
     "symbol": "FAZE3Q",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/FAZE3Q/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -153701,7 +153701,7 @@
       "Screener.in (Secondary)",
       "BSE Live Quote"
     ],
-    "providerSector": "Consumer Cyclical",
+    "providerSector": "Other Textile Products",
     "companyName": "Faze Three Ltd",
     "firstTradeDateIso": "2022-11-18",
     "nextEarningsDate": "2025-08-15",
@@ -153725,7 +153725,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 13.93,
     "epsTtmCurr": 20.94,
-    "fetchedAtUtc": "2026-12-11T14:03:56.369Z",
+    "fetchedAtUtc": "2026-12-12T14:28:07.921Z",
     "publicationDate": "2026-11-03",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752233_03112026082426_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -154391,7 +154391,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Consumer Cyclical",
-    "companyName": "GHCL Textiles Ltd",
+    "companyName": "GHCL Textiles Limited",
     "firstTradeDateIso": "2023-06-12",
     "nextEarningsDate": "2025-08-04",
     "revenueGrowthPct": 31.95,
@@ -154897,7 +154897,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:14.060Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.615Z"
   },
   "DPABHUSHAN": {
     "symbol": "DPABHUSHAN",
@@ -155249,7 +155249,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Restaurants",
-    "companyName": "Devyani International Ltd",
+    "companyName": "Devyani International Limited",
     "firstTradeDateIso": "2021-08-16",
     "nextEarningsDate": "2027-02-04",
     "revenueGrowthPct": 10.36,
@@ -155282,7 +155282,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.756Z",
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.394Z",
     "bseScripCode": "543330",
     "quarterlyHistory": [
       {
@@ -156671,7 +156671,7 @@
   },
   "AARTIDRUGS": {
     "symbol": "AARTIDRUGS",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/AARTIDRUGS/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -156704,7 +156704,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 21.82,
     "epsTtmCurr": 25.08,
-    "fetchedAtUtc": "2026-12-11T14:04:03.370Z",
+    "fetchedAtUtc": "2026-12-12T14:28:22.022Z",
     "publicationDate": "2026-11-03",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752320_03112026100252_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -158698,7 +158698,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:11.755Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:07.392Z"
   },
   "MOLDTKPAC": {
     "symbol": "MOLDTKPAC",
@@ -159474,7 +159474,7 @@
   },
   "EMUDHRA": {
     "symbol": "EMUDHRA",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/EMUDHRA/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -159507,7 +159507,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 11.46,
     "epsTtmCurr": 14.8,
-    "fetchedAtUtc": "2026-12-11T14:02:44.688Z",
+    "fetchedAtUtc": "2026-12-12T11:33:46.337Z",
     "publicationDate": "2026-11-04",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1753221_04112026091008_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -160763,7 +160763,7 @@
   },
   "ZETWERK": {
     "symbol": "ZETWERK",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/ZETWERK/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -160795,7 +160795,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": -5.903616,
     "epsTtmCurr": -6.051569,
-    "fetchedAtUtc": "2026-12-11T14:03:02.338Z",
+    "fetchedAtUtc": "2026-12-12T12:00:18.893Z",
     "publicationDate": "2026-11-13",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1757955_13112026085918_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -162358,7 +162358,7 @@
     "isEarningsDateEstimate": true,
     "resultDateStatus": "ESTIMATED",
     "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-11T14:23:13.707Z"
+    "resultDateUpdatedUtc": "2026-12-12T13:19:09.279Z"
   },
   "SFCTECH": {
     "symbol": "SFCTECH",
@@ -164922,7 +164922,7 @@
       "BSE Live Quote"
     ],
     "providerSector": "Financial Services",
-    "companyName": "Ashika Global Securities Ltd.",
+    "companyName": "Ashika Global Securities Limited",
     "firstTradeDateIso": "2026-08-18",
     "revenueGrowthPct": 12.5,
     "profitGrowthPct": 466.67,
@@ -167481,7 +167481,7 @@
   },
   "QUICKHEAL": {
     "symbol": "QUICKHEAL",
-    "asOfDate": "2026-12-11",
+    "asOfDate": "2026-12-12",
     "source": "Screener.in (Secondary) + BSE Live Quote + NSE XBRL",
     "sourceUrl": "https://www.screener.in/company/QUICKHEAL/consolidated/",
     "financialPeriodEnd": "2026-09-30",
@@ -167514,7 +167514,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": -0.14,
     "epsTtmCurr": -2.36,
-    "fetchedAtUtc": "2026-12-11T14:02:55.933Z",
+    "fetchedAtUtc": "2026-12-12T12:00:08.024Z",
     "publicationDate": "2026-10-27",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1747297_27102026102030_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -184403,7 +184403,7 @@
     "sources": [],
     "providerSector": "",
     "companyName": "Bajaj Nivesh Limited",
-    "firstTradeDateIso": "2026-11-30",
+    "firstTradeDateIso": "2002-07-01",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
@@ -184494,7 +184494,10 @@
     "epsCurrPeriod": "",
     "epsTtmPrev": null,
     "epsTtmCurr": null,
-    "fetchedAtUtc": "2026-12-11T14:23:17.081Z"
+    "fetchedAtUtc": "2026-12-11T14:23:17.081Z",
+    "reportingBasis": "UNKNOWN",
+    "bseFilingVerified": false,
+    "bseQuoteMapped": false
   },
   "INTEGRIS": {
     "symbol": "INTEGRIS",
@@ -184525,7 +184528,11 @@
     "epsCurrPeriod": "",
     "epsTtmPrev": null,
     "epsTtmCurr": null,
-    "fetchedAtUtc": "2026-12-11T14:23:17.081Z"
+    "fetchedAtUtc": "2026-12-11T14:23:17.081Z",
+    "firstTradeDateIso": "2026-12-11",
+    "reportingBasis": "UNKNOWN",
+    "bseFilingVerified": false,
+    "bseQuoteMapped": false
   },
   "TMCINDIA": {
     "symbol": "TMCINDIA",
@@ -184536,7 +184543,7 @@
     "sources": [],
     "providerSector": "",
     "companyName": "TMC Transformers (India) Limited",
-    "firstTradeDateIso": "2026-12-09",
+    "firstTradeDateIso": "2026-12-11",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
@@ -184557,7 +184564,10 @@
     "epsCurrPeriod": "",
     "epsTtmPrev": null,
     "epsTtmCurr": null,
-    "fetchedAtUtc": "2026-12-11T14:23:17.081Z"
+    "fetchedAtUtc": "2026-12-11T14:23:17.081Z",
+    "reportingBasis": "UNKNOWN",
+    "bseFilingVerified": false,
+    "bseQuoteMapped": false
   },
   "TRAVELPLUS": {
     "symbol": "TRAVELPLUS",
@@ -184588,6 +184598,45 @@
     "epsCurrPeriod": "",
     "epsTtmPrev": null,
     "epsTtmCurr": null,
-    "fetchedAtUtc": "2026-12-11T14:23:17.081Z"
+    "fetchedAtUtc": "2026-12-11T14:23:17.081Z",
+    "firstTradeDateIso": "2026-12-11",
+    "reportingBasis": "UNKNOWN",
+    "bseFilingVerified": false,
+    "bseQuoteMapped": false
+  },
+  "SKCIL": {
+    "symbol": "SKCIL",
+    "asOfDate": "2026-12-12",
+    "source": "Listing & Calendar Metadata (.NS)",
+    "sourceUrl": "",
+    "financialPeriodEnd": "",
+    "sources": [],
+    "providerSector": "",
+    "companyName": "Shri Keshav Cements and Infra Limited",
+    "firstTradeDateIso": "2026-12-11",
+    "revenueGrowthPct": null,
+    "profitGrowthPct": null,
+    "roePct": null,
+    "rocePct": null,
+    "debtToEquity": null,
+    "interestCoverage": null,
+    "operatingCashFlowInr": null,
+    "freeCashFlowInr": null,
+    "trailingPE": null,
+    "priceToBook": null,
+    "marketCapInr": null,
+    "enterpriseValueInr": null,
+    "dividendYieldPct": null,
+    "promoterHoldingPct": null,
+    "epsPrev": null,
+    "epsCurr": null,
+    "epsPrevPeriod": "",
+    "epsCurrPeriod": "",
+    "epsTtmPrev": null,
+    "epsTtmCurr": null,
+    "fetchedAtUtc": "2026-12-12T12:59:08.185Z",
+    "reportingBasis": "UNKNOWN",
+    "bseFilingVerified": false,
+    "bseQuoteMapped": false
   }
 }

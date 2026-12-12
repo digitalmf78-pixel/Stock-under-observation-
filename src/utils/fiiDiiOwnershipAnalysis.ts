@@ -19,6 +19,19 @@ export interface VerifiedInstitutionalDeal {
   tradePrice?: number;
 }
 
+export type InstitutionalDeliverySynergy =
+  | 'INSTITUTIONAL_DELIVERY_MATCH'
+  | 'INSTITUTIONAL_ONLY'
+  | 'DELIVERY_ONLY'
+  | 'NONE';
+
+export interface ShareholdingQuarterRow {
+  period: string;
+  fiiPct: number | null;
+  diiPct: number | null;
+  mfPct: number | null;
+}
+
 export interface FiiDiiMfOwnershipAnalysisResult {
   fii: OwnershipBreakdownItem;
   dii: OwnershipBreakdownItem;
@@ -28,11 +41,42 @@ export interface FiiDiiMfOwnershipAnalysisResult {
   recentActivitySummary: string;
   hasRecentTrade: boolean;
   hasQuarterlyStakeIncrease: boolean;
+  deliveryAccumulationActive: boolean;
+  synergyStatus: InstitutionalDeliverySynergy;
+  synergyLabel: string;
+  recentQuarters: ShareholdingQuarterRow[];
   recentDealsCount: number;
   recentDealsNetValueCr: number;
   verifiedDeals: VerifiedInstitutionalDeal[];
   institutionalLimitationNote: string;
   language: DecisionBriefLanguage;
+}
+
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function parsePeriodSortKey(period: string): number {
+  const clean = period.trim();
+  const m1 = /^([A-Za-z]{3,4})[\s\-/']+(\d{2,4})$/.exec(clean);
+  if (m1) {
+    const mon = MONTH_INDEX[m1[1].toLowerCase()];
+    const yrRaw = Number(m1[2]);
+    const yr = yrRaw < 100 ? 2000 + yrRaw : yrRaw;
+    if (mon !== undefined && Number.isFinite(yr)) return yr * 12 + mon;
+  }
+  const m2 = /^(\d{4})[\s\-/]Q([1-4])$/i.exec(clean);
+  if (m2) {
+    const yr = Number(m2[1]);
+    const q = Number(m2[2]);
+    return yr * 12 + (q * 3 - 1);
+  }
+  const m3 = /^(\d{4})-(\d{2})/.exec(clean);
+  if (m3) {
+    return Number(m3[1]) * 12 + (Number(m3[2]) - 1);
+  }
+  return 0;
 }
 
 function formatPct(val: number | null): string {
@@ -93,6 +137,8 @@ export function analyzeFiiDiiMfOwnership(params: {
       }>;
     };
   } | null;
+  deliveryCategory?: string | null;
+  swingTier?: string | null;
   language?: DecisionBriefLanguage;
 }): FiiDiiMfOwnershipAnalysisResult {
   const lang: DecisionBriefLanguage = params.language || 'hinglish';
@@ -103,7 +149,9 @@ export function analyzeFiiDiiMfOwnership(params: {
       ? params.phase5Accumulation.fiiDiiQuarterSeries
       : params.fundamentals?.shareholdingQuarters || [];
 
-  const sortedQuarters = [...quarters].filter((q) => q.period);
+  const sortedQuarters = [...quarters]
+    .filter((q) => Boolean(q && typeof q.period === 'string' && q.period.trim()))
+    .sort((a, b) => parsePeriodSortKey(a.period) - parsePeriodSortKey(b.period));
   const latestQ = sortedQuarters.length > 0 ? sortedQuarters[sortedQuarters.length - 1] : null;
   const prevQ = sortedQuarters.length > 1 ? sortedQuarters[sortedQuarters.length - 2] : null;
 
@@ -169,6 +217,59 @@ export function analyzeFiiDiiMfOwnership(params: {
     (fiiChange !== null && fiiChange > 0) ||
     (diiChange !== null && diiChange > 0) ||
     (mfChange !== null && mfChange > 0);
+
+  const institutionalAccumulationActive =
+    hasQuarterlyStakeIncrease || (hasRecentTrade && recentDealsNetValueCr > 0);
+
+  const deliveryAccumulationActive =
+    params.deliveryCategory === 'A_AND_B' ||
+    params.deliveryCategory === 'A_ONLY' ||
+    params.deliveryCategory === 'B_ONLY' ||
+    params.swingTier === 'TIER_1_READY' ||
+    params.swingTier === 'TIER_2_ACCUMULATION';
+
+  const synergyStatus: InstitutionalDeliverySynergy =
+    institutionalAccumulationActive && deliveryAccumulationActive
+      ? 'INSTITUTIONAL_DELIVERY_MATCH'
+      : institutionalAccumulationActive
+        ? 'INSTITUTIONAL_ONLY'
+        : deliveryAccumulationActive
+          ? 'DELIVERY_ONLY'
+          : 'NONE';
+
+  const synergyLabel =
+    synergyStatus === 'INSTITUTIONAL_DELIVERY_MATCH'
+      ? lang === 'hi'
+        ? 'संस्थागत + डिलीवरी संचय मैच'
+        : lang === 'en'
+          ? 'Institutional + Delivery Synergy Match'
+          : 'Institutional + Delivery Match (High Conviction)'
+      : synergyStatus === 'INSTITUTIONAL_ONLY'
+        ? lang === 'hi'
+          ? 'केवल संस्थागत बढ़त (डिलीवरी प्रतीक्षित)'
+          : lang === 'en'
+            ? 'Institutional Buying Active (Delivery Pending)'
+            : 'Institutional Flow Active (Delivery Wait)'
+        : synergyStatus === 'DELIVERY_ONLY'
+          ? lang === 'hi'
+            ? 'डिलीवरी संचय सक्रिय (संस्थागत डेटा स्थिर/अनुपलब्ध)'
+            : lang === 'en'
+              ? 'Delivery Accumulation Active (FII/DII Flat/N/A)'
+              : 'Delivery Accumulation Active (FII/DII Flat/N/A)'
+          : lang === 'hi'
+            ? 'कोई सक्रिय संस्थागत/डिलीवरी संचय नहीं'
+            : lang === 'en'
+              ? 'No Active Institutional / Delivery Match'
+              : 'No Active Institutional / Delivery Match';
+
+  const recentQuarters: ShareholdingQuarterRow[] = sortedQuarters.slice(-4).map((q) => ({
+    period: q.period,
+    fiiPct: typeof q.fiiPct === 'number' && Number.isFinite(q.fiiPct) ? Number(q.fiiPct.toFixed(2)) : null,
+    diiPct: typeof q.diiPct === 'number' && Number.isFinite(q.diiPct) ? Number(q.diiPct.toFixed(2)) : null,
+    mfPct: typeof (q as { mfPct?: number | null }).mfPct === 'number' && Number.isFinite((q as { mfPct?: number | null }).mfPct)
+      ? Number(((q as { mfPct?: number | null }).mfPct as number).toFixed(2))
+      : null,
+  }));
 
   let recentActivitySummary: string;
   if (hasRecentTrade) {
@@ -243,6 +344,10 @@ export function analyzeFiiDiiMfOwnership(params: {
     recentActivitySummary,
     hasRecentTrade,
     hasQuarterlyStakeIncrease,
+    deliveryAccumulationActive,
+    synergyStatus,
+    synergyLabel,
+    recentQuarters,
     recentDealsCount,
     recentDealsNetValueCr,
     verifiedDeals: bulkDeals,
