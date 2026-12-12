@@ -51,6 +51,7 @@ export interface ChartSessionMeta {
   ema21: number | null;
   ema44: number | null;
   ema50: number | null;
+  rsi14: number | null;
   isLiveProvisional?: boolean;
 }
 
@@ -199,7 +200,7 @@ export function mergeLiveProvisionalCandle(
     calendar?: NseCalendarInput;
   }
 ): MergeLiveProvisionalCandleResult {
-  const baseHistory = Array.isArray(history) ? [...history] : [];
+  const baseHistory = Array.isArray(history) ? history.filter(bar => !bar.isLiveProvisional) : [];
   if (!liveQuote || !liveQuote.available || liveQuote.isStale === true) {
     return { history: baseHistory, provisionalBar: null };
   }
@@ -214,7 +215,7 @@ export function mergeLiveProvisionalCandle(
     !isPositiveFinite(high) ||
     !isPositiveFinite(low) ||
     !isPositiveFinite(close) ||
-    high < low
+    high < Math.max(open, close) || low > Math.min(open, close)
   ) {
     return { history: baseHistory, provisionalBar: null };
   }
@@ -254,6 +255,9 @@ export function mergeLiveProvisionalCandle(
   );
   const lastEodBar =
     officialEodBars.length > 0 ? officialEodBars[officialEodBars.length - 1] : null;
+  if (lastEodBar?.symbol && lastEodBar.symbol.trim().toUpperCase() !== liveQuote.symbol?.trim().toUpperCase()) {
+    return { history: baseHistory, provisionalBar: null };
+  }
   const lastEodDate = lastEodBar ? lastEodBar.date : null;
 
   // Official EOD Bhavcopy for quoteDate (or newer) automatically supersedes provisional bar
@@ -273,10 +277,8 @@ export function mergeLiveProvisionalCandle(
       ? Math.round(liveQuote.volume)
       : null;
 
-  const turnoverLacs =
-    volume !== null && volume > 0
-      ? Number(((volume * normalizedClose) / 100000).toFixed(2))
-      : null;
+  // Last price times cumulative volume is not reported traded value.
+  const turnoverLacs = null;
 
   const prevClose =
     lastEodBar && isPositiveFinite(lastEodBar.close)
@@ -537,6 +539,8 @@ export function buildBhavcopyCandlestickDataset(
       turnoverLacs: typeof bar.turnoverLacs === 'number' && Number.isFinite(bar.turnoverLacs) && bar.turnoverLacs >= 0 ? bar.turnoverLacs : null,
       ema20: barEma20,
       ema21: barEma21,
+      rsi14: !isLiveProvisional && typeof bar.rsi14 === 'number' && bar.rsi14 >= 0 && bar.rsi14 <= 100
+        ? bar.rsi14 : null,
       ema44: barEma44,
       ema50: barEma50,
       isLiveProvisional,

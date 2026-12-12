@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -198,6 +198,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       ? chartPlanOverride
       : null;
 
+  const chartSR = botAnalysis && data && botAnalysis.symbol === data.summary.symbol &&
+    botAnalysis.asOfDate === data.summary.latestDate &&
+    (!botAnalysis.series || botAnalysis.series === data.summary.series)
+      ? botAnalysis.periodicAnalysis.supportResistance : null;
+
   const candlestickLevels = useMemo(
     () =>
       activeOverride && preferOverridePlan
@@ -231,7 +236,10 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     evaluatePriceAlerts({ [data.summary.symbol]: activeReferencePrice });
   }, [data, activeReferencePrice]);
 
+  const quoteRequest = useRef(0);
+  const stockRequest = useRef(0);
   const loadLiveQuote = useCallback(async (sym: string, forceRefresh = false) => {
+    const request = ++quoteRequest.current;
     setLiveQuoteLoading(true);
     setLiveQuoteError(null);
     try {
@@ -243,14 +251,16 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       const res = await fetcher(url);
       if (!res.ok) {
         const errBody = await parseOptionalJsonSafe<{ error?: string }>(res);
+        if (request !== quoteRequest.current) return;
         setLiveQuote(null);
         setLiveQuoteError(errBody?.error || `Quote unavailable (HTTP ${res.status})`);
         return;
       }
       const json = await parseOptionalJsonSafe<LiveStockQuote>(res);
-      if (!json) {
+      if (request !== quoteRequest.current) return;
+      if (!json || json.symbol?.toUpperCase() !== sym.toUpperCase()) {
         setLiveQuote(null);
-        setLiveQuoteError('Empty response from free quote endpoint');
+        setLiveQuoteError('Quote missing or symbol mismatch');
         return;
       }
       setLiveQuote(json);
@@ -258,11 +268,14 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         setLiveQuoteError(json.staleReason || json.note || 'Free quote unavailable');
       }
     } catch (err) {
+      if (request !== quoteRequest.current) return;
       setLiveQuote(null);
       setLiveQuoteError((err as Error).message || 'Free quote fetch failed');
     } finally {
-      setLiveQuoteCheckedAtIso(new Date().toISOString());
-      setLiveQuoteLoading(false);
+      if (request === quoteRequest.current) {
+        setLiveQuoteCheckedAtIso(new Date().toISOString());
+        setLiveQuoteLoading(false);
+      }
     }
   }, []);
 
@@ -305,20 +318,22 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   }, []);
 
   const loadStock = useCallback(async (sym: string, signal?: AbortSignal) => {
+    const request = ++stockRequest.current;
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(`/api/stock/${encodeURIComponent(sym)}`, { signal });
       const json = await parseJsonResponseSafe<StockDetailData>(res);
+      if (signal?.aborted || request !== stockRequest.current) return;
       setData(json);
       setHoverIdx(null);
     } catch (err) {
-      if ((err as Error).name !== 'AbortError') {
+      if (request === stockRequest.current && (err as Error).name !== 'AbortError') {
         setError((err as Error).message);
         setData(null);
       }
     } finally {
-      setLoading(false);
+      if (request === stockRequest.current) setLoading(false);
     }
   }, []);
 
@@ -342,7 +357,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     void loadCatalysts(symbol, false);
     void loadStockNews(symbol, false);
     void loadLiveQuote(symbol, false);
-    return () => controller.abort();
+    return () => { quoteRequest.current++; stockRequest.current++; controller.abort(); };
   }, [symbol, loadStock, loadCatalysts, loadStockNews, loadLiveQuote]);
 
   const [heldCounts, setHeldCounts] = useState<Record<string, number>>(() =>
@@ -1444,6 +1459,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   symbol={data.summary.symbol}
                   history={chartHistoryWithLiveCandle}
                   levels={candlestickLevels}
+                  support={chartSR?.nearestSupport}
+                  resistance={chartSR?.nearestResistance}
                   onRefreshLiveCandle={() => void loadLiveQuote(data.summary.symbol, true)}
                   liveCandleRefreshing={liveQuoteLoading}
                 />
@@ -1461,14 +1478,16 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     C {activePoint.close?.toFixed(2) ?? '—'}
                   </span>
                   <span className="text-emerald-700">
-                    E21 {activePoint.ema21?.toFixed(1) ?? '—'}
+                    E21 {activePoint.ema21?.toFixed(2) ?? '—'}
                   </span>
                   <span className="text-violet-700">
-                    E44 {activePoint.ema44?.toFixed(1) ?? '—'}
+                    E44 {activePoint.ema44?.toFixed(2) ?? '—'}
                   </span>
                   <span className="text-blue-700">
-                    Deliv {activePoint.delivPer !== null && activePoint.delivPer !== undefined ? `${activePoint.delivPer.toFixed(1)}%` : '—'}
+                    Deliv {activePoint.delivPer !== null && activePoint.delivPer !== undefined ? `${activePoint.delivPer.toFixed(2)}%` : '—'}
                   </span>
+                  <span>Vol {activePoint.volume?.toLocaleString('en-IN') ?? '—'}</span>
+                  <span>RSI14 {activePoint.rsi14?.toFixed(2) ?? '—'}</span>
                   <span>Turn {activePoint.turnoverLacs !== null ? `₹${(activePoint.turnoverLacs / 100).toFixed(2)}Cr` : '—'}</span>
                 </div>
               ) : chartOverlayMode === 'RSI_DIVERGENCE' ? (
@@ -1499,7 +1518,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                                 : 'text-blue-700'
                           }`}
                         >
-                          RSI(14): {activeRsi !== null ? activeRsi.toFixed(1) : 'Warm-up'}
+                          RSI(14): {activeRsi !== null ? activeRsi.toFixed(2) : 'Warm-up'}
                         </span>
                       </div>
                       {matchingDiv && (
@@ -2263,13 +2282,13 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   <div>
                     <div className="text-slate-500">EMA 21 / 44 &amp; RSI(14)</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                      {data.summary.ema21 !== null && data.summary.ema21 !== undefined ? `₹${data.summary.ema21.toFixed(1)}` : '—'} /{' '}
+                      {data.summary.ema21 !== null && data.summary.ema21 !== undefined ? `₹${data.summary.ema21.toFixed(2)}` : '—'} /{' '}
                       <span className="text-violet-700">
-                        {data.summary.ema44 !== null && data.summary.ema44 !== undefined ? `₹${data.summary.ema44.toFixed(1)}` : '—'}
+                        {data.summary.ema44 !== null && data.summary.ema44 !== undefined ? `₹${data.summary.ema44.toFixed(2)}` : '—'}
                       </span>
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      RSI: {data.summary.rsi14 !== null && data.summary.rsi14 !== undefined ? data.summary.rsi14.toFixed(1) : '—'}
+                      RSI: {data.summary.rsi14 !== null && data.summary.rsi14 !== undefined ? data.summary.rsi14.toFixed(2) : '—'}
                     </div>
                   </div>
                   <div>
