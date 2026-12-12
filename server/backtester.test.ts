@@ -541,13 +541,13 @@ describe('Historical Backtester Unified Delivery & Parity Audit', () => {
     assert.equal(proxyTrades[0].delivPer, null);
     assert.equal(proxyTrades[0].series, null);
 
-    // 3) Verify A_ONLY is eligible on sessions[98] even though the latest five-session B condition fails
+    // 3) The latest 59% day does not erase the other 29 qualifying days
     const verifiedTrades = all6mResult.trades.filter(
       (t) => t.signalBasis === 'VERIFIED_DELIV_AB'
     );
     assert.equal(verifiedTrades.length, 1);
     assert.equal(verifiedTrades[0].signalDate, sessions[98]);
-    assert.equal(verifiedTrades[0].deliveryCategory, 'A_ONLY');
+    assert.equal(verifiedTrades[0].deliveryCategory, 'A_AND_B');
     assert.equal(verifiedTrades[0].series, 'EQ');
     assert.equal(verifiedTrades[0].outcome, 'TARGET_HIT');
 

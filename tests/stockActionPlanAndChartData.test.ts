@@ -158,9 +158,11 @@ describe('deriveStockActionPlan', () => {
 
   it('does not treat legacy B_ONLY as current strong delivery for BUY IN ZONE', () => {
     const plan = deriveStockActionPlan(
-      makeBaseRow({ deliveryCategory: 'B_ONLY' })
+      makeBaseRow({ deliveryCategory: 'B_ONLY', dailyGt60Count: 4 })
     );
     assert.notEqual(plan.stance, 'BUY_IN_ZONE');
+    const supported = deriveStockActionPlan(makeBaseRow({deliveryCategory:'B_ONLY', dailyGt60Count:6, valid30dSessions:25}));
+    assert.equal(supported.stance, 'BUY_IN_ZONE');
   });
 
   it('returns DO NOT CHASE when price exceeds maxChaseCap or isOverextended is true', () => {

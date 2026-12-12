@@ -303,9 +303,9 @@ for (const [symbol, history] of histories) {
       (latest.trades === null || latest.trades > 0)) {
     const tradedHistory = selectTradedPriceBarsForSeries(history, latest.series) ?? [];
     const closes = tradedHistory.map((row) => row.close as number);
-    const ema21Series = closes.length >= 21 ? calculateEmaSeries(closes, 21) : [];
-    const ema21 = ema21Series.length > 0 ? ema21Series[ema21Series.length - 1] ?? null : null;
-    const aboveEma21 = ema21 !== null ? latest.close > ema21 : null;
+    const ema44Series = closes.length >= 44 ? calculateEmaSeries(closes, 44) : [];
+    const ema44 = ema44Series.length > 0 ? ema44Series[ema44Series.length - 1] ?? null : null;
+    const aboveEma44 = ema44 !== null ? latest.close > ema44 : null;
     const rsi14 = closes.length >= 15 ? calculateLatestWilderRsi(closes, 14) : null;
     const changePct =
       latest.prevClose !== null && latest.prevClose > 0
@@ -339,7 +339,7 @@ for (const [symbol, history] of histories) {
         series: latest.series,
         isT2tSeries,
         isIpo: false,
-        aboveEma21,
+        aboveEma44,
         delivQtyRatio,
         rvol: oldRvol,
         changePct,
@@ -352,7 +352,7 @@ for (const [symbol, history] of histories) {
         series: latest.series,
         isT2tSeries,
         isIpo: false,
-        aboveEma21,
+        aboveEma44,
         delivQtyRatio,
         rvol: newRvol,
         changePct,

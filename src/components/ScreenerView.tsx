@@ -26,6 +26,7 @@ import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { deriveStockActionPlan } from '../utils/stockActionPlan';
 import {
+  deliveryWindowText,
   formatDeliveryCategoryLabel,
   formatFundamentalCoverageLabel,
   formatFundamentalFreshnessLabel,
@@ -424,7 +425,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       'EodChangePct',
       'LivePrice',
       'LiveVsScannerEODPct',
-      'DeliveryCategory',
+      'DeliveryCategory', 'AvgDelivery30D', 'ValidEQSessions30', 'DaysAtLeast60Pct30', 'AboveEMA44',
       'DeliveryPct',
       'DelivQtyRatio',
       'RVOL',
@@ -476,7 +477,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           r.changePct !== null ? r.changePct.toFixed(2) : '',
           liveP !== null ? liveP.toFixed(2) : '',
           liveVsEod !== null ? liveVsEod.toFixed(2) : '',
-          r.deliveryCategory,
+          r.deliveryCategory, r.avgDeliv30D ?? '', r.valid30dSessions, r.dailyGt60Count, r.aboveEma44 ?? '',
           r.delivPer !== null ? r.delivPer.toFixed(2) : '',
           r.delivQtyRatio !== null ? r.delivQtyRatio.toFixed(2) : '',
           r.rvol !== null ? r.rvol.toFixed(2) : '',
@@ -647,7 +648,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const emptyMessage = archiveWarning
     ? 'Refresh after the missing Bhavcopy sessions are restored.'
     : ['T1_T2', 'TIER_1_READY', 'TIER_2_ACCUMULATION'].includes(swingTier)
-      ? 'No matches with these filters. T1 and T2 require liquid EQ stocks with Delivery A/B, price above EMA21 and delivery quantity ≥1.2×. T1 also requires RVOL >1.5×, positive change and RSI 45–78. T2 excludes T1.'
+      ? 'No matches with these filters. T1 and T2 require liquid EQ stocks with Delivery A/B, price above EMA44 and delivery quantity ≥1.2×. T1 also requires RVOL >1.5×, positive change and RSI 45–78. T2 excludes T1.'
       : 'No stocks match the selected pipeline filters. Try clicking All Stocks or Clear Filters above.';
 
   return (
@@ -922,12 +923,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 {
                   key: 'TIER_1_READY',
                   label: 'T1 Breakout',
-                  tip: 'Breakout Ready: Liquid + Deliv A/B + EMA21 + DelivQty>=1.2x + RVOL>1.5x + Green + RSI 45-78',
+                  tip: 'Breakout Ready: Liquid + Deliv A/B + EMA44 + DelivQty>=1.2x + RVOL>1.5x + Green + RSI 45-78',
                 },
                 {
                   key: 'TIER_2_ACCUMULATION',
                   label: 'T2 Accum',
-                  tip: 'Accumulation Watch: Liquid + Deliv A/B + EMA21 + DelivQty>=1.2x',
+                  tip: 'Accumulation Watch: Liquid + Deliv A/B + EMA44 + DelivQty>=1.2x',
                 },
                 {
                   key: 'TIER_3_RVOL_WATCH',
@@ -955,13 +956,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 max-w-full">
-            <span className="text-xs font-medium text-slate-500 whitespace-nowrap" >Delivery (Latest 5D):</span>
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap" >Delivery (30 sessions):</span>
             <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
               {[
-                { key: 'UNION', label: 'A or B (5D)' },
+                { key: 'UNION', label: 'A or B (30 sessions)' },
                 { key: 'UNION_OR_RVOL', label: 'A/B or High Vol' },
-                { key: 'A_AND_B', label: 'A+B (all 5 sessions >=60%)' },
-                { key: 'A_ONLY', label: 'A only (5D avg >=60%)' },
+                { key: 'A_AND_B', label: 'A+B' },
+                { key: 'A_ONLY', label: 'A only' },
+                { key: 'B_ONLY', label: 'B only' },
                 { key: 'ALL', label: 'All' },
               ].map((opt) => (
                 <button
@@ -989,6 +991,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 { key: 'ALL', label: 'All' },
                 { key: 'HIGH', label: 'High (>1.5x)' },
                 { key: 'HIGH_OR_DELIV_EXP', label: 'RVOL>1.5 / Deliv>=1.2x' },
+                { key: 'LOW_DELIV_EXP', label: 'Low RVOL + Deliv ≥1.2x' },
+                { key: 'WAIT_DELIV_EXP', label: 'Pending RVOL + Deliv ≥1.2x' },
                 { key: 'LOW', label: 'Quiet' },
               ].map((opt) => (
                 <button
@@ -1603,7 +1607,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           )}
                         </div>
                         <div className="text-[11px] text-slate-600 truncate mt-0.5">
-                          <span>{delivInfo.label}</span>
+                          <span>{delivInfo.label}<span className="block text-[10px] font-mono">{deliveryWindowText(row)}</span></span>
                           {row.providerSector ? ` · ${row.providerSector}` : ''}
                           {(row.isOverextended || row.qualityTier === 'OVEREXTENDED_CHASE') && (
                             <span className="text-rose-700 font-medium">
@@ -2047,10 +2051,10 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                           )}
                         </div>
                         <div
-                          className="text-[10px] text-slate-500 truncate max-w-[155px] xl:max-w-[200px]"
+                          className="text-[10px] text-slate-500 whitespace-normal max-w-[215px]"
                           title={delivInfo.description}
                         >
-                          {delivInfo.label}
+                          {delivInfo.label}<span className="block text-[10px] font-mono">{deliveryWindowText(row)}</span>
                           {row.providerSector ? ` · ${row.providerSector}` : ''}
                         </div>
                       </td>
@@ -2225,12 +2229,12 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       </td>
                       <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap">
                         <div className="flex items-center gap-1">
-                          {row.aboveEma21 === null ? (
+                          {row.aboveEma44 == null ? (
                             <span className="text-slate-400">—</span>
-                          ) : row.aboveEma21 ? (
-                            <span className="text-emerald-700 font-medium">Above EMA21</span>
+                          ) : row.aboveEma44 ? (
+                            <span className="text-emerald-700 font-medium">Above EMA44</span>
                           ) : (
-                            <span className="text-rose-700">Below EMA21</span>
+                            <span className="text-rose-700">At/below EMA44</span>
                           )}
                         </div>
 

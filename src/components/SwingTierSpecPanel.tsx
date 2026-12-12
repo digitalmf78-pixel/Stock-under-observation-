@@ -29,7 +29,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
       ? null
       : normalizedSeries === 'EQ' && isDelivAB
     : null;
-  const passEma21 = activeStock ? activeStock.aboveEma21 : null;
+  const passEma44 = activeStock ? activeStock.aboveEma44 ?? null : null;
   const passDelivRatio = activeStock
     ? activeStock.delivQtyRatio === null || !Number.isFinite(activeStock.delivQtyRatio)
       ? null
@@ -116,7 +116,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                   <GateMark pass={passDelivAB} /> Deliv A/B ({activeStock.deliveryCategory})
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <GateMark pass={passEma21} /> Above EMA21
+                  <GateMark pass={passEma44} /> Above EMA44
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <GateMark pass={passDelivRatio} /> DelivQty &gt;=1.2x (
@@ -152,12 +152,12 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Latest five-session delivery condition, volume breakout, green candle aur momentum checks sab pass hue hain. Yeh highest-priority swing setup hai.
+                <strong>Matlab:</strong> Latest 30-session delivery condition, volume breakout, green candle aur momentum checks sab pass hue hain. Yeh highest-priority swing setup hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
-                <li>Latest 5-session Delivery A OR B qualified</li>
-                <li>Price &gt; 21-Session EMA (Uptrend)</li>
+                <li>Latest 30-session Delivery A OR B qualified</li>
+                <li>Price &gt; 44-Session EMA (Uptrend)</li>
                 <li>DelivQty Ratio &gt;= 1.20x</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
                 <li>EOD Change % &gt; 0% (Green close)</li>
@@ -176,12 +176,12 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Latest five-session Delivery A/B condition, EMA21 aur DelivQty expansion pass hain; remaining RVOL, green-close or RSI trigger gate abhi baaki hai.
+                <strong>Matlab:</strong> Latest 30-session Delivery A/B condition, EMA44 aur DelivQty expansion pass hain; remaining RVOL, green-close or RSI trigger gate abhi baaki hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
-                <li>Latest 5-session Delivery A OR B qualified</li>
-                <li>Price &gt; 21-Session EMA (Uptrend)</li>
+                <li>Latest 30-session Delivery A OR B qualified</li>
+                <li>Price &gt; 44-Session EMA (Uptrend)</li>
                 <li>DelivQty Ratio &gt;= 1.20x (Accumulation)</li>
                 <li className="text-slate-500">
                   Waiting for: RVOL &gt; 1.5x / Green / RSI trigger → becomes T1
@@ -200,14 +200,14 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Aaj high RVOL ke saath green move aaya hai, lekin T1/T2 ke liye latest five-session Delivery A/B, EMA21 ya DelivQty expansion me se koi gate abhi pass nahi hua. Radar par rakhen.
+                <strong>Matlab:</strong> Aaj high RVOL ke saath green move aaya hai, lekin T1/T2 ke liye latest 30-session Delivery A/B, EMA44 ya DelivQty expansion me se koi gate abhi pass nahi hua. Radar par rakhen.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
                 <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
                 <li>EOD Change % &gt; 0% (Green close)</li>
                 <li className="text-slate-500">
-                  Missing T1/T2 gate: latest 5-session Delivery A/B, EMA21, or DelivQty &gt;= 1.2x
+                  Missing T1/T2 gate: latest 30-session Delivery A/B, EMA44, or DelivQty &gt;= 1.2x
                 </li>
               </ul>
             </div>
@@ -219,7 +219,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
               <strong>T2</strong> (Accumulation) filter karo → 3M Result Gate &amp; Fundamental Audit (&gt;=4/7) check karo → Stock Detail me U-Turn Zone &amp; ATR Stop dekho.
             </span>
             <span className="font-mono text-slate-500">
-              Delivery A = latest 5-session average &gt;= 60% · Delivery B = each of those 5 daily values &gt;= 60% · 30D counts are diagnostic only
+              Last 30 sessions · Minimum 5 valid EQ reports · A = mean ≥60% · B = at least 5 distinct days ≥60%
             </span>
             <span className="font-mono text-slate-500">
               T1/T2 require EQ series; BE/BZ may qualify only for T3 RVOL Watch.

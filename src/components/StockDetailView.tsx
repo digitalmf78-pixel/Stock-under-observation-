@@ -1,3 +1,4 @@
+import { deliveryWindowText } from '../utils/screenerDisplay';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -910,14 +911,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                         <span>{actionPlan.stanceLabel}</span>
                       </span>
                     )}
-                    {data.summary.deliveryCategory === 'B_ONLY' && (
-                      <span
-                        title="Legacy Delivery B_ONLY evidence is not a current A/B category. The frozen action-plan stance behavior is preserved."
-                        className="inline-flex items-center px-2 py-1 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md"
-                      >
-                        Legacy Delivery B_ONLY
-                      </span>
-                    )}
+                    <span className="text-xs font-mono text-slate-600">
+                      {data.summary.deliveryCategory} · {deliveryWindowText(data.summary)}
+                    </span>
                     {quotePresentation && (
                       <div className="inline-flex flex-wrap items-center gap-2 font-mono tabular-nums">
                         <span className="text-base sm:text-lg font-bold text-slate-900">
@@ -2240,24 +2236,24 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-4 text-xs">
                   <div>
-                    <div className="text-slate-500">Latest 5D Delivery A/B</div>
+                    <div className="text-slate-500">30-session Delivery A/B</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
                       {data.summary.deliveryCategory}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      5D Avg (A ≥60%): {data.summary.avgDeliv5D !== null && data.summary.avgDeliv5D !== undefined ? `${data.summary.avgDeliv5D.toFixed(1)}%` : 'N/A'}
+                      Separate 5D avg: {data.summary.avgDeliv5D !== null && data.summary.avgDeliv5D !== undefined ? `${data.summary.avgDeliv5D.toFixed(1)}%` : 'N/A'}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      5D days ≥60% (B = 5/5): {data.summary.rolling5dGt60Count}/5 · 30D days ≥60%: {data.summary.dailyGt60Count}
+                      {deliveryWindowText(data.summary)}
                     </div>
                     <div className="text-[11px] font-mono text-slate-500">
-                      Valid 30D EQ sessions: {data.summary.valid30dSessions}
+                      Latest 5 days ≥60%: {data.summary.rolling5dGt60Count}/5
                     </div>
                   </div>
                   <div>
                     <div className="text-slate-500">Deliv % &amp; Qty Ratio</div>
                     <div className="mt-0.5 font-mono font-semibold text-slate-900">
-                      {data.summary.delivPer !== null && data.summary.delivPer !== undefined ? `${data.summary.delivPer.toFixed(1)}%` : '—'}{' '}
+                      {data.summary.delivPer !== null && data.summary.delivPer !== undefined ? `${data.summary.delivPer.toFixed(2)}%` : '—'}{' '}
                       <span className="text-blue-700">
                         ({data.summary.delivQtyRatio !== null && data.summary.delivQtyRatio !== undefined ? `${data.summary.delivQtyRatio.toFixed(2)}x` : '—'})
                       </span>

@@ -304,7 +304,9 @@ export function deriveStockActionPlan(
 
   const hasStrongDeliv =
     summary.deliveryCategory === 'A_AND_B' ||
-    summary.deliveryCategory === 'A_ONLY';
+    summary.deliveryCategory === 'A_ONLY' ||
+    (summary.deliveryCategory === 'B_ONLY' && summary.dailyGt60Count >= 5 &&
+      summary.dailyGt60Count < summary.valid30dSessions && summary.valid30dSessions <= 30);
 
   const hasConstructiveSetup =
     summary.swingTier === 'TIER_1_READY' ||
