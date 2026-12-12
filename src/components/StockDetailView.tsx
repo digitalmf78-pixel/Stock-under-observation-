@@ -59,7 +59,7 @@ import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
 import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
-import { fromStockActionPlan, mergeLiveProvisionalCandle, selectLatestTradedSeriesHistory, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
+import { deliveryPlotSegments, fromStockActionPlan, mergeLiveProvisionalCandle, selectLatestTradedSeriesHistory, type ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import { calculateWilderAtrSeries } from '../utils/wilderAtr';
 import {
   detectRsiDivergences,
@@ -730,12 +730,9 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       .filter((x): x is string => x !== null)
       .join(' ');
 
-    const delivPoints = h
-      .map((d, i) =>
-        d.delivPer !== null ? `${xFor(i).toFixed(1)},${yDelivFor(d.delivPer).toFixed(1)}` : null
-      )
-      .filter((x): x is string => x !== null)
-      .join(' ');
+    const delivPoints = deliveryPlotSegments(h).map(segment =>
+      segment.map(({ index, value }) => ({ x: xFor(index), y: yDelivFor(value) }))
+    );
 
     const upperEnvCoords: string[] = [];
     const lowerEnvCoords: string[] = [];
@@ -1483,6 +1480,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                     Deliv {activePoint.delivPer !== null && activePoint.delivPer !== undefined ? `${activePoint.delivPer.toFixed(2)}%` : '—'}
                   </span>
                   <span>Vol {activePoint.volume?.toLocaleString('en-IN') ?? '—'}</span>
+                  <span>RVOL {activePoint.rvol == null ? '—' : activePoint.rvol.toFixed(2) + 'x'}</span>
                   <span>RSI14 {activePoint.rsi14?.toFixed(2) ?? '—'}</span>
                   <span>Turn {activePoint.turnoverLacs !== null ? `₹${(activePoint.turnoverLacs / 100).toFixed(2)}Cr` : '—'}</span>
                 </div>
@@ -2040,12 +2038,12 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                           );
                         })}
 
-                        <polyline
-                          fill="none"
-                          stroke="#1D4ED8"
-                          strokeWidth="1.75"
-                          points={chartModel.delivPoints}
-                        />
+                        {chartModel.delivPoints.map((segment, idx) => segment.length === 1 ? (
+                          <circle key={idx} cx={segment[0].x} cy={segment[0].y} r="2" fill="#1D4ED8" />
+                        ) : (
+                          <polyline key={idx} fill="none" stroke="#1D4ED8" strokeWidth="1.75"
+                            points={segment.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')} />
+                        ))}
                       </g>
                     </>
                   )}

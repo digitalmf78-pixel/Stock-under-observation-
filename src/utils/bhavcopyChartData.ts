@@ -52,6 +52,7 @@ export interface ChartSessionMeta {
   ema44: number | null;
   ema50: number | null;
   rsi14: number | null;
+  rvol: number | null;
   isLiveProvisional?: boolean;
 }
 
@@ -539,6 +540,8 @@ export function buildBhavcopyCandlestickDataset(
       turnoverLacs: typeof bar.turnoverLacs === 'number' && Number.isFinite(bar.turnoverLacs) && bar.turnoverLacs >= 0 ? bar.turnoverLacs : null,
       ema20: barEma20,
       ema21: barEma21,
+      rvol: !isLiveProvisional && typeof bar.rvol === 'number' && Number.isFinite(bar.rvol) && bar.rvol >= 0
+        ? bar.rvol : null,
       rsi14: !isLiveProvisional && typeof bar.rsi14 === 'number' && bar.rsi14 >= 0 && bar.rsi14 <= 100
         ? bar.rsi14 : null,
       ema44: barEma44,
@@ -737,4 +740,20 @@ export function fromPreResultTradePlan(plan: PreResultTradePlan | null | undefin
     buyZoneLow: entryLow, buyZoneHigh: entryHigh, maxChaseCap: null, stopLoss,
     target1: rawTarget1, target1RewardRisk, target2, target2RewardRisk, sourceLabel: 'Pre-Result 3M Gate',
   };
+}
+
+// Each missing observation breaks the SVG line. Preserve the actual session indices.
+export function deliveryPlotSegments(history: ReadonlyArray<{ delivPer: number | null }>) {
+  const segments: { index: number; value: number }[][] = [];
+  let start = true;
+  history.forEach(({ delivPer }, index) => {
+    if (delivPer == null || !Number.isFinite(delivPer) || delivPer < 0 || delivPer > 100) {
+      start = true;
+      return;
+    }
+    if (start) segments.push([]);
+    segments[segments.length - 1].push({ index, value: delivPer });
+    start = false;
+  });
+  return segments;
 }

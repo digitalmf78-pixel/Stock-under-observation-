@@ -6,6 +6,7 @@ import type { LiveStockQuote } from '../src/types/trading.ts';
 import { BhavcopyCandlestickChart } from '../src/components/BhavcopyCandlestickChart.tsx';
 import {
   buildBhavcopyCandlestickDataset,
+  deliveryPlotSegments,
   mergeLiveProvisionalCandle,
   type HistoryBarWithIndicators,
 } from '../src/utils/bhavcopyChartData.ts';
@@ -334,5 +335,18 @@ describe('Chart session integrity', () => {
     for (const label of ['RSI14 62.21','EOD S1 ₹299.75','EOD R1 ₹310.50','12,00,000 shares','₹290.00','₹315.00','₹325.00']) {
       assert.ok(html.includes(label), label);
     }
+  });
+});
+
+describe('Delivery and RVOL chart readout', () => {
+  it('does not interpolate across missing delivery or drop a real zero', () => {
+    const parts = deliveryPlotSegments([0,59.99,null,61,NaN,101,65].map(delivPer => ({delivPer})));
+    assert.deepEqual(parts, [[{index:0,value:0},{index:1,value:59.99}],[{index:3,value:61}],[{index:6,value:65}]]);
+  });
+  it('uses the selected session and never carries EOD RVOL onto a provisional candle', () => {
+    const bars = [makeEodBar({ rvol: 1.54 }),makeEodBar({date:'2026-12-11',rvol:1.54,isLiveProvisional:true})];
+    const data = buildBhavcopyCandlestickDataset(bars);
+    assert.equal(data.metaByTime['2026-12-10'].rvol,1.54);
+    assert.equal(data.latestMeta?.rvol,null);
   });
 });
