@@ -37,14 +37,14 @@ function baseT1Candidate(
 }
 
 describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutual exclusivity)', () => {
-  it('assigns TIER_1_READY when all 7 T1 criteria are satisfied (including exact boundary values)', () => {
+  it('assigns TIER_1_READY when all 6 T1 criteria are satisfied (including exact boundary values)', () => {
     assert.equal(classifySwingTier(baseT1Candidate()), 'TIER_1_READY');
 
-    // Exact inclusive boundaries: Turnover=1.5, DelivQtyRatio=1.20, RVOL=1.51 (>1.50), Change=0.01 (>0), RSI=45 & 78
+    // Exact inclusive boundaries: Turnover=5, DelivQtyRatio=1.20, RVOL=1.51 (>1.50), Change=0.01 (>0), RSI=45 & 78
     assert.equal(
       classifySwingTier(
         baseT1Candidate({
-          avgTurnover20DCr: 1.5,
+          avgTurnover20DCr: 5,
           delivQtyRatio: 1.2,
           rvol: 1.51,
           changePct: 0.01,
@@ -59,7 +59,7 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     );
   });
 
-  it('assigns TIER_2_ACCUMULATION when T1 core gates pass but RVOL, Green Candle, or RSI fail', () => {
+  it('assigns TIER_2_ACCUMULATION when T1 core gates pass but RVOL or Green Candle fails', () => {
     // Low RVOL (<= 1.50) -> falls out of T1 into T2
     assert.equal(
       classifySwingTier(baseT1Candidate({ rvol: 1.5, rvolBand: 'LOW' })),
@@ -74,10 +74,10 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
       classifySwingTier(baseT1Candidate({ changePct: -0.75 })),
       'TIER_2_ACCUMULATION'
     );
-    // RSI outside 45..78 or null -> T2
-    assert.equal(classifySwingTier(baseT1Candidate({ rsi14: 44.9 })), 'TIER_2_ACCUMULATION');
-    assert.equal(classifySwingTier(baseT1Candidate({ rsi14: 78.1 })), 'TIER_2_ACCUMULATION');
-    assert.equal(classifySwingTier(baseT1Candidate({ rsi14: null })), 'TIER_2_ACCUMULATION');
+    // RSI is informational even when unavailable
+    assert.equal(classifySwingTier(baseT1Candidate({ rsi14: 44.9 })), 'TIER_1_READY');
+    assert.equal(classifySwingTier(baseT1Candidate({ rsi14: 78.1 })), 'TIER_1_READY');
+    assert.equal(classifySwingTier(baseT1Candidate({ rsi14: null })), 'TIER_1_READY');
   });
 
   it('requires DelivQty Ratio >= 1.20 for T2, while High RVOL + Green falls back to T3 instead of NONE', () => {
@@ -93,7 +93,7 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     );
   });
 
-  it('assigns TIER_3_RVOL_WATCH when Turnover >= 1.5Cr + RVOL > 1.50 + Green Candle, and not already T1/T2', () => {
+  it('assigns TIER_3_RVOL_WATCH when Turnover >= 5Cr + RVOL > 1.50 + Green Candle, and not already T1/T2', () => {
     // Fails Delivery A/B (`NONE`), passes EMA44 + Turnover + RVOL + Green -> T3
     assert.equal(
       classifySwingTier(baseT1Candidate({ deliveryCategory: 'NONE' })),
@@ -140,13 +140,13 @@ describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutu
     );
     assert.equal(
       classifySwingTier(baseT1Candidate({ rsi14: Number.POSITIVE_INFINITY })),
-      'TIER_2_ACCUMULATION',
-      'Invalid RSI blocks only T1; valid T2 evidence remains sufficient'
+      'TIER_1_READY',
+      'Invalid RSI does not change tier'
     );
   });
 
-  it('returns NONE if 20D Turnover < 1.5 Cr or T3 lacks Green Candle / RVOL > 1.50', () => {
-    assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: 1.49 })), 'NONE');
+  it('returns NONE if 20D Turnover < 5 Cr or T3 lacks Green Candle / RVOL > 1.50', () => {
+    assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: 4.99 })), 'NONE');
     assert.equal(classifySwingTier(baseT1Candidate({ avgTurnover20DCr: null })), 'NONE');
     assert.equal(
       classifySwingTier(baseT1Candidate({ liquidityPass: undefined })),
@@ -296,7 +296,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
       // 6. Passes Delivery A/B + fails Liquidity + RVOL HIGH -> excluded at Step 3
       { symbol: 'SEQ_6', series: 'EQ', deliveryCategory: 'A_AND_B', valid30dCount: 30, maxConsecutiveRolling5dGt60: 5, dailyGt60Count: 5, liquidityPass: false, liquidityTier: 'BELOW_MIN', avgTurnover20DCr: 12, aboveEma44: true, rvol: 1.8, rvolBand: 'HIGH', changePct: 1, delivQtyRatio: 1.1, swingTier: 'NONE' },
       // 7. Fails Delivery A/B + passes Liquidity + RVOL HIGH + T3 RVOL -> MUST reach Step 2..5
-      { symbol: 'SEQ_7', series: 'EQ', deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', avgTurnover20DCr: 2, aboveEma44: false, rvol: 1.8, rvolBand: 'HIGH', changePct: 1, delivQtyRatio: 1.1, swingTier: 'TIER_3_RVOL_WATCH' },
+      { symbol: 'SEQ_7', series: 'EQ', deliveryCategory: 'NONE', liquidityPass: true, liquidityTier: 'STRONG', avgTurnover20DCr: 12, aboveEma44: false, rvol: 1.8, rvolBand: 'HIGH', changePct: 1, delivQtyRatio: 1.1, swingTier: 'TIER_3_RVOL_WATCH' },
       // 8. Fails Delivery A/B + fails Liquidity + RVOL LOW -> excluded at Step 2
       { symbol: 'SEQ_8', series: 'EQ', deliveryCategory: 'NONE', liquidityPass: false, liquidityTier: 'BELOW_MIN', avgTurnover20DCr: 0.5, aboveEma44: false, rvol: 1.0, rvolBand: 'LOW', changePct: -1, delivQtyRatio: 0.9, swingTier: 'NONE' },
     ];
@@ -656,7 +656,7 @@ describe('Fail-closed tier count reconciliation', () => {
         deliveryCategory: 'NONE',
         liquidityPass: true,
         liquidityTier: 'STRONG',
-        avgTurnover20DCr: 2,
+        avgTurnover20DCr: 12,
         rvol: null,
         rvolBand: 'HIGH',
         changePct: 1.2,
@@ -669,7 +669,7 @@ describe('Fail-closed tier count reconciliation', () => {
         valid30dSessions: 5,
         liquidityPass: true,
         liquidityTier: 'STRONG',
-        avgTurnover20DCr: 2,
+        avgTurnover20DCr: 12,
         aboveEma44: true,
         delivQtyRatio: 1.3,
         rvol: null,
@@ -695,7 +695,7 @@ describe('Fail-closed tier count reconciliation', () => {
       rvolBand: 'LOW',
       liquidityPass: true,
       liquidityTier: 'STRONG',
-      avgTurnover20DCr: 2,
+      avgTurnover20DCr: 12,
       aboveEma44: true,
       delivQtyRatio: 1.3,
       rvol: 1.1,
@@ -728,7 +728,7 @@ describe('Fail-closed tier count reconciliation', () => {
         deliveryCategory: 'A_AND_B',
         liquidityPass: true,
         liquidityTier: 'STRONG',
-        avgTurnover20DCr: 3,
+        avgTurnover20DCr: 12,
         aboveEma44: true,
         rvolBand: 'LOW',
         swingTier: 'TIER_2_ACCUMULATION',
@@ -739,7 +739,7 @@ describe('Fail-closed tier count reconciliation', () => {
         deliveryCategory: 'WAIT_FOR_DATA',
         liquidityPass: true,
         liquidityTier: 'STRONG',
-        avgTurnover20DCr: 2,
+        avgTurnover20DCr: 12,
         rvol: 1.8,
         rvolBand: 'HIGH',
         changePct: 1.2,

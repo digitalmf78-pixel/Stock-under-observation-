@@ -26,7 +26,7 @@ export function resolveLiquidityGatePass(
   ) {
     return null;
   }
-  return row.liquidityPass === true && row.avgTurnover20DCr >= 1.5;
+  return row.liquidityPass === true && row.avgTurnover20DCr >= 5;
 }
 
 export interface HumanLabelInfo {
@@ -104,7 +104,7 @@ export function formatSwingTierLabel(
         label: 'Tier 1 · Breakout Ready',
         shortLabel: 'T1 Ready',
         description:
-          'Liquid + Delivery A/B + Above EMA44 + DelivQty >=1.2x + RVOL >1.5x + Green + RSI 45–78',
+          'Liquid + Delivery A/B + Above EMA44 + DelivQty >=1.2x + RVOL >1.5x + Green',
         tone: 'emerald',
       };
     case 'TIER_2_ACCUMULATION':
@@ -112,7 +112,7 @@ export function formatSwingTierLabel(
         label: 'Tier 2 · Accumulation',
         shortLabel: 'T2 Accum',
         description:
-          'Liquid + Delivery A/B + Above EMA44 + DelivQty >=1.2x (T1 trigger pending: RVOL >1.5x, positive EOD close, and RSI 45–78 are not all satisfied)',
+          'Liquid + Delivery A/B + Above EMA44 + DelivQty >=1.2x (T1 trigger pending: RVOL >1.5x or positive EOD close missing)',
         tone: 'blue',
       };
     case 'TIER_3_RVOL_WATCH':
@@ -501,7 +501,7 @@ export const SCREENER_QUICK_PRESETS: ScreenerPresetDefinition[] = [
   {
     id: 'CLEAR_FILTERS',
     label: 'Clear Filters',
-    description: 'Reset to default V8 swing baseline (Delivery A/B + Liquid >=1.5 Cr)',
+    description: 'Reset to default V8 swing baseline (Delivery A/B + Liquid >=5 Cr)',
     group: 'primary',
     patch: {
       ...BASE_DEFAULTS,

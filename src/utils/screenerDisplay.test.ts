@@ -16,7 +16,7 @@ describe('Swing tier liquidity gate display', () => {
       liquidityTier: 'BELOW_MIN',
     }), false);
     assert.equal(resolveLiquidityGatePass({
-      avgTurnover20DCr: 1.5,
+      avgTurnover20DCr: 5,
       liquidityPass: true,
       liquidityTier: 'LOW',
     }), true);
@@ -54,7 +54,7 @@ describe('Current Delivery A/B UI eligibility', () => {
     const tier2Label = formatSwingTierLabel('TIER_2_ACCUMULATION');
     assert.match(tier2Label.description, /RVOL >1\.5x/);
     assert.match(tier2Label.description, /positive EOD close/);
-    assert.match(tier2Label.description, /RSI 45–78/);
+    assert.doesNotMatch(tier2Label.description, /RSI/);
   });
 
   it('describes every T3 fallback gate shown by the classifier', () => {

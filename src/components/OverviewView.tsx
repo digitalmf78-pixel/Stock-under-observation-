@@ -512,7 +512,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     },
     {
       step: '03',
-      title: '20-Session Liquidity Gate (Avg >= ₹1.5 Cr)',
+      title: '20-Session Liquidity Gate (Avg >= ₹5 Cr)',
       detail: `${step3LiquidityCount} Liquid (${funnel.liquidityPassInUnion} A/B + ${Math.max(0, step3LiquidityCount - funnel.liquidityPassInUnion)} Early RVOL)`,
       count: step3LiquidityCount,
       pct: (step3LiquidityCount / maxCount) * 100,
@@ -894,7 +894,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="bg-white border border-slate-200 hover:border-emerald-300 rounded-lg p-4 cursor-pointer transition-colors group"
         >
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Liquidity Qualified (&gt;= ₹1.5 Cr)</span>
+            <span>Liquidity Qualified (&gt;= ₹5 Cr)</span>
             <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-700 transition-colors" />
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">

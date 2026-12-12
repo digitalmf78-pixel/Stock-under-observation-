@@ -3351,7 +3351,7 @@ export class NsePipelineEngine {
             turnoverSessionEvidence.unavailableSessionDates
           );
 
-          if (avgTurnover20DCr !== null && avgTurnover20DCr >= 1.5) {
+          if (avgTurnover20DCr !== null && avgTurnover20DCr >= 5) {
             const isT2tSeries = isTradeToTradeSeries(latest.series);
             const delivHistSlice = hist.length > 45 ? hist.slice(-45) : hist;
             const seriesHistory = buildSeriesDeliveryTimeline(
@@ -3379,7 +3379,7 @@ export class NsePipelineEngine {
               const liquidityTier: LiquidityTier =
                 avgTurnover20DCr >= 10
                   ? 'STRONG'
-                  : avgTurnover20DCr >= 3
+                  : avgTurnover20DCr >= 7.5
                     ? 'MODERATE'
                     : 'LOW';
 
@@ -3525,7 +3525,7 @@ export class NsePipelineEngine {
                   rvol,
                   rvolBand: isHighRvol ? 'HIGH' : 'LOW',
                   avgTurnover20DCr,
-                  liquidityPass: avgTurnover20DCr >= 1.5,
+                  liquidityPass: avgTurnover20DCr >= 5,
                   ema21,
                   aboveEma21,
                   ema44,
@@ -4664,10 +4664,10 @@ export class NsePipelineEngine {
         if (avgTurnover20DCr >= 10) {
           liquidityTier = 'STRONG';
           liquidityPass = true;
-        } else if (avgTurnover20DCr >= 3) {
+        } else if (avgTurnover20DCr >= 7.5) {
           liquidityTier = 'MODERATE';
           liquidityPass = true;
-        } else if (avgTurnover20DCr >= 1.5) {
+        } else if (avgTurnover20DCr >= 5) {
           liquidityTier = 'LOW';
           liquidityPass = true;
         } else {
@@ -7274,7 +7274,7 @@ export class NsePipelineEngine {
         listingDate,
         turnoverSessionEvidence.unavailableSessionDates
       );
-      if (avgTurnover20DCr === null || avgTurnover20DCr < 1.5) continue;
+      if (avgTurnover20DCr === null || avgTurnover20DCr < 5) continue;
 
       const rvolHistory = selectMarketVolumeRowsForSeries(history, latest.series);
       const rvol = calculateMarketAlignedLatestRvol(

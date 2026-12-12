@@ -390,7 +390,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
               {stats.totalIpos}
             </span>
             <span className="text-xs font-mono text-emerald-700 tabular-nums">
-              {stats.liquidCount} Liquid (&gt;=₹1.5Cr)
+              {stats.liquidCount} Liquid (&gt;=₹5Cr)
             </span>
           </div>
           <div className="mt-1.5 text-[11px] font-mono text-slate-500 tabular-nums">

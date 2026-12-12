@@ -45,11 +45,6 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
       ? null
       : activeStock.changePct > 0
     : null;
-  const passRsi = activeStock
-    ? activeStock.rsi14 === null || !Number.isFinite(activeStock.rsi14)
-      ? null
-      : activeStock.rsi14 >= 45 && activeStock.rsi14 <= 78
-    : null;
 
   const GateMark = ({ pass }: { pass: boolean | null }) => {
     if (pass === null) return <span className="text-[10px] text-slate-400">N/A</span>;
@@ -110,7 +105,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-slate-600 tabular-nums">
                 <span className="inline-flex items-center gap-1">
-                  <GateMark pass={passLiq} /> Liq &gt;=1.5Cr
+                  <GateMark pass={passLiq} /> Liq &gt;=5Cr
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <GateMark pass={passDelivAB} /> Deliv A/B ({activeStock.deliveryCategory})
@@ -133,7 +128,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                   <GateMark pass={passGreen} /> Close +ve
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <GateMark pass={passRsi} /> RSI 45–78 (
+                  RSI info (
                   {activeStock.rsi14 !== null && activeStock.rsi14 !== undefined && Number.isFinite(activeStock.rsi14) ? activeStock.rsi14.toFixed(1) : '—'})
                 </span>
               </div>
@@ -155,13 +150,13 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 <strong>Matlab:</strong> Latest 30-session delivery condition, volume breakout, green candle aur momentum checks sab pass hue hain. Yeh highest-priority swing setup hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
-                <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
+                <li>20D Avg Turnover &gt;= ₹5 Cr (Liquid)</li>
                 <li>Latest 30-session Delivery A OR B qualified</li>
                 <li>Price &gt; 44-Session EMA (Uptrend)</li>
                 <li>DelivQty Ratio &gt;= 1.20x</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
                 <li>EOD Change % &gt; 0% (Green close)</li>
-                <li>RSI(14) between 45.0 and 78.0</li>
+                <li>RSI(14) is informational only</li>
               </ul>
             </div>
 
@@ -176,15 +171,15 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-700 leading-relaxed">
-                <strong>Matlab:</strong> Latest 30-session Delivery A/B condition, EMA44 aur DelivQty expansion pass hain; remaining RVOL, green-close or RSI trigger gate abhi baaki hai.
+                <strong>Matlab:</strong> Latest 30-session Delivery A/B condition, EMA44 aur DelivQty expansion pass hain; remaining RVOL or green-close gate abhi baaki hai.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
-                <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
+                <li>20D Avg Turnover &gt;= ₹5 Cr (Liquid)</li>
                 <li>Latest 30-session Delivery A OR B qualified</li>
                 <li>Price &gt; 44-Session EMA (Uptrend)</li>
                 <li>DelivQty Ratio &gt;= 1.20x (Accumulation)</li>
                 <li className="text-slate-500">
-                  Waiting for: RVOL &gt; 1.5x / Green / RSI trigger → becomes T1
+                  Waiting for: RVOL &gt; 1.5x / Green → becomes T1
                 </li>
               </ul>
             </div>
@@ -203,7 +198,7 @@ export const SwingTierSpecPanel: React.FC<SwingTierSpecPanelProps> = ({
                 <strong>Matlab:</strong> Aaj high RVOL ke saath green move aaya hai, lekin T1/T2 ke liye latest 30-session Delivery A/B, EMA44 ya DelivQty expansion me se koi gate abhi pass nahi hua. Radar par rakhen.
               </p>
               <ul className="space-y-1 text-[11px] font-mono text-slate-700 list-disc list-inside tabular-nums">
-                <li>20D Avg Turnover &gt;= ₹1.5 Cr (Liquid)</li>
+                <li>20D Avg Turnover &gt;= ₹5 Cr (Liquid)</li>
                 <li>20D RVOL &gt; 1.50x (Volume surge)</li>
                 <li>EOD Change % &gt; 0% (Green close)</li>
                 <li className="text-slate-500">
