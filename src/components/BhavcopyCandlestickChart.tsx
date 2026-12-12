@@ -444,6 +444,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
               {typeof activeMeta.volume === 'number' && Number.isFinite(activeMeta.volume) && activeMeta.volume >= 0 && (
                 <span title={activeMeta.volume.toLocaleString('en-IN') + ' shares'}>Vol {formatVolumeShares(activeMeta.volume)}</span>
               )}
+              <span>RVOL {activeMeta.rvol == null ? '—' : activeMeta.rvol.toFixed(2) + 'x'}</span>
               <span>RSI14 {activeMeta.rsi14?.toFixed(2) ?? '—'}</span>
               {activeMeta.isLiveProvisional ? (
                 <span className="text-amber-700 font-medium">Deliv %: Live Pending</span>

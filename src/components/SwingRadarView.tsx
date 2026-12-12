@@ -750,6 +750,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               <span>
                 Breakout: {data.counts.breakoutCount} · Pullback: {data.counts.pullbackCount} · U-Turn: {data.counts.uTurnCount}
               </span>
+              {data.filteredCounts && (
+                <span className="text-slate-600">
+                  {ui.uniqueMatches} {data.filteredCounts.total} · {ui.overlapNote}
+                </span>
+              )}
               {data.filteredCounts &&
                 (capFilter !== 'ALL' ||
                   setupFilter !== 'ALL' ||
@@ -992,6 +997,12 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
                         {loc.setupTitle}
                       </span>
+
+                      {item.matchedSetups?.filter(st => st !== item.setupType).map(st => (
+                        <span key={st} className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
+                          + {st === 'PULLBACK_IN_UPTREND' ? ui.pullbackOpt : st === 'U_TURN_BOTTOM' ? ui.uturnOpt : ui.breakoutOpt}
+                        </span>
+                      ))}
 
                       {/* Hybrid Bottom / Top Valuation Badge */}
                       {loc.hybridBottomBadge && (
@@ -1375,9 +1386,9 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   <div className="space-y-1.5 border-b border-slate-100 pb-3">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600">
                       <span className="font-semibold text-slate-800">{ui.priceVolumeLabel}</span>
-                      <span>RVOL: <strong className="font-mono text-slate-900">{item.rvol !== null ? `${item.rvol.toFixed(1)}x` : 'N/A'}</strong></span>
+                      <span>RVOL: <strong className="font-mono text-slate-900">{item.rvol !== null ? `${item.rvol.toFixed(2)}x` : 'N/A'}</strong></span>
                       <span>·</span>
-                      <span>Delivery: <strong className="font-mono text-slate-900">{item.delivPer !== null ? `${item.delivPer.toFixed(1)}%` : 'N/A'}</strong></span>
+                      <span>Delivery: <strong className="font-mono text-slate-900">{item.delivPer !== null ? `${item.delivPer.toFixed(2)}%` : 'N/A'}</strong></span>
                       <span>·</span>
                       <span>
                         Category:{' '}
@@ -1388,7 +1399,9 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                               ? ui.delivCatA
                               : item.deliveryCategory === 'B_ONLY'
                                 ? ui.delivCatB
-                                : ui.delivCatOther}
+                                : item.deliveryCategory === 'WAIT_FOR_DATA'
+                                  ? 'WAIT_FOR_DATA'
+                                  : ui.delivCatOther}
                         </strong>
                       </span>
                       <span>·</span>
