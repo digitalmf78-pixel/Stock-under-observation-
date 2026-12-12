@@ -480,7 +480,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           r.delivPer !== null ? r.delivPer.toFixed(2) : '',
           r.delivQtyRatio !== null ? r.delivQtyRatio.toFixed(2) : '',
           r.rvol !== null ? r.rvol.toFixed(2) : '',
-          r.rsi14 !== null ? r.rsi14.toFixed(1) : '',
+          r.rsi14 !== null ? r.rsi14.toFixed(2) : '',
           r.atrPct !== null ? r.atrPct.toFixed(2) : '',
           r.suggestedStopLoss !== null ? r.suggestedStopLoss.toFixed(2) : '',
           r.ema21 !== null ? r.ema21.toFixed(2) : '',
@@ -2206,7 +2206,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'Pending'}
                       </td>
                       <td className={`py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums ${sort === 'delivPer' ? 'bg-blue-50/30 font-semibold text-blue-900' : 'text-slate-900'}`}>
-                        {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
+                        {row.delivPer !== null ? `${row.delivPer.toFixed(2)}%` : '—'}
                       </td>
                       <td
                         className={`py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums ${
@@ -2218,7 +2218,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         {row.delivQtyRatio !== null ? `${row.delivQtyRatio.toFixed(2)}x` : '—'}
                       </td>
                       <td className="py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums text-slate-700">
-                        {row.rsi14 !== null ? row.rsi14.toFixed(1) : '—'}
+                        {row.rsi14 !== null ? row.rsi14.toFixed(2) : '—'}
                       </td>
                       <td className="py-2 px-1.5 xl:px-2 text-right font-mono tabular-nums text-slate-700">
                         {row.atrPct !== null ? `${row.atrPct.toFixed(1)}%` : '—'}

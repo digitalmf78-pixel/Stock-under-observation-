@@ -32,6 +32,8 @@ interface BhavcopyCandlestickChartProps {
   symbol: string;
   history: ReadonlyArray<HistoryBarWithIndicators>;
   levels: CandlestickPriceLevels;
+  support?: number | null;
+  resistance?: number | null;
   height?: number;
   onRefreshLiveCandle?: () => void;
   liveCandleRefreshing?: boolean;
@@ -52,6 +54,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   symbol,
   history,
   levels,
+  support, resistance,
   height = 380,
   onRefreshLiveCandle,
   liveCandleRefreshing = false,
@@ -274,7 +277,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
     }
 
     priceLinesRef.current = [];
-    if (showLevels && normalizedLevels.isMapped) {
+    if (showLevels) {
       const addLevelLine = (
         price: number | null | undefined,
         color: string,
@@ -296,6 +299,8 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         priceLinesRef.current.push(line);
       };
 
+      addLevelLine(support, '#0F766E', 'S1', LineStyle.Dashed);
+      addLevelLine(resistance, '#B45309', 'R1', LineStyle.Dashed);
       if (normalizedLevels.hasEntryBand) {
         addLevelLine(normalizedLevels.entryHigh, '#059669', 'Entry High', LineStyle.Dashed, 1);
         addLevelLine(normalizedLevels.entryLow, '#10B981', 'Entry Low', LineStyle.Dotted, 1);
@@ -384,7 +389,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       chartRef.current = null;
       chart.remove();
     };
-  }, [dataset, height, showLevels, showEmas, showVolume, normalizedLevels]);
+  }, [dataset, height, showLevels, showEmas, showVolume, normalizedLevels, support, resistance]);
 
   if (dataset.candles.length < 2) {
     return (
@@ -437,8 +442,9 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
                 C {activeMeta.close.toFixed(2)}
               </span>
               {typeof activeMeta.volume === 'number' && Number.isFinite(activeMeta.volume) && activeMeta.volume >= 0 && (
-                <span>Vol {formatVolumeShares(activeMeta.volume)}</span>
+                <span title={activeMeta.volume.toLocaleString('en-IN') + ' shares'}>Vol {formatVolumeShares(activeMeta.volume)}</span>
               )}
+              <span>RSI14 {activeMeta.rsi14?.toFixed(2) ?? '—'}</span>
               {activeMeta.isLiveProvisional ? (
                 <span className="text-amber-700 font-medium">Deliv %: Live Pending</span>
               ) : (
@@ -453,16 +459,16 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
                 <span>Turn ₹{(activeMeta.turnoverLacs / 100).toFixed(2)}Cr</span>
               )}
               {typeof activeMeta.ema20 === 'number' && Number.isFinite(activeMeta.ema20) && activeMeta.ema20 > 0 && (
-                <span className="text-sky-700">E20 {activeMeta.ema20.toFixed(1)}</span>
+                <span className="text-sky-700">E20 {activeMeta.ema20.toFixed(2)}</span>
               )}
               {typeof activeMeta.ema21 === 'number' && Number.isFinite(activeMeta.ema21) && activeMeta.ema21 > 0 && (
-                <span className="text-emerald-700">E21 {activeMeta.ema21.toFixed(1)}</span>
+                <span className="text-emerald-700">E21 {activeMeta.ema21.toFixed(2)}</span>
               )}
               {typeof activeMeta.ema44 === 'number' && Number.isFinite(activeMeta.ema44) && activeMeta.ema44 > 0 && (
                 <span className="text-violet-700">E44 {activeMeta.ema44.toFixed(2)}</span>
               )}
               {typeof activeMeta.ema50 === 'number' && Number.isFinite(activeMeta.ema50) && activeMeta.ema50 > 0 && (
-                <span className="text-slate-600">E50 {activeMeta.ema50.toFixed(1)}</span>
+                <span className="text-slate-600">E50 {activeMeta.ema50.toFixed(2)}</span>
               )}
             </>
           )}
@@ -560,6 +566,12 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
           )}
           {showEmas && dataset.ema50.length >= 2 && (
             <span className="text-slate-600">EMA50</span>
+          )}
+          {showLevels && typeof support === 'number' && Number.isFinite(support) && support > 0 && (
+            <span className="text-teal-700">EOD S1 ₹{support.toFixed(2)}</span>
+          )}
+          {showLevels && typeof resistance === 'number' && Number.isFinite(resistance) && resistance > 0 && (
+            <span className="text-amber-700">EOD R1 ₹{resistance.toFixed(2)}</span>
           )}
           {showLevels && normalizedLevels.isMapped && (
             <>

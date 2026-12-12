@@ -946,7 +946,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     : Number((plan.entryHigh * 1.015).toFixed(2)),
                 stopLoss: plan.stopLoss,
                 target1: plan.target1,
-                target1RewardRisk: 2.0,
+                target1RewardRisk: plan.riskRewardRatio,
                 target2: plan.target2,
                 target2RewardRisk: plan.target2RewardRisk,
                 sourceLabel: `Swing Radar (${item.setupType})`,
@@ -1395,7 +1395,8 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span>·</span>
                       <span>CLV: <strong className="font-mono text-slate-900">{item.clv !== null ? item.clv.toFixed(2) : 'N/A'}</strong></span>
                       <span>·</span>
-                      <span>RSI14: <strong className="font-mono text-slate-900">{item.rsi14 !== null ? item.rsi14.toFixed(1) : 'N/A'}</strong></span>
+                      <span>EMA44 <strong>{item.ema44?.toFixed(2) ?? '—'}</strong></span>
+                      <span>RSI14: <strong className="font-mono text-slate-900">{item.rsi14 !== null ? item.rsi14.toFixed(2) : 'N/A'}</strong></span>
                       {item.distFromEma21Pct !== null && (
                         <>
                           <span>·</span>

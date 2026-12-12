@@ -305,3 +305,34 @@ describe('Live Provisional Today Candle pipeline', () => {
     assert.equal(quote.data?.lastPrice, 312.5);
   });
 });
+
+describe('Chart session integrity', () => {
+  const now = new Date('2026-12-11T06:16:00Z');
+  const history = [makeEodBar({date:'2026-12-09'}), makeEodBar({rsi14: 62.21})];
+  it('rejects mismatched symbols and invalid OHLC instead of widening ranges', () => {
+    for (const patch of [{symbol:'OTHER'}, {dayHigh:310}, {dayLow:306}, {dayOpen:315}, {livePrice:300}]) {
+      assert.equal(mergeLiveProvisionalCandle(history, makeLiveQuote(patch), {now}).provisionalBar, null);
+    }
+  });
+  it('replaces provisional data, never invents turnover, and clears a stale quote', () => {
+    const first = mergeLiveProvisionalCandle(history, makeLiveQuote(), {now});
+    const next = mergeLiveProvisionalCandle(first.history, makeLiveQuote({livePrice:313}), {now});
+    assert.equal(next.history.length, 3);
+    assert.equal(next.provisionalBar?.turnoverLacs, null);
+    assert.equal(buildBhavcopyCandlestickDataset(next.history).latestMeta?.rsi14, null);
+    assert.deepEqual(mergeLiveProvisionalCandle(next.history, null, {now}).history, history);
+  });
+  it('preserves EOD RSI boundaries and renders support, resistance and full volume', () => {
+    for (const rsi14 of [0,100,-1,101,NaN]) {
+      const m = buildBhavcopyCandlestickDataset([makeEodBar({rsi14})]).latestMeta;
+      assert.equal(m?.rsi14, rsi14 >= 0 && rsi14 <= 100 ? rsi14 : null);
+    }
+    const html = renderToStaticMarkup(React.createElement(BhavcopyCandlestickChart,{
+      symbol:'BEL', history, levels:{buyZoneLow:300,buyZoneHigh:304,stopLoss:290,target1:315,target2:325},
+      support:299.75, resistance:310.5,
+    }));
+    for (const label of ['RSI14 62.21','EOD S1 ₹299.75','EOD R1 ₹310.50','12,00,000 shares','₹290.00','₹315.00','₹325.00']) {
+      assert.ok(html.includes(label), label);
+    }
+  });
+});
