@@ -591,9 +591,14 @@ test('Institutional Footprint Swing Engine - Extended 100-Pt & Cash Preservation
     }
   });
 
-  await t.test('5. Institutional selection applies Delivery A OR B on the latest five NSE sessions', () => {
+  await t.test('5. Institutional selection applies Delivery A OR B across up to 30 NSE sessions', () => {
     const make = (values: number[], asOfOffsetDays = 0) => {
       const history = generateMockHistory(70, 100, 15);
+      // Keep only the final five observations valid to isolate the minimum sample.
+      for (const bar of history.slice(0, -5)) {
+        bar.delivPer = null;
+        bar.delivQty = null;
+      }
       values.forEach((value, index) => {
         const row = history[history.length - 5 + index];
         row.delivPer = value;

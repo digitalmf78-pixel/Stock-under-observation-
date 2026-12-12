@@ -482,6 +482,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const liquidHighRvolTotal = funnel.liquidHighRvolTotalCount ?? funnel.rvolHighInLiquidUnion;
   const liquidDelivExpLowRvol = funnel.liquidDelivExpLowRvolCount ?? Math.max(0, step4TriggerCount - liquidHighRvolTotal);
 
+  const pendingRvolExpansion = Math.max(0, step4TriggerCount - liquidHighRvolTotal - liquidDelivExpLowRvol);
+
   const stages = [
     {
       step: '01',
@@ -495,15 +497,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     },
     {
       step: '02',
-      title: 'Latest 5-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
-      detail: `${funnel.deliveryAAndB} A_AND_B (A+B) · ${funnel.deliveryAOnly} A_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
+      title: '30-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
+      detail: `${funnel.deliveryAAndB} A_AND_B (A+B) · ${funnel.deliveryAOnly} A_ONLY · ${funnel.deliveryBOnly} B_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
       count: step2FlowCount,
       pct: (step2FlowCount / maxCount) * 100,
       tone: 'bg-blue-700',
       preset: { delivery: 'UNION_OR_RVOL', liquidity: 'ALL', rvol: 'ALL' } as ScreenerFilterPatch,
       chips: [
-        { label: `A+B (all 5 sessions >=60%) · ${funnel.deliveryAAndB}`, preset: { delivery: 'A_AND_B', liquidity: 'ALL' } },
-        { label: `A only (5-session average >=60%) · ${funnel.deliveryAOnly}`, preset: { delivery: 'A_ONLY', liquidity: 'ALL' } },
+        { label: `A+B · ${funnel.deliveryAAndB}`, preset: { delivery: 'A_AND_B', liquidity: 'ALL' } },
+        { label: `A only · ${funnel.deliveryAOnly}`, preset: { delivery: 'A_ONLY', liquidity: 'ALL' } },
+        { label: `B only · ${funnel.deliveryBOnly}`, preset: { delivery: 'B_ONLY', liquidity: 'ALL' } },
         { label: `Early RVOL>1.5x (${nonAbHighRvolCount})`, preset: { delivery: 'NON_AB_HIGH_RVOL', liquidity: 'ALL' } },
       ],
     },
@@ -524,13 +527,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     {
       step: '04',
       title: 'Breakout / Accumulation Trigger (RVOL > 1.5x OR DelivQty >= 1.2x)',
-      detail: `${liquidHighRvolTotal} RVOL > 1.5x · ${liquidDelivExpLowRvol} Low-RVOL DelivQty Accum`,
+      detail: `${liquidHighRvolTotal} RVOL > 1.5x · ${liquidDelivExpLowRvol} Low-RVOL DelivQty Accum · ${pendingRvolExpansion} Pending RVOL`,
       count: step4TriggerCount,
       pct: (step4TriggerCount / maxCount) * 100,
       tone: 'bg-indigo-600',
       preset: { delivery: 'UNION_OR_RVOL', liquidity: 'PASS', rvol: 'HIGH_OR_DELIV_EXP' } as ScreenerFilterPatch,
       chips: [
         { label: `RVOL > 1.5x (${liquidHighRvolTotal})`, preset: { delivery: 'UNION_OR_RVOL', liquidity: 'PASS', rvol: 'HIGH' } },
+        { label: `Pending RVOL (${pendingRvolExpansion})`, preset: { delivery: 'UNION', liquidity: 'PASS', rvol: 'WAIT_DELIV_EXP' } },
         { label: `DelivQty Accum (${liquidDelivExpLowRvol})`, preset: { delivery: 'UNION', liquidity: 'PASS', rvol: 'LOW_DELIV_EXP' } },
       ],
     },
@@ -805,7 +809,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               }}
               className="text-blue-700 hover:underline font-medium text-left"
             >
-              Latest 5D A/B Union: {funnel.deliveryAorBUnion.toLocaleString()} ({((funnel.deliveryAorBUnion / maxCount) * 100).toFixed(1)}%) →
+              30-session A/B Union: {funnel.deliveryAorBUnion.toLocaleString()} ({((funnel.deliveryAorBUnion / maxCount) * 100).toFixed(1)}%) →
             </button>
           </div>
         </div>

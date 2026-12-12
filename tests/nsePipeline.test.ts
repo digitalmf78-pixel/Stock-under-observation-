@@ -141,28 +141,28 @@ describe('Latest T1/T2 snapshot tier evidence', () => {
 });
 
 describe('Signal History Delivery A/B filters', () => {
-  it('matches current A and B categories and rejects legacy B_ONLY', () => {
+  it('matches current A and B categories including B_ONLY', () => {
     const engine = new NsePipelineEngine();
     const state = engine as any;
     state.initialized = true;
     state.signals = [
       { symbol: 'AB_BOTH', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'A_AND_B' },
       { symbol: 'A_ONLY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'A_ONLY' },
-      { symbol: 'LEGACY_B_ONLY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'B_ONLY' },
+      { symbol: 'DAILY_ONLY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'B_ONLY' },
       { symbol: 'NO_DELIVERY', eodDate: '2026-12-01', setupType: 'TEST', deliveryCategory: 'NONE' },
     ];
 
     const aRows = engine.querySignals({ delivery: 'A' }).rows.map((row) => row.symbol);
     const bRows = engine.querySignals({ delivery: 'B' }).rows.map((row) => row.symbol);
-    const legacyBOnlyRows = engine.querySignals({ delivery: 'B_ONLY' }).rows;
+    const dailyOnlyRows = engine.querySignals({ delivery: 'B_ONLY' }).rows;
     assert.deepEqual(aRows, ['AB_BOTH', 'A_ONLY']);
-    assert.deepEqual(bRows, ['AB_BOTH']);
-    assert.deepEqual(legacyBOnlyRows, []);
+    assert.deepEqual(bRows, ['AB_BOTH', 'DAILY_ONLY']);
+    assert.deepEqual(dailyOnlyRows.map(r => r.symbol), ['DAILY_ONLY']);
   });
 });
 
-describe('Delivery A/B latest five consecutive trading-session rules', () => {
-  it('qualifies only when the latest five sessions meet both A and B', () => {
+describe('30-session Delivery A/B rules', () => {
+  it('qualifies mean and individual days independently', () => {
     const five = makeTradingSessions(new Array(5).fill(60));
     const fiveRes = computeDeliveryCategoryAtSlice(five, five[4].date, false);
     assert.equal(fiveRes.total30dSessions, 5);
@@ -172,8 +172,8 @@ describe('Delivery A/B latest five consecutive trading-session rules', () => {
     const olderFiveOnly = makeTradingSessions([...new Array(5).fill(80), ...new Array(10).fill(40)]);
     const old = computeDeliveryCategoryAtSlice(olderFiveOnly, olderFiveOnly[14].date, false);
     assert.equal(old.passA, false);
-    assert.equal(old.passB, false);
-    assert.equal(old.deliveryCategory, 'NONE');
+    assert.equal(old.passB, true);
+    assert.equal(old.deliveryCategory, 'B_ONLY');
 
     const latestOneBelow = makeTradingSessions([...new Array(4).fill(100), 59]);
     const a = computeDeliveryCategoryAtSlice(latestOneBelow, latestOneBelow[4].date, false);
@@ -339,7 +339,7 @@ describe('Historical backfill and live pipeline integration', () => {
     );
     for (const row of cycleARows) {
       assert.ok(
-        row.deliveryCategory === 'A_AND_B' || row.deliveryCategory === 'A_ONLY',
+        row.deliveryCategory === 'A_AND_B' || row.deliveryCategory === 'A_ONLY' || row.deliveryCategory === 'B_ONLY',
         `${row.symbol} entered T1/T2 without A-or-B eligibility: ${row.deliveryCategory}`
       );
       assert.ok((row.valid30dSessions ?? 0) >= 5, `${row.symbol} entered T1/T2 with fewer than five valid observations`);
@@ -356,15 +356,17 @@ describe('Historical backfill and live pipeline integration', () => {
         asOfDate,
         row.isIpo
       );
-      assert.equal(slice.passA, true, `${row.symbol} failed passA on re-evaluation`);
+      assert.equal(row.aboveEma44, true);
+      assert.equal(slice.passA, row.deliveryCategory !== 'B_ONLY');
+      assert.equal(slice.deliveryCategory, row.deliveryCategory);
       assert.equal(
         slice.passB,
-        slice.deliveryCategory === 'A_AND_B',
-        `${row.symbol} B classification is inconsistent with its five daily values`
+        slice.dailyGt60Count >= 5,
+        `${row.symbol} B classification is inconsistent with its qualifying daily count`
       );
       const streak = computeDynamicDeliveryStreak(seriesTimeline, row.isIpo, asOfDate);
       assert.ok(
-        streak.latestCategory === 'A_AND_B' || streak.latestCategory === 'A_ONLY',
+        streak.latestCategory === row.deliveryCategory,
         `${row.symbol} failed A-or-B re-evaluation`
       );
     }

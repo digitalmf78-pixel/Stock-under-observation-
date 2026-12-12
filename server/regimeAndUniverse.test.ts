@@ -481,7 +481,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
     };
 
     const tmpRoot = createTempPipelineRoot(
-      tradingDays,
+      listTradingDaysInRange('2026-09-01', latestIso),
       (_iso, dayIdx, total) => {
         const isLast = dayIdx === total - 1;
         const baseSpec = (symbol: string, series = 'EQ'): SyntheticRowSpec => ({
@@ -727,7 +727,7 @@ describe('Market & Sector Regime Gating, Mainboard Universe Validation & Sentime
     }
 
     const tmpRoot = createTempPipelineRoot(
-      tradingDays,
+      listTradingDaysInRange('2026-09-01', latestIso),
       (_iso, dayIdx, total) => {
         const isLast = dayIdx === total - 1;
         const basePrev = 100 + (dayIdx % 2 === 0 ? 0.6 : -0.6);

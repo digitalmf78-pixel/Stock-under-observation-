@@ -1,3 +1,4 @@
+import { deliveryWindowText } from '../utils/screenerDisplay';
 import { radarBatches } from '../utils/radarBatches';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -1395,6 +1396,9 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span>·</span>
                       <span>CLV: <strong className="font-mono text-slate-900">{item.clv !== null ? item.clv.toFixed(2) : 'N/A'}</strong></span>
                       <span>·</span>
+                      {item.valid30dSessions != null && (
+                        <span>{deliveryWindowText(item)}</span>
+                      )}
                       <span>EMA44 <strong>{item.ema44?.toFixed(2) ?? '—'}</strong></span>
                       <span>RSI14: <strong className="font-mono text-slate-900">{item.rsi14 !== null ? item.rsi14.toFixed(2) : 'N/A'}</strong></span>
                       {item.distFromEma21Pct !== null && (

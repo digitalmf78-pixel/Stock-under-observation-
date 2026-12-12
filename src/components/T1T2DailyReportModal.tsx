@@ -1,3 +1,4 @@
+import { deliveryWindowText } from '../utils/screenerDisplay';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarClock,
@@ -359,6 +360,11 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
                         <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
                           {item.sector}
                         </div>
+                        {item.valid30dSessions != null && (
+                          <div className="text-[11px] text-slate-600">
+                            EMA44 {item.ema44?.toFixed(2) ?? '—'} · {deliveryWindowText(item)}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-2 px-3 font-mono">

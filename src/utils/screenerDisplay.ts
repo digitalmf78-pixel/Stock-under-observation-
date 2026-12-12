@@ -10,9 +10,9 @@ import type {
   UTurnStatus,
 } from '../types/trading.ts';
 
-/** Current Delivery A/B eligibility; legacy B_ONLY is not valid under the latest-five-session rule. */
+/** Current Delivery A/B eligibility. */
 export function isCurrentDeliveryABCategory(category: DeliveryCategory | string | null | undefined): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY';
+  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
 /** Returns N/A when liquidity evidence is not ready, even if a partial numeric average exists. */
@@ -36,6 +36,16 @@ export interface HumanLabelInfo {
   tone: 'emerald' | 'blue' | 'amber' | 'rose' | 'teal' | 'slate';
 }
 
+export function deliveryWindowText(row: Partial<Pick<ScreenerRow, 'deliveryCategory' | 'valid30dSessions' | 'dailyGt60Count' | 'avgDeliv30D'>>): string {
+  const mean = row.avgDeliv30D;
+  const coverage = row.valid30dSessions;
+  const days = row.dailyGt60Count;
+  if (coverage == null || days == null) return 'WAIT_FOR_DATA';
+  const display = row.deliveryCategory !== 'WAIT_FOR_DATA' && coverage >= 5 && mean != null && Number.isFinite(mean)
+    ? (mean < 60 && mean.toFixed(2) === '60.00' ? '<60%' : mean.toFixed(2) + '%') : '—';
+  return `A ${display} (${coverage}/30 valid) · B ${days}/30`;
+}
+
 export function formatDeliveryCategoryLabel(
   category: DeliveryCategory | string | null | undefined
 ): HumanLabelInfo {
@@ -44,21 +54,21 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'High Deliv (A+B)',
         shortLabel: 'Deliv A+B',
-        description: 'Latest 5-session average >=60% and each of those five sessions individually >=60%',
+        description: 'Mean ≥60% and at least five days ≥60% in the last 30 sessions',
         tone: 'emerald',
       };
     case 'A_ONLY':
       return {
-        label: '5D Deliv >=60% (A)',
+        label: 'Delivery A only',
         shortLabel: 'Deliv A',
-        description: 'Latest five-session average delivery is at least 60%',
+        description: 'Mean delivery ≥60% across at least five valid EQ reports in the last 30 sessions',
         tone: 'blue',
       };
     case 'B_ONLY':
       return {
-        label: 'Legacy B · Not Eligible',
-        shortLabel: 'Legacy B',
-        description: 'Legacy delivery label; rejected by the current latest-five-session A/B eligibility rule',
+        label: 'Delivery B only',
+        shortLabel: 'Deliv B',
+        description: 'At least five days ≥60% in 30 sessions, mean below 60%',
         tone: 'slate',
       };
     case 'NONE':
@@ -72,7 +82,7 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'Delivery Pending',
         shortLabel: 'Pending',
-        description: 'Waiting for the latest five consecutive NSE trading sessions',
+        description: 'Waiting for current EQ evidence and at least five valid reports in 30 sessions',
         tone: 'amber',
       };
     default:
@@ -94,7 +104,7 @@ export function formatSwingTierLabel(
         label: 'Tier 1 · Breakout Ready',
         shortLabel: 'T1 Ready',
         description:
-          'Liquid + Delivery A/B + Above EMA21 + DelivQty >=1.2x + RVOL >1.5x + Green + RSI 45–78',
+          'Liquid + Delivery A/B + Above EMA44 + DelivQty >=1.2x + RVOL >1.5x + Green + RSI 45–78',
         tone: 'emerald',
       };
     case 'TIER_2_ACCUMULATION':
@@ -102,14 +112,14 @@ export function formatSwingTierLabel(
         label: 'Tier 2 · Accumulation',
         shortLabel: 'T2 Accum',
         description:
-          'Liquid + Delivery A/B + Above EMA21 + DelivQty >=1.2x (T1 trigger pending: RVOL >1.5x, positive EOD close, and RSI 45–78 are not all satisfied)',
+          'Liquid + Delivery A/B + Above EMA44 + DelivQty >=1.2x (T1 trigger pending: RVOL >1.5x, positive EOD close, and RSI 45–78 are not all satisfied)',
         tone: 'blue',
       };
     case 'TIER_3_RVOL_WATCH':
       return {
         label: 'Tier 3 · Volume Watch',
         shortLabel: 'T3 Vol Watch',
-        description: 'Liquid + RVOL >1.5x + Green close (Delivery A/B, EMA21, or delivery-quantity expansion still building)',
+        description: 'Liquid + RVOL >1.5x + Green close (Delivery A/B, EMA44, or delivery-quantity expansion still building)',
         tone: 'amber',
       };
     default:
@@ -441,7 +451,7 @@ export const SCREENER_QUICK_PRESETS: ScreenerPresetDefinition[] = [
   {
     id: 'HIGH_DELIV_BREAKOUT',
     label: 'High-Deliv Breakout',
-    description: 'Tier 1 Ready stocks with Delivery A/B, Above EMA21, and RVOL > 1.5x',
+    description: 'Tier 1 Ready stocks with Delivery A/B, Above EMA44, and RVOL > 1.5x',
     group: 'primary',
     patch: {
       ...BASE_DEFAULTS,

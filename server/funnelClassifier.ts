@@ -25,7 +25,7 @@ export interface DeliverySequenceValidationInput {
 export interface SwingTierCriteriaInput extends DeliverySequenceValidationInput {
   readonly avgTurnover20DCr: number | null;
   readonly liquidityPass?: boolean;
-  readonly aboveEma21: boolean | null;
+  readonly aboveEma44?: boolean | null;
   readonly delivQtyRatio: number | null;
   readonly rvol: number | null;
   readonly rvolBand?: RvolBand;
@@ -53,9 +53,8 @@ function assertNeverTier(value: never): never {
   throw new Error(`Unhandled SwingTier value: ${String(value)}`);
 }
 
-/** Delivery qualification accepts current A_ONLY or A_AND_B categories; legacy B_ONLY is rejected. */
 export function isDeliveryABCategory(category: DeliveryCategory): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY';
+  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
 /** Resolve RVOL status from its numeric evidence; a cached HIGH band alone is not proof. */
@@ -78,13 +77,6 @@ function isSupportedFunnelSeries(row: { readonly series?: string | null; readonl
   return series === 'EQ' || isT2t;
 }
 
-/**
- * Validates delivery using the latest five consecutive valid EQ sessions only.
- * A_ONLY qualifies when the five-session average is >=60%; A_AND_B qualifies when
- * both the average and every individual day are >=60%. Legacy B_ONLY labels are rejected
- * because that category is mathematically impossible under the current latest-five definition.
- * The 30-session counts and rolling streak fields are diagnostic only.
- */
 export function resolveValidatedDeliveryCategory(
   input: DeliverySequenceValidationInput
 ): DeliveryCategory {
@@ -105,12 +97,13 @@ export function resolveValidatedDeliveryCategory(
     return raw;
   }
 
-  // The raw category is calculated only after the latest five consecutive valid EQ
-  // sessions are present. Do not add a second 30-session sample-size or rolling-streak gate.
-  // B_ONLY cannot be produced by the current five-session definition (if all five days pass,
-  // their average necessarily passes too). Treat persisted legacy B_ONLY labels as NONE.
-  if (raw === 'B_ONLY') return 'NONE';
-
+  const valid = input.valid30dCount ?? input.valid30dSessions;
+  if (valid != null && (!Number.isInteger(valid) || valid < 5 || valid > 30)) return 'WAIT_FOR_DATA';
+  // B-only requires evidence of qualifying days plus at least one below-threshold day.
+  if (raw === 'B_ONLY') {
+    const days = input.dailyGt60Count;
+    if (valid == null || days == null || !Number.isInteger(days) || days < 5 || days >= valid) return 'NONE';
+  }
   return raw;
 }
 
@@ -125,15 +118,15 @@ export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): b
  * via `if (isT1) ... else if (isT2) ... else if (isT3)`.
  *
  * 1. T1 (TIER_1_READY):
- *    20D Turnover >= 1.5 Cr AND sequence-validated Delivery A/B AND Price > EMA21
+ *    20D Turnover >= 1.5 Cr AND sequence-validated Delivery A/B AND Price > EMA44
  *    AND DelivQty Ratio >= 1.20 AND RVOL > 1.50 AND EOD Change > 0 AND RSI(14) between 45 and 78.
  * 2. T2 (TIER_2_ACCUMULATION):
  *    Meets all T1 criteria EXCEPT RVOL, Green Candle, and RSI:
- *    20D Turnover >= 1.5 Cr AND sequence-validated Delivery A/B AND Price > EMA21
+ *    20D Turnover >= 1.5 Cr AND sequence-validated Delivery A/B AND Price > EMA44
  *    AND DelivQty Ratio >= 1.20.
  * 3. T3 (TIER_3_RVOL_WATCH):
  *    Meets 20D Turnover >= 1.5 Cr AND RVOL > 1.50 AND Green Candle,
- *    when not already qualified for T1 or T2 (e.g. missing Delivery A/B, EMA21, or DelivQty >= 1.20).
+ *    when not already qualified for T1 or T2 (e.g. missing Delivery A/B, EMA44, or DelivQty >= 1.20).
  */
 export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   const series = (input.series || '').trim().toUpperCase();
@@ -160,7 +153,7 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
   }
 
   const hasDeliveryAB = !isT2t && isValidatedDeliveryAB(input);
-  const isAboveEma21 = input.aboveEma21 === true;
+  const isAboveEma44 = input.aboveEma44 === true;
   const hasDelivQtyExpansion =
     typeof input.delivQtyRatio === 'number' &&
     Number.isFinite(input.delivQtyRatio) &&
@@ -181,13 +174,13 @@ export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
 
   const isT1 =
     hasDeliveryAB &&
-    isAboveEma21 &&
+    isAboveEma44 &&
     hasDelivQtyExpansion &&
     hasHighRvol &&
     isGreenCandle &&
     isRsiInZone;
 
-  const isT2 = hasDeliveryAB && isAboveEma21 && hasDelivQtyExpansion;
+  const isT2 = hasDeliveryAB && isAboveEma44 && hasDelivQtyExpansion;
 
   const isT3 = hasHighRvol && isGreenCandle;
 
@@ -259,7 +252,7 @@ export type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
   Partial<
     Pick<
       SwingTierCriteriaInput,
-      'avgTurnover20DCr' | 'liquidityPass' | 'aboveEma21' | 'delivQtyRatio' | 'rvol' | 'rvolBand' | 'changePct' | 'rsi14'
+      'avgTurnover20DCr' | 'liquidityPass' | 'aboveEma44' | 'delivQtyRatio' | 'rvol' | 'rvolBand' | 'changePct' | 'rsi14'
     >
   >;
 
@@ -282,7 +275,7 @@ export function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
     rolling5dGt60Count: row.rolling5dGt60Count,
     avgTurnover20DCr: row.avgTurnover20DCr ?? null,
     liquidityPass: row.liquidityPass,
-    aboveEma21: row.aboveEma21 ?? null,
+    aboveEma44: row.aboveEma44 ?? null,
     delivQtyRatio: row.delivQtyRatio ?? null,
     rvol: row.rvol ?? null,
     rvolBand: resolveRvolBandFromEvidence(row.rvol),
@@ -383,7 +376,7 @@ export type SequentialFunnelRowInput = Pick<
   Partial<
     Pick<
       SwingTierCriteriaInput,
-      'avgTurnover20DCr' | 'aboveEma21' | 'rvol' | 'changePct' | 'rsi14'
+      'avgTurnover20DCr' | 'aboveEma44' | 'rvol' | 'changePct' | 'rsi14'
     >
   >;
 
@@ -463,7 +456,7 @@ export function computeSequentialFunnelMetrics(
     };
   });
 
-  // Step 2: Latest-five-session validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
+  // Step 2: 30-session validated Delivery A/B Union OR High-RVOL (>1.5x) Flow
   // Retains all validated Delivery A/B candidates (T1/T2) AND early High-RVOL candidates (T3).
   const step2Flow = step1Universe.filter(
     (r) =>

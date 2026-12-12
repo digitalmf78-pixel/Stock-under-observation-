@@ -1250,6 +1250,10 @@ export function computeSwingRadarSummary(params: {
       delivPer,
       delivQtyRatio,
       deliveryCategory: row.deliveryCategory,
+      avgDeliv30D: row.avgDeliv30D,
+      dailyGt60Count: row.dailyGt60Count,
+      valid30dSessions: row.valid30dSessions,
+
       clv,
       rsi14,
       ema21,

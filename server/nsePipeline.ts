@@ -2828,6 +2828,7 @@ export class NsePipelineEngine {
     isIpo: boolean
   ): {
     deliveryCategory: DeliveryCategory;
+    average30d?: number;
     rolling5dGt60Count: number;
     maxConsecutiveRolling5dGt60: number;
     dailyGt60Count: number;
@@ -2837,6 +2838,7 @@ export class NsePipelineEngine {
     const streak = computeDynamicDeliveryStreak(seriesSlice, isIpo, asOfDate);
     return {
       deliveryCategory: res.deliveryCategory,
+      average30d: res.average30d,
       rolling5dGt60Count: res.rolling5dGt60Count,
       maxConsecutiveRolling5dGt60: streak.consecutiveStreak,
       dailyGt60Count: res.dailyGt60Count,
@@ -4792,7 +4794,7 @@ export class NsePipelineEngine {
               valid30dCount: delivSlice.valid30dCount,
               isIpo,
               rolling5dGt60Count: delivSlice.rolling5dGt60Count,
-              aboveEma21,
+              aboveEma44,
               delivQtyRatio,
               rvol,
               rvolBand,
@@ -4970,6 +4972,7 @@ export class NsePipelineEngine {
         maxConsecutiveRolling5dGt60: hasSeriesIssue ? 0 : delivSlice.maxConsecutiveRolling5dGt60,
         dailyGt60Count,
         valid30dSessions: valid30dCount,
+        avgDeliv30D: deliveryCategory === 'WAIT_FOR_DATA' ? null : delivSlice.average30d ?? null,
         consecutiveStreak: dynamicStreak.consecutiveStreak,
         totalQualifyingSessions: dynamicStreak.totalQualifyingSessions,
         firstStreakDate: dynamicStreak.firstStreakDate,
@@ -5092,7 +5095,7 @@ export class NsePipelineEngine {
       rolling5dGt60Count: r.rolling5dGt60Count,
       avgTurnover20DCr: r.avgTurnover20DCr,
       liquidityPass: r.liquidityPass,
-      aboveEma21: r.aboveEma21,
+      aboveEma44: r.aboveEma44,
       delivQtyRatio: r.delivQtyRatio,
       rvol: r.rvol,
       rvolBand: resolveRvolBandFromEvidence(r.rvol),
@@ -5557,8 +5560,7 @@ export class NsePipelineEngine {
 
     const union = this.screenerRows.filter(
       (r) =>
-        r.deliveryCategory === 'A_AND_B' ||
-        r.deliveryCategory === 'A_ONLY'
+        isValidatedDeliveryAB(r)
     );
     const liqPassInUnion = union.filter((r) => r.liquidityPass);
 
@@ -5773,10 +5775,10 @@ export class NsePipelineEngine {
           isHighRvolEvidence(r) ||
           (isValidatedDeliveryAB(r) && isDelivQtyExpanding(r))
       );
-    } else if (rvol === 'LOW_DELIV_EXP') {
+    } else if (rvol === 'LOW_DELIV_EXP' || rvol === 'WAIT_DELIV_EXP') {
       list = list.filter(
         (r) =>
-          resolveRvolBandFromEvidence(r.rvol) === 'LOW' &&
+          resolveRvolBandFromEvidence(r.rvol) === (rvol === 'LOW_DELIV_EXP' ? 'LOW' : 'WAIT_FOR_DATA') &&
           isValidatedDeliveryAB(r) &&
           isDelivQtyExpanding(r)
       );
@@ -6788,12 +6790,7 @@ export class NsePipelineEngine {
           (s) => s.deliveryCategory === 'A_AND_B' || s.deliveryCategory === 'A_ONLY'
         );
       } else if (delivFilter === 'B') {
-        // Under the latest-five-session rule, B (all five days >=60%) is always A as well.
-        // Legacy B_ONLY is impossible and must not pass the current filter.
-        list = list.filter((s) => s.deliveryCategory === 'A_AND_B');
-      } else if (delivFilter === 'B_ONLY') {
-        // Persisted legacy B_ONLY labels are diagnostic only and never current eligibility.
-        list = [];
+        list = list.filter((s) => s.deliveryCategory === 'A_AND_B' || s.deliveryCategory === 'B_ONLY');
       } else {
         list = list.filter((s) => s.deliveryCategory === delivFilter);
       }
@@ -7020,8 +7017,7 @@ export class NsePipelineEngine {
         if (r.aboveEma21) aboveEma++;
       }
       if (
-        r.deliveryCategory === 'A_AND_B' ||
-        r.deliveryCategory === 'A_ONLY'
+        isValidatedDeliveryAB(r)
       ) {
         abUnionCount++;
       }
@@ -7148,6 +7144,11 @@ export class NsePipelineEngine {
     delivQtyRatio: number | null;
     rsi14: number | null;
     ema21: number | null;
+    ema44?: number | null;
+    aboveEma44?: boolean | null;
+    avgDeliv30D?: number | null;
+    dailyGt60Count?: number;
+    valid30dSessions?: number;
     aboveEma21: boolean | null;
     avgTurnover20DCr: number | null;
   }> {
@@ -7176,6 +7177,11 @@ export class NsePipelineEngine {
           delivQtyRatio: r.delivQtyRatio,
           rsi14: r.rsi14,
           ema21: r.ema21,
+          ema44: r.ema44,
+          aboveEma44: r.aboveEma44,
+          avgDeliv30D: r.avgDeliv30D,
+          dailyGt60Count: r.dailyGt60Count,
+          valid30dSessions: r.valid30dSessions,
           aboveEma21: r.aboveEma21,
           avgTurnover20DCr: r.avgTurnover20DCr,
         }];
@@ -7201,6 +7207,11 @@ export class NsePipelineEngine {
       delivQtyRatio: number | null;
       rsi14: number | null;
       ema21: number | null;
+      ema44?: number | null;
+      aboveEma44?: boolean | null;
+      avgDeliv30D?: number | null;
+      dailyGt60Count?: number;
+      valid30dSessions?: number;
       aboveEma21: boolean | null;
       avgTurnover20DCr: number | null;
     }> = [];
@@ -7290,7 +7301,9 @@ export class NsePipelineEngine {
       const ema21Series = closes.length >= 21 ? this.computeEmaSeries(closes, 21) : [];
       const ema21 = ema21Series.length > 0 ? (ema21Series[ema21Series.length - 1] ?? null) : null;
       const aboveEma21 = ema21 !== null ? latest.close > ema21 : null;
-      if (aboveEma21 !== true) continue;
+      const ema44 = this.computeEmaSeries(closes, 44).at(-1);
+      const aboveEma44 = ema44 != null && latest.close > ema44;
+      if (!aboveEma44) continue;
 
       const rsi14 = closes.length >= 15 ? this.computeRsi14(closes, 14) : null;
       const changePct =
@@ -7309,7 +7322,7 @@ export class NsePipelineEngine {
         valid30dCount: delivSlice.valid30dCount,
         isIpo,
         rolling5dGt60Count: delivSlice.rolling5dGt60Count,
-        aboveEma21,
+        aboveEma44,
         delivQtyRatio,
         rvol,
         rvolBand,
@@ -7335,6 +7348,11 @@ export class NsePipelineEngine {
         rsi14,
         ema21,
         aboveEma21,
+        ema44,
+        aboveEma44,
+        avgDeliv30D: delivSlice.average30d ?? null,
+        dailyGt60Count: delivSlice.dailyGt60Count,
+        valid30dSessions: delivSlice.valid30dCount,
         avgTurnover20DCr,
       });
     }
