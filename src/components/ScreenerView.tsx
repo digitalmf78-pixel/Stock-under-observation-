@@ -91,6 +91,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
 
   const [rows, setRows] = useState<ScreenerRow[]>([]);
   const [total, setTotal] = useState(0);
+  const [archiveWarning, setArchiveWarning] = useState('');
   const [latestDate, setLatestDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [dataRenderSeq, setDataRenderSeq] = useState(0);
@@ -198,9 +199,23 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           rows?: ScreenerRow[];
           total?: number;
           latestDate?: string;
+          recentHistoryComplete?: boolean;
+          recentMissingSessionDates?: string[];
         }>(res);
-        setRows(json.rows || []);
-        setTotal(json.total || 0);
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(json.rows) || typeof json.total !== 'number' || !Number.isSafeInteger(json.total) || json.total < json.rows.length) {
+          throw new Error('Incomplete screener response. Refresh to reload counts.');
+        }
+        if (offset > 0 && offset >= json.total) {
+          setOffset(0);
+          return;
+        }
+        const missing = json.recentMissingSessionDates?.join(', ');
+        setArchiveWarning(json.recentHistoryComplete === false
+          ? `WAIT_FOR_DATA · Recent Bhavcopy history is incomplete. Delivery and RVOL are unavailable, so tier counts cannot be confirmed.${missing ? ' Missing sessions: ' + missing : ''}`
+          : '');
+        setRows(json.rows);
+        setTotal(json.total);
         setLatestDate(json.latestDate || '');
         setDataRenderSeq((s) => s + 1);
         setLastRefreshedAt(new Date().toLocaleTimeString('en-IN', { hour12: false }));
@@ -209,11 +224,11 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           setJustRefreshed(false);
         }, 1250);
       } catch (err) {
-        if ((err as Error).name !== 'AbortError') {
+        if (!controller.signal.aborted && (err as Error).name !== 'AbortError') {
           setError((err as Error).message || 'Failed to load screener data');
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 150);
 
@@ -629,8 +644,19 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     return 'bg-slate-100 text-slate-600 border-slate-200';
   };
 
+  const emptyMessage = archiveWarning
+    ? 'Refresh after the missing Bhavcopy sessions are restored.'
+    : ['T1_T2', 'TIER_1_READY', 'TIER_2_ACCUMULATION'].includes(swingTier)
+      ? 'No matches with these filters. T1 and T2 require liquid EQ stocks with Delivery A/B, price above EMA21 and delivery quantity ≥1.2×. T1 also requires RVOL >1.5×, positive change and RSI 45–78. T2 excludes T1.'
+      : 'No stocks match the selected pipeline filters. Try clicking All Stocks or Clear Filters above.';
+
   return (
     <div className="space-y-4">
+      {archiveWarning && !loading && !error && (
+        <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          {archiveWarning}
+        </div>
+      )}
       {/* Unified Filter & Quick Preset Bar */}
       <div className="bg-white border border-slate-200 rounded-lg p-3 sm:p-4 space-y-3">
         {/* Search + Match Count + Quick Action Utilities */}
@@ -1501,7 +1527,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               ))
             ) : rows.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">
-                No stocks match the selected pipeline filters. Try clicking All Stocks or Clear Filters above.
+                {emptyMessage}
               </div>
             ) : (
               rows.map((row) => {
@@ -1927,7 +1953,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 ) : rows.length === 0 ? (
                   <tr>
                     <td colSpan={16} className="py-10 text-center text-slate-500">
-                      No stocks match the selected pipeline filters. Try clicking All Stocks or Clear Filters above.
+                      {emptyMessage}
                     </td>
                   </tr>
                 ) : (
