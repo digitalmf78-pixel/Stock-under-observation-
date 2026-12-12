@@ -604,7 +604,9 @@ export interface ScreenerRow {
   maxConsecutiveRolling5dGt60?: number;
   dailyGt60Count: number;
   valid30dSessions: number;
-  avgDeliv30D?: number | null;
+  deliveryMean5?: number | null;
+  aStreak21?: number | null;
+  bStreak21?: number | null;
   consecutiveStreak: number;
   totalQualifyingSessions: number;
   firstStreakDate: string;
@@ -2344,7 +2346,9 @@ export interface T1T2DailyReportItem {
   ema21: number | null;
   ema44?: number | null;
   aboveEma44?: boolean | null;
-  avgDeliv30D?: number | null;
+  deliveryMean5?: number | null;
+  aStreak21?: number | null;
+  bStreak21?: number | null;
   dailyGt60Count?: number;
   valid30dSessions?: number;
   aboveEma21: boolean | null;
@@ -2782,7 +2786,9 @@ export interface SwingRadarItem {
   rvol: number | null;
   delivPer: number | null;
   delivQtyRatio: number | null;
-  avgDeliv30D?: number | null;
+  deliveryMean5?: number | null;
+  aStreak21?: number | null;
+  bStreak21?: number | null;
   dailyGt60Count?: number;
   valid30dSessions?: number;
   deliveryCategory: DeliveryCategory;

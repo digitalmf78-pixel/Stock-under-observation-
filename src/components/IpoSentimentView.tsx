@@ -795,7 +795,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
               className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700"
             >
               <option value="ALL">All Delivery Categories</option>
-              <option value="UNION">30D Deliv A/B Union</option>
+              <option value="UNION">5D Deliv A/B Union</option>
               <option value="A_AND_B">A_AND_B</option>
               <option value="A_ONLY">A_ONLY</option>
               <option value="B_ONLY">B_ONLY</option>

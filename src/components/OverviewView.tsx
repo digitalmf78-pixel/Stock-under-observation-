@@ -497,7 +497,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     },
     {
       step: '02',
-      title: '30-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
+      title: '5-Session Delivery A/B OR High-RVOL (>1.5x) Flow',
       detail: `${funnel.deliveryAAndB} A_AND_B (A+B) · ${funnel.deliveryAOnly} A_ONLY · ${funnel.deliveryBOnly} B_ONLY · ${nonAbHighRvolCount} Non-A/B High-RVOL`,
       count: step2FlowCount,
       pct: (step2FlowCount / maxCount) * 100,
@@ -809,7 +809,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               }}
               className="text-blue-700 hover:underline font-medium text-left"
             >
-              30-session A/B Union: {funnel.deliveryAorBUnion.toLocaleString()} ({((funnel.deliveryAorBUnion / maxCount) * 100).toFixed(1)}%) →
+              5-session A/B Union: {funnel.deliveryAorBUnion.toLocaleString()} ({((funnel.deliveryAorBUnion / maxCount) * 100).toFixed(1)}%) →
             </button>
           </div>
         </div>

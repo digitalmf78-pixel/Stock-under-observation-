@@ -424,7 +424,7 @@ describe('Sequential Selection Funnel Order (monotonic & includes 100% of eligib
   });
 });
 
-describe('30-session Delivery A/B eligibility', () => {
+describe('5-session Delivery A/B eligibility', () => {
   it('accepts A_ONLY and A_AND_B but rejects unsupported B_ONLY labels', () => {
     const noStreakMetadata = { series: 'EQ', valid30dCount: 5, maxConsecutiveRolling5dGt60: 1 };
     assert.equal(resolveValidatedDeliveryCategory({
@@ -439,7 +439,7 @@ describe('30-session Delivery A/B eligibility', () => {
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'B_ONLY', ...noStreakMetadata,
     }), false);
-    assert.equal(isDeliveryABCategory('B_ONLY'), true, 'B_ONLY is a current category');
+    assert.equal(isDeliveryABCategory('B_ONLY'), false, 'B_ONLY cannot pass');
     assert.equal(isValidatedDeliveryAB({
       deliveryCategory: 'A_ONLY', ...noStreakMetadata,
     }), true);
@@ -803,17 +803,17 @@ describe('Tier identity validation', () => {
   });
 });
 
-describe('30-session tier evidence', () => {
-  it('counts B_ONLY with sufficient evidence and requires EMA44 even if EMA21 passes', () => {
-    const row = {...baseT1Candidate({deliveryCategory:'B_ONLY', valid30dCount:30, dailyGt60Count:6}), aboveEma21:false};
+describe('5-session tier evidence', () => {
+  it('rejects stale B_ONLY and requires EMA44 even if EMA21 passes', () => {
+    const row = {...baseT1Candidate({deliveryCategory:'A_ONLY', valid30dCount:30, dailyGt60Count:6}), aboveEma21:false};
     assert.equal(classifySwingTier(row), 'TIER_1_READY');
     assert.equal(classifySwingTier({...row, rvol:1.5}), 'TIER_2_ACCUMULATION');
     const below = {...row, aboveEma21:true, aboveEma44:false};
     assert.equal(classifySwingTier(below), 'TIER_3_RVOL_WATCH');
     assert.equal(classifySwingTier({...below, aboveEma44:null, rvol:1}), 'NONE');
-    const metrics = computeSequentialFunnelMetrics([{...row, symbol:'VALIDB', liquidityPass:true, liquidityTier:'STRONG', rvolBand:'HIGH', swingTier:'NONE'}]);
-    assert.equal(metrics.deliveryBOnly, 1);
-    assert.equal(metrics.deliveryAorBUnion, 1);
-    assert.equal(metrics.tier1ReadyCount, 1);
+    const metrics = computeSequentialFunnelMetrics([{...row, deliveryCategory:'B_ONLY', symbol:'STALEB', liquidityPass:true, liquidityTier:'STRONG', rvolBand:'HIGH', swingTier:'NONE'}]);
+    assert.equal(metrics.deliveryBOnly, 0);
+    assert.equal(metrics.deliveryAorBUnion, 0);
+    assert.equal(metrics.tier1ReadyCount, 0);
   });
 });

@@ -12,8 +12,10 @@ export interface DeliverySessionInput {
 }
 
 export interface DeliverySliceResult {
+  readonly deliveryMean5?: number;
+  readonly aStreak21?: number;
+  readonly bStreak21?: number;
   readonly deliveryCategory: DeliveryCategory;
-  readonly average30d?: number;
   readonly passA: boolean;
   readonly passB: boolean;
   readonly rolling5dGt60Count: number;
@@ -32,6 +34,9 @@ export interface DynamicStreakResult {
 }
 
 export function isDeliveryAB(category: DeliveryCategory): boolean {
+  // A passes when the latest five-session average is >=60%; B passes when
+  // every one of those five sessions is >=60%. B is mathematically a subset
+  // of A, while A_ONLY is also independently eligible.
   return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
 }
 
@@ -233,23 +238,19 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  const isValidSessionForDelivery = (row: DeliverySessionInput): boolean =>
-    normalizeSeriesCode(row.series) === 'EQ' &&
-    isValidDelivPer(row.delivPer) &&
-    hasValidDeliverySourceEvidence(row);
-
-  let sum = 0;
   let valid30dCount = 0;
   let dailyGt60Count = 0;
   for (let i = startIdx; i <= endIdx; i++) {
     const row = sessions[i];
     if (!isValidSessionForDelivery(row)) continue;
     const value = row.delivPer as number;
-    sum += value;
     valid30dCount++;
     if (value >= 60.0) dailyGt60Count++;
   }
 
+  // A and B are evaluated only on the latest five consecutive NSE trading sessions.
+  // The 30-session window remains diagnostic context; older qualifying days cannot replace
+  // a failing or missing session in the current five-session tail.
   if (isTradeToTradeSeries(endpointSeries)) {
     return {
       deliveryCategory: 'NONE',
@@ -277,7 +278,10 @@ function evaluateDeliveryWindowRange(
   }
 
   const latestFive = sessions.slice(Math.max(startIdx, endIdx - 4), endIdx + 1);
-  if (valid30dCount < 5) {
+  const hasFiveConsecutiveValidEqSessions =
+    latestFive.length === 5 && latestFive.every(isValidSessionForDelivery);
+
+  if (!hasFiveConsecutiveValidEqSessions) {
     return {
       deliveryCategory: 'WAIT_FOR_DATA',
       passA: false,
@@ -290,19 +294,17 @@ function evaluateDeliveryWindowRange(
     };
   }
 
-  const rolling5dGt60Count = latestFive.filter(row =>
-    isValidSessionForDelivery(row) && (row.delivPer as number) >= 60
-  ).length;
-  const average30d = sum / valid30dCount;
-  // Compare unrounded observations, tolerating only floating point summation noise.
-  const passA = average30d >= 60 - 1e-12;
-  const passB = dailyGt60Count >= 5;
+  const latestFiveValues = latestFive.map((row) => row.delivPer as number);
+  const rolling5dGt60Count = latestFiveValues.filter((value) => value >= 60.0).length;
+  const deliveryMean5 = latestFiveValues.reduce((sum, value) => sum + value, 0) / 5;
+  const passA = deliveryMean5 >= 60 - 1e-12;
+  const passB = rolling5dGt60Count === 5;
   const deliveryCategory: DeliveryCategory =
-    passA && passB ? 'A_AND_B' : passA ? 'A_ONLY' : passB ? 'B_ONLY' : 'NONE';
+    passB ? 'A_AND_B' : passA ? 'A_ONLY' : 'NONE';
 
   return {
     deliveryCategory,
-    average30d,
+    deliveryMean5,
     passA,
     passB,
     // Number of >=60% days in the latest five consecutive trading sessions.
@@ -392,7 +394,7 @@ export function buildSeriesDeliveryTimeline(
       if (!maxDate || dt > maxDate) maxDate = dt;
     }
     // Extend through the latest known market session, not merely the latest stock row.
-    // Otherwise a missing current-day Bhavcopy row could let yesterday's
+    // Otherwise a missing current-day Bhavcopy row could let yesterday's five-session
     // delivery PASS be reused as if it were today's confirmed evidence.
     for (const sessionDt of marketSessionDates) {
       if (sessionDt && sessionDt > maxDate) maxDate = sessionDt;
@@ -414,8 +416,12 @@ export function buildSeriesDeliveryTimeline(
 }
 
 /**
- * Last 30 trading slots, at least five distinct valid EQ observations.
- * A uses their mean and B counts individual days at or above 60%.
+ * Evaluates Delivery A and B on the latest five consecutive NSE trading sessions as of `asOfDate`.
+ *
+ * A: the average Delivery % across exactly the latest five valid EQ trading sessions is >=60%.
+ * B: each of those same five consecutive sessions individually has Delivery >=60%.
+ * Older observations in the 30-session diagnostic lookback can never substitute for a failed
+ * or missing session in the latest-five tail. Unknown/conflicting series still fails closed.
  */
 export function computeDeliveryCategoryAtSlice(
   seriesSlice: ReadonlyArray<DeliverySessionInput>,
@@ -437,7 +443,23 @@ export function computeDeliveryCategoryAtSlice(
 
   const timeline = normalizeTimeline(seriesSlice, asOfDate);
   const startIdx = Math.max(0, timeline.length - 30);
-  return evaluateDeliveryWindowRange(timeline, startIdx, timeline.length - 1, isIpo);
+  const last = timeline.length - 1;
+  const current = evaluateDeliveryWindowRange(timeline, startIdx, last, isIpo);
+  if (current.deliveryMean5 == null) return current;
+
+  // Count covered sessions, not windows. The first passing window covers five days.
+  let aStreak21 = current.passA ? 5 : 0;
+  let bStreak21 = 0;
+  for (let i = last; i >= Math.max(0, last - 20); i--) {
+    if (!isValidSessionForDelivery(timeline[i]) || (timeline[i].delivPer as number) < 60) break;
+    bStreak21++;
+  }
+  while (aStreak21 > 0 && aStreak21 < 21 && last >= aStreak21) {
+    const start = last - aStreak21;
+    if (!evaluateDeliveryWindowRange(timeline, start, start + 4, isIpo).passA) break;
+    aStreak21++;
+  }
+  return { ...current, aStreak21, bStreak21 };
 }
 
 /**
@@ -498,7 +520,8 @@ export function computeDynamicDeliveryStreak(
   const latestSeriesNorm = normalizeSeriesCode(timeline[timeline.length - 1]?.series);
   const qualifyingBySession = new Array<boolean>(timeline.length).fill(false);
 
-  // The separate five-day streak diagnostic retains its consecutive-session definition.
+  // Each point is evaluated against exactly its trailing five trading sessions.
+  // The resulting A_AND_B evaluations must then form an unbroken five-window streak.
   for (let i = 0; i < timeline.length; i++) {
     const sliceDate = timeline[i].date;
     const isIpoAtDate =
@@ -507,7 +530,7 @@ export function computeDynamicDeliveryStreak(
     const res = evaluateDeliveryWindowRange(timeline, startIdx, i, isIpoAtDate);
 
     if (i === timeline.length - 1) latestCategory = res.deliveryCategory;
-    if (res.rolling5dGt60Count === 5) {
+    if (res.deliveryCategory === 'A_AND_B') {
       qualifyingBySession[i] = true;
       totalQualifyingSessions++;
     }
@@ -528,7 +551,7 @@ export function computeDynamicDeliveryStreak(
     deliveryStatus =
       latestCategory === 'WAIT_FOR_DATA' ? 'WAIT_FOR_DATA' : 'T2T_MANDATORY_DELIVERY';
   } else {
-    deliveryStatus = consecutiveStreak > 0
+    deliveryStatus = latestCategory === 'A_AND_B'
       ? consecutiveStreak >= 5
         ? `ACTIVE_STREAK_${consecutiveStreak}D`
         : consecutiveStreak > 1
@@ -1024,3 +1047,8 @@ export type {
   PostMortemDiagnosticInput,
   QualitySetupTier,
 } from './accumulationClassifier.ts';
+
+const isValidSessionForDelivery = (row: DeliverySessionInput): boolean =>
+    normalizeSeriesCode(row.series) === 'EQ' &&
+    isValidDelivPer(row.delivPer) &&
+    hasValidDeliverySourceEvidence(row);

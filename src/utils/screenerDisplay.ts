@@ -12,7 +12,7 @@ import type {
 
 /** Current Delivery A/B eligibility. */
 export function isCurrentDeliveryABCategory(category: DeliveryCategory | string | null | undefined): boolean {
-  return category === 'A_AND_B' || category === 'A_ONLY' || category === 'B_ONLY';
+  return category === 'A_AND_B' || category === 'A_ONLY';
 }
 
 /** Returns N/A when liquidity evidence is not ready, even if a partial numeric average exists. */
@@ -36,14 +36,11 @@ export interface HumanLabelInfo {
   tone: 'emerald' | 'blue' | 'amber' | 'rose' | 'teal' | 'slate';
 }
 
-export function deliveryWindowText(row: Partial<Pick<ScreenerRow, 'deliveryCategory' | 'valid30dSessions' | 'dailyGt60Count' | 'avgDeliv30D'>>): string {
-  const mean = row.avgDeliv30D;
-  const coverage = row.valid30dSessions;
-  const days = row.dailyGt60Count;
-  if (coverage == null || days == null) return 'WAIT_FOR_DATA';
-  const display = row.deliveryCategory !== 'WAIT_FOR_DATA' && coverage >= 5 && mean != null && Number.isFinite(mean)
-    ? (mean < 60 && mean.toFixed(2) === '60.00' ? '<60%' : mean.toFixed(2) + '%') : '—';
-  return `A ${display} (${coverage}/30 valid) · B ${days}/30`;
+export function deliveryWindowText(row: Partial<Pick<ScreenerRow, 'deliveryCategory' | 'deliveryMean5' | 'aStreak21' | 'bStreak21'>>): string {
+  const { deliveryMean5: mean, aStreak21: a, bStreak21: b } = row;
+  if (row.deliveryCategory === 'WAIT_FOR_DATA' || mean == null || !Number.isFinite(mean) || a == null || b == null) return 'WAIT_FOR_DATA';
+  const display = mean < 60 - 1e-12 && mean.toFixed(2) === '60.00' ? '<60%' : mean.toFixed(2) + '%';
+  return `A ${display} · ${a}/21 · B ${b}/21`;
 }
 
 export function formatDeliveryCategoryLabel(
@@ -54,21 +51,21 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'High Deliv (A+B)',
         shortLabel: 'Deliv A+B',
-        description: 'Mean ≥60% and at least five days ≥60% in the last 30 sessions',
+        description: 'Each of the latest 5 EQ sessions ≥60%',
         tone: 'emerald',
       };
     case 'A_ONLY':
       return {
         label: 'Delivery A only',
         shortLabel: 'Deliv A',
-        description: 'Mean delivery ≥60% across at least five valid EQ reports in the last 30 sessions',
+        description: 'Latest 5 consecutive EQ sessions average ≥60%',
         tone: 'blue',
       };
     case 'B_ONLY':
       return {
         label: 'Delivery B only',
         shortLabel: 'Deliv B',
-        description: 'At least five days ≥60% in 30 sessions, mean below 60%',
+        description: 'Legacy category, excluded from current selection',
         tone: 'slate',
       };
     case 'NONE':
@@ -82,7 +79,7 @@ export function formatDeliveryCategoryLabel(
       return {
         label: 'Delivery Pending',
         shortLabel: 'Pending',
-        description: 'Waiting for current EQ evidence and at least five valid reports in 30 sessions',
+        description: 'Waiting for 5 consecutive valid EQ sessions',
         tone: 'amber',
       };
     default:

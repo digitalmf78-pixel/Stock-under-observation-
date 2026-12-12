@@ -29,26 +29,26 @@ describe('Swing tier liquidity gate display', () => {
 });
 
 describe('Current Delivery A/B UI eligibility', () => {
-  it('accepts only 30-session A and B categories', () => {
+  it('accepts only 5-session A and B categories', () => {
     assert.equal(isCurrentDeliveryABCategory('A_AND_B'), true);
     assert.equal(isCurrentDeliveryABCategory('A_ONLY'), true);
-    assert.equal(isCurrentDeliveryABCategory('B_ONLY'), true);
+    assert.equal(isCurrentDeliveryABCategory('B_ONLY'), false);
     assert.equal(isCurrentDeliveryABCategory('NONE'), false);
     assert.equal(isCurrentDeliveryABCategory('WAIT_FOR_DATA'), false);
     assert.equal(isCurrentDeliveryABCategory(null), false);
     assert.equal(isCurrentDeliveryABCategory('LEGACY_UNKNOWN'), false);
     const averageLabel = formatDeliveryCategoryLabel('A_ONLY');
-    assert.equal(averageLabel.description, 'Mean delivery ≥60% across at least five valid EQ reports in the last 30 sessions');
+    assert.equal(averageLabel.description, 'Latest 5 consecutive EQ sessions average ≥60%');
     const combinedLabel = formatDeliveryCategoryLabel('A_AND_B');
     assert.equal(
       combinedLabel.description,
-      'Mean ≥60% and at least five days ≥60% in the last 30 sessions'
+      'Each of the latest 5 EQ sessions ≥60%'
     );
     const dailyLabel = formatDeliveryCategoryLabel('B_ONLY');
     assert.equal(dailyLabel.label, 'Delivery B only');
     assert.equal(dailyLabel.shortLabel, 'Deliv B');
     const waitingLabel = formatDeliveryCategoryLabel('WAIT_FOR_DATA');
-    assert.equal(waitingLabel.description, 'Waiting for current EQ evidence and at least five valid reports in 30 sessions');
+    assert.equal(waitingLabel.description, 'Waiting for 5 consecutive valid EQ sessions');
   });
   it('describes all remaining Tier 1 gates for a Tier 2 row', () => {
     const tier2Label = formatSwingTierLabel('TIER_2_ACCUMULATION');
@@ -66,9 +66,9 @@ describe('Current Delivery A/B UI eligibility', () => {
 
 });
 
-describe('30-session evidence display', () => {
-  it('keeps coverage distinct from daily counts and never rounds a failed A to 60%', () => {
-    assert.equal(deliveryWindowText({avgDeliv30D:59.999,valid30dSessions:25,dailyGt60Count:7}), 'A <60% (25/30 valid) · B 7/30');
-    assert.equal(deliveryWindowText({avgDeliv30D:60,valid30dSessions:5,dailyGt60Count:5}), 'A 60.00% (5/30 valid) · B 5/30');
+describe('Delivery streak display', () => {
+  it('shows separate session counts and hides incomplete evidence', () => {
+    assert.equal(deliveryWindowText({deliveryMean5:61,aStreak21:7,bStreak21:3}), 'A 61.00% · 7/21 · B 3/21');
+    assert.equal(deliveryWindowText({deliveryCategory:'WAIT_FOR_DATA'}), 'WAIT_FOR_DATA');
   });
 });

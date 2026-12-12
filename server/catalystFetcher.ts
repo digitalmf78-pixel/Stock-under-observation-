@@ -2751,7 +2751,7 @@ export function evaluatePreResultSwingOpportunity(params: {
 
   let institutionalAccumulationScore = 0;
   if (row.deliveryCategory === 'A_AND_B') institutionalAccumulationScore += 9;
-  else if ((row.deliveryCategory === 'A_ONLY' || row.deliveryCategory === 'B_ONLY')) {
+  else if (row.deliveryCategory === 'A_ONLY') {
     institutionalAccumulationScore += 4;
   }
   if (row.delivQtyRatio !== null && row.delivQtyRatio >= 1.5) institutionalAccumulationScore += 5;
@@ -2875,7 +2875,7 @@ export function evaluatePreResultSwingOpportunity(params: {
 
   const hasPositiveFlowAndStructure = Boolean(
     (row.deliveryCategory === 'A_AND_B' ||
-      (row.deliveryCategory === 'A_ONLY' || row.deliveryCategory === 'B_ONLY') ||
+      row.deliveryCategory === 'A_ONLY' ||
       (accDist?.accumulationScore.value ?? 0) >= 60) &&
       row.aboveEma21 === true
   );
@@ -3661,7 +3661,7 @@ function finalizeUpcomingResultResponse(params: {
   const isSwingOrAB = (item: UpcomingResultStockItem) =>
     item.swingTier !== 'NONE' ||
     item.deliveryCategory === 'A_AND_B' ||
-    item.deliveryCategory === 'A_ONLY' || item.deliveryCategory === 'B_ONLY';
+    item.deliveryCategory === 'A_ONLY';
 
   let filtered = sorted;
   const q = (params.q || '').trim().toUpperCase();
@@ -3729,7 +3729,7 @@ function computeUpcomingCounts(allUpcoming: UpcomingResultStockItem[]): Upcoming
   const isSwingOrAB = (item: UpcomingResultStockItem) =>
     item.swingTier !== 'NONE' ||
     item.deliveryCategory === 'A_AND_B' ||
-    item.deliveryCategory === 'A_ONLY' || item.deliveryCategory === 'B_ONLY';
+    item.deliveryCategory === 'A_ONLY';
   return {
     within1m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_1M').length,
     within2m: allUpcoming.filter((i) => i.resultPriority === 'WITHIN_2M').length,
