@@ -3292,3 +3292,36 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Full collection saves buffered records in chunks, calls `onCheckpointReload()` after successful flushes, and performs a final flush/checkpoint. Collection failures update `lastError`; the final pending buffer and callback failure behavior need a targeted check before concluding whether partial progress is safely represented.
 - Manual single-symbol save route semantics are recorded as TT-45. Frontend handling, freshness labels, collection status display, and refresh-failure UI behavior remain open audit tasks.
 - No production code/tests changed; no tests run. Do not treat this partial trace as a completed lifecycle audit.
+
+### Fundamental Refresh Lifecycle — Google AI Studio report independently cross-checked (2026-12-13)
+
+- Cross-checked the submitted report against the current GitHub default-branch files: `server/liveFetcher.ts`, `server/nsePipeline.ts`, `server.ts`, `src/components/StockDetailView.tsx`, and `src/components/FundamentalAuditTable.tsx`.
+
+#### TT-46 — UI reproduction evidence strengthens existing TT-45 (not a separate root-cause finding)
+- `server/liveFetcher.ts:408+`: `saveSymbolFundamentalsToCache()` returns an existing cached record and a non-empty error after fresh collection fails.
+- `server.ts:1162`: API returns `saved: Boolean(result.record)`, so a cached fallback can produce `saved: true` alongside an error.
+- `src/components/StockDetailView.tsx:667-670`: success notice is selected solely by `json.saved`; the error is not checked in that branch.
+- `src/components/FundamentalAuditTable.tsx:240-246`: the failure branch checks only `!json.saved`; the success branch likewise treats a cached fallback as a successful verification.
+- Conclusion: confirmed user-visible false-success notification when a prior cache exists and the upstream refresh fails. This is the UI-confirmed continuation of TT-45's API ambiguity, not an independent new root cause. Retain TT-45 as the canonical finding; TT-46 is cross-check evidence only. No live upstream failure was induced in this audit; reproduction is established by the deterministic response/UI branch logic.
+
+#### TT-47 — Full-collection pending-buffer exception path (conditional)
+- `server/liveFetcher.ts:551-646`: successful fetches accumulate in `pendingBuffer`; threshold flush at 10 records and final tail flush occur inside the try block. The catch records `lastError`, then finally marks the job finished. There is no catch/finally tail-flush retry.
+- If an unexpected exception occurs after successful records have accumulated but before the final tail flush, those in-memory pending records are abandoned when the async task exits. This is a conditional risk; ordinary per-symbol fetch rejections are converted by `Promise.allSettled` into failed counters and do not themselves abort the loop. No runtime failure injection or actual lost-record event was performed.
+- Important nuance: if `upsertAndSaveFundamentalOverrides(toFlush)` rejects, `pendingBuffer` was already replaced with an empty array before the await; the catch does not retry that batch either. This is a distinct persistence-failure case to cover in tests.
+- Proposed tests: inject a loop-level exception with a non-empty tail; inject a persistence rejection at threshold and verify explicit failed-save accounting/retry or recoverability; verify processed/succeeded counts are not presented as persisted counts. No production code/tests changed; tests not run.
+
+#### TT-48 — Refresh clears live maps before rebuild completes (conditional)
+- `server/nsePipeline.ts:475+`: refresh begins by clearing live fundamentals/XBRL/universe maps and then runs loaders and screener rebuild against the same engine instance. The method has a `finally` that releases `refreshFundamentalsPromise`, but no rollback/staging swap for the cleared maps.
+- A thrown loader/rebuild error can therefore leave the in-memory engine partially repopulated or cleared while persistent cache files remain untouched. This is a code-supported conditional risk; no loader failure was injected and no visible transient UI failure was reproduced.
+- Existing deduplication prevents a second fundamentals refresh from running concurrently with the first, but it does not provide atomic state replacement or rollback. The separate reload path also needs its own review if lifecycle scope is extended.
+- Proposed test: seed known in-memory profile/maps, inject a throw after initial clearing and during a selected loader/rebuild phase, then assert whether the previous state remains available or the engine explicitly reports unavailable/degraded state. No production code/tests changed; tests not run.
+
+#### TT-49 — Duplicate of TT-45/TT-46; do not create a new finding
+- Same `saved` response contract and same UI success-branch behavior. No distinct code path or independent root cause was identified. Treat as duplicate and close as such in the audit index.
+
+#### Lifecycle audit disposition
+- Manual single-symbol save: traced; TT-45 confirmed at UI boundary by TT-46 evidence.
+- Full collection: main buffer/checkpoint path traced; TT-47 remains conditional pending failure-injection tests.
+- In-memory rebuild: clear-before-rebuild behavior traced; TT-48 remains conditional pending loader-failure tests.
+- Batch refresh endpoint and collection-status endpoint were located, but this code review did not execute integration tests or simulate provider/disk failures. Do not label all failure modes runtime-verified.
+- No production code/tests changed; no tests run. Audit documentation only. No strategy/formula/threshold changes.
