@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { PaperTrade } from '../src/types/trading.ts';
-import { closePaperSellTrade, sanitizeIncomingPaperTrade, syncPaperTrades, listPaperPortfolioSummary } from './paperTradeStore.ts';
+import { closePaperSellTrade, deletePaperTrade, sanitizeIncomingPaperTrade, syncPaperTrades, listPaperPortfolioSummary } from './paperTradeStore.ts';
 
 function makeTrade(overrides: Partial<PaperTrade> = {}): PaperTrade {
   return {
@@ -285,6 +285,63 @@ test('Paper SELL preserves capped entry and exit notes and remains valid in the 
     assert.equal(reloaded.trades[0].notes.length, 600);
     assert.equal(reloaded.trades[0].grossPnlInr, 100);
     assert.equal(reloaded.trades[0].realizedPnlInr, 97.67);
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+
+test('paper-trade tombstone retention blocks recent stale restores but allows an aged-out ID to return', async () => {
+  const previousCwd = process.cwd();
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-tombstone-201-audit-'));
+  const dataDirectory = path.join(temporaryRoot, 'data', 'research');
+  const tradesFile = path.join(dataDirectory, 'paper_trades.json');
+  fs.mkdirSync(dataDirectory, { recursive: true });
+
+  const seededTrades = Array.from({ length: 201 }, (_, index) => makeTrade({
+    id: `tombstone-trade-${String(index).padStart(3, '0')}`,
+    status: 'CLOSED',
+    exitDate: '2026-12-02',
+    exitPrice: 110,
+    exitPriceSource: 'MANUAL',
+    realizedPnlInr: 100,
+    realizedPnlPct: 10,
+    rMultiple: 1,
+    closedAtUtc: '2026-12-02T10:00:00.000Z',
+  }));
+  const staleAgedOutTrade = { ...seededTrades[0] };
+  const staleRetainedTrade = { ...seededTrades[200] };
+  fs.writeFileSync(tradesFile, JSON.stringify({
+    updatedAtUtc: '2026-12-08T10:00:00.000Z',
+    trades: seededTrades,
+    deletedIds: [],
+  }, null, 2), 'utf8');
+
+  try {
+    process.chdir(temporaryRoot);
+
+    for (const trade of seededTrades) {
+      await deletePaperTrade(trade.id);
+    }
+
+    const afterDeletes = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+    assert.equal(afterDeletes.trades.length, 0);
+    assert.equal(afterDeletes.deletedIds.length, 200);
+    assert.equal(afterDeletes.deletedIds.includes(staleAgedOutTrade.id), false);
+    assert.equal(afterDeletes.deletedIds.includes(staleRetainedTrade.id), true);
+
+    const syncResult = await syncPaperTrades({
+      clientTrades: [staleAgedOutTrade, staleRetainedTrade],
+      deletedIds: [],
+      fetchLive: false,
+    });
+    assert.equal(syncResult.restoredCount, 1);
+
+    const afterStaleSync = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+    assert.equal(afterStaleSync.trades.some((trade: PaperTrade) => trade.id === staleAgedOutTrade.id), true);
+    assert.equal(afterStaleSync.trades.some((trade: PaperTrade) => trade.id === staleRetainedTrade.id), false);
+    assert.equal(afterStaleSync.deletedIds.includes(staleRetainedTrade.id), true);
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
