@@ -3183,3 +3183,12 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - `fetchAndParseNseXbrl()` accepts the filing object but does not validate `filing.symbol` against the XBRL `xbrli:entity/xbrli:identifier` (which is not parsed), nor does it verify the issuer identity in the XML against the filing description/URL.
 - This is already covered by TT-33's finding that XBRL context entity identity is not retained or validated. No separate TT-38 is opened to avoid duplicate counting.
 - No production code or tests changed; no tests run. Documentation-only audit note.
+
+
+### TT-38 — NSE XBRL quarterly-context selection gives hard-coded `OneD` ID priority over the newest eligible period (confirmed conditional selection defect; 2026-12-13)
+
+- In `fetchAndParseNseXbrl()`, eligible quarterly contexts are first filtered to 75–105 days and sorted by `end` date descending. The next line selects `qtrCtxs.find((c) => c.id === 'OneD') || qtrCtxs[0]`.
+- Because the hard-coded context ID is preferred after sorting, an eligible context named `OneD` wins even when another eligible quarterly context has a later `end` date. The sort therefore does not guarantee that the selected current quarter is the newest period.
+- XBRL context IDs are identifiers, not chronological ranking metadata. This is a deterministic conditional parser defect if a filing contains an older eligible `OneD` context alongside a newer eligible quarterly context. No checked production filing has yet been demonstrated to contain that exact combination; do not claim a live-symbol impact from this code inspection alone.
+- Potential downstream impact: `periodEnd`, current EPS, prior-quarter comparison, and YoY revenue/profit calculations can be anchored to the older context, even though a newer eligible quarter exists in the same filing.
+- Safe remediation proposal: select the newest eligible quarterly context by validated period end; if a special context ID is required for a documented filing convention, use it only as a tie-break among contexts with the same end date. Preserve the existing quarter-duration filter, formulas, source priority, and stock-selection rules. Add fixtures where `OneD` is newest, `OneD` is older than another eligible context, multiple contexts share the same end date, and no `OneD` exists. No production code/test changes; no tests run.
