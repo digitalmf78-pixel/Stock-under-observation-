@@ -2974,3 +2974,14 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Symbol changes do clear `topData`, so the confirmed issue is specifically the same-symbol input/override refresh path.
 - Safe remediation proposal: mark the current result stale or clear it when override inputs change, and show a visible evaluating state until the response matching the current inputs arrives. Preserve all formulas and evaluator rules. Add a component test that holds the request pending while changing EPS/PE and asserts the previous result is not presented as current.
 - No production code/test changes; no tests run. Audit log now has 18 entries including TT-14 withdrawn and TT-13 provisional. Production fixes started/completed 0/0.
+
+
+### TT-19 — Aborted Turnaround Top request can clear the loading state of its replacement request (confirmed async race; 2026-12-13)
+
+- The TOP fetch effect sets `topLoading=true` when its 180 ms timer fires.
+- On dependency changes (symbol, strategy, EPS override, Peak-PE override), cleanup aborts the previous request.
+- The previous request's `finally` block unconditionally calls `setTopLoading(false)`, including when its fetch was aborted with `AbortError`.
+- If a replacement request has already started and set loading true, the older request's finally block can then set loading false while the replacement is still pending.
+- This can hide the evaluating state and, together with TT-18, leave the prior result appearing current for longer. The state race is distinct from TT-18's stale-result display.
+- Safe remediation proposal: associate loading updates with the active request (e.g. request sequence/token or effect-local active flag) so an aborted/stale request cannot change loading/error/data state belonging to its replacement. Add a deferred-fetch regression test covering rapid consecutive override changes and out-of-order abort/completion.
+- No production code/test changes; no tests run. Formula and stock-selection behavior unaffected.
