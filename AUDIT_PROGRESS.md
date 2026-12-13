@@ -3489,3 +3489,20 @@ The Google AI Studio report was compared against the current default-branch sour
 - Google AI Studio reports 48/48 tests passed with the stated command and six test files. This report is recorded as user-provided execution evidence, not independently reproduced in this audit environment.
 - Test count and suite summaries do not by themselves prove coverage of the named failure scenarios. In particular, no inspected assertion demonstrated PTS-05 localStorage exception handling or PTS-07 financial-breakdown preservation. The inspected tombstone tests also did not demonstrate the 201+ deletion/stale-backup sequence.
 - No production code, tests, data, UI, formulas, thresholds, scanner rules, or trading rules modified. No remediation performed.
+
+
+## Paper Trading PTS-05 / PTS-07 remediation report — GitHub sync verification (2026-12-13)
+
+Google AI Studio supplied a remediation report claiming PTS-05 and PTS-07 fixes, regression tests, 50/50 Paper Trading tests, successful Vite production build, and clean typecheck/lint. This claim was independently checked against GitHub.
+
+- **Default branch state:** `main` remained at `a578a29d06363e60f53baba03a832b0cb07ed066` during this check. No remediation commit for PTS-05 or PTS-07 was present on `main`.
+- **PTS-05 source remains unchanged on main:** `src/utils/paperTradeClient.ts` still catches `localStorage.setItem()` exceptions and ignores them. The claimed explicit throw is not present.
+- **PTS-05 regression test not present on main:** fetched `src/utils/paperTradeClient.test.ts` did not contain the claimed storage-failure assertion.
+- **PTS-07 source remains unchanged on main:** `server/paperTradeSync.ts` `mergeClientClosedPaperTrade()` still copies only status, exit metadata, `realizedPnlInr`, `realizedPnlPct`, `rMultiple`, notes, and closed timestamp; it does not attach the claimed complete gross/charges/net/R-multiple breakdown.
+- **PTS-07 regression assertions not present on main:** inspected `server/paperTradeSync.test.ts` did not assert complete financial breakdown preservation for recovered CLOSED trades.
+- **Verification classification:** Google AI Studio's reported 50/50 tests, production build, typecheck, and lint are **USER-REPORTED / NOT INDEPENDENTLY VERIFIED** in this GitHub audit. They cannot be attributed to the current GitHub main commit until the corresponding changes are pushed and checked.
+- **Scope boundary:** no production code, tests, UI, data, scanner rules, formulas, thresholds, or trading rules were modified by this audit check. No remediation commit or merge was made.
+
+### Required next verification gate
+
+After Google AI Studio syncs the remediation to GitHub, inspect the exact commit/branch diff, verify only the intended PTS-05 / PTS-07 files changed, inspect regression tests and financial metric calculation inputs, and rerun the focused/full Paper Trading tests plus build/typecheck/lint from that exact commit before classifying either item as fixed.
