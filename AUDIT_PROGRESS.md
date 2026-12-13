@@ -3445,3 +3445,27 @@ Scope: current default-branch source `server/paperTradeStore.ts` (`syncPaperTrad
 ### Verification boundaries
 - Static source inspection only; no 201+ deletion sequence, stale backup replay, or automated tests executed.
 - No production code, tests, data, UI, formulas, scanner rules, or trading rules modified. No remediation performed.
+
+
+## Paper Trading recovery merge financial-field completeness — read-only (2026-12-13)
+
+Scope: server/paperTradeSync.ts (mergeClientClosedPaperTrade) and server/paperTradeStore.ts (sanitizeIncomingPaperTrade, syncPaperTrades). Static source inspection only.
+
+### Finding
+
+- **PTS-07 — Recovered CLOSED trade omits gross/net/charge breakdown fields (CONFIRMED CODE DEFECT).**
+  - sanitizeIncomingPaperTrade() recalculates a complete realized metrics object for a valid CLOSED client record, including gross P&L, total charges, charges breakdown, net P&L, and gross/net R multiples.
+  - mergeClientClosedPaperTrade() constructs the recovered record by spreading the existing OPEN server record and copying only status, exit date/price/source, realizedPnlInr, realizedPnlPct, rMultiple, notes, and closed timestamp.
+  - It does not copy grossPnlInr, grossPnlPct, totalChargesInr, charges, netPnlInr, netPnlPct, grossRMultiple, or netRMultiple from the sanitized CLOSED record.
+  - Since the spread base is the existing OPEN record, these omitted fields can remain null/stale after status becomes CLOSED. This is a confirmed incomplete recovery-record construction path.
+  - Relationship: PTS-07 is the precise root cause/evidence for the previously logged PTS-01 recovery-breakdown concern; do not count it as a separate independent incident.
+
+### Additional sync behavior checked
+- OPEN client-only restores pass through validateOpenPaperTradeRestoreAllocation() and the shared allocator, which enforces four-open-position and ₹1,00,000 portfolio caps. This inspection did not establish a bypass of those checks.
+- Server tombstones and client tombstones both take precedence over incoming client records; records with either deleted ID are skipped.
+- sanitizeIncomingPaperTrade() truncates IDs to 80 characters. A collision between distinct longer IDs is theoretically possible, but no actual duplicate/collision replay was performed; keep as an unconfirmed edge case, not a confirmed defect.
+- Duplicate client records with the same ID are processed sequentially through the same byId map. There is no explicit duplicate-ID rejection; order can affect whether a client-only record is first restored OPEN and later eligible for OPEN-to-CLOSED recovery. No runtime reproduction performed; do not classify as a confirmed defect without defining expected duplicate-payload semantics.
+
+### Verification boundaries
+- Static source inspection only; no sync replay, duplicate-ID injection, allocation boundary test, or automated test execution.
+- No production code, tests, data, UI, formulas, scanner rules, or trading rules modified. No remediation performed.
