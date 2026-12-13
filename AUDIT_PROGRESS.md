@@ -2963,3 +2963,14 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a data/eligibility-path inconsistency, not evidence that either path is the intended strategy rule. The standalone evaluator also allows a latest-quarter annualized fallback; the scanner gate does not represent that broader eligibility.
 - Do not silently relax the scanner gate or alter stock-selection behavior. First determine the intended canonical eligibility contract with the user; then add paired regression tests showing the scanner snapshot and standalone endpoint behavior for the same fundamentals.
 - No production code/test changes; no tests run. Audit register now includes 17 entries, with TT-14 withdrawn and TT-13 provisional. Production fixes started/completed: 0/0.
+
+
+### TT-18 — Old Turnaround Top result remains displayed while a changed override is being evaluated (confirmed UI state issue; 2026-12-13)
+
+- In `UTurnStrategyMonitor.tsx`, changing either `topEffEpsInput` or `topPeakPeInput` triggers the fetch effect after a 180 ms debounce.
+- The effect sets `topLoading=true`, but does not clear or mark the existing `topData` as stale before starting the new request.
+- The render shows the loading message only when `topLoading && !topData`. If a previous result exists, the old verdict, target, chart and session table remain visible during the new evaluation.
+- This can temporarily present a target/status based on the previous override (or automatic inputs) alongside the newly edited input value, until the request completes. If the request fails, the error branch then replaces the result.
+- Symbol changes do clear `topData`, so the confirmed issue is specifically the same-symbol input/override refresh path.
+- Safe remediation proposal: mark the current result stale or clear it when override inputs change, and show a visible evaluating state until the response matching the current inputs arrives. Preserve all formulas and evaluator rules. Add a component test that holds the request pending while changing EPS/PE and asserts the previous result is not presented as current.
+- No production code/test changes; no tests run. Audit log now has 18 entries including TT-14 withdrawn and TT-13 provisional. Production fixes started/completed 0/0.
