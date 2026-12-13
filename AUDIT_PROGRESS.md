@@ -2601,3 +2601,69 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - Stock-news path uses module-level RSS parser and external Google News RSS/BSE announcement paths; it is not part of the recommendation scoring function's direct call path, but the daily scanner enrichment can swallow failures. It must be separately guarded if the replay scope includes the full daily scanner rather than recommendations alone.
 - No replay/factory/cache-reset test files are present in `server/`; existing `recommendedStocksCounts.test.ts` only validates the count-summary helper and is not an end-to-end recommendation replay.
 - No scoring, ranking, threshold, selection, or UI behavior changed. Module 12 remains OPEN. The implementation seam must be a coordinated test-only dependency factory or isolated child-process harness, not an incomplete cache clear or a helper-only snapshot test.
+
+
+---
+
+## Current handover — Turnaround Top audit (2026-12-13)
+
+> This is the latest active workstream recorded at the user's direction. It supersedes older scope notes above only for the current conversation/workstream; historical NSE V8 records remain intact. Do not silently switch back to Module 12 or another module.
+
+### Work identity and guardrails
+- Active module: **Turnaround Top** (implementation is in the U-Turn / Turnaround Top code path).
+- Audit opened: **2026-12-13**.
+- Current phase: **READ-ONLY AUDIT / FINDINGS REGISTER**.
+- User instruction: continue one module at a time; keep a persistent reminder of what audit was started, what was found, what remains to fix, and what has actually been completed.
+- No feature additions. No formula, threshold, strategy, or stock-selection rule changes without explicit user approval.
+- Do not mark a finding fixed merely because it was identified or documented.
+- No production code fix has been made in this audit checkpoint. No tests have been run in this checkpoint. No implementation PR/merge or Google AI Studio sync has been completed for these findings.
+- Continue Turnaround Top until its audit and agreed fixes/verification are complete; do not jump to another module without recording and closing this workstream.
+
+### Status summary
+- Audit: **IN PROGRESS**.
+- Findings logged: **8**.
+- Fixes started: **0**.
+- Fixes completed: **0**.
+- Regression tests run for these findings: **0**.
+- Verified / merged / Google AI Studio synced: **0**.
+- Important distinction: the earlier code inspection and test-file reading are audit evidence only; they are not a test execution or a fix.
+
+### Findings and pending remediation register
+
+| ID | Finding / evidence | Required follow-up | Status |
+|---|---|---|---|
+| TT-01 | EPS fallback can use two-quarter or one-quarter annualized EPS when TTM EPS is unavailable/non-positive. UI currently labels the value “Effective TTM EPS”, which can misrepresent the basis. | Expose/label the actual EPS basis and source; add regression cases for negative TTM and annualized fallbacks. Do not change valuation formula without approval. | FOUND — FIX NOT STARTED |
+| TT-02 | Positive manual EPS and/or Peak PE override can bypass the normal quarterly EPS-jump gate. | Audit intended override semantics; make manual/scenario status explicit in displayed evidence and test gate behavior. Any rule change requires user approval. | FOUND — FIX NOT STARTED |
+| TT-03 | EPS values can come from different source paths; TTM fields may be populated from Screener while quarterly EPS selection can use a trusted-source selector. Merge/fallback behavior can retain older EPS values while refresh timestamps advance. | Trace per-field source, reporting period, freshness and fallback; add provenance/freshness display and tests so stale retained values are not presented as newly refreshed. | FOUND — FIX NOT STARTED |
+| TT-04 | Corporate-action seam normalization is used in the backtest path, but the inspected Turnaround Top history/evaluation path passes raw Bhavcopy history directly and has no verified split/bonus adjustment metadata. | Trace all Turnaround Top history inputs and corporate-action coverage; design regression cases for verified split/bonus seams and unverified discontinuities. Do not adjust production prices until the safe integration and expected behavior are agreed. | FOUND — FIX NOT STARTED |
+| TT-05 | Zone-touch scan includes `close >= zoneLow`, so a close well above the zone high can count as the first zone touch even when the candle does not intersect the zone. | Add cases for gap-up entirely above the band, wick intersection, and ordinary in-band touch; review touch semantics before changing logic. | FOUND — FIX NOT STARTED |
+| TT-06 | `CONFIRMED_TOP` status can be reached through trigger + latest-close conditions even when `subsequentTopPass` remains false because that gate specifically requires at least one `TOP_REJECTION`. | Reconcile status, gate, verdict and UI wording; add tests for trigger followed by a small decline without a rejection-labelled session. Preserve existing intended strategy semantics pending approval. | FOUND — FIX NOT STARTED |
+| TT-07 | Existing `server/uturn.test.ts` inspection found no dedicated coverage for several important Turnaround Top edge cases (above-zone gap-up, gap-up rejection, rejection without trigger, small decline after trigger, negative TTM fallback, split-adjusted peak PE, override provenance, and incomplete history). | Add focused regression tests for each accepted behavior; run focused tests, full tests, typecheck/lint/build as applicable. Test-file inspection is not test execution. | COVERAGE GAP — TESTS NOT STARTED |
+| TT-08 | No verified stock-level historical replay / impact study has yet established how often the identified conditions affect real symbols or statuses. | Build a reproducible, source-pinned historical replay using actual retained data and corporate-action evidence; record affected symbols/dates and false-positive/false-negative outcomes. Do not invent sample outcomes. | NOT VERIFIED |
+
+### Evidence locations already inspected
+- `server/uturn.ts`: EPS annualization / effective EPS / Peak PE / zone-touch / trigger / rejection / status calculations.
+- `server/nsePipeline.ts`: Turnaround Top evaluation receives the raw per-symbol history and fundamentals fields; inspected merge/fallback behavior.
+- `server/indianFundamentals.ts`: quarterly EPS parsing and TTM EPS source construction.
+- `server/liveFetcher.ts`: Bhavcopy archive ordering and validation path.
+- `server/corporateActionSeam.ts` and `server/backtester.ts`: corporate-action seam detection/adjustment exists in the backtest path; Turnaround Top integration was not found in the inspected path.
+- `server.ts`: Turnaround Top API route and conditional live-fundamentals refresh / override handling.
+- `src/components/UTurnStrategyMonitor.tsx`: EPS/PE labels, override controls and target display.
+- `src/types/trading.ts`: Turnaround Top response type does not currently expose complete EPS provenance fields.
+- `server/uturn.test.ts`: existing test coverage inspected; tests were not executed.
+
+### Source revisions recorded during this audit
+- `server/uturn.ts`: `97646b877c045b0b656282e70942dc9819254e77`
+- `server/uturn.test.ts`: `aae96a70194be590716d3b4324f4952436959964`
+- `server/nsePipeline.ts`: `9ad087a0ab315129457a85dc8ab4d88e231c5a97`
+- `server/indianFundamentals.ts`: `fd25b5cb15067795dbd2dc48294101aaadf00821`
+- `server/liveFetcher.ts`: `c77a853d582eb772ed37590fd2cfdcb7abf70067`
+- `server.ts`: `50eb1b92ac008dc3ce16675936ebeb7b81218b8e`
+
+### Next exact step
+1. Continue the same Turnaround Top module with UI consistency audit: compare backend `status`, `subsequentTopPass`, trigger/touch dates and counts against the UI labels, badges, gates and verdict text.
+2. Add every newly discovered issue to this register with a unique TT ID and evidence location.
+3. After audit findings are complete, prepare a proposed fix checklist. Do not implement strategy/formula/threshold changes without explicit approval.
+4. For each approved fix, record the exact source commit, focused test result, full CI result, merge SHA, and Google AI Studio sync confirmation separately.
+5. At the start of a later chat, read this section first and resume from the “Next exact step”; do not restart completed inspection without a source change or a specific reason.
+
