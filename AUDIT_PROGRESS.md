@@ -3532,3 +3532,20 @@ GitHub Actions run **CI #1244** for commit `053ef115dc15dfb064f052e95b4cc2209510
 - **PTS-05:** Source fix and regression test present; CI test step passed. Browser-level quota/security exception and post-server-success UI recovery scenario were not separately exercised by the inspected regression test, so the previously noted conditional integration risk remains open.
 - **PTS-07:** Source fix and regression test present; CI test step passed. Test asserts gross P&L, charges non-null, total charges, net P&L, realized P&L and R multiple. Individual assertions for `netPnlPct`, `grossRMultiple`, and `netRMultiple` remain absent, although source assigns them from the shared calculation result. Record this as a narrow assertion-coverage gap, not a demonstrated runtime defect.
 - No production code, tests, UI, data, formulas, thresholds, scanner rules, or trading rules were changed by this audit. No merge action was taken; the verified commit is already the remote `main` HEAD.
+
+
+## Paper Trading PTS-05 integration follow-up — client/server outcome messaging (2026-12-14)
+
+Read-only cross-layer review of `src/utils/paperTradeClient.ts` and `src/components/PaperTradingPanel.tsx` on `main` identified a confirmed outcome-reporting inconsistency exposed by the PTS-05 change:
+
+- `executePaperBuy()` and `executePaperSell()` first await the server API response and parse its successful JSON, then call `mergePortfolioIntoVault()`. That function calls `writePaperVault()`, which now throws if `localStorage.setItem()` fails.
+- The Paper Trading panel's BUY and SELL handlers wrap the entire client call in one `try/catch`. Any local vault write exception is therefore caught by the same handler that labels the operation `Paper BUY failed` / `Paper SELL failed`.
+- Consequently, when the server has already accepted the trade but the subsequent local backup write fails, the UI can report the BUY/SELL as failed even though the server mutation succeeded. The server response is not rolled back by this client-side exception. This is a **confirmed source-level cross-layer reporting defect / integration risk**, not a claim that a real browser storage failure was reproduced. Classify separately as **PTS-08 — server-success/local-vault-failure outcome ambiguity**.
+- The same exception can prevent the handler from applying the returned server portfolio to component state and from displaying its normal success notice. A subsequent reload/sync may recover the server-authoritative state, but that recovery was not runtime-tested here.
+- `syncAndLoadPaperPortfolio()` likewise writes the server-returned portfolio to local storage after a successful sync response; if that write throws, `loadPortfolio()` falls back to the browser vault and displays the error. This is an explicit sync/backup failure signal, but the fallback can be stale and should not be mistaken for server rollback.
+
+### Classification and scope
+- **PTS-05:** the original silent storage-write failure is fixed in source and covered by the passing CI regression suite.
+- **PTS-08:** new confirmed source-level UI outcome ambiguity, triggered only when a post-response local vault write fails. No browser storage-failure integration test or server-state verification was performed.
+- **PTS-07 assertion gap:** source assigns `netPnlPct`, `grossRMultiple`, and `netRMultiple`; existing regression test does not individually assert these three fields. This remains a test-coverage gap, not a demonstrated calculation defect.
+- No production code, tests, UI, data, formulas, thresholds, scanner rules, or trading rules were changed. No remediation or merge was performed.
