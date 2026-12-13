@@ -121,8 +121,11 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     setSymbolPortfolio(null);
     try {
       // Sync client localStorage vault <-> server JSON so yesterday's OPEN picks never disappear across restarts
-      const { portfolio: synced, restoredCount } = await syncAndLoadPaperPortfolio({ live: true });
+      const { portfolio: synced, restoredCount, localBackupError } = await syncAndLoadPaperPortfolio({ live: true });
       setPortfolio(synced);
+      if (localBackupError) {
+        setNotice(`Server sync succeeded, but browser backup could not be updated: ${localBackupError}`);
+      }
       if (symbol?.trim()) {
         try {
           const scoped = await fetchPaperPortfolioSummary(symbol);
@@ -131,7 +134,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
           setSymbolPortfolio(null);
         }
       }
-      if (restoredCount > 0) {
+      if (restoredCount > 0 && !localBackupError) {
         setNotice(
           `Restored ${restoredCount} saved paper portfolio position${restoredCount === 1 ? '' : 's'} from browser backup.`
         );
@@ -172,7 +175,9 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       setPortfolio(json.portfolio);
       void refreshSymbolPortfolio();
       setNotice(
-        `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource})`
+        json.localBackupError
+          ? `Paper BUY saved on server: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource}). Browser backup failed: ${json.localBackupError}`
+          : `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource})`
       );
       setBuyOpen(false);
       setBuyQty('');
@@ -202,9 +207,11 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       setPortfolio(json.portfolio);
       void refreshSymbolPortfolio();
       setNotice(
-        `Paper SELL closed: ${closed.symbol} @ ₹${closed.exitPrice?.toFixed(2)} · Realized P&L ${
-          (closed.realizedPnlInr ?? 0) >= 0 ? '+' : ''
-        }₹${closed.realizedPnlInr?.toFixed(2)} (${closed.realizedPnlPct?.toFixed(2)}%)`
+        json.localBackupError
+          ? `Paper SELL closed on server: ${closed.symbol} @ ₹${closed.exitPrice?.toFixed(2)} · Realized P&L ${(closed.realizedPnlInr ?? 0) >= 0 ? '+' : ''}₹${closed.realizedPnlInr?.toFixed(2)} (${closed.realizedPnlPct?.toFixed(2)}%). Browser backup failed: ${json.localBackupError}`
+          : `Paper SELL closed: ${closed.symbol} @ ₹${closed.exitPrice?.toFixed(2)} · Realized P&L ${
+              (closed.realizedPnlInr ?? 0) >= 0 ? '+' : ''
+            }₹${closed.realizedPnlInr?.toFixed(2)} (${closed.realizedPnlPct?.toFixed(2)}%)`
       );
       setSellingTrade(null);
       setExitPriceInput('');
