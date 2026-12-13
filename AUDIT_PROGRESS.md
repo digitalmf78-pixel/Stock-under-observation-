@@ -3406,3 +3406,21 @@ Scope: `server/paperTradePersistence.ts`, `server/paperTradeSync.ts`, `server/pa
 - Read-only source/test inspection; no runtime tests, simulated rollback, browser localStorage run, or server persistence replay performed.
 - No production code, tests, UI, formulas, thresholds, scanner selection rules or data files modified. No remediation performed.
 - PTC-05 remains the canonical historical-assumption snapshot issue; PTS-01/02 are concrete persistence paths demonstrating why that limitation matters.
+
+
+## Paper Trading local-vault persistence failure handling — read-only (2026-12-13)
+
+Scope: current default-branch source, `src/utils/paperTradeClient.ts` (`writePaperVault()` and `syncAndLoadPaperPortfolio()`). Source inspection only; no runtime/browser quota test executed.
+
+### Finding
+
+- **PTS-05 — Local vault write failure is silently swallowed (confirmed code-path gap).**
+  - `writePaperVault()` wraps `window.localStorage.setItem()` in a catch block and ignores storage/quota exceptions without returning a success/failure result.
+  - `syncAndLoadPaperPortfolio()` calls `writePaperVault()` after receiving the server sync response, then notifies listeners and returns the portfolio/restored count without knowing whether the local vault write succeeded.
+  - Therefore a successful server sync response does not prove the browser recovery vault was updated. Under storage quota/security failures, the UI-facing caller can continue normally while the local backup remains stale.
+  - Classification: CONFIRMED silent local-backup persistence failure path; no evidence of server-side trade loss or an actual quota failure in production.
+
+### Verification boundaries
+- Static source-path inspection only. No browser localStorage quota/security exception injection, runtime replay, or automated test execution.
+- No code, tests, UI, data, formulas, thresholds, scanner rules, or trading rules modified. No remediation performed.
+- PTS-05 is distinct from PTS-01/02: PTS-01/02 concern recovery record contents and historical metric recomputation; PTS-05 concerns failure observability when persisting the client-side vault itself.
