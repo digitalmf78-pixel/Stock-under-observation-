@@ -795,7 +795,7 @@ export async function listPaperPortfolioSummary(options?: {
   return {
     trades,
     stats: {
-      totalTrades: markedAll.length,
+      totalTrades: scopedTrades.length,
       openCount: openTrades.length,
       closedCount: closedTrades.length,
       wins,
