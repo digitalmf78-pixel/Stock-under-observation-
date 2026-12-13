@@ -280,7 +280,8 @@ test('deriveStockActionPlan applies the approved 0.50 minimum risk/share floor a
 
   const eodPlan = deriveStockActionPlan(pennySummary);
   assert.equal(eodPlan.target1Price, 10.75);
-  assert.equal(eodPlan.target1RewardRisk, 1.5);
+  // R:R remains based on the actual 0.25 stop distance; the 0.50 floor only sets target construction.
+  assert.equal(eodPlan.target1RewardRisk, 3);
 
   const liveAboveT1Plan = deriveStockActionPlan(pennySummary, 10.8);
   assert.equal(liveAboveT1Plan.target1Price, 10.75);
