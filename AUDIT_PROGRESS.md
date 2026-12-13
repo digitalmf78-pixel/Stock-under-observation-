@@ -3615,3 +3615,16 @@ Reviewed the existing temporary-storage test pattern in `server/paperTradeStore.
 **Safety / scope:** this plan is for a deterministic isolated regression test only. It does not authorize a production fix, test-file edit, live-data manipulation, scanner/rule change, PR, or merge. If a test is later authorized, include a control case proving a trade whose tombstone remains within the retained 200 is still rejected during stale-backup sync. Also ensure fixture IDs are unique and do not depend on live quotes; `fetchLive: false` is required for the sync step.
 
 **Current status:** PTS-06 remains **OPEN — conditional stale-backup resurrection risk; static source path identified; regression reproduction pending**. No source or test files changed.
+
+
+## PTS-06 regression reproduction — 2026-12-14
+
+The previously planned isolated PTS-06 test was implemented in `server/paperTradeStore.test.ts` on branch `audit/pts-06-tombstone-regression`, commit `f108ab04752d88416fcfc1a2e556d0642fecec44`, PR #77 (open, not merged): https://github.com/digitalmf78-pixel/Stock-under-observation-/pull/77.
+
+**Observed regression result:** the new subtest `paper-trade tombstone retention blocks recent stale restores but allows an aged-out ID to return` passed in the focused Paper Trading CI log as test 29. It seeded 201 closed trades in an OS temporary directory, deleted them through `deletePaperTrade()`, verified the oldest ID was evicted while the newest remained in the 200-entry tombstone list, then synced a stale client backup containing both. Exactly one trade was restored: the aged-out ID. The ID whose tombstone remained was not restored. Test duration was approximately 2.17 seconds. This confirms the conditional stale-backup resurrection path under the tested server-store flow.
+
+**Validation observed:** focused Paper Trading workflow run `49149184478` completed the Paper Trading regression job successfully; Typecheck, Lint, Paper Trading execution/allocation/provenance/sync/vault regressions, and independent build all passed. Full CI run `49149184472` had NSE security-master validation, Typecheck, and Lint passed; full unit/regression suite was still running at the time of this note, with production build and server-runner verification pending. Do not describe full CI as passed until its run is complete.
+
+**Classification update:** PTS-06 is now **CONFIRMED DEFECT / REPRODUCED** for stale client backup resurrection after tombstone eviction. This is no longer merely a conditional risk. The bounded 200-ID retention is the trigger; the test demonstrates a deleted closed trade can re-enter the server trade list after its tombstone ages out. No production code or trading rules were changed. The test exists only on the unmerged PR branch; no merge was performed and no live portfolio file was accessed.
+
+**Next remediation decision:** any production mitigation requires separate explicit authorization. The current test-only PR is not approved for merge until the user reviews the result and decides whether to authorize a scoped remediation.
