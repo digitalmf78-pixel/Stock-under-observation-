@@ -3092,3 +3092,12 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - The resulting ISO date is syntactically valid and can be passed into the shared EPS source snapshot as if it were an exact reporting-period date. This can make provenance/UI period metadata look more precise than the underlying filing supports.
 - The arithmetic may be a valid derivation for a half-year cumulative filing, but the prior-quarter date is estimated, not observed. No specific live-symbol mis-selection has been demonstrated.
 - Safe remediation proposal: retain an explicit derived-period flag and distinguish estimated period date from official context end; do not present the synthetic date as an exact filing period. Preserve the EPS arithmetic and source-selection behavior unless separately approved. Add tests for actual prior-quarter context vs half-year subtraction fallback and ensure the latter is marked estimated. No production code/test changes; no tests run.
+
+
+### TT-30 — BSE EPS current/prior columns are accepted without validating period cadence or duration (confirmed validation gap; 2026-12-13)
+
+- `fetchBseOfficialData()` reads `col2` and `col3` from BSE TabResults_New, parses each `MMM-YY` label into a date, and assigns the EPS row's `v1` and `v2` as current and prior EPS.
+- The parser does not verify that both columns represent comparable quarterly reporting periods, that the prior period precedes the current period by one quarter, or that an annual/half-year result has not been paired with a quarterly result.
+- `selectLatestEpsSource()` validates the current period date and chooses the source by that date, but it does not validate the selected source's prior-period date relationship or period duration.
+- This is a confirmed BSE period-pair validation gap, not evidence that a particular live BSE response is currently mismatched. It is distinct from TT-29, which concerns an estimated prior-quarter date derived from half-year cumulative XBRL EPS.
+- Safe remediation proposal: retain period type/duration for both BSE columns and require a comparable adjacent-quarter pair before labelling the values current/prior quarterly EPS; otherwise preserve the raw filing values as unclassified evidence. Do not change EPS arithmetic, source priority, or stock-selection rules without approval. Add tests for adjacent quarters, annual-vs-quarter mismatch, half-year-vs-quarter mismatch, reversed/non-adjacent periods, and invalid labels. No production code/test changes; no tests run.
