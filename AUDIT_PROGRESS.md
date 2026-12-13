@@ -3506,3 +3506,19 @@ Google AI Studio supplied a remediation report claiming PTS-05 and PTS-07 fixes,
 ### Required next verification gate
 
 After Google AI Studio syncs the remediation to GitHub, inspect the exact commit/branch diff, verify only the intended PTS-05 / PTS-07 files changed, inspect regression tests and financial metric calculation inputs, and rerun the focused/full Paper Trading tests plus build/typecheck/lint from that exact commit before classifying either item as fixed.
+
+
+## Paper Trading PTS-05 / PTS-07 — remote main verification (2026-12-14)
+
+The user supplied local commit SHA `668190f57e013bad60264425fbc7a804e2ffe869` on branch `audit/pts-05-pts-07-remediation`, reporting push pending. Independent GitHub inspection found a different but matching remediation commit already at the tip of `main`:
+
+- **Remote reported SHA/branch:** SHA `668190f57e013bad60264425fbc7a804e2ffe869` is not found by GitHub commit lookup; branch search for `audit/pts-05-pts-07-remediation` returns no branch.
+- **Actual remote main HEAD:** `053ef115dc15dfb064f052e95b4cc2209510522b`, commit message `test(paper-trade): calculate complete financial breakdown on trade sync and throw on localStorage write failure`, parent `0514901042df73ae1ddb2ee02b6f94deb46e85fe`.
+- **Changed files:** exactly the four intended files: `src/utils/paperTradeClient.ts`, `src/utils/paperTradeClient.test.ts`, `server/paperTradeSync.ts`, and `server/paperTradeSync.test.ts`. No scanner selection, T1/T2/T3, Delivery A/B, formula, or portfolio-limit source file appears in this commit diff.
+- **PTS-05 source:** `writePaperVault()` now throws a descriptive `LocalStorage vault write failed` error after a storage exception rather than swallowing it. The new test injects a throwing `setItem()` and asserts `mergePortfolioIntoVault()` throws. Static source/test review supports the fix; no browser runtime quota/security test was run.
+- **PTS-07 source:** `mergeClientClosedPaperTrade()` now calculates realized metrics from the server's existing entry price, quantity, stop loss, and restored exit price, and assigns gross P&L, gross %, charges, total charges, net P&L, net %, gross/net R multiples, and realized aliases. This preserves server entry basis and avoids trusting client-calculated financial totals. The new regression test asserts gross P&L, non-null charges, total charges, net P&L, realized P&L, and R multiple. It does not individually assert `netPnlPct`, `grossRMultiple`, or `netRMultiple`; those fields are present in source assignments but have a narrower direct assertion gap.
+- **PR / merge status:** GitHub currently reports no open PRs. The remediation commit is already the `main` HEAD; it is not represented as a PR merge in this verification. Do not describe the user's supplied SHA as pushed or merged; the remote SHA is different.
+- **CI evidence:** commit status endpoint currently reports `pending` with zero status entries. The reported 50/50 tests, Vite build, typecheck, and lint remain user-reported and were not independently executed in this audit environment. No green CI result is established by this check.
+- **Disposition:** PTS-05 and PTS-07 implementation changes are **PRESENT ON REMOTE MAIN — SOURCE REVIEW PASS**. Regression tests are present; PTS-07's three listed metric fields lack individual assertions. Full validation gate remains open pending CI/test/build/typecheck/lint evidence. PTS-06 and PTC-05 historical charge-assumption snapshot risk are unchanged and remain open as previously classified.
+
+No code, tests, UI, formulas, thresholds, scanner rules, or trading rules were changed by this audit. This entry is documentation-only and records the SHA mismatch to prevent duplicate remediation work.
