@@ -3175,3 +3175,11 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - All rows in this snapshot are marked `VERIFIED`. The filing URL host is `nsearchives.nseindia.in` for all 31,107 rows.
 - URL filename timestamps do not consistently equal the CSV publication date in a small number of historical records. The filename timestamp's exact semantic meaning was not established, so it was not treated as proof of a publication-date defect.
 - Direct XML retrieval was not available in this inspection, so the CSV `FinancialPeriodEnd` could not be compared against the actual XBRL context end date. This remains an unverified cross-check, not a confirmed defect.
+
+
+### XBRL filing issuer/symbol identity cross-check — duplicate of TT-33; no new finding (2026-12-13)
+
+- `loadXbrlFilings()` groups each filing under the CSV `TckrSymb` value and stores that value as `XbrlFiling.symbol`. This establishes the index association only; it does not prove that the XML issuer belongs to that ticker.
+- `fetchAndParseNseXbrl()` accepts the filing object but does not validate `filing.symbol` against the XBRL `xbrli:entity/xbrli:identifier` (which is not parsed), nor does it verify the issuer identity in the XML against the filing description/URL.
+- This is already covered by TT-33's finding that XBRL context entity identity is not retained or validated. No separate TT-38 is opened to avoid duplicate counting.
+- No production code or tests changed; no tests run. Documentation-only audit note.
