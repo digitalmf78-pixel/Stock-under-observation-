@@ -3312,3 +3312,66 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - **Confirmed audit-ledger regression:** this commit replaces the prior detailed Fundamental Refresh Lifecycle sections with a short summary (75 deleted lines, 15 added). The removed material included the detailed TT-45 root-cause trace, TT-47/TT-48 failure-path limitations, TT-49 duplicate classification, and testability/ESM feasibility checkpoints. This weakens the requested audit history and continuity.
 - Verification boundaries: source/diff inspection only for this scope audit; no tests executed, no browser runtime run, no statutory rate validation performed, and no production or test files modified by this audit. No remediation, data cleanup, PR, or merge action performed.
 - Disposition: preserve TT-45 as the canonical confirmed defect; TT-46 remains UI-impact evidence (the report's full browser rendering claim is not established); TT-47 and TT-48 remain OPEN / CONDITIONAL because actual failure-injection evidence is still missing. Track TT45TEST as a confirmed synthetic-record contamination in the live override file. Paper-trading charge observations remain review gaps, not verified runtime defects.
+
+
+## Paper Trading transaction-cost calculation — read-only source and external-rate audit (2026-12-13)
+
+Scope: commit `bf33e80cb04c3df5525b4d2823ac2a2ee77f12bf`, files `src/utils/paperTradeCharges.ts`, `server/paperTradeAllocation.ts`, `server/paperTradeStore.ts`, `src/components/PaperTradingPanel.tsx`, related types and tests. No code or test files changed during this audit.
+
+### Findings
+
+1. **PTC-01 — STT rounding mismatch (confirmed calculation discrepancy).**
+   - Default config sets `sttRounding: 'EXACT_PAISE'`; calculation rounds each buy/sell STT amount to paise.
+   - Current Zerodha published STT guidance says equity-delivery STT is 0.1% on both buy and sell and rounds each STT amount to the nearest rupee (50 paise or more rounds up). This differs from the app's exact-paise default for transactions where calculated STT contains paise.
+   - Classification: CONFIRMED discrepancy against the published Zerodha rounding method; broker-specific applicability must be explicit. Do not claim every broker uses the same rounding method.
+   - Reference: https://support.zerodha.com/category/account-opening/resident-individual/ri-charges/articles/how-is-the-securities-transaction-tax-stt-calculated
+
+2. **PTC-02 — Percentage brokerage minimum is documented but not implemented (confirmed contract mismatch).**
+   - Config comment describes percentage brokerage as e.g. 0.1% or 0.25% with a possible ₹20 minimum.
+   - Implementation calculates only turnover × percentage rate for each leg; there is no minimum-brokerage field or minimum application.
+   - Classification: CONFIRMED mismatch between documented example/contract and calculation. The minimum is broker-specific; no universal minimum should be assumed.
+
+3. **PTC-03 — Slippage configuration is inert (confirmed code-path gap).**
+   - `slippagePct` is declared and defaults to zero, but `calculatePaperTradeNetMetrics()` does not apply it to entry/exit execution prices or P&L. The store calls `calculatePaperTradeRealizedMetrics()` without a custom config.
+   - Classification: CONFIRMED unused configuration field. Current default zero makes it non-impacting in the current default path; any caller expecting non-zero slippage to be modeled will receive no adjustment.
+
+4. **PTC-04 — Broker-specific DP charges are not represented by the default UI path (confirmed limitation).**
+   - `dpChargesInr` defaults to zero and is optional; the server close path calls the calculation with defaults. The UI disclosure lists STT, NSE, SEBI, stamp duty, GST and zero brokerage, but no DP fee or selected broker profile.
+   - Zerodha's current public charge page, for example, lists ₹15.34 per scrip on stock sale (including CDSL, broker DP fee and GST). This is only an example of broker-specific variation, not a universal rate.
+   - Classification: CONFIRMED limitation / underestimation for brokers charging DP debit fees unless separately configured; no such setting is wired into the shown close-trade UI path.
+   - Reference: https://zerodha.com/charges
+
+5. **PTC-05 — Historical closed-trade charge assumptions are not snapshotted (confirmed data-model limitation; future-change risk).**
+   - `sanitizeIncomingPaperTrade()` recalculates all closed-trade gross/net/charge metrics from entry, exit and quantity using the current default charge configuration, ignoring the stored charge breakdown as the source of truth.
+   - `PaperTrade` stores a charges breakdown but no effective-date/config snapshot. `isStoredPaperTradeRecordShape()` compares stored realized/net values against newly normalized values (or legacy gross values).
+   - Classification: CONFIRMED absence of per-trade assumption snapshot; conditional risk that historic net results can change or the file can fail shape validation if default rates/configuration change. No current data-loss event reproduced.
+
+6. **PTC-06 — “NSE Cash Delivery Costs Audited” label overstates independent validation (confirmed disclosure issue).**
+   - Added tests assert the same implementation constants/formulas; they do not independently establish the current applicable rates or broker-specific costs.
+   - Independent cross-check: NSE's published SEBI turnover fee is ₹10/crore; NSE stamp-duty page lists 0.015% buyer-side delivery stamp duty; NSE circular NSE/FA/64232 sets cash transaction charge at ₹2.97 per lakh each side from 1 October 2024. Zerodha's published charge table confirms 0.1% STT on both delivery sides and 18% GST on brokerage + SEBI + transaction charges, and separately explains its broker-specific DP fee.
+   - Classification: CONFIRMED unsupported breadth of UI claim. Several statutory rates match public references, but this does not validate every broker charge, DP charge, rounding convention or the app's complete “audited” claim.
+   - References:
+     - https://www.nseindia.com/static/invest/first-time-investor-sebi-turnover-fees-stt-other-levies
+     - https://www.nseindia.in/static/invest/first-time-investor-stamp-duty-charges-taxes
+     - https://smifs.com/uploads/638654767695492460_Revision_20in_20_Transaction_20_Charges_20w_e_f_20_October_2001_202024_57d35a4930.pdf
+     - https://zerodha.com/charges
+
+### Rate cross-check result
+- SEBI fee ₹10/crore: matches NSE published rate.
+- NSE cash transaction fee ₹2.97/lakh each side from 1 October 2024: matches NSE circular.
+- Delivery stamp duty 0.015% buyer side: matches NSE published rate.
+- Equity delivery STT 0.1% both sides: matches current broker guidance and published investor disclosures.
+- GST 18% on brokerage + exchange transaction + SEBI charges: matches broker's current disclosed charge structure.
+- STT rounding: app default exact-paise differs from Zerodha's nearest-rupee guidance.
+- DP and brokerage: broker/account specific; app defaults are not a universal broker charge schedule.
+
+### Test-evidence boundary
+- Source and test-file inspection only; no test suite executed in this audit.
+- Existing charge tests largely assert the implementation's own configured constants and expected outputs. They do not test nearest-rupee STT rounding, non-zero slippage behavior, percentage brokerage minimums, broker-specific DP defaults, or config changes across historical closed trades.
+- No production code, tests, UI, formulas, scanner thresholds, stock-selection rules, or data files modified. No remediation performed.
+
+### Disposition
+- PTC-01 through PTC-06 recorded as confirmed code/documentation discrepancies or limitations as described above; PTC-05's operational impact remains conditional on configuration changes.
+- Fundamental Refresh statuses remain unchanged: TT-45 confirmed; TT-46 UI impact evidence; TT-47/TT-48 open conditional pending genuine failure injection.
+- `TT45TEST` remains in the live fundamental override JSON; no cleanup performed.
+- Paper Trading audit remains read-only and separate from the scanner audit.
