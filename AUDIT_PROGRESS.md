@@ -3042,3 +3042,13 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a conditional UI/backend calculation-consistency issue; no live stock with such source precision or actual displayed mismatch has been established.
 - Safe remediation proposal: agree one precision contract and use it consistently in the panel and backend; preferably display source precision separately but calculate using the exact backend-normalized inputs. Add regression tests using EPS values with 3+ decimal places and confirm both views produce the same target. Do not change formula precedence or stock-selection rules.
 - No production code/test changes; no tests run.
+
+
+### TT-25 — Annual diluted EPS fallback is stored in the TTM EPS field without retaining annual basis (confirmed basis/provenance gap; 2026-12-13)
+
+- In `server/indianFundamentals.ts`, when quarterly-derived `epsTtmCurr` is null, the parser first attempts the P&L column labelled `TTM`; if that is unavailable, it assigns `annualYears[0]?.dilutedEps` directly to `epsTtmCurr`.
+- The annual fallback is a reported annual diluted EPS value, not necessarily a trailing-twelve-month value aligned to the latest quarterly reporting period.
+- The payload/field name remains `epsTtmCurr` and the Turnaround Top evaluator consumes it as TTM EPS. No explicit basis enum or annual reporting-period marker accompanies this fallback in the current value contract.
+- Therefore a value sourced from the latest annual diluted EPS may be treated/displayed as TTM EPS, potentially mixing annual and quarterly/TTM reporting bases. This is a confirmed semantic/provenance gap; no specific symbol-level valuation error has been demonstrated.
+- Safe remediation proposal: preserve the annual EPS value and its period as a distinct source/basis (e.g. `ANNUAL_REPORTED`) rather than silently identifying it as TTM; keep existing valuation precedence/behavior unchanged until the user approves any basis-selection change. Add tests where quarterly TTM and P&L TTM are absent but annual diluted EPS exists, and verify basis/period remain explicit through API and UI.
+- No production code/test changes; no tests run. No formula or stock-selection rules changed.
