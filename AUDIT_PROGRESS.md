@@ -3469,3 +3469,23 @@ Scope: server/paperTradeSync.ts (mergeClientClosedPaperTrade) and server/paperTr
 ### Verification boundaries
 - Static source inspection only; no sync replay, duplicate-ID injection, allocation boundary test, or automated test execution.
 - No production code, tests, data, UI, formulas, scanner rules, or trading rules modified. No remediation performed.
+
+
+## Google AI Studio reconciliation report — independent source cross-check (2026-12-13)
+
+The Google AI Studio report was compared against the current default-branch source and existing tests. This entry corrects unsupported classifications; it does not authorize remediation.
+
+### Reconciliation outcomes
+
+- **PTS-05 — CONFIRMED; test gap remains.** Current `writePaperVault()` catches and ignores localStorage setItem exceptions. No inspected test injects a storage write failure. The report's finding is consistent with source.
+- **PTS-06 — OPEN / CONDITIONAL RISK; not established as fixed or fully covered.** The 200-ID cap is a bounded-retention design choice, but bounding alone does not prove safe deletion semantics. Existing inspected tests do not demonstrate a sequence of more than 200 deletions followed by replay of a stale client backup. A dedicated 201+ tombstone overflow plus stale-backup replay test is still needed. Keep the earlier PTS-06 risk classification.
+- **PTS-07 — CONFIRMED CODE DEFECT; test gap remains.** The current `mergeClientClosedPaperTrade()` omits gross P&L, total charges, charge breakdown, net P&L, and gross/net R-multiple fields when merging a recovered CLOSED client trade into an OPEN server record. Existing `server/paperTradeSync.test.ts` tests compatible recovery and entry-basis preservation, but the inspected assertion block does not establish preservation of the omitted financial breakdown. The Google report's finding is consistent but incomplete: it should also list `netPnlPct`, `grossRMultiple`, and `netRMultiple` among the omitted fields.
+- **Brokerage minimum — CONFIRMED CONFIG/MODEL GAP, conditional on intended percentage-brokerage semantics.** The PERCENTAGE branch calculates turnover multiplied by `percentageBrokerageRate` without a minimum floor, despite the interface comment's example describing percentage brokerage with a minimum. This is not a universal defect for every broker model; it is a mismatch if the configured percentage model is intended to represent a broker with a per-leg minimum.
+- **Slippage — CONFIRMED INERT CONFIGURATION.** `slippagePct` exists in the config and defaults to zero, but the inspected charge/metrics calculation does not apply it to execution prices or net metrics. Non-zero configuration therefore has no effect in this calculation path. Treat as a confirmed code gap, not a production loss event.
+- **Historical closed-trade charge assumptions — NOT FIXED / OPEN CONDITIONAL RISK.** Current client/server sanitization recalculates realized metrics using the active charge calculation rather than preserving an immutable per-trade charge-config snapshot. The existence of dynamic recalculation does not prove historical assumptions are preserved; if rates/configuration change, old trade metrics can drift. No config-change replay was run in this reconciliation.
+- **UI 'fully audited' claim — NOT VERIFIED from the report alone.** Displaying statutory rates and brokerage labels does not independently validate all broker-specific fees, minimum brokerage, DP charges, slippage, or historical assumptions. Exact UI wording and context must be checked before classifying the claim as accurate.
+
+### Test-suite evidence limits
+- Google AI Studio reports 48/48 tests passed with the stated command and six test files. This report is recorded as user-provided execution evidence, not independently reproduced in this audit environment.
+- Test count and suite summaries do not by themselves prove coverage of the named failure scenarios. In particular, no inspected assertion demonstrated PTS-05 localStorage exception handling or PTS-07 financial-breakdown preservation. The inspected tombstone tests also did not demonstrate the 201+ deletion/stale-backup sequence.
+- No production code, tests, data, UI, formulas, thresholds, scanner rules, or trading rules modified. No remediation performed.
