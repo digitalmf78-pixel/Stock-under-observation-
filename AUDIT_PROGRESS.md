@@ -3109,3 +3109,12 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - XBRL EPS is a per-share measure; without checking the referenced unit definition, the parser cannot establish from the fact itself that the numeric value is expressed in the expected currency-per-share unit. It also discards declared precision metadata that may matter when comparing or rounding reported values.
 - This is a confirmed metadata-validation gap, not proof that current NSE filings use an incorrect unit or that any live EPS is mis-scaled.
 - Safe remediation proposal: resolve the fact's `unitRef` against the XBRL unit definitions and validate expected per-share dimensionality; preserve `decimals` as provenance/precision metadata. Reject or mark unverified facts with missing/incompatible units rather than silently treating them as rupees per share. Add parser fixtures for expected INR-per-share unit, incompatible currency/scale unit, missing unitRef, and different decimals declarations. Do not change EPS formulas or source priority without approval. No production code/test changes; no tests run.
+
+
+### TT-32 — NSE XBRL EPS parser conflates Basic and Diluted EPS and silently keeps first fact per context (confirmed source-selection ambiguity; 2026-12-13)
+
+- The EPS regex matches four concepts in one alternation: diluted EPS concepts and basic EPS concepts. All are written into a single `epsMap` keyed only by `contextRef`.
+- `readTagByCtx()` ignores subsequent facts for an already-seen context (`!out.has(ctx)`), so when both Basic and Diluted EPS facts exist for the same context, the first XML occurrence wins. The parser does not explicitly prioritize diluted EPS or record which concept supplied the value.
+- The same first-fact rule also hides conflicting duplicate facts for the same context; no conflict state or diagnostic is retained.
+- This is a confirmed parser ambiguity. It does not prove any current filing has Basic EPS appearing before Diluted EPS or conflicting duplicate facts.
+- Safe remediation proposal: parse Basic and Diluted EPS into separate maps; explicitly select the intended concept (and document the fallback if diluted is absent), while flagging conflicting duplicate facts rather than silently taking XML order. Preserve current downstream formula and source priority unless approved. Add fixtures with both concepts in reversed XML order, diluted-only, basic-only, duplicate identical facts, and duplicate conflicting facts. No production code/test changes; no tests run.
