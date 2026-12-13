@@ -442,7 +442,7 @@ export async function executePaperBuy(payload: {
 export async function executePaperSell(
   id: string,
   payload?: { exitPrice?: number; notes?: string }
-): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary }> {
+): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary; localBackupError?: string }> {
   const res = await authFetch(`/api/paper-trades/${encodeURIComponent(id)}/sell`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -452,9 +452,17 @@ export async function executePaperSell(
     trade: PaperTrade;
     portfolio: PaperPortfolioSummary;
   }>(res);
-  mergePortfolioIntoVault(json.portfolio?.trades || [], json.trade);
+  let localBackupError: string | undefined;
+  try {
+    mergePortfolioIntoVault(json.portfolio?.trades || [], json.trade);
+  } catch (err) {
+    localBackupError = getLocalBackupErrorMessage(err);
+  }
   notifyPortfolioUpdated();
-  return json;
+  return {
+    ...json,
+    ...(localBackupError ? { localBackupError } : {}),
+  };
 }
 
 export async function executePaperDelete(id: string): Promise<PaperPortfolioSummary> {
