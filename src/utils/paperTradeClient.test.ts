@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { PaperTrade } from '../types/trading.ts';
-import { buildFallbackPortfolioFromTrades, sanitizePaperTradeVaultRecord } from './paperTradeClient.ts';
+import { buildFallbackPortfolioFromTrades, sanitizePaperTradeVaultRecord, mergePortfolioIntoVault } from './paperTradeClient.ts';
 
 function makeTrade(overrides: Partial<PaperTrade>): PaperTrade {
   return {
@@ -116,4 +116,18 @@ test('browser vault sanitizer rejects closed trades without complete valid exit 
   assert.equal(validClosed.realizedPnlInr, 97.67);
   assert.equal(validClosed.realizedPnlPct, 9.77);
   assert.equal(validClosed.rMultiple, 0.98);
+});
+
+test('PTS-05: localStorage vault write failure is observable and throws when setItem fails', () => {
+  const origWindow = (global as any).window;
+  const mockStorage = { setItem: () => { throw new Error('QuotaExceededError'); } };
+  (global as any).window = { localStorage: mockStorage };
+  try {
+    assert.throws(
+      () => mergePortfolioIntoVault([makeTrade({ id: 'quota-test' })]),
+      /LocalStorage vault write failed/
+    );
+  } finally {
+    (global as any).window = origWindow;
+  }
 });

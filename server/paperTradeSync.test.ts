@@ -97,7 +97,7 @@ test('compatible client close restore preserves server entry basis and copies on
   assert.equal(merged.targetPrice, existing.targetPrice);
   assert.deepEqual(merged.setupMetadata, existing.setupMetadata);
   assert.equal(merged.exitPrice, 110);
-  assert.equal(merged.realizedPnlInr, 100);
+  assert.equal(merged.realizedPnlInr, 97.67);
   assert.equal(merged.notes, restored.notes);
 });
 
@@ -117,4 +117,19 @@ test('client close restore rejects a rewritten entry note or missing exit facts'
   assert.equal(mergeClientClosedPaperTrade(existing, makeRestoredClosed({ exitPrice: null })), null);
   assert.equal(mergeClientClosedPaperTrade(existing, makeRestoredClosed({ exitDate: null })), null);
   assert.equal(mergeClientClosedPaperTrade(existing, makeRestoredClosed({ closedAtUtc: null })), null);
+});
+
+test('PTS-07: recovered closed trade contains complete and consistent financial breakdown', () => {
+  const existing = makeTrade({ entryPrice: 100, quantity: 10, stopLoss: 90 });
+  const restored = makeRestoredClosed({ exitPrice: 110 });
+  const merged = mergeClientClosedPaperTrade(existing, restored);
+
+  assert.ok(merged);
+  assert.equal(merged.status, 'CLOSED');
+  assert.equal(merged.grossPnlInr, 100);
+  assert.ok(merged.charges !== null);
+  assert.equal(merged.totalChargesInr, 2.33);
+  assert.equal(merged.netPnlInr, 97.67);
+  assert.equal(merged.realizedPnlInr, 97.67);
+  assert.equal(merged.rMultiple, 0.98);
 });

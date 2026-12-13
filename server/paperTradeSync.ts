@@ -1,5 +1,5 @@
 import type { PaperTrade } from '../src/types/trading.ts';
-import { resolvePaperBuyAllocation, type PaperBuyAllocation } from './paperTradeAllocation.ts';
+import { resolvePaperBuyAllocation, type PaperBuyAllocation, calculatePaperTradeRealizedMetrics } from './paperTradeAllocation.ts';
 
 
 
@@ -53,15 +53,30 @@ export function mergeClientClosedPaperTrade(
 
   if (!compatible) return null;
 
+  const realizedMetrics = calculatePaperTradeRealizedMetrics(
+    existing.entryPrice,
+    existing.quantity,
+    restored.exitPrice!,
+    existing.stopLoss
+  );
+
   return {
     ...existing,
     status: 'CLOSED',
     exitDate: restored.exitDate,
     exitPrice: restored.exitPrice,
     exitPriceSource: restored.exitPriceSource,
-    realizedPnlInr: restored.realizedPnlInr,
-    realizedPnlPct: restored.realizedPnlPct,
-    rMultiple: restored.rMultiple,
+    grossPnlInr: realizedMetrics.grossPnlInr,
+    grossPnlPct: realizedMetrics.grossPnlPct,
+    totalChargesInr: realizedMetrics.totalChargesInr,
+    charges: realizedMetrics.charges,
+    netPnlInr: realizedMetrics.netPnlInr,
+    netPnlPct: realizedMetrics.netPnlPct,
+    grossRMultiple: realizedMetrics.grossRMultiple,
+    netRMultiple: realizedMetrics.netRMultiple,
+    realizedPnlInr: realizedMetrics.realizedPnlInr,
+    realizedPnlPct: realizedMetrics.realizedPnlPct,
+    rMultiple: realizedMetrics.rMultiple,
     notes: restored.notes,
     closedAtUtc: restored.closedAtUtc,
   };

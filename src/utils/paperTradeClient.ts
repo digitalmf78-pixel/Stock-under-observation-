@@ -176,8 +176,8 @@ function writePaperVault(payload: PaperVaultPayload): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    // Ignore storage quota errors gracefully
+  } catch (err) {
+    throw new Error(`LocalStorage vault write failed: ${(err as Error).message || 'Quota exceeded or storage unavailable'}`);
   }
 }
 
