@@ -3424,3 +3424,24 @@ Scope: current default-branch source, `src/utils/paperTradeClient.ts` (`writePap
 - Static source-path inspection only. No browser localStorage quota/security exception injection, runtime replay, or automated test execution.
 - No code, tests, UI, data, formulas, thresholds, scanner rules, or trading rules modified. No remediation performed.
 - PTS-05 is distinct from PTS-01/02: PTS-01/02 concern recovery record contents and historical metric recomputation; PTS-05 concerns failure observability when persisting the client-side vault itself.
+
+
+## Paper Trading sync/delete tombstone retention — read-only (2026-12-13)
+
+Scope: current default-branch source `server/paperTradeStore.ts` (`syncPaperTrades()`) and `src/utils/paperTradeClient.ts` (`mergePortfolioIntoVault()`, `removeTradeFromVault()`). Static source inspection only.
+
+### Finding
+
+- **PTS-06 — Bounded delete-tombstone retention can permit stale-backup resurrection (OPEN / CONDITIONAL RISK).**
+  - Server sync merges server and client deleted IDs, then retains only the last 200 via `slice(-200)`.
+  - Browser vault deletion and merge paths also retain only the last 200 deleted IDs.
+  - A stale client backup containing a trade whose deletion tombstone has aged out could be submitted after more than 200 later deletions. If that ID is no longer present in server tombstones or server trades, the sync path may treat the stale client record as client-only and restore it (subject to normal restore validation/allocation rules).
+  - Classification: OPEN / CONDITIONAL. This requires a specific sequence: more than 200 retained/deletion IDs, an older stale client backup, and a later sync after the relevant tombstone has been pruned. No reproduction or production occurrence established.
+
+### Related behavior reviewed
+- When a client tombstone matches an existing server trade, the server filters that trade and persists the merged tombstone set if the trade count changes.
+- A client tombstone for an ID absent from server trades does not itself prove a data-loss issue; the material risk is expiry of a previously relevant tombstone before an old backup is presented.
+
+### Verification boundaries
+- Static source inspection only; no 201+ deletion sequence, stale backup replay, or automated tests executed.
+- No production code, tests, data, UI, formulas, scanner rules, or trading rules modified. No remediation performed.
