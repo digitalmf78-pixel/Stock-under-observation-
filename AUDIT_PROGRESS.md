@@ -2835,3 +2835,17 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Existing test file contains a Turnaround Top test for the 2-quarter run-rate / baseline-PE distinction, but the above basis metadata cases are not currently covered in the inspected test source.
 - Scope boundary: TT-01 only. No source code or test code changed; no tests, typecheck, lint, full suite, or build run. No formula, threshold, or stock-selection rule changed.
 - Audit status remains **13 findings (TT-13 provisional), 0 production fixes started, 0 production fixes completed, 0 tests run**. Next: finish read-only review of Turnaround Top's API/UI data representation and confirm no additional missing EPS/PE basis display before proposing the final TT-01 implementation sequence.
+
+
+### TT-01 — additional UI/API wording check (read-only; 2026-12-13)
+
+- Rechecked the API route and valuation display after the basis plan:
+  - `server.ts` route comment describes the evaluator as “Effective TTM EPS * Peak PE”; this is an internal comment, but it repeats the same inaccurate assumption.
+  - The UI reset button is labelled “Live TTM EPS / PE”. It clears both manual input fields and returns to the backend's automatic selection; that automatic EPS may be two-quarter annualized, reported TTM, or latest-quarter annualized. “Live TTM” therefore overstates what the reset action guarantees.
+  - The target-price line correctly displays the actual arithmetic `effectiveEps × peakPeRatio = topTargetPrice`; retain this numeric identity, but pair it with the EPS-basis label and, separately if desired, the Peak-PE basis. Do not infer the Peak-PE basis from the EPS basis.
+- TT-01 implementation checklist now includes:
+  1. Basis-aware EPS caption.
+  2. Basis-aware reset wording (e.g. “Reset to automatic EPS / PE” rather than “Live TTM”).
+  3. Correct the misleading API source comment.
+  4. Keep target-price arithmetic and all existing valuation behavior unchanged.
+- No code or test changes made; no tests run. Audit remains 13 findings (TT-13 provisional), 0 production fixes started/completed, 0 tests run. Turnaround Top remains the only active module.
