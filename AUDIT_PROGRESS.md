@@ -3083,3 +3083,12 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a distinct source path from TT-27 (which covers NSE XBRL). It is a confirmed validation gap, not proof of a specific live symbol having a mismatched filing.
 - Safe remediation proposal: when `desiredBasis` is known, require an explicit matching BSE filing basis for EPS candidate eligibility; retain unknown-basis BSE filing data as unverified evidence rather than a basis-matched input. Add tests for known standalone vs unknown/consolidated BSE, known consolidated vs unknown/standalone BSE, and exact match. Do not change EPS formulas, source priority, or stock-selection rules without approval.
 - No production code/test changes; no tests run.
+
+
+### TT-29 — BSE prior-quarter EPS can carry a synthetic estimated period date (confirmed provenance precision gap; 2026-12-13)
+
+- In the NSE XBRL parser's BSE-adjacent logic, when a separate prior-quarter EPS context is unavailable but a half-year cumulative EPS context exists for the current quarter end, the parser derives prior-quarter EPS as half-year cumulative EPS minus current-quarter EPS.
+- The derived value is assigned `epsPrevPeriod` using `new Date(currMs - 92 * 86400000)` rather than the actual prior-quarter reporting-period end from an official context.
+- The resulting ISO date is syntactically valid and can be passed into the shared EPS source snapshot as if it were an exact reporting-period date. This can make provenance/UI period metadata look more precise than the underlying filing supports.
+- The arithmetic may be a valid derivation for a half-year cumulative filing, but the prior-quarter date is estimated, not observed. No specific live-symbol mis-selection has been demonstrated.
+- Safe remediation proposal: retain an explicit derived-period flag and distinguish estimated period date from official context end; do not present the synthetic date as an exact filing period. Preserve the EPS arithmetic and source-selection behavior unless separately approved. Add tests for actual prior-quarter context vs half-year subtraction fallback and ensure the latter is marked estimated. No production code/test changes; no tests run.
