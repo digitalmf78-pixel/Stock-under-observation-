@@ -1110,7 +1110,7 @@ export async function deletePaperTrade(id: string): Promise<PaperPortfolioSummar
     atomicWriteJson(paperTradesPath(), {
       updatedAtUtc: new Date().toISOString(),
       trades: next,
-      deletedIds: Array.from(deletedSet).slice(-200),
+      deletedIds: Array.from(deletedSet),
     });
   });
   return listPaperPortfolioSummary({ fetchLive: true });
@@ -1256,7 +1256,9 @@ export async function syncPaperTrades(options: {
     }
 
     let restored = 0;
-    let changed = clientDeleted.size > 0 && byId.size !== file.trades.length;
+    let changed =
+      (clientDeleted.size > 0 && byId.size !== file.trades.length) ||
+      Array.from(clientDeleted).some((id) => !serverDeleted.has(id));
 
     if (Array.isArray(options.clientTrades)) {
       for (const raw of options.clientTrades) {
@@ -1283,7 +1285,7 @@ export async function syncPaperTrades(options: {
     }
 
     if (changed) {
-      const mergedDeleted = Array.from(new Set([...serverDeleted, ...clientDeleted])).slice(-200);
+      const mergedDeleted = Array.from(new Set([...serverDeleted, ...clientDeleted]));
       const mergedTrades = Array.from(byId.values()).sort((a, b) =>
         b.createdAtUtc.localeCompare(a.createdAtUtc)
       );
