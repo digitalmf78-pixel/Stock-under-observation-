@@ -2947,3 +2947,19 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Normal UI construction only appends values when `Number(value) > 0`, so this is primarily an API/direct-request edge case rather than a demonstrated normal UI path.
 - Safe remediation proposal after audit: determine override presence using the same finite-positive validation used to construct evaluator options, so invalid values neither count as overrides nor suppress refresh. Add route-level tests for malformed, zero, negative, and valid positive query values. This changes no valuation formula or stock-selection rule.
 - No code/test changes; no tests run. Total log: 16 entries including TT-14 withdrawn and TT-13 provisional; production fixes started/completed 0/0; tests run 0.
+
+
+### TT-17 — Scanner snapshot and standalone Turnaround Top API use different EPS eligibility gates (confirmed; 2026-12-13)
+
+- `NsePipeline.getTurnaroundTopEvaluation()` (used by the standalone `/api/stock/:symbol/uturn-top` route) passes quarterly EPS, TTM EPS, trailing P/E and optional manual overrides directly into `evaluateTurnaroundTopConfirmation()`. The evaluator can choose positive 2-quarter annualized EPS first, reported TTM second, or latest-quarter annualized EPS third.
+- Separately, the scanner snapshot builder around `server/nsePipeline.ts` first requires all of:
+  - previous-quarter EPS present,
+  - latest-quarter EPS present and strictly greater than previous-quarter EPS,
+  - reported `epsTtmCurr` present and strictly positive,
+  - trailing P/E present and strictly positive.
+  Only then does it call the same evaluator for `topTurnEval`.
+- The scanner snapshot then assigns `topTurnTarget`, `topTurnDistPct`, and `topTurnStatus` from `topTurnEval`; otherwise these fields are null.
+- Confirmed mismatch scenario: when quarterly EPS is increasing and trailing P/E is valid, but reported TTM EPS is missing/non-positive while the evaluator's 2-quarter annualized EPS is positive, the standalone Top API can calculate a target, while the scanner snapshot suppresses the Top evaluation entirely because its pre-gate requires positive reported TTM EPS.
+- This is a data/eligibility-path inconsistency, not evidence that either path is the intended strategy rule. The standalone evaluator also allows a latest-quarter annualized fallback; the scanner gate does not represent that broader eligibility.
+- Do not silently relax the scanner gate or alter stock-selection behavior. First determine the intended canonical eligibility contract with the user; then add paired regression tests showing the scanner snapshot and standalone endpoint behavior for the same fundamentals.
+- No production code/test changes; no tests run. Audit register now includes 17 entries, with TT-14 withdrawn and TT-13 provisional. Production fixes started/completed: 0/0.
