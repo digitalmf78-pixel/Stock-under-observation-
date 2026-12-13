@@ -3659,3 +3659,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Existing 50 MiB paper-trades file guard remains. Historical tombstones evicted before deployment cannot be reconstructed automatically. No scanner-selection logic, T1/T2/T3, BUY/SELL validation, allocation caps, charges, UI, or live portfolio data was changed.
 - PR #77 was closed as superseded by merged PR #78; it was not merged. Open PR search returned no remaining open PRs at this checkpoint.
 - **Disposition:** PTS-06 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat this audit unless relevant source/dependencies change or a regression is reported.
+
+
+## Paper Trading PTS-08 — server-success / local-backup warning remediation (2026-12-14)
+
+- PR #79 `fix(paper-trade): distinguish server success from browser backup failure` was squash-merged to `main` after exact-head review and Full CI completion. Merge commit: `15d4605e049843421f8097abc9b6e9608b6ca6f2`; PR head: `6b11b7d4613a5ab37f6f73208975562d02d79109`.
+- Full CI run `49151187836` completed SUCCESS: NSE Security Master snapshot validation, Typecheck, Lint, unit/regression tests, application Build, and production server-runner verification all passed. Focused Paper Trading run `49151187688` and EMA21 RSI14 focused run `49151187686` also passed.
+- Exact PR diff was reviewed: three files only — `src/utils/paperTradeClient.ts`, `src/components/PaperTradingPanel.tsx`, and `src/utils/paperTradeClient.test.ts` (191 additions, 22 deletions). Client BUY/SELL and sync paths preserve authoritative server results when local vault persistence fails, surface a separate `localBackupError`, and avoid automatic POST retries. UI applies returned portfolio and shows an amber backup warning instead of generic operation failure/success messaging. Tests cover BUY, SELL, sync, one-request behavior, and server-rejection negative control.
+- No scanner-selection logic, T1/T2/T3, BUY/SELL validation, allocation caps, charges, server mutation semantics, or live portfolio data changed. Browser-rendered component integration remains a separately unexercised validation limitation; client boundary regression tests and Full CI passed.
+- **Disposition:** PTS-08 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless source/dependencies change or a regression is reported.
