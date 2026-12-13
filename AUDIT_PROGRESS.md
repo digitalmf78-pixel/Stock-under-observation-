@@ -3062,3 +3062,14 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a confirmed parser classification gap for explicitly extended-duration headers; no affected live company or actual valuation error has been demonstrated.
 - Safe remediation proposal: preserve header duration/type during parsing and exclude non-12-month periods from ordinary annual FY comparisons/fallbacks unless separately identified as extended-period data. Keep such source data visible with its true duration; do not silently discard or reinterpret it as a normal FY. Add tests for ordinary FY, 18m, TTM, and annotated standalone/consolidated headers. Do not change EPS formulas or stock-selection rules.
 - No production code/test changes; no tests run. This is separate from TT-23, which concerns quarterly TTM sums across non-consecutive or non-quarter headers.
+
+
+### TT-27 — Unknown-basis NSE XBRL filing can be accepted when the selected Screener basis is known (confirmed basis-validation gap; 2026-12-13)
+
+- The fundamentals selector sets `desiredBasis` from the Screener result. When it is `STANDALONE`, it prefers the latest standalone XBRL filing, but if none exists it falls back to `preferredFiling`, which can be a consolidated filing.
+- The XBRL parser returns `basis: 'UNKNOWN'` when neither the XBRL NatureOfReportStandaloneConsolidated tag nor filing description identifies standalone/consolidated.
+- The current `xbrlBasisMatches` condition explicitly accepts an XBRL result when `xbrl.basis === 'UNKNOWN'`, even if `desiredBasis` is known as `STANDALONE` or `CONSOLIDATED`.
+- That unknown-basis XBRL record can therefore be treated as basis-compatible and its quarterly EPS can enter `selectLatestEpsSource()` alongside the known-basis Screener/BSE candidates. The source-selection helper then compares reporting periods without knowing that XBRL basis remains unresolved.
+- This is a confirmed validation gap, not proof that a specific filing or symbol is actually mismatched. The same permissive rule applies in the reverse known-basis direction.
+- Safe remediation proposal: when desired basis is known, require a matching explicit XBRL basis before allowing its EPS or other financial metrics into the selected candidate set; otherwise retain it as unverified evidence, not as a basis-matched input. Preserve current behavior for desiredBasis UNKNOWN only if explicitly approved. Add tests for known standalone vs unknown/consolidated XBRL, known consolidated vs unknown/standalone XBRL, and exact matching basis. Do not change EPS formula or stock-selection rules.
+- No production code/test changes; no tests run.
