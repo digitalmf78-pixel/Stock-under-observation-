@@ -344,6 +344,15 @@ test('PTS-06: server retains all deletion tombstones and rejects stale restores 
     assert.equal(afterStaleSync.deletedIds.length, 201);
     assert.equal(afterStaleSync.deletedIds.includes(staleAgedOutTrade.id), true);
     assert.equal(afterStaleSync.deletedIds.includes(staleRetainedTrade.id), true);
+
+    // A client deletion marker must become durable even if the server never held that trade.
+    await syncPaperTrades({
+      clientTrades: [],
+      deletedIds: ['client-only-deletion-marker'],
+      fetchLive: false,
+    });
+    const afterClientMarkerSync = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+    assert.equal(afterClientMarkerSync.deletedIds.includes('client-only-deletion-marker'), true);
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
