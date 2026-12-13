@@ -3628,3 +3628,23 @@ The previously planned isolated PTS-06 test was implemented in `server/paperTrad
 **Classification update:** PTS-06 is now **CONFIRMED DEFECT / REPRODUCED** for stale client backup resurrection after tombstone eviction. This is no longer merely a conditional risk. The bounded 200-ID retention is the trigger; the test demonstrates a deleted closed trade can re-enter the server trade list after its tombstone ages out. No production code or trading rules were changed. The test exists only on the unmerged PR branch; no merge was performed and no live portfolio file was accessed.
 
 **Next remediation decision:** any production mitigation requires separate explicit authorization. The current test-only PR is not approved for merge until the user reviews the result and decides whether to authorize a scoped remediation.
+
+
+## PTS-06 remediation design review — 2026-12-14 (design only; no implementation authorized)
+
+Reviewed the current server/client sync contract after the isolated regression reproduced stale-backup resurrection. The server accepts `clientTrades` and `deletedIds`; server and client each retain only the last 200 deletion IDs. The sync path rejects a client row only when its ID is present in either retained set. The client sends a local `updatedAtUtc`, but the server sync contract does not use a server-issued portfolio revision or backup-generation token to establish whether the submitted snapshot predates a deletion. Therefore, merely increasing the 200-entry limit or relying on client timestamps would not provide a correctness guarantee for arbitrarily old backups.
+
+**Design requirements for a safe fix:**
+- A deletion must remain authoritative against any stale backup that predates it; it must not silently become eligible for restore solely because 200 later deletions occurred.
+- Preserve legitimate recovery of client-only trades where the server never accepted the trade, including offline-created records if that workflow is supported.
+- Avoid trusting client wall-clock timestamps as ordering authority.
+- Keep the existing four-position / ₹1,00,000 allocation safeguards, SELL recovery semantics, 50 MiB trade-file limit, and current trading rules unchanged.
+- Include migration behavior for existing files and older clients that send only `trades` + `deletedIds`; define a safe compatibility response rather than silently treating old snapshots as current.
+- Add tests for stale snapshots across >200 deletions, recent tombstones, legitimate client-only restore, older-client payloads, restart/persistence, and size-limit behavior.
+
+**Options assessed at design level:**
+1. **Durable deletion ledger (preferred correctness direction):** retain deleted IDs independently of the bounded recent-sync list, with explicit persistence and size/compaction policy. Compaction must be based on a provable client acknowledgement/watermark or a documented backup-expiry contract; time-only or count-only eviction does not protect indefinitely stale backups.
+2. **Server-issued revision / generation protocol:** version authoritative portfolio snapshots and require clients to identify the server revision their backup is based on. The server must distinguish legitimate client-only mutations from stale pre-deletion snapshots. This is stronger long-term protocol design but needs careful handling of offline BUY/SELL/DELETE operations and older clients.
+3. **Simply raise/remove the 200 cap:** not sufficient as a complete guarantee without a storage-growth and old-client policy; removing the cap can also grow the main JSON file toward the existing 50 MiB limit.
+
+**Recommendation:** do not implement a one-line `slice(-200)` removal as the final fix. First specify the deletion-ledger / revision compatibility contract, then implement only after explicit authorization and add the listed integration tests. PTS-06 remains **CONFIRMED DEFECT / REPRODUCED; REMEDIATION NOT STARTED**. No production code, tests, UI, data, scanner logic, or trading rules were changed by this design review. PR #77 remains test-only and unmerged; full CI run 49149184472 was still in progress at the time of review.
