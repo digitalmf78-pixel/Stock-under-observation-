@@ -2667,3 +2667,14 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 4. For each approved fix, record the exact source commit, focused test result, full CI result, merge SHA, and Google AI Studio sync confirmation separately.
 5. At the start of a later chat, read this section first and resume from the “Next exact step”; do not restart completed inspection without a source change or a specific reason.
 
+
+
+### Module Turnaround Top — UI Status / Gates / Verdict consistency audit (2026-12-13)
+
+- Inspected current UI source `src/components/UTurnStrategyMonitor.tsx` (blob SHA `cce32c466c4d2ef4eed6d99ec07e8f8e2e68e8d1`), current type `src/types/trading.ts` (blob SHA `60ab7049586971969863e40e3765bf621907f823`), and evaluator `server/uturn.ts` (blob SHA `97646b877c045b0b656282e70942dc9819254e77`).
+- Confirmed response type contains `zoneTouchDate` and `gates.subsequentTopPass`, but the current UI panel does not directly render either field. The UI shows `triggerDate` beside RVOL and displays a “Subsequent Distribution” count as `rejectedSessionsCount/subsequentSessionsCount`; its sublabel is “Follow-through confirmation”. This means the user sees a count, but not the explicit backend subsequent gate result (PASS / FAIL / N/A), nor a dedicated zone-touch date in that summary panel.
+- UI status banner uses `verdictLabel` / `verdictDetail` and its color is based on `status`. The subsequent distribution count color is also selected from `status`, not from `gates.subsequentTopPass`. Therefore, in the already identified state where `status === CONFIRMED_TOP` but `gates.subsequentTopPass === false`, the count can be red while the underlying explicit follow-through gate is false; no separate gate outcome is exposed to explain the difference.
+- New finding **TT-09**: UI omits explicit `subsequentTopPass` and dedicated `zoneTouchDate` display while labelling the count “Follow-through confirmation”. Required follow-up: display the actual gate as PASS / FAIL / N/A, show the zone-touch date and trigger date distinctly, and keep the status/verdict explanation consistent with the gate. This is a UI transparency / observability correction; do not alter backend trading logic or gate semantics without user approval.
+- No code changes made. No tests run. This was source inspection only.
+- Updated audit count: **9 findings logged (TT-01 through TT-09); 0 fixes started; 0 fixes completed; 0 tests run for these findings**.
+- Next exact step: inspect the rest of the Turnaround Top UI chart/session table and API response mapping to confirm every backend session action/date/count is faithfully represented, including any missing rows or misleading labels. Then consolidate the complete proposed fix checklist before implementation approval.
