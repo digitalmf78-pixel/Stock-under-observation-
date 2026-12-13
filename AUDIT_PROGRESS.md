@@ -3582,3 +3582,18 @@ Re-read `server/paperTradeSync.ts`, `server/paperTradeAllocation.ts`, `src/utils
 - Existing PTS-07 regression asserts gross P&L, charges presence, total charges, net P&L, realized P&L and legacy `rMultiple`, but does **not** individually assert the three fields above.
 
 **Classification:** source assignments are present and calculation path is shared; no calculation defect demonstrated. Keep PTS-07 as **FIX SOURCE VERIFIED / ASSERTION-COVERAGE GAP OPEN** until the three explicit assertions are added and the regression suite passes. This is a test-hardening task only, not a change to formulas or trading behavior. No code/tests changed in this audit. No merge action taken.
+
+
+## PTS-06 tombstone retention — source and test-coverage recheck (2026-12-14)
+
+Read-only review of `server/paperTradeStore.ts`, `server/paperTradeSync.ts`, `server.ts`, `src/utils/paperTradeClient.ts`, and the corresponding Paper Trading tests on `main`.
+
+- Server `deletePaperTrade()` adds the deleted ID to a Set and persists only `Array.from(deletedSet).slice(-200)`.
+- Client `removeTradeFromVault()` does the same for local vault tombstones. `mergePortfolioIntoVault()` and the post-sync local write also cap retained IDs at 200.
+- The API forwards client `deletedIds` to `syncPaperTrades()`. Sync filters current server trades by client tombstones, filters incoming client backup rows against both server and client tombstone sets, then persists only the latest 200 IDs from their union.
+- Therefore, after an older ID ages out of both effective tombstone histories, a stale client backup that still contains that deleted trade and does not carry its deletion marker can be accepted as a missing client-only trade, subject to incoming-record validation and open-trade allocation checks. This is a source-derived conditional resurrection path, not a reproduced runtime incident.
+- Rechecked `server/paperTradeStore.test.ts`, `server/paperTradeSync.test.ts`, and `src/utils/paperTradeClient.test.ts`: no test was found that creates more than 200 deletions and then syncs a stale backup containing an aged-out deleted trade. No test establishes the opposite behavior either.
+
+**Classification:** PTS-06 remains **OPEN — CONFIRMED RETENTION LIMIT / CONDITIONAL STALE-BACKUP RESURRECTION RISK**. The bounded retention is explicit code behavior, but its safety after >200 later deletions is not proven. Required proof test: delete an initial trade, generate enough subsequent unique deletions to evict its ID from both server and client retained sets, then submit a pre-deletion stale backup containing the original trade and assert whether it is restored. Test must use isolated temporary storage and must not touch live portfolio data.
+
+No production code, tests, trading rules, or UI changed. No runtime reproduction, fix, PR, or merge was performed.
