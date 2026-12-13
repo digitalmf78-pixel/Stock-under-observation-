@@ -3648,3 +3648,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 3. **Simply raise/remove the 200 cap:** not sufficient as a complete guarantee without a storage-growth and old-client policy; removing the cap can also grow the main JSON file toward the existing 50 MiB limit.
 
 **Recommendation:** do not implement a one-line `slice(-200)` removal as the final fix. First specify the deletion-ledger / revision compatibility contract, then implement only after explicit authorization and add the listed integration tests. PTS-06 remains **CONFIRMED DEFECT / REPRODUCED; REMEDIATION NOT STARTED**. No production code, tests, UI, data, scanner logic, or trading rules were changed by this design review. PR #77 remains test-only and unmerged; full CI run 49149184472 was still in progress at the time of review.
+
+
+## PTS-06 durable tombstone remediation — merged and CI verified (2026-12-14)
+
+- User explicitly authorized the PTS-06 production remediation and subsequent merge.
+- PR #78 `fix(paper-trade): prevent stale backup resurrection after tombstone eviction` was squash-merged to `main` successfully. Merge commit: `5a6ebfb143a744fc9b0898428ba178a20bf41a89`.
+- Exact PR head validated: `929616c6738134afc173c8ac81f972a0c77c5251`. Full CI run `49149882505` completed SUCCESS, including NSE Security Master validation, Typecheck, Lint, all unit/regression tests, Production Build, and production server-runner installation verification. Paper Trading focused run `49149882420` and EMA21 RSI14 focused audit run `49149882421` also completed SUCCESS on the same PR head.
+- Final PR diff contained exactly `server/paperTradeStore.ts` and `server/paperTradeStore.test.ts`; 74 additions and 4 deletions. Server deletion tombstones are no longer truncated to the latest 200 IDs, newly received client deletion markers are persisted, and regression coverage verifies 201 retained tombstones, rejection of stale backup rows, and persistence of a client-only deletion marker.
+- Existing 50 MiB paper-trades file guard remains. Historical tombstones evicted before deployment cannot be reconstructed automatically. No scanner-selection logic, T1/T2/T3, BUY/SELL validation, allocation caps, charges, UI, or live portfolio data was changed.
+- PR #77 was closed as superseded by merged PR #78; it was not merged. Open PR search returned no remaining open PRs at this checkpoint.
+- **Disposition:** PTS-06 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat this audit unless relevant source/dependencies change or a regression is reported.
