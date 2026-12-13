@@ -2985,3 +2985,14 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This can hide the evaluating state and, together with TT-18, leave the prior result appearing current for longer. The state race is distinct from TT-18's stale-result display.
 - Safe remediation proposal: associate loading updates with the active request (e.g. request sequence/token or effect-local active flag) so an aborted/stale request cannot change loading/error/data state belonging to its replacement. Add a deferred-fetch regression test covering rapid consecutive override changes and out-of-order abort/completion.
 - No production code/test changes; no tests run. Formula and stock-selection behavior unaffected.
+
+
+### TT-20 — Turnaround Top accepts a successful but malformed/empty JSON body as a valid evaluation (confirmed response-validation gap; 2026-12-13)
+
+- `parseJsonResponseSafe<T>()` returns an empty object cast to `T` when an HTTP-success response has an empty body; for non-empty JSON it parses the body but does not validate its shape.
+- The TOP fetch effect assigns that value directly to `topData` as `TurnaroundTopEvaluation`.
+- The render assumes required fields exist: it indexes `TOP_STATUS_STYLE[topData.status]` and calls numeric methods such as `topData.latestClose.toFixed(2)`. An empty object or malformed success payload can therefore throw during rendering rather than display the normal API error state.
+- The same issue applies to syntactically valid JSON with missing/invalid required fields; TypeScript's generic cast is not runtime validation.
+- This is a defensive API/UI data-contract gap. No evidence that the normal server route currently emits malformed success payloads.
+- Safe remediation proposal: validate the Turnaround Top response at the boundary (required status enum, required numeric/date/array fields and nullable fields) before setting state; reject invalid payloads into the existing error UI. Consider changing the shared helper's empty-success behavior only after checking its other callers. Add tests for empty 200, `{}`, unknown status, and a valid payload.
+- No production code/test changes; no tests run. No formulas or stock-selection rules affected.
