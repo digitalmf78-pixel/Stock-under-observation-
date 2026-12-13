@@ -130,6 +130,9 @@ test('PTS-07: recovered closed trade contains complete and consistent financial 
   assert.ok(merged.charges !== null);
   assert.equal(merged.totalChargesInr, 2.33);
   assert.equal(merged.netPnlInr, 97.67);
+  assert.equal(merged.netPnlPct, 9.77);
+  assert.equal(merged.grossRMultiple, 1);
+  assert.equal(merged.netRMultiple, 0.98);
   assert.equal(merged.realizedPnlInr, 97.67);
   assert.equal(merged.rMultiple, 0.98);
 });
