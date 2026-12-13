@@ -2801,3 +2801,37 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Backend calculation already confirmed in `server/uturn.ts`: automatic effective EPS precedence is positive two-quarter annualized EPS, then positive TTM EPS, then positive latest-quarter annualized EPS; manual effective EPS overrides that selection. Therefore the UI label “Effective TTM EPS” is not reliably true for all calculation paths.
 - **TT-01 confirmed as a UI/data-provenance mismatch.** Safe remediation proposal (not implemented): expose a descriptive basis enum and manual-override flag in the evaluation payload, and render the label dynamically (e.g. Reported TTM EPS / 2-quarter annualized EPS / 1-quarter annualized EPS / Manual override). Preserve all calculation precedence and formulas.
 - No code changes made. No tests run. No formulas, thresholds, or stock-selection rules changed.
+
+
+
+### TT-01 — precise metadata and regression-test plan (read-only; 2026-12-13)
+
+- Rechecked current source blobs before planning:
+  - `server/uturn.ts` SHA `97646b877c045b0b656282e70942dc9819254e77`
+  - `src/types/trading.ts` SHA `60ab7049586971969863e40e3765bf621907f823`
+  - `src/components/UTurnStrategyMonitor.tsx` SHA `cce32c466c4d2ef4eed6d99ec07e8f8e2e68e8d1`
+  - `server/uturn.test.ts` SHA `aae96a70194be590716d3b4324f4952436959964`
+- Confirmed the exact automatic `effectiveEps` precedence in the current implementation:
+  1. Positive `customEffectiveEps` (manual EPS override).
+  2. Positive `twoQAnnualized = (epsQPrev + epsQCurr) * 2`.
+  3. Positive reported `epsTtmCurr`.
+  4. Positive `latestQAnnualized = epsQCurr * 4`.
+  5. Otherwise null.
+- Important distinction: `baselineTtmEps` has a different precedence (reported TTM first, then two-quarter annualized, then latest-quarter annualized, then manual EPS fallback). It is used in automatic Peak-PE derivation, not as the selected `effectiveEps`. TT-01 metadata must describe `effectiveEps` using its own precedence and must not conflate these two values.
+- Proposed additive response metadata (not implemented):
+  - `effectiveEpsBasis`: `MANUAL_OVERRIDE` | `TWO_QUARTER_ANNUALIZED` | `REPORTED_TTM` | `LATEST_QUARTER_ANNUALIZED` | `UNAVAILABLE`.
+  - `isManualEffectiveEpsOverride`: true only when a valid positive `customEffectiveEps` was actually selected.
+  - Basis is selected from the same predicates/order as the existing `effectiveEps` expression; do not duplicate or subtly alter the arithmetic.
+- UI proposal (not implemented): replace the static “Effective TTM EPS” caption with a basis-aware caption. For example: “Manual EPS Override”, “2-Quarter Annualized EPS”, “Reported TTM EPS”, “1-Quarter Annualized EPS”, or “Effective EPS Unavailable”. Keep the numeric input and target calculation unchanged.
+- Override edge case: a Peak-PE-only manual override sets the existing combined `hasCustomOverride` gate, but does **not** make EPS manual. The EPS basis flag must remain the automatic EPS basis and `isManualEffectiveEpsOverride` must remain false. The separate EPS-jump-gate behavior remains TT-02 and is not to be changed as part of TT-01.
+- Regression cases required before marking TT-01 fixed:
+  1. Positive two-quarter annualized EPS and positive reported TTM both present → basis is `TWO_QUARTER_ANNUALIZED` (current effective-EPS precedence).
+  2. Two-quarter annualized value non-positive, reported TTM positive → `REPORTED_TTM`.
+  3. Two-quarter annualized and reported TTM unavailable/non-positive, latest quarter positive → `LATEST_QUARTER_ANNUALIZED`.
+  4. Valid positive manual EPS override → `MANUAL_OVERRIDE`, with displayed effective value equal to the override.
+  5. No valid positive candidate and no manual override → `UNAVAILABLE`.
+  6. Peak-PE-only override → automatic EPS basis remains unchanged; manual EPS flag false.
+  7. Existing target-price identity remains `effectiveEps * peakPeRatio`; all prior numeric outputs remain unchanged for the same inputs.
+- Existing test file contains a Turnaround Top test for the 2-quarter run-rate / baseline-PE distinction, but the above basis metadata cases are not currently covered in the inspected test source.
+- Scope boundary: TT-01 only. No source code or test code changed; no tests, typecheck, lint, full suite, or build run. No formula, threshold, or stock-selection rule changed.
+- Audit status remains **13 findings (TT-13 provisional), 0 production fixes started, 0 production fixes completed, 0 tests run**. Next: finish read-only review of Turnaround Top's API/UI data representation and confirm no additional missing EPS/PE basis display before proposing the final TT-01 implementation sequence.
