@@ -2704,3 +2704,20 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - No code changes made. No tests run. Source inspection only.
 - Updated register: **12 findings (TT-01 through TT-12); 0 fixes started; 0 fixes completed; 0 tests run**.
 - Next exact step: inspect source-field construction for each DailyBhavRow (volume, delivery quantity, delivery percentage, duplicate/conflict handling and series selection) on the Turnaround Top pipeline, then consolidate all findings into a final proposed remediation checklist. Preserve the current strategy rules unless the user explicitly approves a rule change.
+
+
+### Module Turnaround Top — Bhavcopy source-field and series integrity audit (2026-12-13)
+
+- Inspected `server/nsePipeline.ts` parser `parseBhavcopyFileIntoHistory()` (blob SHA `9ad087a0ab315129457a85dc8ab4d88e231c5a97`), parser helpers in the same file, and the Turnaround Top evaluator path.
+- Source-field parsing observed:
+  - OHLC / previous close / average price: positive finite values only; invalid or zero values become null.
+  - Total traded quantity, turnover and trades: finite non-negative values only; invalid values become null.
+  - Delivery quantity: finite non-negative values only; invalid values become null.
+  - Delivery percentage: finite values in the inclusive 0..100 range only; out-of-range values become null.
+  - Unknown series rows retain price/volume fields but delivery quantity and percentage are deliberately nulled.
+- Series handling observed: mainboard EQ/BE/BZ are accepted into history; EQ is the eligible mainboard series elsewhere in scanner qualification. Conflicting board evidence (e.g. multiple board series or board plus unsupported series) is marked as a conflict. Exact duplicate EQ rows are ignored; materially different same-date EQ duplicates invalidate the daily bar and null all fields. When an EQ row is already present, a later non-UNKNOWN non-EQ row is ignored. This is protective behavior by source inspection.
+- New finding **TT-13**: parser validates delivery quantity and delivery percentage independently, but the inspected path does not reconcile `DELIV_QTY` against `TTL_TRD_QNTY` and `DELIV_PER` (e.g. check that the reported percentage is consistent with delivery quantity / traded quantity within the source's rounding tolerance, or that delivery quantity does not exceed traded quantity). Therefore individually plausible but mutually inconsistent source fields could still enter history and feed the Turnaround Top delivery trigger. This is a data-integrity gap to verify against official NSE file conventions and representative raw rows before deciding a safe validation rule; do not silently discard data or alter trigger thresholds.
+- Scope note: the audit has inspected the parser and evaluator source but has not replayed actual retained Bhavcopy files or compared source rows to official NSE originals. No real-world mismatch is claimed.
+- No code changes made. No tests run. Source inspection only.
+- Updated register: **13 findings (TT-01 through TT-13); 0 fixes started; 0 fixes completed; 0 tests run**.
+- Next exact step: inspect the actual Bhavcopy archive files available in the repository/runtime and the corresponding official NSE schema/rounding conventions, if available, to determine whether TT-13 is an actual data defect or a missing defensive validation. Then consolidate Turnaround Top findings and proposed fixes without changing any strategy rule.
