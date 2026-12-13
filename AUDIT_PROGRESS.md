@@ -3141,3 +3141,12 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Follow-up inspection traced the production caller path in `server/nsePipeline.ts`: XBRL filing CSV records are grouped by symbol, then each symbol's list is explicitly sorted by `publicationDate` descending before `getXbrlFilingsForSymbol()` returns it.
 - `fetchTrustedIndianFundamentals()` uses `Array.find()`, but on this production path the first matching filing is the newest by publication date. Therefore the earlier claim that production may choose an older filing due to unsorted input is not established; TT-34 is withdrawn and must not be counted as an active defect.
 - No code or tests changed. This correction is audit-register documentation only.
+
+
+### TT-35 — Conflicting NSE XBRL reporting-basis evidence resolves in favour of “Consolidated” (confirmed parser precedence gap; 2026-12-13)
+
+- In `fetchAndParseNseXbrl()`, the parser derives `natureMatch` from the XBRL `NatureOfReportStandaloneConsolidated` fact and separately reads the filing-description text.
+- The current basis expression returns `CONSOLIDATED` if either the XML nature fact contains “consol” OR the external filing description contains “consolidated”; only if that combined condition is false does it consider “standalone”.
+- Therefore contradictory evidence (for example, XML explicitly says Standalone while filing description says Consolidated) is silently classified as CONSOLIDATED. It does not produce a conflict/unknown state. This is a deterministic parser behaviour; no current production filing with contradictory metadata has yet been demonstrated.
+- Potential downstream consequence: when Screener's desired basis is CONSOLIDATED, the contradictory filing may pass the basis compatibility check and contribute EPS/other metrics despite the XML's explicit standalone nature. This is distinct from TT-27/28, which concern UNKNOWN basis being accepted against a known basis, and TT-33, which concerns context entity/dimensional scope.
+- Safe remediation proposal: treat explicit XML nature and filing-description basis as separate evidence; when both are present and disagree, mark the filing basis CONFLICT/UNVERIFIED and block it from basis-sensitive metric selection until resolved. Preserve source priority, formulas, and stock-selection rules. Add tests for matching evidence, XML-only evidence, description-only evidence, and both conflict directions. No production code/test changes; no tests run.
