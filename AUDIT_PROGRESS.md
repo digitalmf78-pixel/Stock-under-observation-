@@ -3030,3 +3030,15 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Consequently, a gap or non-quarter duration among the latest headers could allow four numeric EPS values that are not four consecutive quarters to be summed and exposed as TTM EPS. This is a confirmed validation gap; no affected live symbol or incorrect current TTM value has been demonstrated.
 - Safe remediation proposal: classify and validate quarterly header cadence/duration before summing; require four consecutive quarter periods for TTM and the preceding four consecutive quarters for prior TTM, otherwise leave the derived TTM unavailable (without substituting or changing other EPS precedence). Keep any explicit Screener P&L TTM/annual fallback separately identified with its actual basis. Add parser tests for missing quarter, 18-month annotated header, valid four consecutive quarters, and prior-four-quarter gap.
 - No production code/test changes; no tests run. No formulas or stock-selection rules changed.
+
+
+
+### TT-24 — Quarterly EPS valuation panel uses unrounded EPS while backend Turnaround Top rounds inputs to 2 decimals (confirmed conditional precision mismatch; 2026-12-13)
+
+- Screener EPS parsing and the selected EPS payload preserve the parsed numeric value; `epsCurr` / `epsPrev` are not normalized to two decimal places at source assembly.
+- Backend `evaluateTurnaroundTopConfirmation()` applies `round2()` to quarterly EPS and TTM EPS inputs before calculating two-quarter annualized EPS, latest-quarter run-rate, and target.
+- `QuarterlyEpsValuationPanel.tsx` calculates `twoQAnnualizedEps` directly from raw `epsPrev` / `epsCurr` and calculates its TTM-first effective EPS directly from raw `epsTtmCurr`; it does not first apply the backend's two-decimal input rounding.
+- Therefore, if a source supplies EPS with more than two decimal places, the panel's annualized EPS and target can differ from the backend Turnaround Top calculation even though both ultimately display target values to two decimals. For example, raw quarterly EPS values 1.234 and 1.234 produce a raw two-quarter annualized value of 4.936 in the panel, while backend rounds each quarter to 1.23 first and derives 4.92.
+- This is a conditional UI/backend calculation-consistency issue; no live stock with such source precision or actual displayed mismatch has been established.
+- Safe remediation proposal: agree one precision contract and use it consistently in the panel and backend; preferably display source precision separately but calculate using the exact backend-normalized inputs. Add regression tests using EPS values with 3+ decimal places and confirm both views produce the same target. Do not change formula precedence or stock-selection rules.
+- No production code/test changes; no tests run.
