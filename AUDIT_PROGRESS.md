@@ -3325,3 +3325,14 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - In-memory rebuild: clear-before-rebuild behavior traced; TT-48 remains conditional pending loader-failure tests.
 - Batch refresh endpoint and collection-status endpoint were located, but this code review did not execute integration tests or simulate provider/disk failures. Do not label all failure modes runtime-verified.
 - No production code/tests changed; no tests run. Audit documentation only. No strategy/formula/threshold changes.
+
+
+## Fundamental Refresh Lifecycle — corrected classification and test-coverage checkpoint (2026-12-13)
+
+- User supplied the corrected audit report. Classification accepted: TT-45 is the canonical confirmed server response-contract defect; TT-46 is UI confirmation evidence attached to TT-45, not an independent bug; TT-47 and TT-48 remain conditional risks pending failure-injection tests; TT-49 is a duplicate of TT-45/TT-46.
+- No production code, tests, formulas, thresholds, or UI components were changed as part of this checkpoint.
+- Read-only repository test inventory reviewed on main: `package.json` test script runs `tsx --test --test-concurrency=1 server/*.test.ts server/services/*.test.ts src/utils/*.test.ts tests/*.test.ts`.
+- Relevant existing test files inspected: `server/fundamentalProvenance.test.ts`, `server/fundamentalVault.test.ts`, `server/dataStoragePersistence.test.ts`, `server/services/indianStockDataService.test.ts`, `src/utils/fundamentalRefreshNotice.test.ts`, and `server/scannerReloadRoute.test.ts`.
+- Existing coverage includes fundamental provenance/validation, service parsing and cache behavior, file persistence primitives, batch-refresh notice classification, and scanner reload route behavior. These are useful adjacent tests but do not establish the exact requested TT-45 API+UI stale-cache fallback integration, TT-47 pending-buffer exception/persistence failure injection, or TT-48 mid-refresh loader failure/last-known-good state integrity.
+- Dedicated exact tests for TT-45/46, TT-47, and TT-48 were not identified in the inspected test inventory. This is a coverage gap finding, not proof that no indirect test exists anywhere and not proof of runtime data loss or UI failure.
+- No tests were executed in this read-only checkpoint. All three requested test scenarios remain OPEN and must be written and executed before remediation is approved. Preserve existing formulas, thresholds, selection rules, and UI behavior until the user explicitly approves scoped remediation.
