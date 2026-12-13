@@ -2721,3 +2721,20 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - No code changes made. No tests run. Source inspection only.
 - Updated register: **13 findings (TT-01 through TT-13); 0 fixes started; 0 fixes completed; 0 tests run**.
 - Next exact step: inspect the actual Bhavcopy archive files available in the repository/runtime and the corresponding official NSE schema/rounding conventions, if available, to determine whether TT-13 is an actual data defect or a missing defensive validation. Then consolidate Turnaround Top findings and proposed fixes without changing any strategy rule.
+
+
+### Module Turnaround Top — retained Bhavcopy sample verification / TT-13 status (2026-12-13)
+
+- Inspected the repository archive at `data/cache/delivery/`: **220 daily `sec_bhavdata_full_*.csv` files** are present (plus one delivery-streak state CSV). The sampled retained archive dates included 2026-01-21, 2026-07-07 and latest 2026-12-11.
+- Read actual CSV rows from those three retained files, using their header columns `TTL_TRD_QNTY`, `DELIV_QTY`, and `DELIV_PER`. Checked **7,572 EQ rows** in total.
+- Sample verification results:
+  - No EQ row had `DELIV_QTY > TTL_TRD_QNTY`.
+  - No sampled EQ row had missing delivery quantity or percentage.
+  - No row differed from `DELIV_QTY / TTL_TRD_QNTY * 100` by more than 0.015 percentage points.
+  - Maximum observed absolute difference was approximately 0.005 percentage points, consistent with `DELIV_PER` being rounded to two decimal places.
+- Official NSE All Reports page confirms that NSE publishes a Security-wise Delivery Positions report; the sampled full-bhavcopy columns are consistent with the expected delivery ratio. However, this was a sample check against the repository's retained archive, **not a byte-for-byte comparison against separately downloaded official NSE originals**, and it does not cover all 220 files.
+- **TT-13 status refined:** no actual mismatch demonstrated in the 7,572 sampled EQ rows. Keep TT-13 as a **provisional defensive-validation / broader archive verification item**, not a confirmed production defect. Do not implement an extra parser rejection rule based only on the earlier hypothetical example.
+- Read `scripts/sync-bhavcopy-archive.ts`: the archive workflow calls `syncLatestBhavcopiesCatchup(45, { minSessions: 200 })`, audits recent continuity, and prunes to the latest 220 sessions only after recent continuity is complete and the retention guard passes. This supports the intended retention flow by source inspection; the workflow was not executed in this audit step.
+- No production code changes. No tests run. No direct official-vs-archive file comparison executed.
+- Updated evidence status: **13 findings total; TT-13 downgraded to provisional; 0 fixes started; 0 fixes completed; 0 tests run**.
+- Next exact step: consolidate TT-01..TT-13 into a prioritized remediation checklist, separating confirmed UI/data-provenance defects from logic-semantics questions and provisional items. Then identify the exact tests required for each accepted fix. Do not begin fixes or alter any formula/threshold until the audit review and required approvals are complete.
