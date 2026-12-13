@@ -2895,3 +2895,26 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a separate UI/backend consistency finding, not a proposed strategy change. Do not silently add the latest-quarter fallback or unify formulas during audit; first establish the intended authoritative source and whether the panel is informational or used by another decision flow.
 - Recommended safe remediation after audit approval: have the panel consume the same backend evaluation payload/basis metadata rather than maintain a second independent selector; if that is not possible, explicitly label its separate scenario values and reconcile all fallbacks with tests. Preserve existing calculation and stock-selection rules unless the user explicitly approves a rule change.
 - No production code or tests changed; no tests run. Audit total is now **14 findings (TT-13 provisional), 0 production fixes started, 0 production fixes completed, 0 tests run**. Turnaround Top remains the only active module.
+
+
+### TT-14 — correction after full expression trace (2026-12-13)
+
+- **Previous TT-14 claim is withdrawn as incorrect.** The earlier note said the Quarterly EPS Valuation panel omitted Latest-Quarter ×4 as an active-target fallback. That statement missed the indirect fallback through `effectiveTtmEps`.
+- Re-read of `QuarterlyEpsValuationPanel.tsx` confirms:
+  - `effectiveTtmEps` = positive reported TTM EPS, else positive 2-quarter annualized EPS, else positive latest-quarter annualized EPS.
+  - `topTargetTtm` is calculated from `effectiveTtmEps`, so it can in fact represent a 2Q or latest-quarter annualized fallback despite its variable name.
+  - `activeTopTarget = topTarget2Q ?? topTargetTtm`; therefore positive 2Q annualized EPS takes priority, otherwise the fallback chain remains available through `topTargetTtm`.
+  - This automatic target selection is consistent with the backend's automatic effective-EPS precedence (2Q first, then reported TTM, then latest-quarter annualized). No missing latest-quarter target fallback is established.
+  - The Peak-PE helper's TTM-first baseline is also consistent with the backend's separate baseline-TTM EPS precedence. The two selectors serve different purposes and should not be conflated.
+- The panel is rendered from `StockDetailView.tsx` and is an explanatory valuation/strength card; it is not passed into the scanner's stock-selection evaluator as an input. It can still influence manual interpretation, so its displayed labels must be accurate.
+- TT-14 status: **WITHDRAWN — no proven calculation divergence on the claimed fallback path.** Do not implement a fallback change on this basis. The prior TT-14 entry above is retained as audit history; this correction supersedes it.
+
+### TT-15 — Valuation panel labels do not identify the selected EPS basis (confirmed; 2026-12-13)
+
+- `QuarterlyEpsValuationPanel.tsx` computes `effectiveTtmEps` using three possible bases: reported TTM, two-quarter annualized, or latest-quarter annualized.
+- The target breakdown row labels `effectiveTtmEps` as **“TTM 4Q Basis”**, although the value may be 2Q annualized or latest-quarter annualized when reported TTM is not positive.
+- The panel's strength explanation also says **“Based on 2-quarter EPS & Peak P/E”** even when the selected active target is falling back to reported TTM or latest-quarter annualized EPS.
+- This is a confirmed presentation/provenance mismatch. The numeric selection precedence is not itself being changed.
+- Safe remediation proposal (not implemented): expose/derive an explicit basis label for the displayed selected EPS and use it consistently in the target breakdown and strength explanation; keep the alternative scenario rows clearly identified. Do not alter formulas, target selection, or any scanner rule.
+- Current count: **15 logged findings including TT-14 withdrawn and TT-13 provisional; 13 active/provisional findings before TT-15, with TT-14 withdrawn.** Production fixes started/completed: 0/0; tests run: 0.
+- No production code or tests changed in this correction. Only audit documentation is being updated.
