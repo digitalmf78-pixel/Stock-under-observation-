@@ -3134,3 +3134,10 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - The selected filing is therefore the first matching entry in the supplied `xbrlFilings` array. This function does not sort or independently verify that the array is ordered newest-first by financial period/publication date, despite naming the results “latest”.
 - If the caller supplies older filings before newer filings, the parser can evaluate an older XBRL filing even when a newer matching-basis filing is present. The current inspection has not established that the production caller actually supplies an unsorted array or that a live symbol is affected; the gap is the missing ordering contract/defensive validation at this selection point.
 - Safe remediation proposal: sort eligible filings explicitly by validated financial period and publication date (with a documented tie-break), or enforce and test a newest-first input contract. Keep basis choice, EPS formulas, and stock-selection rules unchanged. Add tests with newest-first, oldest-first, same-period/different-publication-date, and invalid/missing dates. No production code/test changes; no tests run.
+
+
+### TT-34 disposition — WITHDRAWN after caller-path verification (2026-12-13)
+
+- Follow-up inspection traced the production caller path in `server/nsePipeline.ts`: XBRL filing CSV records are grouped by symbol, then each symbol's list is explicitly sorted by `publicationDate` descending before `getXbrlFilingsForSymbol()` returns it.
+- `fetchTrustedIndianFundamentals()` uses `Array.find()`, but on this production path the first matching filing is the newest by publication date. Therefore the earlier claim that production may choose an older filing due to unsorted input is not established; TT-34 is withdrawn and must not be counted as an active defect.
+- No code or tests changed. This correction is audit-register documentation only.
