@@ -3159,3 +3159,19 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - The XML body is checked for minimum length and the literal `xbrli:` marker, but those checks establish only that the response resembles XBRL; they do not authenticate that it is an official NSE filing.
 - The current checked-in filing CSV contains NSE archive URLs in the inspected sample, so this is not evidence that a non-NSE URL is presently being used. It is a parser-level trust-boundary gap if a malformed, corrupted, or substituted filing-index row supplies another HTTP(S) URL.
 - Safe remediation proposal: require HTTPS and an explicit approved NSE filing host/path, reject redirects to non-approved hosts (or validate the final response URL), and record a clear unverified-source state for rejected entries. Keep the filing selection, EPS formulas, and stock-selection rules unchanged. Add tests for approved NSE archive host, lookalike domain, unrelated HTTPS host, HTTP downgrade, and redirect to an unapproved host. No production code/test changes; no tests run.
+
+
+### TT-37 — NSE XBRL filing publication-date verification status is loaded but not enforced during filing selection (confirmed validation gap; 2026-12-13)
+
+- `XbrlFiling` carries `publicationDateStatus` and `server/nsePipeline.ts` loads the CSV `PublicationDateStatus` column into each filing record.
+- `fetchTrustedIndianFundamentals()` in `server/indianFundamentals.ts` selects the first consolidated/standalone filing from the incoming newest-first list and fetches it, but does not inspect `publicationDateStatus`. The field is not referenced anywhere in that parser module.
+- Therefore a future filing row marked `UNVERIFIED`, blank, or another non-verified status can still be selected and parsed as filing evidence, with its publication date also participating in the newest-first order supplied by the pipeline.
+- Snapshot check of `outputs/v8_official_financial_results_filings.csv` found 31,107 data rows and all 31,107 currently marked `VERIFIED`; no currently unverified row was found. This is a defensive validation gap, not evidence that an unverified filing currently contaminates fundamentals.
+- Safe remediation proposal: enforce an explicit accepted publication-date status before a filing can be selected as verified evidence; preserve rejected rows for audit/visibility but do not let them win the verified-filing path. Define safe fallback when no verified filing exists. Add tests for VERIFIED, UNVERIFIED, blank/unknown status, and a newer unverified filing alongside an older verified filing. Do not alter EPS formulas, source priority among verified filings, or stock-selection rules. No production code/test changes; no tests run.
+
+### Reporting-period cross-check note (2026-12-13; no additional finding opened)
+
+- The checked CSV has valid ISO `FinancialPeriodEnd` and `PublicationDate` values in all 31,107 rows; no row has financial period end later than publication date.
+- All rows in this snapshot are marked `VERIFIED`. The filing URL host is `nsearchives.nseindia.in` for all 31,107 rows.
+- URL filename timestamps do not consistently equal the CSV publication date in a small number of historical records. The filename timestamp's exact semantic meaning was not established, so it was not treated as proof of a publication-date defect.
+- Direct XML retrieval was not available in this inspection, so the CSV `FinancialPeriodEnd` could not be compared against the actual XBRL context end date. This remains an unverified cross-check, not a confirmed defect.
