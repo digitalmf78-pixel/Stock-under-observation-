@@ -2849,3 +2849,32 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
   3. Correct the misleading API source comment.
   4. Keep target-price arithmetic and all existing valuation behavior unchanged.
 - No code or test changes made; no tests run. Audit remains 13 findings (TT-13 provisional), 0 production fixes started/completed, 0 tests run. Turnaround Top remains the only active module.
+
+
+### TT-03 — EPS field-level source and freshness trace (read-only; 2026-12-13)
+
+- Rechecked current source blobs:
+  - `server/indianFundamentals.ts` SHA `fd25b5cb15067795dbd2dc48294101aaadf00821`
+  - `server/nsePipeline.ts` SHA `9ad087a0ab315129457a85dc8ab4d88e231c5a97`
+  - `src/types/trading.ts` SHA `60ab7049586971969863e40e3765bf621907f823`
+  - `server/fundamentalProvenance.test.ts` SHA `5d563341f2cd8813b7a78872eb49a9ee0837f567`
+- Quarterly EPS source selection:
+  - `selectLatestEpsSource()` chooses the newest valid reporting period across Screener.in, BSE Official Filing, and NSE XBRL; same-period tie priority is Screener, then BSE, then NSE.
+  - Current and prior quarterly EPS are selected as a pair from the same source/period snapshot.
+  - Existing tests already cover newest-period selection, same-source current/prior pairing, same-period tie behavior, invalid dates, and non-finite EPS.
+- TTM EPS source path:
+  - The assembled `IndianFundamentalsPayload` assigns `epsTtmCurr` and `epsTtmPrev` only from `scr?.epsTtmCurr` / `scr?.epsTtmPrev`.
+  - BSE and NSE XBRL may supply the selected quarterly EPS pair, but the payload does not select/attach their TTM EPS to these fields.
+  - The payload's aggregate `sources` and `source` strings list available providers; they do not identify which provider supplied each EPS field.
+- Provenance loss:
+  - The selected quarterly source object is reduced to numeric `epsCurr`, `epsPrev`, and their period strings; `selectedEps.source` is not retained in the payload.
+  - `FundamentalProfile` has general `source`, `fundamentalSources`, `financialPeriodEnd`, and `lastUpdatedUtc`, but no separate `epsCurrSource`, `epsPrevSource`, `epsTtmCurrSource`, `epsTtmPrevSource`, per-field retrieval timestamp, or TTM-specific reporting period.
+  - Consequently a profile can say multiple sources are present without showing which one supplied the EPS values used by Turnaround Top.
+- Retained-value merge:
+  - `nsePipeline.ts` merges EPS using nullish fallback (e.g. `rec.epsCurr ?? baseForMetrics.epsCurr`, and the same pattern for TTM EPS). This intentionally retains an older non-null EPS when a refresh does not supply a replacement.
+  - In the same merged profile, `lastUpdatedUtc` is updated from `rec.fetchedAtUtc` / `rec.asOfDate` even when an individual EPS field falls back to the prior profile value. Thus `lastUpdatedUtc` is a profile refresh timestamp, not proof that every EPS field was refreshed at that time.
+  - The existing freshness classification uses a best reporting-period date and profile-level source context; it does not establish per-EPS-field age.
+- Existing test coverage is useful for source-selection integrity but does not cover persistence of per-field EPS provenance through payload assembly and nullish merge, nor stale retained EPS beside a newer profile refresh timestamp.
+- **TT-03 remains a confirmed field-level provenance/freshness transparency gap.** This inspection does not prove a particular live stock currently has stale EPS; it proves the response model cannot distinguish refreshed EPS from a retained fallback value or identify the supplying source per field.
+- Safe follow-up proposal (not implemented): retain source, period, reporting basis, and field-level fetched/retained status for quarterly EPS and TTM EPS separately; ensure profile refresh timestamps are not presented as EPS field refresh timestamps. Keep all existing source-selection and fallback behavior unchanged unless separately approved.
+- No production code or tests changed; no tests run. Audit remains **13 findings (TT-13 provisional), 0 production fixes started, 0 production fixes completed, 0 tests run**.
