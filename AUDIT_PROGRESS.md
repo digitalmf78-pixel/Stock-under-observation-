@@ -3052,3 +3052,13 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Therefore a value sourced from the latest annual diluted EPS may be treated/displayed as TTM EPS, potentially mixing annual and quarterly/TTM reporting bases. This is a confirmed semantic/provenance gap; no specific symbol-level valuation error has been demonstrated.
 - Safe remediation proposal: preserve the annual EPS value and its period as a distinct source/basis (e.g. `ANNUAL_REPORTED`) rather than silently identifying it as TTM; keep existing valuation precedence/behavior unchanged until the user approves any basis-selection change. Add tests where quarterly TTM and P&L TTM are absent but annual diluted EPS exists, and verify basis/period remain explicit through API and UI.
 - No production code/test changes; no tests run. No formula or stock-selection rules changed.
+
+
+### TT-26 — Annual statement parser accepts extended-duration `18m` headers as annual FY columns (confirmed period-type validation gap; 2026-12-13)
+
+- `periodHeaderToIso()` explicitly accepts headers such as `Mar 2009 18m` and reduces them to a month-end ISO date; it does not return or preserve the duration annotation.
+- Annual statement selection builds `fyHeaders` by filtering P&L headers through `periodHeaderToIso()`, then reads those columns into `annualYears` and stores the EPS row as `dilutedEps` for that year.
+- Consequently, a P&L header annotated `18m` can enter the annual FY history and be treated as an ordinary annual diluted EPS observation. If the quarterly-derived TTM and P&L TTM fallback are unavailable, this annualYears[0].dilutedEps value can then flow into `epsTtmCurr` under TT-25's fallback path.
+- This is a confirmed parser classification gap for explicitly extended-duration headers; no affected live company or actual valuation error has been demonstrated.
+- Safe remediation proposal: preserve header duration/type during parsing and exclude non-12-month periods from ordinary annual FY comparisons/fallbacks unless separately identified as extended-period data. Keep such source data visible with its true duration; do not silently discard or reinterpret it as a normal FY. Add tests for ordinary FY, 18m, TTM, and annotated standalone/consolidated headers. Do not change EPS formulas or stock-selection rules.
+- No production code/test changes; no tests run. This is separate from TT-23, which concerns quarterly TTM sums across non-consecutive or non-quarter headers.
