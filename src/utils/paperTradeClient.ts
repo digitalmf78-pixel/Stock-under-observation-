@@ -181,6 +181,10 @@ function writePaperVault(payload: PaperVaultPayload): void {
   }
 }
 
+function getLocalBackupErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : 'Browser backup could not be updated.';
+}
+
 function notifyPortfolioUpdated(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('paper-portfolio-updated'));
@@ -337,20 +341,26 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
 export async function syncAndLoadPaperPortfolio(options?: {
   live?: boolean;
   forceSync?: boolean;
-}): Promise<{ portfolio: PaperPortfolioSummary; restoredCount: number }> {
+}): Promise<{ portfolio: PaperPortfolioSummary; restoredCount: number; localBackupError?: string }> {
   const vault = readPaperVault();
   const liveFlag = options?.live !== false;
 
   if (!hasAdminToken() && !options?.forceSync) {
     const res = await fetch(`/api/paper-trades?live=${liveFlag ? '1' : '0'}`);
     const portfolio = await parseJsonResponseSafe<PaperPortfolioSummary>(res);
+    let localBackupError: string | undefined;
     if (Array.isArray(portfolio.trades)) {
-      mergePortfolioIntoVault(portfolio.trades);
+      try {
+        mergePortfolioIntoVault(portfolio.trades);
+      } catch (err) {
+        localBackupError = getLocalBackupErrorMessage(err);
+      }
     }
     notifyPortfolioUpdated();
     return {
       portfolio,
       restoredCount: 0,
+      ...(localBackupError ? { localBackupError } : {}),
     };
   }
 
@@ -371,15 +381,21 @@ export async function syncAndLoadPaperPortfolio(options?: {
   const portfolio = json.portfolio as PaperPortfolioSummary;
   const serverIds = new Set(portfolio.trades.map((t) => t.id));
   // Persist authoritative merged trades to vault (and clear deletedIds already acknowledged)
-  writePaperVault({
-    updatedAtUtc: new Date().toISOString(),
-    trades: portfolio.trades.map(stripMarks).filter((trade): trade is PaperTrade => trade !== null),
-    deletedIds: vault.deletedIds.filter((id) => serverIds.has(id)).slice(-200),
-  });
+  let localBackupError: string | undefined;
+  try {
+    writePaperVault({
+      updatedAtUtc: new Date().toISOString(),
+      trades: portfolio.trades.map(stripMarks).filter((trade): trade is PaperTrade => trade !== null),
+      deletedIds: vault.deletedIds.filter((id) => serverIds.has(id)).slice(-200),
+    });
+  } catch (err) {
+    localBackupError = getLocalBackupErrorMessage(err);
+  }
   notifyPortfolioUpdated();
   return {
     portfolio,
     restoredCount: Number(json.restoredCount) || 0,
+    ...(localBackupError ? { localBackupError } : {}),
   };
 }
 
@@ -400,7 +416,7 @@ export async function executePaperBuy(payload: {
   notes?: string;
   setupMetadata?: PaperTradeSetupMetadata | null;
   preferLive?: boolean;
-}): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary }> {
+}): Promise<{ trade: PaperTrade; portfolio: PaperPortfolioSummary; localBackupError?: string }> {
   const res = await authFetch('/api/paper-trades/buy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -410,9 +426,17 @@ export async function executePaperBuy(payload: {
     trade: PaperTrade;
     portfolio: PaperPortfolioSummary;
   }>(res);
-  mergePortfolioIntoVault(json.portfolio?.trades || [], json.trade);
+  let localBackupError: string | undefined;
+  try {
+    mergePortfolioIntoVault(json.portfolio?.trades || [], json.trade);
+  } catch (err) {
+    localBackupError = getLocalBackupErrorMessage(err);
+  }
   notifyPortfolioUpdated();
-  return json;
+  return {
+    ...json,
+    ...(localBackupError ? { localBackupError } : {}),
+  };
 }
 
 export async function executePaperSell(
