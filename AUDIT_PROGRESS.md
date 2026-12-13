@@ -3375,3 +3375,34 @@ Scope: commit `bf33e80cb04c3df5525b4d2823ac2a2ee77f12bf`, files `src/utils/paper
 - Fundamental Refresh statuses remain unchanged: TT-45 confirmed; TT-46 UI impact evidence; TT-47/TT-48 open conditional pending genuine failure injection.
 - `TT45TEST` remains in the live fundamental override JSON; no cleanup performed.
 - Paper Trading audit remains read-only and separate from the scanner audit.
+
+
+## Paper Trading persistence, client vault and recovery-path audit — read-only (2026-12-13)
+
+Scope: `server/paperTradePersistence.ts`, `server/paperTradeSync.ts`, `server/paperTradeStore.ts`, `src/utils/paperTradeClient.ts`, `src/utils/paperTradeClientStats.ts`, and adjacent tests at commit `bf33e80cb04c3df5525b4d2823ac2a2ee77f12bf`. Source inspection only; no tests executed.
+
+### Findings
+
+1. **PTS-01 — Client-closed-trade recovery does not persist the new charge breakdown (confirmed recovery-path omission).**
+   - `mergeClientClosedPaperTrade()` converts a server OPEN record to CLOSED and copies exit facts, `realizedPnlInr`, `realizedPnlPct`, `rMultiple`, notes and close timestamp.
+   - It does not copy `grossPnlInr`, `grossPnlPct`, `totalChargesInr`, `charges`, `netPnlInr`, `netPnlPct`, `grossRMultiple` or `netRMultiple` from the validated restored record.
+   - The later store sanitizer recalculates these values from the current default assumptions when reading, so this is not proven to blank the immediate UI after reload; it does mean the recovery write omits the persisted breakdown/snapshot.
+   - Classification: CONFIRMED incomplete recovery persistence; overlaps PTC-05 historical-assumption snapshot risk. The dedicated server rollback + client SELL recovery scenario is not covered by the inspected tests.
+
+2. **PTS-02 — Browser vault also recalculates rather than preserving stored charge facts (confirmed behavior; overlaps PTC-05).**
+   - `sanitizePaperTradeVaultRecord()` recomputes closed-trade metrics from entry/exit/quantity using current defaults and returns a new record containing those computed values; it does not preserve stored charge breakdown or a configuration/effective-date snapshot.
+   - `readPaperVault()`, `stripMarks()`, and `mergePortfolioIntoVault()` use this sanitizer, so vault read/merge cycles re-derive historical net results.
+   - Classification: CONFIRMED behavior; historical result drift remains conditional on charge assumptions changing.
+
+3. **PTS-03 — Recovery-path test coverage gap.**
+   - Existing inspected tests cover malformed closed trades, open-trade allocation restore, close persistence/reload, and client sanitizer calculations.
+   - No inspected test directly exercises `mergeClientClosedPaperTrade()` with a server-rolled-back SELL and asserts the recovered stored record's gross/charge/net fields.
+   - Classification: TEST GAP; not an independently reproduced runtime defect.
+
+4. **PTS-04 — File-size guard.**
+   - Paper-trade serialization enforces a 50 MiB cap using UTF-8 byte length before persistence. This matches the repository's stated 50 MB data-file ceiling; no issue observed in this source path.
+
+### Verification boundaries
+- Read-only source/test inspection; no runtime tests, simulated rollback, browser localStorage run, or server persistence replay performed.
+- No production code, tests, UI, formulas, thresholds, scanner selection rules or data files modified. No remediation performed.
+- PTC-05 remains the canonical historical-assumption snapshot issue; PTS-01/02 are concrete persistence paths demonstrating why that limitation matters.
