@@ -3571,3 +3571,14 @@ Based on the verified call sequence in `src/utils/paperTradeClient.ts` and `src/
 
 ### Scope safeguards
 No changes to trading rules, BUY/SELL validation, allocation, portfolio caps, charge formulas, scanner selection, or server mutation semantics. No automatic retry or new feature. Keep the fix limited to correct result/error classification and UI state reporting. PTS-08 remains **OPEN — remediation not started** pending explicit user approval and a reproducible regression test plan.
+
+
+## PTS-07 remaining assertion review — 2026-12-14
+
+Re-read `server/paperTradeSync.ts`, `server/paperTradeAllocation.ts`, `src/utils/paperTradeCharges.ts`, and `server/paperTradeSync.test.ts` on `main`.
+
+- `mergeClientClosedPaperTrade()` obtains a `PaperTradeRealizedMetrics` result from `calculatePaperTradeRealizedMetrics()` and explicitly assigns `netPnlPct`, `grossRMultiple`, and `netRMultiple` to the returned closed trade.
+- The shared calculation defines `netPnlPct = netPnlInr / buyCapital * 100`; `grossRMultiple = (exitPrice - entryPrice) / riskPerShare`; `netRMultiple = netPnlInr / totalRiskInr`, rounded to paise/2 decimal places. For the existing regression fixture (entry ₹100, quantity 10, stop ₹90, exit ₹110, net P&L ₹97.67), expected values are `netPnlPct = 9.77`, `grossRMultiple = 1`, `netRMultiple = 0.98`.
+- Existing PTS-07 regression asserts gross P&L, charges presence, total charges, net P&L, realized P&L and legacy `rMultiple`, but does **not** individually assert the three fields above.
+
+**Classification:** source assignments are present and calculation path is shared; no calculation defect demonstrated. Keep PTS-07 as **FIX SOURCE VERIFIED / ASSERTION-COVERAGE GAP OPEN** until the three explicit assertions are added and the regression suite passes. This is a test-hardening task only, not a change to formulas or trading behavior. No code/tests changed in this audit. No merge action taken.
