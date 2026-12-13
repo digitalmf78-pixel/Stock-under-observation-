@@ -2692,3 +2692,15 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - No code changes made. No tests run. This was source inspection only.
 - Updated register: **11 findings (TT-01 through TT-11); 0 fixes started; 0 fixes completed; 0 tests run**.
 - Next exact step: inspect data semantics for per-session RVOL and delivery baselines, including missing/null values and calendar-session alignment, to ensure the values displayed in each row are the exact values used by the evaluator. Then finish the Turnaround Top audit and consolidate the fix plan.
+
+
+### Module Turnaround Top — per-session RVOL / delivery baseline audit (2026-12-13)
+
+- Inspected `server/uturn.ts` (SHA `97646b877c045b0b656282e70942dc9819254e77`) and `server/technicalIndicators.ts` (SHA `b3ecc43efdd55dc9a2dc9f9749a31bc70aeb0adb`).
+- RVOL path: Turnaround Top builds an NSE trading-session calendar via `resolveUturnMarketSessionDates()`, calls `calculateMarketAlignedRvolSeries(history, marketSessionDates, 20)`, and maps results by date. The technical indicator aligns volume across the full NSE session grid; missing dates become null, conflicting duplicate-date volume invalidates that date, zero current volume returns null, and any missing/invalid prior session in the 20-session window keeps RVOL null. This is conservative and calendar-aligned; PASS by source inspection. No test execution performed in this step.
+- Delivery baseline path differs: `avgDelivSeries` averages available non-null `delivPer` values from up to the prior 20 valid symbol rows, excludes null values, and returns null only if fewer than two valid prior values exist. It does not use the NSE calendar grid or require 20 valid observations.
+- New finding **TT-12**: backend/UI call this value “20D Avg” even when the average may be based on fewer than 20 prior delivery observations (minimum two) and may span more than 20 market sessions if symbol rows are missing. Required follow-up: expose the actual sample count and baseline window/as-of date; label partial baselines accurately and decide an explicit data-sufficiency rule with user approval before changing calculation behavior. Do not silently change thresholds or formula.
+- Combined with TT-10, per-session delivery classification is not fully auditable in UI because the baseline used for each row is not returned/displayed; the user cannot verify why a delivery >=50% may still qualify as “low” relative to prior average.
+- No code changes made. No tests run. Source inspection only.
+- Updated register: **12 findings (TT-01 through TT-12); 0 fixes started; 0 fixes completed; 0 tests run**.
+- Next exact step: inspect source-field construction for each DailyBhavRow (volume, delivery quantity, delivery percentage, duplicate/conflict handling and series selection) on the Turnaround Top pipeline, then consolidate all findings into a final proposed remediation checklist. Preserve the current strategy rules unless the user explicitly approves a rule change.
