@@ -2778,3 +2778,13 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Tests run for these findings: **0**.
 - No strategy/formula/threshold changes authorized.
 - Next: finish the read-only audit by confirming the full delivery archive date/file integrity and then present this prioritized checklist for implementation sequencing. One module remains active: Turnaround Top.
+
+
+### Module Turnaround Top — full retained archive file/date integrity check (2026-12-13)
+
+- Enumerated all files in `data/cache/delivery/` and checked the 220 expected daily `sec_bhavdata_full_DDMMYYYY.csv` files against `data/inputs/nse_trading_calendar.json`.
+- Archive coverage from **2026-01-21 through 2026-12-11**: **220 files present / 220 expected NSE sessions** in that interval.
+- Missing expected sessions: **0**. Unexpected/non-session dates: **0**. Duplicate filename dates: **0**. Zero-byte daily CSVs: **0**. File sizes were all non-zero (approximately 349 KB to 408 KB).
+- This confirms filename/date coverage and non-empty file presence against the repository's current NSE calendar. It does not prove every CSV's contents are authentic or internally correct; only the three-file / 7,572-EQ-row delivery arithmetic sample described above was checked.
+- **Archive date/file continuity: PASS by repository metadata and calendar comparison.** No production changes or test runs.
+- Audit register now contains the consolidated remediation checklist. Current status remains 13 findings (TT-13 provisional), 0 fixes, 0 tests run. Next: present the consolidated findings and then, after the user's direction, proceed with non-rule-changing remediation one item at a time. No other module is to be started before Turnaround Top is resolved.
