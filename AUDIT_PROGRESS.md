@@ -2996,3 +2996,13 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a defensive API/UI data-contract gap. No evidence that the normal server route currently emits malformed success payloads.
 - Safe remediation proposal: validate the Turnaround Top response at the boundary (required status enum, required numeric/date/array fields and nullable fields) before setting state; reject invalid payloads into the existing error UI. Consider changing the shared helper's empty-success behavior only after checking its other callers. Add tests for empty 200, `{}`, unknown status, and a valid payload.
 - No production code/test changes; no tests run. No formulas or stock-selection rules affected.
+
+
+### TT-21 — Turnaround Top summary omits the backend breakout-session count (confirmed UI observability gap; 2026-12-13)
+
+- `TurnaroundTopEvaluation` includes `breakoutSessionsCount`; the evaluator computes it from subsequent sessions whose action is `TOP_BREAKOUT`.
+- `UTurnStrategyMonitor.tsx` does not reference `breakoutSessionsCount` anywhere in its rendered TOP view.
+- The summary card shows only `rejectedSessionsCount / subsequentSessionsCount` as “Rejected”. Therefore users cannot see how many later sessions were classified as breakouts from the summary, despite the backend already returning that count.
+- This is a presentation/completeness gap, not proof of an incorrect count or selection formula. The detailed session table does show each session's action, but the summary omits the aggregate breakout count.
+- Safe remediation proposal: expose the backend-provided breakout count in the summary (and clearly distinguish rejected, breakout, and other/neutral sessions). Do not recompute counts in the UI and do not change evaluator rules. Add a UI test with a mixed set of rejected, breakout and neutral sessions.
+- No production code/test changes; no tests run.
