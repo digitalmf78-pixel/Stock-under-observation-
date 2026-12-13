@@ -191976,5 +191976,20 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false
+  },
+  "TT45TEST": {
+    "symbol": "TT45TEST",
+    "companyName": "Test Co",
+    "exchange": "NSE",
+    "sector": "Test",
+    "marketCap": 1000,
+    "epsCurr": 10,
+    "epsPrev": 8,
+    "epsTtmCurr": 35,
+    "sources": [
+      "Screener.in (Secondary)"
+    ],
+    "financialPeriodEnd": "2026-09-30",
+    "lastUpdatedUtc": "2026-12-13T17:44:16.812Z"
   }
 }

@@ -5,6 +5,7 @@ import type {
   PaperTradeSetupMetadata,
 } from '../types/trading';
 import { authFetch, hasAdminToken } from './authClient';
+import { calculatePaperTradeNetMetrics } from './paperTradeCharges';
 import { parseJsonResponseSafe } from './safeJsonFetch';
 
 const VAULT_STORAGE_KEY = 'nse_scanner_paper_vault_v1';
@@ -99,18 +100,9 @@ export function sanitizePaperTradeVaultRecord(raw: unknown): PaperTrade | null {
     closedAtUtc = t.closedAtUtc;
   }
 
-  const realizedPnlInr =
+  const metrics =
     status === 'CLOSED' && exitPrice !== null
-      ? Number(((exitPrice - entryPrice) * quantity).toFixed(2))
-      : null;
-  const realizedPnlPct =
-    status === 'CLOSED' && exitPrice !== null
-      ? Number((((exitPrice - entryPrice) / entryPrice) * 100).toFixed(2))
-      : null;
-  const riskPerShare = stopLoss !== null && entryPrice > stopLoss ? entryPrice - stopLoss : null;
-  const rMultiple =
-    status === 'CLOSED' && exitPrice !== null && riskPerShare !== null && riskPerShare > 0
-      ? Number(((exitPrice - entryPrice) / riskPerShare).toFixed(2))
+      ? calculatePaperTradeNetMetrics(entryPrice, quantity, exitPrice, stopLoss)
       : null;
   const sector = typeof t.sector === 'string' && t.sector.trim() ? t.sector.trim().slice(0, 80) : 'Unclassified';
   const strategyTag =
@@ -136,9 +128,17 @@ export function sanitizePaperTradeVaultRecord(raw: unknown): PaperTrade | null {
     exitDate,
     exitPrice,
     exitPriceSource: status === 'CLOSED' ? exitPriceSource : null,
-    realizedPnlInr,
-    realizedPnlPct,
-    rMultiple,
+    grossPnlInr: metrics?.grossPnlInr ?? null,
+    grossPnlPct: metrics?.grossPnlPct ?? null,
+    totalChargesInr: metrics?.totalChargesInr ?? null,
+    charges: metrics?.charges ?? null,
+    netPnlInr: metrics?.netPnlInr ?? null,
+    netPnlPct: metrics?.netPnlPct ?? null,
+    grossRMultiple: metrics?.grossRMultiple ?? null,
+    netRMultiple: metrics?.netRMultiple ?? null,
+    realizedPnlInr: metrics?.realizedPnlInr ?? null,
+    realizedPnlPct: metrics?.realizedPnlPct ?? null,
+    rMultiple: metrics?.rMultiple ?? null,
     notes,
     setupMetadata,
     createdAtUtc: t.createdAtUtc,
@@ -269,11 +269,20 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
   }));
   const openTrades = marked.filter((t) => t.status === 'OPEN');
   const closedTrades = marked.filter((t) => t.status === 'CLOSED');
-  const wins = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
-  const losses = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
-  const totalRealizedPnlInr = Number(
-    closedTrades.reduce((acc, t) => acc + (t.realizedPnlInr ?? 0), 0).toFixed(2)
+  const totalGrossPnlInr = Number(
+    closedTrades.reduce((acc, t) => acc + (t.grossPnlInr ?? t.realizedPnlInr ?? 0), 0).toFixed(2)
   );
+  const totalChargesInr = Number(
+    closedTrades.reduce((acc, t) => acc + (t.totalChargesInr ?? t.charges?.totalCharges ?? 0), 0).toFixed(2)
+  );
+  const netRealizedPnlInr = Number(
+    closedTrades.reduce((acc, t) => acc + (t.netPnlInr ?? t.realizedPnlInr ?? 0), 0).toFixed(2)
+  );
+  const totalRealizedPnlInr = netRealizedPnlInr;
+
+  const wins = closedTrades.filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) > 0).length;
+  const losses = closedTrades.filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) <= 0).length;
+
   const openCapitalInr = Number(
     openTrades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0).toFixed(2)
   );
@@ -281,12 +290,12 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
     closedTrades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0).toFixed(2)
   );
   const grossWin = closedTrades
-    .filter((trade) => (trade.realizedPnlInr ?? 0) > 0)
-    .reduce((sum, trade) => sum + (trade.realizedPnlInr ?? 0), 0);
+    .filter((trade) => (trade.netPnlInr ?? trade.realizedPnlInr ?? 0) > 0)
+    .reduce((sum, trade) => sum + (trade.netPnlInr ?? trade.realizedPnlInr ?? 0), 0);
   const grossLoss = Math.abs(
     closedTrades
-      .filter((trade) => (trade.realizedPnlInr ?? 0) < 0)
-      .reduce((sum, trade) => sum + (trade.realizedPnlInr ?? 0), 0)
+      .filter((trade) => (trade.netPnlInr ?? trade.realizedPnlInr ?? 0) < 0)
+      .reduce((sum, trade) => sum + (trade.netPnlInr ?? trade.realizedPnlInr ?? 0), 0)
   );
   const profitFactor = grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : null;
   const profitFactorIsInfinite = grossLoss === 0 && grossWin > 0;
@@ -300,6 +309,9 @@ export function buildFallbackPortfolioFromTrades(trades: PaperTrade[]): PaperPor
       wins,
       losses,
       winRatePct: closedTrades.length > 0 ? Number(((wins / closedTrades.length) * 100).toFixed(1)) : null,
+      totalGrossPnlInr,
+      totalChargesInr,
+      netRealizedPnlInr,
       totalRealizedPnlInr,
       totalUnrealizedPnlInr: 0,
       netPnlInr: totalRealizedPnlInr,

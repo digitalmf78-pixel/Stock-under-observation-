@@ -124,22 +124,33 @@ test('optional supplied prices distinguish blank from invalid zero/negative/non-
   assert.throws(() => resolveOptionalPositivePrice(Number.NaN, 'stop-loss'), /stop-loss must be finite and greater than zero/);
 });
 
-test('realized paper trade metrics consistently calculate long P&L and R multiple', () => {
-  assert.deepEqual(calculatePaperTradeRealizedMetrics(100, 10, 110, 90), {
-    realizedPnlInr: 100,
-    realizedPnlPct: 10,
-    rMultiple: 1,
-  });
-  assert.deepEqual(calculatePaperTradeRealizedMetrics(100, 10, 90, 90), {
-    realizedPnlInr: -100,
-    realizedPnlPct: -10,
-    rMultiple: -1,
-  });
-  assert.deepEqual(calculatePaperTradeRealizedMetrics(100, 10, 110, null), {
-    realizedPnlInr: 100,
-    realizedPnlPct: 10,
-    rMultiple: null,
-  });
+test('realized paper trade metrics consistently calculate long gross P&L, NSE delivery charges, and net P&L', () => {
+  const win = calculatePaperTradeRealizedMetrics(100, 10, 110, 90);
+  assert.equal(win.grossPnlInr, 100);
+  assert.equal(win.grossPnlPct, 10);
+  assert.equal(win.grossRMultiple, 1);
+  assert.equal(win.totalChargesInr, 2.33);
+  assert.equal(win.netPnlInr, 97.67);
+  assert.equal(win.netPnlPct, 9.77);
+  assert.equal(win.netRMultiple, 0.98);
+  assert.equal(win.realizedPnlInr, 97.67);
+  assert.equal(win.realizedPnlPct, 9.77);
+  assert.equal(win.rMultiple, 0.98);
+
+  const loss = calculatePaperTradeRealizedMetrics(100, 10, 90, 90);
+  assert.equal(loss.grossPnlInr, -100);
+  assert.equal(loss.grossPnlPct, -10);
+  assert.equal(loss.grossRMultiple, -1);
+  assert.ok(loss.totalChargesInr > 0);
+  assert.equal(loss.netPnlInr, Number((-100 - loss.totalChargesInr).toFixed(2)));
+  assert.ok(loss.netPnlInr < -100);
+
+  const noSl = calculatePaperTradeRealizedMetrics(100, 10, 110, null);
+  assert.equal(noSl.grossPnlInr, 100);
+  assert.equal(noSl.grossRMultiple, null);
+  assert.equal(noSl.netRMultiple, null);
+  assert.equal(noSl.netPnlInr, 97.67);
+
   assert.throws(() => calculatePaperTradeRealizedMetrics(100, 1.5, 110, 90), /valid positive prices and whole-share quantity/);
 });
 

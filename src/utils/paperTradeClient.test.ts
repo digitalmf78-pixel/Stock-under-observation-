@@ -110,7 +110,10 @@ test('browser vault sanitizer rejects closed trades without complete valid exit 
   assert.equal(validClosed.exitDate, '2026-12-05');
   assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ ...validClosed, exitDate: '2026-11-30' })), null);
   assert.equal(sanitizePaperTradeVaultRecord(makeTrade({ ...validClosed, closedAtUtc: '2026-11-30T09:00:00.000Z' })), null);
-  assert.equal(validClosed.realizedPnlInr, 100);
-  assert.equal(validClosed.realizedPnlPct, 10);
-  assert.equal(validClosed.rMultiple, 1);
+  assert.equal(validClosed.grossPnlInr, 100);
+  assert.equal(validClosed.totalChargesInr, 2.33);
+  assert.equal(validClosed.netPnlInr, 97.67);
+  assert.equal(validClosed.realizedPnlInr, 97.67);
+  assert.equal(validClosed.realizedPnlPct, 9.77);
+  assert.equal(validClosed.rMultiple, 0.98);
 });

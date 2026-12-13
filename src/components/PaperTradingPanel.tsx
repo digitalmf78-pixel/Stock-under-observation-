@@ -736,6 +736,10 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                       : 'N/A (incomplete marks)'}
                   </strong>
                 </div>
+                <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500 pt-1 border-t border-slate-100">
+                  <span>Gross: {todaysPnlSummary.grossPnlInr !== null ? `${(todaysPnlSummary.grossPnlInr ?? 0) >= 0 ? '+' : ''}₹${todaysPnlSummary.grossPnlInr.toFixed(2)}` : '—'}</span>
+                  <span>Costs: {todaysPnlSummary.totalChargesInr !== null ? `₹${todaysPnlSummary.totalChargesInr.toFixed(2)}` : '—'}</span>
+                </div>
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-md p-3">
@@ -863,10 +867,32 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     : '—'}
                 </span>
               </div>
-              <div className="mt-2 font-mono text-[11px] text-slate-600 flex items-center justify-between">
-                <span>Open: ₹{stats.openCapitalInr.toLocaleString('en-IN')}</span>
-                <span>Realized: ₹{stats.totalRealizedPnlInr.toLocaleString('en-IN')}</span>
+              <div className="mt-2 font-mono text-[11px] text-slate-600 space-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span>Open: ₹{stats.openCapitalInr.toLocaleString('en-IN')}</span>
+                  <span>Net: ₹{stats.totalRealizedPnlInr.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <span>Gross: ₹{(stats.totalGrossPnlInr ?? stats.totalRealizedPnlInr).toLocaleString('en-IN')}</span>
+                  <span>Costs: -₹{(stats.totalChargesInr ?? 0).toLocaleString('en-IN')}</span>
+                </div>
               </div>
+            </div>
+          </div>
+
+          {/* Statutory Transaction Costs & Audit Transparency Disclosure */}
+          <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-medium text-slate-800">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span>NSE Cash Delivery Costs Audited</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-500 font-mono text-[10px]">
+              <span>STT: 0.1% Buy + 0.1% Sell</span>
+              <span>NSE: 0.00297%</span>
+              <span>SEBI: ₹10/Cr</span>
+              <span>Stamp Duty: 0.015% (Buy)</span>
+              <span>GST: 18% (excl. STT/Stamp)</span>
+              <span className="text-slate-700 font-medium">Brokerage: ₹0 (Discount Delivery)</span>
             </div>
           </div>
 
@@ -883,9 +909,10 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                       <th className="py-2 px-3.5">Strategy</th>
                       <th className="py-2 px-3 text-right">Executed (C / O)</th>
                       <th className="py-2 px-3 text-right">Win Rate</th>
-                      <th className="py-2 px-3 text-right">Avg Profit %</th>
-                      <th className="py-2 px-3 text-right">ROI %</th>
+                      <th className="py-2 px-3 text-right">Gross P&amp;L ₹</th>
+                      <th className="py-2 px-3 text-right">Charges ₹</th>
                       <th className="py-2 px-3 text-right">Net P&amp;L ₹</th>
+                      <th className="py-2 px-3 text-right">ROI %</th>
                       <th className="py-2 px-3.5 text-right" title="∞ means there are no loss trades yet; Profit Factor is undefined when gross loss is zero">Profit Factor</th>
                     </tr>
                   </thead>
@@ -894,7 +921,8 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                       const roiPos = (s.roiPct ?? 0) >= 0;
                       const displayedStrategyPnl = s.openMtmComplete ? s.netPnlInr : s.realizedPnlInr;
                       const netPos = displayedStrategyPnl >= 0;
-                      const avgPos = (s.avgReturnPct ?? 0) >= 0;
+                      const grossPnl = s.totalGrossPnlInr ?? s.realizedPnlInr;
+                      const grossPos = grossPnl >= 0;
                       return (
                         <tr key={s.strategyTag} className="hover:bg-slate-50/70">
                           <td className="py-2 px-3.5 font-sans font-semibold text-slate-900">
@@ -910,17 +938,23 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                             {s.winRatePct !== null ? `${s.winRatePct}%` : '—'}
                           </td>
                           <td
-                            className={`py-2 px-3 text-right font-semibold ${
-                              s.avgReturnPct === null
-                                ? 'text-slate-400'
-                                : avgPos
-                                  ? 'text-emerald-700'
-                                  : 'text-rose-700'
+                            className={`py-2 px-3 text-right font-medium ${
+                              grossPos ? 'text-emerald-700' : 'text-rose-700'
                             }`}
                           >
-                            {s.avgReturnPct !== null
-                              ? `${s.avgReturnPct >= 0 ? '+' : ''}${s.avgReturnPct}%`
-                              : '—'}
+                            {grossPos ? '+' : ''}₹{grossPnl.toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-2 px-3 text-right text-slate-500">
+                            -₹{(s.totalChargesInr ?? 0).toLocaleString('en-IN')}
+                          </td>
+                          <td
+                            className={`py-2 px-3 text-right font-semibold ${
+                              netPos ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {s.openMtmComplete
+                              ? `${netPos ? '+' : ''}₹${s.netPnlInr.toLocaleString('en-IN')}`
+                              : `Realized: ₹${s.realizedPnlInr.toLocaleString('en-IN')}`}
                           </td>
                           <td
                             className={`py-2 px-3 text-right font-semibold ${
@@ -932,15 +966,6 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                             }`}
                           >
                             {s.roiPct !== null ? `${s.roiPct >= 0 ? '+' : ''}${s.roiPct}%` : '—'}
-                          </td>
-                          <td
-                            className={`py-2 px-3 text-right font-semibold ${
-                              netPos ? 'text-emerald-700' : 'text-rose-700'
-                            }`}
-                          >
-                            {s.openMtmComplete
-                              ? `${netPos ? '+' : ''}₹${s.netPnlInr.toLocaleString('en-IN')}`
-                              : `Realized only: ₹${s.realizedPnlInr.toLocaleString('en-IN')}`}
                           </td>
                           <td className="py-2 px-3.5 text-right text-slate-700">
                             {s.profitFactorIsInfinite ? '∞' : s.profitFactor !== null ? s.profitFactor : '—'}
@@ -1345,13 +1370,16 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <div className={`text-right font-mono font-semibold ${pos ? 'text-emerald-700' : 'text-rose-700'}`}>
-                          <div>
+                        <div className={`text-right font-mono ${pos ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          <div className="font-semibold">
                             {pos ? '+' : ''}₹{t.realizedPnlInr?.toFixed(2) ?? '—'}
                           </div>
                           <div className="text-[10px]">
                             ({pos ? '+' : ''}
                             {t.realizedPnlPct?.toFixed(2) ?? '—'}%)
+                          </div>
+                          <div className="text-[9px] text-slate-500 font-normal">
+                            Gross: {((t.grossPnlInr ?? t.realizedPnlInr ?? 0) >= 0 ? '+' : '')}₹{(t.grossPnlInr ?? t.realizedPnlInr ?? 0).toFixed(2)} · Costs: ₹{(t.totalChargesInr ?? t.charges?.totalCharges ?? 0).toFixed(2)}
                           </div>
                         </div>
                         <button
@@ -1374,7 +1402,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     <th className="py-2 px-2.5">Session</th>
                     <th className="py-2 px-2.5 text-right">Qty</th>
                     <th className="py-2 px-2.5 text-right">Entry → Exit</th>
-                    <th className="py-2 px-2.5 text-right">Realized P&amp;L</th>
+                    <th className="py-2 px-2.5 text-right" title="Net Realized P&L = Gross P&L - Applicable NSE Cash Delivery Charges & Taxes">Net Realized P&amp;L</th>
                     <th className="py-2 px-2.5 text-right">R-Mult</th>
                     <th className="py-2 px-3 text-right">Del</th>
                   </tr>
@@ -1418,13 +1446,21 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         <td className="py-2 px-3 text-right">
                           ₹{t.entryPrice.toFixed(2)} → ₹{t.exitPrice?.toFixed(2) ?? '—'}
                         </td>
-                        <td
-                          className={`py-2 px-3 text-right font-semibold ${
-                            pos ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {pos ? '+' : ''}₹{t.realizedPnlInr?.toFixed(2) ?? '—'} ({pos ? '+' : ''}
-                          {t.realizedPnlPct?.toFixed(2) ?? '—'}%)
+                        <td className="py-2 px-3 text-right">
+                          <div
+                            className={`font-semibold ${
+                              pos ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {pos ? '+' : ''}₹{t.realizedPnlInr?.toFixed(2) ?? '—'} ({pos ? '+' : ''}
+                            {t.realizedPnlPct?.toFixed(2) ?? '—'}%)
+                          </div>
+                          <div
+                            className="text-[10px] text-slate-500 font-mono"
+                            title={t.charges?.assumptionsDisclosed?.join(' · ') || `Costs: ₹${(t.totalChargesInr ?? t.charges?.totalCharges ?? 0).toFixed(2)}`}
+                          >
+                            Gross: {((t.grossPnlInr ?? t.realizedPnlInr ?? 0) >= 0 ? '+' : '')}₹{(t.grossPnlInr ?? t.realizedPnlInr ?? 0).toFixed(2)} · Costs: ₹{(t.totalChargesInr ?? t.charges?.totalCharges ?? 0).toFixed(2)}
+                          </div>
                         </td>
                         <td className="py-2 px-3 text-right text-slate-700">
                           {t.rMultiple !== null
@@ -1548,13 +1584,16 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <div className={`text-right font-mono font-semibold ${pos ? 'text-emerald-700' : 'text-rose-700'}`}>
-                          <div>
+                        <div className={`text-right font-mono ${pos ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          <div className="font-semibold">
                             {pos ? '+' : ''}₹{t.realizedPnlInr?.toFixed(2) ?? '—'}
                           </div>
                           <div className="text-[10px]">
                             ({pos ? '+' : ''}
                             {t.realizedPnlPct?.toFixed(2) ?? '—'}%)
+                          </div>
+                          <div className="text-[9px] text-slate-500 font-normal">
+                            Gross: {((t.grossPnlInr ?? t.realizedPnlInr ?? 0) >= 0 ? '+' : '')}₹{(t.grossPnlInr ?? t.realizedPnlInr ?? 0).toFixed(2)} · Costs: ₹{(t.totalChargesInr ?? t.charges?.totalCharges ?? 0).toFixed(2)}
                           </div>
                         </div>
                         <button
@@ -1577,7 +1616,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     <th className="py-2 px-2.5">Symbol / Strategy</th>
                     <th className="py-2 px-2.5 text-right">Qty</th>
                     <th className="py-2 px-2.5 text-right">Entry → Exit</th>
-                    <th className="py-2 px-2.5 text-right">Realized P&amp;L</th>
+                    <th className="py-2 px-2.5 text-right" title="Net Realized P&L = Gross P&L - Applicable NSE Cash Delivery Charges & Taxes">Net Realized P&amp;L</th>
                     <th className="py-2 px-2.5 text-right">R-Mult</th>
                     <th className="py-2 px-2.5">Notes</th>
                     <th className="py-2 px-3 text-right">Del</th>
@@ -1630,13 +1669,21 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                         <td className="py-2 px-3 text-right whitespace-nowrap">
                           ₹{t.entryPrice.toFixed(2)} → ₹{t.exitPrice?.toFixed(2) ?? '—'}
                         </td>
-                        <td
-                          className={`py-2 px-3 text-right font-semibold whitespace-nowrap ${
-                            pos ? 'text-emerald-700' : 'text-rose-700'
-                          }`}
-                        >
-                          {pos ? '+' : ''}₹{t.realizedPnlInr?.toFixed(2) ?? '—'} ({pos ? '+' : ''}
-                          {t.realizedPnlPct?.toFixed(2) ?? '—'}%)
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <div
+                            className={`font-semibold ${
+                              pos ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {pos ? '+' : ''}₹{t.realizedPnlInr?.toFixed(2) ?? '—'} ({pos ? '+' : ''}
+                            {t.realizedPnlPct?.toFixed(2) ?? '—'}%)
+                          </div>
+                          <div
+                            className="text-[10px] text-slate-500 font-mono"
+                            title={t.charges?.assumptionsDisclosed?.join(' · ') || `Costs: ₹${(t.totalChargesInr ?? t.charges?.totalCharges ?? 0).toFixed(2)}`}
+                          >
+                            Gross: {((t.grossPnlInr ?? t.realizedPnlInr ?? 0) >= 0 ? '+' : '')}₹{(t.grossPnlInr ?? t.realizedPnlInr ?? 0).toFixed(2)} · Costs: ₹{(t.totalChargesInr ?? t.charges?.totalCharges ?? 0).toFixed(2)}
+                          </div>
                         </td>
                         <td className="py-2 px-3 text-right text-slate-700">
                           {t.rMultiple !== null

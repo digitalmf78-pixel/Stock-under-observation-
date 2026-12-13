@@ -6,6 +6,9 @@ export function isPositiveRealizedPaperPnl(realizedPnlInr: number | null): boole
 }
 
 export interface TodayPaperPnlSummary {
+  grossPnlInr: number | null;
+  totalChargesInr: number | null;
+  netPnlInr: number | null;
   realizedPnlInr: number | null;
   realizedRoiPct: number | null;
   openMtmInr: number | null;
@@ -21,8 +24,8 @@ export function summarizeTodayPaperPnl(
   openMtmComplete: boolean
 ): TodayPaperPnlSummary {
   const realizedFactsValid = closedToday.every((trade) =>
-    trade.realizedPnlInr !== null &&
-    Number.isFinite(trade.realizedPnlInr) &&
+    (trade.netPnlInr !== null || trade.realizedPnlInr !== null) &&
+    Number.isFinite(trade.netPnlInr ?? trade.realizedPnlInr) &&
     Number.isFinite(trade.entryPrice) &&
     trade.entryPrice > 0 &&
     Number.isFinite(trade.quantity) &&
@@ -32,12 +35,27 @@ export function summarizeTodayPaperPnl(
   const capitalFactsValid = closedToday.every((trade) =>
     Number.isFinite(trade.entryPrice * trade.quantity) && trade.entryPrice * trade.quantity > 0
   );
-  const realizedPnlInr =
+
+  const grossPnlInr =
     closedToday.length === 0
       ? 0
       : realizedFactsValid
-        ? Number(closedToday.reduce((sum, trade) => sum + (trade.realizedPnlInr as number), 0).toFixed(2))
+        ? Number(closedToday.reduce((sum, trade) => sum + (trade.grossPnlInr ?? trade.realizedPnlInr as number), 0).toFixed(2))
         : null;
+  const totalChargesInr =
+    closedToday.length === 0
+      ? 0
+      : realizedFactsValid
+        ? Number(closedToday.reduce((sum, trade) => sum + (trade.totalChargesInr ?? trade.charges?.totalCharges ?? 0), 0).toFixed(2))
+        : null;
+  const netPnlInr =
+    closedToday.length === 0
+      ? 0
+      : realizedFactsValid
+        ? Number(closedToday.reduce((sum, trade) => sum + (trade.netPnlInr ?? trade.realizedPnlInr as number), 0).toFixed(2))
+        : null;
+
+  const realizedPnlInr = netPnlInr;
   const realizedCapitalInr =
     closedToday.length > 0 && capitalFactsValid
       ? closedToday.reduce((sum, trade) => sum + trade.entryPrice * trade.quantity, 0)
@@ -58,6 +76,9 @@ export function summarizeTodayPaperPnl(
         : null;
 
   return {
+    grossPnlInr,
+    totalChargesInr,
+    netPnlInr,
     realizedPnlInr,
     realizedRoiPct,
     openMtmInr,

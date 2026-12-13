@@ -81,10 +81,12 @@ test('incoming paper-trade sync requires complete validated exit facts for close
   assert.equal(cleaned.exitPrice, 110);
   assert.equal(cleaned.exitPriceSource, 'MANUAL');
   assert.equal(cleaned.exitDate, '2026-12-05');
-  assert.equal(cleaned.closedAtUtc, '2026-12-05T10:00:00.000Z');
-  assert.equal(cleaned.realizedPnlInr, 100);
-  assert.equal(cleaned.realizedPnlPct, 10);
-  assert.equal(cleaned.rMultiple, 1);
+  assert.equal(cleaned.grossPnlInr, 100);
+  assert.equal(cleaned.totalChargesInr, 2.33);
+  assert.equal(cleaned.netPnlInr, 97.67);
+  assert.equal(cleaned.realizedPnlInr, 97.67);
+  assert.equal(cleaned.realizedPnlPct, 9.77);
+  assert.equal(cleaned.rMultiple, 0.98);
 
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitPriceSource: null })), null);
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitDate: 'bad-date' })), null);
@@ -266,7 +268,10 @@ test('Paper SELL preserves capped entry and exit notes and remains valid in the 
     const closed = await closePaperSellTrade('long-notes', { exitPrice: 110, notes: 'x'.repeat(300) });
     assert.equal(closed.trade.status, 'CLOSED');
     assert.equal(closed.trade.exitPriceSource, 'MANUAL');
-    assert.equal(closed.trade.realizedPnlInr, 100);
+    assert.equal(closed.trade.grossPnlInr, 100);
+    assert.equal(closed.trade.totalChargesInr, 2.33);
+    assert.equal(closed.trade.netPnlInr, 97.67);
+    assert.equal(closed.trade.realizedPnlInr, 97.67);
     assert.equal(closed.portfolio.stats.profitFactor, null);
     assert.equal(closed.portfolio.byStrategy[0].profitFactor, null);
     assert.equal(closed.portfolio.stats.profitFactorIsInfinite, true);
@@ -278,7 +283,8 @@ test('Paper SELL preserves capped entry and exit notes and remains valid in the 
 
     const reloaded = await listPaperPortfolioSummary({ fetchLive: false });
     assert.equal(reloaded.trades[0].notes.length, 600);
-    assert.equal(reloaded.trades[0].realizedPnlInr, 100);
+    assert.equal(reloaded.trades[0].grossPnlInr, 100);
+    assert.equal(reloaded.trades[0].realizedPnlInr, 97.67);
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(temporaryRoot, { recursive: true, force: true });

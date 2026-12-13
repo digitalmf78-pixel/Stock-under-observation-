@@ -2197,6 +2197,44 @@ export interface LiveStockQuote {
 
 export type PaperTradeStatus = 'OPEN' | 'CLOSED';
 
+export interface PaperTradeChargesBreakdown {
+  buyTurnover: number;
+  sellTurnover: number;
+  totalTurnover: number;
+  brokerage: number;
+  stt: number;
+  exchangeTxnCharges: number;
+  sebiCharges: number;
+  stampDuty: number;
+  gst: number;
+  dpCharges: number;
+  totalCharges: number;
+  buySideCharges?: number;
+  sellSideCharges?: number;
+  buyLeg?: {
+    brokerage: number;
+    stt: number;
+    exchangeTxnCharges: number;
+    sebiCharges: number;
+    stampDuty: number;
+    gst: number;
+    dpCharges: number;
+    total: number;
+  };
+  sellLeg?: {
+    brokerage: number;
+    stt: number;
+    exchangeTxnCharges: number;
+    sebiCharges: number;
+    stampDuty: number;
+    gst: number;
+    dpCharges: number;
+    total: number;
+  };
+  brokerageModel?: string;
+  assumptionsDisclosed?: string[];
+}
+
 export interface PaperTrade {
   id: string;
   symbol: string;
@@ -2212,6 +2250,18 @@ export interface PaperTrade {
   exitDate: string | null;
   exitPrice: number | null;
   exitPriceSource: 'LIVE_YAHOO' | 'NSE_EOD' | 'MANUAL' | null;
+  /** Gross price difference: (exitPrice - entryPrice) * quantity */
+  grossPnlInr?: number | null;
+  grossPnlPct?: number | null;
+  /** Total transaction costs & statutory taxes */
+  totalChargesInr?: number | null;
+  charges?: PaperTradeChargesBreakdown | null;
+  /** Net P&L = Gross P&L - totalCharges */
+  netPnlInr?: number | null;
+  netPnlPct?: number | null;
+  grossRMultiple?: number | null;
+  netRMultiple?: number | null;
+  /** Realized P&L: set to Net P&L for closed positions */
   realizedPnlInr: number | null;
   realizedPnlPct: number | null;
   rMultiple: number | null;
@@ -2262,6 +2312,9 @@ export interface PaperStrategyStat {
   winRatePct: number | null;
   capitalDeployedInr: number;
   closedCapitalInr: number;
+  totalGrossPnlInr?: number;
+  totalChargesInr?: number;
+  netRealizedPnlInr?: number;
   realizedPnlInr: number;
   unrealizedPnlInr: number;
   netPnlInr: number;
@@ -2282,6 +2335,9 @@ export interface PaperPortfolioSummary {
     wins: number;
     losses: number;
     winRatePct: number | null;
+    totalGrossPnlInr?: number;
+    totalChargesInr?: number;
+    netRealizedPnlInr?: number;
     totalRealizedPnlInr: number;
     totalUnrealizedPnlInr: number;
     netPnlInr: number;

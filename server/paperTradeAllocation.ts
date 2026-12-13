@@ -130,41 +130,35 @@ export function resolveOptionalPositivePrice(raw: unknown, label: string): numbe
   return Number(value.toFixed(2));
 }
 
+import {
+  calculatePaperTradeNetMetrics,
+  type NseDeliveryChargesConfig,
+  type PaperTradeChargesBreakdown,
+} from '../src/utils/paperTradeCharges.ts';
+
 export interface PaperTradeRealizedMetrics {
+  grossPnlInr: number;
+  grossPnlPct: number;
+  totalChargesInr: number;
+  charges: PaperTradeChargesBreakdown;
+  netPnlInr: number;
+  netPnlPct: number;
+  grossRMultiple: number | null;
+  netRMultiple: number | null;
   realizedPnlInr: number;
   realizedPnlPct: number;
   rMultiple: number | null;
 }
 
-/** Calculate long equity trade P&L consistently at close and during client-record restoration. */
+/** Calculate long equity trade gross and net P&L with NSE cash delivery charges. */
 export function calculatePaperTradeRealizedMetrics(
   entryPrice: number,
   quantity: number,
   exitPrice: number,
-  stopLoss: number | null
+  stopLoss: number | null,
+  chargesConfig?: Partial<NseDeliveryChargesConfig>
 ): PaperTradeRealizedMetrics {
-  if (
-    !Number.isFinite(entryPrice) ||
-    entryPrice <= 0 ||
-    !Number.isFinite(quantity) ||
-    quantity <= 0 ||
-    !Number.isInteger(quantity) ||
-    !Number.isFinite(exitPrice) ||
-    exitPrice <= 0
-  ) {
-    throw new Error('Paper trade realized metrics require valid positive prices and whole-share quantity.');
-  }
-  const realizedPnlInr = Number(((exitPrice - entryPrice) * quantity).toFixed(2));
-  const realizedPnlPct = Number((((exitPrice - entryPrice) / entryPrice) * 100).toFixed(2));
-  const riskPerShare =
-    stopLoss !== null && Number.isFinite(stopLoss) && stopLoss > 0 && entryPrice > stopLoss
-      ? entryPrice - stopLoss
-      : null;
-  const rMultiple =
-    riskPerShare !== null && riskPerShare > 0
-      ? Number(((exitPrice - entryPrice) / riskPerShare).toFixed(2))
-      : null;
-  return { realizedPnlInr, realizedPnlPct, rMultiple };
+  return calculatePaperTradeNetMetrics(entryPrice, quantity, exitPrice, stopLoss, chargesConfig);
 }
 
 export interface PaperTradeMtmEvidence {

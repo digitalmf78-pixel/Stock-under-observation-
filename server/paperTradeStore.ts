@@ -63,6 +63,31 @@ function isStoredPaperTradeRecordShape(raw: unknown): boolean {
   const normalized = sanitizeIncomingPaperTrade(raw);
   if (!normalized || !raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
   const record = raw as Partial<PaperTrade>;
+
+  // Allow historical records where realizedPnlInr was stored as grossPnlInr,
+  // or modern records where realizedPnlInr is netPnlInr
+  const realizedPnlMatches =
+    record.realizedPnlInr === normalized.realizedPnlInr ||
+    record.realizedPnlInr === normalized.grossPnlInr;
+
+  const realizedPctMatches =
+    record.realizedPnlPct === normalized.realizedPnlPct ||
+    record.realizedPnlPct === normalized.grossPnlPct;
+
+  const rMultipleMatches =
+    record.rMultiple === normalized.rMultiple ||
+    record.rMultiple === normalized.grossRMultiple;
+
+  const grossPnlMatches =
+    record.grossPnlInr === undefined ||
+    record.grossPnlInr === null ||
+    record.grossPnlInr === normalized.grossPnlInr;
+
+  const netPnlMatches =
+    record.netPnlInr === undefined ||
+    record.netPnlInr === null ||
+    record.netPnlInr === normalized.netPnlInr;
+
   return (
     record.id === normalized.id &&
     record.symbol === normalized.symbol &&
@@ -78,9 +103,11 @@ function isStoredPaperTradeRecordShape(raw: unknown): boolean {
     record.exitDate === normalized.exitDate &&
     record.exitPrice === normalized.exitPrice &&
     record.exitPriceSource === normalized.exitPriceSource &&
-    record.realizedPnlInr === normalized.realizedPnlInr &&
-    record.realizedPnlPct === normalized.realizedPnlPct &&
-    record.rMultiple === normalized.rMultiple &&
+    realizedPnlMatches &&
+    realizedPctMatches &&
+    rMultipleMatches &&
+    grossPnlMatches &&
+    netPnlMatches &&
     record.notes === normalized.notes &&
     record.createdAtUtc === normalized.createdAtUtc &&
     record.closedAtUtc === normalized.closedAtUtc
@@ -560,8 +587,20 @@ function summarizeStrategyStats(
   const openList = trades.filter((t) => t.status === 'OPEN');
   const closed = trades.filter((t) => t.status === 'CLOSED');
   const openMtmComplete = isPaperTradeMtmComplete(openList);
-  const wins = closed.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
-  const losses = closed.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
+
+  const totalGrossPnlInr = Number(
+    closed.reduce((acc, t) => acc + (t.grossPnlInr ?? t.realizedPnlInr ?? 0), 0).toFixed(2)
+  );
+  const totalChargesInr = Number(
+    closed.reduce((acc, t) => acc + (t.totalChargesInr ?? t.charges?.totalCharges ?? 0), 0).toFixed(2)
+  );
+  const netRealizedPnlInr = Number(
+    closed.reduce((acc, t) => acc + (t.netPnlInr ?? t.realizedPnlInr ?? 0), 0).toFixed(2)
+  );
+
+  // Wins and losses based on honest NET P&L after applicable transaction charges:
+  const wins = closed.filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) > 0).length;
+  const losses = closed.filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) <= 0).length;
 
   const capitalDeployedInr = Number(
     trades.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0).toFixed(2)
@@ -570,25 +609,23 @@ function summarizeStrategyStats(
     closed.reduce((acc, t) => acc + t.entryPrice * t.quantity, 0).toFixed(2)
   );
 
-  const realizedPnlInr = Number(
-    closed.reduce((acc, t) => acc + (t.realizedPnlInr ?? 0), 0).toFixed(2)
-  );
+  const realizedPnlInr = netRealizedPnlInr;
   const unrealizedPnlInr = Number(
     openList.reduce((acc, t) => acc + (t.unrealizedPnlInr ?? 0), 0).toFixed(2)
   );
   const netPnlInr = Number((realizedPnlInr + unrealizedPnlInr).toFixed(2));
 
   const grossWin = closed
-    .filter((t) => (t.realizedPnlInr ?? 0) > 0)
-    .reduce((acc, t) => acc + (t.realizedPnlInr ?? 0), 0);
+    .filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) > 0)
+    .reduce((acc, t) => acc + (t.netPnlInr ?? t.realizedPnlInr ?? 0), 0);
   const grossLoss = Math.abs(
     closed
-      .filter((t) => (t.realizedPnlInr ?? 0) < 0)
-      .reduce((acc, t) => acc + (t.realizedPnlInr ?? 0), 0)
+      .filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) < 0)
+      .reduce((acc, t) => acc + (t.netPnlInr ?? t.realizedPnlInr ?? 0), 0)
   );
 
   const returns = closed
-    .map((t) => t.realizedPnlPct)
+    .map((t) => t.netPnlPct ?? t.realizedPnlPct)
     .filter((r): r is number => r !== null);
   const avgReturnPct =
     returns.length > 0
@@ -596,7 +633,7 @@ function summarizeStrategyStats(
       : null;
 
   const rMults = closed
-    .map((t) => t.rMultiple)
+    .map((t) => t.netRMultiple ?? t.rMultiple)
     .filter((r): r is number => r !== null);
   const avgRMultiple =
     rMults.length > 0
@@ -619,6 +656,9 @@ function summarizeStrategyStats(
       closed.length > 0 ? Number(((wins / closed.length) * 100).toFixed(1)) : null,
     capitalDeployedInr,
     closedCapitalInr,
+    totalGrossPnlInr,
+    totalChargesInr,
+    netRealizedPnlInr,
     realizedPnlInr,
     unrealizedPnlInr,
     netPnlInr,
@@ -735,12 +775,21 @@ export async function listPaperPortfolioSummary(options?: {
   const openTrades = scopedTrades.filter((t) => t.status === 'OPEN');
   const closedTrades = scopedTrades.filter((t) => t.status === 'CLOSED');
   const openMtmComplete = isPaperTradeMtmComplete(openTrades);
-  const wins = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
-  const losses = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
 
-  const totalRealizedPnlInr = Number(
-    closedTrades.reduce((acc, t) => acc + (t.realizedPnlInr ?? 0), 0).toFixed(2)
+  const totalGrossPnlInr = Number(
+    closedTrades.reduce((acc, t) => acc + (t.grossPnlInr ?? t.realizedPnlInr ?? 0), 0).toFixed(2)
   );
+  const totalChargesInr = Number(
+    closedTrades.reduce((acc, t) => acc + (t.totalChargesInr ?? t.charges?.totalCharges ?? 0), 0).toFixed(2)
+  );
+  const netRealizedPnlInr = Number(
+    closedTrades.reduce((acc, t) => acc + (t.netPnlInr ?? t.realizedPnlInr ?? 0), 0).toFixed(2)
+  );
+
+  const wins = closedTrades.filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) > 0).length;
+  const losses = closedTrades.filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) <= 0).length;
+
+  const totalRealizedPnlInr = netRealizedPnlInr;
   const totalUnrealizedPnlInr = Number(
     openTrades.reduce((acc, t) => acc + (t.unrealizedPnlInr ?? 0), 0).toFixed(2)
   );
@@ -758,11 +807,11 @@ export async function listPaperPortfolioSummary(options?: {
   const overallClosedStat = summarizeStrategyStats('ALL', scopedTrades);
 
   const winPcts = closedTrades
-    .filter((t) => (t.realizedPnlInr ?? 0) > 0 && t.realizedPnlPct !== null)
-    .map((t) => t.realizedPnlPct as number);
+    .filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) > 0 && (t.netPnlPct ?? t.realizedPnlPct) !== null)
+    .map((t) => (t.netPnlPct ?? t.realizedPnlPct) as number);
   const lossPcts = closedTrades
-    .filter((t) => (t.realizedPnlInr ?? 0) <= 0 && t.realizedPnlPct !== null)
-    .map((t) => t.realizedPnlPct as number);
+    .filter((t) => (t.netPnlInr ?? t.realizedPnlInr ?? 0) <= 0 && (t.netPnlPct ?? t.realizedPnlPct) !== null)
+    .map((t) => (t.netPnlPct ?? t.realizedPnlPct) as number);
   const avgWinPct =
     winPcts.length > 0
       ? Number((winPcts.reduce((a, b) => a + b, 0) / winPcts.length).toFixed(2))
@@ -801,6 +850,9 @@ export async function listPaperPortfolioSummary(options?: {
       wins,
       losses,
       winRatePct: overallClosedStat.winRatePct,
+      totalGrossPnlInr,
+      totalChargesInr,
+      netRealizedPnlInr,
       totalRealizedPnlInr,
       totalUnrealizedPnlInr,
       netPnlInr,
@@ -1014,6 +1066,14 @@ export async function closePaperSellTrade(
       exitDate: toIstDateIso(),
       exitPrice,
       exitPriceSource,
+      grossPnlInr: realizedMetrics.grossPnlInr,
+      grossPnlPct: realizedMetrics.grossPnlPct,
+      totalChargesInr: realizedMetrics.totalChargesInr,
+      charges: realizedMetrics.charges,
+      netPnlInr: realizedMetrics.netPnlInr,
+      netPnlPct: realizedMetrics.netPnlPct,
+      grossRMultiple: realizedMetrics.grossRMultiple,
+      netRMultiple: realizedMetrics.netRMultiple,
       realizedPnlInr: realizedMetrics.realizedPnlInr,
       realizedPnlPct: realizedMetrics.realizedPnlPct,
       rMultiple: realizedMetrics.rMultiple,
@@ -1157,6 +1217,14 @@ export function sanitizeIncomingPaperTrade(raw: unknown): PaperTrade | null {
     exitDate,
     exitPrice: normalizedExitPrice,
     exitPriceSource,
+    grossPnlInr: realizedMetrics?.grossPnlInr ?? null,
+    grossPnlPct: realizedMetrics?.grossPnlPct ?? null,
+    totalChargesInr: realizedMetrics?.totalChargesInr ?? null,
+    charges: realizedMetrics?.charges ?? null,
+    netPnlInr: realizedMetrics?.netPnlInr ?? null,
+    netPnlPct: realizedMetrics?.netPnlPct ?? null,
+    grossRMultiple: realizedMetrics?.grossRMultiple ?? null,
+    netRMultiple: realizedMetrics?.netRMultiple ?? null,
     realizedPnlInr: realizedMetrics?.realizedPnlInr ?? null,
     realizedPnlPct: realizedMetrics?.realizedPnlPct ?? null,
     rMultiple: realizedMetrics?.rMultiple ?? null,
