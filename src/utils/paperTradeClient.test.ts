@@ -218,3 +218,34 @@ test('PTS-08 sync: server portfolio is returned when local vault backup write fa
     mock.restore();
   }
 });
+
+
+test('PTS-08 negative control: server BUY rejection remains an operation failure', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWindow = (globalThis as any).window;
+  let requestCount = 0;
+  globalThis.fetch = (async () => {
+    requestCount += 1;
+    return new Response(JSON.stringify({ error: 'Server rejected BUY' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  (globalThis as any).window = {
+    localStorage: {
+      getItem: () => null,
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    },
+    dispatchEvent: () => true,
+  };
+  try {
+    await assert.rejects(
+      (await import('./paperTradeClient.ts')).executePaperBuy({ symbol: 'TEST' }),
+      /Server rejected BUY|HTTP 400/
+    );
+    assert.equal(requestCount, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    (globalThis as any).window = originalWindow;
+  }
+});
