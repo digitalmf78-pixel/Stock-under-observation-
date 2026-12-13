@@ -2878,3 +2878,20 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - **TT-03 remains a confirmed field-level provenance/freshness transparency gap.** This inspection does not prove a particular live stock currently has stale EPS; it proves the response model cannot distinguish refreshed EPS from a retained fallback value or identify the supplying source per field.
 - Safe follow-up proposal (not implemented): retain source, period, reporting basis, and field-level fetched/retained status for quarterly EPS and TTM EPS separately; ensure profile refresh timestamps are not presented as EPS field refresh timestamps. Keep all existing source-selection and fallback behavior unchanged unless separately approved.
 - No production code or tests changed; no tests run. Audit remains **13 findings (TT-13 provisional), 0 production fixes started, 0 production fixes completed, 0 tests run**.
+
+
+### TT-14 — Quarterly EPS Valuation panel target diverges from Turnaround Top evaluator (confirmed; 2026-12-13)
+
+- Additional UI review found `src/components/QuarterlyEpsValuationPanel.tsx` independently computes its own EPS and Top target instead of displaying the evaluator's selected `effectiveEps`.
+- Current panel behavior:
+  - `effectiveTtmEps` selects positive reported TTM first, then positive 2-quarter annualized EPS, then positive latest-quarter annualized EPS.
+  - `activeTopTarget` selects `topTarget2Q ?? topTargetTtm`; despite calculating `topTargetLatestQ`, it does not use that value as a final fallback.
+  - The panel's Peak-PE estimate uses the TTM-first `effectiveTtmEps`.
+- Turnaround Top backend behavior (TT-01 trace):
+  - Automatic `effectiveEps` selects positive 2-quarter annualized EPS first, then positive reported TTM EPS, then positive latest-quarter annualized EPS.
+  - The backend target uses that selected EPS multiplied by its Peak-PE value.
+- Confirmed divergence scenario: if both quarterly EPS values are unavailable/incomplete for 2-quarter annualization, reported TTM EPS is non-positive/unavailable, and latest-quarter EPS is positive, the backend can calculate a latest-quarter annualized target while this panel's `activeTopTarget` remains null. The panel computes `topTargetLatestQ` but omits it from the active-target fallback chain.
+- Additional potential display divergence: when both positive TTM and positive 2-quarter annualized EPS exist, the panel's displayed `effectiveTtmEps`/Peak-PE basis is TTM-first while its active target is 2-quarter-first. This can make the panel's separate target math and selected EPS basis appear inconsistent; verify the exact rendered labels before remediation.
+- This is a separate UI/backend consistency finding, not a proposed strategy change. Do not silently add the latest-quarter fallback or unify formulas during audit; first establish the intended authoritative source and whether the panel is informational or used by another decision flow.
+- Recommended safe remediation after audit approval: have the panel consume the same backend evaluation payload/basis metadata rather than maintain a second independent selector; if that is not possible, explicitly label its separate scenario values and reconcile all fallbacks with tests. Preserve existing calculation and stock-selection rules unless the user explicitly approves a rule change.
+- No production code or tests changed; no tests run. Audit total is now **14 findings (TT-13 provisional), 0 production fixes started, 0 production fixes completed, 0 tests run**. Turnaround Top remains the only active module.
