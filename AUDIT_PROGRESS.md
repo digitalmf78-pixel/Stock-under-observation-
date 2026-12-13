@@ -2788,3 +2788,16 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This confirms filename/date coverage and non-empty file presence against the repository's current NSE calendar. It does not prove every CSV's contents are authentic or internally correct; only the three-file / 7,572-EQ-row delivery arithmetic sample described above was checked.
 - **Archive date/file continuity: PASS by repository metadata and calendar comparison.** No production changes or test runs.
 - Audit register now contains the consolidated remediation checklist. Current status remains 13 findings (TT-13 provisional), 0 fixes, 0 tests run. Next: present the consolidated findings and then, after the user's direction, proceed with non-rule-changing remediation one item at a time. No other module is to be started before Turnaround Top is resolved.
+
+
+### TT-01 — completed data-flow trace (read-only; 2026-12-13)
+
+- Located the UI owner: `src/components/UTurnStrategyMonitor.tsx` (TOP strategy view).
+- UI currently labels the automatic/manual EPS field **“Effective TTM EPS (₹)”** at approximately line 1900. The value displayed as the placeholder is `topData.effectiveEps`; manual entry is sent as query parameter `effectiveEps`.
+- The same UI presents `topData.effectiveEps × topData.peakPeRatio = topData.topTargetPrice`, but does not identify whether the EPS came from reported TTM, two-quarter annualization, one-quarter annualization, or manual override.
+- API route `server.ts` `/api/stock/:symbol/uturn-top` parses `effectiveEps` and `peakPeRatio` query overrides and passes them to `nsePipeline.getTurnaroundTopEvaluation()`.
+- `server/nsePipeline.ts` method `getTurnaroundTopEvaluation()` supplies quarterly EPS, periods, TTM EPS, and trailing PE from the stored fundamentals record; it does not add a per-value source/basis/provenance field to the evaluator options.
+- `src/types/trading.ts` `TurnaroundTopEvaluation` currently exposes `epsQPrev`, `epsQCurr`, `epsTtmPrev`, `epsTtmCurr`, `effectiveEps`, `liveTrailingPE`, `peakPeRatio`, and target/zone values, but no `effectiveEpsBasis`, override flag, source, or filing period for the effective value.
+- Backend calculation already confirmed in `server/uturn.ts`: automatic effective EPS precedence is positive two-quarter annualized EPS, then positive TTM EPS, then positive latest-quarter annualized EPS; manual effective EPS overrides that selection. Therefore the UI label “Effective TTM EPS” is not reliably true for all calculation paths.
+- **TT-01 confirmed as a UI/data-provenance mismatch.** Safe remediation proposal (not implemented): expose a descriptive basis enum and manual-override flag in the evaluation payload, and render the label dynamically (e.g. Reported TTM EPS / 2-quarter annualized EPS / 1-quarter annualized EPS / Manual override). Preserve all calculation precedence and formulas.
+- No code changes made. No tests run. No formulas, thresholds, or stock-selection rules changed.
