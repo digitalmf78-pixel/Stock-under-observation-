@@ -2918,3 +2918,32 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Safe remediation proposal (not implemented): expose/derive an explicit basis label for the displayed selected EPS and use it consistently in the target breakdown and strength explanation; keep the alternative scenario rows clearly identified. Do not alter formulas, target selection, or any scanner rule.
 - Current count: **15 logged findings including TT-14 withdrawn and TT-13 provisional; 13 active/provisional findings before TT-15, with TT-14 withdrawn.** Production fixes started/completed: 0/0; tests run: 0.
 - No production code or tests changed in this correction. Only audit documentation is being updated.
+
+
+### TT-02 — manual override bypass gate: full UI → API → evaluator trace (2026-12-13)
+
+- Current UI trace in `UTurnStrategyMonitor.tsx`:
+  - Effective EPS and Peak PE inputs are independently editable.
+  - Positive values are sent as `effectiveEps` and `peakPeRatio` query parameters to `/api/stock/:symbol/uturn-top`.
+  - Any entered value causes the fetch effect to rerun; clearing both fields returns to automatic inputs.
+  - The visible UI does not explicitly warn that either manual input changes the EPS-jump gate behavior.
+- API trace in `server.ts`:
+  - The route considers either non-empty `effectiveEps` or non-empty `peakPeRatio` a manual override.
+  - It parses each value and passes only finite positive numbers to the evaluator.
+- Evaluator trace in `server/uturn.ts`:
+  - `hasCustomOverride = hasCustomEps || hasCustomPe`.
+  - `noEpsJump` is only true when `!hasCustomOverride` and both quarterly EPS values exist and current EPS is not greater than previous EPS.
+  - Therefore a Peak-PE-only override, even with no manual EPS, disables the EPS-jump gate. This is not limited to manual EPS.
+- Confirmed risk: the user can change only Peak PE and the evaluator may return a Top target even when quarterly EPS has not increased. The current UI does not communicate that gate bypass. This is existing behavior; do not alter it without explicit strategy approval.
+- Safe non-rule-changing remediation proposal after audit: visibly distinguish automatic vs manual EPS and PE inputs; show a clear “manual override active — EPS jump gate bypassed” explanation when either override is active; preserve the current calculation and bypass semantics unless the user separately approves a rule change.
+- No code/test changes; no tests run. TT-02 remains an open confirmed behavior/UX transparency finding, not a completed fix.
+
+### TT-16 — invalid non-empty override query can suppress live fundamentals refresh (confirmed API edge case; 2026-12-13)
+
+- In `server.ts` `/api/stock/:symbol/uturn-top`, `hasManualOverride` is true whenever either query parameter is a non-empty string.
+- The live fundamentals refresh branch is skipped whenever `hasManualOverride` is true.
+- Later in the same route, values are converted with `Number(...)` and passed to the evaluator only if finite and positive.
+- Therefore a malformed or non-positive non-empty query value (e.g. `effectiveEps=abc`, `effectiveEps=0`, or `peakPeRatio=-1`) can suppress live refresh while being discarded as an actual override. The evaluator then runs with automatic inputs, potentially based on cached fundamentals.
+- Normal UI construction only appends values when `Number(value) > 0`, so this is primarily an API/direct-request edge case rather than a demonstrated normal UI path.
+- Safe remediation proposal after audit: determine override presence using the same finite-positive validation used to construct evaluator options, so invalid values neither count as overrides nor suppress refresh. Add route-level tests for malformed, zero, negative, and valid positive query values. This changes no valuation formula or stock-selection rule.
+- No code/test changes; no tests run. Total log: 16 entries including TT-14 withdrawn and TT-13 provisional; production fixes started/completed 0/0; tests run 0.
