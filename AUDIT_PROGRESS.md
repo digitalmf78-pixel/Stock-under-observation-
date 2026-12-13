@@ -3597,3 +3597,21 @@ Read-only review of `server/paperTradeStore.ts`, `server/paperTradeSync.ts`, `se
 **Classification:** PTS-06 remains **OPEN — CONFIRMED RETENTION LIMIT / CONDITIONAL STALE-BACKUP RESURRECTION RISK**. The bounded retention is explicit code behavior, but its safety after >200 later deletions is not proven. Required proof test: delete an initial trade, generate enough subsequent unique deletions to evict its ID from both server and client retained sets, then submit a pre-deletion stale backup containing the original trade and assert whether it is restored. Test must use isolated temporary storage and must not touch live portfolio data.
 
 No production code, tests, trading rules, or UI changed. No runtime reproduction, fix, PR, or merge was performed.
+
+
+## PTS-06 isolated regression-test plan — 2026-12-14 (plan only)
+
+Reviewed the existing temporary-storage test pattern in `server/paperTradeStore.test.ts` and the package test command. Existing tests use `fs.mkdtempSync(path.join(os.tmpdir(), ...))`, create `data/research/paper_trades.json`, switch `process.cwd()` to that isolated root, and restore the previous working directory plus remove the temporary directory in `finally`. The package test runner is configured with `--test-concurrency=1`, which is important because the tests temporarily change the process-wide working directory.
+
+**Proposed regression scenario (not implemented or executed):**
+1. Create a unique temporary root and seed its paper-trade JSON file with 201 valid uniquely identified trades and an empty `deletedIds` list. Keep the fixture deterministic; do not point at the repository's real `data/research/paper_trades.json`.
+2. Preserve a copy of the first trade as a simulated stale client backup from before its deletion.
+3. Call the real `deletePaperTrade(id)` path for all 201 seeded IDs, using only the temporary root. After each call or at the end, inspect the temporary JSON file.
+4. Assert the first ID has aged out of the server's 200-entry tombstone set and the trade itself is absent immediately after deletion.
+5. Call `syncPaperTrades({ clientTrades: [staleTrade], deletedIds: [], fetchLive: false })` to simulate an old client vault that still contains the deleted row and has no corresponding deletion marker.
+6. Assert and record the observed behavior: whether `restoredCount` increments and whether the deleted ID reappears in the temporary server file. Under the currently reviewed implementation, the expected reproduction is restoration after the tombstone has aged out; this expectation is a hypothesis from static source review until the test is actually run.
+7. In `finally`, restore the original working directory and recursively remove the temporary root. Assert the real repository data file was never opened or changed.
+
+**Safety / scope:** this plan is for a deterministic isolated regression test only. It does not authorize a production fix, test-file edit, live-data manipulation, scanner/rule change, PR, or merge. If a test is later authorized, include a control case proving a trade whose tombstone remains within the retained 200 is still rejected during stale-backup sync. Also ensure fixture IDs are unique and do not depend on live quotes; `fetchLive: false` is required for the sync step.
+
+**Current status:** PTS-06 remains **OPEN — conditional stale-backup resurrection risk; static source path identified; regression reproduction pending**. No source or test files changed.
