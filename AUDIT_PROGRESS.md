@@ -2738,3 +2738,43 @@ Status: TEST COVERAGE REVIEW RECORDED; FULL REPLAY NOT RUN; MODULE 12 GATE OPEN.
 - No production code changes. No tests run. No direct official-vs-archive file comparison executed.
 - Updated evidence status: **13 findings total; TT-13 downgraded to provisional; 0 fixes started; 0 fixes completed; 0 tests run**.
 - Next exact step: consolidate TT-01..TT-13 into a prioritized remediation checklist, separating confirmed UI/data-provenance defects from logic-semantics questions and provisional items. Then identify the exact tests required for each accepted fix. Do not begin fixes or alter any formula/threshold until the audit review and required approvals are complete.
+
+
+### Module Turnaround Top — consolidated remediation checklist (2026-12-13)
+
+This checklist consolidates TT-01 through TT-13. It is a planning record only; no implementation or strategy change is authorized by this entry.
+
+#### A. First-priority data truth / provenance work
+1. **TT-03 — EPS source and freshness provenance:** expose the source, reporting period, basis and field-level freshness for quarterly EPS and TTM EPS; distinguish newly fetched values from retained fallback values. Tests: source precedence, mixed-source fields, stale retained EPS with refreshed profile timestamp, missing current filing.
+2. **TT-01 — EPS basis label:** UI must not call a one-quarter/two-quarter annualized fallback “TTM EPS”. Expose the actual basis. Tests: positive TTM, two-quarter annualized fallback, one-quarter annualized fallback, all unavailable/non-positive. Do not change valuation math without approval.
+3. **TT-12 — delivery average sample disclosure:** expose the actual number of prior valid delivery observations used and avoid implying a full 20-observation sample when fewer were used. Any minimum-sample behavior change requires explicit approval. Tests: 2 valid values, 19 valid values, 20 valid values, null gaps, missing stock sessions.
+4. **TT-10 — delivery status presentation:** show the actual backend low-delivery classification/baseline, not a UI color rule based only on delivery <50%. Tests: delivery <50%; >=50% but >=5pp below baseline; exactly at the baseline boundary; null delivery/baseline.
+5. **TT-13 — provisional only:** no parser change until a broader retained-archive scan and direct official NSE source comparison establish a real inconsistency. Existing three-file sample (7,572 EQ rows) was internally consistent to two-decimal rounding.
+
+#### B. Evaluator semantics requiring careful review
+6. **TT-05 — zone touch boundary:** correct or explicitly define the above-zone close condition. Tests: full gap above band with no wick intersection; wick-only intersection; close inside band; close below band.
+7. **TT-06 — status versus subsequent gate:** make status, explicit gate and verdict consistent without silently changing the strategy. Tests: trigger + small decline but no rejection action; trigger + rejection; breakout after touch; no trigger + rejection.
+8. **TT-02 — manual override semantics:** show manual/scenario override provenance and test whether override should bypass the EPS-jump gate. Any behavior change requires explicit approval. Tests: EPS-only override; PE-only override; both; no override; non-positive/invalid override.
+9. **TT-04 — corporate-action seams:** Turnaround Top currently receives raw Bhavcopy history in the inspected path; design a safe verified split/bonus adjustment integration only after data lineage and official corporate-action evidence are established. Tests: verified split; verified bonus; unverified discontinuity; no action; backtest parity. Do not adjust prices using unverified guesses.
+10. **TT-11 — action label semantics:** distinguish a true in-band candle from a touch-candidate / above-zone non-breakout session. Coordinate with TT-05; tests should cover each action state.
+
+#### C. UI transparency / evidence / validation
+11. **TT-09 — gate and dates:** display PASS/FAIL/N/A for the subsequent gate and show zone-touch date separately from trigger date. Test null gate, pass, fail, and touch without trigger.
+12. **TT-07 — regression coverage:** add the missing edge-case tests listed above before accepting logic changes. Existing test source inspection is not test execution.
+13. **TT-08 — historical replay:** after agreed semantics and data provenance are fixed, run a reproducible replay on retained real data; record affected symbols, dates, and false-positive/false-negative examples. Do not infer impact from hypothetical cases.
+
+#### Required validation sequence for any accepted implementation
+- Focused unit tests for the changed evaluator/parser/UI mapping.
+- Existing Turnaround Top / U-Turn test suite.
+- Typecheck and lint.
+- Full test suite and production build.
+- Inspect generated API payload and UI output for representative PASS / FAIL / N/A / insufficient-data cases.
+- Re-run the retained-data replay for affected dates where relevant.
+- Only then mark a finding fixed; merge to `main` after checks pass, verify the merged commit, and separately confirm Google AI Studio sync with the user.
+
+#### Current gate
+- Audit findings: TT-01..TT-13 (13 total; TT-13 provisional).
+- Production fixes started/completed: **0 / 0**.
+- Tests run for these findings: **0**.
+- No strategy/formula/threshold changes authorized.
+- Next: finish the read-only audit by confirming the full delivery archive date/file integrity and then present this prioritized checklist for implementation sequencing. One module remains active: Turnaround Top.
