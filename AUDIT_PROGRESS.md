@@ -3522,3 +3522,13 @@ The user supplied local commit SHA `668190f57e013bad60264425fbc7a804e2ffe869` on
 - **Disposition:** PTS-05 and PTS-07 implementation changes are **PRESENT ON REMOTE MAIN — SOURCE REVIEW PASS**. Regression tests are present; PTS-07's three listed metric fields lack individual assertions. Full validation gate remains open pending CI/test/build/typecheck/lint evidence. PTS-06 and PTC-05 historical charge-assumption snapshot risk are unchanged and remain open as previously classified.
 
 No code, tests, UI, formulas, thresholds, scanner rules, or trading rules were changed by this audit. This entry is documentation-only and records the SHA mismatch to prevent duplicate remediation work.
+
+
+## Paper Trading remediation CI verification — 2026-12-14
+
+GitHub Actions run **CI #1244** for commit `053ef115dc15dfb064f052e95b4cc2209510522b` completed with conclusion **SUCCESS** (run ID `49147795343`). The single `verify` job completed successfully. Its steps explicitly report success for: dependency installation, official NSE security-master snapshot validation, TypeScript typecheck, lint, unit and regression tests, application production build, and production server-runner installation verification. This is independent GitHub Actions evidence for the exact remote commit, and supersedes the earlier pending-CI status recorded above.
+
+- **CI disposition:** FULL CI PASS for commit `053ef115dc15dfb064f052e95b4cc2209510522b`.
+- **PTS-05:** Source fix and regression test present; CI test step passed. Browser-level quota/security exception and post-server-success UI recovery scenario were not separately exercised by the inspected regression test, so the previously noted conditional integration risk remains open.
+- **PTS-07:** Source fix and regression test present; CI test step passed. Test asserts gross P&L, charges non-null, total charges, net P&L, realized P&L and R multiple. Individual assertions for `netPnlPct`, `grossRMultiple`, and `netRMultiple` remain absent, although source assigns them from the shared calculation result. Record this as a narrow assertion-coverage gap, not a demonstrated runtime defect.
+- No production code, tests, UI, data, formulas, thresholds, scanner rules, or trading rules were changed by this audit. No merge action was taken; the verified commit is already the remote `main` HEAD.
