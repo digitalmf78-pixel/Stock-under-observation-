@@ -107,8 +107,12 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       return;
     }
     setSymbolPortfolio(null);
-    const scoped = await fetchPaperPortfolioSummary(normalizedSymbol);
-    setSymbolPortfolio({ symbol: normalizedSymbol, portfolio: scoped });
+    try {
+      const scoped = await fetchPaperPortfolioSummary(normalizedSymbol);
+      setSymbolPortfolio({ symbol: normalizedSymbol, portfolio: scoped });
+    } catch {
+      setSymbolPortfolio(null);
+    }
   }, [symbol]);
 
   const loadPortfolio = useCallback(async () => {
