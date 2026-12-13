@@ -3018,3 +3018,15 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - Therefore the data contract does not explicitly prove that the displayed/used quarterly EPS and TTM EPS refer to aligned reporting periods. This is a provenance/interpretability gap; no specific symbol-level incorrect value has been demonstrated.
 - Safe remediation proposal: carry separate reporting-period and source metadata for quarterly EPS pair and TTM EPS values; expose a clear mismatch/unknown state to UI/audit. Do not replace, discard, or recalculate EPS values and do not change source priority or selection formulas without approval.
 - Add tests for newer BSE/NSE quarterly EPS with older Screener TTM, null TTM retained across refresh, and fully aligned periods. No production code/test changes; no tests run.
+
+
+
+### TT-23 — Screener TTM EPS sums four available columns without verifying four consecutive quarters (confirmed parser validation gap; 2026-12-13)
+
+- The Screener quarterly parser converts every parseable header in `qtrTable.headers` through `periodHeaderToIso()` and stores it in `validQCols`.
+- `epsTtmCurr` is calculated from the last four entries in `validQCols` whenever all four EPS cells are numeric. `epsTtmPrev` similarly sums the preceding four entries.
+- The parser does not verify that the four selected periods are consecutive fiscal quarters (approximately three-month cadence), that there are no missing quarter headers between them, or that a period annotation such as an extended-duration header should be excluded from a quarterly TTM sum.
+- `periodHeaderToIso()` accepts headers with annotations including `18m` and `TTM`, mapping them to the month-end date. Such labels can therefore enter `validQCols` unless separately excluded.
+- Consequently, a gap or non-quarter duration among the latest headers could allow four numeric EPS values that are not four consecutive quarters to be summed and exposed as TTM EPS. This is a confirmed validation gap; no affected live symbol or incorrect current TTM value has been demonstrated.
+- Safe remediation proposal: classify and validate quarterly header cadence/duration before summing; require four consecutive quarter periods for TTM and the preceding four consecutive quarters for prior TTM, otherwise leave the derived TTM unavailable (without substituting or changing other EPS precedence). Keep any explicit Screener P&L TTM/annual fallback separately identified with its actual basis. Add parser tests for missing quarter, 18-month annotated header, valid four consecutive quarters, and prior-four-quarter gap.
+- No production code/test changes; no tests run. No formulas or stock-selection rules changed.
