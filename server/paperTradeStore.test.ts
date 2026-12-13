@@ -94,6 +94,84 @@ test('incoming paper-trade sync requires complete validated exit facts for close
   assert.equal(sanitizeIncomingPaperTrade(makeTrade({ ...validClosed, exitPrice: 0 })), null);
 });
 
+test('symbol-scoped paper portfolio stats and strategy breakdown exclude other symbols', async () => {
+  const previousCwd = process.cwd();
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-symbol-scope-'));
+  const dataDirectory = path.join(temporaryRoot, 'data', 'research');
+  const tradesFile = path.join(dataDirectory, 'paper_trades.json');
+  fs.mkdirSync(dataDirectory, { recursive: true });
+  const aaaWin = makeTrade({
+    id: 'aaa-win',
+    symbol: 'AAA',
+    strategyTag: 'Alpha',
+    status: 'CLOSED',
+    exitDate: '2026-12-05',
+    exitPrice: 110,
+    exitPriceSource: 'MANUAL',
+    realizedPnlInr: 100,
+    realizedPnlPct: 10,
+    rMultiple: 1,
+    closedAtUtc: '2026-12-05T10:00:00.000Z',
+  });
+  const bbbLoss = makeTrade({
+    id: 'bbb-loss',
+    symbol: 'BBB',
+    strategyTag: 'Beta',
+    status: 'CLOSED',
+    exitDate: '2026-12-05',
+    exitPrice: 90,
+    exitPriceSource: 'MANUAL',
+    realizedPnlInr: -100,
+    realizedPnlPct: -10,
+    rMultiple: -1,
+    closedAtUtc: '2026-12-05T10:00:00.000Z',
+  });
+  const bbbOpen = makeTrade({ id: 'bbb-open', symbol: 'BBB', strategyTag: 'Beta' });
+  fs.writeFileSync(tradesFile, JSON.stringify({
+    updatedAtUtc: '2026-12-08T10:00:00.000Z',
+    trades: [aaaWin, bbbLoss, bbbOpen],
+    deletedIds: [],
+  }), 'utf8');
+
+  try {
+    process.chdir(temporaryRoot);
+    const aaa = await listPaperPortfolioSummary({ symbol: ' aaa ', fetchLive: false });
+    assert.equal(aaa.trades.length, 1);
+    assert.equal(aaa.stats.totalTrades, 1);
+    assert.equal(aaa.stats.closedCount, 1);
+    assert.equal(aaa.stats.openCount, 0);
+    assert.equal(aaa.stats.wins, 1);
+    assert.equal(aaa.stats.losses, 0);
+    assert.equal(aaa.stats.winRatePct, 100);
+    assert.equal(aaa.stats.totalRoiPct, 10);
+    assert.equal(aaa.stats.openMtmComplete, true);
+    assert.deepEqual(aaa.byStrategy.map((item) => item.strategyTag), ['Alpha']);
+    assert.equal(aaa.byStrategy[0].totalTrades, 1);
+
+    const bbb = await listPaperPortfolioSummary({ symbol: 'BBB', fetchLive: false });
+    assert.equal(bbb.trades.length, 2);
+    assert.equal(bbb.stats.totalTrades, 2);
+    assert.equal(bbb.stats.closedCount, 1);
+    assert.equal(bbb.stats.openCount, 1);
+    assert.equal(bbb.stats.wins, 0);
+    assert.equal(bbb.stats.losses, 1);
+    assert.equal(bbb.stats.winRatePct, 0);
+    assert.equal(bbb.stats.openMtmComplete, false);
+    assert.equal(bbb.stats.totalRoiPct, null);
+    assert.deepEqual(bbb.byStrategy.map((item) => item.strategyTag), ['Beta']);
+
+    const all = await listPaperPortfolioSummary({ fetchLive: false });
+    assert.equal(all.trades.length, 3);
+    assert.equal(all.stats.totalTrades, 3);
+    assert.equal(all.stats.closedCount, 2);
+    assert.equal(all.stats.openCount, 1);
+    assert.deepEqual(all.byStrategy.map((item) => item.strategyTag).sort(), ['Alpha', 'Beta']);
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
 test('paper-trade sync restore atomically enforces open position and portfolio caps', async () => {
   const previousCwd = process.cwd();
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-sync-audit-'));
