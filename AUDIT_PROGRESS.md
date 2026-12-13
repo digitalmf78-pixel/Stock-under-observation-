@@ -3073,3 +3073,13 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a confirmed validation gap, not proof that a specific filing or symbol is actually mismatched. The same permissive rule applies in the reverse known-basis direction.
 - Safe remediation proposal: when desired basis is known, require a matching explicit XBRL basis before allowing its EPS or other financial metrics into the selected candidate set; otherwise retain it as unverified evidence, not as a basis-matched input. Preserve current behavior for desiredBasis UNKNOWN only if explicitly approved. Add tests for known standalone vs unknown/consolidated XBRL, known consolidated vs unknown/standalone XBRL, and exact matching basis. Do not change EPS formula or stock-selection rules.
 - No production code/test changes; no tests run.
+
+
+### TT-28 — Unknown-basis BSE filing can be accepted against a known Screener reporting basis (confirmed basis-validation gap; 2026-12-13)
+
+- The BSE candidate compatibility check uses the same permissive pattern as the NSE XBRL check: it accepts a filing when `bse.basis === 'UNKNOWN'` even when `desiredBasis` is explicitly `STANDALONE` or `CONSOLIDATED`.
+- Only BSE records with `hasFilingEvidence` are considered, but the filing-evidence flag does not itself establish standalone/consolidated basis.
+- Such a BSE EPS candidate can therefore enter `selectLatestEpsSource()` and compete by reporting period against a known-basis Screener candidate despite its own basis remaining unresolved.
+- This is a distinct source path from TT-27 (which covers NSE XBRL). It is a confirmed validation gap, not proof of a specific live symbol having a mismatched filing.
+- Safe remediation proposal: when `desiredBasis` is known, require an explicit matching BSE filing basis for EPS candidate eligibility; retain unknown-basis BSE filing data as unverified evidence rather than a basis-matched input. Add tests for known standalone vs unknown/consolidated BSE, known consolidated vs unknown/standalone BSE, and exact match. Do not change EPS formulas, source priority, or stock-selection rules without approval.
+- No production code/test changes; no tests run.
