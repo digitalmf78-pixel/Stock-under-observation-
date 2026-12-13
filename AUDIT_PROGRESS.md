@@ -3549,3 +3549,25 @@ Read-only cross-layer review of `src/utils/paperTradeClient.ts` and `src/compone
 - **PTS-08:** new confirmed source-level UI outcome ambiguity, triggered only when a post-response local vault write fails. No browser storage-failure integration test or server-state verification was performed.
 - **PTS-07 assertion gap:** source assigns `netPnlPct`, `grossRMultiple`, and `netRMultiple`; existing regression test does not individually assert these three fields. This remains a test-coverage gap, not a demonstrated calculation defect.
 - No production code, tests, UI, data, formulas, thresholds, scanner rules, or trading rules were changed. No remediation or merge was performed.
+
+
+## PTS-08 remediation specification — review-only, no implementation authorized (2026-12-14)
+
+Based on the verified call sequence in `src/utils/paperTradeClient.ts` and `src/components/PaperTradingPanel.tsx`, the safe remediation must distinguish the server mutation result from local backup persistence. Do not treat a post-response localStorage exception as proof that the server BUY/SELL failed, and do not automatically replay the mutation.
+
+### Required behavior
+1. Once a successful server response has been parsed, preserve and apply its authoritative `trade` and `portfolio` to the client/UI even if the subsequent local vault write fails.
+2. Surface a separate, explicit local-backup warning (for example, “Trade saved on server; browser backup could not be updated”). Do not show the generic BUY/SELL failure message for this state.
+3. Do not automatically retry the BUY/SELL POST after a local backup failure; a replay could create a duplicate BUY or repeat a SELL request.
+4. Keep the local-storage exception observable. Do not silently swallow it or label backup persistence as successful.
+5. For sync/load, distinguish “server sync succeeded, local backup failed” from “server request failed”; show server-returned portfolio in memory where possible and clearly indicate backup state. A stale browser fallback must not overwrite or masquerade as the server-authoritative result.
+
+### Minimum regression coverage required before closure
+- BUY: mock a successful server response, then make `localStorage.setItem` throw; assert the server request occurs once, authoritative returned portfolio/trade is retained in client state/result, and UI presents a backup warning rather than “Paper BUY failed”.
+- SELL: same scenario; assert the returned CLOSED trade and financial breakdown are retained, request is not replayed, and UI presents a backup warning rather than “Paper SELL failed”.
+- Sync: successful sync response followed by local write failure; assert the server portfolio is still surfaced as authoritative in-memory data and backup failure is separately indicated.
+- Negative control: actual server/API rejection continues to show the operation failure path.
+- Browser-level or component-level integration test should exercise the real handler path; unit test of `writePaperVault` throwing alone is insufficient.
+
+### Scope safeguards
+No changes to trading rules, BUY/SELL validation, allocation, portfolio caps, charge formulas, scanner selection, or server mutation semantics. No automatic retry or new feature. Keep the fix limited to correct result/error classification and UI state reporting. PTS-08 remains **OPEN — remediation not started** pending explicit user approval and a reproducible regression test plan.
