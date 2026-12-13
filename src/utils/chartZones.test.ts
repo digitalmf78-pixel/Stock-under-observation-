@@ -267,7 +267,7 @@ test('AVOID stance preserves reference Yellow EMA21 Entry Zone without fabricati
   assert.equal(normalized.stopLoss, null);
 });
 
-test('deriveStockActionPlan supports tight low-priced stops (0.05 floor) and returns null R:R once live price exceeds target', () => {
+test('deriveStockActionPlan applies the approved 0.50 minimum risk/share floor and returns null R:R once live price exceeds target', () => {
   const pennySummary = makeSummary({
     symbol: 'PENNY',
     closePrice: 10.0,
@@ -279,11 +279,12 @@ test('deriveStockActionPlan supports tight low-priced stops (0.05 floor) and ret
   });
 
   const eodPlan = deriveStockActionPlan(pennySummary);
-  assert.equal(eodPlan.target1Price, 10.38);
-  assert.equal(eodPlan.target1RewardRisk, 1.5);
+  assert.equal(eodPlan.target1Price, 10.75);
+  // R:R remains based on the actual 0.25 stop distance; the 0.50 floor only sets target construction.
+  assert.equal(eodPlan.target1RewardRisk, 3);
 
-  const liveAboveT1Plan = deriveStockActionPlan(pennySummary, 10.5);
-  assert.equal(liveAboveT1Plan.target1Price, 10.38);
+  const liveAboveT1Plan = deriveStockActionPlan(pennySummary, 10.8);
+  assert.equal(liveAboveT1Plan.target1Price, 10.75);
   assert.equal(liveAboveT1Plan.target1RewardRisk, null);
   assert.ok(liveAboveT1Plan.target2RewardRisk !== null && liveAboveT1Plan.target2RewardRisk > 0);
 });

@@ -21,6 +21,7 @@ import {
   executePaperBuy,
   executePaperDelete,
   executePaperSell,
+  fetchPaperPortfolioSummary,
   syncAndLoadPaperPortfolio,
 } from '../utils/paperTradeClient';
 
@@ -46,6 +47,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
   onPortfolioChanged,
 }) => {
   const [portfolio, setPortfolio] = useState<PaperPortfolioSummary | null>(null);
+  const [symbolPortfolio, setSymbolPortfolio] = useState<{ symbol: string; portfolio: PaperPortfolioSummary } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -98,13 +100,37 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     }
   }, [symbol, buyOpen]);
 
+  const refreshSymbolPortfolio = useCallback(async () => {
+    const normalizedSymbol = symbol?.trim().toUpperCase() || '';
+    if (!normalizedSymbol) {
+      setSymbolPortfolio(null);
+      return;
+    }
+    setSymbolPortfolio(null);
+    try {
+      const scoped = await fetchPaperPortfolioSummary(normalizedSymbol);
+      setSymbolPortfolio({ symbol: normalizedSymbol, portfolio: scoped });
+    } catch {
+      setSymbolPortfolio(null);
+    }
+  }, [symbol]);
+
   const loadPortfolio = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setSymbolPortfolio(null);
     try {
       // Sync client localStorage vault <-> server JSON so yesterday's OPEN picks never disappear across restarts
       const { portfolio: synced, restoredCount } = await syncAndLoadPaperPortfolio({ live: true });
       setPortfolio(synced);
+      if (symbol?.trim()) {
+        try {
+          const scoped = await fetchPaperPortfolioSummary(symbol);
+          setSymbolPortfolio({ symbol: symbol.trim().toUpperCase(), portfolio: scoped });
+        } catch {
+          setSymbolPortfolio(null);
+        }
+      }
       if (restoredCount > 0) {
         setNotice(
           `Restored ${restoredCount} saved paper portfolio position${restoredCount === 1 ? '' : 's'} from browser backup.`
@@ -119,7 +145,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [symbol]);
 
   useEffect(() => {
     void loadPortfolio();
@@ -144,6 +170,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
         preferLive: true,
       });
       setPortfolio(json.portfolio);
+      void refreshSymbolPortfolio();
       setNotice(
         `Paper BUY locked in portfolio: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource})`
       );
@@ -173,6 +200,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       });
       const closed = json.trade;
       setPortfolio(json.portfolio);
+      void refreshSymbolPortfolio();
       setNotice(
         `Paper SELL closed: ${closed.symbol} @ ₹${closed.exitPrice?.toFixed(2)} · Realized P&L ${
           (closed.realizedPnlInr ?? 0) >= 0 ? '+' : ''
@@ -196,6 +224,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       const updatedPortfolio = await executePaperDelete(id);
       setConfirmDeleteId(null);
       setPortfolio(updatedPortfolio);
+      void refreshSymbolPortfolio();
       onPortfolioChanged?.();
     } catch (err) {
       setError((err as Error).message || 'Delete failed');
@@ -213,7 +242,12 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       ? allTrades.filter((t) => t.symbol === symbol.toUpperCase())
       : allTrades;
 
-  const stats = portfolio?.stats;
+  const normalizedSymbol = symbol?.trim().toUpperCase() || '';
+  const statsPortfolio =
+    symbol && journalScope === 'SYMBOL'
+      ? symbolPortfolio?.symbol === normalizedSymbol ? symbolPortfolio.portfolio : null
+      : portfolio;
+  const stats = statsPortfolio?.stats;
   const openMtmComplete = stats?.openMtmComplete ?? false;
   const displayedNetPnlInr = stats
     ? openMtmComplete ? stats.netPnlInr : stats.totalRealizedPnlInr
@@ -582,7 +616,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
             </div>
 
             {(() => {
-              const best = (portfolio?.byStrategy || [])
+              const best = (statsPortfolio?.byStrategy || [])
                 .filter((s) => s.closedTrades > 0 && s.roiPct !== null)
                 .sort((a, b) => (b.roiPct ?? -999) - (a.roiPct ?? -999))[0];
               if (!best) return null;
@@ -837,7 +871,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
           </div>
 
           {/* Per-Strategy Performance Breakdown */}
-          {portfolio && portfolio.byStrategy.length > 0 ? (
+          {statsPortfolio && statsPortfolio.byStrategy.length > 0 ? (
             <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
               <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                 Strategy-by-Strategy Breakdown (Journal Aggregation)
@@ -856,7 +890,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono">
-                    {portfolio.byStrategy.map((s) => {
+                    {statsPortfolio.byStrategy.map((s) => {
                       const roiPos = (s.roiPct ?? 0) >= 0;
                       const displayedStrategyPnl = s.openMtmComplete ? s.netPnlInr : s.realizedPnlInr;
                       const netPos = displayedStrategyPnl >= 0;

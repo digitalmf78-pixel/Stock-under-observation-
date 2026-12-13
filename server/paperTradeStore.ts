@@ -727,10 +727,13 @@ export async function listPaperPortfolioSummary(options?: {
   };
 
   const markedAll = allTrades.map(markTrade);
-  const trades = symFilter ? markedAll.filter((t) => t.symbol === symFilter) : markedAll;
+  // Keep the response's trades and every aggregate on the same symbol scope.
+  // Mark all open symbols above so ALL mode and per-symbol mode share identical pricing rules.
+  const scopedTrades = symFilter ? markedAll.filter((t) => t.symbol === symFilter) : markedAll;
+  const trades = scopedTrades;
 
-  const openTrades = markedAll.filter((t) => t.status === 'OPEN');
-  const closedTrades = markedAll.filter((t) => t.status === 'CLOSED');
+  const openTrades = scopedTrades.filter((t) => t.status === 'OPEN');
+  const closedTrades = scopedTrades.filter((t) => t.status === 'CLOSED');
   const openMtmComplete = isPaperTradeMtmComplete(openTrades);
   const wins = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) > 0).length;
   const losses = closedTrades.filter((t) => (t.realizedPnlInr ?? 0) <= 0).length;
@@ -752,7 +755,7 @@ export async function listPaperPortfolioSummary(options?: {
     (openCapitalInr + closedInvestedCapitalInr).toFixed(2)
   );
 
-  const overallClosedStat = summarizeStrategyStats('ALL', markedAll);
+  const overallClosedStat = summarizeStrategyStats('ALL', scopedTrades);
 
   const winPcts = closedTrades
     .filter((t) => (t.realizedPnlInr ?? 0) > 0 && t.realizedPnlPct !== null)
@@ -779,7 +782,7 @@ export async function listPaperPortfolioSummary(options?: {
       : null;
 
   const stratMap = new Map<string, PaperTradeMarked[]>();
-  for (const t of markedAll) {
+  for (const t of scopedTrades) {
     const tag = t.strategyTag || 'Manual';
     const arr = stratMap.get(tag) || [];
     arr.push(t);
@@ -792,7 +795,7 @@ export async function listPaperPortfolioSummary(options?: {
   return {
     trades,
     stats: {
-      totalTrades: markedAll.length,
+      totalTrades: scopedTrades.length,
       openCount: openTrades.length,
       closedCount: closedTrades.length,
       wins,

@@ -217,7 +217,7 @@ export function deriveStockActionPlan(
 
   const anchorRiskPerShare =
     anchorPrice !== null && stopLoss !== null && anchorPrice > stopLoss
-      ? Math.max(0.05, anchorPrice - stopLoss)
+      ? Math.max(0.50, anchorPrice - stopLoss)
       : null;
 
   const targetPrice =

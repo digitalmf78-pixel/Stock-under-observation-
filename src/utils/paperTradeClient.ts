@@ -371,6 +371,13 @@ export async function syncAndLoadPaperPortfolio(options?: {
   };
 }
 
+export async function fetchPaperPortfolioSummary(symbol: string): Promise<PaperPortfolioSummary> {
+  const normalizedSymbol = symbol.trim().toUpperCase();
+  if (!normalizedSymbol) throw new Error('A symbol is required for scoped paper portfolio stats.');
+  const res = await fetch(`/api/paper-trades?symbol=${encodeURIComponent(normalizedSymbol)}&live=1`);
+  return parseJsonResponseSafe<PaperPortfolioSummary>(res);
+}
+
 export async function executePaperBuy(payload: {
   symbol: string;
   quantity?: number;

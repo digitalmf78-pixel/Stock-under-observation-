@@ -629,7 +629,12 @@ describe('Candlestick level mapping & Y-axis autoscale', () => {
     const avoidLevels = normalizeCandlestickLevels(
       fromStockActionPlan(deriveStockActionPlan(makeBaseRow({ liquidityPass: false })))
     );
-    assert.equal(avoidLevels.isMapped, false);
+    // AVOID plans may retain a clearly labelled reference EMA21 zone,
+    // but must never expose actionable stop-loss or target levels.
+    assert.equal(avoidLevels.isMapped, true);
+    assert.equal(avoidLevels.isReferenceEntryZone, true);
+    assert.equal(avoidLevels.entryLow, 300);
+    assert.equal(avoidLevels.entryHigh, 307.5);
     assert.equal(avoidLevels.stopLoss, null);
     assert.equal(avoidLevels.target1, null);
     assert.equal(avoidLevels.target2, null);
@@ -694,7 +699,7 @@ describe('BhavcopyCandlestickChart component output', () => {
 
     assert.ok(html.includes('2026-12-04'));
     assert.ok(html.includes('Vol 12.00 L'));
-    assert.ok(html.includes('Entry: ₹300.00–₹307.50'));
+    assert.ok(html.includes('🟡 Yellow Entry Zone: ₹300.00–₹307.50'));
     assert.ok(html.includes('SL: ₹290.00'));
     assert.ok(html.includes('Target 1 (1:1.5): ₹325.00'));
     assert.ok(html.includes('Target 2 (1:2.5): ₹339.00'));
