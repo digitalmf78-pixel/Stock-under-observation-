@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { PaperTrade } from '../types/trading.ts';
+import type { PaperPortfolioSummary, PaperTrade } from '../types/trading.ts';
 import { buildFallbackPortfolioFromTrades, sanitizePaperTradeVaultRecord, mergePortfolioIntoVault } from './paperTradeClient.ts';
 
 function makeTrade(overrides: Partial<PaperTrade>): PaperTrade {
@@ -129,5 +129,92 @@ test('PTS-05: localStorage vault write failure is observable and throws when set
     );
   } finally {
     (global as any).window = origWindow;
+  }
+});
+
+
+function makePortfolio(trade: PaperTrade): PaperPortfolioSummary {
+  return { trades: [trade] } as unknown as PaperPortfolioSummary;
+}
+
+function installFailedVaultAndServerResponse(body: unknown): {
+  getRequestCount: () => number;
+  restore: () => void;
+} {
+  const originalFetch = globalThis.fetch;
+  const originalWindow = (globalThis as any).window;
+  let requestCount = 0;
+  globalThis.fetch = (async () => {
+    requestCount += 1;
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  (globalThis as any).window = {
+    localStorage: {
+      getItem: () => null,
+      setItem: () => { throw new Error('QuotaExceededError'); },
+    },
+    dispatchEvent: () => true,
+  };
+  return {
+    getRequestCount: () => requestCount,
+    restore: () => {
+      globalThis.fetch = originalFetch;
+      (globalThis as any).window = originalWindow;
+    },
+  };
+}
+
+test('PTS-08 BUY: server success remains authoritative when local vault write fails; no POST retry', async () => {
+  const trade = makeTrade({ id: 'pts08-buy' });
+  const mock = installFailedVaultAndServerResponse({ trade, portfolio: makePortfolio(trade) });
+  try {
+    const result = await (await import('./paperTradeClient.ts')).executePaperBuy({ symbol: 'TEST' });
+    assert.equal(result.trade.id, 'pts08-buy');
+    assert.equal(result.portfolio.trades[0].id, 'pts08-buy');
+    assert.match(result.localBackupError || '', /LocalStorage vault write failed/);
+    assert.equal(mock.getRequestCount(), 1);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('PTS-08 SELL: server CLOSED trade and metrics remain authoritative when local vault write fails; no POST retry', async () => {
+  const trade = makeTrade({
+    id: 'pts08-sell',
+    status: 'CLOSED',
+    exitDate: '2026-12-05',
+    exitPrice: 110,
+    exitPriceSource: 'MANUAL',
+    closedAtUtc: '2026-12-05T10:00:00.000Z',
+  });
+  const mock = installFailedVaultAndServerResponse({ trade, portfolio: makePortfolio(trade) });
+  try {
+    const result = await (await import('./paperTradeClient.ts')).executePaperSell('pts08-sell');
+    assert.equal(result.trade.id, 'pts08-sell');
+    assert.equal(result.trade.status, 'CLOSED');
+    assert.equal(result.portfolio.trades[0].id, 'pts08-sell');
+    assert.match(result.localBackupError || '', /LocalStorage vault write failed/);
+    assert.equal(mock.getRequestCount(), 1);
+  } finally {
+    mock.restore();
+  }
+});
+
+test('PTS-08 sync: server portfolio is returned when local vault backup write fails', async () => {
+  const trade = makeTrade({ id: 'pts08-sync' });
+  const mock = installFailedVaultAndServerResponse({
+    portfolio: makePortfolio(trade),
+    restoredCount: 0,
+  });
+  try {
+    const result = await (await import('./paperTradeClient.ts')).syncAndLoadPaperPortfolio({ forceSync: true });
+    assert.equal(result.portfolio.trades[0].id, 'pts08-sync');
+    assert.match(result.localBackupError || '', /LocalStorage vault write failed/);
+    assert.equal(mock.getRequestCount(), 1);
+  } finally {
+    mock.restore();
   }
 });
