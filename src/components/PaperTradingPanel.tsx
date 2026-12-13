@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownRight,
   ArrowUpRight,
+  AlertTriangle,
   BarChart3,
   Calendar,
   CheckCircle2,
@@ -52,6 +53,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeIsWarning, setNoticeIsWarning] = useState(false);
 
   // Quick Paper BUY form state (when inside StockDetailView or custom symbol)
   const [buyOpen, setBuyOpen] = useState(false);
@@ -118,12 +120,15 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
   const loadPortfolio = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setNotice(null);
+    setNoticeIsWarning(false);
     setSymbolPortfolio(null);
     try {
       // Sync client localStorage vault <-> server JSON so yesterday's OPEN picks never disappear across restarts
       const { portfolio: synced, restoredCount, localBackupError } = await syncAndLoadPaperPortfolio({ live: true });
       setPortfolio(synced);
       if (localBackupError) {
+        setNoticeIsWarning(true);
         setNotice(`Server sync succeeded, but browser backup could not be updated: ${localBackupError}`);
       }
       if (symbol?.trim()) {
@@ -135,6 +140,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
         }
       }
       if (restoredCount > 0 && !localBackupError) {
+        setNoticeIsWarning(false);
         setNotice(
           `Restored ${restoredCount} saved paper portfolio position${restoredCount === 1 ? '' : 's'} from browser backup.`
         );
@@ -161,6 +167,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     setBusyId('NEW_BUY');
     setError(null);
     setNotice(null);
+    setNoticeIsWarning(false);
     try {
       const json = await executePaperBuy({
         symbol: targetSym,
@@ -174,6 +181,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       });
       setPortfolio(json.portfolio);
       void refreshSymbolPortfolio();
+      setNoticeIsWarning(Boolean(json.localBackupError));
       setNotice(
         json.localBackupError
           ? `Paper BUY saved on server: ${json.trade.symbol} x ${json.trade.quantity} @ ₹${json.trade.entryPrice.toFixed(2)} (${json.trade.entryPriceSource}). Browser backup failed: ${json.localBackupError}`
@@ -198,6 +206,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
     setBusyId(trade.id);
     setError(null);
     setNotice(null);
+    setNoticeIsWarning(false);
     try {
       const json = await executePaperSell(trade.id, {
         exitPrice: customPrice,
@@ -206,6 +215,7 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       const closed = json.trade;
       setPortfolio(json.portfolio);
       void refreshSymbolPortfolio();
+      setNoticeIsWarning(Boolean(json.localBackupError));
       setNotice(
         json.localBackupError
           ? `Paper SELL closed on server: ${closed.symbol} @ ₹${closed.exitPrice?.toFixed(2)} · Realized P&L ${(closed.realizedPnlInr ?? 0) >= 0 ? '+' : ''}₹${closed.realizedPnlInr?.toFixed(2)} (${closed.realizedPnlPct?.toFixed(2)}%). Browser backup failed: ${json.localBackupError}`
@@ -498,8 +508,10 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
       </div>
 
       {notice && (
-        <div className="px-5 py-2.5 bg-emerald-50 border-b border-emerald-200 text-xs font-mono text-emerald-900 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+        <div className={`px-5 py-2.5 border-b text-xs font-mono flex items-center gap-2 ${noticeIsWarning ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
+          {noticeIsWarning
+            ? <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            : <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />}
           <span>{notice}</span>
         </div>
       )}
