@@ -3006,3 +3006,15 @@ This checklist consolidates TT-01 through TT-13. It is a planning record only; n
 - This is a presentation/completeness gap, not proof of an incorrect count or selection formula. The detailed session table does show each session's action, but the summary omits the aggregate breakout count.
 - Safe remediation proposal: expose the backend-provided breakout count in the summary (and clearly distinguish rejected, breakout, and other/neutral sessions). Do not recompute counts in the UI and do not change evaluator rules. Add a UI test with a mixed set of rejected, breakout and neutral sessions.
 - No production code/test changes; no tests run.
+
+
+
+### TT-22 — Quarterly EPS and TTM EPS reporting-period alignment is not explicit (confirmed provenance gap; 2026-12-13)
+
+- `selectLatestEpsSource()` selects the current/prior quarterly EPS pair by the newest available quarterly reporting period across Screener.in, BSE Official Filing, and NSE XBRL (with Screener as same-period tie-breaker).
+- The assembled fundamentals payload assigns `epsTtmCurr` and `epsTtmPrev` independently from `scr?.epsTtmCurr` / `scr?.epsTtmPrev`, while the quarterly EPS fields can come from a newer BSE or NSE XBRL reporting period.
+- `financialPeriodEnd` is separately selected as the newest among source-level financial periods; it does not identify the reporting period of the TTM EPS value itself.
+- The fundamentals merge retains prior non-null TTM EPS when a refresh supplies null, and separately retains the old quarterly EPS period when a new period is absent. Profile-level `lastUpdatedUtc` can advance on refresh, so it does not establish that quarterly and TTM EPS values are from the same filing period.
+- Therefore the data contract does not explicitly prove that the displayed/used quarterly EPS and TTM EPS refer to aligned reporting periods. This is a provenance/interpretability gap; no specific symbol-level incorrect value has been demonstrated.
+- Safe remediation proposal: carry separate reporting-period and source metadata for quarterly EPS pair and TTM EPS values; expose a clear mismatch/unknown state to UI/audit. Do not replace, discard, or recalculate EPS values and do not change source priority or selection formulas without approval.
+- Add tests for newer BSE/NSE quarterly EPS with older Screener TTM, null TTM retained across refresh, and fully aligned periods. No production code/test changes; no tests run.
