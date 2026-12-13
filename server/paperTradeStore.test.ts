@@ -292,7 +292,7 @@ test('Paper SELL preserves capped entry and exit notes and remains valid in the 
 });
 
 
-test('paper-trade tombstone retention blocks recent stale restores but allows an aged-out ID to return', async () => {
+test('PTS-06: server retains all deletion tombstones and rejects stale restores after more than 200 deletions', async () => {
   const previousCwd = process.cwd();
   const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-tombstone-201-audit-'));
   const dataDirectory = path.join(temporaryRoot, 'data', 'research');
@@ -327,8 +327,8 @@ test('paper-trade tombstone retention blocks recent stale restores but allows an
 
     const afterDeletes = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
     assert.equal(afterDeletes.trades.length, 0);
-    assert.equal(afterDeletes.deletedIds.length, 200);
-    assert.equal(afterDeletes.deletedIds.includes(staleAgedOutTrade.id), false);
+    assert.equal(afterDeletes.deletedIds.length, 201);
+    assert.equal(afterDeletes.deletedIds.includes(staleAgedOutTrade.id), true);
     assert.equal(afterDeletes.deletedIds.includes(staleRetainedTrade.id), true);
 
     const syncResult = await syncPaperTrades({
@@ -336,11 +336,13 @@ test('paper-trade tombstone retention blocks recent stale restores but allows an
       deletedIds: [],
       fetchLive: false,
     });
-    assert.equal(syncResult.restoredCount, 1);
+    assert.equal(syncResult.restoredCount, 0);
 
     const afterStaleSync = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
-    assert.equal(afterStaleSync.trades.some((trade: PaperTrade) => trade.id === staleAgedOutTrade.id), true);
+    assert.equal(afterStaleSync.trades.some((trade: PaperTrade) => trade.id === staleAgedOutTrade.id), false);
     assert.equal(afterStaleSync.trades.some((trade: PaperTrade) => trade.id === staleRetainedTrade.id), false);
+    assert.equal(afterStaleSync.deletedIds.length, 201);
+    assert.equal(afterStaleSync.deletedIds.includes(staleAgedOutTrade.id), true);
     assert.equal(afterStaleSync.deletedIds.includes(staleRetainedTrade.id), true);
   } finally {
     process.chdir(previousCwd);
