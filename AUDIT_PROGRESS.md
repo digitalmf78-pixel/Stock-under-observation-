@@ -3801,3 +3801,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Audit footprint: `audit/footprints/TT-46.md` (commit `425f507fb3103d49a26e5d779be2122e7e2d0b55`).
 - Scope guard: no scanner rules, scores, formulas, thresholds, ranking, trading logic, or UI changed.
 - **Disposition:** code fix and tests verified; PR #87 remains OPEN pending CI on the audit-footprint/ledger commit and final merge. Module 12 remains IN_PROGRESS: frozen recommendation replay, Reload-to-run correlation, and deployed Google AI Studio runtime/configuration readiness remain OPEN. Do not mark Module 12 complete or claim deployed readiness.
+
+
+### Module 12 — Fundamental XBRL cache-enrichment remediation (2026-12-14)
+
+- Frozen replay confirmed 1,171 liquidity-passing candidates but zero official fundamental passes. Filing inventory is present in the frozen bundle: 31,107 verified NSE filing rows across 2,446 symbols, with no blank filing URLs.
+- Root causes: (1) fresh cache shortcuts in both `getVerifiedFundamentals()` and `fetchTrustedIndianFundamentals()` could short-circuit a newer/unattempted NSE XBRL filing; (2) the service merge retained a non-null Screener secondary value and discarded the matching official XBRL value/evidence, even when the official metric passed strict per-metric evidence validation. Screener secondary metrics remain blocked from official PASS/FAIL; this rule was not changed.
+- PR #89 adds a durable `xbrlAttemptedFilingUrl` marker, bypasses fresh cache only for a new official filing URL selected for the cached reporting basis, and avoids repeating attempts for the same URL. It also promotes only per-metric XBRL values whose strict integrity check is PASS or FAIL, preserving BLOCKED/secondary metrics and basis guards. Added focused tests for both boundaries. No scanner rules, metric requirements, thresholds, scores, or ranking changed.
+- Footprint: `audits/module-12-fundamental-xbrl-cache-enrichment-2026-12-14.md`.
+- PR #89 CI/focused workflows were pending at footprint creation. Final merge requires successful checks on the exact final PR head. Module 12 remains IN_PROGRESS; full V3 replay, Reload-to-run correlation, and deployed Google AI Studio runtime readiness remain OPEN.

@@ -54,6 +54,8 @@ import {
   type ServiceResult,
 } from './indianStockDataService.ts';
 import { normalizeUpstreamJsonError } from '../safeHttpJson.ts';
+import { hasUnattemptedNseXbrlFiling } from '../fundamentalXbrlCache.ts';
+import { selectOfficialMetricOverrides } from '../fundamentalMetricMerge.ts';
 
 export {
   defaultIndianStockDataService,
@@ -1232,7 +1234,13 @@ export async function getVerifiedFundamentals(
         isOfficialIndianSourceLabel(s) ||
         resolvePayloadBseProvenance(cachedEntry).bseFilingVerified
     );
-    if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < ttlMs && hasTrusted) {
+    if (
+      Number.isFinite(ageMs) &&
+      ageMs >= 0 &&
+      ageMs < ttlMs &&
+      hasTrusted &&
+      !hasUnattemptedNseXbrlFiling(options.xbrlFilings, cachedEntry)
+    ) {
       payloadLruCache.set(sym, cachedEntry);
       serviceMetrics.cacheHits += 1;
       const ttlRemainingSec = Math.max(0, Math.round((ttlMs - ageMs) / 1000));
@@ -1352,24 +1360,16 @@ export async function getVerifiedFundamentals(
               `Skipped cross-basis ratio merge (${pBasis} vs ${lBasis}); preserved filing link only.`
             );
           }
+          const officialMetricOverrides = basisCompatible
+            ? selectOfficialMetricOverrides(
+                legacyIndian,
+                verifyFundamentalIntegrity(legacyIndian).metricChecks
+              )
+            : { values: {}, evidence: {} };
           const mergedEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
             ...(payload.metricEvidence ?? {}),
+            ...officialMetricOverrides.evidence,
           };
-          if (basisCompatible && legacyIndian.metricEvidence) {
-            for (const k of [
-              'revenueGrowthPct',
-              'profitGrowthPct',
-              'roePct',
-              'rocePct',
-              'debtToEquity',
-              'interestCoverage',
-              'operatingCashFlowInr',
-            ] as SevenMetricKey[]) {
-              if (payload[k] === null && legacyIndian[k] !== null && legacyIndian.metricEvidence[k]) {
-                mergedEvidence[k] = legacyIndian.metricEvidence[k];
-              }
-            }
-          }
           payload = {
             ...payload,
             sources: mergedSources,
@@ -1379,6 +1379,8 @@ export async function getVerifiedFundamentals(
             publicationDate: legacyIndian.publicationDate ?? payload.publicationDate,
             officialFilingUrl: legacyIndian.officialFilingUrl ?? payload.officialFilingUrl,
             officialFilingSource: legacyIndian.officialFilingSource ?? payload.officialFilingSource,
+            xbrlAttemptedFilingUrl:
+              legacyIndian.xbrlAttemptedFilingUrl ?? payload.xbrlAttemptedFilingUrl,
             bseFilingVerified: Boolean(payload.bseFilingVerified || legacyIndian.bseFilingVerified),
             bseQuoteMapped: Boolean(payload.bseQuoteMapped || legacyIndian.bseQuoteMapped),
             bseFilingPeriod: payload.bseFilingPeriod || legacyIndian.bseFilingPeriod,
@@ -1420,6 +1422,13 @@ export async function getVerifiedFundamentals(
             operatingCashFlowInr: basisCompatible
               ? payload.operatingCashFlowInr ?? legacyIndian.operatingCashFlowInr
               : payload.operatingCashFlowInr,
+            metricEvidence: mergedEvidence,
+          };
+          // An officially evidenced XBRL value supersedes the secondary value
+          // for that same metric; BLOCKED/secondary metrics remain untouched.
+          payload = {
+            ...payload,
+            ...officialMetricOverrides.values,
             metricEvidence: mergedEvidence,
           };
         }

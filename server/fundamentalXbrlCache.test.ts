@@ -1,0 +1,112 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { hasUnattemptedNseXbrlFiling } from './fundamentalXbrlCache.ts';
+import type { XbrlFiling } from '../src/types/trading.ts';
+
+const filing = (overrides: Partial<XbrlFiling> = {}): XbrlFiling => ({
+  symbol: 'TEST',
+  financialPeriodEnd: '2026-09-30',
+  publicationDate: '2026-11-13',
+  publicationDateStatus: 'VERIFIED',
+  filingDescription: 'Test Limited Original Consolidated Un-Audited',
+  officialFilingUrl:
+    'https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_TEST.xml',
+  officialSource: 'NSE Integrated Filing - Financials',
+  retrievedAtUtc: '2026-11-14T00:00:00.000Z',
+  ...overrides,
+});
+
+describe('NSE XBRL cache enrichment boundary', () => {
+  it('does not bypass cache when no filing list is supplied', () => {
+    assert.equal(hasUnattemptedNseXbrlFiling(undefined, {}), false);
+    assert.equal(hasUnattemptedNseXbrlFiling([], {}), false);
+  });
+
+  it('bypasses a fresh secondary cache once for an unattempted official filing', () => {
+    assert.equal(hasUnattemptedNseXbrlFiling([filing()], {}), true);
+  });
+
+  it('does not repeatedly bypass cache after the same filing URL was attempted', () => {
+    const latest = filing();
+    assert.equal(
+      hasUnattemptedNseXbrlFiling([latest], {
+        xbrlAttemptedFilingUrl: latest.officialFilingUrl,
+      }),
+      false
+    );
+  });
+
+  it('selects the newest filing and ignores older unattempted filing URLs', () => {
+    const older = filing({
+      publicationDate: '2026-08-12',
+      officialFilingUrl:
+        'https://nsearchives.nseindia.in/corporate/xbrl/OLDER.xml',
+    });
+    const latest = filing();
+    assert.equal(
+      hasUnattemptedNseXbrlFiling([older, latest], {
+        xbrlAttemptedFilingUrl: latest.officialFilingUrl,
+      }),
+      false
+    );
+  });
+
+  it('ignores non-NSE or malformed filing URLs', () => {
+    assert.equal(
+      hasUnattemptedNseXbrlFiling(
+        [
+          filing({
+            officialFilingUrl: 'https://example.com/filing.xml',
+            officialSource: 'Third-party mirror',
+          }),
+        ],
+        {}
+      ),
+      false
+    );
+  });
+
+  it('reopens cache when a newer official filing URL arrives', () => {
+    const older = filing({
+      publicationDate: '2026-08-12',
+      officialFilingUrl:
+        'https://nsearchives.nseindia.in/corporate/xbrl/OLDER.xml',
+    });
+    const latest = filing();
+    assert.equal(
+      hasUnattemptedNseXbrlFiling([older, latest], {
+        xbrlAttemptedFilingUrl: older.officialFilingUrl,
+      }),
+      true
+    );
+  });
+
+  it('matches the filing selected for the cached reporting basis', () => {
+    const consolidated = filing({
+      publicationDate: '2026-10-01',
+      filingDescription: 'Test Limited Original Consolidated Un-Audited',
+      officialFilingUrl:
+        'https://nsearchives.nseindia.in/corporate/xbrl/CONSOLIDATED.xml',
+    });
+    const standalone = filing({
+      publicationDate: '2026-11-13',
+      filingDescription: 'Test Limited Original Standalone Un-Audited',
+      officialFilingUrl:
+        'https://nsearchives.nseindia.in/corporate/xbrl/STANDALONE.xml',
+    });
+    assert.equal(
+      hasUnattemptedNseXbrlFiling([standalone, consolidated], {
+        reportingBasis: 'CONSOLIDATED',
+        xbrlAttemptedFilingUrl: consolidated.officialFilingUrl,
+      }),
+      false
+    );
+    assert.equal(
+      hasUnattemptedNseXbrlFiling([standalone, consolidated], {
+        reportingBasis: 'STANDALONE',
+        xbrlAttemptedFilingUrl: standalone.officialFilingUrl,
+      }),
+      false
+    );
+  });
+});
