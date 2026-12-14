@@ -14,35 +14,6 @@ const filing = (overrides: Partial<XbrlFiling> = {}): XbrlFiling => ({
   officialSource: 'NSE Integrated Filing - Financials',
   retrievedAtUtc: '2026-11-14T00:00:00.000Z',
   ...overrides,
-  it('matches the filing selected for the cached reporting basis', () => {
-    const consolidated = filing({
-      publicationDate: '2026-10-01',
-      filingDescription: 'Test Limited Original Consolidated Un-Audited',
-      officialFilingUrl:
-        'https://nsearchives.nseindia.in/corporate/xbrl/CONSOLIDATED.xml',
-    });
-    const standalone = filing({
-      publicationDate: '2026-11-13',
-      filingDescription: 'Test Limited Original Standalone Un-Audited',
-      officialFilingUrl:
-        'https://nsearchives.nseindia.in/corporate/xbrl/STANDALONE.xml',
-    });
-    assert.equal(
-      hasUnattemptedNseXbrlFiling([standalone, consolidated], {
-        reportingBasis: 'CONSOLIDATED',
-        xbrlAttemptedFilingUrl: consolidated.officialFilingUrl,
-      }),
-      false
-    );
-    assert.equal(
-      hasUnattemptedNseXbrlFiling([standalone, consolidated], {
-        reportingBasis: 'STANDALONE',
-        xbrlAttemptedFilingUrl: standalone.officialFilingUrl,
-      }),
-      false
-    );
-  });
-
 });
 
 describe('NSE XBRL cache enrichment boundary', () => {
@@ -107,6 +78,35 @@ describe('NSE XBRL cache enrichment boundary', () => {
         xbrlAttemptedFilingUrl: older.officialFilingUrl,
       }),
       true
+    );
+  });
+
+  it('matches the filing selected for the cached reporting basis', () => {
+    const consolidated = filing({
+      publicationDate: '2026-10-01',
+      filingDescription: 'Test Limited Original Consolidated Un-Audited',
+      officialFilingUrl:
+        'https://nsearchives.nseindia.in/corporate/xbrl/CONSOLIDATED.xml',
+    });
+    const standalone = filing({
+      publicationDate: '2026-11-13',
+      filingDescription: 'Test Limited Original Standalone Un-Audited',
+      officialFilingUrl:
+        'https://nsearchives.nseindia.in/corporate/xbrl/STANDALONE.xml',
+    });
+    assert.equal(
+      hasUnattemptedNseXbrlFiling([standalone, consolidated], {
+        reportingBasis: 'CONSOLIDATED',
+        xbrlAttemptedFilingUrl: consolidated.officialFilingUrl,
+      }),
+      false
+    );
+    assert.equal(
+      hasUnattemptedNseXbrlFiling([standalone, consolidated], {
+        reportingBasis: 'STANDALONE',
+        xbrlAttemptedFilingUrl: standalone.officialFilingUrl,
+      }),
+      false
     );
   });
 });
