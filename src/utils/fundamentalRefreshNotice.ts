@@ -21,3 +21,9 @@ export function buildFundamentalBatchRefreshNotice(
     `Fundamental batch refresh completed: ${succeededCount} succeeded, ${failedCount} failed.`;
   return { tone, text };
 }
+
+
+/** The refresh endpoint can find pre-allocation candidates even when no final picks exist. */
+export function canStartFundamentalRefresh(loading: boolean, refreshing: boolean): boolean {
+  return !loading && !refreshing;
+}
