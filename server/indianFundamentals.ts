@@ -1645,7 +1645,21 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   });
   if (!res.ok) return null;
   const xml = await res.text();
-  if (!xml || xml.length < 300 || !xml.includes('xbrli:')) return null;
+if (!xml || xml.length < 300) return null;
+  // Resolve prefixes from their namespace URIs; XML prefix names are arbitrary.
+  const declarations = Array.from(
+    xml.matchAll(/\bxmlns:([A-Za-z_][\w.-]*)\s*=\s*["']([^"']+)["']/g),
+    (match) => ({ prefix: match[1], uri: match[2] }),
+  );
+  const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const instancePrefixPattern = declarations
+    .filter((item) => item.uri === 'http://www.xbrl.org/2003/instance')
+    .map((item) => escapeRegex(item.prefix)).join('|');
+  const conceptPrefixPattern = declarations
+    .filter((item) => item.uri === 'http://www.nseindia.com/xbrl/capmkt' ||
+      (item.prefix === 'in-bse-fin' && item.uri !== 'http://www.xbrl.org/2003/instance'))
+    .map((item) => escapeRegex(item.prefix)).join('|');
+  if (!instancePrefixPattern || !conceptPrefixPattern) return null;
 
   interface CtxSpan {
     id: string;
@@ -1655,12 +1669,12 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     days: number;
   }
   const contexts = new Map<string, CtxSpan>();
-  for (const m of xml.matchAll(/<xbrli:context[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/xbrli:context>/g)) {
+xml.matchAll(new RegExp(`<(?:${instancePrefixPattern}):context[^>]*\\bid="([^"]+)"[^>]*>([\\s\\S]*?)</(?:${instancePrefixPattern}):context>`, 'g')))
     const id = m[1];
     const body = m[2];
-    const start = body.match(/<xbrli:startDate>(\d{4}-\d{2}-\d{2})<\/xbrli:startDate>/)?.[1];
-    const end = body.match(/<xbrli:endDate>(\d{4}-\d{2}-\d{2})<\/xbrli:endDate>/)?.[1];
-    const instant = body.match(/<xbrli:instant>(\d{4}-\d{2}-\d{2})<\/xbrli:instant>/)?.[1];
+body.match(new RegExp(`<(?:${instancePrefixPattern}):startDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):startDate>`))
+body.match(new RegExp(`<(?:${instancePrefixPattern}):endDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):endDate>`))
+body.match(new RegExp(`<(?:${instancePrefixPattern}):instant>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):instant>`))
     let days = 0;
     if (start && end) {
       days =
@@ -1682,33 +1696,15 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     return out;
   };
 
-  const epsMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const revMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):RevenueFromOperations[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const patMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):ProfitLossForPeriod[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const pbtMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):ProfitBeforeTax[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const finCostMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):FinanceCosts[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const deMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):DebtEquityRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const icMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):InterestServiceCoverageRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const equityCapMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):PaidUpValueOfEquityShareCapital[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
-  const otherEqMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):OtherEquity[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
-  );
+  const epsMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const revMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):RevenueFromOperations[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const patMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):ProfitLossForPeriod[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const pbtMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):ProfitBeforeTax[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const finCostMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):FinanceCosts[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const deMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):DebtEquityRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const icMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):InterestServiceCoverageRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const equityCapMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):PaidUpValueOfEquityShareCapital[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
+  const otherEqMap = readTagByCtx(new RegExp(`<(?:${conceptPrefixPattern}):OtherEquity[^>]*contextRef="([^"]+)"[^>]*>([-+]?\\d+(?:\\.\\d+)?)<`, 'gi'));
 
   const qtrCtxs = Array.from(contexts.values())
     .filter((c) => c.start && c.end && c.days >= 75 && c.days <= 105 && (revMap.has(c.id) || patMap.has(c.id) || epsMap.has(c.id)))
@@ -1816,9 +1812,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     return null;
   }
 
-  const natureMatch = xml.match(
-    /<(?:in-capmkt|in-bse-fin):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
-  )?.[1]?.toLowerCase();
+  const natureMatch = xml.match(new RegExp(`<(?:${conceptPrefixPattern}):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)<`, 'i'))?.[1]?.toLowerCase();
   const descLower = (filing.filingDescription || '').toLowerCase();
   const basis: FundamentalReportingBasis =
     natureMatch?.includes('consol') || descLower.includes('consolidated')
