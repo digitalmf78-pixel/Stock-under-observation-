@@ -139,3 +139,9 @@ describe('NSE XBRL revision precedence', () => {
     assert.deepEqual(sortNseXbrlFilings([consolidated, standalone]), [consolidated, standalone]);
   });
 });
+
+  it('preserves input order when one filing has no explicit Original/Revision label', () => {
+    const unlabelled = filing({ filingDescription: 'Test Limited Consolidated Un-Audited' });
+    const original = filing({ filingDescription: 'Test Limited Original Consolidated Un-Audited' });
+    assert.deepEqual(sortNseXbrlFilings([unlabelled, original]), [unlabelled, original]);
+  });
