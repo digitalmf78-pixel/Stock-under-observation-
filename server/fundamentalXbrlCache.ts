@@ -33,7 +33,9 @@ export function sortNseXbrlFilings<T extends Pick<XbrlFiling, 'publicationDate' 
       basis(a.filingDescription) !== basis(b.filingDescription)
     ) return 0;
 
-    return revisionRank(b.filingDescription) - revisionRank(a.filingDescription);
+    const rankA = revisionRank(a.filingDescription);
+    const rankB = revisionRank(b.filingDescription);
+    return rankA >= 0 && rankB >= 0 ? rankB - rankA : 0;
   });
 }
 
