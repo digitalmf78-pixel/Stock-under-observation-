@@ -535,3 +535,32 @@ Read-only audit. No code, UI, scanner rules, thresholds, tests, CI, PR, merge or
 - **WARNING — row-wise PAT check can evaluate incomplete financial rows:** positive PAT can count as a profitable quarter even when Sales/EPS are missing or basis/source not certified.
 
 Audit-only documentation update. No scanner thresholds, stock-selection logic, code, UI, tests, CI, PR, merge or Google AI Studio sync were changed/run. Test files were not executed.
+
+
+## Quarterly refresh orchestration and cache freshness audit (2026-12-15)
+
+### Refresh paths and scope
+
+- Scanner POST path calls `selectFundamentalRefreshCandidates(..., 4)`: a technical-first queue capped at four candidates, gated by delivery A/B, technical evidence, R:R >= 2, non-veto, capital/quantity, T1/T2 tier and audit eligibility. This is a focused scan refresh, not a quarterly-history sweep across the entire ₹5Cr+ liquid universe.
+- For those selected symbols, scanner calls `getVerifiedFundamentals` with `forceRefresh: false` and `allowYahooSupplement: false`. Cache may therefore be returned instead of a new fetch when service freshness conditions are met. This path reports `fromCache` in its refresh result.
+- Admin `/api/fundamentals/collect-all` operates on audit targets, scopes selected among MISSING_OR_OLD / NOT_AVAILABLE / LIQUID / ALL, and supports a limit up to 3000; actual target count depends on `getAuditCollectionTargets` and Tier 1–3 eligibility. This is a separate manual/administrative collection path, not automatically proven to sweep every ₹5Cr+ equity.
+- `/api/fundamentals/sync-vault` has `runDeepBatch` default false. If enabled, it requests `MISSING_OR_DEEP_PENDING` liquid-vault targets with default deepLimit 25 and a maximum of 250 per call. Therefore quarterly deep collection is opt-in and bounded per request; the endpoint does not establish complete-universe coverage in one pass.
+- Startup background collection requests `MISSING_OR_OLD` audit targets with a limit of 40 when no collection job is running. This is throttled/batch-oriented collection and is not a guarantee that every liquidity-universe symbol is refreshed each startup.
+- The cache service's TTL short-circuit returns an existing record when it is within cache TTL, has Screener source label, and no unattempted NSE XBRL filing is detected. A TTL-valid record can be reused without retrieving fresh Screener quarterly rows, unless forceRefresh is requested.
+
+### Freshness and completion observability
+
+- The scanner-focused refresh result exposes status, reporting period, fromCache and error per candidate, useful for that small batch.
+- Vault sync response reports counts from bulk seed and deep batch, but these counts are request-scoped; no inspected contract establishes a persistent per-symbol 3/4 verified-quarter coverage ledger or a “all ₹5Cr+ stocks completed” terminal state.
+- `lastDeepVaultSyncAtUtc` is present in vault metadata schema; in inspected seeder path, metadata update only advances `lastBulkSeedAtUtc` and `lastSeededCount`. This field alone cannot be treated as evidence of a completed deep quarterly refresh.
+- Refresh candidate tests cover queue selection and its cap of four, but they do not test live fetch freshness, cache short-circuit behavior, full ₹5Cr+ universe coverage, bounded deep-batch continuation, or a durable per-symbol quarterly completeness report. Tests inspected, not executed.
+
+### Severity
+
+- **BLOCKER — scan refresh is capped at four and is not a universe quarterly refresh.** It only refreshes technically qualified T1/T2 records selected by its queue.
+- **BLOCKER — deep vault batch is opt-in and bounded (default 25, max 250).** Without repeated continuation and completeness tracking, this cannot certify all eligible symbols have latest 3–4 verified quarters.
+- **BLOCKER — refresh can serve cache instead of retrieving latest filings.** Scanner path explicitly sets `forceRefresh: false`; cache freshness/filing-index conditions decide.
+- **WARNING — startup collection is limited to 40 missing/old targets per trigger.** It may make gradual progress but has no inspected explicit all-universe completion proof.
+- **WARNING — sync timestamps/counts are not per-stock quarterly coverage evidence.**
+
+Audit-only update. No code, UI, scanner rules/thresholds, tests, CI, PR, merge or Google AI Studio sync changed or run.
