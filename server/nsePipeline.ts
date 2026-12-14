@@ -154,6 +154,7 @@ import type {
   StockDetailData,
   SwingTier,
   TurnaroundTopEvaluation,
+  EpsPairProvenance,
   UTurnEvaluation,
   UTurnStatus,
   XbrlFiling,
@@ -1316,6 +1317,8 @@ export class NsePipelineEngine {
       epsCurrPeriod: '',
       epsTtmPrev: null,
       epsTtmCurr: null,
+      epsQuarterlyProvenance: undefined,
+      epsTtmProvenance: undefined,
       quarterlyHistory: undefined,
       isEarningsDateEstimate: undefined,
       resultDateStatus: 'UNAVAILABLE',
@@ -1734,6 +1737,18 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
+        epsQuarterlyProvenance: this.mergeEpsPairProvenance(
+          rec.epsCurr !== null && rec.epsCurr !== undefined || rec.epsPrev !== null && rec.epsPrev !== undefined,
+          rec.epsQuarterlyProvenance,
+          baseForMetrics.epsCurr !== null || baseForMetrics.epsPrev !== null,
+          baseForMetrics.epsQuarterlyProvenance,
+        ),
+        epsTtmProvenance: this.mergeEpsPairProvenance(
+          rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined || rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
+          rec.epsTtmProvenance,
+          baseForMetrics.epsTtmCurr !== null || baseForMetrics.epsTtmPrev !== null,
+          baseForMetrics.epsTtmProvenance,
+        ),
         firstTradeDateIso: rec.firstTradeDateIso || existing.firstTradeDateIso,
         nextEarningsDate:
           rec.resultDateStatus === 'OFFICIAL' && rec.nextEarningsDate
@@ -1914,6 +1929,17 @@ export class NsePipelineEngine {
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
+  }
+
+  private mergeEpsPairProvenance(
+    incomingHasValue: boolean,
+    incoming: EpsPairProvenance | undefined,
+    retainedHasValue: boolean,
+    previous: EpsPairProvenance | undefined,
+  ): EpsPairProvenance | undefined {
+    if (incomingHasValue && incoming) return { ...incoming, status: 'REFRESHED' };
+    if (retainedHasValue && previous) return { ...previous, status: 'RETAINED' };
+    return undefined;
   }
 
   private mergeScreenerShareholding(root: string): void {
