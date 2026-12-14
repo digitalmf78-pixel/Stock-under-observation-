@@ -1673,6 +1673,8 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     const id = m[1];
     const body = m[2];
     const start = body.match(new RegExp(`<(?:${instancePrefixPattern}):startDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):startDate>`))?.[1];
+    const end = body.match(new RegExp(`<(?:${instancePrefixPattern}):endDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):endDate>`))?.[1];
+    const instant = body.match(new RegExp(`<(?:${instancePrefixPattern}):instant>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):instant>`))?.[1];
     let days = 0;
     if (start && end) {
       days =
