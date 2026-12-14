@@ -1696,6 +1696,77 @@ export class NsePipelineEngine {
           ? recIcRaw
           : baseForMetrics.interestCoverage;
 
+      // Keep each fundamental metric paired with the evidence that actually
+      // supports that value. A null incoming value with newer filing evidence
+      // must not inherit an older numeric value.
+      const mergeMetric = (
+        incomingValue: number | null | undefined,
+        incomingEvidence: FundamentalMetricEvidence | undefined,
+        existingValue: number | null,
+        existingEvidence: FundamentalMetricEvidence | undefined
+      ): { value: number | null; evidence: FundamentalMetricEvidence | undefined } => {
+        const finiteIncoming = this.finiteOrNull(incomingValue);
+        if (finiteIncoming !== null) {
+          return { value: finiteIncoming, evidence: incomingEvidence };
+        }
+        if (incomingEvidence) {
+          return { value: null, evidence: incomingEvidence };
+        }
+        return { value: existingValue, evidence: existingEvidence };
+      };
+
+      const revenueMetric = mergeMetric(
+        rec.revenueGrowthPct,
+        rec.metricEvidence?.revenueGrowthPct,
+        baseForMetrics.revenueGrowthPct,
+        baseForMetrics.metricEvidence?.revenueGrowthPct
+      );
+      const profitMetric = mergeMetric(
+        rec.profitGrowthPct,
+        rec.metricEvidence?.profitGrowthPct,
+        baseForMetrics.profitGrowthPct,
+        baseForMetrics.metricEvidence?.profitGrowthPct
+      );
+      const roeMetric = mergeMetric(
+        rec.roePct,
+        rec.metricEvidence?.roePct,
+        baseForMetrics.roePct,
+        baseForMetrics.metricEvidence?.roePct
+      );
+      const roceMetric = mergeMetric(
+        rec.rocePct,
+        rec.metricEvidence?.rocePct,
+        baseForMetrics.rocePct,
+        baseForMetrics.metricEvidence?.rocePct
+      );
+      const debtMetric = mergeMetric(
+        recDe !== null && recDe >= 0 ? recDe : null,
+        rec.metricEvidence?.debtToEquity,
+        baseForMetrics.debtToEquity,
+        baseForMetrics.metricEvidence?.debtToEquity
+      );
+      const interestMetric = mergeMetric(
+        isSynthetic999 ? null : recIcRaw,
+        rec.metricEvidence?.interestCoverage,
+        baseForMetrics.interestCoverage,
+        baseForMetrics.metricEvidence?.interestCoverage
+      );
+      const operatingCashFlowMetric = mergeMetric(
+        rec.operatingCashFlowInr,
+        rec.metricEvidence?.operatingCashFlowInr,
+        baseForMetrics.operatingCashFlowInr,
+        baseForMetrics.metricEvidence?.operatingCashFlowInr
+      );
+      const mergedMetricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
+        revenueGrowthPct: revenueMetric.evidence,
+        profitGrowthPct: profitMetric.evidence,
+        roePct: roeMetric.evidence,
+        rocePct: roceMetric.evidence,
+        debtToEquity: debtMetric.evidence,
+        interestCoverage: interestMetric.evidence,
+        operatingCashFlowInr: operatingCashFlowMetric.evidence,
+      };
+
       const merged: FundamentalProfile = {
         ...baseForMetrics,
         asOfDate: rec.asOfDate || baseForMetrics.asOfDate,
@@ -1794,10 +1865,11 @@ export class NsePipelineEngine {
         companyName: rec.companyName || existing.companyName,
         instrumentType:
           (rec.instrumentType || '').trim().toUpperCase() || existing.instrumentType,
-        metricEvidence:
-          rec.metricEvidence || baseForMetrics.metricEvidence
-            ? { ...(baseForMetrics.metricEvidence ?? {}), ...(rec.metricEvidence ?? {}) }
-            : undefined,
+        metricEvidence: Object.values(mergedMetricEvidence).some(Boolean)
+          ? Object.fromEntries(
+              Object.entries(mergedMetricEvidence).filter(([, evidence]) => Boolean(evidence))
+            ) as FundamentalProfile['metricEvidence']
+          : undefined,
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
@@ -1904,16 +1976,13 @@ export class NsePipelineEngine {
           rec.quarterlyHistory && rec.quarterlyHistory.length > 0
             ? rec.quarterlyHistory
             : baseForMetrics.quarterlyHistory,
-        revenueGrowthPct:
-          this.finiteOrNull(rec.revenueGrowthPct) ?? baseForMetrics.revenueGrowthPct,
-        profitGrowthPct:
-          this.finiteOrNull(rec.profitGrowthPct) ?? baseForMetrics.profitGrowthPct,
-        roePct: this.finiteOrNull(rec.roePct) ?? baseForMetrics.roePct,
-        rocePct: this.finiteOrNull(rec.rocePct) ?? baseForMetrics.rocePct,
-        debtToEquity: validRecDe,
-        interestCoverage: validRecIc,
-        operatingCashFlowInr:
-          this.finiteOrNull(rec.operatingCashFlowInr) ?? baseForMetrics.operatingCashFlowInr,
+        revenueGrowthPct: revenueMetric.value,
+        profitGrowthPct: profitMetric.value,
+        roePct: roeMetric.value,
+        rocePct: roceMetric.value,
+        debtToEquity: debtMetric.value,
+        interestCoverage: interestMetric.value,
+        operatingCashFlowInr: operatingCashFlowMetric.value,
         freeCashFlowInr:
           this.finiteOrNull(rec.freeCashFlowInr) ?? baseForMetrics.freeCashFlowInr,
         trailingPE: rec.trailingPE ?? baseForMetrics.trailingPE,
