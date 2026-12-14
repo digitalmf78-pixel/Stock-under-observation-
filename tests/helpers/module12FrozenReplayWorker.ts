@@ -3,6 +3,8 @@ import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
+import dns from 'node:dns';
+import dnsPromises from 'node:dns/promises';
 
 const blockedNetworkRequests: string[] = [];
 const denyNetwork = (kind: string, args: unknown[]): never => {
@@ -26,6 +28,17 @@ globalThis.fetch = (async (...args: Parameters<typeof fetch>) =>
   (...args) => denyNetwork('net.connect', args);
 (tls as unknown as { connect: (...args: unknown[]) => unknown }).connect =
   (...args) => denyNetwork('tls.connect', args);
+
+(net.Socket.prototype as unknown as { connect: (...args: unknown[]) => unknown }).connect =
+  (...args) => denyNetwork('net.Socket.connect', args);
+(dns as unknown as { lookup: (...args: unknown[]) => unknown }).lookup =
+  (...args) => denyNetwork('dns.lookup', args);
+(dnsPromises as unknown as { lookup: (...args: unknown[]) => unknown }).lookup =
+  (...args) => denyNetwork('dns.promises.lookup', args);
+for (const method of ['resolve', 'resolve4', 'resolve6', 'resolveCname', 'resolveMx', 'resolveTxt', 'reverse'] as const) {
+  (dns as unknown as Record<string, (...args: unknown[]) => unknown>)[method] =
+    (...args) => denyNetwork(`dns.${method}`, args);
+}
 
 try {
   const mode = process.env.MODULE12_REPLAY_MODE;
