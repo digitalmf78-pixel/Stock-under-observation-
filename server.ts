@@ -52,6 +52,7 @@ import {
   institutionalFootprintStore,
   selectAndAllocateFinalCandidates,
 } from './server/institutionalFootprintStore.ts';
+import { selectFundamentalRefreshCandidates } from './server/fundamentalRefreshCandidates.ts';
 import { isDeliveryABCategory } from './server/funnelClassifier.ts';
 import {
   getOpenMacroAndNewsDashboard,
@@ -596,7 +597,21 @@ export async function createExpressApp(
       }
       const scanOptions = { min20, min60 };
       const before = institutionalFootprintStore.runScan(true, scanOptions);
-      const candidates = before.selectedFinalCandidates.slice(0, 4);
+      const screenerRowsBySymbol = new Map(
+        nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row])
+      );
+      const candidates = selectFundamentalRefreshCandidates(
+        before.records,
+        (symbol) => {
+          const row = screenerRowsBySymbol.get(symbol.trim().toUpperCase());
+          return Boolean(
+            row &&
+            (row.swingTier === 'TIER_1_READY' || row.swingTier === 'TIER_2_ACCUMULATION') &&
+            nsePipeline.isSymbolEligibleForFundamentalAudit(symbol)
+          );
+        },
+        4
+      );
       const refreshResults: Array<{
         symbol: string;
         status: string;
@@ -605,10 +620,6 @@ export async function createExpressApp(
         error: string | null;
         skippedReason?: string;
       }> = [];
-      const screenerRowsBySymbol = new Map(
-        nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row])
-      );
-
       for (const candidate of candidates) {
         const symbol = candidate.symbol.trim().toUpperCase();
         if (!nsePipeline.isSymbolEligibleForFundamentalAudit(symbol)) {
@@ -708,7 +719,7 @@ export async function createExpressApp(
         refreshResults,
         requestedSymbols: candidates.length,
         refreshedSymbols: refreshResults.filter((item) => item.status !== 'SKIPPED').length,
-        note: 'Only current final allocations were checked; unverified or missing metrics remain NOT AVAILABLE.',
+        note: 'Up to four technically qualified T1/T2 candidates were refreshed before final fundamental qualification; final allocation gates remain unchanged and unverified or missing metrics remain NOT AVAILABLE.',
       });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
