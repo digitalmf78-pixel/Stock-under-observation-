@@ -21,7 +21,7 @@ import {
 import type {
   ScreenerRow,
   TurnaroundTopEvaluation,
-  EpsPairProvenance,
+  EpsFieldProvenance,
   TurnaroundTopSessionCheck,
   TurnaroundTopStatus,
   UTurnEvaluation,
@@ -40,8 +40,10 @@ export interface UTurnStrategyMonitorProps {
   epsCurr: number | null;
   epsPrevPeriod?: string;
   epsCurrPeriod?: string;
-  epsQuarterlyProvenance?: EpsPairProvenance;
-  epsTtmProvenance?: EpsPairProvenance;
+  epsPrevProvenance?: EpsFieldProvenance;
+  epsCurrProvenance?: EpsFieldProvenance;
+  epsTtmPrevProvenance?: EpsFieldProvenance;
+  epsTtmCurrProvenance?: EpsFieldProvenance;
   trailingPE: number | null;
   liveDeliveryPct: number | null;
   liveRvol: number | null;
@@ -258,8 +260,10 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
   epsCurr,
   epsPrevPeriod,
   epsCurrPeriod,
-  epsQuarterlyProvenance,
-  epsTtmProvenance,
+  epsPrevProvenance,
+  epsCurrProvenance,
+  epsTtmPrevProvenance,
+  epsTtmCurrProvenance,
   trailingPE,
   liveDeliveryPct,
   liveRvol,
@@ -1930,25 +1934,16 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                 />
               </label>
 
-              {(epsQuarterlyProvenance || epsTtmProvenance) && (
+              {(epsPrevProvenance || epsCurrProvenance || epsTtmPrevProvenance || epsTtmCurrProvenance) && (
                 <div className="basis-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-1">
-                  {epsQuarterlyProvenance && (
-                    <div>
-                      Quarterly EPS source: <strong>{epsQuarterlyProvenance.source}</strong>
-                      {' · '}period {epsQuarterlyProvenance.reportingPeriod || 'not supplied'}
-                      {epsQuarterlyProvenance.priorPeriod ? ' / prior ' + epsQuarterlyProvenance.priorPeriod : ''}
-                      {' · '}{epsQuarterlyProvenance.status === 'RETAINED' ? 'retained from earlier refresh' : 'refreshed'}
-                      {' · '}retrieved {epsQuarterlyProvenance.fetchedAtUtc ? new Date(epsQuarterlyProvenance.fetchedAtUtc).toLocaleString() : 'date unavailable'}
+                  {([['Quarterly EPS prior', epsPrevProvenance], ['Quarterly EPS current', epsCurrProvenance], ['TTM EPS prior', epsTtmPrevProvenance], ['TTM EPS current', epsTtmCurrProvenance]] as const).map(([label, provenance]) => provenance && (
+                    <div key={label}>
+                      {label}: <strong>{provenance.source}</strong>
+                      {' · '}period {provenance.reportingPeriod || 'not supplied'}
+                      {' · '}{provenance.status === 'RETAINED' ? 'retained from earlier refresh' : 'refreshed'}
+                      {' · '}retrieved {provenance.fetchedAtUtc ? new Date(provenance.fetchedAtUtc).toLocaleString() : 'date unavailable'}
                     </div>
-                  )}
-                  {epsTtmProvenance && (
-                    <div>
-                      Reported TTM EPS source: <strong>{epsTtmProvenance.source}</strong>
-                      {' · '}period context {epsTtmProvenance.reportingPeriod || 'not supplied'}
-                      {' · '}{epsTtmProvenance.status === 'RETAINED' ? 'retained from earlier refresh' : 'refreshed'}
-                      {' · '}retrieved {epsTtmProvenance.fetchedAtUtc ? new Date(epsTtmProvenance.fetchedAtUtc).toLocaleString() : 'date unavailable'}
-                    </div>
-                  )}
+                  ))}
                 </div>
               )}
 
