@@ -89,3 +89,17 @@ This is an audit finding, not an implementation request under the current no-new
 Two replay variants in the same process can share warmed cache state or cooldown state; a cold/expired cache can issue live outbound requests and write to the real working-directory cache. A cloned pipeline root alone does not isolate Yahoo or fundamental inputs. The current replay contract therefore still lacks a demonstrated way to bind all data reads/writes, reset all relevant globals, and fail closed on outbound networking.
 
 No production code or tests changed. This is audit evidence only; no scanner formula, threshold, score, ranking, stock-selection behavior, UI, or market data changed. Full replay remains NOT RUN; gate OPEN.
+
+
+
+## Current-main dependency-boundary revalidation (2026-12-14)
+
+Rechecked the four principal recommendation/replay dependency files on current `main` (head `92a7ff1992e3b9ed01cd494ca8025f0cc706663e`):
+- `server/swingBotEngine.ts` blob `8161f67401bdbcaa7b993cdaad7a6418486bca83`: `recommendStocksWithOpenAnalysis(options?: { limit?: number })` still reads the module pipeline singleton and invokes the macro dashboard and process-cwd bulk-deal loader. `analyzeStockWithV3Bot` still exposes only partial dashboard/sector/deals/rows options and directly reads singleton pipeline detail/context; Yahoo chart fetch/cache remains internal.
+- `server/openMacroNewsEngine.ts` blob `762d52a602ab19914c1d0a2684044fe480c73d46`: dashboard builder still has no frozen dashboard/provider/clock/cache injection; module-global dashboard/in-flight state remains and cold path performs Yahoo/NSE/RSS fetches.
+- `server/services/fundamentalService.ts` blob `17af65510bb6c357e7c505268654c53c10743ff3`: recommendation fundamental path still calls the default service flow and loads the process-default cache; no end-to-end replay service/root/cache injection was identified in this recheck.
+- `server/indianFundamentals.ts` blob `a918cb669015e8c0a005abc4e965e1342bb0b6d8`: BSE scrip-map and Screener cache paths remain tied to `process.cwd()`; outbound fetch and module-global cooldown/slot state remain.
+
+**Revalidation result:** the previously documented isolation blockers remain present on current `main`; no new dependency seam or replay/network-guard implementation was found. This is a targeted source-drift confirmation, not a new full call-graph audit and not a replay execution. No production code, tests, data, formulas, thresholds, ranking, or selection rules changed.
+
+**Disposition unchanged:** full deterministic paired candidate-universe replay remains NOT RUN / OPEN. Under the current audit-only scope, do not add a partial seam or helper-only test and do not label the replay gate PASS. A future implementation would require explicit authorization for a test-only dependency harness, with production defaults and all scanner behavior unchanged.
