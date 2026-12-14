@@ -3811,31 +3811,52 @@ export function summarizeRecommendedStocksCounts(params: {
   };
 }
 
-export async function recommendStocksWithOpenAnalysis(options?: {
-  limit?: number;
-}): Promise<RecommendedStocksResponse> {
-  const allRows = nsePipeline.getAllScreenerRows();
-  const overview = nsePipeline.getOverview();
-  const dashboard = await getOpenMacroAndNewsDashboard({
-    allRows,
-    marketSentimentScore: overview.marketSentiment.score,
-    ema21BreadthPct: overview.marketSentiment.aboveEma21Pct,
-  });
-  const sector1mMap = nsePipeline.getSector1mReturnMap();
-  const bulkDeals = loadBulkDeals30D();
+export interface RecommendedCandidatePoolReplay {
+  stageCounts: {
+    universe: number;
+    liquidityPass: number;
+    fundamentalPass: number;
+    freshnessPass: number;
+    deliveryABPass: number;
+    preScorePool: number;
+    top20: number;
+  };
+  stageSymbols: {
+    universe: string[];
+    liquidityPass: string[];
+    fundamentalPass: string[];
+    freshnessPass: string[];
+    deliveryABPass: string[];
+    top20: string[];
+  };
+  top3Sectors: Set<string>;
+  scoredPool: Array<{ row: ScreenerRow; preScore: number }>;
+  candidateCount: number;
+  candidates: ScreenerRow[];
+}
+
+/**
+ * Pure extraction of the existing recommendation pre-score stage.
+ * It exposes deterministic membership evidence for paired offline replay;
+ * the production thresholds, weights, ordering, and top-20 cap are unchanged.
+ */
+export function buildRecommendedCandidatePool(params: {
+  allRows: ScreenerRow[];
+  overview: ReturnType<typeof nsePipeline.getOverview>;
+}): RecommendedCandidatePoolReplay {
+  const { allRows, overview } = params;
+  const liquidityRows = allRows.filter((r) => r.liquidityPass);
+  const fundamentalRows = liquidityRows.filter((r) => r.fundamentalPassCount >= 4);
+  const freshnessRows = fundamentalRows.filter((r) =>
+    isEligibleRecommendedPickFreshness(r.fundamentalFreshness)
+  );
+  const deliveryRows = freshnessRows.filter((r) => isDeliveryAB(r.deliveryCategory));
+
   const top3Sectors = new Set(
     overview.sectorSentiment.slice(0, 3).map((s) => s.sector.trim().toUpperCase())
   );
 
-  // Score universe candidates pre-filter so we evaluate the highest-probability NSE stocks
-  const scoredPool = allRows
-    .filter(
-      (r) =>
-        r.liquidityPass &&
-        r.fundamentalPassCount >= 4 &&
-        isEligibleRecommendedPickFreshness(r.fundamentalFreshness) &&
-        isDeliveryAB(r.deliveryCategory)
-    )
+  const scoredPool = deliveryRows
     .map((r) => {
       let preScore = r.fundamentalPassCount * 12;
       if (r.fundamentalVerified) preScore += 18;
@@ -3858,6 +3879,48 @@ export async function recommendStocksWithOpenAnalysis(options?: {
 
   const candidateCount = Math.min(20, scoredPool.length);
   const candidates = scoredPool.slice(0, candidateCount).map((x) => x.row);
+  const symbols = (rows: ScreenerRow[]) => rows.map((row) => row.symbol);
+  return {
+    stageCounts: {
+      universe: allRows.length,
+      liquidityPass: liquidityRows.length,
+      fundamentalPass: fundamentalRows.length,
+      freshnessPass: freshnessRows.length,
+      deliveryABPass: deliveryRows.length,
+      preScorePool: scoredPool.length,
+      top20: candidateCount,
+    },
+    stageSymbols: {
+      universe: symbols(allRows),
+      liquidityPass: symbols(liquidityRows),
+      fundamentalPass: symbols(fundamentalRows),
+      freshnessPass: symbols(freshnessRows),
+      deliveryABPass: symbols(deliveryRows),
+      top20: symbols(candidates),
+    },
+    top3Sectors,
+    scoredPool,
+    candidateCount,
+    candidates,
+  };
+}
+
+export async function recommendStocksWithOpenAnalysis(options?: {
+  limit?: number;
+}): Promise<RecommendedStocksResponse> {
+  const allRows = nsePipeline.getAllScreenerRows();
+  const overview = nsePipeline.getOverview();
+  const dashboard = await getOpenMacroAndNewsDashboard({
+    allRows,
+    marketSentimentScore: overview.marketSentiment.score,
+    ema21BreadthPct: overview.marketSentiment.aboveEma21Pct,
+  });
+  const sector1mMap = nsePipeline.getSector1mReturnMap();
+  const bulkDeals = loadBulkDeals30D();
+  const { top3Sectors, candidateCount, candidates } = buildRecommendedCandidatePool({
+    allRows,
+    overview,
+  });
 
   const analyzed: Array<{ row: ScreenerRow; bot: BotStockAnalysis }> = [];
   for (let i = 0; i < candidates.length; i += 4) {
