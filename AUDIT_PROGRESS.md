@@ -3668,3 +3668,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Exact PR diff was reviewed: three files only — `src/utils/paperTradeClient.ts`, `src/components/PaperTradingPanel.tsx`, and `src/utils/paperTradeClient.test.ts` (191 additions, 22 deletions). Client BUY/SELL and sync paths preserve authoritative server results when local vault persistence fails, surface a separate `localBackupError`, and avoid automatic POST retries. UI applies returned portfolio and shows an amber backup warning instead of generic operation failure/success messaging. Tests cover BUY, SELL, sync, one-request behavior, and server-rejection negative control.
 - No scanner-selection logic, T1/T2/T3, BUY/SELL validation, allocation caps, charges, server mutation semantics, or live portfolio data changed. Browser-rendered component integration remains a separately unexercised validation limitation; client boundary regression tests and Full CI passed.
 - **Disposition:** PTS-08 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless source/dependencies change or a regression is reported.
+
+
+## Paper Trading PTS-07 — recovered closed-trade financial metric assertion closure (2026-12-14)
+
+- PR #80 `test(paper-trade): assert recovered financial metrics` was squash-merged to `main` after exact-head review. Merge commit: `16bc4fdaa55911e1641ebe94d8371f2d72634a6f`; PR head: `b8ae7724a45d4c596304de82ee265348e93aa725`.
+- Exact PR diff changed only `server/paperTradeSync.test.ts`, adding explicit assertions for `netPnlPct = 9.77`, `grossRMultiple = 1`, and `netRMultiple = 0.98` on the existing recovered CLOSED trade fixture. No production/runtime code, formulas, charges, UI, scanner rules, or trading behavior changed.
+- Full CI run `49173441165` (CI #1262) completed SUCCESS. NSE Security Master snapshot validation, Typecheck, Lint, all unit/regression tests, application Build, and production server-runner verification passed. Focused Paper Trading run `49173441139` and EMA21 RSI14 focused audit run `49173441152` also completed SUCCESS on the PR head.
+- **Disposition:** PTS-07 = SOURCE VERIFIED / FINANCIAL METRIC ASSERTION COVERAGE CLOSED / MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
