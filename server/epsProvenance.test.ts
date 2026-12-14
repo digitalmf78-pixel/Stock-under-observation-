@@ -6,7 +6,6 @@ import type { EpsFieldProvenance } from '../src/types/trading.ts';
 const previous: EpsFieldProvenance = {
   source: 'BSE Official Filing',
   reportingPeriod: '2026-06-30',
-  priorPeriod: '2025-06-30',
   fetchedAtUtc: '2026-07-25T10:00:00.000Z',
   status: 'REFRESHED',
 };
@@ -14,12 +13,11 @@ const previous: EpsFieldProvenance = {
 const incoming: EpsFieldProvenance = {
   source: 'NSE XBRL',
   reportingPeriod: '2026-09-30',
-  priorPeriod: '2025-09-30',
   fetchedAtUtc: '2026-10-25T10:00:00.000Z',
   status: 'REFRESHED',
 };
 
-describe('EPS pair provenance merge', () => {
+describe('EPS field provenance merge', () => {
   it('uses the incoming source and retrieval time when EPS is refreshed', () => {
     assert.deepEqual(mergeEpsFieldProvenance(true, incoming, true, previous), incoming);
   });
