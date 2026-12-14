@@ -58,3 +58,24 @@ Inspect the existing scanner-to-fundamental collection handoff and determine whe
 ## Decision
 
 This module identifies the next implementation blocker. Do not claim that scanner-passed stocks are fully covered or that a 500-stock batch is implemented. The next code step should first reconcile the exact under-observation UI symbol set with the queue source, then implement the per-symbol verified-quarter queue contract without changing stock-selection logic.
+
+
+## UI membership reconciliation follow-up (2026-12-15)
+
+The actual frontend labels and data handoff were inspected after the initial source pass:
+
+- `src/components/ScreenerView.tsx` defines the **Any Swing** preset explicitly as “Tier 1 + Tier 2 + Tier 3 combined”. Its individual setup labels are T1 Breakout, T2 Accum and T3 Vol Watch. Thus, for the Screener's scanner-passed swing-tier set, the visible membership is T1/T2/T3.
+- `server/nsePipeline.ts`'s `isTieredSwingStock()` calls `getEffectiveScreenerTier()` and accepts exactly TIER_1_READY, TIER_2_ACCUMULATION and TIER_3_RVOL_WATCH. `getEligibleAuditSymbolSet()` and `getAuditCollectionTargets()` both use this predicate.
+- This establishes that the audit queue's *tier eligibility rule* matches the Screener's Any Swing tier definition. The earlier warning that the tier set had not been reconciled is therefore narrowed: the tier definitions match; a live row-by-row count/reconciliation still cannot be asserted from source inspection alone because the repository inspection does not run the deployed scanner data.
+- The app's separate **Starred Watchlist & U-Turn Alerts** is not the same membership set. `server/watchlistStore.ts` persists manually starred symbols in `data/research/watchlist.json`; `buildWatchlistResponse()` joins those symbols to available Screener rows and derives U-Turn alerts. `src/App.tsx` passes this starred set to Screener and Swing Radar only for star toggles/indicators. The Fundamental audit queue does not load or union these manual stars.
+- Therefore do not silently describe manual starred symbols as scanner-passed. For this delivery, keep the primary required collection set as the scanner's T1/T2/T3 Any Swing set. A manually starred symbol outside T1/T2/T3 should not be auto-promoted into the scanner-passed queue unless the product requirement is explicitly expanded.
+
+### Corrected disposition
+
+- **PASS — source-level tier membership definition matches:** Screener Any Swing = T1 + T2 + T3; fundamental audit eligibility uses the same three effective tiers.
+- **BLOCKER — no live membership count reconciliation:** cannot state how many current scanner-passed symbols are missing from the queue without a deployed data snapshot/runtime run.
+- **BLOCKER — verified-quarter gap prioritization remains absent:** current queue order still uses liquidity, tier, filing-index count and turnover, not verified 0/1/2/3/4+ quarter coverage.
+- **BLOCKER — four-row heuristic and durable 500-capacity batch remain unresolved.**
+- **OUT OF SCOPE unless user explicitly asks:** manually starred Watchlist-only symbols that are not scanner-passed T1/T2/T3.
+
+No code, UI, scanner rules, tests, CI, PR, merge, or Google AI Studio sync changed in this follow-up.
