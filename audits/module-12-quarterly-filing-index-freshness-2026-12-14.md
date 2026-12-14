@@ -245,3 +245,25 @@ This is a read-only audit finding. Do not modify `QuarterlyFinancialPoint`, pars
 ### External source verification
 
 The official NSE Integrated Filing page exposes quarter-end, original/revision, audited status, standalone/consolidated basis, broadcast/revision timestamps and XBRL attachment links. Official NSE taxonomy resources are split by issuer family. This confirms the index metadata needed for a future per-quarter provenance contract, but does not prove the app currently stores it. See official NSE pages: https://www.nseindia.in/companies-listing/corporate-integrated-filing and https://www.nseindia.in/static/companies-listing/xbrl-information.
+
+
+## Quarterly-history consumer audit — Fundamental Vault (2026-12-14)
+
+### Confirmed consumer behavior
+
+- `server/fundamentalVault.ts` creates `qHistory` using `input.quarterlyHistory.slice(-4)` and sets `quartersEvaluated = qHistory.length`.
+- Its four-quarter profitable count checks only whether each selected row has a finite `netProfitCr > 0`.
+- The vault's `hasDeep4Q` counter is currently `fund?.quarterlyHistory && fund.quarterlyHistory.length >= 4`; it does not independently check four distinct quarter-end dates, same reporting basis, valid source per quarter, original/revision selection, or non-empty required metrics.
+- Therefore four array elements can be counted as four quarters even if dates are duplicated, basis is mixed/unknown, rows are stale/secondary/unverified, or the required quarter metrics are missing. The field name `deepVerifiedCount` can consequently overstate verified quarterly coverage because it combines a source gate with a simple array-length check.
+- `server/preResultOpportunity.test.ts` contains eight-quarter synthetic fixtures with fully populated industrial-style Sales/Operating Profit/OPM/PAT/EPS. These tests verify trend arithmetic against fixtures; they do not establish that live inputs have the same semantic definitions or official provenance.
+- `QuarterlyEpsValuationPanel.tsx` did not contain a direct `quarterlyHistory` reference in the inspected source; its displayed EPS/valuation behavior should be audited separately rather than assumed to be the quarterly-history renderer.
+
+### Severity
+
+- **BLOCKER — false four-quarter coverage indicator:** `hasDeep4Q` counts array length only.
+- **BLOCKER — unvalidated quarter identity:** no distinct-period or consistent-basis validation in the observed vault slice/count path.
+- **WARNING — synthetic tests only:** trend fixtures do not exercise missing/duplicate periods, mixed bases, stale source rows, sector N/A metrics, or quarter-vs-YTD confusion.
+
+### Safe conclusion
+
+The current Fundamental Vault's four-quarter count is a structural count, not a proof of four verified official quarters. Do not label it official/verified coverage until it validates four distinct period ends, consistent reporting basis, source provenance, quarter duration and metric applicability. This is an audit finding only; no code or scanner rule changed.
