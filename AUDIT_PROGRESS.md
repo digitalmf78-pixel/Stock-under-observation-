@@ -3695,3 +3695,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Exact PR diff changed only `server/uturn.ts`, `src/types/trading.ts`, `src/components/UTurnStrategyMonitor.tsx`, `server/uturn.test.ts`, and the descriptive comment in `server.ts`. It exposes the existing effective EPS precedence as explicit provenance (`MANUAL_OVERRIDE`, `TWO_QUARTER_ANNUALIZED`, `REPORTED_TTM`, `LATEST_QUARTER_ANNUALIZED`, `UNAVAILABLE`) and labels the UI accordingly. Regression coverage checks all five bases plus the Peak-PE-only override case.
 - No EPS precedence, valuation formula, Peak-PE logic, thresholds, EPS-jump gate, scanner selection, or trading rules changed.
 - **Disposition:** TT-01 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
+
+
+## Turnaround Top TT-02 — manual override EPS-jump bypass disclosure (2026-12-14)
+
+- PR #82 `fix(uturn): disclose manual override EPS-jump bypass` was squash-merged to `main` after exact-head diff review and Full CI completion. Merge commit: `e9bdaf08189732e7335a38261baca3bc133981cf`; PR head: `e7fa789eb69c034c0df1a133aff431027c0864e9`.
+- Full CI run `49195462399` completed SUCCESS: official NSE Security Master validation, Typecheck, Lint, all unit/regression tests, application Build, and production server-runner verification passed.
+- Exact PR diff changed only `server/uturn.ts`, `src/types/trading.ts`, `src/components/UTurnStrategyMonitor.tsx`, and `server/uturn.test.ts`. It exposes the evaluator's existing `hasCustomOverride` state as `epsJumpGateBypassed` in both return paths and shows a clear UI warning that quarterly EPS-jump confirmation is bypassed for a manual-override what-if valuation.
+- Regression assertions cover manual Effective EPS override, Peak-PE-only override, and the no-override/unavailable path.
+- No EPS-jump gate behavior, valuation formula, thresholds, scanner eligibility, stock-selection rules, or trading rules changed.
+- **Disposition:** TT-02 = TRANSPARENCY FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
