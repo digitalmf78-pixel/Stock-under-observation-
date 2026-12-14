@@ -330,3 +330,32 @@ No application code, UI, scoring, thresholds, scanner rules or selection logic c
 ### Audit boundary
 
 This was a read-only source inspection. No application code, UI, data, scanner selection logic, thresholds, tests, CI, PR, merge or Google AI Studio sync was changed or run. Next audit should trace cache/merge retention of EPS fields and inspect the panel's exact labels for reported versus annualized values before proposing any fix.
+
+
+## EPS merge, cache-retention and valuation-label follow-up (2026-12-14)
+
+### Official override / merge boundary
+
+- `server/fundamentalMetricMerge.ts` accepts only the seven defined metric keys (growth, ROE/ROCE, leverage, interest coverage and operating cash flow). EPS is not part of this override contract.
+- In the inspected `fundamentalService.ts` merge block, official metric overrides are applied to `metricEvidence` and the supported seven-metric values; the quarterly history is retained from the primary payload when present, otherwise filled from the legacy payload when basis-compatible. The merge block does not replace `epsPrev`, `epsCurr`, `epsTtmCurr` or their period labels with official XBRL EPS.
+- Consequently, an official filing URL or an official source appearing in the merged profile must not be interpreted as proof that the displayed EPS values were refreshed from that filing. The inspected EPS data path remains the primary Screener quarterly parser.
+
+### Cache and retained-value caveat
+
+- The service has a profile-level LRU cache and returns cached payloads when the cache entry is within TTL and has a recognized source. The inspected cache decision is based on profile fetch time/source and XBRL-attempt state, not on independent EPS filing provenance. This does not prove that each EPS field is current or filing-verified.
+- The optional `EpsFieldProvenance.status` supports REFRESHED/RETAINED in the type contract, but the inspected constructors and merge path do not populate or use it for the EPS values. The UI also does not distinguish a retained EPS number from a newly refreshed one.
+
+### Panel labels and target selection
+
+- The panel visibly labels the quarterly run-rate as `2Q Annualized EPS` and the fallback as `TTM EPS (4Q) / Q2×4`; this combines two different concepts in one display heading. The sub-label separately shows Q2×4 run-rate, which is helpful, but the main heading can still imply that the displayed figure is an actual TTM when it is actually the 4-quarter sum or unavailable.
+- More importantly, the calculation of `effectiveTtmEps` falls back from reported/parsed TTM EPS to two-quarter annualized EPS and then latest-quarter ×4. The valuation panel's primary top target, however, selects `topTarget2Q` first whenever it is available, and only then falls back to `topTargetTtm`. Thus the primary displayed valuation target is normally based on a two-quarter annualized run-rate, even when a four-quarter EPS value exists. This is a valuation-method behavior, not evidence of reported TTM EPS.
+- The source code contains a distinct `topTargetLatestQ` calculation, but the primary target selection does not choose it. Keep all such target bases explicit; do not relabel a run-rate as reported TTM.
+
+### Severity and status
+
+- **BLOCKER — official XBRL EPS does not override Screener EPS in the inspected merge contract:** official filing metadata and EPS source are separate facts.
+- **BLOCKER — cache freshness is profile-level:** it cannot certify EPS field-level refresh/retention or filing freshness.
+- **WARNING — mixed TTM/Q2×4 heading:** a displayed heading can conflate reported trailing EPS and annualized run-rate.
+- **WARNING — primary valuation target prefers 2Q run-rate:** users may interpret the valuation target as TTM-based unless the basis is shown next to the target.
+
+Read-only audit only. No code, UI, scanner rules, thresholds, tests, CI, PR, merge or Google AI Studio sync was changed or run.
