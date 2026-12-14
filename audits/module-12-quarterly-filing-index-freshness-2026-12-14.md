@@ -42,3 +42,10 @@ Do not map a generic PBT or EBITDA figure directly to Operating Profit. The proj
 ## Explicitly unchanged
 
 No scanner selection rules, tiers, scoring, thresholds, delivery gates, liquidity limits, or trading behavior were changed.
+
+## Live discovery follow-up (2026-12-14)
+
+- The official NSE Integrated Filing–Financials public page is currently discoverable and renders a paginated filing table. The page reports 31,173 records (1,559 pages at 20 rows/page) and exposes quarter end, Original/Revision, audited status, Standalone/Consolidated, XBRL attachment, broadcast timestamp, revision timestamp and remarks. This is a stronger live-index candidate than the checked-in CSV snapshot.
+- The official SEBI corporate-filings directory points to BSE's Financial Results page and NSE's Integrated Filing page. BSE's official circular confirms the XBRL utility is available to issuers through BSE Listing Centre. However, this audit has not verified a public BSE historical results endpoint that returns downloadable XBRL instance links for the required universe. Do not assume BSE TabResults or announcement-PDF endpoints are equivalent to an XBRL filing index.
+- NSE's public page proves that the filing index is visible to users, but the underlying data/API request contract has not yet been verified from the repository runtime. The previously identified /api/integrated-filing-results route is undocumented; it must not be treated as a stable supported API until a clean unauthenticated session test confirms response shape, pagination, rate behavior and XBRL URL reachability.
+- Decision: keep BSE-first as the intended source priority, but do not implement an unverified BSE XBRL discovery call. Next technical gate is a reproducible unauthenticated fetch test of the official NSE page's underlying index request (or its downloadable CSV) from the app's Node runtime, with no copied browser cookies, credentials, paid service or user-provided secrets. If this fails or is blocked, report the source as unavailable rather than silently falling back to stale CSV.
