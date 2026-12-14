@@ -547,6 +547,7 @@ describe('U-Turn upgraded anti-falling-knife, candle, momentum, and context guar
     assert.equal(manual.effectiveEps, 15);
     assert.equal(manual.effectiveEpsBasis, 'MANUAL_OVERRIDE');
     assert.equal(manual.isManualEffectiveEpsOverride, true);
+    assert.equal(manual.epsJumpGateBypassed, true);
     assert.equal(manual.topTargetPrice, 300);
 
     const peakPeOnly = evaluateTurnaroundTopConfirmation(history, {
@@ -560,6 +561,7 @@ describe('U-Turn upgraded anti-falling-knife, candle, momentum, and context guar
     assert.ok(peakPeOnly);
     assert.equal(peakPeOnly.effectiveEpsBasis, 'TWO_QUARTER_ANNUALIZED');
     assert.equal(peakPeOnly.isManualEffectiveEpsOverride, false);
+    assert.equal(peakPeOnly.epsJumpGateBypassed, true);
     assert.equal(peakPeOnly.topTargetPrice, 836.4);
 
     const unavailable = evaluateTurnaroundTopConfirmation(history, {
@@ -573,6 +575,7 @@ describe('U-Turn upgraded anti-falling-knife, candle, momentum, and context guar
     assert.equal(unavailable.effectiveEps, null);
     assert.equal(unavailable.effectiveEpsBasis, 'UNAVAILABLE');
     assert.equal(unavailable.isManualEffectiveEpsOverride, false);
+    assert.equal(unavailable.epsJumpGateBypassed, false);
   });
 });
 
