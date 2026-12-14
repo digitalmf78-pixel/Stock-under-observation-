@@ -114,6 +114,8 @@ export interface IndianFundamentalsPayload {
   annualYears: AnnualStatementYear[];
   metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
   fetchedAtUtc: string;
+  /** Latest official NSE XBRL filing URL already attempted for this cache record. */
+  xbrlAttemptedFilingUrl?: string;
 }
 
 export interface ParsedXbrlMetrics {
@@ -1908,7 +1910,8 @@ export async function fetchTrustedIndianFundamentals(
     !forceRefresh &&
     existing &&
     Date.now() - Date.parse(existing.fetchedAtUtc) < CACHE_TTL_MS &&
-    existing.sources.some((s) => s === 'Screener.in' || s === 'Screener.in (Secondary)')
+    existing.sources.some((s) => s === 'Screener.in' || s === 'Screener.in (Secondary)') &&
+    !hasUnattemptedNseXbrlFiling(xbrlFilings, existing)
   ) {
     return existing;
   }
@@ -2220,6 +2223,7 @@ export async function fetchTrustedIndianFundamentals(
     annualYears: scr?.annualYears ?? [],
     metricEvidence,
     fetchedAtUtc: epsFetchedAtUtc,
+    xbrlAttemptedFilingUrl: chosenFiling?.officialFilingUrl || existing?.xbrlAttemptedFilingUrl,
   };
 
   await saveIndianFundamentalsEntry(payload);
