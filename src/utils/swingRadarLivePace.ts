@@ -8,10 +8,18 @@
  * - Reminds traders that intraday tick data lacks authoritative Delivery % until NSE Bhavcopy arrives ~18:00 IST.
  */
 
+import { NSE_TRADING_CALENDAR_HOLIDAYS } from './quoteFreshness.ts';
+import type { MarketSessionWindow } from '../types/trading.ts';
+
+const HOLIDAY_SET = new Set<string>(NSE_TRADING_CALENDAR_HOLIDAYS);
+
 export interface MarketSessionInfo {
   isOpen: boolean;
   isPreMarket: boolean;
   isPostMarket: boolean;
+  isWeekend: boolean;
+  isHoliday: boolean;
+  sessionWindow: MarketSessionWindow;
   elapsedMinutes: number;
   totalSessionMinutes: number;
   sessionDateIst: string;
@@ -36,6 +44,7 @@ export function getIndianMarketSessionInfo(dateOverride?: Date): MarketSessionIn
 
   const dayOfWeek = istDate.getUTCDay(); // 0 = Sun, 6 = Sat
   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+  const isHoliday = !isWeekend && HOLIDAY_SET.has(sessionDateIst);
 
   // NSE timings in minutes from midnight IST:
   // Pre-market: 09:00 (540) to 09:15 (555)
@@ -44,11 +53,14 @@ export function getIndianMarketSessionInfo(dateOverride?: Date): MarketSessionIn
   const marketCloseMinute = 15 * 60 + 30; // 930
   const totalSessionMinutes = 375;
 
-  if (isWeekend) {
+  if (isWeekend || isHoliday) {
     return {
       isOpen: false,
       isPreMarket: false,
       isPostMarket: true,
+      isWeekend,
+      isHoliday,
+      sessionWindow: isWeekend ? 'WEEKEND' : 'HOLIDAY',
       elapsedMinutes: totalSessionMinutes,
       totalSessionMinutes,
       sessionDateIst,
@@ -59,6 +71,11 @@ export function getIndianMarketSessionInfo(dateOverride?: Date): MarketSessionIn
   const isPreMarket = currentMinuteOfDay >= 540 && currentMinuteOfDay < marketOpenMinute;
   const isOpen = currentMinuteOfDay >= marketOpenMinute && currentMinuteOfDay <= marketCloseMinute;
   const isPostMarket = currentMinuteOfDay > marketCloseMinute;
+  const sessionWindow: MarketSessionWindow = isPreMarket
+    ? 'PRE_MARKET'
+    : isOpen
+      ? 'OPEN'
+      : 'POST_MARKET';
 
   let elapsedMinutes = 0;
   if (isOpen) {
@@ -74,6 +91,9 @@ export function getIndianMarketSessionInfo(dateOverride?: Date): MarketSessionIn
     isOpen,
     isPreMarket,
     isPostMarket,
+    isWeekend: false,
+    isHoliday: false,
+    sessionWindow,
     elapsedMinutes,
     totalSessionMinutes,
     sessionDateIst,
@@ -343,3 +363,280 @@ export function evaluateLiveSwingRadarAction(params: {
     deliveryNotice,
   };
 }
+
+export type PreMarketIntradaySignal =
+  | 'GAP_AND_GO'
+  | 'GAP_AND_FADE_TRAP'
+  | 'PRE_OPEN_CATALYST_ALIGN'
+  | 'PRE_OPEN_EXTENDED_WAIT'
+  | 'FRESH_BREAKOUT_PACE'
+  | 'PRICED_IN_RISK'
+  | 'BUY_IN_ZONE_HOLD'
+  | 'SYMPATHY_WATCH'
+  | 'STOPPED_OUT'
+  | 'WEEKEND_PREP';
+
+export interface PreMarketAndIntradaySetupResult {
+  sessionWindow: MarketSessionWindow;
+  signal: PreMarketIntradaySignal;
+  label: string;
+  detail: string;
+  tone: 'emerald' | 'blue' | 'amber' | 'rose' | 'slate';
+  gapPct: number | null;
+  projectedRvol: number | null;
+}
+
+export function evaluatePreMarketAndIntradaySetup(params: {
+  livePrice?: number | null;
+  preOpenIep?: number | null;
+  dayOpen?: number | null;
+  prevClose: number | null | undefined;
+  idealEntry: number;
+  stopLoss: number;
+  liveVolume?: number | null;
+  avg20dVolume?: number | null;
+  hasWeekendCatalyst?: boolean;
+  weekendCatalystSentiment?: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' | null;
+  isSympathyPeer?: boolean;
+  dateOverride?: Date;
+}): PreMarketAndIntradaySetupResult {
+  const session = getIndianMarketSessionInfo(params.dateOverride);
+  const prevClose =
+    typeof params.prevClose === 'number' && Number.isFinite(params.prevClose) && params.prevClose > 0
+      ? params.prevClose
+      : null;
+  const iep =
+    typeof params.preOpenIep === 'number' && Number.isFinite(params.preOpenIep) && params.preOpenIep > 0
+      ? params.preOpenIep
+      : null;
+  const live =
+    typeof params.livePrice === 'number' && Number.isFinite(params.livePrice) && params.livePrice > 0
+      ? params.livePrice
+      : null;
+  const openPrice =
+    typeof params.dayOpen === 'number' && Number.isFinite(params.dayOpen) && params.dayOpen > 0
+      ? params.dayOpen
+      : null;
+
+  const volumePace = computeTimeAdjustedVolumePace({
+    liveVolume: params.liveVolume,
+    avg20dVolume: params.avg20dVolume,
+    dateOverride: params.dateOverride,
+  });
+
+  const referencePrice =
+    session.sessionWindow === 'PRE_MARKET' ? iep ?? live : live ?? iep;
+  const gapBasisPrice = openPrice ?? iep ?? live;
+  const gapPct =
+    prevClose !== null && gapBasisPrice !== null
+      ? Number((((gapBasisPrice - prevClose) / prevClose) * 100).toFixed(2))
+      : null;
+  const maxChaseCap = Number((params.idealEntry * 1.045).toFixed(2));
+  const buyPocketHigh = Number((params.idealEntry * 1.015).toFixed(2));
+
+  if (session.sessionWindow === 'WEEKEND' || session.sessionWindow === 'HOLIDAY') {
+    if (params.hasWeekendCatalyst && params.weekendCatalystSentiment === 'NEGATIVE') {
+      return {
+        sessionWindow: session.sessionWindow,
+        signal: 'PRICED_IN_RISK',
+        label: 'Weekend Risk Alert',
+        detail: 'Off-market negative filing detected; wait for 09:00–09:15 IST pre-open absorption before touching.',
+        tone: 'rose',
+        gapPct: null,
+        projectedRvol: volumePace.projectedRvol,
+      };
+    }
+    if (params.isSympathyPeer) {
+      return {
+        sessionWindow: session.sessionWindow,
+        signal: 'SYMPATHY_WATCH',
+        label: 'Monday Sympathy Watch',
+        detail: 'Sector peer dropped material weekend news while this stock sits calmly near EOD base; track 09:08 IEP.',
+        tone: 'blue',
+        gapPct: null,
+        projectedRvol: volumePace.projectedRvol,
+      };
+    }
+    if (params.hasWeekendCatalyst && params.weekendCatalystSentiment === 'POSITIVE') {
+      return {
+        sessionWindow: session.sessionWindow,
+        signal: 'PRE_OPEN_CATALYST_ALIGN',
+        label: 'Weekend Catalyst · Watch 09:08 IEP',
+        detail: 'Fresh weekend positive announcement on radar; confirm opening gap <= 4.5% above Ideal Entry at 09:08 IST.',
+        tone: 'emerald',
+        gapPct: null,
+        projectedRvol: volumePace.projectedRvol,
+      };
+    }
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'WEEKEND_PREP',
+      label: session.isWeekend ? 'Weekend Prep · EOD Validated' : 'Market Holiday · Prep Mode',
+      detail: 'NSE/BSE closed; EOD institutional levels hold until 09:00 IST pre-market discovery.',
+      tone: 'slate',
+      gapPct: null,
+      projectedRvol: volumePace.projectedRvol,
+    };
+  }
+
+  if (session.sessionWindow === 'PRE_MARKET') {
+    if (referencePrice !== null && referencePrice < params.stopLoss) {
+      return {
+        sessionWindow: session.sessionWindow,
+        signal: 'STOPPED_OUT',
+        label: 'Pre-Open Below Stop',
+        detail: `Indicative price ₹${referencePrice.toFixed(2)} below stop-loss ₹${params.stopLoss.toFixed(2)} — avoid gap-down.`,
+        tone: 'rose',
+        gapPct,
+        projectedRvol: null,
+      };
+    }
+    if (referencePrice !== null && referencePrice > maxChaseCap) {
+      return {
+        sessionWindow: session.sessionWindow,
+        signal: 'PRE_OPEN_EXTENDED_WAIT',
+        label: 'Pre-Open Gap Extended',
+        detail: `IEP ₹${referencePrice.toFixed(2)} (${gapPct !== null ? `${gapPct >= 0 ? '+' : ''}${gapPct}%` : ''}) above chase cap ₹${maxChaseCap} — let opening 15m settle.`,
+        tone: 'amber',
+        gapPct,
+        projectedRvol: null,
+      };
+    }
+    if (referencePrice !== null && (params.hasWeekendCatalyst || (gapPct !== null && gapPct >= 0.4))) {
+      return {
+        sessionWindow: session.sessionWindow,
+        signal: 'PRE_OPEN_CATALYST_ALIGN',
+        label: 'Pre-Open Gap Aligned',
+        detail: `IEP ₹${referencePrice.toFixed(2)} holds inside safe entry envelope; watch 09:15–09:30 IST volume follow-through.`,
+        tone: 'emerald',
+        gapPct,
+        projectedRvol: null,
+      };
+    }
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'WEEKEND_PREP',
+      label: 'Pre-Market Discovery (09:00–09:15)',
+      detail: 'NSE equilibrium discovery active; wait for 09:08–09:15 indicative price settle.',
+      tone: 'slate',
+      gapPct,
+      projectedRvol: null,
+    };
+  }
+
+  // OPEN or POST_MARKET evaluation when live price exists
+  if (live !== null && live < params.stopLoss) {
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'STOPPED_OUT',
+      label: 'Below Stop-Loss',
+      detail: `Live ₹${live.toFixed(2)} < SL ₹${params.stopLoss.toFixed(2)} — skip entry.`,
+      tone: 'rose',
+      gapPct,
+      projectedRvol: volumePace.projectedRvol,
+    };
+  }
+
+  const projRvol = volumePace.projectedRvol;
+  const holdingAboveOpen = openPrice === null || (live !== null && live >= openPrice * 0.996);
+
+  if (gapPct !== null && gapPct >= 1.5 && projRvol !== null && projRvol < 0.9) {
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'GAP_AND_FADE_TRAP',
+      label: 'Gap-Up Fade Trap Risk',
+      detail: `Opened +${gapPct.toFixed(1)}% with weak ${projRvol}x pace RVOL — classic opening exhaustion without institutional follow-through.`,
+      tone: 'rose',
+      gapPct,
+      projectedRvol: projRvol,
+    };
+  }
+
+  if (
+    gapPct !== null &&
+    gapPct >= 1.2 &&
+    live !== null &&
+    live > maxChaseCap &&
+    !holdingAboveOpen
+  ) {
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'GAP_AND_FADE_TRAP',
+      label: 'Gap & Fade Slippage',
+      detail: `Extended gap (${gapPct >= 0 ? '+' : ''}${gapPct.toFixed(1)}%) slipping below open ₹${openPrice?.toFixed(2)} — avoid chasing.`,
+      tone: 'rose',
+      gapPct,
+      projectedRvol: projRvol,
+    };
+  }
+
+  if (
+    live !== null &&
+    gapPct !== null &&
+    gapPct >= 0.8 &&
+    live <= maxChaseCap &&
+    holdingAboveOpen &&
+    projRvol !== null &&
+    projRvol >= 1.4
+  ) {
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'GAP_AND_GO',
+      label: `Gap & Go Confirmed (${projRvol}x Pace)`,
+      detail: `Holding above open on ${projRvol}x projected RVOL inside safe buy envelope.`,
+      tone: 'emerald',
+      gapPct,
+      projectedRvol: projRvol,
+    };
+  }
+
+  if (live !== null && live > maxChaseCap) {
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'PRICED_IN_RISK',
+      label: 'Extended / Priced-In',
+      detail: `Trading > 4.5% above Ideal Entry ₹${params.idealEntry.toFixed(2)} — wait for intraday pullback.`,
+      tone: 'amber',
+      gapPct,
+      projectedRvol: projRvol,
+    };
+  }
+
+  if (live !== null && projRvol !== null && projRvol >= 1.5 && live <= maxChaseCap) {
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'FRESH_BREAKOUT_PACE',
+      label: `Fresh Breakout Pace (${projRvol}x)`,
+      detail: `Institutional intraday pace (${projRvol}x projected RVOL) active without overextension.`,
+      tone: 'emerald',
+      gapPct,
+      projectedRvol: projRvol,
+    };
+  }
+
+  if (params.isSympathyPeer && live !== null && live <= buyPocketHigh) {
+    return {
+      sessionWindow: session.sessionWindow,
+      signal: 'SYMPATHY_WATCH',
+      label: 'Sympathy Base Opportunity',
+      detail: 'Sector catalyst active while peer remains calm inside buy zone.',
+      tone: 'blue',
+      gapPct,
+      projectedRvol: projRvol,
+    };
+  }
+
+  return {
+    sessionWindow: session.sessionWindow,
+    signal: 'BUY_IN_ZONE_HOLD',
+    label: live !== null && live <= buyPocketHigh ? 'In Zone · Calm Hold' : 'Watch Pullback',
+    detail:
+      projRvol !== null
+        ? `Intraday volume pacing ${projRvol}x around ₹${params.idealEntry.toFixed(2)} reference.`
+        : `Price tracking near ₹${params.idealEntry.toFixed(2)} entry zone.`,
+    tone: live !== null && live <= buyPocketHigh ? 'emerald' : 'slate',
+    gapPct,
+    projectedRvol: projRvol,
+  };
+}
+

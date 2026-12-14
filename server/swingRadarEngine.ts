@@ -3,9 +3,12 @@ import type {
   DeliveryCategory,
   FundamentalProfile,
   MacroNewsDashboardResponse,
+  MarketAnnouncementsResponse,
   MarketCapCategory,
   MarketRegimeSnapshot,
+  RrgQuadrant,
   ScreenerRow,
+  SectorSentimentItem,
   StrongFundamentalGateStatus,
   SwingRadarActionStance,
   SwingRadarBacktestMeta,
@@ -731,6 +734,8 @@ export interface SwingRadarEngineOptions {
   setupFilter?: SwingRadarSetupType | 'ALL';
   stanceFilter?: SwingRadarActionStance | 'ALL';
   valuationFilter?: SwingRadarValuationFilter;
+  rrgQuadrantFilter?: RrgQuadrant | 'ALL';
+  weekendCatalystOnly?: boolean;
   searchQuery?: string;
   minTurnoverCr?: number;
   maxItems?: number;
@@ -743,6 +748,8 @@ export interface SwingRadarEngineOptions {
   historyBySymbol?: Map<string, DailyBhavRow[]>;
   niftyBenchmarkBars?: NiftyBenchmarkBar[];
   shareholdingBySymbol?: Map<string, ShareholdingTrendEntry>;
+  sectorSentiment?: ReadonlyArray<SectorSentimentItem>;
+  weekendAnnouncements?: MarketAnnouncementsResponse | null;
   forceRefresh?: boolean;
   skipLiveNewsFetch?: boolean;
 }
@@ -759,8 +766,60 @@ export function computeSwingRadarSummary(params: {
   const setupFilter = params.options?.setupFilter ?? 'ALL';
   const stanceFilter = params.options?.stanceFilter ?? 'ALL';
   const valuationFilter = params.options?.valuationFilter ?? 'ALL';
+  const rrgQuadrantFilter = params.options?.rrgQuadrantFilter ?? 'ALL';
+  const weekendCatalystOnly = params.options?.weekendCatalystOnly === true;
   const searchQuery = (params.options?.searchQuery ?? '').trim().toUpperCase();
   const maxItems = params.options?.maxItems ?? 30;
+
+  // Build Sector RRG & Weekend/Live Catalyst Lookup Maps
+  const sectorRrgMap = new Map<
+    string,
+    { quadrant: RrgQuadrant | null; rankDelta: number | null; turnoverShareShiftPp: number | null }
+  >();
+  for (const sec of params.options?.sectorSentiment ?? []) {
+    sectorRrgMap.set(sec.sector.trim().toUpperCase(), {
+      quadrant: sec.rrgQuadrant ?? null,
+      rankDelta: sec.rankDelta ?? null,
+      turnoverShareShiftPp: sec.turnoverShareShiftPp ?? null,
+    });
+  }
+
+  const weekendStockCatalystMap = new Map<
+    string,
+    { count: number; headline: string; sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL'; hasRisk: boolean }
+  >();
+  const sympathyReasonBySymbol = new Map<string, string>();
+  const annResp = params.options?.weekendAnnouncements;
+  if (annResp && Array.isArray(annResp.items)) {
+    for (const item of annResp.items) {
+      if (item.isRoutineCompliance || !item.symbol) continue;
+      const sym = item.symbol.trim().toUpperCase();
+      const prev = weekendStockCatalystMap.get(sym);
+      const isRisk = item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE';
+      if (!prev) {
+        weekendStockCatalystMap.set(sym, {
+          count: 1,
+          headline: item.headline,
+          sentiment: item.sentiment,
+          hasRisk: isRisk,
+        });
+      } else {
+        weekendStockCatalystMap.set(sym, {
+          count: prev.count + 1,
+          headline: prev.hasRisk ? prev.headline : item.headline,
+          sentiment: prev.hasRisk || isRisk ? 'NEGATIVE' : prev.sentiment === 'POSITIVE' ? 'POSITIVE' : item.sentiment,
+          hasRisk: prev.hasRisk || isRisk,
+        });
+      }
+    }
+    for (const secCat of annResp.sectorCatalysts || []) {
+      for (const peer of secCat.sympathyPeers || []) {
+        if (peer?.symbol && !sympathyReasonBySymbol.has(peer.symbol.trim().toUpperCase())) {
+          sympathyReasonBySymbol.set(peer.symbol.trim().toUpperCase(), peer.reason);
+        }
+      }
+    }
+  }
 
   // 1. Layer 1 — Macro Regime Verdict
   const rawVerdict = params.macroDashboard.regime?.regimeVerdict || 'PROCEED';
@@ -1143,6 +1202,21 @@ export function computeSwingRadarSummary(params: {
     if (isImminentRisk) confidenceScore -= 10;
     if (catMeta.hasRedFlagRisk) confidenceScore -= 20;
 
+    // Sector RRG & Weekend/Live Announcement Calibration
+    const rrgMeta = sectorRrgMap.get((row.providerSector || '').trim().toUpperCase());
+    if (rrgMeta?.quadrant === 'LEADING') confidenceScore += 3;
+    else if (rrgMeta?.quadrant === 'IMPROVING') confidenceScore += 2;
+    else if (rrgMeta?.quadrant === 'LAGGING') confidenceScore -= 3;
+
+    const wkCat = weekendStockCatalystMap.get(sym);
+    const sympReason = sympathyReasonBySymbol.get(sym) ?? null;
+    if (wkCat) {
+      if (wkCat.hasRisk || wkCat.sentiment === 'NEGATIVE') confidenceScore -= 10;
+      else if (wkCat.sentiment === 'POSITIVE') confidenceScore += 4;
+    } else if (sympReason) {
+      confidenceScore += 2;
+    }
+
     // Determine Action Stance
     let actionStance: SwingRadarActionStance;
     let actionReason: string;
@@ -1314,10 +1388,17 @@ export function computeSwingRadarSummary(params: {
       trailingPe,
       pegRatio,
       hybridSignal,
+      sectorRrgQuadrant: rrgMeta?.quadrant ?? null,
+      sectorRankDelta: rrgMeta?.rankDelta ?? null,
+      sectorTurnoverShareShiftPp: rrgMeta?.turnoverShareShiftPp ?? null,
+      weekendCatalystCount: wkCat?.count ?? 0,
+      weekendCatalystHeadline: wkCat?.headline ?? null,
+      weekendCatalystSentiment: wkCat?.sentiment ?? null,
+      sympathyWatchReason: sympReason,
     });
   }
 
-  // Filter items based on options (including valuationFilter & searchQuery BEFORE maxItems slice)
+  // Filter items based on options (including valuationFilter, RRG, Weekend Catalyst & searchQuery BEFORE maxItems slice)
   let filtered = items;
   if (capFilter !== 'ALL') {
     filtered = filtered.filter((i) => i.marketCapCategory === capFilter);
@@ -1339,6 +1420,14 @@ export function computeSwingRadarSummary(params: {
       (i) =>
         i.hybridSignal !== 'HYBRID_TOP_DISTRIBUTION' &&
         i.valuationStatus !== 'OVERVALUED_PEAK'
+    );
+  }
+  if (rrgQuadrantFilter !== 'ALL') {
+    filtered = filtered.filter((i) => i.sectorRrgQuadrant === rrgQuadrantFilter);
+  }
+  if (weekendCatalystOnly) {
+    filtered = filtered.filter(
+      (i) => (i.weekendCatalystCount ?? 0) > 0 || Boolean(i.sympathyWatchReason)
     );
   }
   if (searchQuery) {
@@ -1462,6 +1551,21 @@ export function computeSwingRadarSummary(params: {
     filteredTotal: filtered.length,
     filteredCounts,
     setupWinRates,
+    weekendCatalystSummary: annResp
+      ? {
+          sessionWindow: annResp.sessionWindow,
+          weekendCount: annResp.weekendCount,
+          materialCount: annResp.materialCount,
+          boostSectors: (annResp.sectorCatalysts || [])
+            .filter((s) => s.bias === 'BOOST')
+            .slice(0, 5)
+            .map((s) => s.sector),
+          headwindSectors: (annResp.sectorCatalysts || [])
+            .filter((s) => s.bias === 'HEADWIND')
+            .slice(0, 5)
+            .map((s) => s.sector),
+        }
+      : undefined,
     items: filtered.slice(0, maxItems),
     lastUpdatedUtc: new Date().toISOString(),
   };

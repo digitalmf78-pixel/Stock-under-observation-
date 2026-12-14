@@ -30,6 +30,7 @@ import {
 import type {
   LiveStockQuote,
   MarketCapCategory,
+  RrgQuadrant,
   SwingRadarActionStance,
   SwingRadarItem,
   SwingRadarSetupType,
@@ -49,6 +50,7 @@ import {
 import {
   computeTimeAdjustedVolumePace,
   evaluateLiveSwingRadarAction,
+  evaluatePreMarketAndIntradaySetup,
 } from '../utils/swingRadarLivePace';
 import { addTrackedPullbackItem } from '../utils/pullbackLifecycleStore';
 import { PullbackLifecycleTrackerPanel } from './PullbackLifecycleTrackerPanel';
@@ -89,6 +91,8 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   const [setupFilter, setSetupFilter] = useState<SwingRadarSetupType | 'ALL'>('ALL');
   const [stanceFilter, setStanceFilter] = useState<SwingRadarActionStance | 'ALL'>('ALL');
   const [valuationFilter, setValuationFilter] = useState<'ALL' | 'HYBRID_BOTTOM' | 'DEEP_VALUE' | 'SAFE_VALUATION'>('ALL');
+  const [rrgQuadrantFilter, setRrgQuadrantFilter] = useState<'ALL' | RrgQuadrant>('ALL');
+  const [weekendCatalystOnly, setWeekendCatalystOnly] = useState<boolean>(false);
   const [portfolioCapital, setPortfolioCapital] = useState<number>(100_000);
   const [customCapitalInput, setCustomCapitalInput] = useState<string>('100000');
   const [riskPct, setRiskPct] = useState<number>(1.0);
@@ -120,6 +124,8 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       if (setupFilter !== 'ALL') params.set('setup', setupFilter);
       if (stanceFilter !== 'ALL') params.set('stance', stanceFilter);
       if (valuationFilter !== 'ALL') params.set('valuation', valuationFilter);
+      if (rrgQuadrantFilter !== 'ALL') params.set('rrgQuadrant', rrgQuadrantFilter);
+      if (weekendCatalystOnly) params.set('weekendCatalystOnly', '1');
       if (debouncedSearchQuery) params.set('q', debouncedSearchQuery);
       params.set('capital', String(portfolioCapital));
       params.set('riskPct', String(riskPct));
@@ -148,7 +154,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   useEffect(() => {
     void fetchRadarData();
     return () => { generation.current++; };
-  }, [capFilter, setupFilter, stanceFilter, valuationFilter, debouncedSearchQuery, portfolioCapital, riskPct]);
+  }, [capFilter, setupFilter, stanceFilter, valuationFilter, rrgQuadrantFilter, weekendCatalystOnly, debouncedSearchQuery, portfolioCapital, riskPct]);
 
   const applyCustomCapital = () => {
     const parsed = Number(customCapitalInput.replace(/[^\d.]/g, ''));
@@ -553,6 +559,43 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               </div>
             )}
           </div>
+
+          {data.weekendCatalystSummary &&
+            (data.weekendCatalystSummary.materialCount > 0 ||
+              data.weekendCatalystSummary.boostSectors.length > 0 ||
+              data.weekendCatalystSummary.headwindSectors.length > 0) && (
+              <div className="px-4 py-2.5 bg-slate-50/80 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="font-semibold text-slate-900">
+                    Weekend / Live Catalyst Window ({data.weekendCatalystSummary.sessionWindow.replace('_', ' ')}):
+                  </span>
+                  <span className="font-mono tabular-nums">
+                    {data.weekendCatalystSummary.materialCount} material ({data.weekendCatalystSummary.weekendCount} off-market)
+                  </span>
+                  {data.weekendCatalystSummary.boostSectors.length > 0 && (
+                    <span className="text-emerald-700 font-medium">
+                      Boost: {data.weekendCatalystSummary.boostSectors.slice(0, 4).join(', ')}
+                    </span>
+                  )}
+                  {data.weekendCatalystSummary.headwindSectors.length > 0 && (
+                    <span className="text-rose-700 font-medium">
+                      Headwind: {data.weekendCatalystSummary.headwindSectors.slice(0, 4).join(', ')}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWeekendCatalystOnly((v) => !v)}
+                  className={`px-2.5 py-1 rounded border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    weekendCatalystOnly
+                      ? 'bg-blue-700 text-white border-blue-700'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {weekendCatalystOnly ? 'Showing Catalyst / Sympathy Only' : 'Filter Catalyst & Sympathy Picks'}
+                </button>
+              </div>
+            )}
         </div>
       )}
 
@@ -748,6 +791,47 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Sector RRG Quadrant Filter */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-slate-500 font-medium">Sector RRG:</span>
+            <div className="flex items-center bg-slate-100 p-0.5 rounded-lg">
+              {(
+                [
+                  { id: 'ALL', label: 'All' },
+                  { id: 'LEADING', label: 'Leading' },
+                  { id: 'IMPROVING', label: 'Improving' },
+                  { id: 'WEAKENING', label: 'Weakening' },
+                  { id: 'LAGGING', label: 'Lagging' },
+                ] as const
+              ).map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setRrgQuadrantFilter(q.id)}
+                  className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    rrgQuadrantFilter === q.id
+                      ? 'bg-white text-slate-900 font-medium shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {q.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setWeekendCatalystOnly((v) => !v)}
+            className={`px-2.5 py-1 rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+              weekendCatalystOnly
+                ? 'bg-blue-50 border-blue-200 text-blue-800 font-medium'
+                : 'bg-white border-slate-200 text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {weekendCatalystOnly ? 'Catalyst / Sympathy: On' : 'Catalyst / Sympathy Only'}
+          </button>
         </div>
 
         {/* Funnel Counts Line */}
@@ -779,6 +863,8 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   setupFilter !== 'ALL' ||
                   stanceFilter !== 'ALL' ||
                   valuationFilter !== 'ALL' ||
+                  rrgQuadrantFilter !== 'ALL' ||
+                  weekendCatalystOnly ||
                   debouncedSearchQuery !== '') && (
                   <>
                     <span>·</span>
@@ -901,6 +987,8 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                 setSetupFilter('ALL');
                 setStanceFilter('ALL');
                 setValuationFilter('ALL');
+                setRrgQuadrantFilter('ALL');
+                setWeekendCatalystOnly(false);
                 setSearchQuery('');
               }}
               className="px-3 py-1.5 text-xs text-indigo-600 hover:text-indigo-800 font-medium bg-indigo-50 rounded-md"
@@ -946,6 +1034,21 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     avg20dVolume: avg20dVolumeEst,
                   })
                 : null;
+            const sessionSetup = plan
+              ? evaluatePreMarketAndIntradaySetup({
+                  livePrice,
+                  preOpenIep: liveQ?.preOpenIep ?? null,
+                  dayOpen: liveQ?.dayOpen ?? null,
+                  prevClose: liveQ?.prevClose ?? item.closePrice,
+                  idealEntry: plan.idealEntry,
+                  stopLoss: plan.stopLoss,
+                  liveVolume: liveQ?.volume ?? null,
+                  avg20dVolume: avg20dVolumeEst,
+                  hasWeekendCatalyst: (item.weekendCatalystCount ?? 0) > 0,
+                  weekendCatalystSentiment: item.weekendCatalystSentiment ?? null,
+                  isSympathyPeer: Boolean(item.sympathyWatchReason),
+                })
+              : null;
             const isActionBlocked = isRedFlag || isResultRisk;
             const isLiveOrderUnsafe =
               isDoNotChase ||
@@ -1010,6 +1113,27 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span className="text-[11px] font-mono font-semibold text-indigo-700">
                         {ui.confidenceLabel}: {item.confidenceScore}/100
                       </span>
+                      {item.sectorRrgQuadrant && (
+                        <>
+                          <span className="text-[11px] text-slate-400">·</span>
+                          <span
+                            className={`text-[11px] font-medium ${
+                              item.sectorRrgQuadrant === 'LEADING'
+                                ? 'text-emerald-700'
+                                : item.sectorRrgQuadrant === 'IMPROVING'
+                                  ? 'text-blue-700'
+                                  : item.sectorRrgQuadrant === 'WEAKENING'
+                                    ? 'text-amber-700'
+                                    : 'text-rose-700'
+                            }`}
+                          >
+                            RRG: {item.sectorRrgQuadrant}
+                            {typeof item.sectorRankDelta === 'number' && item.sectorRankDelta !== 0
+                              ? ` (${item.sectorRankDelta > 0 ? `+${item.sectorRankDelta}` : item.sectorRankDelta} rank)`
+                              : ''}
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1184,6 +1308,34 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                                 </span>
                               )}
                             </div>
+                          )}
+                        </div>
+                      )}
+                      {sessionSetup && (
+                        <div className="text-[11px] mt-1 max-w-xs ml-auto">
+                          <span
+                            className={`font-semibold ${
+                              sessionSetup.tone === 'emerald'
+                                ? 'text-emerald-700'
+                                : sessionSetup.tone === 'blue'
+                                  ? 'text-blue-700'
+                                  : sessionSetup.tone === 'amber'
+                                    ? 'text-amber-700'
+                                    : sessionSetup.tone === 'rose'
+                                      ? 'text-rose-700'
+                                      : 'text-slate-600'
+                            }`}
+                            title={sessionSetup.detail}
+                          >
+                            {sessionSetup.label}
+                          </span>
+                          {typeof liveQ?.preOpenIep === 'number' && (
+                            <span className="ml-1.5 font-mono text-slate-600">
+                              IEP ₹{liveQ.preOpenIep.toFixed(2)}
+                              {typeof liveQ.preOpenChangePct === 'number'
+                                ? ` (${liveQ.preOpenChangePct >= 0 ? '+' : ''}${liveQ.preOpenChangePct.toFixed(1)}%)`
+                                : ''}
+                            </span>
                           )}
                         </div>
                       )}
@@ -1695,6 +1847,29 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           <div className="px-2.5 py-1 bg-rose-100 text-rose-900 rounded-md flex items-center gap-1.5 font-semibold">
                             <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
                             <span>{ui.alertLabel} {item.catalystsAndAnnouncements.riskWarnings[0]}</span>
+                          </div>
+                        )}
+
+                        {item.weekendCatalystHeadline && (
+                          <div className="text-[11px] text-slate-700">
+                            <span
+                              className={`font-semibold ${
+                                item.weekendCatalystSentiment === 'NEGATIVE'
+                                  ? 'text-rose-700'
+                                  : item.weekendCatalystSentiment === 'POSITIVE'
+                                    ? 'text-emerald-700'
+                                    : 'text-blue-700'
+                              }`}
+                            >
+                              Weekend/Live Filing ({item.weekendCatalystCount ?? 1}):
+                            </span>{' '}
+                            {item.weekendCatalystHeadline}
+                          </div>
+                        )}
+
+                        {item.sympathyWatchReason && (
+                          <div className="text-[11px] text-blue-800 font-medium">
+                            Monday Sympathy Watch: {item.sympathyWatchReason}
                           </div>
                         )}
 

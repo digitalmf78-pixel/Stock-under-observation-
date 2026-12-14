@@ -1,0 +1,241 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildSectorCatalystSummaries,
+  buildUniqueAnnouncementId,
+  classifyCorporateAnnouncement,
+  computeWeekendLookbackWindow,
+  evaluatePricedInStatus,
+  isTimestampWeekendOrOffMarketIst,
+} from './marketAnnouncementFeed.ts';
+import type { MarketAnnouncementItem, ScreenerRow } from '../../src/types/trading.ts';
+
+function makeStock(overrides: Partial<ScreenerRow>): ScreenerRow {
+  return {
+    symbol: 'BEL',
+    series: 'EQ',
+    latestDate: '2026-12-11',
+    closePrice: 300,
+    prevClose: 295,
+    changePct: 1.69,
+    volume: 500_000,
+    turnoverCr: 45,
+    avgTurnover20DCr: 40,
+    delivQty: 300_000,
+    delivPer: 64,
+    avgDeliv5D: 60,
+    delivQtyRatio: 1.5,
+    delivValueCr: 28,
+    deliveryCategory: 'A_AND_B',
+    deliveryStatus: 'A+B',
+    rolling5dGt60Count: 4,
+    dailyGt60Count: 15,
+    valid30dSessions: 25,
+    consecutiveStreak: 4,
+    totalQualifyingSessions: 14,
+    firstStreakDate: '2026-12-05',
+    rvol: 1.8,
+    rvolBand: 'HIGH',
+    liquidityTier: 'STRONG',
+    liquidityPass: true,
+    fundamentalCoverage: 'COMPLETE',
+    fundamentalPassCount: 6,
+    fundamentalFailCount: 1,
+    fundamentalFreshness: 'LATEST',
+    fundamentalAgeDays: 10,
+    fundamentalRemark: 'Verified',
+    fundamentalSources: ['NSE XBRL'],
+    latestFilingDate: '2026-11-15',
+    lastUpdatedUtc: '2026-12-11T12:30:00Z',
+    providerSector: 'Capital Goods',
+    isIpo: false,
+    listingDate: '2005-01-01',
+    sessionsCount: 250,
+    sma20: 292,
+    ema21: 296,
+    ema44: 284,
+    aboveSma20: true,
+    aboveEma21: true,
+    ema21AboveEma44: true,
+    ema21Cross44Bullish: false,
+    ema21Cross44DaysAgo: null,
+    marketCapInr: 2_000_000_000_000,
+    marketCapCr: 200_000,
+    marketCapCategory: 'LARGE_CAP',
+    rsi14: 60,
+    atr14: 8,
+    atrPct: 2.6,
+    suggestedStopLoss: 280,
+    suggestedStopPct: 6.6,
+    distFrom35dHighPct: -2,
+    upDownVolRatio10d: 1.4,
+    swingTier: 'TIER_1_READY',
+    clv: 0.75,
+    xbrlFilingCount: 4,
+    latestSignalSetup: null,
+    latestV8Score: null,
+    uTurnPeakPrice: null,
+    uTurnTarget: null,
+    uTurnDistPct: null,
+    uTurnStatus: null,
+    uTurnSubsequentCount: 0,
+    uTurnBasis: null,
+    topTurnTarget: null,
+    topTurnDistPct: null,
+    topTurnStatus: null,
+    ...overrides,
+  };
+}
+
+test('computeWeekendLookbackWindow walks back to Friday 15:00 IST on Sat/Sun/Mon pre-open', () => {
+  // Sunday Dec 13 2026 10:00 IST = 04:30 UTC
+  const sundayUtc = new Date('2026-12-13T04:30:00Z');
+  const winSun = computeWeekendLookbackWindow(sundayUtc);
+  assert.equal(winSun.sessionWindow, 'WEEKEND');
+  assert.equal(winSun.fromDate.toISOString(), '2026-12-11T09:30:00.000Z'); // Fri 15:00 IST
+
+  // Monday Dec 14 2026 09:05 IST = 03:35 UTC (pre-open)
+  const monPreOpenUtc = new Date('2026-12-14T03:35:00Z');
+  const winMon = computeWeekendLookbackWindow(monPreOpenUtc);
+  assert.equal(winMon.sessionWindow, 'PRE_MARKET');
+  assert.equal(winMon.fromDate.toISOString(), '2026-12-11T09:30:00.000Z');
+
+  // Wednesday Dec 16 2026 11:00 IST = 05:30 UTC -> 72h rolling
+  const wedUtc = new Date('2026-12-16T05:30:00Z');
+  const winWed = computeWeekendLookbackWindow(wedUtc);
+  assert.equal(winWed.sessionWindow, 'OPEN');
+  assert.equal(winWed.toDate.getTime() - winWed.fromDate.getTime(), 72 * 60 * 60 * 1000);
+});
+
+test('isTimestampWeekendOrOffMarketIst identifies off-market hours accurately', () => {
+  // Friday 16:00 IST = 10:30 UTC -> off market
+  assert.equal(isTimestampWeekendOrOffMarketIst(new Date('2026-12-11T10:30:00Z')), true);
+  // Friday 11:00 IST = 05:30 UTC -> market hours
+  assert.equal(isTimestampWeekendOrOffMarketIst(new Date('2026-12-11T05:30:00Z')), false);
+  // Saturday -> weekend
+  assert.equal(isTimestampWeekendOrOffMarketIst(new Date('2026-12-12T06:00:00Z')), true);
+});
+
+test('classifyCorporateAnnouncement separates compliance noise from material catalysts', () => {
+  const compliance = classifyCorporateAnnouncement(
+    'Intimation of Closure of Trading Window under SEBI PIT Regulations',
+    'Trading window remains closed for Q3 results'
+  );
+  assert.equal(compliance.category, 'ROUTINE_COMPLIANCE');
+  assert.equal(compliance.isRoutineCompliance, true);
+
+  const orderWin = classifyCorporateAnnouncement(
+    'Company bags letter of award for defence radar order worth Rs 650 Crore'
+  );
+  assert.equal(orderWin.category, 'ORDER_WIN');
+  assert.equal(orderWin.isRoutineCompliance, false);
+  assert.equal(orderWin.sentiment, 'POSITIVE');
+  assert.ok(orderWin.materialScore >= 90);
+
+  const fdaNegative = classifyCorporateAnnouncement(
+    'USFDA issues Form 483 warning letter following facility inspection'
+  );
+  assert.equal(fdaNegative.category, 'REGULATORY_FDA');
+  assert.equal(fdaNegative.sentiment, 'NEGATIVE');
+
+  const riskAlert = classifyCorporateAnnouncement(
+    'Resignation of statutory auditor with immediate effect'
+  );
+  assert.equal(riskAlert.category, 'RISK_ALERT');
+  assert.equal(riskAlert.sentiment, 'NEGATIVE');
+});
+
+test('evaluatePricedInStatus catches pre-news extension vs fresh off-market release', () => {
+  const freshStock = makeStock({ closePrice: 300, ema21: 296, changePct: 1.1 });
+  const fresh = evaluatePricedInStatus({
+    row: freshStock,
+    isWeekendOrOffMarket: true,
+    sentiment: 'POSITIVE',
+  });
+  assert.equal(fresh.status, 'FRESH_CATALYST');
+
+  const chasedStock = makeStock({ closePrice: 340, ema21: 300, changePct: 6.2 });
+  const pricedIn = evaluatePricedInStatus({
+    row: chasedStock,
+    isWeekendOrOffMarket: true,
+    sentiment: 'POSITIVE',
+  });
+  assert.equal(pricedIn.status, 'ALREADY_PRICED_IN');
+
+  const unmapped = evaluatePricedInStatus({
+    row: undefined,
+    isWeekendOrOffMarket: true,
+    sentiment: 'POSITIVE',
+  });
+  assert.equal(unmapped.status, 'NO_PRICE_DATA');
+});
+
+test('buildSectorCatalystSummaries aggregates sector BOOST and picks calm EMA21 sympathy peers', () => {
+  const screenerRows: ScreenerRow[] = [
+    makeStock({ symbol: 'HAL', providerSector: 'Capital Goods', swingTier: 'TIER_1_READY', avgTurnover20DCr: 120 }),
+    makeStock({ symbol: 'BEL', providerSector: 'Capital Goods', closePrice: 302, ema21: 298, swingTier: 'TIER_1_READY', avgTurnover20DCr: 90 }),
+    makeStock({ symbol: 'MAZDOCK', providerSector: 'Capital Goods', closePrice: 2450, ema21: 2420, swingTier: 'TIER_2_ACCUMULATION', avgTurnover20DCr: 80 }),
+    makeStock({ symbol: 'T2TCO', providerSector: 'Capital Goods', closePrice: 120, ema21: 119, isT2tSeries: true }),
+    makeStock({ symbol: 'EXTENDED', providerSector: 'Capital Goods', closePrice: 400, ema21: 320, swingTier: 'TIER_1_READY' }),
+  ];
+
+  const items: MarketAnnouncementItem[] = [
+    {
+      id: 'nse-1',
+      source: 'NSE_FILING',
+      exchange: 'NSE',
+      symbol: 'HAL',
+      companyName: 'Hindustan Aeronautics Ltd',
+      sector: 'Capital Goods',
+      headline: 'Bags Rs 1,200 Crore defence supply order',
+      detail: 'Order execution over 24 months',
+      category: 'ORDER_WIN',
+      sentiment: 'POSITIVE',
+      isRoutineCompliance: false,
+      isWeekendOrOffMarket: true,
+      publishedAtUtc: '2026-12-13T05:00:00Z',
+      publishedIstLabel: '2026-12-13 10:30 IST',
+      eventDecayWeight: 1,
+      materialScore: 96,
+      pricedInStatus: 'FRESH_CATALYST',
+      pricedInNote: 'Fresh off-market order',
+      fridayClosePrice: 4200,
+      fridayChangePct: 1.2,
+      distFromEma21Pct: 1.5,
+      fridayRvol: 1.6,
+      fridayDelivPer: 61,
+      swingTier: 'TIER_1_READY',
+      liquidityPass: true,
+      attachmentUrl: null,
+    },
+  ];
+
+  const summaries = buildSectorCatalystSummaries({ items, screenerRows });
+  assert.equal(summaries.length, 1);
+  assert.equal(summaries[0].sector, 'Capital Goods');
+  assert.equal(summaries[0].bias, 'BOOST');
+  assert.deepEqual(summaries[0].bellwetherSymbols, ['HAL']);
+
+  const peerSymbols = summaries[0].sympathyPeers.map((p) => p.symbol);
+  assert.ok(peerSymbols.includes('BEL'));
+  assert.ok(peerSymbols.includes('MAZDOCK'));
+  assert.ok(!peerSymbols.includes('HAL'));
+  assert.ok(!peerSymbols.includes('T2TCO'));
+  assert.ok(!peerSymbols.includes('EXTENDED'));
+});
+
+test('buildUniqueAnnouncementId prevents collisions for long symbols with same starting letter', () => {
+  const id1 = buildUniqueAnnouncementId(
+    'NEWS',
+    'ADANIPOWER|ADANI POWER SIGNS NEW PPA SUPPLY AGREEMENT',
+    '2026-12-13T10:00:00.000Z'
+  );
+  const id2 = buildUniqueAnnouncementId(
+    'NEWS',
+    'ADANIPOWER|ADANI POWER BOARD APPROVES CAPACITY EXPANSION',
+    '2026-12-13T11:00:00.000Z'
+  );
+  assert.notEqual(id1, id2);
+  assert.ok(id1.startsWith('NEWS_'));
+  assert.ok(id2.startsWith('NEWS_'));
+});

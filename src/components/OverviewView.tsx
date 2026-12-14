@@ -43,6 +43,9 @@ import { T1T2DailyReportModal } from './T1T2DailyReportModal';
 import { EmaTrendHeatmap } from './EmaTrendHeatmap';
 import { SectorDeliveryTrendChart } from './SectorDeliveryTrendChart';
 import { SectorDeliverySparklines } from './SectorDeliverySparklines';
+import { SectorRrgChart } from './SectorRrgChart';
+import { LiveSectorRotationPanel } from './LiveSectorRotationPanel';
+import { WeekendCatalystRadarPanel } from './WeekendCatalystRadarPanel';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 import {
   fromPreResultTradePlan,
@@ -87,7 +90,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [liveCheckedAt, setLiveCheckedAt] = useState('');
   const [liveError, setLiveError] = useState<string | null>(null);
   const [t1T2ReportOpen, setT1T2ReportOpen] = useState(false);
-  const [quickStockSearch, setQuickStockSearch] = useState('');
+  const [heroStockSearch, setHeroStockSearch] = useState('');
+  const [toolbarStockSearch, setToolbarStockSearch] = useState('');
 
   const [editRulesOpen, setEditRulesOpen] = useState(false);
   const [ruleRevGrowth, setRuleRevGrowth] = useState(thresholds.min_revenue_growth_pct);
@@ -459,6 +463,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         freshness: 'ALL',
         cap: 'ALL',
         emaCross: 'ALL',
+        rrgQuadrant: 'ALL',
+        weekendCatalystOnly: false,
         watchlistOnly: false,
         upcomingResultsOnly: false,
         sort: 'rvol',
@@ -598,16 +604,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
             <div className="w-full sm:w-80 lg:w-[380px] text-slate-900">
               <StockSymbolSearchInput
-                value={quickStockSearch}
-                onChange={setQuickStockSearch}
+                value={heroStockSearch}
+                onChange={setHeroStockSearch}
                 onSelectSuggestion={(item) => {
-                  setQuickStockSearch('');
+                  setHeroStockSearch('');
                   onSelectSymbol(item.symbol);
                 }}
                 onEnterSubmit={(raw, topMatch) => {
                   const target = topMatch?.symbol || raw.trim().toUpperCase();
                   if (target) {
-                    setQuickStockSearch('');
+                    setHeroStockSearch('');
                     onSelectSymbol(target);
                   }
                 }}
@@ -620,13 +626,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                const target = quickStockSearch.trim().toUpperCase();
+                const target = heroStockSearch.trim().toUpperCase();
                 if (target) {
-                  setQuickStockSearch('');
+                  setHeroStockSearch('');
                   onSelectSymbol(target);
                 }
               }}
-              disabled={!quickStockSearch.trim()}
+              disabled={!heroStockSearch.trim()}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold rounded-md shadow-xs transition-colors shrink-0"
             >
               <Search className="w-3.5 h-3.5" />
@@ -722,16 +728,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
           <div className="w-full sm:w-72 shrink-0">
             <StockSymbolSearchInput
-              value={quickStockSearch}
-              onChange={setQuickStockSearch}
+              value={toolbarStockSearch}
+              onChange={setToolbarStockSearch}
               onSelectSuggestion={(item) => {
-                setQuickStockSearch('');
+                setToolbarStockSearch('');
                 onSelectSymbol(item.symbol);
               }}
               onEnterSubmit={(raw, topMatch) => {
                 const target = topMatch?.symbol || raw.trim().toUpperCase();
                 if (target) {
-                  setQuickStockSearch('');
+                  setToolbarStockSearch('');
                   onSelectSymbol(target);
                 }
               }}
@@ -781,7 +787,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className={`px-4 py-2.5 rounded-lg border text-xs ${
             syncNotice.tone === 'ok'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-amber-50 border-amber-200 text-amber-800'
+              : syncNotice.tone === 'err'
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-amber-50 border-amber-200 text-amber-800'
           }`}
         >
           {syncNotice.text}
@@ -906,7 +914,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="bg-white border border-slate-200 hover:border-emerald-300 rounded-lg p-4 cursor-pointer transition-colors group"
         >
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Liquidity Qualified (&gt;= ₹5 Cr)</span>
+            <span>Liquid A/B Qualified (&gt;= ₹5 Cr)</span>
             <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-700 transition-colors" />
           </div>
           <div className="mt-1.5 flex items-baseline justify-between">
@@ -1719,7 +1727,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       </span>
                       {sec.sector}
                     </span>
-                    <span className="text-emerald-400 font-bold">{sec.rotationScore}%</span>
+                    <span className="text-emerald-400 font-bold">{sec.rotationScore}/100</span>
                   </div>
                   <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
                     <div
@@ -1737,6 +1745,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Live Sectoral Indices & Weekend/Live Catalyst Radar */}
+      <LiveSectorRotationPanel
+        onSelectSector={onFilterBySector}
+        onSelectSymbol={onSelectSymbol}
+      />
+
+      <WeekendCatalystRadarPanel
+        onSelectSector={onFilterBySector}
+        onSelectSymbol={onSelectSymbol}
+      />
+
+      {data.sectorSentiment && data.sectorSentiment.length > 0 && (
+        <SectorRrgChart
+          sectors={data.sectorSentiment}
+          latestSessionDate={data.latestSessionDate}
+          onSelectSector={onFilterBySector}
+        />
+      )}
 
       {/* EMA 21 / 44 / 200 Sector Trend Heatmap */}
       {data.sectorSentiment && data.sectorSentiment.length > 0 && (
@@ -1801,7 +1828,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="p-4 border-b border-slate-200 bg-slate-50/60">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 font-mono">
-                  Sector Rotation Heatmap (Click tile to open in Screener)
+                  Sector Rotation Heatmap (Top {Math.min(18, sectors.length)} of {sectors.length} · Click tile to open Screener)
                 </span>
                 <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-slate-500">
                   <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" /> Leading</span>
@@ -2249,26 +2276,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           )}`}
                         >
                           {getCapShortLabel(row.marketCapCategory)}
-                        </span>
-                      )}
-                      {row.priceCrossEma21 && (
-                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-blue-50 text-blue-700 border border-blue-200 rounded" title="Price crossed above 21 EMA">
-                          P&gt;21
-                        </span>
-                      )}
-                      {row.ema21RetestBounce && (
-                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 rounded" title="21 EMA Retest Bounce">
-                          21 Retest
-                        </span>
-                      )}
-                      {row.priceCrossEma44 && (
-                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded" title="Price crossed above 44 EMA">
-                          P&gt;44
-                        </span>
-                      )}
-                      {row.ema44RetestBounce && (
-                        <span className="px-1 py-0.5 text-[9px] font-mono font-bold bg-teal-50 text-teal-800 border border-teal-300 rounded" title="44 EMA Retest Bounce">
-                          44 Retest
                         </span>
                       )}
                       {row.priceCrossEma21 && (

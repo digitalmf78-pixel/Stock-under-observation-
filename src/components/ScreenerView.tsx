@@ -84,6 +84,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const [fundamental, setFundamental] = useState<string>('ALL');
   const [cap, setCap] = useState<string>('ALL');
   const [emaCross, setEmaCross] = useState<string>('ALL');
+  const [rrgQuadrant, setRrgQuadrant] = useState<string>('ALL');
+  const [weekendCatalystOnly, setWeekendCatalystOnly] = useState(false);
   const [watchlistOnly, setWatchlistOnly] = useState(false);
   const [upcomingResultsOnly, setUpcomingResultsOnly] = useState(false);
   const [sort, setSort] = useState<string>('rvol');
@@ -156,6 +158,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     if (p.freshness !== undefined) onFreshnessChange(p.freshness);
     if (p.cap !== undefined) setCap(p.cap);
     if (p.emaCross !== undefined) setEmaCross(p.emaCross);
+    if (p.rrgQuadrant !== undefined) setRrgQuadrant(p.rrgQuadrant);
+    if (p.weekendCatalystOnly !== undefined) setWeekendCatalystOnly(p.weekendCatalystOnly);
     if (p.watchlistOnly !== undefined) setWatchlistOnly(p.watchlistOnly);
     if (p.upcomingResultsOnly !== undefined) setUpcomingResultsOnly(p.upcomingResultsOnly);
     if (p.sort !== undefined) setSort(p.sort);
@@ -183,11 +187,15 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           freshness,
           cap,
           emaCross,
+          rrgQuadrant,
           sort,
           dir,
           limit: String(limit),
           offset: String(offset),
         });
+        if (weekendCatalystOnly) {
+          params.set('weekendCatalystOnly', '1');
+        }
         if (watchlistOnly) {
           params.set('watchlistOnly', '1');
         }
@@ -251,6 +259,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     freshness,
     cap,
     emaCross,
+    rrgQuadrant,
+    weekendCatalystOnly,
     watchlistOnly,
     upcomingResultsOnly,
     sort,
@@ -563,6 +573,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     onFreshnessChange(patch.freshness);
     setCap(patch.cap);
     setEmaCross(patch.emaCross);
+    setRrgQuadrant(patch.rrgQuadrant);
+    setWeekendCatalystOnly(patch.weekendCatalystOnly);
     setWatchlistOnly(patch.watchlistOnly);
     setUpcomingResultsOnly(patch.upcomingResultsOnly);
     setSort(patch.sort);
@@ -580,6 +592,8 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     freshness,
     cap,
     emaCross,
+    rrgQuadrant,
+    weekendCatalystOnly,
     watchlistOnly,
     upcomingResultsOnly,
   };
@@ -628,8 +642,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       };
       active.push(eMap[emaCross] ?? emaCross);
     }
+    if (rrgQuadrant !== 'ALL') {
+      active.push(`RRG: ${rrgQuadrant}`);
+    }
+    if (weekendCatalystOnly) {
+      active.push('Weekend/Live Catalyst');
+    }
     return active;
-  }, [liquidity, fundamental, freshness, uTurn, cap, emaCross]);
+  }, [liquidity, fundamental, freshness, uTurn, cap, emaCross, rrgQuadrant, weekendCatalystOnly]);
 
   const primaryPresets = useMemo(
     () => SCREENER_QUICK_PRESETS.filter((p) => p.group === 'primary' && p.id !== 'CLEAR_FILTERS'),
@@ -1245,6 +1265,50 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                 ))}
               </div>
             </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+              <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Sector RRG:</span>
+              <div className="inline-flex flex-wrap max-w-full gap-0.5 p-0.5 bg-slate-100 rounded-md">
+                {[
+                  { key: 'ALL', label: 'All' },
+                  { key: 'LEADING', label: 'Leading' },
+                  { key: 'IMPROVING', label: 'Improving' },
+                  { key: 'WEAKENING', label: 'Weakening' },
+                  { key: 'LAGGING', label: 'Lagging' },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setOffset(0);
+                      setRrgQuadrant(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      rrgQuadrant === opt.key
+                        ? 'bg-white text-slate-900 font-medium shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setOffset(0);
+                setWeekendCatalystOnly((v) => !v);
+              }}
+              className={`px-2.5 py-1.5 text-xs rounded-md border transition-colors whitespace-nowrap shrink-0 ${
+                weekendCatalystOnly
+                  ? 'bg-blue-50 border-blue-200 text-blue-800 font-medium'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {weekendCatalystOnly ? 'Weekend/Live Catalyst: Active' : 'Weekend / Live Catalyst Only'}
+            </button>
           </div>
         )}
 
@@ -1617,6 +1681,16 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         <div className="text-[11px] text-slate-600 truncate mt-0.5">
                           <span>{delivInfo.label}<span className="block text-[10px] font-mono">{deliveryWindowText(row)}</span></span>
                           {row.providerSector ? ` · ${row.providerSector}` : ''}
+                          {row.sectorRrgQuadrant ? ` · RRG ${row.sectorRrgQuadrant}` : ''}
+                          {(row.isWeekendCatalyst || row.isSympathyWatch) && (
+                            <span
+                              className={`font-medium ${
+                                row.recentCatalystBias === 'NEGATIVE' ? 'text-rose-700' : 'text-blue-700'
+                              }`}
+                            >
+                              {row.isWeekendCatalyst ? ' · Weekend Catalyst' : ' · Sympathy Watch'}
+                            </span>
+                          )}
                           {(row.isOverextended || row.qualityTier === 'OVEREXTENDED_CHASE') && (
                             <span className="text-rose-700 font-medium">
                               {' '}
@@ -2064,6 +2138,34 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                         >
                           {delivInfo.label}<span className="block text-[10px] font-mono">{deliveryWindowText(row)}</span>
                           {row.providerSector ? ` · ${row.providerSector}` : ''}
+                          {row.sectorRrgQuadrant && (
+                            <span
+                              className={`font-medium ${
+                                row.sectorRrgQuadrant === 'LEADING'
+                                  ? 'text-emerald-700'
+                                  : row.sectorRrgQuadrant === 'IMPROVING'
+                                    ? 'text-blue-700'
+                                    : row.sectorRrgQuadrant === 'WEAKENING'
+                                      ? 'text-amber-700'
+                                      : 'text-rose-700'
+                              }`}
+                            >
+                              {' '}· RRG {row.sectorRrgQuadrant}
+                              {typeof row.sectorRank === 'number' ? ` #${row.sectorRank}` : ''}
+                            </span>
+                          )}
+                          {(row.isWeekendCatalyst || row.isSympathyWatch) && (
+                            <span
+                              className={`block text-[10px] font-medium ${
+                                row.recentCatalystBias === 'NEGATIVE' ? 'text-rose-700' : 'text-blue-700'
+                              }`}
+                              title={row.recentCatalystSummary ?? undefined}
+                            >
+                              {row.isWeekendCatalyst
+                                ? `Catalyst: ${row.recentCatalystSummary ?? row.recentCatalystCategory ?? 'Active'}`
+                                : 'Monday Sympathy Watch'}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-2 px-1.5 xl:px-2 whitespace-nowrap">

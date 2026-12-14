@@ -59,6 +59,8 @@ export interface ScreenerFilterPatch {
   freshness?: FundamentalFreshness | 'ALL';
   cap?: 'ALL' | MarketCapCategory;
   emaCross?: 'ALL' | 'BULLISH_ALIGNED' | 'RECENT_CROSS' | 'BELOW' | 'PRICE_CROSS_EMA21' | 'EMA21_RETEST_BOUNCE' | 'PRICE_CROSS_EMA44' | 'EMA44_RETEST_BOUNCE';
+  rrgQuadrant?: 'ALL' | 'LEADING' | 'WEAKENING' | 'LAGGING' | 'IMPROVING';
+  weekendCatalystOnly?: boolean;
   watchlistOnly?: boolean;
   upcomingResultsOnly?: boolean;
   sort?: string;
@@ -711,6 +713,14 @@ export interface ScreenerRow {
   isOverextended?: boolean;
   baseContraction?: VolumeDryUpTightRangeMetrics | null;
   catalystWinRate?: HistoricalCatalystWinRateSummary | null;
+  sectorRrgQuadrant?: RrgQuadrant | null;
+  sectorRank?: number | null;
+  sectorRankDelta?: number | null;
+  recentCatalystBias?: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' | null;
+  recentCatalystSummary?: string | null;
+  recentCatalystCategory?: AnnouncementMaterialCategory | null;
+  isWeekendCatalyst?: boolean;
+  isSympathyWatch?: boolean;
 }
 
 export interface HistoricalCatalystMatchedEvent {
@@ -856,6 +866,156 @@ export interface SectorSentimentItem {
   fiiDiiRisingStocksCount?: number;
   topInflowStocks?: SectorMoneyFlowStock[];
   topOutflowStocks?: SectorMoneyFlowStock[];
+  rrgQuadrant?: RrgQuadrant;
+  rsRatio?: number | null;
+  rsMomentum?: number | null;
+  rrgTrail?: Array<{ date: string; rsRatio: number; rsMomentum: number }>;
+  turnoverSharePct?: number | null;
+  turnoverShareShiftPp?: number | null;
+  rankCurrent?: number | null;
+  rank1wAgo?: number | null;
+  rankDelta?: number | null;
+  sectorReturn1mPct?: number | null;
+  mappedIndexName?: string | null;
+}
+
+export type RrgQuadrant = 'LEADING' | 'WEAKENING' | 'LAGGING' | 'IMPROVING';
+export type MarketSessionWindow = 'WEEKEND' | 'HOLIDAY' | 'PRE_MARKET' | 'OPEN' | 'POST_MARKET';
+
+export interface LiveSectorIndexItem {
+  sector: string;
+  indexName: string;
+  source: 'NSE_ALL_INDICES' | 'YAHOO_SECTOR_INDEX' | 'UNAVAILABLE';
+  available: boolean;
+  lastPrice: number | null;
+  prevClose: number | null;
+  changePct: number | null;
+  openPrice?: number | null;
+  highPrice?: number | null;
+  lowPrice?: number | null;
+  relativeToNiftyPct: number | null;
+  universeLiveAvgChangePct: number | null;
+  universeLiveAdvancers: number;
+  universeLiveDecliners: number;
+  universeSampleCount: number;
+  universeAvgPaceRvol: number | null;
+  eodRotationScore: number | null;
+  rrgQuadrant?: RrgQuadrant | null;
+  liveLeaderScore: number | null;
+  topLiveMovers: Array<{
+    symbol: string;
+    livePrice: number;
+    changePct: number;
+    paceRvol: number | null;
+  }>;
+}
+
+export interface LiveSectorRotationResponse {
+  available: boolean;
+  status: 'OK' | 'PARTIAL' | 'DATA NOT AVAILABLE';
+  sessionWindow: MarketSessionWindow;
+  sessionLabel: string;
+  isMarketLive: boolean;
+  fetchedAtUtc: string;
+  lastMarketDateIst: string | null;
+  nifty50: {
+    available: boolean;
+    lastPrice: number | null;
+    changePct: number | null;
+    source: string;
+  };
+  items: LiveSectorIndexItem[];
+  note: string;
+}
+
+export type AnnouncementMaterialCategory =
+  | 'ORDER_WIN'
+  | 'EARNINGS_RESULTS'
+  | 'M_AND_A_CAPEX'
+  | 'REGULATORY_FDA'
+  | 'DIVIDEND_BUYBACK'
+  | 'POLICY_TARIFF'
+  | 'RISK_ALERT'
+  | 'ROUTINE_COMPLIANCE'
+  | 'GENERAL_CORP';
+
+export type PricedInStatus =
+  | 'FRESH_CATALYST'
+  | 'ALREADY_PRICED_IN'
+  | 'WATCH_CONFIRMATION'
+  | 'NO_PRICE_DATA';
+
+export interface MarketAnnouncementItem {
+  id: string;
+  source: 'NSE_FILING' | 'BSE_FILING' | 'RSS_NEWS';
+  exchange: 'NSE' | 'BSE' | 'NEWS';
+  symbol: string | null;
+  companyName: string;
+  sector: string | null;
+  headline: string;
+  detail: string;
+  category: AnnouncementMaterialCategory;
+  sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+  isRoutineCompliance: boolean;
+  isWeekendOrOffMarket: boolean;
+  publishedAtUtc: string;
+  publishedIstLabel: string;
+  eventDecayWeight: number;
+  materialScore: number;
+  pricedInStatus: PricedInStatus;
+  pricedInNote: string;
+  fridayClosePrice: number | null;
+  fridayChangePct: number | null;
+  distFromEma21Pct: number | null;
+  fridayRvol: number | null;
+  fridayDelivPer: number | null;
+  swingTier: SwingTier | null;
+  liquidityPass: boolean;
+  attachmentUrl?: string | null;
+}
+
+export interface SectorSympathyPeer {
+  symbol: string;
+  companyName: string;
+  closePrice: number;
+  changePct: number | null;
+  delivPer: number | null;
+  rvol: number | null;
+  swingTier: SwingTier;
+  distFromEma21Pct: number | null;
+  reason: string;
+}
+
+export interface SectorWeekendCatalystSummary {
+  sector: string;
+  totalCount: number;
+  weekendCount: number;
+  materialCount: number;
+  positiveCount: number;
+  negativeCount: number;
+  riskCount: number;
+  netWeightedScore: number;
+  bias: 'BOOST' | 'HEADWIND' | 'MIXED' | 'NEUTRAL';
+  topHeadlines: string[];
+  bellwetherSymbols: string[];
+  sympathyPeers: SectorSympathyPeer[];
+}
+
+export interface MarketAnnouncementsResponse {
+  available: boolean;
+  status: 'OK' | 'PARTIAL' | 'DATA NOT AVAILABLE';
+  sessionWindow: MarketSessionWindow;
+  windowLabel: string;
+  lookbackStartUtc: string;
+  fetchedAtUtc: string;
+  totalFetched: number;
+  weekendCount: number;
+  materialCount: number;
+  filteredNoiseCount: number;
+  sources: Array<{ name: string; status: 'OK' | 'UNAVAILABLE'; count: number }>;
+  items: MarketAnnouncementItem[];
+  sectorCatalysts: SectorWeekendCatalystSummary[];
+  note: string;
 }
 
 export type BhavcopyDataContinuityStatus =
@@ -2214,6 +2374,9 @@ export interface LiveStockQuote {
   staleReason?: string | null;
   source: string;
   note: string;
+  preOpenIep?: number | null;
+  preOpenChangePct?: number | null;
+  preOpenVolume?: number | null;
 }
 
 export type PaperTradeStatus = 'OPEN' | 'CLOSED';
@@ -2948,6 +3111,13 @@ export interface SwingRadarItem {
   trailingPe?: number | null;
   pegRatio?: number | null;
   hybridSignal?: 'HYBRID_BOTTOM_ACCUMULATION' | 'HYBRID_TOP_DISTRIBUTION' | 'NONE';
+  sectorRrgQuadrant?: RrgQuadrant | null;
+  sectorRankDelta?: number | null;
+  sectorTurnoverShareShiftPp?: number | null;
+  weekendCatalystCount?: number;
+  weekendCatalystHeadline?: string | null;
+  weekendCatalystSentiment?: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' | null;
+  sympathyWatchReason?: string | null;
 }
 
 export interface SwingRadarSummary {
@@ -2983,6 +3153,13 @@ export interface SwingRadarSummary {
       { sampleCount: number; winRatePct: number | null; avgReturn10dPct: number | null }
     >
   >;
+  weekendCatalystSummary?: {
+    sessionWindow: MarketSessionWindow;
+    weekendCount: number;
+    materialCount: number;
+    boostSectors: string[];
+    headwindSectors: string[];
+  };
   items: SwingRadarItem[];
   lastUpdatedUtc: string;
 }

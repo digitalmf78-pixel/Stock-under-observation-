@@ -161,8 +161,12 @@ import type {
   XbrlFiling,
 } from '../src/types/trading.ts';
 
+import { enrichSectorSentimentWithRrgAndFlow } from './sectorRotationAnalytics.ts';
+import { loadCachedMarketAnnouncementsSnapshot } from './services/marketAnnouncementFeed.ts';
 import type {
+  AnnouncementMaterialCategory,
   MacroNewsDashboardResponse,
+  RrgQuadrant,
   SwingRadarSummary,
   SwingRadarSetupType,
   SwingRadarActionStance,
@@ -5787,16 +5791,97 @@ export class NsePipelineEngine {
     }
 
     const items: SectorSentimentItem[] = [];
+    const rowsBySector = new Map<string, ScreenerRow[]>();
     for (const [sector, list] of bySector.entries()) {
       if (list.length < 3) continue;
       items.push(this.buildSectorSentimentItem(sector, list, bulkDealsBySymbol));
+      rowsBySector.set(sector, list);
     }
 
     if (ipoList.length >= 3) {
       items.push(this.buildSectorSentimentItem('IPO / Recent Listings', ipoList, bulkDealsBySymbol));
+      rowsBySector.set('IPO / Recent Listings', ipoList);
     }
 
-    return items.sort((a, b) => b.rotationScore - a.rotationScore);
+    return enrichSectorSentimentWithRrgAndFlow({
+      sectors: items,
+      rowsBySector,
+      historyBySymbol: this.historyBySymbol,
+      niftyBenchmarkBars: this.niftyBenchmarkBars,
+      expectedMarketSessionDates: this.getExpectedMarketSessionDates(),
+    });
+  }
+
+  private buildRotationAndCatalystLookup() {
+    const sectorMetaByKey = new Map<
+      string,
+      { rrgQuadrant?: RrgQuadrant; rankCurrent: number | null; rankDelta: number | null }
+    >();
+    const overviewSectors = this.getOverview().sectorSentiment;
+    for (const s of overviewSectors) {
+      sectorMetaByKey.set(s.sector.trim().toUpperCase(), {
+        rrgQuadrant: s.rrgQuadrant,
+        rankCurrent: s.rankCurrent ?? null,
+        rankDelta: s.rankDelta ?? null,
+      });
+    }
+
+    const catalystBySymbol = new Map<
+      string,
+      {
+        bias: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
+        summary: string;
+        category: AnnouncementMaterialCategory;
+        isWeekend: boolean;
+      }
+    >();
+    const sympathySymbols = new Set<string>();
+    const annSnap = loadCachedMarketAnnouncementsSnapshot(this.getRootDir());
+    if (annSnap && Array.isArray(annSnap.items)) {
+      for (const item of annSnap.items) {
+        if (item.isRoutineCompliance || !item.symbol) continue;
+        const sym = item.symbol.trim().toUpperCase();
+        const existing = catalystBySymbol.get(sym);
+        if (!existing || (item.isWeekendOrOffMarket && !existing.isWeekend)) {
+          catalystBySymbol.set(sym, {
+            bias: item.sentiment,
+            summary: item.headline,
+            category: item.category,
+            isWeekend: existing?.isWeekend || item.isWeekendOrOffMarket,
+          });
+        }
+      }
+      for (const secCat of annSnap.sectorCatalysts || []) {
+        for (const peer of secCat.sympathyPeers || []) {
+          if (peer?.symbol) {
+            sympathySymbols.add(peer.symbol.trim().toUpperCase());
+          }
+        }
+      }
+    }
+
+    return { sectorMetaByKey, catalystBySymbol, sympathySymbols };
+  }
+
+  private enrichRowWithRotationAndCatalyst(
+    row: ScreenerRow,
+    lookup: ReturnType<NsePipelineEngine['buildRotationAndCatalystLookup']>
+  ): ScreenerRow {
+    const secKey = (row.providerSector || '').trim().toUpperCase();
+    const secMeta = secKey ? lookup.sectorMetaByKey.get(secKey) : undefined;
+    const cat = lookup.catalystBySymbol.get(row.symbol.trim().toUpperCase());
+    const isSympathy = lookup.sympathySymbols.has(row.symbol.trim().toUpperCase());
+    return {
+      ...row,
+      sectorRrgQuadrant: secMeta?.rrgQuadrant ?? null,
+      sectorRank: secMeta?.rankCurrent ?? null,
+      sectorRankDelta: secMeta?.rankDelta ?? null,
+      recentCatalystBias: cat?.bias ?? null,
+      recentCatalystSummary: cat?.summary ?? null,
+      recentCatalystCategory: cat?.category ?? null,
+      isWeekendCatalyst: cat?.isWeekend ?? false,
+      isSympathyWatch: isSympathy,
+    };
   }
 
   public getOverview(): OverviewData {
@@ -5933,6 +6018,8 @@ export class NsePipelineEngine {
     cap?: string;
     emaCross?: string;
     upcomingResults?: boolean;
+    rrgQuadrant?: string;
+    weekendCatalystOnly?: boolean;
     symbols?: string;
     sort?: string;
     dir?: string;
@@ -5940,6 +6027,7 @@ export class NsePipelineEngine {
     offset?: number;
   }): { total: number; rows: ScreenerRow[]; latestDate: string } {
     this.ensureLoaded();
+    const rotationLookup = this.buildRotationAndCatalystLookup();
     let list = this.screenerRows;
 
     const rawSymbols = (params.symbols || '').trim();
@@ -6129,6 +6217,27 @@ export class NsePipelineEngine {
       );
     }
 
+    const rrgFilter = (params.rrgQuadrant || 'ALL').trim().toUpperCase();
+    if (
+      rrgFilter === 'LEADING' ||
+      rrgFilter === 'WEAKENING' ||
+      rrgFilter === 'LAGGING' ||
+      rrgFilter === 'IMPROVING'
+    ) {
+      list = list.filter((r) => {
+        const meta = rotationLookup.sectorMetaByKey.get((r.providerSector || '').trim().toUpperCase());
+        return meta?.rrgQuadrant === rrgFilter;
+      });
+    }
+
+    if (params.weekendCatalystOnly) {
+      list = list.filter((r) => {
+        const sym = r.symbol.trim().toUpperCase();
+        const cat = rotationLookup.catalystBySymbol.get(sym);
+        return Boolean(cat?.isWeekend || cat || rotationLookup.sympathySymbols.has(sym));
+      });
+    }
+
     const sortKey = params.sort || 'rvol';
     const dirMul = params.dir === 'asc' ? 1 : -1;
     const covRank = { COMPLETE: 2, PARTIAL_DATA: 1, MISSING: 0 } as const;
@@ -6245,7 +6354,9 @@ export class NsePipelineEngine {
 
     return {
       total: sorted.length,
-      rows: sorted.slice(offset, offset + limit),
+      rows: sorted
+        .slice(offset, offset + limit)
+        .map((r) => this.enrichRowWithRotationAndCatalyst(r, rotationLookup)),
       latestDate: this.latestSessionDate,
     };
   }
@@ -6647,10 +6758,14 @@ export class NsePipelineEngine {
       combinedCatalystEvents,
       selectedSeriesHistory
     );
-    const summaryWithCatalyst: ScreenerRow = {
-      ...summary,
-      catalystWinRate: liveCatalystWinRate,
-    };
+    const rotationLookup = this.buildRotationAndCatalystLookup();
+    const summaryWithCatalyst: ScreenerRow = this.enrichRowWithRotationAndCatalyst(
+      {
+        ...summary,
+        catalystWinRate: liveCatalystWinRate,
+      },
+      rotationLookup
+    );
 
     return {
       summary: summaryWithCatalyst,
@@ -7637,6 +7752,8 @@ export class NsePipelineEngine {
     setupFilter?: SwingRadarSetupType | 'ALL';
     stanceFilter?: SwingRadarActionStance | 'ALL';
     valuationFilter?: SwingRadarValuationFilter;
+    rrgQuadrantFilter?: RrgQuadrant | 'ALL';
+    weekendCatalystOnly?: boolean;
     searchQuery?: string;
     minTurnoverCr?: number;
     portfolioCapitalInr?: number;
@@ -7670,7 +7787,9 @@ export class NsePipelineEngine {
             ).toFixed(1)
           )
         : null;
-    const marketSentimentScore = this.getOverview().marketSentiment?.score ?? null;
+    const overviewSnapshot = this.getOverview();
+    const marketSentimentScore = overviewSnapshot.marketSentiment?.score ?? null;
+    const weekendAnnouncementsSnapshot = loadCachedMarketAnnouncementsSnapshot(rootDir);
 
     let macroDashboard =
       options.macroDashboard ??
@@ -7710,6 +7829,8 @@ export class NsePipelineEngine {
           setupFilter: options.setupFilter,
           stanceFilter: options.stanceFilter,
           valuationFilter: options.valuationFilter,
+          rrgQuadrantFilter: options.rrgQuadrantFilter,
+          weekendCatalystOnly: options.weekendCatalystOnly,
           searchQuery: options.searchQuery,
           minTurnoverCr: options.minTurnoverCr,
           portfolioCapitalInr: options.portfolioCapitalInr,
@@ -7721,6 +7842,8 @@ export class NsePipelineEngine {
           catalystEventsMap: this.catalystEventsBySymbol,
           newsUrlBySymbol: loadCachedStockNewsUrlsBySymbol(rootDir),
           securityMasterBySymbol: this.nseSecurityMasterBySymbol,
+          sectorSentiment: overviewSnapshot.sectorSentiment,
+          weekendAnnouncements: weekendAnnouncementsSnapshot,
         },
       });
 

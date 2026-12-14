@@ -137,6 +137,9 @@ export interface LiveQuote {
   quoteAgeMinutes?: number | null;
   staleReason?: string | null;
   marketState?: string | null;
+  preOpenIep?: number | null;
+  preOpenChangePct?: number | null;
+  preOpenVolume?: number | null;
   source: 'nse-bse-api:NSE' | 'nse-bse-api:BSE';
 }
 
@@ -1540,6 +1543,14 @@ export class IndianStockDataService {
         parseNumericValue(securityWiseDp?.quantityTraded) ??
         parseNumericValue(preOpen?.totalTradedVolume);
 
+      const preOpenIep =
+        parseNumericValue(preOpen?.IEP) ?? parseNumericValue(preOpen?.finalPrice);
+      const preOpenChangePct =
+        preOpenIep !== null && prevClose !== null && prevClose > 0
+          ? Number((((preOpenIep - prevClose) / prevClose) * 100).toFixed(2))
+          : parseNumericValue(preOpen?.perChange);
+      const preOpenVolume = parseNumericValue(preOpen?.totalTradedVolume);
+
       return {
         symbol,
         exchange: 'NSE',
@@ -1552,6 +1563,9 @@ export class IndianStockDataService {
         change,
         changePct,
         volume: tradedVolume,
+        preOpenIep,
+        preOpenChangePct,
+        preOpenVolume,
         timestamp: rawApiTimestamp,
         lastUpdated: rawApiTimestamp || null,
         source: 'nse-bse-api:NSE',

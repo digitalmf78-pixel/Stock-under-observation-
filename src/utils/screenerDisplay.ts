@@ -382,6 +382,8 @@ export interface ScreenerPresetDefinition {
       | 'emaCross'
       | 'watchlistOnly'
       | 'upcomingResultsOnly'
+      | 'rrgQuadrant'
+      | 'weekendCatalystOnly'
       | 'sort'
       | 'dir'
     >
@@ -402,6 +404,8 @@ const BASE_DEFAULTS: ScreenerPresetDefinition['patch'] = {
   emaCross: 'ALL',
   watchlistOnly: false,
   upcomingResultsOnly: false,
+  rrgQuadrant: 'ALL',
+  weekendCatalystOnly: false,
   sort: 'rvol',
   dir: 'desc',
 };
@@ -526,6 +530,8 @@ export interface ScreenerFilterStateSnapshot {
   emaCross: string;
   watchlistOnly: boolean;
   upcomingResultsOnly: boolean;
+  rrgQuadrant?: string;
+  weekendCatalystOnly?: boolean;
 }
 
 export function isScreenerPresetActive(
@@ -533,7 +539,8 @@ export function isScreenerPresetActive(
   state: ScreenerFilterStateSnapshot
 ): boolean {
   if (id === 'CLEAR_FILTERS') return false;
-  if (state.watchlistOnly || state.upcomingResultsOnly) return false;
+  if (state.watchlistOnly || state.upcomingResultsOnly || state.weekendCatalystOnly) return false;
+  if (state.rrgQuadrant && state.rrgQuadrant !== 'ALL') return false;
   if (id === 'ALL_STOCKS') {
     return (
       state.sector === 'ALL' &&

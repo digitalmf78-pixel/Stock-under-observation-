@@ -1,0 +1,305 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  classifyRrgQuadrant,
+  enrichSectorSentimentWithRrgAndFlow,
+  mapSectorToNseIndex,
+} from './sectorRotationAnalytics.ts';
+import type {
+  DailyBhavRow,
+  ScreenerRow,
+  SectorSentimentItem,
+} from '../src/types/trading.ts';
+import type { NiftyBenchmarkBar } from './niftyRelativeStrength.ts';
+
+function makeScreenerRow(symbol: string, sector: string): ScreenerRow {
+  return {
+    symbol,
+    series: 'EQ',
+    latestDate: '2026-12-11',
+    closePrice: 500,
+    prevClose: 490,
+    changePct: 2.04,
+    volume: 100_000,
+    turnoverCr: 15,
+    avgTurnover20DCr: 12,
+    delivQty: 60_000,
+    delivPer: 60,
+    avgDeliv5D: 58,
+    delivQtyRatio: 1.4,
+    delivValueCr: 9,
+    deliveryCategory: 'A_AND_B',
+    deliveryStatus: 'A+B',
+    rolling5dGt60Count: 4,
+    dailyGt60Count: 15,
+    valid30dSessions: 25,
+    consecutiveStreak: 3,
+    totalQualifyingSessions: 12,
+    firstStreakDate: '2026-12-08',
+    rvol: 1.8,
+    rvolBand: 'HIGH',
+    liquidityTier: 'STRONG',
+    liquidityPass: true,
+    fundamentalCoverage: 'COMPLETE',
+    fundamentalPassCount: 6,
+    fundamentalFailCount: 1,
+    fundamentalFreshness: 'LATEST',
+    fundamentalAgeDays: 10,
+    fundamentalRemark: 'Verified',
+    fundamentalSources: ['NSE XBRL'],
+    latestFilingDate: '2026-11-15',
+    lastUpdatedUtc: '2026-12-11T12:30:00Z',
+    providerSector: sector,
+    isIpo: false,
+    listingDate: '2018-01-01',
+    sessionsCount: 30,
+    sma20: 480,
+    ema21: 485,
+    ema44: 460,
+    aboveSma20: true,
+    aboveEma21: true,
+    ema21AboveEma44: true,
+    ema21Cross44Bullish: false,
+    ema21Cross44DaysAgo: null,
+    marketCapInr: 100_000_000_000,
+    marketCapCr: 10_000,
+    marketCapCategory: 'MID_CAP',
+    rsi14: 62,
+    atr14: 12,
+    atrPct: 2.4,
+    suggestedStopLoss: 470,
+    suggestedStopPct: 6,
+    distFrom35dHighPct: -1.5,
+    upDownVolRatio10d: 1.5,
+    swingTier: 'TIER_1_READY',
+    clv: 0.8,
+    xbrlFilingCount: 4,
+    latestSignalSetup: null,
+    latestV8Score: null,
+    uTurnPeakPrice: null,
+    uTurnTarget: null,
+    uTurnDistPct: null,
+    uTurnStatus: null,
+    uTurnSubsequentCount: 0,
+    uTurnBasis: null,
+    topTurnTarget: null,
+    topTurnDistPct: null,
+    topTurnStatus: null,
+  };
+}
+
+function makeHistory(
+  symbol: string,
+  dates: string[],
+  dailyRet: number,
+  baseTurnoverLacs: number,
+  recentBoostFactor = 1
+): DailyBhavRow[] {
+  let price = 100;
+  return dates.map((date, idx) => {
+    const prevClose = price;
+    price = Number((price * (1 + dailyRet)).toFixed(2));
+    const turnoverLacs =
+      idx >= dates.length - 5 ? baseTurnoverLacs * recentBoostFactor : baseTurnoverLacs;
+    return {
+      date,
+      symbol,
+      series: 'EQ',
+      prevClose,
+      open: prevClose,
+      high: Number((price * 1.01).toFixed(2)),
+      low: Number((prevClose * 0.99).toFixed(2)),
+      close: price,
+      avgPrice: price,
+      volume: 100_000,
+      turnoverLacs,
+      trades: 1000,
+      delivQty: 55_000,
+      delivPer: 55,
+    };
+  });
+}
+
+function makeSectorSummary(
+  sector: string,
+  rotationScore: number,
+  prior5dReturnPct: number,
+  regime: SectorSentimentItem['regime']
+): SectorSentimentItem {
+  return {
+    sector,
+    stockCount: 3,
+    liquidCount: 3,
+    advancers: 2,
+    decliners: 1,
+    breadthPct: 66.7,
+    avgChangePct: 1.2,
+    avg5dReturnPct: 2.5,
+    prior5dReturnPct,
+    avgDeliveryPct: 56,
+    avgRvol: 1.6,
+    delivExpandingUp: 2,
+    delivExpandingDown: 0,
+    aboveEma21Pct: 75,
+    tier1Count: 2,
+    tier2Count: 1,
+    rotationScore,
+    regime,
+  };
+}
+
+test('mapSectorToNseIndex maps NSE sectoral names accurately', () => {
+  assert.equal(mapSectorToNseIndex('PSU Banks')?.indexName, 'NIFTY PSU BANK');
+  assert.equal(mapSectorToNseIndex('Private Banks')?.indexName, 'NIFTY BANK');
+  assert.equal(mapSectorToNseIndex('Information Technology')?.indexName, 'NIFTY IT');
+  assert.equal(mapSectorToNseIndex('Pharmaceuticals')?.indexName, 'NIFTY PHARMA');
+  assert.equal(mapSectorToNseIndex('Unknown Micro Segment'), null);
+});
+
+test('classifyRrgQuadrant assigns all four JdK quadrants around baseline 100', () => {
+  assert.equal(classifyRrgQuadrant(102, 101), 'LEADING');
+  assert.equal(classifyRrgQuadrant(103, 98.5), 'WEAKENING');
+  assert.equal(classifyRrgQuadrant(97, 99), 'LAGGING');
+  assert.equal(classifyRrgQuadrant(98.5, 102), 'IMPROVING');
+});
+
+test('enrichSectorSentimentWithRrgAndFlow computes RS-Ratio, RS-Momentum, turnover share shift, trail & rankDelta', () => {
+  const dates: string[] = [];
+  for (let i = 1; i <= 30; i++) {
+    const d = new Date(Date.UTC(2026, 10, i));
+    dates.push(d.toISOString().slice(0, 10));
+  }
+
+  // Nifty flat (+0.1% per session)
+  let niftyClose = 24000;
+  const niftyBars: NiftyBenchmarkBar[] = dates.map((date) => {
+    niftyClose = Number((niftyClose * 1.001).toFixed(2));
+    return { date, close: niftyClose };
+  });
+
+  const rowsBySector = new Map<string, ScreenerRow[]>([
+    ['Capital Goods', [makeScreenerRow('CAP1', 'Capital Goods'), makeScreenerRow('CAP2', 'Capital Goods')]],
+    ['IT Services', [makeScreenerRow('IT1', 'IT Services'), makeScreenerRow('IT2', 'IT Services')]],
+    ['Media & Entertainment', [makeScreenerRow('MED1', 'Media & Entertainment')]],
+  ]);
+
+  const historyBySymbol = new Map<string, DailyBhavRow[]>([
+    // Leader outperforming Nifty with rising 5D turnover share
+    ['CAP1', makeHistory('CAP1', dates, 0.014, 1000, 2.5)],
+    ['CAP2', makeHistory('CAP2', dates, 0.012, 1000, 2.5)],
+    // Moderate performer
+    ['IT1', makeHistory('IT1', dates, 0.002, 800, 1.0)],
+    ['IT2', makeHistory('IT2', dates, 0.002, 800, 1.0)],
+    // Lagging underperformer
+    ['MED1', makeHistory('MED1', dates, -0.01, 500, 0.7)],
+  ]);
+
+  const sectors: SectorSentimentItem[] = [
+    makeSectorSummary('Capital Goods', 84, -1.5, 'LEADING'),
+    makeSectorSummary('IT Services', 62, 1.8, 'IMPROVING'),
+    makeSectorSummary('Media & Entertainment', 31, 0.5, 'LAGGING'),
+  ];
+
+  const enriched = enrichSectorSentimentWithRrgAndFlow({
+    sectors,
+    rowsBySector,
+    historyBySymbol,
+    niftyBenchmarkBars: niftyBars,
+  });
+
+  assert.equal(enriched.length, 3);
+  const cap = enriched.find((s) => s.sector === 'Capital Goods')!;
+  const media = enriched.find((s) => s.sector === 'Media & Entertainment')!;
+
+  assert.equal(cap.rankCurrent, 1);
+  assert.ok((cap.rsRatio ?? 0) > 100);
+  assert.equal(cap.rrgQuadrant, 'LEADING');
+  assert.ok((cap.turnoverShareShiftPp ?? 0) > 0);
+  assert.ok((cap.sectorReturn1mPct ?? 0) > 15);
+  assert.ok((cap.rrgTrail?.length ?? 0) >= 2);
+  assert.equal(cap.mappedIndexName, 'NIFTY INFRA');
+  assert.ok(typeof cap.rankDelta === 'number');
+
+  assert.equal(media.rankCurrent, 3);
+  assert.ok((media.rsRatio ?? 200) < 100);
+  assert.equal(media.rrgQuadrant, 'LAGGING');
+});
+
+test('enrichSectorSentimentWithRrgAndFlow leaves rsRatio/rsMomentum null when history < 20 sessions', () => {
+  const shortDates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+  const rowsBySector = new Map<string, ScreenerRow[]>([
+    [
+      'Pharmaceuticals',
+      [
+        makeScreenerRow('PH1', 'Pharmaceuticals'),
+        makeScreenerRow('PH2', 'Pharmaceuticals'),
+        makeScreenerRow('PH3', 'Pharmaceuticals'),
+        makeScreenerRow('PH4', 'Pharmaceuticals'),
+        makeScreenerRow('PH5', 'Pharmaceuticals'),
+      ],
+    ],
+  ]);
+  const historyBySymbol = new Map<string, DailyBhavRow[]>();
+  for (const sym of ['PH1', 'PH2', 'PH3', 'PH4', 'PH5']) {
+    historyBySymbol.set(sym, makeHistory(sym, shortDates, 0.01, 500, 1));
+  }
+
+  const enriched = enrichSectorSentimentWithRrgAndFlow({
+    sectors: [makeSectorSummary('Pharmaceuticals', 70, 1.0, 'LEADING')],
+    rowsBySector,
+    historyBySymbol,
+  });
+
+  assert.equal(enriched[0].rsRatio, null);
+  assert.equal(enriched[0].rsMomentum, null);
+  assert.equal(enriched[0].sectorReturn1mPct, null);
+  assert.equal(enriched[0].mappedIndexName, 'NIFTY PHARMA');
+});
+
+test('enrichSectorSentimentWithRrgAndFlow bridges missing middle Nifty session date without clamping RS-Momentum to 120', () => {
+  const dates: string[] = [];
+  for (let i = 1; i <= 30; i++) {
+    const d = new Date(Date.UTC(2026, 10, i));
+    dates.push(d.toISOString().slice(0, 10));
+  }
+
+  // Omit index 12 (simulates special NSE Muhurat session missing from Yahoo Nifty bars)
+  let niftyClose = 25000;
+  const niftyBars: NiftyBenchmarkBar[] = [];
+  dates.forEach((date, idx) => {
+    niftyClose = Number((niftyClose * 1.002).toFixed(2));
+    if (idx !== 12) {
+      niftyBars.push({ date, close: niftyClose });
+    }
+  });
+
+  const rowsBySector = new Map<string, ScreenerRow[]>([
+    ['Auto', [makeScreenerRow('AUT1', 'Auto'), makeScreenerRow('AUT2', 'Auto'), makeScreenerRow('AUT3', 'Auto')]],
+    ['Pharma', [makeScreenerRow('PHM1', 'Pharma'), makeScreenerRow('PHM2', 'Pharma')]],
+  ]);
+
+  const historyBySymbol = new Map<string, DailyBhavRow[]>([
+    ['AUT1', makeHistory('AUT1', dates, 0.004, 1000, 1.2)],
+    ['AUT2', makeHistory('AUT2', dates, 0.003, 1000, 1.1)],
+    ['AUT3', makeHistory('AUT3', dates, 0.0035, 1000, 1.1)],
+    ['PHM1', makeHistory('PHM1', dates, 0.0, 900, 0.9)],
+    ['PHM2', makeHistory('PHM2', dates, -0.001, 900, 0.9)],
+  ]);
+
+  const enriched = enrichSectorSentimentWithRrgAndFlow({
+    sectors: [
+      makeSectorSummary('Auto', 74, 1.2, 'LEADING'),
+      makeSectorSummary('Pharma', 42, -0.5, 'LAGGING'),
+    ],
+    rowsBySector,
+    historyBySymbol,
+    niftyBenchmarkBars: niftyBars,
+  });
+
+  const auto = enriched.find((s) => s.sector === 'Auto')!;
+  const pharma = enriched.find((s) => s.sector === 'Pharma')!;
+  assert.ok(typeof auto.rsRatio === 'number' && auto.rsRatio > 95 && auto.rsRatio < 110, `auto rsRatio was ${auto.rsRatio}`);
+  assert.ok(typeof auto.rsMomentum === 'number' && auto.rsMomentum < 115, `auto rsMomentum clamped unexpectedly: ${auto.rsMomentum}`);
+  assert.ok(typeof pharma.rsRatio === 'number' && pharma.rsRatio > 85 && pharma.rsRatio < 102, `pharma rsRatio was ${pharma.rsRatio}`);
+  assert.ok(typeof pharma.rsMomentum === 'number' && pharma.rsMomentum > 85 && pharma.rsMomentum < 115, `pharma rsMomentum was ${pharma.rsMomentum}`);
+});

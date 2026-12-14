@@ -94,6 +94,10 @@ import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts
 import { authRateLimiter } from './server/authRateLimiter.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
 import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.ts';
+import { getLiveSectorRotationDashboard } from './server/services/liveSectorFeedService.ts';
+import { getMarketAnnouncementsDashboard } from './server/services/marketAnnouncementFeed.ts';
+import { defaultIndianStockDataService } from './server/services/indianStockDataService.ts';
+import { getIndianMarketSessionInfo } from './src/utils/swingRadarLivePace.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -327,6 +331,38 @@ export async function createExpressApp(
     }
   });
 
+  // Live Sectoral Indices + Live Universe Breadth & Volume Pace Rotation
+  app.get('/api/sector-rotation/live', adminAuth.requireAdminOnRefresh, async (req, res) => {
+    try {
+      await nsePipeline.ensureLoadedAsync();
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const overview = nsePipeline.getOverview();
+      const dashboard = await getLiveSectorRotationDashboard({
+        sectorSentiment: overview.sectorSentiment,
+        screenerRows: nsePipeline.getAllScreenerRows(),
+        forceRefresh,
+      });
+      res.json(dashboard);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Market-Wide Weekend & Live Announcements Feed (NSE + BSE + Business RSS) with Priced-In & Sympathy Peers
+  app.get('/api/market-announcements', adminAuth.requireAdminOnRefresh, async (req, res) => {
+    try {
+      await nsePipeline.ensureLoadedAsync();
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const dashboard = await getMarketAnnouncementsDashboard({
+        screenerRows: nsePipeline.getAllScreenerRows(),
+        forceRefresh,
+      });
+      res.json(dashboard);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
   app.post('/api/fundamentals/thresholds', adminAuth.requireAdminAuth, (req, res) => {
     try {
       const updated = nsePipeline.updateThresholds(process.cwd(), req.body);
@@ -371,6 +407,9 @@ export async function createExpressApp(
         emaCross: typeof req.query.emaCross === 'string' ? req.query.emaCross : undefined,
         upcomingResults:
           req.query.upcomingResults === '1' || req.query.upcomingResults === 'true',
+        rrgQuadrant: typeof req.query.rrgQuadrant === 'string' ? req.query.rrgQuadrant : undefined,
+        weekendCatalystOnly:
+          req.query.weekendCatalystOnly === '1' || req.query.weekendCatalystOnly === 'true',
         symbols:
           req.query.watchlistOnly === '1' || req.query.watchlistOnly === 'true'
             ? loadWatchlistSymbols().join(',') || '__NONE__'
@@ -442,6 +481,11 @@ export async function createExpressApp(
           ? Math.min(100, Math.max(1, Math.floor(limitNum)))
           : 30;
 
+      const rrgQuadrant =
+        typeof req.query.rrgQuadrant === 'string' ? req.query.rrgQuadrant.toUpperCase() : 'ALL';
+      const weekendCatalystOnly =
+        req.query.weekendCatalystOnly === '1' || req.query.weekendCatalystOnly === 'true';
+
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
 
       const summary = await nsePipeline.getSwingRadarSummary({
@@ -466,6 +510,14 @@ export async function createExpressApp(
           valuation === 'SAFE_VALUATION'
             ? valuation
             : 'ALL',
+        rrgQuadrantFilter:
+          rrgQuadrant === 'LEADING' ||
+          rrgQuadrant === 'WEAKENING' ||
+          rrgQuadrant === 'LAGGING' ||
+          rrgQuadrant === 'IMPROVING'
+            ? rrgQuadrant
+            : 'ALL',
+        weekendCatalystOnly,
         searchQuery: searchQuery || undefined,
         minTurnoverCr,
         portfolioCapitalInr,
@@ -1775,7 +1827,7 @@ export async function createExpressApp(
     }
   });
 
-  // Batch Live Checking Quotes for Screener Page (max 50 symbols; preserves EOD Bhavcopy scanner)
+  // Batch Live Checking Quotes for Screener & Swing Radar Page (max 50 symbols; includes Pre-Market IEP 09:00-09:15 IST)
   app.post('/api/stocks/live-quotes', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const symbols = Array.isArray(req.body?.symbols)
@@ -1783,6 +1835,30 @@ export async function createExpressApp(
         : [];
       const forceRefresh = req.body?.refresh === true || req.body?.refresh === '1';
       const quotes = await fetchBatchLiveYahooQuotes(symbols, forceRefresh);
+
+      if (getIndianMarketSessionInfo().sessionWindow === 'PRE_MARKET') {
+        const preOpenTargets = symbols
+          .map((s: string) => s.trim().toUpperCase())
+          .filter(Boolean)
+          .slice(0, 12);
+        await Promise.allSettled(
+          preOpenTargets.map(async (sym: string) => {
+            const qRes = await defaultIndianStockDataService.getLiveQuote(sym, { forceRefresh });
+            if (qRes.ok && qRes.data && qRes.data.preOpenIep) {
+              const base = quotes[sym];
+              if (base) {
+                quotes[sym] = {
+                  ...base,
+                  preOpenIep: qRes.data.preOpenIep,
+                  preOpenChangePct: qRes.data.preOpenChangePct ?? null,
+                  preOpenVolume: qRes.data.preOpenVolume ?? null,
+                };
+              }
+            }
+          })
+        );
+      }
+
       return res.json({
         fetchedAtUtc: new Date().toISOString(),
         quotes,
@@ -2080,6 +2156,11 @@ export async function startServer() {
           await syncGitHubBhavcopyArchiveToLocal({ rootDir });
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
+          // Non-blocking background warmup for Weekend & Live Corporate Announcements cache
+          void getMarketAnnouncementsDashboard({
+            screenerRows: nsePipeline.getAllScreenerRows(),
+            rootDir,
+          }).catch(() => undefined);
         } catch (err) {
           console.error('Startup dataset warmup error:', (err as Error).message);
         }
