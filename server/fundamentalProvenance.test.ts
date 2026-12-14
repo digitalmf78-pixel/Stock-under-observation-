@@ -924,6 +924,80 @@ describe('Fundamental Source Provenance & 7-Metric Evidence Verification', () =>
     fs.rmSync(mixedRoot, { recursive: true, force: true });
   });
 
+  it('does not pair a retained stale metric value with newer cache filing evidence', () => {
+    const oldUrl = 'https://archives.nseindia.com/xbrl/STALEVALUE_Q1.xml';
+    const newUrl = 'https://archives.nseindia.com/xbrl/STALEVALUE_Q2.xml';
+    const oldPayload = makeBasePayload({
+      symbol: 'STALEVALUE',
+      source: 'NSE XBRL',
+      sourceUrl: oldUrl,
+      sources: ['NSE XBRL'],
+      officialFilingSource: 'NSE XBRL',
+      reportingBasis: 'CONSOLIDATED',
+      financialPeriodEnd: '2026-06-30',
+      revenueGrowthPct: 16.4,
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-06-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: oldUrl,
+          filingReference: 'NSE-XBRL-STALEVALUE-Q1',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Q1 YoY revenue growth',
+        },
+      },
+    });
+    const newerCache = makeBasePayload({
+      symbol: 'STALEVALUE',
+      source: 'NSE XBRL',
+      sourceUrl: newUrl,
+      sources: ['NSE XBRL'],
+      officialFilingSource: 'NSE XBRL',
+      reportingBasis: 'CONSOLIDATED',
+      financialPeriodEnd: '2026-09-30',
+      revenueGrowthPct: null,
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: newUrl,
+          filingReference: 'NSE-XBRL-STALEVALUE-Q2',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Q2 YoY revenue growth; value unavailable',
+        },
+      },
+    });
+    const root = createIsolatedFundRoot({
+      symbols: ['STALEVALUE'],
+      overrides: {
+        STALEVALUE: oldPayload as unknown as Record<string, unknown>,
+      },
+      indianCache: {
+        STALEVALUE: newerCache as unknown as Record<string, unknown>,
+      },
+    });
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const detail = engine.getStockDetail('STALEVALUE');
+    assert.ok(detail?.fundamentals);
+    const revenueCheck = detail.fundamentals.checks.find((check) => check.key === 'revenueGrowthPct');
+    assert.ok(revenueCheck);
+    assert.equal(revenueCheck.status, 'BLOCKED');
+    assert.equal(revenueCheck.value, null);
+    assert.equal(revenueCheck.period, '2026-09-30');
+    assert.equal(revenueCheck.sourceUrl, newUrl);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it('resolveBotInterestCoverage never emits synthetic 999 for zero or missing interest', () => {
     // 1) Zero interest expense + positive EBIT + debt-free -> ratio null with DEBT_FREE status (no 999)
     const debtFree = resolveBotInterestCoverage({
