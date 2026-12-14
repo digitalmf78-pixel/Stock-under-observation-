@@ -14,7 +14,7 @@ import {
   type BhavcopyArchiveAudit,
 } from './liveFetcher.ts';
 import { loadIndianFundamentalsCache } from './indianFundamentals.ts';
-import { mergeEpsPairProvenance } from './epsProvenance.ts';
+import { mergeEpsFieldProvenance } from './epsProvenance.ts';
 import {
   evaluateTurnaroundTopConfirmation,
   evaluateUTurnConfirmation,
@@ -1739,25 +1739,25 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
-        epsPrevProvenance: mergeEpsPairProvenance(
+        epsPrevProvenance: mergeEpsFieldProvenance(
           rec.epsPrev !== null && rec.epsPrev !== undefined,
           rec.epsPrevProvenance,
           baseForMetrics.epsPrev !== null,
           baseForMetrics.epsPrevProvenance,
         ),
-        epsCurrProvenance: mergeEpsPairProvenance(
+        epsCurrProvenance: mergeEpsFieldProvenance(
           rec.epsCurr !== null && rec.epsCurr !== undefined,
           rec.epsCurrProvenance,
           baseForMetrics.epsCurr !== null,
           baseForMetrics.epsCurrProvenance,
         ),
-        epsTtmPrevProvenance: mergeEpsPairProvenance(
+        epsTtmPrevProvenance: mergeEpsFieldProvenance(
           rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
           rec.epsTtmPrevProvenance,
           baseForMetrics.epsTtmPrev !== null,
           baseForMetrics.epsTtmPrevProvenance,
         ),
-        epsTtmCurrProvenance: mergeEpsPairProvenance(
+        epsTtmCurrProvenance: mergeEpsFieldProvenance(
           rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined,
           rec.epsTtmCurrProvenance,
           baseForMetrics.epsTtmCurr !== null,
@@ -1936,25 +1936,25 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
-        epsPrevProvenance: mergeEpsPairProvenance(
+        epsPrevProvenance: mergeEpsFieldProvenance(
           rec.epsPrev !== null && rec.epsPrev !== undefined,
           rec.epsPrevProvenance,
           baseForMetrics.epsPrev !== null,
           baseForMetrics.epsPrevProvenance,
         ),
-        epsCurrProvenance: mergeEpsPairProvenance(
+        epsCurrProvenance: mergeEpsFieldProvenance(
           rec.epsCurr !== null && rec.epsCurr !== undefined,
           rec.epsCurrProvenance,
           baseForMetrics.epsCurr !== null,
           baseForMetrics.epsCurrProvenance,
         ),
-        epsTtmPrevProvenance: mergeEpsPairProvenance(
+        epsTtmPrevProvenance: mergeEpsFieldProvenance(
           rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
           rec.epsTtmPrevProvenance,
           baseForMetrics.epsTtmPrev !== null,
           baseForMetrics.epsTtmPrevProvenance,
         ),
-        epsTtmCurrProvenance: mergeEpsPairProvenance(
+        epsTtmCurrProvenance: mergeEpsFieldProvenance(
           rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined,
           rec.epsTtmCurrProvenance,
           baseForMetrics.epsTtmCurr !== null,
