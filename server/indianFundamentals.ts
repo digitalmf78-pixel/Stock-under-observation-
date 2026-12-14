@@ -47,6 +47,14 @@ export interface ScreenerShareholdingQuarter {
   mfPct?: number | null;
 }
 
+export interface EpsPairProvenance {
+  source: string;
+  reportingPeriod: string;
+  priorPeriod?: string;
+  fetchedAtUtc: string;
+  status: 'REFRESHED' | 'RETAINED';
+}
+
 export interface IndianFundamentalsPayload {
   symbol: string;
   asOfDate: string;
@@ -98,6 +106,8 @@ export interface IndianFundamentalsPayload {
   epsPrevPeriod: string;
   epsTtmCurr: number | null;
   epsTtmPrev: number | null;
+  epsQuarterlyProvenance?: EpsPairProvenance;
+  epsTtmProvenance?: EpsPairProvenance;
   promoterHoldingPct: number | null;
   fiiHoldingPct: number | null;
   diiHoldingPct: number | null;
@@ -2026,6 +2036,26 @@ export async function fetchTrustedIndianFundamentals(
   const epsPrev = selectedEps?.epsPrev ?? null;
   const epsCurrPeriod = selectedEps?.epsCurrPeriod ?? '';
   const epsPrevPeriod = selectedEps?.epsPrevPeriod ?? '';
+  const epsFetchedAtUtc = new Date().toISOString();
+  const epsQuarterlyProvenance: EpsPairProvenance | undefined = selectedEps
+    ? {
+        source: selectedEps.source,
+        reportingPeriod: selectedEps.epsCurrPeriod || selectedEps.period,
+        priorPeriod: selectedEps.epsPrevPeriod || undefined,
+        fetchedAtUtc: epsFetchedAtUtc,
+        status: 'REFRESHED',
+      }
+    : undefined;
+  const epsTtmProvenance: EpsPairProvenance | undefined =
+    scr?.epsTtmCurr !== null && scr?.epsTtmCurr !== undefined ||
+    scr?.epsTtmPrev !== null && scr?.epsTtmPrev !== undefined
+      ? {
+          source: 'Screener.in',
+          reportingPeriod: scrPeriod,
+          fetchedAtUtc: epsFetchedAtUtc,
+          status: 'REFRESHED',
+        }
+      : undefined;
 
   // Prefer Screener D/E & IC when valid on matching basis; supplement with XBRL only when basis aligns
   const useXbrlDe =
@@ -2183,6 +2213,8 @@ export async function fetchTrustedIndianFundamentals(
     epsPrevPeriod,
     epsTtmCurr: scr?.epsTtmCurr ?? null,
     epsTtmPrev: scr?.epsTtmPrev ?? null,
+    epsQuarterlyProvenance,
+    epsTtmProvenance,
     promoterHoldingPct: scr?.promoterHoldingPct ?? null,
     fiiHoldingPct: scr?.fiiHoldingPct ?? null,
     diiHoldingPct: scr?.diiHoldingPct ?? null,
@@ -2193,7 +2225,7 @@ export async function fetchTrustedIndianFundamentals(
     shareholdingQuarters: scr?.shareholdingQuarters ?? [],
     annualYears: scr?.annualYears ?? [],
     metricEvidence,
-    fetchedAtUtc: new Date().toISOString(),
+    fetchedAtUtc: epsFetchedAtUtc,
   };
 
   await saveIndianFundamentalsEntry(payload);
