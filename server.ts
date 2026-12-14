@@ -1042,7 +1042,7 @@ export async function createExpressApp(
     }
   });
 
-  // Turnaround Top Valuation & Exhaustion Evaluator (Effective TTM EPS * Peak PE)
+  // Turnaround Top Valuation & Exhaustion Evaluator (Effective EPS * Peak PE)
   app.get('/api/stock/:symbol/uturn-top', async (req, res) => {
     try {
       const sym = req.params.symbol.trim().toUpperCase();
