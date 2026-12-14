@@ -1064,3 +1064,40 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 When implementation is authorized, define one explicit ₹5Cr+ collection universe independent of T1–T3, with ₹5Cr passed and surfaced consistently. Reconcile NSE EQ security master, validated daily Bhavcopy history and computed 20-day turnover before starting collection. Persist a per-symbol state machine (not started, attempted, source unavailable, identity unresolved, 0/1/2/3 verified quarters, 4+ verified quarters, retryable failure, terminal failure), exact cursor, last attempt and per-quarter evidence. A job is complete only when every eligible symbol has a terminal, auditable state; request success or source hits alone must not count as 4Q coverage. Preserve existing scanner selection rules and do not change them as part of this audit.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+## Source-level audit — per-symbol official filing to quarterly history (2026-12-15)
+
+### End-to-end retrieval path inspected
+
+- `fetchTrustedIndianFundamentals(symbol, xbrlFilings)` sorts the supplied NSE filing list, selects one preferred filing (latest consolidated when present, otherwise first sorted), and calls `fetchAndParseNseXbrl()` once. It does not iterate the filing list to build a 3–4-quarter official history.
+- The NSE parser returns a single `ParsedXbrlMetrics` record for the selected filing. It selects one current 75–105-day context and may use another context in the same XML for prior-quarter EPS or YoY comparisons; this is not a persisted sequence of four separately filed quarter records.
+- The resulting payload's `quarterlyHistory` is built by `mapScreenerToIndianPayload()` from Screener quarterly records. Each row is labelled with the secondary Screener source and profile-level reporting basis. NSE XBRL data does not become a four-row official `quarterlyHistory`.
+- The `QuarterlyFinancialPoint` type contains period, sales, operating profit, OPM, net profit, EPS, source and basis only. It has no official filing URL/ID, filing publication date, revision lineage, retrieval timestamp, units/scale, exact duration, taxonomy concept, parse status or per-metric provenance.
+
+### Missing-quarter and revision handling
+
+- `XbrlFiling` carries symbol, period end, publication date/status, filing description, URL, source and retrieval timestamp, but the reviewed retrieval path uses the chosen filing URL as a one-time attempt marker. There is no per-symbol ledger of all expected quarter ends and no explicit missing-quarter classification.
+- `hasUnattemptedNseXbrlFiling()` compares only the selected preferred filing URL against `xbrlAttemptedFilingUrl`. A previously attempted latest URL can make the cache early-return even though older filings have never been fetched and the symbol has fewer than four quarters.
+- `sortNseXbrlFilings()` gives Revision precedence only within groups sharing the same effective date, financial period end and basis. It does not establish a durable final-revision choice for each quarter across different publication dates, nor record superseded/replaced filing lineage.
+- The parser's 75–105-day context filter is a useful duration guard for quarter contexts. However, the XML context is not checked for entity identifier or dimensional members in the inspected parser, and the context ID preference for `OneD` can override the otherwise newest qualifying context.
+- The parser's EPS expression combines Basic and Diluted concepts and continuing-only with continuing-and-discontinued concepts into one map; first fact per context wins. Thus even a successfully fetched filing does not provide a reliably designated EPS series.
+- The BSE adapter still supplies only two EPS periods from `TabResults_New`; it does not contribute a 3–4-quarter statement history or per-quarter official filing references.
+
+### Verification and tests
+
+- The existing `fundamentalProvenance.test.ts` exercises synthetic Screener mapping, source priority and selected integrity scenarios. The inspected coverage does not establish a four-filing NSE XBRL aggregation, missing-quarter detection, revision supersession across publication dates, or per-quarter official evidence persistence.
+- The audit API/UI schema remains aggregate: one reporting basis, one financial period end, latest filing date and XBRL filing-index count. It cannot expose which distinct quarters were successfully parsed or which quarter is missing.
+- Source inspection only. No tests were run.
+
+### Severity and disposition
+
+- **BLOCKER — official NSE filings are not aggregated into 3–4 quarter history:** current official parser call is one preferred filing per refresh.
+- **BLOCKER — attempt marker is not coverage state:** latest filing URL attempted can suppress retries while older quarters remain uncollected.
+- **BLOCKER — quarterly history rows are secondary-source rows without per-quarter official evidence:** UI cannot substantiate a claim that each of four quarters is official/verified.
+- **BLOCKER — revision lineage is not resolved per quarter:** a revised filing published later may not reliably supersede the original in a durable quarter-keyed history.
+- **BLOCKER — EPS concept ambiguity persists:** Basic/Diluted and continuing/discontinued concepts are conflated; first matching fact wins.
+- **WARNING — parser uses 75–105-day context duration:** retain this valid protection, but add entity/dimension checks and explicit context selection rules.
+- **WARNING — no explicit missing-quarter state:** absence, not-yet-filed, failed retrieval, unsupported taxonomy and parse failure cannot be distinguished.
+
+Recommended implementation sequence when code changes are authorized: build a per-symbol, per-basis quarter ledger keyed by exact quarter-end; fetch/parse each eligible official filing; select latest valid revision for each quarter while retaining superseded lineage; store filing and fact provenance per quarter; distinguish missing, not-yet-published, retrieval failure, unsupported/invalid filing and verified quarter. Require four distinct, comparable, complete quarter records before calling a symbol 4Q verified. Keep Screener clearly secondary and do not change scanner selection rules as part of this audit.
