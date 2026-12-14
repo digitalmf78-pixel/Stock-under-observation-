@@ -6,7 +6,7 @@ export function mergeEpsPairProvenance(
   retainedHasValue: boolean,
   previous: EpsPairProvenance | undefined,
 ): EpsPairProvenance | undefined {
-  if (incomingHasValue && incoming) return { ...incoming, status: 'REFRESHED' };
+  if (incomingHasValue) return incoming ? { ...incoming, status: 'REFRESHED' } : undefined;
   if (retainedHasValue && previous) return { ...previous, status: 'RETAINED' };
   return undefined;
 }
