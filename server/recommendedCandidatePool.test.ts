@@ -29,7 +29,7 @@ test('recommended candidate replay helper preserves cumulative gate membership a
     makeRow('FAIL_LIQUIDITY', { liquidityPass: false }),
     makeRow('FAIL_FUNDAMENTAL', { fundamentalPassCount: 3 }),
     makeRow('FAIL_FRESHNESS', { fundamentalFreshness: 'STALE' }),
-    makeRow('FAIL_DELIVERY', { deliveryCategory: 'B_ONLY' }),
+    makeRow('FAIL_DELIVERY', { deliveryCategory: 'NONE' }),
   ];
   const overview = { sectorSentiment: [{ sector: 'Banking' }, { sector: 'IT' }, { sector: 'Pharma' }] } as unknown as Parameters<
     typeof buildRecommendedCandidatePool
