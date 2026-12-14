@@ -666,7 +666,7 @@ export class NsePipelineEngine {
         contiguousRows.push(row);
       }
     }
-    return this.engineOptions.replaySeriesMode === 'mixed'
+    return this.engineOptions?.replaySeriesMode === 'mixed'
       ? contiguousRows.filter(isTradedPriceBar)
       : selectTradedPriceBarsForSeries(contiguousRows, selectedSeries) ?? [];
   }
