@@ -1126,3 +1126,24 @@ describe('EPS source period consistency', () => {
     assert.equal(selected, null);
   });
 });
+
+
+describe('live fundamental override dataset integrity', () => {
+  it('does not contain the synthetic TT-45 audit fixture record', () => {
+    const overridesPath = path.join(
+      process.cwd(),
+      'data',
+      'research',
+      'live_fundamental_overrides.json'
+    );
+    const overrides = JSON.parse(fs.readFileSync(overridesPath, 'utf8')) as Record<
+      string,
+      { companyName?: string }
+    >;
+    assert.equal(Object.prototype.hasOwnProperty.call(overrides, 'TT45TEST'), false);
+    assert.equal(
+      Object.values(overrides).some((record) => record.companyName === 'Test Co'),
+      false
+    );
+  });
+});
