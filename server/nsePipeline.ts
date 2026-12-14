@@ -14,6 +14,7 @@ import {
   type BhavcopyArchiveAudit,
 } from './liveFetcher.ts';
 import { loadIndianFundamentalsCache } from './indianFundamentals.ts';
+import { mergeEpsPairProvenance } from './epsProvenance.ts';
 import {
   evaluateTurnaroundTopConfirmation,
   evaluateUTurnConfirmation,
@@ -1737,7 +1738,7 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
-        epsQuarterlyProvenance: this.mergeEpsPairProvenance(
+        epsQuarterlyProvenance: mergeEpsPairProvenance(
           rec.epsCurr !== null && rec.epsCurr !== undefined || rec.epsPrev !== null && rec.epsPrev !== undefined,
           rec.epsQuarterlyProvenance,
           baseForMetrics.epsCurr !== null || baseForMetrics.epsPrev !== null,
@@ -1929,17 +1930,6 @@ export class NsePipelineEngine {
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
-  }
-
-  private mergeEpsPairProvenance(
-    incomingHasValue: boolean,
-    incoming: EpsPairProvenance | undefined,
-    retainedHasValue: boolean,
-    previous: EpsPairProvenance | undefined,
-  ): EpsPairProvenance | undefined {
-    if (incomingHasValue && incoming) return { ...incoming, status: 'REFRESHED' };
-    if (retainedHasValue && previous) return { ...previous, status: 'RETAINED' };
-    return undefined;
   }
 
   private mergeScreenerShareholding(root: string): void {
