@@ -22,6 +22,7 @@ Investigate why the frozen candidate replay reported `fundamentalPass = 0` after
   1. `getVerifiedFundamentals()` returned a fresh LRU/disk cache record whenever it had any trusted source, including Screener secondary, without checking whether the caller supplied a newer/unattempted official NSE filing.
   2. `fetchTrustedIndianFundamentals()` had a second fresh-cache early return for Screener-sourced records, also without checking the supplied filing list.
 - Thus a fresh Screener-only cache could short-circuit XBRL enrichment before the official filing was attempted. This is a data-refresh/cache invalidation bug, not a scanner eligibility or threshold issue.
+- A second merge-path defect was confirmed in `getVerifiedFundamentals()`: after the legacy XBRL parser returned, its values/evidence were copied into the primary Screener payload only when the primary numeric value was null. A non-null secondary value therefore masked a valid, newer, basis-compatible official XBRL value and kept its evidence secondary-only. The strict audit then correctly blocked it.
 - The frozen cache evidence showed only a very small amount of per-metric official evidence compared with the available filing inventory; it did not justify treating secondary values as official.
 
 ## Remediation on PR #89
@@ -29,6 +30,8 @@ Investigate why the frozen candidate replay reported `fundamentalPass = 0` after
 - Both fresh-cache shortcuts now bypass a cache hit only when the latest official filing URL differs from the record's persisted `xbrlAttemptedFilingUrl`.
 - `fetchTrustedIndianFundamentals()` persists that URL with the record after the attempt, including the existing-cache fallback when providers return no data. This prevents repeated requests for the same unavailable/unsupported filing while allowing a newer filing URL to trigger a new attempt.
 - The service merge carries the attempt marker through the primary Screener payload into the saved cache.
+- The service merge now promotes only per-metric XBRL values whose corresponding `verifyFundamentalIntegrity()` check is PASS or FAIL (both mean official, complete evidence); those official values replace secondary values for the same metric. BLOCKED/MISSING/secondary metrics remain untouched. Basis-mismatched data remains excluded.
+- Added focused tests for official PASS/FAIL promotion, secondary BLOCKED rejection, and missing value/evidence rejection.
 - Added focused tests for no filing list, first attempt, repeat attempt, newest filing selection, invalid/non-NSE URLs, and a newer filing.
 - No source-trust rules, metric requirements, thresholds, selection logic, scores, ranking, delivery rules, or trading rules changed. No synthetic or fabricated values were introduced.
 
