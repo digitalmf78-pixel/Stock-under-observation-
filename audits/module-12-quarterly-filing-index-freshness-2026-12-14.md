@@ -359,3 +359,36 @@ This was a read-only source inspection. No application code, UI, data, scanner s
 - **WARNING — primary valuation target prefers 2Q run-rate:** users may interpret the valuation target as TTM-based unless the basis is shown next to the target.
 
 Read-only audit only. No code, UI, scanner rules, thresholds, tests, CI, PR, merge or Google AI Studio sync was changed or run.
+
+
+## EPS parser regression-test coverage audit (2026-12-14)
+
+### Existing tests found
+
+- `server/fundamentalProvenance.test.ts` has an `EPS source period consistency` suite for the standalone helper `selectLatestEpsSource`. It tests choosing the newest period, keeping current/prior EPS from one source pair, same-period tie preference, and rejecting invalid dates/non-finite EPS.
+- The helper's tests do not establish that the production EPS constructors call this helper. In the inspected production paths, EPS is built directly from Screener quarter-table parsing; repository search did not surface a production call site for `selectLatestEpsSource`. Treat these tests as helper-unit coverage, not end-to-end EPS source selection coverage.
+- `server/indianFundamentalsXbrl.test.ts` contains three parser fixtures: profit-growth-only, PAT-only quarterly contexts, and alternate Ind AS namespace recognition. They assert EPS remains null when the fixture has no EPS tag.
+- `server/fundamentalMetricMerge.test.ts` covers the seven official metric override allowlist and secondary-source blocking; EPS is not among the seven keys under test.
+
+### Missing EPS-specific regression cases in inspected tests
+
+No test was found in the inspected files for:
+- four distinct quarter-end dates required before TTM EPS is accepted;
+- duplicate quarter dates, duplicate filing revisions, or choosing the latest valid revision;
+- exact three-month duration versus YTD/half-year contexts;
+- mixed standalone/consolidated basis within a TTM sum;
+- missing quarter in the four-quarter set and safe null/incomplete behavior;
+- source consistency and official filing provenance for every EPS quarter;
+- EPS unit/scale normalization and reported-versus-derived TTM distinction;
+- cache REFRESHED versus RETAINED EPS provenance;
+- sector-specific EPS/PAT attribution for banks, NBFCs and insurers.
+
+### Severity
+
+- **BLOCKER — helper-only tests can create false confidence:** source-selection helper tests do not prove production data flow uses the helper.
+- **BLOCKER — no TTM EPS integrity tests:** the inspected test suite does not protect against duplicate/missing/mixed-basis/YTD quarters being summed as a four-quarter EPS value.
+- **WARNING — XBRL tests are metric-availability fixtures, not a quarterly EPS history suite:** they prove selected tags are handled or absent, not multi-filing EPS aggregation.
+
+### Audit conclusion
+
+The current tests cover a few EPS source-helper cases and basic XBRL metric parsing, but they do not validate the production quarterly EPS/TTM pipeline against the exact integrity failures identified in the code audit. This is a test-coverage gap, not a test execution result: tests were inspected, not run. No code, tests, UI, scanner rules, thresholds, PR, merge or Google AI Studio sync changed.
