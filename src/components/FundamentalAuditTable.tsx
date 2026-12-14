@@ -11,6 +11,7 @@ import {
 import type { AuditFreshnessTier, FundamentalAuditEntry, SwingTier } from '../types/trading';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { buildFundamentalVerificationNotice } from '../utils/fundamentalVerificationNotice';
 
 interface FundamentalAuditTableProps {
   activeSymbol: string;
@@ -117,6 +118,12 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
         total?: number;
         counts?: AuditCounts;
         error?: string;
+        auditEntry?: {
+          nseXbrlCount?: number;
+          nseLatestFilingDate?: string;
+          bseFilingVerified?: boolean;
+          sources?: string[];
+        } | null;
       }>(res);
       setUniverseRows(json.rows || []);
       setUniverseTotal(json.total ?? 0);
@@ -241,7 +248,7 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
         setActionNotice(`Verify failed for ${sym}: ${json.error || 'Unavailable'}`);
       } else {
         setActionNotice(
-          `Saved & verified ${sym} across Screener.in (Secondary), BSE Official Filing & NSE XBRL · Total cached: ${json.totalSavedCount}.`
+          buildFundamentalVerificationNotice(sym, json.auditEntry, json.totalSavedCount)
         );
         await onStockRefreshed();
         if (scope === 'UNIVERSE') {
