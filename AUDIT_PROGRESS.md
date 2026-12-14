@@ -3686,3 +3686,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - A targeted join of the committed cache and CSV found no current case where a null cache metric with non-null evidence was paired with a non-null CSV base value **and** that evidence identified a complete official source tuple (`NSE XBRL` / `BSE Official Filing`, source URL and filing reference). This does not rule out a future or in-memory merge state, but it means TT-44 remains a conditional merge-contract weakness rather than a demonstrated live-symbol false PASS.
 - **Disposition:** TT-44 remains **CONDITIONAL / NOT REPRODUCED IN CURRENT COMMITTED DATA**. Do not change thresholds, formulas, or selection logic. Next proof step, if remediation is pursued, is an isolated engine-level regression fixture with a verified base value/evidence pair and an incoming null value plus newer evidence; assert the merged value and evidence remain paired and that no stale value can become a verified PASS.
 - No production code, test code, dataset, or UI changed. No tests were run. This entry is an audit-footprint update only.
+
+
+## Turnaround Top TT-01 — effective EPS basis provenance (2026-12-14)
+
+- PR #81 `audit/tt-01-effective-eps-basis` was squash-merged to `main` after exact-head diff review and Full CI completion. Merge commit: `d1c535310f4c39df011c7dff3d1d702421e1fdbb`; PR head: `2432a4bf26651c5db2b02484e755872c33598b64`.
+- Full CI run `49194717874` completed SUCCESS: official NSE Security Master validation, Typecheck, Lint, all unit/regression tests, application Build, and production server-runner verification passed.
+- Exact PR diff changed only `server/uturn.ts`, `src/types/trading.ts`, `src/components/UTurnStrategyMonitor.tsx`, `server/uturn.test.ts`, and the descriptive comment in `server.ts`. It exposes the existing effective EPS precedence as explicit provenance (`MANUAL_OVERRIDE`, `TWO_QUARTER_ANNUALIZED`, `REPORTED_TTM`, `LATEST_QUARTER_ANNUALIZED`, `UNAVAILABLE`) and labels the UI accordingly. Regression coverage checks all five bases plus the Peak-PE-only override case.
+- No EPS precedence, valuation formula, Peak-PE logic, thresholds, EPS-jump gate, scanner selection, or trading rules changed.
+- **Disposition:** TT-01 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
