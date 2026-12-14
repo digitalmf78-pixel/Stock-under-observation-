@@ -54,6 +54,7 @@ import {
   type ServiceResult,
 } from './indianStockDataService.ts';
 import { normalizeUpstreamJsonError } from '../safeHttpJson.ts';
+import { hasUnattemptedNseXbrlFiling } from '../fundamentalXbrlCache.ts';
 
 export {
   defaultIndianStockDataService,
@@ -1232,7 +1233,13 @@ export async function getVerifiedFundamentals(
         isOfficialIndianSourceLabel(s) ||
         resolvePayloadBseProvenance(cachedEntry).bseFilingVerified
     );
-    if (Number.isFinite(ageMs) && ageMs >= 0 && ageMs < ttlMs && hasTrusted) {
+    if (
+      Number.isFinite(ageMs) &&
+      ageMs >= 0 &&
+      ageMs < ttlMs &&
+      hasTrusted &&
+      !hasUnattemptedNseXbrlFiling(options.xbrlFilings, cachedEntry)
+    ) {
       payloadLruCache.set(sym, cachedEntry);
       serviceMetrics.cacheHits += 1;
       const ttlRemainingSec = Math.max(0, Math.round((ttlMs - ageMs) / 1000));
@@ -1379,6 +1386,8 @@ export async function getVerifiedFundamentals(
             publicationDate: legacyIndian.publicationDate ?? payload.publicationDate,
             officialFilingUrl: legacyIndian.officialFilingUrl ?? payload.officialFilingUrl,
             officialFilingSource: legacyIndian.officialFilingSource ?? payload.officialFilingSource,
+            xbrlAttemptedFilingUrl:
+              legacyIndian.xbrlAttemptedFilingUrl ?? payload.xbrlAttemptedFilingUrl,
             bseFilingVerified: Boolean(payload.bseFilingVerified || legacyIndian.bseFilingVerified),
             bseQuoteMapped: Boolean(payload.bseQuoteMapped || legacyIndian.bseQuoteMapped),
             bseFilingPeriod: payload.bseFilingPeriod || legacyIndian.bseFilingPeriod,
