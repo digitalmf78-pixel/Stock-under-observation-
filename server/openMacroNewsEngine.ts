@@ -38,15 +38,56 @@ interface YahooMacroSeries {
 
 const MACRO_CACHE_TTL_MS = 10 * 60 * 1000;
 const NIFTY_BENCHMARK_SYNC_TTL_MS = 15 * 60 * 1000;
-let cachedDashboard: {
+
+type CachedMacroDashboard = {
   fetchedAt: number;
   cacheKey: string;
   data: MacroNewsDashboardResponse;
-} | null = null;
-let inFlightDashboardPromise: {
+};
+
+type InFlightMacroDashboard = {
   cacheKey: string;
   promise: Promise<MacroNewsDashboardResponse>;
-} | null = null;
+};
+
+/**
+ * Owns the dashboard cache and request de-duplication. Keeping the operations
+ * in one store lets regression tests exercise the exact cache behavior used
+ * by the production dashboard path.
+ */
+export class MacroDashboardCacheStore {
+  private cached: CachedMacroDashboard | null = null;
+  private inFlight: InFlightMacroDashboard | null = null;
+
+  getCached(cacheKey: string, now: number, ttlMs: number): MacroNewsDashboardResponse | null {
+    if (!this.cached || this.cached.cacheKey !== cacheKey || now - this.cached.fetchedAt >= ttlMs) {
+      return null;
+    }
+    return this.cached.data;
+  }
+
+  getLatest(): MacroNewsDashboardResponse | null {
+    return this.cached?.data ?? null;
+  }
+
+  getInFlight(cacheKey: string): Promise<MacroNewsDashboardResponse> | null {
+    return this.inFlight?.cacheKey === cacheKey ? this.inFlight.promise : null;
+  }
+
+  setCached(cacheKey: string, data: MacroNewsDashboardResponse, fetchedAt: number): void {
+    this.cached = { cacheKey, data, fetchedAt };
+  }
+
+  setInFlight(cacheKey: string, promise: Promise<MacroNewsDashboardResponse>): void {
+    this.inFlight = { cacheKey, promise };
+  }
+
+  clearInFlightIfCurrent(promise: Promise<MacroNewsDashboardResponse>): void {
+    if (this.inFlight?.promise === promise) this.inFlight = null;
+  }
+}
+
+const macroDashboardCache = new MacroDashboardCacheStore();
 
 /**
  * The dashboard includes regime verdicts derived from the live scanner breadth
@@ -147,7 +188,7 @@ export function getCachedNifty50Return1mPct(
     if (matched !== null) return matched;
 
     if (rootDir === process.cwd()) {
-      const nifty = cachedDashboard?.data?.regime?.nifty50;
+      const nifty = macroDashboardCache.getLatest()?.regime?.nifty50;
       if (
         nifty &&
         nifty.available &&
@@ -953,19 +994,11 @@ export async function getOpenMacroAndNewsDashboard(params: {
     marketSentimentScore: params.marketSentimentScore,
     ema21BreadthPct: params.ema21BreadthPct,
   });
-  if (
-    !params.forceRefresh &&
-    cachedDashboard &&
-    cachedDashboard.cacheKey === cacheKey &&
-    Date.now() - cachedDashboard.fetchedAt < MACRO_CACHE_TTL_MS
-  ) {
-    return cachedDashboard.data;
-  }
-  if (
-    !params.forceRefresh &&
-    inFlightDashboardPromise?.cacheKey === cacheKey
-  ) {
-    return inFlightDashboardPromise.promise;
+  if (!params.forceRefresh) {
+    const cached = macroDashboardCache.getCached(cacheKey, Date.now(), MACRO_CACHE_TTL_MS);
+    if (cached) return cached;
+    const inFlight = macroDashboardCache.getInFlight(cacheKey);
+    if (inFlight) return inFlight;
   }
 
   const runFetch = async (): Promise<MacroNewsDashboardResponse> => {
@@ -1271,7 +1304,7 @@ export async function getOpenMacroAndNewsDashboard(params: {
     sectorImpacts,
   };
 
-    cachedDashboard = { fetchedAt: Date.now(), cacheKey, data: result };
+    macroDashboardCache.setCached(cacheKey, result, Date.now());
     return result;
   };
 
@@ -1279,10 +1312,8 @@ export async function getOpenMacroAndNewsDashboard(params: {
     return runFetch();
   }
   const promise = runFetch().finally(() => {
-    if (inFlightDashboardPromise?.promise === promise) {
-      inFlightDashboardPromise = null;
-    }
+    macroDashboardCache.clearInFlightIfCurrent(promise);
   });
-  inFlightDashboardPromise = { cacheKey, promise };
+  macroDashboardCache.setInFlight(cacheKey, promise);
   return promise;
 }
