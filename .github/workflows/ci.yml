@@ -10,6 +10,39 @@ jobs:
   verify:
     runs-on: ubuntu-latest
 
+  module12-frozen-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run isolated frozen recommendation replay
+        run: bunx tsx --test tests/replay/module12FrozenRecommendationReplay.test.ts
+
+      - name: Upload frozen replay evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: module12-frozen-replay-evidence
+          path: ${{ runner.temp }}/module12-frozen-replay/module12-frozen-replay-evidence.json
+          if-no-files-found: warn
+          retention-days: 14
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
