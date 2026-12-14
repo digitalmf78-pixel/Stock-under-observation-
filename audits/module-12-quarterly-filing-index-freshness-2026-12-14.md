@@ -967,3 +967,50 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 Do not use BSE “Filing Verified” as a verified-document status until the adapter retains a real official filing URL/ID, publication date, exact symbol/ISIN identity, basis, period type and parsed fact provenance. Remove the first-result scrip fallback; ambiguous search must return unresolved. Add mocked fetch tests for exact and ambiguous symbol matches, wrong-company response, EPS missing but period present, partial endpoint failures, malformed JSON, unsupported period labels, two-digit year boundaries, and standalone/consolidated basis. Keep the current scanner selection rules unchanged.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+
+## NSE Security Master ISIN linkage and ₹5Cr+ Fundamental Vault coverage audit (2026-12-15)
+
+### NSE Security Master integrity
+
+- `server/nseSecurityMaster.ts` ingests official NSE equity, ETF, REIT and InvIT CSV files. Equity records retain symbol, company name, series and ISIN; the snapshot stores source URLs, fetch timestamp and category counts.
+- Builder rejects missing equity symbol/series, duplicate equity symbols and conflicting series. The persisted-snapshot validator checks schema, source URLs, timestamp freshness (default seven days), category counts, symbol syntax, instrument type, equity series, duplicates by symbol/type, and minimum category counts.
+- **ISIN is not required or validated.** An empty ISIN or malformed ISIN string can pass both builder and persisted-snapshot validation. Duplicate ISINs across different equity symbols are not detected. Company name is only checked to be a string, not required to be non-empty.
+- The runtime `NsePipeline.loadNseSecurityMaster()` does call `validateNseSecurityMasterSnapshot()` before accepting the snapshot and rejects the full master on validation failure. This is a useful fail-closed guard for the validations that exist, but it does not compensate for missing ISIN validation.
+- `loadNseSecurityMasterMap()` in `fundamentalVault.ts` reads the JSON directly without calling the validator. Its current use should be checked before relying on it as a trusted master loader; the pipeline's own loader is stricter.
+- Existing `server/nseSecurityMaster.test.ts` covers source provenance, freshness, category counts, malformed symbols, duplicate symbols, conflicting series and known REIT/InvIT footnotes. Its fixture includes ISIN strings, but tests do not assert ISIN preservation/format, missing ISIN rejection, or duplicate ISIN rejection.
+
+### BSE ↔ NSE identity linkage
+
+- NSE Security Master provides an ISIN field, but inspected BSE mapping is maintained separately as a symbol→six-digit BSE scrip-code JSON map.
+- `resolveBseScripCode()` accepts a numeric hint, cached mapping or PeerSmartSearch result. No inspected path joins the BSE scrip to the NSE master by ISIN, and the BSE response is not cross-checked against the NSE company name/ISIN before applying its EPS/market-cap values.
+- Therefore the presence of an NSE ISIN does not currently establish a verified BSE↔NSE identity link. This is an identity-integrity blocker for using BSE facts as authoritative per-symbol fundamentals.
+- A correct future mapping contract should retain NSE symbol + NSE ISIN + BSE scrip code + BSE company identity + source/proof timestamp, and reject ambiguous or conflicting mappings rather than guessing. Do not rely on company-name fuzzy matching alone.
+
+### ₹5Cr+ universe and Fundamental Vault coverage
+
+- `server/fundamentalVault.ts` defines `DEFAULT_LIQUID_MIN_TURNOVER_CR = 3.0`. `selectLiquidSwingUniverse()` uses that default unless callers explicitly supply a different minimum. The selector uses 20-day average turnover (not market capitalization), close price floor ₹20, EQ series, and excludes T2T and specified instrument types.
+- `buildFundamentalVaultSummary()` accepts `minAvgTurnoverCr`, but defaults to ₹3Cr. Pipeline wrappers pass the option through as optional; if omitted, the summary and `getLiquidSwingVaultTargets()` use ₹3Cr. Thus a ₹5Cr+ coverage claim is valid only when the caller explicitly passes 5 and the UI/API displays the same threshold.
+- The selector operates on the supplied `screenerRows` array. It does not independently enumerate every NSE security-master symbol and prove that every ₹5Cr+ stock has a corresponding row. Missing screener/Bhavcopy rows are outside its denominator.
+- Vault `liquidUniverseCount` is the number of selected rows, not proof of complete NSE market coverage. `seededCount` is a bulk-seed presence count, not verified quarterly coverage.
+- `deepVerifiedCount` increments when a profile has a broadly valid source and `quarterlyHistory.length >= 4`. It does not verify four distinct canonical quarter ends, per-quarter ISIN/symbol identity, official filing references, matching basis, exact duration, completeness or revision selection. This repeats the earlier four-row-vs-four-verified-quarter blocker.
+- `missingVerifiedCount` increments only when `gate.hasValidSource` is false. A symbol with a valid source but only 0–3 quarterly rows is not necessarily counted as missing. As a result, deepVerifiedCount + missingVerifiedCount need not reconcile to liquidUniverseCount.
+- `getLiquidSwingVaultTargets({scope:'MISSING_OR_DEEP_PENDING'})` treats history length >=4 as deep and selects only rows below that length. It does not use filing-verified quarter coverage; a four-row duplicate/mixed-basis history can be excluded from the pending queue.
+- Existing `fundamentalVault.test.ts` explicitly tests the ₹3Cr default selector path and a manually supplied security-master map. It does not assert a ₹5Cr+ default/mandatory coverage denominator, absent NSE-master symbol handling, missing/duplicate ISIN rejection, or a full liquid-universe coverage reconciliation.
+
+### Severity and disposition
+
+- **BLOCKER — ISIN integrity is not enforced:** missing/malformed/duplicate ISIN values can pass the NSE master validator.
+- **BLOCKER — BSE mapping is not ISIN-linked:** NSE ISIN is not used to verify BSE scrip identity; the prior first-result fallback risk remains.
+- **BLOCKER — ₹5Cr+ coverage is not the default:** Vault defaults to ₹3Cr unless the caller supplies 5 explicitly.
+- **BLOCKER — coverage denominator is not complete-market proof:** counts only the supplied screenerRows, without reconciling all NSE EQ master symbols against Bhavcopy/liquidity observations.
+- **BLOCKER — deep coverage remains row-count based:** four rows are treated as deep even without distinct-quarter and per-quarter filing proof.
+- **WARNING — alternate master loader skips snapshot validation:** `loadNseSecurityMasterMap()` should not be treated as authoritative without validation.
+- **WARNING — current tests cover symbol/series integrity but not ISIN semantics or ₹5Cr coverage reconciliation.
+
+### Recommended disposition (audit only)
+
+When implementation is authorized, validate ISIN format and uniqueness for equity records, and require an explicit verified ISIN join before associating BSE scrip codes. Make the Fundamental Vault's intended ₹5Cr+ threshold explicit at the API/UI boundary, show the actual applied threshold, and build the denominator from a reconciled NSE EQ master + complete validated daily liquidity universe. Report separate counts for eligible universe, missing symbol rows, missing fundamentals, 0/1/2/3/4+ distinct verified quarters, and official-vs-secondary evidence. Only count a stock as 4Q verified after canonical quarter, basis, duration, revision and filing-provenance checks pass.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
