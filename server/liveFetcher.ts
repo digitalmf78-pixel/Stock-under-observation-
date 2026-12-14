@@ -10,6 +10,7 @@ import {
   withFileLock,
 } from './filePersistence.ts';
 import type { IndianFundamentalsPayload } from './indianFundamentals.ts';
+import { mergeEpsFieldProvenance } from './epsProvenance.ts';
 import { normalizeUpstreamJsonError, parseJsonResponseSafe } from './safeHttpJson.ts';
 import {
   getVerifiedFundamentals,
@@ -24,6 +25,7 @@ import type {
   BhavcopyHealthReport,
   BhavcopyInvalidFileEntry,
   FundamentalCollectionStatus,
+  EpsFieldProvenance,
   FundamentalMetricEvidence,
   FundamentalReportingBasis,
   MarketCapCategory,
@@ -139,6 +141,10 @@ export interface LiveFundamentalRecord {
   epsCurrPeriod?: string;
   epsTtmPrev?: number | null;
   epsTtmCurr?: number | null;
+  epsPrevProvenance?: EpsFieldProvenance;
+  epsCurrProvenance?: EpsFieldProvenance;
+  epsTtmPrevProvenance?: EpsFieldProvenance;
+  epsTtmCurrProvenance?: EpsFieldProvenance;
   firstTradeDateIso?: string;
   nextEarningsDate?: string;
   isEarningsDateEstimate?: boolean;
@@ -303,6 +309,30 @@ function mergeFundamentalRecords(
     epsCurrPeriod: next.epsCurrPeriod || effectivePrev?.epsCurrPeriod || '',
     epsTtmPrev: next.epsTtmPrev ?? effectivePrev?.epsTtmPrev ?? null,
     epsTtmCurr: next.epsTtmCurr ?? effectivePrev?.epsTtmCurr ?? null,
+    epsPrevProvenance: mergeEpsFieldProvenance(
+      next.epsPrev !== null && next.epsPrev !== undefined,
+      next.epsPrevProvenance,
+      (next.epsPrev ?? effectivePrev?.epsPrev) !== null && (next.epsPrev ?? effectivePrev?.epsPrev) !== undefined,
+      effectivePrev?.epsPrevProvenance,
+    ),
+    epsCurrProvenance: mergeEpsFieldProvenance(
+      next.epsCurr !== null && next.epsCurr !== undefined,
+      next.epsCurrProvenance,
+      (next.epsCurr ?? effectivePrev?.epsCurr) !== null && (next.epsCurr ?? effectivePrev?.epsCurr) !== undefined,
+      effectivePrev?.epsCurrProvenance,
+    ),
+    epsTtmPrevProvenance: mergeEpsFieldProvenance(
+      next.epsTtmPrev !== null && next.epsTtmPrev !== undefined,
+      next.epsTtmPrevProvenance,
+      (next.epsTtmPrev ?? effectivePrev?.epsTtmPrev) !== null && (next.epsTtmPrev ?? effectivePrev?.epsTtmPrev) !== undefined,
+      effectivePrev?.epsTtmPrevProvenance,
+    ),
+    epsTtmCurrProvenance: mergeEpsFieldProvenance(
+      next.epsTtmCurr !== null && next.epsTtmCurr !== undefined,
+      next.epsTtmCurrProvenance,
+      (next.epsTtmCurr ?? effectivePrev?.epsTtmCurr) !== null && (next.epsTtmCurr ?? effectivePrev?.epsTtmCurr) !== undefined,
+      effectivePrev?.epsTtmCurrProvenance,
+    ),
     metricEvidence:
       next.metricEvidence || effectivePrev?.metricEvidence
         ? { ...(effectivePrev?.metricEvidence ?? {}), ...(next.metricEvidence ?? {}) }
@@ -377,6 +407,10 @@ function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalR
     epsCurrPeriod: p.epsCurrPeriod,
     epsTtmPrev: p.epsTtmPrev,
     epsTtmCurr: p.epsTtmCurr,
+    epsPrevProvenance: p.epsPrevProvenance,
+    epsCurrProvenance: p.epsCurrProvenance,
+    epsTtmPrevProvenance: p.epsTtmPrevProvenance,
+    epsTtmCurrProvenance: p.epsTtmCurrProvenance,
     metricEvidence: p.metricEvidence,
     fetchedAtUtc: p.fetchedAtUtc,
   };

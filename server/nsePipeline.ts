@@ -14,6 +14,7 @@ import {
   type BhavcopyArchiveAudit,
 } from './liveFetcher.ts';
 import { loadIndianFundamentalsCache } from './indianFundamentals.ts';
+import { mergeEpsFieldProvenance } from './epsProvenance.ts';
 import {
   evaluateTurnaroundTopConfirmation,
   evaluateUTurnConfirmation,
@@ -1316,6 +1317,10 @@ export class NsePipelineEngine {
       epsCurrPeriod: '',
       epsTtmPrev: null,
       epsTtmCurr: null,
+      epsPrevProvenance: undefined,
+      epsCurrProvenance: undefined,
+      epsTtmPrevProvenance: undefined,
+      epsTtmCurrProvenance: undefined,
       quarterlyHistory: undefined,
       isEarningsDateEstimate: undefined,
       resultDateStatus: 'UNAVAILABLE',
@@ -1734,6 +1739,30 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
+        epsPrevProvenance: mergeEpsFieldProvenance(
+          rec.epsPrev !== null && rec.epsPrev !== undefined,
+          rec.epsPrevProvenance,
+          baseForMetrics.epsPrev !== null,
+          baseForMetrics.epsPrevProvenance,
+        ),
+        epsCurrProvenance: mergeEpsFieldProvenance(
+          rec.epsCurr !== null && rec.epsCurr !== undefined,
+          rec.epsCurrProvenance,
+          baseForMetrics.epsCurr !== null,
+          baseForMetrics.epsCurrProvenance,
+        ),
+        epsTtmPrevProvenance: mergeEpsFieldProvenance(
+          rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
+          rec.epsTtmPrevProvenance,
+          baseForMetrics.epsTtmPrev !== null,
+          baseForMetrics.epsTtmPrevProvenance,
+        ),
+        epsTtmCurrProvenance: mergeEpsFieldProvenance(
+          rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined,
+          rec.epsTtmCurrProvenance,
+          baseForMetrics.epsTtmCurr !== null,
+          baseForMetrics.epsTtmCurrProvenance,
+        ),
         firstTradeDateIso: rec.firstTradeDateIso || existing.firstTradeDateIso,
         nextEarningsDate:
           rec.resultDateStatus === 'OFFICIAL' && rec.nextEarningsDate
@@ -1907,6 +1936,30 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
+        epsPrevProvenance: mergeEpsFieldProvenance(
+          rec.epsPrev !== null && rec.epsPrev !== undefined,
+          rec.epsPrevProvenance,
+          baseForMetrics.epsPrev !== null,
+          baseForMetrics.epsPrevProvenance,
+        ),
+        epsCurrProvenance: mergeEpsFieldProvenance(
+          rec.epsCurr !== null && rec.epsCurr !== undefined,
+          rec.epsCurrProvenance,
+          baseForMetrics.epsCurr !== null,
+          baseForMetrics.epsCurrProvenance,
+        ),
+        epsTtmPrevProvenance: mergeEpsFieldProvenance(
+          rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
+          rec.epsTtmPrevProvenance,
+          baseForMetrics.epsTtmPrev !== null,
+          baseForMetrics.epsTtmPrevProvenance,
+        ),
+        epsTtmCurrProvenance: mergeEpsFieldProvenance(
+          rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined,
+          rec.epsTtmCurrProvenance,
+          baseForMetrics.epsTtmCurr !== null,
+          baseForMetrics.epsTtmCurrProvenance,
+        ),
         metricEvidence:
           rec.metricEvidence || baseForMetrics.metricEvidence
             ? { ...(baseForMetrics.metricEvidence ?? {}), ...(rec.metricEvidence ?? {}) }

@@ -21,6 +21,7 @@ import {
 import type {
   ScreenerRow,
   TurnaroundTopEvaluation,
+  EpsFieldProvenance,
   TurnaroundTopSessionCheck,
   TurnaroundTopStatus,
   UTurnEvaluation,
@@ -39,6 +40,10 @@ export interface UTurnStrategyMonitorProps {
   epsCurr: number | null;
   epsPrevPeriod?: string;
   epsCurrPeriod?: string;
+  epsPrevProvenance?: EpsFieldProvenance;
+  epsCurrProvenance?: EpsFieldProvenance;
+  epsTtmPrevProvenance?: EpsFieldProvenance;
+  epsTtmCurrProvenance?: EpsFieldProvenance;
   trailingPE: number | null;
   liveDeliveryPct: number | null;
   liveRvol: number | null;
@@ -255,6 +260,10 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
   epsCurr,
   epsPrevPeriod,
   epsCurrPeriod,
+  epsPrevProvenance,
+  epsCurrProvenance,
+  epsTtmPrevProvenance,
+  epsTtmCurrProvenance,
   trailingPE,
   liveDeliveryPct,
   liveRvol,
@@ -1924,6 +1933,19 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                   className="w-28 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-600 focus:bg-white"
                 />
               </label>
+
+              {(epsPrevProvenance || epsCurrProvenance || epsTtmPrevProvenance || epsTtmCurrProvenance) && (
+                <div className="basis-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-1">
+                  {([['Quarterly EPS prior', epsPrevProvenance], ['Quarterly EPS current', epsCurrProvenance], ['TTM EPS prior', epsTtmPrevProvenance], ['TTM EPS current', epsTtmCurrProvenance]] as const).map(([label, provenance]) => provenance && (
+                    <div key={label}>
+                      {label}: <strong>{provenance.source}</strong>
+                      {' · '}period {provenance.reportingPeriod || 'not supplied'}
+                      {' · '}{provenance.status === 'RETAINED' ? 'retained from earlier refresh' : 'refreshed'}
+                      {' · '}retrieved {provenance.fetchedAtUtc ? new Date(provenance.fetchedAtUtc).toLocaleString() : 'date unavailable'}
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <label className="block">
                 <span className="block text-slate-500 mb-1">Peak PE (x)</span>
