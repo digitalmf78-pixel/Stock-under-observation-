@@ -895,6 +895,18 @@ export function evaluateTurnaroundTopConfirmation(
           ? latestQAnnualized
           : null;
 
+  const effectiveEpsBasis =
+    hasCustomEps
+      ? 'MANUAL_OVERRIDE'
+      : twoQAnnualized !== null && twoQAnnualized > 0
+        ? 'TWO_QUARTER_ANNUALIZED'
+        : epsTtmCurr !== null && epsTtmCurr > 0
+          ? 'REPORTED_TTM'
+          : latestQAnnualized !== null && latestQAnnualized > 0
+            ? 'LATEST_QUARTER_ANNUALIZED'
+            : 'UNAVAILABLE';
+  const isManualEffectiveEpsOverride = effectiveEpsBasis === 'MANUAL_OVERRIDE';
+
   const peakPeRatio = hasCustomPe
     ? round2(options!.customPeakPe!)
     : liveTrailingPE !== null && baselineTtmEps !== null && baselineTtmEps > 0
@@ -956,6 +968,8 @@ export function evaluateTurnaroundTopConfirmation(
       epsTtmPrev,
       epsTtmCurr,
       effectiveEps,
+      effectiveEpsBasis,
+      isManualEffectiveEpsOverride,
       liveTrailingPE,
       peakPeRatio,
       topTargetPrice,
@@ -1162,6 +1176,8 @@ export function evaluateTurnaroundTopConfirmation(
     epsTtmPrev,
     epsTtmCurr,
     effectiveEps,
+    effectiveEpsBasis,
+    isManualEffectiveEpsOverride,
     liveTrailingPE,
     peakPeRatio,
     topTargetPrice,
