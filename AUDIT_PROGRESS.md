@@ -3810,3 +3810,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - PR #89 adds a durable `xbrlAttemptedFilingUrl` marker, bypasses fresh cache only for a new official filing URL selected for the cached reporting basis, and avoids repeating attempts for the same URL. It also promotes only per-metric XBRL values whose strict integrity check is PASS or FAIL, preserving BLOCKED/secondary metrics and basis guards. Added focused tests for both boundaries. No scanner rules, metric requirements, thresholds, scores, or ranking changed.
 - Footprint: `audits/module-12-fundamental-xbrl-cache-enrichment-2026-12-14.md`.
 - PR #89 CI/focused workflows were pending at footprint creation. Final merge requires successful checks on the exact final PR head. Module 12 remains IN_PROGRESS; full V3 replay, Reload-to-run correlation, and deployed Google AI Studio runtime readiness remain OPEN.
+
+
+### Module 12 — PR disposition and audit-ledger reconciliation (2026-12-14)
+
+- Direct GitHub recheck confirms PR #87 (Macro dashboard cache input identity) CLOSED + MERGED at 2026-12-14 05:23:32Z; PR #89 (NSE XBRL fresh-cache filing enrichment) CLOSED + MERGED at 06:03:21Z; PR #98 (NSE XBRL revision ordering) CLOSED + MERGED at 14:20:22Z; PR #99 (in-ind-as XBRL namespace matching) CLOSED + MERGED at 14:53:13Z.
+- Repository-wide open-PR search returned zero open PRs at this checkpoint. This supersedes earlier ledger wording that described PR #87 and PR #89 as awaiting merge.
+- No code, tests, selection rules, formulas, thresholds, data, or runtime settings changed in this reconciliation.
+- Module 12 remains IN_PROGRESS. Frozen paired recommendation replay, complete offline/process-wide network isolation evidence, Reload-button-to-GitHub-run correlation, and deployed Google AI Studio runtime/configuration readiness remain OPEN. Do not infer these gates from PR closure or standard CI success.
