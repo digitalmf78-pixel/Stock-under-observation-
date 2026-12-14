@@ -549,6 +549,7 @@ export interface TurnaroundTopEvaluation {
     | 'LATEST_QUARTER_ANNUALIZED'
     | 'UNAVAILABLE';
   isManualEffectiveEpsOverride: boolean;
+  epsJumpGateBypassed: boolean;
   liveTrailingPE: number | null;
   peakPeRatio: number | null;
   topTargetPrice: number | null;
