@@ -315,6 +315,8 @@ export interface NsePipelineEngineOptions {
   minRows?: number;
   minSessions?: number;
   signalCheckpointInterval?: number;
+  /** Test-only paired replay switch; production defaults to selected-series history. */
+  replaySeriesMode?: 'selected' | 'mixed';
   onSignalSymbolProcessed?: (ctx: {
     eodDate: string;
     symbol: string;
@@ -664,7 +666,9 @@ export class NsePipelineEngine {
         contiguousRows.push(row);
       }
     }
-    return selectTradedPriceBarsForSeries(contiguousRows, selectedSeries) ?? [];
+    return this.engineOptions.replaySeriesMode === 'mixed'
+      ? contiguousRows.filter(isTradedPriceBar)
+      : selectTradedPriceBarsForSeries(contiguousRows, selectedSeries) ?? [];
   }
 
   public getBhavcopyHealthReport(): BhavcopyHealthReport {
