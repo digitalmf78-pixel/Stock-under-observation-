@@ -7,6 +7,7 @@ import {
 } from './filePersistence.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import type {
+  EpsPairProvenance,
   FundamentalMetricEvidence,
   FundamentalPeriodType,
   FundamentalReportingBasis,
@@ -45,14 +46,6 @@ export interface ScreenerShareholdingQuarter {
   fiiPct: number | null;
   diiPct: number | null;
   mfPct?: number | null;
-}
-
-export interface EpsPairProvenance {
-  source: string;
-  reportingPeriod: string;
-  priorPeriod?: string;
-  fetchedAtUtc: string;
-  status: 'REFRESHED' | 'RETAINED';
 }
 
 export interface IndianFundamentalsPayload {
