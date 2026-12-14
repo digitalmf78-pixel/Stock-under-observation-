@@ -267,3 +267,33 @@ The official NSE Integrated Filing page exposes quarter-end, original/revision, 
 ### Safe conclusion
 
 The current Fundamental Vault's four-quarter count is a structural count, not a proof of four verified official quarters. Do not label it official/verified coverage until it validates four distinct period ends, consistent reporting basis, source provenance, quarter duration and metric applicability. This is an audit finding only; no code or scanner rule changed.
+
+
+## Downstream UI and profitability-gate audit (2026-12-14)
+
+### Quarterly EPS valuation panel
+
+- `src/components/QuarterlyEpsValuationPanel.tsx` does not consume the multi-quarter `quarterlyHistory` array. It consumes profile-level `epsPrev`, `epsCurr`, their period labels, `epsTtmCurr`, and profile-level trailing P/E.
+- Its `allVerified` condition is currently true when the profile has any `fundamentalSources`, coverage is not `MISSING`, freshness is `LATEST` or `OLD_3M`, two EPS values are non-null, and trailing P/E is positive. This is not a per-quarter verification: it does not require the two EPS values to carry independently verified official filing provenance, matching basis, or exact quarter context.
+- It calculates two-quarter annualized EPS and latest-quarter EPS × 4 as valuation fallbacks when positive TTM EPS is unavailable. These are estimates/annualizations, not reported TTM EPS. The UI must keep these concepts clearly labelled and must not imply they are reported EPS.
+
+### Fundamental profitability gate
+
+- `server/fundamentalVault.ts` evaluates the last four array rows and counts rows with finite `netProfitCr > 0`. When four rows exist, it passes `4Q Consistent Profitability` if at least three are positive; otherwise it fails the rule.
+- The calculation does not validate distinct quarter dates, same basis, quarter-only contexts, revision validity, per-row provenance or sector-specific PAT attribution before counting. It can therefore evaluate non-comparable or unverified rows as profitability quarters.
+- The `FINANCIAL` sector branch also uses this same generic `netProfitCr` quarterly count. That requires a validated, consistent entity-level PAT mapping for banks/NBFCs/insurers before it can be treated as a comparable profitability test. In particular, insurance account attribution must be settled before a row enters this count.
+
+### UI scope / what was not found
+
+- `StockDetailView.tsx` mounts `QuarterlyEpsValuationPanel` and `FundamentalAuditTable`. The latter is an exchange-mapping/timestamp/freshness audit table, not a renderer of `quarterlyHistory` values.
+- Direct `quarterlyHistory` references were not found in the inspected `ScreenerView.tsx`, `NoChaseWaveRadarView.tsx`, `SwingRadarView.tsx`, `FundamentalAuditTable.tsx` or `StockDetailView.tsx`. Swing Radar receives the Fundamental Vault gate result and displays current/TTM EPS plus ROE/ROCE period labels, rather than rendering the full quarterly array.
+- `server/swingRadarEngine.ts` passes `fund?.quarterlyHistory` into the Fundamental Vault gate, so the Vault's four-row counting weakness can affect Swing Radar eligibility indirectly. No evidence in this pass that Swing Radar independently calculates quarterly Sales/OPM trends.
+
+### Severity and audit status
+
+- **BLOCKER — false UI verification label:** Quarterly EPS panel's `allVerified` is based on profile-level source/freshness and non-null values, not filing-level EPS provenance.
+- **BLOCKER — profitability gate can count non-comparable rows:** last-four positive PAT test lacks quarter identity, basis, provenance and sector attribution validation.
+- **WARNING — valuation annualization:** 2Q annualized / latest-quarter ×4 values are derived estimates and must not be confused with reported TTM EPS.
+- **WARNING — limited direct quarterly rendering:** the inspected UI mostly displays profile EPS and provenance rather than the full five-metric quarter table; confirm any other renderers before designing the future UI.
+
+No application code, UI, scoring, thresholds, scanner rules or selection logic changed. This section records read-only audit findings only.
