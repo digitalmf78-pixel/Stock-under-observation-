@@ -1014,3 +1014,53 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 When implementation is authorized, validate ISIN format and uniqueness for equity records, and require an explicit verified ISIN join before associating BSE scrip codes. Make the Fundamental Vault's intended ₹5Cr+ threshold explicit at the API/UI boundary, show the actual applied threshold, and build the denominator from a reconciled NSE EQ master + complete validated daily liquidity universe. Report separate counts for eligible universe, missing symbol rows, missing fundamentals, 0/1/2/3/4+ distinct verified quarters, and official-vs-secondary evidence. Only count a stock as 4Q verified after canonical quarter, basis, duration, revision and filing-provenance checks pass.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+
+## ₹5Cr+ Fundamental collection queue, batch execution and coverage reconciliation audit (2026-12-15)
+
+### Candidate selection and queue scope
+
+- `NsePipeline.getAuditCollectionTargets()` builds its candidates from `this.screenerRows.filter(isTieredSwingStock)`. Even `scope='ALL'` remains Tier 1/2/3-only; it is not the full NSE EQ universe or the full ₹5Cr+ liquid universe. The method's sort prioritizes liquidityPass, tier, XBRL filing count and turnover, then applies the optional limit.
+- `getMissingFundamentalCandidates()` is just the LIQUID Tier 1–3 subset, default limit 25.
+- `getLiquidSwingVaultTargets()` is a separate queue built from `selectLiquidSwingUniverse()`, and can cover the supplied liquid rows beyond T1–T3. But its default liquidity floor is still ₹3Cr, and `MISSING_OR_DEEP_PENDING` classifies pending solely by `quarterlyHistory.length < 4`; it does not check unique quarter ends or verified filing evidence.
+- The two queues therefore have materially different universes and meanings. A completed T1–T3 audit job cannot be represented as completed ₹5Cr+ liquid-universe fundamental coverage.
+
+### Batch collection execution and checkpoints
+
+- `refreshFundamentalsBatch()` uses `getVerifiedFundamentalsBatch()` with forceRefresh=true, concurrency 2, 350ms inter-batch delay, and persists successful payloads together. This is a bounded refresh helper, not a durable multi-quarter collection ledger.
+- `startFullFundamentalCollection()` accepts the caller's complete symbol array, processes two symbols at a time with `Promise.allSettled`, and buffers successful records. It flushes after the buffer reaches 10, then calls `onCheckpointReload()`; it flushes the remaining buffer at the end and calls the callback once more.
+- The collection job's counters represent processed/succeeded/failed requests and source-label hits. A fulfilled request increments succeeded even if the returned profile lacks three or four distinct verified quarters. Source hits (NSE XBRL, Screener-labelled source, BSE Official Filing) are not proof of multi-quarter coverage.
+- The loop has no persisted resume cursor or per-symbol terminal state in the inspected function. If persistence or `onCheckpointReload()` throws, the outer catch records `lastError` and exits the remaining loop; the job's final status does not identify the first unattempted symbol or a resumable offset.
+- The buffer is cleared before awaiting persistence. If the flush fails, the in-memory pending buffer is no longer available for a retry in this job. The already persisted prior chunks remain, but the failed chunk and remaining symbols need an external rerun.
+- The collector calls `fetchTrustedFundamentalsForSymbol(..., forceRefresh=false)` despite its full-collection label. Fresh cache may be returned when TTL and filing-attempt checks allow it; a successful collection request is therefore not necessarily a fresh upstream filing retrieval.
+
+### Bulk seed and denominator limits
+
+- `fetchScreenerBulkScreenSeed()` defaults to at most 20 pages and hard-caps `maxPages` at 40. It consumes configured Screener screens, not a canonical NSE EQ security-master list joined to a complete 20-day turnover table.
+- Pagination and parsed-row counts describe the pages/screens actually fetched. They do not prove that all NSE symbols were discovered, that every page beyond the cap was considered, or that the result is complete for the requested liquidity threshold.
+- The seed's BSE-code reverse map is built from the existing symbol→BSE-code map, taking the first NSE symbol for a duplicate BSE code; it is not an ISIN-verified identity reconciliation.
+- No inspected job output reconciles: full NSE EQ master count → valid Bhavcopy symbol/series rows → 20-day turnover-computable rows → ₹5Cr+ eligible rows → mapped BSE identities → filing retrieval outcomes → 0/1/2/3/4+ verified quarters.
+- Consequently, `pagesFetched`, `totalRowsParsed`, `matchedTargetCount`, `cacheEnrichedCount`, job `succeeded`, and `deepVerifiedCount` must not be presented as equivalent measures of universe coverage or 4Q verified fundamentals.
+
+### Existing tests and gaps
+
+- `fundamentalVault.test.ts` tests the selector with a manually supplied security-master map and a ₹3Cr threshold; it does not verify the full liquid universe or a ₹5Cr+ denominator.
+- The audited tests do not cover a full queue containing non-T1–T3 liquid symbols, queue completeness after the 20/40-page Screener cap, exact per-symbol resume after mid-run persistence/callback failure, stale-cache fulfilled requests, or successful-but-incomplete fundamental payloads.
+- No test was run in this source-inspection pass.
+
+### Severity and disposition
+
+- **BLOCKER — audit collection queue is T1–T3 restricted:** it cannot establish broad ₹5Cr+ universe coverage.
+- **BLOCKER — deep-pending queue uses four-row count:** duplicate/mixed-basis/unprovenance rows can be treated as complete and omitted from re-collection.
+- **BLOCKER — no end-to-end coverage reconciliation:** current counts cannot account for every NSE EQ symbol and every ₹5Cr+ eligible stock.
+- **BLOCKER — job success is request success, not quarter coverage:** source-hit and success counters can overstate verified fundamentals.
+- **WARNING — bounded Screener page cap:** 20 default / 40 maximum can leave the discovered seed incomplete without an explicit completeness proof.
+- **WARNING — collection not resumable at exact symbol boundary:** flush/callback failure can stop the job without a durable cursor, and the pending buffer is cleared before flush success.
+- **WARNING — cache may satisfy collection request:** forceRefresh=false means fulfilled does not guarantee a newly retrieved filing.
+
+### Recommended disposition (audit only)
+
+When implementation is authorized, define one explicit ₹5Cr+ collection universe independent of T1–T3, with ₹5Cr passed and surfaced consistently. Reconcile NSE EQ security master, validated daily Bhavcopy history and computed 20-day turnover before starting collection. Persist a per-symbol state machine (not started, attempted, source unavailable, identity unresolved, 0/1/2/3 verified quarters, 4+ verified quarters, retryable failure, terminal failure), exact cursor, last attempt and per-quarter evidence. A job is complete only when every eligible symbol has a terminal, auditable state; request success or source hits alone must not count as 4Q coverage. Preserve existing scanner selection rules and do not change them as part of this audit.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
