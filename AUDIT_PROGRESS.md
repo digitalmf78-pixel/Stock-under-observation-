@@ -3751,3 +3751,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Verification on exact PR head: Full CI run `49205059657` SUCCESS, including NSE Security Master snapshot validation, Typecheck, Lint, unit/regression tests, Production Build, and production server-runner verification. Dashboard Refresh focused run `49205059663` SUCCESS; EMA21 RSI14 focused run `49205059713` SUCCESS.
 - No thresholds, formulas, scanner-selection rules, or UI features changed.
 - **Disposition:** TT-44 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
+
+
+## TT-45 — Synthetic live fundamentals override removal (CLOSED — 2026-12-14)
+
+- PR #86 was squash-merged to `main`; merge commit `5014b35923f7d45c2bd2bfd2e55f6f522dc776a`; PR head `8a351414b2fd48359ac4144eaea682b02c0a73a7`.
+- Removed synthetic `TT45TEST` / `Test Co` entry from `data/research/live_fundamental_overrides.json`; added regression test in `server/fundamentalProvenance.test.ts` forbidding that production override record.
+- Focused workflow `49206114820` PASS. Full CI `49206114888` PASS: NSE Security Master snapshot validation, Typecheck, Lint, unit/regression tests, application build, production server-runner verification.
+- Scope: no scanner selection rules, thresholds, formulas, or trading logic changed.
+- Audit footprint: `audit/footprints/TT-45.md` (commit `431db524e371aaf2a25d754f0aeb7cbf99e1c8e6`).
+- **Disposition:** TT-45 FIX MERGED / FULL CI PASS. Do not repeat unless relevant source/dependency changes or regression is reported.
