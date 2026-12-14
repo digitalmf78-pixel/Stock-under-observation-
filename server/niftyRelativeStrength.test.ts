@@ -226,7 +226,17 @@ describe('P0-3: NIFTY Benchmark Cache & Signal Relative Strength Integration', (
   it('persists verified NIFTY 50 daily series via syncNifty50BenchmarkCache and enriches NSE allIndices fallback with cached history', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nse-nifty-cache-'));
     try {
-      const tradingDays = listTradingDaysInRange('2026-10-15', '2026-11-27').slice(-25);
+      // Keep the cached series immediately before the NSE fallback's current IST date.
+      // A fixed 2026-11-27 fixture becomes stale as CI time advances and correctly fails
+      // the production 45-calendar-day continuity guard.
+      const fallbackAsOf = new Date(Date.now() + 19_800_000 - 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const fallbackStart = new Date(Date.parse(`${fallbackAsOf}T00:00:00Z`) - 75 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const tradingDays = listTradingDaysInRange(fallbackStart, fallbackAsOf).slice(-25);
+      assert.equal(tradingDays.length, 25, 'Expected 25 recent NSE trading sessions for fallback cache fixture');
       // Convert YYYY-MM-DD at 10:00 IST (04:30 UTC) to unix seconds
       const timestamps = tradingDays.map((d) => Math.floor(Date.parse(`${d}T04:30:00Z`) / 1000));
       const closes = tradingDays.map((_, i) => (i <= 3 ? 25000 : 25000 + (i - 3) * 25));
