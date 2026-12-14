@@ -38,8 +38,30 @@ interface YahooMacroSeries {
 
 const MACRO_CACHE_TTL_MS = 10 * 60 * 1000;
 const NIFTY_BENCHMARK_SYNC_TTL_MS = 15 * 60 * 1000;
-let cachedDashboard: { fetchedAt: number; data: MacroNewsDashboardResponse } | null = null;
-let inFlightDashboardPromise: Promise<MacroNewsDashboardResponse> | null = null;
+let cachedDashboard: {
+  fetchedAt: number;
+  cacheKey: string;
+  data: MacroNewsDashboardResponse;
+} | null = null;
+let inFlightDashboardPromise: {
+  cacheKey: string;
+  promise: Promise<MacroNewsDashboardResponse>;
+} | null = null;
+
+/**
+ * The dashboard includes regime verdicts derived from the live scanner breadth
+ * and sentiment inputs. Those inputs must participate in cache identity so a
+ * newer scanner snapshot cannot reuse an older regime calculation.
+ */
+export function buildMacroDashboardCacheKey(params: {
+  marketSentimentScore: number | null;
+  ema21BreadthPct: number | null;
+}): string {
+  return JSON.stringify([
+    params.marketSentimentScore,
+    params.ema21BreadthPct,
+  ]);
+}
 let cachedNiftyBars: NiftyBenchmarkBar[] = [];
 
 export function getNiftyBenchmarkCachePath(rootDir: string = process.cwd()): string {
@@ -927,11 +949,23 @@ export async function getOpenMacroAndNewsDashboard(params: {
   ema21BreadthPct: number | null;
   forceRefresh?: boolean;
 }): Promise<MacroNewsDashboardResponse> {
-  if (!params.forceRefresh && cachedDashboard && Date.now() - cachedDashboard.fetchedAt < MACRO_CACHE_TTL_MS) {
+  const cacheKey = buildMacroDashboardCacheKey({
+    marketSentimentScore: params.marketSentimentScore,
+    ema21BreadthPct: params.ema21BreadthPct,
+  });
+  if (
+    !params.forceRefresh &&
+    cachedDashboard &&
+    cachedDashboard.cacheKey === cacheKey &&
+    Date.now() - cachedDashboard.fetchedAt < MACRO_CACHE_TTL_MS
+  ) {
     return cachedDashboard.data;
   }
-  if (!params.forceRefresh && inFlightDashboardPromise) {
-    return inFlightDashboardPromise;
+  if (
+    !params.forceRefresh &&
+    inFlightDashboardPromise?.cacheKey === cacheKey
+  ) {
+    return inFlightDashboardPromise.promise;
   }
 
   const runFetch = async (): Promise<MacroNewsDashboardResponse> => {
@@ -1237,15 +1271,18 @@ export async function getOpenMacroAndNewsDashboard(params: {
     sectorImpacts,
   };
 
-    cachedDashboard = { fetchedAt: Date.now(), data: result };
+    cachedDashboard = { fetchedAt: Date.now(), cacheKey, data: result };
     return result;
   };
 
   if (params.forceRefresh) {
     return runFetch();
   }
-  inFlightDashboardPromise = runFetch().finally(() => {
-    inFlightDashboardPromise = null;
+  const promise = runFetch().finally(() => {
+    if (inFlightDashboardPromise?.promise === promise) {
+      inFlightDashboardPromise = null;
+    }
   });
-  return inFlightDashboardPromise;
+  inFlightDashboardPromise = { cacheKey, promise };
+  return promise;
 }
