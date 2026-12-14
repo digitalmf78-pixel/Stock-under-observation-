@@ -595,3 +595,25 @@ Audit-only update. No code, UI, scanner rules/thresholds, tests, CI, PR, merge o
 - **POSITIVE — per-symbol batch isolation:** `allSettled` and result arrays allow collection to continue after an individual symbol failure; stale fallback preserves usable older cache during transient upstream errors.
 
 Audit-only documentation update. No application code, UI, scanner thresholds/selection logic, tests, CI, PR, merge or Google AI Studio sync changed or run.
+
+
+## Cache-retention and collection checkpoint behavior (continued audit, 2026-12-15)
+
+### Confirmed implementation details
+
+- `saveSymbolFundamentalsToCache` fetches a new verified record and upserts it. If fetch throws, it returns the existing override record (if any) plus an error string; it does not report the old record as newly refreshed.
+- `ensureLiveFundamentalsForSymbol` returns an existing record early when trusted-source labels and selected EPS fields are present. This “complete enough” shortcut does not itself establish quarterly-history coverage. If the fetch attempt fails, it returns cached record or null without exposing the caught error to its caller.
+- `refreshFundamentalsBatch` calls the verified batch with forceRefresh true, concurrency 2 and 350ms batch delay; records are persisted for successful payloads, and failures are returned per symbol.
+- Full collection processes two symbols at a time with `Promise.allSettled`; one symbol rejection does not abort its partner. Successful records are buffered and persisted at a threshold of 10 records, plus a final flush; checkpoint reload is called after each flush and at the end.
+- **Checkpoint persistence risk:** the outer full-collection try/catch surrounds chunk processing and writes. If an upsert/flush or checkpoint callback throws, the outer loop exits and remaining symbols are not processed; status records a lastError and finally marks the job finished. There is no resume cursor/remaining-symbol checkpoint shown in this routine.
+- Collection status tracks aggregate processed/succeeded/failed and source-hit counts, but does not distinguish “fresh complete quarterly filing payload” from a fulfilled record that may contain secondary/stale/retained metrics. The aggregate succeeded count is therefore not equivalent to audited quarter completeness.
+- Ineligible symbols are filtered from full collection's target list before status total is set, so the displayed total represents eligible selected targets rather than the entire originally supplied universe.
+
+### Audit severity
+
+- **BLOCKER — success counters are not equivalent to verified quarterly coverage:** fulfilled records and source-hit counters can count payloads without proving 3–4 unique verified quarters.
+- **WARNING — silent stale return in ensure path:** cached data can be returned after failed fetch without a caller-visible failure reason.
+- **WARNING — collection flush/callback error can terminate remaining batch:** symbol-level allSettled isolation does not cover errors in persistence/checkpoint stage; no resume cursor was found in this routine.
+- **POSITIVE — chunked save checkpoints:** successful records are periodically persisted, limiting loss of all progress if the collection is interrupted after earlier checkpoints.
+
+This remains a source-code audit note only. Test files for these exact error/fallback scenarios were not confirmed in the inspected excerpts; no tests were run. No app code, UI, selection logic, CI, PR, merge or Google AI Studio sync changed or run.
