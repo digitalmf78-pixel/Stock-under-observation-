@@ -3790,3 +3790,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - This CI run verifies the repository's standard checks only. `package.json` defines the standard test script; `.github/workflows/ci.yml` has no dedicated frozen recommendation replay or process-wide outbound-network-guard job. Therefore CI success does not close the paired replay gate.
 - **Status:** documentation/source recheck commit verified by Full CI; Module 12 frozen paired replay remains NOT RUN / OPEN. Reload-to-GitHub app correlation and deployed Google AI Studio runtime readiness also remain OPEN.
 - No production code, scanner rules, formulas, thresholds, ranking, selection behavior, or UI changed.
+
+
+## TT-46 — Macro dashboard cache input identity (OPEN PR #87 — 2026-12-14)
+
+- Root cause: the macro/news dashboard cache and in-flight request singleton were shared across different `marketSentimentScore` and `ema21BreadthPct` values, although those inputs affect the dashboard regime verdict.
+- Fix on PR #87: cache identity now includes both regime inputs; cached results are reused only for the same key within the existing 10-minute TTL; in-flight requests are deduplicated only for the same key; promise-identity cleanup prevents an older completion clearing a newer request. `forceRefresh` remains unchanged.
+- Added regression tests for stable/changed keys, null versus zero, matching cache keys and TTL, matching in-flight keys, and stale completion ordering. Tests exercise `MacroDashboardCacheStore`, the store used by the production dashboard path.
+- Focused workflow `49217324793` SUCCESS. Full CI `49217324690` SUCCESS on exact code head `ece74d1dc9dc083fe644b929f2b9dcafe033139e`, including NSE Security Master validation, Typecheck, Lint, unit/regression tests, Build, and production server-runner verification.
+- Audit footprint: `audit/footprints/TT-46.md` (commit `425f507fb3103d49a26e5d779be2122e7e2d0b55`).
+- Scope guard: no scanner rules, scores, formulas, thresholds, ranking, trading logic, or UI changed.
+- **Disposition:** code fix and tests verified; PR #87 remains OPEN pending CI on the audit-footprint/ledger commit and final merge. Module 12 remains IN_PROGRESS: frozen recommendation replay, Reload-to-run correlation, and deployed Google AI Studio runtime/configuration readiness remain OPEN. Do not mark Module 12 complete or claim deployed readiness.
