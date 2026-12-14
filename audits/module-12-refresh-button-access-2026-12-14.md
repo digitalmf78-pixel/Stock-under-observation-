@@ -15,5 +15,9 @@ The UI also displayed the stale empty-state message "No final allocations were a
 ## Scope
 No stock selection, scoring, thresholds, A/B delivery, T1/T2/T3 classification, final allocation, risk control, or trading behavior changed. This is a UI reachability correction only.
 
-## Verification required
-Exact PR-head focused tests and full CI must pass before merge. A deployed refresh invocation with a current eligible candidate and a newly discovered official NSE XBRL filing remains a separate live-runtime gate. Google AI Studio sync/runtime verification also remains open.
+## Verification and disposition
+- PR #91 exact-head focused dashboard-refresh tests, independent build, focused indicator audit, and full CI/frozen replay all completed SUCCESS on head `b0e885133292a45117daf3ab53712d9c6ae55fb5`.
+- PR #91 merged to `main` as `da9ca7eaf89634fe7d81bb255d463dcc64913787`.
+- Post-merge exact-main CI run `49232782538` was still IN PROGRESS at the time of this audit update; its `verify` and `module12-frozen-replay` jobs must complete before the merged main commit is marked fully verified.
+- A deployed refresh invocation with a current eligible candidate and a newly discovered official NSE XBRL filing remains a separate live-runtime gate. Google AI Studio sync/runtime verification also remains open.
+- Module 12 remains IN PROGRESS.
