@@ -1691,11 +1691,6 @@ export class NsePipelineEngine {
         validRecDe !== null &&
         validRecDe <= 0.02 &&
         !rec.metricEvidence?.interestCoverage;
-      const validRecIc =
-        recIcRaw !== null && !isSynthetic999
-          ? recIcRaw
-          : baseForMetrics.interestCoverage;
-
       // Keep each fundamental metric paired with the evidence that actually
       // supports that value. A null incoming value with newer filing evidence
       // must not inherit an older numeric value.
