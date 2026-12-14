@@ -180,10 +180,9 @@ export interface FundamentalMetricCheck {
 
 export type EpsProvenanceStatus = 'REFRESHED' | 'RETAINED';
 
-export interface EpsPairProvenance {
+export interface EpsFieldProvenance {
   source: string;
   reportingPeriod: string;
-  priorPeriod?: string;
   fetchedAtUtc: string;
   status: EpsProvenanceStatus;
 }
@@ -234,8 +233,10 @@ export interface FundamentalProfile {
   epsCurrPeriod: string;
   epsTtmPrev: number | null;
   epsTtmCurr: number | null;
-  epsQuarterlyProvenance?: EpsPairProvenance;
-  epsTtmProvenance?: EpsPairProvenance;
+  epsPrevProvenance?: EpsFieldProvenance;
+  epsCurrProvenance?: EpsFieldProvenance;
+  epsTtmPrevProvenance?: EpsFieldProvenance;
+  epsTtmCurrProvenance?: EpsFieldProvenance;
   coverage: FundamentalCoverage;
   availabilityStatus?: FundamentalCoverage;
   financialAuditStatus?: FundamentalFinancialStatus;
