@@ -485,6 +485,95 @@ describe('U-Turn upgraded anti-falling-knife, candle, momentum, and context guar
     assert.equal(topEval.topTargetPrice, 1743.62);
     assert.notEqual(topEval.topTargetPrice, 1511);
   });
+
+  it('reports the exact effective EPS basis without changing the valuation precedence', () => {
+    const dates = listTradingDays('2026-09-01', 25);
+    const history = makeRows(dates, () => ({
+      open: 100,
+      high: 105,
+      low: 95,
+      close: 100,
+      prevClose: 100,
+      volume: 100_000,
+      delivPer: 55,
+    }));
+
+    const twoQuarter = evaluateTurnaroundTopConfirmation(history, {
+      symbol: 'EPSBASIS',
+      epsQPrev: 5.62,
+      epsQCurr: 8.32,
+      epsTtmCurr: 24.16,
+      liveTrailingPE: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(twoQuarter);
+    assert.equal(twoQuarter.effectiveEps, 27.88);
+    assert.equal(twoQuarter.effectiveEpsBasis, 'TWO_QUARTER_ANNUALIZED');
+    assert.equal(twoQuarter.isManualEffectiveEpsOverride, false);
+
+    const reportedTtm = evaluateTurnaroundTopConfirmation(history, {
+      symbol: 'EPSBASIS',
+      epsQPrev: -4,
+      epsQCurr: 2,
+      epsTtmCurr: 10,
+      liveTrailingPE: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(reportedTtm);
+    assert.equal(reportedTtm.effectiveEps, 10);
+    assert.equal(reportedTtm.effectiveEpsBasis, 'REPORTED_TTM');
+
+    const latestQuarter = evaluateTurnaroundTopConfirmation(history, {
+      symbol: 'EPSBASIS',
+      epsQPrev: -4,
+      epsQCurr: 2,
+      epsTtmCurr: null,
+      liveTrailingPE: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(latestQuarter);
+    assert.equal(latestQuarter.effectiveEps, 8);
+    assert.equal(latestQuarter.effectiveEpsBasis, 'LATEST_QUARTER_ANNUALIZED');
+
+    const manual = evaluateTurnaroundTopConfirmation(history, {
+      symbol: 'EPSBASIS',
+      epsQPrev: -4,
+      epsQCurr: -2,
+      liveTrailingPE: 20,
+      customEffectiveEps: 15,
+      marketSessionDates: dates,
+    });
+    assert.ok(manual);
+    assert.equal(manual.effectiveEps, 15);
+    assert.equal(manual.effectiveEpsBasis, 'MANUAL_OVERRIDE');
+    assert.equal(manual.isManualEffectiveEpsOverride, true);
+    assert.equal(manual.topTargetPrice, 300);
+
+    const peakPeOnly = evaluateTurnaroundTopConfirmation(history, {
+      symbol: 'EPSBASIS',
+      epsQPrev: 5.62,
+      epsQCurr: 8.32,
+      epsTtmCurr: 24.16,
+      customPeakPe: 30,
+      marketSessionDates: dates,
+    });
+    assert.ok(peakPeOnly);
+    assert.equal(peakPeOnly.effectiveEpsBasis, 'TWO_QUARTER_ANNUALIZED');
+    assert.equal(peakPeOnly.isManualEffectiveEpsOverride, false);
+    assert.equal(peakPeOnly.topTargetPrice, 836.4);
+
+    const unavailable = evaluateTurnaroundTopConfirmation(history, {
+      symbol: 'EPSBASIS',
+      epsQPrev: -4,
+      epsQCurr: -2,
+      liveTrailingPE: 20,
+      marketSessionDates: dates,
+    });
+    assert.ok(unavailable);
+    assert.equal(unavailable.effectiveEps, null);
+    assert.equal(unavailable.effectiveEpsBasis, 'UNAVAILABLE');
+    assert.equal(unavailable.isManualEffectiveEpsOverride, false);
+  });
 });
 
 
