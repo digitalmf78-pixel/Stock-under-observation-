@@ -507,3 +507,31 @@ Read-only audit. No code, UI, tests, scanner rules, thresholds, CI, PR, merge or
 For the required ₹5Cr+ liquidity universe and latest 3–4 quarters, the current pipeline cannot yet certify that each stock's Sales, PAT and EPS are all from the same official filing, exact quarter duration, revision and standalone/consolidated basis. Until that reconciliation is explicit, these fields must not be represented as a single fully verified official quarterly series. Missing or ambiguous fields should remain incomplete/N/A rather than be silently combined.
 
 Read-only audit. No code, UI, scanner rules, thresholds, tests, CI, PR, merge or Google AI Studio sync changed or run. Tests were inspected, not executed.
+
+
+## ₹5Cr+ universe quarterly coverage and missing-quarter handling audit (2026-12-15)
+
+### Universe collection coverage boundary
+
+- `selectLiquidSwingUniverse` is parameterized by average 20-day turnover, minimum close price, EQ series and exclusions. Defaults observed in this module are ₹3Cr turnover and ₹20 close; this audit did not change the selection threshold or universe rules.
+- Screener bulk seeder loops configured screen URLs and pages, but caps its pagination at a configured `maxPages` (default 20, max 40). It also breaks out once collected rows reach 500. This is a bulk-screen seed boundary, not evidence that quarterly filing history has been fetched for all stocks in the ₹5Cr+ liquidity universe.
+- Seeder's `targetSymbols` can restrict rows to a supplied set; without that set, the seed route only works over symbols actually returned by the screens/pages.
+- Bulk seeder writes/updates the Screener seed store, and attempts cache enrichment only when an existing cache entry does not meet a shallow `hasDeepRecord` check (quarterly history OR annual years present, plus ROE or ROCE non-null). It skips entries meeting that check; this does not test 3–4 distinct verified quarter ends, filing-level official provenance, basis consistency or data freshness.
+- The deep-coverage summary's `deepVerifiedCount` increments when `quarterlyHistory.length >= 4` and gate has valid source. It does not check four unique quarter-end dates, completeness of Sales/PAT/EPS, exact duration, per-quarter source, or basis/revision consistency. Thus this is a row-count signal, not certified 4Q coverage.
+
+### Missing and duplicate quarter handling
+
+- Fundamental Vault gate takes `quarterlyHistory.slice(-4)`; `quartersEvaluated` is simply that array length, and profitability counts finite positive `netProfitCr` values.
+- If history has at least four rows, the 3-of-4 profitability check can run even if some rows have duplicate quarter ends, mixed provenance/basis, or null values in fields other than PAT. No distinct-period validation was found in this gate.
+- If fewer than four rows exist, the 4Q profitability rule is skipped (not explicitly marked as a verified coverage failure by that branch). The quarterly data parsers filter rows based on any one of Sales/Operating Profit/PAT/EPS being non-null; they do not require a complete row or minimum three distinct verified periods.
+- This does not prove quarterly fetching is attempted for every eligible symbol; the bulk screen source and 500-row boundary may limit the seed population, and the inspected enrichment is cache-fill-only rather than a coverage-driven refresh loop.
+
+### Severity and conclusion
+
+- **BLOCKER — coverage count is not verified quarter coverage:** `deepVerifiedCount` can count four array entries without four distinct, filing-backed, same-basis quarters.
+- **BLOCKER — bulk seed has finite discovery boundary:** default pagination plus 500-row break means it cannot be assumed to represent all ₹5Cr+ liquidity universe members.
+- **BLOCKER — cache enrichment skips shallow “deep” records:** existing history may remain incomplete/stale and avoid refetch despite not meeting the user's 3–4 verified-quarter requirement.
+- **WARNING — missing quarters are not explicitly labelled as incomplete in the inspected 4Q gate:** rule is skipped when fewer than four rows, while array row count is used elsewhere.
+- **WARNING — row-wise PAT check can evaluate incomplete financial rows:** positive PAT can count as a profitable quarter even when Sales/EPS are missing or basis/source not certified.
+
+Audit-only documentation update. No scanner thresholds, stock-selection logic, code, UI, tests, CI, PR, merge or Google AI Studio sync were changed/run. Test files were not executed.
