@@ -14,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { canStartFundamentalRefresh } from '../utils/fundamentalRefreshNotice';
 import { executePaperBuy } from '../utils/paperTradeClient';
 import {
   fromInstitutionalFootprintRecord,
@@ -137,7 +138,9 @@ export function InstitutionalFootprintDashboard({
             ].filter(Boolean);
             return `${item.symbol}: ${item.status}${details.length ? ` · ${details.join(' · ')}` : ''}`;
           }).join(' | ')
-        : 'No final allocations were available to refresh.';
+        : json.requestedSymbols === 0
+          ? 'No technically qualified T1/T2 candidates were available to refresh.'
+          : 'No refresh results were returned for the requested candidates.';
       setFundamentalsRefreshMessage(summary);
     } catch (err) {
       setError((err as Error).message || 'Failed to refresh selected fundamentals.');
@@ -249,8 +252,8 @@ export function InstitutionalFootprintDashboard({
           <button
             type="button"
             onClick={() => void refreshSelectedFundamentals()}
-            disabled={loading || fundamentalsRefreshing || (data?.selectedFinalCandidates?.length ?? 0) === 0}
-            title="Fetch and verify fundamentals for selected candidates"
+            disabled={!canStartFundamentalRefresh(loading, fundamentalsRefreshing)}
+            title="Refresh fundamentals for up to four technically qualified T1/T2 candidates"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 disabled:opacity-50 rounded-lg transition-colors"
           >
             <Database className={`w-3.5 h-3.5 ${fundamentalsRefreshing ? 'animate-pulse' : ''}`} />
