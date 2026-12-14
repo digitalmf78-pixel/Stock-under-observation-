@@ -564,3 +564,34 @@ Audit-only documentation update. No scanner thresholds, stock-selection logic, c
 - **WARNING — sync timestamps/counts are not per-stock quarterly coverage evidence.**
 
 Audit-only update. No code, UI, scanner rules/thresholds, tests, CI, PR, merge or Google AI Studio sync changed or run.
+
+
+## Upstream retry, failure isolation, and partial-cache audit (2026-12-15)
+
+### Retry and timeout behavior
+
+- Screener's direct `rateLimitedScreenerFetch` uses an 8-second default timeout and one retry by default for thrown/network failures and HTTP 5xx (linear waits 350ms / 400ms per retry path). HTTP 403/429 is not retried immediately: it sets a cooldown based on Retry-After (bounded 15–120 seconds; default 45 seconds) and returns null.
+- The `IndianStockDataService` Screener client is configured with timeout 20 seconds and maxRetries 2. Its service-level fundamentals path additionally tries the standalone Screener view if the consolidated view is absent/empty.
+- In `getVerifiedFundamentals`, Screener fundamentals and NSE/BSE live quote run concurrently. Quote failure is warning-only; price may use Screener price. This quote success is not a proof of filing data freshness.
+- NSE XBRL parse/fetch and BSE official data probes in `fetchTrustedIndianFundamentals` are wrapped with catch-to-null; no independent explicit retry was observed in the inspected function. If Screener fails, the function still attempts the XBRL/BSE alternatives.
+- Batch collection uses per-symbol `Promise.allSettled` in chunks of two. One symbol rejection increments failure and records lastError; other symbol results in the chunk and later chunks continue. The regular batch API also processes chunks sequentially and records each symbol failed/succeeded rather than aborting on one payload-null result.
+
+### Partial data and cache fallback
+
+- A Screener response is accepted as meaningful when at least one of P/E, ROE, ROCE, quarterly rows, or balance-sheet rows is present. It does not require complete core metrics or 3–4 quarterly rows at this acceptance boundary. Therefore partial table results can be returned as successful payloads; downstream verification may mark them PARTIAL/SECONDARY_ONLY/BLOCKED, but the cache entry itself is saved.
+- When Screener fails, official XBRL/BSE may still yield a payload. When all three sources fail, `fetchTrustedIndianFundamentals` returns the existing record if available (and can record attempted XBRL filing URL); otherwise it throws.
+- Fundamental service has stale-while-error fallback: if live payload is null after upstream failure and a cached record exists, it returns the stale payload, flags `staleFallback: true`, and warns. A negative failure cooldown (10 minutes) can also short-circuit calls and return cached data if present.
+- `saveSymbolFundamentalsToCache` catches failure and returns the prior saved override record with an error. `ensureLiveFundamentalsForSymbol` likewise returns cached record on fetch failure, but silently (no error field in its return type).
+- Override persistence merges new non-null metrics with previous values; null/missing values may retain older values. Quarterly history is replaced only when incoming history is non-empty, otherwise prior history is retained. This helps avoid destructive loss during transient failures, but the displayed aggregate record can combine fresh and old field values; per-field freshness is not comprehensively surfaced.
+- The primary Indian fundamentals cache entry, by contrast, is stored as the new payload record rather than field-by-field merged. Thus the service cache and overrides can represent different fallback/retention semantics.
+- Partial-source warnings exist in the service result, but saved payload/override schema does not consistently persist source-specific failure state, per-field fetched-at timestamps, or a durable partial/incomplete reason. An empty/unavailable source and “not applicable/no fact” can become null without a durable distinction in the saved metric.
+
+### Severity
+
+- **BLOCKER — cached override may combine data vintages:** null/missing fields and empty quarterly history retain old values while record-level fetched timestamp/source can advance with the new record. Without field-level provenance/freshness, consumers may treat retained values as newly refreshed.
+- **BLOCKER — successful partial scrape is cacheable:** meaningful-data acceptance does not require complete quarter rows or verified 3–4 quarter coverage; saved cache freshness can consequently mask incomplete quarterly fundamentals.
+- **WARNING — 403/429 cooldown skips immediate retry:** deliberate rate-limit protection; users should not interpret this as a successful refreshed filing.
+- **WARNING — alternative-source failure reason not durably captured:** XBRL/BSE catches collapse failures to null; persisted status cannot reliably distinguish no filing, fetch blocked, parse failure, or source outage.
+- **POSITIVE — per-symbol batch isolation:** `allSettled` and result arrays allow collection to continue after an individual symbol failure; stale fallback preserves usable older cache during transient upstream errors.
+
+Audit-only documentation update. No application code, UI, scanner thresholds/selection logic, tests, CI, PR, merge or Google AI Studio sync changed or run.
