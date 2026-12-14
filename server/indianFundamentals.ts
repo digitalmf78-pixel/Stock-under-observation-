@@ -6,6 +6,7 @@ import {
   withFileLock,
 } from './filePersistence.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
+import { hasUnattemptedNseXbrlFiling } from './fundamentalXbrlCache.ts';
 import type {
   EpsFieldProvenance,
   FundamentalMetricEvidence,
