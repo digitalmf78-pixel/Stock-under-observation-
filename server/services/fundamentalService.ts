@@ -55,6 +55,7 @@ import {
 } from './indianStockDataService.ts';
 import { normalizeUpstreamJsonError } from '../safeHttpJson.ts';
 import { hasUnattemptedNseXbrlFiling } from '../fundamentalXbrlCache.ts';
+import { selectOfficialMetricOverrides } from '../fundamentalMetricMerge.ts';
 
 export {
   defaultIndianStockDataService,
@@ -1359,24 +1360,16 @@ export async function getVerifiedFundamentals(
               `Skipped cross-basis ratio merge (${pBasis} vs ${lBasis}); preserved filing link only.`
             );
           }
+          const officialMetricOverrides = basisCompatible
+            ? selectOfficialMetricOverrides(
+                legacyIndian,
+                verifyFundamentalIntegrity(legacyIndian).metricChecks
+              )
+            : { values: {}, evidence: {} };
           const mergedEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
             ...(payload.metricEvidence ?? {}),
+            ...officialMetricOverrides.evidence,
           };
-          if (basisCompatible && legacyIndian.metricEvidence) {
-            for (const k of [
-              'revenueGrowthPct',
-              'profitGrowthPct',
-              'roePct',
-              'rocePct',
-              'debtToEquity',
-              'interestCoverage',
-              'operatingCashFlowInr',
-            ] as SevenMetricKey[]) {
-              if (payload[k] === null && legacyIndian[k] !== null && legacyIndian.metricEvidence[k]) {
-                mergedEvidence[k] = legacyIndian.metricEvidence[k];
-              }
-            }
-          }
           payload = {
             ...payload,
             sources: mergedSources,
@@ -1429,6 +1422,13 @@ export async function getVerifiedFundamentals(
             operatingCashFlowInr: basisCompatible
               ? payload.operatingCashFlowInr ?? legacyIndian.operatingCashFlowInr
               : payload.operatingCashFlowInr,
+            metricEvidence: mergedEvidence,
+          };
+          // An officially evidenced XBRL value supersedes the secondary value
+          // for that same metric; BLOCKED/secondary metrics remain untouched.
+          payload = {
+            ...payload,
+            ...officialMetricOverrides.values,
             metricEvidence: mergedEvidence,
           };
         }
