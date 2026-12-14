@@ -1101,3 +1101,24 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 - **WARNING — no explicit missing-quarter state:** absence, not-yet-filed, failed retrieval, unsupported taxonomy and parse failure cannot be distinguished.
 
 Recommended implementation sequence when code changes are authorized: build a per-symbol, per-basis quarter ledger keyed by exact quarter-end; fetch/parse each eligible official filing; select latest valid revision for each quarter while retaining superseded lineage; store filing and fact provenance per quarter; distinguish missing, not-yet-published, retrieval failure, unsupported/invalid filing and verified quarter. Require four distinct, comparable, complete quarter records before calling a symbol 4Q verified. Keep Screener clearly secondary and do not change scanner selection rules as part of this audit.
+
+
+## User priority clarification — scanner-passed and under-observation fundamental coverage (2026-12-15)
+
+The required delivery priority is now explicit:
+
+1. Fundamental collection must first cover every stock that the scanner has already passed / placed under observation. A full-market ₹5Cr+ universe crawl is not a prerequisite for this minimum useful result.
+2. Every under-observation stock should have a dependable fundamental record, with the latest available minimum three quarters and a preferred four-quarter history. A stock must not be silently treated as fully verified when its quarter history is incomplete.
+3. The record should expose, for each quarter, Sales/Revenue, Operating Profit, OPM, PAT and EPS where those metrics are applicable and reported. Missing/not-applicable/unsupported/failed-to-fetch/derived values must be distinguishable; no fabricated values or silent substitutions.
+4. The fundamental data should be sufficiently consistent and period-aligned to support the scanner's U-turn / top-quality ranking. A ranking must not treat absent fundamentals as positive evidence or count a partially populated record as fully covered.
+5. A batch capacity of around 500 stocks at a time is acceptable to the user. This is a throughput allowance, not permission to mark all 500 as complete: every symbol needs an explicit outcome and coverage state. Under-observation stocks must receive priority over broad-universe backfill.
+6. Broader ₹5Cr+ universe enrichment can run after the scanner-passed / under-observation queue is reliably covered. Existing technical selection rules and thresholds are not to be altered as part of the fundamental data repair.
+
+### Source confirmation and engineering implication
+
+- NSE's official Integrated Filing - Financials page exposes symbol, company name, quarter end, original/revision submission type, audited/unaudited status, standalone/consolidated basis, XBRL link, broadcast time and revised time/remarks. This is a more appropriate filing-index basis for quarter-by-quarter collection than relying on a single latest filing probe.
+- The existing application path inspected in this audit still selects/parses one preferred NSE filing and derives `quarterlyHistory` mainly from Screener rows. The requested queue-priority and per-symbol coverage contract are not yet implemented by this documentation change.
+- Required completion evidence should include: queue size and target symbols; per-symbol attempted/mapped/filing-found/parsed outcomes; 0/1/2/3/4+ distinct quarter counts; latest quarter end; basis; missing metrics; source and filing links; retryable failure reason; and final under-observation coverage percentage.
+- This entry records the user's delivery requirement and confirms official filing-index metadata exists. It does not claim code implementation, a completed 500-stock batch, successful live fetches, or verified scanner ranking.
+
+Official reference: NSE Integrated Filing - Financials, https://www.nseindia.in/companies-listing/corporate-integrated-filing
