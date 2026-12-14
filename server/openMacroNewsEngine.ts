@@ -203,7 +203,7 @@ export function getCachedNifty50Return1mPct(
   }
 
   if (rootDir === process.cwd()) {
-    const nifty = cachedDashboard?.data?.regime?.nifty50;
+    const nifty = macroDashboardCache.getLatest()?.regime?.nifty50;
     if (nifty && nifty.available && typeof nifty.return1mPct === 'number' && Number.isFinite(nifty.return1mPct)) {
       return nifty.return1mPct;
     }
