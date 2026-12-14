@@ -3740,3 +3740,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Verification: PR #84 head `ebcc7e1b20d2cd23e01c2ab0c94cf216084358d3`; Full CI run `49200159071` SUCCESS (NSE Security Master validation, Typecheck, Lint, Unit/Regression Tests, Production Build, production server runner). Focused Dashboard Refresh run `49200159022` SUCCESS; focused EMA21/RSI14 run `49200159088` SUCCESS; both independent builds SUCCESS.
 - Merge: PR #84 squash-merged to `main`; merge commit `b61302b0f08f8c60f80c23dad3b79e899342729a`.
 - Status: CLOSED. Re-audit only if these source files/dependencies change or a regression is reported.
+
+
+## TT-44 — fundamental cache metric/evidence pairing remediation (CLOSED — 2026-12-14)
+
+- PR #85 `TT-44: keep fundamental cache metric values paired with filing evidence` was squash-merged to `main` after exact-head CI verification. PR head: `df441cb77beb74c32f8c0e8f6c69206a39fb3354`; merge commit: `3fb667f6b36a191c9a4b9d4cba96920c63148490`.
+- Root cause: `mergeIndianFundamentalsCache()` could retain an older numeric base metric when the incoming cache metric was null, while independently merging newer `metricEvidence`. This could detach the value from its evidence.
+- Fix: each of the seven audited fundamental metrics now merges as a value/evidence pair. A finite incoming value is paired with its incoming evidence; a null incoming value with incoming evidence clears the stale numeric value and retains the new evidence; when neither arrives, the prior value and its prior evidence remain paired. Existing debt/equity validation and synthetic interest-coverage handling are preserved. Free cash flow remains outside this seven-metric change.
+- Regression test in `server/fundamentalProvenance.test.ts` covers a prior numeric value with older official evidence followed by a null metric and newer official filing evidence; it asserts the stale value is cleared and the evidence period/source URL reflects the incoming filing. This is an isolated regression fixture, not a claim that a live-symbol false PASS was observed.
+- Verification on exact PR head: Full CI run `49205059657` SUCCESS, including NSE Security Master snapshot validation, Typecheck, Lint, unit/regression tests, Production Build, and production server-runner verification. Dashboard Refresh focused run `49205059663` SUCCESS; EMA21 RSI14 focused run `49205059713` SUCCESS.
+- No thresholds, formulas, scanner-selection rules, or UI features changed.
+- **Disposition:** TT-44 = FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
