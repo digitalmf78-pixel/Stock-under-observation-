@@ -1944,7 +1944,15 @@ export async function fetchTrustedIndianFundamentals(
   }
 
   if (!scr && !xbrl && !bse) {
-    if (existing) return existing;
+    if (existing) {
+      const attemptedRecord = {
+        ...existing,
+        xbrlAttemptedFilingUrl:
+          chosenFiling?.officialFilingUrl || existing.xbrlAttemptedFilingUrl,
+      };
+      if (chosenFiling) await saveIndianFundamentalsEntry(attemptedRecord);
+      return attemptedRecord;
+    }
     throw new Error(`Unavailable on Screener.in, BSE Official Filing, and NSE XBRL for ${sym}`);
   }
 
