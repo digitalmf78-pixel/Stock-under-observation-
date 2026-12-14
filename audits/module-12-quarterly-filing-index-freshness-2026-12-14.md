@@ -392,3 +392,40 @@ No test was found in the inspected files for:
 ### Audit conclusion
 
 The current tests cover a few EPS source-helper cases and basic XBRL metric parsing, but they do not validate the production quarterly EPS/TTM pipeline against the exact integrity failures identified in the code audit. This is a test-coverage gap, not a test execution result: tests were inspected, not run. No code, tests, UI, scanner rules, thresholds, PR, merge or Google AI Studio sync changed.
+
+
+## Quarterly history ↔ selected EPS cross-source consistency audit (2026-12-14)
+
+### Correction to earlier provenance finding
+
+A deeper trace of `fetchTrustedIndianFundamentals` shows that the previous blanket statement that EPS provenance fields are not populated was too broad. In the refresh path, the service selects an EPS snapshot from Screener, BSE Official Filing or NSE XBRL and creates `epsCurrProvenance` / `epsPrevProvenance` with source, period, fetch timestamp and REFRESHED status. The UI verification issue remains: `QuarterlyEpsValuationPanel` still does not require or inspect these fields. The TTM provenance is weaker: it is always labelled `Screener.in` with an empty reporting period, while the TTM values are copied from Screener.
+
+### Cross-source mismatch between profile EPS and quarterly history
+
+- The profile-level `epsCurr` / `epsPrev` values are selected independently by `selectLatestEpsSource` from available Screener, BSE and NSE filing snapshots, using the newest EPS current-period date.
+- In contrast, `quarterlyHistory` is retained from the Screener quarterly table. Its EPS column remains the Screener row value and is not replaced with the selected official BSE/NSE EPS.
+- Therefore, for the same quarter-end, profile-level current EPS and the EPS shown in the matching `quarterlyHistory` row can legitimately differ by source. The data model does not currently make this distinction obvious to consumers; a UI or downstream calculation can display one EPS while the quarterly row displays another without an explicit reconciliation marker.
+- The same source split applies to TTM: `epsTtmCurr` / `epsTtmPrev` are copied from the Screener payload and do not become official XBRL/BSE TTM values. Their provenance period is blank.
+
+### Source-priority conflict
+
+- `selectLatestEpsSource` sorts primarily by the newest current EPS period. For equal periods its priority is explicitly Screener.in first, BSE Official Filing second, NSE XBRL third.
+- This conflicts with the agreed official-first preference (BSE first, NSE fallback, Screener secondary) for same-period EPS selection. The existing test explicitly expects Screener to win a same-period tie against BSE.
+- The function also accepts a candidate when current EPS and current period are valid, then normalizes invalid previous EPS to null; this is safer than accepting NaN, but it can still select a source whose current quarter is valid while previous-quarter EPS is unavailable. The UI's two-quarter verification then correctly should remain incomplete, but the source selection itself is not a complete two-quarter-pair validation.
+
+### Quarter-history construction and TTM risks
+
+- In `indianFundamentals.ts`, quarterly-history rows and EPS/TTM values originate from the same Screener quarterly table, but `validQCols` are not deduplicated by quarter-end. The last four column entries can therefore include repeated quarter dates if the upstream table contains duplicate/revised period columns.
+- In `fundamentalService.ts`, quarterly-history rows and TTM EPS are built from the same parsed Screener quarterly records and basis filter. The date sort retains duplicate dates (stable tie by original row index); the TTM calculation sums the last four non-null EPS entries without distinct quarter-end or spacing validation.
+- The `indianFundamentals.ts` quarterly history path includes the last eight valid date columns without a separate standalone/consolidated label check in that block; the source table's selected basis is relied on. In the service path, the latest row's standalone/consolidated label is explicitly used to filter quarterly history and TTM EPS.
+- Consequently, row-level EPS and profile EPS may diverge because they are sourced independently; and even the Screener-only TTM may over-count duplicate period entries. Exact-quarter duration/YTD exclusion is also not represented in the Screener column model inspected here.
+
+### Severity
+
+- **BLOCKER — selected EPS and quarterlyHistory EPS can disagree for the same period without reconciliation metadata.**
+- **BLOCKER — same-period source tie-breaker contradicts official-first policy:** Screener currently wins over BSE and NSE.
+- **BLOCKER — TTM EPS can sum duplicate period entries:** distinct quarter-end validation is absent in both inspected paths.
+- **WARNING — TTM provenance is incomplete:** source label is Screener.in but reporting period is empty and no per-quarter provenance is attached.
+- **WARNING — earlier audit correction:** EPS current/previous provenance is populated in the refresh constructor; the real gap is that provenance is too shallow and ignored by the UI verification gate, not universally absent.
+
+Read-only audit. No code, UI, tests, scanner rules, thresholds, CI, PR, merge or Google AI Studio sync changed or run. Existing tests were inspected but not executed.
