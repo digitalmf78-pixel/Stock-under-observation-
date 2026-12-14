@@ -734,3 +734,41 @@ Audit-only documentation update. Scanner thresholds and selection logic remain u
 Before any “3–4 quarters covered” claim is trusted, the eventual implementation should calculate coverage from distinct quarter-end dates after choosing one consistent reporting basis and the correct latest filing/revision for each exact quarter. Each quarter should retain its own source filing reference, publication/revision metadata, duration and metric completeness status. The report should expose per-symbol valid-quarter count plus exact missing/invalid quarter dates, and aggregate 0/1/2/3/4+ buckets whose totals reconcile to the selected universe. Do not treat this recommendation as a code change or permission to alter scanner selection logic.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+## Fundamental Audit API/UI mapping audit (2026-12-15)
+
+### API row contract and mapping
+
+- `FundamentalAuditEntry` contains a single `reportingBasis`, one `financialPeriodEnd`, one `nseXbrlCount`, one latest filing date, source tier, aggregate freshness and seven-metric audit status. It has no quarterly-history array, distinct-quarter count, per-quarter basis, per-quarter filing ID/URL, or missing-quarter details.
+- `NsePipeline.buildAuditEntryForRow()` sets `nseXbrlCount` to the number of cached XBRL filing-index rows for that symbol. This is filing count, not verified quarterly statement count. Multiple filings for the same period (original + revision, or different filing categories/bases) can increase it without adding a distinct quarter.
+- `financialPeriodEnd` is selected as the later of `epsCurrPeriod` and `financialPeriodEnd`; this is a single latest date and does not summarize the historical quarter series.
+- `verifiedAgeDays` is based on the scanner row's last-updated timestamp, while `periodAgeDays` is based on that one selected statement period. The UI freshness selector therefore classifies cache/update age or latest-period age, not whether three or four quarters are present.
+- `queryFundamentalAudit()` operates over tiered swing stocks (`isTieredSwingStock`) rather than the complete ₹5Cr+ liquid universe. The response counts freshness buckets and BSE mapping, not quarterly coverage buckets. Thus the endpoint cannot certify the broader requested liquid universe's quarterly completeness.
+
+### UI interpretation
+
+- The NSE column renders `nseXbrlCount` with the literal suffix “XBRL”. This is a filing-index row count, not a count of distinct verified quarterly results. The label can be read as evidence of quarterly depth even though it is not.
+- The BSE column can display “BSE Filing Verified”; that flag is filing-evidence presence, not proof that BSE quarterly values have been parsed and reconciled for four quarters.
+- The timestamp column displays only “Latest Stmt <date>” and generic `coverage`. No exact quarter list, count of unique quarter ends, missing periods, source basis per period, or quarter-level validation reason is shown.
+- CSV export mirrors this limitation: it exports XBRL filing count, latest filing date, latest statement period, global reporting basis and generic data availability, but not quarter-level history. Export therefore cannot independently audit 3–4 quarter completeness.
+- The “Verify” action calls the existing save-to-cache endpoint for one symbol; the returned notice is based on filing-count/latest-date/BSE/source fields. It does not report whether 3–4 unique quarters are present.
+
+### Related ingestion mapping
+
+- `fundamentalService.ts` constructs `quarterlyHistory` from Screener's dated quarterly rows, filtered to match the latest quarter's standalone/consolidated label and then truncated to the last eight rows. It maps available Sales, Operating Profit, OPM, Net Profit and EPS, but filters out rows where all four primary numeric fields are null. The history entries carry source label and basis, but the Audit API does not surface these rows.
+- Consequently, the displayed `reportingBasis` is profile-level, while the quarterly series is independently filtered at ingestion time. The Audit UI cannot reveal if a cached series contains too few dates or whether its actual per-quarter basis/source agrees with the profile-level label.
+
+### Severity
+
+- **BLOCKER — XBRL count is not quarter count:** filing rows are presented as an XBRL count without distinct-period/revision normalization.
+- **BLOCKER — API/UI cannot verify 3–4 quarter depth:** quarter-level history and missing-quarter data are absent from the audit contract, table and CSV.
+- **BLOCKER — freshness can be mistaken for coverage:** update age and latest statement age are shown, but neither proves multi-quarter completeness.
+- **WARNING — “BSE Filing Verified” is easy to over-interpret:** the boolean signals filing evidence presence, not successful quarterly data extraction/reconciliation.
+- **WARNING — audit universe scope differs from liquidity universe:** this endpoint is tiered-swing-stock scoped, so it cannot be used as proof that all ₹5Cr+ stocks have complete fundamentals.
+
+### Recommended disposition (audit only)
+
+Keep the current Audit UI's filing/freshness fields clearly distinct from quarterly coverage. When implementation is authorized, expose a separate quarterly-coverage contract derived from validated unique quarter ends and per-quarter provenance, including valid count, exact dates, missing/invalid dates and consistent basis. Rename the XBRL count label to “Filing index rows” or otherwise explicitly state that it is not quarter count. Coverage summary should be computed for the full configured ₹5Cr+ liquid universe, not inferred from the tiered swing audit list. No code/UI or stock-selection changes were made in this audit.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
