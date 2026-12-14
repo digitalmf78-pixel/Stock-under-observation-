@@ -470,3 +470,40 @@ Read-only audit. No code, UI, tests, scanner rules, thresholds, CI, PR, merge or
 - **WARNING — revision tests are narrow:** current tests protect the exact same-date tie case but not the broader revision scenarios above.
 
 Read-only audit. No code, UI, tests, scanner rules, thresholds, CI, PR, merge or Google AI Studio sync changed or run. Tests were inspected, not executed.
+
+
+## Sales / Net Profit / EPS common-period and common-basis reconciliation audit (2026-12-14)
+
+### No unified filing-level financial fact record
+
+- `QuarterlyFinancialPoint` rows are constructed from Screener quarterly table data and tagged with a profile-level Screener source URL and reporting basis.
+- The selected profile EPS is independently chosen from Screener, BSE TabResults or NSE XBRL based on EPS period date and the current source tie-break order. It is not reconciled back to the EPS value in the matching quarterly-history row.
+- BSE path supplies EPS only; the inspected response does not provide a corresponding BSE quarterly Sales/Revenue and PAT fact set for the same filing/period.
+- NSE XBRL parser computes revenue growth and PAT growth from current-quarter and prior-year-quarter facts in selected contexts, but returns only growth percentages and EPS snapshots. It does not return the underlying Revenue/PAT values, fact tags, context IDs, unit, decimals, or filing-level fact evidence for later cross-metric reconciliation.
+- The final profile can therefore combine Screener quarterly Sales/PAT history, independently selected official-or-secondary EPS, and XBRL-derived growth percentages. There is no explicit invariant requiring all these values to share the same quarter end, reporting basis, filing revision, and accounting scope.
+
+### Basis matching is permissive when basis is unknown
+
+- `xbrlBasisMatches` and `bseBasisMatches` accept a source when its basis is UNKNOWN, even when Screener has a known desired basis. This avoids discarding otherwise useful values, but it also allows an unknown-basis EPS/growth value to enter a profile whose displayed `reportingBasis` is known from Screener.
+- `primaryBasis` prefers Screener basis before official source basis. The profile-level basis can therefore describe the Screener dataset while some profile metrics originate from an official filing whose basis is UNKNOWN.
+- Period selection is performed separately from metric selection: profile `financialPeriodEnd` is the newest eligible period across sources, while EPS carries its own selected period and quarterly history carries its own Screener row periods. No shared reconciliation status flags a mixed-period profile.
+
+### XBRL current-quarter and growth context observations
+
+- Revenue and PAT growth are calculated only when the current quarter context and a prior-year context are both present for the respective fact map. This is better than mixing unrelated contexts for the percentage calculation.
+- However, the context parser does not validate XBRL entity identifier or dimensional members, and fact parsing does not preserve unit/decimals/scale metadata. The growth output therefore cannot be independently reconciled against raw filing facts after parsing.
+- The XBRL EPS fact may come from a different context-selection route and currently merges Basic/Diluted tags in one map. Thus Revenue growth, PAT growth and EPS can be extracted from different accounting fact definitions even when the period-end matches.
+
+### Severity
+
+- **BLOCKER — no cross-metric reconciliation contract:** Sales, PAT, growth and EPS can originate from different sources/filings without a per-metric period+basis+revision reconciliation result.
+- **BLOCKER — UNKNOWN basis accepted as matching:** official EPS/growth can be admitted into a known-basis profile without proof of same basis.
+- **BLOCKER — BSE cannot reconcile EPS to Revenue/PAT from the same filing:** current BSE path is an EPS snapshot, not a complete quarterly fact set.
+- **WARNING — NSE growth facts lose raw fact provenance:** only derived percentages survive; underlying fact tags, units, context IDs and raw values are not returned.
+- **WARNING — profile period is not a common metric period:** profile-level latest period does not guarantee every displayed financial metric refers to that period.
+
+### Audit conclusion
+
+For the required ₹5Cr+ liquidity universe and latest 3–4 quarters, the current pipeline cannot yet certify that each stock's Sales, PAT and EPS are all from the same official filing, exact quarter duration, revision and standalone/consolidated basis. Until that reconciliation is explicit, these fields must not be represented as a single fully verified official quarterly series. Missing or ambiguous fields should remain incomplete/N/A rather than be silently combined.
+
+Read-only audit. No code, UI, scanner rules, thresholds, tests, CI, PR, merge or Google AI Studio sync changed or run. Tests were inspected, not executed.
