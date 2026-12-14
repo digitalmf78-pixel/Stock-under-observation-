@@ -243,6 +243,12 @@ export const FundamentalAuditTable: React.FC<FundamentalAuditTableProps> = ({
         saved?: boolean;
         totalSavedCount?: number;
         error?: string;
+        auditEntry?: {
+          nseXbrlCount?: number;
+          nseLatestFilingDate?: string;
+          bseFilingVerified?: boolean;
+          sources?: string[];
+        } | null;
       }>(res);
       if (!json.saved) {
         setActionNotice(`Verify failed for ${sym}: ${json.error || 'Unavailable'}`);
