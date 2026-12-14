@@ -7,7 +7,7 @@ import {
 } from './filePersistence.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import type {
-  EpsPairProvenance,
+  EpsFieldProvenance,
   FundamentalMetricEvidence,
   FundamentalPeriodType,
   FundamentalReportingBasis,
@@ -99,8 +99,10 @@ export interface IndianFundamentalsPayload {
   epsPrevPeriod: string;
   epsTtmCurr: number | null;
   epsTtmPrev: number | null;
-  epsQuarterlyProvenance?: EpsPairProvenance;
-  epsTtmProvenance?: EpsPairProvenance;
+  epsPrevProvenance?: EpsFieldProvenance;
+  epsCurrProvenance?: EpsFieldProvenance;
+  epsTtmPrevProvenance?: EpsFieldProvenance;
+  epsTtmCurrProvenance?: EpsFieldProvenance;
   promoterHoldingPct: number | null;
   fiiHoldingPct: number | null;
   diiHoldingPct: number | null;
@@ -2030,25 +2032,22 @@ export async function fetchTrustedIndianFundamentals(
   const epsCurrPeriod = selectedEps?.epsCurrPeriod ?? '';
   const epsPrevPeriod = selectedEps?.epsPrevPeriod ?? '';
   const epsFetchedAtUtc = new Date().toISOString();
-  const epsQuarterlyProvenance: EpsPairProvenance | undefined = selectedEps
-    ? {
-        source: selectedEps.source,
-        reportingPeriod: selectedEps.epsCurrPeriod || selectedEps.period,
-        priorPeriod: selectedEps.epsPrevPeriod || undefined,
-        fetchedAtUtc: epsFetchedAtUtc,
-        status: 'REFRESHED',
-      }
-    : undefined;
-  const epsTtmProvenance: EpsPairProvenance | undefined =
-    scr?.epsTtmCurr !== null && scr?.epsTtmCurr !== undefined ||
-    scr?.epsTtmPrev !== null && scr?.epsTtmPrev !== undefined
-      ? {
-          source: 'Screener.in',
-          reportingPeriod: scrPeriod,
-          fetchedAtUtc: epsFetchedAtUtc,
-          status: 'REFRESHED',
-        }
+  const makeEpsProvenance = (
+    source: string,
+    reportingPeriod: string,
+    value: number | null | undefined,
+  ): EpsFieldProvenance | undefined =>
+    value !== null && value !== undefined
+      ? { source, reportingPeriod, fetchedAtUtc: epsFetchedAtUtc, status: 'REFRESHED' }
       : undefined;
+  const epsCurrProvenance = selectedEps
+    ? makeEpsProvenance(selectedEps.source, selectedEps.epsCurrPeriod || selectedEps.period, epsCurr)
+    : undefined;
+  const epsPrevProvenance = selectedEps
+    ? makeEpsProvenance(selectedEps.source, selectedEps.epsPrevPeriod, epsPrev)
+    : undefined;
+  const epsTtmCurrProvenance = makeEpsProvenance('Screener.in', scrPeriod, scr?.epsTtmCurr);
+  const epsTtmPrevProvenance = makeEpsProvenance('Screener.in', scrPeriod, scr?.epsTtmPrev);
 
   // Prefer Screener D/E & IC when valid on matching basis; supplement with XBRL only when basis aligns
   const useXbrlDe =
@@ -2206,8 +2205,10 @@ export async function fetchTrustedIndianFundamentals(
     epsPrevPeriod,
     epsTtmCurr: scr?.epsTtmCurr ?? null,
     epsTtmPrev: scr?.epsTtmPrev ?? null,
-    epsQuarterlyProvenance,
-    epsTtmProvenance,
+    epsPrevProvenance,
+    epsCurrProvenance,
+    epsTtmPrevProvenance,
+    epsTtmCurrProvenance,
     promoterHoldingPct: scr?.promoterHoldingPct ?? null,
     fiiHoldingPct: scr?.fiiHoldingPct ?? null,
     diiHoldingPct: scr?.diiHoldingPct ?? null,
