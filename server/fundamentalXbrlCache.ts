@@ -19,15 +19,18 @@ export function hasUnattemptedNseXbrlFiling(
     .filter((filing) => {
       const url = (filing.officialFilingUrl || '').trim();
       const source = (filing.officialSource || '').toLowerCase();
+      const filingDate = /^\d{4}-\d{2}-\d{2}$/.test(filing.publicationDate || '')
+        ? filing.publicationDate
+        : filing.financialPeriodEnd;
       return (
         /^https:\/\/(?:www\.)?nsearchives?\.nseindia\.in\/corporate\/xbrl\//i.test(url) &&
         source.includes('nse') &&
-        /^\d{4}-\d{2}-\d{2}$/.test(filing.publicationDate || filing.financialPeriodEnd || '')
+        /^\d{4}-\d{2}-\d{2}$/.test(filingDate || '')
       );
     })
     .sort((a, b) => {
-      const aDate = a.publicationDate || a.financialPeriodEnd;
-      const bDate = b.publicationDate || b.financialPeriodEnd;
+      const aDate = /^\d{4}-\d{2}-\d{2}$/.test(a.publicationDate || '') ? a.publicationDate : a.financialPeriodEnd;
+      const bDate = /^\d{4}-\d{2}-\d{2}$/.test(b.publicationDate || '') ? b.publicationDate : b.financialPeriodEnd;
       return bDate.localeCompare(aDate);
     })[0];
 
