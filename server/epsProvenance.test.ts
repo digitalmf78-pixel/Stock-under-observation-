@@ -29,6 +29,11 @@ describe('EPS field provenance merge', () => {
     });
   });
 
+  it('preserves an already-retained status across a second merge layer', () => {
+    const retained = { ...previous, status: 'RETAINED' as const };
+    assert.deepEqual(mergeEpsFieldProvenance(true, retained, true, previous), retained);
+  });
+
   it('does not fabricate provenance when neither incoming nor retained EPS exists', () => {
     assert.equal(mergeEpsFieldProvenance(false, undefined, false, undefined), undefined);
   });
