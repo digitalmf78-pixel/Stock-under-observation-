@@ -1691,76 +1691,10 @@ export class NsePipelineEngine {
         validRecDe !== null &&
         validRecDe <= 0.02 &&
         !rec.metricEvidence?.interestCoverage;
-      // Keep each fundamental metric paired with the evidence that actually
-      // supports that value. A null incoming value with newer filing evidence
-      // must not inherit an older numeric value.
-      const mergeMetric = (
-        incomingValue: number | null | undefined,
-        incomingEvidence: FundamentalMetricEvidence | undefined,
-        existingValue: number | null,
-        existingEvidence: FundamentalMetricEvidence | undefined
-      ): { value: number | null; evidence: FundamentalMetricEvidence | undefined } => {
-        const finiteIncoming = this.finiteOrNull(incomingValue);
-        if (finiteIncoming !== null) {
-          return { value: finiteIncoming, evidence: incomingEvidence };
-        }
-        if (incomingEvidence) {
-          return { value: null, evidence: incomingEvidence };
-        }
-        return { value: existingValue, evidence: existingEvidence };
-      };
-
-      const revenueMetric = mergeMetric(
-        rec.revenueGrowthPct,
-        rec.metricEvidence?.revenueGrowthPct,
-        baseForMetrics.revenueGrowthPct,
-        baseForMetrics.metricEvidence?.revenueGrowthPct
-      );
-      const profitMetric = mergeMetric(
-        rec.profitGrowthPct,
-        rec.metricEvidence?.profitGrowthPct,
-        baseForMetrics.profitGrowthPct,
-        baseForMetrics.metricEvidence?.profitGrowthPct
-      );
-      const roeMetric = mergeMetric(
-        rec.roePct,
-        rec.metricEvidence?.roePct,
-        baseForMetrics.roePct,
-        baseForMetrics.metricEvidence?.roePct
-      );
-      const roceMetric = mergeMetric(
-        rec.rocePct,
-        rec.metricEvidence?.rocePct,
-        baseForMetrics.rocePct,
-        baseForMetrics.metricEvidence?.rocePct
-      );
-      const debtMetric = mergeMetric(
-        recDe !== null && recDe >= 0 ? recDe : null,
-        rec.metricEvidence?.debtToEquity,
-        baseForMetrics.debtToEquity,
-        baseForMetrics.metricEvidence?.debtToEquity
-      );
-      const interestMetric = mergeMetric(
-        isSynthetic999 ? null : recIcRaw,
-        rec.metricEvidence?.interestCoverage,
-        baseForMetrics.interestCoverage,
-        baseForMetrics.metricEvidence?.interestCoverage
-      );
-      const operatingCashFlowMetric = mergeMetric(
-        rec.operatingCashFlowInr,
-        rec.metricEvidence?.operatingCashFlowInr,
-        baseForMetrics.operatingCashFlowInr,
-        baseForMetrics.metricEvidence?.operatingCashFlowInr
-      );
-      const mergedMetricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
-        revenueGrowthPct: revenueMetric.evidence,
-        profitGrowthPct: profitMetric.evidence,
-        roePct: roeMetric.evidence,
-        rocePct: roceMetric.evidence,
-        debtToEquity: debtMetric.evidence,
-        interestCoverage: interestMetric.evidence,
-        operatingCashFlowInr: operatingCashFlowMetric.evidence,
-      };
+      const validRecIc =
+        recIcRaw !== null && !isSynthetic999
+          ? recIcRaw
+          : baseForMetrics.interestCoverage;
 
       const merged: FundamentalProfile = {
         ...baseForMetrics,
@@ -1860,11 +1794,10 @@ export class NsePipelineEngine {
         companyName: rec.companyName || existing.companyName,
         instrumentType:
           (rec.instrumentType || '').trim().toUpperCase() || existing.instrumentType,
-        metricEvidence: Object.values(mergedMetricEvidence).some(Boolean)
-          ? Object.fromEntries(
-              Object.entries(mergedMetricEvidence).filter(([, evidence]) => Boolean(evidence))
-            ) as FundamentalProfile['metricEvidence']
-          : undefined,
+        metricEvidence:
+          rec.metricEvidence || baseForMetrics.metricEvidence
+            ? { ...(baseForMetrics.metricEvidence ?? {}), ...(rec.metricEvidence ?? {}) }
+            : undefined,
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
@@ -1923,6 +1856,35 @@ export class NsePipelineEngine {
         recIcRaw !== null && !isSynthetic999
           ? recIcRaw
           : baseForMetrics.interestCoverage;
+
+      // Keep each metric paired with the filing evidence supporting its value.
+      const mergeMetric = (
+        incomingValue: number | null | undefined,
+        incomingEvidence: FundamentalMetricEvidence | undefined,
+        existingValue: number | null,
+        existingEvidence: FundamentalMetricEvidence | undefined
+      ): { value: number | null; evidence: FundamentalMetricEvidence | undefined } => {
+        const finiteIncoming = this.finiteOrNull(incomingValue);
+        if (finiteIncoming !== null) return { value: finiteIncoming, evidence: incomingEvidence };
+        if (incomingEvidence) return { value: null, evidence: incomingEvidence };
+        return { value: existingValue, evidence: existingEvidence };
+      };
+      const revenueMetric = mergeMetric(rec.revenueGrowthPct, rec.metricEvidence?.revenueGrowthPct, baseForMetrics.revenueGrowthPct, baseForMetrics.metricEvidence?.revenueGrowthPct);
+      const profitMetric = mergeMetric(rec.profitGrowthPct, rec.metricEvidence?.profitGrowthPct, baseForMetrics.profitGrowthPct, baseForMetrics.metricEvidence?.profitGrowthPct);
+      const roeMetric = mergeMetric(rec.roePct, rec.metricEvidence?.roePct, baseForMetrics.roePct, baseForMetrics.metricEvidence?.roePct);
+      const roceMetric = mergeMetric(rec.rocePct, rec.metricEvidence?.rocePct, baseForMetrics.rocePct, baseForMetrics.metricEvidence?.rocePct);
+      const debtMetric = mergeMetric(recDe !== null && recDe >= 0 ? recDe : null, rec.metricEvidence?.debtToEquity, baseForMetrics.debtToEquity, baseForMetrics.metricEvidence?.debtToEquity);
+      const interestMetric = mergeMetric(isSynthetic999 ? null : recIcRaw, rec.metricEvidence?.interestCoverage, baseForMetrics.interestCoverage, baseForMetrics.metricEvidence?.interestCoverage);
+      const operatingCashFlowMetric = mergeMetric(rec.operatingCashFlowInr, rec.metricEvidence?.operatingCashFlowInr, baseForMetrics.operatingCashFlowInr, baseForMetrics.metricEvidence?.operatingCashFlowInr);
+      const mergedMetricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
+        revenueGrowthPct: revenueMetric.evidence,
+        profitGrowthPct: profitMetric.evidence,
+        roePct: roeMetric.evidence,
+        rocePct: roceMetric.evidence,
+        debtToEquity: debtMetric.evidence,
+        interestCoverage: interestMetric.evidence,
+        operatingCashFlowInr: operatingCashFlowMetric.evidence,
+      };
 
       const merged: FundamentalProfile = {
         ...baseForMetrics,
@@ -2025,10 +1987,11 @@ export class NsePipelineEngine {
           baseForMetrics.epsTtmCurr !== null,
           baseForMetrics.epsTtmCurrProvenance,
         ),
-        metricEvidence:
-          rec.metricEvidence || baseForMetrics.metricEvidence
-            ? { ...(baseForMetrics.metricEvidence ?? {}), ...(rec.metricEvidence ?? {}) }
-            : undefined,
+        metricEvidence: Object.values(mergedMetricEvidence).some(Boolean)
+          ? Object.fromEntries(
+              Object.entries(mergedMetricEvidence).filter(([, evidence]) => Boolean(evidence))
+            ) as FundamentalProfile['metricEvidence']
+          : undefined,
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
