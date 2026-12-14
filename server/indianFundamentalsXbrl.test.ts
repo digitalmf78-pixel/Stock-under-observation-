@@ -99,3 +99,49 @@ test('NSE XBRL parser includes PAT-only quarterly contexts when revenue and EPS 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('NSE XBRL parser recognizes the in-ind-as metric namespace', async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance"
+  xmlns:in-ind-as="urn:fixture:in-ind-as">
+  <xbrli:context id="CurrentQuarter">
+    <xbrli:period>
+      <xbrli:startDate>2026-07-01</xbrli:startDate>
+      <xbrli:endDate>2026-09-30</xbrli:endDate>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:context id="PriorYearQuarter">
+    <xbrli:period>
+      <xbrli:startDate>2025-07-01</xbrli:startDate>
+      <xbrli:endDate>2025-09-30</xbrli:endDate>
+    </xbrli:period>
+  </xbrli:context>
+  <in-ind-as:ProfitLossForPeriod contextRef="CurrentQuarter">30</in-ind-as:ProfitLossForPeriod>
+  <in-ind-as:ProfitLossForPeriod contextRef="PriorYearQuarter">20</in-ind-as:ProfitLossForPeriod>
+</xbrli:xbrl>`;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(xml, {
+    status: 200,
+    headers: { 'content-type': 'application/xml' },
+  })) as typeof fetch;
+
+  try {
+    const parsed = await fetchAndParseNseXbrl({
+      symbol: 'INDAS',
+      financialPeriodEnd: '2026-09-30',
+      publicationDate: '2026-11-01',
+      publicationDateStatus: 'VERIFIED',
+      filingDescription: 'Consolidated Financial Results',
+      officialFilingUrl: 'https://www.nsearchives.nseindia.in/corporate/xbrl/ind-as-prefix.xml',
+      officialSource: 'NSE Official XBRL',
+      retrievedAtUtc: '2026-12-14T00:00:00.000Z',
+    });
+
+    assert.ok(parsed, 'PAT-only quarterly contexts should be recognized');
+    assert.equal(parsed.profitGrowthPct, 50);
+    assert.equal(parsed.revenueGrowthPct, null);
+    assert.equal(parsed.epsCurr, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
