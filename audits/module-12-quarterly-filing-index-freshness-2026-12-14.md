@@ -81,3 +81,12 @@ No scanner selection rules, tiers, scoring, thresholds, delivery gates, liquidit
 - The page also lists multiple 30-Jun-2026 revisions. Some rows show the XBRL cell as “Technical error” while the original filing row shows an attachment size. Therefore revision metadata alone cannot be treated as proof that a usable revised XBRL payload is available. The ingestion path must record attachment-fetch/parse status per filing and retain the latest successfully verified revision according to a documented policy; it must not silently discard or replace values.
 - The web extraction does not expose the row's actual XBRL hyperlink target. A separate third-party data product shows an example NSE archive URL under `nsearchives.nseindia.in/corporate/xbrl/...`, but this is not a verified GAIL row URL and is not used as a production URL template.
 - Result: exact official row-level attachment URL and anonymous attachment retrieval remain NOT VERIFIED. No code change.
+
+
+## Official NSE taxonomy and page-link inspection (2026-12-14)
+
+- NSE's official XBRL information page explains that XBRL instance documents carry tagged facts plus unit of measurement, period and scale; it also publishes a taxonomy archive and separate Regulation 33 Integrated Filing–Financial taxonomy packages for Ind AS, non-bank, banking, insurance and other entity categories. This is useful for a taxonomy-aware parser and confirms that one universal tag map is unsafe across all issuer types.
+- The official Integrated Filing–Financials page exposes the CSV control and XBRL column in its rendered table, but its extracted link map does not expose a data-file URL for the CSV control or row-level XBRL href. The “Convert XBRL into Excel” link points to a separate NSE-hosted conversion service; it is not a filing-index API or a raw XBRL attachment URL.
+- The page extraction currently returns the table headings and control labels but does not expose the underlying row action targets. Thus this inspection does not close the no-cookie API/attachment test. No guessed URL or third-party route is promoted to production.
+- Implementation implication: retain issuer-category-aware taxonomy fixtures (e.g. banking vs non-banking vs insurance) and validate unit/period/scale from each instance; do not parse every issuer using one fixed taxonomy/tag map.
+- Status remains: official index visible; CSV raw URL, row-level XBRL href, and anonymous app-runtime retrieval NOT VERIFIED. No application code changed.
