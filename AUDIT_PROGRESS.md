@@ -3772,3 +3772,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - This proves successful workflow_dispatch execution and archive persistence. It does NOT prove the event came from the deployed Google AI Studio Reload button: GitHub metadata has no originating-client or app-request correlation ID, and manual GitHub Actions dispatch is also possible. Prior statements implying no workflow_dispatch runs existed are superseded by this evidence.
 - **Status:** static code path + route/dispatch test contracts VERIFIED; successful workflow_dispatch + archive commit VERIFIED; app Reload response-to-run correlation OPEN; deployed Google AI Studio runtime/configuration readiness OPEN. Module 12 remains IN_PROGRESS. Do not ask the user to repeat Reload solely for this audit; do not claim deployed AI Studio sync/readiness.
 - No production code, tests, formulas, thresholds, scanner rules, selection logic, or runtime settings changed.
+
+
+### Module 12 — current-main replay dependency-boundary revalidation (2026-12-14)
+
+- Rechecked current main head `92a7ff1992e3b9ed01cd494ca8025f0cc706663e`; source blobs: `swingBotEngine.ts` `8161f67401bdbcaa7b993cdaad7a6418486bca83`, `openMacroNewsEngine.ts` `762d52a602ab19914c1d0a2684044fe480c73d46`, `fundamentalService.ts` `17af65510bb6c357e7c505268654c53c10743ff3`, `indianFundamentals.ts` `a918cb669015e8c0a005abc4e965e1342bb0b6d8`.
+- Confirmed the previously recorded blockers remain: recommendation entry points still depend on the module pipeline singleton; bulk-deal/BSE/Screener cache reads remain process-cwd-bound; Yahoo and macro/news providers retain live fetch paths and module-global caches; fundamental service remains on default service/cache state. No complete injected provider/root/clock/cache boundary or process-wide outbound-network guard was found.
+- Updated detailed evidence in `audits/module-12-frozen-recommendation-replay-contract-2026-12-11.md`.
+- This is a narrow current-main source-drift revalidation, not a full replay or a repeat of every prior dependency trace. No production code, tests, data, formulas, thresholds, ranking, or scanner selection behavior changed.
+- **Status unchanged:** frozen paired candidate-universe replay NOT RUN / OPEN. Under the current audit-only scope, no partial seam or helper-only test is added; a genuine test-only harness requires explicit scope approval. Module 12 remains IN_PROGRESS.
