@@ -21,6 +21,7 @@ import {
 import type {
   ScreenerRow,
   TurnaroundTopEvaluation,
+  EpsPairProvenance,
   TurnaroundTopSessionCheck,
   TurnaroundTopStatus,
   UTurnEvaluation,
@@ -39,6 +40,8 @@ export interface UTurnStrategyMonitorProps {
   epsCurr: number | null;
   epsPrevPeriod?: string;
   epsCurrPeriod?: string;
+  epsQuarterlyProvenance?: EpsPairProvenance;
+  epsTtmProvenance?: EpsPairProvenance;
   trailingPE: number | null;
   liveDeliveryPct: number | null;
   liveRvol: number | null;
@@ -255,6 +258,8 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
   epsCurr,
   epsPrevPeriod,
   epsCurrPeriod,
+  epsQuarterlyProvenance,
+  epsTtmProvenance,
   trailingPE,
   liveDeliveryPct,
   liveRvol,
@@ -1924,6 +1929,28 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                   className="w-28 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5 font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-600 focus:bg-white"
                 />
               </label>
+
+              {(epsQuarterlyProvenance || epsTtmProvenance) && (
+                <div className="basis-full rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 space-y-1">
+                  {epsQuarterlyProvenance && (
+                    <div>
+                      Quarterly EPS source: <strong>{epsQuarterlyProvenance.source}</strong>
+                      {' · '}period {epsQuarterlyProvenance.reportingPeriod || 'not supplied'}
+                      {epsQuarterlyProvenance.priorPeriod ? ' / prior ' + epsQuarterlyProvenance.priorPeriod : ''}
+                      {' · '}{epsQuarterlyProvenance.status === 'RETAINED' ? 'retained from earlier refresh' : 'refreshed'}
+                      {' · '}retrieved {epsQuarterlyProvenance.fetchedAtUtc ? new Date(epsQuarterlyProvenance.fetchedAtUtc).toLocaleString() : 'date unavailable'}
+                    </div>
+                  )}
+                  {epsTtmProvenance && (
+                    <div>
+                      Reported TTM EPS source: <strong>{epsTtmProvenance.source}</strong>
+                      {' · '}period context {epsTtmProvenance.reportingPeriod || 'not supplied'}
+                      {' · '}{epsTtmProvenance.status === 'RETAINED' ? 'retained from earlier refresh' : 'refreshed'}
+                      {' · '}retrieved {epsTtmProvenance.fetchedAtUtc ? new Date(epsTtmProvenance.fetchedAtUtc).toLocaleString() : 'date unavailable'}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <label className="block">
                 <span className="block text-slate-500 mb-1">Peak PE (x)</span>
