@@ -1,11 +1,11 @@
-import type { EpsPairProvenance } from '../src/types/trading.ts';
+import type { EpsFieldProvenance } from '../src/types/trading.ts';
 
-export function mergeEpsPairProvenance(
+export function mergeEpsFieldProvenance(
   incomingHasValue: boolean,
-  incoming: EpsPairProvenance | undefined,
+  incoming: EpsFieldProvenance | undefined,
   retainedHasValue: boolean,
-  previous: EpsPairProvenance | undefined,
-): EpsPairProvenance | undefined {
+  previous: EpsFieldProvenance | undefined,
+): EpsFieldProvenance | undefined {
   if (incomingHasValue) return incoming ? { ...incoming, status: 'REFRESHED' } : undefined;
   if (retainedHasValue && previous) return { ...previous, status: 'RETAINED' };
   return undefined;
