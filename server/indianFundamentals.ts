@@ -1683,31 +1683,31 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   };
 
   const epsMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const revMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):RevenueFromOperations[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const patMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):ProfitLossForPeriod[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const pbtMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):ProfitBeforeTax[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const finCostMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):FinanceCosts[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const deMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):DebtEquityRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):DebtEquityRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const icMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):InterestServiceCoverageRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):InterestServiceCoverageRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const equityCapMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):PaidUpValueOfEquityShareCapital[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):PaidUpValueOfEquityShareCapital[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const otherEqMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin):OtherEquity[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):OtherEquity[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
 
   const qtrCtxs = Array.from(contexts.values())
@@ -1817,7 +1817,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   }
 
   const natureMatch = xml.match(
-    /<(?:in-capmkt|in-bse-fin):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
   )?.[1]?.toLowerCase();
   const descLower = (filing.filingDescription || '').toLowerCase();
   const basis: FundamentalReportingBasis =
