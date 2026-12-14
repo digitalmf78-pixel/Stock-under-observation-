@@ -3729,3 +3729,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - **Classification:** TT-17 remains **CONFIRMED CROSS-PATH EPS ELIGIBILITY MISMATCH**. The source mismatch is reproduced by control-flow inspection; a live-symbol/runtime incident is not claimed. No test was run in this revalidation.
 - **Contract decision required before remediation:** either preserve the scanner's stricter reported-TTM-positive requirement, or align scanner eligibility with the evaluator's automatic effective-EPS precedence (while preserving the quarterly EPS increase and positive-PE safeguards). The current evidence does not establish which contract the strategy owner intends. Do not relax the scanner gate, change formulas, or alter stock-selection behavior until that contract is explicitly chosen.
 - No production code, tests, formulas, thresholds, UI, or selection rules changed. TT-17 remains open; next step is to confirm the canonical eligibility contract, then add paired scanner/API regression coverage before any scoped fix.
+
+
+## TT-17 — Scanner/API automatic EPS eligibility alignment (CLOSED)
+- Finding: scanner snapshot pre-gate required positive reported TTM EPS, while the standalone Turnaround Top evaluator accepts its existing automatic effective-EPS precedence. This could make scanner eligibility stricter than the evaluator for otherwise valid EPS fallback cases.
+- Resolution: added shared `hasAutomaticTurnaroundTopEligibility()` in `server/uturn.ts` and used it from the scanner snapshot builder in `server/nsePipeline.ts`.
+- Eligibility preserves finite quarterly EPS values with current quarter > previous quarter, positive effective EPS precedence (two-quarter annualized, then reported TTM, then latest-quarter annualized), and finite positive trailing P/E. Manual what-if overrides are not used by scanner eligibility.
+- Scope guard: no valuation formula, baseline PE calculation, Peak-PE logic, EPS precedence inside the evaluator, or unrelated stock-selection thresholds/rules changed.
+- Regression coverage: two-quarter annualized path, reported TTM fallback, latest-quarter annualized fallback, quarterly EPS decline rejection, zero P/E rejection, and nonpositive EPS rejection in `server/uturn.test.ts`.
+- Verification: PR #84 head `ebcc7e1b20d2cd23e01c2ab0c94cf216084358d3`; Full CI run `49200159071` SUCCESS (NSE Security Master validation, Typecheck, Lint, Unit/Regression Tests, Production Build, production server runner). Focused Dashboard Refresh run `49200159022` SUCCESS; focused EMA21/RSI14 run `49200159088` SUCCESS; both independent builds SUCCESS.
+- Merge: PR #84 squash-merged to `main`; merge commit `b61302b0f08f8c60f80c23dad3b79e899342729a`.
+- Status: CLOSED. Re-audit only if these source files/dependencies change or a regression is reported.
