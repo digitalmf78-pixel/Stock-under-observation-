@@ -1711,7 +1711,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   );
 
   const qtrCtxs = Array.from(contexts.values())
-    .filter((c) => c.start && c.end && c.days >= 75 && c.days <= 105 && (revMap.has(c.id) || epsMap.has(c.id)))
+    .filter((c) => c.start && c.end && c.days >= 75 && c.days <= 105 && (revMap.has(c.id) || patMap.has(c.id) || epsMap.has(c.id)))
     .sort((a, b) => (b.end || '').localeCompare(a.end || ''));
 
   const currQtr = qtrCtxs.find((c) => c.id === 'OneD') || qtrCtxs[0];

@@ -52,3 +52,50 @@ test('NSE XBRL parser retains a filing when profit growth is the only usable met
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('NSE XBRL parser includes PAT-only quarterly contexts when revenue and EPS tags are absent', async () => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance"
+  xmlns:in-capmkt="http://www.nseindia.com/xbrl/capmkt">
+  <xbrli:context id="CurrentQuarter">
+    <xbrli:period>
+      <xbrli:startDate>2026-07-01</xbrli:startDate>
+      <xbrli:endDate>2026-09-30</xbrli:endDate>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:context id="PriorYearQuarter">
+    <xbrli:period>
+      <xbrli:startDate>2025-07-01</xbrli:startDate>
+      <xbrli:endDate>2025-09-30</xbrli:endDate>
+    </xbrli:period>
+  </xbrli:context>
+  <in-capmkt:ProfitLossForPeriod contextRef="CurrentQuarter">30</in-capmkt:ProfitLossForPeriod>
+  <in-capmkt:ProfitLossForPeriod contextRef="PriorYearQuarter">20</in-capmkt:ProfitLossForPeriod>
+</xbrli:xbrl>`;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(xml, {
+    status: 200,
+    headers: { 'content-type': 'application/xml' },
+  })) as typeof fetch;
+
+  try {
+    const parsed = await fetchAndParseNseXbrl({
+      symbol: 'PATONLY',
+      financialPeriodEnd: '2026-09-30',
+      publicationDate: '2026-11-01',
+      publicationDateStatus: 'VERIFIED',
+      filingDescription: 'Consolidated Financial Results',
+      officialFilingUrl: 'https://www.nsearchives.nseindia.in/corporate/xbrl/pat-only.xml',
+      officialSource: 'NSE Official XBRL',
+      retrievedAtUtc: '2026-12-14T00:00:00.000Z',
+    });
+
+    assert.ok(parsed, 'PAT-only quarterly contexts should be recognized');
+    assert.equal(parsed.profitGrowthPct, 50);
+    assert.equal(parsed.revenueGrowthPct, null);
+    assert.equal(parsed.epsCurr, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
