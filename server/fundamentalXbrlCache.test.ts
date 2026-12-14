@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasUnattemptedNseXbrlFiling } from './fundamentalXbrlCache.ts';
+import { hasUnattemptedNseXbrlFiling, sortNseXbrlFilings } from './fundamentalXbrlCache.ts';
 import type { XbrlFiling } from '../src/types/trading.ts';
 
 const filing = (overrides: Partial<XbrlFiling> = {}): XbrlFiling => ({
@@ -108,5 +108,34 @@ describe('NSE XBRL cache enrichment boundary', () => {
       }),
       false
     );
+  });
+});
+
+describe('NSE XBRL revision precedence', () => {
+  it('prefers Revision over Original for the same publication date, period, and basis', () => {
+    const original = filing({ filingDescription: 'Test Limited Original Standalone Un-Audited' });
+    const revision = filing({ filingDescription: 'Test Limited Revision Standalone Un-Audited' });
+    assert.deepEqual(
+      sortNseXbrlFilings([original, revision]).map((item) => item.filingDescription),
+      [revision.filingDescription, original.filingDescription]
+    );
+  });
+
+  it('does not let a revision of an older period outrank a newer period', () => {
+    const olderRevision = filing({
+      financialPeriodEnd: '2026-06-30',
+      filingDescription: 'Test Limited Revision Consolidated Un-Audited',
+    });
+    const newerOriginal = filing({
+      financialPeriodEnd: '2026-09-30',
+      filingDescription: 'Test Limited Original Consolidated Un-Audited',
+    });
+    assert.deepEqual(sortNseXbrlFilings([olderRevision, newerOriginal]), [olderRevision, newerOriginal]);
+  });
+
+  it('preserves input order for ties across different reporting bases', () => {
+    const consolidated = filing({ filingDescription: 'Test Limited Original Consolidated Un-Audited' });
+    const standalone = filing({ filingDescription: 'Test Limited Revision Standalone Un-Audited' });
+    assert.deepEqual(sortNseXbrlFilings([consolidated, standalone]), [consolidated, standalone]);
   });
 });
