@@ -3705,3 +3705,15 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression assertions cover manual Effective EPS override, Peak-PE-only override, and the no-override/unavailable path.
 - No EPS-jump gate behavior, valuation formula, thresholds, scanner eligibility, stock-selection rules, or trading rules changed.
 - **Disposition:** TT-02 = TRANSPARENCY FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
+
+
+
+## Turnaround Top TT-03 — EPS field-level source and freshness provenance (2026-12-14)
+
+- PR #83 `audit/tt-03-eps-field-provenance` was squash-merged to `main` after exact-head diff review and Full CI completion. Merge commit: `dd720f749dc7072d7053b6baa04ad6c0788c4c81`; PR head: `5118017e6f1bebb5387cee606aed937b756778f4`.
+- Full CI run `49198803106` (CI #1291) completed SUCCESS. Official NSE Security Master snapshot validation, Typecheck, Lint, all unit/regression tests, application Build, and production server-runner installation verification passed. Dashboard Refresh focused run `49198802925`, EMA21 RSI14 focused run `49198802981`, and Paper Trading focused run `49198802938` also completed SUCCESS on the same PR head.
+- Exact PR diff changed 8 files: `server/epsProvenance.ts`, `server/epsProvenance.test.ts`, `server/indianFundamentals.ts`, `server/liveFetcher.ts`, `server/nsePipeline.ts`, `src/types/trading.ts`, `src/components/StockDetailView.tsx`, and `src/components/UTurnStrategyMonitor.tsx`.
+- Quarterly prior/current EPS and TTM prior/current EPS now carry separate source, reporting period (left explicitly unavailable where parser cannot establish it), retrieval timestamp, and `REFRESHED` / `RETAINED` status. Provenance is carried through live fundamental records and both pipeline cache-merge paths; a retained numeric EPS keeps its original source and retrieval timestamp. A newly supplied EPS value without matching provenance is not attributed to the previous source. Layered merges preserve an existing `RETAINED` status.
+- UI displays provenance independently for each EPS field. Regression tests cover fresh provenance, retained provenance, layered retained status, unavailable metadata, and prevention of false source attribution.
+- No EPS selection precedence, EPS/PE valuation formula, EPS-jump gate, thresholds, scanner eligibility, stock-selection logic, or trading rules changed. No TTM reporting period was fabricated.
+- **Disposition:** TT-03 = EPS FIELD-LEVEL PROVENANCE / FRESHNESS TRANSPARENCY FIX MERGED TO MAIN / FULL CI PASS. Do not repeat unless relevant source/dependencies change or a regression is reported.
