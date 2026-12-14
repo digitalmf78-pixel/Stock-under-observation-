@@ -1922,6 +1922,18 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
+        epsQuarterlyProvenance: mergeEpsPairProvenance(
+          (rec.epsCurr !== null && rec.epsCurr !== undefined) || (rec.epsPrev !== null && rec.epsPrev !== undefined),
+          rec.epsQuarterlyProvenance,
+          baseForMetrics.epsCurr !== null || baseForMetrics.epsPrev !== null,
+          baseForMetrics.epsQuarterlyProvenance,
+        ),
+        epsTtmProvenance: mergeEpsPairProvenance(
+          (rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined) || (rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined),
+          rec.epsTtmProvenance,
+          baseForMetrics.epsTtmCurr !== null || baseForMetrics.epsTtmPrev !== null,
+          baseForMetrics.epsTtmProvenance,
+        ),
         metricEvidence:
           rec.metricEvidence || baseForMetrics.metricEvidence
             ? { ...(baseForMetrics.metricEvidence ?? {}), ...(rec.metricEvidence ?? {}) }
