@@ -1,0 +1,39 @@
+# Module 12 — Fundamental cache / NSE XBRL enrichment audit (2026-12-14)
+
+## Scope
+Investigate why the frozen candidate replay reported `fundamentalPass = 0` after liquidity filtering. Preserve all scanner rules, thresholds, metric requirements, scores, ranking, A/B delivery rules, T1/T2/T3 logic, and trading behavior.
+
+## Frozen replay evidence
+- Frozen replay artifact source commit: `65ee18bc2a4980eba817089ecfb1445ef0a7e0c0`.
+- Frozen bundle ID: `96e4c702eb33d6c2fb9a971a734ccc0949aa326cdcb7dde6cde54dc8e4b98800`.
+- Input manifest: 721 files; includes `outputs/v8_official_financial_results_filings.csv`, `data/research/indian_fundamentals_cache.json`, and `data/research/live_fundamental_overrides.json`.
+- Candidate replay reference date: 2026-12-11; 2,423-symbol universe; 1,171 passed liquidity; fundamental pass, freshness pass, delivery A/B pass, pre-score pool, and top-20 all remained zero.
+- Selected-series and mixed-series each ran twice with deterministic identical outputs and zero outbound network attempts. This replay is a frozen pre-analysis candidate-pool replay, not full V3/quote/news enrichment.
+
+## Filing inventory
+- Main-branch `outputs/v8_official_financial_results_filings.csv` blob `b6c97e55e6b388d508fcb1e7a990046db45a0868`: 31,107 rows, 2,446 unique symbols, 31,107 rows marked VERIFIED, zero blank official filing URLs, 4,509 rows with publication dates on/after 2026-09-01.
+- The replay manifest included the filing CSV (8,521,834 bytes; SHA-256 `9a0d78ec9350c96760de1eeeb3f4c989120efcf8208023384cb7af63f97dc966`). The manifest also froze the fundamental caches; therefore the zero result is not explained by the filing CSV being absent.
+- `NsePipeline.loadXbrlFilings()` loads filing metadata into `xbrlBySymbol` for audit/detail lookups. It does not itself parse every XML filing into seven-metric evidence.
+- `fetchAndParseNseXbrl()` is called by `fetchTrustedIndianFundamentals()` only when an XBRL filing list is supplied to the fundamental refresh path. Its parsed metric interface currently covers revenue growth, profit growth, ROE, debt/equity, interest coverage, and EPS; it does not independently populate ROCE or operating cash flow.
+
+## Root cause confirmed
+- `auditSevenMetricProfile()` intentionally blocks Screener.in secondary metrics from official PASS/FAIL. Each metric needs its own official filing evidence, including source identity, official URL, filing reference, period, period type, reporting basis, units, and calculation basis. No relaxation was made or is proposed.
+- Both cache layers could prevent a new official filing from ever reaching the parser:
+  1. `getVerifiedFundamentals()` returned a fresh LRU/disk cache record whenever it had any trusted source, including Screener secondary, without checking whether the caller supplied a newer/unattempted official NSE filing.
+  2. `fetchTrustedIndianFundamentals()` had a second fresh-cache early return for Screener-sourced records, also without checking the supplied filing list.
+- Thus a fresh Screener-only cache could short-circuit XBRL enrichment before the official filing was attempted. This is a data-refresh/cache invalidation bug, not a scanner eligibility or threshold issue.
+- The frozen cache evidence showed only a very small amount of per-metric official evidence compared with the available filing inventory; it did not justify treating secondary values as official.
+
+## Remediation on PR #89
+- Added `server/fundamentalXbrlCache.ts` to select the latest valid official NSE XBRL filing and detect whether its URL has not yet been attempted for a cache record.
+- Both fresh-cache shortcuts now bypass a cache hit only when the latest official filing URL differs from the record's persisted `xbrlAttemptedFilingUrl`.
+- `fetchTrustedIndianFundamentals()` persists that URL with the record after the attempt, including the existing-cache fallback when providers return no data. This prevents repeated requests for the same unavailable/unsupported filing while allowing a newer filing URL to trigger a new attempt.
+- The service merge carries the attempt marker through the primary Screener payload into the saved cache.
+- Added focused tests for no filing list, first attempt, repeat attempt, newest filing selection, invalid/non-NSE URLs, and a newer filing.
+- No source-trust rules, metric requirements, thresholds, selection logic, scores, ranking, delivery rules, or trading rules changed. No synthetic or fabricated values were introduced.
+
+## Verification and remaining gates
+- PR #89: `https://github.com/digitalmf78-pixel/Stock-under-observation-/pull/89`.
+- CI and focused workflow were running when this footprint was authored; final disposition must be updated only after exact-head workflow results are verified.
+- After merge, rerun the frozen candidate replay against the new main commit and inspect per-symbol official metric evidence and stage rejection reasons. Do not call this Module 12 PASS based only on a successful unit test or standard CI.
+- Full V3/quote/news replay remains NOT RUN until its inputs and dependencies are frozen. Reload-button-to-workflow correlation and deployed Google AI Studio runtime/configuration readiness remain OPEN.
