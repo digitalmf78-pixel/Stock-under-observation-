@@ -10,7 +10,7 @@ const evidence = (source: string): FundamentalMetricEvidence => ({
   sourceUrl: source === 'NSE XBRL'
     ? 'https://nsearchives.nseindia.in/corporate/xbrl/filing.xml'
     : 'https://www.screener.in/company/TEST/',
-  filingReference: source === 'NSE XBRL' ? 'TEST Original Consolidated Un-Audited' : undefined,
+  ...(source === 'NSE XBRL' ? { filingReference: 'TEST Original Consolidated Un-Audited' } : {}),
   units: '%',
   basis: 'CONSOLIDATED',
   calculationBasis: 'Verified source calculation',
