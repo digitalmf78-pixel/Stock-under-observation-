@@ -3761,3 +3761,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Scope: no scanner selection rules, thresholds, formulas, or trading logic changed.
 - Audit footprint: `audit/footprints/TT-45.md` (commit `431db524e371aaf2a25d754f0aeb7cbf99e1c8e6`).
 - **Disposition:** TT-45 FIX MERGED / FULL CI PASS. Do not repeat unless relevant source/dependency changes or regression is reported.
+
+
+## Module 12 — Reload-to-GitHub archive dispatch evidence recheck (2026-12-14)
+
+- Added audit footprint `audits/module-12-reload-dispatch-correlation-2026-12-14.md` (footprint commit `99fce147bb57ef7c303ccfe1c796186287ac3bf5`).
+- Static path verified: authenticated `POST /api/scanner/reload-all` runs archive audit/backfill/catch-up, pipeline reload, T1/T2 snapshot sync, bulk/block-deal sync, then calls `dispatchBhavcopyArchiveWorkflow()` and returns its `archivePersistence` result. Source: `server.ts`; dispatch implementation: `server/githubBhavcopyArchive.ts`.
+- Existing route tests verify reload ordering, response payload and dispatch invocation; dispatch tests verify the GitHub workflow request, missing secret, token non-disclosure, repository normalization and permission failure handling. The UI notice deliberately states that HTTP 204 only confirms queuing, not persistence.
+- Corrected GitHub run-history evidence: successful workflow_dispatch run `48927825647` created 2026-12-12 03:55:26Z; all sync-and-persist steps PASS. Archive commit `9e29439c4b5eb79a70db7fb12216a85514a492fe` was created at 03:56:13Z (47 seconds later). Other successful workflow_dispatch runs: `48777581042`, `48451351755`, and `48224490942`.
+- This proves successful workflow_dispatch execution and archive persistence. It does NOT prove the event came from the deployed Google AI Studio Reload button: GitHub metadata has no originating-client or app-request correlation ID, and manual GitHub Actions dispatch is also possible. Prior statements implying no workflow_dispatch runs existed are superseded by this evidence.
+- **Status:** static code path + route/dispatch test contracts VERIFIED; successful workflow_dispatch + archive commit VERIFIED; app Reload response-to-run correlation OPEN; deployed Google AI Studio runtime/configuration readiness OPEN. Module 12 remains IN_PROGRESS. Do not ask the user to repeat Reload solely for this audit; do not claim deployed AI Studio sync/readiness.
+- No production code, tests, formulas, thresholds, scanner rules, selection logic, or runtime settings changed.
