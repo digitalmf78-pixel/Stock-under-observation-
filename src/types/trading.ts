@@ -542,6 +542,13 @@ export interface TurnaroundTopEvaluation {
   epsTtmPrev: number | null;
   epsTtmCurr: number | null;
   effectiveEps: number | null;
+  effectiveEpsBasis:
+    | 'MANUAL_OVERRIDE'
+    | 'TWO_QUARTER_ANNUALIZED'
+    | 'REPORTED_TTM'
+    | 'LATEST_QUARTER_ANNUALIZED'
+    | 'UNAVAILABLE';
+  isManualEffectiveEpsOverride: boolean;
   liveTrailingPE: number | null;
   peakPeRatio: number | null;
   topTargetPrice: number | null;
