@@ -1743,7 +1743,7 @@ export class NsePipelineEngine {
           baseForMetrics.epsCurr !== null || baseForMetrics.epsPrev !== null,
           baseForMetrics.epsQuarterlyProvenance,
         ),
-        epsTtmProvenance: this.mergeEpsPairProvenance(
+        epsTtmProvenance: mergeEpsPairProvenance(
           rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined || rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
           rec.epsTtmProvenance,
           baseForMetrics.epsTtmCurr !== null || baseForMetrics.epsTtmPrev !== null,
