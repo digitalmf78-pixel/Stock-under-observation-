@@ -2046,8 +2046,8 @@ export async function fetchTrustedIndianFundamentals(
   const epsPrevProvenance = selectedEps
     ? makeEpsProvenance(selectedEps.source, selectedEps.epsPrevPeriod, epsPrev)
     : undefined;
-  const epsTtmCurrProvenance = makeEpsProvenance('Screener.in', scrPeriod, scr?.epsTtmCurr);
-  const epsTtmPrevProvenance = makeEpsProvenance('Screener.in', scrPeriod, scr?.epsTtmPrev);
+  const epsTtmCurrProvenance = makeEpsProvenance('Screener.in', '', scr?.epsTtmCurr);
+  const epsTtmPrevProvenance = makeEpsProvenance('Screener.in', '', scr?.epsTtmPrev);
 
   // Prefer Screener D/E & IC when valid on matching basis; supplement with XBRL only when basis aligns
   const useXbrlDe =
