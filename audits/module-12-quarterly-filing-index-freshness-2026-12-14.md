@@ -429,3 +429,44 @@ A deeper trace of `fetchTrustedIndianFundamentals` shows that the previous blank
 - **WARNING — earlier audit correction:** EPS current/previous provenance is populated in the refresh constructor; the real gap is that provenance is too shallow and ignored by the UI verification gate, not universally absent.
 
 Read-only audit. No code, UI, tests, scanner rules, thresholds, CI, PR, merge or Google AI Studio sync changed or run. Existing tests were inspected but not executed.
+
+
+## BSE/NSE EPS revision, basis and Basic-vs-Diluted audit (2026-12-14)
+
+### NSE filing revision ordering
+
+- `XbrlFiling` carries publication date/status, financial period end, filing description, URL and retrieval timestamp. Revision status is inferred from text in `filingDescription`; there is no dedicated normalized revision ID/status or supersedes link in this model.
+- `sortNseXbrlFilings` sorts first by effective publication date (falling back to period end), then only reorders explicitly labelled Original/Revision entries inside an identical effective-date + period-end + basis group. For an exact tie, Revision wins.
+- Existing tests cover same-date/same-period/same-basis Revision over Original, and that a revision for an older period cannot outrank a newer period. They do not cover differing publication dates where a later-published Original and earlier-published Revision refer to the same quarter, unlabelled amendments, multiple revisions, or revision parsing variants.
+- The fetch path chooses one latest filing for the desired basis and parses it. It does not iterate backward to the last valid filing when the newest selected revision fails parsing; the refresh path can retain the previous cached record when all new sources fail, but it does not expose a field-level reason that the newer revision was rejected.
+
+### NSE EPS taxonomy ambiguity
+
+- The EPS regex accepts four tag families in one combined expression: diluted/basic and continuing/continuing-plus-discontinued earnings per share.
+- `readTagByCtx` keeps the first matching numeric fact for each context ID (`!out.has(ctx)`). The parser does not maintain separate Basic EPS and Diluted EPS maps, does not declare a deterministic preference, and does not expose which EPS taxonomy tag supplied the value.
+- Therefore, if both Basic and Diluted EPS facts exist for the same context, the selected value depends on XML fact order. This is not a reliable accounting selection rule and can silently change with filing serialization order.
+- The parser also does not inspect the XBRL unitRef/share unit metadata for EPS in this code path, nor does the returned EPS carry tag name, context ID, unit, decimals, or calculation basis.
+
+### Reporting-basis and context integrity
+
+- Filing basis is inferred from the filing description and/or a `NatureOfReportStandaloneConsolidated` fact. The selected filing basis is checked against the Screener desired basis before its EPS is eligible for profile-level selection.
+- However, the XBRL context parser records only context ID, start/end/instant and duration days. It does not parse entity identifier or explicit dimensional members from the context. EPS fact matching is by context ID only.
+- Thus the code does not independently prove that the chosen EPS context is the intended entity/dimensional scope within the filing; the filing-level description alone is not a substitute for context-level dimensional validation.
+- The quarter selection takes the first suitable 75–105 day context, preferring context ID `OneD` if present. If several valid quarter contexts exist, there is no explicit rule to bind the current-quarter EPS to the filing period end plus the exact required dimensions.
+
+### BSE evidence limitations
+
+- The inspected BSE path reads `TabResults_New` and looks for a row titled exactly `EPS`, using `v1` and `v2`; it records the two displayed period headings and a textual filing reference.
+- It does not collect a per-filing official URL, filing ID, publication timestamp, revision status, audit status, or Basic/Diluted tag definition in the returned `BseOfficialData` structure.
+- BSE filing evidence is currently considered present if either EPS current/previous is non-null or an EPS current-period date exists. This is narrow EPS evidence, not proof that a full multi-quarter official filing history was collected.
+- The inspected BSE path therefore cannot establish revision lineage or independently prove whether its EPS row is basic or diluted.
+
+### Severity
+
+- **BLOCKER — Basic/Diluted EPS selection is XML-order dependent:** no separate maps or deterministic selection policy.
+- **BLOCKER — no per-fact EPS taxonomy/unit/context provenance:** a numeric EPS cannot be audited back to its exact XBRL fact and accounting meaning.
+- **BLOCKER — XBRL dimensional context is not validated:** entity/dimension scope is not parsed before accepting EPS.
+- **WARNING — BSE revision lineage is not auditable:** BSE TabResults EPS response currently yields a period pair and generated reference, not a per-filing revision/provenance record.
+- **WARNING — revision tests are narrow:** current tests protect the exact same-date tie case but not the broader revision scenarios above.
+
+Read-only audit. No code, UI, tests, scanner rules, thresholds, CI, PR, merge or Google AI Studio sync changed or run. Tests were inspected, not executed.
