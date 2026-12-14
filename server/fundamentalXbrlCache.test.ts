@@ -138,10 +138,25 @@ describe('NSE XBRL revision precedence', () => {
     const standalone = filing({ filingDescription: 'Test Limited Revision Standalone Un-Audited' });
     assert.deepEqual(sortNseXbrlFilings([consolidated, standalone]), [consolidated, standalone]);
   });
-});
+
 
   it('preserves input order when one filing has no explicit Original/Revision label', () => {
     const unlabelled = filing({ filingDescription: 'Test Limited Consolidated Un-Audited' });
     const original = filing({ filingDescription: 'Test Limited Original Consolidated Un-Audited' });
     assert.deepEqual(sortNseXbrlFilings([unlabelled, original]), [unlabelled, original]);
   });
+
+  it('keeps a different period in place while prioritizing a same-period revision', () => {
+    const original = filing({ filingDescription: 'Test Limited Original Consolidated Un-Audited' });
+    const otherPeriod = filing({ financialPeriodEnd: '2026-06-30' });
+    const revision = filing({ filingDescription: 'Test Limited Revision Consolidated Un-Audited' });
+    assert.deepEqual(sortNseXbrlFilings([original, otherPeriod, revision]), [revision, otherPeriod, original]);
+  });
+
+  it('preserves an unlabelled filing slot while prioritizing labelled revisions', () => {
+    const original = filing({ filingDescription: 'Test Limited Original Consolidated Un-Audited' });
+    const unlabelled = filing({ filingDescription: 'Test Limited Consolidated Un-Audited' });
+    const revision = filing({ filingDescription: 'Test Limited Revision Consolidated Un-Audited' });
+    assert.deepEqual(sortNseXbrlFilings([original, unlabelled, revision]), [revision, unlabelled, original]);
+  });
+});
