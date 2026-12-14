@@ -699,3 +699,38 @@ Audit-only documentation update. No application code, UI, scanner thresholds/sel
 Source and test inspection only. No test execution, GitHub workflow run, restore of live cache files, application code/UI change, selection-rule change, PR, merge, or Google AI Studio sync was performed.
 
 Audit-only documentation update. Scanner thresholds and selection logic remain untouched.
+
+## Fundamental Vault per-symbol quarterly coverage and missing-quarter reporting audit (2026-12-15)
+
+### Coverage calculation actually used
+
+- `evaluateStrongFundamentalGate()` takes `input.quarterlyHistory.slice(-4)`. `quartersEvaluated` is the resulting array length, not a count of distinct quarter-end dates. It does not validate unique periods, exact three-month duration, matching reporting basis, filing references, source quality per quarter, revision selection, or completeness of Sales / Operating Profit / OPM / PAT / EPS before using the rows.
+- Both financial and non-financial gate branches apply their “4Q consistent profitability” check only when this array length is at least four. The check counts rows with finite positive `netProfitCr`; four duplicate dates or mixed-basis rows can therefore satisfy the row-count precondition. Fewer than four rows do not create a missing-quarter rule in this gate; the profitability check is simply skipped.
+- In the Vault report builder, `hasDeep4Q` is only `quarterlyHistory.length >= 4`. `deepVerifiedCount` increments when the profile has a broadly trusted source label and that length condition. It does not require official filing evidence for each quarter, distinct quarter dates, or complete quarter metrics.
+- `missingVerifiedCount` increments only when `gate.hasValidSource` is false. A symbol with a trusted source label but zero, one, two, or three quarterly rows is not included in this “missing verified” counter. Consequently `deepVerifiedCount + missingVerifiedCount` does not reconcile to the liquid universe, and the remainder is not explicitly named as partial-quarter coverage.
+- The returned `FundamentalVaultEntry` exposes only the boolean `hasDeep4Q`, not actual quarter count, quarter-end dates, missing periods, source/basis per quarter, or a reason for an incomplete history. `FundamentalVaultSummary` has aggregate counters but no coverage buckets for 0/1/2/3/4 unique verified quarters and no per-symbol missing-quarter list.
+
+### UI/report visibility
+
+- The inspected `FundamentalAuditTable.tsx` is a separate metric-evidence/freshness audit view. Its CSV columns include reporting basis, filing counts, latest filing date, freshness, data availability and metric audit status, but no quarterly-history count, distinct quarter dates, or missing-quarter fields.
+- The Vault summary contract and row type likewise provide no fields from which a UI can reliably render exact missing quarters. A generic “4Q” boolean cannot tell the operator whether the missing quarter is the oldest/newest quarter, whether dates are duplicated, or whether all rows use one reporting basis.
+- The current report can therefore display a symbol as having “deep 4Q” from array length alone while the report cannot explain which four quarters were checked. It also cannot reliably distinguish “no filing found” from “source trusted but quarterly series incomplete” at the per-symbol summary level.
+
+### Test coverage inspected
+
+- `fundamentalVault.test.ts` has a synthetic four-row quarterly history used to exercise the profitability gate and a one-row history in a separate seeded-cache scenario. The inspected tests do not assert that duplicate quarter dates are rejected, that mixed standalone/consolidated histories are rejected, that missing exact quarter ends are enumerated, or that trusted-source records with fewer than four rows appear in a partial/missing coverage bucket.
+- `fundamentalRefreshCandidates.ts` selects a small technical-first refresh queue (default four candidates) before official fundamentals are complete. That queue is not an all-liquid-universe quarterly coverage collector and does not supply missing-quarter reporting; final allocation gates remain separate and were not changed.
+
+### Severity
+
+- **BLOCKER — false 4Q coverage can be counted:** row-array length is treated as four-quarter coverage without distinct period or per-quarter filing validation.
+- **BLOCKER — trusted-but-incomplete symbols disappear from the missing counter:** the aggregate missing count is based on source-label trust, not quarterly completeness.
+- **BLOCKER — no exact missing-quarter report:** neither the Vault row contract nor the summary contract exposes the dates and provenance needed to identify which quarters are missing or invalid.
+- **WARNING — profitability check silently skips under-four-row histories:** no explicit missing-quarter status is added by this gate when fewer than four rows exist.
+- **WARNING — current tests do not protect these coverage semantics:** duplicate-date, mixed-basis, missing-quarter and trusted-source/incomplete-history cases were not found in the inspected Vault tests.
+
+### Recommended audit disposition (no implementation in this phase)
+
+Before any “3–4 quarters covered” claim is trusted, the eventual implementation should calculate coverage from distinct quarter-end dates after choosing one consistent reporting basis and the correct latest filing/revision for each exact quarter. Each quarter should retain its own source filing reference, publication/revision metadata, duration and metric completeness status. The report should expose per-symbol valid-quarter count plus exact missing/invalid quarter dates, and aggregate 0/1/2/3/4+ buckets whose totals reconcile to the selected universe. Do not treat this recommendation as a code change or permission to alter scanner selection logic.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
