@@ -1810,6 +1810,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     debtToEquity === null &&
     interestCoverage === null &&
     revenueGrowthPct === null &&
+    profitGrowthPct === null &&
     roePct === null
   ) {
     return null;
