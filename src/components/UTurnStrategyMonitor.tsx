@@ -1897,7 +1897,19 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
               )}
 
               <label className="block">
-                <span className="block text-slate-500 mb-1">Effective TTM EPS (₹)</span>
+                <span className="block text-slate-500 mb-1">
+                  Effective EPS (₹) — {topData?.effectiveEpsBasis === 'MANUAL_OVERRIDE'
+                    ? 'Manual override'
+                    : topData?.effectiveEpsBasis === 'TWO_QUARTER_ANNUALIZED'
+                      ? '2-quarter annualized'
+                      : topData?.effectiveEpsBasis === 'REPORTED_TTM'
+                        ? 'Reported TTM'
+                        : topData?.effectiveEpsBasis === 'LATEST_QUARTER_ANNUALIZED'
+                          ? '1-quarter annualized'
+                          : topData?.effectiveEpsBasis === 'UNAVAILABLE'
+                            ? 'Unavailable'
+                            : 'basis pending'}
+                </span>
                 <input
                   type="number"
                   step="0.05"
@@ -1940,7 +1952,7 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Live TTM EPS / PE
+                  Reset to automatic EPS / PE
                 </button>
               )}
             </div>
