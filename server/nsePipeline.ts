@@ -155,7 +155,6 @@ import type {
   StockDetailData,
   SwingTier,
   TurnaroundTopEvaluation,
-  EpsPairProvenance,
   UTurnEvaluation,
   UTurnStatus,
   XbrlFiling,
