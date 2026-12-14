@@ -643,3 +643,29 @@ This remains a source-code audit note only. Test files for these exact error/fal
 ### Validation status
 
 Source inspection only. No deliberate corruption/recovery test, concurrent multi-process test, backup restore test, app code change, test execution, CI, PR, merge, or Google AI Studio sync was performed. This audit records existing behavior and gaps; scanner selection rules and thresholds remain untouched.
+
+
+## Fundamental cache corruption and restore test-coverage audit (continued, 2026-12-15)
+
+### Test inventory inspected
+
+- The recursive repository tree contains `server/fundamentalVault.test.ts`, `server/fundamentalXbrlCache.test.ts`, and `server/indianFundamentalsXbrl.test.ts`; no `filePersistence.test.ts` or dedicated live-override restore test file was present in the inspected tree.
+- `server/fundamentalVault.test.ts` exercises normal cache seeding/preservation and fundamental override upserts (including official result-date upgrade behavior). The inspected test file does not contain assertions for corrupt primary JSON, valid/invalid `.bak` fallback, both files corrupt, malformed per-symbol records, failed backup copy, interrupted temp writes, or cross-process writer races.
+- The package test script includes `server/*.test.ts`, `server/services/*.test.ts`, `src/utils/*.test.ts`, and `tests/*.test.ts`. The tree inventory found no test specifically targeting `filePersistence.ts` recovery semantics. This is a repository-tree/test-inventory observation, not a claim that every possible test mechanism is absent.
+
+### Recovery behavior implications
+
+- Because `loadLiveFundamentalOverrides` opts into a top-level object validator only and does not request `throwOnCorruptWithoutBackup`, callers cannot distinguish “store absent/empty” from “primary and backup both unreadable” from this function's return value alone.
+- `upsertAndSaveFundamentalOverrides` is stricter during read-modify-write: it requests `throwOnCorruptWithoutBackup: true`, so a non-empty corrupt primary without a valid backup stops the write instead of overwriting with an empty map.
+- A valid backup can be read as fallback, but the inspected helper does not itself repair/rewrite the primary from that backup. Subsequent writes may create a new backup from the still-corrupt primary only if validation passes; invalid primary is deliberately not copied. Thus automatic read fallback is not the same as a completed restore operation.
+- A syntactically valid object with invalid record values can pass the current shallow validator and therefore is not necessarily caught by JSON parse/backup recovery.
+
+### Severity and verification status
+
+- **WARNING — no focused persistence recovery regression suite found:** critical primary/backup corruption paths are not directly covered by a dedicated test file in the inspected tree.
+- **WARNING — recovery state is not observable to ordinary readers:** the load helper returns a map/fallback without exposing whether the primary or backup supplied it, or whether both failed.
+- **WARNING — fallback read does not constitute primary restoration:** the inspected helper returns backup content but does not repair the primary file or report a restore event.
+- **WARNING — malformed records can survive parse validation:** top-level object validation is insufficient to guarantee usable symbol records or valid quarter arrays.
+- **NOT RUN:** no tests were executed in this audit step; no runtime fault injection or filesystem corruption was performed.
+
+Audit-only documentation update. No application code, UI, scanner thresholds/selection logic, tests, CI, PR, merge, or Google AI Studio sync changed or run.
