@@ -35,10 +35,7 @@ describe('EPS pair provenance merge', () => {
     assert.equal(mergeEpsPairProvenance(false, undefined, false, undefined), undefined);
   });
 
-  it('does not claim a refresh when incoming provenance is missing', () => {
-    assert.deepEqual(mergeEpsPairProvenance(true, undefined, true, previous), {
-      ...previous,
-      status: 'RETAINED',
-    });
+  it('does not misattribute a new value to the previous source when incoming provenance is missing', () => {
+    assert.equal(mergeEpsPairProvenance(true, undefined, true, previous), undefined);
   });
 });
