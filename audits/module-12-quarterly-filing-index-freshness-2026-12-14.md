@@ -772,3 +772,56 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 Keep the current Audit UI's filing/freshness fields clearly distinct from quarterly coverage. When implementation is authorized, expose a separate quarterly-coverage contract derived from validated unique quarter ends and per-quarter provenance, including valid count, exact dates, missing/invalid dates and consistent basis. Rename the XBRL count label to “Filing index rows” or otherwise explicitly state that it is not quarter count. Coverage summary should be computed for the full configured ₹5Cr+ liquid universe, not inferred from the tiered swing audit list. No code/UI or stock-selection changes were made in this audit.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+## Quarterly History ingestion, period normalization and merge audit (2026-12-15)
+
+### Screener quarter-header normalization
+
+- `periodHeaderToIso()` in `server/indianFundamentals.ts` converts a month/year header to that month's final calendar day. It accepts a broad month set, not only fiscal-quarter ends, and does not return a period type or duration.
+- Its documented accepted pattern includes annotated headers such as `Mar 2009 18m`; the parser strips/ignores the duration annotation and returns `2009-03-31`. Therefore a multi-period/18-month column can enter the quarterly-history path as if it were a quarter. Similar accepted month/year labels are not checked for exact three-month duration.
+- The parser also accepts any calendar month. It does not validate that the header represents a recognized quarter end, nor distinguish a true quarter from a half-year, nine-month, annual or other cumulative statement period where the header happens to be month/year.
+- The parser does not normalize duplicate headers to a single unique quarter. In the quarterly parser, each valid header column is retained independently; sorting by ISO date does not deduplicate repeated period ends.
+
+### Quarterly table extraction and basis assignment
+
+- `fetchScreenerFullData()` prefers the consolidated URL and falls back to standalone when it cannot find usable P&L/quarter data. This chooses a page-level basis, not a validated basis for every individual quarter column.
+- The quarter parser builds `validQCols` from every header for which `periodHeaderToIso()` returns a date, then takes the last eight columns before mapping. It does not filter each header by its own `(S)` / `(C)` marker or verify exact quarter duration.
+- The resulting quarterly rows are assigned one profile-level `reportingBasis`. That value is inferred from the resolved page URL plus whether any standalone-tagged header exists in the quarterly/P&L tables. A table containing mixed per-column basis annotations can therefore be represented under one global basis while its columns are not individually filtered to that basis.
+- Rows are dropped only when Sales, Operating Profit, Net Profit and EPS are all null. OPM alone does not preserve a row. This means the output is a partial-metric series, not proof that each quarter contains all required financial metrics.
+- Quarter-level source is set to the generic `Screener.in (Secondary)` label and basis is copied from the profile. The row contract does not retain the original header, source URL, retrieval time, filing identifier, publication date, revision, audit status, units/scale or duration as structured per-quarter provenance (the display label is retained, but is not a filing reference).
+
+### Fundamental-service mapping
+
+- `mapScreenerToIndianPayload()` maps records with a parseable date, excludes labels matching TTM/12M/9M/6M/3M/FY prefixes, sorts by date and original input index, then filters to the latest record's standalone/consolidated marker before taking up to eight rows.
+- This is a useful basis-marker filter for that mapper, but it does not validate unique quarter ends or exact three-month duration. A label such as `Mar 2009 18m` is not caught by the aggregate-prefix exclusion and can still be treated as a dated quarterly record.
+- Same-date duplicate records remain in the sorted array. They can occupy multiple of the last-eight slots and can contribute multiple times to the last-four EPS sum. The 60–125 day prior-quarter lookup reduces some bad matches but does not establish a complete, unique four-quarter sequence.
+- The quarterly history mapping drops rows only when Sales, Operating Profit, Net Profit and EPS are all null; it retains rows with any one of these values. OPM can be derived from Operating Profit / Sales, but missing metrics are not explicitly marked as incomplete.
+- `findYoYPrevQuarter()` and prior-quarter matching compare dates within day windows; neither checks a canonical quarter sequence or a filing's actual duration.
+
+### Merge and persistence behavior
+
+- In `server/services/fundamentalService.ts`, when a fresh payload has no quarterly history, the existing history is retained only when the profile-level basis is compatible. When fresh history exists, it replaces the prior array; it is not merged by quarter end, revision or source quality. A shorter fresh series can therefore discard older valid quarters, while an empty/failed extraction can preserve an older series without a per-quarter stale marker.
+- In `server/nsePipeline.ts`, the in-memory/cache merge likewise chooses a non-empty incoming `quarterlyHistory` array wholesale, otherwise it keeps the prior array. This is array replacement/fallback, not quarter-keyed reconciliation. The profile-level basis compatibility check can also accept UNKNOWN basis, as recorded in the earlier audit.
+- Consequently, a payload timestamp or profile refresh can coexist with retained older quarterly rows, and the model cannot tell the UI which individual rows were refreshed versus carried forward. A non-empty but incomplete new series may replace a more complete old series.
+
+### Tests inspected
+
+- `server/fundamentalProvenance.test.ts` exercises `mapScreenerToIndianPayload()` with synthetic Screener fixtures and checks source/basis/period evidence for selected metrics. The inspected tests do not cover `periodHeaderToIso()` rejecting 18-month, 9M, 6M, arbitrary-month or malformed quarter labels; duplicate quarter-end headers; mixed per-column S/C basis; or incomplete quarter metric rows.
+- The inspected test inventory did not identify a dedicated `indianFundamentals.test.ts` or `fundamentalService.test.ts` file. The provenance test does not assert the complete eight-row quarterly-history output under duplicate, mixed-basis or multi-duration fixtures.
+- No test was run during this source-inspection audit.
+
+### Severity
+
+- **BLOCKER — period type/duration is not validated:** a month/year header with an 18-month annotation can be normalized to a month-end date and admitted as a quarterly row.
+- **BLOCKER — duplicate period ends can inflate depth and EPS sums:** the ingestion path does not deduplicate by quarter-end before slicing or TTM EPS aggregation.
+- **BLOCKER — per-column reporting basis is not enforced in the Indian fundamentals parser:** page-level/global basis assignment can mislabel or combine mixed S/C columns.
+- **WARNING — metric completeness is not represented:** rows with only one primary metric survive, and OPM-only rows are discarded; neither outcome exposes an explicit per-quarter completeness status.
+- **WARNING — source refresh is not quarter-keyed:** fresh non-empty history replaces the old array; empty history preserves old rows. There is no per-quarter revision selection or refreshed/stale provenance.
+- **WARNING — tests do not protect the critical edge cases:** period duration, duplicates, mixed basis and exact-quarter completeness are not covered by the inspected tests.
+
+### Recommended disposition (audit only)
+
+When implementation is authorized, normalize each source header into a typed period record (quarter-end, exact duration, fiscal-quarter identity, standalone/consolidated basis, original label). Admit only exact three-month quarters into quarterly coverage; explicitly reject or separately classify 6M/9M/12M/18M and unknown-duration records. Deduplicate by fiscal period and basis after selecting the latest valid filing/revision. Merge histories by canonical quarter key with per-quarter source, filing reference, publication/retrieval dates and completeness status. Keep missing metrics explicit and do not count a row as a verified quarter solely because one numeric field exists. Add regression fixtures for duplicate dates, mixed basis, 18M/9M/6M labels, gaps, partial metrics and shorter/empty refresh behavior.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
