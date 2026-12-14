@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildFundamentalBatchRefreshNotice } from './fundamentalRefreshNotice.ts';
+import { buildFundamentalBatchRefreshNotice, canStartFundamentalRefresh } from './fundamentalRefreshNotice.ts';
 
 test('all-current no-op batch is successful rather than an error', () => {
   const notice = buildFundamentalBatchRefreshNotice({
@@ -40,4 +40,15 @@ test('batch refresh with no failures is successful', () => {
   });
   assert.equal(notice.tone, 'ok');
   assert.match(notice.text, /2\/2 symbols/);
+});
+
+
+test('refresh action remains available when the scan has no final allocations', () => {
+  assert.equal(canStartFundamentalRefresh(false, false), true);
+});
+
+test('refresh action is disabled only while loading or another refresh is active', () => {
+  assert.equal(canStartFundamentalRefresh(true, false), false);
+  assert.equal(canStartFundamentalRefresh(false, true), false);
+  assert.equal(canStartFundamentalRefresh(true, true), false);
 });
