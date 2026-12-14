@@ -1317,8 +1317,10 @@ export class NsePipelineEngine {
       epsCurrPeriod: '',
       epsTtmPrev: null,
       epsTtmCurr: null,
-      epsQuarterlyProvenance: undefined,
-      epsTtmProvenance: undefined,
+      epsPrevProvenance: undefined,
+      epsCurrProvenance: undefined,
+      epsTtmPrevProvenance: undefined,
+      epsTtmCurrProvenance: undefined,
       quarterlyHistory: undefined,
       isEarningsDateEstimate: undefined,
       resultDateStatus: 'UNAVAILABLE',
@@ -1737,17 +1739,29 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
-        epsQuarterlyProvenance: mergeEpsPairProvenance(
-          (rec.epsCurr !== null && rec.epsCurr !== undefined) || (rec.epsPrev !== null && rec.epsPrev !== undefined),
-          rec.epsQuarterlyProvenance,
-          baseForMetrics.epsCurr !== null || baseForMetrics.epsPrev !== null,
-          baseForMetrics.epsQuarterlyProvenance,
+        epsPrevProvenance: mergeEpsPairProvenance(
+          rec.epsPrev !== null && rec.epsPrev !== undefined,
+          rec.epsPrevProvenance,
+          baseForMetrics.epsPrev !== null,
+          baseForMetrics.epsPrevProvenance,
         ),
-        epsTtmProvenance: mergeEpsPairProvenance(
-          (rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined) || (rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined),
-          rec.epsTtmProvenance,
-          baseForMetrics.epsTtmCurr !== null || baseForMetrics.epsTtmPrev !== null,
-          baseForMetrics.epsTtmProvenance,
+        epsCurrProvenance: mergeEpsPairProvenance(
+          rec.epsCurr !== null && rec.epsCurr !== undefined,
+          rec.epsCurrProvenance,
+          baseForMetrics.epsCurr !== null,
+          baseForMetrics.epsCurrProvenance,
+        ),
+        epsTtmPrevProvenance: mergeEpsPairProvenance(
+          rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
+          rec.epsTtmPrevProvenance,
+          baseForMetrics.epsTtmPrev !== null,
+          baseForMetrics.epsTtmPrevProvenance,
+        ),
+        epsTtmCurrProvenance: mergeEpsPairProvenance(
+          rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined,
+          rec.epsTtmCurrProvenance,
+          baseForMetrics.epsTtmCurr !== null,
+          baseForMetrics.epsTtmCurrProvenance,
         ),
         firstTradeDateIso: rec.firstTradeDateIso || existing.firstTradeDateIso,
         nextEarningsDate:
@@ -1922,17 +1936,29 @@ export class NsePipelineEngine {
         epsCurrPeriod: rec.epsCurrPeriod || baseForMetrics.epsCurrPeriod,
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
-        epsQuarterlyProvenance: mergeEpsPairProvenance(
-          (rec.epsCurr !== null && rec.epsCurr !== undefined) || (rec.epsPrev !== null && rec.epsPrev !== undefined),
-          rec.epsQuarterlyProvenance,
-          baseForMetrics.epsCurr !== null || baseForMetrics.epsPrev !== null,
-          baseForMetrics.epsQuarterlyProvenance,
+        epsPrevProvenance: mergeEpsPairProvenance(
+          rec.epsPrev !== null && rec.epsPrev !== undefined,
+          rec.epsPrevProvenance,
+          baseForMetrics.epsPrev !== null,
+          baseForMetrics.epsPrevProvenance,
         ),
-        epsTtmProvenance: mergeEpsPairProvenance(
-          (rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined) || (rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined),
-          rec.epsTtmProvenance,
-          baseForMetrics.epsTtmCurr !== null || baseForMetrics.epsTtmPrev !== null,
-          baseForMetrics.epsTtmProvenance,
+        epsCurrProvenance: mergeEpsPairProvenance(
+          rec.epsCurr !== null && rec.epsCurr !== undefined,
+          rec.epsCurrProvenance,
+          baseForMetrics.epsCurr !== null,
+          baseForMetrics.epsCurrProvenance,
+        ),
+        epsTtmPrevProvenance: mergeEpsPairProvenance(
+          rec.epsTtmPrev !== null && rec.epsTtmPrev !== undefined,
+          rec.epsTtmPrevProvenance,
+          baseForMetrics.epsTtmPrev !== null,
+          baseForMetrics.epsTtmPrevProvenance,
+        ),
+        epsTtmCurrProvenance: mergeEpsPairProvenance(
+          rec.epsTtmCurr !== null && rec.epsTtmCurr !== undefined,
+          rec.epsTtmCurrProvenance,
+          baseForMetrics.epsTtmCurr !== null,
+          baseForMetrics.epsTtmCurrProvenance,
         ),
         metricEvidence:
           rec.metricEvidence || baseForMetrics.metricEvidence
