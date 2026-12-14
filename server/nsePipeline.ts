@@ -17,6 +17,7 @@ import { loadIndianFundamentalsCache } from './indianFundamentals.ts';
 import { mergeEpsFieldProvenance } from './epsProvenance.ts';
 import {
   evaluateTurnaroundTopConfirmation,
+  hasAutomaticTurnaroundTopEligibility,
   evaluateUTurnConfirmation,
   type TurnaroundTopOptions,
   type UTurnOptions,
@@ -4893,17 +4894,12 @@ export class NsePipelineEngine {
         liquidityPass,
       });
 
-      const hasEpsJump =
-        fund?.epsPrev !== null &&
-        fund?.epsPrev !== undefined &&
-        fund?.epsCurr !== null &&
-        fund?.epsCurr !== undefined &&
-        fund.epsCurr > fund.epsPrev &&
-        fund.epsTtmCurr !== null &&
-        fund.epsTtmCurr !== undefined &&
-        fund.epsTtmCurr > 0 &&
-        fund.trailingPE !== null &&
-        fund.trailingPE > 0;
+      const hasEpsJump = hasAutomaticTurnaroundTopEligibility({
+        epsQPrev: fund?.epsPrev ?? null,
+        epsQCurr: fund?.epsCurr ?? null,
+        epsTtmCurr: fund?.epsTtmCurr ?? null,
+        liveTrailingPE: fund?.trailingPE ?? null,
+      });
 
       const topTurnEval = hasEpsJump
         ? evaluateTurnaroundTopConfirmation(history, {

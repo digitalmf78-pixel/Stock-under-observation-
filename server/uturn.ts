@@ -771,6 +771,30 @@ export function evaluateUTurnConfirmation(
   };
 }
 
+export function hasAutomaticTurnaroundTopEligibility(
+  options: Pick<TurnaroundTopOptions, 'epsQPrev' | 'epsQCurr' | 'epsTtmCurr' | 'liveTrailingPE'>
+): boolean {
+  const prev = options.epsQPrev;
+  const curr = options.epsQCurr;
+  if (typeof prev !== 'number' || !Number.isFinite(prev) ||
+      typeof curr !== 'number' || !Number.isFinite(curr) || curr <= prev) return false;
+  const twoQuarterAnnualized = (prev + curr) * 2;
+  const latestQuarterAnnualized = curr * 4;
+  const reportedTtm = options.epsTtmCurr;
+  const effectiveEps =
+    Number.isFinite(twoQuarterAnnualized) && twoQuarterAnnualized > 0
+      ? twoQuarterAnnualized
+      : typeof reportedTtm === 'number' && Number.isFinite(reportedTtm) && reportedTtm > 0
+        ? reportedTtm
+        : Number.isFinite(latestQuarterAnnualized) && latestQuarterAnnualized > 0
+          ? latestQuarterAnnualized
+          : null;
+  return effectiveEps !== null &&
+    typeof options.liveTrailingPE === 'number' &&
+    Number.isFinite(options.liveTrailingPE) &&
+    options.liveTrailingPE > 0;
+}
+
 export interface TurnaroundTopOptions {
   symbol?: string;
   epsQPrev?: number | null;
