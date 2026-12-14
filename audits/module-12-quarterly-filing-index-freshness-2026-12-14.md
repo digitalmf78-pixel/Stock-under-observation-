@@ -825,3 +825,43 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 When implementation is authorized, normalize each source header into a typed period record (quarter-end, exact duration, fiscal-quarter identity, standalone/consolidated basis, original label). Admit only exact three-month quarters into quarterly coverage; explicitly reject or separately classify 6M/9M/12M/18M and unknown-duration records. Deduplicate by fiscal period and basis after selecting the latest valid filing/revision. Merge histories by canonical quarter key with per-quarter source, filing reference, publication/retrieval dates and completeness status. Keep missing metrics explicit and do not count a row as a verified quarter solely because one numeric field exists. Add regression fixtures for duplicate dates, mixed basis, 18M/9M/6M labels, gaps, partial metrics and shorter/empty refresh behavior.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+## Regression-test coverage and NSE XBRL period mapping follow-up (2026-12-15)
+
+### Test coverage actually present
+
+- `server/fundamentalProvenance.test.ts` includes synthetic Screener mapping and source/basis/period assertions, EPS source selection tests, and override-dataset integrity checks. The EPS source tests cover newest-period selection, same-source current/prior EPS pairing, invalid ISO dates and non-finite EPS.
+- The inspected test file does not include regression fixtures for the quarter-header parser's annotated 18M/9M/6M/TTM cases, duplicate period ends, mixed standalone/consolidated columns, incomplete quarterly rows, or history replacement/fallback behavior.
+- The repository paths `server/indianFundamentals.test.ts` and `server/services/fundamentalService.test.ts` were not found on the audited branch. The existing provenance tests therefore do not demonstrate those parser and merge edge cases are protected.
+- No tests were executed in this source-only pass; findings describe inspected test source, not a test-run result.
+
+### NSE XBRL period handling
+
+- The NSE XBRL parser in `server/indianFundamentals.ts` extracts XBRL contexts with startDate/endDate/instant and computes inclusive duration days.
+- It selects contexts with start and end dates and duration 75–105 days, and requires Revenue, PAT or EPS facts for the context. This is a meaningful single-quarter duration filter and is stricter than the Screener month-header parser.
+- However, it only parses the filing passed to the function and returns a single current-quarter EPS plus a prior-quarter EPS where available; it does not build or persist a verified multi-quarter XBRL history. The presence of multiple contexts inside one filing is not evidence of a durable 3–4 quarter filing series.
+- The quarter context selection prefers context ID `OneD` if present, otherwise the first sorted qualifying context. The inspected logic does not validate the context's entity identifier or dimensional members before choosing it. It also does not retain a per-quarter context/fact provenance object in the returned quarterly history contract.
+- The EPS fact regex combines Basic and Diluted concepts, and continuing-only with continuing-and-discontinued concepts into one map. `readTagByCtx()` keeps only the first matching value for a context. If a filing contains multiple EPS concepts for the same context, the selected EPS depends on XML fact order rather than an explicit Basic/Diluted and continuing/discontinued policy.
+- The parser reads only the prefixed `xbrli:context`, `xbrli:startDate`, `xbrli:endDate` and listed taxonomy prefixes. Namespace-prefix variations or facts outside those exact patterns may not be recognized; no corresponding parser regression fixtures were found in the inspected test file.
+- The NSE XBRL path's quarter-duration filter does not resolve the separate issue in the Screener path: Screener month/year labels still do not carry reliable start dates or exact duration into the quarter history contract.
+
+### BSE/NSE evidence boundary
+
+- In the inspected quarter-history model, official NSE XBRL is used as a single-filing metric probe / evidence source, not as an aggregated quarter-by-quarter history collector.
+- The BSE integration reviewed in the earlier audit likewise verifies/probes filing evidence and EPS/metric overrides; no evidence was found in the inspected mapping path of a BSE multi-quarter history collector that returns four independently period-validated quarterly rows with filing references.
+- Therefore neither the NSE filing-index row count nor a single BSE/NSE filing verification should be interpreted as verified 3–4 quarter history coverage.
+
+### Additional severity
+
+- **BLOCKER — NSE XBRL EPS concept ambiguity:** Basic/Diluted and continuing/discontinued EPS facts share one map; first XML fact wins for a context.
+- **BLOCKER — NSE XBRL is not a 3–4 quarter history source in the inspected path:** one filing probe and one current/prior EPS result do not establish a multi-quarter evidence set.
+- **WARNING — XBRL context identity is under-validated:** the parser selects by date/duration and fact presence without checking entity/dimensional context in the inspected code.
+- **WARNING — parser regressions are not covered by the inspected tests:** no tests found for XBRL context duration, multiple EPS concepts, namespace variation, or cross-filing quarter history.
+- **QUALIFICATION — NSE duration filtering does exist:** do not characterize all official XBRL period handling as absent. The 75–105 day context filter is present; the gap is concept/context correctness and multi-quarter history/provenance.
+
+### Recommended disposition (audit only)
+
+When implementation is authorized, add parser-level fixtures for XBRL contexts (exact quarter, half-year, annual, duplicate contexts, entity/dimension mismatch, multiple EPS concepts, namespace-prefix variants). Keep Basic vs Diluted and continuing vs discontinued facts distinct; choose a documented concept policy and reject ambiguous context matches. Treat NSE/BSE filing probes as per-filing evidence until a multi-quarter collector can prove unique period ends, exact duration, same basis, revision selection and per-quarter filing provenance. Add Screener header tests and merge tests described in the preceding section.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
