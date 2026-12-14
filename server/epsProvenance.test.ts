@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { mergeEpsPairProvenance } from './epsProvenance.ts';
-import type { EpsPairProvenance } from '../src/types/trading.ts';
+import { mergeEpsFieldProvenance } from './epsProvenance.ts';
+import type { EpsFieldProvenance } from '../src/types/trading.ts';
 
-const previous: EpsPairProvenance = {
+const previous: EpsFieldProvenance = {
   source: 'BSE Official Filing',
   reportingPeriod: '2026-06-30',
   priorPeriod: '2025-06-30',
@@ -11,7 +11,7 @@ const previous: EpsPairProvenance = {
   status: 'REFRESHED',
 };
 
-const incoming: EpsPairProvenance = {
+const incoming: EpsFieldProvenance = {
   source: 'NSE XBRL',
   reportingPeriod: '2026-09-30',
   priorPeriod: '2025-09-30',
@@ -21,21 +21,21 @@ const incoming: EpsPairProvenance = {
 
 describe('EPS pair provenance merge', () => {
   it('uses the incoming source and retrieval time when EPS is refreshed', () => {
-    assert.deepEqual(mergeEpsPairProvenance(true, incoming, true, previous), incoming);
+    assert.deepEqual(mergeEpsFieldProvenance(true, incoming, true, previous), incoming);
   });
 
   it('keeps the original source and field timestamp when the value is retained', () => {
-    assert.deepEqual(mergeEpsPairProvenance(false, undefined, true, previous), {
+    assert.deepEqual(mergeEpsFieldProvenance(false, undefined, true, previous), {
       ...previous,
       status: 'RETAINED',
     });
   });
 
   it('does not fabricate provenance when neither incoming nor retained EPS exists', () => {
-    assert.equal(mergeEpsPairProvenance(false, undefined, false, undefined), undefined);
+    assert.equal(mergeEpsFieldProvenance(false, undefined, false, undefined), undefined);
   });
 
   it('does not misattribute a new value to the previous source when incoming provenance is missing', () => {
-    assert.equal(mergeEpsPairProvenance(true, undefined, true, previous), undefined);
+    assert.equal(mergeEpsFieldProvenance(true, undefined, true, previous), undefined);
   });
 });
