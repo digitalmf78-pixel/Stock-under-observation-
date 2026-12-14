@@ -1,0 +1,44 @@
+# Module 12 — quarterly filing index freshness and ingestion audit (2026-12-14)
+
+## Scope
+Audit only the existing quarterly-fundamentals data path. No scanner selection rules, scoring, thresholds, liquidity gates, or trade behavior are changed.
+
+## Findings
+
+1. `outputs/v8_official_financial_results_filings.csv` is a static input to `NsePipelineEngine.loadXbrlFilings()`. The loader reads the local CSV and groups rows by symbol. The pipeline's normal load and `refreshFundamentalsAndCatalystsAsync()` paths reload this file; they do not retrieve a fresh exchange filing index.
+2. The checked-in index contains 31,107 rows across 2,446 symbols, covering publication dates from 2025-04-08 through 2026-11-13. At the 2026-12-14 audit date, the newest publication date in this file is 31 days old. It cannot by itself guarantee latest quarterly coverage.
+3. `fetchTrustedIndianFundamentals()` accepts XBRL filings as an input but currently fetches Screener first, parses only one selected NSE XBRL filing, and probes the BSE TabResults endpoint mainly for EPS / market-cap evidence. It does not aggregate three or four quarter filings into `quarterlyHistory`.
+4. `fetchAndParseNseXbrl()` currently returns growth/ratio/EPS fields, not the required complete quarterly row of Sales, Operating Profit, OPM, Net Profit and EPS.
+5. The NSE XBRL parser's context filter already distinguishes 75–105 day quarter contexts from half-year/YTD contexts. This is a useful base, but the full metric mapping and units still require filing-level fixtures.
+6. The existing `quarterlyHistory` builder in `fundamentalService.ts` is sourced from Screener quarterly rows. Existing cache fallback can preserve an older history, but it does not establish that the values came from official exchange XBRL.
+
+## Verified filing-format observations
+
+- NSE's Integrated Filing–Financials listing exposes quarter end, submission type (Original/Revision), audited status, standalone/consolidated basis, XBRL link, publication/revision timestamps and revision remarks.
+- An official NSE iXBRL filing inspected during this audit explicitly reports currency INR, rounding unit Lakhs, reporting quarter, basis, audit status, and separate three-month and year-to-date columns. The three-month figures must be selected by their duration context; cumulative/YTD figures must not be mistaken for quarter-only figures.
+- BSE circulars confirm the Integrated Filing–Financial XBRL utility is available through BSE Listing Centre. NSE/BSE notices describe a single-filing API integration for Integrated Filing–Financials effective 2026-01-03, and state that an Integrated Filing XBRL downloaded from either exchange can be used for filing on the other. This does not by itself prove that a public BSE query endpoint exposes downloadable historic XBRL for every symbol.
+
+## Required implementation sequence
+
+1. Build/validate a live official filing-index discovery path. Probe BSE's public official filing surface first; where no public XBRL link is exposed, use the official NSE Integrated Filing index as fallback (including shared filings). Do not treat BSE quote/TabResults data as a full financial statement.
+2. Preserve symbol, quarter-end, filing publication date/time, Original/Revision status, revision remarks, audited flag, reporting basis, official source and exact XBRL URL per filing.
+3. Fetch at least the latest three distinct quarter-end filings for one consistent reporting basis; four where available. Select the latest valid revision for each quarter. Do not mix standalone and consolidated.
+4. Parse filing-specific three-month contexts only. Validate unit scaling (including Lakhs to Crores) and taxonomy/tag mappings using real official XML fixtures for relevant company formats.
+5. Populate Sales, Operating Profit, OPM, Net Profit and EPS only when their tags or documented calculations are supported. Missing or ambiguous fields remain null. OPM may be derived only from verified operating profit and sales.
+6. Persist per-quarter source URL, filing date, basis, revision, units and parse status. Mark history INCOMPLETE when fewer than three distinct verified quarters are available. Screener may remain a labelled last-resort secondary source, never silently overwrite an official value.
+
+## Operating Profit definition remains an implementation gate
+
+Do not map a generic PBT or EBITDA figure directly to Operating Profit. The project must explicitly settle on an accounting definition compatible with its existing Screener field, then implement a documented formula using verified XBRL components (for example, PBT before exceptional items + finance costs − other income for EBIT, only where those components and signs are present). If the components are absent or taxonomy differs, keep Operating Profit and OPM null rather than guessing.
+
+## Validation status
+
+- Source inspection: PASS for identifying the static index ingestion and current single-filing parser path.
+- Live index refresh: NOT IMPLEMENTED / NOT VERIFIED.
+- Multi-quarter official XBRL aggregation: NOT IMPLEMENTED.
+- Five-metric mapping and unit conversion: NOT IMPLEMENTED.
+- Full CI / build / Google AI Studio runtime: NOT RUN for this audit note.
+
+## Explicitly unchanged
+
+No scanner selection rules, tiers, scoring, thresholds, delivery gates, liquidity limits, or trading behavior were changed.
