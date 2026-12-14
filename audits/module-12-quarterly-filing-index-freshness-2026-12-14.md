@@ -210,3 +210,38 @@ No scanner selection rules, tiers, scoring, thresholds, delivery gates, liquidit
 - Official filing fixtures inspected to date demonstrate different statement structures across Ind AS, Banking, NBFC, Life Insurance and General Insurance. They are rendered filing fixtures, not a complete parser test suite. At least one official General Insurance fixture was inspected; Banking/NBFC/Life/General Insurance metric semantics must remain family-specific.
 - Live no-cookie automated filing-index retrieval, direct XBRL attachment retrieval, official BSE-first public endpoint and multi-quarter 3/4-quarter aggregation remain NOT VERIFIED / NOT IMPLEMENTED.
 - This matrix is an audit proposal, not an approved implementation change. User confirmation is required before changing the data model or code. No application code, scanner logic, liquidity filters, scoring or selection rules changed in this step.
+
+
+## Existing quarterly-history schema and source-path audit (2026-12-14)
+
+### Files inspected
+
+- `src/types/trading.ts` — `QuarterlyFinancialPoint` and `FundamentalProfile.quarterlyHistory`.
+- `server/services/fundamentalService.ts` — quarterly history construction and official metric merge.
+- `server/indianFundamentals.ts` — Screener quarterly table parsing, BSE lookup, and NSE XBRL filing selection.
+
+### Confirmed implementation facts
+
+1. `QuarterlyFinancialPoint` currently contains only `period`, optional `label`, `salesCr`, `operatingProfitCr`, `opmPct`, `netProfitCr`, `eps`, optional `source`, and optional `basis`. It has no per-quarter source URL, filing ID, publication date, revision status, audited flag, currency/unit/scale, duration context, taxonomy version, or parse status. A profile-level `sourceUrl` cannot prove the provenance of every historical quarter.
+2. Both quarterly-history construction paths inspected build history from Screener quarter tables (`datedQuarters` in `fundamentalService.ts`, and `qtrTable` in `indianFundamentals.ts`). The resulting point labels the source as Screener and carries the selected reporting basis. The inspected code does not construct a multi-quarter quarterly history from the official NSE XBRL filing list.
+3. The `fetchTrustedIndianFundamentals` path calls `fetchScreenerFullData` before choosing an NSE XBRL filing. It selects a latest filing for a preferred basis and parses that filing; the code inspected selects one consolidated and one standalone candidate, not a four-quarter filing set. The BSE call in this path is `fetchBseOfficialData`, whose inspected endpoints are `TabResults_New`, `StockTrading`, and `Corpforthresults`; this is not an official BSE quarterly XBRL history collector.
+4. The service merges selected official metric overrides into the broader fundamental payload, but the inspected merge block does not replace `quarterlyHistory` with a verified official multi-quarter series. Therefore a UI quarterly history may remain Screener-derived even when the profile also lists BSE/NSE as a source for other fields.
+5. Both quarterly parsers derive OPM from `operatingProfitCr / salesCr` when a provider OPM is missing. That calculation is only as semantically reliable as the upstream labels. Current generic type does not record whether the operating-profit figure is EBITDA, EBIT, financing profit, or another sector-specific measure.
+6. The quarterly parsers filter out completely empty rows but do not themselves enforce a minimum of three verified quarter-ends. The current shape has no explicit quarter-history completeness status. `FundamentalCoverage` is a broader profile status and must not be treated as proof that quarterly history has three or four verified periods.
+
+### Data-integrity gap classification
+
+- **BLOCKER — provenance granularity:** per-quarter source and filing metadata are absent; cannot prove every row's official/secondary origin or revision.
+- **BLOCKER — official multi-quarter coverage:** inspected flow parses one selected NSE filing and does not aggregate 3–4 official quarter filings into `quarterlyHistory`.
+- **BLOCKER — metric semantics:** generic Operating Profit/OPM fields cannot distinguish EBITDA/EBIT/financing profit or insurer/bank native metrics.
+- **BLOCKER — completeness:** no explicit count/status that guarantees at least three distinct, valid, same-basis quarter-ends.
+- **WARNING — source priority mismatch:** Screener is fetched first and determines desired basis; official NSE/BSE data is supplementary in the inspected flow. This differs from the agreed BSE → NSE → labelled Screener fallback priority.
+- **WARNING — source URL scope:** profile-level URL/source fields are insufficient to trace each quarter independently.
+
+### Safe next-step boundary
+
+This is a read-only audit finding. Do not modify `QuarterlyFinancialPoint`, parser code, UI, source order, scanner rules, or selection logic until the user approves the data contract and a separate implementation task is opened. The immediate next audit should trace every consumer of `quarterlyHistory` (especially pre-result trend calculations and UI renderers) to determine whether missing/null/sector-N/A values are handled safely and whether any consumer assumes industrial Sales/OPM for all issuer types.
+
+### External source verification
+
+The official NSE Integrated Filing page exposes quarter-end, original/revision, audited status, standalone/consolidated basis, broadcast/revision timestamps and XBRL attachment links. Official NSE taxonomy resources are split by issuer family. This confirms the index metadata needed for a future per-quarter provenance contract, but does not prove the app currently stores it. See official NSE pages: https://www.nseindia.in/companies-listing/corporate-integrated-filing and https://www.nseindia.in/static/companies-listing/xbrl-information.
