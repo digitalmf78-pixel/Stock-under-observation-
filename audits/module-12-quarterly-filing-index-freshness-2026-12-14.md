@@ -65,3 +65,11 @@ No scanner selection rules, tiers, scoring, thresholds, delivery gates, liquidit
 - The same page exposes a CSV download control, but the inspected link resolves only to the `icon-xls.svg` asset. Therefore the actual CSV data URL and file schema remain unverified.
 - This confirms that a populated official NSE-hosted filing index is publicly visible in the page-render/search surface. It does **not** yet confirm that the app's Node runtime can fetch the index without cookies, nor that its XBRL attachment URLs are anonymously retrievable. The documented unofficial route remains excluded from implementation until that test passes.
 - Follow-up decision unchanged: test the page's underlying data request or real CSV URL from a clean no-cookie runtime; verify pagination and fetch at least one real filing attachment. Do not replace the current static CSV or claim live refresh until all checks pass.
+
+
+## Symbol-filtered official index verification (2026-12-14)
+
+- The official NSE Integrated Filing–Financials page was opened with the query parameters `integratedType=integratedfilingfinancials&symbol=GAIL&tabIndex=equity`. The rendered result reports 19 filings for GAIL and shows separate standalone and consolidated records, quarter-end dates, submission type, audit status, XBRL attachment size, broadcast timestamp and revision fields.
+- This verifies that the official web page supports a symbol-filtered view through URL parameters and that the page can expose a company's filing history in its rendered output. It does not reveal the underlying data-request contract or the actual attachment hrefs to the app runtime.
+- The CSV link remains represented in the page extraction as an image/control, not a verified downloadable CSV URL. No stable pagination API, no-cookie Node fetch, or direct XBRL attachment retrieval has yet been demonstrated.
+- Next gate: identify the actual href/action behind one GAIL XBRL row and the CSV control, then test public retrieval without cookies. The symbol URL is a useful official manual lookup fallback, but is not yet a programmatic ingestion contract.
