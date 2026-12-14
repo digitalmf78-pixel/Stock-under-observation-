@@ -6,7 +6,7 @@ import {
   withFileLock,
 } from './filePersistence.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { hasUnattemptedNseXbrlFiling } from './fundamentalXbrlCache.ts';
+import { hasUnattemptedNseXbrlFiling, sortNseXbrlFilings } from './fundamentalXbrlCache.ts';
 import type {
   EpsFieldProvenance,
   FundamentalMetricEvidence,
@@ -1918,11 +1918,12 @@ export async function fetchTrustedIndianFundamentals(
     return existing;
   }
 
+  const orderedXbrlFilings = sortNseXbrlFilings(xbrlFilings || []);
   const latestConsolidatedXbrl =
-    xbrlFilings?.find((f) => f.filingDescription.toLowerCase().includes('consolidated')) ?? null;
+    orderedXbrlFilings.find((f) => f.filingDescription.toLowerCase().includes('consolidated')) ?? null;
   const latestStandaloneXbrl =
-    xbrlFilings?.find((f) => f.filingDescription.toLowerCase().includes('standalone')) ?? null;
-  const preferredFiling = latestConsolidatedXbrl || xbrlFilings?.[0] || null;
+    orderedXbrlFilings.find((f) => f.filingDescription.toLowerCase().includes('standalone')) ?? null;
+  const preferredFiling = latestConsolidatedXbrl || orderedXbrlFilings[0] || null;
 
   const scr = await fetchScreenerFullData(sym).catch(() => null);
   const desiredBasis: FundamentalReportingBasis = scr?.reportingBasis || 'UNKNOWN';
