@@ -73,3 +73,11 @@ No scanner selection rules, tiers, scoring, thresholds, delivery gates, liquidit
 - This verifies that the official web page supports a symbol-filtered view through URL parameters and that the page can expose a company's filing history in its rendered output. It does not reveal the underlying data-request contract or the actual attachment hrefs to the app runtime.
 - The CSV link remains represented in the page extraction as an image/control, not a verified downloadable CSV URL. No stable pagination API, no-cookie Node fetch, or direct XBRL attachment retrieval has yet been demonstrated.
 - Next gate: identify the actual href/action behind one GAIL XBRL row and the CSV control, then test public retrieval without cookies. The symbol URL is a useful official manual lookup fallback, but is not yet a programmatic ingestion contract.
+
+
+## GAIL row-level XBRL link and revision behavior check (2026-12-14)
+
+- The current official NSE symbol-filtered page lists GAIL filing rows with visible XBRL attachment sizes. For the 30-Sep-2026 original filings it lists separate standalone (1.22 MB) and consolidated (106.63 KB) XBRL attachments; for 31-Mar-2026 audited originals it lists separate standalone (1.24 MB) and consolidated (108.21 KB) attachments. This reinforces that the ingestion key must include quarter-end and reporting basis, not symbol alone.
+- The page also lists multiple 30-Jun-2026 revisions. Some rows show the XBRL cell as “Technical error” while the original filing row shows an attachment size. Therefore revision metadata alone cannot be treated as proof that a usable revised XBRL payload is available. The ingestion path must record attachment-fetch/parse status per filing and retain the latest successfully verified revision according to a documented policy; it must not silently discard or replace values.
+- The web extraction does not expose the row's actual XBRL hyperlink target. A separate third-party data product shows an example NSE archive URL under `nsearchives.nseindia.in/corporate/xbrl/...`, but this is not a verified GAIL row URL and is not used as a production URL template.
+- Result: exact official row-level attachment URL and anonymous attachment retrieval remain NOT VERIFIED. No code change.
