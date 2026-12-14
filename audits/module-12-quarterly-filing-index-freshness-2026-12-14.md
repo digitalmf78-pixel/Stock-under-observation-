@@ -919,3 +919,51 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 When implementation is authorized, define the source order as BSE official statement facts → NSE official XBRL facts → Screener secondary, but compare only equivalent period, reporting basis, metric definition and unit. Retain Screener as a fallback, never as a silent same-period winner over validated official facts. Extend BSE only if its official result response exposes actual statement rows and stable filing identity; otherwise label its contribution accurately as EPS/result evidence. Build NSE history only from independently validated filing documents, one canonical quarter per basis and selected revision, with filing URL/ID, publication date, period duration and metric provenance retained per quarter. Do not count filing-index rows or the BSE EPS evidence flag as quarterly coverage.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+
+## BSE endpoint mapping, scrip identity and evidence-flag audit (2026-12-15)
+
+### Endpoint parsing and field-level limitations
+
+- `fetchBseOfficialData()` issues three independent requests using `Promise.allSettled`, each with a 5.5-second timeout. `readBseJson()` returns null for non-2xx responses or JSON parse failures. There is no retry/backoff or per-endpoint error/status field in the returned object.
+- `TabResults_New` is cast to a narrow response shape (`col2`, `col3`, `Consolidate`, `resultType`, `resultinCr[].title/v1/v2`). Only the row whose title is exactly EPS after trim/uppercase is read. Sales, operating profit, PAT, cash flow, balance sheet, units, and full row-level statement evidence are not mapped into the BSE payload.
+- The response is assumed to represent two adjacent period columns; period parsing accepts only `MMM-YY` and converts the two-digit year by prefixing `20`. No explicit validation checks whether the result is quarterly, annual, revised, or whether the displayed periods are unique/canonical quarter ends.
+- Reporting basis is inferred from `Consolidate || resultType`. A non-empty but generic `Consolidate` value can mask a more informative `resultType`; values not containing STAND/CONSOL remain UNKNOWN.
+- The `StockTrading` endpoint contributes market-cap values only; `Corpforthresults` contributes a future meeting/result date. Neither is financial-statement evidence. The aggregate return object does not preserve each endpoint's fetch timestamp or response status.
+
+### Scrip-code identity risk
+
+- `resolveBseScripCode()` accepts a six-digit hint immediately and persists it, or uses a cached symbol→code mapping. Otherwise it queries `PeerSmartSearch` and scans result snippets for an exact symbol match.
+- If no exact symbol match is found but the response contains any `liclick('six-digit-code')`, the function falls back to the first code in the response and persists it for the requested symbol. This can bind the wrong BSE scrip to a symbol when search results contain multiple candidates or aliases.
+- The BSE endpoint calls then trust this code; the response path does not cross-check returned company name/ISIN/symbol against the requested NSE symbol before attributing EPS or market-cap data.
+- This is a BLOCKER for trustworthy cross-exchange mapping: a plausible numeric scrip code is not sufficient identity proof. Require exact symbol + ISIN mapping (or a verified mapping record with provenance) and reject ambiguous first-result fallback.
+
+### Filing-evidence flag semantics
+
+- `hasFilingEvidence` is currently true when any of `epsCurr`, `epsPrev`, or `epsCurrPeriod` is present. Therefore a period label by itself can produce a “filing evidence” flag even when no EPS value was parsed.
+- The flag does not require both EPS values, a recognized basis, an actual filing/document URL, a filing ID, publication date, a valid quarter duration, or matching symbol identity.
+- The generated `filingReference` is a descriptive string based on endpoint name, scrip code and period; it is not a retrievable filing reference.
+- `hasQuoteEvidence` is correctly separated, but the combined fetch function returns a BSE object when either filing evidence or quote evidence exists. Callers must not infer statement verification from the existence of a non-null BSE object.
+- A more accurate evidence model should separate: (1) BSE quote mapping, (2) BSE result-period metadata, (3) parsed EPS fact, and (4) verified official filing document. Only the fourth should support a “filing verified” claim.
+
+### Test coverage inspected
+
+- `server/fundamentalProvenance.test.ts` contains static BSE metric-evidence examples, but the inspected file has no direct tests for `fetchBseOfficialData()`, `resolveBseScripCode()`, the three endpoint response contracts, period parsing, partial endpoint failure, or the period-only `hasFilingEvidence` case.
+- No fixture was found that proves the BSE symbol→scrip mapping against ISIN or a known exact company identity.
+- The existing static metric-evidence examples do not prove that the live BSE fetch function can produce those Sales/PAT/ROE metrics; they are fixture data, not endpoint integration coverage.
+
+### Severity and disposition
+
+- **BLOCKER — wrong-scrip fallback:** first PeerSmartSearch result may be persisted without exact symbol match; no identity cross-check after endpoint fetch.
+- **BLOCKER — evidence flag overstates verification:** a period label alone can set `hasFilingEvidence`; the generated filing reference is not an official document identifier or URL.
+- **BLOCKER — no direct BSE adapter regression tests:** response shape changes, empty/partial payloads, ambiguous mapping and period parsing are unprotected.
+- **WARNING — no retry or endpoint-specific diagnostics:** independent endpoint failures collapse to null and cannot be distinguished downstream from “no data”.
+- **WARNING — two-digit year and period-type ambiguity:** `MMM-YY` is normalized to a 20xx date without a statement-duration/type check.
+- **WARNING — basis inference uses a single coalesced field:** generic `Consolidate` text can prevent fallback to `resultType`.
+
+### Recommended disposition (audit only)
+
+Do not use BSE “Filing Verified” as a verified-document status until the adapter retains a real official filing URL/ID, publication date, exact symbol/ISIN identity, basis, period type and parsed fact provenance. Remove the first-result scrip fallback; ambiguous search must return unresolved. Add mocked fetch tests for exact and ambiguous symbol matches, wrong-company response, EPS missing but period present, partial endpoint failures, malformed JSON, unsupported period labels, two-digit year boundaries, and standalone/consolidated basis. Keep the current scanner selection rules unchanged.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
