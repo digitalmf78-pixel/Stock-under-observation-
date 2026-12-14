@@ -6,7 +6,7 @@ export function mergeEpsFieldProvenance(
   retainedHasValue: boolean,
   previous: EpsFieldProvenance | undefined,
 ): EpsFieldProvenance | undefined {
-  if (incomingHasValue) return incoming ? { ...incoming, status: 'REFRESHED' } : undefined;
+  if (incomingHasValue) return incoming ? { ...incoming } : undefined;
   if (retainedHasValue && previous) return { ...previous, status: 'RETAINED' };
   return undefined;
 }
