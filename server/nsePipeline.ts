@@ -17,6 +17,7 @@ import { loadIndianFundamentalsCache } from './indianFundamentals.ts';
 import { mergeEpsFieldProvenance } from './epsProvenance.ts';
 import {
   evaluateTurnaroundTopConfirmation,
+  hasAutomaticTurnaroundTopEligibility,
   evaluateUTurnConfirmation,
   type TurnaroundTopOptions,
   type UTurnOptions,
