@@ -3164,3 +3164,153 @@ export interface SwingRadarSummary {
   lastUpdatedUtc: string;
 }
 
+export type LiveCandlePattern =
+  | 'BULLISH_WICK_HAMMER'
+  | 'STRONG_EXPANSION'
+  | 'DOJI_INDECISION'
+  | 'BEARISH_REJECTION'
+  | 'NORMAL';
+
+export type LiveEmaTriggerType =
+  | 'LIVE_21_EMA_CROSS'
+  | 'LIVE_44_EMA_CROSS'
+  | 'LIVE_21_EMA_RETEST_BOUNCE'
+  | 'LIVE_44_EMA_RETEST_BOUNCE'
+  | 'LIVE_IN_PULLBACK_ZONE'
+  | 'HOLDING_ABOVE_EMA';
+
+export interface LiveEmaCandleSignal {
+  symbol: string;
+  companyName: string;
+  sector: string;
+  series: string;
+  marketCapCategory: MarketCapCategory;
+  fundamentalStatus: StrongFundamentalGateStatus;
+  isDebtFree: boolean;
+  operatingCashFlowInr: number | null;
+  avgTurnover20DCr: number | null;
+  delivPer: number | null;
+  eodClose: number;
+  prevClose: number;
+  ema21: number;
+  ema44: number | null;
+  liveQuote: {
+    available: boolean;
+    livePrice: number | null;
+    dayOpen: number | null;
+    dayHigh: number | null;
+    dayLow: number | null;
+    volume: number | null;
+    changePct: number | null;
+    marketTimeIst: string;
+    isLive: boolean;
+    isStale: boolean;
+    isMarketClosed: boolean;
+    source: string;
+  };
+  distFromEma21Pct: number | null;
+  distFromEma44Pct: number | null;
+  livePriceCrossEma21: boolean;
+  livePriceCrossEma44: boolean;
+  liveEma21RetestBounce: boolean;
+  liveEma44RetestBounce: boolean;
+  isInPullbackZone: boolean;
+  primaryLiveTrigger: LiveEmaTriggerType;
+  liveSignalLabel: string;
+  liveSignalDescription: string;
+  candlePattern: LiveCandlePattern;
+  suggestedEntry: number;
+  suggestedStopLoss: number;
+  suggestedRiskPct: number;
+  suggestedTarget1: number;
+  suggestedTarget2: number;
+  rewardRiskRatio: number;
+  isLiveMarketActive: boolean;
+
+  // Live RVOL Confirmation & Anti-Fake-Trap Guardrails
+  avg20dVolume: number | null;
+  eodRvol: number | null;
+  liveVolumePace: {
+    projectedDayVolume: number | null;
+    projectedRvol: number | null;
+    pacingFactor: number | null;
+    volumeStatus: 'SURGING' | 'ABOVE_AVERAGE' | 'NORMAL' | 'QUIET' | 'MARKET_CLOSED' | 'WAIT_FOR_MARKET';
+    statusBadge: string;
+    note: string;
+  };
+  liveClv: number | null;
+  rvolConfirmationStatus:
+    | 'CONFIRMED_DEMAND'
+    | 'CONTROLLED_RETEST'
+    | 'LOW_VOL_TRAP'
+    | 'DISTRIBUTION_TRAP'
+    | 'WAIT_VOLUME';
+  rvolConfirmationLabel: string;
+  antiTrapScore: number;
+  antiTrapMaxScore: number;
+  antiTrapVerdict: 'VERIFIED_SAFE' | 'WATCH_CONFIRMATION' | 'HIGH_TRAP_RISK';
+  antiTrapSummary: string;
+  trapWarnings: string[];
+  antiTrapChecks: Array<{
+    id: string;
+    label: string;
+    passed: boolean;
+    detail: string;
+  }>;
+
+  // Dual EMA Confluence, Sector RRG & Earnings Guardrails
+  isDualEmaConfluence: boolean;
+  emaConfluenceGapPct: number | null;
+  sectorRrgQuadrant: RrgQuadrant | null;
+  sectorRankDelta: number | null;
+  sectorRegime: 'LEADING' | 'IMPROVING' | 'NEUTRAL' | 'LAGGING' | null;
+  sectorRotationScore: number | null;
+  sectorBreadthPct: number | null;
+  sectorAvgChangePct: number | null;
+  sectorRankCurrent: number | null;
+  isBullishSector: boolean;
+  upcomingResultDate: string | null;
+  upcomingResultDays: number | null;
+  isEarningsTrapRisk: boolean;
+  isOpeningNoiseActive: boolean;
+}
+
+export type LiveSectorFilterMode = 'ALL' | 'BULLISH_ONLY' | 'LEADING_ONLY';
+
+export interface LiveBullishSectorSummary {
+  sector: string;
+  regime: 'LEADING' | 'IMPROVING' | 'NEUTRAL' | 'LAGGING';
+  rrgQuadrant: RrgQuadrant | null;
+  rotationScore: number;
+  breadthPct: number;
+  avgChangePct: number;
+  rankCurrent: number | null;
+  rankDelta: number | null;
+  candidateCount: number;
+}
+
+export interface LiveEmaScannerResponse {
+  refDateIso: string;
+  generatedAtIso: string;
+  isOpeningNoiseWindow: boolean;
+  openingNoiseWarning: string | null;
+  sectorFilterMode: LiveSectorFilterMode;
+  selectedSector: string | null;
+  bullishSectors: LiveBullishSectorSummary[];
+  marketSession: {
+    isOpen: boolean;
+    isPreMarket: boolean;
+    isPostMarket: boolean;
+    isWeekend: boolean;
+    isHoliday: boolean;
+    sessionWindow: MarketSessionWindow;
+    elapsedMinutes: number;
+    totalSessionMinutes: number;
+    sessionDateIst: string;
+    timeIst: string;
+  };
+  totalCandidatesEvaluated: number;
+  totalSignalsFound: number;
+  signals: LiveEmaCandleSignal[];
+}
+

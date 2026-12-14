@@ -950,7 +950,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       </div>
 
       {viewMode === 'tracker' ? (
-        <PullbackLifecycleTrackerPanel onSelectSymbol={onSelectSymbol} onSendToRisk={onSendToRisk} />
+        <PullbackLifecycleTrackerPanel
+          radarItems={data?.items}
+          onSelectSymbol={onSelectSymbol}
+          onSendToRisk={onSendToRisk}
+        />
       ) : (
         <>
       {loading && !data ? (

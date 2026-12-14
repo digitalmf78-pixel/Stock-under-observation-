@@ -94,6 +94,7 @@ import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsServ
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import { authRateLimiter } from './server/authRateLimiter.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
+import { scanLiveSwingRadarEmaSignals } from './server/liveEmaCandleTracker.ts';
 import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.ts';
 import { getLiveSectorRotationDashboard } from './server/services/liveSectorFeedService.ts';
 import { getMarketAnnouncementsDashboard } from './server/services/marketAnnouncementFeed.ts';
@@ -528,6 +529,41 @@ export async function createExpressApp(
       });
 
       return res.json(summary);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Live EMA 21 & EMA 44 Candle Cross & Retest Tracker (Zero-Junk My Swing Radar Universe Only)
+  app.get('/api/swing-radar/live-ema-tracker', async (req, res) => {
+    try {
+      await nsePipeline.ensureLoadedAsync();
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const trackedParam = typeof req.query.tracked === 'string' ? req.query.tracked : '';
+      const trackedSymbols = trackedParam
+        ? trackedParam
+            .split(',')
+            .map((s) => s.trim().toUpperCase())
+            .filter(Boolean)
+        : [];
+
+      const rawSectorMode = typeof req.query.sectorMode === 'string' ? req.query.sectorMode.trim().toUpperCase() : 'ALL';
+      const sectorFilterMode =
+        rawSectorMode === 'BULLISH_ONLY' || rawSectorMode === 'LEADING_ONLY' ? rawSectorMode : 'ALL';
+      const sectorName = typeof req.query.sector === 'string' && req.query.sector.trim() ? req.query.sector.trim() : null;
+
+      const result = await scanLiveSwingRadarEmaSignals({
+        screenerRows: nsePipeline.getAllScreenerRows(),
+        fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
+        sectorSentiment: nsePipeline.getOverview().sectorSentiment,
+        trackedSymbols,
+        sectorFilterMode,
+        sectorName,
+        forceRefresh,
+        maxCandidates: 30,
+      });
+
+      return res.json(result);
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
     }

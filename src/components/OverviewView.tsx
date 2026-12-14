@@ -53,6 +53,9 @@ import {
 } from '../utils/bhavcopyChartData';
 import { evaluatePriceAlerts } from '../utils/priceAlerts';
 import { buildMoneyRotationSummary } from '../utils/moneyRotationSummary';
+import { SectorLeadershipAlertBanner } from './SectorLeadershipAlertBanner';
+import { SectorRsOutperformanceCard } from './SectorRsOutperformanceCard';
+import { SectorStockDrilldownModal } from './SectorStockDrilldownModal';
 
 interface OverviewViewProps {
   data: OverviewData;
@@ -92,6 +95,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [t1T2ReportOpen, setT1T2ReportOpen] = useState(false);
   const [heroStockSearch, setHeroStockSearch] = useState('');
   const [toolbarStockSearch, setToolbarStockSearch] = useState('');
+  const [drilldownSector, setDrilldownSector] = useState<string | null>(null);
 
   const [editRulesOpen, setEditRulesOpen] = useState(false);
   const [ruleRevGrowth, setRuleRevGrowth] = useState(thresholds.min_revenue_growth_pct);
@@ -1746,6 +1750,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         );
       })()}
 
+      {/* Smart Money Flow & Leadership Rotation Alert */}
+      {data.sectorSentiment && data.sectorSentiment.length > 0 && (
+        <SectorLeadershipAlertBanner
+          sectors={data.sectorSentiment}
+          onSelectSector={onFilterBySector}
+        />
+      )}
+
       {/* Live Sectoral Indices & Weekend/Live Catalyst Radar */}
       <LiveSectorRotationPanel
         onSelectSector={onFilterBySector}
@@ -1758,11 +1770,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       />
 
       {data.sectorSentiment && data.sectorSentiment.length > 0 && (
-        <SectorRrgChart
-          sectors={data.sectorSentiment}
-          latestSessionDate={data.latestSessionDate}
-          onSelectSector={onFilterBySector}
-        />
+        <>
+          <SectorRrgChart
+            sectors={data.sectorSentiment}
+            latestSessionDate={data.latestSessionDate}
+            onSelectSector={onFilterBySector}
+          />
+          <SectorRsOutperformanceCard
+            sectors={data.sectorSentiment}
+            onSelectSector={onFilterBySector}
+          />
+        </>
       )}
 
       {/* EMA 21 / 44 / 200 Sector Trend Heatmap */}
@@ -1870,12 +1888,28 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                           {sec.rotationScore}
                         </span>
                       </div>
-                      <div className="mt-1.5 flex items-center justify-between text-[10px] font-mono tabular-nums">
+                      <div className="mt-2 pt-1.5 border-t border-black/5 flex items-center justify-between text-[10px] font-mono">
                         <span className={(sec.avg5dReturnPct ?? 0) >= 0 ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold'}>
                           5D {sec.avg5dReturnPct !== null ? `${sec.avg5dReturnPct >= 0 ? '+' : ''}${sec.avg5dReturnPct.toFixed(1)}%` : '—'}
                         </span>
-                        <span className="text-slate-600">
-                          T1/2: <strong className="text-slate-900">{sec.tier1Count + sec.tier2Count}</strong>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDrilldownSector(sec.sector);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setDrilldownSector(sec.sector);
+                            }
+                          }}
+                          className="hover:underline font-semibold text-blue-700 bg-white/60 px-1 rounded cursor-pointer"
+                          title="Open constituent stocks drilldown matrix"
+                        >
+                          Matrix ({sec.tier1Count + sec.tier2Count})
                         </span>
                       </div>
                       {typeof sec.deliveryShiftPp === 'number' && Number.isFinite(sec.deliveryShiftPp) && (
@@ -3693,6 +3727,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </form>
           </div>
         </div>
+      )}
+
+      {drilldownSector && (
+        <SectorStockDrilldownModal
+          sector={drilldownSector}
+          sectorItem={data.sectorSentiment?.find((s) => s.sector === drilldownSector)}
+          onClose={() => setDrilldownSector(null)}
+          onSelectSymbol={onSelectSymbol}
+          onOpenScreener={(sec) => onFilterBySector(sec)}
+        />
       )}
     </div>
   );
