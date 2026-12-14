@@ -865,3 +865,57 @@ Source inspection only. No tests were run. No application code, UI, scanner rule
 When implementation is authorized, add parser-level fixtures for XBRL contexts (exact quarter, half-year, annual, duplicate contexts, entity/dimension mismatch, multiple EPS concepts, namespace-prefix variants). Keep Basic vs Diluted and continuing vs discontinued facts distinct; choose a documented concept policy and reject ambiguous context matches. Treat NSE/BSE filing probes as per-filing evidence until a multi-quarter collector can prove unique period ends, exact duration, same basis, revision selection and per-quarter filing provenance. Add Screener header tests and merge tests described in the preceding section.
 
 Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
+
+
+
+## BSE/NSE official filing retrieval and source-priority audit (2026-12-15)
+
+### BSE endpoint capability and evidence boundary
+
+- `fetchBseOfficialData()` resolves a BSE scrip code, then requests three endpoints in parallel: `TabResults_New`, `StockTrading`, and `Corpforthresults`.
+- The inspected `TabResults_New` mapping reads result type / reporting nature, two short period labels (`col2`, `col3`) and the EPS row (`v1`, `v2`) from `resultinCr`. It does not map Sales, operating profit, PAT, balance-sheet lines or a quarterly statement table into `quarterlyHistory`.
+- `StockTrading` is used for full and free-float market capitalization. `Corpforthresults` is used to extract a future meeting/result date. Neither endpoint is mapped as a quarterly financial-statement history source in this function.
+- The returned `filingReference` is a synthesized label containing endpoint name, scrip code and EPS period. The returned BSE structure has no actual filing document URL, filing ID, publication timestamp, revision identity or per-metric source reference.
+- `hasFilingEvidence` becomes true if current EPS, prior EPS or current EPS period exists. This is evidence that the BSE results endpoint returned an EPS/period signal; it is not proof that a downloadable filing was parsed or that a complete financial result was reconciled.
+- `hasQuoteEvidence` is separately set from market-cap or future-meeting-date data. The caller correctly distinguishes BSE Official Filing from BSE Live Quote labels, but the “official filing” label still overstates the granularity of the evidence available in this payload.
+- BSE code inspected here is therefore an official EPS/result probe plus quote/meeting metadata, not an official multi-quarter financial-statement collector. No four-quarter BSE history is produced by this path.
+
+### NSE XBRL retrieval and filing-index relationship
+
+- `NsePipeline` loads the NSE XBRL filing-index records into per-symbol arrays. Each mapped record carries financial period end, publication date/status, filing description, official filing URL/source and retrieval timestamp; lists are sorted with `sortNseXbrlFilings()`.
+- `fetchTrustedIndianFundamentals()` selects one preferred filing (latest consolidated when available, otherwise the first sorted filing) and calls `fetchAndParseNseXbrl()` for that single filing. The parser fetches the official XML URL and extracts selected facts from its contexts.
+- The parser does inspect 75–105 day duration contexts and can calculate current-quarter YoY revenue/PAT growth when a comparable prior-year context exists in that same XML. It can also return a current EPS and a prior EPS where available. This is real official-document parsing, but it is still one filing probe, not an accumulated 3–4 filing quarterly history.
+- The parser's EPS concept map still combines Basic/Diluted and continuing/discontinued EPS concepts; first fact per context wins. Context entity/dimensional validation is not performed in the inspected path. These earlier blockers remain.
+- `sortNseXbrlFilings()` orders primarily by publication date (falling back to period end) and promotes explicitly labelled Revision over Original only within a matching effective-date / period-end / basis group. It does not itself construct a unique-quarter history or prove that every filing is a valid statement.
+- `hasUnattemptedNseXbrlFiling()` checks the selected filing URL against a cached attempted-URL marker. This is a probe-suppression mechanism, not a quarterly-coverage ledger.
+
+### Source-priority and merge behavior
+
+- `selectLatestEpsSource()` first chooses the newest valid EPS reporting period, then applies same-period priority: Screener.in = 0, BSE Official Filing = 1, NSE XBRL = 2. Thus a newer BSE or NSE period can win over an older Screener period, but for the same period Screener wins over both official sources.
+- The existing regression tests explicitly assert both behaviors: newer BSE EPS beats older Screener EPS; same-period Screener EPS beats BSE EPS. The tests protect the current behavior, which conflicts with the requested source policy BSE first, NSE second, Screener secondary when periods are equivalent and comparable.
+- In the aggregator, Screener is fetched first and determines `desiredBasis` when present. NSE filing selection then attempts to match that basis, and BSE is probed unless explicitly disabled or the cache early-return bypasses the refresh. A source with UNKNOWN basis is accepted as basis-compatible for XBRL/BSE overrides; this remains a cross-basis risk already identified in earlier audits.
+- For EPS, the selected current and prior values are kept as one source/period pair, which avoids mixing current EPS from one provider with prior EPS from another. However, the same-period source ordering is not the intended official-source preference.
+- Other metrics do not follow a uniform BSE→NSE→Screener hierarchy: Screener supplies most profile/quarterly data; NSE XBRL supplements selected metrics (often only when Screener is missing, or when the XBRL period is newer/equal); BSE supplies EPS and market-cap/meeting metadata in this inspected mapping. BSE is not currently a comprehensive primary fundamental source in the application code.
+- A recent cached record with Screener source can be returned before BSE/NSE retrieval when no unattempted NSE filing is detected. Therefore the mere presence of an official source endpoint does not guarantee every symbol is freshly probed from both exchanges on each refresh.
+
+### Tests inspected
+
+- `server/fundamentalProvenance.test.ts` includes an EPS-source test where newer BSE period wins over older Screener period, a same-period tie test where Screener wins, and invalid date/non-finite EPS rejection.
+- The inspected tests do not exercise the BSE endpoint response contract (EPS-only result mapping vs quote/meeting endpoints), missing/changed BSE fields, actual filing URL/ID provenance, or a BSE multi-quarter statement response.
+- No end-to-end fixture was found proving that a sequence of NSE filing-index rows is downloaded, parsed, deduplicated by quarter/revision/basis, and persisted as 3–4 official quarterly records.
+- No tests were run in this source-inspection pass.
+
+### Severity and disposition
+
+- **BLOCKER — BSE is not a quarterly statement-history source in this implementation:** its official endpoint mapping supplies EPS/period plus separate quote/meeting metadata, not Sales/PAT/Operating Profit quarterly rows or filing-document provenance.
+- **BLOCKER — requested official-source priority is not implemented for same-period EPS:** current tie-breaker deliberately prefers Screener over BSE and NSE.
+- **BLOCKER — NSE official XBRL is a single-filing metric probe, not a 3–4 quarter history collector:** filing-index row count must not be presented as quarterly coverage.
+- **WARNING — BSE “Filing Verified” is a coarse EPS/period evidence flag:** it has no document URL/ID, revision or per-field filing provenance in the returned BSE payload.
+- **WARNING — basis UNKNOWN is accepted during source compatibility:** official-source overrides can be considered compatible without a confirmed common basis.
+- **WARNING — source freshness/cache can bypass an official probe:** cached Screener-backed records can return early when there is no unattempted NSE filing marker.
+
+### Recommended disposition (audit only)
+
+When implementation is authorized, define the source order as BSE official statement facts → NSE official XBRL facts → Screener secondary, but compare only equivalent period, reporting basis, metric definition and unit. Retain Screener as a fallback, never as a silent same-period winner over validated official facts. Extend BSE only if its official result response exposes actual statement rows and stable filing identity; otherwise label its contribution accurately as EPS/result evidence. Build NSE history only from independently validated filing documents, one canonical quarter per basis and selected revision, with filing URL/ID, publication date, period duration and metric provenance retained per quarter. Do not count filing-index rows or the BSE EPS evidence flag as quarterly coverage.
+
+Source inspection only. No tests were run. No application code, UI, scanner rules, thresholds, CI, PR, merge, or Google AI Studio sync changed.
