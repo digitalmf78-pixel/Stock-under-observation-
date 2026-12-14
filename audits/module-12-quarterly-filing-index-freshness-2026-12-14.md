@@ -166,3 +166,47 @@ No scanner selection rules, tiers, scoring, thresholds, delivery gates, liquidit
 - NSE circular dated 14-Oct-2026 says the revised Integrated Filing Financials–Insurance IND AS utility is available on NEAPS for listed insurers/reinsurers; entities granted FY 2026-27 Ind AS forbearance may continue the older formats. Thus the parser must inspect the actual format/taxonomy version and cannot route every insurer through one fixed template.
 - Validation status: one official General Insurance standalone audited fixture and one consolidated unaudited fixture inspected at rendered-page level; filing-index symbol filter and basis distinction confirmed. Raw XML schema/tag extraction and no-cookie automated retrieval remain NOT VERIFIED. No app code or scanner rules changed.
 - Implementation boundary: retain insurer-specific premium, investment income, underwriting result and technical-liability metrics separately. For the current generic five-metric stock schema, do not invent Sales/Operating Profit/OPM for insurers; populate only fields with an explicitly comparable, filing-supported definition. Keep source, quarter, basis, audit status, taxonomy/format version, units and parse status attached.
+
+
+## Cross-industry quarterly fundamentals mapping matrix — audit proposal (2026-12-14)
+
+### Common filing controls (mandatory for every issuer)
+
+- Primary series key: ISIN + quarter-end + reporting basis (Standalone or Consolidated) + taxonomy/format family. Store symbol as a dated alias, not the only identity key.
+- Keep one record per distinct quarter-end. For each quarter and basis, select the latest successfully fetched and parsed valid revision; preserve earlier revisions and their source metadata for audit. A newer row marked Technical error or with an unavailable/broken attachment must not overwrite the last verified payload.
+- Accept only the exact three-month duration context for a quarterly point. Store YTD/half-year contexts separately; never substitute a cumulative number for a quarter. For March quarter, distinguish a true three-month March quarter from twelve-month annual context.
+- Preserve source exchange, filing URL, attachment URL, publication timestamp, quarter-end, revision status/remarks, audited/unaudited status, basis, taxonomy namespace/version, currency, unit/scale, context start/end, parse status and retrieval timestamp.
+- Convert INR Lakhs to Crores by dividing rupee totals by 100; do not scale per-share EPS, ratios or percentages. Preserve original reported value and unit alongside normalized value.
+- A stock's generic quarterly history is COMPLETE only with at least three distinct quarter-ends successfully parsed on the same basis and with required core fields. Four quarters are preferred where available. Missing/ambiguous fields remain null and history is INCOMPLETE; no interpolation, fabricated values or silent fallback.
+
+### Proposed metric policy by issuer family
+
+| Issuer family | Revenue-like metric | Operating Profit | Net Profit | EPS | OPM |
+|---|---|---|---|---|---|
+| Non-financial Ind AS / Other-than-Banks | Revenue from operations (exclude other income from the revenue field) | Only if directly disclosed or derived by an explicitly approved, consistently supported formula; otherwise null | Statement PAT attributable to the reporting entity, with continuing/discontinued and minority attribution handled explicitly | Basic EPS, same continuing/total basis as PAT | Only when both compatible revenue and approved operating profit exist |
+| Banking | Interest earned and other income stored separately; Total Income may be a separate bank metric, not silently renamed Sales | Preserve bank-specific Operating Profit before provisions/contingencies as a bank metric; do not map to industrial Operating Profit by default | Bank statement PAT, same basis and period | Basic EPS | Generic industrial OPM not applicable; keep null |
+| NBFC | Revenue from operations; retain interest, fees, dividend, fair-value and other components where available | Direct line or approved NBFC-specific calculation only; never use PBT/EBITDA/segment result as a proxy | Statement PAT | Basic EPS | Only if a comparable approved operating-profit definition exists; otherwise null |
+| Life Insurance | Premium and investment income are separate insurer metrics; no generic Sales mapping | Not comparable to industrial operating profit without an approved insurer definition | Shareholders' Account PAT, never Policyholders' Account surplus/deficit | Shareholders' Account EPS | Not applicable to generic OPM |
+| General Insurance | Net premium, investment income and other income stored separately; do not infer one generic Sales total from selected segments | Underwriting result is insurer-specific, not generic operating profit | Statement-level PAT, only after confirming correct statement/account and basis | Basic EPS if disclosed | Not applicable to generic OPM |
+| REIT / InvIT (if present in liquidity universe) | Preserve property/infrastructure operating revenue and distribution metrics separately | Do not assume industrial Operating Profit is comparable | Entity-level PAT plus sector metrics such as NDCF separately | EPS only where applicable and disclosed | Do not calculate generic OPM without an approved sector definition |
+
+### Proposed minimum data contract for the existing generic five fields
+
+- `salesCr`: populated only from a verified, comparable Revenue from Operations / approved sector-specific revenue definition. For banks and insurers, retain their native revenue/interest/premium fields separately; do not force them into industrial Sales.
+- `operatingProfitCr`: populated only from a direct, semantically equivalent reported fact or a documented approved formula. No automatic PBT, EBITDA, segment result, underwriting profit or bank pre-provision operating profit substitution.
+- `opmPct`: calculated only as `operatingProfitCr / salesCr * 100` when both are verified and comparable. Otherwise null.
+- `netProfitCr`: exact statement-level PAT for the selected reporting entity/basis, with sector-specific account attribution checks (especially insurance). If not comparable/ambiguous, null.
+- `eps`: basic EPS with the same entity, basis, period and profit attribution as the PAT row. Diluted EPS remains a separate fact if available; do not substitute it silently.
+
+### Source and fallback policy
+
+- Try official BSE filing record and XBRL attachment first where an accessible, verifiable public filing URL exists; otherwise use official NSE Integrated Filing index/attachment. Do not assume BSE TabResults is a full quarterly financial statement or XBRL source.
+- Screener is a labelled secondary source only. It must not silently overwrite official exchange values. Keep source-specific rows and show provenance.
+- If an official exchange endpoint is blocked, stale or unavailable, mark refresh/source status accordingly. Do not report stale checked-in CSV data as live. No copied browser cookies, undocumented API dependency, paid feed or invented URL.
+
+### Audit decision and unresolved gates
+
+- The official NSE XBRL information page currently lists distinct format/taxonomy packages for Ind AS, Other-than-Banks, General Insurance, Life Insurance, Banking, NBFC and REIT/InvIT. This supports taxonomy-family routing, but taxonomy ZIP contents and raw XML concept mappings have not yet been extracted/validated.
+- Official filing fixtures inspected to date demonstrate different statement structures across Ind AS, Banking, NBFC, Life Insurance and General Insurance. They are rendered filing fixtures, not a complete parser test suite. At least one official General Insurance fixture was inspected; Banking/NBFC/Life/General Insurance metric semantics must remain family-specific.
+- Live no-cookie automated filing-index retrieval, direct XBRL attachment retrieval, official BSE-first public endpoint and multi-quarter 3/4-quarter aggregation remain NOT VERIFIED / NOT IMPLEMENTED.
+- This matrix is an audit proposal, not an approved implementation change. User confirmation is required before changing the data model or code. No application code, scanner logic, liquidity filters, scoring or selection rules changed in this step.
