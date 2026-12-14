@@ -17,26 +17,48 @@ export function sortNseXbrlFilings<T extends Pick<XbrlFiling, 'publicationDate' 
     description.toLowerCase().match(/consolidated|standalone/)?.[0] || '';
   const revisionRank = (description: string): number =>
     /\brevision\b/i.test(description) ? 1 : /\boriginal\b/i.test(description) ? 0 : -1;
+  const effectiveDate = (filing: T): string =>
+    /^\d{4}-\d{2}-\d{2}$/.test(filing.publicationDate || '')
+      ? filing.publicationDate
+      : filing.financialPeriodEnd;
 
-  return [...filings].sort((a, b) => {
-    const dateA = /^\d{4}-\d{2}-\d{2}$/.test(a.publicationDate || '')
-      ? a.publicationDate
-      : a.financialPeriodEnd;
-    const dateB = /^\d{4}-\d{2}-\d{2}$/.test(b.publicationDate || '')
-      ? b.publicationDate
-      : b.financialPeriodEnd;
-    const dateOrder = dateB.localeCompare(dateA);
-    if (dateOrder !== 0) return dateOrder;
+  // Keep date ordering independent from revision precedence so the sort
+  // comparator remains transitive across different periods and bases.
+  const sorted = [...filings].sort((a, b) =>
+    effectiveDate(b).localeCompare(effectiveDate(a))
+  );
 
-    if (
-      a.financialPeriodEnd !== b.financialPeriodEnd ||
-      basis(a.filingDescription) !== basis(b.filingDescription)
-    ) return 0;
-
-    const rankA = revisionRank(a.filingDescription);
-    const rankB = revisionRank(b.filingDescription);
-    return rankA >= 0 && rankB >= 0 ? rankB - rankA : 0;
+  // Within each matching date/period/basis group, reorder only explicitly
+  // labelled Original/Revision entries in their existing slots.
+  const groupIndexes = new Map<string, number[]>();
+  sorted.forEach((filing, index) => {
+    const key = JSON.stringify([
+      effectiveDate(filing),
+      filing.financialPeriodEnd,
+      basis(filing.filingDescription),
+    ]);
+    const indexes = groupIndexes.get(key);
+    if (indexes) indexes.push(index);
+    else groupIndexes.set(key, [index]);
   });
+
+  for (const indexes of groupIndexes.values()) {
+    const labelledIndexes = indexes.filter((index) =>
+      revisionRank(sorted[index].filingDescription) >= 0
+    );
+    if (labelledIndexes.length < 2) continue;
+
+    const labelled = labelledIndexes
+      .map((index) => sorted[index])
+      .sort((a, b) =>
+        revisionRank(b.filingDescription) - revisionRank(a.filingDescription)
+      );
+    labelledIndexes.forEach((index, offset) => {
+      sorted[index] = labelled[offset];
+    });
+  }
+
+  return sorted;
 }
 
 /**
