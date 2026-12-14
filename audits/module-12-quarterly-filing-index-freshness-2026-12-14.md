@@ -617,3 +617,29 @@ Audit-only documentation update. No application code, UI, scanner thresholds/sel
 - **POSITIVE — chunked save checkpoints:** successful records are periodically persisted, limiting loss of all progress if the collection is interrupted after earlier checkpoints.
 
 This remains a source-code audit note only. Test files for these exact error/fallback scenarios were not confirmed in the inspected excerpts; no tests were run. No app code, UI, selection logic, CI, PR, merge or Google AI Studio sync changed or run.
+
+
+## Fundamental override cache overwrite and backup integrity audit (continued, 2026-12-15)
+
+### Persistence safeguards verified
+
+- Fundamental overrides are stored at `data/research/live_fundamental_overrides.json`. The save path uses `atomicWriteJsonSync(..., preserveBackup: true)`; the persistence helper writes a same-directory uniquely named temporary file, fsyncs the file, then atomically renames it over the target. Directory fsync is attempted but explicitly best-effort on unsupported filesystems.
+- Before replacing the primary JSON, `atomicWriteFileSync` copies the current primary to `.bak` atomically only if the existing primary passes JSON/content validation. This prevents an invalid primary from replacing an existing backup. The backup is one prior generation and is overwritten on each successful save; no multi-generation history is provided by this helper.
+- `readJsonSafe` parses and validates the primary, then tries the `.bak` if the primary is invalid. For the override store, the validator checks only that the top-level JSON value is a non-array object; it does not validate each symbol record's field schema, symbol-key consistency, numeric ranges, or quarterly history shape.
+- `upsertAndSaveFundamentalOverrides` wraps read-modify-write in `withFileLock`, normalizes symbols to uppercase, merges records, and writes atomically. If primary is corrupt and no valid backup exists, this write path uses `throwOnCorruptWithoutBackup: true`, so it refuses to silently replace the store with an empty object.
+- The lock implementation is an in-memory Promise queue keyed by canonical path. It serializes writers within this Node process, but the code does not establish a cross-process/file-system lock if multiple app processes or independent runtimes write the same data path.
+- The load helper itself uses `readJsonSafe(..., fallback: {}, validate: isPlainRecord)` without the strict corruption option. If both primary and backup are corrupt/unreadable, a plain load can fall back to an empty object; the upsert route is stricter and throws. This difference may affect readers versus writers during recovery.
+- The inspected repository search did not surface a dedicated fundamental-override backup/restore or import/export endpoint. This is a bounded search observation, not proof that no backup/export functionality exists elsewhere in the whole app.
+
+### Integrity and overwrite risks
+
+- **WARNING — schema-level validation is shallow:** a syntactically valid JSON object containing malformed individual records may pass the top-level validator and be consumed by readers.
+- **WARNING — backup is single-generation:** repeated successful saves replace the prior `.bak`; it is a crash/corruption recovery copy, not a historical restore catalog.
+- **WARNING — process-local lock only:** concurrent writers from separate Node processes are not proven serialized by this helper.
+- **WARNING — reader fallback can conceal dual corruption:** the normal load path can return an empty map when neither primary nor backup validates, while the strict upsert path fails closed. Reader-facing recovery status/alert is not surfaced by this function.
+- **BLOCKER for trustworthy data freshness — merge retains prior non-null fields/history:** as already documented in the upstream partial-cache audit, the merge behavior can retain older values when the latest payload is null/missing or quarterly history is empty. Atomic writes protect file integrity, but do not guarantee that a merged record is a single coherent filing vintage or that retained fields are labelled with their own provenance.
+- **NOT VERIFIED — user-accessible restore workflow:** no tested operator-facing way to select a backup, inspect its age/content, restore it, or validate restored quarter coverage was identified in the examined paths.
+
+### Validation status
+
+Source inspection only. No deliberate corruption/recovery test, concurrent multi-process test, backup restore test, app code change, test execution, CI, PR, merge, or Google AI Studio sync was performed. This audit records existing behavior and gaps; scanner selection rules and thresholds remain untouched.
