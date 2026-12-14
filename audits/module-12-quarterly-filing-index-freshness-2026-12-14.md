@@ -297,3 +297,36 @@ The current Fundamental Vault's four-quarter count is a structural count, not a 
 - **WARNING — limited direct quarterly rendering:** the inspected UI mostly displays profile EPS and provenance rather than the full five-metric quarter table; confirm any other renderers before designing the future UI.
 
 No application code, UI, scoring, thresholds, scanner rules or selection logic changed. This section records read-only audit findings only.
+
+
+## EPS provenance and calculation data-flow audit (2026-12-14)
+
+### EPS provenance contract versus actual data flow
+
+- `src/types/trading.ts` declares optional `epsPrevProvenance`, `epsCurrProvenance`, `epsTtmPrevProvenance` and `epsTtmCurrProvenance`. The `EpsFieldProvenance` contract contains only source, reporting period, fetch timestamp and REFRESHED/RETAINED status; it does not carry filing URL/ID, publication date, revision, reporting basis, units or reported-versus-derived calculation basis.
+- In the inspected constructors, these optional EPS provenance properties are not populated. `server/services/fundamentalService.ts` assigns EPS values and period strings from parsed Screener quarterly records; `server/indianFundamentals.ts` assigns them from the Screener quarterly-results table. The declared provenance interface therefore does not establish that the values are filing-verified.
+- `QuarterlyEpsValuationPanel.tsx` does not read the EPS provenance properties when setting `allVerified`; it checks only profile-level source list, coverage, freshness, non-null EPS values and positive trailing P/E. The false-positive verification finding remains confirmed.
+
+### EPS extraction and period alignment
+
+- In `server/services/fundamentalService.ts`, quarterly records are sorted by parsed period-end date and aggregate/TTM labels are filtered. The latest EPS comes from the latest row; previous EPS is selected by searching backward for a same standalone/consolidated label with a period gap of 60–125 days. This is a useful adjacency heuristic, but it does not prove unique quarter-end records, exact three-month duration, filing provenance, revision selection or consistent source for both values.
+- The same service calculates TTM EPS by summing the last four EPS values after filtering only on the standalone/consolidated label. It checks that all four values are non-null, but does not validate four distinct period ends or regular quarterly spacing in this TTM calculation.
+- In `server/indianFundamentals.ts`, latest and previous EPS are taken from the final two parseable quarter-table columns. TTM EPS is the sum of the final four columns (and prior TTM from the preceding four) when all values are parseable. In the inspected logic, these EPS calculations do not apply the service's same-basis filter or a distinct-quarter/spacing validation.
+- Both paths use Screener quarterly data for these EPS fields in the inspected constructors. The existence of an official filing elsewhere on the profile does not prove that the EPS fields themselves were sourced from that filing.
+
+### Valuation calculation semantics
+
+- The panel prefers positive `epsTtmCurr`; otherwise it falls back to two-quarter annualized EPS (sum of two quarters × 2), then latest-quarter EPS × 4. These are estimates/annualizations, not an issuer-reported trailing-twelve-month EPS value.
+- A separate source-level issue remains: a positive trailing P/E is accepted as a verification prerequisite, but the inspected panel does not establish that the P/E denominator and the displayed EPS use the same basis, date or calculation method.
+
+### Severity
+
+- **BLOCKER — EPS provenance fields are optional and not populated in the inspected data constructors:** profile-level filing/source metadata cannot certify each EPS number.
+- **BLOCKER — UI verification ignores EPS provenance:** `allVerified` can show a verified state without quarter-level evidence.
+- **WARNING — TTM quarter identity not fully validated:** last-four non-null values can be summed without four distinct quarter-end checks and spacing validation.
+- **WARNING — parser-path inconsistency:** the service path filters TTM quarters by reporting basis, while the `indianFundamentals` path uses the final parseable columns without equivalent checks in the inspected block.
+- **WARNING — derived valuation fallback:** annualized values must remain explicitly marked as estimates, never reported TTM EPS.
+
+### Audit boundary
+
+This was a read-only source inspection. No application code, UI, data, scanner selection logic, thresholds, tests, CI, PR, merge or Google AI Studio sync was changed or run. Next audit should trace cache/merge retention of EPS fields and inspect the panel's exact labels for reported versus annualized values before proposing any fix.
