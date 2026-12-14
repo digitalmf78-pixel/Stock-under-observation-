@@ -1957,6 +1957,16 @@ export const UTurnStrategyMonitor: React.FC<UTurnStrategyMonitorProps> = ({
               )}
             </div>
 
+            {topData?.epsJumpGateBypassed && (
+              <div
+                role="status"
+                className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              >
+                Manual override active: quarterly EPS-jump confirmation is bypassed for this scenario.
+                Treat this as a what-if valuation, not an automatic EPS-turnaround confirmation.
+              </div>
+            )}
+
             {topData && topData.topTargetPrice !== null && (
               <div className="font-mono tabular-nums text-slate-700 pb-1.5">
                 Top Price Target:{' '}
