@@ -669,3 +669,33 @@ Source inspection only. No deliberate corruption/recovery test, concurrent multi
 - **NOT RUN:** no tests were executed in this audit step; no runtime fault injection or filesystem corruption was performed.
 
 Audit-only documentation update. No application code, UI, scanner thresholds/selection logic, tests, CI, PR, merge, or Google AI Studio sync changed or run.
+
+## Fundamental cache backup payload and GitHub restore-path audit (continued, 2026-12-15)
+
+### Correction to prior test-coverage note
+
+- A repository-wide tree inspection identified `server/dataStoragePersistence.test.ts`, which directly tests `filePersistence.ts` atomic writes, JSON backup recovery, corrupt-write refusal, no-backup refusal, temp-file cleanup, in-process concurrent locking, schema-invalid recovery using a custom validator, and canonical-path locking through a symlink.
+- Therefore the earlier statement that no focused persistence recovery regression suite was found was too broad. The test suite does cover generic persistence helper recovery paths. It does not, in the inspected tests, instantiate the actual live fundamental override store with a malformed per-symbol record or assert restoration/quarter-history integrity for a specific stock.
+- The same test file checks actual trading-session cache depth and historical T1/T2 snapshot retention, but those assertions do not validate fundamental quarterly-history backup/restore.
+
+### What the scheduled vault sync persists
+
+- `.github/workflows/fundamentals-vault-sync.yml` runs the vault sync script and then stages the repository's `data/research/` path for commit/push to `main` when there are changes. The workflow therefore persists the tracked research cache files under that directory, not a separately generated, versioned restore bundle with a manifest.
+- The tracked research files visible in the branch tree include `indian_fundamentals_cache.json` and its `.bak`, `live_fundamental_overrides.json` and its `.bak`, and `vault_sync_meta.json` and its `.bak`, plus other research data. The sync script itself refreshes the liquid universe, Screener seed, result calendar, and a bounded deep batch (default 40 unless flags override); it does not construct an explicit all-symbol, 4-quarter verified backup package.
+- Git history can provide repository revisions for tracked research files, but the workflow does not create a per-symbol quarterly coverage manifest, export timestamp/row-count checksum report, or restore-validation result. A successful git push is therefore evidence that tracked files were committed, not proof that every ₹5Cr+ universe stock has 3–4 valid quarters.
+- The sync workflow stages `data/research/`; the inspected configuration does not stage every possible input or external runtime file. Any fundamental cache outside that tracked path is not proven included by this workflow.
+
+### Restore and coverage conclusions
+
+- Generic `.bak` fallback tests are present and meaningful, correcting the prior audit's test inventory conclusion.
+- No dedicated test was found that restores the actual `live_fundamental_overrides.json` or `indian_fundamentals_cache.json` from their repository backups and then validates per-symbol unique quarter dates, exact durations, standalone/consolidated basis, source filing references, and 3–4 quarter completeness.
+- No dedicated backup manifest/checksum or post-restore fundamental coverage audit was identified in the inspected workflow/script.
+- **WARNING — backup payload lacks a demonstrated coverage manifest:** versioned cache files may be present in Git, but completeness by symbol and quarter cannot be inferred from file existence or a successful push.
+- **WARNING — restore validation is generic, not financial-domain aware:** the persistence tests validate generic JSON/schema examples; they do not prove that restored fundamental records are semantically complete or consistent across metrics.
+- **BLOCKER for claimed full-universe coverage:** the scheduled sync's bounded deep batch and summary counts do not establish verified 3–4 quarter coverage for every stock in the target liquidity universe.
+
+### Validation status
+
+Source and test inspection only. No test execution, GitHub workflow run, restore of live cache files, application code/UI change, selection-rule change, PR, merge, or Google AI Studio sync was performed.
+
+Audit-only documentation update. Scanner thresholds and selection logic remain untouched.
