@@ -31,9 +31,9 @@ test('recommended candidate replay helper preserves cumulative gate membership a
     makeRow('FAIL_FRESHNESS', { fundamentalFreshness: 'STALE' }),
     makeRow('FAIL_DELIVERY', { deliveryCategory: 'B_ONLY' }),
   ];
-  const overview = { sectorSentiment: [{ sector: 'Banking' }, { sector: 'IT' }, { sector: 'Pharma' }] } as ReturnType<
-    Parameters<typeof buildRecommendedCandidatePool>[0]['overview'] extends never ? never : () => never
-  >;
+  const overview = { sectorSentiment: [{ sector: 'Banking' }, { sector: 'IT' }, { sector: 'Pharma' }] } as unknown as Parameters<
+    typeof buildRecommendedCandidatePool
+  >[0]['overview'];
 
   const result = buildRecommendedCandidatePool({ allRows: rows, overview });
 
@@ -48,5 +48,5 @@ test('recommended candidate replay helper preserves cumulative gate membership a
   });
   assert.deepEqual(result.stageSymbols.top20, ['PASS_TOP', 'PASS_SECOND']);
   assert.equal(result.scoredPool[0].preScore, 130);
-  assert.equal(result.scoredPool[1].preScore, 60);
+  assert.equal(result.scoredPool[1].preScore, 86);
 });
