@@ -15,6 +15,7 @@ import {
 } from './liveFetcher.ts';
 import { loadIndianFundamentalsCache } from './indianFundamentals.ts';
 import { mergeEpsFieldProvenance } from './epsProvenance.ts';
+import { sortNseXbrlFilings } from './fundamentalXbrlCache.ts';
 import {
   evaluateTurnaroundTopConfirmation,
   hasAutomaticTurnaroundTopEligibility,
@@ -2111,8 +2112,8 @@ export class NsePipelineEngine {
       if (existing) existing.push(item);
       else this.xbrlBySymbol.set(sym, [item]);
     }
-    for (const list of this.xbrlBySymbol.values()) {
-      list.sort((a, b) => b.publicationDate.localeCompare(a.publicationDate));
+    for (const [symbol, list] of this.xbrlBySymbol.entries()) {
+      this.xbrlBySymbol.set(symbol, sortNseXbrlFilings(list));
     }
   }
 
