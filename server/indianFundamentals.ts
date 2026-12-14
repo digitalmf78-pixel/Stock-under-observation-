@@ -1645,7 +1645,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   });
   if (!res.ok) return null;
   const xml = await res.text();
-if (!xml || xml.length < 300) return null;
+  if (!xml || xml.length < 300) return null;
   // Resolve prefixes from their namespace URIs; XML prefix names are arbitrary.
   const declarations = Array.from(
     xml.matchAll(/\bxmlns:([A-Za-z_][\w.-]*)\s*=\s*["']([^"']+)["']/g),
@@ -1669,10 +1669,12 @@ if (!xml || xml.length < 300) return null;
     days: number;
   }
   const contexts = new Map<string, CtxSpan>();
-xml.matchAll(new RegExp(`<(?:${instancePrefixPattern}):context[^>]*\\bid="([^"]+)"[^>]*>([\\s\\S]*?)</(?:${instancePrefixPattern}):context>`, 'g')))
+  for (const m of xml.matchAll(new RegExp(`<(?:${instancePrefixPattern}):context[^>]*\\bid="([^"]+)"[^>]*>([\\s\\S]*?)</(?:${instancePrefixPattern}):context>`, 'g'))) {
     const id = m[1];
     const body = m[2];
-body.match(new RegExp(`<(?:${instancePrefixPattern}):startDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):startDate>`))
+    const start = body.match(new RegExp(`<(?:${instancePrefixPattern}):startDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):startDate>`))?.[1];
+    const end = body.match(new RegExp(`<(?:${instancePrefixPattern}):endDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):endDate>`))?.[1];
+    const instant = body.match(new RegExp(`<(?:${instancePrefixPattern}):instant>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):instant>`))?.[1];
 body.match(new RegExp(`<(?:${instancePrefixPattern}):endDate>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):endDate>`))
 body.match(new RegExp(`<(?:${instancePrefixPattern}):instant>(\\d{4}-\\d{2}-\\d{2})</(?:${instancePrefixPattern}):instant>`))
     let days = 0;
