@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import {
   evaluateTurnaroundTopConfirmation,
+  hasAutomaticTurnaroundTopEligibility,
   evaluateUTurnConfirmation,
 } from './uturn.ts';
 import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
@@ -46,6 +47,26 @@ function makeRows(
 }
 
 describe('P1-A: U-Turn & Turnaround Top status safety and NSE calendar-aligned RVOL', () => {
+  it('keeps scanner automatic EPS eligibility aligned with evaluator precedence', () => {
+    const base = { epsQPrev: 2, epsQCurr: 3, epsTtmCurr: null, liveTrailingPE: 20 };
+    assert.equal(hasAutomaticTurnaroundTopEligibility(base), true);
+    assert.equal(hasAutomaticTurnaroundTopEligibility({
+      ...base, epsQPrev: -3, epsQCurr: 1, epsTtmCurr: 12,
+    }), true);
+    assert.equal(hasAutomaticTurnaroundTopEligibility({
+      ...base, epsQPrev: -3, epsQCurr: 1,
+    }), true);
+    assert.equal(hasAutomaticTurnaroundTopEligibility({
+      ...base, epsQPrev: 3, epsQCurr: 2,
+    }), false);
+    assert.equal(hasAutomaticTurnaroundTopEligibility({
+      ...base, liveTrailingPE: 0,
+    }), false);
+    assert.equal(hasAutomaticTurnaroundTopEligibility({
+      ...base, epsQPrev: -5, epsQCurr: -2,
+    }), false);
+  });
+
   it('classifies missing EPS/PE or non-dropping EPS as INSUFFICIENT_DATA instead of ABOVE_ZONE', () => {
     const dates = listTradingDays('2026-09-01', 25);
     const history = makeRows(dates);
