@@ -341,6 +341,25 @@ interface Thresholds {
 export class NsePipelineEngine {
   private readonly engineOptions: NsePipelineEngineOptions;
   private initialized = false;
+  private startupStage = 'Waiting for archive sync';
+  private startupFailed = false;
+  private startupCompleted = 0;
+  private startupTotal = 0;
+
+  public getStartupProgress() {
+    return {
+      stage: this.initialized ? 'Ready' : this.startupStage,
+      failed: !this.initialized && this.startupFailed,
+      completed: this.startupCompleted,
+      total: this.startupTotal,
+    };
+  }
+
+  private setStartupStage(stage: string, total = 0) {
+    this.startupStage = stage;
+    this.startupCompleted = 0;
+    this.startupTotal = total;
+  }
   private latestSessionDate = '';
   private sessionDates: string[] = [];
   private validatedBhavcopySessionDates = new Set<string>();
@@ -932,6 +951,17 @@ export class NsePipelineEngine {
   }
 
   private async loadPipelineAsync(): Promise<void> {
+    this.startupFailed = false;
+    this.setStartupStage('Loading fundamentals');
+    try {
+      await this.buildPipelineForStartup();
+    } catch (error) {
+      this.startupFailed = true;
+      throw error;
+    }
+  }
+
+  private async buildPipelineForStartup(): Promise<void> {
     const root = this.getRootDir();
     this.loadThresholds(root);
     await this.yieldToEventLoop();
@@ -950,19 +980,26 @@ export class NsePipelineEngine {
     await this.yieldToEventLoop();
     this.loadXbrlFilings(root);
     await this.yieldToEventLoop();
+    this.setStartupStage('Building screener');
     await this.loadBhavcopiesAndBuildScreenerAsync(root);
     await this.yieldToEventLoop();
+    this.setStartupStage('Waiting for signal lock');
     await withFileLock(this.getSignalStatusFilePath(root), async () => {
+      this.setStartupStage('Loading signal history');
       await this.loadRawSignalsAsync(root);
       await this.yieldToEventLoop();
+      this.setStartupStage('Checking signal coverage');
       await this.generateSignalsForMissingSessionsAsync();
       if (this.niftyBenchmarkBars.length > 0) {
+        this.setStartupStage('Updating relative strength');
         await this.refreshNiftyRelativeStrengthFromCacheAsync(true);
       }
     });
     this.attachLatestSignalsToScreener();
     await this.yieldToEventLoop();
+    this.setStartupStage('Evaluating outcomes');
     await this.evaluateSignalOutcomesAsync();
+    this.setStartupStage('Ready');
     this.initialized = true;
   }
 
@@ -3158,11 +3195,13 @@ export class NsePipelineEngine {
   private async generateSignalsForMissingSessionsAsync(): Promise<void> {
     if (!this.isRecentHistoryComplete()) return;
     const missingDates = await this.getMissingSignalSessionDatesAsync();
+    this.setStartupStage('Rebuilding signal sessions', missingDates.length);
     if (missingDates.length === 0) return;
 
     const generated: SignalLogEntry[] = [];
     for (const eodDate of missingDates) {
       await this.generateSignalsForEodDateAsync(eodDate, generated);
+      this.startupCompleted += 1;
       await this.yieldToEventLoop();
     }
     this.finalizeGeneratedSignals(generated);

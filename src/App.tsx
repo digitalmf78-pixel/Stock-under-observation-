@@ -236,7 +236,9 @@ export default function App() {
     }
   };
 
-  const fetchOverview = async (isInitial = false, retryAttempt = 0) => {
+  const overviewRequestId = useRef(0);
+  const fetchOverview = async (isInitial = false, retryAttempt = 0, startedAt = Date.now()) => {
+    const requestId = ++overviewRequestId.current;
     clearOverviewRetryTimer();
     if (isInitial) setOverviewLoading(true);
     setOverviewError(null);
@@ -244,7 +246,7 @@ export default function App() {
     try {
       const res = await fetch('/api/overview');
       const json = await parseJsonResponseSafe<OverviewData>(res);
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || requestId !== overviewRequestId.current) return;
       setOverview(json);
       setOverviewWarmupNote(null);
       const priceSnapshot: Record<string, number> = {};
@@ -262,26 +264,38 @@ export default function App() {
         void syncAndLoadPaperPortfolio({ live: false }).catch(() => undefined);
       }
     } catch (err) {
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || requestId !== overviewRequestId.current) return;
       const errMsg = (err as Error).message || 'Failed to load pipeline overview';
-      if (retryAttempt < 90 && (isInitial || /warming up|HTTP 503/i.test(errMsg))) {
+      if (Date.now() - startedAt < 15 * 60_000 && (isInitial || /warming up|HTTP 503/i.test(errMsg))) {
         let warmingUp = false;
         let sessionsInfo = '';
         try {
           const healthRes = await fetch('/api/health');
           const health = await parseOptionalJsonSafe<{
             warmingUp?: boolean;
+            startup?: { stage: string; completed: number; total: number; failed: boolean };
             sessionsLoaded?: number;
             minRequiredSessions?: number;
           }>(healthRes);
+          if (requestId !== overviewRequestId.current || !isMountedRef.current) return;
+          if (health?.warmingUp && health.startup?.failed) {
+            setOverviewWarmupNote(null);
+            setOverviewError('Scanner startup failed at: ' + health.startup.stage);
+            return;
+          }
           if (health?.warmingUp) {
             warmingUp = true;
             if (typeof health.sessionsLoaded === 'number') {
-              sessionsInfo = ` (${health.sessionsLoaded}/${health.minRequiredSessions ?? 200} sessions indexed)`;
+              sessionsInfo = ` (${health.sessionsLoaded} files validated, minimum ${health.minRequiredSessions ?? 200})`;
+            }
+            if (health.startup) {
+              const { stage, completed, total } = health.startup;
+              sessionsInfo += ' · ' + stage + (total > 0 ? ' ' + completed + '/' + total : '');
             }
           }
         } catch {
-          warmingUp = true;
+          if (requestId !== overviewRequestId.current || !isMountedRef.current) return;
+          warmingUp = false;
         }
         const canRetryNonWarmup = retryAttempt < 12;
         const isTransient =
@@ -292,22 +306,24 @@ export default function App() {
             ));
         if (isTransient && isMountedRef.current) {
           scheduledRetry = true;
-          const delayMs = warmingUp ? 1500 : Math.min(3500, 1000 + retryAttempt * 400);
+          const delayMs = warmingUp ? Math.min(10000, 1500 + retryAttempt * 500) : Math.min(3500, 1000 + retryAttempt * 400);
           setOverviewWarmupNote(
             `NSE Bhavcopy & V8 pipeline load ho raha hai${sessionsInfo} — auto-retry (${retryAttempt + 1})...`
           );
           overviewRetryTimerRef.current = window.setTimeout(() => {
             if (isMountedRef.current) {
-              void fetchOverview(isInitial, retryAttempt + 1);
+              void fetchOverview(isInitial, retryAttempt + 1, startedAt);
             }
           }, delayMs);
           return;
         }
       }
       setOverviewWarmupNote(null);
-      setOverviewError(errMsg);
+      setOverviewError(Date.now() - startedAt >= 15 * 60_000
+        ? 'Scanner still unavailable after 15 minutes. Automatic checks paused. Use Retry.'
+        : errMsg);
     } finally {
-      if (isInitial && !scheduledRetry && isMountedRef.current) {
+      if (!scheduledRetry && isMountedRef.current && requestId === overviewRequestId.current) {
         setOverviewLoading(false);
       }
     }

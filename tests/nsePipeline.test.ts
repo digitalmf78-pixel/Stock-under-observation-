@@ -902,3 +902,27 @@ describe('technical history continuity with selected-series isolation', () => {
     assert.equal(afterMalformedBar[0].date, sessions[11]);
   });
 });
+
+describe('Scanner startup progress', () => {
+  it('reports the failing stage, hides internal errors and clears failure on retry', async () => {
+    const engine = new NsePipelineEngine();
+    assert.equal(engine.getStartupProgress().failed, false);
+    Object.assign(engine, {
+      loadThresholds() { throw new Error('private fixture path'); },
+    });
+    await assert.rejects(engine.ensureLoadedAsync(), /private fixture path/);
+    assert.deepEqual(engine.getStartupProgress(), {
+      stage: 'Loading fundamentals', failed: true, completed: 0, total: 0,
+    });
+    assert.equal(engine.isLoaded(), false);
+    Object.assign(engine, {
+      loadThresholds() {},
+      loadFundamentals() { throw new Error('second failure'); },
+    });
+    const retry = engine.ensureLoadedAsync();
+    assert.equal(engine.getStartupProgress().failed, false);
+    assert.equal(engine.ensureLoadedAsync(), retry);
+    await assert.rejects(retry, /second failure/);
+    assert.equal(engine.getStartupProgress().failed, true);
+  });
+});
