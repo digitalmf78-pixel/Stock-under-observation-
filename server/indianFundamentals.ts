@@ -2197,11 +2197,8 @@ export async function fetchTrustedIndianFundamentals(
     quarterlyHistory:
       scr?.quarterlyHistory ??
       (existing &&
-      (!scr?.reportingBasis ||
-        !existing.reportingBasis ||
-        existing.reportingBasis === 'UNKNOWN' ||
-        scr.reportingBasis === 'UNKNOWN' ||
-        existing.reportingBasis === scr.reportingBasis)
+      primaryBasis !== 'UNKNOWN' &&
+        existing.reportingBasis === primaryBasis
         ? existing.quarterlyHistory
         : undefined),
     marketCapInr,
