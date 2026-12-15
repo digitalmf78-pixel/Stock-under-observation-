@@ -1855,16 +1855,16 @@ export interface EpsSourceSnapshot {
 
 /**
  * Select current and prior EPS as one source/period pair.
- * A newer verified reporting period wins; Screener remains the tie-breaker
- * when sources report the same period.
+ * Prefer the newest valid reporting period. For the same period prefer
+ * BSE filings, then NSE XBRL, then secondary Screener data.
  */
 export function selectLatestEpsSource(
   candidates: ReadonlyArray<EpsSourceSnapshot>
 ): EpsSourceSnapshot | null {
   const sourcePriority: Record<EpsSourceSnapshot['source'], number> = {
-    'Screener.in': 0,
-    'BSE Official Filing': 1,
-    'NSE XBRL': 2,
+    'BSE Official Filing': 0,
+    'NSE XBRL': 1,
+    'Screener.in': 2,
   };
 
   const valid = candidates.filter((candidate) => {
