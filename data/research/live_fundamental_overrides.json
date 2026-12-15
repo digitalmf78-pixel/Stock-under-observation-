@@ -13240,10 +13240,10 @@
         "basis": "CONSOLIDATED"
       }
     ],
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-14T14:16:54.753Z"
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
   },
   "SBIN": {
     "symbol": "SBIN",
@@ -18369,7 +18369,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-12T21:14:31.939Z",
+    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z",
     "bseScripCode": "532541",
     "quarterlyHistory": [
       {
@@ -22376,7 +22376,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-12T21:14:31.939Z",
+    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -33823,7 +33823,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-12T21:14:31.939Z"
+    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
   },
   "ZEEL": {
     "symbol": "ZEEL",
@@ -184799,7 +184799,7 @@
     "providerSector": "Consumer Services",
     "companyName": "Osia Hyper Retail Limited",
     "firstTradeDateIso": "2019-04-23",
-    "nextEarningsDate": "2025-08-08",
+    "nextEarningsDate": "2026-12-16",
     "revenueGrowthPct": 24.697116449514603,
     "profitGrowthPct": 6.654388256447532,
     "roePct": 5.777608845571138,
@@ -184826,7 +184826,11 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
-    "bseQuoteMapped": false
+    "bseQuoteMapped": false,
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
   },
   "NBIFIN": {
     "symbol": "NBIFIN",
@@ -187759,7 +187763,7 @@
     "providerSector": "",
     "companyName": "Ansal Properties & Infrastructure Limited",
     "firstTradeDateIso": "2006-01-27",
-    "nextEarningsDate": "2025-08-16",
+    "nextEarningsDate": "2026-12-18",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
@@ -187784,8 +187788,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED"
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
   },
   "MPDL": {
     "symbol": "MPDL",
