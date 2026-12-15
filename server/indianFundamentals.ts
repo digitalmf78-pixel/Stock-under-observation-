@@ -119,6 +119,7 @@ export interface IndianFundamentalsPayload {
   fetchedAtUtc: string;
   /** Latest official NSE XBRL filing URL already attempted for this cache record. */
   bseAttemptedAtUtc?: string;
+  bseResultStatus?: 'NO_MAPPING' | 'REQUEST_FAILED' | 'NO_DATED_EPS' | 'DATED_EPS';
   bseProbeStatus?: 'FILING' | 'QUOTE_ONLY' | 'UNAVAILABLE' | 'FAILED';
   xbrlAttemptedFilingUrl?: string;
 }
@@ -1551,20 +1552,39 @@ interface BseOfficialData {
   nextEarningsDate: string;
 }
 
-function parseBseShortPeriod(raw: string | undefined): string {
-  if (!raw) return '';
-  const m = raw.trim().match(/^([A-Za-z]{3})-(\d{2})$/);
-  if (!m) return '';
-  return periodHeaderToIso(`${m[1]} 20${m[2]}`);
+function parseBseShortPeriod(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const value = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const ms = Date.parse(value);
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value ? value : '';
+  }
+  if (!/^[a-z]{3}[\s-]+(?:\d{2}|\d{4})$/i.test(value)) return '';
+  return periodHeaderToIso(value);
+}
+
+function bseNumber(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim().replace(/^\(([\d,.]+)\)$/, '-$1');
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(?:\.\d+)?$/.test(value)) return null;
+  return parseIndianNum(value);
 }
 
 export async function fetchBseOfficialData(
   sym: string,
   hintCode?: string,
-  options?: { fetchImpl?: typeof fetch; scripCode?: string }
+  options?: {
+    fetchImpl?: typeof fetch;
+    scripCode?: string;
+    onResult?: (status: NonNullable<IndianFundamentalsPayload['bseResultStatus']>) => void;
+  }
 ): Promise<BseOfficialData | null> {
   const scripCode = options?.scripCode || (await resolveBseScripCode(sym, hintCode));
-  if (!scripCode) return null;
+  if (!scripCode) {
+    options?.onResult?.('NO_MAPPING');
+    return null;
+  }
   const fetchFn = options?.fetchImpl ?? fetch;
 
   const headers = {
@@ -1609,22 +1629,21 @@ export async function fetchBseOfficialData(
   let basis: FundamentalReportingBasis = 'UNKNOWN';
 
   if (tabRes.status === 'fulfilled' && tabRes.value) {
-    const t = tabRes.value as {
-      col2?: string;
-      col3?: string;
-      Consolidate?: string;
-      resultType?: string;
-      resultinCr?: Array<{ title?: string; v1?: string; v2?: string }>;
-    };
-    const natureRaw = String(t.Consolidate || t.resultType || '').toUpperCase();
-    if (natureRaw.includes('CONSOL')) basis = 'CONSOLIDATED';
-    else if (natureRaw.includes('STAND')) basis = 'STANDALONE';
+    const payload = tabRes.value;
+    const table = Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
+    const t = (table && typeof table === 'object' ? table : {}) as Record<string, unknown>;
+    const nature = [t.Consolidate, t.resultType].map(x => String(x ?? '')).join(' ').toUpperCase();
+    if (nature.includes('CONSOL') !== nature.includes('STAND')) {
+      basis = nature.includes('CONSOL') ? 'CONSOLIDATED' : 'STANDALONE';
+    }
     epsCurrPeriod = parseBseShortPeriod(t.col2);
     epsPrevPeriod = parseBseShortPeriod(t.col3);
-    const epsRow = (t.resultinCr || []).find((r) => (r.title || '').trim().toUpperCase() === 'EPS');
-    if (epsRow) {
-      epsCurr = parseIndianNum(epsRow.v1);
-      epsPrev = parseIndianNum(epsRow.v2);
+    const rows = Array.isArray(t.resultinCr) ? t.resultinCr : [];
+    const matches = rows.filter(row => row && typeof row.title === 'string' &&
+      /^(?:EPS|Earnings Per Share)(?:\s*\((?:Rs\.?|₹|INR)\))?$/i.test(row.title.trim()));
+    if (matches.length === 1) {
+      epsCurr = bseNumber(matches[0].v1);
+      epsPrev = bseNumber(matches[0].v2);
     }
   }
 
@@ -1632,8 +1651,8 @@ export async function fetchBseOfficialData(
   let mktCapFfInr: number | null = null;
   if (tradeRes.status === 'fulfilled' && tradeRes.value) {
     const tr = tradeRes.value as { MktCapFull?: string; MktCapFF?: string };
-    const fullCr = parseIndianNum(tr.MktCapFull);
-    const ffCr = parseIndianNum(tr.MktCapFF);
+    const fullCr = bseNumber(tr.MktCapFull);
+    const ffCr = bseNumber(tr.MktCapFF);
     if (fullCr !== null && fullCr > 0) mktCapFullInr = Math.round(fullCr * 1e7);
     if (ffCr !== null && ffCr > 0) mktCapFfInr = Math.round(ffCr * 1e7);
   }
@@ -1661,7 +1680,9 @@ export async function fetchBseOfficialData(
     }
   }
 
-  const hasFilingEvidence = Boolean(epsCurr !== null || epsPrev !== null || epsCurrPeriod);
+  const hasFilingEvidence = epsCurr !== null && Boolean(epsCurrPeriod) && epsCurrPeriod <= toIstDateIso();
+  options?.onResult?.(hasFilingEvidence ? 'DATED_EPS' :
+    tabRes.status === 'rejected' || tabRes.value == null ? 'REQUEST_FAILED' : 'NO_DATED_EPS');
   const hasQuoteEvidence = Boolean(
     mktCapFullInr !== null || mktCapFfInr !== null || Boolean(nextEarningsDate)
   );
@@ -2034,7 +2055,10 @@ export async function fetchTrustedIndianFundamentals(
   // Use the exchange mapping independently of secondary provider hints.
   const bseAttemptedAtUtc = new Date().toISOString();
   let failed = false;
-  const bse = await fetchBseOfficialData(sym).catch(() => {
+  let bseResultStatus: IndianFundamentalsPayload['bseResultStatus'] = 'REQUEST_FAILED';
+  const bse = await fetchBseOfficialData(sym, undefined, {
+    onResult: status => { bseResultStatus = status; },
+  }).catch(() => {
     failed = true;
     return null;
   });
@@ -2059,6 +2083,7 @@ export async function fetchTrustedIndianFundamentals(
       const attemptedRecord = {
         ...existing,
         bseAttemptedAtUtc,
+        bseResultStatus,
         bseProbeStatus,
         xbrlAttemptedFilingUrl:
           chosenFiling?.officialFilingUrl || existing.xbrlAttemptedFilingUrl,
@@ -2170,7 +2195,31 @@ export async function fetchTrustedIndianFundamentals(
     xbrl && eligibleXbrl && xbrl.profitGrowthPct !== null
   );
   const useXbrlRoe = eligibleXbrl && xbrl?.roePct != null;
-  const annual = eligibleXbrl ? xbrl?.annual : undefined;
+  // A quarterly filing normally cannot establish full-year ROCE or operating cash flow.
+  // Use only the preceding March year-end for an Indian interim quarter, retaining
+  // that filing's own URL and period. Never substitute a quarterly or YTD amount.
+  let annual = eligibleXbrl ? xbrl?.annual : undefined;
+  let annualFiling = chosenFiling;
+  if (eligibleXbrl && chosenFiling && xbrl &&
+      /^(\d{4})-(06-30|09-30|12-31)$/.test(xbrlPeriod) &&
+      annual?.rocePct == null && annual?.operatingCashFlowInr == null) {
+    const yearEnd = xbrlPeriod.slice(0, 4) + '-03-31';
+    const prior = orderedXbrlFilings.find(f =>
+      f.symbol?.trim().toUpperCase() === sym && f.financialPeriodEnd === yearEnd &&
+      f.filingDescription.toUpperCase().includes(desiredBasis) &&
+      /^https:\/\/(?:[\w-]+\.)*nseindia\.com\//i.test(f.officialFilingUrl) &&
+      f.officialFilingUrl !== chosenFiling.officialFilingUrl &&
+      /^\d{4}-\d{2}-\d{2}$/.test(f.publicationDate) &&
+      f.publicationDate >= yearEnd && f.publicationDate <= toIstDateIso()
+    );
+    if (prior) {
+      const report = await fetchAndParseNseXbrl(prior).catch(() => null);
+      if (report?.periodEnd === yearEnd && report.basis === desiredBasis && report.annual) {
+        annual = report.annual;
+        annualFiling = prior;
+      }
+    }
+  }
 
   const marketCapInr = scr?.marketCapInr ?? bse?.mktCapFullInr ?? null;
   const freeFloatMcapInr = bse?.mktCapFfInr ?? null;
@@ -2179,13 +2228,13 @@ export async function fetchTrustedIndianFundamentals(
     ...(scr?.metricEvidence ?? {}),
   };
 
-  if (annual && chosenFiling && xbrl) {
+  if (annual && annualFiling && xbrl) {
     for (const key of ['rocePct', 'operatingCashFlowInr'] as const) {
       if (annual[key] === null) continue;
       metricEvidence[key] = {
-        period: xbrlPeriod, periodType: 'ANNUAL', source: 'NSE XBRL',
-        sourceUrl: chosenFiling.officialFilingUrl,
-        filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
+        period: annualFiling.financialPeriodEnd || xbrlPeriod, periodType: 'ANNUAL', source: 'NSE XBRL',
+        sourceUrl: annualFiling.officialFilingUrl,
+        filingReference: annualFiling.filingDescription || annualFiling.officialSource,
         units: key === 'rocePct' ? '%' : 'INR', basis: xbrl.basis,
         calculationBasis: key === 'rocePct' ? 'Reported annual return on capital employed (%)'
           : 'Reported annual net cash flow from operating activities (INR)',
@@ -2265,6 +2314,7 @@ export async function fetchTrustedIndianFundamentals(
     officialFilingUrl: chosenFiling?.officialFilingUrl || undefined,
     officialFilingSource: chosenFiling?.officialSource || undefined,
     bseAttemptedAtUtc,
+    bseResultStatus,
     bseProbeStatus,
     bseFilingVerified: Boolean(bse?.hasFilingEvidence),
     bseQuoteMapped: Boolean(bse?.hasQuoteEvidence || bse?.hasFilingEvidence || scr?.bseQuoteMapped),
