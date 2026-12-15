@@ -1,3 +1,5 @@
+import { auditSevenMetricProfile } from './fundamentalAudit.ts';
+import { selectOfficialMetricOverrides } from './fundamentalMetricMerge.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -122,6 +124,7 @@ export interface IndianFundamentalsPayload {
 }
 
 export interface ParsedXbrlMetrics {
+  annual?: { rocePct: number | null; operatingCashFlowInr: number | null };
   periodEnd: string;
   basis: FundamentalReportingBasis;
   revenueGrowthPct: number | null;
@@ -419,11 +422,41 @@ export async function saveIndianFundamentalsEntry(
       validate: isPlainObjectRecord<IndianFundamentalsPayload>,
       throwOnCorruptWithoutBackup: true,
     });
+    const previous = cache[entry.symbol];
+    const sameBasis = previous && entry.reportingBasis && entry.reportingBasis !== 'UNKNOWN' &&
+      entry.reportingBasis === previous.reportingBasis;
+    if (previous?.financialPeriodEnd && previous.financialPeriodEnd > (entry.financialPeriodEnd || '')) {
+      if (rootDir === process.cwd()) memoryFundCache = cache;
+      return;
+    }
+    if (sameBasis && previous.financialPeriodEnd && previous.financialPeriodEnd === entry.financialPeriodEnd &&
+        previous.metricEvidence && !previous.sources.some(source => /yahoo/i.test(source))) {
+      const old = selectOfficialMetricOverrides(previous, auditSevenMetricProfile(previous).metricChecks);
+      const fresh = selectOfficialMetricOverrides(entry, auditSevenMetricProfile(entry).metricChecks);
+      const evidence = { ...entry.metricEvidence };
+      entry = { ...entry, metricEvidence: evidence };
+      for (const key of Object.keys(old.values) as SevenMetricKey[]) {
+        const prior = old.evidence[key];
+        if (!prior || prior.basis !== entry.reportingBasis || fresh.evidence[key] ||
+            (entry.officialFilingUrl && entry.officialFilingUrl !== prior.sourceUrl)) continue;
+        entry[key] = old.values[key]!;
+        evidence[key] = prior;
+        if (key === 'profitGrowthPct') entry.profitGrowthClassification = previous.profitGrowthClassification;
+        if (key === 'interestCoverage') entry.interestCoverageStatus = previous.interestCoverageStatus;
+        entry.sources = Array.from(new Set([...entry.sources, prior.source]));
+        entry.source = entry.sources.join(' + ');
+      }
+    }
+    if (sameBasis && previous.quarterlyHistory?.length) {
+      const history = new Map(previous.quarterlyHistory.map(q => [q.period, q]));
+      for (const q of entry.quarterlyHistory ?? []) history.set(q.period, q);
+      entry = { ...entry, quarterlyHistory: [...history.values()].sort((a,b) => a.period.localeCompare(b.period)) };
+    }
     cache[entry.symbol] = entry;
+    atomicWriteJsonSync(file, cache, { preserveBackup: true });
     if (rootDir === process.cwd()) {
       memoryFundCache = cache;
     }
-    atomicWriteJsonSync(file, cache, { preserveBackup: true });
   });
 }
 
@@ -1646,7 +1679,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     signal: AbortSignal.timeout(9000),
   });
   if (!res.ok) return null;
-  const xml = await res.text();
+  const xml = (await res.text()).replace(/<!--[\s\S]*?-->/g, '');
   if (!xml || xml.length < 300 || !xml.includes('xbrli:')) return null;
 
   interface CtxSpan {
@@ -1660,6 +1693,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   for (const m of xml.matchAll(/<xbrli:context[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/xbrli:context>/g)) {
     const id = m[1];
     const body = m[2];
+    if (/<(?:\w+:)?(?:segment|scenario)\b/i.test(body)) continue;
     const start = body.match(/<xbrli:startDate>(\d{4}-\d{2}-\d{2})<\/xbrli:startDate>/)?.[1];
     const end = body.match(/<xbrli:endDate>(\d{4}-\d{2}-\d{2})<\/xbrli:endDate>/)?.[1];
     const instant = body.match(/<xbrli:instant>(\d{4}-\d{2}-\d{2})<\/xbrli:instant>/)?.[1];
@@ -1677,7 +1711,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     for (const m of xml.matchAll(tagRegex)) {
       const ctx = m[1];
       const val = Number(m[2]);
-      if (ctx && Number.isFinite(val) && !out.has(ctx)) {
+      if (contexts.has(ctx) && Number.isFinite(val) && !out.has(ctx)) {
         out.set(ctx, val);
       }
     }
@@ -1716,7 +1750,9 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     .filter((c) => c.start && c.end && c.days >= 75 && c.days <= 105 && (revMap.has(c.id) || patMap.has(c.id) || epsMap.has(c.id)))
     .sort((a, b) => (b.end || '').localeCompare(a.end || ''));
 
-  const currQtr = qtrCtxs.find((c) => c.id === 'OneD') || qtrCtxs[0];
+  const currQtr = filing.financialPeriodEnd
+    ? qtrCtxs.find(c => c.end === filing.financialPeriodEnd)
+    : qtrCtxs[0];
   const periodEnd = currQtr?.end || filing.financialPeriodEnd || '';
 
   const halfYearCtx = Array.from(contexts.values()).find(
@@ -1767,11 +1803,6 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     }
   }
 
-  const firstVal = (m: Map<string, number>): number | null => {
-    for (const v of m.values()) return v;
-    return null;
-  };
-
   const instantForEnd = (m: Map<string, number>): number | null => {
     if (periodEnd) {
       for (const [ctxId, v] of m.entries()) {
@@ -1779,7 +1810,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
         if (ctx?.instant === periodEnd || ctx?.end === periodEnd) return v;
       }
     }
-    return firstVal(m);
+    return null;
   };
 
   const rawDe = currQtr && deMap.has(currQtr.id) ? deMap.get(currQtr.id)! : instantForEnd(deMap);
@@ -1807,7 +1838,39 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     roePct = Number((((patCurr * 4) / (eqCap + othEq)) * 100).toFixed(2));
   }
 
+  // Require explicit units and a full year ending on the filing date.
+  // A pure ratio is ambiguous (fraction versus percentage points).
+  const units = new Map<string, string>();
+  for (const match of xml.matchAll(/<xbrli:unit\b[^>]*\bid="([^"]+)"[^>]*>\s*<xbrli:measure>\s*([^<]+?)\s*<\/xbrli:measure>\s*<\/xbrli:unit>/gi)) {
+    units.set(match[1], match[2]);
+  }
+  const annualValue = (facts: RegExp, expectedUnit: RegExp): number | null => {
+    const values = new Set<number>();
+    for (const match of xml.matchAll(facts)) {
+      const attrs = match[1];
+      const ctx = contexts.get(attrs.match(/\bcontextRef="([^"]+)"/)?.[1] || '');
+      const unit = units.get(attrs.match(/\bunitRef="([^"]+)"/)?.[1] || '');
+      if (!ctx || !Number.isFinite(ctx.days) || ctx.days < 365 || ctx.days > 366 ||
+          !periodEnd || ctx.end !== periodEnd || !unit || !expectedUnit.test(unit) ||
+          /\b(?:scale|sign|nil)\s*=/.test(attrs)) continue;
+      const value = Number(match[2]);
+      if (Number.isFinite(value)) values.add(value);
+    }
+    return values.size === 1 ? [...values][0] : null;
+  };
+  const annual = {
+    rocePct: annualValue(
+      /<(?:in-capmkt|in-bse-fin|in-ind-as):ReturnOnCapitalEmployed(?:Ratio)?\b([^>]*)>\s*([-+]?\d+(?:\.\d+)?)\s*</gi,
+      /^(?:[\w.-]+:)?(?:percent|percentage)$/i
+    ),
+    operatingCashFlowInr: annualValue(
+      /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:CashFlowsFromUsedInOperatingActivities|NetCashFlowsFromUsedInOperatingActivities|NetCashFromUsedInOperatingActivities)\b([^>]*)>\s*([-+]?\d+(?:\.\d+)?)\s*</gi,
+      /^iso4217:INR$/
+    ),
+  };
+
   if (
+    annual.rocePct === null && annual.operatingCashFlowInr === null &&
     epsCurr === null &&
     debtToEquity === null &&
     interestCoverage === null &&
@@ -1829,7 +1892,10 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
         ? 'STANDALONE'
         : 'UNKNOWN';
 
+  if ((natureMatch?.includes('stand') && descLower.includes('consolidated')) ||
+      (natureMatch?.includes('consol') && descLower.includes('standalone'))) return null;
   return {
+    annual,
     periodEnd,
     basis,
     revenueGrowthPct,
@@ -1913,7 +1979,11 @@ export function canReuseBseProbe(
 export async function fetchTrustedIndianFundamentals(
   symbol: string,
   xbrlFilings?: XbrlFiling[],
-  options?: { forceRefresh?: boolean; forceBseProbe?: boolean }
+  options?: {
+    forceRefresh?: boolean;
+    forceBseProbe?: boolean;
+    loadSecondary?: () => Promise<IndianFundamentalsPayload | null>;
+  }
 ): Promise<IndianFundamentalsPayload> {
   const sym = symbol.trim().toUpperCase();
   const forceRefresh = Boolean(options?.forceRefresh);
@@ -1953,7 +2023,8 @@ export async function fetchTrustedIndianFundamentals(
     ? latestStandaloneXbrl || preferredFiling : preferredFiling;
   // BSE currently lacks the full quarterly statement, so supplement missing fields.
   const xbrl = chosenFiling ? await fetchAndParseNseXbrl(chosenFiling).catch(() => null) : null;
-  const secondary = await fetchScreenerFullData(sym).catch(() => null);
+  const mapped = await options?.loadSecondary?.().catch(() => null);
+  const secondary = mapped ?? await fetchScreenerFullData(sym).catch(() => null);
   const desiredBasis: FundamentalReportingBasis = officialBasis !== 'UNKNOWN'
     ? officialBasis : xbrl?.basis || 'UNKNOWN';
   const scr = desiredBasis === 'UNKNOWN' || secondary?.reportingBasis === desiredBasis
@@ -1974,19 +2045,9 @@ export async function fetchTrustedIndianFundamentals(
     throw new Error(`Unavailable on Screener.in, BSE Official Filing, and NSE XBRL for ${sym}`);
   }
 
-  const xbrlBasisMatches = Boolean(
-    xbrl &&
-      (desiredBasis === 'UNKNOWN' ||
-        xbrl.basis === 'UNKNOWN' ||
-        xbrl.basis === desiredBasis)
-  );
-  const bseBasisMatches = Boolean(
-    bse &&
-      bse.hasFilingEvidence &&
-      (desiredBasis === 'UNKNOWN' ||
-        bse.basis === 'UNKNOWN' ||
-        bse.basis === desiredBasis)
-  );
+  const xbrlBasisMatches = desiredBasis !== 'UNKNOWN' && xbrl?.basis === desiredBasis;
+  const bseBasisMatches = desiredBasis !== 'UNKNOWN' && bse?.hasFilingEvidence &&
+    bse.basis === desiredBasis;
 
   const primaryBasis: FundamentalReportingBasis =
     desiredBasis !== 'UNKNOWN' ? desiredBasis : scr?.reportingBasis || 'UNKNOWN';
@@ -2016,9 +2077,7 @@ export async function fetchTrustedIndianFundamentals(
   const xbrlIsNewerOrEq = Boolean(
     xbrl && xbrlBasisMatches && xbrlPeriod && (!scrPeriod || xbrlPeriod >= scrPeriod)
   );
-  const bseIsNewerOrEq = Boolean(
-    bse && bseBasisMatches && bsePeriod && (!scrPeriod || bsePeriod >= scrPeriod)
-  );
+
 
   const selectedEps = selectLatestEpsSource([
     ...(scr
@@ -2075,36 +2134,19 @@ export async function fetchTrustedIndianFundamentals(
   const epsTtmCurrProvenance = makeEpsProvenance('Screener.in', '', scr?.epsTtmCurr);
   const epsTtmPrevProvenance = makeEpsProvenance('Screener.in', '', scr?.epsTtmPrev);
 
-  // Prefer Screener D/E & IC when valid on matching basis; supplement with XBRL only when basis aligns
-  const useXbrlDe =
-    (scr?.debtToEquity === null || scr?.debtToEquity === undefined) &&
-    xbrlBasisMatches &&
-    xbrl?.debtToEquity !== null &&
-    xbrl?.debtToEquity !== undefined;
-  const debtToEquity = useXbrlDe
-    ? xbrl!.debtToEquity!
-    : scr?.debtToEquity ?? null;
-
-  const useXbrlIc =
-    (scr?.interestCoverage === null || scr?.interestCoverage === undefined) &&
-    xbrlBasisMatches &&
-    xbrl?.interestCoverage !== null &&
-    xbrl?.interestCoverage !== undefined;
-  const interestCoverage = useXbrlIc
-    ? xbrl!.interestCoverage!
-    : scr?.interestCoverage ?? null;
-
+  const eligibleXbrl = Boolean(xbrlIsNewerOrEq && (!bseBasisMatches || xbrlPeriod >= bsePeriod));
+  const useXbrlDe = eligibleXbrl && xbrl?.debtToEquity != null;
+  const debtToEquity = useXbrlDe ? xbrl!.debtToEquity : scr?.debtToEquity ?? null;
+  const useXbrlIc = eligibleXbrl && xbrl?.interestCoverage != null;
+  const interestCoverage = useXbrlIc ? xbrl!.interestCoverage : scr?.interestCoverage ?? null;
   const useXbrlRev = Boolean(
-    xbrl && xbrlBasisMatches && xbrlIsNewerOrEq && xbrl.revenueGrowthPct !== null
+    xbrl && eligibleXbrl && xbrl.revenueGrowthPct !== null
   );
   const useXbrlProf = Boolean(
-    xbrl && xbrlBasisMatches && xbrlIsNewerOrEq && xbrl.profitGrowthPct !== null
+    xbrl && eligibleXbrl && xbrl.profitGrowthPct !== null
   );
-  const useXbrlRoe =
-    (scr?.roePct === null || scr?.roePct === undefined) &&
-    xbrlBasisMatches &&
-    xbrl?.roePct !== null &&
-    xbrl?.roePct !== undefined;
+  const useXbrlRoe = eligibleXbrl && xbrl?.roePct != null;
+  const annual = eligibleXbrl ? xbrl?.annual : undefined;
 
   const marketCapInr = scr?.marketCapInr ?? bse?.mktCapFullInr ?? null;
   const freeFloatMcapInr = bse?.mktCapFfInr ?? null;
@@ -2113,6 +2155,19 @@ export async function fetchTrustedIndianFundamentals(
     ...(scr?.metricEvidence ?? {}),
   };
 
+  if (annual && chosenFiling && xbrl) {
+    for (const key of ['rocePct', 'operatingCashFlowInr'] as const) {
+      if (annual[key] === null) continue;
+      metricEvidence[key] = {
+        period: xbrlPeriod, periodType: 'ANNUAL', source: 'NSE XBRL',
+        sourceUrl: chosenFiling.officialFilingUrl,
+        filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
+        units: key === 'rocePct' ? '%' : 'INR', basis: xbrl.basis,
+        calculationBasis: key === 'rocePct' ? 'Reported annual return on capital employed (%)'
+          : 'Reported annual net cash flow from operating activities (INR)',
+      };
+    }
+  }
   if (useXbrlRev && xbrl && chosenFiling) {
     metricEvidence.revenueGrowthPct = {
       period: xbrlPeriod,
@@ -2188,7 +2243,7 @@ export async function fetchTrustedIndianFundamentals(
     bseAttemptedAtUtc,
     bseProbeStatus,
     bseFilingVerified: Boolean(bse?.hasFilingEvidence),
-    bseQuoteMapped: Boolean(bse?.hasQuoteEvidence || bse?.hasFilingEvidence),
+    bseQuoteMapped: Boolean(bse?.hasQuoteEvidence || bse?.hasFilingEvidence || scr?.bseQuoteMapped),
     bseFilingPeriod: bse?.hasFilingEvidence ? bse.epsCurrPeriod || '' : undefined,
     companyName: scr?.companyName || '',
     providerSector: scr?.providerSector || '',
@@ -2200,12 +2255,7 @@ export async function fetchTrustedIndianFundamentals(
     resultDateUpdatedUtc: bse?.nextEarningsDate ? new Date().toISOString() : undefined,
     quarterlyHistory:
       scr?.quarterlyHistory ??
-      (existing &&
-      (!scr?.reportingBasis ||
-        !existing.reportingBasis ||
-        existing.reportingBasis === 'UNKNOWN' ||
-        scr.reportingBasis === 'UNKNOWN' ||
-        existing.reportingBasis === scr.reportingBasis)
+      (existing && primaryBasis !== 'UNKNOWN' && existing.reportingBasis === primaryBasis
         ? existing.quarterlyHistory
         : undefined),
     marketCapInr,
@@ -2217,13 +2267,14 @@ export async function fetchTrustedIndianFundamentals(
     priceToBook: scr?.priceToBook ?? null,
     dividendYieldPct: scr?.dividendYieldPct ?? null,
     roePct: useXbrlRoe ? xbrl!.roePct : scr?.roePct ?? null,
-    rocePct: scr?.rocePct ?? null,
+    rocePct: annual?.rocePct ?? scr?.rocePct ?? null,
     revenueGrowthPct: useXbrlRev ? xbrl!.revenueGrowthPct : scr?.revenueGrowthPct ?? null,
     profitGrowthPct: useXbrlProf ? xbrl!.profitGrowthPct : scr?.profitGrowthPct ?? null,
     profitGrowthClassification: useXbrlProf ? undefined : scr?.profitGrowthClassification,
     debtToEquity,
     interestCoverage,
-    operatingCashFlowInr: scr?.operatingCashFlowInr ?? null,
+    interestCoverageStatus: useXbrlIc ? undefined : scr?.interestCoverageStatus,
+    operatingCashFlowInr: annual?.operatingCashFlowInr ?? scr?.operatingCashFlowInr ?? null,
     freeCashFlowInr: scr?.freeCashFlowInr ?? null,
     sharesOutstanding: scr?.sharesOutstanding ?? null,
     evToEbitda: scr?.evToEbitda ?? null,
@@ -2252,6 +2303,7 @@ export async function fetchTrustedIndianFundamentals(
   };
 
   await saveIndianFundamentalsEntry(payload);
-  await syncScreenerShareholdingCache(payload);
-  return payload;
+  const saved = loadIndianFundamentalsCache()[sym] ?? payload;
+  await syncScreenerShareholdingCache(saved);
+  return saved;
 }
