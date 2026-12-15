@@ -1890,7 +1890,16 @@ export function selectLatestEpsSource(
   if (!selected) return null;
   return {
     ...selected,
-    epsPrev: selected.epsPrev !== null && Number.isFinite(selected.epsPrev)
+    epsPrev: selected.epsPrev !== null && Number.isFinite(selected.epsPrev) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(selected.epsPrevPeriod) &&
+      (() => {
+        const previous = Date.parse(selected.epsPrevPeriod + 'T00:00:00Z');
+        const current = Date.parse((selected.epsCurrPeriod || selected.period) + 'T00:00:00Z');
+        const days = (current - previous) / 86400000;
+        return Number.isFinite(previous) &&
+          new Date(previous).toISOString().slice(0, 10) === selected.epsPrevPeriod &&
+          days >= 340 && days <= 390;
+      })()
       ? selected.epsPrev
       : null,
     epsCurrPeriod: selected.epsCurrPeriod || selected.period,
@@ -1976,16 +1985,12 @@ export async function fetchTrustedIndianFundamentals(
 
   const xbrlBasisMatches = Boolean(
     xbrl &&
-      (desiredBasis === 'UNKNOWN' ||
-        xbrl.basis === 'UNKNOWN' ||
-        xbrl.basis === desiredBasis)
+      (desiredBasis !== 'UNKNOWN' && xbrl.basis === desiredBasis)
   );
   const bseBasisMatches = Boolean(
     bse &&
       bse.hasFilingEvidence &&
-      (desiredBasis === 'UNKNOWN' ||
-        bse.basis === 'UNKNOWN' ||
-        bse.basis === desiredBasis)
+      (desiredBasis !== 'UNKNOWN' && bse.basis === desiredBasis)
   );
 
   const primaryBasis: FundamentalReportingBasis =
@@ -2201,11 +2206,8 @@ export async function fetchTrustedIndianFundamentals(
     quarterlyHistory:
       scr?.quarterlyHistory ??
       (existing &&
-      (!scr?.reportingBasis ||
-        !existing.reportingBasis ||
-        existing.reportingBasis === 'UNKNOWN' ||
-        scr.reportingBasis === 'UNKNOWN' ||
-        existing.reportingBasis === scr.reportingBasis)
+      primaryBasis !== 'UNKNOWN' &&
+        existing.reportingBasis === primaryBasis
         ? existing.quarterlyHistory
         : undefined),
     marketCapInr,
