@@ -1221,7 +1221,7 @@ export async function getVerifiedFundamentals(
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   const forceRefresh = Boolean(options.forceRefresh);
   const diskCache = loadIndianFundamentalsCache();
-  const cachedEntry = payloadLruCache.get(sym) ?? diskCache[sym] ?? null;
+  let cachedEntry = diskCache[sym] ?? payloadLruCache.get(sym) ?? null;
 
   // 1. Fresh LRU / disk cache hit
   if (!forceRefresh && cachedEntry) {
@@ -1333,6 +1333,8 @@ export async function getVerifiedFundamentals(
         },
       });
       if (cachedEntry && payload.fetchedAtUtc === cachedEntry.fetchedAtUtc) {
+        cachedEntry = payload;
+        payloadLruCache.set(sym, payload);
         upstreamError = 'Refresh did not produce a newer snapshot.';
         payload = null;
       }

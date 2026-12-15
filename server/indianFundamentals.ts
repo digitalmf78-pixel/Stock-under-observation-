@@ -423,14 +423,33 @@ export async function saveIndianFundamentalsEntry(
       throwOnCorruptWithoutBackup: true,
     });
     const previous = cache[entry.symbol];
+    // Result announcements have their own lifecycle, independent of statement refreshes.
+    if (previous?.resultDateStatus === 'OFFICIAL' && previous.nextEarningsDate &&
+        previous.nextEarningsDate >= toIstDateIso() && entry.resultDateStatus !== 'OFFICIAL') {
+      entry = {
+        ...entry, nextEarningsDate: previous.nextEarningsDate, resultDateStatus: 'OFFICIAL',
+        isEarningsDateEstimate: false, resultDateSource: previous.resultDateSource,
+        resultDateUpdatedUtc: previous.resultDateUpdatedUtc,
+      };
+    }
     const sameBasis = previous && entry.reportingBasis && entry.reportingBasis !== 'UNKNOWN' &&
       entry.reportingBasis === previous.reportingBasis;
     if (previous?.financialPeriodEnd && previous.financialPeriodEnd > (entry.financialPeriodEnd || '')) {
+      if (entry.resultDateStatus === 'OFFICIAL' && entry.nextEarningsDate &&
+          entry.nextEarningsDate >= toIstDateIso() &&
+          (entry.resultDateUpdatedUtc || '') > (previous.resultDateUpdatedUtc || '')) {
+        cache[entry.symbol] = {
+          ...previous, nextEarningsDate: entry.nextEarningsDate, resultDateStatus: 'OFFICIAL',
+          isEarningsDateEstimate: false, resultDateSource: entry.resultDateSource,
+          resultDateUpdatedUtc: entry.resultDateUpdatedUtc,
+        };
+        atomicWriteJsonSync(file, cache, { preserveBackup: true });
+      }
       if (rootDir === process.cwd()) memoryFundCache = cache;
       return;
     }
     if (sameBasis && previous.financialPeriodEnd && previous.financialPeriodEnd === entry.financialPeriodEnd &&
-        previous.metricEvidence && !previous.sources.some(source => /yahoo/i.test(source))) {
+        previous.metricEvidence && !previous.sources?.some(source => /yahoo/i.test(source))) {
       const old = selectOfficialMetricOverrides(previous, auditSevenMetricProfile(previous).metricChecks);
       const fresh = selectOfficialMetricOverrides(entry, auditSevenMetricProfile(entry).metricChecks);
       const evidence = { ...entry.metricEvidence };
@@ -448,7 +467,9 @@ export async function saveIndianFundamentalsEntry(
       }
     }
     if (sameBasis && previous.quarterlyHistory?.length) {
-      const history = new Map(previous.quarterlyHistory.map(q => [q.period, q]));
+      const history = new Map(previous.quarterlyHistory
+        .filter(q => !q.basis || q.basis === entry.reportingBasis)
+        .map(q => [q.period, q]));
       for (const q of entry.quarterlyHistory ?? []) history.set(q.period, q);
       entry = { ...entry, quarterlyHistory: [...history.values()].sort((a,b) => a.period.localeCompare(b.period)) };
     }
@@ -2001,7 +2022,9 @@ export async function fetchTrustedIndianFundamentals(
     return existing;
   }
 
-  const orderedXbrlFilings = sortNseXbrlFilings(xbrlFilings || []);
+  const orderedXbrlFilings = sortNseXbrlFilings((xbrlFilings || []).filter(
+    filing => !filing.symbol || filing.symbol.trim().toUpperCase() === sym
+  ));
   const latestConsolidatedXbrl =
     orderedXbrlFilings.find((f) => f.filingDescription.toLowerCase().includes('consolidated')) ?? null;
   const latestStandaloneXbrl =
@@ -2024,7 +2047,8 @@ export async function fetchTrustedIndianFundamentals(
   // BSE currently lacks the full quarterly statement, so supplement missing fields.
   const xbrl = chosenFiling ? await fetchAndParseNseXbrl(chosenFiling).catch(() => null) : null;
   const mapped = await options?.loadSecondary?.().catch(() => null);
-  const secondary = mapped ?? await fetchScreenerFullData(sym).catch(() => null);
+  const secondary = mapped && mapped.symbol.trim().toUpperCase() === sym
+    ? mapped : await fetchScreenerFullData(sym).catch(() => null);
   const desiredBasis: FundamentalReportingBasis = officialBasis !== 'UNKNOWN'
     ? officialBasis : xbrl?.basis || 'UNKNOWN';
   const scr = desiredBasis === 'UNKNOWN' || secondary?.reportingBasis === desiredBasis
@@ -2040,7 +2064,7 @@ export async function fetchTrustedIndianFundamentals(
           chosenFiling?.officialFilingUrl || existing.xbrlAttemptedFilingUrl,
       };
       await saveIndianFundamentalsEntry(attemptedRecord);
-      return attemptedRecord;
+      return loadIndianFundamentalsCache()[sym] ?? attemptedRecord;
     }
     throw new Error(`Unavailable on Screener.in, BSE Official Filing, and NSE XBRL for ${sym}`);
   }

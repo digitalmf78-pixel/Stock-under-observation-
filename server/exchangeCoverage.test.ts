@@ -57,7 +57,7 @@ test('exchange-first coverage, strict annual units and cache regression', async 
       forceRefresh: true,
       loadSecondary: async () => {
         calls.push('secondary');
-        return { reportingBasis:'CONSOLIDATED', financialPeriodEnd:filing.financialPeriodEnd,
+        return { symbol: 'FIXTURE', reportingBasis:'CONSOLIDATED', financialPeriodEnd:filing.financialPeriodEnd,
           roePct:99, debtToEquity:99, interestCoverage:99 } as IndianFundamentalsPayload;
       },
     });
@@ -74,6 +74,15 @@ test('exchange-first coverage, strict annual units and cache regression', async 
     assert.equal(loadIndianFundamentalsCache(dir).FIXTURE.roePct,20);
     await saveIndianFundamentalsEntry({...snapshot, financialPeriodEnd:'2025-12-31'});
     assert.equal(loadIndianFundamentalsCache(dir).FIXTURE.financialPeriodEnd,filing.financialPeriodEnd);
+    const quarter = { salesCr: 10, operatingProfitCr: 2, opmPct: 20, netProfitCr: 1, eps: 1 };
+    await saveIndianFundamentalsEntry({...snapshot, nextEarningsDate:'2099-01-01', resultDateStatus:'OFFICIAL',
+      quarterlyHistory: [{...quarter, period:'2025-12-31'}]});
+    await saveIndianFundamentalsEntry({...snapshot, quarterlyHistory: [
+      {...quarter, period:'2026-03-31'}, {...quarter, period:'2026-03-31', eps: 2},
+    ]});
+    const merged = loadIndianFundamentalsCache(dir).FIXTURE;
+    assert.deepEqual(merged.quarterlyHistory?.map(q => q.eps),[1,2]);
+    assert.equal(merged.nextEarningsDate,'2099-01-01');
     body = xml.replace('iso4217:INR','iso4217:USD').replace('utr:percent','xbrli:pure');
     assert.deepEqual((await fetchAndParseNseXbrl(filing))?.annual,{rocePct:null,operatingCashFlowInr:null});
     body = xml.replace('2025-04-01','2025-10-01');
