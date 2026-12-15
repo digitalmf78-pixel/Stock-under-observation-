@@ -217,6 +217,7 @@ export async function createExpressApp(
     res.json({
       status: 'ok',
       warmingUp: !initialized,
+      startup: nsePipeline.getStartupProgress(),
       sessionsLoaded: health.validatedFileCount,
       minRequiredSessions: 200,
       meetsMinSessions: health.validatedFileCount >= 200,
