@@ -6,12 +6,11 @@ import {
   computeYoYPct,
   evaluateProfitGrowth,
   evictIndianFundamentalsCacheStore,
-  fetchBseOfficialData,
+  canReuseBseProbe,
   fetchTrustedIndianFundamentals,
   getScreenerRateLimitState,
   loadIndianFundamentalsCache,
   periodHeaderToIso,
-  saveIndianFundamentalsEntry,
   type AnnualStatementYear,
   type IndianFundamentalsPayload,
   type ProfitGrowthClassification,
@@ -55,7 +54,6 @@ import {
 } from './indianStockDataService.ts';
 import { normalizeUpstreamJsonError } from '../safeHttpJson.ts';
 import { hasUnattemptedNseXbrlFiling } from '../fundamentalXbrlCache.ts';
-import { selectOfficialMetricOverrides } from '../fundamentalMetricMerge.ts';
 
 export {
   defaultIndianStockDataService,
@@ -1223,7 +1221,7 @@ export async function getVerifiedFundamentals(
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   const forceRefresh = Boolean(options.forceRefresh);
   const diskCache = loadIndianFundamentalsCache();
-  const cachedEntry = payloadLruCache.get(sym) ?? diskCache[sym] ?? null;
+  let cachedEntry = diskCache[sym] ?? payloadLruCache.get(sym) ?? null;
 
   // 1. Fresh LRU / disk cache hit
   if (!forceRefresh && cachedEntry) {
@@ -1239,6 +1237,7 @@ export async function getVerifiedFundamentals(
       ageMs >= 0 &&
       ageMs < ttlMs &&
       hasTrusted &&
+      canReuseBseProbe(cachedEntry, options.forceBseProbe) &&
       !hasUnattemptedNseXbrlFiling(options.xbrlFilings, cachedEntry)
     ) {
       payloadLruCache.set(sym, cachedEntry);
@@ -1284,7 +1283,8 @@ export async function getVerifiedFundamentals(
   }
 
   // 3. In-flight request deduplication
-  const flightKey = `${sym}:${forceRefresh ? '1' : '0'}`;
+  const flightKey = JSON.stringify([sym, forceRefresh, Boolean(options.forceBseProbe),
+    options.xbrlFilings?.map(f => f.officialFilingUrl)]);
   const existingFlight = inFlightRequests.get(flightKey);
   if (existingFlight) {
     serviceMetrics.dedupedCalls += 1;
@@ -1311,161 +1311,41 @@ export async function getVerifiedFundamentals(
     let payload: IndianFundamentalsPayload | null = null;
     let upstreamError: string | null = null;
 
-    // Fetch fundamentals via `screener-india` and live quote via `nse-bse-api` concurrently
-    serviceMetrics.nseBseQuoteCalls += 1;
-    const [screenerRes, quoteRes] = await Promise.all([
-      defaultIndianStockDataService.getFundamentals(sym, { forceRefresh }),
-      defaultIndianStockDataService.getLiveQuote(sym, { forceRefresh }),
-    ]);
-
-    if (screenerRes.warnings.length > 0) {
-      warnings.push(...screenerRes.warnings);
-    }
-    if (!quoteRes.ok && quoteRes.error) {
-      warnings.push(
-        `nse-bse-api live quote unavailable (${normalizeUpstreamJsonError(
-          quoteRes.error,
-          'NSE/BSE Quote'
-        )}); using Screener price.`
-      );
-    }
-
-    if (screenerRes.ok && screenerRes.data) {
-      payload = mapScreenerToIndianPayload(screenerRes.data, quoteRes.data);
-    } else {
-      upstreamError = normalizeUpstreamJsonError(
-        screenerRes.error || 'screener-india fetch failed',
-        'Screener.in'
-      );
-      warnings.push(`screener-india failed: ${upstreamError}`);
-    }
-
-    // Optional NSE XBRL / BSE Official Filing merge if XBRL filings were passed or Screener failed
-    if ((options.xbrlFilings && options.xbrlFilings.length > 0) || !payload) {
-      try {
-        const legacyIndian = await fetchTrustedIndianFundamentals(sym, options.xbrlFilings, {
-          forceRefresh,
-          forceBseProbe: options.forceBseProbe,
-        });
-        if (!payload) {
-          payload = legacyIndian;
-        } else {
-          const pBasis = payload.reportingBasis || 'UNKNOWN';
-          const lBasis = legacyIndian.reportingBasis || 'UNKNOWN';
-          const basisCompatible =
-            pBasis === 'UNKNOWN' || lBasis === 'UNKNOWN' || pBasis === lBasis;
-          const mergedSources = Array.from(new Set([...payload.sources, ...legacyIndian.sources]));
-          if (!basisCompatible) {
-            warnings.push(
-              `Skipped cross-basis ratio merge (${pBasis} vs ${lBasis}); preserved filing link only.`
-            );
+    // One exchange-first acquisition path and one atomic write, including when
+    // no XBRL filing is listed. Quotes cannot verify financial statements.
+    try {
+      payload = await fetchTrustedIndianFundamentals(sym, options.xbrlFilings, {
+        forceRefresh: true,
+        forceBseProbe: options.forceBseProbe,
+        loadSecondary: async () => {
+          serviceMetrics.nseBseQuoteCalls += 1;
+          const [screener, quote] = await Promise.all([
+            defaultIndianStockDataService.getFundamentals(sym, { forceRefresh }),
+            defaultIndianStockDataService.getLiveQuote(sym, { forceRefresh }).catch(() => null),
+          ]);
+          warnings.push(...screener.warnings);
+          if (!quote?.ok) warnings.push('Live quote unavailable. Using secondary price if available.');
+          if (!screener.ok || !screener.data) {
+            warnings.push('Secondary API unavailable. Trying the statement page.');
+            return null;
           }
-          const officialMetricOverrides = basisCompatible
-            ? selectOfficialMetricOverrides(
-                legacyIndian,
-                verifyFundamentalIntegrity(legacyIndian).metricChecks
-              )
-            : { values: {}, evidence: {} };
-          const mergedEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
-            ...(payload.metricEvidence ?? {}),
-            ...officialMetricOverrides.evidence,
-          };
-          payload = {
-            ...payload,
-            sources: mergedSources,
-            source: mergedSources.join(' + '),
-            reportingBasis: pBasis !== 'UNKNOWN' ? pBasis : lBasis,
-            financialPeriodEnd: payload.financialPeriodEnd || (basisCompatible ? legacyIndian.financialPeriodEnd : ''),
-            publicationDate: legacyIndian.publicationDate ?? payload.publicationDate,
-            officialFilingUrl: legacyIndian.officialFilingUrl ?? payload.officialFilingUrl,
-            officialFilingSource: legacyIndian.officialFilingSource ?? payload.officialFilingSource,
-            xbrlAttemptedFilingUrl:
-              legacyIndian.xbrlAttemptedFilingUrl ?? payload.xbrlAttemptedFilingUrl,
-            bseFilingVerified: Boolean(payload.bseFilingVerified || legacyIndian.bseFilingVerified),
-            bseQuoteMapped: Boolean(payload.bseQuoteMapped || legacyIndian.bseQuoteMapped),
-            bseFilingPeriod: payload.bseFilingPeriod || legacyIndian.bseFilingPeriod,
-            providerSector: payload.providerSector || legacyIndian.providerSector,
-            bseScripCode: payload.bseScripCode || legacyIndian.bseScripCode,
-            nextEarningsDate: legacyIndian.nextEarningsDate ?? payload.nextEarningsDate,
-            isEarningsDateEstimate:
-              legacyIndian.nextEarningsDate
-                ? legacyIndian.isEarningsDateEstimate ?? false
-                : payload.isEarningsDateEstimate,
-            resultDateStatus:
-              legacyIndian.nextEarningsDate
-                ? legacyIndian.resultDateStatus ?? 'OFFICIAL'
-                : payload.resultDateStatus,
-            resultDateSource:
-              legacyIndian.nextEarningsDate
-                ? legacyIndian.resultDateSource ?? 'BSE Forthcoming Results'
-                : payload.resultDateSource,
-            resultDateUpdatedUtc:
-              legacyIndian.resultDateUpdatedUtc ?? payload.resultDateUpdatedUtc,
-            quarterlyHistory:
-              basisCompatible
-                ? payload.quarterlyHistory ?? legacyIndian.quarterlyHistory
-                : payload.quarterlyHistory,
-            revenueGrowthPct: basisCompatible
-              ? payload.revenueGrowthPct ?? legacyIndian.revenueGrowthPct
-              : payload.revenueGrowthPct,
-            profitGrowthPct: basisCompatible
-              ? payload.profitGrowthPct ?? legacyIndian.profitGrowthPct
-              : payload.profitGrowthPct,
-            roePct: basisCompatible ? payload.roePct ?? legacyIndian.roePct : payload.roePct,
-            rocePct: basisCompatible ? payload.rocePct ?? legacyIndian.rocePct : payload.rocePct,
-            debtToEquity: basisCompatible
-              ? payload.debtToEquity ?? legacyIndian.debtToEquity
-              : payload.debtToEquity,
-            interestCoverage: basisCompatible
-              ? payload.interestCoverage ?? legacyIndian.interestCoverage
-              : payload.interestCoverage,
-            operatingCashFlowInr: basisCompatible
-              ? payload.operatingCashFlowInr ?? legacyIndian.operatingCashFlowInr
-              : payload.operatingCashFlowInr,
-            metricEvidence: mergedEvidence,
-          };
-          // An officially evidenced XBRL value supersedes the secondary value
-          // for that same metric; BLOCKED/secondary metrics remain untouched.
-          payload = {
-            ...payload,
-            ...officialMetricOverrides.values,
-            metricEvidence: mergedEvidence,
-          };
-        }
-      } catch (err) {
-        if (!payload) {
-          upstreamError =
-            upstreamError || normalizeUpstreamJsonError(err, 'Indian fundamentals');
-        }
+          return mapScreenerToIndianPayload(screener.data, quote?.data ?? null);
+        },
+      });
+      if (cachedEntry && payload.fetchedAtUtc === cachedEntry.fetchedAtUtc) {
+        cachedEntry = payload;
+        payloadLruCache.set(sym, payload);
+        upstreamError = 'Refresh did not produce a newer snapshot.';
+        payload = null;
       }
-    } else if (payload && options.forceBseProbe !== false && !payload.nextEarningsDate) {
-      try {
-        const bse = await fetchBseOfficialData(sym, payload.bseScripCode, {
-          scripCode: payload.bseScripCode,
-        });
-        if (bse?.nextEarningsDate) {
-          payload = {
-            ...payload,
-            bseScripCode: payload.bseScripCode || bse.scripCode,
-            bseQuoteMapped: Boolean(payload.bseQuoteMapped || bse.hasQuoteEvidence),
-            bseFilingVerified: Boolean(payload.bseFilingVerified || bse.hasFilingEvidence),
-            nextEarningsDate: bse.nextEarningsDate,
-            isEarningsDateEstimate: false,
-            resultDateStatus: 'OFFICIAL',
-            resultDateSource: 'BSE Forthcoming Results',
-            resultDateUpdatedUtc: new Date().toISOString(),
-          };
-        }
-      } catch {
-        // ignore optional BSE forthcoming probe error
-      }
+    } catch (err) {
+      upstreamError = normalizeUpstreamJsonError(err, 'Indian fundamentals');
     }
 
     if (payload) {
       serviceMetrics.liveSuccesses += 1;
       failureCooldownMap.delete(sym);
       payloadLruCache.set(sym, payload);
-      await saveIndianFundamentalsEntry(payload).catch(() => {});
 
       const verification = verifyFundamentalIntegrity(payload, false);
       if (verification.anomalies.length > 0) {
