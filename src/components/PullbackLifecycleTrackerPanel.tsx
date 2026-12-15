@@ -198,6 +198,18 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
 
   // Filter Live Signals
   const liveSignals = liveScannerData?.signals ?? [];
+  // A single candle can meet several EMA conditions. Keep the engine's
+  // primary label (and its volume assessment) separate from the filter match.
+  const matchLabels = {
+    ALL: '',
+    RETEST_21: '🎯 Live 21 EMA Retest Bounce',
+    RETEST_44: '🎯 Live 44 EMA Retest Bounce',
+    CROSS_21: '⚡ Live 21 EMA Cross Above',
+    CROSS_44: '⚡ Live 44 EMA Cross Above',
+    PULLBACK_ZONE: '🛡️ In Pullback Zone',
+  } as const;
+  const filterLabel = matchLabels[liveFilter];
+
   const filteredLiveSignals = liveSignals.filter((s) => {
     if (onlyTrapFree && s.antiTrapVerdict !== 'VERIFIED_SAFE') return false;
     if (liveFilter === 'ALL') return true;
@@ -614,7 +626,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                   : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
               }`}
             >
-              <span>🎯 Live 21 EMA Retest Bounce</span>
+              <span>{matchLabels.RETEST_21}</span>
               <span className="font-mono font-bold">({countRetest21})</span>
             </button>
             <button
@@ -626,7 +638,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                   : 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100'
               }`}
             >
-              <span>🎯 Live 44 EMA Retest Bounce</span>
+              <span>{matchLabels.RETEST_44}</span>
               <span className="font-mono font-bold">({countRetest44})</span>
             </button>
             <button
@@ -638,7 +650,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                   : 'bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100'
               }`}
             >
-              <span>⚡ Live 21 EMA Cross Above</span>
+              <span>{matchLabels.CROSS_21}</span>
               <span className="font-mono font-bold">({countCross21})</span>
             </button>
             <button
@@ -650,7 +662,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                   : 'bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100'
               }`}
             >
-              <span>⚡ Live 44 EMA Cross Above</span>
+              <span>{matchLabels.CROSS_44}</span>
               <span className="font-mono font-bold">({countCross44})</span>
             </button>
             <button
@@ -662,7 +674,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                   : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
               }`}
             >
-              <span>🛡️ In Pullback Zone</span>
+              <span>{matchLabels.PULLBACK_ZONE}</span>
               <span className="font-mono font-bold">({countPullbackZone})</span>
             </button>
 
@@ -773,6 +785,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
           ) : (
             <div className="grid grid-cols-1 gap-4">
               {filteredLiveSignals.map((signal) => {
+                const showFilterMatch = filterLabel && filterLabel !== signal.liveSignalLabel;
                 const quote = signal.liveQuote;
                 const price = quote.livePrice ?? signal.eodClose;
                 const change = quote.changePct ?? 0;
@@ -1003,12 +1016,17 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
+                          {showFilterMatch && (
+                            <span className="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-900">
+                              Filter match · {filterLabel}
+                            </span>
+                          )}
                           <span
                             className={`px-2 py-0.5 rounded font-bold text-[11px] text-white ${
                               isTrapRisk ? 'bg-rose-600' : 'bg-emerald-600'
                             }`}
                           >
-                            {signal.liveSignalLabel}
+                            {showFilterMatch ? 'Primary signal · ' : ''}{signal.liveSignalLabel}
                           </span>
                           <span
                             className={`px-2 py-0.5 rounded font-semibold text-[11px] border ${
