@@ -1976,16 +1976,12 @@ export async function fetchTrustedIndianFundamentals(
 
   const xbrlBasisMatches = Boolean(
     xbrl &&
-      (desiredBasis === 'UNKNOWN' ||
-        xbrl.basis === 'UNKNOWN' ||
-        xbrl.basis === desiredBasis)
+      (desiredBasis !== 'UNKNOWN' && xbrl.basis === desiredBasis)
   );
   const bseBasisMatches = Boolean(
     bse &&
       bse.hasFilingEvidence &&
-      (desiredBasis === 'UNKNOWN' ||
-        bse.basis === 'UNKNOWN' ||
-        bse.basis === desiredBasis)
+      (desiredBasis !== 'UNKNOWN' && bse.basis === desiredBasis)
   );
 
   const primaryBasis: FundamentalReportingBasis =
