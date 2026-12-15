@@ -1096,11 +1096,24 @@ describe('EPS source period consistency', () => {
       },
     ]);
 
-    // Same-period tie keeps the established Screener preference.
-    assert.equal(selected?.source, 'Screener.in');
-    assert.equal(selected?.epsCurr, 10);
-    assert.equal(selected?.epsPrev, 8);
+    // Keep both values from the preferred official filing.
+    assert.equal(selected?.source, 'BSE Official Filing');
+    assert.equal(selected?.epsCurr, 11);
+    assert.equal(selected?.epsPrev, 9);
     assert.equal(selected?.epsPrevPeriod, '2025-09-30');
+  });
+
+  it('uses official EPS pairs in order, keeping a newer reporting period first', () => {
+    const pair = { period: '2026-09-30', epsCurrPeriod: '2026-09-30',
+      epsPrevPeriod: '2025-09-30', epsCurr: 8, epsPrev: 5 };
+    const scr = { ...pair, source: 'Screener.in' as const };
+    const nse = { ...pair, source: 'NSE XBRL' as const, epsCurr: 9 };
+    const bse = { ...pair, source: 'BSE Official Filing' as const, epsCurr: 10 };
+    assert.deepEqual(selectLatestEpsSource([scr, nse, bse]), bse);
+    assert.deepEqual(selectLatestEpsSource([scr, nse, { ...bse, epsCurr: null }]), nse);
+    assert.deepEqual(selectLatestEpsSource([scr, { ...nse, epsCurr: null }]), scr);
+    assert.deepEqual(selectLatestEpsSource([scr, { ...bse, period: '2026-06-30',
+      epsCurrPeriod: '2026-06-30', epsPrevPeriod: '2025-06-30' }]), scr);
   });
 
   it('ignores invalid period dates and non-finite EPS values', () => {

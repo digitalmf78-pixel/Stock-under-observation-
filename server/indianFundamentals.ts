@@ -116,6 +116,8 @@ export interface IndianFundamentalsPayload {
   metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
   fetchedAtUtc: string;
   /** Latest official NSE XBRL filing URL already attempted for this cache record. */
+  bseAttemptedAtUtc?: string;
+  bseProbeStatus?: 'FILING' | 'QUOTE_ONLY' | 'UNAVAILABLE' | 'FAILED';
   xbrlAttemptedFilingUrl?: string;
 }
 
@@ -1853,16 +1855,16 @@ export interface EpsSourceSnapshot {
 
 /**
  * Select current and prior EPS as one source/period pair.
- * A newer verified reporting period wins; Screener remains the tie-breaker
- * when sources report the same period.
+ * Prefer the newest valid reporting period. For the same period prefer
+ * BSE filings, then NSE XBRL, then secondary Screener data.
  */
 export function selectLatestEpsSource(
   candidates: ReadonlyArray<EpsSourceSnapshot>
 ): EpsSourceSnapshot | null {
   const sourcePriority: Record<EpsSourceSnapshot['source'], number> = {
-    'Screener.in': 0,
-    'BSE Official Filing': 1,
-    'NSE XBRL': 2,
+    'BSE Official Filing': 0,
+    'NSE XBRL': 1,
+    'Screener.in': 2,
   };
 
   const valid = candidates.filter((candidate) => {
@@ -1898,6 +1900,16 @@ export function selectLatestEpsSource(
   };
 }
 
+export function canReuseBseProbe(
+  record: Pick<IndianFundamentalsPayload, 'bseAttemptedAtUtc' | 'bseProbeStatus'>,
+  forced = false,
+  now = Date.now()
+): boolean {
+  const age = now - Date.parse(record.bseAttemptedAtUtc || '');
+  return !forced && !!record.bseProbeStatus && record.bseProbeStatus !== 'FAILED' &&
+    age >= 0 && age < CACHE_TTL_MS;
+}
+
 export async function fetchTrustedIndianFundamentals(
   symbol: string,
   xbrlFilings?: XbrlFiling[],
@@ -1913,6 +1925,7 @@ export async function fetchTrustedIndianFundamentals(
     existing &&
     Date.now() - Date.parse(existing.fetchedAtUtc) < CACHE_TTL_MS &&
     existing.sources.some((s) => s === 'Screener.in' || s === 'Screener.in (Secondary)') &&
+    canReuseBseProbe(existing, options?.forceBseProbe) &&
     !hasUnattemptedNseXbrlFiling(xbrlFilings, existing)
   ) {
     return existing;
@@ -1925,35 +1938,37 @@ export async function fetchTrustedIndianFundamentals(
     orderedXbrlFilings.find((f) => f.filingDescription.toLowerCase().includes('standalone')) ?? null;
   const preferredFiling = latestConsolidatedXbrl || orderedXbrlFilings[0] || null;
 
-  const scr = await fetchScreenerFullData(sym).catch(() => null);
-  const desiredBasis: FundamentalReportingBasis = scr?.reportingBasis || 'UNKNOWN';
-
-  const chosenFiling =
-    desiredBasis === 'STANDALONE'
-      ? latestStandaloneXbrl || preferredFiling
-      : desiredBasis === 'CONSOLIDATED'
-        ? latestConsolidatedXbrl || preferredFiling
-        : preferredFiling;
-
+  // Use the exchange mapping independently of secondary provider hints.
+  const bseAttemptedAtUtc = new Date().toISOString();
+  let failed = false;
+  const bse = await fetchBseOfficialData(sym).catch(() => {
+    failed = true;
+    return null;
+  });
+  const bseProbeStatus: NonNullable<IndianFundamentalsPayload['bseProbeStatus']> =
+    failed ? 'FAILED' : bse?.hasFilingEvidence ? 'FILING' :
+    bse?.hasQuoteEvidence ? 'QUOTE_ONLY' : 'UNAVAILABLE';
+  const officialBasis = bse?.hasFilingEvidence ? bse.basis : 'UNKNOWN';
+  const chosenFiling = officialBasis === 'STANDALONE'
+    ? latestStandaloneXbrl || preferredFiling : preferredFiling;
+  // BSE currently lacks the full quarterly statement, so supplement missing fields.
   const xbrl = chosenFiling ? await fetchAndParseNseXbrl(chosenFiling).catch(() => null) : null;
-
-  let bse: BseOfficialData | null = null;
-  if (options?.forceBseProbe !== false || !scr || scr.epsCurr === null || scr.marketCapInr === null) {
-    try {
-      bse = await fetchBseOfficialData(sym, scr?.bseScripCode);
-    } catch {
-      bse = null;
-    }
-  }
+  const secondary = await fetchScreenerFullData(sym).catch(() => null);
+  const desiredBasis: FundamentalReportingBasis = officialBasis !== 'UNKNOWN'
+    ? officialBasis : xbrl?.basis || 'UNKNOWN';
+  const scr = desiredBasis === 'UNKNOWN' || secondary?.reportingBasis === desiredBasis
+    ? secondary : null;
 
   if (!scr && !xbrl && !bse) {
     if (existing) {
       const attemptedRecord = {
         ...existing,
+        bseAttemptedAtUtc,
+        bseProbeStatus,
         xbrlAttemptedFilingUrl:
           chosenFiling?.officialFilingUrl || existing.xbrlAttemptedFilingUrl,
       };
-      if (chosenFiling) await saveIndianFundamentalsEntry(attemptedRecord);
+      await saveIndianFundamentalsEntry(attemptedRecord);
       return attemptedRecord;
     }
     throw new Error(`Unavailable on Screener.in, BSE Official Filing, and NSE XBRL for ${sym}`);
@@ -1974,10 +1989,7 @@ export async function fetchTrustedIndianFundamentals(
   );
 
   const primaryBasis: FundamentalReportingBasis =
-    scr?.reportingBasis ||
-    (xbrl?.basis && xbrl.basis !== 'UNKNOWN' ? xbrl.basis : undefined) ||
-    (bse?.hasFilingEvidence && bse.basis !== 'UNKNOWN' ? bse.basis : undefined) ||
-    'UNKNOWN';
+    desiredBasis !== 'UNKNOWN' ? desiredBasis : scr?.reportingBasis || 'UNKNOWN';
 
   const sources: string[] = [];
   if (scr) sources.push('Screener.in (Secondary)');
@@ -2173,12 +2185,14 @@ export async function fetchTrustedIndianFundamentals(
     publicationDate: chosenFiling?.publicationDate || undefined,
     officialFilingUrl: chosenFiling?.officialFilingUrl || undefined,
     officialFilingSource: chosenFiling?.officialSource || undefined,
+    bseAttemptedAtUtc,
+    bseProbeStatus,
     bseFilingVerified: Boolean(bse?.hasFilingEvidence),
     bseQuoteMapped: Boolean(bse?.hasQuoteEvidence || bse?.hasFilingEvidence),
     bseFilingPeriod: bse?.hasFilingEvidence ? bse.epsCurrPeriod || '' : undefined,
     companyName: scr?.companyName || '',
     providerSector: scr?.providerSector || '',
-    bseScripCode: scr?.bseScripCode || bse?.scripCode || '',
+    bseScripCode: bse?.scripCode || scr?.bseScripCode || '',
     nextEarningsDate: bse?.nextEarningsDate || undefined,
     isEarningsDateEstimate: bse?.nextEarningsDate ? false : undefined,
     resultDateStatus: bse?.nextEarningsDate ? 'OFFICIAL' : undefined,
