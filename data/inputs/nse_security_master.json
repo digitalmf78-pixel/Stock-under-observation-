@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-13T05:42:43.513Z",
+  "fetchedAtUtc": "2026-12-15T11:37:42.282Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2648,
+    "equity": 2651,
     "etf": 368,
     "reit": 3,
     "invit": 5
@@ -402,7 +402,7 @@
     {
       "symbol": "ACSTECH",
       "companyName": "ACS Technologies Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE366C01021",
       "instrumentType": "EQUITY"
     },
@@ -822,7 +822,7 @@
     {
       "symbol": "AKI",
       "companyName": "AKI India Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE642Z01026",
       "instrumentType": "EQUITY"
     },
@@ -1452,7 +1452,7 @@
     {
       "symbol": "ARIES",
       "companyName": "Aries Agro Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE298I01015",
       "instrumentType": "EQUITY"
     },
@@ -2852,7 +2852,7 @@
     {
       "symbol": "BIRLAPREC",
       "companyName": "Birla Precision Technologies Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE372E01025",
       "instrumentType": "EQUITY"
     },
@@ -2943,7 +2943,7 @@
     {
       "symbol": "BLUECHIP",
       "companyName": "Blue Chip India Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE657B01025",
       "instrumentType": "EQUITY"
     },
@@ -3272,7 +3272,7 @@
     {
       "symbol": "BURNPUR",
       "companyName": "Burnpur Cement Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE817H01022",
       "instrumentType": "EQUITY"
     },
@@ -4224,7 +4224,7 @@
     {
       "symbol": "CYBERMEDIA",
       "companyName": "Cyber Media (India) Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE278G01037",
       "instrumentType": "EQUITY"
     },
@@ -4714,7 +4714,7 @@
     {
       "symbol": "DIGJAMLMTD",
       "companyName": "Digjam Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE731U01028",
       "instrumentType": "EQUITY"
     },
@@ -5470,7 +5470,7 @@
     {
       "symbol": "ENNATURE",
       "companyName": "Ennature Bio Pharma Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE2WCT01016",
       "instrumentType": "EQUITY"
     },
@@ -6366,7 +6366,7 @@
     {
       "symbol": "GICL",
       "companyName": "Globe International Carriers Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE947T01022",
       "instrumentType": "EQUITY"
     },
@@ -7278,6 +7278,13 @@
       "companyName": "Gujarat Themis Biosyn Limited",
       "series": "EQ",
       "isin": "INE942C01045",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "GUJVICTORY",
+      "companyName": "Gujarat Victory Forgings Limited",
+      "series": "EQ",
+      "isin": "INE2CH301028",
       "instrumentType": "EQUITY"
     },
     {
@@ -8193,7 +8200,7 @@
     {
       "symbol": "ICDSLTD",
       "companyName": "ICDS Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE613B01010",
       "instrumentType": "EQUITY"
     },
@@ -9810,7 +9817,7 @@
     {
       "symbol": "KANORICHEM",
       "companyName": "Kanoria Chemicals & Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE138C01024",
       "instrumentType": "EQUITY"
     },
@@ -9831,7 +9838,7 @@
     {
       "symbol": "KAPSTON",
       "companyName": "Kapston Services Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE542Z01036",
       "instrumentType": "EQUITY"
     },
@@ -10545,7 +10552,7 @@
     {
       "symbol": "LANCORHOL",
       "companyName": "Lancor Holdings Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE572G01025",
       "instrumentType": "EQUITY"
     },
@@ -11350,7 +11357,7 @@
     {
       "symbol": "MANAKSTEEL",
       "companyName": "Manaksia Steels Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE824Q01011",
       "instrumentType": "EQUITY"
     },
@@ -11754,6 +11761,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "MEHTAHITEC",
+      "companyName": "Mehta Hitech Industries Limited",
+      "series": "BE",
+      "isin": "INE1FZX01016",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "MEIL",
       "companyName": "Mangal Electrical Industries Limited",
       "series": "EQ",
@@ -11770,7 +11784,7 @@
     {
       "symbol": "MENNPIS",
       "companyName": "Menon Pistons Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE650G01029",
       "instrumentType": "EQUITY"
     },
@@ -11992,6 +12006,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "MILEGEARS",
+      "companyName": "Milestone Gears Limited",
+      "series": "EQ",
+      "isin": "INE1V5E01021",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "MILKYMIST",
       "companyName": "Milky Mist Dairy Food Limited",
       "series": "EQ",
@@ -12045,13 +12066,6 @@
       "companyName": "Mitsu Chem Plast Limited",
       "series": "EQ",
       "isin": "INE317V01016",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "MITTAL",
-      "companyName": "Mittal Life Style Limited",
-      "series": "EQ",
-      "isin": "INE997Y01027",
       "instrumentType": "EQUITY"
     },
     {
@@ -12183,7 +12197,7 @@
     {
       "symbol": "MODISONLTD",
       "companyName": "MODISON LIMITED",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE737D01021",
       "instrumentType": "EQUITY"
     },
@@ -13919,7 +13933,7 @@
     {
       "symbol": "ORCHASP",
       "companyName": "Orchasp Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE215B01022",
       "instrumentType": "EQUITY"
     },
@@ -15382,7 +15396,7 @@
     {
       "symbol": "RAJTV",
       "companyName": "Raj Television Network Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE952H01027",
       "instrumentType": "EQUITY"
     },
@@ -15529,7 +15543,7 @@
     {
       "symbol": "RBZJEWEL",
       "companyName": "RBZ Jewellers Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE0PEQ01016",
       "instrumentType": "EQUITY"
     },
@@ -16922,7 +16936,7 @@
     {
       "symbol": "SGLRES",
       "companyName": "SGL Resources Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE967B01028",
       "instrumentType": "EQUITY"
     },
@@ -17839,7 +17853,7 @@
     {
       "symbol": "SONA",
       "companyName": "Sonaselection India Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE0LLZ01011",
       "instrumentType": "EQUITY"
     },
@@ -18000,7 +18014,7 @@
     {
       "symbol": "SREEL",
       "companyName": "Sreeleathers Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE099F01013",
       "instrumentType": "EQUITY"
     },
@@ -18028,7 +18042,7 @@
     {
       "symbol": "SRIKPRIND",
       "companyName": "Sri KPR Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE009C01019",
       "instrumentType": "EQUITY"
     },
@@ -18775,6 +18789,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "TANFACIND",
+      "companyName": "Tanfac Industries Limited",
+      "series": "EQ",
+      "isin": "INE639B01023",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "TANLA",
       "companyName": "Tanla Platforms Limited",
       "series": "EQ",
@@ -19463,7 +19484,7 @@
     {
       "symbol": "TOTAL",
       "companyName": "Total Transport Systems Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE336X01012",
       "instrumentType": "EQUITY"
     },
@@ -20107,7 +20128,7 @@
     {
       "symbol": "VALIANTLAB",
       "companyName": "Valiant Laboratories Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE0JWS01017",
       "instrumentType": "EQUITY"
     },
