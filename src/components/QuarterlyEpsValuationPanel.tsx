@@ -54,7 +54,15 @@ export const QuarterlyEpsValuationPanel: React.FC<QuarterlyEpsValuationPanelProp
     summary.fundamentalFreshness === 'LATEST' || summary.fundamentalFreshness === 'OLD_3M';
   const hasTwoQuartersEps = epsPrev !== null && epsCurr !== null;
   const hasValidPE = trailingPE !== null && trailingPE > 0;
-  const allVerified = hasSources && isFreshEnough && hasTwoQuartersEps && hasValidPE;
+  const valuationInputsReady = hasSources && isFreshEnough && hasTwoQuartersEps && hasValidPE;
+  // Coverage is distinct from both valuation readiness and passing the thresholds.
+  const checkedMetrics = new Set((fundamentals?.checks ?? [])
+    .filter((check) => check.status === 'PASS' || check.status === 'FAIL')
+    .map((check) => check.key)).size;
+  const completeCoverage = summary.fundamentalCoverage === 'COMPLETE' &&
+    fundamentals?.coverage === 'COMPLETE' && fundamentals.blockedCount === 0 &&
+    fundamentals.checks?.length === 7 && checkedMetrics === 7;
+  const showVerified = completeCoverage && valuationInputsReady;
 
   // 2-Quarterly EPS Calculations
   const twoQDelta = epsPrev !== null && epsCurr !== null ? epsCurr - epsPrev : null;
@@ -148,7 +156,7 @@ export const QuarterlyEpsValuationPanel: React.FC<QuarterlyEpsValuationPanelProp
       : null;
 
   const strengthVerdict = (() => {
-    if (!allVerified) {
+    if (!valuationInputsReady) {
       return {
         tone: 'amber' as const,
         title: 'Verification Required Before Relying on Targets',
@@ -224,15 +232,15 @@ export const QuarterlyEpsValuationPanel: React.FC<QuarterlyEpsValuationPanelProp
             onClick={onVerifyFundamentals}
             disabled={verifying}
             className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              allVerified
+              showVerified
                 ? 'bg-slate-100 text-slate-800 hover:bg-slate-200'
                 : 'bg-blue-700 text-white hover:bg-blue-800'
             } disabled:opacity-50`}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${verifying ? 'animate-spin' : ''}`} />
             {verifying
-              ? 'Verifying Screener+BSE+NSE...'
-              : allVerified
+              ? 'Checking financial sources...'
+              : showVerified
                 ? 'Re-Verify Fundamentals'
                 : 'Verify & Save Fundamentals (MUST)'}
           </button>
@@ -243,22 +251,23 @@ export const QuarterlyEpsValuationPanel: React.FC<QuarterlyEpsValuationPanelProp
         {/* Mandatory Fundamental Verification Gate Strip */}
         <div
           className={`p-3.5 rounded-md border flex flex-col xl:flex-row xl:items-center justify-between gap-3 ${
-            allVerified
+            showVerified
               ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
               : 'bg-rose-50/60 border-rose-200 text-rose-950'
           }`}
         >
           <div className="flex items-start gap-2.5">
-            {allVerified ? (
+            {showVerified ? (
               <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
             ) : (
               <ShieldAlert className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
             )}
             <div>
               <div className="font-mono font-semibold">
-                {allVerified
-                  ? `FUNDAMENTALS VERIFIED (${summary.fundamentalSources.join(' + ')})`
-                  : 'FUNDAMENTAL VERIFICATION INCOMPLETE / REQUIRED'}
+                {showVerified
+                  ? 'ALL 7 METRICS VERIFIED'
+                  : completeCoverage ? '7 METRICS CHECKED · VALUATION INPUTS INCOMPLETE OR STALE'
+                  : `FUNDAMENTAL VERIFICATION INCOMPLETE · ${checkedMetrics}/7 METRICS CHECKED`}
               </div>
               <div className="mt-0.5 text-[11px] opacity-90">
                 Period End: <span className="font-mono">{fundamentals?.financialPeriodEnd || '—'}</span> · Rules Pass:{' '}
@@ -271,7 +280,7 @@ export const QuarterlyEpsValuationPanel: React.FC<QuarterlyEpsValuationPanelProp
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono shrink-0">
             {[
-              { label: 'Multi-Source', ok: hasSources },
+              { label: 'Source available', ok: hasSources },
               { label: 'Within Max Age', ok: isFreshEnough },
               { label: '2-Qtr EPS', ok: hasTwoQuartersEps },
               { label: 'Trailing P/E', ok: hasValidPE },
