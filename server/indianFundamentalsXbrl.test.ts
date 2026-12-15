@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchAndParseNseXbrl } from './indianFundamentals.ts';
+import { canReuseBseProbe, fetchAndParseNseXbrl } from './indianFundamentals.ts';
 
 test('NSE XBRL parser retains a filing when profit growth is the only usable metric', async () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -144,4 +144,15 @@ test('NSE XBRL parser recognizes the in-ind-as metric namespace', async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('BSE probe cache requires recent evidence and honors explicit probes', () => {
+  const now = Date.parse('2026-12-15T05:00:00Z');
+  const record = { bseAttemptedAtUtc: new Date(now).toISOString(), bseProbeStatus: 'FILING' as const };
+  assert.equal(canReuseBseProbe(record, false, now), true);
+  assert.equal(canReuseBseProbe(record, true, now), false);
+  assert.equal(canReuseBseProbe({}, false, now), false);
+  assert.equal(canReuseBseProbe({ ...record, bseProbeStatus: 'FAILED' }, false, now), false);
+  assert.equal(canReuseBseProbe(record, false, now - 1), false);
+  assert.equal(canReuseBseProbe(record, false, now + 365 * 86400000), false);
 });
