@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { auditSevenMetricProfile } from './fundamentalAudit.ts';
 import {
-  fetchTrustedIndianFundamentals, fetchAndParseNseXbrl,
+  fetchTrustedIndianFundamentals, fetchAndParseNseXbrl, fetchBseOfficialData,
   loadIndianFundamentalsCache, saveIndianFundamentalsEntry,
   type IndianFundamentalsPayload,
 } from './indianFundamentals.ts';
@@ -89,6 +89,69 @@ test('exchange-first coverage, strict annual units and cache regression', async 
     assert.equal((await fetchAndParseNseXbrl(filing))?.annual?.operatingCashFlowInr,null);
     body = xml.replace('</xbrli:xbrl>',fact('ReturnOnCapitalEmployed','fy',23,'pct')+'</xbrli:xbrl>');
     assert.equal((await fetchAndParseNseXbrl(filing))?.annual?.rocePct,null);
+  } finally {
+    globalThis.fetch = original;
+    process.chdir(cwd);
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test('BSE distinguishes dated EPS, malformed responses and quote-only records', async () => {
+  const statuses: string[] = [];
+  const query = (data: unknown, status = 200) => fetchBseOfficialData('FIXTURE', undefined, {
+    scripCode: '123456',
+    onResult: s => statuses.push(s),
+    fetchImpl: async input => {
+      const url = String(input);
+      if (url.includes('TabResults_New')) return Response.json(data, { status });
+      return Response.json(url.includes('StockTrading') ? { MktCapFull: 45 } : []);
+    },
+  });
+  const record = { col2: 'Sep 2026', col3: 'Jun-26', Consolidate: 'Consolidated',
+    resultinCr: [{ title: 'EPS (Rs.)', v1: 0, v2: '(2.50)' }] };
+  const valid = await query([record]);
+  assert.equal(valid?.epsCurr, 0);
+  assert.equal(valid?.epsPrev, -2.5);
+  assert.equal(valid?.epsCurrPeriod, '2026-09-30');
+  assert.equal(valid?.hasFilingEvidence, true);
+  assert.equal((await query({ ...record, resultinCr: {} }))?.hasFilingEvidence, false);
+  assert.equal((await query({ ...record, col2: '2026-02-31' }))?.hasFilingEvidence, false);
+  assert.equal((await query({ ...record, resultinCr: [...record.resultinCr, ...record.resultinCr] }))?.hasFilingEvidence, false);
+  assert.equal((await query({}, 503))?.hasQuoteEvidence, true);
+  assert.deepEqual(statuses, ['DATED_EPS','NO_DATED_EPS','NO_DATED_EPS','NO_DATED_EPS','REQUEST_FAILED']);
+});
+
+test('interim statements use matching March annual evidence without changing quarterly dates', async () => {
+  const cwd = process.cwd();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'annual-coverage-'));
+  const original = globalThis.fetch;
+  const annual = { ...filing, symbol: 'INTERIM' };
+  const interim = { ...annual, financialPeriodEnd: '2026-09-30', publicationDate:'2026-11-10',
+    officialFilingUrl:'https://nsearchives.nseindia.com/interim.xml' };
+  const interimXml = xml.replaceAll('01-01','07-01').replaceAll('03-31','09-30');
+  const received: string[] = [];
+  try {
+    process.chdir(dir);
+    fs.mkdirSync('data/research',{recursive:true});
+    fs.writeFileSync('data/research/bse_scrip_map.json','{"INTERIM":"123456"}');
+    globalThis.fetch = async input => {
+      const url = String(input);
+      if (url.includes('bseindia.com')) return Response.json({});
+      received.push(url);
+      return new Response(url === interim.officialFilingUrl ? interimXml : xml);
+    };
+    const record = await fetchTrustedIndianFundamentals('INTERIM', [
+      interim, {...annual, filingDescription:'Standalone', officialFilingUrl:'https://nsearchives.nseindia.com/stand.xml'}, annual
+    ], { forceRefresh:true, loadSecondary:async()=>({
+      symbol:'INTERIM', reportingBasis:'CONSOLIDATED', financialPeriodEnd:interim.financialPeriodEnd,
+    } as IndianFundamentalsPayload) });
+    assert.deepEqual(received,[interim.officialFilingUrl,annual.officialFilingUrl]);
+    assert.equal(record.financialPeriodEnd,interim.financialPeriodEnd);
+    assert.equal(record.metricEvidence?.revenueGrowthPct?.sourceUrl,interim.officialFilingUrl);
+    assert.equal(record.metricEvidence?.operatingCashFlowInr?.period,annual.financialPeriodEnd);
+    assert.equal(record.metricEvidence?.rocePct?.sourceUrl,annual.officialFilingUrl);
+    assert.equal(record.bseResultStatus,'NO_DATED_EPS');
+    assert.equal(auditSevenMetricProfile(record).availabilityStatus,'COMPLETE');
   } finally {
     globalThis.fetch = original;
     process.chdir(cwd);

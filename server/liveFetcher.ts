@@ -116,6 +116,8 @@ export interface LiveFundamentalRecord {
   officialFilingUrl?: string;
   officialFilingSource?: string;
   bseFilingVerified?: boolean;
+  bseResultStatus?: IndianFundamentalsPayload['bseResultStatus'];
+  bseAttemptedAtUtc?: string;
   bseQuoteMapped?: boolean;
   bseScripCode?: string;
   bseFilingPeriod?: string;
@@ -375,6 +377,8 @@ function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalR
     officialFilingUrl: p.officialFilingUrl,
     officialFilingSource: p.officialFilingSource,
     bseFilingVerified: p.bseFilingVerified,
+    bseResultStatus: p.bseResultStatus,
+    bseAttemptedAtUtc: p.bseAttemptedAtUtc,
     bseQuoteMapped: p.bseQuoteMapped,
     bseScripCode: p.bseScripCode,
     bseFilingPeriod: p.bseFilingPeriod,
@@ -562,7 +566,12 @@ export async function refreshFundamentalsBatch(
   return { succeeded: batch.succeeded, failed: [...failed, ...batch.failed] };
 }
 
-let collectionStatus: FundamentalCollectionStatus = {
+function emptyBseResults() {
+  return { NO_MAPPING: 0, REQUEST_FAILED: 0, NO_DATED_EPS: 0, DATED_EPS: 0, NO_CURRENT_PROBE: 0 };
+}
+
+let collectionStatus: FundamentalCollectionStatus & { bseResults: ReturnType<typeof emptyBseResults> } = {
+  bseResults: emptyBseResults(),
   running: false,
   scope: '',
   total: 0,
@@ -578,8 +587,8 @@ let collectionStatus: FundamentalCollectionStatus = {
   lastError: null,
 };
 
-export function getCollectionJobStatus(): FundamentalCollectionStatus {
-  return { ...collectionStatus };
+export function getCollectionJobStatus(): typeof collectionStatus {
+  return { ...collectionStatus, bseResults: { ...collectionStatus.bseResults } };
 }
 
 export function startFullFundamentalCollection(
@@ -603,6 +612,7 @@ export function startFullFundamentalCollection(
 
   collectionStatus = {
     running: true,
+    bseResults: emptyBseResults(),
     scope,
     total: targetSymbols.length,
     processed: 0,
@@ -635,10 +645,14 @@ export function startFullFundamentalCollection(
             const rec = res.value;
             pendingBuffer.push(rec);
             collectionStatus.succeeded += 1;
+            // Count only probes from this run. Cached fallback data is not a live BSE hit.
+            const outcome = rec.bseAttemptedAtUtc && rec.bseAttemptedAtUtc >= collectionStatus.startedAtUtc
+              ? rec.bseResultStatus : undefined;
+            collectionStatus.bseResults[outcome ?? 'NO_CURRENT_PROBE'] += 1;
             const srcs = rec.sources || [];
             if (srcs.includes('NSE XBRL')) collectionStatus.nseXbrlHits += 1;
             if (srcs.some((s) => isScreenerSourceLabel(s))) collectionStatus.yahooNsHits += 1;
-            if (srcs.includes('BSE Official Filing') && rec.bseFilingVerified !== false) {
+            if (outcome === 'DATED_EPS' && rec.bseFilingVerified) {
               collectionStatus.bseBoHits += 1;
             }
           } else {
