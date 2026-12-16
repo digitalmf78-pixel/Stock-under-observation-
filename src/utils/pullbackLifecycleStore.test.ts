@@ -96,10 +96,12 @@ describe('Persistent pullback tracker lifecycle', () => {
     const stale = live({ liveQuote: { ...live().liveQuote, isStale: true, livePrice: 80 },
       distFromEma21Pct: -20, distFromEma44Pct: -16 });
     assert.deepEqual(addTrackedFromLiveSignal(stale), []);
-    const [first] = syncCandidatesFromSwingRadar([radar()]);
-    assert.deepEqual(syncTrackedItemsFromLiveSignals([stale]), [first]);
+    syncCandidatesFromSwingRadar([radar()]);
+    // Compare against the persisted representation (JSON omits undefined optional fields).
+    const persisted = loadTrackedPullbackItems();
+    assert.deepEqual(syncTrackedItemsFromLiveSignals([stale]), persisted);
     const unavailable = live({ liveQuote: { ...live().liveQuote, available: false, livePrice: null } });
-    assert.deepEqual(syncTrackedItemsFromLiveSignals([unavailable]), [first]);
+    assert.deepEqual(syncTrackedItemsFromLiveSignals([unavailable]), persisted);
     assert.equal(syncTrackedItemsFromLiveSignals([live()])[0].stage, 'TRIGGERED_BUY');
   });
 });
