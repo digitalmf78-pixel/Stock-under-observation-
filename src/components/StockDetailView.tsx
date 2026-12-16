@@ -168,10 +168,29 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     [data?.history]
   );
 
+  const [expiredChartQuote, setExpiredChartQuote] = useState<LiveStockQuote | null>(null);
   const chartHistoryWithLiveCandle = useMemo(
-    () => mergeLiveProvisionalCandle(chartHistory, liveQuote).history,
-    [chartHistory, liveQuote]
+    () => mergeLiveProvisionalCandle(chartHistory, liveQuote === expiredChartQuote ? null : liveQuote).history,
+    [chartHistory, liveQuote, expiredChartQuote]
   );
+
+  // Remove an expired provisional candle even when the user leaves this chart
+  // open. This only rechecks local evidence; it does not poll any data provider.
+  useEffect(() => {
+    if (!liveQuote || liveQuote === expiredChartQuote ||
+        !chartHistoryWithLiveCandle.some(bar => bar.isLiveProvisional)) return;
+    const check = () => {
+      if (!mergeLiveProvisionalCandle(chartHistory, liveQuote).provisionalBar) {
+        setExpiredChartQuote(liveQuote);
+      }
+    };
+    const timer = window.setInterval(check, 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [chartHistory, chartHistoryWithLiveCandle, liveQuote, expiredChartQuote]);
 
   const rsiDivergence = useMemo(
     () => (chartHistory.length > 0 ? detectRsiDivergences(chartHistory) : null),

@@ -2,7 +2,7 @@ import type { DailyBhavRow, LiveStockQuote, PreResultTradePlan } from '../types/
 import type { InstitutionalFootprintRecord } from '../types/institutionalFootprint.ts';
 import type { StockActionPlan } from './stockActionPlan.ts';
 import {
-  extractQuoteDateIst,
+  evaluateQuoteFreshness,
   isNseTradingSessionDate,
   toIstCalendarDate,
   type NseCalendarInput,
@@ -206,7 +206,7 @@ export function mergeLiveProvisionalCandle(
   }
 ): MergeLiveProvisionalCandleResult {
   const baseHistory = Array.isArray(history) ? history.filter(bar => !bar.isLiveProvisional) : [];
-  if (!liveQuote || !liveQuote.available || liveQuote.isStale === true) {
+  if (!liveQuote || !liveQuote.available || liveQuote.isStale !== false) {
     return { history: baseHistory, provisionalBar: null };
   }
 
@@ -225,29 +225,26 @@ export function mergeLiveProvisionalCandle(
     return { history: baseHistory, provisionalBar: null };
   }
 
-  const quoteDate =
-    typeof liveQuote.marketDateIst === 'string' &&
-    isStrictIsoCalendarDate(liveQuote.marketDateIst.trim())
-      ? liveQuote.marketDateIst.trim()
-      : extractQuoteDateIst({
-          lastUpdated: liveQuote.lastUpdated,
-          marketTimeUnixSec: liveQuote.marketTimestampSec,
-          marketTimeIst: liveQuote.marketTimeIst,
-          marketDateIst: liveQuote.marketDateIst,
-        });
-
-  if (!quoteDate || !isStrictIsoCalendarDate(quoteDate)) {
-    return { history: baseHistory, provisionalBar: null };
-  }
-
-  const todayIst = options?.now
-    ? toIstCalendarDate(options.now)
-    : typeof liveQuote.systemDateIst === 'string' &&
-        isStrictIsoCalendarDate(liveQuote.systemDateIst.trim())
-      ? liveQuote.systemDateIst.trim()
-      : toIstCalendarDate(new Date());
-
-  if (quoteDate !== todayIst) {
+  // A cached quote's systemDateIst and isStale describe the time it was fetched,
+  // not the time the chart is rendered. Recheck using the current clock.
+  const now = options?.now ?? new Date();
+  const todayIst = toIstCalendarDate(now);
+  const freshness = evaluateQuoteFreshness({
+    lastUpdated: liveQuote.lastUpdated,
+    marketTimeUnixSec: liveQuote.marketTimestampSec,
+    marketTimeIst: liveQuote.marketTimeIst,
+    marketDateIst: liveQuote.marketDateIst,
+    marketState: liveQuote.marketState,
+    now,
+    holidays: options?.calendar?.holidays,
+    specialSessions: options?.calendar?.specialSessions,
+  });
+  const quoteDate = freshness.quoteDateIst;
+  if (!quoteDate || !isStrictIsoCalendarDate(quoteDate) ||
+      freshness.isStale || !freshness.quoteTimestampIso ||
+      freshness.marketSessionStatus === 'PRE_MARKET' ||
+      (liveQuote.marketDateIst != null && liveQuote.marketDateIst.trim() !== quoteDate) ||
+      quoteDate !== todayIst) {
     return { history: baseHistory, provisionalBar: null };
   }
 
@@ -497,7 +494,8 @@ export function buildBhavcopyCandlestickDataset(
     const isLiveProvisional = Boolean(bar.isLiveProvisional);
     candles.push({ time: bar.date, open, high, low, close });
     const isUp = close >= open;
-    const hasHighDeliv = !isLiveProvisional && (bar.delivPer ?? 0) >= 60;
+    const hasHighDeliv = !isLiveProvisional && typeof bar.delivPer === 'number' &&
+      Number.isFinite(bar.delivPer) && bar.delivPer >= 60 && bar.delivPer <= 100;
     const barVolume =
       typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
         ? bar.volume
@@ -545,7 +543,7 @@ export function buildBhavcopyCandlestickDataset(
         : typeof bar.delivPer === 'number' && Number.isFinite(bar.delivPer) && bar.delivPer >= 0 && bar.delivPer <= 100
           ? bar.delivPer
           : null,
-      turnoverLacs: typeof bar.turnoverLacs === 'number' && Number.isFinite(bar.turnoverLacs) && bar.turnoverLacs >= 0 ? bar.turnoverLacs : null,
+      turnoverLacs: !isLiveProvisional && typeof bar.turnoverLacs === 'number' && Number.isFinite(bar.turnoverLacs) && bar.turnoverLacs >= 0 ? bar.turnoverLacs : null,
       ema20: barEma20,
       ema21: barEma21,
       rvol: !isLiveProvisional && typeof bar.rvol === 'number' && Number.isFinite(bar.rvol) && bar.rvol >= 0
