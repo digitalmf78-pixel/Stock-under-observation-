@@ -99,6 +99,8 @@ function runReplay(params: {
     assert.equal(result.bundleId, bundleId);
     assert.deepEqual(result.networkAttempts, [], 'Offline replay attempted outbound network access.');
     assert.equal(result.health.dataContinuityStatus, 'COMPLETE', 'Frozen Bhavcopy archive is not complete.');
+    assert.equal(result.health.latestValidatedEodDate, result.health.latestExpectedEodDate);
+    assert.ok(String(result.health.latestValidatedEodDate) <= result.referenceIsoDate);
     assert.ok(result.universeCount > 0, 'Replay produced an empty NSE universe.');
     return result;
   } finally {
@@ -138,6 +140,7 @@ test('Module 12 frozen recommendation candidate replay is isolated, offline, and
 
     const report = {
       schemaVersion: 1,
+      rankingStatus: selectedA.scoredCandidates.length && mixedA.scoredCandidates.length ? "COMPARABLE" : "INCONCLUSIVE_EMPTY_POOL",
       sourceCommit: process.env.GITHUB_SHA || 'LOCAL',
       replayScope: 'deterministic pre-analysis recommendation candidate pool; V3/live quote-news enrichment NOT RUN',
       bundleId,

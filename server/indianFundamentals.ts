@@ -126,7 +126,10 @@ export interface IndianFundamentalsPayload {
 }
 
 export interface ParsedXbrlMetrics {
-  annual?: { rocePct: number | null; operatingCashFlowInr: number | null };
+  quarter?: { revenue: number | null; profit: number | null };
+  revenueComparisonUrl?: string;
+  profitComparisonUrl?: string;
+  annual?: { derivedRoce?: boolean; rocePct: number | null; operatingCashFlowInr: number | null };
   periodEnd: string;
   basis: FundamentalReportingBasis;
   revenueGrowthPct: number | null;
@@ -1762,31 +1765,31 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   };
 
   const epsMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const revMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const patMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const pbtMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const finCostMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const deMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):DebtEquityRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):DebtEquityRatio(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const icMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):InterestServiceCoverageRatio[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):InterestServiceCoverageRatio(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const equityCapMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):PaidUpValueOfEquityShareCapital[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):PaidUpValueOfEquityShareCapital(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
   const otherEqMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):OtherEquity[^>]*contextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):OtherEquity(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
   );
 
   const qtrCtxs = Array.from(contexts.values())
@@ -1857,7 +1860,22 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   };
 
   const rawDe = currQtr && deMap.has(currQtr.id) ? deMap.get(currQtr.id)! : instantForEnd(deMap);
-  const debtToEquity = rawDe !== null && rawDe >= 0 ? rawDe : null;
+  // A reported zero can be a rounded ratio or a placeholder. Require both
+  // borrowing balances at this reporting instant before accepting zero.
+  const confirmedZeroBalance = (tag: RegExp): boolean => {
+    let found = false;
+    for (const match of xml.matchAll(tag)) {
+      if (!periodEnd || contexts.get(match[1])?.instant !== periodEnd) continue;
+      if (!/^[-+]?0+(?:\.0+)?$/.test(match[2].trim())) return false;
+      found = true;
+    }
+    return found;
+  };
+  let debtToEquity = rawDe !== null && rawDe >= 0 ? rawDe : null;
+  if (debtToEquity === 0 && !(
+    confirmedZeroBalance(/<(?:in-capmkt|in-bse-fin|in-ind-as):BorrowingsCurrent\s[^>]*\bcontextRef="([^"]+)"[^>]*>([^<]*)</g) &&
+    confirmedZeroBalance(/<(?:in-capmkt|in-bse-fin|in-ind-as):BorrowingsNoncurrent\s[^>]*\bcontextRef="([^"]+)"[^>]*>([^<]*)</g)
+  )) debtToEquity = null;
 
   let interestCoverage =
     currQtr && icMap.has(currQtr.id) ? icMap.get(currQtr.id)! : instantForEnd(icMap);
@@ -1887,21 +1905,22 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   for (const match of xml.matchAll(/<xbrli:unit\b[^>]*\bid="([^"]+)"[^>]*>\s*<xbrli:measure>\s*([^<]+?)\s*<\/xbrli:measure>\s*<\/xbrli:unit>/gi)) {
     units.set(match[1], match[2]);
   }
-  const annualValue = (facts: RegExp, expectedUnit: RegExp): number | null => {
+  const annualValue = (facts: RegExp, expectedUnit: RegExp, instant = false): number | null => {
     const values = new Set<number>();
     for (const match of xml.matchAll(facts)) {
       const attrs = match[1];
       const ctx = contexts.get(attrs.match(/\bcontextRef="([^"]+)"/)?.[1] || '');
       const unit = units.get(attrs.match(/\bunitRef="([^"]+)"/)?.[1] || '');
-      if (!ctx || !Number.isFinite(ctx.days) || ctx.days < 365 || ctx.days > 366 ||
-          !periodEnd || ctx.end !== periodEnd || !unit || !expectedUnit.test(unit) ||
+      if (!ctx || !periodEnd || (instant ? ctx.instant !== periodEnd :
+          !(ctx.end === periodEnd && ctx.days >= 365 && ctx.days <= 366)) ||
+          !unit || !expectedUnit.test(unit) ||
           /\b(?:scale|sign|nil)\s*=/.test(attrs)) continue;
       const value = Number(match[2]);
       if (Number.isFinite(value)) values.add(value);
     }
     return values.size === 1 ? [...values][0] : null;
   };
-  const annual = {
+  const annual: NonNullable<ParsedXbrlMetrics['annual']> = {
     rocePct: annualValue(
       /<(?:in-capmkt|in-bse-fin|in-ind-as):ReturnOnCapitalEmployed(?:Ratio)?\b([^>]*)>\s*([-+]?\d+(?:\.\d+)?)\s*</gi,
       /^(?:[\w.-]+:)?(?:percent|percentage)$/i
@@ -1912,7 +1931,45 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     ),
   };
 
+  // Separate filings can use different units. Only pair explicit INR facts
+  // belonging to this symbol and the exact reporting quarter.
+  const symbol = xml.match(/<(?:in-capmkt|in-bse-fin|in-ind-as):Symbol\s[^>]*>\s*([^<]+?)\s*</i)?.[1];
+  if (symbol && symbol.toUpperCase() !== filing.symbol.trim().toUpperCase()) return null;
+  const quarterValue = (facts: RegExp): number | null => {
+    const values = new Set<number>();
+    for (const [, attrs, raw] of xml.matchAll(facts)) {
+      if (attrs.match(/\bcontextRef="([^"]+)"/)?.[1] !== currQtr?.id) continue;
+      const unit = units.get(attrs.match(/\bunitRef="([^"]+)"/)?.[1] ?? '');
+      if (unit !== 'iso4217:INR' || /\b(?:scale|sign|nil)\s*=/.test(attrs)) return null;
+      const value = Number(raw);
+      if (!Number.isFinite(value)) return null;
+      values.add(value);
+    }
+    return values.size === 1 ? [...values][0] : null;
+  };
+  const quarter = currQtr && symbol && currQtr.end === filing.financialPeriodEnd ? {
+    revenue: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations(\s[^>]*)>\s*([-+\d.]+)\s*</g),
+    profit: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod(\s[^>]*)>\s*([-+\d.]+)\s*</g),
+  } : undefined;
+
+  const natureMatch = xml.match(
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
+  )?.[1]?.toLowerCase();
+  // A reported ratio takes priority. Never annualize an interim income statement.
+  if (annual.rocePct === null && symbol && natureMatch && periodEnd.endsWith('-03-31')) {
+    const inr = /^iso4217:INR$/;
+    const pbt = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr);
+    const costs = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr);
+    const assets = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):Assets(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr, true);
+    const current = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):CurrentLiabilities(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr, true);
+    if (pbt !== null && costs !== null && costs >= 0 && assets !== null &&
+        current !== null && current >= 0 && assets > current) {
+      annual.rocePct = Number((100 * (pbt + costs) / (assets - current)).toFixed(2));
+      annual.derivedRoce = true;
+    }
+  }
   if (
+    quarter?.revenue == null && quarter?.profit == null &&
     annual.rocePct === null && annual.operatingCashFlowInr === null &&
     epsCurr === null &&
     debtToEquity === null &&
@@ -1924,9 +1981,6 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     return null;
   }
 
-  const natureMatch = xml.match(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
-  )?.[1]?.toLowerCase();
   const descLower = (filing.filingDescription || '').toLowerCase();
   const basis: FundamentalReportingBasis =
     natureMatch?.includes('consol') || descLower.includes('consolidated')
@@ -1939,6 +1993,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
       (natureMatch?.includes('consol') && descLower.includes('standalone'))) return null;
   return {
     annual,
+    quarter: natureMatch ? quarter : undefined,
     periodEnd,
     basis,
     revenueGrowthPct,
@@ -1951,6 +2006,42 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     epsCurrPeriod: currQtr?.end || periodEnd,
     epsPrevPeriod,
   };
+}
+
+function verifiedArchive(f: XbrlFiling, cutoff: string): boolean {
+  return /^https:\/\/(?:www\.)?nsearchives?\.nseindia\.(?:in|com)\/corporate\/xbrl\/[\w.-]+\.xml$/i.test(f.officialFilingUrl) &&
+    f.publicationDateStatus === 'VERIFIED' && /NSE/i.test(f.officialSource) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(f.publicationDate) &&
+    f.publicationDate >= f.financialPeriodEnd && f.publicationDate <= cutoff;
+}
+
+export async function withPriorYearQuarter(
+  current: ParsedXbrlMetrics, filing: XbrlFiling, index: XbrlFiling[], cutoff: string
+): Promise<ParsedXbrlMetrics> {
+  if (!current.quarter || current.basis === 'UNKNOWN' ||
+      !verifiedArchive(filing, cutoff) || current.periodEnd !== filing.financialPeriodEnd ||
+      !/^\d{4}-(03-31|06-30|09-30|12-31)$/.test(current.periodEnd) ||
+      (current.revenueGrowthPct !== null && current.profitGrowthPct !== null)) return current;
+  const priorEnd = String(Number(current.periodEnd.slice(0, 4)) - 1) + current.periodEnd.slice(4);
+  const prior = sortNseXbrlFilings(index.filter(f =>
+    f.symbol.trim().toUpperCase() === filing.symbol.trim().toUpperCase() &&
+    f.financialPeriodEnd === priorEnd && verifiedArchive(f, cutoff) &&
+    f.filingDescription.toUpperCase().includes(current.basis) &&
+    f.officialFilingUrl !== filing.officialFilingUrl
+  ))[0];
+  if (!prior) return current;
+  const prev = await fetchAndParseNseXbrl(prior).catch(() => null);
+  if (!prev?.quarter || prev.periodEnd !== priorEnd || prev.basis !== current.basis) return current;
+  const result = { ...current };
+  if (result.revenueGrowthPct === null && prev.quarter.revenue !== null && prev.quarter.revenue > 0) {
+    result.revenueGrowthPct = computeYoYPct(current.quarter.revenue, prev.quarter.revenue);
+    if (result.revenueGrowthPct !== null) result.revenueComparisonUrl = prior.officialFilingUrl;
+  }
+  if (result.profitGrowthPct === null && current.quarter.profit !== null && prev.quarter.profit !== null) {
+    result.profitGrowthPct = evaluateProfitGrowth(current.quarter.profit, prev.quarter.profit).pct;
+    if (result.profitGrowthPct !== null) result.profitComparisonUrl = prior.officialFilingUrl;
+  }
+  return result;
 }
 
 export interface EpsSourceSnapshot {
@@ -2071,7 +2162,10 @@ export async function fetchTrustedIndianFundamentals(
   const chosenFiling = officialBasis === 'STANDALONE'
     ? latestStandaloneXbrl || preferredFiling : preferredFiling;
   // BSE currently lacks the full quarterly statement, so supplement missing fields.
-  const xbrl = chosenFiling ? await fetchAndParseNseXbrl(chosenFiling).catch(() => null) : null;
+  const parsed = chosenFiling ? await fetchAndParseNseXbrl(chosenFiling).catch(() => null) : null;
+  const xbrl = parsed && chosenFiling
+    ? await withPriorYearQuarter(parsed, chosenFiling, orderedXbrlFilings, toIstDateIso())
+    : parsed;
   const mapped = await options?.loadSecondary?.().catch(() => null);
   const secondary = mapped && mapped.symbol.trim().toUpperCase() === sym
     ? mapped : await fetchScreenerFullData(sym).catch(() => null);
@@ -2210,7 +2304,9 @@ export async function fetchTrustedIndianFundamentals(
     const prior = orderedXbrlFilings.find(f =>
       f.symbol?.trim().toUpperCase() === sym && f.financialPeriodEnd === yearEnd &&
       f.filingDescription.toUpperCase().includes(desiredBasis) &&
-      /^https:\/\/(?:[\w-]+\.)*nseindia\.com\//i.test(f.officialFilingUrl) &&
+      (verifiedArchive(f, toIstDateIso()) ||
+        (f.publicationDateStatus === 'KNOWN' && /NSE/i.test(f.officialSource) &&
+          /^https:\/\/nsearchives\.nseindia\.com\/[\w.-]+\.xml$/i.test(f.officialFilingUrl))) &&
       f.officialFilingUrl !== chosenFiling.officialFilingUrl &&
       /^\d{4}-\d{2}-\d{2}$/.test(f.publicationDate) &&
       f.publicationDate >= yearEnd && f.publicationDate <= toIstDateIso()
@@ -2219,10 +2315,11 @@ export async function fetchTrustedIndianFundamentals(
       const report = await fetchAndParseNseXbrl(prior).catch(() => null);
       if (report?.periodEnd === yearEnd && report.basis === desiredBasis && report.annual) {
         // Fill only missing metrics; retain the original value and its evidence.
-        annual = { rocePct: annual?.rocePct ?? null, operatingCashFlowInr: annual?.operatingCashFlowInr ?? null };
+        annual = { derivedRoce: annual?.derivedRoce, rocePct: annual?.rocePct ?? null, operatingCashFlowInr: annual?.operatingCashFlowInr ?? null };
         for (const key of annualKeys) {
           if (annual[key] == null && report.annual[key] != null) {
             annual[key] = report.annual[key];
+            if (key === 'rocePct') annual.derivedRoce = report.annual.derivedRoce;
             annualFilings[key] = prior;
           }
         }
@@ -2246,7 +2343,9 @@ export async function fetchTrustedIndianFundamentals(
         sourceUrl: annualFiling.officialFilingUrl,
         filingReference: annualFiling.filingDescription || annualFiling.officialSource,
         units: key === 'rocePct' ? '%' : 'INR', basis: xbrl.basis,
-        calculationBasis: key === 'rocePct' ? 'Reported annual return on capital employed (%)'
+        calculationBasis: key === 'rocePct' ? (annual.derivedRoce
+          ? 'Calculated annual ROCE = 100 × (PBT + finance costs) / (year-end assets − current liabilities)'
+          : 'Reported annual return on capital employed (%)')
           : 'Reported annual net cash flow from operating activities (INR)',
       };
     }
@@ -2260,7 +2359,8 @@ export async function fetchTrustedIndianFundamentals(
       filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
       units: '%',
       basis: xbrl.basis,
-      calculationBasis: `NSE XBRL YoY Quarterly Revenue Growth (${xbrlPeriod})`,
+      calculationBasis: `NSE XBRL YoY Quarterly Revenue Growth (${xbrlPeriod})` +
+        (xbrl.revenueComparisonUrl ? ` vs ${xbrl.revenueComparisonUrl}` : ''),
     };
   }
   if (useXbrlProf && xbrl && chosenFiling) {
@@ -2272,7 +2372,8 @@ export async function fetchTrustedIndianFundamentals(
       filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
       units: '%',
       basis: xbrl.basis,
-      calculationBasis: `NSE XBRL YoY Quarterly Net Profit Growth (${xbrlPeriod})`,
+      calculationBasis: `NSE XBRL YoY Quarterly Net Profit Growth (${xbrlPeriod})` +
+        (xbrl.profitComparisonUrl ? ` vs ${xbrl.profitComparisonUrl}` : ''),
     };
   }
   if (useXbrlRoe && xbrl && chosenFiling) {

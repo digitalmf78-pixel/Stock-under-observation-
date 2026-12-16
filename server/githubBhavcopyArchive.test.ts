@@ -36,7 +36,7 @@ test('Bhavcopy archive dispatch triggers the main-branch GitHub workflow without
   assert.equal(result.status, 'TRIGGERED');
   assert.match(requestUrl, /actions\/workflows\/bhavcopy-archive\.yml\/dispatches$/);
   assert.equal((requestInit?.headers as Record<string, string>).Authorization, 'Bearer test-secret-token');
-  assert.deepEqual(JSON.parse(String(requestInit?.body)), { ref: 'main' });
+  assert.deepEqual(JSON.parse(String(requestInit?.body)), { ref: 'main', return_run_details: true });
   assert.equal(JSON.stringify(result).includes('test-secret-token'), false);
 });
 
@@ -99,4 +99,17 @@ test('Bhavcopy archive dispatch reports GitHub permission failures safely', asyn
   assert.equal(result.status, 'FAILED');
   assert.match(result.message, /HTTP 403/);
   assert.equal(result.message.includes('test-secret-token'), false);
+});
+
+test('concurrent dispatches return distinct trusted run URLs and never claim persistence', async () => {
+  const dispatch = (id: unknown) => dispatchBhavcopyArchiveWorkflow({
+    env: { BHAVCOPY_GITHUB_TOKEN: 'test-only', BHAVCOPY_GITHUB_REPOSITORY: 'org/archive' },
+    fetchImpl: (async () => Response.json({ workflow_run_id: id, html_url: 'https://invalid.example' })) as typeof fetch,
+  });
+  const [a, b, invalid] = await Promise.all([dispatch(101), dispatch(102), dispatch(-1)]);
+  assert.equal(a.workflowUrl, 'https://github.com/org/archive/actions/runs/101');
+  assert.equal(b.runId, 102);
+  assert.match(b.message, /102.*unconfirmed/);
+  assert.equal(invalid.runId, undefined);
+  assert.match(invalid.message, /unavailable/);
 });
