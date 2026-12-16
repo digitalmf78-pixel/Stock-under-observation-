@@ -1046,7 +1046,7 @@ describe('EPS source period consistency', () => {
         epsCurr: 8.5,
         epsPrev: 7.2,
         epsCurrPeriod: '2026-06-30',
-        epsPrevPeriod: '2025-06-30',
+        epsPrevPeriod: '2026-03-31',
       },
       {
         source: 'BSE Official Filing',
@@ -1054,7 +1054,7 @@ describe('EPS source period consistency', () => {
         epsCurr: 9.4,
         epsPrev: 8.1,
         epsCurrPeriod: '2026-09-30',
-        epsPrevPeriod: '2025-09-30',
+        epsPrevPeriod: '2026-06-30',
       },
       {
         source: 'NSE XBRL',
@@ -1062,7 +1062,7 @@ describe('EPS source period consistency', () => {
         epsCurr: 7.8,
         epsPrev: 6.9,
         epsCurrPeriod: '2026-03-31',
-        epsPrevPeriod: '2025-03-31',
+        epsPrevPeriod: '2025-12-31',
       },
     ]);
 
@@ -1072,7 +1072,7 @@ describe('EPS source period consistency', () => {
       epsCurr: 9.4,
       epsPrev: 8.1,
       epsCurrPeriod: '2026-09-30',
-      epsPrevPeriod: '2025-09-30',
+      epsPrevPeriod: '2026-06-30',
     });
   });
 
@@ -1084,7 +1084,7 @@ describe('EPS source period consistency', () => {
         epsCurr: 10,
         epsPrev: 8,
         epsCurrPeriod: '2026-09-30',
-        epsPrevPeriod: '2025-09-30',
+        epsPrevPeriod: '2026-06-30',
       },
       {
         source: 'BSE Official Filing',
@@ -1092,7 +1092,7 @@ describe('EPS source period consistency', () => {
         epsCurr: 11,
         epsPrev: 9,
         epsCurrPeriod: '2026-09-30',
-        epsPrevPeriod: '2025-09-30',
+        epsPrevPeriod: '2026-06-30',
       },
     ]);
 
@@ -1100,12 +1100,12 @@ describe('EPS source period consistency', () => {
     assert.equal(selected?.source, 'BSE Official Filing');
     assert.equal(selected?.epsCurr, 11);
     assert.equal(selected?.epsPrev, 9);
-    assert.equal(selected?.epsPrevPeriod, '2025-09-30');
+    assert.equal(selected?.epsPrevPeriod, '2026-06-30');
   });
 
   it('uses official EPS pairs in order, keeping a newer reporting period first', () => {
     const pair = { period: '2026-09-30', epsCurrPeriod: '2026-09-30',
-      epsPrevPeriod: '2025-09-30', epsCurr: 8, epsPrev: 5 };
+      epsPrevPeriod: '2026-06-30', epsCurr: 8, epsPrev: 5 };
     const scr = { ...pair, source: 'Screener.in' as const };
     const nse = { ...pair, source: 'NSE XBRL' as const, epsCurr: 9 };
     const bse = { ...pair, source: 'BSE Official Filing' as const, epsCurr: 10 };
@@ -1113,7 +1113,7 @@ describe('EPS source period consistency', () => {
     assert.deepEqual(selectLatestEpsSource([scr, nse, { ...bse, epsCurr: null }]), nse);
     assert.deepEqual(selectLatestEpsSource([scr, { ...nse, epsCurr: null }]), scr);
     assert.deepEqual(selectLatestEpsSource([scr, { ...bse, period: '2026-06-30',
-      epsCurrPeriod: '2026-06-30', epsPrevPeriod: '2025-06-30' }]), scr);
+      epsCurrPeriod: '2026-06-30', epsPrevPeriod: '2026-03-31' }]), scr);
   });
 
   it('ignores invalid period dates and non-finite EPS values', () => {

@@ -1,3 +1,4 @@
+import { isAdjacentEpsQuarter } from './epsProvenance.ts';
 import { auditSevenMetricProfile } from './fundamentalAudit.ts';
 import { selectOfficialMetricOverrides } from './fundamentalMetricMerge.ts';
 import fs from 'node:fs';
@@ -1996,15 +1997,16 @@ export function selectLatestEpsSource(
 
   const selected = valid[0];
   if (!selected) return null;
+  const currentPeriod = selected.epsCurrPeriod || selected.period;
+  const previousPeriod = selected.epsPrevPeriod;
+  // EPS valuation and turnaround compare Q to Q-1, not the YoY quarter.
+  const validPrevious = isAdjacentEpsQuarter(currentPeriod, previousPeriod) &&
+    selected.epsPrev !== null && Number.isFinite(selected.epsPrev);
   return {
     ...selected,
-    epsPrev: selected.epsPrev !== null && Number.isFinite(selected.epsPrev)
-      ? selected.epsPrev
-      : null,
-    epsCurrPeriod: selected.epsCurrPeriod || selected.period,
-    epsPrevPeriod: /^\d{4}-\d{2}-\d{2}$/.test(selected.epsPrevPeriod)
-      ? selected.epsPrevPeriod
-      : '',
+    epsPrev: validPrevious ? selected.epsPrev : null,
+    epsCurrPeriod: currentPeriod,
+    epsPrevPeriod: validPrevious ? previousPeriod : '',
   };
 }
 
