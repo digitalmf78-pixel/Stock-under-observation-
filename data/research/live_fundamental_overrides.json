@@ -13243,7 +13243,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
+    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z"
   },
   "SBIN": {
     "symbol": "SBIN",
@@ -18369,7 +18369,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z",
+    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
     "bseScripCode": "532541",
     "quarterlyHistory": [
       {
@@ -22376,7 +22376,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z",
+    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -33823,7 +33823,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
+    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z"
   },
   "ZEEL": {
     "symbol": "ZEEL",
@@ -74632,7 +74632,7 @@
     "providerSector": "Auto Components & Equipments",
     "companyName": "Bosch Ltd",
     "firstTradeDateIso": "2002-07-01",
-    "nextEarningsDate": "2027-02-05",
+    "nextEarningsDate": "2027-02-03",
     "revenueGrowthPct": 28.25,
     "profitGrowthPct": 18.64,
     "roePct": 16.4,
@@ -74728,10 +74728,10 @@
         "calculationBasis": "Annual Cash from Operating Activities (2026-03-31)"
       }
     },
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-14T14:16:53.741Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -184830,7 +184830,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
+    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z"
   },
   "NBIFIN": {
     "symbol": "NBIFIN",
@@ -187791,7 +187791,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-15T11:45:34.861Z"
+    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z"
   },
   "MPDL": {
     "symbol": "MPDL",
