@@ -33,6 +33,7 @@ import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marke
 import { resolveStockQuotePresentation } from '../utils/liveQuoteDisplay';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
+import { createLatestSymbolLoader } from '../utils/latestSymbolLoader';
 import { StockBacktestCard } from './StockBacktestCard';
 import { InstitutionalFlowChart } from './InstitutionalFlowChart';
 import { UTurnStrategyMonitor } from './UTurnStrategyMonitor';
@@ -117,11 +118,13 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const [geminiError, setGeminiError] = useState<string | null>(null);
   const [geminiReport, setGeminiReport] = useState<GeminiResearchResult | null>(null);
 
-  const [catalystData, setCatalystData] = useState<StockCatalystProfile | null>(null);
+  const [catalystResponse, setCatalystData] = useState<StockCatalystProfile | null>(null);
+  const catalystData = catalystResponse?.symbol.trim().toUpperCase() === symbol.trim().toUpperCase() ? catalystResponse : null;
   const [catalystLoading, setCatalystLoading] = useState(false);
   const [catalystError, setCatalystError] = useState<string | null>(null);
 
-  const [stockNews, setStockNews] = useState<StockLiveNewsResponse | null>(null);
+  const [stockNewsResponse, setStockNews] = useState<StockLiveNewsResponse | null>(null);
+  const stockNews = stockNewsResponse?.symbol.trim().toUpperCase() === symbol.trim().toUpperCase() ? stockNewsResponse : null;
   const [stockNewsLoading, setStockNewsLoading] = useState(false);
   const [stockNewsError, setStockNewsError] = useState<string | null>(null);
 
@@ -368,6 +371,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   const quoteRequest = useRef(0);
   const stockRequest = useRef(0);
+  const catalystRequest = useRef(createLatestSymbolLoader<StockCatalystProfile>());
+  const newsRequest = useRef(createLatestSymbolLoader<StockLiveNewsResponse>());
   const loadLiveQuote = useCallback(async (sym: string, forceRefresh = false) => {
     const request = ++quoteRequest.current;
     setLiveQuoteLoading(true);
@@ -410,41 +415,41 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   }, []);
 
   const loadCatalysts = useCallback(async (sym: string, forceRefresh = false) => {
-    setCatalystLoading(true);
-    setCatalystError(null);
-    try {
+    await catalystRequest.current.load(sym, async () => {
       const { url, useAdminAuth } = buildAdminRefreshRequest(
         `/api/stock/${encodeURIComponent(sym)}/catalysts`,
         forceRefresh
       );
       const fetcher = useAdminAuth ? authFetch : fetch;
-      const res = await fetcher(url);
-      const json = await parseJsonResponseSafe<StockCatalystProfile>(res);
-      setCatalystData(json);
-    } catch (err) {
-      setCatalystError((err as Error).message || 'Failed to load stock catalysts');
-    } finally {
-      setCatalystLoading(false);
-    }
+      return parseJsonResponseSafe<StockCatalystProfile>(await fetcher(url));
+    }, {
+      onStart: () => { setCatalystLoading(true); setCatalystError(null); },
+      onSuccess: setCatalystData,
+      onError: (err) => {
+        setCatalystData(null);
+        setCatalystError((err instanceof Error && err.message) || 'Failed to load stock catalysts');
+      },
+      onFinish: () => setCatalystLoading(false),
+    });
   }, []);
 
   const loadStockNews = useCallback(async (sym: string, forceRefresh = false) => {
-    setStockNewsLoading(true);
-    setStockNewsError(null);
-    try {
+    await newsRequest.current.load(sym, async () => {
       const { url, useAdminAuth } = buildAdminRefreshRequest(
         `/api/stock/${encodeURIComponent(sym)}/news`,
         forceRefresh
       );
       const fetcher = useAdminAuth ? authFetch : fetch;
-      const res = await fetcher(url);
-      const json = await parseJsonResponseSafe<StockLiveNewsResponse>(res);
-      setStockNews(json);
-    } catch (err) {
-      setStockNewsError((err as Error).message || 'Failed to load live news & announcements');
-    } finally {
-      setStockNewsLoading(false);
-    }
+      return parseJsonResponseSafe<StockLiveNewsResponse>(await fetcher(url));
+    }, {
+      onStart: () => { setStockNewsLoading(true); setStockNewsError(null); },
+      onSuccess: setStockNews,
+      onError: (err) => {
+        setStockNews(null);
+        setStockNewsError((err instanceof Error && err.message) || 'Failed to load live news & announcements');
+      },
+      onFinish: () => setStockNewsLoading(false),
+    });
   }, []);
 
   const loadStock = useCallback(async (sym: string, signal?: AbortSignal) => {
@@ -487,7 +492,13 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
     void loadCatalysts(symbol, false);
     void loadStockNews(symbol, false);
     void loadLiveQuote(symbol, false);
-    return () => { quoteRequest.current++; stockRequest.current++; controller.abort(); };
+    return () => {
+      quoteRequest.current++;
+      stockRequest.current++;
+      catalystRequest.current.invalidate();
+      newsRequest.current.invalidate();
+      controller.abort();
+    };
   }, [symbol, loadStock, loadCatalysts, loadStockNews, loadLiveQuote]);
 
   const [heldCounts, setHeldCounts] = useState<Record<string, number>>(() =>
@@ -3085,7 +3096,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => void loadStockNews(data.summary.symbol, true)}
+                onClick={() => void loadStockNews(symbol, true)}
                 disabled={stockNewsLoading}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-50 rounded-md transition-colors"
               >
@@ -3172,7 +3183,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             catalystWinRate={data.summary.catalystWinRate ?? null}
             loading={catalystLoading}
             error={catalystError}
-            onRefresh={() => void loadCatalysts(data.summary.symbol, true)}
+            onRefresh={() => void loadCatalysts(symbol, true)}
           />
 
           {/* 14-Day Price & Return Correlation Matrix vs Top-3 Sector Peers */}
