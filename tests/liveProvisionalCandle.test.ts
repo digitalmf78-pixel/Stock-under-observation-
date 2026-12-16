@@ -330,7 +330,7 @@ describe('Chart session integrity', () => {
       marketTimestampSec: Date.parse('2026-12-10T06:15:00Z') / 1000,
     }), { now }).provisionalBar, null);
     assert.equal(mergeLiveProvisionalCandle(history, makeLiveQuote({
-      marketTimestampSec: null, lastUpdated: null, marketTimeIst: null,
+      marketTimestampSec: null, lastUpdated: null, marketTimeIst: undefined,
     }), { now }).provisionalBar, null);
     const closeTime = new Date('2026-12-11T10:00:00Z');
     const closing = makeLiveQuote({
