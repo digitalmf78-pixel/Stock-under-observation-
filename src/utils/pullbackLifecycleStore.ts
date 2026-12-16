@@ -83,6 +83,8 @@ export function addTrackedPullbackItem(item: Omit<TrackedPullbackItem, 'discover
     discoveryPrice: existingIdx >= 0 ? items[existingIdx].discoveryPrice : item.discoveryPrice,
     ema21AtDiscovery: existingIdx >= 0 ? items[existingIdx].ema21AtDiscovery : (item.ema21AtDiscovery ?? null),
     ema44AtDiscovery: existingIdx >= 0 ? items[existingIdx].ema44AtDiscovery : (item.ema44AtDiscovery ?? null),
+    setupType: previous && STAGE_ORDER[previous.stage] > STAGE_ORDER[item.stage ?? 'DISCOVERED']
+      ? previous.setupType : item.setupType,
     stage: previous ? advanceStage(previous.stage, item.stage ?? 'DISCOVERED') : item.stage ?? 'DISCOVERED',
     lastCheckedDate: today,
     lastClosePrice: item.lastClosePrice,
