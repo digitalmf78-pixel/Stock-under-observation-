@@ -436,7 +436,7 @@ export function validateAndNormalizeNewsDate(
   const refIso =
     refDateIso && /^\d{4}-\d{2}-\d{2}$/.test(refDateIso)
       ? refDateIso
-      : new Date().toISOString().slice(0, 10);
+      : new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
 
   const clean = String(rawDate || '').trim();
   if (!clean || clean.toUpperCase() === 'NA' || clean === '-' || clean === 'N/A') {
@@ -450,21 +450,36 @@ export function validateAndNormalizeNewsDate(
     };
   }
 
-  const parsedMs = Date.parse(clean);
+  // Exchange numeric dates are day-first. Validate their calendar components
+  // before Date.parse can silently roll over e.g. 31 February or read 04/12 as April.
+  const ymd = clean.match(/^(\d{4})-(\d{2})-(\d{2})(?=$|[T\s])/);
+  const dmy = clean.match(/^(\d{2})[-/](\d{2})[-/](\d{4})(?=$|\s)/);
+  const numeric = ymd ?? dmy;
   let resolvedIso = '';
-  if (Number.isFinite(parsedMs)) {
-    const dt = new Date(parsedMs);
-    resolvedIso = dt.toISOString().slice(0, 10);
-  } else {
-    const ymd =
-      clean.match(/(\d{4})-(\d{2})-(\d{2})/) ||
-      clean.match(/(\d{2})[-/](\d{2})[-/](\d{4})/);
-    if (ymd) {
-      if (ymd[1].length === 4) {
-        resolvedIso = `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+  if (numeric) {
+    const iso = ymd
+      ? `${numeric[1]}-${numeric[2]}-${numeric[3]}`
+      : `${numeric[3]}-${numeric[2]}-${numeric[1]}`;
+    const calendarMs = Date.parse(iso + 'T00:00:00Z');
+    if (Number.isFinite(calendarMs) && new Date(calendarMs).toISOString().slice(0, 10) === iso) {
+      const tail = clean.slice(numeric[0].length).trim();
+      if (!tail) {
+        resolvedIso = iso;
       } else {
-        resolvedIso = `${ymd[3]}-${ymd[2]}-${ymd[1]}`;
+        // A local exchange timestamp without a zone is IST, not the host timezone.
+        const clock = tail.replace(/^T/, '').replace(/\s+IST$/i, '+05:30');
+        const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(clock) ? clock : clock + '+05:30';
+        const timestampMs = Date.parse(iso + 'T' + withZone);
+        if (Number.isFinite(timestampMs) && !/^24:/.test(clock)) {
+          resolvedIso = new Date(timestampMs + 19_800_000).toISOString().slice(0, 10);
+        }
       }
+    }
+  } else if (!/^\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.test(clean)) {
+    // RFC-style RSS timestamps carry their own timezone.
+    const parsedMs = Date.parse(clean);
+    if (Number.isFinite(parsedMs)) {
+      resolvedIso = new Date(parsedMs + 19_800_000).toISOString().slice(0, 10);
     }
   }
 
@@ -481,7 +496,9 @@ export function validateAndNormalizeNewsDate(
 
   const refMs = Date.parse(`${refIso}T00:00:00Z`);
   const itemMs = Date.parse(`${resolvedIso}T00:00:00Z`);
-  if (!Number.isFinite(refMs) || !Number.isFinite(itemMs)) {
+  if (!Number.isFinite(refMs) || !Number.isFinite(itemMs) ||
+      new Date(refMs).toISOString().slice(0, 10) !== refIso ||
+      new Date(itemMs).toISOString().slice(0, 10) !== resolvedIso) {
     return {
       dateStatus: 'UNVERIFIED',
       publishedAt: clean,
