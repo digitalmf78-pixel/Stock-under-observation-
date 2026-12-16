@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-16T07:07:24.433Z",
+  "fetchedAtUtc": "2026-12-16T22:17:11.893Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2654,
+    "equity": 2656,
     "etf": 369,
     "reit": 3,
     "invit": 5
@@ -2768,7 +2768,7 @@
     {
       "symbol": "BI",
       "companyName": "Bilcare Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE986A01012",
       "instrumentType": "EQUITY"
     },
@@ -5864,6 +5864,13 @@
       "companyName": "Fermenta Biotech Limited",
       "series": "EQ",
       "isin": "INE225B01021",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "FIBE",
+      "companyName": "Social Worth Technologies Limited",
+      "series": "EQ",
+      "isin": "INE563X01029",
       "instrumentType": "EQUITY"
     },
     {
@@ -10368,6 +10375,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "KRISHNAGVK",
+      "companyName": "KRISHNA GVK LUXURY HOTELS LIMITED",
+      "series": "EQ",
+      "isin": "INE586B01026",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "KRITI",
       "companyName": "Kriti Industries (India) Limited",
       "series": "EQ",
@@ -10540,6 +10554,13 @@
       "companyName": "Lakshmi Mills Company Limited",
       "series": "EQ",
       "isin": "INE938C01019",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "LALBABA",
+      "companyName": "Lalbaba Engineering Limited",
+      "series": "EQ",
+      "isin": "INE1EEP01028",
       "instrumentType": "EQUITY"
     },
     {
@@ -18772,13 +18793,6 @@
       "companyName": "Tainwala Chemical and Plastic (I) Limited",
       "series": "EQ",
       "isin": "INE123C01018",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "TAJGVK",
-      "companyName": "Taj GVK Hotels & Resorts Limited",
-      "series": "EQ",
-      "isin": "INE586B01026",
       "instrumentType": "EQUITY"
     },
     {
