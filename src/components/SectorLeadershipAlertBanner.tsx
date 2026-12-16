@@ -29,7 +29,7 @@ export const SectorLeadershipAlertBanner: React.FC<SectorLeadershipAlertBannerPr
             <span>Smart Money Flow &amp; Leadership Rotation Alert</span>
           </div>
           <p className="text-xs text-slate-300">
-            Institutional accumulation detected: sectors showing surging turnover share shift and strong Relative Strength breakout.
+            Leading sectors flagged by turnover-share shift, estimated rank change or relative-strength momentum. These indicators alone do not establish institutional accumulation.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
