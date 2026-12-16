@@ -152,6 +152,34 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
     }
   });
 
+  it('keeps T1, T2 and combined T1+T2 dashboard counts equal to their screener presets', () => {
+    const overview = nsePipeline.getOverview();
+    const { funnel } = overview;
+    // OverviewView uses these exact tier and liquidity presets with all other filters reset.
+    const t1 = nsePipeline.queryScreener({ swingTier: 'TIER_1_READY', liquidity: 'PASS', limit: 5000 });
+    const t2 = nsePipeline.queryScreener({ swingTier: 'TIER_2_ACCUMULATION', liquidity: 'PASS', limit: 5000 });
+    const combined = nsePipeline.queryScreener({ swingTier: 'T1_T2', liquidity: 'PASS', limit: 5000 });
+    assert.equal(t1.total, funnel.sequentialTier1Count);
+    assert.equal(t2.total, funnel.sequentialTier2Count);
+    assert.equal(t1.total, funnel.tier1ReadyCount);
+    assert.equal(t2.total, funnel.tier2AccumulationCount);
+    assert.equal(combined.total, t1.total + t2.total);
+    assert.equal(combined.total, combined.rows.length);
+    assert.equal(t1.latestDate, overview.latestSessionDate);
+    assert.equal(t2.latestDate, overview.latestSessionDate);
+    assert.equal(combined.latestDate, overview.latestSessionDate);
+    const t1Symbols = new Set(t1.rows.map(row => row.symbol));
+    const t2Symbols = new Set(t2.rows.map(row => row.symbol));
+    assert.equal(t1Symbols.size, t1.total);
+    assert.equal(t2Symbols.size, t2.total);
+    for (const symbol of t1Symbols) assert.ok(!t2Symbols.has(symbol), symbol + ' appears in both tiers');
+    assert.deepEqual(new Set(combined.rows.map(row => row.symbol)), new Set([...t1Symbols, ...t2Symbols]));
+    // The total is the full matching universe, not the size of the visible page.
+    const firstPage = nsePipeline.queryScreener({ swingTier: 'T1_T2', liquidity: 'PASS', limit: 1 });
+    assert.equal(firstPage.total, combined.total);
+    assert.equal(firstPage.rows.length, Math.min(1, combined.total));
+  });
+
   it('rejects corrupted Moneycontrol clone rows and keeps 7 metrics finite and accurately checked', async () => {
     // Previously 104 unrelated stocks in fundamental_free_source_cache.csv received identical
     // fabricated Moneycontrol ratios (rocePct=40.99, interestCoverage=21686.25).
