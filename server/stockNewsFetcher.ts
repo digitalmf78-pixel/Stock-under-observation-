@@ -540,12 +540,14 @@ export async function fetchStockNews(
         source: r.source,
         kind: 'NEWS',
       });
+      // Shared RSS may cross midnight while cached. Recompute date evidence
+      // for this request instead of dropping the provider's validation status.
+      const norm = normalizeDateFields(r.publishedAt ?? undefined);
       rawItems.push({
         id: buildStableNewsItemId('rss', [r.source, r.publishedAt, r.title, r.link]),
         headline: r.title,
         source: r.source,
-        publishedAt: r.publishedAt,
-        dateIso: r.dateIso,
+        ...norm,
         url: r.link,
         kind: 'NEWS',
         isRiskAlert: assessed.isRiskAlert,
