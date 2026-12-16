@@ -315,6 +315,45 @@ describe('Chart session integrity', () => {
       assert.equal(mergeLiveProvisionalCandle(history, makeLiveQuote(patch), {now}).provisionalBar, null);
     }
   });
+  it('rechecks cached quote age and timestamp rather than trusting stale fetch-time metadata', () => {
+    const quote = makeLiveQuote();
+    assert.ok(mergeLiveProvisionalCandle(history, quote, { now }).provisionalBar);
+    for (const later of [
+      new Date('2026-12-11T06:45:00Z'), // quote now 30 minutes old
+      new Date('2026-12-11T12:00:00Z'), // morning quote frozen after close
+      new Date('2026-12-14T06:16:00Z'), // next session, cached systemDateIst still Friday
+    ]) {
+      assert.equal(mergeLiveProvisionalCandle(history, quote, { now: later }).provisionalBar, null);
+    }
+    assert.equal(mergeLiveProvisionalCandle(history, makeLiveQuote({ isStale: undefined }), { now }).provisionalBar, null);
+    assert.equal(mergeLiveProvisionalCandle(history, makeLiveQuote({
+      marketTimestampSec: Date.parse('2026-12-10T06:15:00Z') / 1000,
+    }), { now }).provisionalBar, null);
+    assert.equal(mergeLiveProvisionalCandle(history, makeLiveQuote({
+      marketTimestampSec: null, lastUpdated: null, marketTimeIst: null,
+    }), { now }).provisionalBar, null);
+    const closeTime = new Date('2026-12-11T10:00:00Z');
+    const closing = makeLiveQuote({
+      marketTimestampSec: closeTime.getTime() / 1000, lastUpdated: closeTime.toISOString(),
+      marketTimeIst: '2026-12-11 15:30:00 IST', marketState: 'CLOSED',
+      isLive: false, isMarketClosed: true,
+    });
+    assert.ok(mergeLiveProvisionalCandle(history, closing, { now: new Date('2026-12-11T12:00:00Z') }).provisionalBar);
+  });
+
+  it('does not highlight impossible delivery percentages or display provisional turnover as official', () => {
+    const invalid = buildBhavcopyCandlestickDataset([makeEodBar({ delivPer: 101 })]);
+    const ordinary = buildBhavcopyCandlestickDataset([makeEodBar({ delivPer: 59 })]);
+    const exact = buildBhavcopyCandlestickDataset([makeEodBar({ delivPer: 60 })]);
+    assert.equal(invalid.latestMeta?.delivPer, null);
+    assert.equal(invalid.volume[0].color, ordinary.volume[0].color);
+    assert.notEqual(exact.volume[0].color, ordinary.volume[0].color);
+    const provisional = buildBhavcopyCandlestickDataset([
+      makeEodBar({ date: '2026-12-11', isLiveProvisional: true, turnoverLacs: 999 }),
+    ]);
+    assert.equal(provisional.latestMeta?.turnoverLacs, null);
+  });
+
   it('replaces provisional data, never invents turnover, and clears a stale quote', () => {
     const first = mergeLiveProvisionalCandle(history, makeLiveQuote(), {now});
     const next = mergeLiveProvisionalCandle(first.history, makeLiveQuote({livePrice:313}), {now});
