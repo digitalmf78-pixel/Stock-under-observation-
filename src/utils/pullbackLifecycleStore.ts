@@ -1,4 +1,5 @@
 import type { LiveEmaCandleSignal, ScreenerRow, SwingRadarItem } from '../types/trading';
+import { toIstCalendarDate } from './quoteFreshness';
 
 export type PullbackLifecycleStage = 'DISCOVERED' | 'PULLBACK_RETEST' | 'TRIGGERED_BUY' | 'EXPIRED';
 
@@ -26,6 +27,26 @@ export interface TrackedPullbackItem {
 
 const STORAGE_KEY = 'nse_v8_pullback_lifecycle_tracker_v1';
 
+const STAGE_ORDER: Record<PullbackLifecycleStage, number> = {
+  DISCOVERED: 0,
+  PULLBACK_RETEST: 1,
+  TRIGGERED_BUY: 2,
+  EXPIRED: 3,
+};
+
+// Automatic refreshes and repeated adds cannot erase a recorded milestone.
+// Explicit manual stage changes still go through updatePullbackItemStage.
+function advanceStage(current: PullbackLifecycleStage, proposed: PullbackLifecycleStage): PullbackLifecycleStage {
+  return STAGE_ORDER[proposed] > STAGE_ORDER[current] ? proposed : current;
+}
+
+function hasUsableQuote(signal: LiveEmaCandleSignal): boolean {
+  const quote = signal.liveQuote;
+  return Boolean(quote?.available && quote.isStale === false &&
+    typeof quote.livePrice === 'number' && Number.isFinite(quote.livePrice) && quote.livePrice > 0 &&
+    (!signal.isLiveMarketActive || (quote.isLive && !quote.isMarketClosed)));
+}
+
 export function loadTrackedPullbackItems(): TrackedPullbackItem[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -50,17 +71,21 @@ export function saveTrackedPullbackItems(items: TrackedPullbackItem[]): void {
 export function addTrackedPullbackItem(item: Omit<TrackedPullbackItem, 'discoveryDate' | 'stage' | 'lastCheckedDate'> & { stage?: PullbackLifecycleStage }): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
   const symbol = item.symbol.trim().toUpperCase();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toIstCalendarDate();
   
   const existingIdx = items.findIndex((i) => i.symbol.trim().toUpperCase() === symbol);
+  const previous = existingIdx >= 0 ? items[existingIdx] : undefined;
   const newItem: TrackedPullbackItem = {
+    ...previous,
     ...item,
     symbol,
     discoveryDate: existingIdx >= 0 ? items[existingIdx].discoveryDate : today,
     discoveryPrice: existingIdx >= 0 ? items[existingIdx].discoveryPrice : item.discoveryPrice,
     ema21AtDiscovery: existingIdx >= 0 ? items[existingIdx].ema21AtDiscovery : (item.ema21AtDiscovery ?? null),
     ema44AtDiscovery: existingIdx >= 0 ? items[existingIdx].ema44AtDiscovery : (item.ema44AtDiscovery ?? null),
-    stage: item.stage ?? (existingIdx >= 0 ? items[existingIdx].stage : 'DISCOVERED'),
+    setupType: previous && STAGE_ORDER[previous.stage] > STAGE_ORDER[item.stage ?? 'DISCOVERED']
+      ? previous.setupType : item.setupType,
+    stage: previous ? advanceStage(previous.stage, item.stage ?? 'DISCOVERED') : item.stage ?? 'DISCOVERED',
     lastCheckedDate: today,
     lastClosePrice: item.lastClosePrice,
   };
@@ -75,10 +100,12 @@ export function addTrackedPullbackItem(item: Omit<TrackedPullbackItem, 'discover
 }
 
 export function addTrackedFromLiveSignal(signal: LiveEmaCandleSignal): TrackedPullbackItem[] {
+  if (!hasUsableQuote(signal)) return loadTrackedPullbackItems();
+  const hasRetest = signal.liveEma21RetestBounce || signal.liveEma44RetestBounce;
   const stage: PullbackLifecycleStage =
-    signal.liveEma21RetestBounce || signal.liveEma44RetestBounce
+    hasRetest && signal.antiTrapVerdict === 'VERIFIED_SAFE'
       ? 'TRIGGERED_BUY'
-      : signal.isInPullbackZone
+      : hasRetest || signal.isInPullbackZone
         ? 'PULLBACK_RETEST'
         : 'DISCOVERED';
 
@@ -114,7 +141,7 @@ export function removeTrackedPullbackItem(symbol: string): TrackedPullbackItem[]
 export function updatePullbackItemStage(symbol: string, stage: PullbackLifecycleStage, lastClosePrice: number): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
   const cleanedSymbol = symbol.trim().toUpperCase();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toIstCalendarDate();
 
   const updated = items.map((i) => {
     if (i.symbol.trim().toUpperCase() === cleanedSymbol) {
@@ -138,7 +165,7 @@ export function updatePullbackItemStage(symbol: string, stage: PullbackLifecycle
  */
 export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toIstCalendarDate();
   const existingMap = new Map(items.map((i) => [i.symbol.trim().toUpperCase(), i]));
 
   const qualifying = radarItems.filter((item) => {
@@ -199,6 +226,11 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
         distFromEma21Pct: r.distFromEma21Pct,
       });
     } else {
+      const nextStage = advanceStage(existing.stage, stage);
+      if (nextStage !== existing.stage) {
+        existing.stage = nextStage;
+        existing.setupType = setupType;
+      }
       existing.lastClosePrice = r.closePrice;
       existing.lastCheckedDate = today;
       existing.fundamentalStatus = r.fundamentalStatus;
@@ -246,13 +278,13 @@ export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]):
     signalBySymbol.set(sig.symbol.trim().toUpperCase(), sig);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toIstCalendarDate();
   let hasChanges = false;
 
   const updated = items.map((item) => {
     const sym = item.symbol.trim().toUpperCase();
     const sig = signalBySymbol.get(sym);
-    if (!sig) return item;
+    if (!sig || !hasUsableQuote(sig)) return item;
 
     const latestPrice = sig.liveQuote?.livePrice ?? sig.eodClose;
     const dist21 = sig.distFromEma21Pct;
