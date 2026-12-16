@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-15T11:37:42.282Z",
+  "fetchedAtUtc": "2026-12-16T07:07:24.433Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,8 +8,8 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2651,
-    "etf": 368,
+    "equity": 2654,
+    "etf": 369,
     "reit": 3,
     "invit": 5
   },
@@ -1412,6 +1412,13 @@
       "companyName": "ARCL Organics Limited",
       "series": "EQ",
       "isin": "INE372M01010",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "ARCOTECH",
+      "companyName": "Arcotech Limited",
+      "series": "BE",
+      "isin": "INE574I01035",
       "instrumentType": "EQUITY"
     },
     {
@@ -2836,6 +2843,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "BIRLALIQID",
+      "companyName": "",
+      "series": "",
+      "isin": "INF209KC1AB7",
+      "instrumentType": "ETF"
+    },
+    {
       "symbol": "BIRLAMONEY",
       "companyName": "Aditya Birla Money Limited",
       "series": "EQ",
@@ -2943,7 +2957,7 @@
     {
       "symbol": "BLUECHIP",
       "companyName": "Blue Chip India Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE657B01025",
       "instrumentType": "EQUITY"
     },
@@ -8464,6 +8478,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "INCRDFIN",
+      "companyName": "InCred Holdings Limited",
+      "series": "EQ",
+      "isin": "INE732W01014",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "INCREDIBLE",
       "companyName": "INCREDIBLE INDUSTRIES LIMITED",
       "series": "EQ",
@@ -12321,24 +12342,10 @@
       "instrumentType": "ETF"
     },
     {
-      "symbol": "MOM100",
-      "companyName": "",
-      "series": "",
-      "isin": "INF247L01023",
-      "instrumentType": "ETF"
-    },
-    {
       "symbol": "MOM30IETF",
       "companyName": "",
       "series": "",
       "isin": "INF109KC17C7",
-      "instrumentType": "ETF"
-    },
-    {
-      "symbol": "MOM50",
-      "companyName": "",
-      "series": "",
-      "isin": "INF247L01536",
       "instrumentType": "ETF"
     },
     {
@@ -12374,6 +12381,13 @@
       "companyName": "",
       "series": "",
       "isin": "INF247L01FK3",
+      "instrumentType": "ETF"
+    },
+    {
+      "symbol": "MOMID100",
+      "companyName": "",
+      "series": "",
+      "isin": "INF247L01023",
       "instrumentType": "ETF"
     },
     {
@@ -12452,6 +12466,13 @@
       "series": "EQ",
       "isin": "INE0PTN01011",
       "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "MONIFTY",
+      "companyName": "",
+      "series": "",
+      "isin": "INF247L01536",
+      "instrumentType": "ETF"
     },
     {
       "symbol": "MONIFTY100",
@@ -20219,7 +20240,7 @@
     {
       "symbol": "VCL",
       "companyName": "Vaxtex Cotfab Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE098201036",
       "instrumentType": "EQUITY"
     },
@@ -20305,6 +20326,13 @@
       "companyName": "Veranda Learning Solutions Limited",
       "series": "BE",
       "isin": "INE0IQ001011",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "VERITASFIN",
+      "companyName": "Veritas Finance Limited",
+      "series": "EQ",
+      "isin": "INE448U01011",
       "instrumentType": "EQUITY"
     },
     {
