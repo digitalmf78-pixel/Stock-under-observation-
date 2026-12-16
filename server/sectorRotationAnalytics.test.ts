@@ -256,7 +256,7 @@ test('enrichSectorSentimentWithRrgAndFlow leaves rsRatio/rsMomentum null when hi
   assert.equal(enriched[0].mappedIndexName, 'NIFTY PHARMA');
 });
 
-test('enrichSectorSentimentWithRrgAndFlow bridges missing middle Nifty session date without clamping RS-Momentum to 120', () => {
+test('enrichSectorSentimentWithRrgAndFlow fails closed on missing Nifty sessions without losing independent sector return', () => {
   const dates: string[] = [];
   for (let i = 1; i <= 30; i++) {
     const d = new Date(Date.UTC(2026, 10, i));
@@ -298,8 +298,45 @@ test('enrichSectorSentimentWithRrgAndFlow bridges missing middle Nifty session d
 
   const auto = enriched.find((s) => s.sector === 'Auto')!;
   const pharma = enriched.find((s) => s.sector === 'Pharma')!;
-  assert.ok(typeof auto.rsRatio === 'number' && auto.rsRatio > 95 && auto.rsRatio < 110, `auto rsRatio was ${auto.rsRatio}`);
-  assert.ok(typeof auto.rsMomentum === 'number' && auto.rsMomentum < 115, `auto rsMomentum clamped unexpectedly: ${auto.rsMomentum}`);
-  assert.ok(typeof pharma.rsRatio === 'number' && pharma.rsRatio > 85 && pharma.rsRatio < 102, `pharma rsRatio was ${pharma.rsRatio}`);
-  assert.ok(typeof pharma.rsMomentum === 'number' && pharma.rsMomentum > 85 && pharma.rsMomentum < 115, `pharma rsMomentum was ${pharma.rsMomentum}`);
+  for (const item of [auto, pharma]) {
+    assert.equal(item.rsRatio, null);
+    assert.equal(item.rsMomentum, null);
+    assert.equal(item.rrgQuadrant, undefined);
+    assert.deepEqual(item.rrgTrail, []);
+    assert.equal(typeof item.sectorReturn1mPct, 'number');
+    assert.equal(typeof item.turnoverShareShiftPp, 'number');
+  }
+
+  const completeBars = dates.map((date, i) => ({ date, close: 25000 * 1.002 ** (i + 1) }));
+  const params = {
+    sectors: [makeSectorSummary('Auto', 74, 1.2, 'LEADING'), makeSectorSummary('Pharma', 42, -0.5, 'LAGGING')],
+    rowsBySector, historyBySymbol, expectedMarketSessionDates: dates,
+  };
+  const complete = enrichSectorSentimentWithRrgAndFlow({ ...params, niftyBenchmarkBars: completeBars });
+  assert.equal(typeof complete[0].rsMomentum, 'number');
+  for (const bars of [[], completeBars.slice(0, -1),
+    [...completeBars, { ...completeBars[29], close: 1 }]]) {
+    const unavailable = enrichSectorSentimentWithRrgAndFlow({ ...params, niftyBenchmarkBars: bars });
+    assert.equal(unavailable[0].rrgQuadrant, undefined);
+    assert.equal(unavailable[0].rsMomentum, null);
+    assert.equal(unavailable[0].sectorReturn1mPct, complete[0].sectorReturn1mPct);
+  }
+
+  // A missing latest expected Bhavcopy date cannot silently reuse yesterday's metrics.
+  const nextSession = enrichSectorSentimentWithRrgAndFlow({
+    ...params, expectedMarketSessionDates: [...dates, '2026-12-01'], niftyBenchmarkBars: completeBars,
+  });
+  assert.equal(nextSession[0].sectorReturn1mPct, null);
+  assert.equal(nextSession[0].turnoverSharePct, null);
+  assert.equal(nextSession[0].rrgQuadrant, undefined);
+
+  // Cross-series / duplicate source rows must not inflate money flow or synthetic return.
+  const modified = new Map(historyBySymbol);
+  const hist = modified.get('AUT1')!;
+  modified.set('AUT1', [...hist, { ...hist[29], series: 'BE', turnoverLacs: 999999 }]);
+  const conflict = enrichSectorSentimentWithRrgAndFlow({
+    ...params, historyBySymbol: modified, niftyBenchmarkBars: completeBars,
+  });
+  assert.equal(conflict[0].turnoverSharePct, null); // universe coverage falls below five
+  assert.equal(conflict[0].rrgQuadrant, undefined);
 });
