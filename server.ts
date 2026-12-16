@@ -147,6 +147,25 @@ export interface CreateExpressAppOptions {
   reloadDependencies?: Partial<ScannerReloadDependencies>;
 }
 
+function countLocalBhavcopyCsvFiles(rootDir: string): number {
+  const deliveryDir = path.join(rootDir, 'data', 'cache', 'delivery');
+  try {
+    if (!fs.existsSync(deliveryDir)) return 0;
+    const entries = fs.readdirSync(deliveryDir);
+    let count = 0;
+    for (const f of entries) {
+      if (/^sec_bhavdata_full_.*\.csv$/i.test(f)) count++;
+    }
+    return count;
+  } catch {
+    return 0;
+  }
+}
+
+function hasSufficientLocalBhavcopyCache(rootDir: string, minLocalFiles = 180): boolean {
+  return countLocalBhavcopyCsvFiles(rootDir) >= minLocalFiles;
+}
+
 export async function createExpressApp(
   options: CreateExpressAppOptions = {}
 ): Promise<express.Express> {
@@ -175,19 +194,42 @@ export async function createExpressApp(
   const getCachedPreInitAudit = async () => {
     const existing = nsePipeline.getCachedBhavcopyAudit();
     if (existing) return existing;
-    if (cachedPreInitAudit && Date.now() - cachedPreInitAudit.checkedAtMs < 5000) {
+    if (cachedPreInitAudit && Date.now() - cachedPreInitAudit.checkedAtMs < 45_000) {
       return cachedPreInitAudit.audit;
     }
-    if (inFlightPreInitAudit) return inFlightPreInitAudit;
-    inFlightPreInitAudit = auditBhavcopyArchiveContinuityAsync({ useValidationCache: true })
-      .then((audit) => {
-        cachedPreInitAudit = { checkedAtMs: Date.now(), audit };
-        return audit;
-      })
-      .finally(() => {
-        inFlightPreInitAudit = null;
-      });
-    return inFlightPreInitAudit;
+    if (!inFlightPreInitAudit) {
+      inFlightPreInitAudit = auditBhavcopyArchiveContinuityAsync({ useValidationCache: true })
+        .then((audit) => {
+          cachedPreInitAudit = { checkedAtMs: Date.now(), audit };
+          return audit;
+        })
+        .finally(() => {
+          inFlightPreInitAudit = null;
+        });
+    }
+    const raced = await Promise.race([
+      inFlightPreInitAudit,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 150)),
+    ]);
+    if (raced) return raced;
+    if (cachedPreInitAudit) return cachedPreInitAudit.audit;
+    const localCount = countLocalBhavcopyCsvFiles(options.rootDir ?? process.cwd());
+    return {
+      filenameCount: localCount,
+      validatedFileCount: localCount,
+      expectedTradingSessionCount: localCount,
+      missingSessionCount: 0,
+      invalidFileCount: 0,
+      duplicateFileCount: 0,
+      latestValidatedEodDate: '',
+      latestExpectedEodDate: '',
+      dataContinuityStatus: 'INCOMPLETE_RECENT_HISTORY' as const,
+      recentHistoryComplete: false,
+      missingSessionDates: [],
+      recentMissingSessionDates: [],
+      invalidFiles: [],
+      duplicateFiles: [],
+    };
   };
 
   // Health endpoint responds immediately even while initial Bhavcopy warmup runs after bind
@@ -296,10 +338,11 @@ export async function createExpressApp(
         const rootDir = options.rootDir ?? process.cwd();
         if (!sharedWarmupTask) {
           sharedWarmupTask = (async () => {
-            // Always reconcile the local cache with the durable GitHub archive.
-            // A raw file count cannot prove that the cache is current or valid.
-            // The reader validates existing files and downloads only missing/invalid entries.
-            await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+            // Hydrate from GitHub archive up front only when local Bhavcopy cache is sparse/missing;
+            // otherwise load local cache immediately and reconcile GitHub in background sync.
+            if (!hasSufficientLocalBhavcopyCache(rootDir)) {
+              await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+            }
             await nsePipeline.ensureLoadedAsync();
           })().finally(() => {
             sharedWarmupTask = null;
@@ -1240,11 +1283,11 @@ export async function createExpressApp(
       const saveAll = Boolean(req.body?.saveAll);
 
       if (symbol) {
-        if (!nsePipeline.isSymbolEligibleForFundamentalAudit(symbol)) {
-          return res.status(403).json({
+        if (!nsePipeline.isValidCollectableSymbol(symbol)) {
+          return res.status(404).json({
             saved: false,
             symbol,
-            error: `Symbol ${symbol} is not in Tier 1, Tier 2, or Tier 3. Fundamental Deep Audit runs strictly on selected Tier 1–3 stocks.`,
+            error: `Symbol ${symbol} is not recognized in the NSE/BSE universe.`,
           });
         }
         const forceBse = req.body?.force !== undefined ? Boolean(req.body.force) : true;
@@ -1252,7 +1295,7 @@ export async function createExpressApp(
           symbol,
           nsePipeline.getXbrlFilingsForSymbol(symbol),
           forceBse,
-          { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
+          { isEligible: (s) => nsePipeline.isValidCollectableSymbol(s) }
         );
         if (result.record) {
           await nsePipeline.refreshFundamentalsAndCatalystsAsync();
@@ -1281,7 +1324,7 @@ export async function createExpressApp(
           return res.json({
             started: false,
             ...getCollectionJobStatus(),
-            message: 'All Tier 1–3 stocks in selected scope are already saved & up to date in cache.',
+            message: 'All Tier 1–3 and liquid Swing Radar stocks in selected scope are already saved & up to date in cache.',
           });
         }
 
@@ -1316,12 +1359,14 @@ export async function createExpressApp(
       const limit = Math.min(50, Math.max(1, Number(req.body?.limit ?? 25)));
 
       let targets: string[] = [];
+      let isManualSingleSymbol = false;
       if (symbol) {
-        if (!nsePipeline.isSymbolEligibleForFundamentalAudit(symbol)) {
-          return res.status(403).json({
-            error: `Symbol ${symbol} is not in Tier 1, Tier 2, or Tier 3. Fundamental Deep Audit runs strictly on selected Tier 1–3 stocks.`,
+        if (!nsePipeline.isValidCollectableSymbol(symbol)) {
+          return res.status(404).json({
+            error: `Symbol ${symbol} is not recognized in the NSE/BSE universe.`,
           });
         }
+        isManualSingleSymbol = true;
         targets = [symbol];
       } else if (batchMissing) {
         targets = nsePipeline.getMissingFundamentalCandidates(limit);
@@ -1333,13 +1378,16 @@ export async function createExpressApp(
         return res.json({
           succeeded: [],
           failed: [],
-          message: 'All Tier 1–3 selected candidates already have complete fundamentals.',
+          message: 'All Tier 1–3 and liquid Swing Radar candidates already have complete fundamentals.',
         });
       }
 
       const forceBse = Boolean(req.body?.forceBse);
       const result = await refreshFundamentalsBatch(targets, nsePipeline.getXbrlBySymbolMap(), forceBse, {
-        isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s),
+        isEligible: (s) =>
+          isManualSingleSymbol
+            ? nsePipeline.isValidCollectableSymbol(s)
+            : nsePipeline.isSymbolEligibleForFundamentalAudit(s),
       });
       if (result.succeeded.length > 0) {
         await nsePipeline.refreshFundamentalsAndCatalystsAsync();
@@ -1385,7 +1433,7 @@ export async function createExpressApp(
       if (targets.length === 0) {
         return res.json({
           ...getCollectionJobStatus(),
-          message: 'All Tier 1–3 stocks in selected scope already have latest fundamentals.',
+          message: 'All Tier 1–3 and liquid Swing Radar stocks in selected scope already have latest fundamentals.',
         });
       }
 
@@ -1415,9 +1463,9 @@ export async function createExpressApp(
       if (!sym) {
         return res.status(400).json({ error: 'Symbol is required.' });
       }
-      if (!nsePipeline.isSymbolEligibleForFundamentalAudit(sym)) {
-        return res.status(403).json({
-          error: `Symbol ${sym} is not in Tier 1, Tier 2, or Tier 3. Fundamental Deep Audit runs strictly on selected Tier 1–3 stocks.`,
+      if (!nsePipeline.isValidCollectableSymbol(sym)) {
+        return res.status(404).json({
+          error: `Symbol ${sym} is not recognized in the NSE/BSE universe.`,
         });
       }
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -2189,6 +2237,11 @@ export async function createExpressApp(
 
 export async function startServer() {
   assertProductionSecurityConfig();
+  if (!process.listenerCount('unhandledRejection')) {
+    process.on('unhandledRejection', (reason) => {
+      console.error('Unhandled background promise rejection:', reason instanceof Error ? reason.message : reason);
+    });
+  }
   const app = await createExpressApp();
 
   const httpServer = app.listen(PORT, HOST, () => {
@@ -2198,10 +2251,12 @@ export async function startServer() {
     setTimeout(() => {
       void (async () => {
         const rootDir = process.cwd();
+        let preLoadGithubSyncRan = false;
         try {
-          // Always reconcile with the durable archive before loading the scanner dataset.
-          // A filename count cannot prove the local cache is current or valid.
-          await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+          if (!hasSufficientLocalBhavcopyCache(rootDir)) {
+            preLoadGithubSyncRan = true;
+            await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+          }
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
           // Non-blocking background warmup for Weekend & Live Corporate Announcements cache
@@ -2217,7 +2272,9 @@ export async function startServer() {
         setTimeout(() => {
           void (async () => {
             try {
-              const githubSync = await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+              const postGithubSync = preLoadGithubSyncRan
+                ? { downloadedFiles: 0 }
+                : await syncGitHubBhavcopyArchiveToLocal({ rootDir });
               const preAudit = await auditBhavcopyArchiveContinuityAsync({
                 minSessions: 200,
                 useValidationCache: true,
@@ -2225,7 +2282,7 @@ export async function startServer() {
               let backfilledCount = 0;
               if (
                 preAudit.validatedFileCount < 200 ||
-                preAudit.missingSessionCount > 0 ||
+                !preAudit.recentHistoryComplete ||
                 preAudit.invalidFileCount > 0
               ) {
                 const backfill = await backfillNseBhavcopiesToMinSessions({
@@ -2253,7 +2310,7 @@ export async function startServer() {
 
               const catchup = await syncLatestBhavcopiesCatchup(30);
               if (
-                githubSync.downloadedFiles > 0 ||
+                postGithubSync.downloadedFiles > 0 ||
                 catchup.downloadedDates.length > 0 ||
                 catchup.repairedDates.length > 0 ||
                 backfilledCount > 0
@@ -2262,8 +2319,8 @@ export async function startServer() {
                   `Startup Bhavcopy catchup synced: ${
                     catchup.downloadedDates.length > 0
                       ? catchup.downloadedDates.join(', ')
-                      : githubSync.downloadedFiles > 0
-                        ? `${githubSync.downloadedFiles} GitHub archive file(s)`
+                      : postGithubSync.downloadedFiles > 0
+                        ? `${postGithubSync.downloadedFiles} GitHub archive file(s)`
                         : `${backfilledCount} historical sessions`
                   }`
                 );
@@ -2283,11 +2340,11 @@ export async function startServer() {
               let pendingFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
               const scheduleThrottledFundRefresh = () => {
                 const now = Date.now();
-                if (now - lastFundRefreshMs >= 20_000) {
+                if (now - lastFundRefreshMs >= 90_000) {
                   lastFundRefreshMs = now;
                   void nsePipeline.refreshFundamentalsAndCatalystsAsync();
                 } else if (!pendingFundRefreshTimer) {
-                  const waitMs = Math.max(500, 20_000 - (now - lastFundRefreshMs));
+                  const waitMs = Math.max(1000, 90_000 - (now - lastFundRefreshMs));
                   pendingFundRefreshTimer = setTimeout(() => {
                     pendingFundRefreshTimer = null;
                     lastFundRefreshMs = Date.now();
@@ -2325,7 +2382,7 @@ export async function startServer() {
               }
 
               if (!getCollectionJobStatus().running) {
-                const missingTargets = nsePipeline.getAuditCollectionTargets('MISSING_OR_OLD', 40);
+                const missingTargets = nsePipeline.getAuditCollectionTargets('MISSING_OR_OLD', 20);
                 if (missingTargets.length > 0) {
                   startFullFundamentalCollection(
                     missingTargets,
@@ -2340,7 +2397,7 @@ export async function startServer() {
               console.error('Startup background sync warning:', (err as Error).message);
             }
           })();
-        }, 2500);
+        }, 12000);
       })();
     }, 150);
   });

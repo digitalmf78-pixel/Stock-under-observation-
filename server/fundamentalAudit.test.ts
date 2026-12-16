@@ -134,20 +134,34 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
       );
     }
 
-    // 3. Collection target pools must never return swingTier === NONE stocks
+    // 3. Collection target pools prioritize Tier 1-3 first and also include liquid Swing Radar candidates (liquidityPass)
+    const eligibleSet = nsePipeline.getEligibleAuditSymbolSet();
+    const rowBySym = new Map(nsePipeline.getAllScreenerRows().map((r) => [r.symbol, r]));
     for (const scope of ['ALL', 'MISSING_OR_OLD', 'NOT_AVAILABLE', 'LIQUID'] as const) {
       const targets = nsePipeline.getAuditCollectionTargets(scope);
+      let seenNonTiered = false;
       for (const sym of targets) {
+        const row = rowBySym.get(sym);
+        assert.ok(eligibleSet.has(sym), `Ineligible stock ${sym} leaked into getAuditCollectionTargets(${scope})`);
         assert.ok(
-          tieredSymbolSet.has(sym),
-          `Non-tiered stock ${sym} leaked into getAuditCollectionTargets(${scope})`
+          tieredSymbolSet.has(sym) || Boolean(row?.liquidityPass),
+          `Illiquid non-tiered stock ${sym} leaked into getAuditCollectionTargets(${scope})`
         );
+        if (tieredSymbolSet.has(sym)) {
+          assert.equal(
+            seenNonTiered,
+            false,
+            `Tiered stock ${sym} appeared after non-tiered liquid stock in getAuditCollectionTargets(${scope})`
+          );
+        } else {
+          seenNonTiered = true;
+        }
       }
     }
     for (const sym of nsePipeline.getMissingFundamentalCandidates(500)) {
       assert.ok(
-        tieredSymbolSet.has(sym),
-        `Non-tiered stock ${sym} leaked into getMissingFundamentalCandidates`
+        eligibleSet.has(sym),
+        `Ineligible stock ${sym} leaked into getMissingFundamentalCandidates`
       );
     }
   });
@@ -332,39 +346,46 @@ describe('Tier 1-3 Fundamental Deep Audit Scope & 7-Metric Data Validation', asy
     assert.equal(negReport.financialStatus, 'FAIL');
   });
 
-  it('enforces isSymbolEligibleForFundamentalAudit allowlist across fetcher helpers (Tier 1-3 pass, NONE blocked)', async () => {
+  it('expands collection eligibility to Tier 1-3 + liquidityPass while allowing manual Collect Live on any valid NSE/BSE symbol', async () => {
     const { saveSymbolFundamentalsToCache, refreshFundamentalsBatch } = await import(
       './liveFetcher.ts'
     );
     const eligibleSet = nsePipeline.getEligibleAuditSymbolSet();
     const allRows = nsePipeline.getAllScreenerRows();
     const firstEligible = allRows.find((r) => eligibleSet.has(r.symbol));
-    const firstNonTiered = allRows.find((r) => r.swingTier === 'NONE');
+    const firstLiquidNonTiered = allRows.find((r) => r.swingTier === 'NONE' && r.liquidityPass);
+    const firstIlliquidNonTiered = allRows.find((r) => r.swingTier === 'NONE' && !r.liquidityPass);
 
-    assert.ok(firstEligible, 'Expected at least one eligible tiered symbol');
-    assert.ok(firstNonTiered, 'Expected at least one NONE non-tiered symbol');
+    assert.ok(firstEligible, 'Expected at least one eligible tiered/liquid symbol');
+    assert.ok(firstLiquidNonTiered, 'Expected at least one NONE liquidityPass Swing Radar symbol');
+    assert.ok(firstIlliquidNonTiered, 'Expected at least one illiquid NONE non-tiered symbol');
 
     assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit(firstEligible.symbol), true);
-    assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit(firstNonTiered.symbol), false);
+    assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit(firstLiquidNonTiered.symbol), true);
+    assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit(firstIlliquidNonTiered.symbol), false);
     assert.equal(nsePipeline.isSymbolEligibleForFundamentalAudit('NONEXISTENT_SYM_XYZ'), false);
 
-    const saveRejected = await saveSymbolFundamentalsToCache(
-      firstNonTiered.symbol,
+    // Manual Collect Live allows any valid NSE/BSE symbol while rejecting unknown symbols
+    assert.equal(nsePipeline.isValidCollectableSymbol(firstIlliquidNonTiered.symbol), true);
+    assert.equal(nsePipeline.isValidCollectableSymbol('NONEXISTENT_SYM_XYZ'), false);
+
+    const saveRejectedUnknown = await saveSymbolFundamentalsToCache(
+      'NONEXISTENT_SYM_XYZ',
       undefined,
       false,
-      { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
+      { isEligible: (s) => nsePipeline.isValidCollectableSymbol(s) }
     );
-    assert.ok(saveRejected.error?.includes('Tier 1, Tier 2, or Tier 3'));
+    assert.ok(saveRejectedUnknown.error?.includes('not eligible'));
 
     const batchRes = await refreshFundamentalsBatch(
-      [firstNonTiered.symbol],
+      [firstIlliquidNonTiered.symbol],
       undefined,
       false,
       { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
     );
     assert.deepEqual(batchRes.succeeded, []);
     assert.equal(batchRes.failed.length, 1);
-    assert.equal(batchRes.failed[0].symbol, firstNonTiered.symbol);
+    assert.equal(batchRes.failed[0].symbol, firstIlliquidNonTiered.symbol);
   });
 });
 

@@ -167,6 +167,7 @@ export interface FundamentalMetricCheck {
   formattedValue: string;
   thresholdLabel: string;
   status: 'PASS' | 'FAIL' | 'BLOCKED' | 'MISSING';
+  auditClassification?: 'PASS' | 'FAIL' | 'SECONDARY_ONLY' | 'BLOCKED' | 'UNAVAILABLE';
   period: string;
   periodType: FundamentalPeriodType;
   source: string;
@@ -178,6 +179,26 @@ export interface FundamentalMetricCheck {
   statusDetail?: string;
   secondaryValue?: number | null;
   secondarySource?: string;
+}
+
+export interface FundamentalAnnualYearPoint {
+  asOfDate: string;
+  revenue: number | null;
+  grossProfit: number | null;
+  netIncome: number | null;
+  ebit: number | null;
+  ebitda?: number | null;
+  interestExpense: number | null;
+  totalAssets: number | null;
+  currentAssets: number | null;
+  currentLiabilities: number | null;
+  equity: number | null;
+  totalDebt: number | null;
+  cash?: number | null;
+  ocf: number | null;
+  fcf: number | null;
+  shares: number | null;
+  dilutedEps: number | null;
 }
 
 export type EpsProvenanceStatus = 'REFRESHED' | 'RETAINED';
@@ -218,10 +239,15 @@ export interface FundamentalProfile {
   earningsQualityStatus: string;
   valuationStatus: string;
   trailingPE: number | null;
+  bookValuePerShare?: number | null;
   priceToBook: number | null;
   marketCapInr: number | null;
   enterpriseValueInr: number | null;
+  evToEbitda?: number | null;
+  sharesOutstanding?: number | null;
   dividendYieldPct: number | null;
+  profitGrowthClassification?: string;
+  interestCoverageStatus?: string;
   promoterHoldingPct: number | null;
   fiiHoldingPct: number | null;
   diiHoldingPct: number | null;
@@ -255,6 +281,7 @@ export interface FundamentalProfile {
   resultDateSource?: string;
   resultDateUpdatedUtc?: string;
   quarterlyHistory?: QuarterlyFinancialPoint[];
+  annualYears?: FundamentalAnnualYearPoint[];
   shareholdingQuarters?: Array<{
     period?: string;
     promoterPct?: number | null;

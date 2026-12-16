@@ -395,6 +395,7 @@ export function auditSevenMetricProfile(input: AuditSevenMetricInput): AuditSeve
         formattedValue: 'Blocked',
         thresholdLabel: d.thresholdLabel,
         status: 'BLOCKED',
+        auditClassification: 'BLOCKED',
         ...(statusDetail ? { statusDetail } : {}),
         period: '',
         periodType: 'UNKNOWN',
@@ -416,6 +417,7 @@ export function auditSevenMetricProfile(input: AuditSevenMetricInput): AuditSeve
         formattedValue: 'Blocked',
         thresholdLabel: d.thresholdLabel,
         status: 'BLOCKED',
+        auditClassification: 'BLOCKED',
         ...(statusDetail ? { statusDetail } : {}),
         period: '',
         periodType: 'UNKNOWN',
@@ -432,7 +434,7 @@ export function auditSevenMetricProfile(input: AuditSevenMetricInput): AuditSeve
       const specialLabel = formatSpecialBlockedStatus(d.key, statusDetail);
       const secondaryFormatted =
         specialLabel ??
-        (validNumericValue !== null ? `${d.formatFn(validNumericValue)} (Secondary Only)` : 'Blocked');
+        (validNumericValue !== null ? `${d.formatFn(validNumericValue)} (Secondary Only)` : 'Unavailable');
       const scrUrl = isValidScreenerUrl(evSourceUrl) ? evSourceUrl : '';
       const scrPeriod = isValidReportingPeriod(ev?.period) ? ev!.period.trim() : '';
       const scrPeriodType = isValidPeriodType(ev?.periodType) ? ev!.periodType : 'UNKNOWN';
@@ -449,7 +451,13 @@ export function auditSevenMetricProfile(input: AuditSevenMetricInput): AuditSeve
         formattedValue: secondaryFormatted,
         thresholdLabel: d.thresholdLabel,
         status: 'BLOCKED',
-        ...(statusDetail ? { statusDetail } : {}),
+        auditClassification:
+          validNumericValue !== null ? 'SECONDARY_ONLY' : specialLabel ? 'BLOCKED' : 'UNAVAILABLE',
+        ...(statusDetail
+          ? { statusDetail }
+          : validNumericValue === null && !specialLabel
+            ? { statusDetail: 'UNAVAILABLE' }
+            : {}),
         period: scrPeriod,
         periodType: scrPeriodType,
         source: 'Screener.in (Secondary)',
@@ -513,6 +521,7 @@ export function auditSevenMetricProfile(input: AuditSevenMetricInput): AuditSeve
         formattedValue: d.formatFn(validNumericValue),
         thresholdLabel: d.thresholdLabel,
         status: passed ? 'PASS' : 'FAIL',
+        auditClassification: passed ? 'PASS' : 'FAIL',
         ...(statusDetail ? { statusDetail } : {}),
         period: ev.period.trim(),
         periodType: ev.periodType,
@@ -527,14 +536,27 @@ export function auditSevenMetricProfile(input: AuditSevenMetricInput): AuditSeve
 
     const specialLabel = formatSpecialBlockedStatus(d.key, statusDetail);
     const hasOwnEv = Boolean(ev);
+    const hasNoFilingEvidence =
+      !hasOwnEv || (evSource === '' && evSourceUrl === '' && !(ev?.filingReference || '').trim());
+    const untrustedReason = input.untrustedFallbackReason || '';
+    const isTrulyUnavailable =
+      validNumericValue === null &&
+      !specialLabel &&
+      hasNoFilingEvidence &&
+      !isYahooFundamentalSourceLabel(untrustedReason) &&
+      !untrustedReason.toLowerCase().includes('live quote');
+    const resolvedStatusDetail =
+      statusDetail ?? (isTrulyUnavailable ? 'UNAVAILABLE' : undefined);
+
     return {
       key: d.key,
       label: d.label,
       value: null,
-      formattedValue: specialLabel ?? 'Blocked',
+      formattedValue: specialLabel ?? (isTrulyUnavailable ? 'Unavailable' : 'Blocked'),
       thresholdLabel: d.thresholdLabel,
       status: 'BLOCKED',
-      ...(statusDetail ? { statusDetail } : {}),
+      auditClassification: isTrulyUnavailable ? 'UNAVAILABLE' : 'BLOCKED',
+      ...(resolvedStatusDetail ? { statusDetail: resolvedStatusDetail } : {}),
       period: hasOwnEv && isValidReportingPeriod(ev?.period) ? ev!.period.trim() : '',
       periodType: hasOwnEv && isValidPeriodType(ev?.periodType) ? ev!.periodType : 'UNKNOWN',
       source: hasOwnEv && evSource ? evSource : input.untrustedFallbackReason || 'Missing Source',
@@ -544,13 +566,17 @@ export function auditSevenMetricProfile(input: AuditSevenMetricInput): AuditSeve
         : {}),
       units: hasOwnEv && isValidUnits(ev?.units) ? ev!.units.trim() : d.defaultUnits,
       basis: hasOwnEv && isValidReportingBasis(ev?.basis) ? ev!.basis : 'UNKNOWN',
-      calculationBasis: hasOwnEv
-        ? `Blocked (${missingRequirements.join(', ')})${
-            ev?.calculationBasis?.trim() ? `: ${ev.calculationBasis.trim()}` : ''
-          }`
-        : input.untrustedFallbackReason
-          ? `Blocked: ${input.untrustedFallbackReason}`
-          : 'Blocked: missing per-metric official evidence',
+      calculationBasis: isTrulyUnavailable
+        ? hasOwnEv && ev?.calculationBasis?.trim()
+          ? `Unavailable (${ev.calculationBasis.trim()})`
+          : 'Unavailable: not reported in current filing'
+        : hasOwnEv
+          ? `Blocked (${missingRequirements.join(', ')})${
+              ev?.calculationBasis?.trim() ? `: ${ev.calculationBasis.trim()}` : ''
+            }`
+          : input.untrustedFallbackReason
+            ? `Blocked: ${input.untrustedFallbackReason}`
+            : 'Blocked: missing per-metric official evidence',
     };
   });
 

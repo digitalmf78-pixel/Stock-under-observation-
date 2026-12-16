@@ -180,6 +180,7 @@ async function syncArchive(
 
     fs.mkdirSync(options.deliveryDir, { recursive: true });
     const pending: typeof files = [];
+    let checkedLocal = 0;
     for (const entry of files) {
       const filename = entry.name!;
       const iso = parseBhavcopyFilenameDate(filename)!;
@@ -196,6 +197,10 @@ async function syncArchive(
         }
       }
       if (!localValid) pending.push(entry);
+      checkedLocal++;
+      if (checkedLocal % 8 === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
     }
 
     let downloadedFiles = 0;

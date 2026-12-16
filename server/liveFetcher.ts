@@ -132,11 +132,22 @@ export interface LiveFundamentalRecord {
   operatingCashFlowInr: number | null;
   freeCashFlowInr: number | null;
   trailingPE: number | null;
+  bookValuePerShare?: number | null;
   priceToBook: number | null;
   marketCapInr: number | null;
   enterpriseValueInr: number | null;
+  evToEbitda?: number | null;
+  sharesOutstanding?: number | null;
   dividendYieldPct: number | null;
+  profitGrowthClassification?: string;
+  interestCoverageStatus?: string;
   promoterHoldingPct?: number | null;
+  fiiHoldingPct?: number | null;
+  diiHoldingPct?: number | null;
+  mfHoldingPct?: number | null;
+  promoterPledgePct?: number | null;
+  isFinancingFormat?: boolean;
+  publicHoldingPct?: number | null;
   epsPrev?: number | null;
   epsCurr?: number | null;
   epsPrevPeriod?: string;
@@ -154,6 +165,8 @@ export interface LiveFundamentalRecord {
   resultDateSource?: string;
   resultDateUpdatedUtc?: string;
   quarterlyHistory?: QuarterlyFinancialPoint[];
+  annualYears?: IndianFundamentalsPayload['annualYears'];
+  shareholdingQuarters?: IndianFundamentalsPayload['shareholdingQuarters'];
   companyName?: string;
   instrumentType?: string;
   metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
@@ -188,6 +201,71 @@ function saveLiveFundamentalOverrides(
   atomicWriteJsonSync(overridesPath(rootDir), map, { pretty: true, preserveBackup: true });
 }
 
+const NON_COMPUTABLE_IC_STATUSES = new Set([
+  'DEBT_FREE',
+  'ZERO_INTEREST',
+  'MISSING_EBIT',
+  'MISSING_INTEREST',
+  'UNAVAILABLE',
+]);
+
+export function isYahooOnlyOverrideRecord(
+  rec: Pick<LiveFundamentalRecord, 'source' | 'sources' | 'bseFilingVerified'> | Partial<LiveFundamentalRecord>
+): boolean {
+  const srcs = rec.sources || [];
+  const rawSource = rec.source || '';
+  const hasIndianSource =
+    srcs.some((s) => isScreenerSourceLabel(s) || isOfficialIndianSourceLabel(s) || s === 'TestFixture') ||
+    Boolean(rec.bseFilingVerified) ||
+    (!isYahooFundamentalSourceLabel(rawSource) &&
+      (rawSource.toLowerCase().includes('screener') ||
+        rawSource.toLowerCase().includes('nse xbrl') ||
+        rawSource.toLowerCase().includes('bse official filing') ||
+        rawSource.toLowerCase().includes('official result calendar')));
+
+  if (hasIndianSource) return false;
+  return (
+    isYahooFundamentalSourceLabel(rawSource) ||
+    srcs.some((s) => isYahooFundamentalSourceLabel(s))
+  );
+}
+
+export function sanitizeInterestCoverageValue(rec: {
+  interestCoverage?: number | null;
+  interestCoverageStatus?: string;
+  debtToEquity?: number | null;
+  metricEvidence?: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>>;
+}): number | null {
+  const raw =
+    typeof rec.interestCoverage === 'number' && Number.isFinite(rec.interestCoverage)
+      ? rec.interestCoverage
+      : null;
+  if (raw === null) return null;
+
+  const ev = rec.metricEvidence?.interestCoverage;
+  const de =
+    typeof rec.debtToEquity === 'number' && Number.isFinite(rec.debtToEquity)
+      ? rec.debtToEquity
+      : null;
+
+  if (raw === 999 && (de === null || de <= 0.02) && !ev) {
+    return null;
+  }
+
+  if (raw === 0) {
+    const statusUpper = (rec.interestCoverageStatus || '').trim().toUpperCase();
+    const evDetailUpper = (ev?.statusDetail || '').trim().toUpperCase();
+    const isVerifiedComputed =
+      statusUpper === 'COMPUTED' ||
+      (Boolean(ev) && !NON_COMPUTABLE_IC_STATUSES.has(evDetailUpper));
+    if (!isVerifiedComputed) {
+      return null;
+    }
+  }
+
+  return raw;
+}
+
 function isTrustedIndianSourceList(sources: string[] | undefined): boolean {
   if (!sources || sources.length === 0) return false;
   return sources.some(
@@ -195,23 +273,36 @@ function isTrustedIndianSourceList(sources: string[] | undefined): boolean {
   );
 }
 
-function mergeFundamentalRecords(
+export function mergeFundamentalRecords(
   prev: LiveFundamentalRecord | undefined,
   next: LiveFundamentalRecord
 ): LiveFundamentalRecord {
-  if (!prev) return next;
-  const nextIsTrusted = isTrustedIndianSourceList(next.sources);
+  const nextCleanIc = sanitizeInterestCoverageValue(next);
+  const sanitizedNext: LiveFundamentalRecord =
+    nextCleanIc !== next.interestCoverage
+      ? {
+          ...next,
+          interestCoverage: nextCleanIc,
+          interestCoverageStatus:
+            next.metricEvidence?.interestCoverage?.statusDetail === 'DEBT_FREE'
+              ? 'DEBT_FREE'
+              : next.interestCoverageStatus,
+        }
+      : next;
+  if (!prev) return sanitizedNext;
+  const nextIsTrusted = isTrustedIndianSourceList(sanitizedNext.sources);
   const prevCleanSources = nextIsTrusted
     ? (prev.sources || []).filter(
         (s) => !isYahooFundamentalSourceLabel(s) && s !== 'BSE (.BO)'
       )
     : prev.sources || [];
-  const mergedSources = Array.from(new Set([...prevCleanSources, ...(next.sources || [])]));
+  const mergedSources = Array.from(new Set([...prevCleanSources, ...(sanitizedNext.sources || [])]));
   const prevBasis: FundamentalReportingBasis = prev.reportingBasis || 'UNKNOWN';
-  const nextBasis: FundamentalReportingBasis = next.reportingBasis || 'UNKNOWN';
+  const nextBasis: FundamentalReportingBasis = sanitizedNext.reportingBasis || 'UNKNOWN';
   const basisCompatible =
     prevBasis === 'UNKNOWN' || nextBasis === 'UNKNOWN' || prevBasis === nextBasis;
   const effectivePrev = nextIsTrusted && !basisCompatible ? null : prev;
+  const effectivePrevCleanIc = effectivePrev ? sanitizeInterestCoverageValue(effectivePrev) : null;
   const isIsoDate = (v: string | undefined): boolean => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
   const prevPeriod = effectivePrev?.financialPeriodEnd;
   const bestPeriod =
@@ -291,20 +382,41 @@ function mergeFundamentalRecords(
       next.quarterlyHistory && next.quarterlyHistory.length > 0
         ? next.quarterlyHistory
         : effectivePrev?.quarterlyHistory,
+    annualYears:
+      next.annualYears && next.annualYears.length > 0
+        ? next.annualYears
+        : effectivePrev?.annualYears,
+    shareholdingQuarters:
+      next.shareholdingQuarters && next.shareholdingQuarters.length > 0
+        ? next.shareholdingQuarters
+        : effectivePrev?.shareholdingQuarters,
     revenueGrowthPct: next.revenueGrowthPct ?? effectivePrev?.revenueGrowthPct ?? null,
     profitGrowthPct: next.profitGrowthPct ?? effectivePrev?.profitGrowthPct ?? null,
+    profitGrowthClassification:
+      next.profitGrowthClassification ?? effectivePrev?.profitGrowthClassification,
     roePct: next.roePct ?? effectivePrev?.roePct ?? null,
     rocePct: next.rocePct ?? effectivePrev?.rocePct ?? null,
-    debtToEquity: next.debtToEquity ?? effectivePrev?.debtToEquity ?? null,
-    interestCoverage: next.interestCoverage ?? effectivePrev?.interestCoverage ?? null,
+    debtToEquity: sanitizedNext.debtToEquity ?? effectivePrev?.debtToEquity ?? null,
+    interestCoverage: nextCleanIc ?? effectivePrevCleanIc ?? null,
+    interestCoverageStatus:
+      sanitizedNext.interestCoverageStatus ?? effectivePrev?.interestCoverageStatus,
     operatingCashFlowInr: next.operatingCashFlowInr ?? effectivePrev?.operatingCashFlowInr ?? null,
     freeCashFlowInr: next.freeCashFlowInr ?? effectivePrev?.freeCashFlowInr ?? null,
     trailingPE: next.trailingPE ?? effectivePrev?.trailingPE ?? null,
+    bookValuePerShare: next.bookValuePerShare ?? effectivePrev?.bookValuePerShare ?? null,
     priceToBook: next.priceToBook ?? effectivePrev?.priceToBook ?? null,
     marketCapInr: next.marketCapInr ?? prev.marketCapInr,
     enterpriseValueInr: next.enterpriseValueInr ?? effectivePrev?.enterpriseValueInr ?? null,
+    evToEbitda: next.evToEbitda ?? effectivePrev?.evToEbitda ?? null,
+    sharesOutstanding: next.sharesOutstanding ?? effectivePrev?.sharesOutstanding ?? null,
     dividendYieldPct: next.dividendYieldPct ?? effectivePrev?.dividendYieldPct ?? null,
     promoterHoldingPct: next.promoterHoldingPct ?? effectivePrev?.promoterHoldingPct ?? null,
+    fiiHoldingPct: next.fiiHoldingPct ?? effectivePrev?.fiiHoldingPct ?? null,
+    diiHoldingPct: next.diiHoldingPct ?? effectivePrev?.diiHoldingPct ?? null,
+    mfHoldingPct: next.mfHoldingPct ?? effectivePrev?.mfHoldingPct ?? null,
+    promoterPledgePct: next.promoterPledgePct ?? effectivePrev?.promoterPledgePct ?? null,
+    isFinancingFormat: next.isFinancingFormat ?? effectivePrev?.isFinancingFormat,
+    publicHoldingPct: next.publicHoldingPct ?? effectivePrev?.publicHoldingPct ?? null,
     epsPrev: next.epsPrev ?? effectivePrev?.epsPrev ?? null,
     epsCurr: next.epsCurr ?? effectivePrev?.epsCurr ?? null,
     epsPrevPeriod: next.epsPrevPeriod || effectivePrev?.epsPrevPeriod || '',
@@ -365,7 +477,162 @@ export async function upsertAndSaveFundamentalOverrides(
   });
 }
 
-function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalRecord {
+export interface LegacyOverrideSanitizationResult {
+  totalOverridesBefore: number;
+  totalOverridesAfter: number;
+  purgedYahooCount: number;
+  strippedMixedYahooSourceCount: number;
+  sanitizedZeroIcCount: number;
+  sanitizedSynthetic999Count: number;
+  preservedValidCount: number;
+  indianCacheTotal: number;
+  indianCacheZeroIcSanitizedCount: number;
+  applied: boolean;
+}
+
+export async function sanitizeLegacyFundamentalOverrides(options?: {
+  rootDir?: string;
+  apply?: boolean;
+}): Promise<LegacyOverrideSanitizationResult> {
+  const rootDir = options?.rootDir ?? process.cwd();
+  const apply = Boolean(options?.apply);
+  const ovPath = overridesPath(rootDir);
+  const icCachePath = path.join(rootDir, 'data', 'research', 'indian_fundamentals_cache.json');
+
+  const processOverrides = (): Omit<
+    LegacyOverrideSanitizationResult,
+    'indianCacheTotal' | 'indianCacheZeroIcSanitizedCount' | 'applied'
+  > => {
+    const current = readJsonSafe<Record<string, LiveFundamentalRecord>>(
+      ovPath,
+      {},
+      { validate: isPlainRecord, throwOnCorruptWithoutBackup: true }
+    );
+    const totalOverridesBefore = Object.keys(current).length;
+    const cleaned: Record<string, LiveFundamentalRecord> = {};
+    let purgedYahooCount = 0;
+    let strippedMixedYahooSourceCount = 0;
+    let sanitizedZeroIcCount = 0;
+    let sanitizedSynthetic999Count = 0;
+    let preservedValidCount = 0;
+    let changed = false;
+
+    for (const [rawSym, rec] of Object.entries(current)) {
+      if (!rec) continue;
+      if (isYahooOnlyOverrideRecord(rec)) {
+        purgedYahooCount += 1;
+        changed = true;
+        continue;
+      }
+
+      preservedValidCount += 1;
+      let nextRec: LiveFundamentalRecord = rec;
+      const origSources = rec.sources || [];
+      const filteredSources = origSources.filter((s) => !isYahooFundamentalSourceLabel(s));
+      if (filteredSources.length !== origSources.length) {
+        strippedMixedYahooSourceCount += 1;
+        nextRec = { ...nextRec, sources: filteredSources };
+        changed = true;
+      }
+
+      const sanitizedIc = sanitizeInterestCoverageValue(nextRec);
+      if (nextRec.interestCoverage !== sanitizedIc) {
+        if (nextRec.interestCoverage === 0) sanitizedZeroIcCount += 1;
+        else if (nextRec.interestCoverage === 999) sanitizedSynthetic999Count += 1;
+        const isDebtFreeEv =
+          nextRec.metricEvidence?.interestCoverage?.statusDetail === 'DEBT_FREE';
+        nextRec = {
+          ...nextRec,
+          interestCoverage: sanitizedIc,
+          interestCoverageStatus: isDebtFreeEv
+            ? 'DEBT_FREE'
+            : nextRec.interestCoverageStatus,
+        };
+        changed = true;
+      }
+
+      cleaned[rawSym] = nextRec;
+    }
+
+    if (apply && changed) {
+      saveLiveFundamentalOverrides(cleaned, rootDir);
+    }
+
+    return {
+      totalOverridesBefore,
+      totalOverridesAfter: Object.keys(cleaned).length,
+      purgedYahooCount,
+      strippedMixedYahooSourceCount,
+      sanitizedZeroIcCount,
+      sanitizedSynthetic999Count,
+      preservedValidCount,
+    };
+  };
+
+  const ovStats =
+    apply && fs.existsSync(ovPath)
+      ? await withFileLock(ovPath, processOverrides)
+      : processOverrides();
+
+  const processIndianCache = (): {
+    indianCacheTotal: number;
+    indianCacheZeroIcSanitizedCount: number;
+  } => {
+    if (!fs.existsSync(icCachePath)) {
+      return { indianCacheTotal: 0, indianCacheZeroIcSanitizedCount: 0 };
+    }
+    const cache = readJsonSafe<Record<string, LiveFundamentalRecord>>(
+      icCachePath,
+      {},
+      { validate: isPlainRecord, throwOnCorruptWithoutBackup: true }
+    );
+    const cleanedCache: Record<string, LiveFundamentalRecord> = {};
+    let indianCacheZeroIcSanitizedCount = 0;
+    let cacheChanged = false;
+
+    for (const [sym, rec] of Object.entries(cache)) {
+      if (!rec) continue;
+      let nextRec = rec;
+      const sanitizedIc = sanitizeInterestCoverageValue(nextRec);
+      if (nextRec.interestCoverage !== sanitizedIc) {
+        if (nextRec.interestCoverage === 0) indianCacheZeroIcSanitizedCount += 1;
+        const isDebtFreeEv =
+          nextRec.metricEvidence?.interestCoverage?.statusDetail === 'DEBT_FREE';
+        nextRec = {
+          ...nextRec,
+          interestCoverage: sanitizedIc,
+          interestCoverageStatus: isDebtFreeEv
+            ? 'DEBT_FREE'
+            : nextRec.interestCoverageStatus,
+        };
+        cacheChanged = true;
+      }
+      cleanedCache[sym] = nextRec;
+    }
+
+    if (apply && cacheChanged) {
+      atomicWriteJsonSync(icCachePath, cleanedCache, { pretty: true, preserveBackup: true });
+    }
+
+    return {
+      indianCacheTotal: Object.keys(cleanedCache).length,
+      indianCacheZeroIcSanitizedCount,
+    };
+  };
+
+  const icStats =
+    apply && fs.existsSync(icCachePath)
+      ? await withFileLock(icCachePath, processIndianCache)
+      : processIndianCache();
+
+  return {
+    ...ovStats,
+    ...icStats,
+    applied: apply,
+  };
+}
+
+export function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalRecord {
   return {
     symbol: p.symbol,
     asOfDate: p.asOfDate,
@@ -391,20 +658,33 @@ function toLiveFundamentalRecord(p: IndianFundamentalsPayload): LiveFundamentalR
     resultDateSource: p.resultDateSource,
     resultDateUpdatedUtc: p.resultDateUpdatedUtc,
     quarterlyHistory: p.quarterlyHistory,
+    annualYears: p.annualYears,
+    shareholdingQuarters: p.shareholdingQuarters,
     revenueGrowthPct: p.revenueGrowthPct,
     profitGrowthPct: p.profitGrowthPct,
+    profitGrowthClassification: p.profitGrowthClassification,
     roePct: p.roePct,
     rocePct: p.rocePct,
     debtToEquity: p.debtToEquity,
     interestCoverage: p.interestCoverage,
+    interestCoverageStatus: p.interestCoverageStatus,
     operatingCashFlowInr: p.operatingCashFlowInr,
     freeCashFlowInr: p.freeCashFlowInr,
     trailingPE: p.trailingPE,
+    bookValuePerShare: p.bookValuePerShare,
     priceToBook: p.priceToBook,
     marketCapInr: p.marketCapInr,
     enterpriseValueInr: p.enterpriseValueInr,
+    evToEbitda: p.evToEbitda,
+    sharesOutstanding: p.sharesOutstanding,
     dividendYieldPct: p.dividendYieldPct,
     promoterHoldingPct: p.promoterHoldingPct,
+    fiiHoldingPct: p.fiiHoldingPct,
+    diiHoldingPct: p.diiHoldingPct,
+    mfHoldingPct: p.mfHoldingPct,
+    promoterPledgePct: p.promoterPledgePct,
+    isFinancingFormat: p.isFinancingFormat,
+    publicHoldingPct: p.publicHoldingPct,
     epsPrev: p.epsPrev,
     epsCurr: p.epsCurr,
     epsPrevPeriod: p.epsPrevPeriod,
@@ -459,7 +739,7 @@ export async function saveSymbolFundamentalsToCache(
     return {
       record: current[sym] ?? null,
       totalSavedCount: Object.keys(current).length,
-      error: `Symbol ${sym} is not in Tier 1, Tier 2, or Tier 3 (Fundamental Deep Audit is restricted to Tier 1–3 stocks).`,
+      error: `Symbol ${sym} is not eligible for fundamental collection.`,
     };
   }
   try {
@@ -531,7 +811,7 @@ export async function refreshFundamentalsBatch(
     if (options?.isEligible && !options.isEligible(sym)) {
       failed.push({
         symbol: sym,
-        error: `Symbol ${sym} is not in Tier 1, Tier 2, or Tier 3.`,
+        error: `Symbol ${sym} is not in Tier 1–3 or liquid Swing Radar universe.`,
       });
     } else {
       eligibleSymbols.push(sym);
@@ -664,7 +944,7 @@ export function startFullFundamentalCollection(
           }
         });
 
-        if (pendingBuffer.length >= 10) {
+        if (pendingBuffer.length >= 20) {
           const toFlush = pendingBuffer;
           pendingBuffer = [];
           await upsertAndSaveFundamentalOverrides(toFlush);
@@ -672,7 +952,7 @@ export function startFullFundamentalCollection(
         }
 
         if (i + CHUNK_SIZE < targetSymbols.length) {
-          await new Promise((r) => setTimeout(r, 350));
+          await new Promise((r) => setTimeout(r, 500));
         }
       }
 
@@ -2014,7 +2294,7 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
   const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
   fs.mkdirSync(deliveryDir, { recursive: true });
 
-  const initialAudit = auditBhavcopyArchiveContinuity({
+  const initialAudit = await auditBhavcopyArchiveContinuityAsync({
     deliveryDir,
     rootDir,
     referenceIsoDate: options?.referenceIsoDate,
@@ -2107,7 +2387,7 @@ export async function backfillNseBhavcopiesToMinSessions(options?: {
   repairedDates.sort();
   unavailableDates.sort();
 
-  const finalAudit = auditBhavcopyArchiveContinuity({
+  const finalAudit = await auditBhavcopyArchiveContinuityAsync({
     deliveryDir,
     rootDir,
     referenceIsoDate: options?.referenceIsoDate,
@@ -2169,7 +2449,7 @@ export async function syncLatestBhavcopiesCatchup(
       ? options.referenceIsoDate
       : nowIst.toISOString().slice(0, 10);
 
-  const preAudit = auditBhavcopyArchiveContinuity({
+  const preAudit = await auditBhavcopyArchiveContinuityAsync({
     deliveryDir,
     rootDir,
     referenceIsoDate: options?.referenceIsoDate,
@@ -2225,7 +2505,7 @@ export async function syncLatestBhavcopiesCatchup(
     }
   }
 
-  const postAudit = auditBhavcopyArchiveContinuity({
+  const postAudit = await auditBhavcopyArchiveContinuityAsync({
     deliveryDir,
     rootDir,
     referenceIsoDate: options?.referenceIsoDate,

@@ -8,8 +8,10 @@ import {
   auditBhavcopyArchiveContinuityAsync,
   classifyMarketCap,
   isNseTradingDay,
+  isYahooOnlyOverrideRecord,
   loadNseTradingCalendar,
   loadLiveFundamentalOverrides,
+  sanitizeInterestCoverageValue,
   toIstDateIso,
   type BhavcopyArchiveAudit,
 } from './liveFetcher.ts';
@@ -411,6 +413,18 @@ export class NsePipelineEngine {
     string,
     { size: number; mtimeMs: number; signalCount: number }
   >();
+  private internStringPool = new Map<string, string>();
+  private static readonly EMPTY_STR_ARRAY: string[] = [];
+
+  private internStr(value: string): string {
+    if (!value) return '';
+    const existing = this.internStringPool.get(value);
+    if (existing !== undefined) return existing;
+    if (this.internStringPool.size < 25000) {
+      this.internStringPool.set(value, value);
+    }
+    return value;
+  }
 
   constructor(options: NsePipelineEngineOptions = {}) {
     this.engineOptions = options;
@@ -450,6 +464,7 @@ export class NsePipelineEngine {
     this.niftyBenchmarkBars = [];
     this.lastNiftyRsSignature = '';
     this.catalystEventsBySymbol.clear();
+    this.internStringPool.clear();
     this.signalSummaryStats = createEmptySignalSummaryStats();
   }
 
@@ -523,20 +538,26 @@ export class NsePipelineEngine {
 
         this.loadThresholds(root);
         this.loadFundamentals(root);
+        await this.yieldToEventLoop();
         this.mergeFreeSourceCache(root);
+        await this.yieldToEventLoop();
         this.mergeLiveOverrides();
+        await this.yieldToEventLoop();
         this.mergeIndianFundamentalsCache();
+        await this.yieldToEventLoop();
         this.mergeScreenerShareholding(root);
         this.loadNseSecurityMaster(root);
         this.loadBseScripSymbols(root);
+        await this.yieldToEventLoop();
         this.loadXbrlFilings(root);
+        await this.yieldToEventLoop();
         this.loadHistoricalCatalystEventsCache(root);
         await this.yieldToEventLoop();
 
         const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
         const nextRows: ScreenerRow[] = [];
         const nextBySymbol = new Map<string, ScreenerRow>();
-        let processed = 0;
+        let lastYield = Date.now();
 
         for (const [sym, history] of this.historyBySymbol.entries()) {
           const row = this.buildScreenerRowForSymbol(sym, history, ipoCutoffDate);
@@ -544,9 +565,9 @@ export class NsePipelineEngine {
             nextRows.push(row);
             nextBySymbol.set(sym, row);
           }
-          processed++;
-          if (processed % 40 === 0) {
+          if (Date.now() - lastYield >= 12) {
             await this.yieldToEventLoop();
+            lastYield = Date.now();
           }
         }
 
@@ -949,6 +970,7 @@ export class NsePipelineEngine {
     }
     this.attachLatestSignalsToScreener();
     this.evaluateSignalOutcomes();
+    this.internStringPool.clear();
     this.initialized = true;
   }
 
@@ -1001,6 +1023,7 @@ export class NsePipelineEngine {
     await this.yieldToEventLoop();
     this.setStartupStage('Evaluating outcomes');
     await this.evaluateSignalOutcomesAsync();
+    this.internStringPool.clear();
     this.setStartupStage('Ready');
     this.initialized = true;
   }
@@ -1121,6 +1144,8 @@ export class NsePipelineEngine {
       interestCoverage: hasVerifiedSource ? this.finiteOrNull(profile.interestCoverage) : null,
       operatingCashFlowInr: hasVerifiedSource ? this.finiteOrNull(profile.operatingCashFlowInr) : null,
       metricEvidence: profile.metricEvidence,
+      interestCoverageStatus: profile.interestCoverageStatus,
+      profitGrowthClassification: profile.profitGrowthClassification,
       thresholds: t,
       untrustedFallbackReason,
       forceAllBlockedReason,
@@ -1352,13 +1377,21 @@ export class NsePipelineEngine {
       earningsQualityStatus: '',
       valuationStatus: '',
       trailingPE: null,
+      bookValuePerShare: null,
       priceToBook: null,
       marketCapInr: null,
       enterpriseValueInr: null,
+      evToEbitda: null,
+      sharesOutstanding: null,
       dividendYieldPct: null,
+      profitGrowthClassification: undefined,
+      interestCoverageStatus: undefined,
       promoterHoldingPct: null,
       fiiHoldingPct: null,
       diiHoldingPct: null,
+      mfHoldingPct: null,
+      promoterPledgePct: null,
+      isFinancingFormat: undefined,
       publicHoldingPct: null,
       epsPrev: null,
       epsCurr: null,
@@ -1371,6 +1404,8 @@ export class NsePipelineEngine {
       epsTtmPrevProvenance: undefined,
       epsTtmCurrProvenance: undefined,
       quarterlyHistory: undefined,
+      annualYears: undefined,
+      shareholdingQuarters: undefined,
       isEarningsDateEstimate: undefined,
       resultDateStatus: 'UNAVAILABLE',
       resultDateSource: undefined,
@@ -1397,7 +1432,7 @@ export class NsePipelineEngine {
     if (!fs.existsSync(file)) return;
     const records = parseCsvRecords(fs.readFileSync(file, 'utf-8'));
     for (const r of records) {
-      const sym = (r.TckrSymb || '').trim().toUpperCase();
+      const sym = (r.TckrSymb || r.Symbol || '').trim().toUpperCase();
       if (!sym) continue;
       const qPeriods = (r.IncomeQuarterPeriodsAvailable || '')
         .split(';')
@@ -1641,6 +1676,7 @@ export class NsePipelineEngine {
   private mergeLiveOverrides(): void {
     const overrides = loadLiveFundamentalOverrides(this.engineOptions.rootDir);
     for (const [rawSym, rec] of Object.entries(overrides)) {
+      if (!rec || isYahooOnlyOverrideRecord(rec)) continue;
       const sym = rawSym.trim().toUpperCase();
       const existing = this.fundamentalsBySymbol.get(sym) ?? this.emptyFundamentalProfile(sym);
       const recVerified = this.isVerifiedFundamentalOverride(rec);
@@ -1733,16 +1769,23 @@ export class NsePipelineEngine {
       const recDe = this.finiteOrNull(rec.debtToEquity);
       const validRecDe =
         recDe !== null && recDe >= 0 ? recDe : baseForMetrics.debtToEquity;
-      const recIcRaw = this.finiteOrNull(rec.interestCoverage);
-      const isSynthetic999 =
-        recIcRaw === 999 &&
-        validRecDe !== null &&
-        validRecDe <= 0.02 &&
-        !rec.metricEvidence?.interestCoverage;
-      const validRecIc =
-        recIcRaw !== null && !isSynthetic999
-          ? recIcRaw
-          : baseForMetrics.interestCoverage;
+      const sanitizedRecIc = sanitizeInterestCoverageValue({
+        interestCoverage: rec.interestCoverage,
+        interestCoverageStatus: rec.interestCoverageStatus,
+        debtToEquity: validRecDe,
+        metricEvidence: rec.metricEvidence,
+      });
+      const sanitizedBaseIc = sanitizeInterestCoverageValue({
+        interestCoverage: baseForMetrics.interestCoverage,
+        interestCoverageStatus: baseForMetrics.interestCoverageStatus,
+        debtToEquity: validRecDe,
+        metricEvidence: baseForMetrics.metricEvidence,
+      });
+      const validRecIc = sanitizedRecIc !== null ? sanitizedRecIc : sanitizedBaseIc;
+      const resolvedIcStatus =
+        rec.metricEvidence?.interestCoverage?.statusDetail === 'DEBT_FREE'
+          ? 'DEBT_FREE'
+          : rec.interestCoverageStatus ?? baseForMetrics.interestCoverageStatus;
 
       const merged: FundamentalProfile = {
         ...baseForMetrics,
@@ -1765,23 +1808,38 @@ export class NsePipelineEngine {
           this.finiteOrNull(rec.revenueGrowthPct) ?? baseForMetrics.revenueGrowthPct,
         profitGrowthPct:
           this.finiteOrNull(rec.profitGrowthPct) ?? baseForMetrics.profitGrowthPct,
+        profitGrowthClassification:
+          rec.profitGrowthClassification ?? baseForMetrics.profitGrowthClassification,
         roePct: this.finiteOrNull(rec.roePct) ?? baseForMetrics.roePct,
         rocePct: this.finiteOrNull(rec.rocePct) ?? baseForMetrics.rocePct,
         debtToEquity: validRecDe !== null && validRecDe >= 0 ? validRecDe : null,
         interestCoverage: validRecIc,
+        interestCoverageStatus: resolvedIcStatus,
         operatingCashFlowInr:
           this.finiteOrNull(rec.operatingCashFlowInr) ?? baseForMetrics.operatingCashFlowInr,
         freeCashFlowInr:
           this.finiteOrNull(rec.freeCashFlowInr) ?? baseForMetrics.freeCashFlowInr,
         trailingPE: rec.trailingPE ?? baseForMetrics.trailingPE,
+        bookValuePerShare:
+          this.finiteOrNull(rec.bookValuePerShare) ?? baseForMetrics.bookValuePerShare ?? null,
         priceToBook: rec.priceToBook ?? baseForMetrics.priceToBook,
         marketCapInr: rec.marketCapInr ?? existing.marketCapInr,
         enterpriseValueInr: rec.enterpriseValueInr ?? baseForMetrics.enterpriseValueInr,
+        evToEbitda: this.finiteOrNull(rec.evToEbitda) ?? baseForMetrics.evToEbitda ?? null,
+        sharesOutstanding:
+          this.finiteOrNull(rec.sharesOutstanding) ?? baseForMetrics.sharesOutstanding ?? null,
         dividendYieldPct: rec.dividendYieldPct ?? baseForMetrics.dividendYieldPct,
         promoterHoldingPct: rec.promoterHoldingPct ?? existing.promoterHoldingPct,
-        mfHoldingPct: existing.mfHoldingPct ?? null,
-        promoterPledgePct: existing.promoterPledgePct ?? null,
-        shareholdingQuarters: existing.shareholdingQuarters,
+        fiiHoldingPct: rec.fiiHoldingPct ?? existing.fiiHoldingPct,
+        diiHoldingPct: rec.diiHoldingPct ?? existing.diiHoldingPct,
+        mfHoldingPct: rec.mfHoldingPct ?? existing.mfHoldingPct ?? null,
+        promoterPledgePct: rec.promoterPledgePct ?? existing.promoterPledgePct ?? null,
+        isFinancingFormat: rec.isFinancingFormat ?? baseForMetrics.isFinancingFormat,
+        publicHoldingPct: rec.publicHoldingPct ?? existing.publicHoldingPct,
+        shareholdingQuarters:
+          Array.isArray(rec.shareholdingQuarters) && rec.shareholdingQuarters.length > 0
+            ? rec.shareholdingQuarters
+            : existing.shareholdingQuarters,
         ...mergeQuarterlyEpsPair(rec, baseForMetrics),
         epsTtmPrev: rec.epsTtmPrev ?? baseForMetrics.epsTtmPrev,
         epsTtmCurr: rec.epsTtmCurr ?? baseForMetrics.epsTtmCurr,
@@ -1824,6 +1882,10 @@ export class NsePipelineEngine {
           rec.quarterlyHistory && rec.quarterlyHistory.length > 0
             ? rec.quarterlyHistory
             : baseForMetrics.quarterlyHistory,
+        annualYears:
+          Array.isArray(rec.annualYears) && rec.annualYears.length > 0
+            ? rec.annualYears
+            : baseForMetrics.annualYears,
         companyName: rec.companyName || existing.companyName,
         instrumentType:
           (rec.instrumentType || '').trim().toUpperCase() || existing.instrumentType,
@@ -1834,6 +1896,33 @@ export class NsePipelineEngine {
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
+  }
+
+  private isIncomingFundamentalOlder(
+    rec: { financialPeriodEnd?: string; fetchedAtUtc?: string; asOfDate?: string },
+    existing: FundamentalProfile
+  ): boolean {
+    if (!this.hasVerifiedFundamentalSource(existing)) return false;
+    const recPeriod = this.isValidIsoDate(rec.financialPeriodEnd) ? rec.financialPeriodEnd : '';
+    const existingPeriod = this.isValidIsoDate(existing.financialPeriodEnd)
+      ? existing.financialPeriodEnd
+      : '';
+
+    if (recPeriod && existingPeriod) {
+      if (recPeriod < existingPeriod) return true;
+      if (recPeriod > existingPeriod) return false;
+    } else if (!recPeriod && existingPeriod) {
+      return true;
+    } else if (recPeriod && !existingPeriod) {
+      return false;
+    }
+
+    const recTs = Date.parse(rec.fetchedAtUtc || rec.asOfDate || '');
+    const existingTs = Date.parse(existing.lastUpdatedUtc || existing.asOfDate || '');
+    if (Number.isFinite(recTs) && Number.isFinite(existingTs)) {
+      return recTs < existingTs;
+    }
+    return false;
   }
 
   private mergeIndianFundamentalsCache(): void {
@@ -1854,6 +1943,55 @@ export class NsePipelineEngine {
         recBasis === 'UNKNOWN' ||
         existingBasis === 'UNKNOWN' ||
         recBasis === existingBasis;
+
+      // P0-1: Guard against older indian_fundamentals_cache entries overwriting newer
+      // live_fundamental_overrides data; still safely backfill missing extended fields.
+      if (this.isIncomingFundamentalOlder(rec, existing)) {
+        const backfilled: FundamentalProfile = {
+          ...existing,
+          companyName: existing.companyName || rec.companyName,
+          providerSector: existing.providerSector || rec.providerSector,
+          bseScripCode: existing.bseScripCode || rec.bseScripCode,
+          bookValuePerShare:
+            existing.bookValuePerShare ?? this.finiteOrNull(rec.bookValuePerShare) ?? null,
+          sharesOutstanding:
+            existing.sharesOutstanding ?? this.finiteOrNull(rec.sharesOutstanding) ?? null,
+          evToEbitda: existing.evToEbitda ?? this.finiteOrNull(rec.evToEbitda) ?? null,
+          isFinancingFormat: existing.isFinancingFormat ?? rec.isFinancingFormat,
+          freeCashFlowInr:
+            existing.freeCashFlowInr ?? this.finiteOrNull(rec.freeCashFlowInr),
+          marketCapInr: existing.marketCapInr ?? rec.marketCapInr,
+          enterpriseValueInr:
+            existing.enterpriseValueInr ?? (basisCompatible ? rec.enterpriseValueInr : null),
+          dividendYieldPct:
+            existing.dividendYieldPct ?? (basisCompatible ? rec.dividendYieldPct : null),
+          promoterHoldingPct: existing.promoterHoldingPct ?? rec.promoterHoldingPct,
+          fiiHoldingPct: existing.fiiHoldingPct ?? rec.fiiHoldingPct,
+          diiHoldingPct: existing.diiHoldingPct ?? rec.diiHoldingPct,
+          mfHoldingPct: existing.mfHoldingPct ?? rec.mfHoldingPct ?? null,
+          promoterPledgePct: existing.promoterPledgePct ?? rec.promoterPledgePct ?? null,
+          publicHoldingPct: existing.publicHoldingPct ?? rec.publicHoldingPct,
+          shareholdingQuarters:
+            Array.isArray(existing.shareholdingQuarters) && existing.shareholdingQuarters.length > 0
+              ? existing.shareholdingQuarters
+              : rec.shareholdingQuarters,
+          quarterlyHistory:
+            Array.isArray(existing.quarterlyHistory) && existing.quarterlyHistory.length > 0
+              ? existing.quarterlyHistory
+              : basisCompatible
+                ? rec.quarterlyHistory
+                : existing.quarterlyHistory,
+          annualYears:
+            Array.isArray(existing.annualYears) && existing.annualYears.length > 0
+              ? existing.annualYears
+              : basisCompatible
+                ? rec.annualYears
+                : existing.annualYears,
+        };
+        this.fundamentalsBySymbol.set(sym, this.recomputeChecks(backfilled));
+        continue;
+      }
+
       const baseForMetrics = !basisCompatible ? this.emptyFundamentalProfile(sym) : existing;
 
       const normalizedRecSources: string[] = [];
@@ -1879,16 +2017,18 @@ export class NsePipelineEngine {
       );
       const recDe = this.finiteOrNull(rec.debtToEquity);
       const validRecDe = recDe !== null && recDe >= 0 ? recDe : baseForMetrics.debtToEquity;
-      const recIcRaw = this.finiteOrNull(rec.interestCoverage);
-      const isSynthetic999 =
-        recIcRaw === 999 &&
-        validRecDe !== null &&
-        validRecDe <= 0.02 &&
-        !rec.metricEvidence?.interestCoverage;
-      const validRecIc =
-        recIcRaw !== null && !isSynthetic999
-          ? recIcRaw
-          : baseForMetrics.interestCoverage;
+      const sanitizedRecIc = sanitizeInterestCoverageValue({
+        interestCoverage: rec.interestCoverage,
+        interestCoverageStatus: rec.interestCoverageStatus,
+        debtToEquity: validRecDe,
+        metricEvidence: rec.metricEvidence,
+      });
+      const sanitizedBaseIc = sanitizeInterestCoverageValue({
+        interestCoverage: baseForMetrics.interestCoverage,
+        interestCoverageStatus: baseForMetrics.interestCoverageStatus,
+        debtToEquity: validRecDe,
+        metricEvidence: baseForMetrics.metricEvidence,
+      });
 
       // Keep each metric paired with the filing evidence supporting its value.
       const mergeMetric = (
@@ -1907,7 +2047,7 @@ export class NsePipelineEngine {
       const roeMetric = mergeMetric(rec.roePct, rec.metricEvidence?.roePct, baseForMetrics.roePct, baseForMetrics.metricEvidence?.roePct);
       const roceMetric = mergeMetric(rec.rocePct, rec.metricEvidence?.rocePct, baseForMetrics.rocePct, baseForMetrics.metricEvidence?.rocePct);
       const debtMetric = mergeMetric(recDe !== null && recDe >= 0 ? recDe : null, rec.metricEvidence?.debtToEquity, baseForMetrics.debtToEquity, baseForMetrics.metricEvidence?.debtToEquity);
-      const interestMetric = mergeMetric(isSynthetic999 ? null : recIcRaw, rec.metricEvidence?.interestCoverage, baseForMetrics.interestCoverage, baseForMetrics.metricEvidence?.interestCoverage);
+      const interestMetric = mergeMetric(sanitizedRecIc, rec.metricEvidence?.interestCoverage, sanitizedBaseIc, baseForMetrics.metricEvidence?.interestCoverage);
       const operatingCashFlowMetric = mergeMetric(rec.operatingCashFlowInr, rec.metricEvidence?.operatingCashFlowInr, baseForMetrics.operatingCashFlowInr, baseForMetrics.metricEvidence?.operatingCashFlowInr);
       const mergedMetricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
         revenueGrowthPct: revenueMetric.evidence,
@@ -1966,25 +2106,39 @@ export class NsePipelineEngine {
           rec.quarterlyHistory && rec.quarterlyHistory.length > 0
             ? rec.quarterlyHistory
             : baseForMetrics.quarterlyHistory,
+        annualYears:
+          Array.isArray(rec.annualYears) && rec.annualYears.length > 0
+            ? rec.annualYears
+            : baseForMetrics.annualYears,
         revenueGrowthPct: revenueMetric.value,
         profitGrowthPct: profitMetric.value,
+        profitGrowthClassification:
+          rec.profitGrowthClassification ?? baseForMetrics.profitGrowthClassification,
         roePct: roeMetric.value,
         rocePct: roceMetric.value,
         debtToEquity: debtMetric.value,
         interestCoverage: interestMetric.value,
+        interestCoverageStatus:
+          rec.interestCoverageStatus ?? baseForMetrics.interestCoverageStatus,
         operatingCashFlowInr: operatingCashFlowMetric.value,
         freeCashFlowInr:
           this.finiteOrNull(rec.freeCashFlowInr) ?? baseForMetrics.freeCashFlowInr,
         trailingPE: rec.trailingPE ?? baseForMetrics.trailingPE,
+        bookValuePerShare:
+          this.finiteOrNull(rec.bookValuePerShare) ?? baseForMetrics.bookValuePerShare ?? null,
         priceToBook: rec.priceToBook ?? baseForMetrics.priceToBook,
         marketCapInr: rec.marketCapInr ?? existing.marketCapInr,
         enterpriseValueInr: rec.enterpriseValueInr ?? baseForMetrics.enterpriseValueInr,
+        evToEbitda: this.finiteOrNull(rec.evToEbitda) ?? baseForMetrics.evToEbitda ?? null,
+        sharesOutstanding:
+          this.finiteOrNull(rec.sharesOutstanding) ?? baseForMetrics.sharesOutstanding ?? null,
         dividendYieldPct: rec.dividendYieldPct ?? baseForMetrics.dividendYieldPct,
         promoterHoldingPct: rec.promoterHoldingPct ?? existing.promoterHoldingPct,
         fiiHoldingPct: rec.fiiHoldingPct ?? existing.fiiHoldingPct,
         diiHoldingPct: rec.diiHoldingPct ?? existing.diiHoldingPct,
         mfHoldingPct: rec.mfHoldingPct ?? existing.mfHoldingPct ?? null,
         promoterPledgePct: rec.promoterPledgePct ?? existing.promoterPledgePct ?? null,
+        isFinancingFormat: rec.isFinancingFormat ?? baseForMetrics.isFinancingFormat,
         publicHoldingPct: rec.publicHoldingPct ?? existing.publicHoldingPct,
         shareholdingQuarters:
           Array.isArray(rec.shareholdingQuarters) && rec.shareholdingQuarters.length > 0
@@ -2701,17 +2855,38 @@ export class NsePipelineEngine {
           } catch {
             // ignore stat error
           }
+          const retainDetailForSession = files.length <= 25 || i >= files.length - 15;
+          const canonFileDate = this.internStr(fileDate);
           const dedupForDate = new Map<string, SignalLogEntry>();
           for (const sig of parsedSession.signals) {
             if (!sig || typeof sig !== 'object') continue;
-            const sym = (sig.symbol || '').trim().toUpperCase();
-            const eodDate = (sig.eodDate || fileDate).trim();
-            if (!sym || eodDate !== fileDate) continue;
+            const rawSym = (sig.symbol || '').trim().toUpperCase();
+            const rawEod = (sig.eodDate || fileDate).trim();
+            if (!rawSym || rawEod !== fileDate) continue;
+            const sym = this.internStr(rawSym);
             if (!dedupForDate.has(sym)) {
-              dedupForDate.set(sym, { ...sig, symbol: sym, eodDate });
+              sig.symbol = sym;
+              sig.eodDate = canonFileDate;
+              sig.watchlistStatus = this.internStr(sig.watchlistStatus || '');
+              sig.deliveryCategory = this.internStr(sig.deliveryCategory || '');
+              sig.liquidityTier = this.internStr(sig.liquidityTier || '');
+              sig.setupType = this.internStr(sig.setupType || '');
+              sig.trendClassification = this.internStr(sig.trendClassification || '');
+              sig.sectorStrengthStatus = this.internStr(sig.sectorStrengthStatus || '');
+              sig.marketRegimeStatus = this.internStr(sig.marketRegimeStatus || '');
+              sig.niftyRsStatus = this.internStr(sig.niftyRsStatus || '') as SignalLogEntry['niftyRsStatus'];
+              if (sig.qualityTier) sig.qualityTier = this.internStr(sig.qualityTier) as SignalLogEntry['qualityTier'];
+              if (Array.isArray(sig.skipReasons) && sig.skipReasons.length === 0) {
+                sig.skipReasons = NsePipelineEngine.EMPTY_STR_ARRAY;
+              }
+              if (!retainDetailForSession) {
+                delete sig.evalHorizons;
+                delete sig.postMortemDiagnostics;
+              }
+              dedupForDate.set(sym, sig);
             }
           }
-          this.generatedSignalsByDate.set(fileDate, Array.from(dedupForDate.values()));
+          this.generatedSignalsByDate.set(canonFileDate, Array.from(dedupForDate.values()));
         }
         if (Date.now() - lastYield >= 15) {
           await this.yieldToEventLoop();
@@ -3878,14 +4053,29 @@ export class NsePipelineEngine {
     let waitTotal = 0;
     const reasonCounts = new Map<string, number>();
     const diagnosticTagCounts = new Map<string, number>();
+    const expectedDatesCache = new Map<string, string[]>();
+    const retainDetailDates = new Set(this.sessionDates.slice(-15));
+    const retainAllDetail = this.signals.length <= 5000;
+    let lastYield = Date.now();
 
     for (let sIdx = 0; sIdx < this.signals.length; sIdx++) {
       const sig = this.signals[sIdx];
-      this.evaluateSingleSignalOutcome(sig, HORIZONS, watchAcc, skipAcc, reasonCounts, diagnosticTagCounts, (isWait) => {
-        if (isWait) waitTotal++;
-      });
-      if ((sIdx + 1) % 250 === 0) {
+      this.evaluateSingleSignalOutcome(
+        sig,
+        HORIZONS,
+        watchAcc,
+        skipAcc,
+        reasonCounts,
+        diagnosticTagCounts,
+        (isWait) => {
+          if (isWait) waitTotal++;
+        },
+        expectedDatesCache,
+        retainAllDetail || retainDetailDates.has(sig.eodDate)
+      );
+      if (Date.now() - lastYield >= 12) {
         await this.yieldToEventLoop();
+        lastYield = Date.now();
       }
     }
 
@@ -3934,10 +4124,12 @@ export class NsePipelineEngine {
     },
     reasonCounts: Map<string, number>,
     diagnosticTagCounts: Map<string, number>,
-    onWait: (isWait: boolean) => void
+    onWait: (isWait: boolean) => void,
+    expectedDatesCache?: Map<string, string[]>,
+    retainDetailedOutcomes = true
   ): void {
     if (sig.watchlistStatus === 'SKIP') {
-      for (const reason of sig.skipReasons) {
+      for (const reason of sig.skipReasons ?? []) {
         reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
       }
     }
@@ -3971,29 +4163,38 @@ export class NsePipelineEngine {
     };
 
     if (hist && hist.length > 0 && baseClose !== null && Number.isFinite(baseClose) && baseClose > 0) {
-      const calendar = this.nseTradingCalendar ??= loadNseTradingCalendar(this.getRootDir());
-      const expectedDates: string[] = [];
-      const signalDateMs = Date.parse(`${sig.eodDate}T00:00:00Z`);
+      let expectedDates = expectedDatesCache?.get(sig.eodDate);
+      if (!expectedDates) {
+        const calendar = (this.nseTradingCalendar ??= loadNseTradingCalendar(this.getRootDir()));
+        expectedDates = [];
+        const signalDateMs = Date.parse(`${sig.eodDate}T00:00:00Z`);
 
-      if (Number.isFinite(signalDateMs)) {
-        for (let ms = signalDateMs + 86_400_000; expectedDates.length < 20; ms += 86_400_000) {
-          const isoDate = new Date(ms).toISOString().slice(0, 10);
-          // Do not infer official trading sessions for years missing from the checked-in NSE calendar.
-          if (!calendar.holidaysByYear.has(isoDate.slice(0, 4))) break;
-          if (isNseTradingDay(isoDate, calendar)) expectedDates.push(isoDate);
+        if (Number.isFinite(signalDateMs)) {
+          for (let ms = signalDateMs + 86_400_000; expectedDates.length < 20; ms += 86_400_000) {
+            const isoDate = new Date(ms).toISOString().slice(0, 10);
+            // Do not infer official trading sessions for years missing from the checked-in NSE calendar.
+            if (!calendar.holidaysByYear.has(isoDate.slice(0, 4))) break;
+            if (isNseTradingDay(isoDate, calendar)) expectedDates.push(isoDate);
+          }
         }
+        expectedDatesCache?.set(sig.eodDate, expectedDates);
       }
 
       const eqBarsByDate = new Map<string, (typeof hist)[number]>();
-      for (const bar of hist) {
-        if (
-          bar.date > sig.eodDate &&
-          normalizeSeriesCode(bar.series) === 'EQ' &&
-          bar.close !== null &&
-          Number.isFinite(bar.close) &&
-          bar.close > 0
-        ) {
-          eqBarsByDate.set(bar.date, bar);
+      if (expectedDates.length > 0) {
+        const startIdx = this.upperBoundDateIndex(hist, sig.eodDate);
+        const maxHorizonDate = expectedDates[expectedDates.length - 1];
+        for (let hIdx = startIdx; hIdx < hist.length; hIdx++) {
+          const bar = hist[hIdx];
+          if (bar.date > maxHorizonDate) break;
+          if (
+            normalizeSeriesCode(bar.series) === 'EQ' &&
+            bar.close !== null &&
+            Number.isFinite(bar.close) &&
+            bar.close > 0
+          ) {
+            eqBarsByDate.set(bar.date, bar);
+          }
         }
       }
 
@@ -4048,7 +4249,7 @@ export class NsePipelineEngine {
       h10Outcome = buildHorizonOutcome(10);
       h20Outcome = buildHorizonOutcome(20);
     }
-    sig.evalHorizons = {
+    const computedHorizons = {
       '5D': h5Outcome,
       '10D': h10Outcome,
       '20D': h20Outcome,
@@ -4059,7 +4260,7 @@ export class NsePipelineEngine {
     sig.evalMfePct = h5Outcome.mfePct;
     sig.evalMaePct = h5Outcome.maePct;
 
-    sig.postMortemDiagnostics = evaluatePostMortemDiagnostics({
+    const computedDiagnostics = evaluatePostMortemDiagnostics({
       returnPct: sig.evalReturnPct,
       maePct: sig.evalMaePct,
       stopDistancePct: sig.stopDistancePct,
@@ -4079,7 +4280,7 @@ export class NsePipelineEngine {
       sectorStrengthStatus: sig.sectorStrengthStatus,
       rvol: sig.rvol,
       setupType: sig.setupType,
-      hasCorporateActionDiscontinuity: sig.skipReasons.some(
+      hasCorporateActionDiscontinuity: (sig.skipReasons ?? []).some(
         (r) =>
           r.toLowerCase().includes('corporate action') ||
           r.toLowerCase().includes('discontinuity') ||
@@ -4087,8 +4288,16 @@ export class NsePipelineEngine {
       ),
     });
 
-    if (sig.postMortemDiagnostics && sig.postMortemDiagnostics.length > 0) {
-      for (const tag of sig.postMortemDiagnostics) {
+    if (retainDetailedOutcomes) {
+      sig.evalHorizons = computedHorizons;
+      sig.postMortemDiagnostics = computedDiagnostics;
+    } else {
+      delete sig.evalHorizons;
+      delete sig.postMortemDiagnostics;
+    }
+
+    if (computedDiagnostics && computedDiagnostics.length > 0) {
+      for (const tag of computedDiagnostics) {
         diagnosticTagCounts.set(tag, (diagnosticTagCounts.get(tag) ?? 0) + 1);
       }
     }
@@ -4106,7 +4315,7 @@ export class NsePipelineEngine {
 
     targetGroup.totalCount++;
     for (const { key } of HORIZONS) {
-      const outcome = sig.evalHorizons[key];
+      const outcome = computedHorizons[key];
       const bucket = targetGroup.horizons[key];
       bucket.totalCount++;
       if (
@@ -4122,6 +4331,37 @@ export class NsePipelineEngine {
         bucket.sumMae += outcome.maePct;
       }
     }
+  }
+
+  private ensureSignalDisplayDetails(sig: SignalLogEntry, expectedDatesCache?: Map<string, string[]>): SignalLogEntry {
+    if (sig.evalHorizons && sig.postMortemDiagnostics) return sig;
+    const dummyReasons = new Map<string, number>();
+    const dummyTags = new Map<string, number>();
+    const dummyAcc = {
+      totalCount: 0,
+      horizons: {
+        '5D': { horizonSessions: 5 as const, totalCount: 0, maturedCount: 0, positiveReturnCount: 0, sumRet: 0, sumMfe: 0, sumMae: 0 },
+        '10D': { horizonSessions: 10 as const, totalCount: 0, maturedCount: 0, positiveReturnCount: 0, sumRet: 0, sumMfe: 0, sumMae: 0 },
+        '20D': { horizonSessions: 20 as const, totalCount: 0, maturedCount: 0, positiveReturnCount: 0, sumRet: 0, sumMfe: 0, sumMae: 0 },
+      },
+    };
+    const copy: SignalLogEntry = { ...sig };
+    this.evaluateSingleSignalOutcome(
+      copy,
+      [
+        { key: '5D', sessions: 5 },
+        { key: '10D', sessions: 10 },
+        { key: '20D', sessions: 20 },
+      ],
+      dummyAcc,
+      dummyAcc,
+      dummyReasons,
+      dummyTags,
+      () => undefined,
+      expectedDatesCache,
+      true
+    );
+    return copy;
   }
 
   private finalizeSignalSummaryStats<T>(
@@ -4220,11 +4460,24 @@ export class NsePipelineEngine {
     let waitTotal = 0;
     const reasonCounts = new Map<string, number>();
     const diagnosticTagCounts = new Map<string, number>();
+    const expectedDatesCache = new Map<string, string[]>();
+    const retainDetailDates = new Set(this.sessionDates.slice(-15));
+    const retainAllDetail = this.signals.length <= 5000;
 
     for (const sig of this.signals) {
-      this.evaluateSingleSignalOutcome(sig, HORIZONS, watchAcc, skipAcc, reasonCounts, diagnosticTagCounts, (isWait) => {
-        if (isWait) waitTotal++;
-      });
+      this.evaluateSingleSignalOutcome(
+        sig,
+        HORIZONS,
+        watchAcc,
+        skipAcc,
+        reasonCounts,
+        diagnosticTagCounts,
+        (isWait) => {
+          if (isWait) waitTotal++;
+        },
+        expectedDatesCache,
+        retainAllDetail || retainDetailDates.has(sig.eodDate)
+      );
     }
 
     this.finalizeSignalSummaryStats(
@@ -4462,10 +4715,13 @@ export class NsePipelineEngine {
       const prev = seenToday.get(sym);
       if (prev && prev.series === CONFLICT_SERIES_TOKEN) continue;
 
+      const canonSym = this.internStr(sym);
+      const canonSeries = this.internStr(series);
+      const canonDate = this.internStr(rowIso);
       const row: DailyBhavRow = {
-        date: rowIso,
-        symbol: sym,
-        series,
+        date: canonDate,
+        symbol: canonSym,
+        series: canonSeries,
         prevClose: parsePositiveBhavPrice(cols[idx.PREV_CLOSE]),
         open: parsePositiveBhavPrice(cols[idx.OPEN_PRICE]),
         high: parsePositiveBhavPrice(cols[idx.HIGH_PRICE]),
@@ -4475,8 +4731,8 @@ export class NsePipelineEngine {
         volume: parseNonNegativeBhavNum(cols[idx.TTL_TRD_QNTY]),
         turnoverLacs: parseNonNegativeBhavNum(cols[idx.TURNOVER_LACS]),
         trades: parseNonNegativeBhavNum(cols[idx.NO_OF_TRADES]),
-        delivQty: series === 'UNKNOWN' ? null : parseNonNegativeBhavNum(cols[idx.DELIV_QTY]),
-        delivPer: series === 'UNKNOWN' ? null : parseBhavDeliveryPct(cols[idx.DELIV_PER]),
+        delivQty: canonSeries === 'UNKNOWN' ? null : parseNonNegativeBhavNum(cols[idx.DELIV_QTY]),
+        delivPer: canonSeries === 'UNKNOWN' ? null : parseBhavDeliveryPct(cols[idx.DELIV_PER]),
       };
 
       if (prev && prev.series === 'EQ' && row.series === 'EQ') {
@@ -4593,7 +4849,7 @@ export class NsePipelineEngine {
     for (let i = 0; i < files.length; i++) {
       const { dir, f, iso } = files[i];
       this.parseBhavcopyFileIntoHistory(dir, f, iso, allowedSeries);
-      if (Date.now() - lastYield >= 15) {
+      if (Date.now() - lastYield >= 12) {
         await this.yieldToEventLoop();
         lastYield = Date.now();
       }
@@ -4610,7 +4866,7 @@ export class NsePipelineEngine {
         rows.push(row);
         this.screenerBySymbol.set(sym, row);
       }
-      if (Date.now() - lastYield >= 15) {
+      if (Date.now() - lastYield >= 12) {
         await this.yieldToEventLoop();
         lastYield = Date.now();
       }
@@ -5220,19 +5476,34 @@ export class NsePipelineEngine {
     return tier === 'TIER_1_READY' || tier === 'TIER_2_ACCUMULATION' || tier === 'TIER_3_RVOL_WATCH';
   }
 
+  private isFundamentalCollectionEligibleRow(r: ScreenerRow): boolean {
+    return this.isTieredSwingStock(r) || r.liquidityPass;
+  }
+
   public isSymbolEligibleForFundamentalAudit(symbol: string): boolean {
     this.ensureLoaded();
     const sym = symbol.trim().toUpperCase();
     if (!sym) return false;
     const row = this.screenerBySymbol.get(sym);
-    return Boolean(row && this.isTieredSwingStock(row));
+    return Boolean(row && this.isFundamentalCollectionEligibleRow(row));
+  }
+
+  public isValidCollectableSymbol(symbol: string): boolean {
+    this.ensureLoaded();
+    const sym = symbol.trim().toUpperCase();
+    if (!sym) return false;
+    return (
+      this.screenerBySymbol.has(sym) ||
+      this.nseSecurityMasterBySymbol.has(sym) ||
+      this.bseScripSymbols.has(sym)
+    );
   }
 
   public getEligibleAuditSymbolSet(): Set<string> {
     this.ensureLoaded();
     const eligible = new Set<string>();
     for (const row of this.screenerRows) {
-      if (this.isTieredSwingStock(row)) {
+      if (this.isFundamentalCollectionEligibleRow(row)) {
         eligible.add(row.symbol);
       }
     }
@@ -5251,26 +5522,45 @@ export class NsePipelineEngine {
       NONE: 3,
     };
 
-    // Fundamental Deep Audit runs strictly on stocks selected into Tier 1, Tier 2, or Tier 3.
-    let candidates = this.screenerRows.filter((r) => this.isTieredSwingStock(r));
+    // Prioritize Tier 1-3 swing stocks first AND include liquid Swing Radar candidates (liquidityPass).
+    let candidates = this.screenerRows.filter((r) => this.isFundamentalCollectionEligibleRow(r));
+    const hasMissingQuarterlyHistory = (sym: string): boolean => {
+      const qHist = this.fundamentalsBySymbol.get(sym)?.quarterlyHistory;
+      return !Array.isArray(qHist) || qHist.length === 0;
+    };
+
     if (scope === 'NOT_AVAILABLE') {
-      candidates = candidates.filter((r) => r.fundamentalFreshness === 'NOT_AVAILABLE');
+      candidates = candidates.filter(
+        (r) =>
+          r.fundamentalFreshness === 'NOT_AVAILABLE' ||
+          r.fundamentalCoverage === 'MISSING'
+      );
     } else if (scope === 'LIQUID') {
       candidates = candidates.filter(
         (r) =>
           r.liquidityPass &&
-          (r.fundamentalFreshness !== 'LATEST' || r.fundamentalCoverage !== 'COMPLETE')
+          (r.fundamentalFreshness !== 'LATEST' ||
+            r.fundamentalCoverage !== 'COMPLETE' ||
+            hasMissingQuarterlyHistory(r.symbol))
       );
     } else if (scope === 'MISSING_OR_OLD') {
       candidates = candidates.filter(
-        (r) => r.fundamentalFreshness !== 'LATEST' || r.fundamentalCoverage !== 'COMPLETE'
+        (r) =>
+          r.fundamentalFreshness !== 'LATEST' ||
+          r.fundamentalCoverage !== 'COMPLETE' ||
+          hasMissingQuarterlyHistory(r.symbol)
       );
     }
 
     const sorted = [...candidates].sort((a, b) => {
-      // Prioritize liquidityPass, then higher swingTier, then higher turnover/RVOL
+      const aTier = this.getEffectiveScreenerTier(a);
+      const bTier = this.getEffectiveScreenerTier(b);
+      const aTiered = aTier !== 'NONE';
+      const bTiered = bTier !== 'NONE';
+      // Tier 1-3 stocks strictly first, then non-tiered liquid Swing Radar candidates
+      if (aTiered !== bTiered) return aTiered ? -1 : 1;
       if (a.liquidityPass !== b.liquidityPass) return a.liquidityPass ? -1 : 1;
-      const tDiff = tierOrder[a.swingTier] - tierOrder[b.swingTier];
+      const tDiff = tierOrder[aTier] - tierOrder[bTier];
       if (tDiff !== 0) return tDiff;
       const xDiff = (b.xbrlFilingCount > 0 ? 1 : 0) - (a.xbrlFilingCount > 0 ? 1 : 0);
       if (xDiff !== 0) return xDiff;
@@ -6000,7 +6290,9 @@ export class NsePipelineEngine {
         ...this.signals
           .filter((s) => s.eodDate !== this.latestSessionDate && s.evalSessionsAfter > 0)
           .slice(0, 6),
-      ].slice(0, 12),
+      ]
+        .slice(0, 12)
+        .map((s) => this.ensureSignalDisplayDetails(s)),
     };
 
     return this.overviewCache;
@@ -7176,7 +7468,9 @@ export class NsePipelineEngine {
     }
 
     const limit = Math.min(300, Math.max(1, params.limit ?? 100));
-    const enrichedRows = list.slice(0, limit).map((s) => {
+    const displayDatesCache = new Map<string, string[]>();
+    const enrichedRows = list.slice(0, limit).map((rawSig) => {
+      const s = this.ensureSignalDisplayDetails(rawSig, displayDatesCache);
       const sr = this.screenerBySymbol.get(s.symbol);
       if (!sr) return s;
       return {

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canReuseBseProbe, fetchAndParseNseXbrl } from './indianFundamentals.ts';
+import {
+  canReuseBseProbe,
+  fetchAndParseNseXbrl,
+  fetchScreenerFullData,
+  parseXbrlFactValue,
+} from './indianFundamentals.ts';
 
 test('NSE XBRL parser retains a filing when profit growth is the only usable metric', async () => {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -260,3 +265,109 @@ test('annual ROCE fallback uses full-year INR earnings and matching closing bala
   start = '2026-01-01';
   assert.equal(await parse(), null);
 });
+
+test('NSE XBRL parser supports numeric scale/sign attributes and fails closed on xsi:nil="true"', async t => {
+  assert.equal(parseXbrlFactValue('scale="6" sign="-"', '42.5'), -42500000);
+  assert.equal(parseXbrlFactValue('xsi:nil="true"', ''), null);
+  assert.equal(parseXbrlFactValue('xsi:nil="true" scale="6"', '100'), null);
+  assert.equal(parseXbrlFactValue('scale="bad"', '100'), null);
+
+  const filing = {
+    symbol: 'SCALETEST',
+    financialPeriodEnd: '2026-03-31',
+    publicationDate: '2026-05-10',
+    publicationDateStatus: 'VERIFIED' as const,
+    filingDescription: 'Consolidated Annual Financial Results',
+    officialSource: 'NSE Official XBRL',
+    retrievedAtUtc: '2026-05-11T00:00:00Z',
+    officialFilingUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/scaletest.xml',
+  };
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+  <xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance"
+    xmlns:in-capmkt="urn:test"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <xbrli:unit id="inr"><xbrli:measure>iso4217:INR</xbrli:measure></xbrli:unit>
+    <xbrli:unit id="pct"><xbrli:measure>xbrli:percent</xbrli:measure></xbrli:unit>
+    <xbrli:context id="fy"><xbrli:period><xbrli:startDate>2025-04-01</xbrli:startDate><xbrli:endDate>2026-03-31</xbrli:endDate></xbrli:period></xbrli:context>
+    <xbrli:context id="q"><xbrli:period><xbrli:startDate>2026-01-01</xbrli:startDate><xbrli:endDate>2026-03-31</xbrli:endDate></xbrli:period></xbrli:context>
+    <xbrli:context id="qyoy"><xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-03-31</xbrli:endDate></xbrli:period></xbrli:context>
+    <in-capmkt:Symbol contextRef="fy">SCALETEST</in-capmkt:Symbol>
+    <in-capmkt:NatureOfReportStandaloneConsolidated contextRef="fy">Consolidated</in-capmkt:NatureOfReportStandaloneConsolidated>
+    <in-capmkt:ReturnOnCapitalEmployed contextRef="fy" unitRef="pct" scale="0">18.4</in-capmkt:ReturnOnCapitalEmployed>
+    <in-capmkt:CashFlowsFromUsedInOperatingActivities contextRef="fy" unitRef="inr" scale="7">125</in-capmkt:CashFlowsFromUsedInOperatingActivities>
+    <in-capmkt:RevenueFromOperations contextRef="q" unitRef="inr" scale="6">150</in-capmkt:RevenueFromOperations>
+    <in-capmkt:RevenueFromOperations contextRef="qyoy" unitRef="inr" scale="6">120</in-capmkt:RevenueFromOperations>
+    <in-capmkt:ProfitLossForPeriod contextRef="q" unitRef="inr" scale="6" sign="-">10</in-capmkt:ProfitLossForPeriod>
+    <in-capmkt:ProfitLossForPeriod contextRef="qyoy" unitRef="inr" xsi:nil="true">99</in-capmkt:ProfitLossForPeriod>
+  </xbrli:xbrl>`;
+
+  t.mock.method(globalThis, 'fetch', async () => new Response(xml, { status: 200 }));
+  const parsed = await fetchAndParseNseXbrl(filing);
+  assert.ok(parsed);
+  assert.equal(parsed.annual?.rocePct, 18.4);
+  assert.equal(parsed.annual?.operatingCashFlowInr, 1_250_000_000);
+  assert.equal(parsed.revenueGrowthPct, 25);
+  // Prior-year profit had xsi:nil="true", so profitGrowthPct must remain null (fail closed)
+  assert.equal(parsed.profitGrowthPct, null);
+});
+
+test('Screener parser preserves null for missing Promoter holding and missing Debt/Cash in EV', async t => {
+  const screenerHtml = `<!DOCTYPE html><html><body>
+    <h1>Zero Coercion Corp</h1>
+    <ul id="top-ratios">
+      <li class="flex flex-space-between"><span class="name">Market Cap</span><span class="nowrap value">1,000</span></li>
+      <li class="flex flex-space-between"><span class="name">Current Price</span><span class="nowrap value">200</span></li>
+      <li class="flex flex-space-between"><span class="name">Book Value</span><span class="nowrap value">100</span></li>
+    </ul>
+    <section id="quarters">
+      <table>
+        <thead><tr><th></th><th>Jun 2026</th><th>Sep 2026</th></tr></thead>
+        <tbody>
+          <tr><td>Sales</td><td>100</td><td>120</td></tr>
+          <tr><td>Operating Profit</td><td>20</td><td>24</td></tr>
+          <tr><td>Net Profit</td><td>12</td><td>15</td></tr>
+          <tr><td>EPS in Rs</td><td>2.4</td><td>3.0</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section id="profit-loss">
+      <table>
+        <thead><tr><th></th><th>Mar 2025</th><th>Mar 2026</th></tr></thead>
+        <tbody>
+          <tr><td>Sales</td><td>400</td><td>480</td></tr>
+          <tr><td>Operating Profit</td><td>80</td><td>96</td></tr>
+          <tr><td>Net Profit</td><td>50</td><td>60</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section id="shareholding">
+      <table>
+        <thead><tr><th></th><th>Jun 2026</th><th>Sep 2026</th></tr></thead>
+        <tbody>
+          <tr><td>FIIs</td><td>14.5%</td><td>15.2%</td></tr>
+          <tr><td>DIIs</td><td>22.1%</td><td>23.0%</td></tr>
+          <tr><td>Public</td><td>63.4%</td><td>61.8%</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </body></html>`;
+
+  t.mock.method(globalThis, 'fetch', async () =>
+    new Response(screenerHtml, {
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+    })
+  );
+
+  const parsed = await fetchScreenerFullData('ZEROCOERCION');
+  assert.ok(parsed);
+  assert.equal(parsed.promoterHoldingPct, null, 'Absent Promoter row must stay null instead of 0');
+  assert.equal(
+    parsed.enterpriseValueInr,
+    null,
+    'Missing Balance Sheet Debt/Cash must keep enterpriseValueInr null instead of coercing to 0'
+  );
+  assert.equal(parsed.bookValuePerShare, 100);
+});
+

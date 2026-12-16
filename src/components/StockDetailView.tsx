@@ -34,6 +34,7 @@ import { resolveStockQuotePresentation } from '../utils/liveQuoteDisplay';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import { createLatestSymbolLoader } from '../utils/latestSymbolLoader';
+import { computeIntrinsicValuationSnapshot } from '../utils/intrinsicValuation';
 import { StockBacktestCard } from './StockBacktestCard';
 import { InstitutionalFlowChart } from './InstitutionalFlowChart';
 import { UTurnStrategyMonitor } from './UTurnStrategyMonitor';
@@ -223,6 +224,15 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const activeReferencePrice = useMemo(
     () => quotePresentation?.displayPrice ?? data?.summary.closePrice ?? null,
     [quotePresentation, data]
+  );
+
+  const intrinsicValuation = useMemo(
+    () =>
+      computeIntrinsicValuationSnapshot({
+        closePrice: activeReferencePrice ?? data?.summary.closePrice ?? null,
+        fundamentals: data?.fundamentals ?? null,
+      }),
+    [activeReferencePrice, data]
   );
 
   const actionPlan = useMemo(
@@ -674,12 +684,6 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   const handleFetchLiveFundamentals = async () => {
     if (!data) return;
-    if (data.summary.swingTier === 'NONE') {
-      setFundNotice(
-        `Fundamental Deep Audit runs only on stocks selected into Tier 1, Tier 2, or Tier 3 (${data.summary.symbol} is currently NONE).`
-      );
-      return;
-    }
     setFundFetching(true);
     setFundNotice(null);
     try {
@@ -2758,23 +2762,14 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                       ({data.fundamentals.passCount}/7 Pass)
                     </span>
                   )}
-                  {data.summary.swingTier === 'NONE' ? (
-                    <span
-                      title="Fundamental Deep Audit runs strictly on stocks selected into Tier 1, Tier 2, or Tier 3."
-                      className="inline-flex items-center px-2.5 py-1 text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200 rounded-md whitespace-nowrap shrink-0"
-                    >
-                      Deep Audit: Tier 1–3 Only
-                    </span>
-                  ) : (
-                    <button
-                      onClick={handleFetchLiveFundamentals}
-                      disabled={fundFetching}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${fundFetching ? 'animate-spin' : ''}`} />
-                      {fundFetching ? 'Collecting...' : 'Collect Live (NSE+BSE+Screener)'}
-                    </button>
-                  )}
+                  <button
+                    onClick={handleFetchLiveFundamentals}
+                    disabled={fundFetching}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${fundFetching ? 'animate-spin' : ''}`} />
+                    {fundFetching ? 'Collecting...' : 'Collect Live (NSE+BSE+Screener)'}
+                  </button>
                 </div>
               </div>
 
@@ -2829,6 +2824,15 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   <tbody className="divide-y divide-slate-100">
                     {data.fundamentals.checks.map((c) => {
                       const hasValidUrl = Boolean(c.sourceUrl && /^https?:\/\//i.test(c.sourceUrl));
+                      const isSecondaryOnly =
+                        c.auditClassification === 'SECONDARY_ONLY' ||
+                        (c.status === 'BLOCKED' &&
+                          c.secondaryValue !== null &&
+                          c.secondaryValue !== undefined);
+                      const isUnavailable =
+                        c.auditClassification === 'UNAVAILABLE' ||
+                        (c.status === 'BLOCKED' &&
+                          (c.statusDetail === 'UNAVAILABLE' || c.formattedValue === 'Unavailable'));
                       return (
                         <tr key={c.key}>
                           <td className="py-2.5 px-4 align-top">
@@ -2874,7 +2878,18 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono text-slate-900 align-top">
-                            {c.formattedValue}
+                            {isSecondaryOnly ? (
+                              <div>
+                                <div className="text-blue-900 font-semibold">
+                                  {c.formattedValue.replace(/\s*\(Secondary Only\)$/i, '')}
+                                </div>
+                                <div className="text-[10px] text-blue-700">Screener.in Secondary</div>
+                              </div>
+                            ) : isUnavailable ? (
+                              <span className="text-slate-400">UNAVAILABLE</span>
+                            ) : (
+                              c.formattedValue
+                            )}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono text-slate-500 align-top">
                             {c.thresholdLabel}
@@ -2889,6 +2904,17 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                               <span className="inline-flex items-center gap-1 text-rose-700 font-medium">
                                 <XCircle className="w-3.5 h-3.5" />
                                 FAIL
+                              </span>
+                            ) : isSecondaryOnly ? (
+                              <div className="inline-flex flex-col items-end gap-0.5">
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-semibold text-[10px]">
+                                  SECONDARY (Screener.in)
+                                </span>
+                                <span className="text-[10px] text-amber-700">Official: BLOCKED</span>
+                              </div>
+                            ) : isUnavailable ? (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 font-medium text-[10px]">
+                                UNAVAILABLE
                               </span>
                             ) : c.status === 'BLOCKED' ? (
                               <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
@@ -2916,67 +2942,391 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             </div>
 
             {/* Valuation & Shareholding */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5">
-              <h3 className="text-sm font-semibold text-slate-900 mb-3">
-                Valuation &amp; Ownership Snapshot
-              </h3>
-              {data.fundamentals ? (
-                <dl className="divide-y divide-slate-100 text-xs">
-                  <div className="py-2 flex justify-between">
-                    <dt className="text-slate-500">Trailing P/E</dt>
-                    <dd className="font-mono text-slate-900">
-                      {data.fundamentals.trailingPE?.toFixed(2) ?? '—'}
-                    </dd>
+            <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 mb-3">
+                  Valuation &amp; Ownership Snapshot
+                </h3>
+                {data.fundamentals ? (
+                  <dl className="divide-y divide-slate-100 text-xs">
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Trailing P/E</dt>
+                      <dd className="font-mono text-slate-900">
+                        {data.fundamentals.trailingPE !== null && data.fundamentals.trailingPE !== undefined
+                          ? `${data.fundamentals.trailingPE.toFixed(2)}x`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Price / Book</dt>
+                      <dd className="font-mono text-slate-900">
+                        {data.fundamentals.priceToBook !== null && data.fundamentals.priceToBook !== undefined
+                          ? `${data.fundamentals.priceToBook.toFixed(2)}x`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Book Value / Share (BVPS)</dt>
+                      <dd className="font-mono text-slate-900">
+                        {intrinsicValuation.bookValuePerShare !== null
+                          ? `₹${intrinsicValuation.bookValuePerShare.toFixed(2)}`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">EV / EBITDA</dt>
+                      <dd className="font-mono text-slate-900">
+                        {intrinsicValuation.evToEbitda !== null
+                          ? `${intrinsicValuation.evToEbitda.toFixed(2)}x`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Total Debt</dt>
+                      <dd className="font-mono text-slate-900">
+                        {intrinsicValuation.totalDebtInr !== null
+                          ? `₹${(intrinsicValuation.totalDebtInr / 1e7).toFixed(2)} Cr`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Operating Cash Flow (OCF)</dt>
+                      <dd className="font-mono text-slate-900">
+                        {intrinsicValuation.operatingCashFlowInr !== null
+                          ? `₹${(intrinsicValuation.operatingCashFlowInr / 1e7).toFixed(2)} Cr`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Free Cash Flow (FCF)</dt>
+                      <dd className="font-mono text-slate-900">
+                        {intrinsicValuation.freeCashFlowInr !== null
+                          ? `₹${(intrinsicValuation.freeCashFlowInr / 1e7).toFixed(2)} Cr`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Dividend Yield</dt>
+                      <dd className="font-mono text-slate-900">
+                        {data.fundamentals.dividendYieldPct !== null && data.fundamentals.dividendYieldPct !== undefined
+                          ? `${data.fundamentals.dividendYieldPct.toFixed(2)}%`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Promoter / Pledge</dt>
+                      <dd className="font-mono text-slate-900">
+                        {data.fundamentals.promoterHoldingPct !== null && data.fundamentals.promoterHoldingPct !== undefined
+                          ? `${data.fundamentals.promoterHoldingPct.toFixed(2)}%`
+                          : 'UNAVAILABLE'}{' '}
+                        /{' '}
+                        {data.fundamentals.promoterPledgePct !== null && data.fundamentals.promoterPledgePct !== undefined
+                          ? `${data.fundamentals.promoterPledgePct.toFixed(2)}%`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">FII / DII / MF Holding</dt>
+                      <dd className="font-mono text-slate-900">
+                        {data.fundamentals.fiiHoldingPct !== null && data.fundamentals.fiiHoldingPct !== undefined
+                          ? `${data.fundamentals.fiiHoldingPct.toFixed(1)}%`
+                          : '—'}{' '}
+                        /{' '}
+                        {data.fundamentals.diiHoldingPct !== null && data.fundamentals.diiHoldingPct !== undefined
+                          ? `${data.fundamentals.diiHoldingPct.toFixed(1)}%`
+                          : '—'}{' '}
+                        /{' '}
+                        {data.fundamentals.mfHoldingPct !== null && data.fundamentals.mfHoldingPct !== undefined
+                          ? `${data.fundamentals.mfHoldingPct.toFixed(1)}%`
+                          : 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Earnings Quality</dt>
+                      <dd className="font-mono text-slate-700">
+                        {data.fundamentals.earningsQualityStatus || 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                    <div className="py-1.5 flex justify-between">
+                      <dt className="text-slate-500">Period Alignment</dt>
+                      <dd className="font-mono text-slate-700">
+                        {data.fundamentals.periodAlignmentStatus || 'UNAVAILABLE'}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <div className="text-xs text-slate-500">No valuation snapshot available.</div>
+                )}
+              </div>
+
+              {/* Intrinsic Fair Value & Margin of Safety Box */}
+              <div className="border border-slate-200 rounded-md p-3.5 bg-slate-50/70 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-900">
+                    Intrinsic Fair Value &amp; Margin of Safety
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold ${
+                      intrinsicValuation.valuationStatus === 'UNDERVALUED'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : intrinsicValuation.valuationStatus === 'OVERVALUED'
+                          ? 'bg-rose-100 text-rose-800'
+                          : intrinsicValuation.valuationStatus === 'FAIR_VALUE'
+                            ? 'bg-blue-100 text-blue-800'
+                            : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {intrinsicValuation.valuationStatus}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between font-mono">
+                  <div>
+                    <div className="text-[10px] text-slate-500">Composite Fair Value</div>
+                    <div className="text-base font-bold text-slate-900">
+                      {intrinsicValuation.intrinsicFairValue !== null
+                        ? `₹${intrinsicValuation.intrinsicFairValue.toFixed(2)}`
+                        : 'UNAVAILABLE'}
+                    </div>
                   </div>
-                  <div className="py-2 flex justify-between">
-                    <dt className="text-slate-500">Price / Book</dt>
-                    <dd className="font-mono text-slate-900">
-                      {data.fundamentals.priceToBook?.toFixed(2) ?? '—'}
-                    </dd>
+                  <div className="text-right">
+                    <div className="text-[10px] text-slate-500">Margin of Safety</div>
+                    <div
+                      className={`text-sm font-bold ${
+                        intrinsicValuation.marginOfSafetyPct === null
+                          ? 'text-slate-400'
+                          : intrinsicValuation.marginOfSafetyPct >= 15
+                            ? 'text-emerald-700'
+                            : intrinsicValuation.marginOfSafetyPct >= 0
+                              ? 'text-blue-700'
+                              : 'text-rose-700'
+                      }`}
+                    >
+                      {intrinsicValuation.marginOfSafetyPct !== null
+                        ? `${intrinsicValuation.marginOfSafetyPct >= 0 ? '+' : ''}${intrinsicValuation.marginOfSafetyPct.toFixed(1)}%`
+                        : 'UNAVAILABLE'}
+                    </div>
                   </div>
-                  <div className="py-2 flex justify-between">
-                    <dt className="text-slate-500">Dividend Yield</dt>
-                    <dd className="font-mono text-slate-900">
-                      {data.fundamentals.dividendYieldPct !== null && data.fundamentals.dividendYieldPct !== undefined
-                        ? `${data.fundamentals.dividendYieldPct.toFixed(2)}%`
-                        : '—'}
-                    </dd>
+                </div>
+                <div className="pt-1.5 border-t border-slate-200/80 grid grid-cols-3 gap-2 font-mono text-[10px] text-slate-600">
+                  <div>
+                    <div className="text-slate-400">Graham</div>
+                    <div className="text-slate-800 font-semibold">
+                      {intrinsicValuation.grahamNumber !== null
+                        ? `₹${intrinsicValuation.grahamNumber.toFixed(0)}`
+                        : 'UNAVAILABLE'}
+                    </div>
                   </div>
-                  <div className="py-2 flex justify-between">
-                    <dt className="text-slate-500">Promoter Holding</dt>
-                    <dd className="font-mono text-slate-900">
-                      {data.fundamentals.promoterHoldingPct !== null && data.fundamentals.promoterHoldingPct !== undefined
-                        ? `${data.fundamentals.promoterHoldingPct.toFixed(2)}%`
-                        : '—'}
-                    </dd>
+                  <div>
+                    <div className="text-slate-400">5Y DCF</div>
+                    <div className="text-slate-800 font-semibold">
+                      {intrinsicValuation.dcfIntrinsicPerShare !== null
+                        ? `₹${intrinsicValuation.dcfIntrinsicPerShare.toFixed(0)}`
+                        : 'UNAVAILABLE'}
+                    </div>
                   </div>
-                  <div className="py-2 flex justify-between">
-                    <dt className="text-slate-500">FII / DII Holding</dt>
-                    <dd className="font-mono text-slate-900">
-                      {data.fundamentals.fiiHoldingPct !== null && data.fundamentals.fiiHoldingPct !== undefined
-                        ? `${data.fundamentals.fiiHoldingPct.toFixed(1)}%`
-                        : '—'}{' '}
-                      /{' '}
-                      {data.fundamentals.diiHoldingPct !== null && data.fundamentals.diiHoldingPct !== undefined
-                        ? `${data.fundamentals.diiHoldingPct.toFixed(1)}%`
-                        : '—'}
-                    </dd>
+                  <div>
+                    <div className="text-slate-400">2Q P/E Fair</div>
+                    <div className="text-slate-800 font-semibold">
+                      {intrinsicValuation.forwardPeFairValue !== null
+                        ? `₹${intrinsicValuation.forwardPeFairValue.toFixed(0)}`
+                        : 'UNAVAILABLE'}
+                    </div>
                   </div>
-                  <div className="py-2 flex justify-between">
-                    <dt className="text-slate-500">Earnings Quality</dt>
-                    <dd className="font-mono text-slate-700">
-                      {data.fundamentals.earningsQualityStatus || '—'}
-                    </dd>
-                  </div>
-                  <div className="py-2 flex justify-between">
-                    <dt className="text-slate-500">Period Alignment</dt>
-                    <dd className="font-mono text-slate-700">
-                      {data.fundamentals.periodAlignmentStatus || '—'}
-                    </dd>
-                  </div>
-                </dl>
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  Basis: {intrinsicValuation.modelBasis}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4-8 Quarter P&L History + Shareholding QoQ Trend */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            {/* 4-8 Quarter P&L History */}
+            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Quarterly Financial History (4–8 Quarters)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Sales, Operating Profit, OPM %, Net Profit, and EPS trajectory
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {data.fundamentals?.quarterlyHistory?.length
+                    ? `${Math.min(8, data.fundamentals.quarterlyHistory.length)} Quarters`
+                    : 'UNAVAILABLE'}
+                </span>
+              </div>
+              {data.fundamentals?.quarterlyHistory && data.fundamentals.quarterlyHistory.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs font-mono tabular-nums">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-sans font-medium">
+                        <th className="py-2 px-4">Quarter</th>
+                        <th className="py-2 px-3 text-right">Sales (Cr)</th>
+                        <th className="py-2 px-3 text-right">Op Profit</th>
+                        <th className="py-2 px-3 text-right">OPM %</th>
+                        <th className="py-2 px-3 text-right">Net Profit</th>
+                        <th className="py-2 px-4 text-right">EPS (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {data.fundamentals.quarterlyHistory.slice(-8).map((q) => (
+                        <tr key={q.period} className="hover:bg-slate-50/70">
+                          <td className="py-2 px-4 font-sans font-medium text-slate-800 whitespace-nowrap">
+                            {q.label || q.period}
+                          </td>
+                          <td className="py-2 px-3 text-right text-slate-900">
+                            {q.salesCr !== null ? `₹${q.salesCr.toFixed(1)}` : 'UNAVAILABLE'}
+                          </td>
+                          <td className="py-2 px-3 text-right text-slate-900">
+                            {q.operatingProfitCr !== null
+                              ? `₹${q.operatingProfitCr.toFixed(1)}`
+                              : 'UNAVAILABLE'}
+                          </td>
+                          <td className="py-2 px-3 text-right text-slate-700">
+                            {q.opmPct !== null ? `${q.opmPct.toFixed(1)}%` : 'UNAVAILABLE'}
+                          </td>
+                          <td
+                            className={`py-2 px-3 text-right font-semibold ${
+                              q.netProfitCr === null
+                                ? 'text-slate-400'
+                                : q.netProfitCr >= 0
+                                  ? 'text-emerald-700'
+                                  : 'text-rose-700'
+                            }`}
+                          >
+                            {q.netProfitCr !== null ? `₹${q.netProfitCr.toFixed(1)}` : 'UNAVAILABLE'}
+                          </td>
+                          <td className="py-2 px-4 text-right text-slate-900">
+                            {q.eps !== null ? `₹${q.eps.toFixed(2)}` : 'UNAVAILABLE'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
-                <div className="text-xs text-slate-500">No valuation snapshot available.</div>
+                <div className="p-5 text-xs text-slate-500 font-mono">
+                  UNAVAILABLE — 4–8 quarter Sales / Operating Profit / OPM% / Net Profit / EPS history has not been populated yet.
+                </div>
+              )}
+            </div>
+
+            {/* Shareholding QoQ Trend */}
+            <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Shareholding QoQ Trend (Promoter / FII / DII / MF)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Quarterly ownership % and latest quarter-on-quarter shift
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] text-slate-500">
+                  {data.fundamentals?.shareholdingQuarters?.length
+                    ? `${Math.min(8, data.fundamentals.shareholdingQuarters.length)} Quarters`
+                    : 'UNAVAILABLE'}
+                </span>
+              </div>
+              {data.fundamentals?.shareholdingQuarters && data.fundamentals.shareholdingQuarters.length > 0 ? (
+                (() => {
+                  const quarters = data.fundamentals.shareholdingQuarters.slice(-8);
+                  const latestSh = quarters[quarters.length - 1];
+                  const prevSh = quarters.length >= 2 ? quarters[quarters.length - 2] : null;
+                  const fmtDelta = (curr?: number | null, prev?: number | null) => {
+                    if (
+                      curr === null ||
+                      curr === undefined ||
+                      prev === null ||
+                      prev === undefined
+                    ) {
+                      return null;
+                    }
+                    return Number((curr - prev).toFixed(2));
+                  };
+                  const qoqSummary = [
+                    { label: 'Promoter', delta: fmtDelta(latestSh?.promoterPct, prevSh?.promoterPct) },
+                    { label: 'FII', delta: fmtDelta(latestSh?.fiiPct, prevSh?.fiiPct) },
+                    { label: 'DII', delta: fmtDelta(latestSh?.diiPct, prevSh?.diiPct) },
+                    { label: 'MF', delta: fmtDelta(latestSh?.mfPct, prevSh?.mfPct) },
+                  ];
+                  return (
+                    <div>
+                      <div className="px-4 py-2 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center gap-3 text-[11px] font-mono">
+                        <span className="text-slate-500 font-sans font-medium">Latest QoQ Shift:</span>
+                        {qoqSummary.map((item) => (
+                          <span
+                            key={item.label}
+                            className={`px-1.5 py-0.5 rounded border ${
+                              item.delta === null
+                                ? 'bg-slate-100 border-slate-200 text-slate-500'
+                                : item.delta > 0
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                  : item.delta < 0
+                                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                    : 'bg-white border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {item.label}:{' '}
+                            {item.delta === null
+                              ? 'UNAVAILABLE'
+                              : `${item.delta >= 0 ? '+' : ''}${item.delta.toFixed(2)}pp`}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs font-mono tabular-nums">
+                          <thead>
+                            <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-sans font-medium">
+                              <th className="py-2 px-4">Quarter</th>
+                              <th className="py-2 px-3 text-right">Promoter %</th>
+                              <th className="py-2 px-3 text-right">FII %</th>
+                              <th className="py-2 px-3 text-right">DII %</th>
+                              <th className="py-2 px-4 text-right">MF %</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {quarters.map((q, idx) => (
+                              <tr key={`${q.period || idx}`} className="hover:bg-slate-50/70">
+                                <td className="py-2 px-4 font-sans font-medium text-slate-800 whitespace-nowrap">
+                                  {q.period || `Q${idx + 1}`}
+                                </td>
+                                <td className="py-2 px-3 text-right text-slate-900">
+                                  {q.promoterPct !== null && q.promoterPct !== undefined
+                                    ? `${q.promoterPct.toFixed(2)}%`
+                                    : 'UNAVAILABLE'}
+                                </td>
+                                <td className="py-2 px-3 text-right text-slate-900">
+                                  {q.fiiPct !== null && q.fiiPct !== undefined
+                                    ? `${q.fiiPct.toFixed(2)}%`
+                                    : 'UNAVAILABLE'}
+                                </td>
+                                <td className="py-2 px-3 text-right text-slate-900">
+                                  {q.diiPct !== null && q.diiPct !== undefined
+                                    ? `${q.diiPct.toFixed(2)}%`
+                                    : 'UNAVAILABLE'}
+                                </td>
+                                <td className="py-2 px-4 text-right text-slate-700">
+                                  {q.mfPct !== null && q.mfPct !== undefined
+                                    ? `${q.mfPct.toFixed(2)}%`
+                                    : 'UNAVAILABLE'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="p-5 text-xs text-slate-500 font-mono">
+                  UNAVAILABLE — Quarterly Promoter / FII / DII / MF shareholding trend is not cached yet.
+                </div>
               )}
             </div>
           </div>

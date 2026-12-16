@@ -14,7 +14,13 @@ import {
   verifyFundamentalIntegrity,
   type ScreenerFundamentals,
 } from './services/fundamentalService.ts';
-import { isNseTradingDay, loadNseTradingCalendar } from './liveFetcher.ts';
+import {
+  isNseTradingDay,
+  loadNseTradingCalendar,
+  sanitizeLegacyFundamentalOverrides,
+  toLiveFundamentalRecord,
+} from './liveFetcher.ts';
+import { auditSevenMetricProfile } from './fundamentalAudit.ts';
 import { NsePipelineEngine } from './nsePipeline.ts';
 import { writeNseSecurityMasterTestFixture } from '../tests/helpers/nseSecurityMasterFixture.ts';
 import { resolveBotInterestCoverage } from './swingBotEngine.ts';
@@ -1160,3 +1166,308 @@ describe('live fundamental override dataset integrity', () => {
     );
   });
 });
+
+describe('P0-1 period/timestamp merge guard, P1-1 extended fields, and UNAVAILABLE vs BLOCKED audit classification', () => {
+  it('prevents older indian_fundamentals_cache from overwriting newer live_fundamental_overrides while backfilling missing extended fields', () => {
+    const newerOverride = makeBasePayload({
+      symbol: 'MERGEGUARD',
+      source: 'NSE XBRL',
+      sourceUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/MERGEGUARD_Q3.xml',
+      officialFilingUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/MERGEGUARD_Q3.xml',
+      officialFilingSource: 'NSE XBRL',
+      sources: ['NSE XBRL'],
+      reportingBasis: 'CONSOLIDATED',
+      financialPeriodEnd: '2026-09-30',
+      fetchedAtUtc: '2026-11-05T10:00:00.000Z',
+      revenueGrowthPct: 31.5,
+      roePct: 24.0,
+      bookValuePerShare: null,
+      mfHoldingPct: 9.4,
+      promoterPledgePct: 0.5,
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/MERGEGUARD_Q3.xml',
+          filingReference: 'NSE-XBRL-MG-Q3',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Q3 FY27 YoY revenue growth',
+        },
+        roePct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/MERGEGUARD_Q3.xml',
+          filingReference: 'NSE-XBRL-MG-Q3',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Q3 FY27 ROE',
+        },
+      },
+    });
+    const olderCache = makeBasePayload({
+      symbol: 'MERGEGUARD',
+      source: 'Screener.in (Secondary)',
+      sourceUrl: 'https://www.screener.in/company/MERGEGUARD/consolidated/',
+      sources: ['Screener.in (Secondary)'],
+      reportingBasis: 'CONSOLIDATED',
+      financialPeriodEnd: '2026-06-30',
+      fetchedAtUtc: '2026-08-15T10:00:00.000Z',
+      revenueGrowthPct: 8.2,
+      roePct: 11.0,
+      bookValuePerShare: 215.5,
+      mfHoldingPct: 7.1,
+      promoterPledgePct: 1.2,
+      shareholdingQuarters: [
+        { period: 'Mar 2026', promoterPct: 54.0, fiiPct: 15.0, diiPct: 18.0, mfPct: 6.8 },
+        { period: 'Jun 2026', promoterPct: 54.2, fiiPct: 15.4, diiPct: 18.5, mfPct: 7.1 },
+      ],
+    });
+
+    const root = createIsolatedFundRoot({
+      symbols: ['MERGEGUARD'],
+      overrides: {
+        MERGEGUARD: toLiveFundamentalRecord(newerOverride) as unknown as Record<string, unknown>,
+      },
+      indianCache: {
+        MERGEGUARD: olderCache as unknown as Record<string, unknown>,
+      },
+    });
+
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-11-10',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const detail = engine.getStockDetail('MERGEGUARD');
+    assert.ok(detail?.fundamentals);
+    assert.equal(detail.fundamentals.financialPeriodEnd, '2026-09-30');
+    assert.equal(detail.fundamentals.revenueGrowthPct, 31.5);
+    assert.equal(detail.fundamentals.roePct, 24.0);
+    // Extended fields on newer override remain intact, while missing fields backfill safely
+    assert.equal(detail.fundamentals.mfHoldingPct, 9.4);
+    assert.equal(detail.fundamentals.promoterPledgePct, 0.5);
+    assert.equal(detail.fundamentals.bookValuePerShare, 215.5);
+    assert.equal(detail.fundamentals.shareholdingQuarters?.length, 2);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('preserves extended Screener fields across toLiveFundamentalRecord and mergeLiveOverrides', () => {
+    const fullPayload = makeBasePayload({
+      symbol: 'EXTFIELDS',
+      source: 'Screener.in (Secondary)',
+      sourceUrl: 'https://www.screener.in/company/EXTFIELDS/consolidated/',
+      sources: ['Screener.in (Secondary)'],
+      reportingBasis: 'CONSOLIDATED',
+      financialPeriodEnd: '2026-09-30',
+      bookValuePerShare: 312.4,
+      sharesOutstanding: 45_000_000,
+      evToEbitda: 14.8,
+      mfHoldingPct: 11.2,
+      promoterPledgePct: 0.25,
+      fiiHoldingPct: 19.5,
+      diiHoldingPct: 22.1,
+      publicHoldingPct: 12.4,
+      isFinancingFormat: false,
+      shareholdingQuarters: [
+        { period: 'Jun 2026', promoterPct: 46.0, fiiPct: 19.0, diiPct: 21.5, mfPct: 10.8 },
+        { period: 'Sep 2026', promoterPct: 46.0, fiiPct: 19.5, diiPct: 22.1, mfPct: 11.2 },
+      ],
+    });
+    const liveRec = toLiveFundamentalRecord(fullPayload);
+    assert.equal(liveRec.bookValuePerShare, 312.4);
+    assert.equal(liveRec.mfHoldingPct, 11.2);
+    assert.equal(liveRec.promoterPledgePct, 0.25);
+    assert.equal(liveRec.sharesOutstanding, 45_000_000);
+    assert.equal(liveRec.evToEbitda, 14.8);
+    assert.equal(liveRec.shareholdingQuarters?.length, 2);
+
+    const root = createIsolatedFundRoot({
+      symbols: ['EXTFIELDS'],
+      overrides: {
+        EXTFIELDS: liveRec as unknown as Record<string, unknown>,
+      },
+    });
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+    const detail = engine.getStockDetail('EXTFIELDS');
+    assert.ok(detail?.fundamentals);
+    assert.equal(detail.fundamentals.bookValuePerShare, 312.4);
+    assert.equal(detail.fundamentals.mfHoldingPct, 11.2);
+    assert.equal(detail.fundamentals.promoterPledgePct, 0.25);
+    assert.equal(detail.fundamentals.evToEbitda, 14.8);
+    assert.equal(detail.fundamentals.shareholdingQuarters?.length, 2);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('distinguishes UNAVAILABLE vs SECONDARY_ONLY vs BLOCKED in auditSevenMetricProfile', () => {
+    const audit = auditSevenMetricProfile({
+      revenueGrowthPct: 22,
+      profitGrowthPct: null,
+      roePct: 18,
+      rocePct: null,
+      debtToEquity: 0.2,
+      interestCoverage: null,
+      operatingCashFlowInr: null,
+      metricEvidence: {
+        revenueGrowthPct: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/AUDIT_CLS.xml',
+          filingReference: 'NSE-XBRL-AUDIT',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Q2 YoY Revenue',
+        },
+        roePct: {
+          period: '2026-03-31',
+          periodType: 'ANNUAL',
+          source: 'Screener.in (Secondary)',
+          sourceUrl: 'https://www.screener.in/company/AUDITCLS/',
+          units: '%',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Screener ROE',
+        },
+        debtToEquity: {
+          period: '2026-09-30',
+          periodType: 'POINT_IN_TIME',
+          source: 'Yahoo Finance',
+          sourceUrl: 'https://finance.yahoo.com/quote/AUDITCLS.NS',
+          units: 'Ratio',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Yahoo proxy',
+        },
+      },
+    });
+    const byKey = new Map(audit.metricChecks.map((c) => [c.key, c]));
+    assert.equal(byKey.get('revenueGrowthPct')?.auditClassification, 'PASS');
+    assert.equal(byKey.get('roePct')?.status, 'BLOCKED');
+    assert.equal(byKey.get('roePct')?.auditClassification, 'SECONDARY_ONLY');
+    assert.equal(byKey.get('debtToEquity')?.status, 'BLOCKED');
+    assert.equal(byKey.get('debtToEquity')?.auditClassification, 'BLOCKED');
+    assert.equal(byKey.get('debtToEquity')?.formattedValue, 'Blocked');
+    assert.equal(byKey.get('rocePct')?.status, 'BLOCKED');
+    assert.equal(byKey.get('rocePct')?.auditClassification, 'UNAVAILABLE');
+    assert.equal(byKey.get('rocePct')?.formattedValue, 'Unavailable');
+    assert.equal(byKey.get('rocePct')?.statusDetail, 'UNAVAILABLE');
+  });
+
+  it('skips Yahoo-only overrides and strips unverified zero interestCoverage while preserving verified Indian records', async () => {
+    const yahooOnlyRec = {
+      symbol: 'YFSKIP',
+      asOfDate: '2026-10-18',
+      source: 'Yahoo Finance (Price Only — Quarantined)',
+      sourceUrl: '',
+      sources: [],
+      companyName: 'Should Be Skipped From Overrides',
+      providerSector: 'Tech',
+      roePct: 22,
+      interestCoverage: 0,
+      fetchedAtUtc: '2026-10-18T00:00:00.000Z',
+    };
+    const zeroIcUnverified = makeBasePayload({
+      symbol: 'ZEROUNV',
+      source: 'NSE XBRL',
+      sourceUrl: 'https://nsearchives.nseindia.com/corporate/xbrl/ZEROUNV_Q2.xml',
+      officialFilingUrl: 'https://nsearchives.nseindia.com/corporate/xbrl/ZEROUNV_Q2.xml',
+      officialFilingSource: 'NSE XBRL',
+      sources: ['NSE XBRL', 'YFinance (.NS)'],
+      reportingBasis: 'CONSOLIDATED',
+      financialPeriodEnd: '2026-09-30',
+      debtToEquity: 0,
+      interestCoverage: 0,
+      metricEvidence: {},
+    });
+    const zeroIcVerified = makeBasePayload({
+      symbol: 'ZEROVER',
+      source: 'NSE XBRL',
+      sourceUrl: 'https://nsearchives.nseindia.com/corporate/xbrl/ZEROVER_Q2.xml',
+      officialFilingUrl: 'https://nsearchives.nseindia.com/corporate/xbrl/ZEROVER_Q2.xml',
+      officialFilingSource: 'NSE XBRL',
+      sources: ['NSE XBRL'],
+      reportingBasis: 'CONSOLIDATED',
+      financialPeriodEnd: '2026-09-30',
+      interestCoverage: 0,
+      interestCoverageStatus: 'COMPUTED',
+      metricEvidence: {
+        interestCoverage: {
+          period: '2026-09-30',
+          periodType: 'QUARTERLY',
+          source: 'NSE XBRL',
+          sourceUrl: 'https://nsearchives.nseindia.com/corporate/xbrl/ZEROVER_Q2.xml',
+          filingReference: 'NSE-XBRL-ZEROVER-Q2',
+          units: 'x',
+          basis: 'CONSOLIDATED',
+          calculationBasis: 'Zero EBIT / positive finance cost',
+          statusDetail: 'COMPUTED',
+        },
+      },
+    });
+
+    const root = createIsolatedFundRoot({
+      symbols: ['YFSKIP', 'ZEROUNV', 'ZEROVER'],
+      overrides: {
+        YFSKIP: yahooOnlyRec,
+        ZEROUNV: toLiveFundamentalRecord(zeroIcUnverified) as unknown as Record<string, unknown>,
+        ZEROVER: toLiveFundamentalRecord(zeroIcVerified) as unknown as Record<string, unknown>,
+      },
+      indianCache: {
+        ZEROUNV: {
+          ...zeroIcUnverified,
+          interestCoverage: 0,
+          metricEvidence: {},
+        } as unknown as Record<string, unknown>,
+      },
+    });
+
+    const engine = new NsePipelineEngine({
+      rootDir: root,
+      referenceIsoDate: '2026-10-20',
+      asOfEodClosed: true,
+      minRows: 1,
+      minSessions: 20,
+    });
+
+    const skipDetail = engine.getStockDetail('YFSKIP');
+    assert.ok(skipDetail);
+    assert.equal(skipDetail.summary.companyName, '');
+    assert.equal(skipDetail.fundamentals?.roePct, null);
+
+    const unvDetail = engine.getStockDetail('ZEROUNV');
+    assert.ok(unvDetail?.fundamentals);
+    assert.equal(unvDetail.fundamentals.interestCoverage, null);
+
+    const verDetail = engine.getStockDetail('ZEROVER');
+    assert.ok(verDetail?.fundamentals);
+    assert.equal(verDetail.fundamentals.interestCoverage, 0);
+
+    // Run non-destructive sanitization helper and verify purged + cleaned counts
+    const cleanRes = await sanitizeLegacyFundamentalOverrides({ rootDir: root, apply: true });
+    assert.equal(cleanRes.purgedYahooCount, 1);
+    assert.equal(cleanRes.strippedMixedYahooSourceCount, 1);
+    assert.equal(cleanRes.sanitizedZeroIcCount, 1);
+    assert.equal(cleanRes.preservedValidCount, 2);
+    assert.equal(cleanRes.indianCacheZeroIcSanitizedCount, 1);
+
+    const persistedOverrides = JSON.parse(
+      fs.readFileSync(path.join(root, 'data', 'research', 'live_fundamental_overrides.json'), 'utf8')
+    ) as Record<string, { interestCoverage?: number | null; sources?: string[] }>;
+    assert.equal(Object.prototype.hasOwnProperty.call(persistedOverrides, 'YFSKIP'), false);
+    assert.equal(persistedOverrides.ZEROUNV.interestCoverage, null);
+    assert.deepEqual(persistedOverrides.ZEROUNV.sources, ['NSE XBRL']);
+    assert.equal(persistedOverrides.ZEROVER.interestCoverage, 0);
+
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+});
+

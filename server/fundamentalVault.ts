@@ -18,6 +18,7 @@ import {
 } from './indianFundamentals.ts';
 import {
   classifyMarketCap,
+  isYahooOnlyOverrideRecord,
   loadLiveFundamentalOverrides,
   toIstDateIso,
   upsertAndSaveFundamentalOverrides,
@@ -1473,23 +1474,7 @@ export async function syncOfficialResultCalendarBatch(options?: {
 // Yahoo-Only Override Quarantine & Vault Summary Builder
 // ============================================================================
 
-export function isYahooOnlyOverrideRecord(rec: LiveFundamentalRecord): boolean {
-  const srcs = rec.sources || [];
-  const hasIndianSource =
-    srcs.some((s) => isScreenerSourceLabel(s) || isOfficialIndianSourceLabel(s) || s === 'TestFixture') ||
-    Boolean(rec.bseFilingVerified) ||
-    (!isYahooFundamentalSourceLabel(rec.source || '') &&
-      ((rec.source || '').toLowerCase().includes('screener') ||
-        (rec.source || '').toLowerCase().includes('nse xbrl') ||
-        (rec.source || '').toLowerCase().includes('bse official filing') ||
-        (rec.source || '').toLowerCase().includes('official result calendar')));
-
-  if (hasIndianSource) return false;
-  return (
-    isYahooFundamentalSourceLabel(rec.source || '') ||
-    srcs.some((s) => isYahooFundamentalSourceLabel(s))
-  );
-}
+export { isYahooOnlyOverrideRecord };
 
 /**
  * Inspects (and optionally strips leaked numeric fundamental ratios from) Yahoo-only overrides

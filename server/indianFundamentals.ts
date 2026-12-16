@@ -292,6 +292,15 @@ export function computeYoYPct(curr: number | null, prev: number | null): number 
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 let memoryFundCache: Record<string, IndianFundamentalsPayload> | null = null;
+let memoryFundCacheMtimeMs: number | null = null;
+
+function readFileMtimeMs(file: string): number | null {
+  try {
+    return fs.existsSync(file) ? fs.statSync(file).mtimeMs : null;
+  } catch {
+    return null;
+  }
+}
 
 // Screener.in rate limiter & HTTP 429 circuit breaker
 const SCREENER_MIN_GAP_MS = 350;
@@ -409,11 +418,15 @@ export function loadIndianFundamentalsCache(
       validate: isPlainObjectRecord<IndianFundamentalsPayload>,
     });
   }
-  if (memoryFundCache) return memoryFundCache;
   const file = indianCachePath();
+  const currentMtime = readFileMtimeMs(file);
+  if (memoryFundCache && currentMtime !== null && currentMtime === memoryFundCacheMtimeMs) {
+    return memoryFundCache;
+  }
   memoryFundCache = readJsonSafe<Record<string, IndianFundamentalsPayload>>(file, {}, {
     validate: isPlainObjectRecord<IndianFundamentalsPayload>,
   });
+  memoryFundCacheMtimeMs = readFileMtimeMs(file);
   return memoryFundCache;
 }
 
@@ -423,10 +436,18 @@ export async function saveIndianFundamentalsEntry(
 ): Promise<void> {
   const file = indianCachePath(rootDir);
   await withFileLock(file, () => {
-    const cache = readJsonSafe<Record<string, IndianFundamentalsPayload>>(file, {}, {
-      validate: isPlainObjectRecord<IndianFundamentalsPayload>,
-      throwOnCorruptWithoutBackup: true,
-    });
+    const currentMtime = rootDir === process.cwd() ? readFileMtimeMs(file) : null;
+    const canReuseMemory =
+      rootDir === process.cwd() &&
+      memoryFundCache !== null &&
+      currentMtime !== null &&
+      currentMtime === memoryFundCacheMtimeMs;
+    const cache = canReuseMemory
+      ? memoryFundCache!
+      : readJsonSafe<Record<string, IndianFundamentalsPayload>>(file, {}, {
+          validate: isPlainObjectRecord<IndianFundamentalsPayload>,
+          throwOnCorruptWithoutBackup: true,
+        });
     const previous = cache[entry.symbol];
     // Result announcements have their own lifecycle, independent of statement refreshes.
     if (previous?.resultDateStatus === 'OFFICIAL' && previous.nextEarningsDate &&
@@ -450,7 +471,10 @@ export async function saveIndianFundamentalsEntry(
         };
         atomicWriteJsonSync(file, cache, { preserveBackup: true });
       }
-      if (rootDir === process.cwd()) memoryFundCache = cache;
+      if (rootDir === process.cwd()) {
+        memoryFundCache = cache;
+        memoryFundCacheMtimeMs = readFileMtimeMs(file);
+      }
       return;
     }
     if (sameBasis && previous.financialPeriodEnd && previous.financialPeriodEnd === entry.financialPeriodEnd &&
@@ -482,6 +506,7 @@ export async function saveIndianFundamentalsEntry(
     atomicWriteJsonSync(file, cache, { preserveBackup: true });
     if (rootDir === process.cwd()) {
       memoryFundCache = cache;
+      memoryFundCacheMtimeMs = readFileMtimeMs(file);
     }
   });
 }
@@ -500,6 +525,7 @@ export async function evictIndianFundamentalsCacheStore(symbol?: string): Promis
       if (memoryFundCache) delete memoryFundCache[sym];
       if (existed) {
         atomicWriteJsonSync(file, cache, { preserveBackup: true });
+        memoryFundCacheMtimeMs = readFileMtimeMs(file);
       }
       return existed ? 1 : 0;
     }
@@ -507,6 +533,7 @@ export async function evictIndianFundamentalsCacheStore(symbol?: string): Promis
     memoryFundCache = {};
     if (count > 0) {
       atomicWriteJsonSync(file, {}, { preserveBackup: true });
+      memoryFundCacheMtimeMs = readFileMtimeMs(file);
     }
     return count;
   });
@@ -738,7 +765,7 @@ function sumScheduleAllItems(schedule: ScheduleMap | null, periodHeader: string)
   return count > 0 ? sum : null;
 }
 
-async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFundamentalsPayload> | null> {
+export async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFundamentalsPayload> | null> {
   const sym = symbol.trim().toUpperCase();
   const attempts: Array<{ url: string; consolidated: boolean }> = [
     { url: `https://www.screener.in/company/${encodeURIComponent(sym)}/consolidated/`, consolidated: true },
@@ -1262,12 +1289,15 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
             ['cash equivalent', 'cash'],
             bsTable.headers[latestBsCol]
           );
-          return c !== null ? c * 1e7 : yr0?.cash ?? 0;
+          return c !== null ? c * 1e7 : yr0?.cash ?? null;
         })()
-      : yr0?.cash ?? 0;
-  const latestDebtInr = latestDebtCr !== null ? latestDebtCr * 1e7 : yr0?.totalDebt ?? 0;
+      : yr0?.cash ?? null;
+  const latestDebtInr = latestDebtCr !== null ? latestDebtCr * 1e7 : yr0?.totalDebt ?? null;
   const enterpriseValueInr =
-    marketCapInr !== null && marketCapInr > 0
+    marketCapInr !== null &&
+    marketCapInr > 0 &&
+    latestDebtInr !== null &&
+    latestCashInr !== null
       ? Math.max(0, Math.round(marketCapInr + latestDebtInr - latestCashInr))
       : null;
 
@@ -1297,7 +1327,7 @@ async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFund
   }
   const trimmedSh = shareholdingQuarters.slice(-8);
   const lastPromRaw = [...trimmedSh].reverse().find((q) => q.promoterPct !== null)?.promoterPct ?? null;
-  const lastProm = lastPromRaw !== null ? lastPromRaw : trimmedSh.length > 0 ? 0 : null;
+  const lastProm = lastPromRaw;
   const lastFii = [...trimmedSh].reverse().find((q) => q.fiiPct !== null)?.fiiPct ?? null;
   const lastDii = [...trimmedSh].reverse().find((q) => q.diiPct !== null)?.diiPct ?? null;
   const lastMf = [...trimmedSh].reverse().find((q) => q.mfPct !== null)?.mfPct ?? null;
@@ -1713,6 +1743,47 @@ export async function fetchBseOfficialData(
   };
 }
 
+export function parseXbrlFactValue(attrs: string, rawText: string): number | null {
+  const nilMatch = attrs.match(/\b(?:xsi:)?nil\s*=\s*["']([^"']*)["']/i);
+  if (nilMatch) {
+    const nilVal = nilMatch[1].trim().toLowerCase();
+    if (nilVal !== 'false' && nilVal !== '0') return null;
+  } else if (/\b(?:xsi:)?nil\s*=/i.test(attrs)) {
+    return null;
+  }
+
+  const trimmed = rawText.trim();
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(trimmed)) return null;
+  let num = Number(trimmed);
+  if (!Number.isFinite(num)) return null;
+
+  const signMatch = attrs.match(/\bsign\s*=\s*["']([^"']*)["']/i);
+  if (signMatch) {
+    const signVal = signMatch[1].trim();
+    if (signVal === '-') {
+      num = -Math.abs(num);
+    } else if (signVal !== '+') {
+      return null;
+    }
+  } else if (/\bsign\s*=/i.test(attrs)) {
+    return null;
+  }
+
+  const scaleMatch = attrs.match(/\bscale\s*=\s*["']([^"']*)["']/i);
+  if (scaleMatch) {
+    const scaleStr = scaleMatch[1].trim();
+    if (!/^[+-]?\d+$/.test(scaleStr)) return null;
+    const exp = Number(scaleStr);
+    if (!Number.isInteger(exp) || exp < -12 || exp > 12) return null;
+    num = Number((num * Math.pow(10, exp)).toPrecision(15));
+    if (!Number.isFinite(num)) return null;
+  } else if (/\bscale\s*=/i.test(attrs)) {
+    return null;
+  }
+
+  return Object.is(num, -0) ? 0 : num;
+}
+
 export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXbrlMetrics | null> {
   if (!filing.officialFilingUrl || !filing.officialFilingUrl.startsWith('http')) return null;
 
@@ -1755,9 +1826,10 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   const readTagByCtx = (tagRegex: RegExp): Map<string, number> => {
     const out = new Map<string, number>();
     for (const m of xml.matchAll(tagRegex)) {
-      const ctx = m[1];
-      const val = Number(m[2]);
-      if (contexts.has(ctx) && Number.isFinite(val) && !out.has(ctx)) {
+      const attrs = m[1];
+      const ctx = attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] || '';
+      const val = parseXbrlFactValue(attrs, m[2]);
+      if (contexts.has(ctx) && val !== null && !out.has(ctx)) {
         out.set(ctx, val);
       }
     }
@@ -1765,31 +1837,31 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   };
 
   const epsMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations|DilutedEarningsLossPerShareFromContinuingOperations|BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations|BasicEarningsLossPerShareFromContinuingOperations)(?=\s)([^>]*)>([^<]*)</gi
   );
   const revMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations(?=\s)([^>]*)>([^<]*)</gi
   );
   const patMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod(?=\s)([^>]*)>([^<]*)</gi
   );
   const pbtMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax(?=\s)([^>]*)>([^<]*)</gi
   );
   const finCostMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts(?=\s)([^>]*)>([^<]*)</gi
   );
   const deMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):DebtEquityRatio(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):DebtEquityRatio(?=\s)([^>]*)>([^<]*)</gi
   );
   const icMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):InterestServiceCoverageRatio(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):InterestServiceCoverageRatio(?=\s)([^>]*)>([^<]*)</gi
   );
   const equityCapMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):PaidUpValueOfEquityShareCapital(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):PaidUpValueOfEquityShareCapital(?=\s)([^>]*)>([^<]*)</gi
   );
   const otherEqMap = readTagByCtx(
-    /<(?:in-capmkt|in-bse-fin|in-ind-as):OtherEquity(?=\s)[^>]*\bcontextRef="([^"]+)"[^>]*>([-+]?[\d.]+)</gi
+    /<(?:in-capmkt|in-bse-fin|in-ind-as):OtherEquity(?=\s)([^>]*)>([^<]*)</gi
   );
 
   const qtrCtxs = Array.from(contexts.values())
@@ -1865,16 +1937,19 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   const confirmedZeroBalance = (tag: RegExp): boolean => {
     let found = false;
     for (const match of xml.matchAll(tag)) {
-      if (!periodEnd || contexts.get(match[1])?.instant !== periodEnd) continue;
-      if (!/^[-+]?0+(?:\.0+)?$/.test(match[2].trim())) return false;
+      const attrs = match[1];
+      const ctxId = attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] || '';
+      if (!periodEnd || contexts.get(ctxId)?.instant !== periodEnd) continue;
+      const parsed = parseXbrlFactValue(attrs, match[2]);
+      if (parsed !== 0) return false;
       found = true;
     }
     return found;
   };
   let debtToEquity = rawDe !== null && rawDe >= 0 ? rawDe : null;
   if (debtToEquity === 0 && !(
-    confirmedZeroBalance(/<(?:in-capmkt|in-bse-fin|in-ind-as):BorrowingsCurrent\s[^>]*\bcontextRef="([^"]+)"[^>]*>([^<]*)</g) &&
-    confirmedZeroBalance(/<(?:in-capmkt|in-bse-fin|in-ind-as):BorrowingsNoncurrent\s[^>]*\bcontextRef="([^"]+)"[^>]*>([^<]*)</g)
+    confirmedZeroBalance(/<(?:in-capmkt|in-bse-fin|in-ind-as):BorrowingsCurrent(?=\s)([^>]*)>([^<]*)</g) &&
+    confirmedZeroBalance(/<(?:in-capmkt|in-bse-fin|in-ind-as):BorrowingsNoncurrent(?=\s)([^>]*)>([^<]*)</g)
   )) debtToEquity = null;
 
   let interestCoverage =
@@ -1909,24 +1984,23 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     const values = new Set<number>();
     for (const match of xml.matchAll(facts)) {
       const attrs = match[1];
-      const ctx = contexts.get(attrs.match(/\bcontextRef="([^"]+)"/)?.[1] || '');
-      const unit = units.get(attrs.match(/\bunitRef="([^"]+)"/)?.[1] || '');
+      const ctx = contexts.get(attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] || '');
+      const unit = units.get(attrs.match(/\bunitRef=["']([^"']+)["']/)?.[1] || '');
       if (!ctx || !periodEnd || (instant ? ctx.instant !== periodEnd :
           !(ctx.end === periodEnd && ctx.days >= 365 && ctx.days <= 366)) ||
-          !unit || !expectedUnit.test(unit) ||
-          /\b(?:scale|sign|nil)\s*=/.test(attrs)) continue;
-      const value = Number(match[2]);
-      if (Number.isFinite(value)) values.add(value);
+          !unit || !expectedUnit.test(unit)) continue;
+      const value = parseXbrlFactValue(attrs, match[2]);
+      if (value !== null) values.add(value);
     }
     return values.size === 1 ? [...values][0] : null;
   };
   const annual: NonNullable<ParsedXbrlMetrics['annual']> = {
     rocePct: annualValue(
-      /<(?:in-capmkt|in-bse-fin|in-ind-as):ReturnOnCapitalEmployed(?:Ratio)?\b([^>]*)>\s*([-+]?\d+(?:\.\d+)?)\s*</gi,
+      /<(?:in-capmkt|in-bse-fin|in-ind-as):ReturnOnCapitalEmployed(?:Ratio)?(?=\s)([^>]*)>([^<]*)</gi,
       /^(?:[\w.-]+:)?(?:percent|percentage)$/i
     ),
     operatingCashFlowInr: annualValue(
-      /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:CashFlowsFromUsedInOperatingActivities|NetCashFlowsFromUsedInOperatingActivities|NetCashFromUsedInOperatingActivities)\b([^>]*)>\s*([-+]?\d+(?:\.\d+)?)\s*</gi,
+      /<(?:in-capmkt|in-bse-fin|in-ind-as):(?:CashFlowsFromUsedInOperatingActivities|NetCashFlowsFromUsedInOperatingActivities|NetCashFromUsedInOperatingActivities)(?=\s)([^>]*)>([^<]*)</gi,
       /^iso4217:INR$/
     ),
   };
@@ -1938,18 +2012,18 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   const quarterValue = (facts: RegExp): number | null => {
     const values = new Set<number>();
     for (const [, attrs, raw] of xml.matchAll(facts)) {
-      if (attrs.match(/\bcontextRef="([^"]+)"/)?.[1] !== currQtr?.id) continue;
-      const unit = units.get(attrs.match(/\bunitRef="([^"]+)"/)?.[1] ?? '');
-      if (unit !== 'iso4217:INR' || /\b(?:scale|sign|nil)\s*=/.test(attrs)) return null;
-      const value = Number(raw);
-      if (!Number.isFinite(value)) return null;
+      if (attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] !== currQtr?.id) continue;
+      const unit = units.get(attrs.match(/\bunitRef=["']([^"']+)["']/)?.[1] ?? '');
+      if (unit !== 'iso4217:INR') return null;
+      const value = parseXbrlFactValue(attrs, raw);
+      if (value === null) return null;
       values.add(value);
     }
     return values.size === 1 ? [...values][0] : null;
   };
   const quarter = currQtr && symbol && currQtr.end === filing.financialPeriodEnd ? {
-    revenue: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations(\s[^>]*)>\s*([-+\d.]+)\s*</g),
-    profit: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod(\s[^>]*)>\s*([-+\d.]+)\s*</g),
+    revenue: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations(?=\s)([^>]*)>([^<]*)</g),
+    profit: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod(?=\s)([^>]*)>([^<]*)</g),
   } : undefined;
 
   const natureMatch = xml.match(
@@ -1958,10 +2032,10 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   // A reported ratio takes priority. Never annualize an interim income statement.
   if (annual.rocePct === null && symbol && natureMatch && periodEnd.endsWith('-03-31')) {
     const inr = /^iso4217:INR$/;
-    const pbt = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr);
-    const costs = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr);
-    const assets = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):Assets(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr, true);
-    const current = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):CurrentLiabilities(\s[^>]*)>\s*([-+\d.]+)\s*</g, inr, true);
+    const pbt = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitBeforeTax(?=\s)([^>]*)>([^<]*)</g, inr);
+    const costs = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):FinanceCosts(?=\s)([^>]*)>([^<]*)</g, inr);
+    const assets = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):Assets(?=\s)([^>]*)>([^<]*)</g, inr, true);
+    const current = annualValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):CurrentLiabilities(?=\s)([^>]*)>([^<]*)</g, inr, true);
     if (pbt !== null && costs !== null && costs >= 0 && assets !== null &&
         current !== null && current >= 0 && assets > current) {
       annual.rocePct = Number((100 * (pbt + costs) / (assets - current)).toFixed(2));
@@ -2306,7 +2380,7 @@ export async function fetchTrustedIndianFundamentals(
       f.filingDescription.toUpperCase().includes(desiredBasis) &&
       (verifiedArchive(f, toIstDateIso()) ||
         (f.publicationDateStatus === 'KNOWN' && /NSE/i.test(f.officialSource) &&
-          /^https:\/\/nsearchives\.nseindia\.com\/[\w.-]+\.xml$/i.test(f.officialFilingUrl))) &&
+          /^https:\/\/(?:www\.)?nsearchives?\.nseindia\.(?:in|com)\/(?:corporate\/xbrl\/)?[\w.-]+\.xml$/i.test(f.officialFilingUrl))) &&
       f.officialFilingUrl !== chosenFiling.officialFilingUrl &&
       /^\d{4}-\d{2}-\d{2}$/.test(f.publicationDate) &&
       f.publicationDate >= yearEnd && f.publicationDate <= toIstDateIso()
