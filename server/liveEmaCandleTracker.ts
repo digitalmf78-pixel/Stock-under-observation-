@@ -291,12 +291,25 @@ export function evaluateLiveCandleEmaSignal(params: {
     }
   }
 
-  // Resolve live candle values (falling back to EOD if quote unavailable)
-  const available = Boolean(quote?.available && quote.livePrice && quote.livePrice > 0);
-  const livePrice = available ? (quote!.livePrice as number) : eodClose;
-  const dayOpen = available && typeof quote?.dayOpen === 'number' && quote.dayOpen > 0 ? quote.dayOpen : eodClose;
-  const dayHigh = available && typeof quote?.dayHigh === 'number' && quote.dayHigh > 0 ? quote.dayHigh : Math.max(eodClose, livePrice);
-  const dayLow = available && typeof quote?.dayLow === 'number' && quote.dayLow > 0 ? quote.dayLow : Math.min(eodClose, livePrice);
+  // A live cross/retest must come from an actual, fresh candle, not synthetic
+  // OHLC assembled from the last EOD close. A valid closing snapshot is still
+  // usable after the session ends, but not as a live quote during an open session.
+  const positive = (value: number | null | undefined): value is number =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0;
+  if (!quote || quote.available !== true || quote.isStale !== false ||
+      quote.symbol.trim().toUpperCase() !== symbol.trim().toUpperCase() ||
+      (isLiveMarket && (quote.isLive !== true || quote.isMarketClosed === true)) ||
+      !positive(quote.livePrice) || !positive(quote.dayOpen) ||
+      !positive(quote.dayHigh) || !positive(quote.dayLow) ||
+      quote.dayHigh < Math.max(quote.dayOpen, quote.livePrice, quote.dayLow) ||
+      quote.dayLow > Math.min(quote.dayOpen, quote.livePrice)) {
+    return null;
+  }
+  const available = true;
+  const livePrice = quote.livePrice;
+  const dayOpen = quote.dayOpen;
+  const dayHigh = quote.dayHigh;
+  const dayLow = quote.dayLow;
   const volume = available && typeof quote?.volume === 'number' ? quote.volume : null;
   const changePct = available && typeof quote?.changePct === 'number' ? quote.changePct : 0;
   const marketTimeIst = quote?.marketTimeIst || '';

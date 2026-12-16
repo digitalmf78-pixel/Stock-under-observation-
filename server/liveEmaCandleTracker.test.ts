@@ -151,6 +151,44 @@ describe('Live EMA 21 & 44 Candle Cross & Retest Tracker', () => {
     assert.equal(signal.primaryLiveTrigger, 'LIVE_21_EMA_CROSS');
   });
 
+  it('rejects stale, missing, mismatched and invalid candle evidence instead of manufacturing EMA signals from EOD', () => {
+    const quote: LiveStockQuote = {
+      available: true, symbol: 'TEST', tickerUsed: 'TEST.NS',
+      livePrice: 204, prevClose: 196, changePct: 4.08,
+      dayOpen: 197, dayHigh: 206, dayLow: 196, volume: 850000,
+      marketTimeIst: '11:30:00', marketState: 'REGULAR',
+      isLive: true, isStale: false, isMarketClosed: false,
+      source: 'fixture', note: 'fixture',
+    };
+    const base = {
+      symbol: 'TEST', companyName: 'Test', sector: 'Industrials',
+      series: 'EQ', marketCapCategory: 'MID_CAP' as const,
+      fundamentalStatus: 'STRONG_PASS' as const, isDebtFree: true,
+      operatingCashFlowInr: 100e7, avgTurnover20DCr: 20, delivPer: 62,
+      eodClose: 196, prevClose: 196, ema21: 200, ema44: 198,
+      isLiveMarket: true, dateOverride: new Date('2026-12-14T06:00:00Z'),
+    };
+    const valid = evaluateLiveCandleEmaSignal({ ...base, quote });
+    assert.ok(valid?.livePriceCrossEma21);
+    assert.ok(valid?.livePriceCrossEma44);
+    const invalid: Array<LiveStockQuote | null> = [
+      null, { ...quote, available: false }, { ...quote, isStale: true },
+      { ...quote, isStale: undefined }, { ...quote, isLive: false },
+      { ...quote, isMarketClosed: true }, { ...quote, symbol: 'OTHER' },
+      { ...quote, dayOpen: null }, { ...quote, dayLow: null },
+      { ...quote, dayHigh: null }, { ...quote, livePrice: Infinity },
+      { ...quote, dayHigh: 203 }, { ...quote, dayLow: 198 },
+    ];
+    for (const badQuote of invalid) {
+      assert.equal(evaluateLiveCandleEmaSignal({ ...base, quote: badQuote }), null);
+    }
+    const closed = evaluateLiveCandleEmaSignal({
+      ...base, isLiveMarket: false, dateOverride: new Date('2026-12-14T11:00:00Z'),
+      quote: { ...quote, isLive: false, isMarketClosed: true, marketState: 'CLOSED' },
+    });
+    assert.ok(closed?.livePriceCrossEma21, 'Valid closing candle remains available for review');
+  });
+
   it('Event 3: Live Candle 44 EMA Retest Bounce triggers when dipping to 44 EMA and holding', () => {
     const ema21 = 320;
     const ema44 = 300;
