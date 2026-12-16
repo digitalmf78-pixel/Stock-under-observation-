@@ -50,7 +50,7 @@ interface RrgPlotPoint {
   rsRatio: number;
   rsMomentum: number;
   quadrant: RrgQuadrant;
-  turnoverSharePct: number;
+  turnoverSharePct: number | null;
   turnoverShareShiftPp: number | null;
   sectorReturn1mPct: number | null;
   rankCurrent: number | null;
@@ -90,7 +90,7 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
               : rsRatio >= 100 && rsMomentum < 100
                 ? 'WEAKENING'
                 : 'LAGGING');
-        const share = typeof s.turnoverSharePct === 'number' && Number.isFinite(s.turnoverSharePct) ? s.turnoverSharePct : 1;
+        const share = typeof s.turnoverSharePct === 'number' && Number.isFinite(s.turnoverSharePct) ? s.turnoverSharePct : null;
         return {
           sector: s.sector,
           mappedIndexName: s.mappedIndexName ?? null,
@@ -111,7 +111,7 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
           rotationScore: s.rotationScore,
           tier1Plus2: s.tier1Count + s.tier2Count,
           trailCount: s.rrgTrail?.length ?? 0,
-          zSize: Math.max(80, Math.min(480, Math.round(share * 22))),
+          zSize: share === null ? 80 : Math.max(80, Math.min(480, Math.round(share * 22))),
         };
       });
   }, [sectors]);
@@ -186,7 +186,7 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
             <span>Relative Rotation Graph (RRG vs Nifty 50 · {latestSessionDate})</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Maps JdK-style RS-Ratio (trend vs Nifty 50) against RS-Momentum (rate of leadership change) and 5D vs 20D turnover share shift
+            Maps JdK-style RS-Ratio (trend vs Nifty 50) against RS-Momentum (rate of leadership change) and 5D vs 20D turnover share shift. The 1W rank change is an estimate, not a recorded historical rank.
           </p>
         </div>
 
@@ -315,7 +315,7 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
                           <div className="font-mono tabular-nums text-[11px] text-slate-300">
                             1M: {pt.sectorReturn1mPct !== null ? `${pt.sectorReturn1mPct >= 0 ? '+' : ''}${pt.sectorReturn1mPct.toFixed(1)}%` : 'N/A'}
                             {' · '}
-                            Share: {pt.turnoverSharePct.toFixed(1)}%
+                            Share: {pt.turnoverSharePct === null ? 'N/A' : `${pt.turnoverSharePct.toFixed(1)}%`}
                             {pt.turnoverShareShiftPp !== null
                               ? ` (${pt.turnoverShareShiftPp >= 0 ? '+' : ''}${pt.turnoverShareShiftPp.toFixed(2)}pp)`
                               : ''}
@@ -353,7 +353,7 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
               </ResponsiveContainer>
             ) : (
               <div className="h-full flex items-center justify-center text-xs text-slate-500">
-                No sectors in {QUADRANT_LABEL[quadrantFilter as RrgQuadrant]} quadrant right now.
+                {quadrantFilter === 'ALL' ? 'RRG unavailable: insufficient aligned sector and Nifty 50 history.' : `No verified sectors in ${QUADRANT_LABEL[quadrantFilter]} quadrant right now.`}
               </div>
             )}
           </div>
@@ -364,7 +364,7 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
               <span className="mx-1.5" aria-hidden="true">·</span>
               <strong className="text-amber-700">Bottom-Right:</strong> Weakening
             </span>
-            <span>Bubble size = NSE turnover share %</span>
+            <span>Bubble size = NSE turnover share % (minimum marker if unavailable)</span>
           </div>
         </div>
 
@@ -373,7 +373,7 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
           <table className="w-full text-left border-collapse text-xs">
             <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
               <tr>
-                <th className="py-2.5 px-3 whitespace-nowrap">Rank / 1W Δ</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Rank / Est. 1W Δ</th>
                 <th className="py-2.5 px-3">Sector</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">RRG Phase</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">RS Ratio / Mom</th>
@@ -384,15 +384,9 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {sortedRows.map((sec) => {
-                const quad: RrgQuadrant =
-                  sec.rrgQuadrant ??
-                  (sec.regime === 'LEADING'
-                    ? 'LEADING'
-                    : sec.regime === 'IMPROVING'
-                      ? 'IMPROVING'
-                      : sec.regime === 'LAGGING'
-                        ? 'LAGGING'
-                        : 'WEAKENING');
+                const quad = typeof sec.rsRatio === 'number' && Number.isFinite(sec.rsRatio) &&
+                  typeof sec.rsMomentum === 'number' && Number.isFinite(sec.rsMomentum)
+                  ? sec.rrgQuadrant : undefined;
                 const delta = sec.rankDelta ?? null;
                 const shift = sec.turnoverShareShiftPp ?? null;
                 const ret1m = sec.sectorReturn1mPct ?? null;
@@ -440,8 +434,8 @@ export const SectorRrgChart: React.FC<SectorRrgChartProps> = ({
                         <span className="font-mono tabular-nums text-slate-700">{sec.rotationScore}</span>
                       </div>
                     </td>
-                    <td className={`py-2 px-3 whitespace-nowrap ${QUADRANT_TEXT_CLASS[quad]}`}>
-                      {QUADRANT_LABEL[quad]}
+                    <td className={`py-2 px-3 whitespace-nowrap ${quad ? QUADRANT_TEXT_CLASS[quad] : "text-slate-500"}`}>
+                      {quad ? QUADRANT_LABEL[quad] : 'N/A'}
                     </td>
                     <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap text-slate-700">
                       {typeof sec.rsRatio === 'number' ? sec.rsRatio.toFixed(1) : '—'}

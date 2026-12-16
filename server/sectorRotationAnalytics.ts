@@ -4,7 +4,9 @@ import type {
   ScreenerRow,
   SectorSentimentItem,
 } from '../src/types/trading.ts';
-import type { NiftyBenchmarkBar } from './niftyRelativeStrength.ts';
+import { normalizeNiftyBenchmarkBars, type NiftyBenchmarkBar } from './niftyRelativeStrength.ts';
+import { normalizeSeriesCode } from './deliveryClassifier.ts';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 
 export interface SectorIndexMapping {
   indexName: string;
@@ -86,198 +88,123 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
   const { sectors, rowsBySector, historyBySymbol, niftyBenchmarkBars = [] } = params;
   if (sectors.length === 0) return [];
 
-  // Build benchmark daily close map from Nifty bars if available
-  const niftyCloseByDate = new Map<string, number>();
-  for (const bar of niftyBenchmarkBars) {
-    if (bar?.date && typeof bar.close === 'number' && Number.isFinite(bar.close) && bar.close > 0) {
-      niftyCloseByDate.set(bar.date, bar.close);
+  const calendar = Array.from(new Set(
+    params.expectedMarketSessionDates ?? Array.from(historyBySymbol.values()).flatMap(h => h.map(p => p.date))
+  )).filter(isValidIsoCalendarDateFast).sort().slice(-45);
+  const calendarSet = new Set(calendar);
+  const niftyCloseByDate = new Map(normalizeNiftyBenchmarkBars(niftyBenchmarkBars)
+    .filter(bar => calendarSet.has(bar.date)).map(bar => [bar.date, bar.close]));
+
+  type DailyStats = { retSum: number; retCount: number; turnoverCr: number };
+  type Observation = { date: string; dailyRet: number; turnoverCr: number };
+  const sectorDailyStats = new Map<string, Map<string, DailyStats>>();
+  const universeDailyStats = new Map<string, DailyStats>();
+  const allSeenSymbols = new Set<string>();
+  const observationsBySymbol = new Map<string, Observation[]>();
+  const positive = (n: number | null): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+  function observations(r: ScreenerRow): Observation[] {
+    const sym = r.symbol.trim().toUpperCase();
+    const series = normalizeSeriesCode(r.series);
+    const key = sym + ':' + series;
+    const cached = observationsBySymbol.get(key);
+    if (cached) return cached;
+    const result: Observation[] = [];
+    observationsBySymbol.set(key, result);
+    if (!['EQ', 'BE', 'BZ'].includes(series)) return result;
+    const byDate = new Map<string, DailyBhavRow>();
+    const conflicts = new Set<string>();
+    for (const row of historyBySymbol.get(sym) ?? []) {
+      if (!calendarSet.has(row.date)) continue;
+      const prev = byDate.get(row.date);
+      if (!prev) byDate.set(row.date, row);
+      else if (normalizeSeriesCode(prev.series) !== normalizeSeriesCode(row.series) ||
+          prev.prevClose !== row.prevClose || prev.close !== row.close ||
+          prev.volume !== row.volume || prev.trades !== row.trades ||
+          prev.turnoverLacs !== row.turnoverLacs) conflicts.add(row.date);
     }
+    for (const date of calendar) {
+      const pt = byDate.get(date);
+      if (!pt || conflicts.has(date) || normalizeSeriesCode(pt.series) !== series ||
+          !positive(pt.prevClose) || !positive(pt.close) || !positive(pt.volume) ||
+          (pt.trades !== null && !positive(pt.trades)) || !positive(pt.turnoverLacs)) continue;
+      result.push({ date, dailyRet: clamp((pt.close - pt.prevClose) / pt.prevClose, -0.25, 0.25),
+        turnoverCr: pt.turnoverLacs / 100 });
+    }
+    return result;
   }
 
-  // Aggregate daily return & turnover across all universe stocks & per sector
-  const sectorDailyStats = new Map<
-    string,
-    Map<string, { retSum: number; retCount: number; turnoverCr: number }>
-  >();
-  const universeDailyStats = new Map<string, { retSum: number; retCount: number; turnoverCr: number }>();
+  function add(map: Map<string, DailyStats>, pt: Observation): void {
+    const agg = map.get(pt.date) ?? { retSum: 0, retCount: 0, turnoverCr: 0 };
+    agg.retSum += pt.dailyRet;
+    agg.retCount++;
+    agg.turnoverCr += pt.turnoverCr;
+    map.set(pt.date, agg);
+  }
 
   for (const secItem of sectors) {
-    const secRows = rowsBySector.get(secItem.sector) ?? [];
-    const seenSym = new Set<string>();
-    let secDateMap = sectorDailyStats.get(secItem.sector);
-    if (!secDateMap) {
-      secDateMap = new Map();
-      sectorDailyStats.set(secItem.sector, secDateMap);
-    }
-
-    for (const r of secRows) {
+    const secDateMap = new Map<string, DailyStats>();
+    sectorDailyStats.set(secItem.sector, secDateMap);
+    const seen = new Set<string>();
+    for (const r of rowsBySector.get(secItem.sector) ?? []) {
       const sym = r.symbol.trim().toUpperCase();
-      if (!sym || seenSym.has(sym)) continue;
-      seenSym.add(sym);
-      const hist = historyBySymbol.get(sym);
-      if (!hist || hist.length === 0) continue;
-
-      const recentHist = hist.slice(-45);
-      for (let i = 0; i < recentHist.length; i++) {
-        const pt = recentHist[i];
-        if (!pt?.date) continue;
-        const prev = i > 0 ? recentHist[i - 1] : null;
-        const baseClose =
-          pt.prevClose && pt.prevClose > 0
-            ? pt.prevClose
-            : prev?.close && prev.close > 0
-              ? prev.close
-              : null;
-        const dailyRet =
-          baseClose !== null && pt.close !== null && pt.close > 0
-            ? clamp((pt.close - baseClose) / baseClose, -0.25, 0.25)
-            : null;
-        const toCr =
-          pt.turnoverLacs !== null && Number.isFinite(pt.turnoverLacs) && pt.turnoverLacs >= 0
-            ? pt.turnoverLacs / 100
-            : 0;
-
-        const secAgg = secDateMap.get(pt.date) ?? { retSum: 0, retCount: 0, turnoverCr: 0 };
-        if (dailyRet !== null) {
-          secAgg.retSum += dailyRet;
-          secAgg.retCount += 1;
-        }
-        secAgg.turnoverCr += toCr;
-        secDateMap.set(pt.date, secAgg);
-      }
-    }
-  }
-
-  // Build universe daily totals using deduplicated symbols across all rows
-  const allSeenSymbols = new Set<string>();
-  for (const rows of rowsBySector.values()) {
-    for (const r of rows) {
-      const sym = r.symbol.trim().toUpperCase();
-      if (!sym || allSeenSymbols.has(sym)) continue;
+      if (!sym || seen.has(sym)) continue;
+      seen.add(sym);
+      const firstUniverse = !allSeenSymbols.has(sym);
       allSeenSymbols.add(sym);
-      const hist = historyBySymbol.get(sym);
-      if (!hist || hist.length === 0) continue;
-      const recentHist = hist.slice(-45);
-      for (let i = 0; i < recentHist.length; i++) {
-        const pt = recentHist[i];
-        if (!pt?.date) continue;
-        const prev = i > 0 ? recentHist[i - 1] : null;
-        const baseClose =
-          pt.prevClose && pt.prevClose > 0
-            ? pt.prevClose
-            : prev?.close && prev.close > 0
-              ? prev.close
-              : null;
-        const dailyRet =
-          baseClose !== null && pt.close !== null && pt.close > 0
-            ? clamp((pt.close - baseClose) / baseClose, -0.25, 0.25)
-            : null;
-        const toCr =
-          pt.turnoverLacs !== null && Number.isFinite(pt.turnoverLacs) && pt.turnoverLacs >= 0
-            ? pt.turnoverLacs / 100
-            : 0;
-        const uAgg = universeDailyStats.get(pt.date) ?? { retSum: 0, retCount: 0, turnoverCr: 0 };
-        if (dailyRet !== null) {
-          uAgg.retSum += dailyRet;
-          uAgg.retCount += 1;
-        }
-        uAgg.turnoverCr += toCr;
-        universeDailyStats.set(pt.date, uAgg);
+      for (const pt of observations(r)) {
+        add(secDateMap, pt);
+        if (firstUniverse) add(universeDailyStats, pt);
       }
     }
   }
 
-  const orderedDates = Array.from(universeDailyStats.keys())
-    .filter((d) => (universeDailyStats.get(d)?.retCount ?? 0) >= 5)
-    .sort((a, b) => a.localeCompare(b));
-
-  // Build continuous 100-based cumulative benchmark index aligned to orderedDates.
-  // Keeping a single normalized scale avoids huge RS jumps when an NSE session
-  // (e.g., Diwali Muhurat trading) is present in Bhavcopy but absent from Yahoo Nifty bars.
-  const benchIndexByDate = new Map<string, number>();
-  let benchIdx = 100;
-  let prevNiftyClose: number | null = null;
-  let prevNiftyBench = 100;
-  for (let i = 0; i < orderedDates.length; i++) {
-    const d = orderedDates[i];
-    const niftyClose = niftyCloseByDate.get(d);
-    if (i === 0) {
-      benchIndexByDate.set(d, benchIdx);
-      if (niftyClose !== undefined) {
-        prevNiftyClose = niftyClose;
-        prevNiftyBench = benchIdx;
-      }
-      continue;
-    }
-
-    if (niftyClose !== undefined && prevNiftyClose !== null && prevNiftyClose > 0) {
-      const ratio = clamp(niftyClose / prevNiftyClose, 0.5, 1.5);
-      benchIdx = prevNiftyBench * ratio;
-      prevNiftyClose = niftyClose;
-      prevNiftyBench = benchIdx;
-    } else {
-      const u = universeDailyStats.get(d);
-      const avgRet = u && u.retCount > 0 ? clamp(u.retSum / u.retCount, -0.25, 0.25) : 0;
-      benchIdx = benchIdx * (1 + avgRet);
-      if (niftyClose !== undefined) {
-        prevNiftyClose = niftyClose;
-        prevNiftyBench = benchIdx;
-      }
-    }
-    benchIndexByDate.set(d, benchIdx);
+  // Keep only a contiguous suffix ending on the latest expected market session.
+  // Missing sessions must not shorten a 20-session window or turn stale RRG into current RRG.
+  function contiguousTail(valid: (date: string) => boolean): string[] {
+    let start = calendar.length;
+    while (start > 0 && valid(calendar[start - 1])) start--;
+    return calendar.slice(start);
   }
 
   // First pass: compute RRG metrics, turnover share & shift, 1M return, and 1W-ago score proxy
   const enrichedPreRank = sectors.map((sec) => {
     const mapping = mapSectorToNseIndex(sec.sector);
     const secDates = sectorDailyStats.get(sec.sector);
-    const validDates = orderedDates.filter((d) => {
-      const stat = secDates?.get(d);
-      return Boolean(stat && stat.retCount >= 1 && benchIndexByDate.has(d));
-    });
-
-    // Turnover share 5D vs 20D
-    const toShares: number[] = [];
-    for (const d of validDates.slice(-20)) {
-      const sTo = secDates?.get(d)?.turnoverCr ?? 0;
-      const uTo = universeDailyStats.get(d)?.turnoverCr ?? 0;
-      if (uTo > 0) {
-        toShares.push((sTo / uTo) * 100);
-      }
-    }
-    const share5d =
-      toShares.length >= 3
-        ? toShares.slice(-5).reduce((a, b) => a + b, 0) / Math.min(5, toShares.length)
-        : null;
-    const share20d =
-      toShares.length >= 10 ? toShares.reduce((a, b) => a + b, 0) / toShares.length : null;
+    const validDates = contiguousTail(date =>
+      (universeDailyStats.get(date)?.retCount ?? 0) >= 5 &&
+      (secDates?.get(date)?.retCount ?? 0) >= 1
+    );
+    const toShares = validDates.slice(-20).map(date =>
+      secDates!.get(date)!.turnoverCr / universeDailyStats.get(date)!.turnoverCr * 100
+    );
+    const share5d = toShares.length >= 5
+      ? toShares.slice(-5).reduce((a, b) => a + b, 0) / 5 : null;
+    const share20d = toShares.length >= 20
+      ? toShares.reduce((a, b) => a + b, 0) / 20 : null;
     const turnoverSharePct = share5d !== null ? round2(share5d) : null;
-    const turnoverShareShiftPp =
-      share5d !== null && share20d !== null ? round2(share5d - share20d) : null;
+    const turnoverShareShiftPp = share5d !== null && share20d !== null
+      ? round2(share5d - share20d) : null;
 
-    // Build sector synthetic price index & RS vs benchmark
+    // Sector return is independent of benchmark availability.
     let secIdx = 100;
-    const series: Array<{ date: string; secIdx: number; rs: number }> = [];
-    for (const d of validDates) {
-      const stat = secDates!.get(d)!;
-      const avgRet = stat.retCount > 0 ? stat.retSum / stat.retCount : 0;
-      secIdx = secIdx * (1 + avgRet);
-      const bench = benchIndexByDate.get(d) || 100;
-      series.push({
-        date: d,
-        secIdx,
-        rs: (secIdx / bench) * 100,
-      });
-    }
+    const sectorSeries = validDates.map(date => {
+      const stat = secDates!.get(date)!;
+      secIdx *= 1 + stat.retSum / stat.retCount;
+      return { date, secIdx };
+    });
+    const sectorReturn1mPct = sectorSeries.length >= 21
+      ? round2((sectorSeries[sectorSeries.length - 1].secIdx /
+          sectorSeries[sectorSeries.length - 21].secIdx - 1) * 100) : null;
 
-    let sectorReturn1mPct: number | null = null;
-    if (series.length >= 21) {
-      const base20 = series[series.length - 21].secIdx;
-      const curr = series[series.length - 1].secIdx;
-      if (base20 > 0) {
-        sectorReturn1mPct = round2(((curr - base20) / base20) * 100);
-      }
-    }
+    // Use actual Nifty closes only, never a universe proxy or invented missing day.
+    // The latest ratio/momentum needs 20/25 consecutive paired observations.
+    const benchmarkDates = new Set(contiguousTail(date =>
+      validDates.includes(date) && niftyCloseByDate.has(date)
+    ));
+    const series = sectorSeries.filter(pt => benchmarkDates.has(pt.date)).map(pt => ({
+      ...pt, rs: pt.secIdx / niftyCloseByDate.get(pt.date)! * 100,
+    }));
 
     // Compute RRG RS-Ratio and RS-Momentum series
     const rsVals = series.map((s) => s.rs);
@@ -314,16 +241,10 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
 
     const latestRatio = rsRatioSeries[rsRatioSeries.length - 1] ?? null;
     const latestMom = rsMomentumSeries[rsMomentumSeries.length - 1] ?? null;
-    const rrgQuadrant: RrgQuadrant =
+    const rrgQuadrant: RrgQuadrant | undefined =
       latestRatio !== null && latestMom !== null
         ? classifyRrgQuadrant(latestRatio, latestMom)
-        : sec.regime === 'LEADING'
-          ? 'LEADING'
-          : sec.regime === 'IMPROVING'
-            ? 'IMPROVING'
-            : sec.regime === 'NEUTRAL'
-              ? 'WEAKENING'
-              : 'LAGGING';
+        : undefined;
 
     // 1W-ago score estimate for rankDelta using prior5dReturnPct and prior delivery shift
     const priorNorm5d =
