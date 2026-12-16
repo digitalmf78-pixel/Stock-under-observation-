@@ -130,6 +130,7 @@ test('interim statements use matching March annual evidence without changing qua
     officialFilingUrl:'https://nsearchives.nseindia.com/interim.xml' };
   const interimXml = xml.replaceAll('01-01','07-01').replaceAll('03-31','09-30');
   const received: string[] = [];
+  let interimBody = interimXml;
   try {
     process.chdir(dir);
     fs.mkdirSync('data/research',{recursive:true});
@@ -138,7 +139,7 @@ test('interim statements use matching March annual evidence without changing qua
       const url = String(input);
       if (url.includes('bseindia.com')) return Response.json({});
       received.push(url);
-      return new Response(url === interim.officialFilingUrl ? interimXml : xml);
+      return new Response(url === interim.officialFilingUrl ? interimBody : xml);
     };
     const record = await fetchTrustedIndianFundamentals('INTERIM', [
       interim, {...annual, filingDescription:'Standalone', officialFilingUrl:'https://nsearchives.nseindia.com/stand.xml'}, annual
@@ -152,6 +153,44 @@ test('interim statements use matching March annual evidence without changing qua
     assert.equal(record.metricEvidence?.rocePct?.sourceUrl,annual.officialFilingUrl);
     assert.equal(record.bseResultStatus,'NO_DATED_EPS');
     assert.equal(auditSevenMetricProfile(record).availabilityStatus,'COMPLETE');
+
+    // A full-year context ending at the interim date may contain only one metric.
+    // Keep that metric (including zero) and its own evidence while filling the other.
+    const fullYearInterim = interimXml.replace('2025-04-01', '2025-10-01');
+    const cases = [
+      {
+        body: fullYearInterim.replace(fact('CashFlowsFromUsedInOperatingActivities','fy',50000000), '')
+          .replace(fact('ReturnOnCapitalEmployed','fy',18,'pct'), fact('ReturnOnCapitalEmployed','fy',0,'pct')),
+        roce: 0, cash: 50000000, roceFiling: interim, cashFiling: annual, fetchAnnual: true,
+      },
+      {
+        body: fullYearInterim.replace(fact('ReturnOnCapitalEmployed','fy',18,'pct'), '')
+          .replace(fact('CashFlowsFromUsedInOperatingActivities','fy',50000000), fact('CashFlowsFromUsedInOperatingActivities','fy',-100)),
+        roce: 18, cash: -100, roceFiling: annual, cashFiling: interim, fetchAnnual: true,
+      },
+      {
+        body: fullYearInterim,
+        roce: 18, cash: 50000000, roceFiling: interim, cashFiling: interim, fetchAnnual: false,
+      },
+    ];
+    for (const scenario of cases) {
+      received.length = 0;
+      interimBody = scenario.body;
+      const partial = await fetchTrustedIndianFundamentals('INTERIM', [interim, annual], {
+        forceRefresh:true, loadSecondary:async()=>({
+          symbol:'INTERIM', reportingBasis:'CONSOLIDATED', financialPeriodEnd:interim.financialPeriodEnd,
+        } as IndianFundamentalsPayload),
+      });
+      assert.deepEqual(received, scenario.fetchAnnual
+        ? [interim.officialFilingUrl, annual.officialFilingUrl] : [interim.officialFilingUrl]);
+      assert.equal(partial.rocePct, scenario.roce);
+      assert.equal(partial.operatingCashFlowInr, scenario.cash);
+      assert.equal(partial.financialPeriodEnd, interim.financialPeriodEnd);
+      assert.equal(partial.metricEvidence?.rocePct?.period, scenario.roceFiling.financialPeriodEnd);
+      assert.equal(partial.metricEvidence?.rocePct?.sourceUrl, scenario.roceFiling.officialFilingUrl);
+      assert.equal(partial.metricEvidence?.operatingCashFlowInr?.period, scenario.cashFiling.financialPeriodEnd);
+      assert.equal(partial.metricEvidence?.operatingCashFlowInr?.sourceUrl, scenario.cashFiling.officialFilingUrl);
+    }
   } finally {
     globalThis.fetch = original;
     process.chdir(cwd);

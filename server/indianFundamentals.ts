@@ -2199,10 +2199,11 @@ export async function fetchTrustedIndianFundamentals(
   // Use only the preceding March year-end for an Indian interim quarter, retaining
   // that filing's own URL and period. Never substitute a quarterly or YTD amount.
   let annual = eligibleXbrl ? xbrl?.annual : undefined;
-  let annualFiling = chosenFiling;
+  const annualKeys = ['rocePct', 'operatingCashFlowInr'] as const;
+  const annualFilings = { rocePct: chosenFiling, operatingCashFlowInr: chosenFiling };
   if (eligibleXbrl && chosenFiling && xbrl &&
       /^(\d{4})-(06-30|09-30|12-31)$/.test(xbrlPeriod) &&
-      annual?.rocePct == null && annual?.operatingCashFlowInr == null) {
+      annualKeys.some(key => annual?.[key] == null)) {
     const yearEnd = xbrlPeriod.slice(0, 4) + '-03-31';
     const prior = orderedXbrlFilings.find(f =>
       f.symbol?.trim().toUpperCase() === sym && f.financialPeriodEnd === yearEnd &&
@@ -2215,8 +2216,14 @@ export async function fetchTrustedIndianFundamentals(
     if (prior) {
       const report = await fetchAndParseNseXbrl(prior).catch(() => null);
       if (report?.periodEnd === yearEnd && report.basis === desiredBasis && report.annual) {
-        annual = report.annual;
-        annualFiling = prior;
+        // Fill only missing metrics; retain the original value and its evidence.
+        annual = { rocePct: annual?.rocePct ?? null, operatingCashFlowInr: annual?.operatingCashFlowInr ?? null };
+        for (const key of annualKeys) {
+          if (annual[key] == null && report.annual[key] != null) {
+            annual[key] = report.annual[key];
+            annualFilings[key] = prior;
+          }
+        }
       }
     }
   }
@@ -2228,9 +2235,10 @@ export async function fetchTrustedIndianFundamentals(
     ...(scr?.metricEvidence ?? {}),
   };
 
-  if (annual && annualFiling && xbrl) {
-    for (const key of ['rocePct', 'operatingCashFlowInr'] as const) {
-      if (annual[key] === null) continue;
+  if (annual && xbrl) {
+    for (const key of annualKeys) {
+      const annualFiling = annualFilings[key];
+      if (annual[key] == null || !annualFiling) continue;
       metricEvidence[key] = {
         period: annualFiling.financialPeriodEnd || xbrlPeriod, periodType: 'ANNUAL', source: 'NSE XBRL',
         sourceUrl: annualFiling.officialFilingUrl,
