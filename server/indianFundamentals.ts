@@ -1996,15 +1996,22 @@ export function selectLatestEpsSource(
 
   const selected = valid[0];
   if (!selected) return null;
+  const currentPeriod = selected.epsCurrPeriod || selected.period;
+  const previousPeriod = selected.epsPrevPeriod;
+  const previousMs = /^\d{4}-\d{2}-\d{2}$/.test(previousPeriod)
+    ? Date.parse(`${previousPeriod}T00:00:00Z`) : NaN;
+  const days = (Date.parse(`${currentPeriod}T00:00:00Z`) - previousMs) / 86400000;
+  // EPS valuation and turnaround compare Q to Q-1, not the YoY quarter.
+  // Use the same adjacent-quarter interval as the NSE XBRL parser.
+  const validPrevious = Number.isFinite(previousMs) &&
+    new Date(previousMs).toISOString().slice(0, 10) === previousPeriod &&
+    days >= 80 && days <= 115 &&
+    selected.epsPrev !== null && Number.isFinite(selected.epsPrev);
   return {
     ...selected,
-    epsPrev: selected.epsPrev !== null && Number.isFinite(selected.epsPrev)
-      ? selected.epsPrev
-      : null,
-    epsCurrPeriod: selected.epsCurrPeriod || selected.period,
-    epsPrevPeriod: /^\d{4}-\d{2}-\d{2}$/.test(selected.epsPrevPeriod)
-      ? selected.epsPrevPeriod
-      : '',
+    epsPrev: validPrevious ? selected.epsPrev : null,
+    epsCurrPeriod: currentPeriod,
+    epsPrevPeriod: validPrevious ? previousPeriod : '',
   };
 }
 
