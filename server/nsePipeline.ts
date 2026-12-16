@@ -7325,7 +7325,9 @@ export class NsePipelineEngine {
     this.ensureLoaded();
     const sums = new Map<string, { sum: number; count: number }>();
     const marketDates = this.getExpectedMarketSessionDates();
-    const refDate = this.getAuditRefDateIso();
+    // Use the expected completed EOD session, not today's calendar date.
+    // A missing expected archive still fails closed; weekends do not erase returns.
+    const refDate = marketDates[marketDates.length - 1] ?? '';
     const unavailableDates = this.getTurnoverSessionEvidence().unavailableSessionDates;
     for (const r of deduplicateBreadthRows(this.screenerRows)) {
       const sec = (r.providerSector || '').trim();
