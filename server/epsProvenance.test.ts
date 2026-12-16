@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { mergeEpsFieldProvenance } from './epsProvenance.ts';
+import { mergeEpsFieldProvenance, mergeQuarterlyEpsPair } from './epsProvenance.ts';
 import type { EpsFieldProvenance } from '../src/types/trading.ts';
 
 const previous: EpsFieldProvenance = {
@@ -40,5 +40,50 @@ describe('EPS field provenance merge', () => {
 
   it('does not misattribute a new value to the previous source when incoming provenance is missing', () => {
     assert.equal(mergeEpsFieldProvenance(true, undefined, true, previous), undefined);
+  });
+});
+
+describe('quarterly EPS cache pair integrity', () => {
+  const existing = {
+    epsCurr: 8, epsCurrPeriod: '2026-06-30', epsCurrProvenance: previous,
+    epsPrev: 5, epsPrevPeriod: '2026-03-31',
+    epsPrevProvenance: { ...previous, reportingPeriod: '2026-03-31' },
+  };
+
+  it('does not resurrect old prior EPS after a new current quarter rejects its comparison', () => {
+    const result = mergeQuarterlyEpsPair({
+      epsCurr: 10, epsCurrPeriod: '2026-09-30', epsCurrProvenance: incoming,
+      epsPrev: null, epsPrevPeriod: '',
+    }, existing);
+    assert.equal(result.epsCurr, 10);
+    assert.equal(result.epsPrev, null);
+    assert.equal(result.epsPrevPeriod, '');
+    assert.equal(result.epsPrevProvenance, undefined);
+  });
+
+  it('retains a valid existing pair together if the incoming current EPS is unavailable', () => {
+    const result = mergeQuarterlyEpsPair({ epsCurr: null, epsPrev: 99 }, existing);
+    assert.equal(result.epsCurr, 8);
+    assert.equal(result.epsPrev, 5);
+    assert.equal(result.epsCurrProvenance?.status, 'RETAINED');
+    assert.equal(result.epsPrevProvenance?.status, 'RETAINED');
+  });
+
+  it('rejects cached non-adjacent periods and cross-source provenance', () => {
+    assert.equal(mergeQuarterlyEpsPair({}, { ...existing, epsPrevPeriod: '2025-06-30' }).epsPrev, null);
+    assert.equal(mergeQuarterlyEpsPair({}, {
+      ...existing, epsPrevProvenance: { ...existing.epsPrevProvenance, source: 'NSE XBRL' },
+    }).epsPrev, null);
+  });
+
+  it('keeps a valid incoming pair and its zero or negative values', () => {
+    const result = mergeQuarterlyEpsPair({
+      epsCurr: 0, epsCurrPeriod: '2026-09-30', epsCurrProvenance: incoming,
+      epsPrev: -3, epsPrevPeriod: '2026-06-30',
+      epsPrevProvenance: { ...incoming, reportingPeriod: '2026-06-30' },
+    }, existing);
+    assert.equal(result.epsCurr, 0);
+    assert.equal(result.epsPrev, -3);
+    assert.equal(result.epsPrevProvenance?.source, 'NSE XBRL');
   });
 });
