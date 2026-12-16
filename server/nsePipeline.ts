@@ -699,6 +699,7 @@ export class NsePipelineEngine {
       auditBhavcopyArchiveContinuity({
         rootDir: this.getRootDir(),
         referenceIsoDate: this.engineOptions.referenceIsoDate,
+        replayCutoff: this.engineOptions.replaySeriesMode ? this.engineOptions.referenceIsoDate : undefined,
         asOfEodClosed: this.engineOptions.asOfEodClosed,
         minRows: this.engineOptions.minRows,
         minSessions: this.engineOptions.minSessions,
@@ -4278,6 +4279,7 @@ export class NsePipelineEngine {
     const audit = auditBhavcopyArchiveContinuity({
       rootDir: root,
       referenceIsoDate: this.engineOptions.referenceIsoDate,
+      replayCutoff: this.engineOptions.replaySeriesMode ? this.engineOptions.referenceIsoDate : undefined,
       asOfEodClosed: this.engineOptions.asOfEodClosed,
       minRows: this.engineOptions.minRows,
       minSessions: this.engineOptions.minSessions,
@@ -4305,6 +4307,7 @@ export class NsePipelineEngine {
     const audit = await auditBhavcopyArchiveContinuityAsync({
       rootDir: root,
       referenceIsoDate: this.engineOptions.referenceIsoDate,
+      replayCutoff: this.engineOptions.replaySeriesMode ? this.engineOptions.referenceIsoDate : undefined,
       asOfEodClosed: this.engineOptions.asOfEodClosed,
       minRows: this.engineOptions.minRows,
       minSessions: this.engineOptions.minSessions,

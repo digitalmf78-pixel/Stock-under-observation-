@@ -3818,3 +3818,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Repository-wide open-PR search returned zero open PRs at this checkpoint. This supersedes earlier ledger wording that described PR #87 and PR #89 as awaiting merge.
 - No code, tests, selection rules, formulas, thresholds, data, or runtime settings changed in this reconciliation.
 - Module 12 remains IN_PROGRESS. Frozen paired recommendation replay, complete offline/process-wide network isolation evidence, Reload-button-to-GitHub-run correlation, and deployed Google AI Studio runtime/configuration readiness remain OPEN. Do not infer these gates from PR closure or standard CI success.
+
+### Module 12 — local filing, replay and dispatch verification (2026-12-16)
+
+- Base commit `7781a7a`. Replay excludes later dated Bhavcopies in both archive loaders. Unfiltered archive operations retain their existing behavior. Empty scored pools are marked inconclusive.
+- Exact XBRL tags avoid using profit from continuing operations as total PAT. Zero leverage requires both current and noncurrent borrowings to be explicitly zero. Paired growth uses matching quarters, company, reporting basis and INR facts. A missing reported ROCE may be derived from a full March year using 100 × (PBT + finance costs) / (closing assets − current liabilities). Metric evidence identifies this calculation.
+- In the 11 December liquidity cohort, 999 of 1,168 symbols had verified index links covering September 2026, September 2025 and March 2026 on a common basis. This measures index coverage only.
+- In a separate temporary cache, replayed nine NSE consolidated XML files for INFY, TCS and HCLTECH through the refresh path with external requests disabled. Each passed six checks, with Debt/Equity blocked. Derived ROCE percentages were 38.99, 54.93 and 27.21 respectively. The remaining 1,165 profiles were not refreshed. This experiment is separate from the frozen repository replay. No market data committed.
+- Dispatch requests GitHub run details and accepts legacy 204 responses without claiming persistence. The public AI Studio deployment reported 222 validated sessions through 15 December, with startup still warming up. No authenticated Reload was triggered.
+- Status remains IN_PROGRESS pending full V3 replay with frozen external dependencies, authenticated Reload correlation, archive outcome and deployment verification. No change to the four-of-seven requirement.

@@ -4,6 +4,7 @@ export interface BhavcopyArchiveDispatchResult {
   status: BhavcopyArchiveDispatchStatus;
   message: string;
   workflowUrl?: string;
+  runId?: number;
 }
 
 export interface BhavcopyArchiveDispatchOptions {
@@ -76,14 +77,23 @@ export async function dispatchBhavcopyArchiveWorkflow(
         'X-GitHub-Api-Version': '2022-11-28',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ ref }),
+      body: JSON.stringify({ ref, return_run_details: true }),
       signal: AbortSignal.timeout(12_000),
     });
 
-    if (response.status === 204) {
+    if (response.status === 200 || response.status === 204) {
+      const payload = response.status === 200 ? await response.json().catch(() => null) : null;
+      const runId: unknown = payload?.workflow_run_id;
+      if (typeof runId === 'number' && Number.isSafeInteger(runId) && runId > 0) {
+        const workflowUrl = `https://github.com/${repository}/actions/runs/${runId}`;
+        return {
+          status: 'TRIGGERED', runId, workflowUrl,
+          message: `GitHub archive run #${runId} queued. Storage unconfirmed. ${workflowUrl}`,
+        };
+      }
       return {
         status: 'TRIGGERED',
-        message: 'GitHub archive sync queued. Validated Bhavcopy CSV files will be committed to the repository after the workflow completes.',
+        message: 'GitHub archive sync queued. Run ID unavailable. Storage unconfirmed.',
         workflowUrl: `https://github.com/${repository}/actions/workflows/${workflow}`,
       };
     }

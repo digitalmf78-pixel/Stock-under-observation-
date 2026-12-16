@@ -1415,6 +1415,7 @@ export function auditBhavcopyArchiveContinuity(options?: {
   minRows?: number;
   recentLookbackCalendarDays?: number;
   useValidationCache?: boolean;
+  replayCutoff?: string;
 }): BhavcopyArchiveAudit {
   const rootDir = options?.rootDir ?? process.cwd();
   const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
@@ -1445,8 +1446,9 @@ export function auditBhavcopyArchiveContinuity(options?: {
       }
       if (!isRegularFile) continue;
 
-      filenameCount++;
       const parsedIso = parseBhavcopyFilenameDate(f);
+      if (parsedIso && options?.replayCutoff && parsedIso > options.replayCutoff) continue;
+      filenameCount++;
       if (!parsedIso) {
         const looksDuplicate = /\(\d+\)|copy|dup|\.bak/i.test(f);
         if (looksDuplicate) {
@@ -1520,6 +1522,7 @@ export async function auditBhavcopyArchiveContinuityAsync(options?: {
   minRows?: number;
   recentLookbackCalendarDays?: number;
   useValidationCache?: boolean;
+  replayCutoff?: string;
 }): Promise<BhavcopyArchiveAudit> {
   const rootDir = options?.rootDir ?? process.cwd();
   const deliveryDir = options?.deliveryDir ?? path.join(rootDir, 'data', 'cache', 'delivery');
@@ -1550,8 +1553,9 @@ export async function auditBhavcopyArchiveContinuityAsync(options?: {
       }
       if (!isRegularFile) continue;
 
-      filenameCount++;
       const parsedIso = parseBhavcopyFilenameDate(f);
+      if (parsedIso && options?.replayCutoff && parsedIso > options.replayCutoff) continue;
+      filenameCount++;
       if (!parsedIso) {
         const looksDuplicate = /\(\d+\)|copy|dup|\.bak/i.test(f);
         if (looksDuplicate) {

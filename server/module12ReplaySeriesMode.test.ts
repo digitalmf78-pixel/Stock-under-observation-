@@ -44,3 +44,22 @@ test('Module 12 replay mode changes only the selected-series row boundary', () =
   assert.deepEqual(invoke(selectedMode).map((row) => row.series), ['EQ']);
   assert.deepEqual(invoke(mixedMode).map((row) => row.series), ['EQ', 'BE']);
 });
+
+test('both archive loaders exclude post-cutoff filenames only for replay', async t => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const os = await import('node:os');
+  const {auditBhavcopyArchiveContinuity, auditBhavcopyArchiveContinuityAsync} = await import('./liveFetcher.ts');
+  const deliveryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-cutoff-'));
+  t.after(() => fs.rmSync(deliveryDir, {recursive: true, force: true}));
+  for (const date of ['11122026', '14122026']) {
+    fs.writeFileSync(path.join(deliveryDir, `sec_bhavdata_full_${date}.csv`), 'bad data');
+  }
+  const options = {deliveryDir, referenceIsoDate: '2026-12-11', asOfEodClosed: true, useValidationCache: false};
+  for (const audit of [auditBhavcopyArchiveContinuity, auditBhavcopyArchiveContinuityAsync]) {
+    assert.equal((await audit(options)).filenameCount, 2);
+    const result = await audit({...options, replayCutoff: options.referenceIsoDate});
+    assert.equal(result.filenameCount, 1);
+    assert.equal(result.invalidFiles[0].filename, 'sec_bhavdata_full_11122026.csv');
+  }
+});
