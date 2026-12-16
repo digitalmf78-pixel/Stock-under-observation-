@@ -2304,7 +2304,9 @@ export async function fetchTrustedIndianFundamentals(
     const prior = orderedXbrlFilings.find(f =>
       f.symbol?.trim().toUpperCase() === sym && f.financialPeriodEnd === yearEnd &&
       f.filingDescription.toUpperCase().includes(desiredBasis) &&
-      verifiedArchive(f, toIstDateIso()) &&
+      (verifiedArchive(f, toIstDateIso()) ||
+        (f.publicationDateStatus === 'KNOWN' && /NSE/i.test(f.officialSource) &&
+          /^https:\/\/nsearchives\.nseindia\.com\/[\w.-]+\.xml$/i.test(f.officialFilingUrl))) &&
       f.officialFilingUrl !== chosenFiling.officialFilingUrl &&
       /^\d{4}-\d{2}-\d{2}$/.test(f.publicationDate) &&
       f.publicationDate >= yearEnd && f.publicationDate <= toIstDateIso()
