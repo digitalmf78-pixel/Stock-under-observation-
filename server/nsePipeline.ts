@@ -163,6 +163,7 @@ import type {
 } from '../src/types/trading.ts';
 
 import { enrichSectorSentimentWithRrgAndFlow } from './sectorRotationAnalytics.ts';
+import { selectSectorDeliveryObservations } from './sectorDeliveryEvidence.ts';
 import { loadCachedMarketAnnouncementsSnapshot } from './services/marketAnnouncementFeed.ts';
 import type {
   AnnouncementMaterialCategory,
@@ -5481,6 +5482,8 @@ export class NsePipelineEngine {
     };
 
     const unavailableSessionDates = this.getTurnoverSessionEvidence().unavailableSessionDates;
+    const unavailableSectorDates = new Set(unavailableSessionDates);
+    const sectorMarketDates = new Set(this.getExpectedMarketSessionDates());
 
     for (const r of list) {
       if (r.liquidityPass) liquidCount++;
@@ -5580,42 +5583,23 @@ export class NsePipelineEngine {
         });
       }
       if (hist && hist.length > 0) {
-        for (const pt of hist) {
-          if (!pt.date) continue;
-          const hasDelivPer =
-            pt.delivPer !== null &&
-            Number.isFinite(pt.delivPer) &&
-            pt.delivPer >= 0 &&
-            pt.delivPer <= 100;
-          const delivQty =
-            pt.delivQty !== null && Number.isFinite(pt.delivQty) && pt.delivQty >= 0
-              ? pt.delivQty
-              : 0;
-          const vol =
-            pt.volume !== null && Number.isFinite(pt.volume) && pt.volume >= 0
-              ? pt.volume
-              : 0;
-          const toCr =
-            pt.turnoverLacs !== null && Number.isFinite(pt.turnoverLacs) && pt.turnoverLacs >= 0
-              ? pt.turnoverLacs / 100
-              : 0;
-          const delivValCr = hasDelivPer ? toCr * ((pt.delivPer as number) / 100) : 0;
-
+        for (const pt of selectSectorDeliveryObservations(
+          hist, r.series, r.latestDate, sectorMarketDates, unavailableSectorDates
+        )) {
+          const delivValCr = (pt.turnoverLacs / 100) * (pt.delivPer / 100);
           const cur = sectorDelivByDate.get(pt.date);
           if (cur) {
-            if (hasDelivPer) {
-              cur.sum += pt.delivPer as number;
-              cur.count += 1;
-            }
-            cur.delivQtySum += delivQty;
-            cur.totalVolSum += vol;
+            cur.sum += pt.delivPer;
+            cur.count += 1;
+            cur.delivQtySum += pt.delivQty;
+            cur.totalVolSum += pt.volume;
             cur.delivValCrSum += delivValCr;
           } else {
             sectorDelivByDate.set(pt.date, {
-              sum: hasDelivPer ? (pt.delivPer as number) : 0,
-              count: hasDelivPer ? 1 : 0,
-              delivQtySum: delivQty,
-              totalVolSum: vol,
+              sum: pt.delivPer,
+              count: 1,
+              delivQtySum: pt.delivQty,
+              totalVolSum: pt.volume,
               delivValCrSum: delivValCr,
             });
           }
@@ -7340,15 +7324,19 @@ export class NsePipelineEngine {
   public getSector1mReturnMap(): Map<string, number> {
     this.ensureLoaded();
     const sums = new Map<string, { sum: number; count: number }>();
-    for (const r of this.screenerRows) {
+    const marketDates = this.getExpectedMarketSessionDates();
+    const refDate = this.getAuditRefDateIso();
+    const unavailableDates = this.getTurnoverSessionEvidence().unavailableSessionDates;
+    for (const r of deduplicateBreadthRows(this.screenerRows)) {
       const sec = (r.providerSector || '').trim();
       if (!sec) continue;
       const hist = this.historyBySymbol.get(r.symbol);
-      if (!hist) continue;
+      if (!hist || r.latestDate !== refDate) continue;
+      const traded = this.getTechnicalTradedHistory(hist, refDate, r.series, unavailableDates);
       const ret1m = calculateMarketAlignedReturnPct(
-        hist,
-        this.getExpectedMarketSessionDates(),
-        this.getAuditRefDateIso(),
+        traded,
+        marketDates,
+        refDate,
         20
       );
       // Do not stretch a 20-session return across missing/corrupt stock observations.
