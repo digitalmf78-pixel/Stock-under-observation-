@@ -58,6 +58,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
   const [delivery, setDelivery] = useState('ALL');
   const [activeHorizon, setActiveHorizon] = useState<SignalHorizonKey>('5D');
   const [rows, setRows] = useState<SignalLogEntry[]>([]);
+  const [observationTab, setObservationTab] = useState<'ALL_21D' | 'WAITING_ENTRY' | 'TRIGGERED_PL'>('ALL_21D');
   const [dates, setDates] = useState<string[]>([]);
   const [setups, setSetups] = useState<string[]>([]);
   const [total, setTotal] = useState(0);
@@ -109,6 +110,17 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
       controller.abort();
     };
   }, [q, date, setup, delivery, externalReloadSeq]);
+
+  const filteredRows = rows.filter((sig) => {
+    const isTriggered = sig.evalReturnPct !== null && sig.evalReturnPct >= 2.0;
+    if (observationTab === 'WAITING_ENTRY') {
+      return !isTriggered;
+    }
+    if (observationTab === 'TRIGGERED_PL') {
+      return isTriggered;
+    }
+    return true;
+  });
 
   const watchBucket: SignalHorizonBucketStats | null =
     summary?.watch?.horizons?.[activeHorizon] ?? null;
@@ -238,6 +250,44 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
         </div>
       )}
 
+      {/* Observation Tabs Bar */}
+      <div className="flex flex-wrap items-center gap-1.5 p-3 bg-white border border-slate-200 rounded-lg shadow-sm text-xs">
+        <span className="font-semibold text-slate-700 mr-1">Observation &amp; Entry Lifecycle:</span>
+        <button
+          type="button"
+          onClick={() => setObservationTab('ALL_21D')}
+          className={`px-3 py-1.5 font-semibold rounded-md transition-all ${
+            observationTab === 'ALL_21D'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          All Observations (21D) ({rows.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setObservationTab('WAITING_ENTRY')}
+          className={`px-3 py-1.5 font-semibold rounded-md transition-all ${
+            observationTab === 'WAITING_ENTRY'
+              ? 'bg-amber-700 text-white shadow-sm'
+              : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+          }`}
+        >
+          Waiting for Entry ({rows.filter(sig => !(sig.evalReturnPct !== null && sig.evalReturnPct >= 2.0)).length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setObservationTab('TRIGGERED_PL')}
+          className={`px-3 py-1.5 font-semibold rounded-md transition-all ${
+            observationTab === 'TRIGGERED_PL'
+              ? 'bg-emerald-700 text-white shadow-sm'
+              : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+          }`}
+        >
+          Triggered Entries (P&amp;L) ({rows.filter(sig => sig.evalReturnPct !== null && sig.evalReturnPct >= 2.0).length})
+        </button>
+      </div>
+
       {/* Filter Bar */}
       <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 sm:gap-3 flex-1">
@@ -292,7 +342,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
         </div>
 
         <div className="text-xs font-mono text-slate-500">
-          Showing {rows.length.toLocaleString()} of {total.toLocaleString()} filtered entries
+          Showing {filteredRows.length.toLocaleString()} of {total.toLocaleString()} filtered entries
         </div>
       </div>
 
@@ -306,6 +356,7 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                 <th className="py-2 px-3">EOD Date</th>
                 <th className="py-2 px-2">Symbol</th>
                 <th className="py-2 px-2">Setup &amp; Trend</th>
+                <th className="py-2 px-2">Observation Lifecycle</th>
                 <th className="py-2 px-2 text-right">Score</th>
                 <th className="py-2 px-2 text-right">RVOL</th>
                 <th
@@ -324,22 +375,23 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
               {loading ? (
                 Array.from({ length: 8 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td colSpan={10} className="py-3 px-4">
+                    <td colSpan={11} className="py-3 px-4">
                       <div className="h-3.5 bg-slate-100 rounded w-full" />
                     </td>
                   </tr>
                 ))
-              ) : rows.length === 0 ? (
+              ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-slate-500">
+                  <td colSpan={11} className="py-10 text-center text-slate-500">
                     No signal history records match the active filters.
                   </td>
                 </tr>
               ) : (
-                rows.map((sig, i) => {
+                filteredRows.map((sig, i) => {
                   const outcome = getSignalHorizonOutcome(sig, activeHorizon);
                   const deliveryLabel = formatDeliveryCategoryLabel(sig.deliveryCategory).shortLabel;
                   const isPending = outcome.status === 'PENDING' || outcome.returnPct === null;
+                  const isTriggered = sig.evalReturnPct !== null && sig.evalReturnPct >= 2.0;
                   return (
                   <tr
                     key={`${sig.eodDate}-${sig.symbol}-${i}`}
@@ -394,6 +446,20 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                     <td className="py-2 px-2">
                       <div className="font-medium text-slate-900">{sig.setupType}</div>
                       <div className="text-[10px] text-slate-500">{sig.trendClassification}</div>
+                    </td>
+                    <td className="py-2 px-2">
+                      {isTriggered ? (
+                        <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          ⚡ ENTRY_TRIGGERED
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 text-[10px] font-mono font-semibold rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          🔭 OBSERVING ({sig.watchlistStatus === 'WATCH' ? 'WAIT_PULLBACK' : 'DO_NOT_CHASE'})
+                        </span>
+                      )}
+                      <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                        Zone: ₹{sig.entryZoneLow?.toFixed(1) ?? '—'} - ₹{sig.entryZoneHigh?.toFixed(1) ?? '—'}
+                      </div>
                     </td>
                     <td className="py-2 px-2 text-right font-mono font-semibold text-slate-900">
                       {sig.v8Score ?? '—'}
@@ -459,15 +525,16 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                 <div className="h-8 bg-slate-100 rounded w-full" />
               </div>
             ))
-          ) : rows.length === 0 ? (
+          ) : filteredRows.length === 0 ? (
             <div className="py-10 px-4 text-center text-xs text-slate-500">
               No signal history records match the active filters.
             </div>
           ) : (
-            rows.map((sig, i) => {
+            filteredRows.map((sig, i) => {
               const outcome = getSignalHorizonOutcome(sig, activeHorizon);
               const deliveryLabel = formatDeliveryCategoryLabel(sig.deliveryCategory).shortLabel;
               const isPending = outcome.status === 'PENDING' || outcome.returnPct === null;
+              const isTriggered = sig.evalReturnPct !== null && sig.evalReturnPct >= 2.0;
               return (
                 <div key={`m-${sig.eodDate}-${sig.symbol}-${i}`} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -523,7 +590,15 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                   <div className="bg-slate-50 border border-slate-100 rounded-md p-2.5 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-slate-900">{sig.setupType}</span>
-                      <span className="text-[11px] text-slate-500">{sig.trendClassification}</span>
+                      {isTriggered ? (
+                        <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
+                          ⚡ ENTRY_TRIGGERED
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 text-[10px] font-mono font-semibold rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          🔭 OBSERVING
+                        </span>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-200/60 font-mono text-[11px]">
@@ -536,13 +611,8 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                         <div className="text-slate-700">{sig.rvol !== null ? `${sig.rvol.toFixed(2)}x` : '—'}</div>
                       </div>
                       <div>
-                        <div
-                          className="text-slate-500"
-                          title="Existing EOD scanner stop-distance metric; not the Risk Calculator's exact entry-to-stop percentage."
-                        >
-                          EOD Stop % (scanner)
-                        </div>
-                        <div className="text-slate-700">{sig.stopDistancePct !== null ? `${sig.stopDistancePct.toFixed(1)}%` : '—'}</div>
+                        <div className="text-slate-500">Entry Zone</div>
+                        <div className="text-slate-700">₹{sig.entryZoneLow?.toFixed(1) ?? '—'}</div>
                       </div>
                     </div>
 

@@ -54,6 +54,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
   const [activeTab, setActiveTab] = useState<'LIVE_SCANNER' | 'PERSISTENT_TRACKER'>('LIVE_SCANNER');
   const [items, setItems] = useState<TrackedPullbackItem[]>(loadTrackedPullbackItems);
   const [stageFilter, setStageFilter] = useState<'ALL' | PullbackLifecycleStage>('ALL');
+  const [observationTab, setObservationTab] = useState<'ALL_21D' | 'WAITING_ENTRY' | 'TRIGGERED_PL'>('ALL_21D');
   const [syncing, setSyncing] = useState(false);
 
   // Live Intraday Candle Scanner state
@@ -194,7 +195,16 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
     }, 3000);
   };
 
-  const filteredItems = items.filter((i) => stageFilter === 'ALL' || i.stage === stageFilter);
+  const filteredItems = items.filter((i) => {
+    if (stageFilter !== 'ALL' && i.stage !== stageFilter) return false;
+    if (observationTab === 'WAITING_ENTRY') {
+      return (i.observationState ?? 'OBSERVING') === 'OBSERVING' || i.initialActionLabel === 'WAIT_PULLBACK' || i.initialActionLabel === 'DO_NOT_CHASE';
+    }
+    if (observationTab === 'TRIGGERED_PL') {
+      return i.observationState === 'ENTRY_TRIGGERED';
+    }
+    return true;
+  });
 
   // Filter Live Signals
   const liveSignals = liveScannerData?.signals ?? [];
@@ -1158,31 +1168,67 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
       {/* VIEW 2: PERSISTENT RETEST LIFECYCLE TRACKER */}
       {activeTab === 'PERSISTENT_TRACKER' && (
         <div className="space-y-4">
-          {/* Controls Bar */}
+          {/* Observation Tabs Bar */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-sm">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-600 mr-1">Observation Log:</span>
+              <button
+                type="button"
+                onClick={() => setObservationTab('ALL_21D')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+                  observationTab === 'ALL_21D'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                All Observations (21D) ({items.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setObservationTab('WAITING_ENTRY')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+                  observationTab === 'WAITING_ENTRY'
+                    ? 'bg-amber-700 text-white shadow-sm'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                }`}
+              >
+                Waiting for Entry ({items.filter(i => (i.observationState ?? 'OBSERVING') === 'OBSERVING').length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setObservationTab('TRIGGERED_PL')}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all ${
+                  observationTab === 'TRIGGERED_PL'
+                    ? 'bg-emerald-700 text-white shadow-sm'
+                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                Triggered Entries (P&amp;L) ({items.filter(i => i.observationState === 'ENTRY_TRIGGERED').length})
+              </button>
+            </div>
+
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">Lifecycle Stage:</span>
               <select
                 value={stageFilter}
                 onChange={(e) => setStageFilter(e.target.value as any)}
                 className="text-xs px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-md font-medium text-slate-700"
               >
-                <option value="ALL">All Stages ({items.length})</option>
+                <option value="ALL">All Stages</option>
                 <option value="DISCOVERED">1. Discovered</option>
                 <option value="PULLBACK_RETEST">2. Pullback Retest</option>
                 <option value="TRIGGERED_BUY">3. Triggered Buy</option>
                 <option value="EXPIRED">Expired</option>
               </select>
+              <button
+                type="button"
+                onClick={handleRefreshList}
+                disabled={syncing}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+                <span>{syncing ? 'Syncing...' : 'Sync'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={handleRefreshList}
-              disabled={syncing}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>{syncing ? 'Syncing...' : 'Sync Radar Items'}</span>
-            </button>
           </div>
 
           {/* Persistent Item List */}

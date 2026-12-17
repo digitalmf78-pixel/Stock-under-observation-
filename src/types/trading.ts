@@ -322,6 +322,9 @@ export interface SignalHorizonOutcome {
   maePct: number | null;
 }
 
+export type ObservationState = 'OBSERVING' | 'ENTRY_TRIGGERED' | 'MISSED_EXPIRED' | 'INVALIDATED';
+export type ObservationSetupType = 'RETEST_ENTRY' | 'CONSOLIDATION_BREAKOUT' | 'PULLBACK_ENTRY';
+
 export interface SignalLogEntry {
   eodDate: string;
   symbol: string;
@@ -368,6 +371,20 @@ export interface SignalLogEntry {
   isOverextended?: boolean;
   overextensionReason?: string | null;
   postMortemDiagnostics?: string[];
+  observationState?: ObservationState;
+  radarDetectedDate?: string;
+  initialActionLabel?: string;
+  plannedEntryZone?: { low: number; high: number };
+  entrySetupType?: ObservationSetupType;
+  entryTriggerDate?: string | null;
+  entryTriggerPrice?: number | null;
+  sessionsWaitedForEntry?: number | null;
+  dailyReturnPct?: number | null;
+  cumulativeReturnPct?: number | null;
+  t1Hit?: boolean;
+  t2Hit?: boolean;
+  slHit?: boolean;
+  netMonthlyReturnPct?: number | null;
 }
 
 export interface SignalHorizonBucketStats {

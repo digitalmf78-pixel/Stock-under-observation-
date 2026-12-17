@@ -3,6 +3,9 @@ import { toIstCalendarDate } from './quoteFreshness';
 
 export type PullbackLifecycleStage = 'DISCOVERED' | 'PULLBACK_RETEST' | 'TRIGGERED_BUY' | 'EXPIRED';
 
+export type ObservationState = 'OBSERVING' | 'ENTRY_TRIGGERED' | 'MISSED_EXPIRED' | 'INVALIDATED';
+export type ObservationSetupType = 'RETEST_ENTRY' | 'CONSOLIDATION_BREAKOUT' | 'PULLBACK_ENTRY';
+
 export interface TrackedPullbackItem {
   symbol: string;
   companyName: string;
@@ -10,8 +13,8 @@ export interface TrackedPullbackItem {
   setupType: string;
   discoveryDate: string;
   discoveryPrice: number;
-  ema21AtDiscovery: number | null;
-  ema44AtDiscovery: number | null;
+  ema21AtDiscovery?: number | null;
+  ema44AtDiscovery?: number | null;
   stage: PullbackLifecycleStage;
   lastCheckedDate: string;
   lastClosePrice: number;
@@ -23,6 +26,26 @@ export interface TrackedPullbackItem {
   actionStance?: string;
   distFromEma21Pct?: number | null;
   notes?: string;
+
+  // 2-Stage Observation -> Entry Execution Tracking fields
+  observationState?: ObservationState;
+  radarDetectedDate?: string;
+  initialActionLabel?: string; // e.g. 'WAIT_PULLBACK', 'DO_NOT_CHASE', 'AVOID', 'BUY_IN_ZONE', 'READY'
+  plannedEntryZone?: { low: number; high: number };
+  entrySetupType?: ObservationSetupType;
+  stopLoss?: number;
+  target1?: number;
+  target2?: number;
+  entryTriggerDate?: string | null;
+  entryTriggerPrice?: number | null;
+  sessionsWaitedForEntry?: number | null;
+  dailyReturnPct?: number | null;
+  cumulativeReturnPct?: number | null;
+  t1Hit?: boolean;
+  t2Hit?: boolean;
+  slHit?: boolean;
+  netMonthlyReturnPct?: number | null;
+  waitWindowSessions?: number;
 }
 
 const STORAGE_KEY = 'nse_v8_pullback_lifecycle_tracker_v1';
@@ -34,8 +57,6 @@ const STAGE_ORDER: Record<PullbackLifecycleStage, number> = {
   EXPIRED: 3,
 };
 
-// Automatic refreshes and repeated adds cannot erase a recorded milestone.
-// Explicit manual stage changes still go through updatePullbackItemStage.
 function advanceStage(current: PullbackLifecycleStage, proposed: PullbackLifecycleStage): PullbackLifecycleStage {
   return STAGE_ORDER[proposed] > STAGE_ORDER[current] ? proposed : current;
 }
@@ -68,6 +89,82 @@ export function saveTrackedPullbackItems(items: TrackedPullbackItem[]): void {
   }
 }
 
+function mapSetupToObservationType(setupType: string): ObservationSetupType {
+  const s = setupType.toUpperCase();
+  if (s.includes('BREAKOUT') || s.includes('TIGHT_BASE')) return 'CONSOLIDATION_BREAKOUT';
+  if (s.includes('RETEST') || s.includes('EMA')) return 'RETEST_ENTRY';
+  return 'PULLBACK_ENTRY';
+}
+
+export function evaluateObservationState(
+  item: TrackedPullbackItem,
+  currentPrice: number,
+  sessionCountElapsed = 1
+): TrackedPullbackItem {
+  const state = item.observationState ?? 'OBSERVING';
+  const sl = item.stopLoss ?? (item.discoveryPrice * 0.94);
+  const zone = item.plannedEntryZone ?? { low: item.discoveryPrice * 0.98, high: item.discoveryPrice * 1.01 };
+  const waitMax = item.waitWindowSessions ?? 5;
+
+  let nextState: ObservationState = state;
+  let triggerPrice = item.entryTriggerPrice ?? null;
+  let triggerDate = item.entryTriggerDate ?? null;
+  let sessionsWaited = Math.max((item.sessionsWaitedForEntry ?? 0), sessionCountElapsed);
+
+  if (state === 'OBSERVING') {
+    if (currentPrice <= sl) {
+      nextState = 'INVALIDATED';
+      sessionsWaited = sessionCountElapsed;
+    } else if (currentPrice >= zone.low && currentPrice <= zone.high * 1.015) {
+      nextState = 'ENTRY_TRIGGERED';
+      triggerPrice = triggerPrice ?? currentPrice;
+      triggerDate = triggerDate ?? toIstCalendarDate();
+      sessionsWaited = sessionCountElapsed;
+    } else if (sessionsWaited >= waitMax) {
+      nextState = 'MISSED_EXPIRED';
+    }
+  }
+
+  let dailyRet = item.dailyReturnPct ?? null;
+  let cumRet = item.cumulativeReturnPct ?? null;
+  let t1Hit = item.t1Hit ?? false;
+  let t2Hit = item.t2Hit ?? false;
+  let slHit = item.slHit ?? false;
+  let netMonthly = item.netMonthlyReturnPct ?? null;
+
+  if (nextState === 'ENTRY_TRIGGERED' && triggerPrice !== null && triggerPrice > 0) {
+    const prevClose = item.lastClosePrice || triggerPrice;
+    dailyRet = Number((((currentPrice - prevClose) / prevClose) * 100).toFixed(2));
+    cumRet = Number((((currentPrice - triggerPrice) / triggerPrice) * 100).toFixed(2));
+    t1Hit = item.target1 ? currentPrice >= item.target1 : cumRet >= 6.0;
+    t2Hit = item.target2 ? currentPrice >= item.target2 : cumRet >= 12.0;
+    slHit = currentPrice <= sl;
+    if (slHit) nextState = 'INVALIDATED';
+    netMonthly = cumRet;
+  }
+
+  if (nextState === 'INVALIDATED' || nextState === 'MISSED_EXPIRED') {
+    netMonthly = 0;
+    dailyRet = 0;
+    cumRet = 0;
+  }
+
+  return {
+    ...item,
+    observationState: nextState,
+    entryTriggerPrice: triggerPrice,
+    entryTriggerDate: triggerDate,
+    sessionsWaitedForEntry: sessionsWaited,
+    dailyReturnPct: dailyRet,
+    cumulativeReturnPct: cumRet,
+    t1Hit,
+    t2Hit,
+    slHit,
+    netMonthlyReturnPct: netMonthly,
+    lastClosePrice: currentPrice,
+  };
+}
+
 export function addTrackedPullbackItem(item: Omit<TrackedPullbackItem, 'discoveryDate' | 'stage' | 'lastCheckedDate'> & { stage?: PullbackLifecycleStage }): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
   const symbol = item.symbol.trim().toUpperCase();
@@ -75,12 +172,25 @@ export function addTrackedPullbackItem(item: Omit<TrackedPullbackItem, 'discover
   
   const existingIdx = items.findIndex((i) => i.symbol.trim().toUpperCase() === symbol);
   const previous = existingIdx >= 0 ? items[existingIdx] : undefined;
+
+  const discoveryPrice = existingIdx >= 0 ? items[existingIdx].discoveryPrice : item.discoveryPrice;
+  const stopLoss = item.stopLoss ?? previous?.stopLoss ?? Number((discoveryPrice * 0.95).toFixed(2));
+  const target1 = item.target1 ?? previous?.target1 ?? Number((discoveryPrice * 1.08).toFixed(2));
+  const target2 = item.target2 ?? previous?.target2 ?? Number((discoveryPrice * 1.15).toFixed(2));
+  const plannedEntryZone = item.plannedEntryZone ?? previous?.plannedEntryZone ?? {
+    low: Number((discoveryPrice * 0.985).toFixed(2)),
+    high: Number((discoveryPrice * 1.01).toFixed(2)),
+  };
+  const entrySetupType = item.entrySetupType ?? mapSetupToObservationType(item.setupType);
+  const initialActionLabel = item.initialActionLabel ?? item.actionStance ?? 'WAIT_PULLBACK';
+  const observationState = item.observationState ?? previous?.observationState ?? 'OBSERVING';
+
   const newItem: TrackedPullbackItem = {
     ...previous,
     ...item,
     symbol,
     discoveryDate: existingIdx >= 0 ? items[existingIdx].discoveryDate : today,
-    discoveryPrice: existingIdx >= 0 ? items[existingIdx].discoveryPrice : item.discoveryPrice,
+    discoveryPrice,
     ema21AtDiscovery: existingIdx >= 0 ? items[existingIdx].ema21AtDiscovery : (item.ema21AtDiscovery ?? null),
     ema44AtDiscovery: existingIdx >= 0 ? items[existingIdx].ema44AtDiscovery : (item.ema44AtDiscovery ?? null),
     setupType: previous && STAGE_ORDER[previous.stage] > STAGE_ORDER[item.stage ?? 'DISCOVERED']
@@ -88,12 +198,24 @@ export function addTrackedPullbackItem(item: Omit<TrackedPullbackItem, 'discover
     stage: previous ? advanceStage(previous.stage, item.stage ?? 'DISCOVERED') : item.stage ?? 'DISCOVERED',
     lastCheckedDate: today,
     lastClosePrice: item.lastClosePrice,
+    observationState,
+    radarDetectedDate: previous?.radarDetectedDate ?? today,
+    initialActionLabel,
+    plannedEntryZone,
+    entrySetupType,
+    stopLoss,
+    target1,
+    target2,
+    sessionsWaitedForEntry: previous?.sessionsWaitedForEntry ?? 0,
+    waitWindowSessions: item.waitWindowSessions ?? previous?.waitWindowSessions ?? 5,
   };
 
+  const evaluated = evaluateObservationState(newItem, item.lastClosePrice, newItem.sessionsWaitedForEntry ?? 0);
+
   if (existingIdx >= 0) {
-    items[existingIdx] = newItem;
+    items[existingIdx] = evaluated;
   } else {
-    items.unshift(newItem);
+    items.unshift(evaluated);
   }
   saveTrackedPullbackItems(items);
   return items;
@@ -127,6 +249,7 @@ export function addTrackedFromLiveSignal(signal: LiveEmaCandleSignal): TrackedPu
     avgTurnover20DCr: signal.avgTurnover20DCr,
     delivPer: signal.delivPer,
     distFromEma21Pct: signal.distFromEma21Pct,
+    initialActionLabel: 'BUY_IN_ZONE',
     notes: `Added from Live Scanner: ${signal.liveSignalDescription}`,
   });
 }
@@ -145,12 +268,13 @@ export function updatePullbackItemStage(symbol: string, stage: PullbackLifecycle
 
   const updated = items.map((i) => {
     if (i.symbol.trim().toUpperCase() === cleanedSymbol) {
-      return {
+      const updatedItem = {
         ...i,
         stage,
         lastCheckedDate: today,
         lastClosePrice,
       };
+      return evaluateObservationState(updatedItem, lastClosePrice, (i.sessionsWaitedForEntry ?? 0) + 1);
     }
     return i;
   });
@@ -158,21 +282,13 @@ export function updatePullbackItemStage(symbol: string, stage: PullbackLifecycle
   return updated;
 }
 
-/**
- * Sync candidates strictly from My Swing Radar verified items.
- * Enforces Zero-Junk Policy: Only stocks with STRONG_PASS fundamentals,
- * liquid turnover, and confirmed EMA 21 / EMA 44 cross/retest triggers enter the tracker.
- */
 export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
   const today = toIstCalendarDate();
   const existingMap = new Map(items.map((i) => [i.symbol.trim().toUpperCase(), i]));
 
   const qualifying = radarItems.filter((item) => {
-    // 1. Strict Strong Fundamental Gate (Zero-Junk)
     if (item.fundamentalStatus !== 'STRONG_PASS') return false;
-
-    // 2. Strict EMA 21 / 44 Cross or Retest Pullback condition
     const hasEmaEvent =
       item.priceCrossEma21 ||
       item.priceCrossEma44 ||
@@ -180,7 +296,6 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
       item.ema44RetestBounce ||
       item.setupType === 'PULLBACK_IN_UPTREND' ||
       (typeof item.distFromEma21Pct === 'number' && item.distFromEma21Pct >= -3.0 && item.distFromEma21Pct <= 3.5);
-
     return Boolean(hasEmaEvent);
   });
 
@@ -204,8 +319,18 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
           ? 'PULLBACK_RETEST'
           : 'DISCOVERED';
 
+    const plan = r.tradePlan;
+    const stopLoss = plan?.stopLoss ?? Number((r.closePrice * 0.95).toFixed(2));
+    const target1 = plan?.target1 ?? Number((r.closePrice * 1.08).toFixed(2));
+    const target2 = plan?.target2 ?? Number((r.closePrice * 1.15).toFixed(2));
+    const plannedEntryZone = plan ? { low: plan.entryLow, high: plan.entryHigh } : {
+      low: Number((r.closePrice * 0.985).toFixed(2)),
+      high: Number((r.closePrice * 1.01).toFixed(2)),
+    };
+    const initialActionLabel = r.actionStance || 'WAIT_PULLBACK';
+
     if (!existing) {
-      items.unshift({
+      const newItem: TrackedPullbackItem = {
         symbol,
         companyName: r.companyName || symbol,
         sector: r.providerSector || 'General',
@@ -224,13 +349,22 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
         delivPer: r.delivPer,
         actionStance: r.actionStance,
         distFromEma21Pct: r.distFromEma21Pct,
-      });
+        observationState: 'OBSERVING',
+        radarDetectedDate: today,
+        initialActionLabel,
+        plannedEntryZone,
+        entrySetupType: mapSetupToObservationType(setupType),
+        stopLoss,
+        target1,
+        target2,
+        sessionsWaitedForEntry: 0,
+        waitWindowSessions: 5,
+      };
+      items.unshift(evaluateObservationState(newItem, r.closePrice, 0));
     } else {
       const nextStage = advanceStage(existing.stage, stage);
-      if (nextStage !== existing.stage) {
-        existing.stage = nextStage;
-        existing.setupType = setupType;
-      }
+      existing.stage = nextStage;
+      existing.setupType = setupType;
       existing.lastClosePrice = r.closePrice;
       existing.lastCheckedDate = today;
       existing.fundamentalStatus = r.fundamentalStatus;
@@ -240,10 +374,13 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
       existing.delivPer = r.delivPer;
       existing.actionStance = r.actionStance;
       existing.distFromEma21Pct = r.distFromEma21Pct;
+      existing.initialActionLabel = initialActionLabel;
+      
+      const evaluated = evaluateObservationState(existing, r.closePrice, (existing.sessionsWaitedForEntry ?? 0) + 1);
+      existingMap.set(symbol, evaluated);
     }
   }
 
-  // Keep verified items
   const cleanRadarSymbols = new Set(qualifying.map((q) => q.symbol.trim().toUpperCase()));
   const verifiedItems = items.filter(
     (i) => cleanRadarSymbols.has(i.symbol.trim().toUpperCase()) || i.fundamentalStatus === 'STRONG_PASS'
@@ -254,19 +391,12 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
 }
 
 export function syncCandidatesFromScreener(rows: ScreenerRow[] | SwingRadarItem[]): TrackedPullbackItem[] {
-  // If passed SwingRadarItems, delegate to syncCandidatesFromSwingRadar directly
   if (Array.isArray(rows) && rows.length > 0 && 'fundamentalStatus' in rows[0]) {
     return syncCandidatesFromSwingRadar(rows as SwingRadarItem[]);
   }
   return loadTrackedPullbackItems();
 }
 
-/**
- * Auto-progress persistent tracked items based on live intraday candle signals:
- * - DISCOVERED -> PULLBACK_RETEST when entering EMA pullback zone
- * - DISCOVERED / PULLBACK_RETEST -> TRIGGERED_BUY when VERIFIED_SAFE + active cross/retest trigger
- * - Any active stage -> EXPIRED if price breaks >4.5% below 21 EMA and >3.5% below 44 EMA
- */
 export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
   if (items.length === 0 || !Array.isArray(signals) || signals.length === 0) {
@@ -325,14 +455,9 @@ export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]):
       }
     }
 
-    if (
-      item.lastClosePrice !== latestPrice ||
-      item.distFromEma21Pct !== dist21 ||
-      item.stage !== nextStage ||
-      item.lastCheckedDate !== today
-    ) {
-      hasChanges = true;
-      return {
+    const sessionsElapsed = (item.sessionsWaitedForEntry ?? 0) + 1;
+    const evaluated = evaluateObservationState(
+      {
         ...item,
         lastClosePrice: latestPrice,
         distFromEma21Pct: dist21,
@@ -343,9 +468,13 @@ export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]):
         stage: nextStage,
         setupType: nextSetupType,
         notes: nextNotes,
-      };
-    }
-    return item;
+      },
+      latestPrice,
+      sessionsElapsed
+    );
+
+    hasChanges = true;
+    return evaluated;
   });
 
   if (hasChanges) {
@@ -353,3 +482,4 @@ export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]):
   }
   return updated;
 }
+

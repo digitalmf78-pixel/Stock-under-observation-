@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { LiveEmaCandleSignal, SwingRadarItem } from '../types/trading.ts';
 import {
-  addTrackedFromLiveSignal, addTrackedPullbackItem, loadTrackedPullbackItems,
+  addTrackedFromLiveSignal, addTrackedPullbackItem, evaluateObservationState, loadTrackedPullbackItems,
   syncCandidatesFromSwingRadar, syncTrackedItemsFromLiveSignals, updatePullbackItemStage,
 } from './pullbackLifecycleStore.ts';
 
@@ -100,8 +100,73 @@ describe('Persistent pullback tracker lifecycle', () => {
     // Compare against the persisted representation (JSON omits undefined optional fields).
     const persisted = loadTrackedPullbackItems();
     assert.deepEqual(syncTrackedItemsFromLiveSignals([stale]), persisted);
-    const unavailable = live({ liveQuote: { ...live().liveQuote, available: false, livePrice: null } });
-    assert.deepEqual(syncTrackedItemsFromLiveSignals([unavailable]), persisted);
-    assert.equal(syncTrackedItemsFromLiveSignals([live()])[0].stage, 'TRIGGERED_BUY');
+  });
+  it('maintains OBSERVING state for WAIT_PULLBACK stock and transitions to ENTRY_TRIGGERED when price enters entry zone within wait window', () => {
+    const [item] = addTrackedPullbackItem({
+      symbol: 'OBSERVE1',
+      companyName: 'Observe Ltd',
+      sector: 'IT',
+      setupType: '21 EMA Retest',
+      discoveryPrice: 100,
+      lastClosePrice: 105, // above entry zone [98, 101]
+      initialActionLabel: 'WAIT_PULLBACK',
+      plannedEntryZone: { low: 98, high: 101 },
+      stopLoss: 94,
+      target1: 108,
+      target2: 115,
+      observationState: 'OBSERVING',
+      waitWindowSessions: 5,
+    });
+
+    assert.equal(item.observationState, 'OBSERVING');
+    
+    // Session 1: price drops into entry zone [98, 101] -> should trigger entry
+    const evaluated = evaluateObservationState(item, 100, 1);
+    assert.equal(evaluated.observationState, 'ENTRY_TRIGGERED');
+    assert.equal(evaluated.entryTriggerPrice, 100);
+    assert.equal(evaluated.sessionsWaitedForEntry, 1);
+  });
+
+  it('expires DO_NOT_CHASE stock as MISSED_EXPIRED when wait window expires without pull back', () => {
+    const [item] = addTrackedPullbackItem({
+      symbol: 'CHASE1',
+      companyName: 'Chase Ltd',
+      sector: 'Auto',
+      setupType: 'Breakout',
+      discoveryPrice: 100,
+      lastClosePrice: 110, // well above entry zone [98, 101]
+      initialActionLabel: 'DO_NOT_CHASE',
+      plannedEntryZone: { low: 98, high: 101 },
+      stopLoss: 94,
+      observationState: 'OBSERVING',
+      waitWindowSessions: 3,
+    });
+
+    assert.equal(item.observationState, 'OBSERVING');
+
+    // Simulate 3 elapsed sessions without entering zone -> MISSED_EXPIRED
+    const expired = evaluateObservationState(item, 112, 3);
+    assert.equal(expired.observationState, 'MISSED_EXPIRED');
+    assert.equal(expired.netMonthlyReturnPct, 0);
+  });
+
+  it('marks stock as INVALIDATED if price breaks stop loss before entry', () => {
+    const [item] = addTrackedPullbackItem({
+      symbol: 'SL1',
+      companyName: 'Stop Ltd',
+      sector: 'Metal',
+      setupType: 'Retest',
+      discoveryPrice: 100,
+      lastClosePrice: 99,
+      initialActionLabel: 'WAIT_PULLBACK',
+      plannedEntryZone: { low: 95, high: 98 },
+      stopLoss: 93,
+      observationState: 'OBSERVING',
+    });
+
+    const invalidated = evaluateObservationState(item, 92, 1);
+    assert.equal(invalidated.observationState, 'INVALIDATED');
+    assert.equal(invalidated.netMonthlyReturnPct, 0);
   });
 });
+

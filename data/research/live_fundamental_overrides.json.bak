@@ -14185,7 +14185,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -19693,7 +19693,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
     "bseScripCode": "532541",
     "quarterlyHistory": [
       {
@@ -24070,7 +24070,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -36983,7 +36983,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -79922,7 +79922,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T07:14:42.932Z",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -193349,7 +193349,20 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
-    "bseQuoteMapped": false
+    "bseQuoteMapped": false,
+    "nextEarningsDate": "2026-12-19",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "bookValuePerShare": null,
+    "evToEbitda": null,
+    "sharesOutstanding": null,
+    "fiiHoldingPct": null,
+    "diiHoldingPct": null,
+    "mfHoldingPct": null,
+    "promoterPledgePct": null,
+    "publicHoldingPct": null
   },
   "SELMC": {
     "symbol": "SELMC",
@@ -194164,7 +194177,12 @@
     "diiHoldingPct": null,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
-    "publicHoldingPct": null
+    "publicHoldingPct": null,
+    "nextEarningsDate": "2026-12-23",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z"
   },
   "ENCUBE": {
     "symbol": "ENCUBE",
@@ -194407,7 +194425,12 @@
     "diiHoldingPct": null,
     "mfHoldingPct": null,
     "promoterPledgePct": null,
-    "publicHoldingPct": null
+    "publicHoldingPct": null,
+    "nextEarningsDate": "2026-12-21",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z"
   },
   "SKCIL": {
     "symbol": "SKCIL",
@@ -194664,5 +194687,41 @@
     "mfHoldingPct": null,
     "promoterPledgePct": null,
     "publicHoldingPct": null
+  },
+  "ANSALAPI": {
+    "symbol": "ANSALAPI",
+    "asOfDate": "2026-12-17",
+    "source": "NSE/BSE Official Result Calendar",
+    "sourceUrl": "",
+    "financialPeriodEnd": "",
+    "sources": [],
+    "providerSector": "",
+    "companyName": "Ansal Properties & Infrastructure Limited",
+    "nextEarningsDate": "2026-12-18",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "revenueGrowthPct": null,
+    "profitGrowthPct": null,
+    "roePct": null,
+    "rocePct": null,
+    "debtToEquity": null,
+    "interestCoverage": null,
+    "operatingCashFlowInr": null,
+    "freeCashFlowInr": null,
+    "trailingPE": null,
+    "priceToBook": null,
+    "marketCapInr": null,
+    "enterpriseValueInr": null,
+    "dividendYieldPct": null,
+    "promoterHoldingPct": null,
+    "epsPrev": null,
+    "epsCurr": null,
+    "epsPrevPeriod": "",
+    "epsCurrPeriod": "",
+    "epsTtmPrev": null,
+    "epsTtmCurr": null,
+    "fetchedAtUtc": "2026-12-16T22:26:18.156Z"
   }
 }
