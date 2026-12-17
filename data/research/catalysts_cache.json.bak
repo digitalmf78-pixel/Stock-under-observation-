@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-16T15:30:26.406Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-17T03:36:21.032Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -1079,7 +1079,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T07:14:45.070Z",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
       "news7D": [
         {
           "title": "INFY Option Chain: Live NSE Option Chain Data, OI & Price - Kotak Neo",
@@ -3135,7 +3135,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T07:14:45.070Z",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3147,7 +3147,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T07:14:45.070Z",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3159,7 +3159,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T07:14:45.070Z",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -4299,7 +4299,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T07:14:45.070Z",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-15T11:45:43.536Z"
@@ -4323,10 +4323,46 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T07:14:45.070Z",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-16T07:14:45.070Z"
+    },
+    "SWARA": {
+      "symbol": "SWARA",
+      "companyName": "Swara Baby Products Limited",
+      "nextResultDate": "2026-12-23",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-16T22:26:20.047Z"
+    },
+    "TRAVELPLUS": {
+      "symbol": "TRAVELPLUS",
+      "companyName": "Travelstack Tech Limited",
+      "nextResultDate": "2026-12-21",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-16T22:26:20.047Z"
+    },
+    "NAGAFERT": {
+      "symbol": "NAGAFERT",
+      "companyName": "Nagarjuna Fertilizers and Chemicals Limited",
+      "nextResultDate": "2026-12-19",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-16T22:26:20.047Z"
     }
   }
 }

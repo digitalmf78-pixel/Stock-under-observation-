@@ -14185,7 +14185,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -19693,7 +19693,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "bseScripCode": "532541",
     "quarterlyHistory": [
       {
@@ -24070,7 +24070,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -36983,7 +36983,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -79922,7 +79922,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -148683,7 +148683,7 @@
     "providerSector": "Technology",
     "companyName": "Mastek Limited",
     "firstTradeDateIso": "2002-07-01",
-    "nextEarningsDate": "2027-01-19",
+    "nextEarningsDate": "2027-01-22",
     "revenueGrowthPct": 7.151185386708122,
     "profitGrowthPct": 7.466815630569521,
     "roePct": 14.526,
@@ -148711,10 +148711,10 @@
     "reportingBasis": "UNKNOWN",
     "bseFilingVerified": false,
     "bseQuoteMapped": false,
-    "isEarningsDateEstimate": true,
-    "resultDateStatus": "ESTIMATED",
-    "resultDateSource": "Yahoo Finance Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T15:30:22.365Z",
+    "isEarningsDateEstimate": false,
+    "resultDateStatus": "OFFICIAL",
+    "resultDateSource": "NSE Board Meeting Calendar",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -193481,7 +193481,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -194309,7 +194309,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z"
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z"
   },
   "ENCUBE": {
     "symbol": "ENCUBE",
@@ -194557,7 +194557,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z"
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z"
   },
   "SKCIL": {
     "symbol": "SKCIL",
@@ -194828,7 +194828,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-16T22:26:18.156Z",
+    "resultDateUpdatedUtc": "2026-12-17T19:27:16.704Z",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
@@ -194849,6 +194849,17 @@
     "epsCurrPeriod": "",
     "epsTtmPrev": null,
     "epsTtmCurr": null,
-    "fetchedAtUtc": "2026-12-16T22:26:18.156Z"
+    "fetchedAtUtc": "2026-12-16T22:26:18.156Z",
+    "reportingBasis": "UNKNOWN",
+    "bseFilingVerified": false,
+    "bseQuoteMapped": false,
+    "bookValuePerShare": null,
+    "evToEbitda": null,
+    "sharesOutstanding": null,
+    "fiiHoldingPct": null,
+    "diiHoldingPct": null,
+    "mfHoldingPct": null,
+    "promoterPledgePct": null,
+    "publicHoldingPct": null
   }
 }
