@@ -834,6 +834,20 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
           </button>
         </div>
 
+        {data?.fundamentalDecisions && data.fundamentalDecisions.length > 0 && (
+          <details className="text-xs text-slate-700">
+            <summary className="cursor-pointer">Fundamental checks ({data.fundamentalDecisions.length} shown · search by symbol)</summary>
+            <ul className="mt-2 space-y-1">
+              {data.fundamentalDecisions.map(d => (
+                <li key={d.symbol}>
+                  <strong>{d.symbol}</strong> · {d.status} · {d.measured}/7 measured · {d.passed}/7 passed
+                  {d.failedRules.length > 0 && <span> · Failed: {d.failedRules.join(', ')}</span>}
+                  {d.missingRules.length > 0 && <span> · Missing: {d.missingRules.join(', ')}</span>}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {/* Funnel Counts Line */}
         {data && (
           <div className="space-y-1.5 pt-1">

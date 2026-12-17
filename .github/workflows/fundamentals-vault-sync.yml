@@ -2,19 +2,20 @@ name: Sync Strong Fundamental Vault & Result Calendar
 
 on:
   schedule:
-    # Nightly weekday official NSE/BSE result calendar sync (20:30 IST = 15:00 UTC)
+    # Weekday EOD shortlist fundamentals and result calendar (20:30 IST = 15:00 UTC)
     - cron: '0 15 * * 1-5'
     # Weekly Saturday full ~500-stock Liquid Vault bulk Screener + deep 4Q/XBRL sync
     - cron: '0 6 * * 6'
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Sync mode (calendar | full)'
+        description: 'Sync mode (calendar | shortlist | full)'
         required: false
         default: 'full'
         type: choice
         options:
           - calendar
+          - shortlist
           - full
       deep_limit:
         description: 'Max liquid symbols for deep Screener/XBRL refresh'
@@ -49,13 +50,15 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Run Fundamental Vault & Official Calendar Sync
+        env:
+          FUNDAMENTAL_DEEP_LIMIT: ${{ inputs.deep_limit }}
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 15 * * 1-5" ]; then
-            bunx tsx scripts/sync-fundamental-vault.ts --calendar-only
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "0 15 * * 1-5" ] || [ "${{ inputs.mode }}" = "shortlist" ]; then
+            bunx tsx scripts/sync-fundamental-vault.ts --weekday-shortlist --deep-limit="${FUNDAMENTAL_DEEP_LIMIT:-12}"
           elif [ "${{ inputs.mode }}" = "calendar" ]; then
             bunx tsx scripts/sync-fundamental-vault.ts --calendar-only
           else
-            DEEP_LIMIT="${{ inputs.deep_limit || '60' }}"
+            DEEP_LIMIT="${FUNDAMENTAL_DEEP_LIMIT:-60}"
             bunx tsx scripts/sync-fundamental-vault.ts --max-pages=20 --deep-limit="$DEEP_LIMIT" --quarantine-yahoo
           fi
 

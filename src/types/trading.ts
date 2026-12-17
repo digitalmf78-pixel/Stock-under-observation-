@@ -3148,6 +3148,14 @@ export interface SwingRadarItem {
 }
 
 export interface SwingRadarSummary {
+  fundamentalDecisions?: {
+    symbol: string;
+    status: StrongFundamentalGateStatus;
+    measured: number;
+    passed: number;
+    failedRules: string[];
+    missingRules: string[];
+  }[];
   refDateIso: string;
   regimeVerdict: 'DEPLOY' | 'CAUTION_50_PCT' | 'HARD_STOP';
   regimeBadgeText: string;

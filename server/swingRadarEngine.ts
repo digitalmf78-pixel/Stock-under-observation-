@@ -940,6 +940,7 @@ export function computeSwingRadarSummary(params: {
   }
 
   const items: SwingRadarItem[] = [];
+  const fundamentalDecisions: NonNullable<SwingRadarSummary['fundamentalDecisions']> = [];
   let strongFundamentalPass = 0;
   let uTurnCount = 0;
   let pullbackCount = 0;
@@ -973,6 +974,16 @@ export function computeSwingRadarSummary(params: {
       quarterlyHistory: fund?.quarterlyHistory,
       checks: fund?.checks,
     });
+
+    const matchesQuery = !searchQuery || [sym, row.companyName, row.providerSector]
+      .some(value => value?.toUpperCase().includes(searchQuery));
+    if (matchesQuery && fundamentalDecisions.length < 25) {
+      const measured = (fund?.checks ?? []).filter(c => c.status === 'PASS' || c.status === 'FAIL');
+      fundamentalDecisions.push({ symbol: sym, status: gate.status,
+        measured: new Set(measured.map(c => c.key)).size,
+        passed: new Set(measured.filter(c => c.status === 'PASS').map(c => c.key)).size,
+        failedRules: gate.failedRules, missingRules: gate.missingRules });
+    }
 
     // Zero-Junk Policy: Strictly allow only STRONG_PASS fundamentals in Swing Radar
     if (gate.status !== 'STRONG_PASS') {
@@ -1548,6 +1559,7 @@ export function computeSwingRadarSummary(params: {
       resultRiskBlocked,
       redFlagBlocked,
     },
+    fundamentalDecisions,
     filteredTotal: filtered.length,
     filteredCounts,
     setupWinRates,
