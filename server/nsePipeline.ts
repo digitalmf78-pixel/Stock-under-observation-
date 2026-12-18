@@ -114,6 +114,7 @@ import {
   loadCachedStockNewsEventsBySymbol,
   loadCachedStockNewsUrlsBySymbol,
 } from './stockNewsFetcher.ts';
+import { needsFundamentalRefresh } from './weekdayFundamentals.ts';
 import { selectLiquidSwingUniverse, buildFundamentalVaultSummary } from './fundamentalVault.ts';
 import {
   validateNseSecurityMasterSnapshot,
@@ -8206,8 +8207,7 @@ export class NsePipelineEngine {
     if (options.scope === 'MISSING_OR_DEEP_PENDING') {
       targets = liquid.filter((row) => {
         const fund = this.fundamentalsBySymbol.get(row.symbol);
-        const hasDeep = Boolean(fund?.quarterlyHistory && fund.quarterlyHistory.length >= 4);
-        return !hasDeep;
+        return needsFundamentalRefresh(fund, this.xbrlBySymbol.get(row.symbol) ?? []);
       });
     }
     if (options.limit && options.limit > 0) {

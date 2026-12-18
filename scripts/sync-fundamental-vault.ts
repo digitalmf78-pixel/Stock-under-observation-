@@ -1,4 +1,7 @@
 import 'dotenv/config';
+import path from 'node:path';
+import { atomicWriteJsonSync, readJsonSafe } from '../server/filePersistence.ts';
+import { needsFundamentalRefresh, selectWeekdayTargets } from '../server/weekdayFundamentals.ts';
 import { refreshFundamentalsBatch } from '../server/liveFetcher.ts';
 import { NsePipelineEngine } from '../server/nsePipeline.ts';
 import {
@@ -53,6 +56,46 @@ async function main(): Promise<void> {
   }
 
   const pipeline = new NsePipelineEngine({ asOfEodClosed: true });
+  await pipeline.ensureLoadedAsync();
+  if (args.includes('--weekday-shortlist')) {
+    const calendarResult = await syncOfficialResultCalendarBatch({ lookaheadDays });
+    const { latestDate, rows, sessionDates } = pipeline.getScreenerSessionMeta();
+    if (!latestDate || !rows.length) throw new Error('No EOD screener session available for fundamentals');
+    const liquid = pipeline.getLiquidSwingUniverse({ minAvgTurnoverCr: minTurnoverCr });
+    const tiers = pipeline.getT1T2SnapshotForDate(latestDate).map(row => row.symbol);
+    const eligible = new Set([...tiers, ...liquid.map(row => row.symbol)]);
+    // Keep recent shortlisted names at the front of the initial backfill while still eligible.
+    const snapshots = readJsonSafe<{ snapshotsByDate?: Record<string, { symbol: string }[]> }>(
+      path.join('data', 'research', 't1_t2_daily_snapshots.json'), {});
+    for (const date of sessionDates.filter(date => date <= latestDate).slice(-5).reverse()) {
+      for (const row of snapshots.snapshotsByDate?.[date] ?? []) {
+        if (eligible.has(row.symbol)) tiers.push(row.symbol);
+      }
+    }
+    const attemptPath = path.join('data', 'research', 'weekday_fundamental_attempts.json');
+    const attempts = readJsonSafe<Record<string, string>>(attemptPath, {}, { throwOnCorruptWithoutBackup: true });
+    const filings = pipeline.getXbrlBySymbolMap();
+    const profiles = pipeline.getFundamentalsMap();
+    const targets = selectWeekdayTargets(tiers, liquid.map(row => row.symbol),
+      sym => needsFundamentalRefresh(profiles.get(sym), filings.get(sym) ?? []),
+      attempts, latestDate, Math.floor(deepLimit));
+    for (let offset = 0; offset < targets.length; offset += 2) {
+      const batch = targets.slice(offset, offset + 2);
+      const result = await refreshFundamentalsBatch(batch, filings, false, { isEligible: sym => eligible.has(sym) });
+      for (const sym of batch) attempts[sym] = latestDate;
+      atomicWriteJsonSync(attemptPath, attempts);
+      console.log(JSON.stringify({ latestDate, ...result }));
+    }
+    if (targets.length) await pipeline.refreshFundamentalsAndCatalystsAsync();
+    const updated = pipeline.getFundamentalsMap();
+    console.log(JSON.stringify({ latestDate, calendarResult, eligible: eligible.size,
+      results: targets.map(symbol => {
+        const profile = updated.get(symbol);
+        return { symbol, quarterlyPeriods: profile?.quarterlyHistory?.map(q => q.period) ?? [],
+          checks: (profile?.checks ?? []).map(c => ({ key: c.key, status: c.status, period: c.period })) };
+      }) }, null, 2));
+    return;
+  }
   const liquidUniverse = pipeline.getLiquidSwingUniverse({ minAvgTurnoverCr: minTurnoverCr });
   const targetSymbols = new Set(liquidUniverse.map((r) => r.symbol));
 
