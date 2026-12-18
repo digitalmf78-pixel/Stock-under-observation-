@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-17T19:13:47.109Z",
+  "fetchedAtUtc": "2026-12-18T19:11:44.191Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2656,
+    "equity": 2658,
     "etf": 369,
     "reit": 3,
     "invit": 5
@@ -1832,6 +1832,13 @@
       "companyName": "Atlas Cycles (Haryana) Limited",
       "series": "EQ",
       "isin": "INE446A01025",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "ATOMBERG",
+      "companyName": "Atomberg Technologies Limited",
+      "series": "EQ",
+      "isin": "INE0PF101013",
       "instrumentType": "EQUITY"
     },
     {
@@ -15020,6 +15027,13 @@
       "companyName": "Priority Jewels Limited",
       "series": "BE",
       "isin": "INE15EH01014",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "PRISMOYO",
+      "companyName": "Oravel Stays Limited",
+      "series": "EQ",
+      "isin": "INE561T01021",
       "instrumentType": "EQUITY"
     },
     {
