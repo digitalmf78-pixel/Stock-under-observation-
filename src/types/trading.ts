@@ -3366,3 +3366,113 @@ export interface LiveEmaScannerResponse {
   signals: LiveEmaCandleSignal[];
 }
 
+export type RadarLogbookSourceFilter = 'ALL' | 'SWING_RADAR' | 'T1' | 'T2' | 'STRONG_PASS';
+
+export type RadarLogbookSourceBadge =
+  | 'SWING_RADAR'
+  | 'T1_READY'
+  | 'T2_ACCUMULATION';
+
+export interface RadarLogbookEntry {
+  campaignId: string;
+  campaignNumber: number;
+  isLatestCampaign: boolean;
+  symbol: string;
+  companyName: string;
+  sector: string;
+  marketCapCr: number | null;
+  marketCapCategory: MarketCapCategory;
+  radarDetectedDate: string;
+  latestSeenDate: string;
+  daysSeenIn21D: number;
+  datesSeenIn21D: string[];
+  swingTier: 'TIER_1_READY' | 'TIER_2_ACCUMULATION' | 'NONE';
+  inSwingRadar: boolean;
+  sourceBadge: RadarLogbookSourceBadge;
+  swingRadarStance: SwingRadarActionStance | null;
+  swingRadarConfidence: number | null;
+  fundamentalStatus: StrongFundamentalGateStatus;
+  fundamentalSummary: string;
+  initialActionLabel: string;
+  entrySetupType: ObservationSetupType;
+  setupTitle: string;
+  plannedEntryZone: { low: number; high: number };
+  detectClosePrice: number;
+  latestClosePrice: number;
+  stopLoss: number;
+  target1: number;
+  target2: number;
+  riskRewardRatio: number;
+  observationState: ObservationState;
+  waitWindowSessions: number;
+  sessionsElapsedSinceDetect: number;
+  sessionsWaitedForEntry: number | null;
+  entryTriggerDate: string | null;
+  entryTriggerPrice: number | null;
+  daysAgoTriggered?: number | null;
+  sessionsSinceTriggered?: number | null;
+  dailyReturnPct: number | null;
+  cumulativeReturnPct: number | null;
+  profitLossPerShareInr?: number | null;
+  profitLossStatus?: 'PROFIT' | 'LOSS' | 'BREAKEVEN' | 'EXCLUDED';
+  rawMtmReturnPct?: number | null;
+  trailedStopHit?: boolean;
+  t1Hit: boolean;
+  t1HitDate: string | null;
+  t2Hit: boolean;
+  t2HitDate: string | null;
+  slHit: boolean;
+  slHitDate: string | null;
+  outcomeBadge: 'T2_HIT' | 'T1_HIT' | 'T1_TRAILED_COST' | 'SL_HIT' | 'ACTIVE_OPEN' | 'OBSERVING' | 'MISSED_EXPIRED' | 'INVALIDATED';
+  delivPer: number | null;
+  rvol: number | null;
+  avgTurnover20DCr: number | null;
+  ema21: number | null;
+  ema44: number | null;
+  stateReason: string;
+}
+
+export interface RadarLogbookTriggeredCohortStats {
+  triggeredCount: number;
+  t1HitCount: number;
+  t2HitCount: number;
+  slHitCount: number;
+  triggeredWinRatePct: number | null;
+  avgTriggeredReturnPct: number | null;
+  estPortfolioReturnPct: number | null;
+}
+
+export interface RadarLogbookSummaryStats {
+  windowSessions: number;
+  windowCalendarDays?: number;
+  windowStartDate: string;
+  windowEndDate: string;
+  maxWaitSessions: number;
+  totalObservations21d: number;
+  uniqueSymbolsCount: number;
+  swingRadarCount: number;
+  t1Count: number;
+  t2Count: number;
+  strongPassCount: number;
+  observingCount: number;
+  triggeredCount: number;
+  profitTradesCount?: number;
+  lossTradesCount?: number;
+  flatTradesCount?: number;
+  missedExpiredCount: number;
+  invalidatedCount: number;
+  t1HitCount: number;
+  t2HitCount: number;
+  slHitCount: number;
+  openTriggeredCount: number;
+  triggeredWinRatePct: number | null;
+  avgTriggeredReturnPct: number | null;
+  sumTriggeredReturnPct: number | null;
+  estPortfolioReturnPct: number | null;
+  strongPassStats: RadarLogbookTriggeredCohortStats;
+}
+
+export interface RadarLogbookResponse {
+  summary: RadarLogbookSummaryStats;
+  rows: RadarLogbookEntry[];
+}

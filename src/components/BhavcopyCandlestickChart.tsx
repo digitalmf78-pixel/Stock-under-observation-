@@ -15,7 +15,7 @@ import {
   type MouseEventParams,
   type Time,
 } from 'lightweight-charts';
-import { RefreshCw, RotateCcw } from 'lucide-react';
+import { Lock, RefreshCw, RotateCcw, Unlock, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   buildBhavcopyCandlestickDataset,
   computeCandlestickAutoscaleRange,
@@ -79,6 +79,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   const [showLevels, setShowLevels] = useState(true);
   const [showEmas, setShowEmas] = useState(true);
   const [showVolume, setShowVolume] = useState(true);
+  const [wheelZoomEnabled, setWheelZoomEnabled] = useState(false);
   const [hoveredMeta, setHoveredMeta] = useState<ChartSessionMeta | null>(null);
 
   const dataset = useMemo(() => buildBhavcopyCandlestickDataset(history), [history]);
@@ -136,8 +137,8 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       rightPriceScale: {
         borderColor: '#E2E8F0',
         scaleMargins: {
-          top: 0.08,
-          bottom: showVolume ? 0.24 : 0.08,
+          top: 0.14,
+          bottom: showVolume ? 0.30 : 0.14,
         },
       },
       timeScale: {
@@ -147,15 +148,15 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         barSpacing: dataset.candles.length <= 45 ? 12 : 8,
       },
       handleScroll: {
-        mouseWheel: true,
+        mouseWheel: wheelZoomEnabled,
         pressedMouseMove: true,
         horzTouchDrag: true,
-        vertTouchDrag: false,
+        vertTouchDrag: true,
       },
       handleScale: {
         axisPressedMouseMove: true,
-        mouseWheel: true,
-        pinch: true,
+        mouseWheel: wheelZoomEnabled,
+        pinch: wheelZoomEnabled,
       },
     });
 
@@ -478,6 +479,51 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
     };
   }, [dataset, height, showLevels, showEmas, showVolume, normalizedLevels, support, resistance, supportZone, resistanceZone]);
 
+  useEffect(() => {
+    if (!chartRef.current) return;
+    chartRef.current.applyOptions({
+      handleScroll: {
+        mouseWheel: wheelZoomEnabled,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: false,
+      },
+      handleScale: {
+        axisPressedMouseMove: true,
+        mouseWheel: wheelZoomEnabled,
+        pinch: wheelZoomEnabled,
+      },
+    });
+  }, [wheelZoomEnabled]);
+
+  const zoomTimeScale = (factor: number) => {
+    const ts = chartRef.current?.timeScale();
+    if (!ts) return;
+    const range = ts.getVisibleLogicalRange();
+    if (!range) return;
+    const span = Math.max(8, range.to - range.from);
+    const center = (range.from + range.to) / 2;
+    const nextSpan = Math.max(10, Math.min(dataset.candles.length + 20, span * factor));
+    ts.setVisibleLogicalRange({
+      from: center - nextSpan / 2,
+      to: center + nextSpan / 2,
+    });
+  };
+
+  const showLastSessions = (sessions: number) => {
+    const ts = chartRef.current?.timeScale();
+    if (!ts) return;
+    const total = dataset.candles.length;
+    if (sessions >= total) {
+      ts.fitContent();
+      return;
+    }
+    ts.setVisibleLogicalRange({
+      from: Math.max(0, total - sessions),
+      to: total + 3,
+    });
+  };
+
   if (dataset.candles.length < 2) {
     return (
       <div className="p-6 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-md">
@@ -622,14 +668,76 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
           >
             Volume
           </button>
+          <div className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden shrink-0">
+            <button
+              type="button"
+              onClick={() => showLastSessions(22)}
+              title="Show last 1 month (~22 sessions)"
+              className="px-2 py-1 text-[11px] font-mono font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition-colors"
+            >
+              1M
+            </button>
+            <button
+              type="button"
+              onClick={() => showLastSessions(65)}
+              title="Show last 3 months (~65 sessions)"
+              className="px-2 py-1 text-[11px] font-mono font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition-colors"
+            >
+              3M
+            </button>
+            <button
+              type="button"
+              onClick={() => showLastSessions(130)}
+              title="Show last 6 months (~130 sessions)"
+              className="px-2 py-1 text-[11px] font-mono font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition-colors"
+            >
+              6M
+            </button>
+            <button
+              type="button"
+              onClick={() => chartRef.current?.timeScale().fitContent()}
+              title="Reset zoom to fit all sessions"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Fit</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomTimeScale(0.75)}
+              title="Zoom in chart"
+              aria-label="Zoom in chart"
+              className="p-1.5 text-slate-700 hover:bg-slate-100 border-r border-slate-200 transition-colors"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomTimeScale(1.35)}
+              title="Zoom out chart"
+              aria-label="Zoom out chart"
+              className="p-1.5 text-slate-700 hover:bg-slate-100 transition-colors"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => chartRef.current?.timeScale().fitContent()}
-            title="Reset zoom to fit all sessions"
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            onClick={() => setWheelZoomEnabled((v) => !v)}
+            aria-pressed={wheelZoomEnabled}
+            title={
+              wheelZoomEnabled
+                ? 'Wheel zoom active over chart (click to unlock page scrolling)'
+                : 'Page scroll unlocked over chart (click to zoom chart with mouse wheel)'
+            }
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
+              wheelZoomEnabled
+                ? 'bg-blue-700 text-white border-blue-700'
+                : 'bg-white text-slate-600 border-slate-200 hover:text-slate-900'
+            }`}
           >
-            <RotateCcw className="w-3 h-3" />
-            <span>Fit</span>
+            {wheelZoomEnabled ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+            <span>{wheelZoomEnabled ? 'Wheel Zoom: On' : 'Wheel Zoom: Off'}</span>
           </button>
           {onRefreshLiveCandle && (
             <button
@@ -649,7 +757,9 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       {/* Candlestick Canvas */}
       <div
         ref={containerRef}
-        className="w-full rounded-md border border-slate-200 overflow-hidden bg-white"
+        className={`w-full rounded-md border border-slate-200 overflow-hidden bg-white ${
+          wheelZoomEnabled ? 'touch-none' : 'touch-pan-y'
+        }`}
         style={{ height }}
       />
 

@@ -6,10 +6,12 @@
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
+  html,
   body {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
-    overscroll-behavior-y: contain;
+    scroll-behavior: auto;
+    overscroll-behavior-y: auto;
   }
 
   button,

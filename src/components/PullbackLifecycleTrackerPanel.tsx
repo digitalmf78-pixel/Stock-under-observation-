@@ -243,28 +243,28 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
     switch (stage) {
       case 'DISCOVERED':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-md bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
             <Clock className="w-3 h-3" />
             <span>1. Discovered (Crossed EMA)</span>
           </span>
         );
       case 'PULLBACK_RETEST':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            <RefreshCw className="w-3 h-3 animate-spin-slow" />
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-md bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+            <RefreshCw className="w-3 h-3" />
             <span>2. Pullback / Retesting EMA</span>
           </span>
         );
       case 'TRIGGERED_BUY':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap">
             <CheckCircle2 className="w-3 h-3" />
             <span>3. Retest Triggered (Buy Zone)</span>
           </span>
         );
       case 'EXPIRED':
         return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
             <span>Expired / Slipped</span>
           </span>
         );
@@ -405,20 +405,20 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
         </div>
 
         {/* Tab Buttons */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200">
+        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 max-w-full">
           <button
             type="button"
             onClick={() => setActiveTab('LIVE_SCANNER')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+            className={`min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
               activeTab === 'LIVE_SCANNER'
                 ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Radio className={`w-3.5 h-3.5 ${isMarketOpen ? 'text-rose-500 animate-pulse' : 'text-slate-400'}`} />
-            <span>⚡ Live Intraday Candle Scanner</span>
+            <span>Live Intraday Candle Scanner</span>
             {liveSignals.length > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-50 text-emerald-800 font-mono font-bold">
+              <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-emerald-50 text-emerald-800 font-mono font-bold">
                 {liveSignals.length}
               </span>
             )}
@@ -426,15 +426,15 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
           <button
             type="button"
             onClick={() => setActiveTab('PERSISTENT_TRACKER')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+            className={`min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
               activeTab === 'PERSISTENT_TRACKER'
                 ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <Layers className="w-3.5 h-3.5 text-indigo-600" />
-            <span>📋 Retest Lifecycle Tracker</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono font-bold">
+            <span>Retest Lifecycle Tracker</span>
+            <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-slate-200 text-slate-700 font-mono font-bold">
               {items.length}
             </span>
           </button>
@@ -508,7 +508,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
           )}
 
           {/* Current Leading / Bullish Sector Filter Bar */}
-          <div className="p-3 bg-white border border-slate-200 rounded-lg shadow-sm space-y-2.5">
+          <div className="p-3 bg-white border border-slate-200 rounded-lg space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5 mr-1">
@@ -521,14 +521,14 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                     setSectorMode('BULLISH_ONLY');
                     setSelectedSector(null);
                   }}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-full border transition-all ${
+                  className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
                     sectorMode === 'BULLISH_ONLY' && !selectedSector
-                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                      ? 'bg-emerald-700 text-white border-emerald-700'
                       : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
                   }`}
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
-                  <span>🔥 Bullish Sectors (Leading + Improving)</span>
+                  <span>Bullish Sectors (Leading + Improving)</span>
                 </button>
                 <button
                   type="button"
@@ -536,13 +536,13 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                     setSectorMode('LEADING_ONLY');
                     setSelectedSector(null);
                   }}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-full border transition-all ${
+                  className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
                     sectorMode === 'LEADING_ONLY' && !selectedSector
-                      ? 'bg-indigo-700 text-white border-indigo-700 shadow-sm'
+                      ? 'bg-indigo-700 text-white border-indigo-700'
                       : 'bg-indigo-50 text-indigo-800 border-indigo-200 hover:bg-indigo-100'
                   }`}
                 >
-                  <span>👑 Top Leading Only</span>
+                  <span>Top Leading Only</span>
                 </button>
                 <button
                   type="button"
@@ -550,13 +550,13 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                     setSectorMode('ALL');
                     setSelectedSector(null);
                   }}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full border transition-all ${
+                  className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                     sectorMode === 'ALL' && !selectedSector
-                      ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                      ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
                   }`}
                 >
-                  <span>🌐 All Sectors</span>
+                  <span>All Sectors</span>
                 </button>
               </div>
               <span className="text-[11px] text-slate-500">
@@ -582,9 +582,9 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                       key={sec.sector}
                       type="button"
                       onClick={() => setSelectedSector(isActive ? null : sec.sector)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-all ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap ${
                         isActive
-                          ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                          ? 'bg-slate-900 text-white border-slate-900'
                           : isLead
                             ? 'bg-emerald-50/80 text-emerald-900 border-emerald-200 hover:bg-emerald-100'
                             : 'bg-sky-50/80 text-sky-900 border-sky-200 hover:bg-sky-100'
@@ -613,13 +613,13 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
             )}
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2 p-3 bg-white border border-slate-200 rounded-lg shadow-sm">
+          {/* Signal Filter Controls */}
+          <div className="flex flex-wrap items-center gap-2 p-3 bg-white border border-slate-200 rounded-lg">
             <span className="text-xs font-semibold text-slate-600 mr-1">Signal Filter:</span>
             <button
               type="button"
               onClick={() => setLiveFilter('ALL')}
-              className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${
+              className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 liveFilter === 'ALL'
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -630,7 +630,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
             <button
               type="button"
               onClick={() => setLiveFilter('RETEST_21')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${
+              className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 liveFilter === 'RETEST_21'
                   ? 'bg-emerald-700 text-white'
                   : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
@@ -642,7 +642,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
             <button
               type="button"
               onClick={() => setLiveFilter('RETEST_44')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${
+              className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 liveFilter === 'RETEST_44'
                   ? 'bg-teal-700 text-white'
                   : 'bg-teal-50 text-teal-800 border border-teal-200 hover:bg-teal-100'
@@ -654,7 +654,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
             <button
               type="button"
               onClick={() => setLiveFilter('CROSS_21')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${
+              className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 liveFilter === 'CROSS_21'
                   ? 'bg-blue-700 text-white'
                   : 'bg-blue-50 text-blue-800 border border-blue-200 hover:bg-blue-100'
@@ -666,7 +666,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
             <button
               type="button"
               onClick={() => setLiveFilter('CROSS_44')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${
+              className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 liveFilter === 'CROSS_44'
                   ? 'bg-indigo-700 text-white'
                   : 'bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100'
@@ -678,7 +678,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
             <button
               type="button"
               onClick={() => setLiveFilter('PULLBACK_ZONE')}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${
+              className={`min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 liveFilter === 'PULLBACK_ZONE'
                   ? 'bg-amber-700 text-white'
                   : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
@@ -688,13 +688,13 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
               <span className="font-mono font-bold">({countPullbackZone})</span>
             </button>
 
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="sm:ml-auto flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setOnlyTrapFree((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-full border transition-all ${
+                className={`min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap ${
                   onlyTrapFree
-                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
                     : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
                 }`}
               >
@@ -704,7 +704,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
               <button
                 type="button"
                 onClick={() => setShowTrapGuide((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
+                className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 whitespace-nowrap"
               >
                 <ShieldAlert className="w-3.5 h-3.5 text-indigo-600" />
                 <span>{showTrapGuide ? 'Hide Trap Rules' : '6 Anti-Trap Rules'}</span>

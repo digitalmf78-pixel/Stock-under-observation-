@@ -79,6 +79,8 @@ import {
   formatT1T2ReportCsv,
   syncT1T2DailySnapshots,
 } from './server/t1T2ReportStore.ts';
+import { buildRadarLogbook } from './server/radarLogbook.ts';
+import type { RadarLogbookSourceFilter } from './src/types/trading.ts';
 import { fetchStockNews } from './server/stockNewsFetcher.ts';
 import {
   evictFundamentalCache,
@@ -1246,6 +1248,50 @@ export async function createExpressApp(
       return res.json(evaluation);
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Zero-Kachra 21-Session T1/T2 & Swing Radar Observation -> Entry Execution Logbook
+  app.get('/api/signals/radar-logbook', async (req, res) => {
+    try {
+      const windowDays =
+        typeof req.query.windowDays === 'string' ? Number(req.query.windowDays) : 21;
+      const maxWait =
+        typeof req.query.maxWait === 'string' ? Number(req.query.maxWait) : 5;
+      const rawSource =
+        typeof req.query.source === 'string' ? req.query.source.trim().toUpperCase() : 'ALL';
+      const sourceFilter: RadarLogbookSourceFilter =
+        rawSource === 'SWING_RADAR' ||
+        rawSource === 'T1' ||
+        rawSource === 'T2' ||
+        rawSource === 'STRONG_PASS'
+          ? rawSource
+          : 'ALL';
+      const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+
+      const snapshotsStore = syncT1T2DailySnapshots();
+      const swingRadar = await nsePipeline.getSwingRadarSummary({
+        maxItems: 60,
+        enrichNews: false,
+      });
+      const ctx = nsePipeline.getRadarLogbookContext();
+
+      const result = buildRadarLogbook({
+        snapshotsByDate: snapshotsStore.snapshotsByDate,
+        swingRadarItems: swingRadar.items,
+        historyBySymbol: ctx.historyBySymbol,
+        screenerBySymbol: ctx.screenerBySymbol,
+        fundamentalsBySymbol: ctx.fundamentalsBySymbol,
+        sessionDates: ctx.sessionDates,
+        latestDate: ctx.latestDate,
+        windowDays: Number.isFinite(windowDays) ? windowDays : 21,
+        maxWaitSessions: Number.isFinite(maxWait) ? maxWait : 5,
+        sourceFilter,
+        q,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
     }
   });
 

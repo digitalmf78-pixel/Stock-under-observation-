@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
+  ArrowUp,
   BarChart3,
   Bell,
   Bot,
@@ -180,6 +181,15 @@ export default function App() {
   );
   const [authState, setAuthState] = useState<ClientAuthState>(() => getAuthStateSnapshot());
   const [appLanguage, setAppLanguage] = useAppLanguage();
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 500);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -512,6 +522,7 @@ export default function App() {
     }
     setActiveTab(nextTab);
     setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
 
     setNavHistory((prev) => {
       const sliced = prev.slice(0, navIndex + 1);
@@ -534,6 +545,7 @@ export default function App() {
     setSelectedSymbol(target.symbol);
     setActiveTab(target.tab);
     setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleGoHome = () => {
@@ -1763,6 +1775,19 @@ export default function App() {
             })}
           </div>
         </nav>
+
+        {showScrollTop && (
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            title="Scroll back to top"
+            aria-label="Scroll back to top"
+            className="fixed bottom-16 lg:bottom-5 right-4 z-30 inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-slate-900/90 hover:bg-slate-900 text-white border border-slate-700 rounded-md shadow-md backdrop-blur-xs transition-colors"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+            <span>Top</span>
+          </button>
+        )}
 
         <PriceAlertToastContainer onSelectSymbol={handleSelectSymbol} />
         <AdminAuthModal authState={authState} />

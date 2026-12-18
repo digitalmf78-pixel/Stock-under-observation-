@@ -1017,8 +1017,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Top Sticky Summary & Action Bar */}
-      <div className="md:sticky md:top-12 lg:top-14 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3">
+      {/* Stock Summary & Action Plan Card (Scrollable so viewport stays clear) */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3">
         {/* Row 1: Symbol + Live/EOD Price + Action Stance + Quick Controls + Search */}
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
@@ -1213,7 +1213,19 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => setAlertPanelOpen((prev) => !prev)}
+                  onClick={() => {
+                    setAlertPanelOpen((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        window.requestAnimationFrame(() => {
+                          document
+                            .getElementById('price-alert-section')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        });
+                      }
+                      return next;
+                    });
+                  }}
                   aria-pressed={alertPanelOpen}
                   className={`min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                     alertPanelOpen
@@ -1226,7 +1238,19 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCompareMode((prev) => !prev)}
+                  onClick={() => {
+                    setCompareMode((prev) => {
+                      const next = !prev;
+                      if (next) {
+                        window.requestAnimationFrame(() => {
+                          document
+                            .getElementById('stock-comparison-section')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        });
+                      }
+                      return next;
+                    });
+                  }}
                   aria-pressed={compareMode}
                   className={`min-h-[38px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
                     compareMode
@@ -1240,8 +1264,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               </>
             )}
 
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5">
-              <div className="w-44 sm:w-52">
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="flex-1 min-w-[160px] sm:w-52">
                 <StockSymbolSearchInput
                   value={searchInput}
                   onChange={setSearchInput}
@@ -1391,9 +1415,112 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
         </div>
       ) : (
         <>
+          {/* Compact Single-Line Sticky Command & Section Navigation Bar (<= 44px) */}
+          <div className="sticky top-12 lg:top-14 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-2 overflow-x-auto">
+            <div className="flex items-center gap-2 shrink-0 font-mono tabular-nums text-xs">
+              <span className="font-bold text-slate-900">{data.summary.symbol}</span>
+              {quotePresentation && quotePresentation.displayPrice !== null && (
+                <span className="font-semibold text-slate-800">
+                  ₹{quotePresentation.displayPrice.toFixed(2)}
+                </span>
+              )}
+              {quotePresentation && quotePresentation.displayChangePct !== null && (
+                <span
+                  className={`font-semibold ${
+                    quotePresentation.displayChangePct >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {quotePresentation.displayChangePct >= 0 ? '+' : ''}
+                  {quotePresentation.displayChangePct.toFixed(2)}%
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  document
+                    .getElementById('stock-price-chart')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors whitespace-nowrap"
+              >
+                Chart
+              </button>
+              {(
+                [
+                  { id: 'SETUP', label: 'Technical & U-Turn' },
+                  { id: 'FUNDAMENTALS', label: 'Fundamentals' },
+                  { id: 'NEWS_PEERS', label: 'News & Peers' },
+                  { id: 'EXECUTION', label: 'Bot & Research' },
+                ] as const
+              ).map((tab) => {
+                const active = activeSectionTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveSectionTab(tab.id);
+                      window.requestAnimationFrame(() => {
+                        document
+                          .getElementById('detail-section-panel')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      });
+                    }}
+                    className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleQuickPaperBuy()}
+                disabled={paperBuying || !isValidLongRiskPlan(actionPlan)}
+                className="px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded transition-colors whitespace-nowrap"
+              >
+                {paperBuying ? 'Buying...' : 'Paper BUY'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const plan = actionPlan;
+                  if (
+                    !plan ||
+                    !isValidLongRiskPlan(plan) ||
+                    plan.refPrice === null ||
+                    plan.stopLoss === null ||
+                    plan.targetPrice === null
+                  ) {
+                    return;
+                  }
+                  onSendToRisk(
+                    data.summary.symbol,
+                    plan.refPrice,
+                    plan.stopLoss,
+                    plan.targetPrice
+                  );
+                }}
+                disabled={!isValidLongRiskPlan(actionPlan)}
+                className="px-2 py-1 text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded transition-colors whitespace-nowrap"
+              >
+                Size
+              </button>
+            </div>
+          </div>
+
           {/* Optional On-Demand Panels (Alerts / Compare) */}
           {alertPanelOpen && activeReferencePrice !== null && (
-            <div id="price-alert-section">
+            <div id="price-alert-section" className="scroll-mt-28">
               <PriceAlertPanel
                 symbol={data.summary.symbol}
                 currentPrice={activeReferencePrice}
@@ -1412,7 +1539,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           )}
 
           {compareMode && (
-            <div id="stock-comparison-section">
+            <div id="stock-comparison-section" className="scroll-mt-28">
               <StockComparisonPanel
                 primaryData={data}
                 onSelectSymbol={onSelectSymbol}
@@ -1467,7 +1594,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
           {/* Interactive Candlestick & Quantitative Overlay Chart */}
           {chartHistory.length > 0 && (
-            <div id="stock-price-chart" className="bg-white border border-slate-200 rounded-lg p-5">
+            <div id="stock-price-chart" className="scroll-mt-28 bg-white border border-slate-200 rounded-lg p-4 sm:p-5">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1541,7 +1668,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                 <div
                   role="group"
                   aria-label="Chart overlay mode"
-                  className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md text-xs self-start lg:self-auto shrink-0"
+                  className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-md text-xs self-start lg:self-auto max-w-full shrink-0"
                 >
                   <button
                     type="button"
@@ -2471,7 +2598,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           )}
 
           {/* Deep-Dive Sub-Navigation Tabs (Clean Order, Zero Scroll Wall) */}
-          <div className="bg-white border border-slate-200 rounded-lg p-1.5 flex flex-wrap items-center justify-between gap-2">
+          <div id="detail-section-panel" className="scroll-mt-28 bg-white border border-slate-200 rounded-lg p-1.5 flex flex-wrap items-center justify-between gap-2">
             <div role="tablist" aria-label="Stock analysis sections" className="flex flex-wrap items-center gap-1">
               {(
                 [
@@ -3738,7 +3865,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               </div>
 
               {/* Open-Source v3 Swing Bot Phase 1-8 Audit */}
-              <div id="v3-bot-audit">
+              <div id="v3-bot-audit" className="scroll-mt-28">
                 <BotStockAuditCard
                   symbol={data.summary.symbol}
                   externalRefreshSeq={externalRefreshSeq}
@@ -3750,7 +3877,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               <StockBacktestCard symbol={data.summary.symbol} />
 
               {/* Paper Trading BUY / SELL Journal & Strategy Profit Tracker */}
-              <div id="paper-trading-section">
+              <div id="paper-trading-section" className="scroll-mt-28">
                 <PaperTradingPanel
                   symbol={data.summary.symbol}
                   currentClose={data.summary.closePrice}

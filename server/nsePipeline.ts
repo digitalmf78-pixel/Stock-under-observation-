@@ -8232,6 +8232,17 @@ export class NsePipelineEngine {
       offset: options.offset,
     });
   }
+
+  public getRadarLogbookContext() {
+    this.ensureLoaded();
+    return {
+      historyBySymbol: this.historyBySymbol,
+      screenerBySymbol: this.screenerBySymbol,
+      fundamentalsBySymbol: this.fundamentalsBySymbol,
+      sessionDates: this.sessionDates,
+      latestDate: this.latestSessionDate,
+    };
+  }
 }
 
 function computeSeasonality(history: DailyBhavRow[]) {

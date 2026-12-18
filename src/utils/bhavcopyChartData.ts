@@ -682,14 +682,18 @@ export function computeCandlestickAutoscaleRange(
       }
     }
 
-    if (mappedPrices.length > 0) {
+    if (mappedPrices.length > 0 && Number.isFinite(candleMin) && Number.isFinite(candleMax)) {
+      const midPrice = (candleMin + candleMax) / 2;
+      const maxAllowedDistance = midPrice * 0.30;
       for (const p of mappedPrices) {
-        if (p < minValue) minValue = p;
-        if (p > maxValue) maxValue = p;
+        if (Math.abs(p - midPrice) <= maxAllowedDistance) {
+          if (p < minValue) minValue = p;
+          if (p > maxValue) maxValue = p;
+        }
       }
 
       const span = Math.max(0.5, maxValue - minValue);
-      const pad = span * 0.03;
+      const pad = span * 0.08;
       return {
         minValue: Math.max(0.05, Number((minValue - pad).toFixed(2))),
         maxValue: Number((maxValue + pad).toFixed(2)),
