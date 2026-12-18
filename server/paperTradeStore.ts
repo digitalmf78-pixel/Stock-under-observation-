@@ -343,6 +343,19 @@ export function applyLiveQuoteFreshness(
   };
 }
 
+export function getCachedLiveYahooQuote(
+  symbol: string,
+  now?: Date
+): LiveStockQuote | null {
+  const sym = symbol.trim().toUpperCase();
+  if (!sym) return null;
+  const cached = liveQuoteCache.get(sym);
+  if (!cached || Date.now() - cached.fetchedAt >= LIVE_QUOTE_TTL_MS) {
+    return null;
+  }
+  return applyLiveQuoteFreshness(cached.quote, now);
+}
+
 export async function fetchLiveYahooQuote(
   symbol: string,
   forceRefresh = false,

@@ -24,7 +24,7 @@ import type {
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { RecommendedPicksPanel } from './RecommendedPicksPanel';
 import { PaperTradingPanel } from './PaperTradingPanel';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { calculateSimpleRiskSizer } from '../utils/riskSizer';
 
@@ -85,10 +85,13 @@ export const BotView: React.FC<BotViewProps> = ({
         });
         const qVal = (opts?.customQ !== undefined ? opts.customQ : searchQ).trim();
         if (qVal) params.set('q', qVal);
-        if (opts?.forceRefresh) params.set('refresh', '1');
 
-        const fetcher = opts?.forceRefresh ? authFetch : fetch;
-        const res = await fetcher(`/api/bot/daily-scan?${params.toString()}`);
+        const { url, useAdminAuth } = buildAdminRefreshRequest(
+          `/api/bot/daily-scan?${params.toString()}`,
+          Boolean(opts?.forceRefresh)
+        );
+        const fetcher = useAdminAuth ? authFetch : fetch;
+        const res = await fetcher(url);
         const json = await parseJsonResponseSafe<{
           dashboard: MacroNewsDashboardResponse;
           items?: BotStockAnalysis[];

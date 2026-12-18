@@ -1,5 +1,5 @@
 {
-  "lastUniverseQuoteSyncUtc": "2026-12-17T03:36:21.032Z",
+  "lastUniverseQuoteSyncUtc": "2026-12-18T15:10:40.947Z",
   "bySymbol": {
     "RELIANCE": {
       "symbol": "RELIANCE",
@@ -12,25 +12,95 @@
       "resultDateUpdatedUtc": "2026-12-10T12:07:28.274Z",
       "news7D": [
         {
-          "title": "Reliance slips 3%, trades lower for third day; down 8% thus far in December - Business Standard",
-          "url": "https://news.google.com/rss/articles/CBMi1AFBVV95cUxPdW5JV1dGdlpqVkxVSEY2amVVUW9FbkNHWVhiS1RPWENrdlFaVXEwanN1eTJDNXpZNlQ2ekdycFZ2cDBfaS1yMlhwMjE2UUM3N0d0Um5hNkF3bjBUZkdjTlpSbFktd3BmMDR5T2ZqVEI4dW02Ym40N0dYVER0RW40MjVwSHRvaVdXVHQzajNRN0pjZjJrc3lLcVRwMXh1TFNnTXItTlRpeWxWNlV0UjlaUnBEWU9JTElIMjBTT0xqNzM1ZmQxci1XSEVoR2pFVjU1ZDFhWdIB2gFBVV95cUxQZm8wcFM5bzN1c0tnV05ub2w0RmRPU29NTGI1VHBBendkMkxtQzRkZ1NmV3F5RVdCY1VsQWRkYkROb3lUTEtjRnhVRkdreHZmamhjY3QxQ2M3T1VjZjh4S1BtUERzU1BocjBqQUV6eW41NnFqeFB3Z0tOejJDa1U0bGUzUHdHLUY0NEtUUmd4ZlpyYkdELURqQVQ1dHpaZDhaaVpuVmpoSzhndkpqanBtZkl4bzZibU54SDBPQjBscmpqbEFJOVJDaUJzNlNnRHlWVE5GRHp3R29nQQ?oc=5",
-          "source": "Business Standard",
-          "publishedAtUtc": "2026-12-10T09:27:19.000Z",
+          "title": "Konstelec Engineers Receives Reliance Industries Order Worth 67.8 Million Rupees - TradingView",
+          "url": "https://news.google.com/rss/articles/CBMi5AFBVV95cUxQMkFYQzVWekc0eDJpODBIdVpvZXkyd0dtZ0w0OXpWWkhrcEdmeGdrTnFmY1JiLXZURnNqcERwRFJ5UTZibWJjQi00X2JNYWNFcmdndzNSN01sS25QUFFhN1VEbnZnYWRKeHUxX1NaNDY1NExiSV9JWkNZbE1wNVlldU5PWlJKSWRNRnV4YmFoUXAxQ1RqaXlOZzJOOElRLW9IM0dFMnZpMzVvU3ZnVTNQTzhfaE56YVlGM3FqcHYxZEYtc1dKcjBzZDAtMl9NN08yZzdPajVvNkhRRkZqMnphNFQtS2I?oc=5",
+          "source": "TradingView",
+          "publishedAtUtc": "2026-12-18T12:52:19.000Z",
           "ageDays": 0.1,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
           "negatedRiskCleared": false,
           "deduplicatedSources": [
-            "Business Standard"
+            "TradingView"
           ]
         },
         {
-          "title": "IT, Reliance lead decline as Indian shares fall after US rate hike - Reuters",
-          "url": "https://news.google.com/rss/articles/CBMiqwFBVV95cUxOcWxNQlZHWndidDNrSkZJT3FXa3lCamIwQzFUR2lBdV85R2RKcVJPTWJGaDFSMHkwdVhCWDFqSTNJcVZJYy16QlpZTDJ3eUdJbEx1b3hxTXVjMjRuemQtNmdkcnNLSlJ3ZnRnRVl2RmdrUVVXU0hVam4tcmI3a08yS3dQNFVvNlhrOWphYjFlSUpWSFl6ZFFNMVd6TW9kVUN6Ui1rMWg1YldUWXM?oc=5",
+          "title": "How Reliance Retail, Polycab, Vadilal and NSE are putting AI to work - Exchange4Media",
+          "url": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxQS2RZRl84eXJIWlRGMjBoeEFlaDRnaHlRajdvYnlDSldtRnVaajJ1ZkljZTB4VGdhWkZaMjRPWWpfc2NzaTFLalEtUDVSdExxQjdvRG9RaFJKVk5teE43aWttU2F1WGkycUQ5SjBtSjJWb01XR0JDUmtROUxneXg2UE1kT2cxQURGRkRoSmk3UkxEX2ZRLVNNWkZKcEpjT1N2M0YxcU5UeWVjakdRWURBUXFvYWRYbTdnTXg5U3B3N2MwQQ?oc=5",
+          "source": "Exchange4Media",
+          "publishedAtUtc": "2026-12-18T07:42:47.000Z",
+          "ageDays": 0.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Exchange4Media"
+          ]
+        },
+        {
+          "title": "Reliance Industries stock falls 10% in a month; Will Venezuela oil deal revive investor interest? Buy? - Livemint",
+          "url": "https://news.google.com/rss/articles/CBMi_AFBVV95cUxQZFozcHdNTE54VjZjeWZ6cUxTN3BHRTM4b29EWnZGZWRic3F6N3RaV3lmRUNkZ3ZEb3JPY3IwbE15VURWS3h3ZWhEM2lFM1NzWm5FTFYwMlRmZVFLcXFBS3pSbzNHeXY0WDBoU2k1RnVqOXFkN1pxV2lUR3c4LWdCc0tuc2lCMG5zRnhmdV9mdW4tc1R6aHhIc3dJRkhUS3dXRVdLNl9EbFBNbU13MzdWMTUxanpHZS1DXzdUZHNnbFNWdl9HOGk2UUhLYVFQZjhoNXdPTFIxN1d6MHRoVkRGak1EcGdHZHNTaHh4NGg0aW14LUNRX1lJcVVmTmTSAYICQVVfeXFMUExqS29CUXlpUS1ET2xGY2VpSmN3THJSWklkQVMwQVVNWDV0Y0xvLXN4c2VGM3EwNE9OMHNnMl8tQzNLczdxOHowUng3WVl1anVLZ1VIRFpQRWNWU2QzMW5LVkVLZHN5b2xJUzdpUFJCSi1hMjV0V2JlZjJnemtWSG1RWWN0c1J3M1JPbVJWZ2V4a0JMdnUwSHc5TUFSNjE5UkF6cUg5aW5xRVc3VkVHMF9rSGU3Q0toVUVoX2RyeHBGM0xqdXRnLTVlaFJNNEdzaGlWaE9JMEFzY284MkJhT09xandxbngtRUpyOFo5dUdnbHpKUDMwaHBQQTdjejk5Z1dn?oc=5",
+          "source": "Livemint",
+          "publishedAtUtc": "2026-12-17T09:39:23.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Livemint"
+          ]
+        },
+        {
+          "title": "Reliance joins ONGC Videsh and Repsol in $7.5 billion Venezuelan oil project - PRESS Insider",
+          "url": "https://news.google.com/rss/articles/CBMijgFBVV95cUxPRlBaRXQwNHZnRTBxLWRjcEd3SnU2aHhqMEI0Z1ZCLW5JZDNkZHV0SE5fWHZwdHR2em9kUDZFVmRBQ2s2UWJtM1JhUnByclBPcUk4d013TV9VbHNEOW5wZVhBSmxPYy1hZHJ5S1FxZS1wTUhLNFR3alQ1dHBmV2NtZVZPLVNIN0k1QTdSNXpB?oc=5",
+          "source": "PRESS Insider",
+          "publishedAtUtc": "2026-12-17T15:50:00.000Z",
+          "ageDays": 1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "PRESS Insider"
+          ]
+        },
+        {
+          "title": "Reliance Industries Limited (RELIANCE.NS) Stock Price, News, Quote & History - Yahoo! Finance Canada",
+          "url": "https://news.google.com/rss/articles/CBMiW0FVX3lxTE05cTlPZzV1eU5MeDQ3eW1UaXJrYkVIUlZ4MkJ6NHluLXR0WHhKTEo2Z0h3cmp6WEZSQTJaQVRfWEN3MGVQbzk2VzU0dHFOZVJPTXpzNUM4MDhYa28?oc=5",
+          "source": "Yahoo! Finance Canada",
+          "publishedAtUtc": "2026-12-17T11:35:09.000Z",
+          "ageDays": 1.2,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Yahoo! Finance Canada"
+          ]
+        },
+        {
+          "title": "Reliance Industries Stock in Focus as Company Enters Venezuela Oil Production With ONGC Videsh and Repsol - Kotak Neo",
+          "url": "https://news.google.com/rss/articles/CBMi2wFBVV95cUxPVVhDQmVZTFh4TEl6SVlKRWctZ3ZqbENQdDNoaHIzdUxTS3NoVkZwZEVibE9ZU05SNXlPV05SY091MTBhZlZOci1zOUl0cWI1X05YZzVxS040NVU4cE5LVGctYmE4c2pxZFk0UVRRUFM3VERhVV84eFQ5bWQ2LXJRaWxtTnluMXRNUm5vYXZmV2dYSGlwVE9KcExmWWN5QmpLNjdZYlE2c3pMMklUU2F1TEVxUnE5SDh6LWx5a201NFU2RGhDb0RIalpVYmM1ZWpvcVp6ajJwQVVuZVU?oc=5",
+          "source": "Kotak Neo",
+          "publishedAtUtc": "2026-12-17T06:59:14.000Z",
+          "ageDays": 1.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Kotak Neo"
+          ]
+        },
+        {
+          "title": "India's Reliance joins Repsol, ONGC in heavy oil project in Venezuela - Reuters",
+          "url": "https://news.google.com/rss/articles/CBMiwgFBVV95cUxNZEF0Y3JJVzI4S1pKRm0yVlRqbXdEZzZjeEdQMmpZd2dMUWtYeEFpckN2d2l1NE5xODJSSVZLY0lzaFlsU2lRT3BlRm9GbExmY2xIWVVtbGxmcjhnckYta3djUU9rc2dfQ2FSZHFBZkhPVlhJQ09kS01ORjlIM3lhNDJ1UEtvOFJQUHg5cmNOcVRFbVFFTzUzdENZM2w5WU1sUVVJNlZNdVJTZkFfaHRlTVNfYXg4NXJHRUNDZFJVak00dw?oc=5",
           "source": "Reuters",
-          "publishedAtUtc": "2026-12-10T10:22:03.000Z",
-          "ageDays": 0.1,
+          "publishedAtUtc": "2026-12-16T22:06:36.000Z",
+          "ageDays": 1.7,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
@@ -40,55 +110,27 @@
           ]
         },
         {
-          "title": "Reliance Industries tops India's most-covered listed companies for seventh consecutive year: Wizikey report - https://www.indiagazette.com/",
-          "url": "https://news.google.com/rss/articles/CBMi4gFBVV95cUxQRlk4ZTRzTkRjQ0dOMW44SmF2TmY4RnNuaVc2MmtvaXRHb0NXS2t0MFF0U1lVM2tWUlF5S3NIdDUxTnhQM1UxdUhkRW1OODV2dHBHdlYwMkd4M0pFbXNiazlva2U3WnlOdFFNTzkzcEhrQmNXOWxIbFZheXE2Uk0zZUNDY18yOXZoNjVGYUw2RG96ZnI0bFhLbGp3TzRYSmQ1UDVSUV92SjhHQ0M4aFZmTnl6Wl9UWWQ2VW5iZm9nTGQ0TUJwQ3BsQ1dVZG9DbFdKR2FlSGJYM2hRTTlwZkJVeVhR?oc=5",
-          "source": "https://www.indiagazette.com/",
-          "publishedAtUtc": "2026-12-09T08:49:00.000Z",
-          "ageDays": 1.1,
+          "title": "Buy, Sell Or Hold: BHEL, Reliance Industries, Trent, Eternal, GAIL And Vishal Mega Mart — Ask Profit - NDTV Profit",
+          "url": "https://news.google.com/rss/articles/CBMi0gFBVV95cUxNdmNOSWJTNTh2TGJ6YWRRdlNYMlpsUzNueVRfZFhyVmo4ek0xQXFYRzZCQzJxMkdJQ0ppLTNsajV4eThQTUJVdWR3UmdWQnRUNXVQZERKcUw5Zm1tZGtZNGJDZnk0WU5vYlRkSmlaQ3YzRUdrME1YUFBjNXJSQXFJencxV0JYR2tiZzR2Zm9ZZTVHMy11N2xxMHdtQm4zeVVzaFI2OE5zbkpIZkRzS2VaWHh6ZXBKRHdzdEl6MjBPMzFhall4Mkh5SFVxcUlTdFFBOHfSAdoBQVVfeXFMUHlvc09LMDloMEUwLV9leUItU3NET0hzRVI4WlcyU2hFbU9QQjV0S0Z1WDNNdTZnbTNjWmRPMTBuQWFtSG5hTlJQNGVkd251MXRUMzJVb010SmZXX3BGYlVZMWNXYjRSU2RhUjhQTFNqRWFTcnBUSkFQeVUxeGVnSnFMaFZEYkg1YVpaeVNlT1YzcEVpZ21UUjhzMkNwVGhpcXJVRk5qVEo5cXBhM1dtZms2cHpfdEhXYmdIQ1ExYjhUREVYUmg5Z0R6ZU9YM1EweVdMOHNoWDZyTFE?oc=5",
+          "source": "NDTV Profit",
+          "publishedAtUtc": "2026-12-16T17:34:49.000Z",
+          "ageDays": 1.9,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
           "negatedRiskCleared": false,
           "deduplicatedSources": [
-            "https://www.indiagazette.com/"
+            "NDTV Profit"
           ]
         },
         {
-          "title": "Reliance Industries Limited falls 21% amid tax and Jio concerns - Multibagg AI",
-          "url": "https://news.google.com/rss/articles/CBMipgFBVV95cUxNYjNBX1FobGRfdVNMWmt6eXhpTjhTdG85MTc3aDR4dzc3LVJ2N0ZVVEdxRWhhSVhIT1lnSEp3bm1Sd1RKSG4wTGhwTG5yNkNNRmQ3OVZlWldTbWc5cEFiVm8ydjNhQVNRTVFPNEwxRXpHRjN4Mkp4Tzc0RVl6OU1vRnRvWndvalhBMHdtOTRFS2JiQ2VyVmJKZVA5RE9ubERNSEI3bUlR?oc=5",
-          "source": "Multibagg AI",
-          "publishedAtUtc": "2026-12-08T17:00:43.000Z",
-          "ageDays": 1.8,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "Multibagg AI"
-          ]
-        },
-        {
-          "title": "HDFC Bank, Reliance Industries, Jio Financial, PNB, Mazagon Dock, Ather Energy Share में क्या करें? - YouTube",
-          "url": "https://news.google.com/rss/articles/CBMiQkFVX3lxTFBNTERRTm9OUGI0TVpzY1daeERRSFladS1SeUlwU0NzMlEwZ29MUUFxVEhIS1VVT3dxVnRlR2RxNW1QQQ?oc=5",
-          "source": "YouTube",
-          "publishedAtUtc": "2026-12-08T12:00:08.000Z",
-          "ageDays": 2,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "YouTube"
-          ]
-        },
-        {
-          "title": "Citi downgrades Reliance Industries to 'neutral', raises target to ₹1,500 - Business Standard",
-          "url": "https://news.google.com/rss/articles/CBMi0gFBVV95cUxNcjVMVWpfek0ybzJzeXpqSF9aNU1YZkdFSFNaRHFnNnlTM19GRHNxQzhxdDJVcU0wc0xVTVd0eTFjQVVGd3hrMzlhWWoyU0ZlNGItM1FUZzExcWtrQTBfS3Jma3pJZUtReEEtQ1RHVWZCRVlYMDhWVGxacE10dHZoNEZ4R0dOcjI0ZFhGWDdUSTM0WEVrQ3cxUU1Va2Y2cl9lOXhMakxGQTROSnRsY0NzNXVybnQ1V3Nob3gzbk9YQzZwTHpEcEVxZnRyMWRUUnVuUkHSAdcBQVVfeXFMTTEwLUpYdlFUdDl4eENmSVlGZUdpWkJudlVGM1BhRnJqTkpyQzNuenp5S3FfdHdoajJrMXpNWFpQXy10UFA5dDctZ3NHOHBNX19BZExiQjVHa0hydU5rVzBLRTZCQUIzcUxTdFVZS0JPb0pjTk0yX2JzMjFJTzZjZmdQZmp0SmlwQm43RmVuMVgtRmI5UXdhX3VJdkY1YVJPQ2dOSmxuYm1ZQ0l6RXdiX1lOaW9pMkFtWHNBQ2NhT2FPTkFIQTc3dWFPdVF3YXhrZ01iLUxVejQ?oc=5",
+          "title": "MFs offload ₹7,543 cr of HDFC, buy Mahanadi Coalfields, Reliance Industries - Business Standard",
+          "url": "https://news.google.com/rss/articles/CBMi6gFBVV95cUxOSG00ODBNYWY1MGFqOUo0WHlRWTAwVFJXRVdDekc2TjFLcGZhMWpkR1Fuc0RWNXZDcER1aFFWLThRSDNLekFXZlJlbkNyeFZHOENPQ1djY2ZYRGFMR1FfVV84SlBrMFBVbHl5OE1POXRIbWUwVXg2WXNFWXRyU2hqZzh3ZjM3a0lWaElGbnVwcnlrb0l2bmlVNVloQzRzSjJGS0FHVWJWVlJ5VWhIOXA4dk5ybkxCTTZEcEw3LTF1YUVSMDRndS13c00yRWZFeFZpaXJ6RzMyekQ5MXR3SG8wbzFDU2RpQnh0eUHSAe8BQVVfeXFMTWhKLXF4SmRKQi1RN3ZoLVB3NWsxVEl1ZTZuMW1UaHpTYmg3d3pjbWh0U21TQ1B4QlhLNWRoSVVNSGQ4cFlmeGt5dGszSGJYcHRJaF9YdzVrNXZuaGx4NGQ4ZWtoVFBiQVN2S1NxU3R5MHU3VERPOXhEejRCVGN2QmgzcFpZSUI2WjZwRlRFVWx6X2pxME16MUVrdHZfamZZYlRwMlNVWDctOEcyU2xKNHMtRFVmMGM5VWVrNGNqYlp2Y3ZoQ2RneUI4NTVpd2Z3aDlDVFFXUnJCRFpxTE9NUkRCRFRBeFZucEZMaFR6VXc?oc=5",
           "source": "Business Standard",
-          "publishedAtUtc": "2026-12-07T13:42:59.000Z",
-          "ageDays": 2.9,
-          "sentiment": "NEGATIVE",
-          "classification": "NEGATIVE",
+          "publishedAtUtc": "2026-12-15T03:56:26.000Z",
+          "ageDays": 3.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
           "negatedRiskCleared": false,
           "deduplicatedSources": [
@@ -96,92 +138,244 @@
           ]
         },
         {
-          "title": "Reliance Industries stock rating: Goldman eyes 32% rally as O2C, Jio earnings growth offset retail... - Moneycontrol.com",
-          "url": "https://news.google.com/rss/articles/CBMi_gFBVV95cUxQLW93NmR3ODNnSUthVnA0Zm1jMm5qMWdqa2RnbFJTT3diYmUwejZIT3NkT1FWWXhSX2dnYktmR09MV19Lc09hMW5weTJXeDZyZmRubllTWGIzYi1WVnJIQ0JVSDNIanVJVTF6SDBMS0lZcFRSQV9HdThTZ2tjR0FlN1d5ZGwzQmFod0xHa0s1Z0RtM1loMVpzUEVCa0hjamY2bERGbXhFc0UySGMteFBVZXAxWHQycy1nakdlODg1b3IzallQVThVZlpLNzc2a2ZHQ0VXQWdQVEhFMnY3ZlluQU55cGJTOHNBVVVWYTIySDgtRGZZUVl0SGRITGgzZ9IBgwJBVV95cUxOTG11MWxGUUJwLWxIMG5DekFYaVpaakViamRwZG53MS1OTEQ2cTZ2Q2VwM1hoc20zWXNtT3l6dk1LWjQyRlFpcmJzVXdWY2RRblFDXy1NZlBxb3lJd2hEWEhObG1EbUl3eVRhQjRSN0QxM0NtbVNBQVlYOG1lLUx6Tlp6aWY5SEpsbU1BWkxtRE1PTEtqb0MtREc5bjcwR1JTOFdEdEVMLXdkNy1xUnpQeVpxcGkyRzBUaHhzSExvcUxZYVpDc0ptd3c1d3ZDR2ZhQkc5c1R3bXNXRXZTZ0J1LThaOHhjeXF4VnYyS3FzRzJsbm5VSHlQa1MtTUhSc3pWZ3NV?oc=5",
-          "source": "Moneycontrol.com",
-          "publishedAtUtc": "2026-12-07T06:26:53.000Z",
+          "title": "Reliance Retail to sell 11.88% stake in InvIT via BSE OFS - scanx.trade",
+          "url": "https://news.google.com/rss/articles/CBMisgFBVV95cUxPVHlBdV9EMGEtaDRVU01TZmtuTXhzZmVVdlBucXFmU3I3NHFseHBvcndydGF1SkRRTTJEOFJodm1GSWJZNUM4bTBUbkJFbG1IRXAzcEZTcWwtM05UOG5KQjh1VTZDaktScDhZblhLQmFwM2VQQW01Z0xnRzhCVmZRTzRsMXpvdmtiVk5TTE1SYVV2OHlITFZ3eUpHNi1DUkY4cXBHY05VeW5tbWFIOW5VWE1B?oc=5",
+          "source": "scanx.trade",
+          "publishedAtUtc": "2026-12-15T15:20:03.000Z",
+          "ageDays": 3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "scanx.trade"
+          ]
+        },
+        {
+          "title": "What If You Had Bought Reliance Stock Five Years Ago? - Trefis",
+          "url": "https://news.google.com/rss/articles/CBMisAFBVV95cUxNQW9lQTk2QVg4U1l5NzBfSDlWcVB2dWhuQjVDTFhXQWFSREJVRUNlV0dITW1xWmxha0FQTElLRU5GV3NsNUZ0Z1E3ZmZPRnpILWVGM29DYlo4cXBsM3c2QlRaeWppaE5KUXctVEV3dm42ZTBzNjU4dU5HSnFhMXFqTktWNXFTUklMZF94RDhBU215QXJxa0l5Ui1BMUJtRVZNNk9vZzJJYmZ4QXJRMTYyUg?oc=5",
+          "source": "Trefis",
+          "publishedAtUtc": "2026-12-15T11:01:42.000Z",
           "ageDays": 3.2,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
           "negatedRiskCleared": false,
           "deduplicatedSources": [
-            "Moneycontrol.com"
+            "Trefis"
           ]
         },
         {
-          "title": "Reliance Industries falls Monday, underperforms market - MarketWatch",
-          "url": "https://news.google.com/rss/articles/CBMiywFBVV95cUxNaS1YSFowajBuNzFDVkxkQkhjQ09rbUhIbXVSTDI5aU04aDNkWWo0eS02V3RXenhra0tXYVZPZlI5Q01nR1NXNDFMa2d2VzhiZ1Y1eDhXeFJwUGRkLW1DNFdFSEVyQm5HanVtMGhPT29QQmVYUXJhQk1ONHY1VmZpb2t4TjBwdGhDOHNWVF9VRXRxb3hZUDloQmJRc2hJbGxtYUFmTUotLUplU3RJc0FUVGNkdmNsVE5hYThlMV9pa095WXBrS01Hd29pOA?oc=5",
-          "source": "MarketWatch",
-          "publishedAtUtc": "2026-12-07T10:30:00.000Z",
-          "ageDays": 3.1,
+          "title": "Reliance Industries shares drop 21% from Jan peak, but Motilal Oswal sees 18% upside as a key overhang cle - The Economic Times",
+          "url": "https://news.google.com/rss/articles/CBMiogJBVV95cUxPa2VPbnlNSXlvWnFDTmlsM0dnZnJmVmZ2NFA5RGtsTWU4MGV2ZjAtcHFyQmxvOF9aUlpfdUNXSEV6b2lJQkJiV1dEU29vYkJKXzZRUXA4QlVZSUZjUmVLMWhBQ3pHcnNGTUlTNTRzU05mdHQ3YWFpbk9KRS1TblluRVloMjhqY1pobXF5SG9QeEFzZTd3dVY0V2c3Tkd2YmVJeXNaN3NjSHBBWGVmS3M0dGRrS0FGV0FqaWhFU1dVVDJFOGJjU1B2SklfTm0tS0d6SGJQc2pqdzFOQnVyclhsdFJEQ29hYk1kY3ZSak9NbkFOejRCLXZiVUZkaXFfWFJiZ1FrX3FqcmdEeEoxZTU0dXgwZ1JWU1VIZmxUYXNMTlJiUdIBpwJBVV95cUxPOTRzc0pzYVVvUm5pbXA3b1hjUWtQdlZNYklVS3FEZUxuRFBIMUUxNDdicnpoNG4waXdTMDJySGp5NUk5OXhLZ1Y0QnVHU1RZWHNSQ3E1akhLX3dJTzNwbXd3c0hRMUowYU84anRhY3NVRnNGdmhzWHc1OVFaT3h5LWZjS3JsMEdqQ3ZERWp3T1JBczBXa2FWRi1yMzlwM1BicjlkZ3YxbjQ2SUVua2FvRW9uYlNrSS1ETDI1ZkxxM3VmSy1sX1lST1BtdEVrTXEtR2hCWmFoaEhkSV9hT05maThNYThTWktybXU4SXJkSkwyLTRpMnF4LU52U1AwZDBwUVFra2QtTVBDT0c0SVF2M3hKeUVwVnBwQWxFQlU0b2lWRHhWNVBv?oc=5",
+          "source": "The Economic Times",
+          "publishedAtUtc": "2026-12-14T08:18:54.000Z",
+          "ageDays": 4.3,
           "sentiment": "NEUTRAL",
           "classification": "NEUTRAL",
           "verificationStatus": "SECONDARY_MEDIA",
           "negatedRiskCleared": false,
           "deduplicatedSources": [
-            "MarketWatch"
-          ]
-        },
-        {
-          "title": "Reliance Industries (NSEI:RELIANCE) Stock Looks Above Fair Value On Cash Flow - Simply Wall St",
-          "url": "https://news.google.com/rss/articles/CBMi3AFBVV95cUxNcVpWZGpzTW92UzM2OXBlbk1hblJCbWxSTlVyUFNMc0VvbzhJbmlpeFRWeUxuWnY1c0pDQmpJb2RYWUpiRnF2dm9fdmdGWDh4T01OVjlDLV9pRFFmTVg1VjlyTHFGTUk3d05SOEozWEJuZ0E2MVM5NkhFQVVMNnJRRml3MEpiTW9YczVINnNWNHZ5MXoxWVBOeUVObEIxLXNXSWNaeUg4YV9iUm5IZ01DQVRoQ2NzZE1oLWc5SFBJV2d4bndOM2xCUU4tQmRRWExDX2FtZWxuMUVYUWVz?oc=5",
-          "source": "Simply Wall St",
-          "publishedAtUtc": "2026-12-07T09:10:02.000Z",
-          "ageDays": 3.1,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "Simply Wall St"
-          ]
-        },
-        {
-          "title": "Goldman sees 32% upside in Reliance stock on O2C, Jio gains despite retail drag - FlipItMoney",
-          "url": "https://news.google.com/rss/articles/CBMipwFBVV95cUxQZFJrdWRyNVprZXpYVGI2OFFLTlE1RHVzclNVaDhoUGpuV1YyaG5kMVRvQTdUQ1J5UnI4Tm5NLU1ZdG1iOHBGbGlXM3V3dUs5anBQX25KdnlXdmJzWHMwNktVVll4UFBJbFZ4a2oteWZHaXUxVEV5clpmOVZHSDJVZWp3SzNfQkw4YU8wTWI5cG1oLXF1LWI2WmlCYkFKdUF4R2t0Z2wwOA?oc=5",
-          "source": "FlipItMoney",
-          "publishedAtUtc": "2026-12-07T07:37:13.000Z",
-          "ageDays": 3.2,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "FlipItMoney"
-          ]
-        },
-        {
-          "title": "Reliance Industries share price can rise 32% led by O2C, Jio, Goldman Sachs projects - CNBC TV18 - LinkedIn",
-          "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxOSmpCWG9TY1N1QW9ON2gxbGhHbzFXQWYxbV91Wk5WMlJhaG01ZU5KUy1NVnoxbGVWTmRsTjVIMVVfYjhZNWdzcURNZi1PR2d5c1RwTTdjNFI5RHplVk84YU9BN0hvYjFiQVFOOGdxZ2JlU2M1T3NkWXkxRVhIRVBYMjQ5R3BNcGZiaVZiLXVzU21vdW16RDk5VnlVX1J3bi1iSGwwZWx1akNYcUlpc3RTTld3c04yZw?oc=5",
-          "source": "LinkedIn",
-          "publishedAtUtc": "2026-12-07T05:49:36.000Z",
-          "ageDays": 3.3,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "LinkedIn",
-            "CNBC TV18"
-          ]
-        },
-        {
-          "title": "FSSAI finds expired flavouring at Reliance bottler of ex-cricketer Muttiah Muralitharan - BusinessLine",
-          "url": "https://news.google.com/rss/articles/CBMi4wFBVV95cUxPUnVWYmtuX1FiOFRNRzhhTkppNVVDOFAwYi1yLVVrdUg1RFIzSUl5VHJXcFdtTEpTc0c4TGY1X2I2YjQ3aUduNW42dm55YU9wQ2F5d3IxazlPcmVwblIxZ0wyZGoyckVWQ1dpSWtkMC1RMTIyYzdVVWZhLU1vTWVwYmZaSnBtZUNRbE9IbmZUb3ZDNUExM0J5RTZZOWZpeUdxbk5hRmFNdzI5YVpfX0FIZXJtSXFzUXlFNWVvRERGWEh6WkU3a1RTTUo3VkQ1LXE5X2FfQkhPZ2o2OVZ6UUVDbFBVQdIB6gFBVV95cUxOTEZqcl82MDR3RUU3dFJEQ0JxTUI5blhVSXJUZjE4dWtmNTE0c0FpSzdwQXNQUUFzSDhGRkhDT3lqNlRYZGV6NV9SRW9LcjdOU3NJQXVTLXRjd1J1NUlCTE92czU0RmM4TzBMem1hdHhEa09LZ25icHNvRW5MZ09pOWpvZmF4RVZCekJvTlZiLUJ0ek9vLVhZSEExalpaY01mT2MtOTRlSTFvelpUR0g4cF9RTGRyQkpRZkdVdmxhV29XNnpRMkxNWFVJTTNWUk9vOGFVcE9lMnYwQWNYSF9KTG1YbTJBSUNMeEE?oc=5",
-          "source": "BusinessLine",
-          "publishedAtUtc": "2026-12-04T15:06:13.000Z",
-          "ageDays": 5.9,
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "SECONDARY_MEDIA",
-          "negatedRiskCleared": false,
-          "deduplicatedSources": [
-            "BusinessLine"
+            "The Economic Times"
           ]
         }
       ],
       "announcements": [
+        {
+          "date": "2026-12-17",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Media Release",
+          "details": "Please find attached a media release,  titled \"Reliance in partnership with ONGC Videsh and Repsol signs agreement with PDVSA for Carabobo 1 Centre Norte Project\".",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/d0a81007-1fa1-4de0-a5ef-205d5e79194f.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-11",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Press Release / Media Release",
+          "details": "Please find attached a media release by the Company, titled \"Gas Migration Dispute Settlement Agreement with RIL restores Govt. with principal and interest at current exchange rate\".",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/78a4ca53-4d20-4132-a0dc-3bd2bcae664e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-11",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Update To Disclosure Dated March 4, 2025 On The KG D6 - Gas Migration Claims Against Reliance Industries Limited (RIL) By Government Of India (Goi)",
+          "details": "Update to disclosure dated March 4, 2025 on the KG D6- Gas migration Claims against Reliance Industries Limited (RIL) by Government of India (GoI)",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/6484253b-0cdd-4b16-9a52-2ae19f537b6e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-01",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Disclosure Under Regulation 30 Of The Securities And Exchange Board Of India (Listing Obligations And Disclosure Requirements) Regulations, 2015",
+          "details": "Disclosure under Regulation 30 of the Securities and Exchange Board of India (Listing Obligation and Disclosure Requirements) Regulations, 2015 is enclosed.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/82bf33a6-11e7-4136-8c94-f66c46967e26.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-30",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Change In The Corporate Office Address Of Registrar And Transfer Agent (RTA) Of The Company.",
+          "details": "Change in the Corporate Office address of KFin Technologies Limited, Registrar and Transfer Agent of the Company, with effect from December 1, 2026.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/51a3be29-d00d-49b8-bcef-79293eb0f702.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-19",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Update On Institutional Investors'' Meeting - Morgan Stanley 25Th Annual Asia-Pacific Summit",
+          "details": "This is further to the disclosure dated November 13, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors'' Meeting - ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3c911ae3-537d-4dad-b536-c6c8337562ee.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-17",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Update On Institutional Investors'' Meeting - JM Financial India Conference",
+          "details": "This is further to the disclosure dated November 12, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors'' Meeting - ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/eadec632-3d3c-49bd-8f85-6d26d79a4332.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-16",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Update On Institutional Investors'' Meeting - CLSA India Forum",
+          "details": "This is further to the disclosure dated November 6, 2026 made by the Company. We wish to inform you that the Company executives participated in the Institutional Investors'' Meeting - CLSA ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/c3e0b430-7329-4925-8c6f-a9a1967bc0f9.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-13",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please note that the Company executives will be participating in the Institutional Investors'' Meeting - Morgan Stanley 25th Annual Asia-Pacific Summit, scheduled to be held on November ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/3f614a9e-94b0-42ef-8145-ba0055ba7be5.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-12",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please note that the Company executives will be participating in the Institutional Investors'' Meeting - JM Financial India Conference, scheduled to be held on November 17, 2026 at Mumbai. ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/55f9d4f5-8638-4669-abdb-7cc4127221fc.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-06",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Please note that the Company executives will be participating in the Institutional Investors meeting - CLSA India Forum, scheduled to be held on November 16, 2026 at Mumbai. It is expected ....",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/bab324f6-6fab-42fc-8b79-a3881f4fb7c7.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-04",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Credit Rating",
+          "details": "Intimation of re-affirmation of rating by S&P Global Ratings is attached.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/9a4b00d7-4978-4c75-beb2-78403163cb8e.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "17-Dec-202",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Updates",
+          "details": "Please find attached a media release by the Company, titled  Reliance in partnership with ONGC Videsh and Repsol signs agreement with PDVSA for Carabobo 1 Centro Norte project .",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_17122026081958_17122026.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "11-Dec-202",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "Press Release",
+          "details": "Reliance Industries Limited has informed the Exchange regarding a press release dated December 11, 2026, titled  Gas Migration Dispute Settlement Agreement with RIL restores Govt. with principal and interest at current exchange rate .",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_11122026120916_SE_11122026MR_signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "11-Dec-202",
+          "symbol": "RELIANCE",
+          "category": "GENERAL",
+          "subject": "General Updates",
+          "details": "Update to disclosure dated March 4, 2025 on the KG D6   Gas Migration Claims against RelianceIndustries Limited (RIL) by Government of India (GoI)",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_11122026115709_SE_11122026Reg30_signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
         {
           "date": "01-Dec-202",
           "symbol": "RELIANCE",
@@ -259,35 +453,9 @@
           "verificationStatus": "OFFICIAL_FILING",
           "negatedRiskCleared": false,
           "isRiskAlert": false
-        },
-        {
-          "date": "12-Nov-202",
-          "symbol": "RELIANCE",
-          "category": "GENERAL",
-          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
-          "details": "Please note that the Company executives will be participating in the Institutional Investors' Meeting - JM Financial India Conference, scheduled to be held on November 17, 2026 at Mumbai. It is expected that the meeting with the investors will be on one-on-one basis.",
-          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_12112026202324_SE_12112026.pdf",
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "OFFICIAL_FILING",
-          "negatedRiskCleared": false,
-          "isRiskAlert": false
-        },
-        {
-          "date": "06-Nov-202",
-          "symbol": "RELIANCE",
-          "category": "GENERAL",
-          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
-          "details": "Please note that the Company executives will be participating in the Institutional Investors' Meeting - CLSA India Forum, scheduled to be held on November 16, 2026 at Mumbai. It is expected that the meeting with the investors will be on one-on-one basis.",
-          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/kavinavora_06112026191022_Pre_CLSA_SE_06112026.pdf",
-          "sentiment": "NEUTRAL",
-          "classification": "NEUTRAL",
-          "verificationStatus": "OFFICIAL_FILING",
-          "negatedRiskCleared": false,
-          "isRiskAlert": false
         }
       ],
-      "fetchedAtUtc": "2026-12-10T12:07:28.274Z"
+      "fetchedAtUtc": "2026-12-18T15:14:09.565Z"
     },
     "360ONE": {
       "symbol": "360ONE",
@@ -1079,7 +1247,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [
         {
           "title": "INFY Option Chain: Live NSE Option Chain Data, OI & Price - Kotak Neo",
@@ -3135,7 +3303,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3147,7 +3315,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -3159,7 +3327,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-11T07:23:29.474Z"
@@ -4299,7 +4467,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-15T11:45:43.536Z"
@@ -4323,7 +4491,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-16T07:14:45.070Z"
@@ -4335,7 +4503,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-16T22:26:20.047Z"
@@ -4347,7 +4515,7 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-16T22:26:20.047Z"
@@ -4359,10 +4527,22 @@
       "isResultEstimate": false,
       "resultDateStatus": "OFFICIAL",
       "resultSource": "NSE Board Meeting Calendar",
-      "resultDateUpdatedUtc": "2026-12-16T22:26:20.047Z",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-16T22:26:20.047Z"
+    },
+    "MASTEK": {
+      "symbol": "MASTEK",
+      "companyName": "Mastek Limited",
+      "nextResultDate": "2027-01-22",
+      "isResultEstimate": false,
+      "resultDateStatus": "OFFICIAL",
+      "resultSource": "NSE Board Meeting Calendar",
+      "resultDateUpdatedUtc": "2026-12-17T19:27:22.110Z",
+      "news7D": [],
+      "announcements": [],
+      "fetchedAtUtc": "2026-12-17T19:27:22.110Z"
     }
   }
 }

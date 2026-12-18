@@ -1,0 +1,465 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  Brain,
+  Building2,
+  Compass,
+  RefreshCw,
+  ShieldAlert,
+  TrendingUp,
+} from 'lucide-react';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+
+interface BrainAnomaly {
+  severity: 'HIGH' | 'MEDIUM' | 'INFO';
+  sourceDesk: string;
+  title: string;
+  detail: string;
+}
+
+interface RadarLogbookDeskSnapshot {
+  lastProcessedSessionDate: string | null;
+  sessionsProcessed: number;
+  totalObservations21d: number;
+  observingCount: number;
+  triggeredCount: number;
+  newTransitionsTodayCount: number;
+  newTransitionSymbols: string[];
+  t1HitCount: number;
+  t2HitCount: number;
+  slHitCount: number;
+  missedExpiredCount: number;
+  invalidatedCount: number;
+  triggeredWinRatePct: number | null;
+  avgTriggeredReturnPct: number | null;
+  findings: string[];
+}
+
+interface InstitutionalDeskSnapshot {
+  lastProcessedSessionDate: string | null;
+  sessionsProcessed: number;
+  footprintAsOfDate: string | null;
+  footprintTotalAnalyzed: number;
+  earlyAccumulationCount: number;
+  confirmedSwingCount: number;
+  distributionTrapCount: number;
+  selectedFinalCount: number;
+  officialFundamentalsCount: number;
+  secondaryFundamentalsCount: number;
+  unverifiedFundamentalsCount: number;
+  bulkDealProvenance: string;
+  bulkDealCount30d: number;
+  bulkBuyValueCr: number | null;
+  bulkSellValueCr: number | null;
+  fiiDiiStatus: string;
+  fiiNetCr: number | null;
+  diiNetCr: number | null;
+  anomalies: string[];
+  findings: string[];
+}
+
+interface SetupBreakoutPattern {
+  setupType: string;
+  totalObserved: number;
+  triggeredCount: number;
+  holdingCount: number;
+  t1OrT2HitCount: number;
+  slHitCount: number;
+  invalidatedCount: number;
+  holdRatePct: number | null;
+  failureRatePct: number | null;
+  avgReturnPct: number | null;
+  failureSpike: boolean;
+}
+
+interface VolatilityBreakoutDeskSnapshot {
+  lastProcessedSessionDate: string | null;
+  sessionsProcessed: number;
+  overallHoldRatePct: number | null;
+  overallFailureRatePct: number | null;
+  breakoutFailureSpike: boolean;
+  setupPatterns: Record<string, SetupBreakoutPattern>;
+  failureWatch: string[];
+  findings: string[];
+}
+
+interface SectorWatchEntry {
+  sector: string;
+  primaryChangePct: number | null;
+  heavyweightDivergenceDamped: boolean;
+  breadthPct: number | null;
+  rotationStatus: string;
+}
+
+interface SectorWatchDeskSnapshot {
+  lastProcessedSessionDate: string | null;
+  sessionsProcessed: number;
+  feedSource: 'LIVE_DAMPED' | 'EOD_FALLBACK' | 'UNAVAILABLE';
+  feedAsOf: string | null;
+  heavyweightDampedCount: number;
+  dampedSectors: string[];
+  topSectors: SectorWatchEntry[];
+  laggingSectors: SectorWatchEntry[];
+  announcementRiskCount: number;
+  announcementRedFlags: Array<{
+    symbol: string;
+    headline: string;
+    publishedAtUtc: string | null;
+    source: string;
+  }>;
+  findings: string[];
+}
+
+interface BrainBriefResponse {
+  lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
+  marketRegime: string;
+  previousMarketRegime: string | null;
+  regimeShifted: boolean;
+  synthesisMode: 'GEMINI_AI' | 'DETERMINISTIC_FALLBACK';
+  executiveBrief: string;
+  hasGeminiKey: boolean;
+  telegramDigestSent: boolean;
+  lastTelegramDigestSessionDate: string | null;
+  anomalies: BrainAnomaly[];
+  departments: {
+    radarLogbookDesk: RadarLogbookDeskSnapshot | null;
+    institutionalDesk: InstitutionalDeskSnapshot | null;
+    volatilityBreakoutDesk: VolatilityBreakoutDeskSnapshot | null;
+    sectorWatchDesk: SectorWatchDeskSnapshot | null;
+  };
+}
+
+function fmtPct(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? `${value}%` : 'UNAVAILABLE';
+}
+
+function fmtCr(value: number | null | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? `₹${value} Cr` : 'UNAVAILABLE';
+}
+
+export const BrainDepartmentsPanel: React.FC = () => {
+  const [brief, setBrief] = useState<BrainBriefResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadBrief = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/brain/brief');
+      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
+      setBrief(data);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to load cached AI Brain brief.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadBrief();
+  }, []);
+
+  const handleRunSync = async () => {
+    setSyncing(true);
+    setError(null);
+    try {
+      const req = buildAdminRefreshRequest('/api/brain/run', true);
+      const fetcher = req.useAdminAuth ? authFetch : fetch;
+      const res = await fetcher(req.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify({ force: true }),
+      });
+      if (res.status === 401) {
+        throw new Error('Admin unlock required to force-refresh the EOD Brain Sync.');
+      }
+      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
+      setBrief(data);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to execute EOD Brain Sync.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const radar = brief?.departments.radarLogbookDesk ?? null;
+  const inst = brief?.departments.institutionalDesk ?? null;
+  const vol = brief?.departments.volatilityBreakoutDesk ?? null;
+  const sec = brief?.departments.sectorWatchDesk ?? null;
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white">
+            <Brain className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Silent Multi-Department AI Brain
+            </h2>
+            <p className="text-xs text-slate-500">
+              Idempotent daily desk coordinator observing logbook transitions, institutional provenance, breakout failures, and damped sector rotation.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleRunSync()}
+          disabled={syncing}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
+          {syncing ? 'Running Sync...' : 'Run EOD Brain Sync'}
+        </button>
+      </div>
+
+      {error && (
+        <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && !brief ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500 shadow-sm">
+          Loading cached AI Brain brief...
+        </div>
+      ) : (
+        <>
+          {/* Executive Brief Card */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                  Last Session: {brief?.lastProcessedSessionDate ?? 'UNAVAILABLE'}
+                </span>
+                <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  Regime: {brief?.marketRegime ?? 'UNAVAILABLE'}
+                </span>
+                <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                  {brief?.synthesisMode === 'GEMINI_AI'
+                    ? 'Gemini Summary'
+                    : 'Deterministic Brief'}
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                Telegram Digest: {brief?.lastTelegramDigestSessionDate ?? 'Not Sent'}
+              </span>
+            </div>
+
+            <p className="text-sm leading-relaxed text-slate-800">
+              {brief?.executiveBrief || 'UNAVAILABLE'}
+            </p>
+
+            {brief && brief.anomalies.length > 0 && (
+              <div className="grid grid-cols-1 gap-2 border-t border-slate-200 pt-3 md:grid-cols-2">
+                {brief.anomalies.map((anomaly, idx) => (
+                  <div
+                    key={`${anomaly.sourceDesk}-${idx}`}
+                    className={`rounded-lg border px-3 py-2 text-xs ${
+                      anomaly.severity === 'HIGH'
+                        ? 'border-rose-200 bg-rose-50 text-rose-900'
+                        : anomaly.severity === 'MEDIUM'
+                          ? 'border-amber-200 bg-amber-50 text-amber-900'
+                          : 'border-cyan-200 bg-cyan-50 text-cyan-900'
+                    }`}
+                  >
+                    <div className="font-bold">
+                      [{anomaly.severity}] {anomaly.title}
+                    </div>
+                    <div className="mt-0.5 text-[11px]">{anomaly.detail}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 4 Departments Grid */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Radar Logbook Desk */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <Compass className="h-4 w-4 text-emerald-600" />
+                  Radar Logbook Desk
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {radar?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {radar?.sessionsProcessed ?? 0}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <div className="text-[10px] text-slate-500">Observing</div>
+                  <div className="font-bold text-slate-900">{radar?.observingCount ?? 'UNAVAILABLE'}</div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <div className="text-[10px] text-slate-500">Triggered</div>
+                  <div className="font-bold text-emerald-700">{radar?.triggeredCount ?? 'UNAVAILABLE'}</div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <div className="text-[10px] text-slate-500">Win Rate</div>
+                  <div className="font-bold text-slate-900">{fmtPct(radar?.triggeredWinRatePct)}</div>
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-600">
+                T1: <strong>{radar?.t1HitCount ?? 0}</strong> · T2:{' '}
+                <strong>{radar?.t2HitCount ?? 0}</strong> · SL:{' '}
+                <strong>{radar?.slHitCount ?? 0}</strong> · Missed/Exp:{' '}
+                <strong>{radar?.missedExpiredCount ?? 0}</strong> · New Today:{' '}
+                <strong>{radar?.newTransitionsTodayCount ?? 0}</strong>
+              </div>
+
+              <ul className="space-y-1 text-xs text-slate-700">
+                {(radar?.findings ?? ['Not yet processed.']).map((line, i) => (
+                  <li key={i}>• {line}</li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Institutional Desk */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <Building2 className="h-4 w-4 text-indigo-600" />
+                  Institutional Desk
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {inst?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {inst?.sessionsProcessed ?? 0}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                  Official XBRL/BSE: {inst?.officialFundamentalsCount ?? 'UNAVAILABLE'}
+                </span>
+                <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                  Secondary Screener: {inst?.secondaryFundamentalsCount ?? 'UNAVAILABLE'}
+                </span>
+                <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                  {inst?.bulkDealProvenance ?? 'Bulk Deals: As of T-1 Close (UNAVAILABLE)'}
+                </span>
+              </div>
+
+              <div className="text-[11px] text-slate-600">
+                FII/DII: <strong>{inst?.fiiDiiStatus ?? 'UNAVAILABLE'}</strong> (FII {fmtCr(inst?.fiiNetCr)} · DII {fmtCr(inst?.diiNetCr)}) · Traps: <strong>{inst?.distributionTrapCount ?? 'UNAVAILABLE'}</strong>
+              </div>
+
+              <ul className="space-y-1 text-xs text-slate-700">
+                {(inst?.findings ?? ['Not yet processed.']).map((line, i) => (
+                  <li key={i}>• {line}</li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Volatility & Breakout Desk */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <TrendingUp className="h-4 w-4 text-rose-600" />
+                  Volatility & Breakout Desk
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {vol?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {vol?.sessionsProcessed ?? 0}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <div className="text-[10px] text-slate-500">Hold Rate</div>
+                  <div className="font-bold text-emerald-700">{fmtPct(vol?.overallHoldRatePct)}</div>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                  <div className="text-[10px] text-slate-500">Failure Rate</div>
+                  <div className="font-bold text-rose-700">{fmtPct(vol?.overallFailureRatePct)}</div>
+                </div>
+              </div>
+
+              {vol?.setupPatterns && Object.keys(vol.setupPatterns).length > 0 && (
+                <div className="space-y-1.5">
+                  {Object.values(vol.setupPatterns).map((p) => (
+                    <div
+                      key={p.setupType}
+                      className="flex items-center justify-between rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="font-semibold text-slate-800">{p.setupType}</span>
+                      <span className="text-slate-600">
+                        Hold {fmtPct(p.holdRatePct)} · Fail {fmtPct(p.failureRatePct)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {vol && vol.failureWatch.length > 0 && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-900">
+                  <strong className="inline-flex items-center gap-1">
+                    <ShieldAlert className="h-3.5 w-3.5" /> Failure Watch:
+                  </strong>{' '}
+                  {vol.failureWatch.join(' · ')}
+                </div>
+              )}
+            </div>
+
+            {/* Sector Watch Desk */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <Activity className="h-4 w-4 text-cyan-700" />
+                  Sector & Filing Watch Desk
+                </h3>
+                <span className="text-[11px] text-slate-500">
+                  {sec?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {sec?.sessionsProcessed ?? 0}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <span className="rounded border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[10px] font-semibold text-cyan-800">
+                  Feed: {sec?.feedSource ?? 'UNAVAILABLE'}
+                </span>
+                <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                  heavyweightDivergenceDamped: {sec?.heavyweightDampedCount ?? 0}
+                </span>
+                <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800">
+                  Filing Red Flags: {sec?.announcementRiskCount ?? 0}
+                </span>
+              </div>
+
+              <ul className="space-y-1 text-xs text-slate-700">
+                {(sec?.findings ?? ['Not yet processed.']).map((line, i) => (
+                  <li key={i}>• {line}</li>
+                ))}
+              </ul>
+
+              {sec && sec.announcementRedFlags.length > 0 && (
+                <div className="space-y-1 border-t border-slate-200 pt-2">
+                  <div className="text-[10px] font-bold uppercase text-rose-700">
+                    Recent Announcement Red Flags
+                  </div>
+                  {sec.announcementRedFlags.slice(0, 3).map((rf, idx) => (
+                    <div
+                      key={`${rf.symbol}-${idx}`}
+                      className="rounded border border-rose-100 bg-rose-50/70 px-2 py-1 text-[11px] text-rose-900"
+                    >
+                      <strong>{rf.symbol}</strong> ({rf.source}): {rf.headline}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};

@@ -12,7 +12,13 @@ import {
   evaluateRiskFundamentals,
   evaluateInstitutionalFootprintRecord,
 } from './institutionalFootprintEngine.ts';
-import { extractOfficialFootprintFundamentals, institutionalFootprintStore, selectAndAllocateFinalCandidates } from './institutionalFootprintStore.ts';
+import {
+  extractOfficialFootprintFundamentals,
+  InstitutionalFootprintStore,
+  institutionalFootprintStore,
+  selectAndAllocateFinalCandidates,
+} from './institutionalFootprintStore.ts';
+import { nsePipeline } from './nsePipeline.ts';
 import type { InstitutionalFootprintRecord } from '../src/types/institutionalFootprint.ts';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import { calculateEmaSeries } from './technicalIndicators.ts';
@@ -964,4 +970,98 @@ test('Big Player Evidence attaches honest T-1 EOD Verified provenance badge and 
   assert.ok(resultEmpty.provenanceBadge);
   assert.equal(resultEmpty.provenanceBadge.value, 'Bulk Deals: As of T-1 Close (EOD Verified)');
 });
+
+test('InstitutionalFootprintStore invalidates its cache automatically when fundamentalsRevision advances', () => {
+  const store = new InstitutionalFootprintStore();
+  const history = generateMockHistory(70, 100, 20);
+  const latestDate = history[history.length - 1].date;
+  let mockRevision = 10;
+  let mockRoePct = 16;
+
+  const origGetScreenerSessionMeta = nsePipeline.getScreenerSessionMeta.bind(nsePipeline);
+  const origGetFundamentalsRevision = nsePipeline.getFundamentalsRevision.bind(nsePipeline);
+  const origGetFundamentalsMap = nsePipeline.getFundamentalsMap.bind(nsePipeline);
+  const origGetHistoryForSymbol = nsePipeline.getHistoryForSymbol.bind(nsePipeline);
+  const origGetSector1mReturnMap = nsePipeline.getSector1mReturnMap.bind(nsePipeline);
+  const origGetCachedBhavcopyAudit = nsePipeline.getCachedBhavcopyAudit.bind(nsePipeline);
+  const origGetTradingSessionDates = nsePipeline.getTradingSessionDates.bind(nsePipeline);
+
+  let fundamentalsMapCalls = 0;
+
+  try {
+    (nsePipeline as unknown as Record<string, unknown>).getScreenerSessionMeta = () => ({
+      latestDate,
+      rows: [
+        {
+          symbol: 'TESTSYM',
+          companyName: 'Test Symbol Ltd',
+          series: 'EQ',
+          providerSector: 'IT',
+        },
+      ],
+    });
+    (nsePipeline as unknown as Record<string, unknown>).getFundamentalsRevision = () => mockRevision;
+    (nsePipeline as unknown as Record<string, unknown>).getFundamentalsMap = () => {
+      fundamentalsMapCalls += 1;
+      return new Map([
+        [
+          'TESTSYM',
+          {
+            roePct: mockRoePct,
+            rocePct: 22,
+            debtToEquity: 0.2,
+            interestCoverage: 8,
+            operatingCashFlowInr: 1000,
+            financialPeriodEnd: '2026-09-30',
+            asOfDate: '2026-09-30',
+            checks: [
+              { key: 'roePct', source: 'NSE XBRL', status: 'PASS' },
+              { key: 'rocePct', source: 'NSE XBRL', status: 'PASS' },
+              { key: 'debtToEquity', source: 'NSE XBRL', status: 'PASS' },
+              { key: 'interestCoverage', source: 'NSE XBRL', status: 'PASS' },
+              { key: 'operatingCashFlowInr', source: 'NSE XBRL', status: 'PASS' },
+            ],
+            metricEvidence: {
+              roePct: { source: 'NSE XBRL', basis: 'Consolidated' },
+              rocePct: { source: 'NSE XBRL', basis: 'Consolidated' },
+              debtToEquity: { source: 'NSE XBRL', basis: 'Consolidated' },
+              interestCoverage: { source: 'NSE XBRL', basis: 'Consolidated' },
+              operatingCashFlowInr: { source: 'NSE XBRL', basis: 'Consolidated' },
+            },
+          },
+        ],
+      ]);
+    };
+    (nsePipeline as unknown as Record<string, unknown>).getHistoryForSymbol = () => history;
+    (nsePipeline as unknown as Record<string, unknown>).getSector1mReturnMap = () => new Map([['IT', 3.5]]);
+    (nsePipeline as unknown as Record<string, unknown>).getCachedBhavcopyAudit = () => null;
+    (nsePipeline as unknown as Record<string, unknown>).getTradingSessionDates = () => history.map((h) => h.date);
+
+    const firstScan = store.runScan(false);
+    assert.equal(fundamentalsMapCalls, 1);
+    assert.equal(firstScan.totalAnalyzed, 1);
+    assert.equal(firstScan.records[0]?.riskFundamentals.roe.value, 16);
+
+    // Same session date + same fundamentalsRevision must hit cache without recomputing
+    mockRoePct = 24;
+    const cachedScan = store.runScan(false);
+    assert.equal(fundamentalsMapCalls, 1);
+    assert.equal(cachedScan.records[0]?.riskFundamentals.roe.value, 16);
+
+    // Advancing fundamentalsRevision must invalidate cache even on same session date
+    mockRevision += 1;
+    const invalidatedScan = store.runScan(false);
+    assert.equal(fundamentalsMapCalls, 2);
+    assert.equal(invalidatedScan.records[0]?.riskFundamentals.roe.value, 24);
+  } finally {
+    (nsePipeline as unknown as Record<string, unknown>).getScreenerSessionMeta = origGetScreenerSessionMeta;
+    (nsePipeline as unknown as Record<string, unknown>).getFundamentalsRevision = origGetFundamentalsRevision;
+    (nsePipeline as unknown as Record<string, unknown>).getFundamentalsMap = origGetFundamentalsMap;
+    (nsePipeline as unknown as Record<string, unknown>).getHistoryForSymbol = origGetHistoryForSymbol;
+    (nsePipeline as unknown as Record<string, unknown>).getSector1mReturnMap = origGetSector1mReturnMap;
+    (nsePipeline as unknown as Record<string, unknown>).getCachedBhavcopyAudit = origGetCachedBhavcopyAudit;
+    (nsePipeline as unknown as Record<string, unknown>).getTradingSessionDates = origGetTradingSessionDates;
+  }
+});
+
 

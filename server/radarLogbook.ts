@@ -15,6 +15,7 @@ import type {
 import { evaluateStrongFundamentalGate } from './fundamentalVault.ts';
 import { buildSwingRadarTradePlan } from './swingRadarEngine.ts';
 import { calculateEmaSeries } from './technicalIndicators.ts';
+import { sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
 
 export interface StoredT1T2SnapshotEntry {
   symbol: string;
@@ -1055,3 +1056,47 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
     rows: filtered,
   };
 }
+
+/**
+ * Dispatches Telegram alerts strictly for EOD transitions OBSERVING -> ENTRY_TRIGGERED
+ * occurring on the active sessionDate (excluding rows that were already BUY_IN_ZONE at detection).
+ */
+export async function dispatchRadarLogbookEntryAlerts(
+  entries: readonly RadarLogbookEntry[],
+  sessionDate: string
+): Promise<number> {
+  const cleanSessionDate = (sessionDate || '').trim();
+  if (!cleanSessionDate) return 0;
+  if (!process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_CHAT_ID?.trim()) {
+    return 0;
+  }
+
+  const eligible = entries.filter(
+    (entry) =>
+      entry.observationState === 'ENTRY_TRIGGERED' &&
+      entry.entryTriggerDate === cleanSessionDate &&
+      entry.initialActionLabel !== 'BUY_IN_ZONE'
+  );
+  if (eligible.length === 0) return 0;
+
+  const results = await Promise.allSettled(
+    eligible.map((entry) =>
+      sendEntryTriggeredTelegramAlert({
+        symbol: entry.symbol,
+        setupType: entry.entrySetupType,
+        triggerPrice: entry.entryTriggerPrice ?? entry.latestClosePrice,
+        entryZoneLow: entry.plannedEntryZone.low,
+        entryZoneHigh: entry.plannedEntryZone.high,
+        stopLoss: entry.stopLoss,
+        target1: entry.target1,
+        target2: entry.target2,
+        source: 'EOD_BHAVCOPY',
+        sessionDate: cleanSessionDate,
+        radarDetectedDate: entry.radarDetectedDate,
+      })
+    )
+  );
+
+  return results.filter((r) => r.status === 'fulfilled' && r.value === true).length;
+}
+

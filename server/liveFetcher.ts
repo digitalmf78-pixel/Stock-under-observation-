@@ -19,6 +19,10 @@ import {
   isScreenerSourceLabel,
   isYahooFundamentalSourceLabel,
 } from './services/fundamentalService.ts';
+import {
+  hasAnyOfficialMetricEvidence,
+  mergeSevenMetricsWithOfficialPreservation,
+} from './fundamentalMetricMerge.ts';
 
 import type {
   BhavcopyDataContinuityStatus,
@@ -299,9 +303,14 @@ export function mergeFundamentalRecords(
   const mergedSources = Array.from(new Set([...prevCleanSources, ...(sanitizedNext.sources || [])]));
   const prevBasis: FundamentalReportingBasis = prev.reportingBasis || 'UNKNOWN';
   const nextBasis: FundamentalReportingBasis = sanitizedNext.reportingBasis || 'UNKNOWN';
+  const prevHasOfficialEvidence = hasAnyOfficialMetricEvidence(prev.metricEvidence);
+  const nextHasOfficialEvidence = hasAnyOfficialMetricEvidence(sanitizedNext.metricEvidence);
   const basisCompatible =
     prevBasis === 'UNKNOWN' || nextBasis === 'UNKNOWN' || prevBasis === nextBasis;
-  const effectivePrev = nextIsTrusted && !basisCompatible ? null : prev;
+  const effectivePrev =
+    nextIsTrusted && !basisCompatible && (!prevHasOfficialEvidence || nextHasOfficialEvidence)
+      ? null
+      : prev;
   const effectivePrevCleanIc = effectivePrev ? sanitizeInterestCoverageValue(effectivePrev) : null;
   const isIsoDate = (v: string | undefined): boolean => Boolean(v && /^\d{4}-\d{2}-\d{2}$/.test(v));
   const prevPeriod = effectivePrev?.financialPeriodEnd;
@@ -352,9 +361,37 @@ export function mergeFundamentalRecords(
     mergedDateUpdated = next.resultDateUpdatedUtc || next.fetchedAtUtc || new Date().toISOString();
   }
 
+  const preservedSeven = mergeSevenMetricsWithOfficialPreservation({
+    incomingValues: {
+      revenueGrowthPct: sanitizedNext.revenueGrowthPct ?? null,
+      profitGrowthPct: sanitizedNext.profitGrowthPct ?? null,
+      roePct: sanitizedNext.roePct ?? null,
+      rocePct: sanitizedNext.rocePct ?? null,
+      debtToEquity:
+        sanitizedNext.debtToEquity !== null &&
+        sanitizedNext.debtToEquity !== undefined &&
+        sanitizedNext.debtToEquity >= 0
+          ? sanitizedNext.debtToEquity
+          : null,
+      interestCoverage: nextCleanIc,
+      operatingCashFlowInr: sanitizedNext.operatingCashFlowInr ?? null,
+    },
+    incomingEvidence: sanitizedNext.metricEvidence,
+    existingValues: {
+      revenueGrowthPct: effectivePrev?.revenueGrowthPct ?? null,
+      profitGrowthPct: effectivePrev?.profitGrowthPct ?? null,
+      roePct: effectivePrev?.roePct ?? null,
+      rocePct: effectivePrev?.rocePct ?? null,
+      debtToEquity: effectivePrev?.debtToEquity ?? null,
+      interestCoverage: effectivePrevCleanIc,
+      operatingCashFlowInr: effectivePrev?.operatingCashFlowInr ?? null,
+    },
+    existingEvidence: effectivePrev?.metricEvidence,
+  });
+
   return {
     ...(effectivePrev || {}),
-    ...next,
+    ...sanitizedNext,
     asOfDate: next.asOfDate || prev.asOfDate,
     source: next.source || prev.source,
     sourceUrl: next.sourceUrl || prev.sourceUrl,
@@ -390,17 +427,19 @@ export function mergeFundamentalRecords(
       next.shareholdingQuarters && next.shareholdingQuarters.length > 0
         ? next.shareholdingQuarters
         : effectivePrev?.shareholdingQuarters,
-    revenueGrowthPct: next.revenueGrowthPct ?? effectivePrev?.revenueGrowthPct ?? null,
-    profitGrowthPct: next.profitGrowthPct ?? effectivePrev?.profitGrowthPct ?? null,
+    revenueGrowthPct: preservedSeven.values.revenueGrowthPct,
+    profitGrowthPct: preservedSeven.values.profitGrowthPct,
     profitGrowthClassification:
       next.profitGrowthClassification ?? effectivePrev?.profitGrowthClassification,
-    roePct: next.roePct ?? effectivePrev?.roePct ?? null,
-    rocePct: next.rocePct ?? effectivePrev?.rocePct ?? null,
-    debtToEquity: sanitizedNext.debtToEquity ?? effectivePrev?.debtToEquity ?? null,
-    interestCoverage: nextCleanIc ?? effectivePrevCleanIc ?? null,
+    roePct: preservedSeven.values.roePct,
+    rocePct: preservedSeven.values.rocePct,
+    debtToEquity: preservedSeven.values.debtToEquity,
+    interestCoverage: preservedSeven.values.interestCoverage,
     interestCoverageStatus:
-      sanitizedNext.interestCoverageStatus ?? effectivePrev?.interestCoverageStatus,
-    operatingCashFlowInr: next.operatingCashFlowInr ?? effectivePrev?.operatingCashFlowInr ?? null,
+      preservedSeven.metricEvidence?.interestCoverage?.statusDetail === 'DEBT_FREE'
+        ? 'DEBT_FREE'
+        : sanitizedNext.interestCoverageStatus ?? effectivePrev?.interestCoverageStatus,
+    operatingCashFlowInr: preservedSeven.values.operatingCashFlowInr,
     freeCashFlowInr: next.freeCashFlowInr ?? effectivePrev?.freeCashFlowInr ?? null,
     trailingPE: next.trailingPE ?? effectivePrev?.trailingPE ?? null,
     bookValuePerShare: next.bookValuePerShare ?? effectivePrev?.bookValuePerShare ?? null,
@@ -447,10 +486,7 @@ export function mergeFundamentalRecords(
       (next.epsTtmCurr ?? effectivePrev?.epsTtmCurr) !== null && (next.epsTtmCurr ?? effectivePrev?.epsTtmCurr) !== undefined,
       effectivePrev?.epsTtmCurrProvenance,
     ),
-    metricEvidence:
-      next.metricEvidence || effectivePrev?.metricEvidence
-        ? { ...(effectivePrev?.metricEvidence ?? {}), ...(next.metricEvidence ?? {}) }
-        : undefined,
+    metricEvidence: preservedSeven.metricEvidence,
     fetchedAtUtc: next.fetchedAtUtc || new Date().toISOString(),
   };
 }

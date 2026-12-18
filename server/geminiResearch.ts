@@ -108,15 +108,35 @@ export function formatGeminiErrorMessage(err: unknown): string {
   return rawMsg;
 }
 
+const GEMINI_REQUEST_TIMEOUT_MS = 20_000;
+
+async function runWithTimeout<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`Gemini request timed out after ${Math.round(timeoutMs / 1000)}s.`)),
+          timeoutMs
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function runWithTransientRetry<T>(task: () => Promise<T>): Promise<T> {
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await task();
+      return await runWithTimeout(task(), GEMINI_REQUEST_TIMEOUT_MS);
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
-      const isTransient = /\b(503|429|UNAVAILABLE|RESOURCE_EXHAUSTED)\b/i.test(msg);
+      const isTimeout = /timed out after/i.test(msg);
+      const isTransient = !isTimeout && /\b(503|429|UNAVAILABLE|RESOURCE_EXHAUSTED)\b/i.test(msg);
       if (!isTransient || attempt === 2) {
         break;
       }

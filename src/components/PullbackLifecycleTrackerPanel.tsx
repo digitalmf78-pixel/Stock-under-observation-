@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import {
   AlertCircle,
@@ -59,6 +59,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
   const [stageFilter, setStageFilter] = useState<'ALL' | PullbackLifecycleStage>('ALL');
   const [observationTab, setObservationTab] = useState<'ALL_21D' | 'WAITING_ENTRY' | 'TRIGGERED_PL'>('ALL_21D');
   const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [chimeMuted, setChimeMutedState] = useState(isChimeMuted);
 
   // Live Intraday Candle Scanner state
@@ -86,15 +87,18 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
         return;
       }
       setSyncing(true);
+      setSyncError(null);
       try {
-        const res = await authFetch('/api/swing-radar?limit=60');
+        const res = await fetch('/api/swing-radar?limit=60');
         const data = await parseJsonResponseSafe<SwingRadarSummary>(res);
         if (isMounted && Array.isArray(data?.items) && data.items.length > 0) {
-          const synced = syncCandidatesFromSwingRadar(data.items);
+          const synced = syncCandidatesFromSwingRadar(data.items, data.refDateIso);
           setItems(synced);
         }
-      } catch {
-        // Fallback to local storage if API fails
+      } catch (err) {
+        if (isMounted) {
+          setSyncError((err as Error).message || 'Failed to sync Swing Radar candidates.');
+        }
       } finally {
         if (isMounted) setSyncing(false);
       }
@@ -113,15 +117,15 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
       const trackedParam = currentTracked.length > 0 ? `&tracked=${encodeURIComponent(currentTracked.join(','))}` : '';
       const sectorModeParam = `&sectorMode=${encodeURIComponent(sectorMode)}`;
       const sectorParam = selectedSector ? `&sector=${encodeURIComponent(selectedSector)}` : '';
-      const refreshParam = forceRefresh ? '&refresh=1' : '';
-      const res = await authFetch(
-        `/api/swing-radar/live-ema-tracker?_t=${Date.now()}${refreshParam}${sectorModeParam}${sectorParam}${trackedParam}`
-      );
+      const baseUrl = `/api/swing-radar/live-ema-tracker?_t=${Date.now()}${sectorModeParam}${sectorParam}${trackedParam}`;
+      const { url, useAdminAuth } = buildAdminRefreshRequest(baseUrl, forceRefresh);
+      const fetcher = useAdminAuth ? authFetch : fetch;
+      const res = await fetcher(url);
       const data = await parseJsonResponseSafe<LiveEmaScannerResponse>(res);
       if (data && Array.isArray(data.signals)) {
         setLiveScannerData(data);
         setLiveWarmingUp(false);
-        const autoProgressed = syncTrackedItemsFromLiveSignals(data.signals);
+        const autoProgressed = syncTrackedItemsFromLiveSignals(data.signals, data.refDateIso);
         setItems(autoProgressed);
       }
     } catch (err) {
@@ -160,20 +164,29 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
 
   const handleRefreshList = async () => {
     setSyncing(true);
+    setSyncError(null);
     try {
-      const res = await authFetch('/api/swing-radar?limit=60&refresh=1');
+      const { url, useAdminAuth } = buildAdminRefreshRequest('/api/swing-radar?limit=60', true);
+      const fetcher = useAdminAuth ? authFetch : fetch;
+      const res = await fetcher(url);
       const data = await parseJsonResponseSafe<SwingRadarSummary>(res);
       if (Array.isArray(data?.items) && data.items.length > 0) {
-        const synced = syncCandidatesFromSwingRadar(data.items);
+        const synced = syncCandidatesFromSwingRadar(data.items, data.refDateIso);
         setItems(synced);
         return;
       }
-    } catch {
-      // Fallback
+    } catch (err) {
+      setSyncError((err as Error).message || 'Failed to refresh Swing Radar list.');
     } finally {
       setSyncing(false);
     }
     setItems(loadTrackedPullbackItems());
+  };
+
+  const handleToggleChimeMute = () => {
+    const nextMuted = !chimeMuted;
+    setChimeMuted(nextMuted);
+    setChimeMutedState(nextMuted);
   };
 
   const handleRemove = (symbol: string) => {
@@ -408,42 +421,76 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
           </div>
         </div>
 
-        {/* Tab Buttons */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 max-w-full">
-          <button
-            type="button"
-            onClick={() => setActiveTab('LIVE_SCANNER')}
-            className={`min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
-              activeTab === 'LIVE_SCANNER'
-                ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Radio className={`w-3.5 h-3.5 ${isMarketOpen ? 'text-rose-500 animate-pulse' : 'text-slate-400'}`} />
-            <span>Live Intraday Candle Scanner</span>
-            {liveSignals.length > 0 && (
-              <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-emerald-50 text-emerald-800 font-mono font-bold">
-                {liveSignals.length}
+        {/* Audio Chime Controls + Tab Buttons */}
+        <div className="flex flex-wrap items-center gap-2 max-w-full">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleChimeMute}
+              title={chimeMuted ? 'Enable entry trigger audio chime' : 'Mute entry trigger audio chime'}
+              className={`min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors whitespace-nowrap ${
+                chimeMuted
+                  ? 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              {chimeMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              <span>{chimeMuted ? 'Muted' : 'Sound On'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={testEntryTriggerChime}
+              title="Unlock browser audio and test the entry trigger chime"
+              className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              <Volume2 className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Test Chime</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100 rounded-lg border border-slate-200 max-w-full">
+            <button
+              type="button"
+              onClick={() => setActiveTab('LIVE_SCANNER')}
+              className={`min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
+                activeTab === 'LIVE_SCANNER'
+                  ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Radio className={`w-3.5 h-3.5 ${isMarketOpen ? 'text-rose-500 animate-pulse' : 'text-slate-400'}`} />
+              <span>Live Intraday Candle Scanner</span>
+              {liveSignals.length > 0 && (
+                <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-emerald-50 text-emerald-800 font-mono font-bold">
+                  {liveSignals.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('PERSISTENT_TRACKER')}
+              className={`min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
+                activeTab === 'PERSISTENT_TRACKER'
+                  ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 text-indigo-600" />
+              <span>Retest Lifecycle Tracker</span>
+              <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-slate-200 text-slate-700 font-mono font-bold">
+                {items.length}
               </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('PERSISTENT_TRACKER')}
-            className={`min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
-              activeTab === 'PERSISTENT_TRACKER'
-                ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5 text-indigo-600" />
-            <span>Retest Lifecycle Tracker</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-slate-200 text-slate-700 font-mono font-bold">
-              {items.length}
-            </span>
-          </button>
+            </button>
+          </div>
         </div>
       </div>
+
+      {syncError && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{syncError}</span>
+        </div>
+      )}
 
       {/* VIEW 1: LIVE INTRADAY CANDLE SCANNER */}
       {activeTab === 'LIVE_SCANNER' && (

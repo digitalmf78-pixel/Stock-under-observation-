@@ -17,7 +17,7 @@ import type {
   ScreenerRow,
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { SwingTierSpecPanel } from './SwingTierSpecPanel';
 
@@ -80,10 +80,12 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
     setBotIpoLoading(true);
     setBotIpoError(null);
     try {
-      const fetcher = forceRefresh ? authFetch : fetch;
-      const res = await fetcher(
-        `/api/bot/daily-scan?scope=IPO&limit=12${forceRefresh ? '&refresh=1' : ''}`
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        '/api/bot/daily-scan?scope=IPO&limit=12',
+        forceRefresh
       );
+      const fetcher = useAdminAuth ? authFetch : fetch;
+      const res = await fetcher(url);
       const json = await parseJsonResponseSafe<{ items?: BotStockAnalysis[] }>(res);
       setBotIpoItems(json.items || []);
     } catch (err) {

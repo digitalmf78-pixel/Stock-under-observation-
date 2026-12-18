@@ -22,7 +22,7 @@ import type {
 } from '../types/trading';
 import { getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { deriveStockActionPlan } from '../utils/stockActionPlan';
 import {
@@ -301,11 +301,15 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
       setLiveLoading(true);
       setLiveError(null);
       try {
-        const fetcher = forceRefresh ? authFetch : fetch;
+        const { useAdminAuth } = buildAdminRefreshRequest(
+          '/api/stocks/live-quotes',
+          forceRefresh
+        );
+        const fetcher = useAdminAuth ? authFetch : fetch;
         const res = await fetcher('/api/stocks/live-quotes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbols, refresh: forceRefresh }),
+          body: JSON.stringify({ symbols, refresh: useAdminAuth }),
           signal,
         });
         const json = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);

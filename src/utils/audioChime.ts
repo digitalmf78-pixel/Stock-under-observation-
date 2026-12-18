@@ -1,18 +1,20 @@
 export const CHIME_MUTED_STORAGE_KEY = 'nse_v8_audio_chime_muted_v1';
 
 export function isChimeMuted(): boolean {
-  if (typeof window === 'undefined' || !window.localStorage) return false;
+  if (typeof window === 'undefined') return false;
   try {
-    return localStorage.getItem(CHIME_MUTED_STORAGE_KEY) === 'true';
+    if (!window.localStorage) return false;
+    return window.localStorage.getItem(CHIME_MUTED_STORAGE_KEY) === 'true';
   } catch {
     return false;
   }
 }
 
 export function setChimeMuted(muted: boolean): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(CHIME_MUTED_STORAGE_KEY, String(muted));
+    if (!window.localStorage) return;
+    window.localStorage.setItem(CHIME_MUTED_STORAGE_KEY, String(muted));
   } catch {
     // ignore
   }

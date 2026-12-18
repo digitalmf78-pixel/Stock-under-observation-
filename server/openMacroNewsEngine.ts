@@ -105,6 +105,48 @@ export function buildMacroDashboardCacheKey(params: {
 }
 let cachedNiftyBars: NiftyBenchmarkBar[] = [];
 
+export function getMacroDashboardCachePath(rootDir: string = process.cwd()): string {
+  return path.join(rootDir, 'data', 'research', 'macro_dashboard_cache.json');
+}
+
+export function loadMacroDashboardDiskCache(
+  rootDir: string = process.cwd()
+): { cacheKey: string; fetchedAt: number; data: MacroNewsDashboardResponse } | null {
+  const filePath = getMacroDashboardCachePath(rootDir);
+  if (!fs.existsSync(filePath)) return null;
+  const loaded = readJsonSafe<{
+    cacheKey?: string;
+    fetchedAt?: number;
+    data?: MacroNewsDashboardResponse;
+  } | null>(filePath, null, {
+    validate: (raw): raw is { cacheKey?: string; fetchedAt?: number; data?: MacroNewsDashboardResponse } =>
+      Boolean(
+        raw &&
+          typeof raw === 'object' &&
+          !Array.isArray(raw) &&
+          (raw as { data?: MacroNewsDashboardResponse }).data &&
+          typeof (raw as { data?: MacroNewsDashboardResponse }).data?.regime === 'object'
+      ),
+  });
+  if (!loaded || !loaded.data) return null;
+  return {
+    cacheKey: typeof loaded.cacheKey === 'string' ? loaded.cacheKey : '',
+    fetchedAt: typeof loaded.fetchedAt === 'number' && Number.isFinite(loaded.fetchedAt) ? loaded.fetchedAt : 0,
+    data: loaded.data,
+  };
+}
+
+function saveMacroDashboardDiskCache(
+  entry: { cacheKey: string; fetchedAt: number; data: MacroNewsDashboardResponse },
+  rootDir: string = process.cwd()
+): void {
+  try {
+    atomicWriteJsonSync(getMacroDashboardCachePath(rootDir), entry, { preserveBackup: true });
+  } catch {
+    // ignore disk cache write errors
+  }
+}
+
 export function getNiftyBenchmarkCachePath(rootDir: string = process.cwd()): string {
   return path.join(rootDir, 'data', 'research', 'nifty50_benchmark_cache.json');
 }
@@ -984,6 +1026,159 @@ async function fetchRssFeed(
   }
 }
 
+function buildColdMacroNewsFallback(params: {
+  marketSentimentScore: number | null;
+  ema21BreadthPct: number | null;
+}): MacroNewsDashboardResponse {
+  const dma200Breadth = compute200DmaBreadthFromYahooCache();
+  const niftyCache = loadNiftyBenchmarkCache();
+  const niftyBars = niftyCache?.bars ?? [];
+  const niftyLatest = niftyBars.length > 0 ? niftyBars[niftyBars.length - 1] : null;
+  const niftyAsOfDate = niftyLatest?.date ?? '';
+  const mmiVal = params.marketSentimentScore;
+  const mmiZone =
+    mmiVal === null
+      ? 'DATA NOT AVAILABLE'
+      : mmiVal > 70
+        ? 'EXTREME_GREED'
+        : mmiVal < 30
+          ? 'EXTREME_FEAR'
+          : 'NEUTRAL';
+  const reasons: string[] = [];
+  let verdict: MarketRegimeSnapshot['regimeVerdict'] = 'PROCEED';
+  let sizeMult = 1.0;
+
+  if (mmiVal !== null && (mmiVal > 70 || mmiVal < 30)) {
+    verdict = 'CAUTION_50_PCT';
+    sizeMult = 0.5;
+    reasons.push(`Market Sentiment Proxy at ${mmiVal}/100 (${mmiZone}) — size 50%`);
+  }
+  if (dma200Breadth.available && dma200Breadth.pct !== null && dma200Breadth.pct < 60) {
+    verdict = 'CAUTION_50_PCT';
+    sizeMult = Math.min(sizeMult, 0.5);
+    reasons.push(
+      `200-DMA Breadth ${dma200Breadth.pct}% (${dma200Breadth.above}/${dma200Breadth.total} stocks > 200-DMA) < 60%`
+    );
+  } else if (params.ema21BreadthPct !== null && params.ema21BreadthPct < 60) {
+    verdict = 'CAUTION_50_PCT';
+    sizeMult = Math.min(sizeMult, 0.5);
+    reasons.push(`NSE Liquid EMA21 Breadth ${params.ema21BreadthPct.toFixed(1)}% < 60%`);
+  }
+  if (reasons.length === 0) {
+    reasons.push('Live macro feeds refreshing in background; local breadth gates clear.');
+  }
+
+  return {
+    regime: {
+      fetchedAtUtc: new Date().toISOString(),
+      regimeVerdict: verdict,
+      positionSizeMultiplier: sizeMult,
+      regimeReasons: reasons,
+      indiaVix: {
+        available: false,
+        value: null,
+        changePct: null,
+        statusLabel: 'DATA NOT AVAILABLE',
+        detail: 'DATA NOT AVAILABLE',
+        source: 'Yahoo Finance (^INDIAVIX)',
+        asOfDate: '',
+      },
+      dxy: {
+        available: false,
+        value: null,
+        change1mPct: null,
+        bias: 'DATA NOT AVAILABLE',
+        statusLabel: 'DATA NOT AVAILABLE',
+        detail: 'DATA NOT AVAILABLE',
+        source: 'Yahoo Finance (DX-Y.NYB)',
+        asOfDate: '',
+      },
+      brentCrude: {
+        available: false,
+        value: null,
+        change1mPct: null,
+        bias: 'DATA NOT AVAILABLE',
+        statusLabel: 'DATA NOT AVAILABLE',
+        detail: 'DATA NOT AVAILABLE',
+        source: 'Yahoo Finance (BZ=F)',
+        asOfDate: '',
+      },
+      nifty50: {
+        available: niftyLatest !== null,
+        value: niftyLatest?.close ?? null,
+        return1mPct: null,
+        return1wPct: null,
+        aboveEma20: null,
+        statusLabel: niftyLatest ? `Close ${niftyLatest.close}` : 'DATA NOT AVAILABLE',
+        detail: niftyLatest ? `Nifty ${niftyLatest.close} (Cached)` : 'DATA NOT AVAILABLE',
+        source: niftyCache?.source || 'Yahoo Finance (^NSEI)',
+        asOfDate: niftyAsOfDate,
+      },
+      usdInr: {
+        available: false,
+        value: null,
+        change1mPct: null,
+        statusLabel: 'DATA NOT AVAILABLE',
+        detail: 'DATA NOT AVAILABLE',
+        source: 'Yahoo Finance (INR=X)',
+        asOfDate: '',
+      },
+      mmiProxy: {
+        available: mmiVal !== null,
+        value: mmiVal,
+        zone: mmiZone,
+        isProxy: true,
+        statusLabel: mmiVal !== null ? `${mmiVal}/100 (NSE Proxy)` : 'DATA NOT AVAILABLE',
+        detail:
+          'External TickerTape MMI requires paid subscription; using real NSE Delivery/RVOL/Breadth Sentiment Score (0-100)',
+        source: 'Open-Source NSE Bhavcopy Sentiment Proxy',
+        asOfDate: niftyAsOfDate,
+      },
+      breadth200Dma: {
+        available: dma200Breadth.available,
+        value: dma200Breadth.pct,
+        ema21BreadthPct: params.ema21BreadthPct,
+        statusLabel:
+          dma200Breadth.available && dma200Breadth.pct !== null
+            ? dma200Breadth.pct < 60
+              ? `CAUTION ${dma200Breadth.pct}% (<60%)`
+              : `PROCEED ${dma200Breadth.pct}%`
+            : params.ema21BreadthPct !== null && params.ema21BreadthPct < 60
+              ? 'CAUTION (EMA21 < 60%)'
+              : '200-DMA N/A',
+        detail: dma200Breadth.available
+          ? `${dma200Breadth.above}/${dma200Breadth.total} Yahoo-cached NSE stocks > 200-DMA`
+          : 'Need >=10 stocks with 200+ sessions cached; showing live EMA21 liquid breadth',
+        source: dma200Breadth.available
+          ? 'Yahoo 3Y Cache (200-DMA Breadth)'
+          : `NSE Bhavcopy ${getCachedBhavcopyDates().length}-Session Cache`,
+        asOfDate: niftyAsOfDate,
+      },
+      fiiDiiDaily: {
+        available: false,
+        fiiNetCr: null,
+        diiNetCr: null,
+        status: 'DATA NOT AVAILABLE',
+        source: 'NSE fiidiiTradeReact',
+        note: 'DATA NOT AVAILABLE',
+      },
+      fiiLongShortRatio: {
+        available: false,
+        value: null,
+        status: 'DATA NOT AVAILABLE',
+        source: 'NSE F&O Participant OI',
+        note: 'DATA NOT AVAILABLE',
+      },
+    },
+    feeds: RSS_FEEDS.map((f) => ({ name: f.name, status: 'UNAVAILABLE', count: 0 })),
+    geopoliticalAlerts: [],
+    dxyAvoidSectors: [],
+    dxyDefensiveSectors: [],
+    newsItems: [],
+    sectorImpacts: [],
+  };
+}
+
 export async function getOpenMacroAndNewsDashboard(params: {
   allRows: ScreenerRow[];
   marketSentimentScore: number | null;
@@ -994,11 +1189,10 @@ export async function getOpenMacroAndNewsDashboard(params: {
     marketSentimentScore: params.marketSentimentScore,
     ema21BreadthPct: params.ema21BreadthPct,
   });
+  const now = Date.now();
   if (!params.forceRefresh) {
-    const cached = macroDashboardCache.getCached(cacheKey, Date.now(), MACRO_CACHE_TTL_MS);
+    const cached = macroDashboardCache.getCached(cacheKey, now, MACRO_CACHE_TTL_MS);
     if (cached) return cached;
-    const inFlight = macroDashboardCache.getInFlight(cacheKey);
-    if (inFlight) return inFlight;
   }
 
   const runFetch = async (): Promise<MacroNewsDashboardResponse> => {
@@ -1304,16 +1498,43 @@ export async function getOpenMacroAndNewsDashboard(params: {
     sectorImpacts,
   };
 
-    macroDashboardCache.setCached(cacheKey, result, Date.now());
+    const fetchedAt = Date.now();
+    macroDashboardCache.setCached(cacheKey, result, fetchedAt);
+    saveMacroDashboardDiskCache({ cacheKey, fetchedAt, data: result });
     return result;
   };
 
   if (params.forceRefresh) {
     return runFetch();
   }
-  const promise = runFetch().finally(() => {
-    macroDashboardCache.clearInFlightIfCurrent(promise);
-  });
-  macroDashboardCache.setInFlight(cacheKey, promise);
-  return promise;
+
+  const startBackgroundRefresh = () => {
+    if (!macroDashboardCache.getInFlight(cacheKey)) {
+      const promise = runFetch()
+        .catch(() => buildColdMacroNewsFallback(params))
+        .finally(() => {
+          macroDashboardCache.clearInFlightIfCurrent(promise);
+        });
+      macroDashboardCache.setInFlight(cacheKey, promise);
+    }
+  };
+
+  const latestInMemory = macroDashboardCache.getLatest();
+  if (latestInMemory) {
+    startBackgroundRefresh();
+    return latestInMemory;
+  }
+
+  const diskCached = loadMacroDashboardDiskCache();
+  if (diskCached?.data) {
+    if (diskCached.cacheKey === cacheKey && now - diskCached.fetchedAt < MACRO_CACHE_TTL_MS) {
+      macroDashboardCache.setCached(cacheKey, diskCached.data, diskCached.fetchedAt);
+      return diskCached.data;
+    }
+    startBackgroundRefresh();
+    return diskCached.data;
+  }
+
+  startBackgroundRefresh();
+  return buildColdMacroNewsFallback(params);
 }

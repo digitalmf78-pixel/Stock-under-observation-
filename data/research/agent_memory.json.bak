@@ -1,0 +1,305 @@
+{
+  "schemaVersion": 1,
+  "lastUpdatedUtc": "2026-12-18T17:17:11.867Z",
+  "windowStartDate": "2026-11-27",
+  "windowEndDate": "2026-12-18",
+  "marketRegime": "CAUTION_50_PCT",
+  "totalLogbookEntriesAnalyzed": 236,
+  "triggeredCount": 161,
+  "evaluatedCount": 161,
+  "overallWinRatePct": 39.8,
+  "overallAvgReturnPct": 0.27,
+  "setupStats": {
+    "RETEST_ENTRY": {
+      "setupType": "RETEST_ENTRY",
+      "totalObserved": 136,
+      "triggeredCount": 104,
+      "evaluatedCount": 104,
+      "openCount": 0,
+      "missedExpiredCount": 30,
+      "invalidatedCount": 0,
+      "winCount": 35,
+      "lossCount": 66,
+      "breakevenCount": 3,
+      "t1HitCount": 17,
+      "t2HitCount": 10,
+      "slHitCount": 48,
+      "winRatePct": 33.7,
+      "avgReturnPct": -0.42
+    },
+    "CONSOLIDATION_BREAKOUT": {
+      "setupType": "CONSOLIDATION_BREAKOUT",
+      "totalObserved": 35,
+      "triggeredCount": 19,
+      "evaluatedCount": 19,
+      "openCount": 0,
+      "missedExpiredCount": 14,
+      "invalidatedCount": 0,
+      "winCount": 9,
+      "lossCount": 10,
+      "breakevenCount": 0,
+      "t1HitCount": 1,
+      "t2HitCount": 0,
+      "slHitCount": 4,
+      "winRatePct": 47.4,
+      "avgReturnPct": 1.05
+    },
+    "PULLBACK_ENTRY": {
+      "setupType": "PULLBACK_ENTRY",
+      "totalObserved": 65,
+      "triggeredCount": 38,
+      "evaluatedCount": 38,
+      "openCount": 0,
+      "missedExpiredCount": 25,
+      "invalidatedCount": 1,
+      "winCount": 20,
+      "lossCount": 16,
+      "breakevenCount": 2,
+      "t1HitCount": 8,
+      "t2HitCount": 6,
+      "slHitCount": 11,
+      "winRatePct": 52.6,
+      "avgReturnPct": 1.76
+    }
+  },
+  "sectorPerformance": {
+    "Pharmaceuticals": {
+      "sector": "Pharmaceuticals",
+      "totalObserved": 13,
+      "triggeredCount": 10,
+      "evaluatedCount": 10,
+      "winCount": 7,
+      "lossCount": 3,
+      "winRatePct": 70,
+      "avgReturnPct": 2.9
+    },
+    "Financial Services": {
+      "sector": "Financial Services",
+      "totalObserved": 12,
+      "triggeredCount": 9,
+      "evaluatedCount": 9,
+      "winCount": 2,
+      "lossCount": 6,
+      "winRatePct": 22.2,
+      "avgReturnPct": -1.04
+    },
+    "Consumer Cyclical": {
+      "sector": "Consumer Cyclical",
+      "totalObserved": 11,
+      "triggeredCount": 6,
+      "evaluatedCount": 6,
+      "winCount": 1,
+      "lossCount": 5,
+      "winRatePct": 16.7,
+      "avgReturnPct": -3.1
+    },
+    "Residential, Commercial Projects": {
+      "sector": "Residential, Commercial Projects",
+      "totalObserved": 10,
+      "triggeredCount": 4,
+      "evaluatedCount": 4,
+      "winCount": 2,
+      "lossCount": 2,
+      "winRatePct": 50,
+      "avgReturnPct": 2.67
+    },
+    "Industrials": {
+      "sector": "Industrials",
+      "totalObserved": 9,
+      "triggeredCount": 7,
+      "evaluatedCount": 7,
+      "winCount": 3,
+      "lossCount": 4,
+      "winRatePct": 42.9,
+      "avgReturnPct": -0.59
+    },
+    "Healthcare": {
+      "sector": "Healthcare",
+      "totalObserved": 8,
+      "triggeredCount": 5,
+      "evaluatedCount": 5,
+      "winCount": 4,
+      "lossCount": 0,
+      "winRatePct": 80,
+      "avgReturnPct": 3.39
+    },
+    "Hospital": {
+      "sector": "Hospital",
+      "totalObserved": 8,
+      "triggeredCount": 4,
+      "evaluatedCount": 4,
+      "winCount": 4,
+      "lossCount": 0,
+      "winRatePct": 100,
+      "avgReturnPct": 8.17
+    },
+    "Auto Components & Equipments": {
+      "sector": "Auto Components & Equipments",
+      "totalObserved": 7,
+      "triggeredCount": 6,
+      "evaluatedCount": 6,
+      "winCount": 5,
+      "lossCount": 1,
+      "winRatePct": 83.3,
+      "avgReturnPct": 6.59
+    },
+    "Basic Materials": {
+      "sector": "Basic Materials",
+      "totalObserved": 6,
+      "triggeredCount": 6,
+      "evaluatedCount": 6,
+      "winCount": 1,
+      "lossCount": 5,
+      "winRatePct": 16.7,
+      "avgReturnPct": -2.21
+    },
+    "Non Banking Financial Company (NBFC)": {
+      "sector": "Non Banking Financial Company (NBFC)",
+      "totalObserved": 5,
+      "triggeredCount": 5,
+      "evaluatedCount": 5,
+      "winCount": 1,
+      "lossCount": 2,
+      "winRatePct": 20,
+      "avgReturnPct": -0.62
+    },
+    "Consumer Defensive": {
+      "sector": "Consumer Defensive",
+      "totalObserved": 5,
+      "triggeredCount": 4,
+      "evaluatedCount": 4,
+      "winCount": 2,
+      "lossCount": 2,
+      "winRatePct": 50,
+      "avgReturnPct": 0.06
+    },
+    "Cement & Cement Products": {
+      "sector": "Cement & Cement Products",
+      "totalObserved": 5,
+      "triggeredCount": 4,
+      "evaluatedCount": 4,
+      "winCount": 1,
+      "lossCount": 3,
+      "winRatePct": 25,
+      "avgReturnPct": -1.49
+    },
+    "Speciality Retail": {
+      "sector": "Speciality Retail",
+      "totalObserved": 4,
+      "triggeredCount": 4,
+      "evaluatedCount": 4,
+      "winCount": 1,
+      "lossCount": 3,
+      "winRatePct": 25,
+      "avgReturnPct": -2.54
+    },
+    "Hotels & Resorts": {
+      "sector": "Hotels & Resorts",
+      "totalObserved": 4,
+      "triggeredCount": 2,
+      "evaluatedCount": 2,
+      "winCount": 2,
+      "lossCount": 0,
+      "winRatePct": 100,
+      "avgReturnPct": 5.96
+    },
+    "LPG/CNG/PNG/LNG Supplier": {
+      "sector": "LPG/CNG/PNG/LNG Supplier",
+      "totalObserved": 4,
+      "triggeredCount": 4,
+      "evaluatedCount": 4,
+      "winCount": 0,
+      "lossCount": 4,
+      "winRatePct": 0,
+      "avgReturnPct": -5.42
+    },
+    "Diversified Commercial Services": {
+      "sector": "Diversified Commercial Services",
+      "totalObserved": 4,
+      "triggeredCount": 2,
+      "evaluatedCount": 2,
+      "winCount": 2,
+      "lossCount": 0,
+      "winRatePct": 100,
+      "avgReturnPct": 3.86
+    },
+    "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)": {
+      "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
+      "totalObserved": 4,
+      "triggeredCount": 1,
+      "evaluatedCount": 1,
+      "winCount": 0,
+      "lossCount": 1,
+      "winRatePct": 0,
+      "avgReturnPct": -0.24
+    },
+    "Specialty Chemicals": {
+      "sector": "Specialty Chemicals",
+      "totalObserved": 4,
+      "triggeredCount": 2,
+      "evaluatedCount": 2,
+      "winCount": 1,
+      "lossCount": 1,
+      "winRatePct": 50,
+      "avgReturnPct": 0.31
+    },
+    "Logistics Solution Provider": {
+      "sector": "Logistics Solution Provider",
+      "totalObserved": 4,
+      "triggeredCount": 0,
+      "evaluatedCount": 0,
+      "winCount": 0,
+      "lossCount": 0,
+      "winRatePct": null,
+      "avgReturnPct": null
+    },
+    "Private Sector Bank": {
+      "sector": "Private Sector Bank",
+      "totalObserved": 3,
+      "triggeredCount": 1,
+      "evaluatedCount": 1,
+      "winCount": 0,
+      "lossCount": 0,
+      "winRatePct": 0,
+      "avgReturnPct": 0
+    }
+  },
+  "regimeHistory": {
+    "CAUTION_50_PCT": {
+      "regime": "CAUTION_50_PCT",
+      "sessionsRecorded": 1,
+      "latestDate": "2026-12-18",
+      "lastWinRatePct": 39.8,
+      "lastAvgReturnPct": 0.27
+    }
+  },
+  "newsRedFlags": [
+    {
+      "pattern": "NEWS_RED_FLAG",
+      "count": 6,
+      "examples": [
+        "AYMSYNTEX: AYM Syntex Limited (NSE:AYMSYNTEX) NCLT Sanctions Promoter Entity Merger",
+        "AYMSYNTEX: Corporate Action-Updates on Amalgamation/ Merger / Demerger",
+        "PRIVISCL: Announcement under Regulation 30 (LODR)-Scheme of Arrangement",
+        "PRIVISCL: Announcement under Regulation 30 (LODR)-Newspaper Publication"
+      ],
+      "lastSeenDate": "2026-12-15"
+    }
+  ],
+  "keyLessons": [
+    "Observed 39.8% win rate across 161 triggered/evaluated 21-session entries (regime: CAUTION_50_PCT).",
+    "Top observed setup: PULLBACK_ENTRY (52.6% win rate, n=38, avg return 1.76%).",
+    "Strongest sector cohort (n>=2): Hospital (100% win rate, n=4).",
+    "Active news/state red-flag patterns tracked: 1 (review before taking new entries).",
+    "Primary failure note: SL_HIT on RETEST_ENTRY (Industrials) (3x)",
+    "Respect the 09:15-09:45 IST opening noise guard and strict stop-loss discipline."
+  ],
+  "recentFailurePatterns": [
+    "SL_HIT on RETEST_ENTRY (Industrials) (3x)",
+    "SL_HIT on RETEST_ENTRY (Consumer Cyclical) (3x)",
+    "SL_HIT on RETEST_ENTRY (Basic Materials) (3x)",
+    "SL_HIT on RETEST_ENTRY (Financial Services) (3x)",
+    "Negative return on triggered RETEST_ENTRY (Breweries & Distilleries) (2x)",
+    "SL_HIT on RETEST_ENTRY (Aluminium) (2x)"
+  ]
+}

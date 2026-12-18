@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from '../utils/safeJsonFetch';
 import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from '../utils/scannerReloadNotice';
 import { buildFundamentalBatchRefreshNotice, type FundamentalBatchRefreshResult } from '../utils/fundamentalRefreshNotice';
@@ -166,11 +166,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       setLiveLoading(true);
       setLiveError(null);
       try {
-        const fetcher = forceRefresh ? authFetch : fetch;
+        const { useAdminAuth } = buildAdminRefreshRequest(
+          '/api/stocks/live-quotes',
+          forceRefresh
+        );
+        const fetcher = useAdminAuth ? authFetch : fetch;
         const res = await fetcher('/api/stocks/live-quotes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbols, refresh: forceRefresh }),
+          body: JSON.stringify({ symbols, refresh: useAdminAuth }),
           signal,
         });
         const json = await parseJsonResponseSafe<{ quotes?: Record<string, LiveStockQuote> }>(res);

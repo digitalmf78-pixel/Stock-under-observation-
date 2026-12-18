@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, AlertCircle, Clock, RefreshCw } from 'lucide-react';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import type { LiveSectorRotationResponse, RrgQuadrant } from '../types/trading';
 
@@ -34,8 +34,11 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
     }
     setError(null);
     try {
-      const url = forceRefresh ? '/api/sector-rotation/live?refresh=1' : '/api/sector-rotation/live';
-      const res = forceRefresh ? await authFetch(url) : await fetch(url);
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        '/api/sector-rotation/live',
+        forceRefresh
+      );
+      const res = useAdminAuth ? await authFetch(url) : await fetch(url);
       const json = await parseJsonResponseSafe<LiveSectorRotationResponse>(res);
       setData(json);
     } catch (err) {

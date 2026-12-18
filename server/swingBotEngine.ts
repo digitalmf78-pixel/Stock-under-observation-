@@ -26,6 +26,7 @@ import { nsePipeline } from './nsePipeline.ts';
 import { isEligibleRecommendedPickFreshness } from './fundamentalAudit.ts';
 import { classifyMarketCap } from './liveFetcher.ts';
 import {
+  loadIndianFundamentalsCache,
   type AnnualStatementYear,
   type IndianFundamentalsPayload,
 } from './indianFundamentals.ts';
@@ -52,8 +53,8 @@ import {
   getCachedNifty50Return1mPct,
   getOpenMacroAndNewsDashboard,
 } from './openMacroNewsEngine.ts';
-import { fetchLiveYahooQuote } from './paperTradeStore.ts';
-import { fetchStockNews } from './stockNewsFetcher.ts';
+import { fetchLiveYahooQuote, getCachedLiveYahooQuote } from './paperTradeStore.ts';
+import { fetchStockNews, getCachedStockNewsSync } from './stockNewsFetcher.ts';
 import { loadWatchlistSymbols } from './watchlistStore.ts';
 import {
   filterDealsWithin30Days,
@@ -183,21 +184,44 @@ async function fetchYahoo3YChart(tickerWithSuffix: string): Promise<OhlcvBar[]> 
   }
 }
 
+const yahooBgWarmInFlight = new Set<string>();
+
 async function fetchAndCacheYahooForSymbol(
   symbol: string,
-  forceRefresh = false
+  forceRefresh = false,
+  cacheOnly = false
 ): Promise<YahooOhlcvCacheEntry> {
   const sym = symbol.trim().toUpperCase();
   const cache = loadBotCache();
   const existing = cache[sym];
-  if (
-    !forceRefresh &&
+  const isFresh = Boolean(
     existing &&
-    Date.now() - Date.parse(existing.fetchedAtUtc) < BOT_CACHE_TTL_MS &&
-    Array.isArray(existing.bars) &&
-    existing.bars.length > 0
-  ) {
+      Date.now() - Date.parse(existing.fetchedAtUtc) < BOT_CACHE_TTL_MS &&
+      Array.isArray(existing.bars) &&
+      existing.bars.length > 0
+  );
+  if (!forceRefresh && isFresh) {
     return existing;
+  }
+
+  if (!forceRefresh && cacheOnly) {
+    if (!yahooBgWarmInFlight.has(sym)) {
+      yahooBgWarmInFlight.add(sym);
+      void fetchAndCacheYahooForSymbol(sym, false, false)
+        .catch(() => undefined)
+        .finally(() => {
+          yahooBgWarmInFlight.delete(sym);
+        });
+    }
+    if (existing && Array.isArray(existing.bars) && existing.bars.length > 0) {
+      return existing;
+    }
+    return {
+      symbol: sym,
+      tickerUsed: `${sym}.NS`,
+      fetchedAtUtc: '',
+      bars: [],
+    };
   }
 
   let tickerUsed = `${sym}.NS`;
@@ -2601,6 +2625,7 @@ export async function analyzeStockWithV3Bot(
   symbol: string,
   options?: {
     forceRefresh?: boolean;
+    cacheOnly?: boolean;
     dashboard?: MacroNewsDashboardResponse;
     sector1mMap?: Map<string, number>;
     bulkDeals?: BulkBlockDealItem[];
@@ -2621,6 +2646,7 @@ export async function analyzeStockWithV3Bot(
       allRows,
       marketSentimentScore: overview.marketSentiment.score,
       ema21BreadthPct: overview.marketSentiment.aboveEma21Pct,
+      forceRefresh: options?.forceRefresh,
     }));
   const sector1mMap = options?.sector1mMap ?? nsePipeline.getSector1mReturnMap();
   const bulkDeals = options?.bulkDeals ?? loadBulkDeals30D();
@@ -2629,19 +2655,22 @@ export async function analyzeStockWithV3Bot(
     detail.summary.swingTier === 'TIER_1_READY' ||
     detail.summary.swingTier === 'TIER_2_ACCUMULATION' ||
     detail.summary.swingTier === 'TIER_3_RVOL_WATCH';
+  const useCacheOnly = Boolean(options?.cacheOnly && !options?.forceRefresh);
 
   const [yf, indianFund] = await Promise.all([
-    fetchAndCacheYahooForSymbol(sym, Boolean(options?.forceRefresh)),
-    isTieredSwingStock
-      ? getVerifiedFundamentals(sym, {
-          xbrlFilings: nsePipeline.getXbrlFilingsForSymbol(sym),
-          forceRefresh: Boolean(options?.forceRefresh),
-          forceBseProbe: true,
-          allowYahooSupplement: true,
-        })
-          .then((res) => res.payload)
-          .catch(() => null)
-      : Promise.resolve(null),
+    fetchAndCacheYahooForSymbol(sym, Boolean(options?.forceRefresh), useCacheOnly),
+    !isTieredSwingStock
+      ? Promise.resolve(null)
+      : useCacheOnly
+        ? Promise.resolve(loadIndianFundamentalsCache()[sym] ?? null)
+        : getVerifiedFundamentals(sym, {
+            xbrlFilings: nsePipeline.getXbrlFilingsForSymbol(sym),
+            forceRefresh: Boolean(options?.forceRefresh),
+            forceBseProbe: true,
+            allowYahooSupplement: true,
+          })
+            .then((res) => res.payload)
+            .catch(() => null),
   ]);
   const closePrice = detail.summary.closePrice;
   const bhavHistory = detail.history;
@@ -3259,6 +3288,20 @@ export async function analyzeStockWithV3Bot(
 // SECTION 12: DAILY BOT SCANNER
 // =========================================================================
 
+const DAILY_BOT_SCAN_TTL_MS = 60 * 1000;
+const dailyBotScanCache = new Map<
+  string,
+  {
+    computedAtMs: number;
+    result: {
+      dashboard: MacroNewsDashboardResponse;
+      items: BotStockAnalysis[];
+      scannedCandidates: number;
+      paperTradingMode: boolean;
+    };
+  }
+>();
+
 export async function runDailyBotScanner(params?: {
   scope?: 'LIQUID_TIERS' | 'WATCHLIST' | 'DELIV_HIGH' | 'TOP_SECTORS' | 'IPO';
   q?: string;
@@ -3272,6 +3315,18 @@ export async function runDailyBotScanner(params?: {
 }> {
   const allRows = nsePipeline.getAllScreenerRows();
   const overview = nsePipeline.getOverview();
+  const limit = Math.min(24, Math.max(4, params?.limit ?? 12));
+  const scope = params?.scope ?? 'LIQUID_TIERS';
+  const q = (params?.q || '').trim().toUpperCase();
+  const fundRev = nsePipeline.getFundamentalsRevision();
+  const scanCacheKey = `${overview.latestSessionDate}|${fundRev}|${scope}|${q}|${limit}`;
+  if (!params?.forceRefresh) {
+    const cached = dailyBotScanCache.get(scanCacheKey);
+    if (cached && Date.now() - cached.computedAtMs < DAILY_BOT_SCAN_TTL_MS) {
+      return cached.result;
+    }
+  }
+
   const dashboard = await getOpenMacroAndNewsDashboard({
     allRows,
     marketSentimentScore: overview.marketSentiment.score,
@@ -3281,18 +3336,16 @@ export async function runDailyBotScanner(params?: {
   const sector1mMap = nsePipeline.getSector1mReturnMap();
   const bulkDeals = loadBulkDeals30D();
 
-  const limit = Math.min(24, Math.max(4, params?.limit ?? 12));
-  const q = (params?.q || '').trim().toUpperCase();
   let candidates: ScreenerRow[] = [];
 
   if (q) {
     candidates = allRows.filter(
       (r) => r.symbol.includes(q) || r.providerSector.toUpperCase().includes(q)
     );
-  } else if (params?.scope === 'WATCHLIST') {
+  } else if (scope === 'WATCHLIST') {
     const wl = new Set(loadWatchlistSymbols());
     candidates = allRows.filter((r) => wl.has(r.symbol));
-  } else if (params?.scope === 'IPO') {
+  } else if (scope === 'IPO') {
     const tierRank = (t: ScreenerRow['swingTier']) =>
       t === 'TIER_1_READY'
         ? 3
@@ -3315,11 +3368,11 @@ export async function runDailyBotScanner(params?: {
         if (delivDiff !== 0) return delivDiff;
         return (b.sessionsCount ?? 0) - (a.sessionsCount ?? 0);
       });
-  } else if (params?.scope === 'DELIV_HIGH') {
+  } else if (scope === 'DELIV_HIGH') {
     candidates = allRows
       .filter((r) => r.liquidityPass && (r.avgDeliv5D ?? 0) >= 60)
       .sort((a, b) => (b.rvol ?? 0) - (a.rvol ?? 0));
-  } else if (params?.scope === 'TOP_SECTORS') {
+  } else if (scope === 'TOP_SECTORS') {
     const top3 = new Set(overview.sectorSentiment.slice(0, 3).map((s) => s.sector.toUpperCase()));
     candidates = allRows
       .filter((r) => r.liquidityPass && top3.has(r.providerSector.toUpperCase()))
@@ -3358,6 +3411,7 @@ export async function runDailyBotScanner(params?: {
       chunk.map((row) =>
         analyzeStockWithV3Bot(row.symbol, {
           forceRefresh: false,
+          cacheOnly: !params?.forceRefresh,
           dashboard,
           sector1mMap,
           bulkDeals,
@@ -3370,30 +3424,54 @@ export async function runDailyBotScanner(params?: {
     }
   }
 
-  // Attach daily-cached live stock news / corporate announcement badge (non-blocking if any feed fails)
-  await Promise.all(
-    items.map(async (item) => {
-      try {
-        const newsRes = await fetchStockNews(item.symbol, item.companyName, false);
+  // Attach daily-cached live stock news / corporate announcement badge without blocking cold reads
+  if (params?.forceRefresh) {
+    await Promise.all(
+      items.map(async (item) => {
+        try {
+          const newsRes = await fetchStockNews(item.symbol, item.companyName, true);
+          item.newsBadge = {
+            hasAnnouncement: newsRes.hasRecentAnnouncement,
+            label: newsRes.recentAnnouncementLabel || (newsRes.items.length > 0 ? 'News' : ''),
+            headlineCount: newsRes.items.length,
+            hasRiskAlert: newsRes.hasRiskAlert,
+          };
+        } catch {
+          // non-fatal
+        }
+      })
+    );
+  } else {
+    const missingNewsItems: BotStockAnalysis[] = [];
+    for (const item of items) {
+      const cachedNews = getCachedStockNewsSync(item.symbol);
+      if (cachedNews) {
         item.newsBadge = {
-          hasAnnouncement: newsRes.hasRecentAnnouncement,
-          label: newsRes.recentAnnouncementLabel || (newsRes.items.length > 0 ? 'News' : ''),
-          headlineCount: newsRes.items.length,
-          hasRiskAlert: newsRes.hasRiskAlert,
+          hasAnnouncement: cachedNews.hasRecentAnnouncement,
+          label: cachedNews.recentAnnouncementLabel || (cachedNews.items.length > 0 ? 'News' : ''),
+          headlineCount: cachedNews.items.length,
+          hasRiskAlert: cachedNews.hasRiskAlert,
         };
-      } catch {
-        // non-fatal
+      } else {
+        missingNewsItems.push(item);
       }
-    })
-  );
+    }
+    if (missingNewsItems.length > 0) {
+      void Promise.allSettled(
+        missingNewsItems.map((item) => fetchStockNews(item.symbol, item.companyName, false))
+      );
+    }
+  }
 
   items.sort((a, b) => b.scoring.totalScore - a.scoring.totalScore);
-  return {
+  const output = {
     dashboard,
     items,
     scannedCandidates: picked.length,
     paperTradingMode: true,
   };
+  dailyBotScanCache.set(scanCacheKey, { computedAtMs: Date.now(), result: output });
+  return output;
 }
 
 // =========================================================================
@@ -3905,15 +3983,33 @@ export function buildRecommendedCandidatePool(params: {
   };
 }
 
+const RECOMMENDED_STOCKS_TTL_MS = 60 * 1000;
+const recommendedStocksCache = new Map<
+  string,
+  { computedAtMs: number; result: RecommendedStocksResponse }
+>();
+
 export async function recommendStocksWithOpenAnalysis(options?: {
   limit?: number;
+  forceRefresh?: boolean;
 }): Promise<RecommendedStocksResponse> {
   const allRows = nsePipeline.getAllScreenerRows();
   const overview = nsePipeline.getOverview();
+  const limit = Math.min(12, Math.max(4, options?.limit ?? 8));
+  const fundRev = nsePipeline.getFundamentalsRevision();
+  const recCacheKey = `${overview.latestSessionDate}|${fundRev}|${limit}`;
+  if (!options?.forceRefresh) {
+    const cached = recommendedStocksCache.get(recCacheKey);
+    if (cached && Date.now() - cached.computedAtMs < RECOMMENDED_STOCKS_TTL_MS) {
+      return cached.result;
+    }
+  }
+
   const dashboard = await getOpenMacroAndNewsDashboard({
     allRows,
     marketSentimentScore: overview.marketSentiment.score,
     ema21BreadthPct: overview.marketSentiment.aboveEma21Pct,
+    forceRefresh: options?.forceRefresh,
   });
   const sector1mMap = nsePipeline.getSector1mReturnMap();
   const bulkDeals = loadBulkDeals30D();
@@ -3930,6 +4026,7 @@ export async function recommendStocksWithOpenAnalysis(options?: {
         try {
           const bot = await analyzeStockWithV3Bot(row.symbol, {
             forceRefresh: false,
+            cacheOnly: !options?.forceRefresh,
             dashboard,
             sector1mMap,
             bulkDeals,
@@ -4028,13 +4125,26 @@ export async function recommendStocksWithOpenAnalysis(options?: {
     return b.confluenceScore - a.confluenceScore;
   });
 
-  const limit = Math.min(12, Math.max(4, options?.limit ?? 8));
   const topList = rankedPicksRaw.slice(0, limit);
 
-  // Fetch live Yahoo Finance checking price for top picks
-  const liveQuotes = await Promise.all(
-    topList.map((x) => fetchLiveYahooQuote(x.row.symbol, false))
-  );
+  // Use cached checking quotes immediately on non-forced cold reads and refresh asynchronously;
+  // only block waiting on Yahoo quotes when forceRefresh=true.
+  let liveQuotes: Array<ReturnType<typeof getCachedLiveYahooQuote>>;
+  if (options?.forceRefresh) {
+    liveQuotes = await Promise.all(
+      topList.map((x) => fetchLiveYahooQuote(x.row.symbol, true))
+    );
+  } else {
+    liveQuotes = topList.map((x) => getCachedLiveYahooQuote(x.row.symbol));
+    const missingQuoteSymbols = topList
+      .filter((_, idx) => liveQuotes[idx] === null)
+      .map((x) => x.row.symbol);
+    if (missingQuoteSymbols.length > 0) {
+      void Promise.allSettled(
+        missingQuoteSymbols.map((sym) => fetchLiveYahooQuote(sym, false))
+      );
+    }
+  }
 
   const picks: RecommendedStockPick[] = topList.map((x, idx) => {
     const lq = liveQuotes[idx];
@@ -4077,7 +4187,7 @@ export async function recommendStocksWithOpenAnalysis(options?: {
     };
   });
 
-  return {
+  const output: RecommendedStocksResponse = {
     generatedAtUtc: new Date().toISOString(),
     ...summarizeRecommendedStocksCounts({
       preScoreCandidateCount: candidateCount,
@@ -4087,5 +4197,7 @@ export async function recommendStocksWithOpenAnalysis(options?: {
     regimeVerdict: dashboard.regime.regimeVerdict,
     picks,
   };
+  recommendedStocksCache.set(recCacheKey, { computedAtMs: Date.now(), result: output });
+  return output;
 }
 

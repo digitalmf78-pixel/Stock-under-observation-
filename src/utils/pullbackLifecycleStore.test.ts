@@ -215,5 +215,74 @@ describe('Persistent pullback tracker lifecycle', () => {
     assert.equal(confirmed5m.entryTriggerPrice, 99);
     assert.equal(confirmed5m.isOpeningNoiseHold, false);
   });
+
+  it('does not increment sessionsWaitedForEntry across intraday polls and returns evaluated items from syncCandidatesFromSwingRadar', () => {
+    const [initial] = syncCandidatesFromSwingRadar(
+      [
+        radar({
+          symbol: 'POLLTEST',
+          closePrice: 108,
+          priceCrossEma21: true,
+          actionStance: 'WAIT_PULLBACK',
+          tradePlan: { entryLow: 98, entryHigh: 101, stopLoss: 94, target1: 112, target2: 120 } as SwingRadarItem['tradePlan'],
+        }),
+      ],
+      '2026-12-17'
+    );
+    assert.equal(initial.observationState, 'OBSERVING');
+    assert.equal(initial.sessionsWaitedForEntry, 0);
+    assert.equal(initial.lastEvaluatedSessionDate, '2026-12-17');
+
+    // Simulate 6 same-session 30s live polls above entry zone — must NOT increment or falsely expire
+    for (let i = 0; i < 6; i++) {
+      const [polled] = syncTrackedItemsFromLiveSignals(
+        [
+          live({
+            symbol: 'POLLTEST',
+            liveQuote: { available: true, livePrice: 107, isLive: true, isStale: false, isMarketClosed: false } as LiveEmaCandleSignal['liveQuote'],
+            liveEma21RetestBounce: false,
+            isInPullbackZone: false,
+            antiTrapVerdict: 'WATCH_CONFIRMATION',
+          }),
+        ],
+        '2026-12-17'
+      );
+      assert.equal(polled.observationState, 'OBSERVING');
+      assert.equal(polled.sessionsWaitedForEntry, 0);
+    }
+
+    // Next session live poll increments exactly by 1
+    const [nextDayPoll] = syncTrackedItemsFromLiveSignals(
+      [
+        live({
+          symbol: 'POLLTEST',
+          liveQuote: { available: true, livePrice: 106, isLive: true, isStale: false, isMarketClosed: false } as LiveEmaCandleSignal['liveQuote'],
+          liveEma21RetestBounce: false,
+          isInPullbackZone: false,
+          antiTrapVerdict: 'WATCH_CONFIRMATION',
+        }),
+      ],
+      '2026-12-18'
+    );
+    assert.equal(nextDayPoll.sessionsWaitedForEntry, 1);
+    assert.equal(nextDayPoll.lastEvaluatedSessionDate, '2026-12-18');
+
+    // Same-day repeat syncCandidatesFromSwingRadar must also keep count and return updated observationState directly
+    const [radarTriggered] = syncCandidatesFromSwingRadar(
+      [
+        radar({
+          symbol: 'POLLTEST',
+          closePrice: 100,
+          ema21RetestBounce: true,
+          actionStance: 'BUY_IN_ZONE',
+          tradePlan: { entryLow: 98, entryHigh: 101, stopLoss: 94, target1: 112, target2: 120 } as SwingRadarItem['tradePlan'],
+        }),
+      ],
+      '2026-12-18'
+    );
+    assert.equal(radarTriggered.sessionsWaitedForEntry, 1);
+    assert.equal(radarTriggered.observationState, 'ENTRY_TRIGGERED');
+    assert.equal(radarTriggered.entryTriggerPrice, 100);
+  });
 });
 

@@ -11,7 +11,7 @@ import {
 import type { T1T2DailyReportResponse } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface T1T2DailyReportModalProps {
@@ -47,9 +47,10 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
     try {
       const qs = new URLSearchParams();
       if (withLive) qs.set('live', '1');
-      if (forceRefresh) qs.set('refresh', '1');
-      const fetcher = forceRefresh ? authFetch : fetch;
-      const res = await fetcher(`/api/reports/t1-t2?${qs.toString()}`);
+      const basePath = qs.toString() ? `/api/reports/t1-t2?${qs.toString()}` : '/api/reports/t1-t2';
+      const { url, useAdminAuth } = buildAdminRefreshRequest(basePath, forceRefresh);
+      const fetcher = useAdminAuth ? authFetch : fetch;
+      const res = await fetcher(url);
       const json = await parseJsonResponseSafe<T1T2DailyReportResponse>(res);
       setReport(json);
       // If the latest EOD has no verified candidates, surface the last saved

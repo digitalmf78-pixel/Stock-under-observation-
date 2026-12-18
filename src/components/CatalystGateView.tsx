@@ -21,7 +21,7 @@ import type {
   StockCatalystProfile,
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import {
   fromPreResultTradePlan,
@@ -124,8 +124,11 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
     setDrawerType('ALL');
     setInspectLoading(true);
     try {
-      const url = `/api/stock/${encodeURIComponent(sym)}/catalysts${refresh ? '?refresh=1' : ''}`;
-      const fetcher = refresh ? authFetch : fetch;
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        `/api/stock/${encodeURIComponent(sym)}/catalysts`,
+        refresh
+      );
+      const fetcher = useAdminAuth ? authFetch : fetch;
       const res = await fetcher(url);
       const json = await parseJsonResponseSafe<StockCatalystProfile>(res);
       setInspectedProfile(json);

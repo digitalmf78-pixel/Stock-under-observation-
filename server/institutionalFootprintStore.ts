@@ -126,6 +126,7 @@ export function selectAndAllocateFinalCandidates(
 export class InstitutionalFootprintStore {
   private cache = new Map<string, InstitutionalFootprintRecord>();
   private lastScannedDate: string = '';
+  private lastFundRevision: number = -1;
 
   constructor() {}
 
@@ -137,6 +138,10 @@ export class InstitutionalFootprintStore {
     const latestDate = (meta && meta.latestDate) ? String(meta.latestDate) : '';
     const rows = (meta && meta.rows) ? meta.rows : [];
     const activeDate: string = latestDate.trim();
+    const fundRevision =
+      typeof (nsePipeline as { getFundamentalsRevision?: () => number }).getFundamentalsRevision === 'function'
+        ? nsePipeline.getFundamentalsRevision()
+        : 0;
 
     if (!activeDate) {
       return {
@@ -153,7 +158,13 @@ export class InstitutionalFootprintStore {
     }
 
     const hasCustomLiquidityThresholds = opts?.min20 !== undefined || opts?.min60 !== undefined;
-    if (!forceRefresh && this.lastScannedDate === activeDate && this.cache.size > 0 && !hasCustomLiquidityThresholds) {
+    if (
+      !forceRefresh &&
+      this.lastScannedDate === activeDate &&
+      this.lastFundRevision === fundRevision &&
+      this.cache.size > 0 &&
+      !hasCustomLiquidityThresholds
+    ) {
       const records = Array.from(this.cache.values());
       const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
 
@@ -177,6 +188,7 @@ export class InstitutionalFootprintStore {
 
     this.cache.clear();
     this.lastScannedDate = activeDate;
+    this.lastFundRevision = fundRevision;
 
     // Resolve evidence from the same loaded EOD snapshot used by the scanner.
     const fundamentalsBySymbol = nsePipeline.getFundamentalsMap();

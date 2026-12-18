@@ -13,7 +13,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { DividendHistoryResponse, DividendYearPoint } from '../types/trading';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface DividendHistoryChartCardProps {
@@ -124,11 +124,12 @@ export const DividendHistoryChartCard: React.FC<DividendHistoryChartCardProps> =
     setLoading(true);
     setError(null);
     try {
-      const qs = refresh ? '?refresh=1' : '';
-      const fetcher = refresh ? authFetch : fetch;
-      const res = await fetcher(
-        `/api/stock/${encodeURIComponent(sym)}/dividends${qs}`
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        `/api/stock/${encodeURIComponent(sym)}/dividends`,
+        refresh
       );
+      const fetcher = useAdminAuth ? authFetch : fetch;
+      const res = await fetcher(url);
       const json = await parseJsonResponseSafe<DividendHistoryResponse>(res);
       setData(json);
     } catch (err) {

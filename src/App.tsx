@@ -1,5 +1,5 @@
 import type { RiskCalculatorPrefill } from './utils/riskCalculatorPrefill';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
@@ -7,6 +7,7 @@ import {
   BarChart3,
   Bell,
   Bot,
+  Brain,
   Calculator,
   CalendarClock,
   ChevronDown,
@@ -34,21 +35,24 @@ import {
 } from 'lucide-react';
 import { StockSymbolSearchInput } from './components/StockSymbolSearchInput';
 import { OverviewView } from './components/OverviewView';
-import { ScreenerView } from './components/ScreenerView';
-import { NoChaseWaveRadarView } from './components/NoChaseWaveRadarView';
-import { T2TWatchView } from './components/T2TWatchView';
-import { IpoSentimentView } from './components/IpoSentimentView';
-import { CatalystGateView } from './components/CatalystGateView';
-import { StockDetailView } from './components/StockDetailView';
-import { SignalsView } from './components/SignalsView';
-import { RiskCalculatorView } from './components/RiskCalculatorView';
-import { BotView } from './components/BotView';
-import { AiResearchDeskView } from './components/AiResearchDeskView';
-import { PaperTradingPanel } from './components/PaperTradingPanel';
-import { RecommendedPicksPanel } from './components/RecommendedPicksPanel';
-import { SwingRadarView } from './components/SwingRadarView';
-import { InstitutionalFootprintDashboard } from './components/InstitutionalFootprintDashboard';
 import { PriceAlertToastContainer } from './components/PriceAlertToastContainer';
+
+const ScreenerView = lazy(() => import('./components/ScreenerView').then((m) => ({ default: m.ScreenerView })));
+const NoChaseWaveRadarView = lazy(() => import('./components/NoChaseWaveRadarView').then((m) => ({ default: m.NoChaseWaveRadarView })));
+const T2TWatchView = lazy(() => import('./components/T2TWatchView').then((m) => ({ default: m.T2TWatchView })));
+const IpoSentimentView = lazy(() => import('./components/IpoSentimentView').then((m) => ({ default: m.IpoSentimentView })));
+const CatalystGateView = lazy(() => import('./components/CatalystGateView').then((m) => ({ default: m.CatalystGateView })));
+const StockDetailView = lazy(() => import('./components/StockDetailView').then((m) => ({ default: m.StockDetailView })));
+const SignalsView = lazy(() => import('./components/SignalsView').then((m) => ({ default: m.SignalsView })));
+const RiskCalculatorView = lazy(() => import('./components/RiskCalculatorView').then((m) => ({ default: m.RiskCalculatorView })));
+const BotView = lazy(() => import('./components/BotView').then((m) => ({ default: m.BotView })));
+const AiResearchDeskView = lazy(() => import('./components/AiResearchDeskView').then((m) => ({ default: m.AiResearchDeskView })));
+const AiAdvisorPanel = lazy(() => import('./components/AiAdvisorPanel').then((m) => ({ default: m.AiAdvisorPanel })));
+const BrainDepartmentsPanel = lazy(() => import('./components/BrainDepartmentsPanel').then((m) => ({ default: m.BrainDepartmentsPanel })));
+const PaperTradingPanel = lazy(() => import('./components/PaperTradingPanel').then((m) => ({ default: m.PaperTradingPanel })));
+const RecommendedPicksPanel = lazy(() => import('./components/RecommendedPicksPanel').then((m) => ({ default: m.RecommendedPicksPanel })));
+const SwingRadarView = lazy(() => import('./components/SwingRadarView').then((m) => ({ default: m.SwingRadarView })));
+const InstitutionalFootprintDashboard = lazy(() => import('./components/InstitutionalFootprintDashboard').then((m) => ({ default: m.InstitutionalFootprintDashboard })));
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
 import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
 import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from './utils/scannerReloadNotice';
@@ -88,6 +92,8 @@ type TabKey =
   | 'catalysts'
   | 'stock'
   | 'ai'
+  | 'advisor'
+  | 'brain'
   | 'signals'
   | 'risk'
   | 'footprint';
@@ -631,6 +637,8 @@ export default function App() {
       items: [
         { key: 'stock', label: 'Stock Deep-Dive & ECMS', icon: Activity },
         { key: 'ai', label: 'AI Research Desk', icon: Sparkles },
+        { key: 'advisor', label: 'AI Trading Advisor', icon: Bot },
+        { key: 'brain', label: 'AI Brain Brief', icon: Brain },
         { key: 'footprint', label: 'Institutional Footprint', icon: ShieldCheck },
         { key: 'ipo', label: 'IPO Sentiment & Analysis', icon: Layers },
       ],
@@ -662,6 +670,8 @@ export default function App() {
     footprint: 'Institutional Footprint Swing Engine',
     stock: `Stock Deep-Dive / ${selectedSymbol}`,
     ai: 'AI Research Desk (Google Search Grounded)',
+    advisor: 'AI Trading Advisor (Scanner + Episodic Memory)',
+    brain: 'Silent Multi-Department AI Brain Brief',
     signals: 'Signal History & Watchlist',
     risk: 'Portfolio Risk & Position Sizer',
   };
@@ -679,6 +689,8 @@ export default function App() {
     footprint: 'Footprint',
     stock: selectedSymbol,
     ai: 'AI Research',
+    advisor: 'AI Advisor',
+    brain: 'AI Brain',
     signals: 'Signals',
     risk: 'Risk Sizer',
   };
@@ -1604,6 +1616,17 @@ export default function App() {
               </>
             )}
 
+            <Suspense
+              fallback={
+                <div className="bg-white border border-slate-200 rounded-xl p-8 sm:p-10 text-center space-y-3 shadow-xs">
+                  <div className="mx-auto w-9 h-9 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center">
+                    <RefreshCw className="w-4 h-4 text-blue-700 animate-spin" />
+                  </div>
+                  <div className="text-sm font-medium text-slate-800">Loading view...</div>
+                  <p className="text-xs text-slate-500">Module load ho raha hai, bas ek second.</p>
+                </div>
+              }
+            >
             {activeTab === 'radar' && (
               <SwingRadarView
                 onSelectSymbol={handleSelectSymbol}
@@ -1719,6 +1742,12 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'advisor' && (
+              <AiAdvisorPanel selectedSymbol={selectedSymbol} />
+            )}
+
+            {activeTab === 'brain' && <BrainDepartmentsPanel />}
+
             {activeTab === 'signals' && (
               <SignalsView
                 onSelectSymbol={handleSelectSymbol}
@@ -1731,6 +1760,7 @@ export default function App() {
             {activeTab === 'footprint' && (
               <InstitutionalFootprintDashboard onSelectSymbol={handleSelectSymbol} />
             )}
+            </Suspense>
           </ErrorBoundary>
         </main>
 

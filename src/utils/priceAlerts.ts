@@ -23,8 +23,9 @@ function emitAlertsUpdated(): void {
 }
 
 export function loadPriceAlerts(): PriceAlertRule[] {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
+  if (typeof window === 'undefined') return [];
   try {
+    if (!window.localStorage) return [];
     const raw = window.localStorage.getItem(PRICE_ALERTS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
@@ -44,8 +45,9 @@ export function loadPriceAlerts(): PriceAlertRule[] {
 }
 
 export function savePriceAlerts(alerts: PriceAlertRule[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
+  if (typeof window === 'undefined') return;
   try {
+    if (!window.localStorage) return;
     window.localStorage.setItem(PRICE_ALERTS_STORAGE_KEY, JSON.stringify(alerts));
     emitAlertsUpdated();
   } catch {

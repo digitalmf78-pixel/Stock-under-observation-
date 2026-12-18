@@ -30,17 +30,43 @@ describe('buildAdminRefreshRequest & StockDetailView manual refresh gating', () 
     });
   });
 
-  it('gates loadLiveQuote, loadCatalysts, and loadStockNews via buildAdminRefreshRequest in StockDetailView.tsx', () => {
-    const source = fs.readFileSync(
-      path.join(process.cwd(), 'src', 'components', 'StockDetailView.tsx'),
-      'utf-8'
-    );
-    const matches = source.match(/buildAdminRefreshRequest\(/g) ?? [];
-    assert.equal(matches.length, 3);
-    assert.ok(source.includes('/live-quote'));
-    assert.ok(source.includes('/catalysts'));
-    assert.ok(source.includes('/news'));
-    assert.equal(source.includes("forceRefresh ? '?refresh=1' : ''"), false);
-    assert.equal(source.includes('forceRefresh ? authFetch : fetch'), false);
+  it('gates manual refresh calls via buildAdminRefreshRequest across StockDetailView and all 11 UI components', () => {
+    const componentsDir = path.join(process.cwd(), 'src', 'components');
+    const gatedFiles = [
+      'StockDetailView.tsx',
+      'PullbackLifecycleTrackerPanel.tsx',
+      'LiveSectorRotationPanel.tsx',
+      'OverviewView.tsx',
+      'ScreenerView.tsx',
+      'BotView.tsx',
+      'CatalystGateView.tsx',
+      'IpoSentimentView.tsx',
+      'DividendHistoryChartCard.tsx',
+      'CatalystNewsCard.tsx',
+      'BotStockAuditCard.tsx',
+      'T1T2DailyReportModal.tsx',
+    ];
+    for (const fileName of gatedFiles) {
+      const source = fs.readFileSync(path.join(componentsDir, fileName), 'utf-8');
+      assert.ok(
+        source.includes('buildAdminRefreshRequest('),
+        `${fileName} must call buildAdminRefreshRequest()`
+      );
+      assert.equal(
+        source.includes('forceRefresh ? authFetch : fetch'),
+        false,
+        `${fileName} must not use un-gated forceRefresh ? authFetch : fetch`
+      );
+      assert.equal(
+        source.includes('refresh ? authFetch : fetch'),
+        false,
+        `${fileName} must not use un-gated refresh ? authFetch : fetch`
+      );
+      assert.equal(
+        source.includes("forceRefresh ? '?refresh=1' : ''"),
+        false,
+        `${fileName} must not manually append ?refresh=1`
+      );
+    }
   });
 });

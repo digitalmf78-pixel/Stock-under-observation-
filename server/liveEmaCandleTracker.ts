@@ -25,6 +25,7 @@ import {
 } from '../src/utils/swingRadarLivePace.ts';
 import { evaluateQuoteFreshness } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
+import { sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
 
 export type LiveCandlePattern =
   | 'BULLISH_WICK_HAMMER'
@@ -1273,5 +1274,81 @@ export async function scanLiveSwingRadarEmaSignals(params: {
     response,
   });
 
+  const rowBySymbol = new Map<string, ScreenerRow>();
+  for (const { row } of selectedCandidates) {
+    rowBySymbol.set(row.symbol.trim().toUpperCase(), row);
+  }
+  void dispatchLiveCandleEntryAlerts({ response, rowBySymbol });
+
   return response;
 }
+
+/**
+ * Fires server-side Telegram alerts for verified live-candle OBSERVING -> ENTRY_TRIGGERED
+ * transitions outside the 09:15–09:45 IST opening noise window.
+ */
+export async function dispatchLiveCandleEntryAlerts(params: {
+  response: LiveEmaScannerResponse;
+  rowBySymbol: ReadonlyMap<string, ScreenerRow>;
+}): Promise<number> {
+  const { response, rowBySymbol } = params;
+  if (response.isOpeningNoiseWindow) return 0;
+  if (!process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_CHAT_ID?.trim()) {
+    return 0;
+  }
+
+  const eligible: Array<{ sig: LiveEmaCandleSignal; triggerPrice: number; setupType: string }> = [];
+  for (const sig of response.signals) {
+    const q = sig.liveQuote;
+    const isFreshQuote = Boolean(
+      q?.available &&
+        q.isStale === false &&
+        typeof q.livePrice === 'number' &&
+        Number.isFinite(q.livePrice) &&
+        q.livePrice > 0 &&
+        (!sig.isLiveMarketActive || (q.isLive && !q.isMarketClosed))
+    );
+    if (!isFreshQuote) continue;
+    if (sig.antiTrapVerdict !== 'VERIFIED_SAFE') continue;
+
+    const hasLiveTrigger = Boolean(
+      sig.liveEma21RetestBounce ||
+        sig.liveEma44RetestBounce ||
+        sig.livePriceCrossEma21 ||
+        sig.livePriceCrossEma44
+    );
+    if (!hasLiveTrigger) continue;
+
+    const eodRow = rowBySymbol.get(sig.symbol.trim().toUpperCase());
+    if (!eodRow) continue;
+    // Strict OBSERVING -> ENTRY_TRIGGERED only: skip symbols already retest-triggered at EOD
+    if (eodRow.ema21RetestBounce || eodRow.ema44RetestBounce) continue;
+
+    const setupType =
+      sig.liveEma21RetestBounce || sig.liveEma44RetestBounce ? 'RETEST_ENTRY' : 'PULLBACK_ENTRY';
+    eligible.push({ sig, triggerPrice: q.livePrice as number, setupType });
+  }
+
+  if (eligible.length === 0) return 0;
+
+  const results = await Promise.allSettled(
+    eligible.map(({ sig, triggerPrice, setupType }) =>
+      sendEntryTriggeredTelegramAlert({
+        symbol: sig.symbol,
+        setupType,
+        triggerPrice,
+        entryZoneLow: Number(Math.min(sig.suggestedEntry, sig.ema21).toFixed(2)),
+        entryZoneHigh: Number(sig.suggestedEntry.toFixed(2)),
+        stopLoss: sig.suggestedStopLoss,
+        target1: sig.suggestedTarget1,
+        target2: sig.suggestedTarget2,
+        source: 'LIVE_PROVISIONAL',
+        sessionDate: response.refDateIso,
+        radarDetectedDate: response.refDateIso,
+      })
+    )
+  );
+
+  return results.filter((r) => r.status === 'fulfilled' && r.value === true).length;
+}
+

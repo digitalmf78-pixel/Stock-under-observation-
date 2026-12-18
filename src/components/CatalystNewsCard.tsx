@@ -12,7 +12,7 @@ import type {
   CatalystNewsResponse,
   CatalystSentimentLabel,
 } from '../types/trading';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface CatalystNewsCardProps {
@@ -62,13 +62,12 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
       setLoading(true);
       setError(null);
       try {
-        const fetcher = forceRefresh ? authFetch : fetch;
-        const res = await fetcher(
-          `/api/stock/${encodeURIComponent(symbol)}/catalyst-news${
-            forceRefresh ? '?refresh=1' : ''
-          }`,
-          { signal }
+        const { url, useAdminAuth } = buildAdminRefreshRequest(
+          `/api/stock/${encodeURIComponent(symbol)}/catalyst-news`,
+          forceRefresh
         );
+        const fetcher = useAdminAuth ? authFetch : fetch;
+        const res = await fetcher(url, { signal });
         const json = await parseJsonResponseSafe<CatalystNewsResponse>(res);
         if (!signal?.aborted) {
           setData(json);

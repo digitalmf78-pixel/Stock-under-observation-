@@ -8,6 +8,7 @@ export interface TelegramEntryAlertPayload {
   target1: number;
   target2?: number | null;
   source: string;
+  sessionDate?: string;
   radarDetectedDate?: string;
 }
 
@@ -34,8 +35,13 @@ export async function sendEntryTriggeredTelegramAlert(
   }
 
   const symbol = payload.symbol.trim().toUpperCase();
-  const detectDate = payload.radarDetectedDate || new Date().toISOString().slice(0, 10);
-  const dedupKey = `${symbol}_${detectDate}_ENTRY_TRIGGERED`;
+  const sessionDate = (
+    payload.sessionDate ||
+    payload.radarDetectedDate ||
+    new Date().toISOString().slice(0, 10)
+  ).trim();
+  const setupType = payload.setupType.trim().toUpperCase();
+  const dedupKey = `${symbol}_${sessionDate}_${setupType}_ENTRY_TRIGGERED`;
 
   if (sentAlertKeys.has(dedupKey)) {
     return false; // Already sent for this transition
@@ -84,3 +90,70 @@ export async function sendEntryTriggeredTelegramAlert(
     return false;
   }
 }
+
+export interface TelegramBrainDigestPayload {
+  sessionDate: string;
+  marketRegime: string;
+  summaryText: string;
+  anomalyCount: number;
+}
+
+/**
+ * Sends a single deduplicated EOD Silent Brain digest per sessionDate.
+ * Gated strictly on TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID environment variables.
+ */
+export async function sendBrainDailyDigestTelegramAlert(
+  payload: TelegramBrainDigestPayload
+): Promise<boolean> {
+  const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
+  const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
+
+  if (!token || !chatId) {
+    return false;
+  }
+
+  const sessionDate = (payload.sessionDate || '').trim();
+  if (!sessionDate) return false;
+
+  const dedupKey = `BRAIN_DIGEST_${sessionDate}`;
+  if (sentAlertKeys.has(dedupKey)) {
+    return false;
+  }
+
+  const text = [
+    `🧠 *EOD AI BRAIN BRIEF (${sessionDate})*`,
+    `• *Regime:* \`${payload.marketRegime}\``,
+    `• *Anomalies:* ${payload.anomalyCount}`,
+    '',
+    payload.summaryText.slice(0, 1200),
+  ].join('\n');
+
+  const url = `https://api.telegram.org/bot${token}/sendMessage`;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        parse_mode: 'Markdown',
+      }),
+      signal: controller.signal,
+    });
+
+    clearTimeout(timeoutId);
+
+    if (res.ok) {
+      sentAlertKeys.add(dedupKey);
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+

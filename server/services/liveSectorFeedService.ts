@@ -52,6 +52,10 @@ const CACHE_CLOSED_TTL_MS = 15 * 60 * 1000;
 let liveSectorCache: { fetchedAtMs: number; data: LiveSectorRotationResponse } | null = null;
 let liveSectorInFlight: Promise<LiveSectorRotationResponse> | null = null;
 
+export function getCachedLiveSectorRotationSnapshot(): LiveSectorRotationResponse | null {
+  return liveSectorCache?.data ?? null;
+}
+
 interface RawNseIndexRow {
   index?: string;
   indexSymbol?: string;

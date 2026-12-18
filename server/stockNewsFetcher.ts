@@ -183,6 +183,13 @@ function loadDailyNewsCache(throwOnCorruptWithoutBackup = false): DailyNewsCache
   return normalized;
 }
 
+export function getCachedStockNewsSync(symbol: string): StockLiveNewsResponse | null {
+  const sym = symbol.trim().toUpperCase();
+  if (!sym) return null;
+  const cache = loadDailyNewsCache();
+  return cache.entries[sym] ?? null;
+}
+
 async function saveDailyNewsEntry(entry: StockLiveNewsResponse): Promise<void> {
   const file = newsCachePath();
   await withFileLock(file, () => {

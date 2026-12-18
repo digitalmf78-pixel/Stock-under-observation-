@@ -10,6 +10,9 @@ import {
   runSearchGroundedMarketResearch,
   runSwingSetupIntelligence,
 } from './server/geminiResearch.ts';
+import { handleAdvisorChat } from './server/aiAdvisorAgent.ts';
+import { loadAgentMemory, updateMemoryFromLogbook } from './server/agentMemoryStore.ts';
+import { loadCachedBrainBrief, runSilentBrainCoordinator } from './server/brainCoordinator.ts';
 import type { SetupIntelligenceLanguage } from './src/utils/setupIntelligence.ts';
 import { fetch5YearDividendHistory } from './server/dividendHistoryService.ts';
 import {
@@ -79,7 +82,7 @@ import {
   formatT1T2ReportCsv,
   syncT1T2DailySnapshots,
 } from './server/t1T2ReportStore.ts';
-import { buildRadarLogbook } from './server/radarLogbook.ts';
+import { buildRadarLogbook, dispatchRadarLogbookEntryAlerts } from './server/radarLogbook.ts';
 import type { RadarLogbookSourceFilter } from './src/types/trading.ts';
 import { fetchStockNews } from './server/stockNewsFetcher.ts';
 import {
@@ -127,6 +130,29 @@ function buildFootprintTierDiagnostics(rows: ReturnType<typeof nsePipeline.getAl
     }
     return { symbol, companyName: row.companyName || symbol, swingTier: row.swingTier, footprintAnalyzed: Boolean(record), score: record?.total100Score ?? null, riskRewardRatio: record?.riskRewardRatio ?? null, bucket: record?.actionableBucket ?? null, reasons: reasons.length ? reasons : ['QUALIFIED - included in Final Selected.'] };
   });
+}
+
+async function dispatchLatestEodLogbookAlerts(): Promise<void> {
+  const snapshotsStore = syncT1T2DailySnapshots();
+  const swingRadar = await nsePipeline.getSwingRadarSummary({
+    maxItems: 60,
+    enrichNews: false,
+  });
+  const ctx = nsePipeline.getRadarLogbookContext();
+  if (!ctx.latestDate) return;
+  const result = buildRadarLogbook({
+    snapshotsByDate: snapshotsStore.snapshotsByDate,
+    swingRadarItems: swingRadar.items,
+    historyBySymbol: ctx.historyBySymbol,
+    screenerBySymbol: ctx.screenerBySymbol,
+    fundamentalsBySymbol: ctx.fundamentalsBySymbol,
+    sessionDates: ctx.sessionDates,
+    latestDate: ctx.latestDate,
+    windowDays: 21,
+    maxWaitSessions: 5,
+  });
+  await dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate);
+  void runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
 }
 
 export interface ScannerReloadDependencies {
@@ -1290,6 +1316,69 @@ export async function createExpressApp(
         q,
       });
       res.json(result);
+      void dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate).catch(() => undefined);
+      if (sourceFilter === 'ALL' && !q?.trim() && (!Number.isFinite(windowDays) || windowDays === 21)) {
+        try {
+          updateMemoryFromLogbook(result, { marketRegime: swingRadar.regimeVerdict });
+        } catch {
+          // Non-fatal EOD episodic memory update
+        }
+      }
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Free AI Trading Research & Advisor Agent endpoints
+  app.post('/api/advisor/chat', async (req, res) => {
+    try {
+      await nsePipeline.ensureLoadedAsync();
+      const { prompt, useWebGrounding, history, symbol } = req.body || {};
+      const result = await handleAdvisorChat({
+        prompt: typeof prompt === 'string' ? prompt : '',
+        useWebGrounding: Boolean(useWebGrounding),
+        history: Array.isArray(history) ? history : [],
+        symbol: typeof symbol === 'string' ? symbol : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/advisor/memory', async (_req, res) => {
+    try {
+      const memory = loadAgentMemory();
+      res.json({
+        ...memory,
+        hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Silent Multi-Department AI Brain endpoints (fast cached read + idempotent EOD sync)
+  app.get('/api/brain/brief', (_req, res) => {
+    try {
+      res.json(loadCachedBrainBrief());
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/brain/run', adminAuth.requireAdminOnRefresh, async (req, res) => {
+    try {
+      await nsePipeline.ensureLoadedAsync();
+      const force =
+        req.query.refresh === '1' ||
+        req.query.refresh === 'true' ||
+        Boolean(req.body?.force);
+      const brief = await runSilentBrainCoordinator({
+        force,
+        sendTelegram: true,
+      });
+      res.json(brief);
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }
@@ -1683,6 +1772,7 @@ export async function createExpressApp(
         if (result.status === 'DOWNLOADED' || result.status === 'REPAIRED') {
           await nsePipeline.reloadAsync();
           syncT1T2DailySnapshots();
+          void dispatchLatestEodLogbookAlerts().catch(() => undefined);
         }
         const archivePersistence = await dispatchBhavcopyArchiveWorkflow();
         return res.json({ ...result, archivePersistence });
@@ -1691,6 +1781,7 @@ export async function createExpressApp(
       if (catchup.downloadedDates.length > 0 || catchup.repairedDates.length > 0) {
         await nsePipeline.reloadAsync();
         syncT1T2DailySnapshots();
+        void dispatchLatestEodLogbookAlerts().catch(() => undefined);
       }
       const overview = nsePipeline.getOverview();
       return res.json({
@@ -1736,6 +1827,7 @@ export async function createExpressApp(
       const catchup = await reloadDependencies.syncLatestBhavcopiesCatchup(30);
       await reloadDependencies.pipeline.reloadAsync();
       reloadDependencies.syncT1T2DailySnapshots();
+      void dispatchLatestEodLogbookAlerts().catch(() => undefined);
       const refIso = reloadDependencies.pipeline.getLatestSessionRefIso();
       const bulkStore = await reloadDependencies.syncNseBulkBlockDeals(refIso, { force: true });
       const overview = reloadDependencies.pipeline.getOverview();
@@ -1945,13 +2037,14 @@ export async function createExpressApp(
   });
 
   // Multi-Filter Confluence Recommended Stocks + Open-Source Research Briefs
-  app.get('/api/bot/recommendations', async (req, res) => {
+  app.get('/api/bot/recommendations', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const limit =
         typeof req.query.limit === 'string' && Number.isFinite(Number(req.query.limit))
           ? Number(req.query.limit)
           : 8;
-      const result = await recommendStocksWithOpenAnalysis({ limit });
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const result = await recommendStocksWithOpenAnalysis({ limit, forceRefresh });
       return res.json(result);
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
@@ -2305,6 +2398,7 @@ export async function startServer() {
           }
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
+          void dispatchLatestEodLogbookAlerts().catch(() => undefined);
           // Non-blocking background warmup for Weekend & Live Corporate Announcements cache
           void getMarketAnnouncementsDashboard({
             screenerRows: nsePipeline.getAllScreenerRows(),
@@ -2372,6 +2466,7 @@ export async function startServer() {
                 );
                 await nsePipeline.reloadAsync();
                 syncT1T2DailySnapshots();
+                void dispatchLatestEodLogbookAlerts().catch(() => undefined);
                 await syncNifty50BenchmarkCache({
                   referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
                   forceRefresh: true,

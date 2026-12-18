@@ -18,6 +18,7 @@ export interface TrackedPullbackItem {
   ema44AtDiscovery?: number | null;
   stage: PullbackLifecycleStage;
   lastCheckedDate: string;
+  lastEvaluatedSessionDate?: string | null;
   lastClosePrice: number;
   fundamentalStatus?: string;
   isDebtFree?: boolean;
@@ -81,6 +82,12 @@ export function loadTrackedPullbackItems(): TrackedPullbackItem[] {
   } catch {
     return [];
   }
+}
+
+function resolveSessionDateIso(refDateIso?: string | null): string {
+  const trimmed = typeof refDateIso === 'string' ? refDateIso.trim() : '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  return toIstCalendarDate();
 }
 
 export function saveTrackedPullbackItems(items: TrackedPullbackItem[]): void {
@@ -152,11 +159,11 @@ export function evaluateObservationState(
         sessionsWaited = sessionCountElapsed;
         stateReason = `Entry triggered at ₹${triggerPrice.toFixed(2)} in zone [₹${zone.low.toFixed(1)}, ₹${zone.high.toFixed(1)}]`;
 
-        if (typeof window !== 'undefined' && window.localStorage) {
+        if (typeof window !== 'undefined') {
           const dedupKey = `${item.symbol.toUpperCase()}_${item.radarDetectedDate || 'unknown'}_ENTRY_TRIGGERED_CHIME`;
           try {
-            if (!localStorage.getItem(dedupKey)) {
-              localStorage.setItem(dedupKey, 'sent');
+            if (window.localStorage && !window.localStorage.getItem(dedupKey)) {
+              window.localStorage.setItem(dedupKey, 'sent');
               import('./audioChime').then(({ playEntryTriggerChime }) => {
                 playEntryTriggerChime();
               }).catch(() => {});
@@ -254,6 +261,7 @@ export function addTrackedPullbackItem(item: Omit<TrackedPullbackItem, 'discover
       ? previous.setupType : item.setupType,
     stage: previous ? advanceStage(previous.stage, item.stage ?? 'DISCOVERED') : item.stage ?? 'DISCOVERED',
     lastCheckedDate: today,
+    lastEvaluatedSessionDate: previous?.lastEvaluatedSessionDate ?? today,
     lastClosePrice: item.lastClosePrice,
     observationState,
     radarDetectedDate: previous?.radarDetectedDate ?? today,
@@ -325,13 +333,19 @@ export function updatePullbackItemStage(symbol: string, stage: PullbackLifecycle
 
   const updated = items.map((i) => {
     if (i.symbol.trim().toUpperCase() === cleanedSymbol) {
+      const prevEvalDate = i.lastEvaluatedSessionDate || i.lastCheckedDate || '';
+      const isNewSession = Boolean(prevEvalDate && today > prevEvalDate);
+      const nextSessionsWaited = isNewSession
+        ? (i.sessionsWaitedForEntry ?? 0) + 1
+        : (i.sessionsWaitedForEntry ?? 0);
       const updatedItem = {
         ...i,
         stage,
         lastCheckedDate: today,
+        lastEvaluatedSessionDate: today,
         lastClosePrice,
       };
-      return evaluateObservationState(updatedItem, lastClosePrice, (i.sessionsWaitedForEntry ?? 0) + 1);
+      return evaluateObservationState(updatedItem, lastClosePrice, nextSessionsWaited);
     }
     return i;
   });
@@ -339,10 +353,21 @@ export function updatePullbackItemStage(symbol: string, stage: PullbackLifecycle
   return updated;
 }
 
-export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): TrackedPullbackItem[] {
+export function syncCandidatesFromSwingRadar(
+  radarItems: SwingRadarItem[],
+  sessionDate?: string
+): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
-  const today = toIstCalendarDate();
-  const existingMap = new Map(items.map((i) => [i.symbol.trim().toUpperCase(), i]));
+  const today = resolveSessionDateIso(sessionDate);
+  const bySymbol = new Map<string, TrackedPullbackItem>();
+  const symbolOrder: string[] = [];
+  for (const item of items) {
+    const key = item.symbol.trim().toUpperCase();
+    if (!bySymbol.has(key)) {
+      bySymbol.set(key, item);
+      symbolOrder.push(key);
+    }
+  }
 
   const qualifying = radarItems.filter((item) => {
     if (item.fundamentalStatus !== 'STRONG_PASS') return false;
@@ -358,7 +383,7 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
 
   for (const r of qualifying) {
     const symbol = r.symbol.trim().toUpperCase();
-    const existing = existingMap.get(symbol);
+    const existing = bySymbol.get(symbol);
     const setupType = r.ema21RetestBounce
       ? '21 EMA Retest Bounce'
       : r.ema44RetestBounce
@@ -398,6 +423,7 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
         ema44AtDiscovery: r.ema44 ?? null,
         stage,
         lastCheckedDate: today,
+        lastEvaluatedSessionDate: today,
         lastClosePrice: r.closePrice,
         fundamentalStatus: r.fundamentalStatus,
         isDebtFree: r.isDebtFree,
@@ -417,29 +443,43 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
         sessionsWaitedForEntry: 0,
         waitWindowSessions: 5,
       };
-      items.unshift(evaluateObservationState(newItem, r.closePrice, 0));
+      bySymbol.set(symbol, evaluateObservationState(newItem, r.closePrice, 0));
+      symbolOrder.unshift(symbol);
     } else {
       const nextStage = advanceStage(existing.stage, stage);
-      existing.stage = nextStage;
-      existing.setupType = setupType;
-      existing.lastClosePrice = r.closePrice;
-      existing.lastCheckedDate = today;
-      existing.fundamentalStatus = r.fundamentalStatus;
-      existing.isDebtFree = r.isDebtFree;
-      existing.operatingCashFlowInr = r.operatingCashFlowInr;
-      existing.avgTurnover20DCr = r.avgTurnover20DCr;
-      existing.delivPer = r.delivPer;
-      existing.actionStance = r.actionStance;
-      existing.distFromEma21Pct = r.distFromEma21Pct;
-      existing.initialActionLabel = initialActionLabel;
-      
-      const evaluated = evaluateObservationState(existing, r.closePrice, (existing.sessionsWaitedForEntry ?? 0) + 1);
-      existingMap.set(symbol, evaluated);
+      const prevEvalDate = existing.lastEvaluatedSessionDate || existing.lastCheckedDate || '';
+      const isNewSession = Boolean(prevEvalDate && today > prevEvalDate);
+      const nextSessionsWaited = isNewSession
+        ? (existing.sessionsWaitedForEntry ?? 0) + 1
+        : (existing.sessionsWaitedForEntry ?? 0);
+
+      const updatedExisting: TrackedPullbackItem = {
+        ...existing,
+        stage: nextStage,
+        setupType,
+        lastClosePrice: r.closePrice,
+        lastCheckedDate: today,
+        lastEvaluatedSessionDate: today,
+        fundamentalStatus: r.fundamentalStatus,
+        isDebtFree: r.isDebtFree,
+        operatingCashFlowInr: r.operatingCashFlowInr,
+        avgTurnover20DCr: r.avgTurnover20DCr,
+        delivPer: r.delivPer,
+        actionStance: r.actionStance,
+        distFromEma21Pct: r.distFromEma21Pct,
+        initialActionLabel,
+      };
+
+      const evaluated = evaluateObservationState(updatedExisting, r.closePrice, nextSessionsWaited);
+      bySymbol.set(symbol, evaluated);
     }
   }
 
+  const nextItems = symbolOrder
+    .map((sym) => bySymbol.get(sym))
+    .filter((i): i is TrackedPullbackItem => Boolean(i));
   const cleanRadarSymbols = new Set(qualifying.map((q) => q.symbol.trim().toUpperCase()));
-  const verifiedItems = items.filter(
+  const verifiedItems = nextItems.filter(
     (i) => cleanRadarSymbols.has(i.symbol.trim().toUpperCase()) || i.fundamentalStatus === 'STRONG_PASS'
   );
 
@@ -447,14 +487,20 @@ export function syncCandidatesFromSwingRadar(radarItems: SwingRadarItem[]): Trac
   return verifiedItems;
 }
 
-export function syncCandidatesFromScreener(rows: ScreenerRow[] | SwingRadarItem[]): TrackedPullbackItem[] {
+export function syncCandidatesFromScreener(
+  rows: ScreenerRow[] | SwingRadarItem[],
+  sessionDate?: string
+): TrackedPullbackItem[] {
   if (Array.isArray(rows) && rows.length > 0 && 'fundamentalStatus' in rows[0]) {
-    return syncCandidatesFromSwingRadar(rows as SwingRadarItem[]);
+    return syncCandidatesFromSwingRadar(rows as SwingRadarItem[], sessionDate);
   }
   return loadTrackedPullbackItems();
 }
 
-export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]): TrackedPullbackItem[] {
+export function syncTrackedItemsFromLiveSignals(
+  signals: LiveEmaCandleSignal[],
+  sessionDate?: string
+): TrackedPullbackItem[] {
   const items = loadTrackedPullbackItems();
   if (items.length === 0 || !Array.isArray(signals) || signals.length === 0) {
     return items;
@@ -465,7 +511,7 @@ export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]):
     signalBySymbol.set(sig.symbol.trim().toUpperCase(), sig);
   }
 
-  const today = toIstCalendarDate();
+  const today = resolveSessionDateIso(sessionDate);
   let hasChanges = false;
 
   const updated = items.map((item) => {
@@ -512,13 +558,19 @@ export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]):
       }
     }
 
-    const sessionsElapsed = (item.sessionsWaitedForEntry ?? 0) + 1;
+    const prevEvalDate = item.lastEvaluatedSessionDate || item.lastCheckedDate || '';
+    const isNewSession = Boolean(prevEvalDate && today > prevEvalDate);
+    const sessionsElapsed = isNewSession
+      ? (item.sessionsWaitedForEntry ?? 0) + 1
+      : (item.sessionsWaitedForEntry ?? 0);
+
     const evaluated = evaluateObservationState(
       {
         ...item,
         lastClosePrice: latestPrice,
         distFromEma21Pct: dist21,
         lastCheckedDate: today,
+        lastEvaluatedSessionDate: today,
         ema21AtDiscovery: item.ema21AtDiscovery ?? sig.ema21,
         ema44AtDiscovery: item.ema44AtDiscovery ?? sig.ema44,
         delivPer: sig.delivPer ?? item.delivPer,

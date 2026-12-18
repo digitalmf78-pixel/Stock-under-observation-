@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 1,
+  "lastProcessedSessionDate": "2026-12-18",
+  "lastUpdatedUtc": "2026-12-18T16:55:28.320Z",
+  "marketRegime": "CAUTION_50_PCT",
+  "previousMarketRegime": null,
+  "regimeShifted": false,
+  "synthesisMode": "GEMINI_AI",
+  "executiveBrief": "On `2026-12-18`, the market regime held at `CAUTION_50_PCT` (`regimeShifted`: false), marked by a HIGH-severity Breakout Failure Spike as the overall failure rate reached 57.4% (42.6% hold rate; threshold >= 45%). The Radar Logbook records 161 triggered calls (5 observing) with a 39.75% triggered win rate (26 T1, 16 T2, 63 SL hits) and 1 new `OBSERVING -> ENTRY_TRIGGERED` transition (`EUREKAFORB`). Institutional data (`fiiDiiStatus`: `OK`; `Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified)`) covers 175 official and 908 secondary fundamentals while flagging a MEDIUM-severity anomaly of 170 distribution traps out of 725 analyzed stocks. Sector Watch (`feedSource`: `EOD_FALLBACK`, 0 heavyweight damped) ranks Public Sector Bank, Construction Vehicles, E-Retail/ E-Commerce, and Civil Construction as top sectors alongside 6 negative/risk-alert corporate filings in cached announcements.",
+  "hasGeminiKey": true,
+  "telegramDigestSent": false,
+  "lastTelegramDigestSessionDate": null,
+  "anomalies": [
+    {
+      "severity": "HIGH",
+      "sourceDesk": "volatilityBreakoutDesk",
+      "title": "Breakout Failure Spike",
+      "detail": "Overall failure rate reached 57.4% (threshold >= 45%)."
+    },
+    {
+      "severity": "MEDIUM",
+      "sourceDesk": "institutionalDesk",
+      "title": "Institutional Flow Anomaly",
+      "detail": "Elevated distribution traps: 170/725 analyzed stocks flagged."
+    },
+    {
+      "severity": "MEDIUM",
+      "sourceDesk": "sectorWatchDesk",
+      "title": "Announcement Risk Alerts",
+      "detail": "6 negative/risk-alert corporate filing(s) in cached announcements."
+    },
+    {
+      "severity": "INFO",
+      "sourceDesk": "radarLogbookDesk",
+      "title": "New Entry Transitions",
+      "detail": "1 OBSERVING -> ENTRY_TRIGGERED transition(s): EUREKAFORB."
+    }
+  ],
+  "departments": {
+    "radarLogbookDesk": {
+      "department": "radarLogbookDesk",
+      "lastProcessedSessionDate": "2026-12-18",
+      "lastUpdatedUtc": "2026-12-18T16:53:27.226Z",
+      "sessionsProcessed": 1,
+      "windowStartDate": "2026-11-27",
+      "windowEndDate": "2026-12-18",
+      "totalObservations21d": 236,
+      "observingCount": 5,
+      "triggeredCount": 161,
+      "newTransitionsTodayCount": 1,
+      "newTransitionSymbols": [
+        "EUREKAFORB"
+      ],
+      "t1HitCount": 26,
+      "t2HitCount": 16,
+      "slHitCount": 63,
+      "missedExpiredCount": 69,
+      "invalidatedCount": 1,
+      "triggeredWinRatePct": 39.75,
+      "avgTriggeredReturnPct": 0.27,
+      "findings": [
+        "21-session logbook tracks 236 observation(s): 5 observing, 161 triggered, 69 missed/expired, 1 invalidated.",
+        "Outcomes: T1 hit 26, T2 hit 16, SL hit 63. Triggered win rate: 39.75%.",
+        "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-18: EUREKAFORB."
+      ],
+      "rollingHistory": [
+        {
+          "sessionDate": "2026-12-18",
+          "observingCount": 5,
+          "triggeredCount": 161,
+          "newTransitionsTodayCount": 1,
+          "t1HitCount": 26,
+          "t2HitCount": 16,
+          "slHitCount": 63,
+          "missedExpiredCount": 69
+        }
+      ]
+    },
+    "institutionalDesk": {
+      "department": "institutionalDesk",
+      "lastProcessedSessionDate": "2026-12-18",
+      "lastUpdatedUtc": "2026-12-18T16:53:27.229Z",
+      "sessionsProcessed": 1,
+      "footprintAsOfDate": "2026-12-18",
+      "footprintTotalAnalyzed": 725,
+      "earlyAccumulationCount": 34,
+      "confirmedSwingCount": 1,
+      "distributionTrapCount": 170,
+      "selectedFinalCount": 0,
+      "officialFundamentalsCount": 175,
+      "secondaryFundamentalsCount": 908,
+      "unverifiedFundamentalsCount": 1448,
+      "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified)",
+      "bulkDealCount30d": 500,
+      "latestBulkDealDate": "2026-12-18",
+      "bulkBuyValueCr": 10283.82,
+      "bulkSellValueCr": 8667.81,
+      "fiiDiiStatus": "OK",
+      "fiiNetCr": 4126.17,
+      "diiNetCr": -150.79,
+      "anomalies": [
+        "Elevated distribution traps: 170/725 analyzed stocks flagged."
+      ],
+      "findings": [
+        "Fundamental provenance: 175 official XBRL/BSE, 908 secondary Screener, 1448 unverified/blocked.",
+        "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 500 deal(s) (Buy ₹10283.82 Cr / Sell ₹8667.81 Cr).",
+        "Institutional Footprint (2026-12-18): 34 early accumulation, 1 confirmed swing, 170 distribution traps, 0 final allocated.",
+        "FII/DII flow status: OK (FII ₹4126.17 Cr | DII ₹-150.79 Cr)."
+      ],
+      "rollingHistory": [
+        {
+          "sessionDate": "2026-12-18",
+          "distributionTrapCount": 170,
+          "confirmedSwingCount": 1,
+          "bulkSellValueCr": 8667.81,
+          "fiiDiiStatus": "OK"
+        }
+      ]
+    },
+    "volatilityBreakoutDesk": {
+      "department": "volatilityBreakoutDesk",
+      "lastProcessedSessionDate": "2026-12-18",
+      "lastUpdatedUtc": "2026-12-18T16:53:27.230Z",
+      "sessionsProcessed": 1,
+      "overallHoldRatePct": 42.6,
+      "overallFailureRatePct": 57.4,
+      "breakoutFailureSpike": true,
+      "setupPatterns": {
+        "RETEST_ENTRY": {
+          "setupType": "RETEST_ENTRY",
+          "totalObserved": 136,
+          "triggeredCount": 104,
+          "holdingCount": 38,
+          "t1OrT2HitCount": 17,
+          "slHitCount": 48,
+          "invalidatedCount": 0,
+          "missedExpiredCount": 30,
+          "holdRatePct": 44.2,
+          "failureRatePct": 55.8,
+          "avgReturnPct": -0.42,
+          "failureSpike": true
+        },
+        "CONSOLIDATION_BREAKOUT": {
+          "setupType": "CONSOLIDATION_BREAKOUT",
+          "totalObserved": 35,
+          "triggeredCount": 19,
+          "holdingCount": 9,
+          "t1OrT2HitCount": 1,
+          "slHitCount": 4,
+          "invalidatedCount": 0,
+          "missedExpiredCount": 14,
+          "holdRatePct": 69.2,
+          "failureRatePct": 30.8,
+          "avgReturnPct": 1.05,
+          "failureSpike": false
+        },
+        "PULLBACK_ENTRY": {
+          "setupType": "PULLBACK_ENTRY",
+          "totalObserved": 65,
+          "triggeredCount": 38,
+          "holdingCount": 22,
+          "t1OrT2HitCount": 8,
+          "slHitCount": 11,
+          "invalidatedCount": 1,
+          "missedExpiredCount": 25,
+          "holdRatePct": 64.7,
+          "failureRatePct": 35.3,
+          "avgReturnPct": 1.76,
+          "failureSpike": false
+        }
+      },
+      "failureWatch": [
+        "RETEST_ENTRY: elevated failure rate 55.8% (48/86 SL or invalidated)."
+      ],
+      "findings": [
+        "Breakout/entry stability across 162 resolved setups: Hold rate 42.6%, Failure rate 57.4%.",
+        "RETEST_ENTRY: elevated failure rate 55.8% (48/86 SL or invalidated)."
+      ],
+      "rollingHistory": [
+        {
+          "sessionDate": "2026-12-18",
+          "overallHoldRatePct": 42.6,
+          "overallFailureRatePct": 57.4,
+          "breakoutFailureSpike": true
+        }
+      ]
+    },
+    "sectorWatchDesk": {
+      "department": "sectorWatchDesk",
+      "lastProcessedSessionDate": "2026-12-18",
+      "lastUpdatedUtc": "2026-12-18T16:53:27.231Z",
+      "sessionsProcessed": 1,
+      "feedSource": "EOD_FALLBACK",
+      "feedAsOf": "2026-12-18",
+      "heavyweightDampedCount": 0,
+      "dampedSectors": [],
+      "topSectors": [
+        {
+          "sector": "Public Sector Bank",
+          "primaryChangePct": 3.08,
+          "indexChangePct": null,
+          "universeAvgChangePct": 3.08,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 100,
+          "avgDeliveryPct": 43.6,
+          "rotationStatus": "LEADING"
+        },
+        {
+          "sector": "Construction Vehicles",
+          "primaryChangePct": 3.02,
+          "indexChangePct": null,
+          "universeAvgChangePct": 3.02,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 100,
+          "avgDeliveryPct": 45.2,
+          "rotationStatus": "LEADING"
+        },
+        {
+          "sector": "E-Retail/ E-Commerce",
+          "primaryChangePct": 2.59,
+          "indexChangePct": null,
+          "universeAvgChangePct": 2.59,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 80,
+          "avgDeliveryPct": 44,
+          "rotationStatus": "LEADING"
+        },
+        {
+          "sector": "Civil Construction",
+          "primaryChangePct": 1.84,
+          "indexChangePct": null,
+          "universeAvgChangePct": 1.84,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 71.4,
+          "avgDeliveryPct": 28.7,
+          "rotationStatus": "LEADING"
+        }
+      ],
+      "laggingSectors": [
+        {
+          "sector": "Holding Company",
+          "primaryChangePct": -17.03,
+          "indexChangePct": null,
+          "universeAvgChangePct": -17.03,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 33.3,
+          "avgDeliveryPct": 46,
+          "rotationStatus": "LAGGING"
+        },
+        {
+          "sector": "Other Electrical Equipment",
+          "primaryChangePct": -2.41,
+          "indexChangePct": null,
+          "universeAvgChangePct": -2.41,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 42.9,
+          "avgDeliveryPct": 44.1,
+          "rotationStatus": "LAGGING"
+        },
+        {
+          "sector": "Software Products",
+          "primaryChangePct": -1.49,
+          "indexChangePct": null,
+          "universeAvgChangePct": -1.49,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 33.3,
+          "avgDeliveryPct": 51.8,
+          "rotationStatus": "NEUTRAL"
+        },
+        {
+          "sector": "Residential, Commercial Projects",
+          "primaryChangePct": -1.37,
+          "indexChangePct": null,
+          "universeAvgChangePct": -1.37,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 11.8,
+          "avgDeliveryPct": 51.4,
+          "rotationStatus": "LAGGING"
+        }
+      ],
+      "announcementRiskCount": 6,
+      "announcementRedFlags": [
+        {
+          "symbol": "EPL",
+          "headline": "General Updates",
+          "publishedAtUtc": "2026-12-18T15:40:52.000Z",
+          "source": "NSE"
+        },
+        {
+          "symbol": "SAMMAANCAP",
+          "headline": "Suspension of Trading",
+          "publishedAtUtc": "2026-12-18T14:05:14.000Z",
+          "source": "NSE"
+        },
+        {
+          "symbol": "UGROCAP",
+          "headline": "Amalgamation/Merger",
+          "publishedAtUtc": "2026-12-18T13:34:52.000Z",
+          "source": "NSE"
+        },
+        {
+          "symbol": "IRCTC",
+          "headline": "General Updates",
+          "publishedAtUtc": "2026-12-18T12:58:47.000Z",
+          "source": "NSE"
+        },
+        {
+          "symbol": "CYBERMEDIA",
+          "headline": "Shareholders meeting",
+          "publishedAtUtc": "2026-12-18T12:56:57.000Z",
+          "source": "NSE"
+        },
+        {
+          "symbol": "SMARTLINK",
+          "headline": "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
+          "publishedAtUtc": "2026-12-18T14:57:44.000Z",
+          "source": "NSE"
+        }
+      ],
+      "findings": [
+        "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
+        "No heavyweight index divergence damping triggered in the active sector snapshot.",
+        "Announcement red-flag watch: 6 negative/risk alert filing(s) tracked from cached announcements."
+      ],
+      "rollingHistory": [
+        {
+          "sessionDate": "2026-12-18",
+          "feedSource": "EOD_FALLBACK",
+          "heavyweightDampedCount": 0,
+          "announcementRiskCount": 6,
+          "topSector": "Public Sector Bank"
+        }
+      ]
+    }
+  }
+}

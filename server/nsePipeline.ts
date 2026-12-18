@@ -16,6 +16,10 @@ import {
   type BhavcopyArchiveAudit,
 } from './liveFetcher.ts';
 import { loadIndianFundamentalsCache } from './indianFundamentals.ts';
+import {
+  hasAnyOfficialMetricEvidence,
+  mergeSevenMetricsWithOfficialPreservation,
+} from './fundamentalMetricMerge.ts';
 import { mergeEpsFieldProvenance, mergeQuarterlyEpsPair } from './epsProvenance.ts';
 import { sortNseXbrlFilings } from './fundamentalXbrlCache.ts';
 import {
@@ -383,7 +387,12 @@ export class NsePipelineEngine {
   };
   private historyBySymbol = new Map<string, DailyBhavRow[]>();
   private fundamentalsBySymbol = new Map<string, FundamentalProfile>();
+  private fundamentalsRevision = 0;
   private xbrlBySymbol = new Map<string, XbrlFiling[]>();
+
+  public getFundamentalsRevision(): number {
+    return this.fundamentalsRevision;
+  }
   private xbrlTotalCount = 0;
   private signals: SignalLogEntry[] = [];
   private signalsBySymbol = new Map<string, SignalLogEntry[]>();
@@ -577,6 +586,7 @@ export class NsePipelineEngine {
         this.screenerBySymbol = nextBySymbol;
         this.attachLatestSignalsToScreener();
         this.overviewCache = null;
+        this.fundamentalsRevision += 1;
       } finally {
         this.refreshFundamentalsPromise = null;
       }
@@ -1686,12 +1696,17 @@ export class NsePipelineEngine {
       const recBasis: FundamentalReportingBasis = rec.reportingBasis || 'UNKNOWN';
       const existingBasis: FundamentalReportingBasis = existing.reportingBasis || 'UNKNOWN';
       const existingHasVerified = this.hasVerifiedFundamentalSource(existing);
+      const existingHasOfficial = hasAnyOfficialMetricEvidence(existing.metricEvidence);
+      const recHasOfficial = hasAnyOfficialMetricEvidence(rec.metricEvidence);
       const basisCompatible =
         !existingHasVerified ||
         recBasis === 'UNKNOWN' ||
         existingBasis === 'UNKNOWN' ||
         recBasis === existingBasis;
-      const baseForMetrics = recVerified && !basisCompatible ? this.emptyFundamentalProfile(sym) : existing;
+      const baseForMetrics =
+        recVerified && !basisCompatible && (!existingHasOfficial || recHasOfficial)
+          ? this.emptyFundamentalProfile(sym)
+          : existing;
 
       const normalizedRecSources: string[] = [];
       for (const s of rec.sources || []) {
@@ -1788,6 +1803,29 @@ export class NsePipelineEngine {
           ? 'DEBT_FREE'
           : rec.interestCoverageStatus ?? baseForMetrics.interestCoverageStatus;
 
+      const preservedSeven = mergeSevenMetricsWithOfficialPreservation({
+        incomingValues: {
+          revenueGrowthPct: this.finiteOrNull(rec.revenueGrowthPct),
+          profitGrowthPct: this.finiteOrNull(rec.profitGrowthPct),
+          roePct: this.finiteOrNull(rec.roePct),
+          rocePct: this.finiteOrNull(rec.rocePct),
+          debtToEquity: recDe !== null && recDe >= 0 ? recDe : null,
+          interestCoverage: sanitizedRecIc,
+          operatingCashFlowInr: this.finiteOrNull(rec.operatingCashFlowInr),
+        },
+        incomingEvidence: rec.metricEvidence,
+        existingValues: {
+          revenueGrowthPct: baseForMetrics.revenueGrowthPct,
+          profitGrowthPct: baseForMetrics.profitGrowthPct,
+          roePct: baseForMetrics.roePct,
+          rocePct: baseForMetrics.rocePct,
+          debtToEquity: baseForMetrics.debtToEquity,
+          interestCoverage: sanitizedBaseIc,
+          operatingCashFlowInr: baseForMetrics.operatingCashFlowInr,
+        },
+        existingEvidence: baseForMetrics.metricEvidence,
+      });
+
       const merged: FundamentalProfile = {
         ...baseForMetrics,
         asOfDate: rec.asOfDate || baseForMetrics.asOfDate,
@@ -1805,19 +1843,19 @@ export class NsePipelineEngine {
         fundamentalSources: mergedSources,
         lastUpdatedUtc: rec.fetchedAtUtc || rec.asOfDate || baseForMetrics.lastUpdatedUtc,
         providerSector: rec.providerSector || existing.providerSector,
-        revenueGrowthPct:
-          this.finiteOrNull(rec.revenueGrowthPct) ?? baseForMetrics.revenueGrowthPct,
-        profitGrowthPct:
-          this.finiteOrNull(rec.profitGrowthPct) ?? baseForMetrics.profitGrowthPct,
+        revenueGrowthPct: preservedSeven.values.revenueGrowthPct,
+        profitGrowthPct: preservedSeven.values.profitGrowthPct,
         profitGrowthClassification:
           rec.profitGrowthClassification ?? baseForMetrics.profitGrowthClassification,
-        roePct: this.finiteOrNull(rec.roePct) ?? baseForMetrics.roePct,
-        rocePct: this.finiteOrNull(rec.rocePct) ?? baseForMetrics.rocePct,
-        debtToEquity: validRecDe !== null && validRecDe >= 0 ? validRecDe : null,
-        interestCoverage: validRecIc,
-        interestCoverageStatus: resolvedIcStatus,
-        operatingCashFlowInr:
-          this.finiteOrNull(rec.operatingCashFlowInr) ?? baseForMetrics.operatingCashFlowInr,
+        roePct: preservedSeven.values.roePct,
+        rocePct: preservedSeven.values.rocePct,
+        debtToEquity: preservedSeven.values.debtToEquity,
+        interestCoverage: preservedSeven.values.interestCoverage,
+        interestCoverageStatus:
+          preservedSeven.metricEvidence?.interestCoverage?.statusDetail === 'DEBT_FREE'
+            ? 'DEBT_FREE'
+            : resolvedIcStatus,
+        operatingCashFlowInr: preservedSeven.values.operatingCashFlowInr,
         freeCashFlowInr:
           this.finiteOrNull(rec.freeCashFlowInr) ?? baseForMetrics.freeCashFlowInr,
         trailingPE: rec.trailingPE ?? baseForMetrics.trailingPE,
@@ -1890,13 +1928,11 @@ export class NsePipelineEngine {
         companyName: rec.companyName || existing.companyName,
         instrumentType:
           (rec.instrumentType || '').trim().toUpperCase() || existing.instrumentType,
-        metricEvidence:
-          rec.metricEvidence || baseForMetrics.metricEvidence
-            ? { ...(baseForMetrics.metricEvidence ?? {}), ...(rec.metricEvidence ?? {}) }
-            : undefined,
+        metricEvidence: preservedSeven.metricEvidence,
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
+    this.fundamentalsRevision += 1;
   }
 
   private isIncomingFundamentalOlder(
@@ -1993,7 +2029,12 @@ export class NsePipelineEngine {
         continue;
       }
 
-      const baseForMetrics = !basisCompatible ? this.emptyFundamentalProfile(sym) : existing;
+      const existingHasOfficial = hasAnyOfficialMetricEvidence(existing.metricEvidence);
+      const recHasOfficial = hasAnyOfficialMetricEvidence(rec.metricEvidence);
+      const baseForMetrics =
+        !basisCompatible && (!existingHasOfficial || recHasOfficial)
+          ? this.emptyFundamentalProfile(sym)
+          : existing;
 
       const normalizedRecSources: string[] = [];
       for (const s of rec.sources || []) {
@@ -2031,34 +2072,28 @@ export class NsePipelineEngine {
         metricEvidence: baseForMetrics.metricEvidence,
       });
 
-      // Keep each metric paired with the filing evidence supporting its value.
-      const mergeMetric = (
-        incomingValue: number | null | undefined,
-        incomingEvidence: FundamentalMetricEvidence | undefined,
-        existingValue: number | null,
-        existingEvidence: FundamentalMetricEvidence | undefined
-      ): { value: number | null; evidence: FundamentalMetricEvidence | undefined } => {
-        const finiteIncoming = this.finiteOrNull(incomingValue);
-        if (finiteIncoming !== null) return { value: finiteIncoming, evidence: incomingEvidence };
-        if (incomingEvidence) return { value: null, evidence: incomingEvidence };
-        return { value: existingValue, evidence: existingEvidence };
-      };
-      const revenueMetric = mergeMetric(rec.revenueGrowthPct, rec.metricEvidence?.revenueGrowthPct, baseForMetrics.revenueGrowthPct, baseForMetrics.metricEvidence?.revenueGrowthPct);
-      const profitMetric = mergeMetric(rec.profitGrowthPct, rec.metricEvidence?.profitGrowthPct, baseForMetrics.profitGrowthPct, baseForMetrics.metricEvidence?.profitGrowthPct);
-      const roeMetric = mergeMetric(rec.roePct, rec.metricEvidence?.roePct, baseForMetrics.roePct, baseForMetrics.metricEvidence?.roePct);
-      const roceMetric = mergeMetric(rec.rocePct, rec.metricEvidence?.rocePct, baseForMetrics.rocePct, baseForMetrics.metricEvidence?.rocePct);
-      const debtMetric = mergeMetric(recDe !== null && recDe >= 0 ? recDe : null, rec.metricEvidence?.debtToEquity, baseForMetrics.debtToEquity, baseForMetrics.metricEvidence?.debtToEquity);
-      const interestMetric = mergeMetric(sanitizedRecIc, rec.metricEvidence?.interestCoverage, sanitizedBaseIc, baseForMetrics.metricEvidence?.interestCoverage);
-      const operatingCashFlowMetric = mergeMetric(rec.operatingCashFlowInr, rec.metricEvidence?.operatingCashFlowInr, baseForMetrics.operatingCashFlowInr, baseForMetrics.metricEvidence?.operatingCashFlowInr);
-      const mergedMetricEvidence: Partial<Record<SevenMetricKey, FundamentalMetricEvidence>> = {
-        revenueGrowthPct: revenueMetric.evidence,
-        profitGrowthPct: profitMetric.evidence,
-        roePct: roeMetric.evidence,
-        rocePct: roceMetric.evidence,
-        debtToEquity: debtMetric.evidence,
-        interestCoverage: interestMetric.evidence,
-        operatingCashFlowInr: operatingCashFlowMetric.evidence,
-      };
+      const preservedSeven = mergeSevenMetricsWithOfficialPreservation({
+        incomingValues: {
+          revenueGrowthPct: this.finiteOrNull(rec.revenueGrowthPct),
+          profitGrowthPct: this.finiteOrNull(rec.profitGrowthPct),
+          roePct: this.finiteOrNull(rec.roePct),
+          rocePct: this.finiteOrNull(rec.rocePct),
+          debtToEquity: recDe !== null && recDe >= 0 ? recDe : null,
+          interestCoverage: sanitizedRecIc,
+          operatingCashFlowInr: this.finiteOrNull(rec.operatingCashFlowInr),
+        },
+        incomingEvidence: rec.metricEvidence,
+        existingValues: {
+          revenueGrowthPct: baseForMetrics.revenueGrowthPct,
+          profitGrowthPct: baseForMetrics.profitGrowthPct,
+          roePct: baseForMetrics.roePct,
+          rocePct: baseForMetrics.rocePct,
+          debtToEquity: baseForMetrics.debtToEquity,
+          interestCoverage: sanitizedBaseIc,
+          operatingCashFlowInr: baseForMetrics.operatingCashFlowInr,
+        },
+        existingEvidence: baseForMetrics.metricEvidence,
+      });
 
       const merged: FundamentalProfile = {
         ...baseForMetrics,
@@ -2111,17 +2146,19 @@ export class NsePipelineEngine {
           Array.isArray(rec.annualYears) && rec.annualYears.length > 0
             ? rec.annualYears
             : baseForMetrics.annualYears,
-        revenueGrowthPct: revenueMetric.value,
-        profitGrowthPct: profitMetric.value,
+        revenueGrowthPct: preservedSeven.values.revenueGrowthPct,
+        profitGrowthPct: preservedSeven.values.profitGrowthPct,
         profitGrowthClassification:
           rec.profitGrowthClassification ?? baseForMetrics.profitGrowthClassification,
-        roePct: roeMetric.value,
-        rocePct: roceMetric.value,
-        debtToEquity: debtMetric.value,
-        interestCoverage: interestMetric.value,
+        roePct: preservedSeven.values.roePct,
+        rocePct: preservedSeven.values.rocePct,
+        debtToEquity: preservedSeven.values.debtToEquity,
+        interestCoverage: preservedSeven.values.interestCoverage,
         interestCoverageStatus:
-          rec.interestCoverageStatus ?? baseForMetrics.interestCoverageStatus,
-        operatingCashFlowInr: operatingCashFlowMetric.value,
+          preservedSeven.metricEvidence?.interestCoverage?.statusDetail === 'DEBT_FREE'
+            ? 'DEBT_FREE'
+            : rec.interestCoverageStatus ?? baseForMetrics.interestCoverageStatus,
+        operatingCashFlowInr: preservedSeven.values.operatingCashFlowInr,
         freeCashFlowInr:
           this.finiteOrNull(rec.freeCashFlowInr) ?? baseForMetrics.freeCashFlowInr,
         trailingPE: rec.trailingPE ?? baseForMetrics.trailingPE,
@@ -2160,14 +2197,11 @@ export class NsePipelineEngine {
           baseForMetrics.epsTtmCurr !== null,
           baseForMetrics.epsTtmCurrProvenance,
         ),
-        metricEvidence: Object.values(mergedMetricEvidence).some(Boolean)
-          ? Object.fromEntries(
-              Object.entries(mergedMetricEvidence).filter(([, evidence]) => Boolean(evidence))
-            ) as FundamentalProfile['metricEvidence']
-          : undefined,
+        metricEvidence: preservedSeven.metricEvidence,
       };
       this.fundamentalsBySymbol.set(sym, this.recomputeChecks(merged));
     }
+    this.fundamentalsRevision += 1;
   }
 
   private mergeScreenerShareholding(root: string): void {
@@ -2827,6 +2861,33 @@ export class NsePipelineEngine {
     }
 
     this.validatedSessionMetaCache.clear();
+    const statusFile = this.getSignalStatusFilePath(root);
+    const parsedStatusStore = readJsonSafe<{
+      sessions: Record<string, SignalSessionProcessingRecord>;
+    } | null>(statusFile, null, {
+      validate: (p): p is { sessions: Record<string, SignalSessionProcessingRecord> } =>
+        this.isValidSignalStatusStore(p),
+    });
+    const diskCompletedCounts = new Map<string, number>();
+    if (parsedStatusStore) {
+      for (const [dateKey, rawRec] of Object.entries(parsedStatusStore.sessions)) {
+        if (!rawRec || typeof rawRec !== 'object') continue;
+        const eodDate = (rawRec.eodDate || dateKey || '').trim();
+        if (!this.isValidIsoDate(eodDate)) continue;
+        if (
+          rawRec.status === 'COMPLETED' &&
+          rawRec.source !== 'LEGACY_SIGNAL_LOG_CSV' &&
+          typeof rawRec.processedSymbolCount === 'number' &&
+          typeof rawRec.expectedUniverseSize === 'number' &&
+          rawRec.processedSymbolCount >= rawRec.expectedUniverseSize &&
+          typeof rawRec.generatedSignalCount === 'number' &&
+          rawRec.generatedSignalCount >= 0
+        ) {
+          diskCompletedCounts.set(eodDate, Math.trunc(rawRec.generatedSignalCount));
+        }
+      }
+    }
+
     const sessionsDir = this.getSignalSessionsDirPath(root);
     let lastYield = Date.now();
     if (fs.existsSync(sessionsDir)) {
@@ -2838,6 +2899,29 @@ export class NsePipelineEngine {
         const f = files[i];
         const fileDate = f.slice(0, 10);
         const fullSessionPath = path.join(sessionsDir, f);
+        const keepInMemorySession = files.length <= 60 || i >= files.length - 45;
+        const completedSignalCount = diskCompletedCounts.get(fileDate);
+
+        if (!keepInMemorySession && completedSignalCount !== undefined) {
+          try {
+            const stat = fs.statSync(fullSessionPath);
+            if (stat.isFile() && stat.size > 0) {
+              this.validatedSessionMetaCache.set(fileDate, {
+                size: stat.size,
+                mtimeMs: Math.trunc(stat.mtimeMs),
+                signalCount: completedSignalCount,
+              });
+              if (Date.now() - lastYield >= 15) {
+                await this.yieldToEventLoop();
+                lastYield = Date.now();
+              }
+              continue;
+            }
+          } catch {
+            // Fall back to full validation read if stat fails
+          }
+        }
+
         const parsedSession = readJsonSafe<{
           eodDate: string;
           signals: SignalLogEntry[];
@@ -2897,13 +2981,6 @@ export class NsePipelineEngine {
     }
 
     await this.yieldToEventLoop();
-    const statusFile = this.getSignalStatusFilePath(root);
-    const parsedStatusStore = readJsonSafe<{
-      sessions: Record<string, SignalSessionProcessingRecord>;
-    } | null>(statusFile, null, {
-      validate: (p): p is { sessions: Record<string, SignalSessionProcessingRecord> } =>
-        this.isValidSignalStatusStore(p),
-    });
     if (parsedStatusStore) {
       lastYield = Date.now();
       for (const [dateKey, rawRec] of Object.entries(parsedStatusStore.sessions)) {
@@ -8164,16 +8241,25 @@ export class NsePipelineEngine {
 
       if (missingNewsTargets.length > 0) {
         const fetcher = options.newsFetcher ?? fetchStockNews;
-        await Promise.allSettled(
+        const enrichTask = Promise.allSettled(
           missingNewsTargets.map((item) =>
             Promise.race([
               fetcher(item.symbol, item.companyName || item.symbol, false),
               new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
             ])
           )
-        );
-        this.loadHistoricalCatalystEventsCache(rootDir);
-        summary = computeWithCurrentCaches();
+        ).then(() => {
+          this.loadHistoricalCatalystEventsCache(rootDir);
+        });
+
+        // Only block the caller on live network news fetches when forceRefresh=true
+        // or an explicit test/injected newsFetcher is provided.
+        if (options.forceRefresh === true || typeof options.newsFetcher === 'function') {
+          await enrichTask;
+          summary = computeWithCurrentCaches();
+        } else {
+          void enrichTask.catch(() => undefined);
+        }
       }
     }
 
