@@ -4543,6 +4543,298 @@
       "news7D": [],
       "announcements": [],
       "fetchedAtUtc": "2026-12-17T19:27:22.110Z"
+    },
+    "SBIFUNDS": {
+      "symbol": "SBIFUNDS",
+      "companyName": "SBI Funds Management Ltd",
+      "bseScripCode": "544829",
+      "nextResultDate": "",
+      "isResultEstimate": true,
+      "resultDateStatus": "UNAVAILABLE",
+      "resultSource": "UNAVAILABLE",
+      "resultDateUpdatedUtc": "2026-12-18T17:36:17.798Z",
+      "news7D": [
+        {
+          "title": "SBI FUNDS MANAGEMENT LTD Share Price - Live NSE: SBIFUNDS Stock Price & Chart - Upstox",
+          "url": "https://news.google.com/rss/articles/CBMicEFVX3lxTE1iR3N0X3ZRWmNrR0l0TFpyRkl1R1JfamY0Y1VkdnBsQmxIRWtjNWxPWlhhVElkY01BdlhmNnZNcktvRWdZMmtReWNVTTFmOVotUXp0QkxyTTBjN2gyWTdTVWh1bmtyMU9oMF9OYlpIZUg?oc=5",
+          "source": "Upstox",
+          "publishedAtUtc": "2026-12-18T06:43:16.000Z",
+          "ageDays": 0.5,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Upstox"
+          ]
+        },
+        {
+          "title": "SBI Funds Management Ltd Share Price Today,, SBIFUNDS Share Price NSE, BSE - Business Today",
+          "url": "https://news.google.com/rss/articles/CBMikgFBVV95cUxQYTZGNzdGdjdxbTJVa3pwV0VpQlViVG1aWkR6TnExY3Z0NFE1cFlQTWR3Nld5UVJaVThaOUtOcDlXa3JqSUdhWDhtRnNFNEl1X2c5aGN0RHBIQU1idDEzMjVReGl5c2JjQ1FrRHV3OFM4bHMtRlBMTGw2WW05WWFRamxhR2NWQ1U5a2wzdWV6dmJRUQ?oc=5",
+          "source": "Business Today",
+          "publishedAtUtc": "2026-12-17T14:56:38.000Z",
+          "ageDays": 1.1,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "Business Today"
+          ]
+        },
+        {
+          "title": "SBI Funds Management Ltd. Share Price Today - SBI Funds Management Ltd. Stock Price Live NSE/BSE - CNBC TV18",
+          "url": "https://news.google.com/rss/articles/CBMiiwFBVV95cUxPd1pkY2dzWENxbjlMaWhnckI3cXR2anJlM1FqRG1WeTYzZXJsUlhvbmdXN3ppclZtNDM4S1hGQVBXQVIyUnY3aXk1U3BiMEVhM1hWc0hMY1JEOENSUUZGZTNpdmt0T1RoSkJaNGZvdmkySGFTM084bDFuLVNfdWFHaGN3aDYtQXR3aGpN?oc=5",
+          "source": "CNBC TV18",
+          "publishedAtUtc": "2026-12-17T10:20:00.000Z",
+          "ageDays": 1.3,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "CNBC TV18"
+          ]
+        },
+        {
+          "title": "Year-Ender 2026 : 12 BFSI companies go public in 2026; NSE, SBI Funds Management lead IPO valuations - bfsi.economictimes.indiatimes.com",
+          "url": "https://news.google.com/rss/articles/CBMi7gFBVV95cUxPZ1hEdU11dnNpUXo3T251ZXVwR2c5ZkR2MFBwNVBSVUxxak05RHFGT2xmVGJNRXVNQm03QS1pNnRINjh2alVhbzJLdV9XbzdqZTY3LUdHR001OTFDdlpVd25oakh5dGpQSkFTUEZXdjQ0U2dfVlJJMXZYdC1CbkM0Zzc3ZXA0QkFKLTZTaTUzRTJScVlKTFNrWHFYUGNUbVVaVzQ1akFwRWN1MG5mSGZxRmxsaTZvVm04OGl5RFUyX05uQXdJZDg5RnR6aU83NHl6TS1nTC1ZTGVTLXFBRk1ENEVxUl9JR0ZkUGNHbDJn0gHzAUFVX3lxTFAwZ01NSTd3bE1VSUFxcTdNd0JwV2JHTlc1dFhNQk4xRHA1VmtrV3c3c3F0NVJ0WWloZHdYOVpqdzNBcTU0aTlFeFB2Nkk0N2tHY1JZSVhSdE1lcVAzN285dmc2TnRtcFl1YnFuRjJ3NEFlUkNEUGNJRFBvNkU5ZXhTbU1relZqY0Rod3BUS1NDMkcxWGsxbWhHanFZNDU5LWNSa0VJYnFpMjhZYlRpNlgtaW5nNDVxYXVGb1NmZ1kwRVVNUDdhLUVNNndGeFl0WUpON1pYeXRacW94RXJPZ2RVZERrQXByZXJyVmhaVF9kUndlQQ?oc=5",
+          "source": "bfsi.economictimes.indiatimes.com",
+          "publishedAtUtc": "2026-12-17T07:49:34.000Z",
+          "ageDays": 1.4,
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "SECONDARY_MEDIA",
+          "negatedRiskCleared": false,
+          "deduplicatedSources": [
+            "bfsi.economictimes.indiatimes.com"
+          ]
+        }
+      ],
+      "announcements": [
+        {
+          "date": "2026-12-18",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Change in Management",
+          "details": "Exclusion of Mr. Mohan Lal as the Senior Management Personnel of the Company w.e.f. December 18, 2026 due to organisation restructuring.",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/0d7a2e24-7d76-403e-afe8-709a76af3fc0.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-18",
+          "symbol": "SBIFUNDS",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Outcome Of Board Meeting",
+          "details": "Exclusion of Mr. Mohan Lal as the Senior Management Personnel of the Company w.e.f. December 18, 2026 due to organization restructuring",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e52ddb2a-62b4-489d-af0d-e2e21923f0c2.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-18",
+          "symbol": "SBIFUNDS",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "Announcement under Regulation 30 (LODR)-Allotment of ESOP / ESPS",
+          "details": "Allotment of Equity Shares pursuant to Employees Stock Option Plan",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/8e065c2f-b9f0-4176-90d1-b1e3905d7a17.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-07",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Shareholder Meeting / Postal Ballot-Outcome of Postal_Ballot",
+          "details": "E-voting results of the Postal Ballot conducted by the Company",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/2624139b-0327-481a-b291-08c57fdfbf5f.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-07",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Shareholder Meeting / Postal Ballot-Scrutinizer\"s Report",
+          "details": "Scrutinizer''s Report and e-voting results of the Postal Ballot conducted by the Company",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/74c7a311-1002-4ebe-8563-151a677727ac.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-12-01",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Analyst / Investor Meet - Intimation",
+          "details": "Intimation of schedule of analyst / institutional investor meeting",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/f222eab5-4c9d-4c9f-8170-ae2b8f8251bc.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-17",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Change in Management",
+          "details": "Exclusion of Mr. Mahesh Chhabria as the Senior Management Personnel of the Company w.e.f. November 17, 2026 due to organisation restructuring",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/9dbcb2a3-5220-47d2-bb1d-87e2abb4b6eb.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-17",
+          "symbol": "SBIFUNDS",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Board Meeting Outcome for Exclusion Of Mr. Mahesh Chhabria As The Senior Management Personnel Of The Company W.E.F. November 17, 2026 Due To Organization Restructuring",
+          "details": "Exclusion of Mr. Mahesh Chhabria as the Senior Management Personnel of the Company w.e.f. November 17, 2026 due to organization restructuring",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/b73472a0-d379-40ef-8f3b-387d23da138b.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-06",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Announcement under Regulation 30 (LODR)-Newspaper Publication",
+          "details": "Newspaper advertisement of Postal Ballot Notice",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/29f8b93b-96e4-461b-9ab7-8f402d68ff26.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "2026-11-05",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Shareholder Meeting / Postal Ballot-Notice of Postal Ballot",
+          "details": "Intimation regarding the Notice of Postal Ballot",
+          "attachmentUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/e4a811ca-8023-450f-99f2-d4b2f09eb3da.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "18-Dec-202",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Change in Management",
+          "details": "SBI Funds Management Limited has informed the Exchange about Exclusion of Mr. Mohan Lal as the Senior Management Personnel of the Company w.e.f. December 18, 2026 due to organization restructuring.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIMF2026_18122026190010_BoardOutcome_signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "18-Dec-202",
+          "symbol": "SBIFUNDS",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Outcome of Board Meeting",
+          "details": "SBI Funds Management Limited has informed the Exchange regarding Outcome of Board Meeting held on December 18, 2026.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIMF2026_18122026185452_BoardOutcome_signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "18-Dec-202",
+          "symbol": "SBIFUNDS",
+          "category": "EXPANSION_FUNDRAISE",
+          "subject": "ESOP/ESOS/ESPS",
+          "details": "SBI Funds Management Limited has informed the Exchange regarding Allotment of 3005965  Shares.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIMF2026_18122026155050_SE_ESOP_Allotment.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "07-Dec-202",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Shareholders meeting",
+          "details": "SBI Funds Management Limited has submitted the Exchange a copy Srutinizers report of  Postal Ballot. Further, the company has informed the Exchange regarding voting results.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIMF2026_07122026173115_outcome_of_the_postal_ballot_Signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "01-Dec-202",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Analysts/Institutional Investor Meet/Con. Call Updates",
+          "details": "SBI Funds Management Limited has informed the Exchange about Schedule of meet",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIMF2026_01122026150606_Analyst_meet_intimation_-_08_December_Sd.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "17-Nov-202",
+          "symbol": "SBIFUNDS",
+          "category": "GENERAL",
+          "subject": "Change in Management",
+          "details": "SBI Funds Management Limited has informed the Exchange about change in Management - Exclusion of Mr. Mahesh Chhabria as the Senior Management Personnel of the Company w.e.f. November 17, 2026 due to organization restructuring.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIMF2026_17112026192434_BoardOutcome_signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        },
+        {
+          "date": "17-Nov-202",
+          "symbol": "SBIFUNDS",
+          "category": "RESULTS_BOARD_MEETING",
+          "subject": "Outcome of Board Meeting",
+          "details": "SBI Funds Management Limited has informed the Exchange regarding Outcome of Board Meeting held on November 17, 2026.",
+          "attachmentUrl": "https://nsearchives.nseindia.in/corporate/SBIMF2026_17112026191942_BoardOutcome_signed.pdf",
+          "sentiment": "NEUTRAL",
+          "classification": "NEUTRAL",
+          "verificationStatus": "OFFICIAL_FILING",
+          "negatedRiskCleared": false,
+          "isRiskAlert": false
+        }
+      ],
+      "fetchedAtUtc": "2026-12-18T17:36:17.798Z"
     }
   }
 }
