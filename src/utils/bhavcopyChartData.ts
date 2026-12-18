@@ -684,7 +684,7 @@ export function computeCandlestickAutoscaleRange(
 
     if (mappedPrices.length > 0 && Number.isFinite(candleMin) && Number.isFinite(candleMax)) {
       const midPrice = (candleMin + candleMax) / 2;
-      const maxAllowedDistance = midPrice * 0.30;
+      const maxAllowedDistance = midPrice * 0.50;
       for (const p of mappedPrices) {
         if (Math.abs(p - midPrice) <= maxAllowedDistance) {
           if (p < minValue) minValue = p;

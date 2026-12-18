@@ -192,6 +192,9 @@ export class InstitutionalFootprintStore {
         })
       : null;
     const bulkDealSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 10000, refIso: activeDate });
+    const latestBulkDealDate = bulkDealSnapshot.deals.length > 0
+      ? bulkDealSnapshot.deals.reduce((max, d) => (d.date > max ? d.date : max), '')
+      : null;
     const untrustedArchiveSessionDates = Array.from(new Set([
       ...(archiveAudit?.missingSessionDates ?? []),
       ...(archiveAudit?.invalidFiles ?? [])
@@ -207,6 +210,7 @@ export class InstitutionalFootprintStore {
         buySell: deal.buySell,
         quantity: deal.quantity,
         tradedPrice: deal.tradePrice,
+        date: deal.date,
       }));
 
     // Analyze the complete NSE screener universe; an arbitrary 150-row cap can
@@ -240,6 +244,7 @@ export class InstitutionalFootprintStore {
         history,
         fundamentals: footprintFundamentals,
         bulkDeals: verifiedBulkDeals,
+        latestBulkDealDate,
         sectorRs: sectorRelativeStrength,
         niftyRs: stockRelativeStrength,
         marketSessionDates: validArchiveSessionDates,

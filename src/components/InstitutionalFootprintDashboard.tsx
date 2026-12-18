@@ -751,6 +751,7 @@ export function InstitutionalFootprintDashboard({
                       <div className="bg-white border border-slate-200 rounded-lg p-2.5">
                         <div className="text-[10px] text-slate-500">Big Player Footprint</div>
                         <div className="font-mono font-bold text-slate-900 text-sm">{rec.subScores.bigPlayer} / 10</div>
+                        <div className="text-[9px] text-blue-700 font-medium mt-0.5">T-1 EOD Verified</div>
                       </div>
                       <div className="bg-white border border-slate-200 rounded-lg p-2.5">
                         <div className="text-[10px] text-slate-500">Relative Strength</div>
@@ -822,11 +823,20 @@ export function InstitutionalFootprintDashboard({
                           <div className="text-[11px] text-slate-600">Stock vs NIFTY 50: {rec.relativeStrength?.niftyRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.niftyRelativeStrengthPct.value}%`}</div>
                           <div className="text-[11px] text-slate-600">Sector vs NIFTY 50: {rec.relativeStrength?.sectorRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.sectorRelativeStrengthPct.value}%`}</div>
                         </div>
-                        <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
-                          <div className="font-semibold text-slate-800">NSE Bulk / Block Disclosures</div>
+                        <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-1 flex-wrap">
+                            <div className="font-semibold text-slate-800">NSE Bulk / Block Disclosures</div>
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                              <ShieldCheck className="w-3 h-3" />
+                              {rec.bigPlayerEvidence?.provenanceBadge?.value || 'Bulk Deals: As of T-1 Close (EOD Verified)'}
+                            </span>
+                          </div>
                           <div className="text-[11px] text-slate-600">Verified disclosures: {rec.bigPlayerEvidence?.bulkBlockDealsCount?.value ?? 'NOT AVAILABLE'}</div>
                           <div className="text-[11px] text-slate-600">Net disclosed value: {rec.bigPlayerEvidence?.netDisclosedDealValueCr?.value == null ? 'NOT AVAILABLE' : `₹${rec.bigPlayerEvidence.netDisclosedDealValueCr.value.toFixed(2)} Cr`}</div>
                           <div className="text-[10px] text-slate-500">F&amp;O status: {rec.bigPlayerEvidence?.fnoStatus?.value?.replace?.(/_/g, ' ') ?? 'NOT AVAILABLE'}</div>
+                          <div className="text-[10px] text-slate-500 italic bg-slate-50 p-1.5 rounded border border-slate-100">
+                            Official NSE filings publish post-18:30 IST; intraday live blocks not included.
+                          </div>
                         </div>
                       </div>
                     </div>

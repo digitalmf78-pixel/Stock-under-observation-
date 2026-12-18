@@ -965,8 +965,10 @@ export function evaluateAccumulationDistribution(
 
 export function evaluateBigPlayerEvidence(params: {
   symbol: string;
-  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number }>;
+  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number; date?: string }>;
   fnoData?: { isEligible: boolean; priceChangePct: number | null; oiChangePct: number | null };
+  latestDealDate?: string | null;
+  asOfDate?: string;
 }): BigPlayerEvidenceResult {
   const deals = (params.bulkDeals || []).filter((d) => d.symbol.toUpperCase() === params.symbol.toUpperCase());
   const buyerNames = Array.from(new Set(deals.map((d) => d.clientName || 'Disclosed Entity')));
@@ -992,6 +994,11 @@ export function evaluateBigPlayerEvidence(params: {
   if (hasVerifiedFnoOi && (params.fnoData?.oiChangePct ?? 0) > 5) pts += 2;
   pts = Math.min(10, Math.max(0, pts));
 
+  const resolvedLatestDate = params.latestDealDate ?? (deals.length > 0 ? deals.reduce((max, d) => (d.date && d.date > max ? d.date : max), '') : null);
+  const badgeLabel = resolvedLatestDate
+    ? `Bulk Deals: As of T-1 Close (${resolvedLatestDate} EOD Verified)`
+    : 'Bulk Deals: As of T-1 Close (EOD Verified)';
+
   return {
     bulkBlockDealsCount: { value: deals.length, provenance: 'CONFIRMED_FACT', calculationRationale: 'Official NSE disclosed bulk/block deal filings count.' },
     disclosedBuyerSellerNames: { value: buyerNames, provenance: 'CONFIRMED_FACT', calculationRationale: 'Exact client names disclosed in NSE bulk/block deal records.' },
@@ -1009,7 +1016,17 @@ export function evaluateBigPlayerEvidence(params: {
       provenance: 'INFERRED_PATTERN',
       calculationRationale: `Big player confidence score (${pts}/10) based on verified bulk/block deals and F&O derivatives confirmation.`,
     },
-    rationale: `Big Player Evidence Score: ${pts}/10. Disclosed Bulk Deals: ${deals.length}, net disclosed buy value: ₹${netValueCr.toFixed(2)} Cr, F&O Status: ${fnoStatus}.`,
+    provenanceBadge: {
+      value: badgeLabel,
+      provenance: 'CONFIRMED_FACT',
+      calculationRationale: 'NSE bulk & block deals are officially filed after 18:30 IST; intraday live trades are never falsely claimed.',
+    },
+    latestDisclosedDealDate: {
+      value: resolvedLatestDate || null,
+      provenance: 'CONFIRMED_FACT',
+      calculationRationale: 'Latest verified date of disclosed transactions from bulk_block_deals_30d.json',
+    },
+    rationale: `Big Player Evidence Score: ${pts}/10. ${badgeLabel}. Disclosed Bulk Deals: ${deals.length}, net disclosed buy value: ₹${netValueCr.toFixed(2)} Cr, F&O Status: ${fnoStatus}.`,
   };
 }
 
@@ -1293,7 +1310,8 @@ export function evaluateInstitutionalFootprintRecord(params: {
   companyName: string;
   series: string;
   history: DailyBhavRow[];
-  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number }>;
+  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number; date?: string }>;
+  latestBulkDealDate?: string | null;
   fnoData?: { isEligible: boolean; priceChangePct: number | null; oiChangePct: number | null };
   sectorRs?: number | null;
   niftyRs?: number | null;
@@ -1408,7 +1426,13 @@ export function evaluateInstitutionalFootprintRecord(params: {
     deliveryAsOfDate
   );
   const accumDist = evaluateAccumulationDistribution(seriesHistory, params.marketSessionDates, deliveryAsOfDate);
-  const bigPlayer = evaluateBigPlayerEvidence({ symbol: params.symbol, bulkDeals: params.bulkDeals, fnoData: params.fnoData });
+  const bigPlayer = evaluateBigPlayerEvidence({
+    symbol: params.symbol,
+    bulkDeals: params.bulkDeals,
+    fnoData: params.fnoData,
+    latestDealDate: params.latestBulkDealDate,
+    asOfDate: deliveryAsOfDate,
+  });
   const relStr = evaluateRelativeStrength({ sectorRs: params.sectorRs, niftyRs: params.niftyRs });
   const breakout = evaluateBreakoutConfirmation({
     history: seriesHistory,

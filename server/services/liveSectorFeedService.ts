@@ -174,6 +174,30 @@ async function fetchYahooIndexSnapshot(
   }
 }
 
+/**
+ * Damps single-heavyweight stock distortion in sectoral indices (e.g. Reliance in Energy, HDFC Bank in Bank Nifty).
+ * When market-cap weighted index change and equal-weighted constituent average diverge by >= divergenceThreshold (default 1.0%),
+ * blends 40% market-cap index with 60% equal-weighted universe average.
+ */
+export function computeDampedSectorChange(
+  indexChg: number | null,
+  universeLiveAvgChangePct: number | null,
+  divergenceThreshold = 1.0
+): { primaryChange: number | null; heavyweightDivergenceDamped: boolean } {
+  if (indexChg === null) {
+    return { primaryChange: universeLiveAvgChangePct, heavyweightDivergenceDamped: false };
+  }
+  if (universeLiveAvgChangePct === null) {
+    return { primaryChange: indexChg, heavyweightDivergenceDamped: false };
+  }
+  const divergence = Math.abs(indexChg - universeLiveAvgChangePct);
+  if (divergence >= divergenceThreshold) {
+    const blended = Number((0.4 * indexChg + 0.6 * universeLiveAvgChangePct).toFixed(2));
+    return { primaryChange: blended, heavyweightDivergenceDamped: true };
+  }
+  return { primaryChange: indexChg, heavyweightDivergenceDamped: false };
+}
+
 export async function getLiveSectorRotationDashboard(params: {
   sectorSentiment: ReadonlyArray<SectorSentimentItem>;
   screenerRows: ReadonlyArray<ScreenerRow>;
@@ -363,7 +387,11 @@ export async function getLiveSectorRotationDashboard(params: {
       const universeAvgPaceRvol =
         paceCount > 0 ? Number((paceSum / paceCount).toFixed(2)) : null;
 
-      const primaryChange = indexChg ?? universeLiveAvgChangePct;
+      const { primaryChange, heavyweightDivergenceDamped } = computeDampedSectorChange(
+        indexChg,
+        universeLiveAvgChangePct,
+        1.0
+      );
       const relativeToNiftyPct =
         primaryChange !== null && niftyChg !== null
           ? Number((primaryChange - niftyChg).toFixed(2))
@@ -413,6 +441,8 @@ export async function getLiveSectorRotationDashboard(params: {
         rrgQuadrant: secItem.rrgQuadrant ?? null,
         liveLeaderScore,
         topLiveMovers: movers.slice(0, 3),
+        heavyweightDivergenceDamped,
+        effectiveBlendedChangePct: heavyweightDivergenceDamped ? primaryChange : null,
       });
     }
 

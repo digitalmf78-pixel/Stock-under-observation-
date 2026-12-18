@@ -1,5 +1,6 @@
 import type { LiveEmaCandleSignal, ScreenerRow, SwingRadarItem } from '../types/trading';
 import { toIstCalendarDate } from './quoteFreshness';
+import { getIndianMarketSessionInfo } from './swingRadarLivePace';
 
 export type PullbackLifecycleStage = 'DISCOVERED' | 'PULLBACK_RETEST' | 'TRIGGERED_BUY' | 'EXPIRED';
 
@@ -46,6 +47,8 @@ export interface TrackedPullbackItem {
   slHit?: boolean;
   netMonthlyReturnPct?: number | null;
   waitWindowSessions?: number;
+  isOpeningNoiseHold?: boolean;
+  stateReason?: string;
 }
 
 const STORAGE_KEY = 'nse_v8_pullback_lifecycle_tracker_v1';
@@ -96,32 +99,76 @@ function mapSetupToObservationType(setupType: string): ObservationSetupType {
   return 'PULLBACK_ENTRY';
 }
 
+export interface ObservationStateOptions {
+  now?: Date;
+  isOpeningNoiseOverride?: boolean;
+  hasCompleted5mConfirmation?: boolean;
+}
+
 export function evaluateObservationState(
   item: TrackedPullbackItem,
   currentPrice: number,
-  sessionCountElapsed = 1
+  sessionCountElapsed = 1,
+  options?: ObservationStateOptions
 ): TrackedPullbackItem {
   const state = item.observationState ?? 'OBSERVING';
   const sl = item.stopLoss ?? (item.discoveryPrice * 0.94);
   const zone = item.plannedEntryZone ?? { low: item.discoveryPrice * 0.98, high: item.discoveryPrice * 1.01 };
   const waitMax = item.waitWindowSessions ?? 5;
 
+  const now = options?.now ?? new Date();
+  const sessionInfo = getIndianMarketSessionInfo(now);
+  const isOpeningNoiseWindow =
+    options?.isOpeningNoiseOverride ?? (sessionInfo.isOpen && sessionInfo.elapsedMinutes < 30);
+  const isNoiseGuarded = isOpeningNoiseWindow && !options?.hasCompleted5mConfirmation;
+
   let nextState: ObservationState = state;
   let triggerPrice = item.entryTriggerPrice ?? null;
   let triggerDate = item.entryTriggerDate ?? null;
   let sessionsWaited = Math.max((item.sessionsWaitedForEntry ?? 0), sessionCountElapsed);
+  let isOpeningNoiseHold = false;
+  let stateReason = item.stateReason ?? '';
 
   if (state === 'OBSERVING') {
     if (currentPrice <= sl) {
-      nextState = 'INVALIDATED';
-      sessionsWaited = sessionCountElapsed;
+      if (isNoiseGuarded) {
+        // P0 Opening Noise Guardrail: Hold invalidation during 09:15–09:45 IST
+        isOpeningNoiseHold = true;
+        stateReason = 'Opening Noise Hold (09:15–09:45 IST)';
+      } else {
+        nextState = 'INVALIDATED';
+        sessionsWaited = sessionCountElapsed;
+        stateReason = `Broke SL ₹${sl.toFixed(2)} at ₹${currentPrice.toFixed(2)}`;
+      }
     } else if (currentPrice >= zone.low && currentPrice <= zone.high * 1.015) {
-      nextState = 'ENTRY_TRIGGERED';
-      triggerPrice = triggerPrice ?? currentPrice;
-      triggerDate = triggerDate ?? toIstCalendarDate();
-      sessionsWaited = sessionCountElapsed;
+      if (isNoiseGuarded) {
+        // P0 Opening Noise Guardrail: Hold entry trigger & chime during 09:15–09:45 IST
+        isOpeningNoiseHold = true;
+        stateReason = 'Opening Noise Hold (09:15–09:45 IST)';
+      } else {
+        nextState = 'ENTRY_TRIGGERED';
+        triggerPrice = triggerPrice ?? currentPrice;
+        triggerDate = triggerDate ?? toIstCalendarDate(now);
+        sessionsWaited = sessionCountElapsed;
+        stateReason = `Entry triggered at ₹${triggerPrice.toFixed(2)} in zone [₹${zone.low.toFixed(1)}, ₹${zone.high.toFixed(1)}]`;
+
+        if (typeof window !== 'undefined' && window.localStorage) {
+          const dedupKey = `${item.symbol.toUpperCase()}_${item.radarDetectedDate || 'unknown'}_ENTRY_TRIGGERED_CHIME`;
+          try {
+            if (!localStorage.getItem(dedupKey)) {
+              localStorage.setItem(dedupKey, 'sent');
+              import('./audioChime').then(({ playEntryTriggerChime }) => {
+                playEntryTriggerChime();
+              }).catch(() => {});
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
+      }
     } else if (sessionsWaited >= waitMax) {
       nextState = 'MISSED_EXPIRED';
+      stateReason = `Expired: Waited ${sessionsWaited} sessions without entry confirmation`;
     }
   }
 
@@ -139,7 +186,15 @@ export function evaluateObservationState(
     t1Hit = item.target1 ? currentPrice >= item.target1 : cumRet >= 6.0;
     t2Hit = item.target2 ? currentPrice >= item.target2 : cumRet >= 12.0;
     slHit = currentPrice <= sl;
-    if (slHit) nextState = 'INVALIDATED';
+    if (slHit) {
+      if (isNoiseGuarded) {
+        isOpeningNoiseHold = true;
+        stateReason = 'Opening Noise Hold (09:15–09:45 IST): SL touch unconfirmed until 09:45 IST';
+      } else {
+        nextState = 'INVALIDATED';
+        stateReason = `Broke SL ₹${sl.toFixed(2)} at ₹${currentPrice.toFixed(2)}`;
+      }
+    }
     netMonthly = cumRet;
   }
 
@@ -162,6 +217,8 @@ export function evaluateObservationState(
     slHit,
     netMonthlyReturnPct: netMonthly,
     lastClosePrice: currentPrice,
+    isOpeningNoiseHold,
+    stateReason,
   };
 }
 
@@ -470,7 +527,12 @@ export function syncTrackedItemsFromLiveSignals(signals: LiveEmaCandleSignal[]):
         notes: nextNotes,
       },
       latestPrice,
-      sessionsElapsed
+      sessionsElapsed,
+      {
+        isOpeningNoiseOverride: sig.isOpeningNoiseActive,
+        hasCompleted5mConfirmation:
+          sig.candlePattern === 'BULLISH_WICK_HAMMER' && sig.antiTrapVerdict === 'VERIFIED_SAFE',
+      }
     );
 
     hasChanges = true;

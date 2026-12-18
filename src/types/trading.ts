@@ -952,6 +952,8 @@ export interface LiveSectorIndexItem {
     changePct: number;
     paceRvol: number | null;
   }>;
+  heavyweightDivergenceDamped?: boolean;
+  effectiveBlendedChangePct?: number | null;
 }
 
 export interface LiveSectorRotationResponse {

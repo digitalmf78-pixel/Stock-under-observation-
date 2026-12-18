@@ -252,6 +252,14 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
                                 ? `${item.universeLiveAvgChangePct >= 0 ? '+' : ''}${item.universeLiveAvgChangePct.toFixed(2)}%`
                                 : '—'}
                             </span>
+                            {item.heavyweightDivergenceDamped && (
+                              <span
+                                className="ml-1 inline-flex items-center text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1"
+                                title="Equal-weighted damping active: single heavyweight divergence detected"
+                              >
+                                Damped
+                              </span>
+                            )}
                             <div className="text-[10px] text-slate-500">
                               {item.universeLiveAdvancers}↑ / {item.universeLiveDecliners}↓ ({item.universeSampleCount})
                             </div>

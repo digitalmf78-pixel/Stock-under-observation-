@@ -933,3 +933,35 @@ test('Footprint fundamentals score only metric-level official filing evidence', 
   assert.equal(weakScore.riskFundamentalsScore.value, 6);
   assert.equal(weakScore.activeWarnings.value.length, 2);
 });
+
+test('Big Player Evidence attaches honest T-1 EOD Verified provenance badge and never claims intraday live block-deal ingestion', () => {
+  const resultWithDate = evaluateBigPlayerEvidence({
+    symbol: 'HONASA',
+    bulkDeals: [
+      {
+        symbol: 'HONASA',
+        clientName: 'PEAK XV PARTNERS',
+        dealType: 'BLOCK',
+        buySell: 'SELL',
+        quantity: 25000000,
+        tradedPrice: 512,
+        date: '2026-12-17',
+      },
+    ],
+    latestDealDate: '2026-12-17',
+  });
+
+  assert.ok(resultWithDate.provenanceBadge);
+  assert.equal(resultWithDate.provenanceBadge.value, 'Bulk Deals: As of T-1 Close (2026-12-17 EOD Verified)');
+  assert.equal(resultWithDate.latestDisclosedDealDate?.value, '2026-12-17');
+  assert.match(resultWithDate.provenanceBadge.calculationRationale, /NSE bulk & block deals are officially filed after 18:30 IST/);
+
+  // When no deals are present
+  const resultEmpty = evaluateBigPlayerEvidence({
+    symbol: 'NODEALS',
+    bulkDeals: [],
+  });
+  assert.ok(resultEmpty.provenanceBadge);
+  assert.equal(resultEmpty.provenanceBadge.value, 'Bulk Deals: As of T-1 Close (EOD Verified)');
+});
+

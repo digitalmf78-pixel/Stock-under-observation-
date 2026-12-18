@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-18T06:46:22.388Z",
+  "updatedAtUtc": "2026-12-18T06:56:48.820Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -24293,7 +24293,7 @@
     "2026-12-17": [
       {
         "symbol": "GHCL",
-        "companyName": "GHCL Limited",
+        "companyName": "GHCL Ltd",
         "sector": "Commodity Chemicals",
         "isIpo": false,
         "listingDate": "1996-01-01",
@@ -24318,7 +24318,7 @@
       },
       {
         "symbol": "THELEELA",
-        "companyName": "Leela Palaces Hotels & Resorts Limited",
+        "companyName": "Leela Palaces Hotels & Resorts Ltd",
         "sector": "Hotels & Resorts",
         "isIpo": false,
         "listingDate": "2025-06-02",
@@ -24368,7 +24368,7 @@
       },
       {
         "symbol": "TIMKEN",
-        "companyName": "Timken India Ltd",
+        "companyName": "Timken India Limited",
         "sector": "Abrasives & Bearings",
         "isIpo": false,
         "listingDate": "2002-08-12",

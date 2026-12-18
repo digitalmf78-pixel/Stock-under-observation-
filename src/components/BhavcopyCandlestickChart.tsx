@@ -148,15 +148,15 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
         barSpacing: dataset.candles.length <= 45 ? 12 : 8,
       },
       handleScroll: {
-        mouseWheel: wheelZoomEnabled,
+        mouseWheel: true,
         pressedMouseMove: true,
         horzTouchDrag: true,
         vertTouchDrag: true,
       },
       handleScale: {
         axisPressedMouseMove: true,
-        mouseWheel: wheelZoomEnabled,
-        pinch: wheelZoomEnabled,
+        mouseWheel: true,
+        pinch: true,
       },
     });
 

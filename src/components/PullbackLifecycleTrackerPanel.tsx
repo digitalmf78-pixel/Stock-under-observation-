@@ -18,9 +18,12 @@ import {
   ShieldCheck,
   Trash2,
   TrendingUp,
+  Volume2,
+  VolumeX,
   Wallet,
   XCircle,
 } from 'lucide-react';
+import { isChimeMuted, setChimeMuted, testEntryTriggerChime } from '../utils/audioChime';
 import {
   addTrackedFromLiveSignal,
   loadTrackedPullbackItems,
@@ -56,6 +59,7 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
   const [stageFilter, setStageFilter] = useState<'ALL' | PullbackLifecycleStage>('ALL');
   const [observationTab, setObservationTab] = useState<'ALL_21D' | 'WAITING_ENTRY' | 'TRIGGERED_PL'>('ALL_21D');
   const [syncing, setSyncing] = useState(false);
+  const [chimeMuted, setChimeMutedState] = useState(isChimeMuted);
 
   // Live Intraday Candle Scanner state
   const [liveScannerData, setLiveScannerData] = useState<LiveEmaScannerResponse | null>(null);
@@ -1279,6 +1283,11 @@ export const PullbackLifecycleTrackerPanel: React.FC<PullbackLifecycleTrackerPan
                         {item.isDebtFree && (
                           <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-blue-50 text-blue-800 border border-blue-200">
                             Debt Free
+                          </span>
+                        )}
+                        {item.isOpeningNoiseHold && (
+                          <span className="px-2 py-0.5 text-[10px] font-mono font-bold rounded bg-amber-50 text-amber-800 border border-amber-300">
+                            ⏳ 09:15–09:45 Noise Hold
                           </span>
                         )}
                       </div>

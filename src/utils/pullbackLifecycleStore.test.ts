@@ -164,9 +164,56 @@ describe('Persistent pullback tracker lifecycle', () => {
       observationState: 'OBSERVING',
     });
 
-    const invalidated = evaluateObservationState(item, 92, 1);
+    const invalidated = evaluateObservationState(item, 92, 1, { isOpeningNoiseOverride: false });
     assert.equal(invalidated.observationState, 'INVALIDATED');
     assert.equal(invalidated.netMonthlyReturnPct, 0);
+  });
+
+  it('P0 Guardrail: holds OBSERVING during 09:15-09:45 IST opening noise window and does not trigger INVALIDATED or ENTRY_TRIGGERED prematurely', () => {
+    const [item] = addTrackedPullbackItem({
+      symbol: 'NOISE1',
+      companyName: 'Noise Test Ltd',
+      sector: 'Energy',
+      setupType: 'Retest',
+      discoveryPrice: 100,
+      lastClosePrice: 102,
+      initialActionLabel: 'WAIT_PULLBACK',
+      plannedEntryZone: { low: 98, high: 100 },
+      stopLoss: 94,
+      observationState: 'OBSERVING',
+    });
+
+    // 09:25 IST on a weekday (555 + 10 = 565 mins from midnight IST, which is 03:55 UTC)
+    const openingNoiseTime = new Date('2026-12-18T03:55:00.000Z');
+
+    // Case 1: Intraday wick dips below Stop-Loss (₹92 < SL ₹94) during opening noise
+    const slDipHeld = evaluateObservationState(item, 92, 1, { now: openingNoiseTime });
+    assert.equal(slDipHeld.observationState, 'OBSERVING', 'Must hold in OBSERVING during opening noise');
+    assert.equal(slDipHeld.isOpeningNoiseHold, true);
+    assert.equal(slDipHeld.stateReason, 'Opening Noise Hold (09:15–09:45 IST)');
+
+    // Case 2: Intraday price touches entry zone (₹99 in [98, 100]) during opening noise
+    const zoneTouchHeld = evaluateObservationState(item, 99, 1, { now: openingNoiseTime });
+    assert.equal(zoneTouchHeld.observationState, 'OBSERVING', 'Must hold in OBSERVING without early chime');
+    assert.equal(zoneTouchHeld.isOpeningNoiseHold, true);
+    assert.equal(zoneTouchHeld.stateReason, 'Opening Noise Hold (09:15–09:45 IST)');
+    assert.equal(zoneTouchHeld.entryTriggerPrice, null);
+
+    // Case 3: After 09:45 IST (e.g., 10:15 IST / 04:45 UTC), zone touch confirms normally
+    const postNoiseTime = new Date('2026-12-18T04:45:00.000Z');
+    const postNoiseTriggered = evaluateObservationState(item, 99, 1, { now: postNoiseTime });
+    assert.equal(postNoiseTriggered.observationState, 'ENTRY_TRIGGERED');
+    assert.equal(postNoiseTriggered.entryTriggerPrice, 99);
+    assert.equal(postNoiseTriggered.isOpeningNoiseHold, false);
+
+    // Case 4: Completed 5-minute candle confirmation confirms even within opening noise window
+    const confirmed5m = evaluateObservationState(item, 99, 1, {
+      now: openingNoiseTime,
+      hasCompleted5mConfirmation: true,
+    });
+    assert.equal(confirmed5m.observationState, 'ENTRY_TRIGGERED');
+    assert.equal(confirmed5m.entryTriggerPrice, 99);
+    assert.equal(confirmed5m.isOpeningNoiseHold, false);
   });
 });
 

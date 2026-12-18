@@ -90,6 +90,8 @@ export interface BigPlayerEvidenceResult {
   futuresPriceChangePct: EpistemologicalField<number | null>;
   openInterestChangePct: EpistemologicalField<number | null>;
   bigPlayerConfidenceScore: EpistemologicalField<number>; // 0 to 10 weighted pts
+  provenanceBadge?: EpistemologicalField<string>;
+  latestDisclosedDealDate?: EpistemologicalField<string | null>;
   rationale: string;
 }
 
