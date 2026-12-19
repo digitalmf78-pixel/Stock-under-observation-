@@ -11,7 +11,7 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "bseFilingVerified": false,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:37:57.182Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:09.657Z",
     "bseQuoteMapped": true,
     "bseScripCode": "542772",
     "sources": [
@@ -57,13 +57,13 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:37:59.278Z",
+      "fetchedAtUtc": "2026-12-19T06:40:12.444Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:37:59.278Z",
+      "fetchedAtUtc": "2026-12-19T06:40:12.444Z",
       "status": "REFRESHED"
     },
     "metricEvidence": {
@@ -118,7 +118,7 @@
         "calculationBasis": "Reported annual net cash flow from operating activities (INR)"
       }
     },
-    "fetchedAtUtc": "2026-12-19T06:37:59.278Z",
+    "fetchedAtUtc": "2026-12-19T06:40:12.444Z",
     "firstTradeDateIso": "2019-09-19"
   },
   "RPSGVENT": {
@@ -7029,7 +7029,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 2.28,
     "epsTtmCurr": 4.5,
-    "fetchedAtUtc": "2026-12-19T06:37:58.563Z",
+    "fetchedAtUtc": "2026-12-19T06:40:12.629Z",
     "publicationDate": "2026-11-04",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1753315_04112026115843_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -7209,7 +7209,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 36.99,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:37:57.181Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:09.656Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -7332,25 +7332,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:37:58.563Z",
+      "fetchedAtUtc": "2026-12-19T06:40:12.629Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:37:58.563Z",
+      "fetchedAtUtc": "2026-12-19T06:40:12.629Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:37:58.563Z",
+      "fetchedAtUtc": "2026-12-19T06:40:12.629Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:37:58.563Z",
+      "fetchedAtUtc": "2026-12-19T06:40:12.629Z",
       "status": "REFRESHED"
     }
   },
@@ -7615,7 +7615,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 56.39,
     "epsTtmCurr": 67.68,
-    "fetchedAtUtc": "2026-12-19T06:38:17.283Z",
+    "fetchedAtUtc": "2026-12-19T06:40:31.609Z",
     "publicationDate": "2026-11-03",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1752182_03112026074815_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -7710,7 +7710,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 11.77,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:15.338Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:29.938Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -7971,25 +7971,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:17.283Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.609Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:17.283Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.609Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:17.283Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.609Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:17.283Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.609Z",
       "status": "REFRESHED"
     }
   },
@@ -14564,7 +14564,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -14818,7 +14818,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 44.61,
     "epsTtmCurr": 75.64,
-    "fetchedAtUtc": "2026-12-19T06:38:18.760Z",
+    "fetchedAtUtc": "2026-12-19T06:40:33.536Z",
     "publicationDate": "2026-11-04",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1753030_04112026071644_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -15002,7 +15002,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 56.7,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:17.957Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:32.553Z",
     "bseScripCode": "532123",
     "annualYears": [
       {
@@ -15175,25 +15175,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:18.760Z",
+      "fetchedAtUtc": "2026-12-19T06:40:33.536Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:18.760Z",
+      "fetchedAtUtc": "2026-12-19T06:40:33.536Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:18.760Z",
+      "fetchedAtUtc": "2026-12-19T06:40:33.536Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:18.760Z",
+      "fetchedAtUtc": "2026-12-19T06:40:33.536Z",
       "status": "REFRESHED"
     }
   },
@@ -15442,7 +15442,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 29.47,
     "epsTtmCurr": 34.84,
-    "fetchedAtUtc": "2026-12-19T06:38:09.745Z",
+    "fetchedAtUtc": "2026-12-19T06:40:23.950Z",
     "publicationDate": "2026-10-19",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1742040_19102026075918_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -15626,7 +15626,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 8.46,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:07.859Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:21.772Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -15797,25 +15797,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:09.745Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.950Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:09.745Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.950Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:09.745Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.950Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:09.745Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.950Z",
       "status": "REFRESHED"
     }
   },
@@ -17129,7 +17129,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 83.86,
     "epsTtmCurr": 96.32,
-    "fetchedAtUtc": "2026-12-19T06:38:07.199Z",
+    "fetchedAtUtc": "2026-12-19T06:40:20.716Z",
     "companyName": "Axis Bank Ltd",
     "firstTradeDateIso": "1998-11-27",
     "nextEarningsDate": "2027-01-25",
@@ -17310,7 +17310,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 9.53,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:05.394Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:18.799Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -17483,25 +17483,25 @@
     "epsPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:07.199Z",
+      "fetchedAtUtc": "2026-12-19T06:40:20.716Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:07.199Z",
+      "fetchedAtUtc": "2026-12-19T06:40:20.716Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:07.199Z",
+      "fetchedAtUtc": "2026-12-19T06:40:20.716Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:07.199Z",
+      "fetchedAtUtc": "2026-12-19T06:40:20.716Z",
       "status": "REFRESHED"
     }
   },
@@ -17537,7 +17537,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 3.16,
     "epsTtmCurr": 4.31,
-    "fetchedAtUtc": "2026-12-19T06:38:20.791Z",
+    "fetchedAtUtc": "2026-12-19T06:40:37.017Z",
     "publicationDate": "2026-10-14",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1738187_14102026092830_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -17717,7 +17717,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 48.23,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:20.075Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:35.326Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -17840,25 +17840,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:20.791Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.017Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:20.791Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.017Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:20.791Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.017Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:20.791Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.017Z",
       "status": "REFRESHED"
     }
   },
@@ -18709,7 +18709,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 52.45,
     "epsTtmCurr": 59.84,
-    "fetchedAtUtc": "2026-12-19T06:38:19.385Z",
+    "fetchedAtUtc": "2026-12-19T06:40:34.649Z",
     "publicationDate": "2026-10-23",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1744699_23102026044345_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -18894,7 +18894,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 5.03,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:17.957Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:32.554Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -19065,25 +19065,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:19.385Z",
+      "fetchedAtUtc": "2026-12-19T06:40:34.649Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:19.385Z",
+      "fetchedAtUtc": "2026-12-19T06:40:34.649Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:19.385Z",
+      "fetchedAtUtc": "2026-12-19T06:40:34.649Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:19.385Z",
+      "fetchedAtUtc": "2026-12-19T06:40:34.649Z",
       "status": "REFRESHED"
     }
   },
@@ -20984,7 +20984,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "bseScripCode": "532541",
     "quarterlyHistory": [
       {
@@ -22086,7 +22086,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 43.56,
     "epsTtmCurr": 45.7,
-    "fetchedAtUtc": "2026-12-19T06:38:22.049Z",
+    "fetchedAtUtc": "2026-12-19T06:40:37.271Z",
     "publicationDate": "2026-10-30",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750394_30102026073426_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -22263,7 +22263,7 @@
       }
     ],
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:20.076Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:35.327Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -22442,25 +22442,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:22.049Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.271Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:22.049Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.271Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:22.049Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.271Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:22.049Z",
+      "fetchedAtUtc": "2026-12-19T06:40:37.271Z",
       "status": "REFRESHED"
     }
   },
@@ -24430,7 +24430,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 55.23,
     "epsTtmCurr": 73.03,
-    "fetchedAtUtc": "2026-12-19T06:38:09.916Z",
+    "fetchedAtUtc": "2026-12-19T06:40:23.610Z",
     "publicationDate": "2026-10-28",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1748395_28102026112856_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -24615,7 +24615,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 5.82,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:07.860Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:21.773Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -24786,25 +24786,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:09.916Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.610Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:09.916Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.610Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:09.916Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.610Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:09.916Z",
+      "fetchedAtUtc": "2026-12-19T06:40:23.610Z",
       "status": "REFRESHED"
     }
   },
@@ -25559,7 +25559,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -31627,7 +31627,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 12.86,
     "epsTtmCurr": 15.53,
-    "fetchedAtUtc": "2026-12-19T06:38:12.339Z",
+    "fetchedAtUtc": "2026-12-19T06:40:26.525Z",
     "publicationDate": "2026-11-02",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751511_02112026090319_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -31650,7 +31650,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 4.51,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:10.586Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:24.786Z",
     "bseScripCode": "531642",
     "quarterlyHistory": [
       {
@@ -31983,25 +31983,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:12.339Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.525Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:12.339Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.525Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:12.339Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.525Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:12.339Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.525Z",
       "status": "REFRESHED"
     }
   },
@@ -38734,7 +38734,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -43740,7 +43740,7 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "bseFilingVerified": false,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:13.047Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:27.419Z",
     "bseQuoteMapped": true,
     "bseScripCode": "543529",
     "sources": [
@@ -43835,18 +43835,18 @@
         "calculationBasis": "Reported annual net cash flow from operating activities (INR)"
       }
     },
-    "fetchedAtUtc": "2026-12-19T06:38:13.718Z",
+    "fetchedAtUtc": "2026-12-19T06:40:29.077Z",
     "firstTradeDateIso": "2022-05-24",
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:13.718Z",
+      "fetchedAtUtc": "2026-12-19T06:40:29.077Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:13.718Z",
+      "fetchedAtUtc": "2026-12-19T06:40:29.077Z",
       "status": "REFRESHED"
     }
   },
@@ -77524,7 +77524,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 30.16,
     "epsTtmCurr": 36.4,
-    "fetchedAtUtc": "2026-12-19T06:38:11.900Z",
+    "fetchedAtUtc": "2026-12-19T06:40:26.738Z",
     "publicationDate": "2026-10-30",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1750487_30102026083403_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -77616,7 +77616,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 3.84,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:10.587Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:24.786Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -77877,25 +77877,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:11.900Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.738Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:11.900Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.738Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:11.900Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.738Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:11.900Z",
+      "fetchedAtUtc": "2026-12-19T06:40:26.738Z",
       "status": "REFRESHED"
     }
   },
@@ -81762,7 +81762,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "quarterlyHistory": [
       {
         "period": "2024-12-31",
@@ -89405,7 +89405,7 @@
     "epsCurrPeriod": "2026-03-31",
     "epsTtmPrev": 65.18,
     "epsTtmCurr": 50.22,
-    "fetchedAtUtc": "2026-12-19T06:38:04.744Z",
+    "fetchedAtUtc": "2026-12-19T06:40:18.085Z",
     "publicationDate": "2026-05-05",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1663783_05052026064331_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -89587,7 +89587,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 46.66,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:02.676Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:15.968Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -89758,19 +89758,19 @@
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-03-31",
-      "fetchedAtUtc": "2026-12-19T06:38:04.744Z",
+      "fetchedAtUtc": "2026-12-19T06:40:18.085Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:04.744Z",
+      "fetchedAtUtc": "2026-12-19T06:40:18.085Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:04.744Z",
+      "fetchedAtUtc": "2026-12-19T06:40:18.085Z",
       "status": "REFRESHED"
     }
   },
@@ -133589,7 +133589,7 @@
     "officialFilingSource": "NSE Integrated Filing - Financials",
     "bseFilingVerified": false,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:13.048Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:27.420Z",
     "bseQuoteMapped": true,
     "bseScripCode": "544408",
     "sources": [
@@ -133681,7 +133681,7 @@
         "calculationBasis": "Reported annual net cash flow from operating activities (INR)"
       }
     },
-    "fetchedAtUtc": "2026-12-19T06:38:14.682Z",
+    "fetchedAtUtc": "2026-12-19T06:40:29.277Z",
     "firstTradeDateIso": "2025-06-02",
     "bookValuePerShare": null,
     "evToEbitda": null,
@@ -133694,13 +133694,13 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:14.682Z",
+      "fetchedAtUtc": "2026-12-19T06:40:29.277Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:14.682Z",
+      "fetchedAtUtc": "2026-12-19T06:40:29.277Z",
       "status": "REFRESHED"
     }
   },
@@ -139773,7 +139773,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": null,
     "epsTtmCurr": 14.53,
-    "fetchedAtUtc": "2026-12-19T06:38:02.009Z",
+    "fetchedAtUtc": "2026-12-19T06:40:15.047Z",
     "publicationDate": "2026-10-23",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1744943_23102026064819_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials (equities targeted lookup)",
@@ -139915,7 +139915,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 6.21,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:37:59.944Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:13.344Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -140021,19 +140021,19 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:02.009Z",
+      "fetchedAtUtc": "2026-12-19T06:40:15.047Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:02.009Z",
+      "fetchedAtUtc": "2026-12-19T06:40:15.047Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:02.009Z",
+      "fetchedAtUtc": "2026-12-19T06:40:15.047Z",
       "status": "REFRESHED"
     }
   },
@@ -141957,7 +141957,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "bseScripCode": "543238",
     "quarterlyHistory": [
       {
@@ -150566,7 +150566,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -171655,7 +171655,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 9.3,
     "epsTtmCurr": -506.9,
-    "fetchedAtUtc": "2026-12-19T06:38:06.296Z",
+    "fetchedAtUtc": "2026-12-19T06:40:20.986Z",
     "publicationDate": "2026-11-02",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1751348_02112026065232_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -171663,7 +171663,7 @@
     "bseFilingVerified": false,
     "bseQuoteMapped": true,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:05.393Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:18.798Z",
     "bseScripCode": "543482",
     "metricEvidence": {
       "revenueGrowthPct": {
@@ -171738,13 +171738,13 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:06.296Z",
+      "fetchedAtUtc": "2026-12-19T06:40:20.986Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:06.296Z",
+      "fetchedAtUtc": "2026-12-19T06:40:20.986Z",
       "status": "REFRESHED"
     }
   },
@@ -173104,7 +173104,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 13.85,
     "epsTtmCurr": 18.32,
-    "fetchedAtUtc": "2026-12-19T06:38:15.963Z",
+    "fetchedAtUtc": "2026-12-19T06:40:31.873Z",
     "publicationDate": "2026-10-27",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1747288_27102026100007_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -173286,7 +173286,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 5.37,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:15.339Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:29.939Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -173457,25 +173457,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:15.963Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.873Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:15.963Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.873Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:15.963Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.873Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:15.963Z",
+      "fetchedAtUtc": "2026-12-19T06:40:31.873Z",
       "status": "REFRESHED"
     }
   },
@@ -179149,7 +179149,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 10.45,
     "epsTtmCurr": 14.06,
-    "fetchedAtUtc": "2026-12-19T06:38:01.833Z",
+    "fetchedAtUtc": "2026-12-19T06:40:15.299Z",
     "publicationDate": "2026-10-27",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_NBFC_INDAS_1746970_27102026055732_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -179165,7 +179165,7 @@
     "promoterPledgePct": null,
     "publicHoldingPct": 4.99,
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:37:59.945Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:13.344Z",
     "bseScripCode": "544574",
     "quarterlyHistory": [
       {
@@ -179450,25 +179450,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:01.833Z",
+      "fetchedAtUtc": "2026-12-19T06:40:15.299Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:01.833Z",
+      "fetchedAtUtc": "2026-12-19T06:40:15.299Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:01.833Z",
+      "fetchedAtUtc": "2026-12-19T06:40:15.299Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:01.833Z",
+      "fetchedAtUtc": "2026-12-19T06:40:15.299Z",
       "status": "REFRESHED"
     }
   },
@@ -180270,7 +180270,7 @@
     "epsCurrPeriod": "2026-09-30",
     "epsTtmPrev": 7.91,
     "epsTtmCurr": 8.36,
-    "fetchedAtUtc": "2026-12-19T06:38:04.548Z",
+    "fetchedAtUtc": "2026-12-19T06:40:17.828Z",
     "publicationDate": "2026-11-06",
     "officialFilingUrl": "https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_INDAS_1755115_06112026074821_WEB.xml",
     "officialFilingSource": "NSE Integrated Filing - Financials",
@@ -180439,7 +180439,7 @@
       }
     ],
     "bseResultStatus": "NO_DATED_EPS",
-    "bseAttemptedAtUtc": "2026-12-19T06:38:02.676Z",
+    "bseAttemptedAtUtc": "2026-12-19T06:40:15.967Z",
     "annualYears": [
       {
         "asOfDate": "2022-03-31",
@@ -180619,25 +180619,25 @@
     "epsPrevProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-06-30",
-      "fetchedAtUtc": "2026-12-19T06:38:04.548Z",
+      "fetchedAtUtc": "2026-12-19T06:40:17.828Z",
       "status": "REFRESHED"
     },
     "epsCurrProvenance": {
       "source": "NSE XBRL",
       "reportingPeriod": "2026-09-30",
-      "fetchedAtUtc": "2026-12-19T06:38:04.548Z",
+      "fetchedAtUtc": "2026-12-19T06:40:17.828Z",
       "status": "REFRESHED"
     },
     "epsTtmPrevProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:04.548Z",
+      "fetchedAtUtc": "2026-12-19T06:40:17.828Z",
       "status": "REFRESHED"
     },
     "epsTtmCurrProvenance": {
       "source": "Screener.in",
       "reportingPeriod": "",
-      "fetchedAtUtc": "2026-12-19T06:38:04.548Z",
+      "fetchedAtUtc": "2026-12-19T06:40:17.828Z",
       "status": "REFRESHED"
     }
   },
@@ -195683,7 +195683,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "bookValuePerShare": null,
     "evToEbitda": null,
     "sharesOutstanding": null,
@@ -196511,7 +196511,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z"
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z"
   },
   "ENCUBE": {
     "symbol": "ENCUBE",
@@ -196673,7 +196673,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z"
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z"
   },
   "TMCINDIA": {
     "symbol": "TMCINDIA",
@@ -196764,7 +196764,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z"
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z"
   },
   "SKCIL": {
     "symbol": "SKCIL",
@@ -197037,7 +197037,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
@@ -197084,7 +197084,7 @@
     "isEarningsDateEstimate": false,
     "resultDateStatus": "OFFICIAL",
     "resultDateSource": "NSE Board Meeting Calendar",
-    "resultDateUpdatedUtc": "2026-12-18T19:22:30.867Z",
+    "resultDateUpdatedUtc": "2026-12-19T11:13:00.712Z",
     "revenueGrowthPct": null,
     "profitGrowthPct": null,
     "roePct": null,
@@ -197105,7 +197105,18 @@
     "epsCurrPeriod": "",
     "epsTtmPrev": null,
     "epsTtmCurr": null,
-    "fetchedAtUtc": "2026-12-18T19:22:30.867Z"
+    "fetchedAtUtc": "2026-12-18T19:22:30.867Z",
+    "reportingBasis": "UNKNOWN",
+    "bseFilingVerified": false,
+    "bseQuoteMapped": false,
+    "bookValuePerShare": null,
+    "evToEbitda": null,
+    "sharesOutstanding": null,
+    "fiiHoldingPct": null,
+    "diiHoldingPct": null,
+    "mfHoldingPct": null,
+    "promoterPledgePct": null,
+    "publicHoldingPct": null
   },
   "INDOKEM": {
     "symbol": "INDOKEM",
