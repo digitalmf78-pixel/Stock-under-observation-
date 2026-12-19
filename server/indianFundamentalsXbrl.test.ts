@@ -371,3 +371,49 @@ test('Screener parser preserves null for missing Promoter holding and missing De
   assert.equal(parsed.bookValuePerShare, 100);
 });
 
+
+test('NSE balance sheet debt ratio requires same-issuer INR borrowings, both lease notes and total equity', async t => {
+  const entity = '<xbrli:entity><xbrli:identifier scheme="sebi">123</xbrli:identifier></xbrli:entity>';
+  const instant = '<xbrli:period><xbrli:instant>2024-09-30</xbrli:instant></xbrli:period>';
+  const ctx = (id: string, content: string) => `<xbrli:context id="${id}">${entity}${content}</xbrli:context>`;
+  const fact = (tag: string, id: string, val: string, unit = '') =>
+    `<in-capmkt:${tag} contextRef="${id}"${unit ? ` unitRef="${unit}"` : ''}>${val}</in-capmkt:${tag}>`;
+  const note = (id: string, axis: string, val: string) => ctx(id, instant +
+    `<xbrli:scenario><xbrldi:typedMember dimension="in-capmkt:${axis}Axis"><in-capmkt:${axis}Domain>1</in-capmkt:${axis}Domain></xbrldi:typedMember></xbrli:scenario>`) +
+    fact('DescriptionOf' + axis, id, 'Lease liabilities') + fact(axis, id, val, 'INR');
+  const currentNote = note('CL', 'OtherCurrentLiabilities', '25');
+  const noncurrentNote = note('NL', 'OtherNoncurrentFinancialLiabilities', '75');
+  const xml = '<xbrli:xbrl>' + ctx('Q', '<xbrli:period><xbrli:startDate>2024-07-01</xbrli:startDate><xbrli:endDate>2024-09-30</xbrli:endDate></xbrli:period>') +
+    ctx('I', instant) + '<xbrli:unit id="INR"><xbrli:measure>iso4217:INR</xbrli:measure></xbrli:unit>' +
+    fact('Symbol', 'Q', 'TEST') + fact('NatureOfReportStandaloneConsolidated', 'Q', 'Consolidated') +
+    fact('RevenueFromOperations', 'Q', '700', 'INR') +
+    fact('BorrowingsCurrent', 'I', '0', 'INR') + fact('BorrowingsNoncurrent', 'I', '0', 'INR') +
+    fact('Equity', 'I', '200', 'INR') + currentNote + noncurrentNote + '</xbrli:xbrl>';
+  const filing = {
+    symbol: 'TEST', financialPeriodEnd: '2024-09-30', publicationDate: '2024-11-01',
+    publicationDateStatus: 'VERIFIED' as const, filingDescription: 'Consolidated financial results',
+    officialFilingUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/test.xml',
+    officialSource: 'NSE', retrievedAtUtc: '2024-11-02T00:00:00Z',
+  };
+  let body = xml;
+  t.mock.method(globalThis, 'fetch', async () => new Response(body));
+  const parsed = await fetchAndParseNseXbrl(filing);
+  assert.equal(parsed?.debtToEquity, 0.5);
+  assert.equal(parsed?.derivedDebtToEquity, true);
+  body = xml.replace('</xbrli:xbrl>', fact('DebtEquityRatio', 'Q', '0.42') + '</xbrli:xbrl>');
+  assert.equal((await fetchAndParseNseXbrl(filing))?.debtToEquity, 0.42);
+  body = xml.replace('</xbrli:xbrl>', fact('DebtEquityRatio', 'Q', '0') + '</xbrli:xbrl>');
+  assert.equal((await fetchAndParseNseXbrl(filing))?.debtToEquity, 0.5);
+  for (body of [
+    xml.replace(currentNote, ''),
+    xml.replace(currentNote, currentNote.replace('>123<', '>456<')),
+    xml.replace(noncurrentNote, noncurrentNote.replace('2024-09-30', '2024-03-31')),
+    xml.replace(currentNote, currentNote.replace('unitRef="INR"', 'unitRef="USD"')),
+    xml.replace(fact('Equity', 'I', '200', 'INR'), fact('Equity', 'I', '0', 'INR')),
+    xml.replace('</xbrli:xbrl>', fact('BorrowingsCurrent', 'I', '10', 'INR') + '</xbrli:xbrl>'),
+    xml.replace('</xbrli:xbrl>', note('CL2', 'OtherCurrentFinancialLiabilities', '25') + '</xbrli:xbrl>'),
+    xml.replace('</xbrli:xbrl>', '<in-capmkt:BorrowingsCurrent contextRef="I" unitRef="INR" xsi:nil="true"/></xbrli:xbrl>'),
+  ]) {
+    assert.equal((await fetchAndParseNseXbrl(filing))?.debtToEquity, null);
+  }
+});

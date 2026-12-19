@@ -126,6 +126,7 @@ export interface IndianFundamentalsPayload {
 }
 
 export interface ParsedXbrlMetrics {
+  derivedDebtToEquity?: boolean;
   quarter?: { revenue: number | null; profit: number | null };
   revenueComparisonUrl?: string;
   profitComparisonUrl?: string;
@@ -1784,6 +1785,69 @@ export function parseXbrlFactValue(attrs: string, rawText: string): number | nul
   return Object.is(num, -0) ? 0 : num;
 }
 
+// In the integrated Ind AS filing, lease notes under "Other liabilities"
+// are separate from borrowings. An undisclosed lease amount is unknown.
+function debtRatioFromBalanceSheet(
+  xml: string, periodEnd: string, quarterId: string, units: Map<string, string>
+): number | null {
+  const issuerByContext = new Map<string, string>();
+  const totals: string[] = [];
+  const schedules = new Map<string, string>();
+  for (const [, id, body] of xml.matchAll(/<xbrli:context\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/xbrli:context>/g)) {
+    const issuer = body.match(/<xbrli:identifier\s+scheme="([^"]+)">([^<]+)<\/xbrli:identifier>/);
+    if (!issuer) continue;
+    issuerByContext.set(id, JSON.stringify([issuer[1], issuer[2]]));
+    if (!body.includes(`<xbrli:instant>${periodEnd}</xbrli:instant>`)) continue;
+    if (!/<(?:[\w.-]+:)?(?:segment|scenario)\b/.test(body)) {
+      totals.push(id);
+      continue;
+    }
+    // Only one typed axis for the liability schedule, with no segment.
+    const scenario = body.match(/<xbrli:scenario>\s*<xbrldi:typedMember dimension="in-capmkt:(Other(?:Noncurrent|Current)(?:Financial)?Liabilities)Axis">\s*<in-capmkt:\1Domain>[^<]+<\/in-capmkt:\1Domain>\s*<\/xbrldi:typedMember>\s*<\/xbrli:scenario>/);
+    if (scenario && !/<xbrli:segment\b/.test(body) && body.split('<xbrli:scenario>').length === 2) {
+      schedules.set(id, scenario[1]);
+    }
+  }
+  const issuer = issuerByContext.get(quarterId);
+  const balanceContexts = totals.filter(id => issuer && issuerByContext.get(id) === issuer);
+  if (balanceContexts.length !== 1) return null;
+  const balanceId = balanceContexts[0];
+  const facts = (name: string, id: string) => {
+    const tag = new RegExp(`<in-capmkt:${name}(?=\\s)([^>]*?)(?:\\s*\\/>|>([^<]*)<\\/in-capmkt:${name}>)`, 'g');
+    return Array.from(xml.matchAll(tag)).filter(([, attrs]) =>
+      attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] === id);
+  };
+  const amount = (name: string, id: string): number | null => {
+    const values = new Set<number>();
+    for (const [, attrs, raw] of facts(name, id)) {
+      const unit = attrs.match(/\bunitRef=["']([^"']+)["']/)?.[1];
+      const value = parseXbrlFactValue(attrs, raw ?? '');
+      if (!unit || units.get(unit) !== 'iso4217:INR' || value === null || value < 0) return null;
+      values.add(value);
+    }
+    return values.size === 1 ? [...values][0] : null;
+  };
+  const lease = (term: 'Current' | 'Noncurrent'): number | null => {
+    const rows: (number | null)[] = [];
+    for (const [id, name] of schedules) {
+      if (issuerByContext.get(id) !== issuer || !name.startsWith(`Other${term}`)) continue;
+      const labels = facts(`DescriptionOf${name}`, id).map(([, , raw]) => raw?.trim().toLowerCase());
+      if (labels.includes('lease liabilities')) {
+        rows.push(labels.every(label => label === 'lease liabilities') ? amount(name, id) : null);
+      }
+    }
+    return rows.length === 1 ? rows[0] : null;
+  };
+  const equity = amount('Equity', balanceId);
+  const current = amount('BorrowingsCurrent', balanceId);
+  const noncurrent = amount('BorrowingsNoncurrent', balanceId);
+  const currentLease = lease('Current');
+  const noncurrentLease = lease('Noncurrent');
+  if (!equity || current === null || noncurrent === null || currentLease === null || noncurrentLease === null) return null;
+  const ratio = (current + noncurrent + currentLease + noncurrentLease) / equity;
+  return Number.isFinite(ratio) ? ratio : null;
+}
+
 export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXbrlMetrics | null> {
   if (!filing.officialFilingUrl || !filing.officialFilingUrl.startsWith('http')) return null;
 
@@ -2029,6 +2093,15 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   const natureMatch = xml.match(
     /<(?:in-capmkt|in-bse-fin|in-ind-as):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
   )?.[1]?.toLowerCase();
+  let derivedDebtToEquity = false;
+  if ((rawDe === null || rawDe === 0) && symbol && /^(consolidated|standalone)$/i.test(natureMatch?.trim() ?? '') &&
+      currQtr && periodEnd === filing.financialPeriodEnd && verifiedArchive(filing, toIstDateIso())) {
+    const ratio = debtRatioFromBalanceSheet(xml, periodEnd, currQtr.id, units);
+    if (ratio !== null && ratio !== debtToEquity) {
+      debtToEquity = ratio;
+      derivedDebtToEquity = true;
+    }
+  }
   // A reported ratio takes priority. Never annualize an interim income statement.
   if (annual.rocePct === null && symbol && natureMatch && periodEnd.endsWith('-03-31')) {
     const inr = /^iso4217:INR$/;
@@ -2067,6 +2140,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
       (natureMatch?.includes('consol') && descLower.includes('standalone'))) return null;
   return {
     annual,
+    derivedDebtToEquity,
     quarter: natureMatch ? quarter : undefined,
     periodEnd,
     basis,
@@ -2471,7 +2545,9 @@ export async function fetchTrustedIndianFundamentals(
       filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
       units: 'Ratio',
       basis: xbrl.basis,
-      calculationBasis: `NSE XBRL Debt / Equity Ratio (${xbrlPeriod})`,
+      calculationBasis: xbrl.derivedDebtToEquity
+        ? `NSE XBRL (current and noncurrent borrowings + separately disclosed lease liabilities) / total equity (${xbrlPeriod})`
+        : `NSE XBRL Debt / Equity Ratio (${xbrlPeriod})`,
     };
   }
   if (useXbrlIc && xbrl && chosenFiling) {
