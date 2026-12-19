@@ -766,6 +766,84 @@ function sumScheduleAllItems(schedule: ScheduleMap | null, periodHeader: string)
   return count > 0 ? sum : null;
 }
 
+function screenerQuarterRows(qtrTable: ParsedScreenerTable) {
+  const qHeaders = qtrTable.headers;
+  const qSales = findRow(qtrTable, ['sales', 'revenue']);
+  const qOpProfit = findRow(qtrTable, ['operating profit', 'financing profit']);
+  const qOpm = findRow(qtrTable, ['opm %', 'financing margin %']);
+  const qProfit = findRow(qtrTable, ['net profit']);
+  const qEps = findRow(qtrTable, ['eps in rs']);
+
+  const validQCols: Array<{ col: number; iso: string; label: string }> = [];
+  for (let c = 1; c < qHeaders.length; c++) {
+    const iso = periodHeaderToIso(qHeaders[c]);
+    if (iso) validQCols.push({ col: c, iso, label: qHeaders[c] });
+  }
+
+  const points = validQCols
+    .slice(-8)
+    .map((q) => {
+      const salesCr = qSales ? parseIndianNum(qSales[q.col]) : null;
+      const operatingProfitCr = qOpProfit ? parseIndianNum(qOpProfit[q.col]) : null;
+      let opmPct = qOpm ? parseIndianNum(qOpm[q.col]) : null;
+      if (opmPct === null && operatingProfitCr !== null && salesCr !== null && salesCr > 0) {
+        opmPct = Number(((operatingProfitCr / salesCr) * 100).toFixed(2));
+      }
+      const netProfitCr = qProfit ? parseIndianNum(qProfit[q.col]) : null;
+      const eps = qEps ? parseIndianNum(qEps[q.col]) : null;
+      return {
+        period: q.iso,
+        label: q.label,
+        salesCr,
+        operatingProfitCr,
+        opmPct,
+        netProfitCr,
+        eps,
+      };
+    })
+    .filter(
+      (q) =>
+        q.salesCr !== null ||
+        q.operatingProfitCr !== null ||
+        q.netProfitCr !== null ||
+        q.eps !== null
+    )
+    .sort((a, b) => a.period.localeCompare(b.period));
+
+  return { points, validQCols, qSales, qProfit, qEps };
+}
+
+// Some consolidated company pages include older standalone columns. Read
+// the quarterly section independently when the mixed page cannot be used
+// as a single-basis statement. Require the exact four dates for each TTM.
+export function screenerEpsWindow(html: string, basis: FundamentalReportingBasis, end: string) {
+  const section = html.match(/<section\b[^>]*\bid=["']quarters["'][^>]*>[\s\S]*?<\/section>/i)?.[0];
+  if (!section || !/^\d{4}-(03-31|06-30|09-30|12-31)$/.test(end)) return null;
+  const heading = cleanHtmlText(section.split(/<table\b/i)[0]);
+  const pageBasis = heading.match(/\b(Consolidated|Standalone)\s+Figures\s+in\s+Rs\.?\s+Crores/i)?.[1]?.toUpperCase();
+  if (!pageBasis || pageBasis !== basis) return null;
+  const table = parseScreenerSectionTable(section, 'quarters');
+  if (!table) return null;
+  const { points } = screenerQuarterRows(table);
+  const byDate = new Map<string, QuarterlyFinancialPoint>();
+  for (const q of points) {
+    if (q.period > end || !/^[A-Za-z]{3}\s+\d{4}(?:\s*\([CS]\))?$/i.test(q.label)) continue;
+    const tag = q.label.match(/\(([CS])\)/i)?.[1].toUpperCase();
+    if ((tag === 'S' && basis !== 'STANDALONE') || (tag === 'C' && basis !== 'CONSOLIDATED')) continue;
+    if (byDate.has(q.period)) return null;
+    byDate.set(q.period, { ...q, basis, source: 'Screener.in (Secondary)' });
+  }
+  const date = new Date(end + 'T00:00:00Z');
+  const quarterEnd = (offset: number) =>
+    new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1 - offset * 3, 0)).toISOString().slice(0, 10);
+  const ttm = (offset: number) => {
+    const eps = Array.from({ length: 4 }, (_, i) => byDate.get(quarterEnd(offset + i))?.eps);
+    return eps.every((v): v is number => v != null) ? Number(eps.reduce((a, b) => a + b, 0).toFixed(2)) : null;
+  };
+  const current = ttm(0);
+  return current === null ? null : { history: [...byDate.values()], current, prior: ttm(4), priorEnd: quarterEnd(4) };
+}
+
 export async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFundamentalsPayload> | null> {
   const sym = symbol.trim().toUpperCase();
   const attempts: Array<{ url: string; consolidated: boolean }> = [
@@ -910,48 +988,8 @@ export async function fetchScreenerFullData(symbol: string): Promise<Partial<Ind
   let quarterlyHistoryRaw: Array<Omit<QuarterlyFinancialPoint, 'source' | 'basis'>> = [];
 
   if (qtrTable) {
-    const qHeaders = qtrTable.headers;
-    const qSales = findRow(qtrTable, ['sales', 'revenue']);
-    const qOpProfit = findRow(qtrTable, ['operating profit', 'financing profit']);
-    const qOpm = findRow(qtrTable, ['opm %', 'financing margin %']);
-    const qProfit = findRow(qtrTable, ['net profit']);
-    const qEps = findRow(qtrTable, ['eps in rs']);
-
-    const validQCols: Array<{ col: number; iso: string; label: string }> = [];
-    for (let c = 1; c < qHeaders.length; c++) {
-      const iso = periodHeaderToIso(qHeaders[c]);
-      if (iso) validQCols.push({ col: c, iso, label: qHeaders[c] });
-    }
-
-    quarterlyHistoryRaw = validQCols
-      .slice(-8)
-      .map((q) => {
-        const salesCr = qSales ? parseIndianNum(qSales[q.col]) : null;
-        const operatingProfitCr = qOpProfit ? parseIndianNum(qOpProfit[q.col]) : null;
-        let opmPct = qOpm ? parseIndianNum(qOpm[q.col]) : null;
-        if (opmPct === null && operatingProfitCr !== null && salesCr !== null && salesCr > 0) {
-          opmPct = Number(((operatingProfitCr / salesCr) * 100).toFixed(2));
-        }
-        const netProfitCr = qProfit ? parseIndianNum(qProfit[q.col]) : null;
-        const eps = qEps ? parseIndianNum(qEps[q.col]) : null;
-        return {
-          period: q.iso,
-          label: q.label,
-          salesCr,
-          operatingProfitCr,
-          opmPct,
-          netProfitCr,
-          eps,
-        };
-      })
-      .filter(
-        (q) =>
-          q.salesCr !== null ||
-          q.operatingProfitCr !== null ||
-          q.netProfitCr !== null ||
-          q.eps !== null
-      )
-      .sort((a, b) => a.period.localeCompare(b.period));
+    const { points, validQCols, qSales, qProfit, qEps } = screenerQuarterRows(qtrTable);
+    quarterlyHistoryRaw = points;
 
     if (validQCols.length >= 1 && qEps) {
       const last = validQCols[validQCols.length - 1];
@@ -2424,8 +2462,20 @@ export async function fetchTrustedIndianFundamentals(
   const epsPrevProvenance = selectedEps
     ? makeEpsProvenance(selectedEps.source, selectedEps.epsPrevPeriod, epsPrev)
     : undefined;
-  const epsTtmCurrProvenance = makeEpsProvenance('Screener.in', '', scr?.epsTtmCurr);
-  const epsTtmPrevProvenance = makeEpsProvenance('Screener.in', '', scr?.epsTtmPrev);
+  let quarterWindow: ReturnType<typeof screenerEpsWindow> = null;
+  if (!scr && secondary && xbrlBasisMatches && financialPeriodEnd && primaryBasis !== 'UNKNOWN') {
+    const path = primaryBasis === 'CONSOLIDATED' ? 'consolidated/' : '';
+    const url = `https://www.screener.in/company/${encodeURIComponent(sym)}/${path}`;
+    const res = await rateLimitedScreenerFetch(url, { 'User-Agent': UA, Accept: 'text/html' }, 8000, 0).catch(() => null);
+    if (res?.ok && (!res.url || res.url === url)) {
+      quarterWindow = screenerEpsWindow(await res.text().catch(() => ''), primaryBasis, financialPeriodEnd);
+      if (quarterWindow) sources.push('Screener.in (Secondary)');
+    }
+  }
+  const epsTtmCurr = quarterWindow?.current ?? scr?.epsTtmCurr ?? null;
+  const epsTtmPrev = quarterWindow?.prior ?? scr?.epsTtmPrev ?? null;
+  const epsTtmCurrProvenance = makeEpsProvenance('Screener.in', quarterWindow ? financialPeriodEnd : '', epsTtmCurr);
+  const epsTtmPrevProvenance = makeEpsProvenance('Screener.in', quarterWindow?.priorEnd ?? '', epsTtmPrev);
 
   const eligibleXbrl = Boolean(xbrlIsNewerOrEq && (!bseBasisMatches || xbrlPeriod >= bsePeriod));
   const useXbrlDe = eligibleXbrl && xbrl?.debtToEquity != null;
@@ -2589,7 +2639,7 @@ export async function fetchTrustedIndianFundamentals(
     resultDateSource: bse?.nextEarningsDate ? 'BSE Forthcoming Results' : undefined,
     resultDateUpdatedUtc: bse?.nextEarningsDate ? new Date().toISOString() : undefined,
     quarterlyHistory:
-      scr?.quarterlyHistory ??
+      quarterWindow?.history ?? scr?.quarterlyHistory ??
       (existing && primaryBasis !== 'UNKNOWN' && existing.reportingBasis === primaryBasis
         ? existing.quarterlyHistory
         : undefined),
@@ -2617,8 +2667,8 @@ export async function fetchTrustedIndianFundamentals(
     epsPrev,
     epsCurrPeriod,
     epsPrevPeriod,
-    epsTtmCurr: scr?.epsTtmCurr ?? null,
-    epsTtmPrev: scr?.epsTtmPrev ?? null,
+    epsTtmCurr,
+    epsTtmPrev,
     epsPrevProvenance,
     epsCurrProvenance,
     epsTtmPrevProvenance,

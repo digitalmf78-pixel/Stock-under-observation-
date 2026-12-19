@@ -5,6 +5,7 @@ import {
   fetchAndParseNseXbrl,
   fetchScreenerFullData,
   parseXbrlFactValue,
+  screenerEpsWindow,
 } from './indianFundamentals.ts';
 
 test('NSE XBRL parser retains a filing when profit growth is the only usable metric', async () => {
@@ -415,5 +416,24 @@ test('NSE balance sheet debt ratio requires same-issuer INR borrowings, both lea
     xml.replace('</xbrli:xbrl>', '<in-capmkt:BorrowingsCurrent contextRef="I" unitRef="INR" xsi:nil="true"/></xbrli:xbrl>'),
   ]) {
     assert.equal((await fetchAndParseNseXbrl(filing))?.debtToEquity, null);
+  }
+});
+
+test('Screener EPS fallback requires exact consecutive quarters and a consistent statement basis', () => {
+  const dates = ['Dec 2024', 'Mar 2025', 'Jun 2025', 'Sep 2025', 'Dec 2025', 'Mar 2026', 'Jun 2026', 'Sep 2026'];
+  const values = [-1, 2, 3, 0, -5, 6, 7, 8];
+  const page = '<section id="quarters"><h2>Quarterly Results</h2><p>Consolidated Figures in Rs. Crores</p>' +
+    '<table><thead><tr><th></th>' + dates.map(d => `<th>${d}</th>`).join('') + '</tr></thead>' +
+    '<tbody><tr><td>EPS in Rs</td>' + values.map(v => `<td>${v}</td>`).join('') + '</tr></tbody></table></section>';
+  const read = (html: string) => screenerEpsWindow(html, 'CONSOLIDATED', '2026-09-30');
+  const window = read(page);
+  assert.equal(window?.current, 16);
+  assert.equal(window?.prior, 4);
+  assert.equal(window?.priorEnd, '2025-09-30');
+  assert.equal(window?.history.at(-1)?.basis, 'CONSOLIDATED');
+  assert.equal(read(page.replace('Mar 2025', 'Mar 2025 (S)'))?.prior, null);
+  for (const input of [page.replace('Mar 2026', 'Mar 2026 (S)'), page.replace('Jun 2026', 'Jun 2025'),
+    page.replace('<td>7</td>', '<td>—</td>'), page.replace('Consolidated Figures', 'Standalone Figures')]) {
+    assert.equal(read(input), null);
   }
 });
