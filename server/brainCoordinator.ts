@@ -103,6 +103,18 @@ function getBriefFilePath(brainDir: string = DEFAULT_BRAIN_DIR): string {
   return getBrainDeskFilePath('brain_brief.json', brainDir);
 }
 
+function readRawBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Partial<BrainBriefSnapshot> | null {
+  const filePath = getBriefFilePath(brainDir);
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<BrainBriefSnapshot>;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): BrainBriefSnapshot {
   const filePath = getBriefFilePath(brainDir);
   try {
@@ -401,12 +413,34 @@ export async function runSilentBrainCoordinator(
     brainDir,
   });
 
-  // Strict coordinator-level idempotency when all 5 desks already processed this session date
+  // Strict coordinator-level idempotency only when raw on-disk brain_brief.json
+  // matches all 5 current desk snapshots (sidecar fallback must not mask stale brief JSON).
+  const rawBrief = readRawBrainBrief(brainDir);
+  const rawDepts = rawBrief?.departments;
+  const rawBriefMatchesDesks = Boolean(
+    rawBrief &&
+      rawBrief.lastProcessedSessionDate === sessionDate &&
+      rawDepts?.radarLogbookDesk &&
+      rawDepts.radarLogbookDesk.lastProcessedSessionDate === radarRes.snapshot.lastProcessedSessionDate &&
+      rawDepts.radarLogbookDesk.lastUpdatedUtc === radarRes.snapshot.lastUpdatedUtc &&
+      rawDepts.institutionalDesk &&
+      rawDepts.institutionalDesk.lastProcessedSessionDate === instRes.snapshot.lastProcessedSessionDate &&
+      rawDepts.institutionalDesk.lastUpdatedUtc === instRes.snapshot.lastUpdatedUtc &&
+      rawDepts.volatilityBreakoutDesk &&
+      rawDepts.volatilityBreakoutDesk.lastProcessedSessionDate === volRes.snapshot.lastProcessedSessionDate &&
+      rawDepts.volatilityBreakoutDesk.lastUpdatedUtc === volRes.snapshot.lastUpdatedUtc &&
+      rawDepts.sectorWatchDesk &&
+      rawDepts.sectorWatchDesk.lastProcessedSessionDate === secRes.snapshot.lastProcessedSessionDate &&
+      rawDepts.sectorWatchDesk.lastUpdatedUtc === secRes.snapshot.lastUpdatedUtc &&
+      rawDepts.strategyDiscoveryDesk &&
+      rawDepts.strategyDiscoveryDesk.lastProcessedSessionDate === stratRes.snapshot.lastProcessedSessionDate &&
+      rawDepts.strategyDiscoveryDesk.lastUpdatedUtc === stratRes.snapshot.lastUpdatedUtc
+  );
+
   if (
     !force &&
     sessionDate &&
-    previousBrief.lastProcessedSessionDate === sessionDate &&
-    Boolean(previousBrief.departments.strategyDiscoveryDesk) &&
+    rawBriefMatchesDesks &&
     radarRes.skippedAsDuplicate &&
     instRes.skippedAsDuplicate &&
     volRes.skippedAsDuplicate &&

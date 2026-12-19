@@ -70,18 +70,19 @@ jobs:
           retention-days: 7
 
       - name: Persist Brain state on default branch if updated
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ -d "data/research/brain" ]; then
-            git add -A data/research/brain/
+            git add -A -- 'data/research/brain/*.json'
             if git diff --cached --quiet; then
               echo "No Silent Brain state changes to commit."
             else
+              TARGET_BRANCH="${GITHUB_REF_NAME:-main}"
               git commit -m "Update Silent AI Brain watch snapshot"
-              git pull --rebase origin main
-              git push origin HEAD:main
+              git pull --rebase --autostash origin "$TARGET_BRANCH"
+              git push origin "HEAD:${TARGET_BRANCH}"
             fi
           else
             echo "No Brain state directory generated; skipping commit."

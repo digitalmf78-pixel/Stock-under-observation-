@@ -19,3 +19,5 @@ data/nse_cookies*.json
 **/.revoked_tokens.json
 **/.revoked_tokens.json.bak
 **/.session_secret*
+data/research/brain/*.bak
+

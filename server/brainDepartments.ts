@@ -948,10 +948,16 @@ export function runStrategyDiscoveryDesk(params: {
     sector: string;
     key: string;
     changePct: number | null;
+    breadthPct: number | null;
     status: string;
   }> = [];
 
   if (params.liveSectorSnapshot?.available && params.liveSectorSnapshot.items.length > 0) {
+    const breadthByKey = new Map<string, number | null>();
+    for (const sec of params.eodSectorSentiment) {
+      const k = normalizeSectorKey(sec.sector);
+      if (k) breadthByKey.set(k, finiteOrNull(sec.breadthPct));
+    }
     for (const item of params.liveSectorSnapshot.items) {
       const key = normalizeSectorKey(item.sector);
       if (!key) continue;
@@ -959,6 +965,7 @@ export function runStrategyDiscoveryDesk(params: {
         sector: item.sector,
         key,
         changePct: finiteOrNull(item.effectiveBlendedChangePct ?? item.changePct),
+        breadthPct: breadthByKey.get(key) ?? null,
         status: item.rrgQuadrant || 'UNAVAILABLE',
       });
     }
@@ -970,6 +977,7 @@ export function runStrategyDiscoveryDesk(params: {
         sector: sec.sector,
         key,
         changePct: finiteOrNull(sec.avgChangePct),
+        breadthPct: finiteOrNull(sec.breadthPct),
         status: sec.regime || 'UNAVAILABLE',
       });
     }
@@ -986,12 +994,16 @@ export function runStrategyDiscoveryDesk(params: {
   );
 
   const outperformingDefensiveSectors = isCautiousRegime
-    ? sectorMetrics.filter(
-        (s) =>
-          (s.changePct !== null && s.changePct > 0) ||
-          s.status === 'LEADING' ||
-          s.status === 'IMPROVING'
-      )
+    ? sectorMetrics.filter((s) => {
+        if (rankedSectors.length > 0) {
+          if (!topQuartileKeys.has(s.key)) return false;
+          if (s.changePct !== null && s.changePct > 0) {
+            return s.breadthPct === null || s.breadthPct >= 50;
+          }
+          return s.status === 'LEADING' && (s.breadthPct === null || s.breadthPct >= 50);
+        }
+        return s.status === 'LEADING' || s.status === 'IMPROVING';
+      })
     : [];
   const outperformingDefensiveKeys = new Set(outperformingDefensiveSectors.map((s) => s.key));
 

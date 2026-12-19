@@ -1,0 +1,147 @@
+{
+  "department": "sectorWatchDesk",
+  "lastProcessedSessionDate": "2026-12-18",
+  "lastUpdatedUtc": "2026-12-19T06:59:52.372Z",
+  "sessionsProcessed": 1,
+  "feedSource": "EOD_FALLBACK",
+  "feedAsOf": "2026-12-18",
+  "heavyweightDampedCount": 0,
+  "dampedSectors": [],
+  "topSectors": [
+    {
+      "sector": "Public Sector Bank",
+      "primaryChangePct": 3.08,
+      "indexChangePct": null,
+      "universeAvgChangePct": 3.08,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 100,
+      "avgDeliveryPct": 43.6,
+      "rotationStatus": "LEADING"
+    },
+    {
+      "sector": "Construction Vehicles",
+      "primaryChangePct": 3.02,
+      "indexChangePct": null,
+      "universeAvgChangePct": 3.02,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 100,
+      "avgDeliveryPct": 45.2,
+      "rotationStatus": "LEADING"
+    },
+    {
+      "sector": "E-Retail/ E-Commerce",
+      "primaryChangePct": 2.59,
+      "indexChangePct": null,
+      "universeAvgChangePct": 2.59,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 80,
+      "avgDeliveryPct": 44,
+      "rotationStatus": "LEADING"
+    },
+    {
+      "sector": "Civil Construction",
+      "primaryChangePct": 1.84,
+      "indexChangePct": null,
+      "universeAvgChangePct": 1.84,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 71.4,
+      "avgDeliveryPct": 28.7,
+      "rotationStatus": "LEADING"
+    }
+  ],
+  "laggingSectors": [
+    {
+      "sector": "Holding Company",
+      "primaryChangePct": -17.03,
+      "indexChangePct": null,
+      "universeAvgChangePct": -17.03,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 46,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Other Electrical Equipment",
+      "primaryChangePct": -2.41,
+      "indexChangePct": null,
+      "universeAvgChangePct": -2.41,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 42.9,
+      "avgDeliveryPct": 44.1,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Software Products",
+      "primaryChangePct": -1.49,
+      "indexChangePct": null,
+      "universeAvgChangePct": -1.49,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 51.8,
+      "rotationStatus": "NEUTRAL"
+    },
+    {
+      "sector": "Residential, Commercial Projects",
+      "primaryChangePct": -1.37,
+      "indexChangePct": null,
+      "universeAvgChangePct": -1.37,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 11.8,
+      "avgDeliveryPct": 51.4,
+      "rotationStatus": "LAGGING"
+    }
+  ],
+  "announcementRiskCount": 15,
+  "announcementRedFlags": [
+    {
+      "symbol": "INTERARCH",
+      "headline": "General Updates",
+      "publishedAtUtc": "2026-12-19T05:35:59.000Z",
+      "source": "NSE"
+    },
+    {
+      "symbol": "WAKEFIT",
+      "headline": "Disruption of Operations",
+      "publishedAtUtc": "2026-12-18T18:22:42.000Z",
+      "source": "NSE"
+    },
+    {
+      "symbol": "EPL",
+      "headline": "General Updates",
+      "publishedAtUtc": "2026-12-18T15:40:52.000Z",
+      "source": "NSE"
+    },
+    {
+      "symbol": "SAMMAANCAP",
+      "headline": "Suspension of Trading",
+      "publishedAtUtc": "2026-12-18T14:05:14.000Z",
+      "source": "NSE"
+    },
+    {
+      "symbol": "UGROCAP",
+      "headline": "Amalgamation/Merger",
+      "publishedAtUtc": "2026-12-18T13:34:52.000Z",
+      "source": "NSE"
+    },
+    {
+      "symbol": "IRCTC",
+      "headline": "General Updates",
+      "publishedAtUtc": "2026-12-18T12:58:47.000Z",
+      "source": "NSE"
+    }
+  ],
+  "findings": [
+    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
+    "No heavyweight index divergence damping triggered in the active sector snapshot.",
+    "Announcement red-flag watch: 15 negative/risk alert filing(s) tracked from cached announcements."
+  ],
+  "rollingHistory": [
+    {
+      "sessionDate": "2026-12-18",
+      "feedSource": "EOD_FALLBACK",
+      "heavyweightDampedCount": 0,
+      "announcementRiskCount": 15,
+      "topSector": "Public Sector Bank"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "department": "radarLogbookDesk",
+  "lastProcessedSessionDate": "2026-12-18",
+  "lastUpdatedUtc": "2026-12-19T06:59:52.366Z",
+  "sessionsProcessed": 1,
+  "windowStartDate": "2026-11-27",
+  "windowEndDate": "2026-12-18",
+  "totalObservations21d": 236,
+  "observingCount": 5,
+  "triggeredCount": 161,
+  "newTransitionsTodayCount": 1,
+  "newTransitionSymbols": [
+    "EUREKAFORB"
+  ],
+  "t1HitCount": 26,
+  "t2HitCount": 16,
+  "slHitCount": 63,
+  "missedExpiredCount": 69,
+  "invalidatedCount": 1,
+  "triggeredWinRatePct": 39.75,
+  "avgTriggeredReturnPct": 0.27,
+  "findings": [
+    "21-session logbook tracks 236 observation(s): 5 observing, 161 triggered, 69 missed/expired, 1 invalidated.",
+    "Outcomes: T1 hit 26, T2 hit 16, SL hit 63. Triggered win rate: 39.75%.",
+    "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-18: EUREKAFORB."
+  ],
+  "rollingHistory": [
+    {
+      "sessionDate": "2026-12-18",
+      "observingCount": 5,
+      "triggeredCount": 161,
+      "newTransitionsTodayCount": 1,
+      "t1HitCount": 26,
+      "t2HitCount": 16,
+      "slHitCount": 63,
+      "missedExpiredCount": 69
+    }
+  ]
+}

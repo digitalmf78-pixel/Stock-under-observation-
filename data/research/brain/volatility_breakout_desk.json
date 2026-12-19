@@ -1,0 +1,76 @@
+{
+  "department": "volatilityBreakoutDesk",
+  "lastProcessedSessionDate": "2026-12-18",
+  "lastUpdatedUtc": "2026-12-19T06:59:52.371Z",
+  "sessionsProcessed": 1,
+  "overallHoldRatePct": 28.9,
+  "overallFailureRatePct": 71.1,
+  "openMtmLossCount": 29,
+  "breakoutFailureSpike": true,
+  "setupPatterns": {
+    "RETEST_ENTRY": {
+      "setupType": "RETEST_ENTRY",
+      "totalObserved": 136,
+      "triggeredCount": 104,
+      "holdingCount": 17,
+      "t1OrT2HitCount": 17,
+      "slHitCount": 48,
+      "invalidatedCount": 0,
+      "openMtmLossCount": 18,
+      "missedExpiredCount": 30,
+      "holdRatePct": 26.2,
+      "failureRatePct": 73.8,
+      "avgReturnPct": -0.42,
+      "failureSpike": true
+    },
+    "CONSOLIDATION_BREAKOUT": {
+      "setupType": "CONSOLIDATION_BREAKOUT",
+      "totalObserved": 35,
+      "triggeredCount": 19,
+      "holdingCount": 1,
+      "t1OrT2HitCount": 1,
+      "slHitCount": 4,
+      "invalidatedCount": 0,
+      "openMtmLossCount": 6,
+      "missedExpiredCount": 14,
+      "holdRatePct": 20,
+      "failureRatePct": 80,
+      "avgReturnPct": 1.05,
+      "failureSpike": true
+    },
+    "PULLBACK_ENTRY": {
+      "setupType": "PULLBACK_ENTRY",
+      "totalObserved": 65,
+      "triggeredCount": 38,
+      "holdingCount": 8,
+      "t1OrT2HitCount": 8,
+      "slHitCount": 11,
+      "invalidatedCount": 1,
+      "openMtmLossCount": 5,
+      "missedExpiredCount": 25,
+      "holdRatePct": 40,
+      "failureRatePct": 60,
+      "avgReturnPct": 1.76,
+      "failureSpike": true
+    }
+  },
+  "failureWatch": [
+    "RETEST_ENTRY: elevated failure rate 73.8% (48/65 SL or invalidated).",
+    "CONSOLIDATION_BREAKOUT: elevated failure rate 80% (4/5 SL or invalidated).",
+    "PULLBACK_ENTRY: elevated failure rate 60% (12/20 SL or invalidated)."
+  ],
+  "findings": [
+    "Breakout/entry stability across 90 hard-resolved setups: Hold rate 28.9%, Failure rate 71.1% (open MTM loss: 29).",
+    "RETEST_ENTRY: elevated failure rate 73.8% (48/65 SL or invalidated).",
+    "CONSOLIDATION_BREAKOUT: elevated failure rate 80% (4/5 SL or invalidated).",
+    "PULLBACK_ENTRY: elevated failure rate 60% (12/20 SL or invalidated)."
+  ],
+  "rollingHistory": [
+    {
+      "sessionDate": "2026-12-18",
+      "overallHoldRatePct": 28.9,
+      "overallFailureRatePct": 71.1,
+      "breakoutFailureSpike": true
+    }
+  ]
+}

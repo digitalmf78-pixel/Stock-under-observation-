@@ -533,13 +533,13 @@ export const BrainDepartmentsPanel: React.FC = () => {
               </span>
             </div>
 
-            {strat && strat.activationReasons.length > 0 && (
+            {strat && Array.isArray(strat.activationReasons) && strat.activationReasons.length > 0 && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
                 <strong>Trigger Context:</strong> {strat.activationReasons.join(' · ')}
               </div>
             )}
 
-            {strat && strat.proposedStrategies.length > 0 ? (
+            {strat && Array.isArray(strat.proposedStrategies) && strat.proposedStrategies.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 {strat.proposedStrategies.map((item) => (
                   <div
@@ -569,7 +569,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
                         <div>
                           <span className="text-slate-500">Sample Size: </span>
                           <strong className="text-slate-900">
-                            {typeof item.sampleSize === 'number' ? item.sampleSize : 'UNAVAILABLE'}
+                            {typeof item.sampleSize === 'number' && Number.isFinite(item.sampleSize)
+                              ? item.sampleSize
+                              : 'UNAVAILABLE'}
                           </strong>
                         </div>
                         <div>
@@ -577,7 +579,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
                           <strong className="text-slate-900">{fmtPct(item.winRatePct)}</strong>
                         </div>
                       </div>
-                      {item.matchingSymbols && item.matchingSymbols.length > 0 && (
+                      {Array.isArray(item.matchingSymbols) && item.matchingSymbols.length > 0 && (
                         <div className="text-[10px] text-slate-600">
                           Symbols:{' '}
                           <span className="font-mono font-semibold text-slate-800">

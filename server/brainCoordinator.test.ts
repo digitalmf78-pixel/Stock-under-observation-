@@ -710,3 +710,108 @@ test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt 
   }
 });
 
+test('runSilentBrainCoordinator heals stale raw brain_brief.json even when sidecar files exist on disk', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-raw-parity-'));
+  try {
+    await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+      }
+    );
+
+    const briefPath = path.join(tmpDir, 'brain_brief.json');
+    const staleRaw = JSON.parse(fs.readFileSync(briefPath, 'utf-8')) as Record<string, unknown>;
+    const staleDepts = { ...(staleRaw.departments as Record<string, Record<string, unknown>>) };
+    delete staleDepts.strategyDiscoveryDesk;
+    staleDepts.volatilityBreakoutDesk = {
+      ...staleDepts.volatilityBreakoutDesk,
+      overallFailureRatePct: 57.4,
+      lastUpdatedUtc: '2026-12-18T16:53:27.230Z',
+    };
+    staleRaw.lastUpdatedUtc = '2026-12-18T16:55:28.320Z';
+    staleRaw.departments = staleDepts;
+    fs.writeFileSync(briefPath, JSON.stringify(staleRaw, null, 2), 'utf-8');
+
+    // Sidecar files still say 2026-12-18, yet raw brain_brief.json is stale -> must heal & rewrite
+    const healed = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+      }
+    );
+    assert.ok(healed.departments.strategyDiscoveryDesk);
+    assert.equal(healed.departments.volatilityBreakoutDesk?.overallFailureRatePct, 66.7);
+
+    const rewrittenRaw = JSON.parse(fs.readFileSync(briefPath, 'utf-8')) as {
+      lastUpdatedUtc: string;
+      departments: {
+        strategyDiscoveryDesk?: unknown;
+        volatilityBreakoutDesk?: { overallFailureRatePct: number | null };
+      };
+    };
+    assert.ok(rewrittenRaw.departments.strategyDiscoveryDesk);
+    assert.equal(rewrittenRaw.departments.volatilityBreakoutDesk?.overallFailureRatePct, 66.7);
+    assert.notEqual(rewrittenRaw.lastUpdatedUtc, '2026-12-18T16:55:28.320Z');
+
+    // Once raw brain_brief.json matches all 5 sidecars, repeat force: false run is a true no-op
+    const noOp = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+      }
+    );
+    assert.equal(noOp.lastUpdatedUtc, rewrittenRaw.lastUpdatedUtc);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('LOW_BETA_DEFENSIVE_ROTATION excludes non-top-quartile bounce sectors inside CAUTION_50_PCT', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-def-tight-'));
+  try {
+    const rows: RadarLogbookEntry[] = [
+      makeLogbookRow({ symbol: 'HC1', sector: 'Healthcare', observationState: 'OBSERVING', t1Hit: false, slHit: false }),
+      makeLogbookRow({ symbol: 'PH1', sector: 'Pharma', observationState: 'OBSERVING', t1Hit: false, slHit: false }),
+      makeLogbookRow({ symbol: 'IT1', sector: 'IT', observationState: 'OBSERVING', t1Hit: false, slHit: false }),
+    ];
+    const logbook = makeLogbook(rows, '2026-12-18');
+    const radar = runRadarLogbookDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
+    const vol = runVolatilityBreakoutDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
+
+    const res = runStrategyDiscoveryDesk({
+      sessionDate: '2026-12-18',
+      marketRegime: 'CAUTION_50_PCT',
+      logbook,
+      footprint: null,
+      bulkDeals: [],
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [
+        { sector: 'Healthcare', stockCount: 10, breadthPct: 75, avgDeliveryPct: 60, avgChangePct: 2.4, regime: 'LEADING' },
+        { sector: 'Pharma', stockCount: 10, breadthPct: 55, avgDeliveryPct: 52, avgChangePct: 0.2, regime: 'NEUTRAL' },
+        { sector: 'IT', stockCount: 10, breadthPct: 51, avgDeliveryPct: 50, avgChangePct: 0.1, regime: 'NEUTRAL' },
+        { sector: 'Metals', stockCount: 10, breadthPct: 30, avgDeliveryPct: 40, avgChangePct: -1.8, regime: 'BEARISH' },
+      ] as unknown as BrainDeskInputs['eodSectorSentiment'],
+      radar,
+      volatility: vol,
+      brainDir: tmpDir,
+    });
+
+    const defensive = res.snapshot.proposedStrategies.find(
+      (s) => s.id === 'LOW_BETA_DEFENSIVE_ROTATION'
+    );
+    assert.ok(defensive);
+    assert.equal(defensive.sampleSize, 1);
+    assert.deepEqual(defensive.matchingSymbols, ['HC1']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+

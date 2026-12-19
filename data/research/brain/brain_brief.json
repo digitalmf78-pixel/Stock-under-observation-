@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-18T16:55:28.320Z",
+  "lastUpdatedUtc": "2026-12-19T06:59:53.440Z",
   "marketRegime": "CAUTION_50_PCT",
-  "previousMarketRegime": null,
+  "previousMarketRegime": "CAUTION_50_PCT",
   "regimeShifted": false,
   "synthesisMode": "GEMINI_AI",
-  "executiveBrief": "On `2026-12-18`, the market regime held at `CAUTION_50_PCT` (`regimeShifted`: false), marked by a HIGH-severity Breakout Failure Spike as the overall failure rate reached 57.4% (42.6% hold rate; threshold >= 45%). The Radar Logbook records 161 triggered calls (5 observing) with a 39.75% triggered win rate (26 T1, 16 T2, 63 SL hits) and 1 new `OBSERVING -> ENTRY_TRIGGERED` transition (`EUREKAFORB`). Institutional data (`fiiDiiStatus`: `OK`; `Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified)`) covers 175 official and 908 secondary fundamentals while flagging a MEDIUM-severity anomaly of 170 distribution traps out of 725 analyzed stocks. Sector Watch (`feedSource`: `EOD_FALLBACK`, 0 heavyweight damped) ranks Public Sector Bank, Construction Vehicles, E-Retail/ E-Commerce, and Civil Construction as top sectors alongside 6 negative/risk-alert corporate filings in cached announcements.",
+  "executiveBrief": "**EOD Multi-Department AI Brain Brief (Session: 2026-12-18)**\n\n- **Market Regime & Radar:** Operating under **CAUTION_50_PCT** (regime shifted: false) with 161 triggered signals yielding a 39.75% win rate (63 SL hits). [Source: `radarLogbook`]\n- **Institutional Flows & Volatility:** Volatility breakout failure spiked to 71.1% (hold rate 28.9%), alongside 170 distribution traps detected; FII/DII status is **DATA NOT AVAILABLE**. [Source: `institutional`, `volatilityBreakout`, `anomalies`]\n- **Sectors & Strategy Discovery:** Top focus sectors include Public Sector Bank and Construction Vehicles with 15 announcement risk alerts, while three new strategies remain under shadow testing (win rates: HIGH_DELIVERY_ACCUMULATION = **UNAVAILABLE**, LOW_BETA_DEFENSIVE_ROTATION = 18.8%, VOLATILITY_CONTRACTION_TIGHT_BASE = 14.3%). [Source: `sectorWatch`, `strategyDiscovery`]",
   "hasGeminiKey": true,
   "telegramDigestSent": false,
   "lastTelegramDigestSessionDate": null,
@@ -15,7 +15,7 @@
       "severity": "HIGH",
       "sourceDesk": "volatilityBreakoutDesk",
       "title": "Breakout Failure Spike",
-      "detail": "Overall failure rate reached 57.4% (threshold >= 45%)."
+      "detail": "Overall failure rate reached 71.1% (threshold >= 45%)."
     },
     {
       "severity": "MEDIUM",
@@ -27,7 +27,7 @@
       "severity": "MEDIUM",
       "sourceDesk": "sectorWatchDesk",
       "title": "Announcement Risk Alerts",
-      "detail": "6 negative/risk-alert corporate filing(s) in cached announcements."
+      "detail": "15 negative/risk-alert corporate filing(s) in cached announcements."
     },
     {
       "severity": "INFO",
@@ -40,7 +40,7 @@
     "radarLogbookDesk": {
       "department": "radarLogbookDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-18T16:53:27.226Z",
+      "lastUpdatedUtc": "2026-12-19T06:59:52.366Z",
       "sessionsProcessed": 1,
       "windowStartDate": "2026-11-27",
       "windowEndDate": "2026-12-18",
@@ -79,7 +79,7 @@
     "institutionalDesk": {
       "department": "institutionalDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-18T16:53:27.229Z",
+      "lastUpdatedUtc": "2026-12-19T06:59:52.370Z",
       "sessionsProcessed": 1,
       "footprintAsOfDate": "2026-12-18",
       "footprintTotalAnalyzed": 725,
@@ -89,54 +89,58 @@
       "selectedFinalCount": 0,
       "officialFundamentalsCount": 175,
       "secondaryFundamentalsCount": 908,
-      "unverifiedFundamentalsCount": 1448,
+      "unverifiedFundamentalsCount": 1556,
       "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified)",
-      "bulkDealCount30d": 500,
+      "bulkDealCount30d": 3619,
+      "bulkDealTotal30d": 3619,
+      "bulkDealIsTruncated": false,
       "latestBulkDealDate": "2026-12-18",
-      "bulkBuyValueCr": 10283.82,
-      "bulkSellValueCr": 8667.81,
-      "fiiDiiStatus": "OK",
-      "fiiNetCr": 4126.17,
-      "diiNetCr": -150.79,
+      "bulkBuyValueCr": 64446.65,
+      "bulkSellValueCr": 82193.69,
+      "fiiDiiStatus": "DATA NOT AVAILABLE",
+      "fiiNetCr": null,
+      "diiNetCr": null,
       "anomalies": [
         "Elevated distribution traps: 170/725 analyzed stocks flagged."
       ],
       "findings": [
-        "Fundamental provenance: 175 official XBRL/BSE, 908 secondary Screener, 1448 unverified/blocked.",
-        "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 500 deal(s) (Buy ₹10283.82 Cr / Sell ₹8667.81 Cr).",
+        "Fundamental provenance: 175 official XBRL/BSE, 908 secondary Screener, 1556 unverified/blocked.",
+        "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 3619 deal(s) (Buy ₹64446.65 Cr / Sell ₹82193.69 Cr).",
         "Institutional Footprint (2026-12-18): 34 early accumulation, 1 confirmed swing, 170 distribution traps, 0 final allocated.",
-        "FII/DII flow status: OK (FII ₹4126.17 Cr | DII ₹-150.79 Cr)."
+        "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
       ],
       "rollingHistory": [
         {
           "sessionDate": "2026-12-18",
           "distributionTrapCount": 170,
           "confirmedSwingCount": 1,
-          "bulkSellValueCr": 8667.81,
-          "fiiDiiStatus": "OK"
+          "bulkSellValueCr": 82193.69,
+          "fiiDiiStatus": "DATA NOT AVAILABLE"
         }
       ]
     },
     "volatilityBreakoutDesk": {
       "department": "volatilityBreakoutDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-18T16:53:27.230Z",
+      "lastUpdatedUtc": "2026-12-19T06:59:52.371Z",
       "sessionsProcessed": 1,
-      "overallHoldRatePct": 42.6,
-      "overallFailureRatePct": 57.4,
+      "overallHoldRatePct": 28.9,
+      "overallFailureRatePct": 71.1,
+      "openMtmLossCount": 29,
       "breakoutFailureSpike": true,
       "setupPatterns": {
         "RETEST_ENTRY": {
           "setupType": "RETEST_ENTRY",
           "totalObserved": 136,
           "triggeredCount": 104,
-          "holdingCount": 38,
+          "holdingCount": 17,
           "t1OrT2HitCount": 17,
           "slHitCount": 48,
           "invalidatedCount": 0,
+          "openMtmLossCount": 18,
           "missedExpiredCount": 30,
-          "holdRatePct": 44.2,
-          "failureRatePct": 55.8,
+          "holdRatePct": 26.2,
+          "failureRatePct": 73.8,
           "avgReturnPct": -0.42,
           "failureSpike": true
         },
@@ -144,43 +148,49 @@
           "setupType": "CONSOLIDATION_BREAKOUT",
           "totalObserved": 35,
           "triggeredCount": 19,
-          "holdingCount": 9,
+          "holdingCount": 1,
           "t1OrT2HitCount": 1,
           "slHitCount": 4,
           "invalidatedCount": 0,
+          "openMtmLossCount": 6,
           "missedExpiredCount": 14,
-          "holdRatePct": 69.2,
-          "failureRatePct": 30.8,
+          "holdRatePct": 20,
+          "failureRatePct": 80,
           "avgReturnPct": 1.05,
-          "failureSpike": false
+          "failureSpike": true
         },
         "PULLBACK_ENTRY": {
           "setupType": "PULLBACK_ENTRY",
           "totalObserved": 65,
           "triggeredCount": 38,
-          "holdingCount": 22,
+          "holdingCount": 8,
           "t1OrT2HitCount": 8,
           "slHitCount": 11,
           "invalidatedCount": 1,
+          "openMtmLossCount": 5,
           "missedExpiredCount": 25,
-          "holdRatePct": 64.7,
-          "failureRatePct": 35.3,
+          "holdRatePct": 40,
+          "failureRatePct": 60,
           "avgReturnPct": 1.76,
-          "failureSpike": false
+          "failureSpike": true
         }
       },
       "failureWatch": [
-        "RETEST_ENTRY: elevated failure rate 55.8% (48/86 SL or invalidated)."
+        "RETEST_ENTRY: elevated failure rate 73.8% (48/65 SL or invalidated).",
+        "CONSOLIDATION_BREAKOUT: elevated failure rate 80% (4/5 SL or invalidated).",
+        "PULLBACK_ENTRY: elevated failure rate 60% (12/20 SL or invalidated)."
       ],
       "findings": [
-        "Breakout/entry stability across 162 resolved setups: Hold rate 42.6%, Failure rate 57.4%.",
-        "RETEST_ENTRY: elevated failure rate 55.8% (48/86 SL or invalidated)."
+        "Breakout/entry stability across 90 hard-resolved setups: Hold rate 28.9%, Failure rate 71.1% (open MTM loss: 29).",
+        "RETEST_ENTRY: elevated failure rate 73.8% (48/65 SL or invalidated).",
+        "CONSOLIDATION_BREAKOUT: elevated failure rate 80% (4/5 SL or invalidated).",
+        "PULLBACK_ENTRY: elevated failure rate 60% (12/20 SL or invalidated)."
       ],
       "rollingHistory": [
         {
           "sessionDate": "2026-12-18",
-          "overallHoldRatePct": 42.6,
-          "overallFailureRatePct": 57.4,
+          "overallHoldRatePct": 28.9,
+          "overallFailureRatePct": 71.1,
           "breakoutFailureSpike": true
         }
       ]
@@ -188,7 +198,7 @@
     "sectorWatchDesk": {
       "department": "sectorWatchDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-18T16:53:27.231Z",
+      "lastUpdatedUtc": "2026-12-19T06:59:52.372Z",
       "sessionsProcessed": 1,
       "feedSource": "EOD_FALLBACK",
       "feedAsOf": "2026-12-18",
@@ -278,8 +288,20 @@
           "rotationStatus": "LAGGING"
         }
       ],
-      "announcementRiskCount": 6,
+      "announcementRiskCount": 15,
       "announcementRedFlags": [
+        {
+          "symbol": "INTERARCH",
+          "headline": "General Updates",
+          "publishedAtUtc": "2026-12-19T05:35:59.000Z",
+          "source": "NSE"
+        },
+        {
+          "symbol": "WAKEFIT",
+          "headline": "Disruption of Operations",
+          "publishedAtUtc": "2026-12-18T18:22:42.000Z",
+          "source": "NSE"
+        },
         {
           "symbol": "EPL",
           "headline": "General Updates",
@@ -303,32 +325,109 @@
           "headline": "General Updates",
           "publishedAtUtc": "2026-12-18T12:58:47.000Z",
           "source": "NSE"
-        },
-        {
-          "symbol": "CYBERMEDIA",
-          "headline": "Shareholders meeting",
-          "publishedAtUtc": "2026-12-18T12:56:57.000Z",
-          "source": "NSE"
-        },
-        {
-          "symbol": "SMARTLINK",
-          "headline": "Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company",
-          "publishedAtUtc": "2026-12-18T14:57:44.000Z",
-          "source": "NSE"
         }
       ],
       "findings": [
         "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
         "No heavyweight index divergence damping triggered in the active sector snapshot.",
-        "Announcement red-flag watch: 6 negative/risk alert filing(s) tracked from cached announcements."
+        "Announcement red-flag watch: 15 negative/risk alert filing(s) tracked from cached announcements."
       ],
       "rollingHistory": [
         {
           "sessionDate": "2026-12-18",
           "feedSource": "EOD_FALLBACK",
           "heavyweightDampedCount": 0,
-          "announcementRiskCount": 6,
+          "announcementRiskCount": 15,
           "topSector": "Public Sector Bank"
+        }
+      ]
+    },
+    "strategyDiscoveryDesk": {
+      "department": "strategyDiscoveryDesk",
+      "lastProcessedSessionDate": "2026-12-18",
+      "lastUpdatedUtc": "2026-12-19T06:59:52.376Z",
+      "sessionsProcessed": 1,
+      "activated": true,
+      "activationReasons": [
+        "Defensive regime active (CAUTION_50_PCT).",
+        "Primary setup failure rate elevated (71.1%)."
+      ],
+      "marketRegime": "CAUTION_50_PCT",
+      "primarySetupSignalCount": 6,
+      "primaryFailureRatePct": 71.1,
+      "proposedStrategies": [
+        {
+          "id": "HIGH_DELIVERY_ACCUMULATION",
+          "name": "High-Delivery Accumulation",
+          "ruleSummary": "deliveryPct >= 65% + net bulk/footprint accumulation + top-quartile sector",
+          "sampleSize": 9,
+          "resolvedSampleSize": 2,
+          "winRatePct": null,
+          "status": "SHADOW_TESTING",
+          "matchingSymbols": [
+            "BAJFINANCE",
+            "CHOLAFIN",
+            "LENSKART",
+            "CLEANMAX",
+            "NTPC",
+            "JSWSTEEL",
+            "ICICIAMC",
+            "MANIPALHOS"
+          ],
+          "rationale": "9 matching sample(s) tracked; 2/3 hard-resolved outcomes available (winRatePct kept null)."
+        },
+        {
+          "id": "LOW_BETA_DEFENSIVE_ROTATION",
+          "name": "Low-Beta / Defensive Rotation",
+          "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
+          "sampleSize": 44,
+          "resolvedSampleSize": 16,
+          "winRatePct": 18.8,
+          "status": "SHADOW_TESTING",
+          "matchingSymbols": [
+            "BAJFINANCE",
+            "CHOLAFIN",
+            "CCAVENUE",
+            "LENSKART",
+            "SBIFUNDS",
+            "RAINBOW",
+            "VAML",
+            "MANYAVAR"
+          ],
+          "rationale": "3/16 hard-resolved wins (18.8%) across 18 outperforming sector(s)."
+        },
+        {
+          "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
+          "name": "Volatility Contraction / Tight Base",
+          "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
+          "sampleSize": 94,
+          "resolvedSampleSize": 7,
+          "winRatePct": 14.3,
+          "status": "SHADOW_TESTING",
+          "matchingSymbols": [
+            "PHOENIXLTD",
+            "THELEELA",
+            "RAINBOW",
+            "INDHOTEL",
+            "AAREYDRUGS",
+            "ICRA",
+            "ASHIKAG",
+            "BALKRISIND"
+          ],
+          "rationale": "1/7 hard-resolved wins (14.3%) across 94 tight-base setup(s)."
+        }
+      ],
+      "findings": [
+        "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (71.1%).)",
+        "Evaluated 3 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 0 INSUFFICIENT_DATA."
+      ],
+      "rollingHistory": [
+        {
+          "sessionDate": "2026-12-18",
+          "activated": true,
+          "candidateReadyCount": 0,
+          "shadowTestingCount": 3,
+          "insufficientDataCount": 0
         }
       ]
     }

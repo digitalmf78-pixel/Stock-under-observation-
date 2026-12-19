@@ -1,0 +1,89 @@
+{
+  "department": "strategyDiscoveryDesk",
+  "lastProcessedSessionDate": "2026-12-18",
+  "lastUpdatedUtc": "2026-12-19T06:59:52.376Z",
+  "sessionsProcessed": 1,
+  "activated": true,
+  "activationReasons": [
+    "Defensive regime active (CAUTION_50_PCT).",
+    "Primary setup failure rate elevated (71.1%)."
+  ],
+  "marketRegime": "CAUTION_50_PCT",
+  "primarySetupSignalCount": 6,
+  "primaryFailureRatePct": 71.1,
+  "proposedStrategies": [
+    {
+      "id": "HIGH_DELIVERY_ACCUMULATION",
+      "name": "High-Delivery Accumulation",
+      "ruleSummary": "deliveryPct >= 65% + net bulk/footprint accumulation + top-quartile sector",
+      "sampleSize": 9,
+      "resolvedSampleSize": 2,
+      "winRatePct": null,
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "BAJFINANCE",
+        "CHOLAFIN",
+        "LENSKART",
+        "CLEANMAX",
+        "NTPC",
+        "JSWSTEEL",
+        "ICICIAMC",
+        "MANIPALHOS"
+      ],
+      "rationale": "9 matching sample(s) tracked; 2/3 hard-resolved outcomes available (winRatePct kept null)."
+    },
+    {
+      "id": "LOW_BETA_DEFENSIVE_ROTATION",
+      "name": "Low-Beta / Defensive Rotation",
+      "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
+      "sampleSize": 44,
+      "resolvedSampleSize": 16,
+      "winRatePct": 18.8,
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "BAJFINANCE",
+        "CHOLAFIN",
+        "CCAVENUE",
+        "LENSKART",
+        "SBIFUNDS",
+        "RAINBOW",
+        "VAML",
+        "MANYAVAR"
+      ],
+      "rationale": "3/16 hard-resolved wins (18.8%) across 18 outperforming sector(s)."
+    },
+    {
+      "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
+      "name": "Volatility Contraction / Tight Base",
+      "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
+      "sampleSize": 94,
+      "resolvedSampleSize": 7,
+      "winRatePct": 14.3,
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "PHOENIXLTD",
+        "THELEELA",
+        "RAINBOW",
+        "INDHOTEL",
+        "AAREYDRUGS",
+        "ICRA",
+        "ASHIKAG",
+        "BALKRISIND"
+      ],
+      "rationale": "1/7 hard-resolved wins (14.3%) across 94 tight-base setup(s)."
+    }
+  ],
+  "findings": [
+    "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (71.1%).)",
+    "Evaluated 3 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 0 INSUFFICIENT_DATA."
+  ],
+  "rollingHistory": [
+    {
+      "sessionDate": "2026-12-18",
+      "activated": true,
+      "candidateReadyCount": 0,
+      "shadowTestingCount": 3,
+      "insufficientDataCount": 0
+    }
+  ]
+}
