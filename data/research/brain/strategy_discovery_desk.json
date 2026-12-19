@@ -1,7 +1,8 @@
 {
   "department": "strategyDiscoveryDesk",
+  "rulesVersion": 2,
   "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-19T06:59:52.376Z",
+  "lastUpdatedUtc": "2026-12-19T17:31:31.695Z",
   "sessionsProcessed": 1,
   "activated": true,
   "activationReasons": [
@@ -15,67 +16,133 @@
     {
       "id": "HIGH_DELIVERY_ACCUMULATION",
       "name": "High-Delivery Accumulation",
-      "ruleSummary": "deliveryPct >= 65% + net bulk/footprint accumulation + top-quartile sector",
-      "sampleSize": 9,
-      "resolvedSampleSize": 2,
+      "ruleSummary": "deliveryPct >= 65% + PIT net bulk (<= entryDate) / footprint accumulation + top-quartile sector",
+      "sampleSize": 2,
+      "resolvedSampleSize": 0,
       "winRatePct": null,
-      "status": "SHADOW_TESTING",
+      "profitFactor": null,
+      "avgReturnPct": null,
+      "slHitRatePct": null,
+      "t2HitCount": 0,
+      "status": "INSUFFICIENT_DATA",
       "matchingSymbols": [
         "BAJFINANCE",
-        "CHOLAFIN",
-        "LENSKART",
-        "CLEANMAX",
-        "NTPC",
-        "JSWSTEEL",
-        "ICICIAMC",
-        "MANIPALHOS"
+        "CHOLAFIN"
       ],
-      "rationale": "9 matching sample(s) tracked; 2/3 hard-resolved outcomes available (winRatePct kept null)."
+      "rationale": "2 matching sample(s) tracked; 0/3 hard-resolved outcomes available (winRatePct kept null)."
     },
     {
       "id": "LOW_BETA_DEFENSIVE_ROTATION",
       "name": "Low-Beta / Defensive Rotation",
       "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
-      "sampleSize": 44,
-      "resolvedSampleSize": 16,
-      "winRatePct": 18.8,
-      "status": "SHADOW_TESTING",
+      "sampleSize": 2,
+      "resolvedSampleSize": 0,
+      "winRatePct": null,
+      "profitFactor": null,
+      "avgReturnPct": null,
+      "slHitRatePct": null,
+      "t2HitCount": 0,
+      "status": "INSUFFICIENT_DATA",
       "matchingSymbols": [
         "BAJFINANCE",
-        "CHOLAFIN",
-        "CCAVENUE",
-        "LENSKART",
-        "SBIFUNDS",
-        "RAINBOW",
-        "VAML",
-        "MANYAVAR"
+        "CHOLAFIN"
       ],
-      "rationale": "3/16 hard-resolved wins (18.8%) across 18 outperforming sector(s)."
+      "rationale": "2 sample(s) in outperforming defensive sectors; 0/3 hard-resolved outcomes (winRatePct kept null)."
     },
     {
       "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
       "name": "Volatility Contraction / Tight Base",
       "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
-      "sampleSize": 94,
-      "resolvedSampleSize": 7,
-      "winRatePct": 14.3,
+      "sampleSize": 93,
+      "resolvedSampleSize": 5,
+      "winRatePct": 20,
+      "profitFactor": 0.49,
+      "avgReturnPct": -2.06,
+      "slHitRatePct": 80,
+      "t2HitCount": 0,
+      "ohlcVcpComparison": {
+        "zoneSpreadRuleCount": 38,
+        "zoneSpreadRuleResolved": 5,
+        "zoneSpreadRuleWinRatePct": 20,
+        "rangeRatioRuleCount": 9,
+        "rangeRatioRuleResolved": 0,
+        "rangeRatioRuleWinRatePct": null,
+        "rangeRatioNonNullCount": 38
+      },
       "status": "SHADOW_TESTING",
       "matchingSymbols": [
         "PHOENIXLTD",
         "THELEELA",
-        "RAINBOW",
-        "INDHOTEL",
         "AAREYDRUGS",
         "ICRA",
         "ASHIKAG",
-        "BALKRISIND"
+        "BALKRISIND",
+        "CIPLA",
+        "PETRONET"
       ],
-      "rationale": "1/7 hard-resolved wins (14.3%) across 94 tight-base setup(s)."
+      "rationale": "1/5 hard-resolved wins (20%) across 93 tight-base setup(s)."
+    },
+    {
+      "id": "EMA44_PULLBACK_60D_DELIVERY",
+      "name": "EMA44 Pullback + 5D Delivery Discipline",
+      "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
+      "sampleSize": 109,
+      "resolvedSampleSize": 57,
+      "winRatePct": 35.1,
+      "profitFactor": 1.08,
+      "avgReturnPct": 0.24,
+      "slHitRatePct": 64.9,
+      "t2HitCount": 11,
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "TATACAP",
+        "AXISBANK",
+        "BAJFINANCE",
+        "GLAXO",
+        "CHOLAFIN",
+        "SBIFUNDS",
+        "EUREKAFORB",
+        "MARICO"
+      ],
+      "rationale": "20/57 hard-resolved wins (35.1%) across 109 EMA44 pullback sample(s)."
+    },
+    {
+      "id": "VCP_CONTRACTION_RVOL",
+      "name": "VCP Contraction + RVOL >= 1.5",
+      "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
+      "sampleSize": 63,
+      "resolvedSampleSize": 25,
+      "winRatePct": 36,
+      "profitFactor": 1.08,
+      "avgReturnPct": 0.22,
+      "slHitRatePct": 64,
+      "t2HitCount": 4,
+      "ohlcVcpComparison": {
+        "zoneSpreadRuleCount": 63,
+        "zoneSpreadRuleResolved": 25,
+        "zoneSpreadRuleWinRatePct": 36,
+        "rangeRatioRuleCount": 17,
+        "rangeRatioRuleResolved": 6,
+        "rangeRatioRuleWinRatePct": 16.7,
+        "rangeRatioNonNullCount": 63
+      },
+      "status": "SHADOW_TESTING",
+      "matchingSymbols": [
+        "TATACAP",
+        "GLAXO",
+        "MARICO",
+        "THELEELA",
+        "RAINBOW",
+        "INDHOTEL",
+        "GILLETTE",
+        "GUJENERGY"
+      ],
+      "rationale": "9/25 hard-resolved wins (36%) across 63 VCP+RVOL sample(s)."
     }
   ],
   "findings": [
     "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (71.1%).)",
-    "Evaluated 3 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 0 INSUFFICIENT_DATA."
+    "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 2 INSUFFICIENT_DATA."
   ],
   "rollingHistory": [
     {
@@ -83,7 +150,7 @@
       "activated": true,
       "candidateReadyCount": 0,
       "shadowTestingCount": 3,
-      "insufficientDataCount": 0
+      "insufficientDataCount": 2
     }
   ]
 }

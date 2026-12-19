@@ -1,7 +1,7 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-19T06:59:52.372Z",
+  "lastUpdatedUtc": "2026-12-19T17:31:31.618Z",
   "sessionsProcessed": 1,
   "feedSource": "EOD_FALLBACK",
   "feedAsOf": "2026-12-18",
@@ -91,56 +91,19 @@
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 15,
-  "announcementRedFlags": [
-    {
-      "symbol": "INTERARCH",
-      "headline": "General Updates",
-      "publishedAtUtc": "2026-12-19T05:35:59.000Z",
-      "source": "NSE"
-    },
-    {
-      "symbol": "WAKEFIT",
-      "headline": "Disruption of Operations",
-      "publishedAtUtc": "2026-12-18T18:22:42.000Z",
-      "source": "NSE"
-    },
-    {
-      "symbol": "EPL",
-      "headline": "General Updates",
-      "publishedAtUtc": "2026-12-18T15:40:52.000Z",
-      "source": "NSE"
-    },
-    {
-      "symbol": "SAMMAANCAP",
-      "headline": "Suspension of Trading",
-      "publishedAtUtc": "2026-12-18T14:05:14.000Z",
-      "source": "NSE"
-    },
-    {
-      "symbol": "UGROCAP",
-      "headline": "Amalgamation/Merger",
-      "publishedAtUtc": "2026-12-18T13:34:52.000Z",
-      "source": "NSE"
-    },
-    {
-      "symbol": "IRCTC",
-      "headline": "General Updates",
-      "publishedAtUtc": "2026-12-18T12:58:47.000Z",
-      "source": "NSE"
-    }
-  ],
+  "announcementRiskCount": 0,
+  "announcementRedFlags": [],
   "findings": [
     "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement red-flag watch: 15 negative/risk alert filing(s) tracked from cached announcements."
+    "Announcement red-flag watch: 0 negative/risk alert filing(s) tracked from cached announcements."
   ],
   "rollingHistory": [
     {
       "sessionDate": "2026-12-18",
       "feedSource": "EOD_FALLBACK",
       "heavyweightDampedCount": 0,
-      "announcementRiskCount": 15,
+      "announcementRiskCount": 0,
       "topSector": "Public Sector Bank"
     }
   ]

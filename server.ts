@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { nsePipeline } from './server/nsePipeline.ts';
 import { evaluateRiskControls } from './server/riskControls.ts';
@@ -59,6 +60,7 @@ import { selectFundamentalRefreshCandidates } from './server/fundamentalRefreshC
 import { isDeliveryABCategory } from './server/funnelClassifier.ts';
 import {
   getOpenMacroAndNewsDashboard,
+  loadNiftyBenchmarkCache,
   syncNifty50BenchmarkCache,
 } from './server/openMacroNewsEngine.ts';
 import {
@@ -150,6 +152,7 @@ async function dispatchLatestEodLogbookAlerts(): Promise<void> {
     latestDate: ctx.latestDate,
     windowDays: 21,
     maxWaitSessions: 5,
+    niftyBars: loadNiftyBenchmarkCache()?.bars,
   });
   await dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate);
   void runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
@@ -210,6 +213,55 @@ export async function createExpressApp(
   };
   const reloadAdminAuth = options.reloadAdminAuth ?? adminAuth.requireAdminAuth;
   app.use(express.json({ limit: '1mb' }));
+  app.use((req, res, next) => {
+    const acceptEncoding = String(req.headers['accept-encoding'] ?? '');
+    const encoding: 'br' | 'gzip' | null = /\bbr\b/i.test(acceptEncoding)
+      ? 'br'
+      : /\bgzip\b/i.test(acceptEncoding)
+        ? 'gzip'
+        : null;
+    if (!encoding || req.method === 'HEAD') return next();
+    const originalSend = res.send.bind(res);
+    res.send = ((body?: unknown) => {
+      if (
+        res.headersSent ||
+        res.getHeader('Content-Encoding') ||
+        /no-transform/i.test(String(res.getHeader('Cache-Control') ?? ''))
+      ) {
+        return originalSend(body);
+      }
+      const contentType = String(res.getHeader('Content-Type') ?? '');
+      const isCompressibleType =
+        contentType === '' ||
+        /\b(json|text|javascript|xml|svg)\b/i.test(contentType);
+      if (!isCompressibleType) return originalSend(body);
+      let raw: Buffer | null = null;
+      if (Buffer.isBuffer(body)) {
+        raw = body;
+      } else if (typeof body === 'string') {
+        raw = Buffer.from(body, 'utf8');
+      } else {
+        return originalSend(body);
+      }
+      if (raw.length < 1024) return originalSend(body);
+      try {
+        const compressed =
+          encoding === 'br'
+            ? zlib.brotliCompressSync(raw, {
+                params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+              })
+            : zlib.gzipSync(raw, { level: 6 });
+        if (compressed.length >= raw.length) return originalSend(body);
+        res.vary('Accept-Encoding');
+        res.setHeader('Content-Encoding', encoding);
+        res.setHeader('Content-Length', String(compressed.length));
+        return originalSend(compressed);
+      } catch {
+        return originalSend(body);
+      }
+    }) as express.Response['send'];
+    next();
+  });
 
   let cachedPreInitAudit: {
     checkedAtMs: number;
@@ -533,7 +585,7 @@ export async function createExpressApp(
   });
 
   // Phase 3: Unified "My Swing Radar" (Market Regime + Geopolitical Matrix + Strong Fundamental Gate + 3 Setups + Trade Plans)
-  app.get('/api/swing-radar', async (req, res) => {
+  app.get('/api/swing-radar', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       const cap = typeof req.query.cap === 'string' ? req.query.cap.toUpperCase() : 'ALL';
       const setup = typeof req.query.setup === 'string' ? req.query.setup.toUpperCase() : 'ALL';
@@ -607,7 +659,7 @@ export async function createExpressApp(
   });
 
   // Live EMA 21 & EMA 44 Candle Cross & Retest Tracker (Zero-Junk My Swing Radar Universe Only)
-  app.get('/api/swing-radar/live-ema-tracker', async (req, res) => {
+  app.get('/api/swing-radar/live-ema-tracker', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       await nsePipeline.ensureLoadedAsync();
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
@@ -642,7 +694,19 @@ export async function createExpressApp(
   });
 
   // Institutional Footprint Swing Trading Engine Scan
-  app.get('/api/institutional-footprint/scan', (req, res) => {
+  const requireAdminOnFootprintScanOrCustomThresholds: express.RequestHandler = (req, res, next) => {
+    const min20Raw = req.query?.min20;
+    const min60Raw = req.query?.min60;
+    const hasCustomMin20 = min20Raw !== undefined && Number(min20Raw) !== 10;
+    const hasCustomMin60 = min60Raw !== undefined && Number(min60Raw) !== 5;
+    if (hasCustomMin20 || hasCustomMin60) {
+      adminAuth.requireAdminAuth(req, res, next);
+      return;
+    }
+    adminAuth.requireAdminOnRefresh(req, res, next);
+  };
+
+  app.get('/api/institutional-footprint/scan', requireAdminOnFootprintScanOrCustomThresholds, (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const min20 = req.query.min20 === undefined ? undefined : Number(req.query.min20);
@@ -653,6 +717,18 @@ export async function createExpressApp(
       }
       if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 1 || min60 > 30)) {
         res.status(400).json({ error: 'min60 must be a finite value between 1 and 30 Cr.' });
+        return;
+      }
+      const detailParam = String(req.query.detail ?? '').trim().toLowerCase();
+      const symbolParam = typeof req.query.symbol === 'string' ? req.query.symbol.trim().toUpperCase() : '';
+      const rawLimit = req.query.limit === undefined ? undefined : Number(req.query.limit);
+      const rawOffset = req.query.offset === undefined ? undefined : Number(req.query.offset);
+      if (rawLimit !== undefined && (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 1000)) {
+        res.status(400).json({ error: 'limit must be an integer between 1 and 1000.' });
+        return;
+      }
+      if (rawOffset !== undefined && (!Number.isInteger(rawOffset) || rawOffset < 0)) {
+        res.status(400).json({ error: 'offset must be a non-negative integer.' });
         return;
       }
       const scanResult = institutionalFootprintStore.runScan(forceRefresh, { min20, min60 });
@@ -674,15 +750,82 @@ export async function createExpressApp(
         attachTier
       );
       const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
+      const compactField = <T,>(field: { value: T; provenance?: string } | undefined) =>
+        field === undefined ? undefined : { value: field.value, provenance: field.provenance };
+      const compactFootprintRecord = (record: (typeof recordsWithTier)[number]) => ({
+        symbol: record.symbol,
+        companyName: record.companyName,
+        sector: record.sector ?? null,
+        eodDate: record.eodDate,
+        swingTier: record.swingTier,
+        actionableBucket: record.actionableBucket,
+        total100Score: record.total100Score,
+        subScores: record.subScores,
+        deliveryEligibility: record.deliveryEligibility,
+        liquidity: {
+          medianTurnover20DCr: compactField(record.liquidity.medianTurnover20DCr),
+          medianTurnover60DCr: compactField(record.liquidity.medianTurnover60DCr),
+          liquidityScore: compactField(record.liquidity.liquidityScore),
+        },
+        riskFundamentals: {
+          fundamentalCoverage: compactField(record.riskFundamentals.fundamentalCoverage),
+          roe: compactField(record.riskFundamentals.roe),
+          roce: compactField(record.riskFundamentals.roce),
+          debtToEquity: compactField(record.riskFundamentals.debtToEquity),
+          interestCoverage: compactField(record.riskFundamentals.interestCoverage),
+          operatingCashFlowPositive: compactField(record.riskFundamentals.operatingCashFlowPositive),
+          reportingPeriod: compactField(record.riskFundamentals.reportingPeriod),
+          activeWarnings: compactField(record.riskFundamentals.activeWarnings),
+          vetoTriggered: compactField(record.riskFundamentals.vetoTriggered),
+          vetoReason: compactField(record.riskFundamentals.vetoReason),
+        },
+        relativeStrength: {
+          niftyRelativeStrengthPct: compactField(record.relativeStrength.niftyRelativeStrengthPct),
+          sectorRelativeStrengthPct: compactField(record.relativeStrength.sectorRelativeStrengthPct),
+        },
+        bigPlayerEvidence: {
+          bulkBlockDealsCount: compactField(record.bigPlayerEvidence.bulkBlockDealsCount),
+          netDisclosedDealValueCr: compactField(record.bigPlayerEvidence.netDisclosedDealValueCr),
+          fnoStatus: compactField(record.bigPlayerEvidence.fnoStatus),
+          provenanceBadge: compactField(record.bigPlayerEvidence.provenanceBadge),
+          latestDisclosedDealDate: compactField(record.bigPlayerEvidence.latestDisclosedDealDate),
+        },
+        recommendedEntryZone: record.recommendedEntryZone,
+        stopLoss: record.stopLoss,
+        target1: record.target1,
+        target2: record.target2,
+        riskRewardRatio: record.riskRewardRatio,
+        positionQuantity: record.positionQuantity,
+        estimatedCapitalRequired: record.estimatedCapitalRequired,
+        holdingHorizon: record.holdingHorizon,
+        vetoTriggered: record.vetoTriggered,
+        vetoReason: record.vetoReason,
+        lastUpdatedUtc: record.lastUpdatedUtc,
+      });
+
+      const isFullDetail = detailParam === 'full' || Boolean(symbolParam);
+      const basePool = symbolParam
+        ? recordsWithTier.filter((r) => r.symbol.trim().toUpperCase() === symbolParam)
+        : recordsWithTier;
+      const offset = rawOffset ?? 0;
+      const limit = rawLimit ?? (isFullDetail ? basePool.length || 1 : 100);
+      const slicedRecords = isFullDetail
+        ? basePool.slice(offset, offset + limit)
+        : basePool.slice(offset, offset + limit).map(compactFootprintRecord);
       return res.json({
         ...scanResult,
+        detail: isFullDetail ? 'full' : 'compact',
+        totalRecords: basePool.length,
+        offset,
+        limit,
+        hasMore: offset + slicedRecords.length < basePool.length,
         selectedFinalCandidates,
         tierDiagnostics,
         selectionStatusMessage: selectedFinalCandidates.length > 0
           ? `Selected ${selectedFinalCandidates.length} qualifying T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
           : 'NO QUALIFYING T1/T2 + FOOTPRINT SETUP – STAY IN CASH',
         rejectedCount: recordsWithTier.length - selectedFinalCandidates.length,
-        records: recordsWithTier,
+        records: slicedRecords,
       });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
@@ -691,7 +834,7 @@ export async function createExpressApp(
 
   // Refresh verified fundamentals only for the current final Footprint allocations (maximum four).
   // This avoids firing external provider requests for the entire NSE universe.
-  app.post('/api/institutional-footprint/refresh-fundamentals', async (req, res) => {
+  app.post('/api/institutional-footprint/refresh-fundamentals', adminAuth.requireAdminAuth, async (req, res) => {
     try {
       const min20 = req.body?.min20 === undefined ? undefined : Number(req.body.min20);
       const min60 = req.body?.min60 === undefined ? undefined : Number(req.body.min60);
@@ -1314,6 +1457,7 @@ export async function createExpressApp(
         maxWaitSessions: Number.isFinite(maxWait) ? maxWait : 5,
         sourceFilter,
         q,
+        niftyBars: loadNiftyBenchmarkCache()?.bars,
       });
       res.json(result);
       void dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate).catch(() => undefined);
@@ -1330,7 +1474,7 @@ export async function createExpressApp(
   });
 
   // Free AI Trading Research & Advisor Agent endpoints
-  app.post('/api/advisor/chat', async (req, res) => {
+  app.post('/api/advisor/chat', adminAuth.requireAdminAuth, async (req, res) => {
     try {
       await nsePipeline.ensureLoadedAsync();
       const { prompt, useWebGrounding, history, symbol } = req.body || {};
@@ -1369,13 +1513,7 @@ export async function createExpressApp(
 
   app.post(
     '/api/brain/run',
-    (req, res, next) => {
-      if (req.body?.force) {
-        adminAuth.requireAdminAuth(req, res, next);
-        return;
-      }
-      adminAuth.requireAdminOnRefresh(req, res, next);
-    },
+    adminAuth.requireAdminAuth,
     async (req, res) => {
       try {
         await nsePipeline.ensureLoadedAsync();

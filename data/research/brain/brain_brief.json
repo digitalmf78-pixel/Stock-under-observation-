@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-19T06:59:53.440Z",
+  "lastUpdatedUtc": "2026-12-19T17:31:34.079Z",
   "marketRegime": "CAUTION_50_PCT",
   "previousMarketRegime": "CAUTION_50_PCT",
   "regimeShifted": false,
   "synthesisMode": "GEMINI_AI",
-  "executiveBrief": "**EOD Multi-Department AI Brain Brief (Session: 2026-12-18)**\n\n- **Market Regime & Radar:** Operating under **CAUTION_50_PCT** (regime shifted: false) with 161 triggered signals yielding a 39.75% win rate (63 SL hits). [Source: `radarLogbook`]\n- **Institutional Flows & Volatility:** Volatility breakout failure spiked to 71.1% (hold rate 28.9%), alongside 170 distribution traps detected; FII/DII status is **DATA NOT AVAILABLE**. [Source: `institutional`, `volatilityBreakout`, `anomalies`]\n- **Sectors & Strategy Discovery:** Top focus sectors include Public Sector Bank and Construction Vehicles with 15 announcement risk alerts, while three new strategies remain under shadow testing (win rates: HIGH_DELIVERY_ACCUMULATION = **UNAVAILABLE**, LOW_BETA_DEFENSIVE_ROTATION = 18.8%, VOLATILITY_CONTRACTION_TIGHT_BASE = 14.3%). [Source: `sectorWatch`, `strategyDiscovery`]",
+  "executiveBrief": "[PROV: 2026-12-18 EOD] Market regime holds at CAUTION_50_PCT with no shift, while volatility breakouts suffer a severe 71.1% failure rate spike. [PROV: radarLogbookDesk] Radar logbook shows 161 triggered entries with a 39.75% win rate and 63 stop-loss hits, alongside 170 distribution traps flagged by institutional desks. [PROV: strategyDiscovery] Strategy discovery keeps key setups like VCP_CONTRACTION_RVOL in shadow testing with a 36% win rate and 1.08 profit factor, while fixed baseline whipsaw counts remain UNAVAILABLE.",
   "hasGeminiKey": true,
   "telegramDigestSent": false,
   "lastTelegramDigestSessionDate": null,
@@ -24,12 +24,6 @@
       "detail": "Elevated distribution traps: 170/725 analyzed stocks flagged."
     },
     {
-      "severity": "MEDIUM",
-      "sourceDesk": "sectorWatchDesk",
-      "title": "Announcement Risk Alerts",
-      "detail": "15 negative/risk-alert corporate filing(s) in cached announcements."
-    },
-    {
       "severity": "INFO",
       "sourceDesk": "radarLogbookDesk",
       "title": "New Entry Transitions",
@@ -40,7 +34,7 @@
     "radarLogbookDesk": {
       "department": "radarLogbookDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T06:59:52.366Z",
+      "lastUpdatedUtc": "2026-12-19T17:31:31.611Z",
       "sessionsProcessed": 1,
       "windowStartDate": "2026-11-27",
       "windowEndDate": "2026-12-18",
@@ -79,7 +73,7 @@
     "institutionalDesk": {
       "department": "institutionalDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T06:59:52.370Z",
+      "lastUpdatedUtc": "2026-12-19T17:31:31.616Z",
       "sessionsProcessed": 1,
       "footprintAsOfDate": "2026-12-18",
       "footprintTotalAnalyzed": 725,
@@ -122,7 +116,7 @@
     "volatilityBreakoutDesk": {
       "department": "volatilityBreakoutDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T06:59:52.371Z",
+      "lastUpdatedUtc": "2026-12-19T17:31:31.617Z",
       "sessionsProcessed": 1,
       "overallHoldRatePct": 28.9,
       "overallFailureRatePct": 71.1,
@@ -198,7 +192,7 @@
     "sectorWatchDesk": {
       "department": "sectorWatchDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T06:59:52.372Z",
+      "lastUpdatedUtc": "2026-12-19T17:31:31.618Z",
       "sessionsProcessed": 1,
       "feedSource": "EOD_FALLBACK",
       "feedAsOf": "2026-12-18",
@@ -288,64 +282,28 @@
           "rotationStatus": "LAGGING"
         }
       ],
-      "announcementRiskCount": 15,
-      "announcementRedFlags": [
-        {
-          "symbol": "INTERARCH",
-          "headline": "General Updates",
-          "publishedAtUtc": "2026-12-19T05:35:59.000Z",
-          "source": "NSE"
-        },
-        {
-          "symbol": "WAKEFIT",
-          "headline": "Disruption of Operations",
-          "publishedAtUtc": "2026-12-18T18:22:42.000Z",
-          "source": "NSE"
-        },
-        {
-          "symbol": "EPL",
-          "headline": "General Updates",
-          "publishedAtUtc": "2026-12-18T15:40:52.000Z",
-          "source": "NSE"
-        },
-        {
-          "symbol": "SAMMAANCAP",
-          "headline": "Suspension of Trading",
-          "publishedAtUtc": "2026-12-18T14:05:14.000Z",
-          "source": "NSE"
-        },
-        {
-          "symbol": "UGROCAP",
-          "headline": "Amalgamation/Merger",
-          "publishedAtUtc": "2026-12-18T13:34:52.000Z",
-          "source": "NSE"
-        },
-        {
-          "symbol": "IRCTC",
-          "headline": "General Updates",
-          "publishedAtUtc": "2026-12-18T12:58:47.000Z",
-          "source": "NSE"
-        }
-      ],
+      "announcementRiskCount": 0,
+      "announcementRedFlags": [],
       "findings": [
         "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
         "No heavyweight index divergence damping triggered in the active sector snapshot.",
-        "Announcement red-flag watch: 15 negative/risk alert filing(s) tracked from cached announcements."
+        "Announcement red-flag watch: 0 negative/risk alert filing(s) tracked from cached announcements."
       ],
       "rollingHistory": [
         {
           "sessionDate": "2026-12-18",
           "feedSource": "EOD_FALLBACK",
           "heavyweightDampedCount": 0,
-          "announcementRiskCount": 15,
+          "announcementRiskCount": 0,
           "topSector": "Public Sector Bank"
         }
       ]
     },
     "strategyDiscoveryDesk": {
       "department": "strategyDiscoveryDesk",
+      "rulesVersion": 2,
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T06:59:52.376Z",
+      "lastUpdatedUtc": "2026-12-19T17:31:31.695Z",
       "sessionsProcessed": 1,
       "activated": true,
       "activationReasons": [
@@ -359,67 +317,133 @@
         {
           "id": "HIGH_DELIVERY_ACCUMULATION",
           "name": "High-Delivery Accumulation",
-          "ruleSummary": "deliveryPct >= 65% + net bulk/footprint accumulation + top-quartile sector",
-          "sampleSize": 9,
-          "resolvedSampleSize": 2,
+          "ruleSummary": "deliveryPct >= 65% + PIT net bulk (<= entryDate) / footprint accumulation + top-quartile sector",
+          "sampleSize": 2,
+          "resolvedSampleSize": 0,
           "winRatePct": null,
-          "status": "SHADOW_TESTING",
+          "profitFactor": null,
+          "avgReturnPct": null,
+          "slHitRatePct": null,
+          "t2HitCount": 0,
+          "status": "INSUFFICIENT_DATA",
           "matchingSymbols": [
             "BAJFINANCE",
-            "CHOLAFIN",
-            "LENSKART",
-            "CLEANMAX",
-            "NTPC",
-            "JSWSTEEL",
-            "ICICIAMC",
-            "MANIPALHOS"
+            "CHOLAFIN"
           ],
-          "rationale": "9 matching sample(s) tracked; 2/3 hard-resolved outcomes available (winRatePct kept null)."
+          "rationale": "2 matching sample(s) tracked; 0/3 hard-resolved outcomes available (winRatePct kept null)."
         },
         {
           "id": "LOW_BETA_DEFENSIVE_ROTATION",
           "name": "Low-Beta / Defensive Rotation",
           "ruleSummary": "Outperforming/LEADING sectors during cautious/defensive broad market regime",
-          "sampleSize": 44,
-          "resolvedSampleSize": 16,
-          "winRatePct": 18.8,
-          "status": "SHADOW_TESTING",
+          "sampleSize": 2,
+          "resolvedSampleSize": 0,
+          "winRatePct": null,
+          "profitFactor": null,
+          "avgReturnPct": null,
+          "slHitRatePct": null,
+          "t2HitCount": 0,
+          "status": "INSUFFICIENT_DATA",
           "matchingSymbols": [
             "BAJFINANCE",
-            "CHOLAFIN",
-            "CCAVENUE",
-            "LENSKART",
-            "SBIFUNDS",
-            "RAINBOW",
-            "VAML",
-            "MANYAVAR"
+            "CHOLAFIN"
           ],
-          "rationale": "3/16 hard-resolved wins (18.8%) across 18 outperforming sector(s)."
+          "rationale": "2 sample(s) in outperforming defensive sectors; 0/3 hard-resolved outcomes (winRatePct kept null)."
         },
         {
           "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
           "name": "Volatility Contraction / Tight Base",
           "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
-          "sampleSize": 94,
-          "resolvedSampleSize": 7,
-          "winRatePct": 14.3,
+          "sampleSize": 93,
+          "resolvedSampleSize": 5,
+          "winRatePct": 20,
+          "profitFactor": 0.49,
+          "avgReturnPct": -2.06,
+          "slHitRatePct": 80,
+          "t2HitCount": 0,
+          "ohlcVcpComparison": {
+            "zoneSpreadRuleCount": 38,
+            "zoneSpreadRuleResolved": 5,
+            "zoneSpreadRuleWinRatePct": 20,
+            "rangeRatioRuleCount": 9,
+            "rangeRatioRuleResolved": 0,
+            "rangeRatioRuleWinRatePct": null,
+            "rangeRatioNonNullCount": 38
+          },
           "status": "SHADOW_TESTING",
           "matchingSymbols": [
             "PHOENIXLTD",
             "THELEELA",
-            "RAINBOW",
-            "INDHOTEL",
             "AAREYDRUGS",
             "ICRA",
             "ASHIKAG",
-            "BALKRISIND"
+            "BALKRISIND",
+            "CIPLA",
+            "PETRONET"
           ],
-          "rationale": "1/7 hard-resolved wins (14.3%) across 94 tight-base setup(s)."
+          "rationale": "1/5 hard-resolved wins (20%) across 93 tight-base setup(s)."
+        },
+        {
+          "id": "EMA44_PULLBACK_60D_DELIVERY",
+          "name": "EMA44 Pullback + 5D Delivery Discipline",
+          "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
+          "sampleSize": 109,
+          "resolvedSampleSize": 57,
+          "winRatePct": 35.1,
+          "profitFactor": 1.08,
+          "avgReturnPct": 0.24,
+          "slHitRatePct": 64.9,
+          "t2HitCount": 11,
+          "status": "SHADOW_TESTING",
+          "matchingSymbols": [
+            "TATACAP",
+            "AXISBANK",
+            "BAJFINANCE",
+            "GLAXO",
+            "CHOLAFIN",
+            "SBIFUNDS",
+            "EUREKAFORB",
+            "MARICO"
+          ],
+          "rationale": "20/57 hard-resolved wins (35.1%) across 109 EMA44 pullback sample(s)."
+        },
+        {
+          "id": "VCP_CONTRACTION_RVOL",
+          "name": "VCP Contraction + RVOL >= 1.5",
+          "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
+          "sampleSize": 63,
+          "resolvedSampleSize": 25,
+          "winRatePct": 36,
+          "profitFactor": 1.08,
+          "avgReturnPct": 0.22,
+          "slHitRatePct": 64,
+          "t2HitCount": 4,
+          "ohlcVcpComparison": {
+            "zoneSpreadRuleCount": 63,
+            "zoneSpreadRuleResolved": 25,
+            "zoneSpreadRuleWinRatePct": 36,
+            "rangeRatioRuleCount": 17,
+            "rangeRatioRuleResolved": 6,
+            "rangeRatioRuleWinRatePct": 16.7,
+            "rangeRatioNonNullCount": 63
+          },
+          "status": "SHADOW_TESTING",
+          "matchingSymbols": [
+            "TATACAP",
+            "GLAXO",
+            "MARICO",
+            "THELEELA",
+            "RAINBOW",
+            "INDHOTEL",
+            "GILLETTE",
+            "GUJENERGY"
+          ],
+          "rationale": "9/25 hard-resolved wins (36%) across 63 VCP+RVOL sample(s)."
         }
       ],
       "findings": [
         "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (71.1%).)",
-        "Evaluated 3 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 0 INSUFFICIENT_DATA."
+        "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 2 INSUFFICIENT_DATA."
       ],
       "rollingHistory": [
         {
@@ -427,7 +451,7 @@
           "activated": true,
           "candidateReadyCount": 0,
           "shadowTestingCount": 3,
-          "insufficientDataCount": 0
+          "insufficientDataCount": 2
         }
       ]
     }

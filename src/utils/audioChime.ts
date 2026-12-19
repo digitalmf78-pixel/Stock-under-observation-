@@ -20,19 +20,32 @@ export function setChimeMuted(muted: boolean): void {
   }
 }
 
+let sharedAudioContext: AudioContext | null = null;
+
+function getOrCreateAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioContext || sharedAudioContext.state === 'closed') {
+    sharedAudioContext = new AudioCtx();
+  }
+  return sharedAudioContext;
+}
+
 /**
  * Plays a clean, subtle 2-tone synthesized chime using the native Web Audio API.
  * 100% free, zero external audio files or paid services.
  */
-export function playEntryTriggerChime(): void {
+export function playEntryTriggerChime(options?: { ignoreMute?: boolean }): void {
   if (typeof window === 'undefined') return;
-  if (isChimeMuted()) return;
+  if (!options?.ignoreMute && isChimeMuted()) return;
 
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    const ctx = getOrCreateAudioContext();
+    if (!ctx) return;
 
-    const ctx = new AudioCtx();
     if (ctx.state === 'suspended') {
       void ctx.resume();
     }
@@ -76,17 +89,6 @@ export function playEntryTriggerChime(): void {
 }
 
 export function testEntryTriggerChime(): void {
-  try {
-    if (typeof window !== 'undefined') {
-      // Force resume / play regardless of stored mute setting for manual test button
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === 'suspended') void ctx.resume();
-      }
-    }
-    playEntryTriggerChime();
-  } catch {
-    // ignore
-  }
+  // Always play manual test button regardless of stored mute preference
+  playEntryTriggerChime({ ignoreMute: true });
 }

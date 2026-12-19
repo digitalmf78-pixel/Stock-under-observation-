@@ -528,6 +528,397 @@ describe('Zero-Kachra 21-Session T1/T2 & Swing Radar Logbook', () => {
     assert.equal(lossRow.profitLossStatus, 'LOSS');
     assert.ok((lossRow.profitLossPerShareInr ?? 0) < 0);
   });
+
+  it('shadowExits: triggers EMA9_CLOSE and EMA21_CLOSE on daily close below EMA after entry', () => {
+    const detectDate = SESSION_DATES[42];
+    const bars = buildBaselineBars('EMA_EXIT', SESSION_DATES, 100, {
+      [detectDate]: { open: 100, high: 101, low: 99, close: 100 },
+      [SESSION_DATES[43]]: { open: 100, high: 103, low: 100, close: 102.5 },
+      [SESSION_DATES[44]]: { open: 102.5, high: 104, low: 102, close: 103.5 },
+      [SESSION_DATES[45]]: { open: 102, high: 102, low: 99.6, close: 99.8 },
+      [SESSION_DATES[46]]: { open: 99.8, high: 100.2, low: 99.2, close: 99.8 },
+      [SESSION_DATES[47]]: { open: 99.8, high: 100.2, low: 99.2, close: 99.8 },
+      [SESSION_DATES[48]]: { open: 99.8, high: 100.2, low: 99.2, close: 99.8 },
+      [SESSION_DATES[49]]: { open: 99.8, high: 100.2, low: 99.2, close: 99.8 },
+    });
+
+    const res = buildRadarLogbook({
+      snapshotsByDate: {
+        [detectDate]: [makeSnapshot('EMA_EXIT', 'TIER_2_ACCUMULATION', 100, 100)],
+      },
+      swingRadarItems: [],
+      historyBySymbol: new Map([['EMA_EXIT', bars]]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+    });
+
+    const row = res.rows.find((r) => r.symbol === 'EMA_EXIT');
+    assert.ok(row?.shadowExits);
+    assert.equal(row.shadowExits.ema9Trail.exitReason, 'EMA9_CLOSE');
+    assert.equal(row.shadowExits.ema9Trail.exitSessionOffset, 3);
+    assert.equal(row.shadowExits.ema9Trail.returnPct, -0.2);
+    assert.equal(row.shadowExits.ema9Trail.whipsawExit, false);
+
+    assert.equal(row.shadowExits.ema21Trail.exitReason, 'EMA21_CLOSE');
+    assert.equal(row.shadowExits.ema21Trail.exitSessionOffset, 3);
+    assert.equal(row.shadowExits.ema21Trail.returnPct, -0.2);
+    assert.equal(row.shadowExits.ema21Trail.whipsawExit, false);
+
+    assert.equal(res.shadowExitSummary?.ema9Trail.sampleSize, 1);
+    assert.equal(res.shadowExitSummary?.ema9Trail.whipsawCount, 0);
+    assert.equal(res.shadowExitSummary?.ema21Trail.sampleSize, 1);
+  });
+
+  it('shadowExits: initial Hard SL takes precedence over EMA9/EMA21 close on a sharp drop', () => {
+    const detectDate = SESSION_DATES[45];
+    const bars = buildBaselineBars('HARD_SL_SYM', SESSION_DATES, 100, {
+      [detectDate]: { open: 100, high: 101, low: 99, close: 100 },
+      [SESSION_DATES[46]]: { open: 99, high: 99, low: 92, close: 93 },
+      [SESSION_DATES[47]]: { open: 93, high: 94, low: 92, close: 93 },
+      [SESSION_DATES[48]]: { open: 93, high: 94, low: 92, close: 93 },
+      [SESSION_DATES[49]]: { open: 93, high: 94, low: 92, close: 93 },
+    });
+
+    const res = buildRadarLogbook({
+      snapshotsByDate: {
+        [detectDate]: [makeSnapshot('HARD_SL_SYM', 'TIER_2_ACCUMULATION', 100, 100)],
+      },
+      swingRadarItems: [],
+      historyBySymbol: new Map([['HARD_SL_SYM', bars]]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+    });
+
+    const row = res.rows.find((r) => r.symbol === 'HARD_SL_SYM');
+    assert.ok(row?.shadowExits);
+    const expectedSlPct = Number((((row.stopLoss - 100) / 100) * 100).toFixed(2));
+    assert.equal(row.shadowExits.fixedBaseline.exitReason, 'SL');
+    assert.equal(row.shadowExits.ema9Trail.exitReason, 'HARD_SL');
+    assert.equal(row.shadowExits.ema9Trail.returnPct, expectedSlPct);
+    assert.equal(row.shadowExits.ema9Trail.whipsawExit, false);
+    assert.equal(row.shadowExits.ema21Trail.exitReason, 'HARD_SL');
+    assert.equal(row.shadowExits.ema21Trail.returnPct, expectedSlPct);
+    assert.equal(row.shadowExits.ema21Trail.whipsawExit, false);
+  });
+
+  it('shadowExits: flags whipsawExit true when price recovers to T1/T2 after early EMA9 exit', () => {
+    const detectDate = SESSION_DATES[42];
+    const bars = buildBaselineBars('WHIPSAW_SYM', SESSION_DATES, 100, {
+      [detectDate]: { open: 100, high: 101, low: 99, close: 100 },
+      [SESSION_DATES[43]]: { open: 100, high: 103, low: 100, close: 102.5 },
+      [SESSION_DATES[44]]: { open: 102, high: 102, low: 99.5, close: 99.8 },
+      [SESSION_DATES[45]]: { open: 100, high: 112, low: 100, close: 111 },
+      [SESSION_DATES[46]]: { open: 111, high: 114, low: 110, close: 113 },
+    });
+
+    const res = buildRadarLogbook({
+      snapshotsByDate: {
+        [detectDate]: [makeSnapshot('WHIPSAW_SYM', 'TIER_2_ACCUMULATION', 100, 100)],
+      },
+      swingRadarItems: [],
+      historyBySymbol: new Map([['WHIPSAW_SYM', bars]]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+    });
+
+    const row = res.rows.find((r) => r.symbol === 'WHIPSAW_SYM');
+    assert.ok(row?.shadowExits);
+    assert.equal(row.shadowExits.ema9Trail.exitReason, 'EMA9_CLOSE');
+    assert.equal(row.shadowExits.ema9Trail.whipsawExit, true);
+    assert.equal(res.shadowExitSummary?.ema9Trail.whipsawCount, 1);
+  });
+
+  it('shadowExits: keeps missing EMA9/EMA21 strictly null / UNAVAILABLE with zero coercion', () => {
+    const shortDates = SESSION_DATES.slice(-5);
+    const detectDate = shortDates[2];
+    const shortBars = buildBaselineBars('SHORT_HIST', shortDates, 100, {
+      [detectDate]: { open: 100, high: 101, low: 99, close: 100 },
+      [shortDates[3]]: { open: 100, high: 101.5, low: 99.5, close: 101 },
+      [shortDates[4]]: { open: 101, high: 102, low: 100.5, close: 101.5 },
+    });
+
+    const res = buildRadarLogbook({
+      snapshotsByDate: {
+        [detectDate]: [makeSnapshot('SHORT_HIST', 'TIER_2_ACCUMULATION', 100, 100)],
+      },
+      swingRadarItems: [],
+      historyBySymbol: new Map([['SHORT_HIST', shortBars]]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: shortDates,
+      latestDate: shortDates[4],
+      maxWaitSessions: 5,
+    });
+
+    const row = res.rows.find((r) => r.symbol === 'SHORT_HIST');
+    assert.ok(row?.shadowExits);
+    assert.equal(row.shadowExits.ema9Trail.exitReason, 'UNAVAILABLE');
+    assert.equal(row.shadowExits.ema9Trail.returnPct, null);
+    assert.equal(row.shadowExits.ema9Trail.exitSessionOffset, null);
+    assert.equal(row.shadowExits.ema9Trail.whipsawExit, null);
+
+    assert.equal(row.shadowExits.ema21Trail.exitReason, 'UNAVAILABLE');
+    assert.equal(row.shadowExits.ema21Trail.returnPct, null);
+    assert.equal(row.shadowExits.ema21Trail.exitSessionOffset, null);
+    assert.equal(row.shadowExits.ema21Trail.whipsawExit, null);
+
+    assert.equal(res.shadowExitSummary?.ema9Trail.sampleSize, null);
+    assert.equal(res.shadowExitSummary?.ema9Trail.avgReturnPct, null);
+    assert.equal(res.shadowExitSummary?.ema9Trail.winRatePct, null);
+    assert.equal(res.shadowExitSummary?.ema9Trail.profitFactor, null);
+    assert.equal(res.shadowExitSummary?.ema9Trail.avgHoldSessions, null);
+    assert.equal(res.shadowExitSummary?.ema9Trail.whipsawCount, null);
+    assert.equal(res.shadowExitSummary?.ema21Trail.sampleSize, null);
+  });
+
+  it('shadowFilterTags: evaluates Nifty > EMA44 & Top-3 sector point-in-time with no lookahead and zero mutation of live counts', () => {
+    const winDetect = SESSION_DATES[43];
+    const loseDetect = SESSION_DATES[45];
+    const winBars = buildBaselineBars('PASS_ALL', SESSION_DATES, 100, {
+      [winDetect]: { open: 100, high: 101, low: 99, close: 100 },
+      [SESSION_DATES[44]]: { open: 101, high: 106, low: 100.5, close: 105.5 },
+      [SESSION_DATES[45]]: { open: 106, high: 110, low: 105.5, close: 109.5 },
+    });
+    const loseBars = buildBaselineBars('FAIL_REGIME', SESSION_DATES, 100, {
+      [loseDetect]: { open: 100, high: 101, low: 99, close: 100 },
+      [SESSION_DATES[46]]: { open: 99, high: 99.2, low: 93, close: 94 },
+    });
+
+    // Nifty is strictly ABOVE EMA44 on winDetect (idx 43), then drops sharply BELOW EMA44 on loseDetect (idx 45)
+    const niftyBars = SESSION_DATES.map((d, idx) => ({
+      date: d,
+      close: idx <= 43 ? 25000 + idx * 10 : 22000,
+    }));
+    const top3SectorsByDate = new Map<string, ReadonlySet<string>>([
+      [winDetect, new Set(['INDUSTRIALS', 'IT', 'PHARMA'])],
+      [loseDetect, new Set(['IT', 'PHARMA', 'AUTO'])],
+    ]);
+
+    const baseParams = {
+      snapshotsByDate: {
+        [winDetect]: [makeSnapshot('PASS_ALL', 'TIER_2_ACCUMULATION', 100, 100)],
+        [loseDetect]: [makeSnapshot('FAIL_REGIME', 'TIER_2_ACCUMULATION', 100, 100)],
+      },
+      swingRadarItems: [],
+      historyBySymbol: new Map([
+        ['PASS_ALL', winBars],
+        ['FAIL_REGIME', loseBars],
+      ]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+    };
+
+    const withoutFilters = buildRadarLogbook(baseParams);
+    const withFilters = buildRadarLogbook({
+      ...baseParams,
+      niftyBars,
+      top3SectorsByDate,
+    });
+
+    // Zero mutation of live summary counts/totals & shadowExits
+    assert.deepEqual(withFilters.summary, withoutFilters.summary);
+    assert.deepEqual(withFilters.shadowExitSummary, withoutFilters.shadowExitSummary);
+
+    const passRow = withFilters.rows.find((r) => r.symbol === 'PASS_ALL');
+    const failRow = withFilters.rows.find((r) => r.symbol === 'FAIL_REGIME');
+    assert.deepEqual(passRow?.shadowFilterTags, {
+      niftyAboveEma44: true,
+      inTop3Sector: true,
+      regimeAndSectorPass: true,
+    });
+    assert.deepEqual(failRow?.shadowFilterTags, {
+      niftyAboveEma44: false,
+      inTop3Sector: false,
+      regimeAndSectorPass: false,
+    });
+
+    const cmp = withFilters.shadowFilterComparison;
+    assert.ok(cmp);
+    assert.equal(cmp.allEntries.sampleSize, 2);
+    assert.equal(cmp.allEntries.resolvedCount, 2);
+    assert.equal(cmp.allEntries.filteredOutCount, 0);
+    assert.equal(cmp.allEntries.winRatePct, 50);
+
+    assert.equal(cmp.niftyGtEma44Only.sampleSize, 1);
+    assert.equal(cmp.niftyGtEma44Only.filteredOutCount, 1);
+    assert.equal(cmp.niftyGtEma44Only.winRatePct, 100);
+    assert.equal(cmp.niftyGtEma44Only.profitFactor, null); // grossLoss === 0
+
+    assert.equal(cmp.top3SectorOnly.sampleSize, 1);
+    assert.equal(cmp.top3SectorOnly.filteredOutCount, 1);
+    assert.equal(cmp.niftyGtEma44AndTop3Sector.sampleSize, 1);
+    assert.equal(cmp.niftyGtEma44AndTop3Sector.filteredOutCount, 1);
+  });
+
+  it('shadowFilterTags: keeps regimeAndSectorPass false when one filter is explicitly false and null when data is missing', () => {
+    const d1 = SESSION_DATES[45];
+    const bars1 = buildBaselineBars('MIXED_ONE', SESSION_DATES, 100, {
+      [d1]: { open: 100, high: 101, low: 99, close: 100 },
+      [SESSION_DATES[46]]: { open: 99, high: 99, low: 92, close: 93 },
+    });
+    const niftyBelow = SESSION_DATES.map((d, idx) => ({
+      date: d,
+      close: idx < 44 ? 25000 : 22000,
+    }));
+
+    const mixedRes = buildRadarLogbook({
+      snapshotsByDate: { [d1]: [makeSnapshot('MIXED_ONE', 'TIER_2_ACCUMULATION', 100, 100)] },
+      swingRadarItems: [],
+      historyBySymbol: new Map([['MIXED_ONE', bars1]]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+      niftyBars: niftyBelow,
+      // top3SectorsByDate intentionally omitted -> inTop3Sector is null
+    });
+
+    const mixedRow = mixedRes.rows.find((r) => r.symbol === 'MIXED_ONE');
+    assert.deepEqual(mixedRow?.shadowFilterTags, {
+      niftyAboveEma44: false,
+      inTop3Sector: null,
+      regimeAndSectorPass: false,
+    });
+    assert.equal(mixedRes.shadowFilterComparison?.top3SectorOnly.sampleSize, null);
+    assert.equal(mixedRes.shadowFilterComparison?.niftyGtEma44Only.sampleSize, 0);
+    assert.equal(mixedRes.shadowFilterComparison?.niftyGtEma44Only.filteredOutCount, 1);
+    assert.equal(mixedRes.shadowFilterComparison?.niftyGtEma44Only.winRatePct, null);
+    assert.equal(mixedRes.shadowFilterComparison?.niftyGtEma44Only.avgReturnPct, null);
+
+    // Insufficient Nifty bars (<44) and missing sector ranks -> strictly null / UNAVAILABLE
+    const missingRes = buildRadarLogbook({
+      snapshotsByDate: { [d1]: [makeSnapshot('MIXED_ONE', 'TIER_2_ACCUMULATION', 100, 100)] },
+      swingRadarItems: [],
+      historyBySymbol: new Map([['MIXED_ONE', bars1]]),
+      screenerBySymbol: new Map(),
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+      niftyBars: SESSION_DATES.slice(-10).map((d) => ({ date: d, close: 25000 })),
+    });
+    const missingRow = missingRes.rows.find((r) => r.symbol === 'MIXED_ONE');
+    assert.deepEqual(missingRow?.shadowFilterTags, {
+      niftyAboveEma44: null,
+      inTop3Sector: null,
+      regimeAndSectorPass: null,
+    });
+    assert.equal(missingRes.shadowFilterComparison?.niftyGtEma44AndTop3Sector.sampleSize, null);
+    assert.equal(missingRes.shadowFilterComparison?.niftyGtEma44AndTop3Sector.filteredOutCount, null);
+    assert.equal(missingRes.shadowFilterComparison?.niftyGtEma44AndTop3Sector.winRatePct, null);
+  });
+
+  it('resolves delivPer, rvol, and avgTurnover20DCr strictly from PIT bar/snapshot rather than current screenerRow or later sessions', () => {
+    const detectDate = SESSION_DATES[43];
+    const triggerDate = SESSION_DATES[44];
+    const bars = buildBaselineBars('PITONLY', SESSION_DATES, 100, {
+      [detectDate]: { open: 103, high: 104.5, low: 102.5, close: 104 },
+      [triggerDate]: { open: 101.2, high: 102.5, low: 100, close: 101.5 },
+      [SESSION_DATES[45]]: { open: 102, high: 112, low: 101, close: 111 },
+    }).map((bar, idx) => {
+      if (idx <= 44) {
+        return {
+          ...bar,
+          volume: idx === 44 ? 250_000 : 100_000,
+          turnoverLacs: 1_200, // 12 Cr
+          delivPer: idx === 44 ? 63.5 : 58,
+        };
+      }
+      // Future sessions have inflated volume, turnover, and low delivery
+      return {
+        ...bar,
+        volume: 900_000,
+        turnoverLacs: 9_000,
+        delivPer: 21,
+      };
+    });
+
+    const missingBars: DailyBhavRow[] = buildBaselineBars('PITMISS', SESSION_DATES, 100, {
+      [detectDate]: { open: 100, high: 101, low: 99, close: 100 },
+    }).map((bar) => ({
+      ...bar,
+      delivPer: null,
+      volume: 0,
+      turnoverLacs: null as unknown as number,
+    }));
+
+    const screenerBySymbol = new Map<string, ScreenerRow>([
+      [
+        'PITONLY',
+        {
+          symbol: 'PITONLY',
+          delivPer: 19,
+          rvol: 8.8,
+          avgTurnover20DCr: 999,
+        } as ScreenerRow,
+      ],
+      [
+        'PITMISS',
+        {
+          symbol: 'PITMISS',
+          delivPer: 77,
+          rvol: 3.3,
+          avgTurnover20DCr: 88,
+        } as ScreenerRow,
+      ],
+    ]);
+
+    const res = buildRadarLogbook({
+      snapshotsByDate: {
+        [detectDate]: [
+          {
+            ...makeSnapshot('PITONLY', 'TIER_2_ACCUMULATION', 100, 100),
+            delivPer: 55,
+            rvol: 1.1,
+            avgTurnover20DCr: 10,
+          },
+          {
+            ...makeSnapshot('PITMISS', 'TIER_2_ACCUMULATION', 100, 100),
+            delivPer: null,
+            rvol: null,
+            avgTurnover20DCr: null,
+          },
+        ],
+      },
+      swingRadarItems: [],
+      historyBySymbol: new Map([
+        ['PITONLY', bars],
+        ['PITMISS', missingBars],
+      ]),
+      screenerBySymbol,
+      fundamentalsBySymbol: new Map(),
+      sessionDates: SESSION_DATES,
+      latestDate: SESSION_DATES[49],
+      maxWaitSessions: 5,
+    });
+
+    const pitOnly = res.rows.find((r) => r.symbol === 'PITONLY');
+    assert.ok(pitOnly);
+    assert.equal(pitOnly.entryTriggerDate, triggerDate);
+    assert.equal(pitOnly.delivPer, 63.5);
+    assert.equal(pitOnly.rvol, 2.5);
+    assert.equal(pitOnly.avgTurnover20DCr, 12);
+
+    const pitMiss = res.rows.find((r) => r.symbol === 'PITMISS');
+    assert.ok(pitMiss);
+    assert.equal(pitMiss.delivPer, null);
+    assert.equal(pitMiss.rvol, null);
+    assert.equal(pitMiss.avgTurnover20DCr, null);
+  });
 });
+
 
 

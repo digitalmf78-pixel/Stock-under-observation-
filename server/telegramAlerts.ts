@@ -64,10 +64,9 @@ export async function sendEntryTriggeredTelegramAlert(
 
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -79,15 +78,16 @@ export async function sendEntryTriggeredTelegramAlert(
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
-
     if (res.ok) {
       sentAlertKeys.add(dedupKey);
       return true;
     }
     return false;
-  } catch {
+  } catch (err) {
+    console.warn(`[telegramAlerts] Entry alert send failed for ${symbol}: ${(err as Error)?.message ?? err}`);
     return false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -130,10 +130,9 @@ export async function sendBrainDailyDigestTelegramAlert(
 
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -144,15 +143,16 @@ export async function sendBrainDailyDigestTelegramAlert(
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
-
     if (res.ok) {
       sentAlertKeys.add(dedupKey);
       return true;
     }
     return false;
-  } catch {
+  } catch (err) {
+    console.warn(`[telegramAlerts] Brain digest send failed for ${sessionDate}: ${(err as Error)?.message ?? err}`);
     return false;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

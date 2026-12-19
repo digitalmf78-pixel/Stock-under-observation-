@@ -344,18 +344,28 @@ function computeStockHistoricalSetupBacktest(params: {
     const e44 = ema44Arr[i];
     if (e21 === null || e44 === null || e21 <= 0 || e44 <= 0) continue;
 
-    const deliv = valid[i].delivPer ?? 0;
+    const deliv =
+      typeof valid[i].delivPer === 'number' && Number.isFinite(valid[i].delivPer)
+        ? valid[i].delivPer
+        : null;
     let avgVol20 = 0;
     let volCount = 0;
     for (let j = i - 20; j < i; j++) {
-      const v = valid[j].volume ?? 0;
-      if (v > 0) {
+      const v = valid[j].volume;
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
         avgVol20 += v;
         volCount += 1;
       }
     }
     avgVol20 = volCount > 0 ? avgVol20 / volCount : 0;
-    const rvolHere = avgVol20 > 0 && (valid[i].volume ?? 0) > 0 ? (valid[i].volume as number) / avgVol20 : 1;
+    const currentVol = valid[i].volume;
+    const rvolHere =
+      avgVol20 > 0 &&
+      typeof currentVol === 'number' &&
+      Number.isFinite(currentVol) &&
+      currentVol > 0
+        ? currentVol / avgVol20
+        : null;
 
     let high35 = 0;
     for (let j = Math.max(0, i - 35); j < i; j++) {
@@ -371,18 +381,22 @@ function computeStockHistoricalSetupBacktest(params: {
         e21 >= e44 * 0.99 &&
         distEma21Pct >= -3.0 &&
         distEma21Pct <= 2.5 &&
+        deliv !== null &&
         deliv >= 50;
     } else if (params.setupType === 'TIGHT_BASE_BREAKOUT') {
       const distHighPct = high35 > 0 ? ((close - high35) / high35) * 100 : -99;
       matched =
         distHighPct >= -4.5 &&
         distHighPct <= 3.5 &&
+        rvolHere !== null &&
         rvolHere >= 1.4 &&
         close > prevClose &&
+        deliv !== null &&
         deliv >= 45;
     } else {
       const distHighPct = high35 > 0 ? ((close - high35) / high35) * 100 : 0;
-      matched = distHighPct <= -8.0 && close >= prevClose && deliv >= 50;
+      matched =
+        distHighPct <= -8.0 && close >= prevClose && deliv !== null && deliv >= 50;
     }
 
     if (matched) {
@@ -934,7 +948,10 @@ export function computeSwingRadarSummary(params: {
         rank,
         total,
         avgRet1m,
-        isLeader: total >= 2 ? rank <= leaderCutoff : entry.ret1m > (nifty1mReturn ?? 0),
+        isLeader:
+          total >= 2
+            ? rank <= leaderCutoff
+            : nifty1mReturn !== null && entry.ret1m > nifty1mReturn,
       });
     });
   }

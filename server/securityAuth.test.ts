@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
+import type { AddressInfo } from 'node:net';
+import { createExpressApp } from '../server.ts';
 import {
   assertProductionSecurityConfig,
   createAdminAuthManager,
@@ -276,6 +278,70 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('requires admin auth on custom footprint thresholds, footprint fundamental refreshes, and advisor chat while allowing default cached scan', async () => {
+    const prevPasscode = process.env.ADMIN_PASSCODE;
+    process.env.ADMIN_PASSCODE = 'FootprintAdvisorSecret!2026';
+
+    const app = await createExpressApp({
+      skipPipelineWarmup: true,
+      serveFrontend: false,
+    });
+    const server = app.listen(0);
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const address = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    try {
+      // Unauthenticated default cached scan (min20=10&min60=5) is permitted
+      const defaultScanRes = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=10&min60=5`);
+      assert.equal(defaultScanRes.status, 200);
+
+      // Unauthenticated custom threshold scan is blocked with 401
+      const customScanBlocked = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=2&min60=1`);
+      assert.equal(customScanBlocked.status, 401);
+
+      // Unauthenticated refresh-fundamentals & advisor chat are blocked with 401
+      const refreshBlocked = await fetch(`${baseUrl}/api/institutional-footprint/refresh-fundamentals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ min20: 10, min60: 5 }),
+      });
+      assert.equal(refreshBlocked.status, 401);
+
+      const chatBlocked = await fetch(`${baseUrl}/api/advisor/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Top setups?' }),
+      });
+      assert.equal(chatBlocked.status, 401);
+
+      // Obtain admin token and confirm custom scan passes auth gate
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: 'FootprintAdvisorSecret!2026' }),
+      });
+      assert.equal(loginRes.status, 200);
+      const loginJson = (await loginRes.json()) as { token?: string };
+      assert.ok(loginJson.token);
+
+      const customScanAuthed = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=2&min60=1`, {
+        headers: { Authorization: `Bearer ${loginJson.token}` },
+      });
+      assert.equal(customScanAuthed.status, 200);
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+      if (prevPasscode === undefined) {
+        delete process.env.ADMIN_PASSCODE;
+      } else {
+        process.env.ADMIN_PASSCODE = prevPasscode;
+      }
+    }
+  });
 });
+
 
 

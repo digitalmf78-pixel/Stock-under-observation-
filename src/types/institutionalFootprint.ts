@@ -84,7 +84,7 @@ export interface AccumulationDistributionMetrics {
 export interface BigPlayerEvidenceResult {
   bulkBlockDealsCount: EpistemologicalField<number>;
   disclosedBuyerSellerNames: EpistemologicalField<string[]>;
-  netDisclosedDealValueCr: EpistemologicalField<number>;
+  netDisclosedDealValueCr: EpistemologicalField<number | null>;
   participantClassificationNote: EpistemologicalField<string>; // Never label unknown as institution
   fnoStatus: EpistemologicalField<FnoParticipationStatus>;
   futuresPriceChangePct: EpistemologicalField<number | null>;
@@ -140,6 +140,8 @@ export interface InstitutionalFootprintRecord {
   };
   eodDate: string;
   companyName: string;
+  /** Verified sector label from provider/fallback sources; null when unavailable. */
+  sector?: string | null;
   /** Current NSE screener tier; NONE when the symbol is not currently in T1/T2/T3. */
   swingTier?: import('./trading.ts').SwingTier;
   actionableBucket: ActionableFootprintBucket;

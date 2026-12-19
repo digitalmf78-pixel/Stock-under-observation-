@@ -10,6 +10,16 @@ import type {
   RadarLogbookSummaryStats,
   RadarLogbookTriggeredCohortStats,
   ScreenerRow,
+  ShadowEma9ExitReason,
+  ShadowEma21ExitReason,
+  ShadowEmaTrailExit,
+  ShadowExitAggregateStats,
+  ShadowExitsComparison,
+  ShadowExitSummary,
+  ShadowFilterBucketStats,
+  ShadowFilterComparison,
+  ShadowFilterTags,
+  ShadowFixedBaselineExit,
   SwingRadarItem,
 } from '../src/types/trading.ts';
 import { evaluateStrongFundamentalGate } from './fundamentalVault.ts';
@@ -55,6 +65,8 @@ export interface BuildRadarLogbookParams {
   maxWaitSessions?: number;
   sourceFilter?: RadarLogbookSourceFilter;
   q?: string;
+  niftyBars?: ReadonlyArray<{ date: string; close: number }>;
+  top3SectorsByDate?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 function round2(n: number): number {
@@ -138,6 +150,21 @@ function computeLocalRvolAtIndex(bars: ReadonlyArray<DailyBhavRow>, idx: number)
   return currVol / (sum / count);
 }
 
+function computeLocalAvgTurnover20DCr(bars: ReadonlyArray<DailyBhavRow>, endIdx: number): number | null {
+  if (endIdx < 0 || bars.length === 0) return null;
+  let sumCr = 0;
+  let count = 0;
+  for (let i = Math.max(0, endIdx - 19); i <= endIdx; i++) {
+    const lacs = bars[i]?.turnoverLacs;
+    if (typeof lacs === 'number' && Number.isFinite(lacs) && lacs >= 0) {
+      sumCr += lacs / 100;
+      count += 1;
+    }
+  }
+  if (count < 5) return null;
+  return round2(sumCr / count);
+}
+
 function buildFallbackRiskPlan(params: {
   anchorPrice: number;
   zoneLow: number;
@@ -206,6 +233,530 @@ function computeCohortTriggeredStats(
   };
 }
 
+const SHADOW_MAX_HOLD_SESSIONS = 21;
+
+function simulateShadowEmaTrailExit<R extends 'EMA9_CLOSE' | 'EMA21_CLOSE'>(params: {
+  bars: ReadonlyArray<DailyBhavRow>;
+  emaSeries: ReadonlyArray<number | null>;
+  closeExitReason: R;
+  triggerIdx: number;
+  startEvalIdx: number;
+  entryTriggerPrice: number;
+  stopLoss: number;
+  target1: number;
+  target2: number;
+}): ShadowEmaTrailExit<R | 'HARD_SL' | 'TIME_EXIT' | 'OPEN' | 'UNAVAILABLE'> {
+  const {
+    bars,
+    emaSeries,
+    closeExitReason,
+    triggerIdx,
+    startEvalIdx,
+    entryTriggerPrice,
+    stopLoss,
+    target1,
+    target2,
+  } = params;
+
+  const endEvalIdx = Math.min(bars.length - 1, triggerIdx + SHADOW_MAX_HOLD_SESSIONS);
+  if (startEvalIdx > endEvalIdx) {
+    const entryEma = emaSeries[triggerIdx] ?? null;
+    if (entryEma === null || !Number.isFinite(entryEma)) {
+      return { returnPct: null, exitSessionOffset: null, whipsawExit: null, exitReason: 'UNAVAILABLE' };
+    }
+    return { returnPct: null, exitSessionOffset: null, whipsawExit: null, exitReason: 'OPEN' };
+  }
+
+  let sawValidEma = false;
+  for (let k = startEvalIdx; k <= endEvalIdx; k++) {
+    const b = bars[k];
+    const bLow = b.low ?? (b.close as number);
+    const bClose = b.close as number;
+    const hitHardSl =
+      k === triggerIdx ? bClose <= stopLoss : bLow <= stopLoss || bClose <= stopLoss;
+    if (hitHardSl) {
+      return {
+        returnPct: round2(((stopLoss - entryTriggerPrice) / entryTriggerPrice) * 100),
+        exitSessionOffset: k - triggerIdx,
+        whipsawExit: false,
+        exitReason: 'HARD_SL',
+      };
+    }
+
+    if (k > triggerIdx) {
+      const emaVal = emaSeries[k] ?? null;
+      if (emaVal !== null && Number.isFinite(emaVal)) {
+        sawValidEma = true;
+        if (bClose < emaVal) {
+          let whipsawExit = false;
+          const lookaheadEnd = Math.min(bars.length - 1, triggerIdx + SHADOW_MAX_HOLD_SESSIONS);
+          for (let m = k + 1; m <= lookaheadEnd; m++) {
+            const mb = bars[m];
+            const mbHigh = mb.high ?? (mb.close as number);
+            if (mbHigh >= target1 || mbHigh >= target2) {
+              whipsawExit = true;
+              break;
+            }
+          }
+          return {
+            returnPct: round2(((bClose - entryTriggerPrice) / entryTriggerPrice) * 100),
+            exitSessionOffset: k - triggerIdx,
+            whipsawExit,
+            exitReason: closeExitReason,
+          };
+        }
+      }
+    }
+  }
+
+  if (!sawValidEma) {
+    return { returnPct: null, exitSessionOffset: null, whipsawExit: null, exitReason: 'UNAVAILABLE' };
+  }
+
+  if (triggerIdx + SHADOW_MAX_HOLD_SESSIONS <= bars.length - 1) {
+    const timeBar = bars[triggerIdx + SHADOW_MAX_HOLD_SESSIONS];
+    return {
+      returnPct: round2((((timeBar.close as number) - entryTriggerPrice) / entryTriggerPrice) * 100),
+      exitSessionOffset: SHADOW_MAX_HOLD_SESSIONS,
+      whipsawExit: false,
+      exitReason: 'TIME_EXIT',
+    };
+  }
+
+  return { returnPct: null, exitSessionOffset: null, whipsawExit: null, exitReason: 'OPEN' };
+}
+
+function emptyShadowExitAggregate(): ShadowExitAggregateStats {
+  return {
+    sampleSize: null,
+    avgReturnPct: null,
+    winRatePct: null,
+    profitFactor: null,
+    avgHoldSessions: null,
+    whipsawCount: null,
+  };
+}
+
+function computeShadowExitAggregate(
+  items: ReadonlyArray<{
+    returnPct: number | null;
+    exitSessionOffset: number | null;
+    whipsawExit?: boolean | null;
+    isResolved: boolean;
+  }>,
+  includeWhipsaw: boolean
+): ShadowExitAggregateStats {
+  const resolved = items.filter(
+    (item) =>
+      item.isResolved &&
+      typeof item.returnPct === 'number' &&
+      Number.isFinite(item.returnPct)
+  );
+  if (resolved.length === 0) return emptyShadowExitAggregate();
+
+  const sampleSize = resolved.length;
+  let sumRet = 0;
+  let wins = 0;
+  let grossProfit = 0;
+  let grossLoss = 0;
+  let holdSum = 0;
+  let holdCount = 0;
+  let whipsawCount = 0;
+
+  for (const item of resolved) {
+    const ret = item.returnPct as number;
+    sumRet += ret;
+    if (ret > 0) {
+      wins += 1;
+      grossProfit += ret;
+    } else if (ret < 0) {
+      grossLoss += Math.abs(ret);
+    }
+    if (typeof item.exitSessionOffset === 'number' && Number.isFinite(item.exitSessionOffset)) {
+      holdSum += item.exitSessionOffset;
+      holdCount += 1;
+    }
+    if (includeWhipsaw && item.whipsawExit === true) {
+      whipsawCount += 1;
+    }
+  }
+
+  return {
+    sampleSize,
+    avgReturnPct: round2(sumRet / sampleSize),
+    winRatePct: round2((wins / sampleSize) * 100),
+    profitFactor: grossLoss > 0 ? round2(grossProfit / grossLoss) : null,
+    avgHoldSessions: holdCount > 0 ? round2(holdSum / holdCount) : null,
+    whipsawCount: includeWhipsaw ? whipsawCount : null,
+  };
+}
+
+function computeShadowExitSummary(entries: ReadonlyArray<RadarLogbookEntry>): ShadowExitSummary {
+  const triggered = entries.filter(
+    (e): e is RadarLogbookEntry & { shadowExits: ShadowExitsComparison } =>
+      e.observationState === 'ENTRY_TRIGGERED' && Boolean(e.shadowExits)
+  );
+
+  const fixedResolvedReasons = new Set(['T2', 'T1', 'SL', 'TIME_EXIT']);
+  const ema9ResolvedReasons = new Set(['HARD_SL', 'EMA9_CLOSE', 'TIME_EXIT']);
+  const ema21ResolvedReasons = new Set(['HARD_SL', 'EMA21_CLOSE', 'TIME_EXIT']);
+
+  return {
+    fixedBaseline: computeShadowExitAggregate(
+      triggered.map((e) => ({
+        returnPct: e.shadowExits.fixedBaseline.returnPct,
+        exitSessionOffset: e.shadowExits.fixedBaseline.exitSessionOffset,
+        isResolved: fixedResolvedReasons.has(e.shadowExits.fixedBaseline.exitReason),
+      })),
+      false
+    ),
+    ema9Trail: computeShadowExitAggregate(
+      triggered.map((e) => ({
+        returnPct: e.shadowExits.ema9Trail.returnPct,
+        exitSessionOffset: e.shadowExits.ema9Trail.exitSessionOffset,
+        whipsawExit: e.shadowExits.ema9Trail.whipsawExit,
+        isResolved: ema9ResolvedReasons.has(e.shadowExits.ema9Trail.exitReason),
+      })),
+      true
+    ),
+    ema21Trail: computeShadowExitAggregate(
+      triggered.map((e) => ({
+        returnPct: e.shadowExits.ema21Trail.returnPct,
+        exitSessionOffset: e.shadowExits.ema21Trail.exitSessionOffset,
+        whipsawExit: e.shadowExits.ema21Trail.whipsawExit,
+        isResolved: ema21ResolvedReasons.has(e.shadowExits.ema21Trail.exitReason),
+      })),
+      true
+    ),
+  };
+}
+
+const SHADOW_FIXED_RESOLVED_REASONS = new Set(['T2', 'T1', 'SL', 'TIME_EXIT']);
+const UNCLASSIFIED_SECTORS = new Set([
+  '',
+  'UNCLASSIFIED',
+  'GENERAL',
+  'UNKNOWN',
+  'N/A',
+  'NA',
+  'OTHER',
+  'OTHERS',
+]);
+const SECTOR_RETURN_LOOKBACK_SESSIONS = 20;
+const SECTOR_MIN_CONSTITUENTS = 3;
+
+function normalizeSectorKey(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase();
+  if (!cleaned || UNCLASSIFIED_SECTORS.has(cleaned)) return null;
+  return cleaned;
+}
+
+function findLatestIdxOnOrBefore(
+  bars: ReadonlyArray<{ date: string }>,
+  targetDate: string
+): number {
+  let lo = 0;
+  let hi = bars.length - 1;
+  let best = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[mid].date <= targetDate) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+function buildNiftyEma44Lookup(
+  rawBars: ReadonlyArray<{ date: string; close: number }> | undefined
+): (entryDate: string) => boolean | null {
+  if (!rawBars || rawBars.length < 44) {
+    return () => null;
+  }
+  const byDate = new Map<string, number>();
+  for (const b of rawBars) {
+    if (
+      b &&
+      typeof b.date === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(b.date) &&
+      typeof b.close === 'number' &&
+      Number.isFinite(b.close) &&
+      b.close > 0
+    ) {
+      byDate.set(b.date, b.close);
+    }
+  }
+  const sorted = Array.from(byDate.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, close]) => ({ date, close }));
+  if (sorted.length < 44) {
+    return () => null;
+  }
+  const ema44Series = calculateEmaSeries(
+    sorted.map((b) => b.close),
+    44
+  );
+
+  return (entryDate: string): boolean | null => {
+    if (!entryDate || !/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) return null;
+    const idx = findLatestIdxOnOrBefore(sorted, entryDate);
+    if (idx < 0) return null;
+    const matched = sorted[idx];
+    const ageDays = diffCalendarDaysIso(matched.date, entryDate);
+    if (ageDays === null || ageDays > 10) return null;
+    const ema44 = ema44Series[idx] ?? null;
+    if (ema44 === null || !Number.isFinite(ema44) || ema44 <= 0) return null;
+    return matched.close > ema44;
+  };
+}
+
+function buildTop3SectorsLookup(params: {
+  historyBySymbol: Map<string, DailyBhavRow[]>;
+  screenerBySymbol: Map<string, ScreenerRow>;
+  overrideByDate?: ReadonlyMap<string, ReadonlySet<string>>;
+}): (entryDate: string) => ReadonlySet<string> | null {
+  if (params.overrideByDate) {
+    const normalizedMap = new Map<string, Set<string>>();
+    for (const [dt, set] of params.overrideByDate.entries()) {
+      const normalized = new Set<string>();
+      for (const s of set) {
+        const key = normalizeSectorKey(s);
+        if (key) normalized.add(key);
+      }
+      normalizedMap.set(dt, normalized);
+    }
+    return (entryDate: string) => normalizedMap.get(entryDate) ?? null;
+  }
+
+  // Lazy point-in-time sector cache computed strictly on or before entryDate from existing EQ history
+  const cleanBySector: Array<{ sectorKey: string; bars: DailyBhavRow[] }> = [];
+  for (const [symRaw, row] of params.screenerBySymbol.entries()) {
+    const sectorKey = normalizeSectorKey(row.providerSector);
+    if (!sectorKey) continue;
+    const sym = symRaw.trim().toUpperCase();
+    const bars = selectCleanEqBars(params.historyBySymbol.get(sym));
+    if (bars.length <= SECTOR_RETURN_LOOKBACK_SESSIONS) continue;
+    cleanBySector.push({ sectorKey, bars });
+  }
+  const cacheByDate = new Map<string, ReadonlySet<string> | null>();
+
+  return (entryDate: string): ReadonlySet<string> | null => {
+    if (!entryDate || !/^\d{4}-\d{2}-\d{2}$/.test(entryDate)) return null;
+    if (cacheByDate.has(entryDate)) {
+      return cacheByDate.get(entryDate) ?? null;
+    }
+    if (cleanBySector.length === 0) {
+      cacheByDate.set(entryDate, null);
+      return null;
+    }
+
+    const aggBySector = new Map<string, { sum: number; count: number }>();
+    for (const item of cleanBySector) {
+      const idx = findLatestIdxOnOrBefore(item.bars, entryDate);
+      if (idx < SECTOR_RETURN_LOOKBACK_SESSIONS) continue;
+      const latest = item.bars[idx];
+      const ageDays = diffCalendarDaysIso(latest.date, entryDate);
+      if (ageDays === null || ageDays > 10) continue;
+      const base = item.bars[idx - SECTOR_RETURN_LOOKBACK_SESSIONS];
+      const latestClose = latest.close;
+      const baseClose = base.close;
+      if (
+        latestClose === null ||
+        baseClose === null ||
+        !Number.isFinite(latestClose) ||
+        !Number.isFinite(baseClose) ||
+        baseClose <= 0
+      ) {
+        continue;
+      }
+      const retPct = ((latestClose - baseClose) / baseClose) * 100;
+      const prev = aggBySector.get(item.sectorKey) ?? { sum: 0, count: 0 };
+      prev.sum += retPct;
+      prev.count += 1;
+      aggBySector.set(item.sectorKey, prev);
+    }
+
+    const ranked: Array<{ sectorKey: string; avgRetPct: number }> = [];
+    for (const [sectorKey, stats] of aggBySector.entries()) {
+      if (stats.count < SECTOR_MIN_CONSTITUENTS) continue;
+      ranked.push({ sectorKey, avgRetPct: stats.sum / stats.count });
+    }
+    if (ranked.length < 3) {
+      cacheByDate.set(entryDate, null);
+      return null;
+    }
+    ranked.sort((a, b) => {
+      if (b.avgRetPct !== a.avgRetPct) return b.avgRetPct - a.avgRetPct;
+      return a.sectorKey.localeCompare(b.sectorKey);
+    });
+    const top3 = new Set(ranked.slice(0, 3).map((r) => r.sectorKey));
+    cacheByDate.set(entryDate, top3);
+    return top3;
+  };
+}
+
+function emptyShadowFilterBucket(): ShadowFilterBucketStats {
+  return {
+    sampleSize: null,
+    resolvedCount: null,
+    winRatePct: null,
+    avgReturnPct: null,
+    profitFactor: null,
+    filteredOutCount: null,
+  };
+}
+
+function isResolvedFixedEntry(entry: RadarLogbookEntry): boolean {
+  const fixed = entry.shadowExits?.fixedBaseline;
+  return (
+    entry.observationState === 'ENTRY_TRIGGERED' &&
+    Boolean(fixed) &&
+    SHADOW_FIXED_RESOLVED_REASONS.has(fixed!.exitReason) &&
+    typeof fixed!.returnPct === 'number' &&
+    Number.isFinite(fixed!.returnPct)
+  );
+}
+
+function computeShadowFilterBucket(
+  resolved: ReadonlyArray<RadarLogbookEntry>,
+  predicate: (entry: RadarLogbookEntry) => boolean | null,
+  isBaseline = false
+): ShadowFilterBucketStats {
+  if (resolved.length === 0) return emptyShadowFilterBucket();
+
+  if (isBaseline) {
+    let sumRet = 0;
+    let wins = 0;
+    let grossProfit = 0;
+    let grossLoss = 0;
+    for (const entry of resolved) {
+      const ret = entry.shadowExits!.fixedBaseline.returnPct as number;
+      sumRet += ret;
+      if (ret > 0) {
+        wins += 1;
+        grossProfit += ret;
+      } else if (ret < 0) {
+        grossLoss += Math.abs(ret);
+      }
+    }
+    return {
+      sampleSize: resolved.length,
+      resolvedCount: resolved.length,
+      winRatePct: round2((wins / resolved.length) * 100),
+      avgReturnPct: round2(sumRet / resolved.length),
+      profitFactor: grossLoss > 0 ? round2(grossProfit / grossLoss) : null,
+      filteredOutCount: 0,
+    };
+  }
+
+  let knownCount = 0;
+  let filteredOutCount = 0;
+  const passed: RadarLogbookEntry[] = [];
+  for (const entry of resolved) {
+    const decision = predicate(entry);
+    if (decision === null) continue;
+    knownCount += 1;
+    if (decision === true) passed.push(entry);
+    else filteredOutCount += 1;
+  }
+
+  if (knownCount === 0) return emptyShadowFilterBucket();
+  if (passed.length === 0) {
+    return {
+      sampleSize: 0,
+      resolvedCount: 0,
+      winRatePct: null,
+      avgReturnPct: null,
+      profitFactor: null,
+      filteredOutCount,
+    };
+  }
+
+  let sumRet = 0;
+  let wins = 0;
+  let grossProfit = 0;
+  let grossLoss = 0;
+  for (const entry of passed) {
+    const ret = entry.shadowExits!.fixedBaseline.returnPct as number;
+    sumRet += ret;
+    if (ret > 0) {
+      wins += 1;
+      grossProfit += ret;
+    } else if (ret < 0) {
+      grossLoss += Math.abs(ret);
+    }
+  }
+
+  return {
+    sampleSize: passed.length,
+    resolvedCount: passed.length,
+    winRatePct: round2((wins / passed.length) * 100),
+    avgReturnPct: round2(sumRet / passed.length),
+    profitFactor: grossLoss > 0 ? round2(grossProfit / grossLoss) : null,
+    filteredOutCount,
+  };
+}
+
+function attachShadowFilterTagsAndBuildComparison(params: {
+  entries: RadarLogbookEntry[];
+  historyBySymbol: Map<string, DailyBhavRow[]>;
+  screenerBySymbol: Map<string, ScreenerRow>;
+  niftyBars?: ReadonlyArray<{ date: string; close: number }>;
+  top3SectorsByDate?: ReadonlyMap<string, ReadonlySet<string>>;
+}): ShadowFilterComparison {
+  const getNiftyAboveEma44 = buildNiftyEma44Lookup(params.niftyBars);
+  const getTop3Sectors = buildTop3SectorsLookup({
+    historyBySymbol: params.historyBySymbol,
+    screenerBySymbol: params.screenerBySymbol,
+    overrideByDate: params.top3SectorsByDate,
+  });
+
+  const resolved: RadarLogbookEntry[] = [];
+  for (const entry of params.entries) {
+    if (!isResolvedFixedEntry(entry)) continue;
+    const entryDate = entry.entryTriggerDate || '';
+    const niftyAboveEma44 = getNiftyAboveEma44(entryDate);
+    const sectorKey = normalizeSectorKey(entry.sector);
+    const top3Set = sectorKey ? getTop3Sectors(entryDate) : null;
+    const inTop3Sector =
+      sectorKey && top3Set !== null ? top3Set.has(sectorKey) : null;
+    const regimeAndSectorPass: boolean | null =
+      niftyAboveEma44 === true && inTop3Sector === true
+        ? true
+        : niftyAboveEma44 === false || inTop3Sector === false
+          ? false
+          : null;
+
+    const tags: ShadowFilterTags = {
+      niftyAboveEma44,
+      inTop3Sector,
+      regimeAndSectorPass,
+    };
+    entry.shadowFilterTags = tags;
+    resolved.push(entry);
+  }
+
+  return {
+    allEntries: computeShadowFilterBucket(resolved, () => true, true),
+    niftyGtEma44Only: computeShadowFilterBucket(
+      resolved,
+      (e) => e.shadowFilterTags?.niftyAboveEma44 ?? null
+    ),
+    top3SectorOnly: computeShadowFilterBucket(
+      resolved,
+      (e) => e.shadowFilterTags?.inTop3Sector ?? null
+    ),
+    niftyGtEma44AndTop3Sector: computeShadowFilterBucket(
+      resolved,
+      (e) => e.shadowFilterTags?.regimeAndSectorPass ?? null
+    ),
+  };
+}
+
 interface CampaignSpec {
   symbol: string;
   campaignNumber: number;
@@ -231,6 +782,7 @@ function evaluateCampaign(params: {
   gate: { status: RadarLogbookEntry['fundamentalStatus']; summary: string };
   windowEndDate: string;
   maxWaitSessions: number;
+  symbolSnapshotsByDate?: ReadonlyMap<string, StoredT1T2SnapshotEntry>;
 }): EvaluatedCampaign | null {
   const { spec, bars, screenerRow, fund, gate, windowEndDate, maxWaitSessions } = params;
   const sym = spec.symbol;
@@ -489,9 +1041,10 @@ function evaluateCampaign(params: {
       const touchedZone = bLow <= plannedEntryZone.high && bHigh >= plannedEntryZone.low;
       if (touchedZone && bClose > stopLoss && bClose >= plannedEntryZone.low * 0.995) {
         const range = bHigh - bLow;
-        const bClv = range > 0 ? (bClose - bLow) / range : 0.5;
+        const bClv = range > 0 ? (bClose - bLow) / range : null;
         const hasBounceConfirm =
-          bClose >= bOpen || bClv >= 0.45 || bClose >= prevBarClose;
+          range > 0 &&
+          (bClose >= bOpen || (bClv !== null && bClv >= 0.45) || bClose >= prevBarClose);
         if (hasBounceConfirm) {
           observationState = 'ENTRY_TRIGGERED';
           entryTriggerDate = b.date;
@@ -536,6 +1089,10 @@ function evaluateCampaign(params: {
   let t2HitDate: string | null = null;
   let slHit = false;
   let slHitDate: string | null = null;
+  let slBarIdx = -1;
+  let t2BarIdx = -1;
+  let trailedStopBarIdx = -1;
+  let shadowExits: ShadowExitsComparison | undefined;
 
   const latestClosePrice = round2(latestBar.close as number);
 
@@ -569,6 +1126,7 @@ function evaluateCampaign(params: {
         if (hitSlHere) {
           slHit = true;
           slHitDate = b.date;
+          slBarIdx = k;
           resolvedDate = b.date;
           break;
         }
@@ -583,12 +1141,14 @@ function evaluateCampaign(params: {
         if (bHigh >= target2 && k >= t1BarIdx) {
           t2Hit = true;
           t2HitDate = b.date;
+          t2BarIdx = k;
           resolvedDate = b.date;
           break;
         }
         // After T1 hit on an earlier session, trailing SL rests at Entry Cost
         if (k > t1BarIdx && bLow <= entryTriggerPrice) {
           trailedStopHit = true;
+          trailedStopBarIdx = k;
           resolvedDate = b.date;
           break;
         }
@@ -626,6 +1186,83 @@ function evaluateCampaign(params: {
     if (cumulativeReturnPct > 0) profitLossStatus = 'PROFIT';
     else if (cumulativeReturnPct < 0) profitLossStatus = 'LOSS';
     else profitLossStatus = 'BREAKEVEN';
+
+    // Non-blocking Shadow Exit Comparison (Fixed T1/T2 vs 9 EMA Close vs 21 EMA Close)
+    let fixedBaseline: ShadowFixedBaselineExit;
+    if (slHit && !t1Hit) {
+      fixedBaseline = {
+        returnPct: cumulativeReturnPct,
+        exitSessionOffset: slBarIdx >= triggerIdx ? slBarIdx - triggerIdx : null,
+        exitReason: 'SL',
+      };
+    } else if (t2Hit) {
+      fixedBaseline = {
+        returnPct: cumulativeReturnPct,
+        exitSessionOffset: t2BarIdx >= triggerIdx ? t2BarIdx - triggerIdx : null,
+        exitReason: 'T2',
+      };
+    } else if (t1Hit && trailedStopHit) {
+      fixedBaseline = {
+        returnPct: cumulativeReturnPct,
+        exitSessionOffset: trailedStopBarIdx >= triggerIdx ? trailedStopBarIdx - triggerIdx : null,
+        exitReason: 'T1',
+      };
+    } else if (t1Hit) {
+      fixedBaseline = {
+        returnPct: cumulativeReturnPct,
+        exitSessionOffset: t1BarIdx >= triggerIdx ? t1BarIdx - triggerIdx : null,
+        exitReason: 'T1',
+      };
+    } else if (sessionsSinceTriggered >= SHADOW_MAX_HOLD_SESSIONS) {
+      const timeBar = bars[triggerIdx + SHADOW_MAX_HOLD_SESSIONS];
+      fixedBaseline = {
+        returnPct: round2((((timeBar.close as number) - entryTriggerPrice) / entryTriggerPrice) * 100),
+        exitSessionOffset: SHADOW_MAX_HOLD_SESSIONS,
+        exitReason: 'TIME_EXIT',
+      };
+    } else {
+      fixedBaseline = {
+        returnPct: null,
+        exitSessionOffset: null,
+        exitReason: 'OPEN',
+      };
+    }
+
+    const allCloses = bars.map((b) => b.close as number);
+    const ema9Series = allCloses.length >= 9 ? calculateEmaSeries(allCloses, 9) : [];
+    const ema21FullSeries = allCloses.length >= 21 ? calculateEmaSeries(allCloses, 21) : [];
+
+    const ema9Trail: ShadowEmaTrailExit<ShadowEma9ExitReason> =
+      allCloses.length < 9
+        ? { returnPct: null, exitSessionOffset: null, whipsawExit: null, exitReason: 'UNAVAILABLE' }
+        : simulateShadowEmaTrailExit({
+            bars,
+            emaSeries: ema9Series,
+            closeExitReason: 'EMA9_CLOSE',
+            triggerIdx,
+            startEvalIdx,
+            entryTriggerPrice,
+            stopLoss,
+            target1,
+            target2,
+          });
+
+    const ema21Trail: ShadowEmaTrailExit<ShadowEma21ExitReason> =
+      allCloses.length < 21
+        ? { returnPct: null, exitSessionOffset: null, whipsawExit: null, exitReason: 'UNAVAILABLE' }
+        : simulateShadowEmaTrailExit({
+            bars,
+            emaSeries: ema21FullSeries,
+            closeExitReason: 'EMA21_CLOSE',
+            triggerIdx,
+            startEvalIdx,
+            entryTriggerPrice,
+            stopLoss,
+            target1,
+            target2,
+          });
+
+    shadowExits = { fixedBaseline, ema9Trail, ema21Trail };
   }
 
   let outcomeBadge: RadarLogbookEntry['outcomeBadge'];
@@ -656,6 +1293,29 @@ function evaluateCampaign(params: {
     : spec.bestTier === 'TIER_1_READY'
       ? 'T1_READY'
       : 'T2_ACCUMULATION';
+
+  const pitIdx = triggerIdx ?? detectIdx;
+  const pitBar = bars[pitIdx];
+  const pitDate = pitBar.date;
+  const pitSnap =
+    params.symbolSnapshotsByDate?.get(pitDate) ??
+    (pitDate === detectBar.date ? snap : null);
+  const isPitLatestSession = Boolean(windowEndDate && pitDate === windowEndDate);
+
+  const pitDelivPer =
+    typeof pitBar.delivPer === 'number' && Number.isFinite(pitBar.delivPer)
+      ? round2(pitBar.delivPer)
+      : (pitSnap?.delivPer ?? (isPitLatestSession ? (srItem?.delivPer ?? null) : null));
+  const localPitRvol = computeLocalRvolAtIndex(bars, pitIdx);
+  const pitRvol =
+    localPitRvol !== null
+      ? round2(localPitRvol)
+      : (pitSnap?.rvol ?? (isPitLatestSession ? (srItem?.rvol ?? null) : null));
+  const localPitTurnover = computeLocalAvgTurnover20DCr(bars, pitIdx);
+  const pitAvgTurnover20DCr =
+    localPitTurnover !== null
+      ? localPitTurnover
+      : (pitSnap?.avgTurnover20DCr ?? (isPitLatestSession ? (srItem?.avgTurnover20DCr ?? null) : null));
 
   return {
     resolvedDate,
@@ -712,16 +1372,13 @@ function evaluateCampaign(params: {
       slHit,
       slHitDate,
       outcomeBadge,
-      delivPer: srItem?.delivPer ?? latestSnap?.delivPer ?? screenerRow?.delivPer ?? null,
-      rvol: srItem?.rvol ?? latestSnap?.rvol ?? screenerRow?.rvol ?? null,
-      avgTurnover20DCr:
-        srItem?.avgTurnover20DCr ??
-        latestSnap?.avgTurnover20DCr ??
-        screenerRow?.avgTurnover20DCr ??
-        null,
+      delivPer: pitDelivPer,
+      rvol: pitRvol,
+      avgTurnover20DCr: pitAvgTurnover20DCr,
       ema21: ema21 !== null ? round2(ema21) : null,
       ema44: ema44 !== null ? round2(ema44) : null,
       stateReason,
+      ...(shadowExits ? { shadowExits } : {}),
     },
   };
 }
@@ -819,6 +1476,7 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
 
     // Build chronological non-overlapping campaigns per symbol
     const apps = [...rec.appearances].sort((a, b) => a.date.localeCompare(b.date));
+    const symbolSnapshotsByDate = new Map(apps.map((a) => [a.date, a.snapshot]));
     const symbolCampaigns: RadarLogbookEntry[] = [];
 
     if (apps.length === 0 && srItem && windowEndDate) {
@@ -839,6 +1497,7 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
         gate,
         windowEndDate,
         maxWaitSessions,
+        symbolSnapshotsByDate,
       });
       if (evaluated) symbolCampaigns.push(evaluated.entry);
     } else if (apps.length > 0) {
@@ -866,6 +1525,7 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
           gate,
           windowEndDate,
           maxWaitSessions,
+          symbolSnapshotsByDate,
         });
         if (!provisional) break;
 
@@ -919,6 +1579,7 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
           gate,
           windowEndDate,
           maxWaitSessions,
+          symbolSnapshotsByDate,
         });
         if (finalized) {
           symbolCampaigns.push(finalized.entry);
@@ -944,6 +1605,7 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
             gate,
             windowEndDate,
             maxWaitSessions,
+            symbolSnapshotsByDate,
           });
           if (freshToday) symbolCampaigns.push(freshToday.entry);
         }
@@ -1002,7 +1664,12 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
     const aT1 = a.swingTier === 'TIER_1_READY' ? 0 : 1;
     const bT1 = b.swingTier === 'TIER_1_READY' ? 0 : 1;
     if (aT1 !== bT1) return aT1 - bT1;
-    return (b.delivPer ?? 0) - (a.delivPer ?? 0);
+    const aDeliv = a.delivPer;
+    const bDeliv = b.delivPer;
+    if (aDeliv === null && bDeliv === null) return 0;
+    if (aDeliv === null) return 1;
+    if (bDeliv === null) return -1;
+    return bDeliv - aDeliv;
   });
 
   const triggeredStats = computeCohortTriggeredStats(filtered);
@@ -1051,8 +1718,19 @@ export function buildRadarLogbook(params: BuildRadarLogbookParams): RadarLogbook
     strongPassStats,
   };
 
+  const shadowExitSummary = computeShadowExitSummary(filtered);
+  const shadowFilterComparison = attachShadowFilterTagsAndBuildComparison({
+    entries: filtered,
+    historyBySymbol: params.historyBySymbol,
+    screenerBySymbol: params.screenerBySymbol,
+    niftyBars: params.niftyBars,
+    top3SectorsByDate: params.top3SectorsByDate,
+  });
+
   return {
     summary,
+    shadowExitSummary,
+    shadowFilterComparison,
     rows: filtered,
   };
 }

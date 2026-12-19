@@ -12,6 +12,11 @@ import type { InstitutionalFootprintScanResponse } from '../src/types/institutio
 import type { BulkBlockDealItem } from '../src/types/trading.ts';
 import { atomicWriteJsonSync } from './filePersistence.ts';
 import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
+import {
+  computeNetBulkValueCrAsOfDate,
+  computeOhlcRangeRatio10to40,
+  type MinimalOhlcBar,
+} from './pitAuditHelpers.ts';
 
 export const DEFAULT_BRAIN_DIR = path.join(process.cwd(), 'data', 'research', 'brain');
 const MAX_ROLLING_HISTORY = 30;
@@ -165,23 +170,50 @@ export type StrategyDiscoveryHypothesisStatus =
   | 'INSUFFICIENT_DATA'
   | 'CANDIDATE_READY';
 
+export interface OhlcVcpShadowComparison {
+  zoneSpreadRuleCount: number;
+  zoneSpreadRuleResolved: number;
+  zoneSpreadRuleWinRatePct: number | null;
+  rangeRatioRuleCount: number;
+  rangeRatioRuleResolved: number;
+  rangeRatioRuleWinRatePct: number | null;
+  rangeRatioNonNullCount: number;
+}
+
 export interface ProposedStrategy {
   id:
     | 'HIGH_DELIVERY_ACCUMULATION'
     | 'LOW_BETA_DEFENSIVE_ROTATION'
-    | 'VOLATILITY_CONTRACTION_TIGHT_BASE';
+    | 'VOLATILITY_CONTRACTION_TIGHT_BASE'
+    | 'EMA44_PULLBACK_60D_DELIVERY'
+    | 'VCP_CONTRACTION_RVOL';
   name: string;
   ruleSummary: string;
   sampleSize: number;
   resolvedSampleSize: number;
   winRatePct: number | null;
+  profitFactor?: number | null;
+  avgReturnPct?: number | null;
+  slHitRatePct?: number | null;
+  t2HitCount?: number;
+  ohlcVcpComparison?: OhlcVcpShadowComparison;
   status: StrategyDiscoveryHypothesisStatus;
   matchingSymbols: string[];
   rationale: string;
 }
 
+export const STRATEGY_DISCOVERY_RULES_VERSION = 2;
+export const EXPECTED_STRATEGY_DISCOVERY_IDS = [
+  'HIGH_DELIVERY_ACCUMULATION',
+  'LOW_BETA_DEFENSIVE_ROTATION',
+  'VOLATILITY_CONTRACTION_TIGHT_BASE',
+  'EMA44_PULLBACK_60D_DELIVERY',
+  'VCP_CONTRACTION_RVOL',
+] as const;
+
 export interface StrategyDiscoveryDeskSnapshot {
   department: 'strategyDiscoveryDesk';
+  rulesVersion?: number;
   lastProcessedSessionDate: string | null;
   lastUpdatedUtc: string;
   sessionsProcessed: number;
@@ -216,6 +248,7 @@ export interface BrainDeskInputs {
   liveSectorSnapshot: LiveSectorRotationResponse | null;
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
+  historyBySymbol?: ReadonlyMap<string, ReadonlyArray<MinimalOhlcBar>>;
 }
 
 function round1(val: number): number {
@@ -228,6 +261,35 @@ function round2(val: number): number {
 
 function finiteOrNull(val: unknown): number | null {
   return typeof val === 'number' && Number.isFinite(val) ? val : null;
+}
+
+function compareNullableDesc(a: number | null, b: number | null): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return b - a;
+}
+
+export function computeSignedBulkDealValueCr(deal: BulkBlockDealItem): number | null {
+  const qty = finiteOrNull(deal.quantity);
+  const price = finiteOrNull(deal.tradePrice);
+  const computedCr = qty !== null && price !== null ? (qty * price) / 1e7 : null;
+  const rawCr = computedCr ?? finiteOrNull(deal.valueCr);
+  if (rawCr === null) return null;
+  const side = String(deal.buySell || '').trim().toUpperCase();
+  if (side === 'BUY') return rawCr;
+  if (side === 'SELL') return -rawCr;
+  return null;
+}
+
+export function hasCurrentStrategyDiscoveryRules(
+  snapshot: Partial<StrategyDiscoveryDeskSnapshot> | null | undefined
+): boolean {
+  if (!snapshot) return false;
+  if (snapshot.rulesVersion !== STRATEGY_DISCOVERY_RULES_VERSION) return false;
+  if (!Array.isArray(snapshot.proposedStrategies)) return false;
+  const presentIds = new Set(snapshot.proposedStrategies.map((s) => s?.id));
+  return EXPECTED_STRATEGY_DISCOVERY_IDS.every((id) => presentIds.has(id));
 }
 
 export function getBrainDeskFilePath(
@@ -243,7 +305,8 @@ function readDeskJson<T>(filePath: string): T | null {
     const raw = fs.readFileSync(filePath, 'utf-8');
     const parsed = JSON.parse(raw) as T;
     return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
+  } catch (err) {
+    console.warn(`[brainDepartments] Failed to read ${path.basename(filePath)}: ${(err as Error)?.message ?? err}`);
     return null;
   }
 }
@@ -428,13 +491,11 @@ export function runInstitutionalDesk(params: {
     if (deal.date && (!latestBulkDealDate || deal.date > latestBulkDealDate)) {
       latestBulkDealDate = deal.date;
     }
-    const qty = finiteOrNull(deal.quantity);
-    const price = finiteOrNull(deal.tradePrice);
-    if (qty !== null && price !== null) {
-      const valueCr = (qty * price) / 1e7;
+    const signedCr = computeSignedBulkDealValueCr(deal);
+    if (signedCr !== null) {
       sawValue = true;
-      if (String(deal.buySell || '').toUpperCase() === 'BUY') buySumCr += valueCr;
-      else if (String(deal.buySell || '').toUpperCase() === 'SELL') sellSumCr += valueCr;
+      if (signedCr > 0) buySumCr += signedCr;
+      else if (signedCr < 0) sellSumCr += Math.abs(signedCr);
     }
   }
 
@@ -759,7 +820,7 @@ export function runSectorWatchDesk(params: {
   let feedAsOf: string | null = null;
   let entries: SectorWatchEntry[] = [];
 
-  if (params.liveSectorSnapshot && params.liveSectorSnapshot.items.length > 0) {
+  if (params.liveSectorSnapshot?.available && params.liveSectorSnapshot.items.length > 0) {
     feedSource = 'LIVE_DAMPED';
     feedAsOf = params.liveSectorSnapshot.fetchedAtUtc || null;
     entries = params.liveSectorSnapshot.items.map((item) => {
@@ -792,7 +853,7 @@ export function runSectorWatchDesk(params: {
 
   const sorted = entries
     .slice()
-    .sort((a, b) => (b.primaryChangePct ?? -999) - (a.primaryChangePct ?? -999));
+    .sort((a, b) => compareNullableDesc(a.primaryChangePct, b.primaryChangePct));
   const topSectors = sorted.slice(0, 4);
   const laggingSectors = sorted.slice(-4).reverse();
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
@@ -857,6 +918,8 @@ function normalizeSectorKey(sector: string | null | undefined): string {
   return (sector || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 }
 
+const OHLC_VCP_RANGE_RATIO_MAX = 0.85;
+
 function evaluateHypothesisOutcome(
   matchedRows: ReadonlyArray<RadarLogbookResponse['rows'][number]>,
   extraUnresolvedCount = 0
@@ -864,18 +927,41 @@ function evaluateHypothesisOutcome(
   sampleSize: number;
   resolvedSampleSize: number;
   winRatePct: number | null;
+  profitFactor: number | null;
+  avgReturnPct: number | null;
+  slHitRatePct: number | null;
+  t2HitCount: number;
   status: StrategyDiscoveryHypothesisStatus;
   wins: number;
 } {
   const sampleSize = matchedRows.length + extraUnresolvedCount;
-  const resolved = matchedRows.filter(
-    (r) => r.t1Hit || r.t2Hit || r.slHit || r.observationState === 'INVALIDATED'
-  );
+  const resolved = matchedRows.filter((r) => r.t1Hit || r.t2Hit || r.slHit);
   const wins = resolved.filter((r) => r.t1Hit || r.t2Hit).length;
+  const slHits = resolved.filter((r) => r.slHit && !r.t1Hit).length;
+  const t2HitCount = resolved.filter((r) => r.t2Hit).length;
   const resolvedSampleSize = resolved.length;
-  const winRatePct =
-    resolvedSampleSize >= DISCOVERY_MIN_SAMPLE
-      ? round1((wins / resolvedSampleSize) * 100)
+  const hasMinSample = resolvedSampleSize >= DISCOVERY_MIN_SAMPLE;
+  const winRatePct = hasMinSample
+    ? round1((wins / resolvedSampleSize) * 100)
+    : null;
+  const slHitRatePct = hasMinSample
+    ? round1((slHits / resolvedSampleSize) * 100)
+    : null;
+
+  const returnValues = resolved
+    .map((r) => finiteOrNull(r.cumulativeReturnPct))
+    .filter((v): v is number => v !== null);
+  const avgReturnPct =
+    hasMinSample && returnValues.length > 0
+      ? round2(returnValues.reduce((sum, v) => sum + v, 0) / returnValues.length)
+      : null;
+  const grossWin = returnValues.filter((v) => v > 0).reduce((sum, v) => sum + v, 0);
+  const grossLoss = Math.abs(
+    returnValues.filter((v) => v < 0).reduce((sum, v) => sum + v, 0)
+  );
+  const profitFactor =
+    hasMinSample && returnValues.length > 0 && grossLoss > 0
+      ? round2(grossWin / grossLoss)
       : null;
 
   let status: StrategyDiscoveryHypothesisStatus;
@@ -891,7 +977,17 @@ function evaluateHypothesisOutcome(
     status = 'SHADOW_TESTING';
   }
 
-  return { sampleSize, resolvedSampleSize, winRatePct, status, wins };
+  return {
+    sampleSize,
+    resolvedSampleSize,
+    winRatePct,
+    profitFactor,
+    avgReturnPct,
+    slHitRatePct,
+    t2HitCount,
+    status,
+    wins,
+  };
 }
 
 export function runStrategyDiscoveryDesk(params: {
@@ -904,6 +1000,7 @@ export function runStrategyDiscoveryDesk(params: {
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   radar: RadarLogbookDeskSnapshot;
   volatility: VolatilityBreakoutDeskSnapshot;
+  historyBySymbol?: ReadonlyMap<string, ReadonlyArray<MinimalOhlcBar>>;
   force?: boolean;
   brainDir?: string;
 }): { snapshot: StrategyDiscoveryDeskSnapshot; skippedAsDuplicate: boolean } {
@@ -916,7 +1013,8 @@ export function runStrategyDiscoveryDesk(params: {
     !params.force &&
     existing &&
     sessionDate &&
-    existing.lastProcessedSessionDate === sessionDate
+    existing.lastProcessedSessionDate === sessionDate &&
+    hasCurrentStrategyDiscoveryRules(existing)
   ) {
     return { snapshot: existing, skippedAsDuplicate: true };
   }
@@ -986,7 +1084,7 @@ export function runStrategyDiscoveryDesk(params: {
   const rankedSectors = sectorMetrics
     .filter((s) => s.changePct !== null)
     .slice()
-    .sort((a, b) => (b.changePct ?? -999) - (a.changePct ?? -999));
+    .sort((a, b) => compareNullableDesc(a.changePct, b.changePct));
   const topQuartileCount =
     rankedSectors.length > 0 ? Math.max(1, Math.ceil(rankedSectors.length / 4)) : 0;
   const topQuartileKeys = new Set(
@@ -1007,21 +1105,22 @@ export function runStrategyDiscoveryDesk(params: {
     : [];
   const outperformingDefensiveKeys = new Set(outperformingDefensiveSectors.map((s) => s.key));
 
-  // Institutional/bulk accumulation support lookup
-  const netBulkBySymbol = new Map<string, number>();
-  for (const deal of params.bulkDeals) {
-    const sym = (deal.symbol || '').trim().toUpperCase();
-    const val = finiteOrNull(deal.valueCr);
-    if (!sym || val === null) continue;
-    const signed = deal.buySell === 'BUY' ? val : deal.buySell === 'SELL' ? -val : 0;
-    netBulkBySymbol.set(sym, (netBulkBySymbol.get(sym) ?? 0) + signed);
-  }
+  const footprintAsOfDate = (params.footprint?.asOfDate || sessionDate || '').trim();
+  const isSameDaySession = (cutoffDate: string | null): boolean =>
+    Boolean(sessionDate && cutoffDate && cutoffDate === sessionDate);
+  const isSameDayFootprint = (cutoffDate: string | null): boolean =>
+    Boolean(footprintAsOfDate && cutoffDate && cutoffDate === footprintAsOfDate);
 
   const footprintAccSymbols = new Set<string>();
   const footprintContractionSymbols = new Set<string>();
+  const footprintBySymbol = new Map<
+    string,
+    InstitutionalFootprintScanResponse['records'][number]
+  >();
   for (const rec of params.footprint?.records ?? []) {
     const sym = (rec.symbol || '').trim().toUpperCase();
     if (!sym) continue;
+    footprintBySymbol.set(sym, rec);
     if (
       rec.actionableBucket === 'EARLY_ACCUMULATION' ||
       rec.actionableBucket === 'CONFIRMED_SWING' ||
@@ -1041,13 +1140,54 @@ export function runStrategyDiscoveryDesk(params: {
 
   const rows = Array.isArray(params.logbook.rows) ? params.logbook.rows : [];
 
-  // Hypothesis A: High-Delivery Accumulation
+  // Point-in-time rangeRatio10to40 lookup strictly <= row cutoff date (entryTriggerDate ?? radarDetectedDate)
+  const rangeRatioByRow = new Map<RadarLogbookResponse['rows'][number], number | null>();
+  for (const row of rows) {
+    const sym = (row.symbol || '').trim().toUpperCase();
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
+    const bars = params.historyBySymbol?.get(sym);
+    rangeRatioByRow.set(row, computeOhlcRangeRatio10to40(bars, cutoffDate));
+  }
+
+  const buildOhlcVcpComparison = (
+    zoneRows: ReadonlyArray<RadarLogbookResponse['rows'][number]>,
+    rangeRatioRows: ReadonlyArray<RadarLogbookResponse['rows'][number]>,
+    candidatePool: ReadonlyArray<RadarLogbookResponse['rows'][number]>
+  ): OhlcVcpShadowComparison => {
+    const zoneOut = evaluateHypothesisOutcome(zoneRows);
+    const rrOut = evaluateHypothesisOutcome(rangeRatioRows);
+    const rangeRatioNonNullCount = candidatePool.filter(
+      (r) => rangeRatioByRow.get(r) !== null && rangeRatioByRow.get(r) !== undefined
+    ).length;
+    return {
+      zoneSpreadRuleCount: zoneRows.length,
+      zoneSpreadRuleResolved: zoneOut.resolvedSampleSize,
+      zoneSpreadRuleWinRatePct: zoneOut.winRatePct,
+      rangeRatioRuleCount: rangeRatioRows.length,
+      rangeRatioRuleResolved: rrOut.resolvedSampleSize,
+      rangeRatioRuleWinRatePct: rrOut.winRatePct,
+      rangeRatioNonNullCount,
+    };
+  };
+
+  // Hypothesis A: High-Delivery Accumulation (PIT-only: never backfill historical 21D trades from current-session footprint or sector feeds)
   const highDeliveryRows = rows.filter((row) => {
     const sym = (row.symbol || '').trim().toUpperCase();
     const deliv = finiteOrNull(row.delivPer);
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
+    const pitNetBulkCr = computeNetBulkValueCrAsOfDate(
+      params.bulkDeals,
+      sym,
+      cutoffDate,
+      computeSignedBulkDealValueCr
+    );
+    const fpSupportsPit = isSameDayFootprint(cutoffDate) && footprintAccSymbols.has(sym);
     const hasInstitutionalSupport =
-      (netBulkBySymbol.get(sym) ?? 0) > 0 || footprintAccSymbols.has(sym);
-    const inTopSector = topQuartileKeys.has(normalizeSectorKey(row.sector));
+      (pitNetBulkCr !== null && pitNetBulkCr > 0) || fpSupportsPit;
+    const pitInTop3Sector = row.shadowFilterTags?.inTop3Sector ?? null;
+    const inTopSector = isSameDaySession(cutoffDate)
+      ? topQuartileKeys.has(normalizeSectorKey(row.sector))
+      : pitInTop3Sector === true;
     return deliv !== null && deliv >= 65 && hasInstitutionalSupport && inTopSector;
   });
   const highDeliveryOutcome = evaluateHypothesisOutcome(highDeliveryRows);
@@ -1055,36 +1195,57 @@ export function runStrategyDiscoveryDesk(params: {
     new Set(highDeliveryRows.map((r) => r.symbol.trim().toUpperCase()))
   ).slice(0, 8);
 
-  // Hypothesis B: Low-Beta / Defensive Rotation
-  const defensiveRows = isCautiousRegime
-    ? rows.filter((row) => outperformingDefensiveKeys.has(normalizeSectorKey(row.sector)))
-    : [];
+  // Hypothesis B: Low-Beta / Defensive Rotation (PIT-only for historical rows; current sector feeds allowed only for active sessionDate)
+  const defensiveRows = rows.filter((row) => {
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
+    if (isSameDaySession(cutoffDate)) {
+      return isCautiousRegime && outperformingDefensiveKeys.has(normalizeSectorKey(row.sector));
+    }
+    const pitNiftyAboveEma44 = row.shadowFilterTags?.niftyAboveEma44 ?? null;
+    const pitInTop3Sector = row.shadowFilterTags?.inTop3Sector ?? null;
+    return pitNiftyAboveEma44 === false && pitInTop3Sector === true;
+  });
   const defensiveOutcome = evaluateHypothesisOutcome(defensiveRows);
   const defensiveSymbols = Array.from(
     new Set(defensiveRows.map((r) => r.symbol.trim().toUpperCase()))
   ).slice(0, 8);
 
   // Hypothesis C: Volatility Contraction / Tight Base
-  const tightBaseRows = rows.filter((row) => {
+  const isWaitingOrConsolidatingRow = (row: RadarLogbookResponse['rows'][number]): boolean => {
     const sym = (row.symbol || '').trim().toUpperCase();
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
+    return (
+      row.observationState === 'OBSERVING' ||
+      row.entrySetupType === 'CONSOLIDATION_BREAKOUT' ||
+      (isSameDayFootprint(cutoffDate) && footprintContractionSymbols.has(sym))
+    );
+  };
+  const tightBaseRows = rows.filter((row) => {
     const low = finiteOrNull(row.plannedEntryZone?.low);
     const high = finiteOrNull(row.plannedEntryZone?.high);
     const zoneSpreadPct =
       low !== null && high !== null && low > 0 ? ((high - low) / low) * 100 : null;
     const isCompressedRange = zoneSpreadPct !== null && zoneSpreadPct > 0 && zoneSpreadPct <= 3.5;
-    const isWaitingOrConsolidating =
-      row.observationState === 'OBSERVING' ||
-      row.entrySetupType === 'CONSOLIDATION_BREAKOUT' ||
-      footprintContractionSymbols.has(sym);
-    return isCompressedRange && isWaitingOrConsolidating;
+    return isCompressedRange && isWaitingOrConsolidatingRow(row);
   });
+  const tightBaseRangeRatioRows = rows.filter((row) => {
+    const rr = rangeRatioByRow.get(row);
+    return rr !== null && rr !== undefined && rr <= OHLC_VCP_RANGE_RATIO_MAX && isWaitingOrConsolidatingRow(row);
+  });
+  const tightBasePool = rows.filter(isWaitingOrConsolidatingRow);
   const tightBaseRowSymbols = new Set(tightBaseRows.map((r) => r.symbol.trim().toUpperCase()));
-  const extraContractionSymbols = Array.from(footprintContractionSymbols).filter(
-    (sym) => !tightBaseRowSymbols.has(sym)
-  );
+  const extraContractionSymbols =
+    !sessionDate || footprintAsOfDate === sessionDate
+      ? Array.from(footprintContractionSymbols).filter((sym) => !tightBaseRowSymbols.has(sym))
+      : [];
   const tightBaseOutcome = evaluateHypothesisOutcome(
     tightBaseRows,
     extraContractionSymbols.length
+  );
+  const tightBaseComparison = buildOhlcVcpComparison(
+    tightBaseRows,
+    tightBaseRangeRatioRows,
+    tightBasePool
   );
   const tightBaseSymbols = Array.from(
     new Set([
@@ -1093,14 +1254,89 @@ export function runStrategyDiscoveryDesk(params: {
     ])
   ).slice(0, 8);
 
+  // Hypothesis D: EMA44 Pullback + 5D Delivery Discipline (PIT entryTriggerPrice; fallback detectClosePrice only — NEVER latestClosePrice or historical footprint backfill)
+  const ema44PullbackRows = rows.filter((row) => {
+    const sym = (row.symbol || '').trim().toUpperCase();
+    const ema44 = finiteOrNull(row.ema44);
+    const refPrice = finiteOrNull(row.entryTriggerPrice) ?? finiteOrNull(row.detectClosePrice);
+    if (ema44 === null || ema44 <= 0 || refPrice === null || refPrice <= 0) return false;
+    const nearEma44Support = refPrice >= ema44 * 0.98 && refPrice <= ema44 * 1.06;
+    if (!nearEma44Support) return false;
+
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
+    if (isSameDayFootprint(cutoffDate)) {
+      const fp = footprintBySymbol.get(sym);
+      if (fp?.deliveryEligibility) {
+        const avg5D = finiteOrNull(fp.deliveryEligibility.average5D);
+        const has5DHistory =
+          Array.isArray(fp.deliveryEligibility.latestFiveDeliveryPct) &&
+          fp.deliveryEligibility.latestFiveDeliveryPct.length >= 5;
+        return Boolean(
+          fp.deliveryEligibility.passA ||
+            fp.deliveryEligibility.passB ||
+            (has5DHistory && avg5D !== null && avg5D >= 55)
+        );
+      }
+    }
+
+    const deliv = finiteOrNull(row.delivPer);
+    return deliv !== null && deliv >= 55;
+  });
+  const ema44PullbackOutcome = evaluateHypothesisOutcome(ema44PullbackRows);
+  const ema44PullbackSymbols = Array.from(
+    new Set(ema44PullbackRows.map((r) => r.symbol.trim().toUpperCase()))
+  ).slice(0, 8);
+
+  // Hypothesis E: VCP Contraction + RVOL >= 1.5 + Liquidity Context (PIT rvol & turnover; footprint fallback strictly same-day only)
+  const passesRvolAndLiquidity = (row: RadarLogbookResponse['rows'][number]): boolean => {
+    const sym = (row.symbol || '').trim().toUpperCase();
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
+    const fp = isSameDayFootprint(cutoffDate) ? footprintBySymbol.get(sym) : undefined;
+    const rvol = finiteOrNull(row.rvol) ?? finiteOrNull(fp?.volumeConfirmation?.rvol?.value);
+    if (rvol === null || rvol < 1.5) return false;
+    const turnover = finiteOrNull(row.avgTurnover20DCr);
+    const fpLiquid = fp?.liquidity?.liquidityPass?.value === true;
+    return (turnover !== null && turnover >= 10) || fpLiquid;
+  };
+  const vcpRvolPool = rows.filter(passesRvolAndLiquidity);
+  const vcpRvolRows = vcpRvolPool.filter((row) => {
+    const sym = (row.symbol || '').trim().toUpperCase();
+    const cutoffDate = (row.entryTriggerDate || row.radarDetectedDate || '').trim() || null;
+    const low = finiteOrNull(row.plannedEntryZone?.low);
+    const high = finiteOrNull(row.plannedEntryZone?.high);
+    const zoneSpreadPct =
+      low !== null && high !== null && low > 0 ? ((high - low) / low) * 100 : null;
+    return (
+      (zoneSpreadPct !== null && zoneSpreadPct > 0 && zoneSpreadPct <= 3.5) ||
+      (isSameDayFootprint(cutoffDate) && footprintContractionSymbols.has(sym))
+    );
+  });
+  const vcpRvolRangeRatioRows = vcpRvolPool.filter((row) => {
+    const rr = rangeRatioByRow.get(row);
+    return rr !== null && rr !== undefined && rr <= OHLC_VCP_RANGE_RATIO_MAX;
+  });
+  const vcpRvolOutcome = evaluateHypothesisOutcome(vcpRvolRows);
+  const vcpRvolComparison = buildOhlcVcpComparison(
+    vcpRvolRows,
+    vcpRvolRangeRatioRows,
+    vcpRvolPool
+  );
+  const vcpRvolSymbols = Array.from(
+    new Set(vcpRvolRows.map((r) => r.symbol.trim().toUpperCase()))
+  ).slice(0, 8);
+
   const proposedStrategies: ProposedStrategy[] = [
     {
       id: 'HIGH_DELIVERY_ACCUMULATION',
       name: 'High-Delivery Accumulation',
-      ruleSummary: 'deliveryPct >= 65% + net bulk/footprint accumulation + top-quartile sector',
+      ruleSummary: 'deliveryPct >= 65% + PIT net bulk (<= entryDate) / footprint accumulation + top-quartile sector',
       sampleSize: highDeliveryOutcome.sampleSize,
       resolvedSampleSize: highDeliveryOutcome.resolvedSampleSize,
       winRatePct: highDeliveryOutcome.winRatePct,
+      profitFactor: highDeliveryOutcome.profitFactor,
+      avgReturnPct: highDeliveryOutcome.avgReturnPct,
+      slHitRatePct: highDeliveryOutcome.slHitRatePct,
+      t2HitCount: highDeliveryOutcome.t2HitCount,
       status: highDeliveryOutcome.status,
       matchingSymbols: highDeliverySymbols,
       rationale:
@@ -1117,6 +1353,10 @@ export function runStrategyDiscoveryDesk(params: {
       sampleSize: defensiveOutcome.sampleSize,
       resolvedSampleSize: defensiveOutcome.resolvedSampleSize,
       winRatePct: defensiveOutcome.winRatePct,
+      profitFactor: defensiveOutcome.profitFactor,
+      avgReturnPct: defensiveOutcome.avgReturnPct,
+      slHitRatePct: defensiveOutcome.slHitRatePct,
+      t2HitCount: defensiveOutcome.t2HitCount,
       status: defensiveOutcome.status,
       matchingSymbols: defensiveSymbols,
       rationale: !isCautiousRegime
@@ -1139,6 +1379,11 @@ export function runStrategyDiscoveryDesk(params: {
       sampleSize: tightBaseOutcome.sampleSize,
       resolvedSampleSize: tightBaseOutcome.resolvedSampleSize,
       winRatePct: tightBaseOutcome.winRatePct,
+      profitFactor: tightBaseOutcome.profitFactor,
+      avgReturnPct: tightBaseOutcome.avgReturnPct,
+      slHitRatePct: tightBaseOutcome.slHitRatePct,
+      t2HitCount: tightBaseOutcome.t2HitCount,
+      ohlcVcpComparison: tightBaseComparison,
       status: tightBaseOutcome.status,
       matchingSymbols: tightBaseSymbols,
       rationale:
@@ -1147,6 +1392,47 @@ export function runStrategyDiscoveryDesk(params: {
           : tightBaseOutcome.winRatePct === null
             ? `${tightBaseOutcome.sampleSize} tight-base candidate(s) in shadow watch; ${tightBaseOutcome.resolvedSampleSize}/${DISCOVERY_MIN_SAMPLE} hard-resolved outcomes (winRatePct kept null).`
             : `${tightBaseOutcome.wins}/${tightBaseOutcome.resolvedSampleSize} hard-resolved wins (${tightBaseOutcome.winRatePct}%) across ${tightBaseOutcome.sampleSize} tight-base setup(s).`,
+    },
+    {
+      id: 'EMA44_PULLBACK_60D_DELIVERY',
+      name: 'EMA44 Pullback + 5D Delivery Discipline',
+      ruleSummary: 'PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)',
+      sampleSize: ema44PullbackOutcome.sampleSize,
+      resolvedSampleSize: ema44PullbackOutcome.resolvedSampleSize,
+      winRatePct: ema44PullbackOutcome.winRatePct,
+      profitFactor: ema44PullbackOutcome.profitFactor,
+      avgReturnPct: ema44PullbackOutcome.avgReturnPct,
+      slHitRatePct: ema44PullbackOutcome.slHitRatePct,
+      t2HitCount: ema44PullbackOutcome.t2HitCount,
+      status: ema44PullbackOutcome.status,
+      matchingSymbols: ema44PullbackSymbols,
+      rationale:
+        ema44PullbackOutcome.sampleSize === 0
+          ? 'No logbook candidates currently satisfy EMA44 support proximity (-2%/+6%) with verified 5D delivery discipline.'
+          : ema44PullbackOutcome.winRatePct === null
+            ? `${ema44PullbackOutcome.sampleSize} EMA44 pullback sample(s) tracked; ${ema44PullbackOutcome.resolvedSampleSize}/${DISCOVERY_MIN_SAMPLE} hard-resolved outcomes (winRatePct kept null).`
+            : `${ema44PullbackOutcome.wins}/${ema44PullbackOutcome.resolvedSampleSize} hard-resolved wins (${ema44PullbackOutcome.winRatePct}%) across ${ema44PullbackOutcome.sampleSize} EMA44 pullback sample(s).`,
+    },
+    {
+      id: 'VCP_CONTRACTION_RVOL',
+      name: 'VCP Contraction + RVOL >= 1.5',
+      ruleSummary: 'Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass',
+      sampleSize: vcpRvolOutcome.sampleSize,
+      resolvedSampleSize: vcpRvolOutcome.resolvedSampleSize,
+      winRatePct: vcpRvolOutcome.winRatePct,
+      profitFactor: vcpRvolOutcome.profitFactor,
+      avgReturnPct: vcpRvolOutcome.avgReturnPct,
+      slHitRatePct: vcpRvolOutcome.slHitRatePct,
+      t2HitCount: vcpRvolOutcome.t2HitCount,
+      ohlcVcpComparison: vcpRvolComparison,
+      status: vcpRvolOutcome.status,
+      matchingSymbols: vcpRvolSymbols,
+      rationale:
+        vcpRvolOutcome.sampleSize === 0
+          ? 'No compressed VCP candidates currently satisfy RVOL >= 1.5 with verified liquidity (>= ₹10 Cr/day or footprint pass).'
+          : vcpRvolOutcome.winRatePct === null
+            ? `${vcpRvolOutcome.sampleSize} VCP+RVOL sample(s) tracked; ${vcpRvolOutcome.resolvedSampleSize}/${DISCOVERY_MIN_SAMPLE} hard-resolved outcomes (winRatePct kept null).`
+            : `${vcpRvolOutcome.wins}/${vcpRvolOutcome.resolvedSampleSize} hard-resolved wins (${vcpRvolOutcome.winRatePct}%) across ${vcpRvolOutcome.sampleSize} VCP+RVOL sample(s).`,
     },
   ];
 
@@ -1160,12 +1446,13 @@ export function runStrategyDiscoveryDesk(params: {
     activated
       ? `Strategy Discovery Lab ACTIVE (${activationReasons.join(' ')})`
       : `Strategy Discovery Lab in passive shadow mode (${marketRegime}, primary signal count ${primarySetupSignalCount}).`,
-    `Evaluated 3 deterministic hypotheses: ${candidateReadyCount} CANDIDATE_READY, ${shadowTestingCount} SHADOW_TESTING, ${insufficientDataCount} INSUFFICIENT_DATA.`,
+    `Evaluated ${proposedStrategies.length} deterministic hypotheses: ${candidateReadyCount} CANDIDATE_READY, ${shadowTestingCount} SHADOW_TESTING, ${insufficientDataCount} INSUFFICIENT_DATA.`,
   ];
 
   const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
   const nextSnapshot: StrategyDiscoveryDeskSnapshot = {
     department: 'strategyDiscoveryDesk',
+    rulesVersion: STRATEGY_DISCOVERY_RULES_VERSION,
     lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
     lastUpdatedUtc: new Date().toISOString(),
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),

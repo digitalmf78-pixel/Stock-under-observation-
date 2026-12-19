@@ -3375,6 +3375,66 @@ export type RadarLogbookSourceBadge =
   | 'T1_READY'
   | 'T2_ACCUMULATION';
 
+export type ShadowFixedExitReason = 'T2' | 'T1' | 'SL' | 'TIME_EXIT' | 'OPEN' | 'UNAVAILABLE';
+export type ShadowEma9ExitReason = 'HARD_SL' | 'EMA9_CLOSE' | 'TIME_EXIT' | 'OPEN' | 'UNAVAILABLE';
+export type ShadowEma21ExitReason = 'HARD_SL' | 'EMA21_CLOSE' | 'TIME_EXIT' | 'OPEN' | 'UNAVAILABLE';
+
+export interface ShadowFixedBaselineExit {
+  returnPct: number | null;
+  exitSessionOffset: number | null;
+  exitReason: ShadowFixedExitReason;
+}
+
+export interface ShadowEmaTrailExit<R extends string> {
+  returnPct: number | null;
+  exitSessionOffset: number | null;
+  whipsawExit: boolean | null;
+  exitReason: R;
+}
+
+export interface ShadowExitsComparison {
+  fixedBaseline: ShadowFixedBaselineExit;
+  ema9Trail: ShadowEmaTrailExit<ShadowEma9ExitReason>;
+  ema21Trail: ShadowEmaTrailExit<ShadowEma21ExitReason>;
+}
+
+export interface ShadowExitAggregateStats {
+  sampleSize: number | null;
+  avgReturnPct: number | null;
+  winRatePct: number | null;
+  profitFactor: number | null;
+  avgHoldSessions: number | null;
+  whipsawCount: number | null;
+}
+
+export interface ShadowExitSummary {
+  fixedBaseline: ShadowExitAggregateStats;
+  ema9Trail: ShadowExitAggregateStats;
+  ema21Trail: ShadowExitAggregateStats;
+}
+
+export interface ShadowFilterTags {
+  niftyAboveEma44: boolean | null;
+  inTop3Sector: boolean | null;
+  regimeAndSectorPass: boolean | null;
+}
+
+export interface ShadowFilterBucketStats {
+  sampleSize: number | null;
+  resolvedCount: number | null;
+  winRatePct: number | null;
+  avgReturnPct: number | null;
+  profitFactor: number | null;
+  filteredOutCount: number | null;
+}
+
+export interface ShadowFilterComparison {
+  allEntries: ShadowFilterBucketStats;
+  niftyGtEma44Only: ShadowFilterBucketStats;
+  top3SectorOnly: ShadowFilterBucketStats;
+  niftyGtEma44AndTop3Sector: ShadowFilterBucketStats;
+}
+
 export interface RadarLogbookEntry {
   campaignId: string;
   campaignNumber: number;
@@ -3432,6 +3492,8 @@ export interface RadarLogbookEntry {
   ema21: number | null;
   ema44: number | null;
   stateReason: string;
+  shadowExits?: ShadowExitsComparison;
+  shadowFilterTags?: ShadowFilterTags;
 }
 
 export interface RadarLogbookTriggeredCohortStats {
@@ -3476,5 +3538,7 @@ export interface RadarLogbookSummaryStats {
 
 export interface RadarLogbookResponse {
   summary: RadarLogbookSummaryStats;
+  shadowExitSummary?: ShadowExitSummary;
+  shadowFilterComparison?: ShadowFilterComparison;
   rows: RadarLogbookEntry[];
 }

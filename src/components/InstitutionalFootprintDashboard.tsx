@@ -14,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { authFetch } from '../utils/authClient';
 import { canStartFundamentalRefresh } from '../utils/fundamentalRefreshNotice';
 import { executePaperBuy } from '../utils/paperTradeClient';
 import {
@@ -99,7 +100,7 @@ export function InstitutionalFootprintDashboard({
       if (force) query.set('refresh', '1');
       query.set('min20', String(min20));
       query.set('min60', String(min60));
-      const res = await fetch(`/api/institutional-footprint/scan?${query.toString()}`);
+      const res = await authFetch(`/api/institutional-footprint/scan?${query.toString()}`);
       const json = await parseJsonResponseSafe<InstitutionalFootprintScanResponse>(res);
       setData(json);
     } catch (err) {
@@ -114,7 +115,7 @@ export function InstitutionalFootprintDashboard({
     setFundamentalsRefreshMessage(null);
     setError(null);
     try {
-      const res = await fetch('/api/institutional-footprint/refresh-fundamentals', {
+      const res = await authFetch('/api/institutional-footprint/refresh-fundamentals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ min20: minTurnover20DCr, min60: minTurnover60DCr }),

@@ -580,7 +580,9 @@ export function evaluateLiveCandleEmaSignal(params: {
   const noChasePass = distFromEma21Pct !== null && distFromEma21Pct <= 4.5 && suggestedRiskPct <= 4.0;
   const noChaseDetail = noChasePass
     ? `Tight SL ${suggestedRiskPct}% risk (${distFromEma21Pct >= 0 ? '+' : ''}${distFromEma21Pct}% vs 21 EMA)`
-    : `Extended (${distFromEma21Pct ?? 0}% vs 21 EMA / ${suggestedRiskPct}% SL risk)`;
+    : distFromEma21Pct !== null
+      ? `Extended (${distFromEma21Pct}% vs 21 EMA / ${suggestedRiskPct}% SL risk)`
+      : `Extended (N/A vs 21 EMA / ${suggestedRiskPct}% SL risk)`;
 
   const antiTrapChecks = [
     {
@@ -632,7 +634,9 @@ export function evaluateLiveCandleEmaSignal(params: {
     trapWarnings.push(`Heavy Selling Distribution on Retest (${effectiveRvol}x RVOL)`);
   }
   if (candlePattern === 'BEARISH_REJECTION' || (liveClv !== null && liveClv < 0.42)) {
-    trapWarnings.push(`Upper-Wick Bull Trap (CLV ${liveClv !== null ? Math.round(liveClv * 100) : 0}%)`);
+    trapWarnings.push(
+      `Upper-Wick Bull Trap (CLV ${liveClv !== null ? `${Math.round(liveClv * 100)}%` : 'UNAVAILABLE'})`
+    );
   }
   if (!noDeepSlice) {
     trapWarnings.push('Deep Support Breakdown (>3.5% below EMA)');
@@ -1153,9 +1157,13 @@ export async function scanLiveSwingRadarEmaSignals(params: {
     if (a.isLeading !== b.isLeading) return a.isLeading ? -1 : 1;
     if (a.isBullish !== b.isBullish) return a.isBullish ? -1 : 1;
     if (a.hasEodSignal !== b.hasEodSignal) return a.hasEodSignal ? -1 : 1;
-    const scoreA = a.sectorMeta?.rotationScore ?? 0;
-    const scoreB = b.sectorMeta?.rotationScore ?? 0;
-    if (scoreB !== scoreA) return scoreB - scoreA;
+    const scoreA = a.sectorMeta?.rotationScore ?? null;
+    const scoreB = b.sectorMeta?.rotationScore ?? null;
+    if (scoreA !== scoreB) {
+      if (scoreA === null) return 1;
+      if (scoreB === null) return -1;
+      return scoreB - scoreA;
+    }
     return a.minEmaDistAbs - b.minEmaDistAbs;
   });
 
@@ -1245,11 +1253,22 @@ export async function scanLiveSwingRadarEmaSignals(params: {
     const pA = priority(a);
     const pB = priority(b);
     if (pA !== pB) return pA - pB;
-    if ((b.sectorRotationScore ?? 0) !== (a.sectorRotationScore ?? 0)) {
-      return (b.sectorRotationScore ?? 0) - (a.sectorRotationScore ?? 0);
+    const rotA = a.sectorRotationScore ?? null;
+    const rotB = b.sectorRotationScore ?? null;
+    if (rotA !== rotB) {
+      if (rotA === null) return 1;
+      if (rotB === null) return -1;
+      return rotB - rotA;
     }
     if (b.antiTrapScore !== a.antiTrapScore) return b.antiTrapScore - a.antiTrapScore;
-    return Math.abs(a.distFromEma21Pct ?? 0) - Math.abs(b.distFromEma21Pct ?? 0);
+    const distA = a.distFromEma21Pct ?? null;
+    const distB = b.distFromEma21Pct ?? null;
+    if (distA !== distB) {
+      if (distA === null) return 1;
+      if (distB === null) return -1;
+      return Math.abs(distA) - Math.abs(distB);
+    }
+    return 0;
   });
 
   const response: LiveEmaScannerResponse = {

@@ -972,14 +972,28 @@ export function evaluateBigPlayerEvidence(params: {
 }): BigPlayerEvidenceResult {
   const deals = (params.bulkDeals || []).filter((d) => d.symbol.toUpperCase() === params.symbol.toUpperCase());
   const buyerNames = Array.from(new Set(deals.map((d) => d.clientName || 'Disclosed Entity')));
-  const netValueCr = Number(
-    deals.reduce((sum, d) => {
-      const valueCr = ((d.quantity || 0) * (d.tradedPrice || 0)) / 1e7;
-      if (d.buySell === 'BUY') return sum + valueCr;
-      if (d.buySell === 'SELL') return sum - valueCr;
-      return sum;
-    }, 0).toFixed(2)
-  );
+  let validValueDealsCount = 0;
+  let rawNetValueCr = 0;
+  for (const d of deals) {
+    if (
+      typeof d.quantity !== 'number' ||
+      !Number.isFinite(d.quantity) ||
+      d.quantity <= 0 ||
+      typeof d.tradedPrice !== 'number' ||
+      !Number.isFinite(d.tradedPrice) ||
+      d.tradedPrice <= 0
+    ) {
+      continue;
+    }
+    validValueDealsCount += 1;
+    const valueCr = (d.quantity * d.tradedPrice) / 1e7;
+    if (d.buySell === 'BUY') rawNetValueCr += valueCr;
+    else if (d.buySell === 'SELL') rawNetValueCr -= valueCr;
+  }
+  const netValueCr: number | null =
+    deals.length > 0 && validValueDealsCount === 0
+      ? null
+      : Number(rawNetValueCr.toFixed(2));
 
   const fnoEligible = params.fnoData?.isEligible ?? false;
   const fnoStatus = params.fnoData
@@ -990,7 +1004,7 @@ export function evaluateBigPlayerEvidence(params: {
 
   // 10 Pts Max: no baseline points when official evidence is absent.
   let pts = 0;
-  if (hasVerifiedDeals && netValueCr > 0) pts += 8;
+  if (hasVerifiedDeals && netValueCr !== null && netValueCr > 0) pts += 8;
   if (hasVerifiedFnoOi && (params.fnoData?.oiChangePct ?? 0) > 5) pts += 2;
   pts = Math.min(10, Math.max(0, pts));
 
@@ -1026,7 +1040,7 @@ export function evaluateBigPlayerEvidence(params: {
       provenance: 'CONFIRMED_FACT',
       calculationRationale: 'Latest verified date of disclosed transactions from bulk_block_deals_30d.json',
     },
-    rationale: `Big Player Evidence Score: ${pts}/10. ${badgeLabel}. Disclosed Bulk Deals: ${deals.length}, net disclosed buy value: ₹${netValueCr.toFixed(2)} Cr, F&O Status: ${fnoStatus}.`,
+    rationale: `Big Player Evidence Score: ${pts}/10. ${badgeLabel}. Disclosed Bulk Deals: ${deals.length}, net disclosed buy value: ${netValueCr === null ? 'UNAVAILABLE' : `₹${netValueCr.toFixed(2)} Cr`}, F&O Status: ${fnoStatus}.`,
   };
 }
 
@@ -1308,6 +1322,7 @@ export function evaluateRiskFundamentals(params: {
 export function evaluateInstitutionalFootprintRecord(params: {
   symbol: string;
   companyName: string;
+  sector?: string | null;
   series: string;
   history: DailyBhavRow[];
   bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number; date?: string }>;
@@ -1557,6 +1572,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     deliveryEligibility,
     eodDate: latestBar?.date ?? '',
     companyName: params.companyName || params.symbol,
+    sector: params.sector ?? null,
     actionableBucket: bucket,
     liquidity,
     priceStructure: priceStruct,

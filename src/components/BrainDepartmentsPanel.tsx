@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { BrainMemoryBadge } from './BrainMemoryBadge';
 
 interface BrainAnomaly {
   severity: 'HIGH' | 'MEDIUM' | 'INFO';
@@ -180,6 +181,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedSymbol, setSelectedSymbol] = useState<string>('');
 
   const loadBrief = async () => {
     setLoading(true);
@@ -230,6 +232,15 @@ export const BrainDepartmentsPanel: React.FC = () => {
   const vol = brief?.departments.volatilityBreakoutDesk ?? null;
   const sec = brief?.departments.sectorWatchDesk ?? null;
   const strat = brief?.departments.strategyDiscoveryDesk ?? null;
+
+  const previewSymbol =
+    selectedSymbol ||
+    radar?.newTransitionSymbols?.[0] ||
+    strat?.proposedStrategies?.find(
+      (s) => Array.isArray(s.matchingSymbols) && s.matchingSymbols.length > 0
+    )?.matchingSymbols?.[0] ||
+    sec?.announcementRedFlags?.[0]?.symbol ||
+    '';
 
   return (
     <div className="space-y-4">
@@ -317,6 +328,12 @@ export const BrainDepartmentsPanel: React.FC = () => {
                     <div className="mt-0.5 text-[11px]">{anomaly.detail}</div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {brief && (
+              <div className="border-t border-slate-200 pt-2.5">
+                <BrainMemoryBadge symbol={previewSymbol} brief={brief} />
               </div>
             )}
           </div>
@@ -540,7 +557,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
             )}
 
             {strat && Array.isArray(strat.proposedStrategies) && strat.proposedStrategies.length > 0 ? (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                 {strat.proposedStrategies.map((item) => (
                   <div
                     key={item.id}
@@ -580,11 +597,22 @@ export const BrainDepartmentsPanel: React.FC = () => {
                         </div>
                       </div>
                       {Array.isArray(item.matchingSymbols) && item.matchingSymbols.length > 0 && (
-                        <div className="text-[10px] text-slate-600">
-                          Symbols:{' '}
-                          <span className="font-mono font-semibold text-slate-800">
-                            {item.matchingSymbols.join(', ')}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-600">
+                          <span>Symbols:</span>
+                          {item.matchingSymbols.map((sym) => (
+                            <button
+                              key={`${item.id}-${sym}`}
+                              type="button"
+                              onClick={() => setSelectedSymbol(sym)}
+                              className={`rounded border px-1 py-0.2 font-mono font-semibold transition-colors ${
+                                previewSymbol === sym
+                                  ? 'border-violet-300 bg-violet-100 text-violet-900'
+                                  : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-100'
+                              }`}
+                            >
+                              {sym}
+                            </button>
+                          ))}
                         </div>
                       )}
                       <div className="text-[11px] leading-snug text-slate-700">

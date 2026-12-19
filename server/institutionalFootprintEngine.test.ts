@@ -1053,6 +1053,24 @@ test('InstitutionalFootprintStore invalidates its cache automatically when funda
     const invalidatedScan = store.runScan(false);
     assert.equal(fundamentalsMapCalls, 2);
     assert.equal(invalidatedScan.records[0]?.riskFundamentals.roe.value, 24);
+
+    // Explicit default (10, 5) hits the same default cache entry without recomputing
+    const explicitDefaultScan = store.runScan(false, { min20: 10, min60: 5 });
+    assert.equal(fundamentalsMapCalls, 2);
+    assert.equal(explicitDefaultScan.records[0]?.liquidity.liquidityPass.value, true);
+
+    // Custom threshold scan (min20: 25, min60: 10) computes separately and MUST NOT poison default cache or getRecord()
+    const customScan = store.runScan(false, { min20: 25, min60: 10 });
+    assert.equal(fundamentalsMapCalls, 3);
+    assert.equal(customScan.totalAnalyzed, 0);
+    assert.equal(customScan.records.length, 0);
+
+    // Subsequent default scan + getRecord() must still hit the warm default (10, 5) cache with liquidityPass=true
+    const afterCustomDefault = store.runScan(false);
+    assert.equal(fundamentalsMapCalls, 3);
+    assert.equal(afterCustomDefault.totalAnalyzed, 1);
+    assert.equal(afterCustomDefault.records[0]?.liquidity.liquidityPass.value, true);
+    assert.equal(store.getRecord('TESTSYM')?.liquidity.liquidityPass.value, true);
   } finally {
     (nsePipeline as unknown as Record<string, unknown>).getScreenerSessionMeta = origGetScreenerSessionMeta;
     (nsePipeline as unknown as Record<string, unknown>).getFundamentalsRevision = origGetFundamentalsRevision;
@@ -1063,5 +1081,6 @@ test('InstitutionalFootprintStore invalidates its cache automatically when funda
     (nsePipeline as unknown as Record<string, unknown>).getTradingSessionDates = origGetTradingSessionDates;
   }
 });
+
 
 

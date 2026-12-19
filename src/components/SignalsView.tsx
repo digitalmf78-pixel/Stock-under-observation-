@@ -5,6 +5,8 @@ import type {
   RadarLogbookResponse,
   RadarLogbookSourceFilter,
   RadarLogbookSummaryStats,
+  ShadowExitSummary,
+  ShadowFilterComparison,
   SignalHorizonBucketStats,
   SignalHorizonKey,
   SignalHorizonOutcome,
@@ -260,6 +262,9 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
   const [expandedCampaignId, setExpandedCampaignId] = useState<string | null>(null);
   const [logRows, setLogRows] = useState<RadarLogbookEntry[]>([]);
   const [logSummary, setLogSummary] = useState<RadarLogbookSummaryStats | null>(null);
+  const [shadowExitSummary, setShadowExitSummary] = useState<ShadowExitSummary | null>(null);
+  const [shadowFilterComparison, setShadowFilterComparison] =
+    useState<ShadowFilterComparison | null>(null);
   const [logLoading, setLogLoading] = useState(true);
   const [logError, setLogError] = useState<string | null>(null);
 
@@ -297,6 +302,8 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
         if (controller.signal.aborted) return;
         setLogRows(json.rows || []);
         setLogSummary(json.summary || null);
+        setShadowExitSummary(json.shadowExitSummary || null);
+        setShadowFilterComparison(json.shadowFilterComparison || null);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
           setLogError((err as Error).message || 'Failed to load T1/T2 & Swing Radar logbook');
@@ -640,6 +647,151 @@ export const SignalsView: React.FC<SignalsViewProps> = ({
                           : '—'}
                       </strong>
                     </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Compact Read-Only Shadow Exit Comparison (Fixed T1/T2 vs 9 EMA vs 21 EMA) */}
+              {shadowExitSummary && (
+                <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">
+                      Shadow Exit Comparison (Read-Only · 21D Resolved Trades)
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      Hard SL active first · Daily close EMA trail · Non-blocking
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left font-mono border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-[10px] text-slate-500">
+                          <th className="py-1 pr-3 font-medium">Exit Model</th>
+                          <th className="py-1 px-2 text-right font-medium">Sample</th>
+                          <th className="py-1 px-2 text-right font-medium">Avg Return</th>
+                          <th className="py-1 px-2 text-right font-medium">Win Rate</th>
+                          <th className="py-1 px-2 text-right font-medium">Profit Factor</th>
+                          <th className="py-1 px-2 text-right font-medium">Avg Hold</th>
+                          <th className="py-1 pl-2 text-right font-medium">Whipsaws</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-[11px] text-slate-800">
+                        {(
+                          [
+                            ['Fixed T1/T2 (Baseline)', shadowExitSummary.fixedBaseline],
+                            ['9 EMA Trail (Close)', shadowExitSummary.ema9Trail],
+                            ['21 EMA Trail (Close)', shadowExitSummary.ema21Trail],
+                          ] as const
+                        ).map(([label, stats]) => (
+                          <tr key={label}>
+                            <td className="py-1 pr-3 font-sans font-medium text-slate-700 whitespace-nowrap">
+                              {label}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.sampleSize !== null ? stats.sampleSize : 'UNAVAILABLE'}
+                            </td>
+                            <td
+                              className={`py-1 px-2 text-right whitespace-nowrap ${
+                                stats.avgReturnPct === null
+                                  ? 'text-slate-400'
+                                  : stats.avgReturnPct >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-700'
+                              }`}
+                            >
+                              {stats.avgReturnPct !== null
+                                ? `${stats.avgReturnPct >= 0 ? '+' : ''}${stats.avgReturnPct.toFixed(2)}%`
+                                : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.winRatePct !== null ? `${stats.winRatePct.toFixed(1)}%` : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.profitFactor !== null ? stats.profitFactor.toFixed(2) : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.avgHoldSessions !== null ? `${stats.avgHoldSessions.toFixed(1)}d` : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 pl-2 text-right whitespace-nowrap">
+                              {stats.whipsawCount !== null ? stats.whipsawCount : 'UNAVAILABLE'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Compact Read-Only Shadow Nifty EMA44 Regime & Top-3 Sector Filter Check */}
+              {shadowFilterComparison && (
+                <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 text-[11px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-800">
+                      Shadow Regime &amp; Sector Filter Check (Read-Only · Point-in-Time)
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500">
+                      Nifty &gt; 44 EMA &amp; Top-3 sector on/before entry · No lookahead · Non-blocking
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left font-mono border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-[10px] text-slate-500">
+                          <th className="py-1 pr-3 font-medium">Filter Cohort</th>
+                          <th className="py-1 px-2 text-right font-medium">Sample</th>
+                          <th className="py-1 px-2 text-right font-medium">Resolved</th>
+                          <th className="py-1 px-2 text-right font-medium">Win Rate</th>
+                          <th className="py-1 px-2 text-right font-medium">Avg Return</th>
+                          <th className="py-1 px-2 text-right font-medium">Profit Factor</th>
+                          <th className="py-1 pl-2 text-right font-medium">Filtered Out</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-[11px] text-slate-800">
+                        {(
+                          [
+                            ['All Entries (Baseline)', shadowFilterComparison.allEntries],
+                            ['Nifty > 44 EMA Only', shadowFilterComparison.niftyGtEma44Only],
+                            ['Top-3 Sector Only', shadowFilterComparison.top3SectorOnly],
+                            ['Nifty > 44 EMA + Top-3', shadowFilterComparison.niftyGtEma44AndTop3Sector],
+                          ] as const
+                        ).map(([label, stats]) => (
+                          <tr key={label}>
+                            <td className="py-1 pr-3 font-sans font-medium text-slate-700 whitespace-nowrap">
+                              {label}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.sampleSize !== null ? stats.sampleSize : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.resolvedCount !== null ? stats.resolvedCount : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.winRatePct !== null ? `${stats.winRatePct.toFixed(1)}%` : 'UNAVAILABLE'}
+                            </td>
+                            <td
+                              className={`py-1 px-2 text-right whitespace-nowrap ${
+                                stats.avgReturnPct === null
+                                  ? 'text-slate-400'
+                                  : stats.avgReturnPct >= 0
+                                    ? 'text-emerald-700'
+                                    : 'text-rose-700'
+                              }`}
+                            >
+                              {stats.avgReturnPct !== null
+                                ? `${stats.avgReturnPct >= 0 ? '+' : ''}${stats.avgReturnPct.toFixed(2)}%`
+                                : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 px-2 text-right whitespace-nowrap">
+                              {stats.profitFactor !== null ? stats.profitFactor.toFixed(2) : 'UNAVAILABLE'}
+                            </td>
+                            <td className="py-1 pl-2 text-right whitespace-nowrap">
+                              {stats.filteredOutCount !== null ? stats.filteredOutCount : 'UNAVAILABLE'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               )}

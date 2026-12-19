@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { AiGroundingSource } from '../types/trading';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { authFetch } from '../utils/authClient';
 
 type CitationBadge = 'SCANNER_DATA' | 'LOGBOOK_MEMORY' | 'LIVE_WEB';
 
@@ -182,7 +183,7 @@ export const AiAdvisorPanel: React.FC<AiAdvisorPanelProps> = ({ selectedSymbol }
     setLoading(true);
 
     try {
-      const res = await fetch('/api/advisor/chat', {
+      const res = await authFetch('/api/advisor/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(30000),

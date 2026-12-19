@@ -58,6 +58,7 @@ import { NewsCatalystAndBrokerBar } from './NewsCatalystAndBrokerBar';
 import { FiiDiiMfOwnershipCard } from './FiiDiiMfOwnershipCard';
 import { BhavcopyCandlestickChart } from './BhavcopyCandlestickChart';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
+import { BrainMemoryBadge } from './BrainMemoryBadge';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { executePaperBuy, getOpenVaultSymbolCounts } from '../utils/paperTradeClient';
 import { deriveStockActionPlan, isValidLongRiskPlan } from '../utils/stockActionPlan';
@@ -1547,6 +1548,12 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               />
             </div>
           )}
+
+          {/* Compact 1-Line Read-Only AI Brain Memory Badge */}
+          <BrainMemoryBadge
+            symbol={data.summary.symbol}
+            bulkBlock30D={catalystData?.bulkBlock30D ?? null}
+          />
 
           {/* Automatic Cached News/Catalyst Sentiment Badge & Saved Broker/Research Note */}
           <NewsCatalystAndBrokerBar

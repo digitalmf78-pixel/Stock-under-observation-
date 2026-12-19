@@ -9,6 +9,7 @@ import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { toIstDateIso } from './liveFetcher.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import { fetchLiveYahooQuote } from './paperTradeStore.ts';
+import type { InstShareholdingDelta } from './pitAuditHelpers.ts';
 
 interface StoredSnapshotEntry {
   symbol: string;
@@ -34,6 +35,13 @@ interface StoredSnapshotEntry {
   valid30dSessions?: number;
   aboveEma21: boolean | null;
   avgTurnover20DCr: number | null;
+  // Point-in-time audit fields persisted on new/latest EOD runs (nullable, never fabricated)
+  sectorRs20Pct?: number | null;
+  ema21Above44?: boolean | null;
+  distFromEma21Pct?: number | null;
+  clv?: number | null;
+  rangeRatio10to40?: number | null;
+  instShareholdingDelta?: InstShareholdingDelta | null;
 }
 
 interface T1T2SnapshotsFile {

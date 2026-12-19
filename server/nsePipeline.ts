@@ -104,6 +104,13 @@ import {
   type HistoricalCatalystEvent,
 } from '../src/utils/noChaseWaveRadar.ts';
 import {
+  computeCandleClv,
+  computeInstShareholdingDelta,
+  computeOhlcRangeRatio10to40,
+  resolveVerifiedSectorLabel,
+  type InstShareholdingDelta,
+} from './pitAuditHelpers.ts';
+import {
   rankStockSuggestions,
   type StockSuggestionItem,
 } from '../src/utils/stockSuggestions.ts';
@@ -7910,10 +7917,78 @@ export class NsePipelineEngine {
     valid30dSessions?: number;
     aboveEma21: boolean | null;
     avgTurnover20DCr: number | null;
+    sectorRs20Pct?: number | null;
+    ema21Above44?: boolean | null;
+    distFromEma21Pct?: number | null;
+    clv?: number | null;
+    rangeRatio10to40?: number | null;
+    instShareholdingDelta?: InstShareholdingDelta | null;
   }> {
     this.ensureLoaded();
     const turnoverSessionEvidence = this.getTurnoverSessionEvidence();
     if (!targetDate) return [];
+
+    // Compute point-in-time sector 20-session RS vs Nifty strictly <= targetDate (min 3 constituents/sector).
+    const computePitSectorRs20Map = (): Map<string, number | null> => {
+      const out = new Map<string, number | null>();
+      const niftyRet20 = this.getNiftyReturn1mPctForDate(targetDate);
+      if (niftyRet20 === null) return out;
+      const bySector = new Map<string, number[]>();
+      const expectedSessions = this.getExpectedMarketSessionDates();
+      for (const [sym, fullHist] of this.historyBySymbol.entries()) {
+        const latestRow = this.screenerBySymbol.get(sym);
+        const fundRow = this.fundamentalsBySymbol.get(sym);
+        const sector = resolveVerifiedSectorLabel({
+          screenerSector: latestRow?.providerSector,
+          fundamentalSector: fundRow?.providerSector,
+          isIpo: latestRow?.isIpo,
+        });
+        if (!sector || sector === 'IPO / Recent Listings') continue;
+        const ret20 = calculateMarketAlignedReturnPct(fullHist, expectedSessions, targetDate, 20);
+        if (ret20 === null || !Number.isFinite(ret20)) continue;
+        const key = sector.toUpperCase();
+        const arr = bySector.get(key) ?? [];
+        arr.push(ret20);
+        bySector.set(key, arr);
+      }
+      for (const [key, rets] of bySector.entries()) {
+        if (rets.length < 3) {
+          out.set(key, null);
+          continue;
+        }
+        const meanRet = rets.reduce((sum, v) => sum + v, 0) / rets.length;
+        out.set(key, Number((meanRet - niftyRet20).toFixed(2)));
+      }
+      return out;
+    };
+
+    const pitSectorRs20Map = computePitSectorRs20Map();
+    const resolvePitFields = (params: {
+      symbol: string;
+      sector: string;
+      closePrice: number;
+      ema21: number | null;
+      ema44: number | null | undefined;
+    }) => {
+      const fullHist = this.historyBySymbol.get(params.symbol) ?? [];
+      const pitHist = fullHist.filter((h) => h.date <= targetDate);
+      const latestBar = pitHist[pitHist.length - 1] ?? null;
+      const fundProfile = this.fundamentalsBySymbol.get(params.symbol);
+      const ema21Val = typeof params.ema21 === 'number' && Number.isFinite(params.ema21) ? params.ema21 : null;
+      const ema44Val = typeof params.ema44 === 'number' && Number.isFinite(params.ema44) ? params.ema44 : null;
+      const secKey = params.sector.trim().toUpperCase();
+      return {
+        sectorRs20Pct: secKey ? (pitSectorRs20Map.get(secKey) ?? null) : null,
+        ema21Above44: ema21Val !== null && ema44Val !== null ? ema21Val > ema44Val : null,
+        distFromEma21Pct:
+          ema21Val !== null && ema21Val > 0 && Number.isFinite(params.closePrice)
+            ? Number((((params.closePrice - ema21Val) / ema21Val) * 100).toFixed(2))
+            : null,
+        clv: computeCandleClv(latestBar),
+        rangeRatio10to40: computeOhlcRangeRatio10to40(pitHist, targetDate),
+        instShareholdingDelta: computeInstShareholdingDelta(fundProfile?.shareholdingQuarters),
+      };
+    };
 
     if (targetDate === this.latestSessionDate) {
       return this.screenerRows.flatMap((r) => {
@@ -7921,10 +7996,17 @@ export class NsePipelineEngine {
         if (swingTier !== 'TIER_1_READY' && swingTier !== 'TIER_2_ACCUMULATION') {
           return [];
         }
+        const fundRow = this.fundamentalsBySymbol.get(r.symbol);
+        const resolvedSector =
+          resolveVerifiedSectorLabel({
+            screenerSector: r.providerSector,
+            fundamentalSector: fundRow?.providerSector,
+            isIpo: r.isIpo,
+          }) ?? '';
         return [{
           symbol: r.symbol,
           companyName: r.companyName || '',
-          sector: r.providerSector || (r.isIpo ? 'IPO / Recent Listings' : ''),
+          sector: resolvedSector,
           isIpo: r.isIpo,
           listingDate: r.listingDate,
           sessionsCount: r.sessionsCount,
@@ -7945,6 +8027,13 @@ export class NsePipelineEngine {
           valid30dSessions: r.valid30dSessions,
           aboveEma21: r.aboveEma21,
           avgTurnover20DCr: r.avgTurnover20DCr,
+          ...resolvePitFields({
+            symbol: r.symbol,
+            sector: resolvedSector,
+            closePrice: r.closePrice,
+            ema21: r.ema21,
+            ema44: r.ema44,
+          }),
         }];
       });
     }
@@ -7977,6 +8066,12 @@ export class NsePipelineEngine {
       valid30dSessions?: number;
       aboveEma21: boolean | null;
       avgTurnover20DCr: number | null;
+      sectorRs20Pct?: number | null;
+      ema21Above44?: boolean | null;
+      distFromEma21Pct?: number | null;
+      clv?: number | null;
+      rangeRatio10to40?: number | null;
+      instShareholdingDelta?: InstShareholdingDelta | null;
     }> = [];
 
     for (const [sym, fullHistory] of this.historyBySymbol.entries()) {
@@ -8095,10 +8190,16 @@ export class NsePipelineEngine {
       if (classified !== 'TIER_1_READY' && classified !== 'TIER_2_ACCUMULATION') continue;
       const swingTier: 'TIER_1_READY' | 'TIER_2_ACCUMULATION' = classified;
 
+      const resolvedSector =
+        resolveVerifiedSectorLabel({
+          screenerSector: curRow?.providerSector,
+          fundamentalSector: fundPre?.providerSector,
+          isIpo,
+        }) ?? '';
       out.push({
         symbol: sym,
         companyName: curRow?.companyName || fundPre?.companyName || '',
-        sector: curRow?.providerSector || fundPre?.providerSector || (isIpo ? 'IPO / Recent Listings' : ''),
+        sector: resolvedSector,
         isIpo,
         listingDate: curRow?.listingDate || listingDate,
         sessionsCount,
@@ -8119,6 +8220,13 @@ export class NsePipelineEngine {
         dailyGt60Count: delivSlice.dailyGt60Count,
         valid30dSessions: delivSlice.valid30dCount,
         avgTurnover20DCr,
+        ...resolvePitFields({
+          symbol: sym,
+          sector: resolvedSector,
+          closePrice: latest.close,
+          ema21,
+          ema44: ema44 ?? null,
+        }),
       });
     }
 

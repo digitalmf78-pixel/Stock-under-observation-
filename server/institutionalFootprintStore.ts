@@ -10,6 +10,7 @@ import { loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
 import { getNiftyReturn1mPctForDate } from './niftyRelativeStrength.ts';
 import { isOfficialIndianSourceLabel } from './fundamentalAudit.ts';
 import { calculateMarketAlignedReturnPct } from './technicalIndicators.ts';
+import { resolveVerifiedSectorLabel } from './pitAuditHelpers.ts';
 import type { FundamentalProfile, SevenMetricKey } from '../src/types/trading.ts';
 
 type FootprintFundamentalProfile = Pick<
@@ -123,12 +124,62 @@ export function selectAndAllocateFinalCandidates(
   return selected;
 }
 
+const DEFAULT_MIN20_MEDIAN_CR = 10;
+const DEFAULT_MIN60_MEDIAN_CR = 5;
+const MAX_THRESHOLD_CACHE_ENTRIES = 4;
+
+interface FootprintCacheEntry {
+  key: string;
+  asOfDate: string;
+  fundRevision: number;
+  min20: number;
+  min60: number;
+  recordsBySymbol: Map<string, InstitutionalFootprintRecord>;
+  orderedRecords: InstitutionalFootprintRecord[];
+}
+
 export class InstitutionalFootprintStore {
-  private cache = new Map<string, InstitutionalFootprintRecord>();
-  private lastScannedDate: string = '';
-  private lastFundRevision: number = -1;
+  private thresholdCaches = new Map<string, FootprintCacheEntry>();
 
   constructor() {}
+
+  public static buildCacheKey(
+    activeDate: string,
+    fundRevision: number,
+    min20?: number,
+    min60?: number
+  ): string {
+    const normMin20 = Number((min20 ?? DEFAULT_MIN20_MEDIAN_CR).toFixed(4));
+    const normMin60 = Number((min60 ?? DEFAULT_MIN60_MEDIAN_CR).toFixed(4));
+    return `${activeDate}:${fundRevision}:${normMin20}:${normMin60}`;
+  }
+
+  public clearCache(): void {
+    this.thresholdCaches.clear();
+  }
+
+  private buildScanResponse(
+    activeDate: string,
+    records: InstitutionalFootprintRecord[]
+  ): InstitutionalFootprintScanResponse {
+    const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
+    const selectionStatusMessage =
+      selectedFinalCandidates.length > 0
+        ? `Selected ${selectedFinalCandidates.length} qualifying swing setup(s) (Max 4 allocated).`
+        : 'NO QUALIFYING SETUP – STAY IN CASH';
+
+    return {
+      asOfDate: activeDate,
+      totalAnalyzed: records.length,
+      rejectedCount: records.length - selectedFinalCandidates.length,
+      earlyAccumulationCount: records.filter((r) => r.actionableBucket === 'EARLY_ACCUMULATION').length,
+      confirmedSwingCount: records.filter((r) => r.actionableBucket === 'CONFIRMED_SWING').length,
+      distributionTrapCount: records.filter((r) => r.actionableBucket === 'DISTRIBUTION_TRAP').length,
+      selectionStatusMessage,
+      selectedFinalCandidates,
+      records,
+    };
+  }
 
   public runScan(
     forceRefresh = false,
@@ -157,38 +208,32 @@ export class InstitutionalFootprintStore {
       };
     }
 
-    const hasCustomLiquidityThresholds = opts?.min20 !== undefined || opts?.min60 !== undefined;
-    if (
-      !forceRefresh &&
-      this.lastScannedDate === activeDate &&
-      this.lastFundRevision === fundRevision &&
-      this.cache.size > 0 &&
-      !hasCustomLiquidityThresholds
-    ) {
-      const records = Array.from(this.cache.values());
-      const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
+    const effMin20 = opts?.min20 ?? DEFAULT_MIN20_MEDIAN_CR;
+    const effMin60 = opts?.min60 ?? DEFAULT_MIN60_MEDIAN_CR;
+    const cacheKey = InstitutionalFootprintStore.buildCacheKey(
+      activeDate,
+      fundRevision,
+      effMin20,
+      effMin60
+    );
 
-      const selectionStatusMessage =
-        selectedFinalCandidates.length > 0
-          ? `Selected ${selectedFinalCandidates.length} qualifying swing setup(s) (Max 4 allocated).`
-          : 'NO QUALIFYING SETUP – STAY IN CASH';
-
-      return {
-        asOfDate: activeDate,
-        totalAnalyzed: records.length,
-        rejectedCount: records.length - selectedFinalCandidates.length,
-        earlyAccumulationCount: records.filter((r) => r.actionableBucket === 'EARLY_ACCUMULATION').length,
-        confirmedSwingCount: records.filter((r) => r.actionableBucket === 'CONFIRMED_SWING').length,
-        distributionTrapCount: records.filter((r) => r.actionableBucket === 'DISTRIBUTION_TRAP').length,
-        selectionStatusMessage,
-        selectedFinalCandidates,
-        records,
-      };
+    const cached = !forceRefresh ? this.thresholdCaches.get(cacheKey) : undefined;
+    if (cached && cached.orderedRecords.length > 0) {
+      // Refresh LRU insertion order on hit
+      this.thresholdCaches.delete(cacheKey);
+      this.thresholdCaches.set(cacheKey, cached);
+      return this.buildScanResponse(activeDate, cached.orderedRecords);
     }
 
-    this.cache.clear();
-    this.lastScannedDate = activeDate;
-    this.lastFundRevision = fundRevision;
+    // Evict stale date/revision entries and keep bounded custom threshold caches under 1024MB heap limit
+    for (const [k, entry] of this.thresholdCaches.entries()) {
+      if (entry.asOfDate !== activeDate || entry.fundRevision !== fundRevision) {
+        this.thresholdCaches.delete(k);
+      }
+    }
+    this.thresholdCaches.delete(cacheKey);
+
+    const localCache = new Map<string, InstitutionalFootprintRecord>();
 
     // Resolve evidence from the same loaded EOD snapshot used by the scanner.
     const fundamentalsBySymbol = nsePipeline.getFundamentalsMap();
@@ -234,7 +279,12 @@ export class InstitutionalFootprintStore {
 
       const fundamental = fundamentalsBySymbol.get(sym);
       const footprintFundamentals = extractOfficialFootprintFundamentals(fundamental);
-      const sectorKey = (row.providerSector || '').trim().toUpperCase();
+      const verifiedSector = resolveVerifiedSectorLabel({
+        screenerSector: row.providerSector,
+        fundamentalSector: fundamental?.providerSector,
+        isIpo: row.isIpo,
+      });
+      const sectorKey = (verifiedSector || '').trim().toUpperCase();
       const sectorReturn = sectorKey ? sectorReturns.get(sectorKey) ?? null : null;
       const stockReturn1m = calculateMarketAlignedReturnPct(
         history,
@@ -252,6 +302,7 @@ export class InstitutionalFootprintStore {
       const record = evaluateInstitutionalFootprintRecord({
         symbol: sym,
         companyName: row.companyName || sym,
+        sector: verifiedSector,
         series: row.series || 'UNKNOWN',
         history,
         fundamentals: footprintFundamentals,
@@ -262,40 +313,55 @@ export class InstitutionalFootprintStore {
         marketSessionDates: validArchiveSessionDates,
         untrustedArchiveSessionDates,
         asOfDate: activeDate,
-        min20dMedianCr: opts?.min20,
-        min60dMedianCr: opts?.min60,
+        min20dMedianCr: effMin20,
+        min60dMedianCr: effMin60,
       });
 
       if (record) {
-        this.cache.set(sym, record);
+        localCache.set(sym.trim().toUpperCase(), record);
       }
     }
 
-    const records = Array.from(this.cache.values());
+    const records = Array.from(localCache.values());
     records.sort((a, b) => b.total100Score - a.total100Score);
 
-    const selectedFinalCandidates = selectAndAllocateFinalCandidates(records);
-
-    const selectionStatusMessage =
-      selectedFinalCandidates.length > 0
-        ? `Selected ${selectedFinalCandidates.length} qualifying swing setup(s) (Max 4 allocated).`
-        : 'NO QUALIFYING SETUP – STAY IN CASH';
-
-    return {
+    while (this.thresholdCaches.size >= MAX_THRESHOLD_CACHE_ENTRIES) {
+      const oldestKey = this.thresholdCaches.keys().next().value;
+      if (!oldestKey) break;
+      this.thresholdCaches.delete(oldestKey);
+    }
+    this.thresholdCaches.set(cacheKey, {
+      key: cacheKey,
       asOfDate: activeDate,
-      totalAnalyzed: records.length,
-      rejectedCount: records.length - selectedFinalCandidates.length,
-      earlyAccumulationCount: records.filter((r) => r.actionableBucket === 'EARLY_ACCUMULATION').length,
-      confirmedSwingCount: records.filter((r) => r.actionableBucket === 'CONFIRMED_SWING').length,
-      distributionTrapCount: records.filter((r) => r.actionableBucket === 'DISTRIBUTION_TRAP').length,
-      selectionStatusMessage,
-      selectedFinalCandidates,
-      records,
-    };
+      fundRevision,
+      min20: effMin20,
+      min60: effMin60,
+      recordsBySymbol: localCache,
+      orderedRecords: records,
+    });
+
+    return this.buildScanResponse(activeDate, records);
   }
 
   public getRecord(symbol: string): InstitutionalFootprintRecord | null {
-    return this.cache.get(symbol.trim().toUpperCase()) || null;
+    const cleanSym = symbol.trim().toUpperCase();
+    const meta = nsePipeline.getScreenerSessionMeta();
+    const activeDate = (meta?.latestDate || '').trim();
+    const fundRevision =
+      typeof (nsePipeline as { getFundamentalsRevision?: () => number }).getFundamentalsRevision === 'function'
+        ? nsePipeline.getFundamentalsRevision()
+        : 0;
+    const defaultKey = InstitutionalFootprintStore.buildCacheKey(
+      activeDate,
+      fundRevision,
+      DEFAULT_MIN20_MEDIAN_CR,
+      DEFAULT_MIN60_MEDIAN_CR
+    );
+    const defaultEntry = this.thresholdCaches.get(defaultKey);
+    if (defaultEntry) {
+      return defaultEntry.recordsBySymbol.get(cleanSym) || null;
+    }
+    return null;
   }
 }
 

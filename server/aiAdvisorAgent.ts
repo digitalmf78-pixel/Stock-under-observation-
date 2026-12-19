@@ -1,7 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { nsePipeline } from './nsePipeline.ts';
 import {
-  loadAgentMemory,
   updateMemoryFromLogbook,
   type AgentEpisodicMemory,
 } from './agentMemoryStore.ts';
@@ -19,16 +18,21 @@ export const ADVISOR_MODEL = 'gemini-3.5-flash-lite';
 export const ADVISOR_TIMEOUT_MS = 18_000;
 export const ADVISOR_WEB_TIMEOUT_MS = 22_000;
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+async function withTimeout<T>(
+  operation: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     return await Promise.race([
-      promise,
+      operation(controller.signal),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`)),
-          timeoutMs
-        );
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`));
+        }, timeoutMs);
       }),
     ]);
   } finally {
@@ -176,7 +180,10 @@ export interface AdvisorChatResponse {
 
 export interface AdvisorInteractionClient {
   interactions: {
-    create: (params: Record<string, unknown>) => Promise<{
+    create: (
+      params: Record<string, unknown>,
+      options?: { timeout_ms?: number; fetchOptions?: { signal?: AbortSignal } }
+    ) => Promise<{
       output_text?: string;
       steps?: Array<{
         type?: string;
@@ -326,25 +333,6 @@ function mapSwingRadarPicks(
   }));
 }
 
-export async function toolGetRadarPicks(limit = 10): Promise<{
-  latestDate: string;
-  marketRegime: string;
-  picks: AdvisorToolRadarPick[];
-}> {
-  const meta = nsePipeline.getScreenerSessionMeta();
-  const latestDate = meta?.latestDate || 'UNAVAILABLE';
-  const swingRadar = await nsePipeline.getSwingRadarSummary({
-    maxItems: Math.max(10, limit),
-    enrichNews: false,
-  });
-
-  return {
-    latestDate,
-    marketRegime: valOrUnavailable(swingRadar.regimeVerdict),
-    picks: mapSwingRadarPicks(swingRadar, limit),
-  };
-}
-
 export async function toolGetLogbookStats(
   windowDays = 21,
   preloadedSwingRadar?: Awaited<ReturnType<typeof nsePipeline.getSwingRadarSummary>>
@@ -374,7 +362,10 @@ export async function toolGetLogbookStats(
   };
 }
 
-export function toolGetStockFundamentalsAndNews(symbol: string): AdvisorStockSnapshot | null {
+export function toolGetStockFundamentalsAndNews(
+  symbol: string,
+  preloadedBulkSnapshot?: ReturnType<typeof getAllBulkBlockDeals30D>
+): AdvisorStockSnapshot | null {
   const cleanSym = symbol.trim().toUpperCase();
   if (!cleanSym) return null;
   const detail = nsePipeline.getStockDetail(cleanSym);
@@ -385,7 +376,8 @@ export function toolGetStockFundamentalsAndNews(symbol: string): AdvisorStockSna
   const cachedNews = getCachedStockNewsSync(cleanSym);
   const meta = nsePipeline.getScreenerSessionMeta();
   const refIso = meta?.latestDate || s.latestDate;
-  const bulkSnapshot = getAllBulkBlockDeals30D({ days: 30, limit: 20, refIso });
+  const bulkSnapshot =
+    preloadedBulkSnapshot ?? getAllBulkBlockDeals30D({ days: 30, limit: 5000, refIso });
   const symDeals = bulkSnapshot.deals
     .filter((d) => d.symbol.toUpperCase() === cleanSym)
     .slice(0, 5)
@@ -457,16 +449,18 @@ export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['se
   const screenerRows = nsePipeline.getAllScreenerRows();
   try {
     const live: LiveSectorRotationResponse = await withTimeout(
-      getLiveSectorRotationDashboard({
-        sectorSentiment: overview.sectorSentiment,
-        screenerRows,
-        forceRefresh: false,
-      }),
+      () =>
+        getLiveSectorRotationDashboard({
+          sectorSentiment: overview.sectorSentiment,
+          screenerRows,
+          forceRefresh: false,
+        }),
       1500,
       'Sector rotation'
     );
     return mapLiveSectors(live);
-  } catch {
+  } catch (err) {
+    console.warn(`[aiAdvisorAgent] Sector rotation live fallback to EOD: ${(err as Error)?.message ?? err}`);
     const fallbackSectors: AdvisorSectorOverviewItem[] = (overview.sectorSentiment ?? [])
       .slice(0, 12)
       .map((sec) => ({
@@ -487,10 +481,6 @@ export async function toolGetSectorRotation(): Promise<AdvisorScannerContext['se
       sectors: fallbackSectors,
     };
   }
-}
-
-export function toolGetEpisodicMemoryLessons(): AgentEpisodicMemory {
-  return loadAgentMemory();
 }
 
 export function buildZeroFabricationContext(params: {
@@ -608,16 +598,16 @@ export async function gatherScannerContextPayload(
     newsRedFlagsBySymbol,
   });
 
-  const symbols = extractMentionedSymbols(prompt, explicitSymbol);
-  const requestedStocks = symbols
-    .map((sym) => toolGetStockFundamentalsAndNews(sym))
-    .filter((snap): snap is AdvisorStockSnapshot => snap !== null);
-
   const bulkDeals = getAllBulkBlockDeals30D({
     days: 30,
-    limit: 10,
+    limit: 5000,
     refIso: radarRes.latestDate === 'UNAVAILABLE' ? undefined : radarRes.latestDate,
   });
+
+  const symbols = extractMentionedSymbols(prompt, explicitSymbol);
+  const requestedStocks = symbols
+    .map((sym) => toolGetStockFundamentalsAndNews(sym, bulkDeals))
+    .filter((snap): snap is AdvisorStockSnapshot => snap !== null);
 
   return buildZeroFabricationContext({
     latestSessionDate: radarRes.latestDate,
@@ -823,20 +813,24 @@ User Question: ${userPrompt}`;
     const useWeb = Boolean(req.useWebGrounding);
     const timeoutMs = deps?.timeoutMs ?? (useWeb ? ADVISOR_WEB_TIMEOUT_MS : ADVISOR_TIMEOUT_MS);
     const interaction = await withTimeout(
-      ai.interactions.create({
-        model: ADVISOR_MODEL,
-        input: [
-          ...priorTurns,
+      (signal) =>
+        ai.interactions.create(
           {
-            type: 'user_input',
-            content: [{ type: 'text', text: contextMessage }],
+            model: ADVISOR_MODEL,
+            input: [
+              ...priorTurns,
+              {
+                type: 'user_input',
+                content: [{ type: 'text', text: contextMessage }],
+              },
+            ],
+            system_instruction: systemInstruction,
+            generation_config: { thinking_level: 'minimal' },
+            tools: useWeb ? [{ type: 'google_search' }] : undefined,
+            store: false,
           },
-        ],
-        system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'minimal' },
-        tools: useWeb ? [{ type: 'google_search' }] : undefined,
-        store: false,
-      }),
+          { timeout_ms: timeoutMs, fetchOptions: { signal } }
+        ),
       timeoutMs,
       useWeb ? 'Gemini web-grounded advisor' : 'Gemini advisor'
     );
