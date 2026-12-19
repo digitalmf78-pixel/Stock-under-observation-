@@ -5,6 +5,7 @@ import {
   Brain,
   Building2,
   Compass,
+  FlaskConical,
   RefreshCw,
   ShieldAlert,
   TrendingUp,
@@ -41,16 +42,18 @@ interface InstitutionalDeskSnapshot {
   lastProcessedSessionDate: string | null;
   sessionsProcessed: number;
   footprintAsOfDate: string | null;
-  footprintTotalAnalyzed: number;
-  earlyAccumulationCount: number;
-  confirmedSwingCount: number;
-  distributionTrapCount: number;
-  selectedFinalCount: number;
+  footprintTotalAnalyzed: number | null;
+  earlyAccumulationCount: number | null;
+  confirmedSwingCount: number | null;
+  distributionTrapCount: number | null;
+  selectedFinalCount: number | null;
   officialFundamentalsCount: number;
   secondaryFundamentalsCount: number;
   unverifiedFundamentalsCount: number;
   bulkDealProvenance: string;
   bulkDealCount30d: number;
+  bulkDealTotal30d?: number;
+  bulkDealIsTruncated?: boolean;
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
   fiiDiiStatus: string;
@@ -68,6 +71,7 @@ interface SetupBreakoutPattern {
   t1OrT2HitCount: number;
   slHitCount: number;
   invalidatedCount: number;
+  openMtmLossCount?: number;
   holdRatePct: number | null;
   failureRatePct: number | null;
   avgReturnPct: number | null;
@@ -79,6 +83,7 @@ interface VolatilityBreakoutDeskSnapshot {
   sessionsProcessed: number;
   overallHoldRatePct: number | null;
   overallFailureRatePct: number | null;
+  openMtmLossCount?: number;
   breakoutFailureSpike: boolean;
   setupPatterns: Record<string, SetupBreakoutPattern>;
   failureWatch: string[];
@@ -112,6 +117,35 @@ interface SectorWatchDeskSnapshot {
   findings: string[];
 }
 
+export type StrategyDiscoveryHypothesisStatus =
+  | 'SHADOW_TESTING'
+  | 'INSUFFICIENT_DATA'
+  | 'CANDIDATE_READY';
+
+interface ProposedStrategy {
+  id: string;
+  name: string;
+  ruleSummary: string;
+  sampleSize: number;
+  resolvedSampleSize?: number;
+  winRatePct: number | null;
+  status: StrategyDiscoveryHypothesisStatus;
+  matchingSymbols?: string[];
+  rationale: string;
+}
+
+interface StrategyDiscoveryDeskSnapshot {
+  lastProcessedSessionDate: string | null;
+  sessionsProcessed: number;
+  activated: boolean;
+  activationReasons: string[];
+  marketRegime: string;
+  primarySetupSignalCount: number;
+  primaryFailureRatePct: number | null;
+  proposedStrategies: ProposedStrategy[];
+  findings: string[];
+}
+
 interface BrainBriefResponse {
   lastProcessedSessionDate: string | null;
   lastUpdatedUtc: string;
@@ -129,6 +163,7 @@ interface BrainBriefResponse {
     institutionalDesk: InstitutionalDeskSnapshot | null;
     volatilityBreakoutDesk: VolatilityBreakoutDeskSnapshot | null;
     sectorWatchDesk: SectorWatchDeskSnapshot | null;
+    strategyDiscoveryDesk?: StrategyDiscoveryDeskSnapshot | null;
   };
 }
 
@@ -150,7 +185,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/brain/brief');
+      const res = await fetch('/api/brain/brief', {
+        signal: AbortSignal.timeout(15000),
+      });
       const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
       setBrief(data);
     } catch (err) {
@@ -192,6 +229,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
   const inst = brief?.departments.institutionalDesk ?? null;
   const vol = brief?.departments.volatilityBreakoutDesk ?? null;
   const sec = brief?.departments.sectorWatchDesk ?? null;
+  const strat = brief?.departments.strategyDiscoveryDesk ?? null;
 
   return (
     <div className="space-y-4">
@@ -293,7 +331,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Radar Logbook Desk
                 </h3>
                 <span className="text-[11px] text-slate-500">
-                  {radar?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {radar?.sessionsProcessed ?? 0}
+                  {radar?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {radar?.sessionsProcessed ?? 'UNAVAILABLE'}
                 </span>
               </div>
 
@@ -313,11 +351,11 @@ export const BrainDepartmentsPanel: React.FC = () => {
               </div>
 
               <div className="text-[11px] text-slate-600">
-                T1: <strong>{radar?.t1HitCount ?? 0}</strong> · T2:{' '}
-                <strong>{radar?.t2HitCount ?? 0}</strong> · SL:{' '}
-                <strong>{radar?.slHitCount ?? 0}</strong> · Missed/Exp:{' '}
-                <strong>{radar?.missedExpiredCount ?? 0}</strong> · New Today:{' '}
-                <strong>{radar?.newTransitionsTodayCount ?? 0}</strong>
+                T1: <strong>{radar?.t1HitCount ?? 'UNAVAILABLE'}</strong> · T2:{' '}
+                <strong>{radar?.t2HitCount ?? 'UNAVAILABLE'}</strong> · SL:{' '}
+                <strong>{radar?.slHitCount ?? 'UNAVAILABLE'}</strong> · Missed/Exp:{' '}
+                <strong>{radar?.missedExpiredCount ?? 'UNAVAILABLE'}</strong> · New Today:{' '}
+                <strong>{radar?.newTransitionsTodayCount ?? 'UNAVAILABLE'}</strong>
               </div>
 
               <ul className="space-y-1 text-xs text-slate-700">
@@ -335,7 +373,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Institutional Desk
                 </h3>
                 <span className="text-[11px] text-slate-500">
-                  {inst?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {inst?.sessionsProcessed ?? 0}
+                  {inst?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {inst?.sessionsProcessed ?? 'UNAVAILABLE'}
                 </span>
               </div>
 
@@ -348,6 +386,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 </span>
                 <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                   {inst?.bulkDealProvenance ?? 'Bulk Deals: As of T-1 Close (UNAVAILABLE)'}
+                  {inst?.bulkDealIsTruncated ? ' (Truncated)' : ''}
                 </span>
               </div>
 
@@ -370,20 +409,25 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Volatility & Breakout Desk
                 </h3>
                 <span className="text-[11px] text-slate-500">
-                  {vol?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {vol?.sessionsProcessed ?? 0}
+                  {vol?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {vol?.sessionsProcessed ?? 'UNAVAILABLE'}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
-                  <div className="text-[10px] text-slate-500">Hold Rate</div>
+                  <div className="text-[10px] text-slate-500">Hold Rate (Hard Resolved)</div>
                   <div className="font-bold text-emerald-700">{fmtPct(vol?.overallHoldRatePct)}</div>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
-                  <div className="text-[10px] text-slate-500">Failure Rate</div>
+                  <div className="text-[10px] text-slate-500">Failure Rate (SL / Invalidated)</div>
                   <div className="font-bold text-rose-700">{fmtPct(vol?.overallFailureRatePct)}</div>
                 </div>
               </div>
+              {typeof vol?.openMtmLossCount === 'number' && (
+                <div className="text-[11px] text-slate-600">
+                  Open MTM Loss (not SL hit): <strong>{vol.openMtmLossCount}</strong>
+                </div>
+              )}
 
               {vol?.setupPatterns && Object.keys(vol.setupPatterns).length > 0 && (
                 <div className="space-y-1.5">
@@ -419,7 +463,7 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Sector & Filing Watch Desk
                 </h3>
                 <span className="text-[11px] text-slate-500">
-                  {sec?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {sec?.sessionsProcessed ?? 0}
+                  {sec?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs: {sec?.sessionsProcessed ?? 'UNAVAILABLE'}
                 </span>
               </div>
 
@@ -428,10 +472,10 @@ export const BrainDepartmentsPanel: React.FC = () => {
                   Feed: {sec?.feedSource ?? 'UNAVAILABLE'}
                 </span>
                 <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                  heavyweightDivergenceDamped: {sec?.heavyweightDampedCount ?? 0}
+                  heavyweightDivergenceDamped: {sec?.heavyweightDampedCount ?? 'UNAVAILABLE'}
                 </span>
                 <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-800">
-                  Filing Red Flags: {sec?.announcementRiskCount ?? 0}
+                  Filing Red Flags: {sec?.announcementRiskCount ?? 'UNAVAILABLE'}
                 </span>
               </div>
 
@@ -457,6 +501,102 @@ export const BrainDepartmentsPanel: React.FC = () => {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* 5th Department: Auto-Discovered Strategy Lab (Shadow Mode) */}
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <FlaskConical className="h-4 w-4 text-violet-600" />
+                  Auto-Discovered Strategy Lab (Shadow Mode)
+                </h3>
+                <span
+                  className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${
+                    strat === null
+                      ? 'border-slate-200 bg-slate-50 text-slate-600'
+                      : strat.activated
+                        ? 'border-amber-200 bg-amber-50 text-amber-800'
+                        : 'border-slate-200 bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  {strat === null
+                    ? 'UNAVAILABLE'
+                    : strat.activated
+                      ? 'DISCOVERY ACTIVE'
+                      : 'PASSIVE WATCH'}
+                </span>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                {strat?.lastProcessedSessionDate ?? 'UNAVAILABLE'} · Runs:{' '}
+                {strat?.sessionsProcessed ?? 'UNAVAILABLE'}
+              </span>
+            </div>
+
+            {strat && strat.activationReasons.length > 0 && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900">
+                <strong>Trigger Context:</strong> {strat.activationReasons.join(' · ')}
+              </div>
+            )}
+
+            {strat && strat.proposedStrategies.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {strat.proposedStrategies.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-col justify-between space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="text-xs font-bold text-slate-900">{item.name}</div>
+                        <span
+                          className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            item.status === 'CANDIDATE_READY'
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                              : item.status === 'SHADOW_TESTING'
+                                ? 'border-indigo-200 bg-indigo-50 text-indigo-800'
+                                : 'border-slate-200 bg-white text-slate-600'
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600">{item.ruleSummary}</div>
+                    </div>
+
+                    <div className="space-y-1.5 border-t border-slate-200 pt-2">
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div>
+                          <span className="text-slate-500">Sample Size: </span>
+                          <strong className="text-slate-900">
+                            {typeof item.sampleSize === 'number' ? item.sampleSize : 'UNAVAILABLE'}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Win Rate: </span>
+                          <strong className="text-slate-900">{fmtPct(item.winRatePct)}</strong>
+                        </div>
+                      </div>
+                      {item.matchingSymbols && item.matchingSymbols.length > 0 && (
+                        <div className="text-[10px] text-slate-600">
+                          Symbols:{' '}
+                          <span className="font-mono font-semibold text-slate-800">
+                            {item.matchingSymbols.join(', ')}
+                          </span>
+                        </div>
+                      )}
+                      <div className="text-[11px] leading-snug text-slate-700">
+                        {item.rationale}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Strategy Discovery Lab snapshot UNAVAILABLE — run EOD Brain Sync to evaluate deterministic shadow hypotheses.
+              </div>
+            )}
           </div>
         </>
       )}

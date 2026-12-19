@@ -56,16 +56,18 @@ export interface InstitutionalDeskSnapshot {
   lastUpdatedUtc: string;
   sessionsProcessed: number;
   footprintAsOfDate: string | null;
-  footprintTotalAnalyzed: number;
-  earlyAccumulationCount: number;
-  confirmedSwingCount: number;
-  distributionTrapCount: number;
-  selectedFinalCount: number;
+  footprintTotalAnalyzed: number | null;
+  earlyAccumulationCount: number | null;
+  confirmedSwingCount: number | null;
+  distributionTrapCount: number | null;
+  selectedFinalCount: number | null;
   officialFundamentalsCount: number;
   secondaryFundamentalsCount: number;
   unverifiedFundamentalsCount: number;
   bulkDealProvenance: string;
   bulkDealCount30d: number;
+  bulkDealTotal30d?: number;
+  bulkDealIsTruncated?: boolean;
   latestBulkDealDate: string | null;
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
@@ -76,8 +78,8 @@ export interface InstitutionalDeskSnapshot {
   findings: string[];
   rollingHistory: Array<{
     sessionDate: string;
-    distributionTrapCount: number;
-    confirmedSwingCount: number;
+    distributionTrapCount: number | null;
+    confirmedSwingCount: number | null;
     bulkSellValueCr: number | null;
     fiiDiiStatus: string;
   }>;
@@ -91,6 +93,7 @@ export interface SetupBreakoutPattern {
   t1OrT2HitCount: number;
   slHitCount: number;
   invalidatedCount: number;
+  openMtmLossCount?: number;
   missedExpiredCount: number;
   holdRatePct: number | null;
   failureRatePct: number | null;
@@ -105,6 +108,7 @@ export interface VolatilityBreakoutDeskSnapshot {
   sessionsProcessed: number;
   overallHoldRatePct: number | null;
   overallFailureRatePct: number | null;
+  openMtmLossCount?: number;
   breakoutFailureSpike: boolean;
   setupPatterns: Record<string, SetupBreakoutPattern>;
   failureWatch: string[];
@@ -156,12 +160,54 @@ export interface SectorWatchDeskSnapshot {
   }>;
 }
 
+export type StrategyDiscoveryHypothesisStatus =
+  | 'SHADOW_TESTING'
+  | 'INSUFFICIENT_DATA'
+  | 'CANDIDATE_READY';
+
+export interface ProposedStrategy {
+  id:
+    | 'HIGH_DELIVERY_ACCUMULATION'
+    | 'LOW_BETA_DEFENSIVE_ROTATION'
+    | 'VOLATILITY_CONTRACTION_TIGHT_BASE';
+  name: string;
+  ruleSummary: string;
+  sampleSize: number;
+  resolvedSampleSize: number;
+  winRatePct: number | null;
+  status: StrategyDiscoveryHypothesisStatus;
+  matchingSymbols: string[];
+  rationale: string;
+}
+
+export interface StrategyDiscoveryDeskSnapshot {
+  department: 'strategyDiscoveryDesk';
+  lastProcessedSessionDate: string | null;
+  lastUpdatedUtc: string;
+  sessionsProcessed: number;
+  activated: boolean;
+  activationReasons: string[];
+  marketRegime: string;
+  primarySetupSignalCount: number;
+  primaryFailureRatePct: number | null;
+  proposedStrategies: ProposedStrategy[];
+  findings: string[];
+  rollingHistory: Array<{
+    sessionDate: string;
+    activated: boolean;
+    candidateReadyCount: number;
+    shadowTestingCount: number;
+    insufficientDataCount: number;
+  }>;
+}
+
 export interface BrainDeskInputs {
   sessionDate: string;
   logbook: RadarLogbookResponse;
   footprint: InstitutionalFootprintScanResponse | null;
   fundamentals: Iterable<FundamentalProfile>;
   bulkDeals: ReadonlyArray<BulkBlockDealItem>;
+  bulkDealsTotal?: number;
   fiiDiiDaily?: {
     status?: string | null;
     fiiNetCr?: number | null;
@@ -235,6 +281,14 @@ export function loadSectorWatchDesk(
 ): SectorWatchDeskSnapshot | null {
   return readDeskJson<SectorWatchDeskSnapshot>(
     getBrainDeskFilePath('sector_watch_desk.json', brainDir)
+  );
+}
+
+export function loadStrategyDiscoveryDesk(
+  brainDir: string = DEFAULT_BRAIN_DIR
+): StrategyDiscoveryDeskSnapshot | null {
+  return readDeskJson<StrategyDiscoveryDeskSnapshot>(
+    getBrainDeskFilePath('strategy_discovery_desk.json', brainDir)
   );
 }
 
@@ -333,6 +387,7 @@ export function runInstitutionalDesk(params: {
   footprint: InstitutionalFootprintScanResponse | null;
   fundamentals: Iterable<FundamentalProfile>;
   bulkDeals: ReadonlyArray<BulkBlockDealItem>;
+  bulkDealsTotal?: number;
   fiiDiiDaily?: BrainDeskInputs['fiiDiiDaily'];
   force?: boolean;
   brainDir?: string;
@@ -393,15 +448,30 @@ export function runInstitutionalDesk(params: {
   const fiiNetCr = finiteOrNull(params.fiiDiiDaily?.fiiNetCr);
   const diiNetCr = finiteOrNull(params.fiiDiiDaily?.diiNetCr);
 
+  const bulkDealTotal30d =
+    typeof params.bulkDealsTotal === 'number' && Number.isFinite(params.bulkDealsTotal)
+      ? Math.max(params.bulkDealsTotal, params.bulkDeals.length)
+      : params.bulkDeals.length;
+  const bulkDealIsTruncated = bulkDealTotal30d > params.bulkDeals.length;
+
   const fp = params.footprint;
-  const totalAnalyzed = fp?.totalAnalyzed ?? 0;
-  const earlyAcc = fp?.earlyAccumulationCount ?? 0;
-  const confirmed = fp?.confirmedSwingCount ?? 0;
-  const distTraps = fp?.distributionTrapCount ?? 0;
-  const selectedFinal = fp?.selectedFinalCandidates?.length ?? 0;
+  const totalAnalyzed = fp ? finiteOrNull(fp.totalAnalyzed) : null;
+  const earlyAcc = fp ? finiteOrNull(fp.earlyAccumulationCount) : null;
+  const confirmed = fp ? finiteOrNull(fp.confirmedSwingCount) : null;
+  const distTraps = fp ? finiteOrNull(fp.distributionTrapCount) : null;
+  const selectedFinal = fp
+    ? Array.isArray(fp.selectedFinalCandidates)
+      ? fp.selectedFinalCandidates.length
+      : null
+    : null;
 
   const anomalies: string[] = [];
-  if (totalAnalyzed > 0 && distTraps >= Math.max(10, Math.ceil(totalAnalyzed * 0.2))) {
+  if (
+    totalAnalyzed !== null &&
+    totalAnalyzed > 0 &&
+    distTraps !== null &&
+    distTraps >= Math.max(10, Math.ceil(totalAnalyzed * 0.2))
+  ) {
     anomalies.push(
       `Elevated distribution traps: ${distTraps}/${totalAnalyzed} analyzed stocks flagged.`
     );
@@ -415,10 +485,15 @@ export function runInstitutionalDesk(params: {
     anomalies.push('FII & DII both net sellers (BOTH_SELLERS_STOP regime signal).');
   }
 
+  const bulkCountLabel = bulkDealIsTruncated
+    ? `${params.bulkDeals.length}/${bulkDealTotal30d} deal(s) (truncated)`
+    : `${params.bulkDeals.length} deal(s)`;
   const findings: string[] = [
     `Fundamental provenance: ${officialFundamentalsCount} official XBRL/BSE, ${secondaryFundamentalsCount} secondary Screener, ${unverifiedFundamentalsCount} unverified/blocked.`,
-    `${bulkDealProvenance} · ${params.bulkDeals.length} deal(s) (Buy ${bulkBuyValueCr === null ? 'UNAVAILABLE' : `₹${bulkBuyValueCr} Cr`} / Sell ${bulkSellValueCr === null ? 'UNAVAILABLE' : `₹${bulkSellValueCr} Cr`}).`,
-    `Institutional Footprint (${fp?.asOfDate || 'UNAVAILABLE'}): ${earlyAcc} early accumulation, ${confirmed} confirmed swing, ${distTraps} distribution traps, ${selectedFinal} final allocated.`,
+    `${bulkDealProvenance} · ${bulkCountLabel} (Buy ${bulkBuyValueCr === null ? 'UNAVAILABLE' : `₹${bulkBuyValueCr} Cr`} / Sell ${bulkSellValueCr === null ? 'UNAVAILABLE' : `₹${bulkSellValueCr} Cr`}).`,
+    fp
+      ? `Institutional Footprint (${fp.asOfDate || 'UNAVAILABLE'}): ${earlyAcc ?? 'UNAVAILABLE'} early accumulation, ${confirmed ?? 'UNAVAILABLE'} confirmed swing, ${distTraps ?? 'UNAVAILABLE'} distribution traps, ${selectedFinal ?? 'UNAVAILABLE'} final allocated.`
+      : 'Institutional Footprint: UNAVAILABLE (no cached scan snapshot).',
     `FII/DII flow status: ${fiiDiiStatus} (FII ${fiiNetCr === null ? 'UNAVAILABLE' : `₹${fiiNetCr} Cr`} | DII ${diiNetCr === null ? 'UNAVAILABLE' : `₹${diiNetCr} Cr`}).`,
   ];
 
@@ -439,6 +514,8 @@ export function runInstitutionalDesk(params: {
     unverifiedFundamentalsCount,
     bulkDealProvenance,
     bulkDealCount30d: params.bulkDeals.length,
+    bulkDealTotal30d,
+    bulkDealIsTruncated,
     latestBulkDealDate,
     bulkBuyValueCr,
     bulkSellValueCr,
@@ -492,6 +569,7 @@ export function runVolatilityBreakoutDesk(params: {
       t1OrT2HitCount: number;
       slHitCount: number;
       invalidatedCount: number;
+      openMtmLossCount: number;
       missedExpiredCount: number;
       returnSum: number;
       returnCount: number;
@@ -506,6 +584,7 @@ export function runVolatilityBreakoutDesk(params: {
       t1OrT2HitCount: 0,
       slHitCount: 0,
       invalidatedCount: 0,
+      openMtmLossCount: 0,
       missedExpiredCount: 0,
       returnSum: 0,
       returnCount: 0,
@@ -515,6 +594,7 @@ export function runVolatilityBreakoutDesk(params: {
   let totalResolved = 0;
   let totalHold = 0;
   let totalFail = 0;
+  let totalOpenMtmLoss = 0;
 
   for (const row of rows) {
     const key = (row.entrySetupType || 'UNKNOWN').trim();
@@ -527,6 +607,7 @@ export function runVolatilityBreakoutDesk(params: {
         t1OrT2HitCount: 0,
         slHitCount: 0,
         invalidatedCount: 0,
+        openMtmLossCount: 0,
         missedExpiredCount: 0,
         returnSum: 0,
         returnCount: 0,
@@ -551,6 +632,8 @@ export function runVolatilityBreakoutDesk(params: {
         b.returnSum += row.cumulativeReturnPct;
         b.returnCount += 1;
       }
+      // Count ONLY hard resolved outcomes in hold/failure rates so overall matches sum(setupPatterns).
+      // Breakeven (0%) and open MTM profit/loss are tracked separately from hard target/SL resolution.
       if (row.t1Hit || row.t2Hit) {
         b.t1OrT2HitCount += 1;
         b.holdingCount += 1;
@@ -560,13 +643,9 @@ export function runVolatilityBreakoutDesk(params: {
         b.slHitCount += 1;
         totalResolved += 1;
         totalFail += 1;
-      } else if (row.profitLossStatus === 'PROFIT' || (row.cumulativeReturnPct !== null && row.cumulativeReturnPct >= 0)) {
-        b.holdingCount += 1;
-        totalResolved += 1;
-        totalHold += 1;
       } else if (row.profitLossStatus === 'LOSS') {
-        totalResolved += 1;
-        totalFail += 1;
+        b.openMtmLossCount += 1;
+        totalOpenMtmLoss += 1;
       }
     }
   }
@@ -599,6 +678,7 @@ export function runVolatilityBreakoutDesk(params: {
       t1OrT2HitCount: b.t1OrT2HitCount,
       slHitCount: b.slHitCount,
       invalidatedCount: b.invalidatedCount,
+      openMtmLossCount: b.openMtmLossCount,
       missedExpiredCount: b.missedExpiredCount,
       holdRatePct,
       failureRatePct,
@@ -615,7 +695,7 @@ export function runVolatilityBreakoutDesk(params: {
     overallFailureRatePct >= FAILURE_SPIKE_THRESHOLD_PCT;
 
   const findings: string[] = [
-    `Breakout/entry stability across ${totalResolved} resolved setups: Hold rate ${overallHoldRatePct === null ? 'UNAVAILABLE' : `${overallHoldRatePct}%`}, Failure rate ${overallFailureRatePct === null ? 'UNAVAILABLE' : `${overallFailureRatePct}%`}.`,
+    `Breakout/entry stability across ${totalResolved} hard-resolved setups: Hold rate ${overallHoldRatePct === null ? 'UNAVAILABLE' : `${overallHoldRatePct}%`}, Failure rate ${overallFailureRatePct === null ? 'UNAVAILABLE' : `${overallFailureRatePct}%`} (open MTM loss: ${totalOpenMtmLoss}).`,
   ];
   if (failureWatch.length > 0) {
     findings.push(...failureWatch);
@@ -633,6 +713,7 @@ export function runVolatilityBreakoutDesk(params: {
     sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
     overallHoldRatePct,
     overallFailureRatePct,
+    openMtmLossCount: totalOpenMtmLoss,
     breakoutFailureSpike,
     setupPatterns,
     failureWatch,
@@ -717,8 +798,11 @@ export function runSectorWatchDesk(params: {
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
 
   const rawAnnouncements = params.announcementsSnapshot?.items ?? [];
-  const announcementRedFlags = rawAnnouncements
-    .filter((item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE')
+  const allRedFlags = rawAnnouncements.filter(
+    (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
+  );
+  const announcementRiskCount = allRedFlags.length;
+  const announcementRedFlags = allRedFlags
     .slice(0, 6)
     .map((item) => ({
       symbol: item.symbol || item.companyName || 'MARKET',
@@ -732,7 +816,7 @@ export function runSectorWatchDesk(params: {
     dampedSectors.length > 0
       ? `Heavyweight distortion damped (heavyweightDivergenceDamped) on: ${dampedSectors.join(', ')}.`
       : 'No heavyweight index divergence damping triggered in the active sector snapshot.',
-    `Announcement red-flag watch: ${announcementRedFlags.length} negative/risk alert filing(s) tracked from cached announcements.`,
+    `Announcement red-flag watch: ${announcementRiskCount} negative/risk alert filing(s) tracked from cached announcements.`,
   ];
 
   const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
@@ -747,7 +831,7 @@ export function runSectorWatchDesk(params: {
     dampedSectors,
     topSectors,
     laggingSectors,
-    announcementRiskCount: announcementRedFlags.length,
+    announcementRiskCount,
     announcementRedFlags,
     findings,
     rollingHistory: sessionDate
@@ -755,7 +839,7 @@ export function runSectorWatchDesk(params: {
           sessionDate,
           feedSource,
           heavyweightDampedCount: dampedSectors.length,
-          announcementRiskCount: announcementRedFlags.length,
+          announcementRiskCount,
           topSector: topSectors[0]?.sector ?? null,
         })
       : (existing?.rollingHistory ?? []),
@@ -764,3 +848,334 @@ export function runSectorWatchDesk(params: {
   writeDeskJson(filePath, nextSnapshot);
   return { snapshot: nextSnapshot, skippedAsDuplicate: false };
 }
+
+const DISCOVERY_MIN_SAMPLE = 3;
+const DISCOVERY_READY_MIN_RESOLVED = 5;
+const DISCOVERY_READY_MIN_WIN_RATE_PCT = 55;
+
+function normalizeSectorKey(sector: string | null | undefined): string {
+  return (sector || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+}
+
+function evaluateHypothesisOutcome(
+  matchedRows: ReadonlyArray<RadarLogbookResponse['rows'][number]>,
+  extraUnresolvedCount = 0
+): {
+  sampleSize: number;
+  resolvedSampleSize: number;
+  winRatePct: number | null;
+  status: StrategyDiscoveryHypothesisStatus;
+  wins: number;
+} {
+  const sampleSize = matchedRows.length + extraUnresolvedCount;
+  const resolved = matchedRows.filter(
+    (r) => r.t1Hit || r.t2Hit || r.slHit || r.observationState === 'INVALIDATED'
+  );
+  const wins = resolved.filter((r) => r.t1Hit || r.t2Hit).length;
+  const resolvedSampleSize = resolved.length;
+  const winRatePct =
+    resolvedSampleSize >= DISCOVERY_MIN_SAMPLE
+      ? round1((wins / resolvedSampleSize) * 100)
+      : null;
+
+  let status: StrategyDiscoveryHypothesisStatus;
+  if (sampleSize < DISCOVERY_MIN_SAMPLE && resolvedSampleSize < DISCOVERY_MIN_SAMPLE) {
+    status = 'INSUFFICIENT_DATA';
+  } else if (
+    resolvedSampleSize >= DISCOVERY_READY_MIN_RESOLVED &&
+    winRatePct !== null &&
+    winRatePct >= DISCOVERY_READY_MIN_WIN_RATE_PCT
+  ) {
+    status = 'CANDIDATE_READY';
+  } else {
+    status = 'SHADOW_TESTING';
+  }
+
+  return { sampleSize, resolvedSampleSize, winRatePct, status, wins };
+}
+
+export function runStrategyDiscoveryDesk(params: {
+  sessionDate: string;
+  marketRegime: string;
+  logbook: RadarLogbookResponse;
+  footprint: InstitutionalFootprintScanResponse | null;
+  bulkDeals: ReadonlyArray<BulkBlockDealItem>;
+  liveSectorSnapshot: LiveSectorRotationResponse | null;
+  eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
+  radar: RadarLogbookDeskSnapshot;
+  volatility: VolatilityBreakoutDeskSnapshot;
+  force?: boolean;
+  brainDir?: string;
+}): { snapshot: StrategyDiscoveryDeskSnapshot; skippedAsDuplicate: boolean } {
+  const brainDir = params.brainDir ?? DEFAULT_BRAIN_DIR;
+  const filePath = getBrainDeskFilePath('strategy_discovery_desk.json', brainDir);
+  const existing = readDeskJson<StrategyDiscoveryDeskSnapshot>(filePath);
+  const sessionDate = (params.sessionDate || params.logbook.summary?.windowEndDate || '').trim();
+
+  if (
+    !params.force &&
+    existing &&
+    sessionDate &&
+    existing.lastProcessedSessionDate === sessionDate
+  ) {
+    return { snapshot: existing, skippedAsDuplicate: true };
+  }
+
+  const marketRegime = (params.marketRegime || 'UNAVAILABLE').trim() || 'UNAVAILABLE';
+  const primarySetupSignalCount = params.radar.observingCount + params.radar.newTransitionsTodayCount;
+  const primaryFailureRatePct = params.volatility.overallFailureRatePct;
+  const isCautiousRegime = /CAUTION|STOP|BEAR|DEFENSIVE/i.test(marketRegime);
+
+  const activationReasons: string[] = [];
+  if (isCautiousRegime) {
+    activationReasons.push(`Defensive regime active (${marketRegime}).`);
+  }
+  if (
+    params.volatility.breakoutFailureSpike ||
+    (primaryFailureRatePct !== null && primaryFailureRatePct >= FAILURE_SPIKE_THRESHOLD_PCT)
+  ) {
+    activationReasons.push(
+      `Primary setup failure rate elevated (${primaryFailureRatePct === null ? 'UNAVAILABLE' : `${primaryFailureRatePct}%`}).`
+    );
+  }
+  if (primarySetupSignalCount < 5) {
+    activationReasons.push(`Low active primary setup count (${primarySetupSignalCount} observing/new).`);
+  }
+  const activated = activationReasons.length > 0;
+
+  // Build sector rankings strictly from cached live-damped or EOD sector feeds
+  const sectorMetrics: Array<{
+    sector: string;
+    key: string;
+    changePct: number | null;
+    status: string;
+  }> = [];
+
+  if (params.liveSectorSnapshot?.available && params.liveSectorSnapshot.items.length > 0) {
+    for (const item of params.liveSectorSnapshot.items) {
+      const key = normalizeSectorKey(item.sector);
+      if (!key) continue;
+      sectorMetrics.push({
+        sector: item.sector,
+        key,
+        changePct: finiteOrNull(item.effectiveBlendedChangePct ?? item.changePct),
+        status: item.rrgQuadrant || 'UNAVAILABLE',
+      });
+    }
+  } else if (params.eodSectorSentiment.length > 0) {
+    for (const sec of params.eodSectorSentiment) {
+      const key = normalizeSectorKey(sec.sector);
+      if (!key) continue;
+      sectorMetrics.push({
+        sector: sec.sector,
+        key,
+        changePct: finiteOrNull(sec.avgChangePct),
+        status: sec.regime || 'UNAVAILABLE',
+      });
+    }
+  }
+
+  const rankedSectors = sectorMetrics
+    .filter((s) => s.changePct !== null)
+    .slice()
+    .sort((a, b) => (b.changePct ?? -999) - (a.changePct ?? -999));
+  const topQuartileCount =
+    rankedSectors.length > 0 ? Math.max(1, Math.ceil(rankedSectors.length / 4)) : 0;
+  const topQuartileKeys = new Set(
+    rankedSectors.slice(0, topQuartileCount).map((s) => s.key)
+  );
+
+  const outperformingDefensiveSectors = isCautiousRegime
+    ? sectorMetrics.filter(
+        (s) =>
+          (s.changePct !== null && s.changePct > 0) ||
+          s.status === 'LEADING' ||
+          s.status === 'IMPROVING'
+      )
+    : [];
+  const outperformingDefensiveKeys = new Set(outperformingDefensiveSectors.map((s) => s.key));
+
+  // Institutional/bulk accumulation support lookup
+  const netBulkBySymbol = new Map<string, number>();
+  for (const deal of params.bulkDeals) {
+    const sym = (deal.symbol || '').trim().toUpperCase();
+    const val = finiteOrNull(deal.valueCr);
+    if (!sym || val === null) continue;
+    const signed = deal.buySell === 'BUY' ? val : deal.buySell === 'SELL' ? -val : 0;
+    netBulkBySymbol.set(sym, (netBulkBySymbol.get(sym) ?? 0) + signed);
+  }
+
+  const footprintAccSymbols = new Set<string>();
+  const footprintContractionSymbols = new Set<string>();
+  for (const rec of params.footprint?.records ?? []) {
+    const sym = (rec.symbol || '').trim().toUpperCase();
+    if (!sym) continue;
+    if (
+      rec.actionableBucket === 'EARLY_ACCUMULATION' ||
+      rec.actionableBucket === 'CONFIRMED_SWING' ||
+      rec.accumulationDistribution?.dominantFootprint?.value === 'ACCUMULATION'
+    ) {
+      footprintAccSymbols.add(sym);
+    }
+    const ext = finiteOrNull(rec.priceStructure?.extensionFromMasPct?.value);
+    if (
+      rec.volumeConfirmation?.pullbackContraction?.value === true &&
+      ext !== null &&
+      Math.abs(ext) <= 4
+    ) {
+      footprintContractionSymbols.add(sym);
+    }
+  }
+
+  const rows = Array.isArray(params.logbook.rows) ? params.logbook.rows : [];
+
+  // Hypothesis A: High-Delivery Accumulation
+  const highDeliveryRows = rows.filter((row) => {
+    const sym = (row.symbol || '').trim().toUpperCase();
+    const deliv = finiteOrNull(row.delivPer);
+    const hasInstitutionalSupport =
+      (netBulkBySymbol.get(sym) ?? 0) > 0 || footprintAccSymbols.has(sym);
+    const inTopSector = topQuartileKeys.has(normalizeSectorKey(row.sector));
+    return deliv !== null && deliv >= 65 && hasInstitutionalSupport && inTopSector;
+  });
+  const highDeliveryOutcome = evaluateHypothesisOutcome(highDeliveryRows);
+  const highDeliverySymbols = Array.from(
+    new Set(highDeliveryRows.map((r) => r.symbol.trim().toUpperCase()))
+  ).slice(0, 8);
+
+  // Hypothesis B: Low-Beta / Defensive Rotation
+  const defensiveRows = isCautiousRegime
+    ? rows.filter((row) => outperformingDefensiveKeys.has(normalizeSectorKey(row.sector)))
+    : [];
+  const defensiveOutcome = evaluateHypothesisOutcome(defensiveRows);
+  const defensiveSymbols = Array.from(
+    new Set(defensiveRows.map((r) => r.symbol.trim().toUpperCase()))
+  ).slice(0, 8);
+
+  // Hypothesis C: Volatility Contraction / Tight Base
+  const tightBaseRows = rows.filter((row) => {
+    const sym = (row.symbol || '').trim().toUpperCase();
+    const low = finiteOrNull(row.plannedEntryZone?.low);
+    const high = finiteOrNull(row.plannedEntryZone?.high);
+    const zoneSpreadPct =
+      low !== null && high !== null && low > 0 ? ((high - low) / low) * 100 : null;
+    const isCompressedRange = zoneSpreadPct !== null && zoneSpreadPct > 0 && zoneSpreadPct <= 3.5;
+    const isWaitingOrConsolidating =
+      row.observationState === 'OBSERVING' ||
+      row.entrySetupType === 'CONSOLIDATION_BREAKOUT' ||
+      footprintContractionSymbols.has(sym);
+    return isCompressedRange && isWaitingOrConsolidating;
+  });
+  const tightBaseRowSymbols = new Set(tightBaseRows.map((r) => r.symbol.trim().toUpperCase()));
+  const extraContractionSymbols = Array.from(footprintContractionSymbols).filter(
+    (sym) => !tightBaseRowSymbols.has(sym)
+  );
+  const tightBaseOutcome = evaluateHypothesisOutcome(
+    tightBaseRows,
+    extraContractionSymbols.length
+  );
+  const tightBaseSymbols = Array.from(
+    new Set([
+      ...tightBaseRows.map((r) => r.symbol.trim().toUpperCase()),
+      ...extraContractionSymbols,
+    ])
+  ).slice(0, 8);
+
+  const proposedStrategies: ProposedStrategy[] = [
+    {
+      id: 'HIGH_DELIVERY_ACCUMULATION',
+      name: 'High-Delivery Accumulation',
+      ruleSummary: 'deliveryPct >= 65% + net bulk/footprint accumulation + top-quartile sector',
+      sampleSize: highDeliveryOutcome.sampleSize,
+      resolvedSampleSize: highDeliveryOutcome.resolvedSampleSize,
+      winRatePct: highDeliveryOutcome.winRatePct,
+      status: highDeliveryOutcome.status,
+      matchingSymbols: highDeliverySymbols,
+      rationale:
+        highDeliveryOutcome.sampleSize === 0
+          ? 'No logbook candidates currently meet >=65% delivery, institutional/bulk accumulation, and top-quartile sector strength.'
+          : highDeliveryOutcome.winRatePct === null
+            ? `${highDeliveryOutcome.sampleSize} matching sample(s) tracked; ${highDeliveryOutcome.resolvedSampleSize}/${DISCOVERY_MIN_SAMPLE} hard-resolved outcomes available (winRatePct kept null).`
+            : `${highDeliveryOutcome.wins}/${highDeliveryOutcome.resolvedSampleSize} hard-resolved wins (${highDeliveryOutcome.winRatePct}%) across ${highDeliveryOutcome.sampleSize} high-delivery accumulation sample(s).`,
+    },
+    {
+      id: 'LOW_BETA_DEFENSIVE_ROTATION',
+      name: 'Low-Beta / Defensive Rotation',
+      ruleSummary: 'Outperforming/LEADING sectors during cautious/defensive broad market regime',
+      sampleSize: defensiveOutcome.sampleSize,
+      resolvedSampleSize: defensiveOutcome.resolvedSampleSize,
+      winRatePct: defensiveOutcome.winRatePct,
+      status: defensiveOutcome.status,
+      matchingSymbols: defensiveSymbols,
+      rationale: !isCautiousRegime
+        ? `Broad regime is ${marketRegime} (not cautious/defensive); defensive rotation hypothesis stays inactive.`
+        : outperformingDefensiveSectors.length === 0
+          ? `Regime is ${marketRegime}, but no sector currently shows positive/LEADING outperformance in local sector cache.`
+          : defensiveOutcome.sampleSize === 0
+            ? `${outperformingDefensiveSectors.length} outperforming sector(s) detected (${outperformingDefensiveSectors
+                .slice(0, 3)
+                .map((s) => s.sector)
+                .join(', ')}), with 0 matching logbook rows.`
+            : defensiveOutcome.winRatePct === null
+              ? `${defensiveOutcome.sampleSize} sample(s) in outperforming defensive sectors; ${defensiveOutcome.resolvedSampleSize}/${DISCOVERY_MIN_SAMPLE} hard-resolved outcomes (winRatePct kept null).`
+              : `${defensiveOutcome.wins}/${defensiveOutcome.resolvedSampleSize} hard-resolved wins (${defensiveOutcome.winRatePct}%) across ${outperformingDefensiveSectors.length} outperforming sector(s).`,
+    },
+    {
+      id: 'VOLATILITY_CONTRACTION_TIGHT_BASE',
+      name: 'Volatility Contraction / Tight Base',
+      ruleSummary: 'Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger',
+      sampleSize: tightBaseOutcome.sampleSize,
+      resolvedSampleSize: tightBaseOutcome.resolvedSampleSize,
+      winRatePct: tightBaseOutcome.winRatePct,
+      status: tightBaseOutcome.status,
+      matchingSymbols: tightBaseSymbols,
+      rationale:
+        tightBaseOutcome.sampleSize === 0
+          ? 'No compressed tight-base candidates detected in current 21D logbook or footprint cache.'
+          : tightBaseOutcome.winRatePct === null
+            ? `${tightBaseOutcome.sampleSize} tight-base candidate(s) in shadow watch; ${tightBaseOutcome.resolvedSampleSize}/${DISCOVERY_MIN_SAMPLE} hard-resolved outcomes (winRatePct kept null).`
+            : `${tightBaseOutcome.wins}/${tightBaseOutcome.resolvedSampleSize} hard-resolved wins (${tightBaseOutcome.winRatePct}%) across ${tightBaseOutcome.sampleSize} tight-base setup(s).`,
+    },
+  ];
+
+  const candidateReadyCount = proposedStrategies.filter((s) => s.status === 'CANDIDATE_READY').length;
+  const shadowTestingCount = proposedStrategies.filter((s) => s.status === 'SHADOW_TESTING').length;
+  const insufficientDataCount = proposedStrategies.filter(
+    (s) => s.status === 'INSUFFICIENT_DATA'
+  ).length;
+
+  const findings: string[] = [
+    activated
+      ? `Strategy Discovery Lab ACTIVE (${activationReasons.join(' ')})`
+      : `Strategy Discovery Lab in passive shadow mode (${marketRegime}, primary signal count ${primarySetupSignalCount}).`,
+    `Evaluated 3 deterministic hypotheses: ${candidateReadyCount} CANDIDATE_READY, ${shadowTestingCount} SHADOW_TESTING, ${insufficientDataCount} INSUFFICIENT_DATA.`,
+  ];
+
+  const isNewSession = !existing || existing.lastProcessedSessionDate !== sessionDate;
+  const nextSnapshot: StrategyDiscoveryDeskSnapshot = {
+    department: 'strategyDiscoveryDesk',
+    lastProcessedSessionDate: sessionDate || existing?.lastProcessedSessionDate || null,
+    lastUpdatedUtc: new Date().toISOString(),
+    sessionsProcessed: (existing?.sessionsProcessed ?? 0) + (isNewSession && sessionDate ? 1 : 0),
+    activated,
+    activationReasons,
+    marketRegime,
+    primarySetupSignalCount,
+    primaryFailureRatePct,
+    proposedStrategies,
+    findings,
+    rollingHistory: sessionDate
+      ? appendRolling(existing?.rollingHistory ?? [], {
+          sessionDate,
+          activated,
+          candidateReadyCount,
+          shadowTestingCount,
+          insufficientDataCount,
+        })
+      : (existing?.rollingHistory ?? []),
+  };
+
+  writeDeskJson(filePath, nextSnapshot);
+  return { snapshot: nextSnapshot, skippedAsDuplicate: false };
+}
+

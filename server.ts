@@ -1367,22 +1367,32 @@ export async function createExpressApp(
     }
   });
 
-  app.post('/api/brain/run', adminAuth.requireAdminOnRefresh, async (req, res) => {
-    try {
-      await nsePipeline.ensureLoadedAsync();
-      const force =
-        req.query.refresh === '1' ||
-        req.query.refresh === 'true' ||
-        Boolean(req.body?.force);
-      const brief = await runSilentBrainCoordinator({
-        force,
-        sendTelegram: true,
-      });
-      res.json(brief);
-    } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+  app.post(
+    '/api/brain/run',
+    (req, res, next) => {
+      if (req.body?.force) {
+        adminAuth.requireAdminAuth(req, res, next);
+        return;
+      }
+      adminAuth.requireAdminOnRefresh(req, res, next);
+    },
+    async (req, res) => {
+      try {
+        await nsePipeline.ensureLoadedAsync();
+        const force =
+          req.query.refresh === '1' ||
+          req.query.refresh === 'true' ||
+          Boolean(req.body?.force);
+        const brief = await runSilentBrainCoordinator({
+          force,
+          sendTelegram: true,
+        });
+        res.json(brief);
+      } catch (err) {
+        res.status(500).json({ error: (err as Error).message });
+      }
     }
-  });
+  );
 
   // Historical Signal Log & Evaluated Outcomes
   app.get('/api/signals', (req, res) => {

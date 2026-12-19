@@ -121,9 +121,9 @@ export async function sendBrainDailyDigestTelegramAlert(
   }
 
   const text = [
-    `🧠 *EOD AI BRAIN BRIEF (${sessionDate})*`,
-    `• *Regime:* \`${payload.marketRegime}\``,
-    `• *Anomalies:* ${payload.anomalyCount}`,
+    `🧠 EOD AI BRAIN BRIEF (${sessionDate})`,
+    `• Regime: ${payload.marketRegime}`,
+    `• Anomalies: ${payload.anomalyCount}`,
     '',
     payload.summaryText.slice(0, 1200),
   ].join('\n');
@@ -140,7 +140,6 @@ export async function sendBrainDailyDigestTelegramAlert(
       body: JSON.stringify({
         chat_id: chatId,
         text,
-        parse_mode: 'Markdown',
       }),
       signal: controller.signal,
     });

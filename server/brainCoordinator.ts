@@ -16,15 +16,18 @@ import {
   loadInstitutionalDesk,
   loadRadarLogbookDesk,
   loadSectorWatchDesk,
+  loadStrategyDiscoveryDesk,
   loadVolatilityBreakoutDesk,
   runInstitutionalDesk,
   runRadarLogbookDesk,
   runSectorWatchDesk,
+  runStrategyDiscoveryDesk,
   runVolatilityBreakoutDesk,
   type BrainDeskInputs,
   type InstitutionalDeskSnapshot,
   type RadarLogbookDeskSnapshot,
   type SectorWatchDeskSnapshot,
+  type StrategyDiscoveryDeskSnapshot,
   type VolatilityBreakoutDeskSnapshot,
 } from './brainDepartments.ts';
 
@@ -55,6 +58,7 @@ export interface BrainAnomaly {
     | 'institutionalDesk'
     | 'volatilityBreakoutDesk'
     | 'sectorWatchDesk'
+    | 'strategyDiscoveryDesk'
     | 'coordinator';
   title: string;
   detail: string;
@@ -78,6 +82,7 @@ export interface BrainBriefSnapshot {
     institutionalDesk: InstitutionalDeskSnapshot | null;
     volatilityBreakoutDesk: VolatilityBreakoutDeskSnapshot | null;
     sectorWatchDesk: SectorWatchDeskSnapshot | null;
+    strategyDiscoveryDesk: StrategyDiscoveryDeskSnapshot | null;
   };
 }
 
@@ -130,6 +135,8 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
               parsed.departments?.volatilityBreakoutDesk ?? loadVolatilityBreakoutDesk(brainDir),
             sectorWatchDesk:
               parsed.departments?.sectorWatchDesk ?? loadSectorWatchDesk(brainDir),
+            strategyDiscoveryDesk:
+              parsed.departments?.strategyDiscoveryDesk ?? loadStrategyDiscoveryDesk(brainDir),
           },
         };
       }
@@ -157,6 +164,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
       institutionalDesk: loadInstitutionalDesk(brainDir),
       volatilityBreakoutDesk: loadVolatilityBreakoutDesk(brainDir),
       sectorWatchDesk: loadSectorWatchDesk(brainDir),
+      strategyDiscoveryDesk: loadStrategyDiscoveryDesk(brainDir),
     },
   };
 }
@@ -168,6 +176,7 @@ function detectAnomalies(params: {
   institutional: InstitutionalDeskSnapshot;
   volatility: VolatilityBreakoutDeskSnapshot;
   sector: SectorWatchDeskSnapshot;
+  strategyDiscovery: StrategyDiscoveryDeskSnapshot;
 }): { anomalies: BrainAnomaly[]; regimeShifted: boolean } {
   const anomalies: BrainAnomaly[] = [];
   const regimeShifted = Boolean(
@@ -238,6 +247,20 @@ function detectAnomalies(params: {
     });
   }
 
+  const readyStrategies = params.strategyDiscovery.proposedStrategies.filter(
+    (s) => s.status === 'CANDIDATE_READY'
+  );
+  if (readyStrategies.length > 0) {
+    anomalies.push({
+      severity: 'INFO',
+      sourceDesk: 'strategyDiscoveryDesk',
+      title: 'Shadow Strategy Candidate Ready',
+      detail: readyStrategies
+        .map((s) => `${s.name} (${s.winRatePct ?? 'UNAVAILABLE'}% over ${s.resolvedSampleSize} resolved)`)
+        .join('; '),
+    });
+  }
+
   return { anomalies, regimeShifted };
 }
 
@@ -248,6 +271,7 @@ function buildDeterministicExecutiveBrief(params: {
   institutional: InstitutionalDeskSnapshot;
   volatility: VolatilityBreakoutDeskSnapshot;
   sector: SectorWatchDeskSnapshot;
+  strategyDiscovery: StrategyDiscoveryDeskSnapshot;
   anomalies: BrainAnomaly[];
 }): string {
   const winTxt =
@@ -259,11 +283,18 @@ function buildDeterministicExecutiveBrief(params: {
       ? 'UNAVAILABLE'
       : `${params.volatility.overallFailureRatePct}%`;
   const topSector = params.sector.topSectors[0]?.sector || 'UNAVAILABLE';
+  const readyCount = params.strategyDiscovery.proposedStrategies.filter(
+    (s) => s.status === 'CANDIDATE_READY'
+  ).length;
+  const shadowCount = params.strategyDiscovery.proposedStrategies.filter(
+    (s) => s.status === 'SHADOW_TESTING'
+  ).length;
   return [
     `Session ${params.sessionDate || 'UNAVAILABLE'} | Regime: ${params.marketRegime}.`,
     `Radar Logbook: ${params.radar.observingCount} observing, ${params.radar.triggeredCount} triggered (${params.radar.newTransitionsTodayCount} new today), win rate ${winTxt}.`,
-    `Breakout Stability: failure rate ${failTxt} | Institutional: ${params.institutional.officialFundamentalsCount} official XBRL/BSE, ${params.institutional.distributionTrapCount} traps, ${params.institutional.bulkDealProvenance}.`,
+    `Breakout Stability: failure rate ${failTxt} | Institutional: ${params.institutional.officialFundamentalsCount} official XBRL/BSE, ${params.institutional.distributionTrapCount ?? 'UNAVAILABLE'} traps, ${params.institutional.bulkDealProvenance}.`,
     `Sector Watch (${params.sector.feedSource}): leader ${topSector}, damped sectors ${params.sector.heavyweightDampedCount}, filing red-flags ${params.sector.announcementRiskCount}.`,
+    `Strategy Discovery Lab (${params.strategyDiscovery.activated ? 'ACTIVE' : 'PASSIVE'}): ${readyCount} candidate-ready, ${shadowCount} shadow-testing.`,
     params.anomalies.length > 0
       ? `Active alerts (${params.anomalies.length}): ${params.anomalies.slice(0, 3).map((a) => a.title).join('; ')}.`
       : 'No structural anomalies detected on this session.',
@@ -294,7 +325,7 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
   const fundamentals = nsePipeline.getFundamentalsMap().values();
   const bulkSnapshot = getAllBulkBlockDeals30D({
     days: 30,
-    limit: 500,
+    limit: 5000,
     refIso: sessionDate || undefined,
   });
   const macroCache = loadMacroDashboardDiskCache();
@@ -307,6 +338,7 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
     footprint,
     fundamentals,
     bulkDeals: bulkSnapshot.deals,
+    bulkDealsTotal: bulkSnapshot.total,
     fiiDiiDaily: macroCache?.data?.regime?.fiiDiiDaily ?? null,
     liveSectorSnapshot: getCachedLiveSectorRotationSnapshot(),
     eodSectorSentiment: overview.sectorSentiment ?? [],
@@ -336,6 +368,7 @@ export async function runSilentBrainCoordinator(
     footprint: inputs.footprint,
     fundamentals: inputs.fundamentals,
     bulkDeals: inputs.bulkDeals,
+    bulkDealsTotal: inputs.bulkDealsTotal,
     fiiDiiDaily: inputs.fiiDiiDaily,
     force,
     brainDir,
@@ -354,16 +387,31 @@ export async function runSilentBrainCoordinator(
     force,
     brainDir,
   });
+  const stratRes = runStrategyDiscoveryDesk({
+    sessionDate,
+    marketRegime: inputs.marketRegime,
+    logbook: inputs.logbook,
+    footprint: inputs.footprint,
+    bulkDeals: inputs.bulkDeals,
+    liveSectorSnapshot: inputs.liveSectorSnapshot,
+    eodSectorSentiment: inputs.eodSectorSentiment,
+    radar: radarRes.snapshot,
+    volatility: volRes.snapshot,
+    force,
+    brainDir,
+  });
 
-  // Strict coordinator-level idempotency when all desks already processed this session date
+  // Strict coordinator-level idempotency when all 5 desks already processed this session date
   if (
     !force &&
     sessionDate &&
     previousBrief.lastProcessedSessionDate === sessionDate &&
+    Boolean(previousBrief.departments.strategyDiscoveryDesk) &&
     radarRes.skippedAsDuplicate &&
     instRes.skippedAsDuplicate &&
     volRes.skippedAsDuplicate &&
-    secRes.skippedAsDuplicate
+    secRes.skippedAsDuplicate &&
+    stratRes.skippedAsDuplicate
   ) {
     return {
       ...previousBrief,
@@ -378,6 +426,7 @@ export async function runSilentBrainCoordinator(
     institutional: instRes.snapshot,
     volatility: volRes.snapshot,
     sector: secRes.snapshot,
+    strategyDiscovery: stratRes.snapshot,
   });
 
   let synthesisMode: BrainBriefSnapshot['synthesisMode'] = 'DETERMINISTIC_FALLBACK';
@@ -388,6 +437,7 @@ export async function runSilentBrainCoordinator(
     institutional: instRes.snapshot,
     volatility: volRes.snapshot,
     sector: secRes.snapshot,
+    strategyDiscovery: stratRes.snapshot,
     anomalies,
   });
 
@@ -423,8 +473,9 @@ export async function runSilentBrainCoordinator(
         institutional: {
           officialFundamentalsCount: instRes.snapshot.officialFundamentalsCount,
           secondaryFundamentalsCount: instRes.snapshot.secondaryFundamentalsCount,
-          distributionTrapCount: instRes.snapshot.distributionTrapCount,
+          distributionTrapCount: instRes.snapshot.distributionTrapCount ?? 'UNAVAILABLE',
           bulkDealProvenance: instRes.snapshot.bulkDealProvenance,
+          bulkDealIsTruncated: Boolean(instRes.snapshot.bulkDealIsTruncated),
           fiiDiiStatus: instRes.snapshot.fiiDiiStatus,
         },
         volatilityBreakout: {
@@ -437,6 +488,15 @@ export async function runSilentBrainCoordinator(
           heavyweightDampedCount: secRes.snapshot.heavyweightDampedCount,
           topSectors: secRes.snapshot.topSectors.map((s) => s.sector),
           announcementRiskCount: secRes.snapshot.announcementRiskCount,
+        },
+        strategyDiscovery: {
+          activated: stratRes.snapshot.activated,
+          proposedStrategies: stratRes.snapshot.proposedStrategies.map((s) => ({
+            id: s.id,
+            status: s.status,
+            sampleSize: s.sampleSize,
+            winRatePct: s.winRatePct ?? 'UNAVAILABLE',
+          })),
         },
         anomalies,
       };
@@ -504,6 +564,7 @@ export async function runSilentBrainCoordinator(
       institutionalDesk: instRes.snapshot,
       volatilityBreakoutDesk: volRes.snapshot,
       sectorWatchDesk: secRes.snapshot,
+      strategyDiscoveryDesk: stratRes.snapshot,
     },
   };
 

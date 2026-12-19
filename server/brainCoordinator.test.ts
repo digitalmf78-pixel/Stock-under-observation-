@@ -12,10 +12,16 @@ import {
   runInstitutionalDesk,
   runRadarLogbookDesk,
   runSectorWatchDesk,
+  runStrategyDiscoveryDesk,
   runVolatilityBreakoutDesk,
   type BrainDeskInputs,
 } from './brainDepartments.ts';
 import { loadCachedBrainBrief, runSilentBrainCoordinator } from './brainCoordinator.ts';
+import {
+  resetTelegramAlertsDedupForTesting,
+  sendBrainDailyDigestTelegramAlert,
+} from './telegramAlerts.ts';
+import { createExpressApp } from '../server.ts';
 
 function makeLogbookRow(overrides: Partial<RadarLogbookEntry>): RadarLogbookEntry {
   return {
@@ -330,6 +336,377 @@ test('server.ts has live runtime callers wired for brainCoordinator (zero dead c
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
   assert.match(serverSrc, /import\s+\{\s*loadCachedBrainBrief,\s*runSilentBrainCoordinator\s*\}\s+from\s+'\.\/server\/brainCoordinator\.ts'/);
   assert.match(serverSrc, /app\.get\('\/api\/brain\/brief'/);
-  assert.match(serverSrc, /app\.post\('\/api\/brain\/run'/);
+  assert.match(serverSrc, /app\.post\(\s*'\/api\/brain\/run'/);
   assert.match(serverSrc, /runSilentBrainCoordinator\(\{/);
 });
+
+test('volatilityBreakoutDesk uses hard-resolved denominator matching setupPatterns and tracks openMtmLossCount separately', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-hard-res-'));
+  try {
+    const rows = [
+      makeLogbookRow({ symbol: 'WIN1', entrySetupType: 'RETEST_ENTRY', t1Hit: true, slHit: false, profitLossStatus: 'PROFIT', cumulativeReturnPct: 5.2 }),
+      makeLogbookRow({ symbol: 'SL1', entrySetupType: 'RETEST_ENTRY', t1Hit: false, slHit: true, profitLossStatus: 'LOSS', cumulativeReturnPct: -3.1 }),
+      makeLogbookRow({ symbol: 'OPEN_LOSS', entrySetupType: 'RETEST_ENTRY', t1Hit: false, t2Hit: false, slHit: false, profitLossStatus: 'LOSS', cumulativeReturnPct: -1.4 }),
+      makeLogbookRow({ symbol: 'BREAKEVEN', entrySetupType: 'PULLBACK_ENTRY', t1Hit: false, t2Hit: false, slHit: false, profitLossStatus: 'BREAKEVEN', cumulativeReturnPct: 0 }),
+      makeLogbookRow({ symbol: 'OPEN_GAIN', entrySetupType: 'PULLBACK_ENTRY', t1Hit: false, t2Hit: false, slHit: false, profitLossStatus: 'PROFIT', cumulativeReturnPct: 1.5 }),
+      makeLogbookRow({ symbol: 'INV1', entrySetupType: 'PULLBACK_ENTRY', observationState: 'INVALIDATED', t1Hit: false, slHit: false, cumulativeReturnPct: null }),
+    ];
+
+    const res = runVolatilityBreakoutDesk({
+      sessionDate: '2026-12-18',
+      logbook: makeLogbook(rows, '2026-12-18'),
+      brainDir: tmpDir,
+    });
+
+    const patterns = Object.values(res.snapshot.setupPatterns);
+    const sumHold = patterns.reduce((acc, p) => acc + p.holdingCount, 0);
+    const sumFail = patterns.reduce((acc, p) => acc + p.slHitCount + p.invalidatedCount, 0);
+    const sumResolved = sumHold + sumFail;
+
+    assert.equal(sumHold, 1);
+    assert.equal(sumFail, 2);
+    assert.equal(sumResolved, 3);
+    assert.equal(res.snapshot.openMtmLossCount, 1);
+    assert.equal(res.snapshot.setupPatterns.RETEST_ENTRY.openMtmLossCount, 1);
+    assert.equal(res.snapshot.setupPatterns.PULLBACK_ENTRY.holdingCount, 0);
+    assert.equal(res.snapshot.overallHoldRatePct, 33.3);
+    assert.equal(res.snapshot.overallFailureRatePct, 66.7);
+    assert.match(res.snapshot.findings[0], /3 hard-resolved setups/);
+    assert.match(res.snapshot.findings[0], /open MTM loss: 1/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('institutionalDesk preserves null when footprint is unavailable and flags truncated bulk deals', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-inst-null-'));
+  try {
+    const inputs = makeSampleInputs('2026-12-18');
+    const res = runInstitutionalDesk({
+      sessionDate: '2026-12-18',
+      footprint: null,
+      fundamentals: inputs.fundamentals,
+      bulkDeals: inputs.bulkDeals,
+      bulkDealsTotal: 3737,
+      fiiDiiDaily: inputs.fiiDiiDaily,
+      brainDir: tmpDir,
+    });
+
+    assert.equal(res.snapshot.footprintTotalAnalyzed, null);
+    assert.equal(res.snapshot.earlyAccumulationCount, null);
+    assert.equal(res.snapshot.confirmedSwingCount, null);
+    assert.equal(res.snapshot.distributionTrapCount, null);
+    assert.equal(res.snapshot.selectedFinalCount, null);
+    assert.equal(res.snapshot.bulkDealCount30d, 1);
+    assert.equal(res.snapshot.bulkDealTotal30d, 3737);
+    assert.equal(res.snapshot.bulkDealIsTruncated, true);
+    assert.match(res.snapshot.findings[1], /1\/3737 deal\(s\) \(truncated\)/);
+    assert.match(res.snapshot.findings[2], /UNAVAILABLE/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('sectorWatchDesk computes announcementRiskCount from full filtered matches before slicing to 6', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-sec-count-'));
+  try {
+    const riskItems = Array.from({ length: 13 }, (_, idx) => ({
+      symbol: `SYM${idx + 1}`,
+      companyName: `Company ${idx + 1}`,
+      headline: `Risk filing ${idx + 1}`,
+      category: 'RISK_ALERT' as const,
+      sentiment: 'NEGATIVE' as const,
+      exchange: 'NSE' as const,
+      publishedAtUtc: '2026-12-18T12:00:00.000Z',
+    }));
+    const res = runSectorWatchDesk({
+      sessionDate: '2026-12-18',
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      announcementsSnapshot: {
+        items: riskItems,
+      } as unknown as BrainDeskInputs['announcementsSnapshot'],
+      brainDir: tmpDir,
+    });
+
+    assert.equal(res.snapshot.announcementRiskCount, 13);
+    assert.equal(res.snapshot.announcementRedFlags.length, 6);
+    assert.match(res.snapshot.findings[2], /13 negative\/risk alert filing\(s\)/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('sendBrainDailyDigestTelegramAlert sends plain text without legacy Markdown parse_mode', async () => {
+  resetTelegramAlertsDedupForTesting();
+  const origToken = process.env.TELEGRAM_BOT_TOKEN;
+  const origChat = process.env.TELEGRAM_CHAT_ID;
+  const origFetch = globalThis.fetch;
+  process.env.TELEGRAM_BOT_TOKEN = 'test-token';
+  process.env.TELEGRAM_CHAT_ID = '12345';
+
+  const sentBodies: Array<Record<string, unknown>> = [];
+  globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+    sentBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const ok = await sendBrainDailyDigestTelegramAlert({
+      sessionDate: '2026-12-18',
+      marketRegime: 'CAUTION_50_PCT',
+      summaryText: 'Regime CAUTION_50_PCT | feedSource EOD_FALLBACK | OBSERVING -> ENTRY_TRIGGERED',
+      anomalyCount: 2,
+    });
+    assert.equal(ok, true);
+    assert.equal(sentBodies.length, 1);
+    const body = sentBodies[0];
+    assert.equal('parse_mode' in body, false);
+    assert.match(String(body.text), /CAUTION_50_PCT/);
+    assert.match(String(body.text), /EOD_FALLBACK/);
+    assert.match(String(body.text), /OBSERVING -> ENTRY_TRIGGERED/);
+  } finally {
+    resetTelegramAlertsDedupForTesting();
+    globalThis.fetch = origFetch;
+    if (origToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
+    else process.env.TELEGRAM_BOT_TOKEN = origToken;
+    if (origChat === undefined) delete process.env.TELEGRAM_CHAT_ID;
+    else process.env.TELEGRAM_CHAT_ID = origChat;
+  }
+});
+
+test('POST /api/brain/run rejects unauthenticated { force: true } when admin passcode is configured', async () => {
+  const origPasscode = process.env.ADMIN_PASSCODE;
+  process.env.ADMIN_PASSCODE = 'audit-test-passcode-123';
+  const app = await createExpressApp({
+    skipPipelineWarmup: true,
+    serveFrontend: false,
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const url = `http://127.0.0.1:${address.port}/api/brain/run`;
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force: true }),
+    });
+    assert.equal(res.status, 401);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (origPasscode === undefined) delete process.env.ADMIN_PASSCODE;
+    else process.env.ADMIN_PASSCODE = origPasscode;
+  }
+});
+
+test('strategyDiscoveryDesk enforces idempotency, null winRatePct when insufficient, and evaluates all 3 hypotheses', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-strat-disc-'));
+  try {
+    const emptyLogbook = makeLogbook([], '2026-12-18');
+    const emptyRadar = runRadarLogbookDesk({
+      sessionDate: '2026-12-18',
+      logbook: emptyLogbook,
+      brainDir: tmpDir,
+    }).snapshot;
+    const emptyVol = runVolatilityBreakoutDesk({
+      sessionDate: '2026-12-18',
+      logbook: emptyLogbook,
+      brainDir: tmpDir,
+    }).snapshot;
+
+    const sparseRes = runStrategyDiscoveryDesk({
+      sessionDate: '2026-12-18',
+      marketRegime: 'CAUTION_50_PCT',
+      logbook: emptyLogbook,
+      footprint: null,
+      bulkDeals: [],
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      radar: emptyRadar,
+      volatility: emptyVol,
+      brainDir: tmpDir,
+    });
+
+    assert.equal(sparseRes.skippedAsDuplicate, false);
+    assert.equal(sparseRes.snapshot.activated, true);
+    assert.equal(sparseRes.snapshot.proposedStrategies.length, 3);
+    for (const strat of sparseRes.snapshot.proposedStrategies) {
+      assert.equal(strat.sampleSize, 0);
+      assert.equal(strat.winRatePct, null);
+      assert.equal(strat.status, 'INSUFFICIENT_DATA');
+    }
+
+    // Repeat run on same sessionDate must be strictly idempotent
+    const dupRes = runStrategyDiscoveryDesk({
+      sessionDate: '2026-12-18',
+      marketRegime: 'CAUTION_50_PCT',
+      logbook: emptyLogbook,
+      footprint: null,
+      bulkDeals: [],
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [],
+      radar: emptyRadar,
+      volatility: emptyVol,
+      brainDir: tmpDir,
+    });
+    assert.equal(dupRes.skippedAsDuplicate, true);
+    assert.equal(dupRes.snapshot.sessionsProcessed, 1);
+
+    // Rich next-session evaluation across all 3 hypotheses
+    const richRows: RadarLogbookEntry[] = [
+      // 5 High-Delivery + Top Sector (Healthcare) + Bulk BUY -> 4 wins, 1 loss = 80% CANDIDATE_READY
+      ...['HLTH1', 'HLTH2', 'HLTH3', 'HLTH4'].map((sym) =>
+        makeLogbookRow({
+          symbol: sym,
+          sector: 'Healthcare',
+          delivPer: 72,
+          plannedEntryZone: { low: 100, high: 102 }, // 2% tight base
+          observationState: 'ENTRY_TRIGGERED',
+          t1Hit: true,
+          slHit: false,
+          profitLossStatus: 'PROFIT',
+        })
+      ),
+      makeLogbookRow({
+        symbol: 'HLTH5',
+        sector: 'Healthcare',
+        delivPer: 68,
+        plannedEntryZone: { low: 100, high: 102 },
+        observationState: 'ENTRY_TRIGGERED',
+        t1Hit: false,
+        slHit: true,
+        profitLossStatus: 'LOSS',
+      }),
+      // 3 Tight-base OBSERVING rows (unresolved -> winRatePct must remain null, status SHADOW_TESTING)
+      ...['OBS1', 'OBS2', 'OBS3'].map((sym) =>
+        makeLogbookRow({
+          symbol: sym,
+          sector: 'Metals',
+          delivPer: 40,
+          plannedEntryZone: { low: 200, high: 205 }, // 2.5% tight base
+          observationState: 'OBSERVING',
+          t1Hit: false,
+          t2Hit: false,
+          slHit: false,
+        })
+      ),
+    ];
+
+    const richLogbook = makeLogbook(richRows, '2026-12-21');
+    const richRadar = runRadarLogbookDesk({
+      sessionDate: '2026-12-21',
+      logbook: richLogbook,
+      brainDir: tmpDir,
+    }).snapshot;
+    const richVol = runVolatilityBreakoutDesk({
+      sessionDate: '2026-12-21',
+      logbook: richLogbook,
+      brainDir: tmpDir,
+    }).snapshot;
+
+    const richRes = runStrategyDiscoveryDesk({
+      sessionDate: '2026-12-21',
+      marketRegime: 'CAUTION_50_PCT',
+      logbook: richLogbook,
+      footprint: null,
+      bulkDeals: ['HLTH1', 'HLTH2', 'HLTH3', 'HLTH4', 'HLTH5'].map((sym) => ({
+        exchange: 'NSE',
+        dealType: 'BULK',
+        date: '2026-12-20',
+        symbol: sym,
+        clientName: 'INSTITUTION A',
+        buySell: 'BUY',
+        quantity: 10000,
+        tradePrice: 100,
+        valueCr: 10,
+        verificationStatus: 'VERIFIED',
+      })),
+      liveSectorSnapshot: null,
+      eodSectorSentiment: [
+        {
+          sector: 'Healthcare',
+          stockCount: 12,
+          breadthPct: 75,
+          avgDeliveryPct: 68,
+          avgChangePct: 1.8,
+          regime: 'BULLISH',
+        } as unknown as BrainDeskInputs['eodSectorSentiment'][number],
+        {
+          sector: 'Metals',
+          stockCount: 12,
+          breadthPct: 30,
+          avgDeliveryPct: 42,
+          avgChangePct: -1.4,
+          regime: 'BEARISH',
+        } as unknown as BrainDeskInputs['eodSectorSentiment'][number],
+      ],
+      radar: richRadar,
+      volatility: richVol,
+      brainDir: tmpDir,
+    });
+
+    assert.equal(richRes.skippedAsDuplicate, false);
+    assert.equal(richRes.snapshot.sessionsProcessed, 2);
+
+    const byId = new Map(richRes.snapshot.proposedStrategies.map((s) => [s.id, s]));
+    const highDeliv = byId.get('HIGH_DELIVERY_ACCUMULATION');
+    assert.ok(highDeliv);
+    assert.equal(highDeliv.sampleSize, 5);
+    assert.equal(highDeliv.resolvedSampleSize, 5);
+    assert.equal(highDeliv.winRatePct, 80);
+    assert.equal(highDeliv.status, 'CANDIDATE_READY');
+
+    const defensive = byId.get('LOW_BETA_DEFENSIVE_ROTATION');
+    assert.ok(defensive);
+    assert.equal(defensive.sampleSize, 5);
+    assert.equal(defensive.winRatePct, 80);
+    assert.equal(defensive.status, 'CANDIDATE_READY');
+
+    const tightBase = byId.get('VOLATILITY_CONTRACTION_TIGHT_BASE');
+    assert.ok(tightBase);
+    assert.equal(tightBase.sampleSize, 8);
+    assert.equal(tightBase.resolvedSampleSize, 5);
+    assert.equal(tightBase.status, 'CANDIDATE_READY');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('runSilentBrainCoordinator persists 5th department and keeps Gemini prompt compact', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-5th-coord-'));
+  let capturedInput = '';
+  try {
+    const brief = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: 'mock-key-for-payload-test',
+        geminiClientFactory: () => ({
+          interactions: {
+            create: async (params: Record<string, unknown>) => {
+              capturedInput = String(params.input || '');
+              return { output_text: 'Compact 5-department brief verified.' };
+            },
+          },
+        }),
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+      }
+    );
+
+    assert.ok(brief.departments.strategyDiscoveryDesk);
+    assert.equal(brief.departments.strategyDiscoveryDesk.proposedStrategies.length, 3);
+    assert.equal(brief.synthesisMode, 'GEMINI_AI');
+    assert.ok(capturedInput.includes('strategyDiscovery'));
+    assert.ok(Buffer.byteLength(capturedInput, 'utf-8') < 4096);
+
+    const cached = loadCachedBrainBrief(tmpDir);
+    assert.ok(cached.departments.strategyDiscoveryDesk);
+    assert.equal(cached.departments.strategyDiscoveryDesk.proposedStrategies.length, 3);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
