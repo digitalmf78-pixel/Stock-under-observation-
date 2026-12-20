@@ -48,6 +48,8 @@ import {
   deduplicateNewsItems,
 } from './newsIntelligence.ts';
 import type { HistoricalCatalystEvent } from '../src/utils/noChaseWaveRadar.ts';
+import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
+import { computeAvwapProxyMetrics } from './stockBehaviorLedger.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -3458,7 +3460,20 @@ interface UpcomingResultCacheEntry {
 }
 
 let upcomingResultCache: UpcomingResultCacheEntry | null = null;
+let upcomingResultCacheTimer: NodeJS.Timeout | null = null;
 const UPCOMING_RESULT_CACHE_TTL_MS = 45_000;
+
+function setUpcomingResultCache(entry: UpcomingResultCacheEntry): void {
+  upcomingResultCache = entry;
+  if (upcomingResultCacheTimer) {
+    clearTimeout(upcomingResultCacheTimer);
+  }
+  upcomingResultCacheTimer = setTimeout(() => {
+    upcomingResultCache = null;
+    upcomingResultCacheTimer = null;
+  }, UPCOMING_RESULT_CACHE_TTL_MS);
+  upcomingResultCacheTimer.unref?.();
+}
 
 function getStatMtimeMsSafe(filePath: string): number {
   try {
@@ -3490,6 +3505,22 @@ function buildUpcomingObservationItem(params: {
     refIso,
     includeUnavailable,
   } = params;
+
+  // Strict Quarantine Gate: Exclude all quarantined symbols (e.g. SPAL, BLSE, VEDL, discontinuity >= 0.45)
+  if (
+    row.quarantine?.quarantined ||
+    (row as { swingTier?: string }).swingTier === 'QUARANTINED' ||
+    (row as { actionStance?: string }).actionStance === 'QUARANTINED'
+  ) {
+    return null;
+  }
+  const history = getHistory ? getHistory(row.symbol) : [];
+  if (history && history.length > 0) {
+    const q = detectUnadjustedDiscontinuityQuarantine(history, refIso);
+    if (q !== null && q.quarantined) {
+      return null;
+    }
+  }
 
   const fund = fundamentalsBySymbol.get(row.symbol);
   const cached = cache.bySymbol[row.symbol];
@@ -3529,10 +3560,12 @@ function buildUpcomingObservationItem(params: {
   const announcements = cached?.announcements ?? [];
   const orderWinsCount = announcements.filter((a) => a.category === 'ORDER_WIN').length;
 
+  const eligibleHistory = history && history.length >= 15 ? history : [];
+
   const opp = evaluatePreResultSwingOpportunity({
     row,
     fund,
-    history: getHistory ? getHistory(row.symbol) : [],
+    history: eligibleHistory,
     sector1mReturnMap,
     news7D,
     announcements,
@@ -3540,6 +3573,36 @@ function buildUpcomingObservationItem(params: {
     reconciledDate: reconciled,
     polarity,
   });
+
+  let avwapProxyState: string | null = null;
+  if (eligibleHistory.length >= 15) {
+    try {
+      const avwap = computeAvwapProxyMetrics(eligibleHistory, refIso);
+      avwapProxyState = avwap.primaryRetestState;
+    } catch {
+      avwapProxyState = null;
+    }
+  }
+
+  let catalystStatus: 'FILING_BACKED' | 'UNVERIFIED_SPIKE' | 'FILINGS_UNAVAILABLE' | 'NONE' = 'NONE';
+  if (reconciled.resultDateStatus === 'OFFICIAL' || orderWinsCount > 0) {
+    catalystStatus = 'FILING_BACKED';
+  } else if (reconciled.resultDateStatus === 'UNAVAILABLE' || row.fundamentalCoverage === 'MISSING') {
+    catalystStatus = 'FILINGS_UNAVAILABLE';
+  } else if (row.rvol !== null && row.rvol >= 2.0 && reconciled.resultDateStatus === 'ESTIMATED') {
+    catalystStatus = 'UNVERIFIED_SPIKE';
+  }
+
+  let activeCapTier: string = 'UNCAPPED_OR_65';
+  if (catalystStatus === 'UNVERIFIED_SPIKE') {
+    activeCapTier = 'CAP_50';
+  } else if (reconciled.daysToResult !== null && reconciled.daysToResult <= 5) {
+    activeCapTier = 'CAP_55';
+  } else if (catalystStatus === 'FILINGS_UNAVAILABLE' || row.fundamentalFreshness === 'STALE') {
+    activeCapTier = 'CAP_55';
+  } else if (!history || history.length < 20) {
+    activeCapTier = 'CAP_60';
+  }
 
   return {
     symbol: row.symbol,
@@ -3562,7 +3625,6 @@ function buildUpcomingObservationItem(params: {
     revenueGrowthPct: fund?.revenueGrowthPct ?? null,
     epsPrev: fund?.epsPrev ?? null,
     epsCurr: fund?.epsCurr ?? null,
-    quarterlyHistory: fund?.quarterlyHistory,
     businessTrend: opp.businessTrend,
     priceAction: opp.priceAction,
     tradePlan: opp.tradePlan,
@@ -3600,6 +3662,9 @@ function buildUpcomingObservationItem(params: {
     aboveEma44: row.aboveEma44,
     relativeStrengthNifty: row.relativeStrengthNifty,
     sectorRsPct: opp.sectorRsPct,
+    catalystStatus,
+    avwapProxyState,
+    activeCapTier,
   };
 }
 
@@ -3878,12 +3943,12 @@ export async function getUpcomingResultObservationListAsync(params: {
   }
 
   const counts = computeUpcomingCounts(allUpcoming);
-  upcomingResultCache = {
+  setUpcomingResultCache({
     key: cacheKey,
     builtAtMs: Date.now(),
     allUpcoming,
     counts,
-  };
+  });
 
   return finalizeUpcomingResultResponse({
     allUpcoming,

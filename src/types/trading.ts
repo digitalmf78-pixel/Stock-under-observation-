@@ -649,6 +649,19 @@ export type DeliveryQuantityBaselineStatus =
   | 'MISSING_LATEST_ROW'
   | 'ZERO_BASELINE';
 
+export interface SeriesQuarantineMetadata {
+  quarantined: true;
+  reason: 'UNADJUSTED_PRICE_DISCONTINUITY';
+  discontinuityDate: string;
+  prevDate: string | null;
+  prevClose: number;
+  close: number;
+  pctDrop: number;
+  volume: number | null;
+  adjusted: false;
+  note: string;
+}
+
 export interface ScreenerRow {
   symbol: string;
   series: string;
@@ -765,6 +778,7 @@ export interface ScreenerRow {
   recentCatalystCategory?: AnnouncementMaterialCategory | null;
   isWeekendCatalyst?: boolean;
   isSympathyWatch?: boolean;
+  quarantine?: SeriesQuarantineMetadata | null;
 }
 
 export interface HistoricalCatalystMatchedEvent {
@@ -921,6 +935,9 @@ export interface SectorSentimentItem {
   rankDelta?: number | null;
   sectorReturn1mPct?: number | null;
   mappedIndexName?: string | null;
+  rawRotationScore?: number;
+  rawRegime?: 'LEADING' | 'IMPROVING' | 'NEUTRAL' | 'LAGGING';
+  regimeGuardrailFlag?: string | null;
 }
 
 export type RrgQuadrant = 'LEADING' | 'WEAKENING' | 'LAGGING' | 'IMPROVING';
@@ -993,8 +1010,8 @@ export type PricedInStatus =
 
 export interface MarketAnnouncementItem {
   id: string;
-  source: 'NSE_FILING' | 'BSE_FILING' | 'RSS_NEWS';
-  exchange: 'NSE' | 'BSE' | 'NEWS';
+  source: 'NSE_FILING' | 'BSE_FILING' | 'BULK_BLOCK_CACHE' | 'RSS_NEWS';
+  exchange: 'NSE' | 'BSE' | 'BULK_BLOCK' | 'NEWS';
   symbol: string | null;
   companyName: string;
   sector: string | null;
@@ -1006,6 +1023,8 @@ export interface MarketAnnouncementItem {
   isWeekendOrOffMarket: boolean;
   publishedAtUtc: string;
   publishedIstLabel: string;
+  verified?: boolean;
+  event_age_hours?: number | null;
   eventDecayWeight: number;
   materialScore: number;
   pricedInStatus: PricedInStatus;
@@ -1018,6 +1037,24 @@ export interface MarketAnnouncementItem {
   swingTier: SwingTier | null;
   liquidityPass: boolean;
   attachmentUrl?: string | null;
+  stale?: boolean;
+  preservedFromUtc?: string | null;
+}
+
+export interface AnnouncementSourceMeta {
+  nseAnnouncementsStatus: 'OK' | 'UNAVAILABLE' | 'CIRCUIT_OPEN';
+  lastFetchedAt: string | null;
+  scope: 'SHORTLIST_ONLY' | 'UNIVERSE';
+  asOfDate?: string | null;
+  shortlistCount?: number;
+  fallbackChainUsed?: Array<'NSE_ANNOUNCEMENTS' | 'BULK_BLOCK_CACHE' | 'CURATED_RSS'>;
+  circuitBreakerOpen?: boolean;
+  circuitCooldownUntilUtc?: string | null;
+  nseLastError?: string | null;
+  bseLastError?: string | null;
+  consecutiveFailures?: number;
+  lastGoodAt?: string | null;
+  preservedVerifiedCount?: number;
 }
 
 export interface SectorSympathyPeer {
@@ -1059,6 +1096,7 @@ export interface MarketAnnouncementsResponse {
   materialCount: number;
   filteredNoiseCount: number;
   sources: Array<{ name: string; status: 'OK' | 'UNAVAILABLE'; count: number }>;
+  sourceMeta?: AnnouncementSourceMeta;
   items: MarketAnnouncementItem[];
   sectorCatalysts: SectorWeekendCatalystSummary[];
   note: string;
@@ -1860,6 +1898,9 @@ export interface UpcomingResultStockItem {
   marketCapCategory?: MarketCapCategory;
   ema21AboveEma44?: boolean | null;
   ema21Cross44Bullish?: boolean | null;
+  catalystStatus?: 'FILING_BACKED' | 'UNVERIFIED_SPIKE' | 'FILINGS_UNAVAILABLE' | 'NONE';
+  avwapProxyState?: string | null;
+  activeCapTier?: string | null;
 }
 
 export interface UpcomingResultObservationResponse {
@@ -2269,6 +2310,8 @@ export interface BotStockAnalysis {
       mfPct?: number | null;
     }>;
     promoterPledgePct: number | null;
+    asOfQuarter?: string | null;
+    shareholdingStale?: boolean | null;
     institutionalLimitationNote: string;
   };
   phase6EntryTriggers: {

@@ -177,6 +177,7 @@ import type {
 } from '../src/types/trading.ts';
 
 import { enrichSectorSentimentWithRrgAndFlow } from './sectorRotationAnalytics.ts';
+import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
 import { selectSectorDeliveryObservations } from './sectorDeliveryEvidence.ts';
 import { loadCachedMarketAnnouncementsSnapshot } from './services/marketAnnouncementFeed.ts';
 import type {
@@ -988,6 +989,7 @@ export class NsePipelineEngine {
     }
     this.attachLatestSignalsToScreener();
     this.evaluateSignalOutcomes();
+    this.trimInactiveBarHistory();
     this.internStringPool.clear();
     this.initialized = true;
   }
@@ -1041,6 +1043,7 @@ export class NsePipelineEngine {
     await this.yieldToEventLoop();
     this.setStartupStage('Evaluating outcomes');
     await this.evaluateSignalOutcomesAsync();
+    this.trimInactiveBarHistory();
     this.internStringPool.clear();
     this.setStartupStage('Ready');
     this.initialized = true;
@@ -2737,7 +2740,8 @@ export class NsePipelineEngine {
         .readdirSync(sessionsDir)
         .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
         .sort();
-      for (const f of files) {
+      const rollingFiles = files.length <= 60 ? files : files.slice(-21);
+      for (const f of rollingFiles) {
         const fileDate = f.slice(0, 10);
         const parsedSession = readJsonSafe<{
           eodDate: string;
@@ -2906,7 +2910,7 @@ export class NsePipelineEngine {
         const f = files[i];
         const fileDate = f.slice(0, 10);
         const fullSessionPath = path.join(sessionsDir, f);
-        const keepInMemorySession = files.length <= 60 || i >= files.length - 45;
+        const keepInMemorySession = files.length <= 60 || i >= files.length - 21;
         const completedSignalCount = diskCompletedCounts.get(fileDate);
 
         if (!keepInMemorySession && completedSignalCount !== undefined) {
@@ -4031,11 +4035,61 @@ export class NsePipelineEngine {
     };
   }
 
+  private trimInactiveBarHistory(): void {
+    const protectedSymbols = new Set<string>();
+    for (const row of this.screenerRows) {
+      if (
+        (row.avgTurnover20DCr !== null && row.avgTurnover20DCr >= 2) ||
+        row.liquidityPass ||
+        row.swingTier === 'TIER_1_READY' ||
+        row.swingTier === 'TIER_2_ACCUMULATION' ||
+        row.deliveryCategory === 'A_AND_B' ||
+        row.deliveryCategory === 'A_ONLY'
+      ) {
+        protectedSymbols.add(row.symbol);
+      }
+    }
+
+    const snapshotsPath = path.join(this.getRootDir(), 'data', 'research', 't1_t2_daily_snapshots.json');
+    if (fs.existsSync(snapshotsPath)) {
+      const parsed = readJsonSafe<{ snapshotsByDate?: Record<string, Array<{ symbol?: string }>> } | null>(
+        snapshotsPath,
+        null
+      );
+      if (parsed && parsed.snapshotsByDate && typeof parsed.snapshotsByDate === 'object') {
+        for (const entries of Object.values(parsed.snapshotsByDate)) {
+          if (!Array.isArray(entries)) continue;
+          for (const entry of entries) {
+            const sym = (entry?.symbol || '').trim().toUpperCase();
+            if (sym) protectedSymbols.add(sym);
+          }
+        }
+      }
+    }
+
+    for (const [sym, history] of this.historyBySymbol.entries()) {
+      if (!protectedSymbols.has(sym) && history.length > 30) {
+        history.splice(0, history.length - 30);
+      }
+    }
+  }
+
   private rebuildMergedSignalsFromStores(extraGenerated: SignalLogEntry[] = []): void {
     const deduped = new Map<string, SignalLogEntry>();
+    const rollingCutoffDate =
+      this.sessionDates.length > 60 ? this.sessionDates[this.sessionDates.length - 21] : '';
 
-    // 1. Preserve completed historical CSV records with top priority
+    if (rollingCutoffDate) {
+      for (const dateKey of Array.from(this.generatedSignalsByDate.keys())) {
+        if (dateKey < rollingCutoffDate) {
+          this.generatedSignalsByDate.delete(dateKey);
+        }
+      }
+    }
+
+    // 1. Preserve completed historical CSV records within the rolling 21-session window
     for (const s of this.historicalCsvSignals) {
+      if (rollingCutoffDate && s.eodDate < rollingCutoffDate) continue;
       if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
       const key = this.signalKey(s.symbol, s.eodDate);
       if (!deduped.has(key)) {
@@ -4043,9 +4097,10 @@ export class NsePipelineEngine {
       }
     }
 
-    // 2. Merge persisted per-session generated signals idempotently
+    // 2. Merge persisted per-session generated signals idempotently within the rolling 21-session window
     for (const list of this.generatedSignalsByDate.values()) {
       for (const s of list) {
+        if (rollingCutoffDate && s.eodDate < rollingCutoffDate) continue;
         if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
         const key = this.signalKey(s.symbol, s.eodDate);
         if (!deduped.has(key)) {
@@ -4056,6 +4111,7 @@ export class NsePipelineEngine {
 
     // 3. Merge newly generated entries without duplicating or overwriting preserved records
     for (const s of extraGenerated) {
+      if (rollingCutoffDate && s.eodDate < rollingCutoffDate) continue;
       if (!this.isVerifiedHistoricalMainboardEquitySignal(s.symbol, s.eodDate)) continue;
       const key = this.signalKey(s.symbol, s.eodDate);
       if (!deduped.has(key)) {
@@ -4916,6 +4972,7 @@ export class NsePipelineEngine {
 
     rows.sort((a, b) => (b.rvol ?? -1) - (a.rvol ?? -1));
     this.screenerRows = rows;
+    this.trimInactiveBarHistory();
   }
 
   private async loadBhavcopiesAndBuildScreenerAsync(root: string): Promise<void> {
@@ -4959,6 +5016,7 @@ export class NsePipelineEngine {
 
     rows.sort((a, b) => (b.rvol ?? -1) - (a.rvol ?? -1));
     this.screenerRows = rows;
+    this.trimInactiveBarHistory();
   }
 
   private buildScreenerRowForSymbol(
@@ -5235,8 +5293,13 @@ export class NsePipelineEngine {
           ? ((latest.close - latest.prevClose) / latest.prevClose) * 100
           : null;
 
+      const quarantine = detectUnadjustedDiscontinuityQuarantine(
+        history,
+        this.latestSessionDate || toIstDateIso()
+      );
+
       const swingTier: SwingTier =
-        hasSeriesIssue || !recentHistoryComplete
+        hasSeriesIssue || !recentHistoryComplete || quarantine !== null
           ? 'NONE'
           : classifySwingTier({
               avgTurnover20DCr,
@@ -5517,6 +5580,7 @@ export class NsePipelineEngine {
           this.catalystEventsBySymbol.get(sym),
           tradedHistory
         ),
+        quarantine,
       };
 
       return row;
@@ -8168,6 +8232,9 @@ export class NsePipelineEngine {
         latest.prevClose && latest.prevClose > 0
           ? ((latest.close - latest.prevClose) / latest.prevClose) * 100
           : null;
+
+      const snapshotQuarantine = detectUnadjustedDiscontinuityQuarantine(history, targetDate);
+      if (snapshotQuarantine !== null) continue;
 
       const classified = classifySwingTier({
         avgTurnover20DCr,

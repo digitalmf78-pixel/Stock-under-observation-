@@ -1101,11 +1101,11 @@ export function verifyFundamentalIntegrity(
   if (payload.trailingPE !== null && (payload.trailingPE <= 0 || payload.trailingPE >= 1000)) {
     anomalies.push(`Outlier P/E detected (${payload.trailingPE}).`);
   }
-  const shSum =
-    (payload.promoterHoldingPct ?? 0) +
-    (payload.fiiHoldingPct ?? 0) +
-    (payload.diiHoldingPct ?? 0);
-  if (shSum > 105) {
+  const shComponents = [payload.promoterHoldingPct, payload.fiiHoldingPct, payload.diiHoldingPct].filter(
+    (v): v is number => typeof v === 'number' && Number.isFinite(v)
+  );
+  const shSum = shComponents.length > 0 ? shComponents.reduce((acc, v) => acc + v, 0) : null;
+  if (shSum !== null && shSum > 105) {
     anomalies.push(`Shareholding total exceeds 105% (${shSum.toFixed(1)}%).`);
   }
 

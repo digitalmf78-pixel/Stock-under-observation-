@@ -82,6 +82,7 @@ import {
 import {
   buildT1T2DailyReport,
   formatT1T2ReportCsv,
+  loadT1T2DailySnapshotsReadOnly,
   syncT1T2DailySnapshots,
 } from './server/t1T2ReportStore.ts';
 import { buildRadarLogbook, dispatchRadarLogbookEntryAlerts } from './server/radarLogbook.ts';
@@ -104,9 +105,33 @@ import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.
 import { scanLiveSwingRadarEmaSignals } from './server/liveEmaCandleTracker.ts';
 import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.ts';
 import { getLiveSectorRotationDashboard } from './server/services/liveSectorFeedService.ts';
-import { getMarketAnnouncementsDashboard } from './server/services/marketAnnouncementFeed.ts';
+import {
+  getMarketAnnouncementsDashboard,
+  loadCachedMarketAnnouncementsSnapshot,
+} from './server/services/marketAnnouncementFeed.ts';
 import { defaultIndianStockDataService } from './server/services/indianStockDataService.ts';
 import { getIndianMarketSessionInfo } from './src/utils/swingRadarLivePace.ts';
+import {
+  partitionAndFormatDailyEodDigest,
+  sendDailyEodDigestTelegramAlert,
+  type TelegramEodDigestItem,
+  type TelegramEodDigestPayload,
+  type TelegramEventRiskDigestItem,
+} from './server/telegramAlerts.ts';
+import {
+  computeAvwapProxyMetrics,
+  loadOrBuildStockBehaviorLedger,
+  type StockBehaviorRecord,
+} from './server/stockBehaviorLedger.ts';
+import {
+  evaluateAdvisorFilingSignal,
+  evaluateSupportBuyGate,
+  formatRiskPlanSnippet,
+  resolveNseFilingsStatus,
+  toolGetSectorRotation,
+} from './server/aiAdvisorAgent.ts';
+import { detectUnadjustedDiscontinuityQuarantine } from './server/corporateActionSeam.ts';
+import type { DailyBhavRow, SwingRadarItem, UpcomingResultStockItem } from './src/types/trading.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -155,7 +180,227 @@ async function dispatchLatestEodLogbookAlerts(): Promise<void> {
     niftyBars: loadNiftyBenchmarkCache()?.bars,
   });
   await dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate);
-  void runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
+  await runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
+}
+
+export function buildDailyEodDigestPayload(params: {
+  sessionDate: string;
+  marketRegime: string;
+  sectorSummary: string;
+  swingRadarItems: ReadonlyArray<SwingRadarItem>;
+  upcomingResultItems: ReadonlyArray<UpcomingResultStockItem>;
+  behaviorLedger?: Readonly<Record<string, StockBehaviorRecord>>;
+  historyBySymbol?: ReadonlyMap<string, ReadonlyArray<DailyBhavRow>>;
+  announcementsSnapshot?: ReturnType<typeof loadCachedMarketAnnouncementsSnapshot>;
+}): TelegramEodDigestPayload {
+  const sessionDate = (params.sessionDate || '').trim();
+  const annSnap = params.announcementsSnapshot ?? null;
+  const nseStatus = resolveNseFilingsStatus(annSnap);
+  const annItems = annSnap?.items ?? [];
+
+  const quarantinedSet = new Set<string>();
+  const upcomingBySymbol = new Map<string, UpcomingResultStockItem>();
+
+  for (const up of params.upcomingResultItems) {
+    const sym = (up?.symbol || '').trim().toUpperCase();
+    if (!sym) continue;
+    const ledgerRec = params.behaviorLedger?.[sym];
+    const hist = params.historyBySymbol?.get(sym);
+    const hasDiscontinuity =
+      Boolean(hist && hist.length > 0 && sessionDate && detectUnadjustedDiscontinuityQuarantine(hist, sessionDate)?.quarantined);
+    if (
+      ledgerRec?.status === 'QUARANTINED' ||
+      ledgerRec?.avwapProxy?.status === 'QUARANTINED' ||
+      String(up.avwapProxyState || '').toUpperCase() === 'QUARANTINED' ||
+      hasDiscontinuity
+    ) {
+      quarantinedSet.add(sym);
+      continue;
+    }
+    upcomingBySymbol.set(sym, up);
+  }
+
+  const mainItems: TelegramEodDigestItem[] = [];
+  for (const item of params.swingRadarItems) {
+    const sym = (item?.symbol || '').trim().toUpperCase();
+    if (!sym) continue;
+    const ledgerRec = params.behaviorLedger?.[sym];
+    const hist = params.historyBySymbol?.get(sym);
+    const hasDiscontinuity =
+      Boolean(hist && hist.length > 0 && sessionDate && detectUnadjustedDiscontinuityQuarantine(hist, sessionDate)?.quarantined);
+    const avwapProxy =
+      ledgerRec?.avwapProxy ??
+      (hist && hist.length > 0 && sessionDate
+        ? computeAvwapProxyMetrics(hist, sessionDate, {
+            quarantined: ledgerRec?.status === 'QUARANTINED' || hasDiscontinuity,
+          })
+        : null);
+
+    if (
+      (item as { swingTier?: string }).swingTier === 'QUARANTINED' ||
+      (item as { actionStance?: string }).actionStance === 'QUARANTINED' ||
+      ledgerRec?.status === 'QUARANTINED' ||
+      avwapProxy?.status === 'QUARANTINED' ||
+      avwapProxy?.primaryRetestState === 'QUARANTINED' ||
+      hasDiscontinuity
+    ) {
+      quarantinedSet.add(sym);
+      continue;
+    }
+
+    if (upcomingBySymbol.has(sym)) {
+      // Partitioned exclusively into Event Risk section
+      continue;
+    }
+
+    if (avwapProxy?.primaryRetestState !== 'RETEST_RECLAIM') {
+      continue;
+    }
+
+    const matchedAnns = annItems.filter((a) => (a.symbol || '').trim().toUpperCase() === sym);
+    const filingAssessment = evaluateAdvisorFilingSignal({
+      symbol: sym,
+      nseAnnouncementsStatus: nseStatus,
+      changePct: item.changePct,
+      rvol: item.rvol,
+      matchedAnnouncements: matchedAnns,
+      rawConfidence: item.confidenceScore,
+      actionStance: item.actionStance,
+    });
+    const supportBuyGate = evaluateSupportBuyGate({
+      symbol: sym,
+      supportBehavior: ledgerRec?.supportBehavior ?? null,
+      unverifiedSpike: filingAssessment.unverifiedSpike,
+      rawConfidence: item.confidenceScore,
+      filingConfidenceCap: filingAssessment.confidenceCap,
+    });
+
+    let catalystStatus: TelegramEodDigestItem['catalystStatus'] = 'NONE';
+    if (filingAssessment.filingFlag === 'FILINGS_UNAVAILABLE') {
+      catalystStatus = 'FILINGS_UNAVAILABLE';
+    } else if (filingAssessment.unverifiedSpike) {
+      catalystStatus = 'UNVERIFIED_SPIKE';
+    } else if (filingAssessment.filingStatus === 'VERIFIED_FILING') {
+      catalystStatus = 'FILING_BACKED';
+    }
+
+    const capVal = supportBuyGate.confidenceCap;
+    const capTier =
+      filingAssessment.unverifiedSpike || capVal === 50
+        ? 'CAP_50'
+        : capVal === 55
+          ? 'CAP_55'
+          : capVal === 60
+            ? 'CAP_60'
+            : capVal === 65
+              ? 'CAP_65'
+              : 'UNCAPPED_OR_65';
+
+    const riskPlanText = formatRiskPlanSnippet({
+      avwapProxy,
+      supportBuyGate,
+      history: hist,
+      asOfDate: sessionDate,
+    }).replace(/^\s*\|\s*/, '');
+
+    mainItems.push({
+      symbol: sym,
+      closePrice:
+        typeof item.closePrice === 'number' && Number.isFinite(item.closePrice)
+          ? item.closePrice
+          : 'UNAVAILABLE',
+      avwapDistancePct:
+        typeof avwapProxy.primaryDistancePct === 'number' && Number.isFinite(avwapProxy.primaryDistancePct)
+          ? avwapProxy.primaryDistancePct
+          : 'UNAVAILABLE',
+      anchorType: avwapProxy.primaryAnchor ?? 'HIGH_RVOL_BRK_2BAR',
+      catalystStatus,
+      capTier,
+      riskPlanText,
+      avwapProxyState: avwapProxy.primaryRetestState,
+      status: avwapProxy.status,
+    });
+  }
+
+  const eventRiskItems: TelegramEventRiskDigestItem[] = [];
+  for (const [sym, up] of upcomingBySymbol.entries()) {
+    if (quarantinedSet.has(sym)) continue;
+    const ledgerRec = params.behaviorLedger?.[sym];
+    const hist = params.historyBySymbol?.get(sym);
+    const avwapProxy =
+      ledgerRec?.avwapProxy ??
+      (hist && hist.length >= 15 && sessionDate
+        ? computeAvwapProxyMetrics(hist, sessionDate, {
+            quarantined: ledgerRec?.status === 'QUARANTINED',
+          })
+        : null);
+
+    if (avwapProxy?.status === 'QUARANTINED' || avwapProxy?.primaryRetestState === 'QUARANTINED') {
+      quarantinedSet.add(sym);
+      continue;
+    }
+
+    const daysToResult =
+      typeof up.daysToResult === 'number' && Number.isFinite(up.daysToResult)
+        ? up.daysToResult
+        : null;
+    const avwapProxyState = avwapProxy?.primaryRetestState ?? up.avwapProxyState ?? null;
+    const catalystStatus = up.catalystStatus ?? 'NONE';
+    const activeCapTier = up.activeCapTier || 'CAP_55';
+
+    eventRiskItems.push({
+      symbol: sym,
+      daysToResult,
+      resultDateStatus: up.resultDateStatus,
+      catalystStatus,
+      avwapProxyState,
+      activeCapTier,
+      status: avwapProxy?.status ?? 'OK',
+    });
+  }
+
+  return {
+    sessionDate,
+    marketRegime: params.marketRegime,
+    sectorSummary: params.sectorSummary,
+    items: mainItems,
+    eventRiskItems,
+    upcomingResultSymbols: Array.from(upcomingBySymbol.keys()),
+    quarantinedSymbols: Array.from(quarantinedSet),
+  };
+}
+
+async function gatherActiveShortlistForAnnouncements() {
+  const screenerRows = nsePipeline.getAllScreenerRows();
+  const swingRadar = await nsePipeline.getSwingRadarSummary({
+    maxItems: 60,
+    enrichNews: false,
+  });
+  const footprintScan = institutionalFootprintStore.runScan(false);
+  const snapshotsStore = loadT1T2DailySnapshotsReadOnly();
+  const ctx = nsePipeline.getRadarLogbookContext();
+  const logbookRows = ctx.latestDate
+    ? buildRadarLogbook({
+        snapshotsByDate: snapshotsStore.snapshotsByDate,
+        swingRadarItems: swingRadar.items,
+        historyBySymbol: ctx.historyBySymbol,
+        screenerBySymbol: ctx.screenerBySymbol,
+        fundamentalsBySymbol: ctx.fundamentalsBySymbol,
+        sessionDates: ctx.sessionDates,
+        latestDate: ctx.latestDate,
+        windowDays: 21,
+        maxWaitSessions: 5,
+        niftyBars: loadNiftyBenchmarkCache()?.bars,
+      }).rows
+    : [];
+
+  return {
+    screenerRows,
+    swingRadarItems: swingRadar.items,
+    logbookRows,
+    footprintRecords: footprintScan.records,
+    asOfDate: nsePipeline.getLatestSessionRefIso() || undefined,
+  };
 }
 
 export interface ScannerReloadDependencies {
@@ -474,13 +719,14 @@ export async function createExpressApp(
     }
   });
 
-  // Market-Wide Weekend & Live Announcements Feed (NSE + BSE + Business RSS) with Priced-In & Sympathy Peers
+  // Market-Wide Weekend & Live Announcements Feed (Shortlist-Gated NSE -> Bulk/Block -> Curated RSS Fallback)
   app.get('/api/market-announcements', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
       await nsePipeline.ensureLoadedAsync();
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const shortlistContext = await gatherActiveShortlistForAnnouncements();
       const dashboard = await getMarketAnnouncementsDashboard({
-        screenerRows: nsePipeline.getAllScreenerRows(),
+        ...shortlistContext,
         forceRefresh,
       });
       res.json(dashboard);
@@ -706,7 +952,7 @@ export async function createExpressApp(
     adminAuth.requireAdminOnRefresh(req, res, next);
   };
 
-  app.get('/api/institutional-footprint/scan', requireAdminOnFootprintScanOrCustomThresholds, (req, res) => {
+  app.get('/api/institutional-footprint/scan', requireAdminOnFootprintScanOrCustomThresholds, async (req, res) => {
     try {
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const min20 = req.query.min20 === undefined ? undefined : Number(req.query.min20);
@@ -731,28 +977,31 @@ export async function createExpressApp(
         res.status(400).json({ error: 'offset must be a non-negative integer.' });
         return;
       }
-      const scanResult = institutionalFootprintStore.runScan(forceRefresh, { min20, min60 });
+      const isAdmin = adminAuth.getStatus(req).authenticated;
+      const scanResult = await institutionalFootprintStore.runScanAsync(forceRefresh, { min20, min60 });
+      const screenerRows = nsePipeline.getAllScreenerRows();
       const tierBySymbol = new Map(
-        nsePipeline.getAllScreenerRows().map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
+        screenerRows.map((row) => [row.symbol.trim().toUpperCase(), row.swingTier])
       );
       const attachTier = (record: (typeof scanResult.records)[number]) => ({
         ...record,
         swingTier: tierBySymbol.get(record.symbol.trim().toUpperCase()) ?? 'NONE' as const,
       });
-      const recordsWithTier = scanResult.records.map(attachTier);
       // Apply every allocation gate (including T1/T2 screener tier, strict A_ONLY/A_AND_B delivery,
       // and COMPLETE >=8/10 official fundamentals) before ranking and capital allocation.
-      const eligibleTierRecords = recordsWithTier.filter(
-        (record) =>
-          record.swingTier === 'TIER_1_READY' || record.swingTier === 'TIER_2_ACCUMULATION'
-      );
-      const selectedFinalCandidates = selectAndAllocateFinalCandidates(eligibleTierRecords).map(
+      const eligibleTierRecords = scanResult.records
+        .filter((record) => {
+          const tier = tierBySymbol.get(record.symbol.trim().toUpperCase());
+          return tier === 'TIER_1_READY' || tier === 'TIER_2_ACCUMULATION';
+        })
+        .map(attachTier);
+      const selectedFinalCandidatesFull = selectAndAllocateFinalCandidates(eligibleTierRecords).map(
         attachTier
       );
-      const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
+      const tierDiagnostics = buildFootprintTierDiagnostics(screenerRows, scanResult.records, selectedFinalCandidatesFull);
       const compactField = <T,>(field: { value: T; provenance?: string } | undefined) =>
         field === undefined ? undefined : { value: field.value, provenance: field.provenance };
-      const compactFootprintRecord = (record: (typeof recordsWithTier)[number]) => ({
+      const compactFootprintRecord = (record: ReturnType<typeof attachTier>) => ({
         symbol: record.symbol,
         companyName: record.companyName,
         sector: record.sector ?? null,
@@ -789,6 +1038,8 @@ export async function createExpressApp(
           fnoStatus: compactField(record.bigPlayerEvidence.fnoStatus),
           provenanceBadge: compactField(record.bigPlayerEvidence.provenanceBadge),
           latestDisclosedDealDate: compactField(record.bigPlayerEvidence.latestDisclosedDealDate),
+          dealQualityTag: compactField(record.bigPlayerEvidence.dealQualityTag),
+          washPairsExcluded: compactField(record.bigPlayerEvidence.washPairsExcluded),
         },
         recommendedEntryZone: record.recommendedEntryZone,
         stopLoss: record.stopLoss,
@@ -800,18 +1051,26 @@ export async function createExpressApp(
         holdingHorizon: record.holdingHorizon,
         vetoTriggered: record.vetoTriggered,
         vetoReason: record.vetoReason,
+        qualificationFlags: record.qualificationFlags ?? [],
         lastUpdatedUtc: record.lastUpdatedUtc,
       });
 
-      const isFullDetail = detailParam === 'full' || Boolean(symbolParam);
+      const MAX_PUBLIC_SCAN_LIMIT = 150;
+      const MAX_ADMIN_SCAN_LIMIT = 1000;
+      const maxAllowedLimit = isAdmin ? MAX_ADMIN_SCAN_LIMIT : MAX_PUBLIC_SCAN_LIMIT;
+      const isFullDetail = Boolean(symbolParam) || (isAdmin && detailParam === 'full');
       const basePool = symbolParam
-        ? recordsWithTier.filter((r) => r.symbol.trim().toUpperCase() === symbolParam)
-        : recordsWithTier;
+        ? scanResult.records.filter((r) => r.symbol.trim().toUpperCase() === symbolParam)
+        : scanResult.records;
       const offset = rawOffset ?? 0;
-      const limit = rawLimit ?? (isFullDetail ? basePool.length || 1 : 100);
+      const limit = Math.min(rawLimit ?? (isFullDetail ? maxAllowedLimit : 100), maxAllowedLimit);
+      const pageRecords = basePool.slice(offset, offset + limit).map(attachTier);
       const slicedRecords = isFullDetail
-        ? basePool.slice(offset, offset + limit)
-        : basePool.slice(offset, offset + limit).map(compactFootprintRecord);
+        ? pageRecords
+        : pageRecords.map(compactFootprintRecord);
+      const selectedFinalCandidates = isFullDetail
+        ? selectedFinalCandidatesFull
+        : selectedFinalCandidatesFull.map(compactFootprintRecord);
       return res.json({
         ...scanResult,
         detail: isFullDetail ? 'full' : 'compact',
@@ -821,10 +1080,10 @@ export async function createExpressApp(
         hasMore: offset + slicedRecords.length < basePool.length,
         selectedFinalCandidates,
         tierDiagnostics,
-        selectionStatusMessage: selectedFinalCandidates.length > 0
-          ? `Selected ${selectedFinalCandidates.length} qualifying T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
+        selectionStatusMessage: selectedFinalCandidatesFull.length > 0
+          ? `Selected ${selectedFinalCandidatesFull.length} qualifying T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
           : 'NO QUALIFYING T1/T2 + FOOTPRINT SETUP – STAY IN CASH',
-        rejectedCount: recordsWithTier.length - selectedFinalCandidates.length,
+        rejectedCount: scanResult.records.length - selectedFinalCandidatesFull.length,
         records: slicedRecords,
       });
     } catch (err) {
@@ -1528,6 +1787,77 @@ export async function createExpressApp(
         res.json(brief);
       } catch (err) {
         res.status(500).json({ error: (err as Error).message });
+      }
+    }
+  );
+
+  app.post(
+    '/api/telegram/send-eod-digest',
+    adminAuth.requireAdminAuth,
+    async (req, res) => {
+      try {
+        await nsePipeline.ensureLoadedAsync();
+        const dryRun =
+          req.query.dryRun === '1' ||
+          req.query.dryRun === 'true' ||
+          Boolean(req.body?.dryRun);
+        const overview = nsePipeline.getOverview();
+        const swingRadar = await nsePipeline.getSwingRadarSummary({
+          maxItems: 60,
+          enrichNews: false,
+        });
+        const ctx = nsePipeline.getRadarLogbookContext();
+        const sessionDate = ctx.latestDate || overview.latestSessionDate || '';
+        const upcomingRes = getUpcomingResultObservationList({
+          rows: nsePipeline.getAllScreenerRows(),
+          fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
+          getHistory: (sym) => nsePipeline.getHistoryForSymbol(sym),
+          sector1mReturnMap: nsePipeline.getSector1mReturnMap(),
+          refIso: sessionDate,
+          includeUnavailable: false,
+          limit: 100,
+        });
+        const shortlistForLedger = Array.from(
+          new Set([
+            ...swingRadar.items.map((i) => i.symbol),
+            ...upcomingRes.items.map((i) => i.symbol),
+          ])
+        );
+        const behaviorLedger = sessionDate
+          ? loadOrBuildStockBehaviorLedger(shortlistForLedger, ctx.historyBySymbol, sessionDate)
+          : {};
+        const sectorRot = await toolGetSectorRotation();
+        const sectorSummary =
+          sectorRot.sectors.length > 0
+            ? sectorRot.sectors
+                .slice(0, 4)
+                .map((s) => `${s.sector}: ${s.primaryChangePct}% (${s.rotationLabel})`)
+                .join(' | ')
+            : 'UNAVAILABLE';
+        const payload = buildDailyEodDigestPayload({
+          sessionDate,
+          marketRegime: swingRadar.regimeVerdict || overview.marketSentiment?.status || 'UNAVAILABLE',
+          sectorSummary,
+          swingRadarItems: swingRadar.items,
+          upcomingResultItems: upcomingRes.items,
+          behaviorLedger,
+          historyBySymbol: ctx.historyBySymbol,
+          announcementsSnapshot: loadCachedMarketAnnouncementsSnapshot(),
+        });
+        const formatted = partitionAndFormatDailyEodDigest(payload);
+        const sent = dryRun ? false : await sendDailyEodDigestTelegramAlert(payload);
+        return res.json({
+          sent,
+          dryRun,
+          sessionDate,
+          mainCount: formatted.mainItems.length,
+          eventRiskCount: formatted.eventRiskItems.length,
+          excludedQuarantinedCount: formatted.excludedQuarantinedSymbols.length,
+          previewText: formatted.text,
+          payload,
+        });
+      } catch (err) {
+        return res.status(500).json({ error: (err as Error).message });
       }
     }
   );
@@ -2534,10 +2864,11 @@ export async function startServer() {
   const httpServer = app.listen(PORT, HOST, () => {
     console.log(`NSE V8 & ECMS Research server running at http://${HOST}:${PORT}`);
 
-    // Defer yielding Bhavcopy dataset warmup until after port 3000 is bound so Vite/health/TCP probes respond immediately
+    // Single sequential background queue after port 3000 binds so heavy tasks never overlap and spike VmHWM
     setTimeout(() => {
       void (async () => {
         const rootDir = process.cwd();
+        const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
         let preLoadGithubSyncRan = false;
         try {
           if (!hasSufficientLocalBhavcopyCache(rootDir)) {
@@ -2546,147 +2877,164 @@ export async function startServer() {
           }
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
-          void dispatchLatestEodLogbookAlerts().catch(() => undefined);
-          // Non-blocking background warmup for Weekend & Live Corporate Announcements cache
-          void getMarketAnnouncementsDashboard({
-            screenerRows: nsePipeline.getAllScreenerRows(),
-            rootDir,
-          }).catch(() => undefined);
+          await dispatchLatestEodLogbookAlerts().catch(() => undefined);
+          // Sequential shortlist-gated corporate announcements warmup
+          try {
+            const shortlistContext = await gatherActiveShortlistForAnnouncements();
+            await getMarketAnnouncementsDashboard({
+              ...shortlistContext,
+              rootDir,
+            });
+          } catch {
+            // Non-fatal announcements warmup error
+          }
         } catch (err) {
           console.error('Startup dataset warmup error:', (err as Error).message);
         }
 
-        // Non-blocking startup sync: Catch up GitHub archive + latest NSE Bhavcopy + 30D Bulk/Block CSV + Quote Calendar & Auto Fundamental Collector
-        setTimeout(() => {
-          void (async () => {
-            try {
-              const postGithubSync = preLoadGithubSyncRan
-                ? { downloadedFiles: 0 }
-                : await syncGitHubBhavcopyArchiveToLocal({ rootDir });
-              const preAudit = await auditBhavcopyArchiveContinuityAsync({
-                minSessions: 200,
-                useValidationCache: true,
-              });
-              let backfilledCount = 0;
-              if (
-                preAudit.validatedFileCount < 200 ||
-                !preAudit.recentHistoryComplete ||
-                preAudit.invalidFileCount > 0
-              ) {
-                const backfill = await backfillNseBhavcopiesToMinSessions({
-                  minSessions: 200,
-                  targetSessions: 220,
-                });
-                backfilledCount = backfill.downloadedDates.length;
-                if (backfilledCount > 0) {
-                  console.log(backfill.message);
-                }
-              }
-              const prevNiftyCacheFile = path.join(rootDir, 'data', 'research', 'nifty50_benchmark_cache.json');
-              const prevNiftyMtimeMs = fs.existsSync(prevNiftyCacheFile)
-                ? fs.statSync(prevNiftyCacheFile).mtimeMs
-                : 0;
-              const niftySync = await syncNifty50BenchmarkCache({
-                referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
-              });
-              const nextNiftyMtimeMs = fs.existsSync(prevNiftyCacheFile)
-                ? fs.statSync(prevNiftyCacheFile).mtimeMs
-                : 0;
-              if (niftySync && niftySync.bars.length > 0 && nextNiftyMtimeMs !== prevNiftyMtimeMs) {
-                await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
-              }
+        await sleep(3000);
 
-              const catchup = await syncLatestBhavcopiesCatchup(30);
-              if (
-                postGithubSync.downloadedFiles > 0 ||
-                catchup.downloadedDates.length > 0 ||
-                catchup.repairedDates.length > 0 ||
-                backfilledCount > 0
-              ) {
-                console.log(
-                  `Startup Bhavcopy catchup synced: ${
-                    catchup.downloadedDates.length > 0
-                      ? catchup.downloadedDates.join(', ')
-                      : postGithubSync.downloadedFiles > 0
-                        ? `${postGithubSync.downloadedFiles} GitHub archive file(s)`
-                        : `${backfilledCount} historical sessions`
-                  }`
-                );
-                await nsePipeline.reloadAsync();
-                syncT1T2DailySnapshots();
-                void dispatchLatestEodLogbookAlerts().catch(() => undefined);
-                await syncNifty50BenchmarkCache({
-                  referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
-                  forceRefresh: true,
-                });
-                await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
-              }
-
-              const refIso = nsePipeline.getLatestSessionRefIso();
-              await syncNseBulkBlockDeals(refIso);
-
-              let lastFundRefreshMs = 0;
-              let pendingFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-              const scheduleThrottledFundRefresh = () => {
-                const now = Date.now();
-                if (now - lastFundRefreshMs >= 90_000) {
-                  lastFundRefreshMs = now;
-                  void nsePipeline.refreshFundamentalsAndCatalystsAsync();
-                } else if (!pendingFundRefreshTimer) {
-                  const waitMs = Math.max(1000, 90_000 - (now - lastFundRefreshMs));
-                  pendingFundRefreshTimer = setTimeout(() => {
-                    pendingFundRefreshTimer = null;
-                    lastFundRefreshMs = Date.now();
-                    void nsePipeline.refreshFundamentalsAndCatalystsAsync();
-                  }, waitMs);
-                }
-              };
-
-              const catalystCacheFile = path.join(
-                rootDir,
-                'data',
-                'research',
-                'catalysts_cache.json'
-              );
-              let lastQuoteSyncMs = 0;
-              if (fs.existsSync(catalystCacheFile)) {
-                try {
-                  const raw = JSON.parse(fs.readFileSync(catalystCacheFile, 'utf-8')) as {
-                    lastUniverseQuoteSyncUtc?: string;
-                  };
-                  if (raw?.lastUniverseQuoteSyncUtc) {
-                    lastQuoteSyncMs = Date.parse(raw.lastUniverseQuoteSyncUtc) || 0;
-                  }
-                } catch {
-                  lastQuoteSyncMs = 0;
-                }
-              }
-
-              if (!lastQuoteSyncMs || Date.now() - lastQuoteSyncMs > 6 * 60 * 60 * 1000) {
-                await syncUniverseQuoteCalendarAndIpo(
-                  nsePipeline.getAllSymbols(),
-                  refIso,
-                  scheduleThrottledFundRefresh
-                );
-              }
-
-              if (!getCollectionJobStatus().running) {
-                const missingTargets = nsePipeline.getAuditCollectionTargets('MISSING_OR_OLD', 20);
-                if (missingTargets.length > 0) {
-                  startFullFundamentalCollection(
-                    missingTargets,
-                    'AUTO_MISSING_OR_OLD',
-                    nsePipeline.getXbrlBySymbolMap(),
-                    scheduleThrottledFundRefresh,
-                    { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
-                  );
-                }
-              }
-            } catch (err) {
-              console.error('Startup background sync warning:', (err as Error).message);
+        // Sequential startup catchup: GitHub archive + NSE Bhavcopy + 30D Bulk/Block + Quote Calendar + Deferred Fundamental Collector
+        try {
+          const postGithubSync = preLoadGithubSyncRan
+            ? { downloadedFiles: 0 }
+            : await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+          const preAudit = await auditBhavcopyArchiveContinuityAsync({
+            minSessions: 200,
+            useValidationCache: true,
+          });
+          let backfilledCount = 0;
+          if (
+            preAudit.validatedFileCount < 200 ||
+            !preAudit.recentHistoryComplete ||
+            preAudit.invalidFileCount > 0
+          ) {
+            const backfill = await backfillNseBhavcopiesToMinSessions({
+              minSessions: 200,
+              targetSessions: 220,
+            });
+            backfilledCount = backfill.downloadedDates.length;
+            if (backfilledCount > 0) {
+              console.log(backfill.message);
             }
-          })();
-        }, 12000);
+          }
+          const prevNiftyCacheFile = path.join(rootDir, 'data', 'research', 'nifty50_benchmark_cache.json');
+          const prevNiftyMtimeMs = fs.existsSync(prevNiftyCacheFile)
+            ? fs.statSync(prevNiftyCacheFile).mtimeMs
+            : 0;
+          const niftySync = await syncNifty50BenchmarkCache({
+            referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
+          });
+          const nextNiftyMtimeMs = fs.existsSync(prevNiftyCacheFile)
+            ? fs.statSync(prevNiftyCacheFile).mtimeMs
+            : 0;
+          if (niftySync && niftySync.bars.length > 0 && nextNiftyMtimeMs !== prevNiftyMtimeMs) {
+            await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
+          }
+
+          const catchup = await syncLatestBhavcopiesCatchup(30);
+          const latestRefIso = nsePipeline.getLatestSessionRefIso();
+          const hasNewerSessionDownloaded = catchup.downloadedDates.some((d) => d > latestRefIso);
+          const needsReload =
+            !nsePipeline.isLoaded() ||
+            !nsePipeline.isRecentHistoryComplete() ||
+            hasNewerSessionDownloaded ||
+            catchup.repairedDates.length > 0;
+
+          if (needsReload) {
+            console.log(
+              `Startup Bhavcopy catchup synced: ${
+                catchup.downloadedDates.length > 0
+                  ? catchup.downloadedDates.join(', ')
+                  : postGithubSync.downloadedFiles > 0
+                    ? `${postGithubSync.downloadedFiles} GitHub archive file(s)`
+                    : `${backfilledCount} historical sessions`
+              }`
+            );
+            await nsePipeline.reloadAsync();
+            syncT1T2DailySnapshots();
+            await dispatchLatestEodLogbookAlerts().catch(() => undefined);
+            await syncNifty50BenchmarkCache({
+              referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
+              forceRefresh: true,
+            });
+            await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
+          }
+
+          const refIso = nsePipeline.getLatestSessionRefIso();
+          await syncNseBulkBlockDeals(refIso);
+
+          let startupFundRefreshDirty = false;
+          let pendingFundRefreshTimer: ReturnType<typeof setTimeout> | null = null;
+          const scheduleDeferredFundRefresh = () => {
+            startupFundRefreshDirty = true;
+            if (pendingFundRefreshTimer) return;
+            const pollAndRun = () => {
+              pendingFundRefreshTimer = null;
+              if (getCollectionJobStatus().running) {
+                pendingFundRefreshTimer = setTimeout(pollAndRun, 15_000).unref();
+                return;
+              }
+              if (!startupFundRefreshDirty) return;
+              startupFundRefreshDirty = false;
+              void nsePipeline.refreshFundamentalsAndCatalystsAsync().catch(() => undefined);
+            };
+            pendingFundRefreshTimer = setTimeout(pollAndRun, 5_000).unref();
+          };
+
+          const catalystCacheFile = path.join(
+            rootDir,
+            'data',
+            'research',
+            'catalysts_cache.json'
+          );
+          let lastQuoteSyncMs = 0;
+          if (fs.existsSync(catalystCacheFile)) {
+            try {
+              const raw = JSON.parse(fs.readFileSync(catalystCacheFile, 'utf-8')) as {
+                lastUniverseQuoteSyncUtc?: string;
+              };
+              if (raw?.lastUniverseQuoteSyncUtc) {
+                lastQuoteSyncMs = Date.parse(raw.lastUniverseQuoteSyncUtc) || 0;
+              }
+            } catch {
+              lastQuoteSyncMs = 0;
+            }
+          }
+
+          if (!lastQuoteSyncMs || Date.now() - lastQuoteSyncMs > 6 * 60 * 60 * 1000) {
+            await syncUniverseQuoteCalendarAndIpo(
+              nsePipeline.getAllSymbols(),
+              refIso,
+              () => {
+                startupFundRefreshDirty = true;
+              }
+            );
+          }
+
+          let startedCollection = false;
+          if (!getCollectionJobStatus().running) {
+            const missingTargets = nsePipeline.getAuditCollectionTargets('MISSING_OR_OLD', 20);
+            if (missingTargets.length > 0) {
+              startedCollection = true;
+              startFullFundamentalCollection(
+                missingTargets,
+                'AUTO_MISSING_OR_OLD',
+                nsePipeline.getXbrlBySymbolMap(),
+                scheduleDeferredFundRefresh,
+                { isEligible: (s) => nsePipeline.isSymbolEligibleForFundamentalAudit(s) }
+              );
+            }
+          }
+
+          // Only run a single fundamentals/catalysts refresh after the startup batch settles
+          if (startupFundRefreshDirty && !startedCollection && !getCollectionJobStatus().running) {
+            startupFundRefreshDirty = false;
+            await nsePipeline.refreshFundamentalsAndCatalystsAsync();
+          }
+        } catch (err) {
+          console.error('Startup background sync warning:', (err as Error).message);
+        }
       })();
     }, 150);
   });

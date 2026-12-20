@@ -11,8 +11,15 @@ import {
 } from './agentMemoryStore.ts';
 import {
   buildZeroFabricationContext,
+  computeEodAtr14,
+  evaluateAdvisorFilingSignal,
+  evaluateSpikeAnalogSummary,
+  evaluateSupportBuyGate,
+  formatAvwapBriefSnippet,
+  formatRiskPlanSnippet,
   handleAdvisorChat,
   numOrUnavailable,
+  resolveNseFilingsStatus,
   valOrUnavailable,
   type AdvisorScannerContext,
 } from './aiAdvisorAgent.ts';
@@ -441,3 +448,635 @@ test('handleAdvisorChat falls back gracefully when GEMINI_API_KEY is unset and s
   assert.match(timedOutRes.fallbackReason || '', /timed out/i);
   assert.match(timedOutRes.answer, /RELIANCE/);
 });
+
+test('evaluateAdvisorFilingSignal maps UNAVAILABLE filings to FILINGS_UNAVAILABLE with confidence cap instead of confirmed FADE_RISK', () => {
+  const spikeWhenUnavailable = evaluateAdvisorFilingSignal({
+    symbol: 'SPIKECO',
+    nseAnnouncementsStatus: 'UNAVAILABLE',
+    changePct: 6.4,
+    rvol: 2.8,
+    matchedAnnouncements: [],
+    recentHeadlines: [],
+    recentBulkDeals: [],
+    rawConfidence: 84,
+    actionStance: 'BUY_IN_ZONE',
+  });
+  assert.equal(spikeWhenUnavailable.filingStatus, 'FILINGS_UNAVAILABLE');
+  assert.equal(spikeWhenUnavailable.filingFlag, 'FILINGS_UNAVAILABLE');
+  assert.equal(spikeWhenUnavailable.verdict, 'FILINGS_UNAVAILABLE');
+  assert.notEqual(spikeWhenUnavailable.verdict, 'FADE_RISK');
+  assert.equal(spikeWhenUnavailable.unverifiedSpike, true);
+  assert.equal(spikeWhenUnavailable.confidenceCap, 55);
+  assert.equal(spikeWhenUnavailable.effectiveConfidence, 55);
+
+  const spikeWithUnverifiedRssWhenBreakerOpen = evaluateAdvisorFilingSignal({
+    symbol: 'RSSSPIKE',
+    nseAnnouncementsStatus: 'CIRCUIT_OPEN',
+    changePct: 4.2,
+    rvol: 2.1,
+    matchedAnnouncements: [{ verified: false, source: 'RSS_NEWS', sentiment: 'POSITIVE' }],
+    rawConfidence: 80,
+    actionStance: 'WAIT_PULLBACK',
+  });
+  assert.equal(spikeWithUnverifiedRssWhenBreakerOpen.verdict, 'FILINGS_UNAVAILABLE');
+  assert.equal(spikeWithUnverifiedRssWhenBreakerOpen.unverifiedSpike, true);
+  assert.equal(spikeWithUnverifiedRssWhenBreakerOpen.confidenceCap, 65);
+  assert.equal(spikeWithUnverifiedRssWhenBreakerOpen.effectiveConfidence, 65);
+
+  const unverifiedSpikeWhenNseOk = evaluateAdvisorFilingSignal({
+    symbol: 'NOCATSPIKE',
+    nseAnnouncementsStatus: 'OK',
+    changePct: 5.5,
+    rvol: 2.5,
+    matchedAnnouncements: [],
+    recentHeadlines: [],
+    recentBulkDeals: [],
+    rawConfidence: 76,
+  });
+  assert.equal(unverifiedSpikeWhenNseOk.filingStatus, 'NO_CATALYST_CONFIRMED');
+  assert.equal(unverifiedSpikeWhenNseOk.filingFlag, 'UNVERIFIED_SPIKE');
+  assert.equal(unverifiedSpikeWhenNseOk.verdict, 'FADE_RISK');
+  assert.equal(unverifiedSpikeWhenNseOk.confidenceCap, 50);
+  assert.equal(unverifiedSpikeWhenNseOk.effectiveConfidence, 50);
+
+  const confirmedNegativeRisk = evaluateAdvisorFilingSignal({
+    symbol: 'RISKCO',
+    nseAnnouncementsStatus: 'UNAVAILABLE',
+    changePct: 4.0,
+    rvol: 2.0,
+    newsRiskAlert: true,
+    rawConfidence: 70,
+  });
+  assert.equal(confirmedNegativeRisk.verdict, 'FADE_RISK');
+  assert.equal(confirmedNegativeRisk.confidenceCap, 45);
+  assert.equal(confirmedNegativeRisk.effectiveConfidence, 45);
+
+  assert.equal(resolveNseFilingsStatus(null), 'UNAVAILABLE');
+});
+
+test('handleAdvisorChat surfaces FILINGS_UNAVAILABLE status and capped confidence in brief when NSE filings feed is down', async () => {
+  const filingsDownContext = buildZeroFabricationContext({
+    latestSessionDate: '2026-12-18',
+    marketRegime: 'NEUTRAL',
+    radarPicks: [
+      {
+        symbol: 'BEL',
+        companyName: 'Bharat Electronics Ltd',
+        sector: 'Capital Goods',
+        closePrice: 300,
+        changePct: 4.5,
+        ema21: 290,
+        ema44: 280,
+        delivPer: 64,
+        rvol: 2.3,
+        roePct: 24,
+        rocePct: 31,
+        debtToEquity: 0,
+        interestCoverage: 40,
+        buyZoneLow: 290,
+        buyZoneHigh: 298,
+        stopLoss: 278,
+        target1: 318,
+        target2: 332,
+        setupType: 'PULLBACK_IN_UPTREND',
+        actionStance: 'WAIT_PULLBACK',
+        fundamentalStatus: 'STRONG_PASS',
+        confidenceScore: 82,
+        filingFlag: 'FILINGS_UNAVAILABLE',
+        verdict: 'FILINGS_UNAVAILABLE',
+        unverifiedSpike: true,
+        cappedConfidenceScore: 55,
+      },
+    ],
+    requestedStocks: [],
+    sectorRotation: { source: 'EOD_FALLBACK', asOf: '2026-12-18', sectors: [] },
+    announcementsMeta: {
+      nseAnnouncementsStatus: 'UNAVAILABLE',
+      filingsFlag: 'FILINGS_UNAVAILABLE',
+      lastFetchedAt: '2026-12-18T12:00:00.000Z',
+      scope: 'SHORTLIST_ONLY',
+      confidenceCapApplied: 65,
+    },
+    logbookSummary: {
+      windowStartDate: '2026-11-20',
+      windowEndDate: '2026-12-18',
+      totalObservations21d: 1,
+      observingCount: 1,
+      triggeredCount: 0,
+      missedExpiredCount: 0,
+      invalidatedCount: 0,
+      triggeredWinRatePct: null,
+      avgTriggeredReturnPct: null,
+    },
+    memory: aggregateMemoryFromLogbook(makeEmptyLogbook([])),
+    recentBulkDeals: [],
+  });
+
+  const res = await handleAdvisorChat(
+    { prompt: 'Check BEL setup' },
+    { apiKey: '', contextBuilder: async () => filingsDownContext }
+  );
+  assert.match(res.answer, /FILINGS_UNAVAILABLE/);
+  assert.match(res.answer, /NOT treated as confirmed FADE_RISK/);
+  assert.match(res.answer, /55%/);
+  assert.match(res.answer, /UNVERIFIED SPIKE/);
+});
+
+test('evaluateSupportBuyGate flags whipsaw-prone names, caps LOW_SAMPLE/unverified spikes, and never coerces null confidence', () => {
+  // 1. Whipsaw-prone stock with adequate sample size -> 2-bar hold / wider structural stop + cap 55
+  const whipsaw = evaluateSupportBuyGate({
+    symbol: 'WHIPCO',
+    supportBehavior: {
+      medianPullbackDepthPct: -5.4,
+      p75PullbackDepthPct: -7.8,
+      medianRecoverySessions: 6,
+      slFailureRatePct: 68.5,
+      fastSl1to2dSharePct: 31.0,
+      whipsawPos21SharePct: 27.5,
+      sampleSize: 12,
+      sampleFlag: 'OK',
+    },
+    unverifiedSpike: false,
+    rawConfidence: 84,
+  });
+  assert.equal(whipsaw.whipsawProne, true);
+  assert.equal(whipsaw.recommendedEntryRule, 'TWO_BAR_HOLD_WIDER_STOP');
+  assert.equal(whipsaw.confidenceCap, 55);
+  assert.equal(whipsaw.effectiveConfidence, 55);
+  assert.ok(whipsaw.flags.includes('WHIPSAW_PRONE'));
+  assert.match(whipsaw.suggestedStopReview ?? '', /2-bar close hold/);
+  assert.match(whipsaw.suggestedStopReview ?? '', /-7\.8%/);
+
+  // 2. LOW_SAMPLE (n < 5) with null rawConfidence -> caps at 60, preserves null effectiveConfidence (zero coercion)
+  const lowSample = evaluateSupportBuyGate({
+    symbol: 'NEWCO',
+    supportBehavior: {
+      medianPullbackDepthPct: -4.1,
+      p75PullbackDepthPct: -4.9,
+      medianRecoverySessions: null,
+      slFailureRatePct: 50,
+      fastSl1to2dSharePct: 50,
+      whipsawPos21SharePct: null,
+      sampleSize: 2,
+      sampleFlag: 'LOW_SAMPLE',
+    },
+    unverifiedSpike: false,
+    rawConfidence: null,
+  });
+  assert.equal(lowSample.sampleFlag, 'LOW_SAMPLE');
+  assert.equal(lowSample.confidenceCap, 60);
+  assert.equal(lowSample.effectiveConfidence, null);
+  assert.ok(lowSample.flags.includes('LOW_SAMPLE'));
+
+  // 3. Unverified/no-catalyst spike + whipsaw -> AVOID_UNTIL_CONFIRMED + cap 50
+  const unverifiedWhipsaw = evaluateSupportBuyGate({
+    symbol: 'SPIKECO',
+    supportBehavior: {
+      medianPullbackDepthPct: -5.0,
+      p75PullbackDepthPct: -6.8,
+      medianRecoverySessions: 8,
+      slFailureRatePct: 72,
+      fastSl1to2dSharePct: 35,
+      whipsawPos21SharePct: 24,
+      sampleSize: 9,
+      sampleFlag: 'OK',
+    },
+    unverifiedSpike: true,
+    rawConfidence: 78,
+  });
+  assert.equal(unverifiedWhipsaw.recommendedEntryRule, 'AVOID_UNTIL_CONFIRMED');
+  assert.equal(unverifiedWhipsaw.confidenceCap, 50);
+  assert.equal(unverifiedWhipsaw.effectiveConfidence, 50);
+  assert.ok(unverifiedWhipsaw.flags.includes('UNVERIFIED_SPIKE'));
+  assert.ok(unverifiedWhipsaw.flags.includes('WHIPSAW_PRONE'));
+
+  // 4. Clean stock with OK sample & low SL failure -> STANDARD_RECLAIM, uncapped
+  const clean = evaluateSupportBuyGate({
+    symbol: 'CLEANCO',
+    supportBehavior: {
+      medianPullbackDepthPct: -3.2,
+      p75PullbackDepthPct: -4.5,
+      medianRecoverySessions: 4,
+      slFailureRatePct: 35,
+      fastSl1to2dSharePct: 10,
+      whipsawPos21SharePct: 12,
+      sampleSize: 14,
+      sampleFlag: 'OK',
+    },
+    unverifiedSpike: false,
+    rawConfidence: 82,
+  });
+  assert.equal(clean.whipsawProne, false);
+  assert.equal(clean.recommendedEntryRule, 'STANDARD_RECLAIM');
+  assert.equal(clean.confidenceCap, null);
+  assert.equal(clean.effectiveConfidence, 82);
+  assert.equal(clean.flags.length, 0);
+});
+
+test('evaluateSpikeAnalogSummary enforces LOW_SAMPLE cap, preserves null/UNAVAILABLE outcomes, and surfaces analogs in brief', async () => {
+  const unavailableSummary = evaluateSpikeAnalogSummary(null, true);
+  assert.equal(unavailableSummary.sampleFlag, 'UNAVAILABLE');
+  assert.equal(unavailableSummary.medianForward5dPct, 'UNAVAILABLE');
+  assert.equal(unavailableSummary.medianMaePct, 'UNAVAILABLE');
+  assert.equal(unavailableSummary.confidenceCap, 55);
+
+  const lowSampleNullOutcomes = evaluateSpikeAnalogSummary(
+    {
+      analogCount: 0,
+      totalSpikeEvents: 2,
+      avgForward5dPct: null,
+      medianForward5dPct: null,
+      medianMaePct: null,
+      lowSample: true,
+      sampleFlag: 'LOW_SAMPLE',
+      matchingCases: [],
+    },
+    true
+  );
+  assert.equal(lowSampleNullOutcomes.sampleFlag, 'LOW_SAMPLE');
+  assert.equal(lowSampleNullOutcomes.medianForward5dPct, 'UNAVAILABLE');
+  assert.equal(lowSampleNullOutcomes.medianMaePct, 'UNAVAILABLE');
+  assert.equal(lowSampleNullOutcomes.confidenceCap, 50);
+
+  const okSummary = evaluateSpikeAnalogSummary(
+    {
+      analogCount: 6,
+      totalSpikeEvents: 6,
+      avgForward5dPct: 4.5,
+      medianForward5dPct: 4.1,
+      medianMaePct: -2.3,
+      lowSample: false,
+      sampleFlag: 'OK',
+      matchingCases: [],
+    },
+    false
+  );
+  assert.equal(okSummary.sampleFlag, 'OK');
+  assert.equal(okSummary.medianForward5dPct, 4.1);
+  assert.equal(okSummary.medianMaePct, -2.3);
+  assert.equal(okSummary.confidenceCap, null);
+
+  const ctx = buildZeroFabricationContext({
+    latestSessionDate: '2026-12-18',
+    marketRegime: 'NEUTRAL',
+    radarPicks: [
+      {
+        symbol: 'SPIKECO',
+        companyName: 'Spike Co Ltd',
+        sector: 'Pharma',
+        closePrice: 500,
+        changePct: 4.8,
+        ema21: 480,
+        ema44: 465,
+        delivPer: 58,
+        rvol: 2.6,
+        roePct: 18,
+        rocePct: 22,
+        debtToEquity: 0.1,
+        interestCoverage: 20,
+        buyZoneLow: 480,
+        buyZoneHigh: 495,
+        stopLoss: 460,
+        target1: 530,
+        target2: 560,
+        setupType: 'CONSOLIDATION_BREAKOUT',
+        actionStance: 'WAIT_PULLBACK',
+        fundamentalStatus: 'STRONG_PASS',
+        confidenceScore: 80,
+        spikeAnalogs: lowSampleNullOutcomes,
+      },
+    ],
+    requestedStocks: [],
+    sectorRotation: { source: 'EOD_FALLBACK', asOf: '2026-12-18', sectors: [] },
+    logbookSummary: {
+      windowStartDate: '2026-11-20',
+      windowEndDate: '2026-12-18',
+      totalObservations21d: 1,
+      observingCount: 1,
+      triggeredCount: 0,
+      missedExpiredCount: 0,
+      invalidatedCount: 0,
+      triggeredWinRatePct: null,
+      avgTriggeredReturnPct: null,
+    },
+    memory: aggregateMemoryFromLogbook(makeEmptyLogbook([])),
+    recentBulkDeals: [],
+  });
+
+  const res = await handleAdvisorChat(
+    { prompt: 'Check SPIKECO analogs' },
+    { apiKey: '', contextBuilder: async () => ctx }
+  );
+  assert.match(res.answer, /Spike Analogs: n=0 \[LOW_SAMPLE\], Med 5D UNAVAILABLE, Med MAE UNAVAILABLE/);
+});
+
+test('advisor surfaces EOD_TYPICAL_PRICE_AVWAP_PROXY without overriding confidence caps or quarantined zero credit', async () => {
+  const avwapReclaim = {
+    proxyLabel: 'EOD_TYPICAL_PRICE_AVWAP_PROXY' as const,
+    asOfDate: '2026-12-18',
+    closePrice: 909.55,
+    sampleFlag: 'OK' as const,
+    status: 'OK' as const,
+    anchors: {
+      HIGH_RVOL_BRK_2BAR: {
+        anchorType: 'HIGH_RVOL_BRK_2BAR' as const,
+        anchorDate: '2026-12-03',
+        avwap: 877.15,
+        distancePct: 3.69,
+        retestState: 'RETEST_RECLAIM' as const,
+        barsSinceAnchor: 11,
+        holdConfirmed2Bar: true,
+        sampleFlag: 'OK' as const,
+      },
+      SWING_LOW20_2BAR: {
+        anchorType: 'SWING_LOW20_2BAR' as const,
+        anchorDate: '2026-11-19',
+        avwap: 860.98,
+        distancePct: 5.64,
+        retestState: 'ABOVE' as const,
+        barsSinceAnchor: 20,
+        holdConfirmed2Bar: true,
+        sampleFlag: 'OK' as const,
+      },
+    },
+    primaryAnchor: 'HIGH_RVOL_BRK_2BAR' as const,
+    primaryAvwap: 877.15,
+    primaryDistancePct: 3.69,
+    primaryRetestState: 'RETEST_RECLAIM' as const,
+  };
+
+  const avwapQuarantined = {
+    proxyLabel: 'EOD_TYPICAL_PRICE_AVWAP_PROXY' as const,
+    asOfDate: '2026-12-18',
+    closePrice: null,
+    sampleFlag: 'QUARANTINED' as const,
+    status: 'QUARANTINED' as const,
+    anchors: {
+      HIGH_RVOL_BRK_2BAR: {
+        anchorType: 'HIGH_RVOL_BRK_2BAR' as const,
+        anchorDate: null,
+        avwap: null,
+        distancePct: null,
+        retestState: 'QUARANTINED' as const,
+        barsSinceAnchor: null,
+        holdConfirmed2Bar: null,
+        sampleFlag: 'QUARANTINED' as const,
+      },
+      SWING_LOW20_2BAR: {
+        anchorType: 'SWING_LOW20_2BAR' as const,
+        anchorDate: null,
+        avwap: null,
+        distancePct: null,
+        retestState: 'QUARANTINED' as const,
+        barsSinceAnchor: null,
+        holdConfirmed2Bar: null,
+        sampleFlag: 'QUARANTINED' as const,
+      },
+    },
+    primaryAnchor: null,
+    primaryAvwap: null,
+    primaryDistancePct: null,
+    primaryRetestState: 'QUARANTINED' as const,
+  };
+
+  assert.match(
+    formatAvwapBriefSnippet(avwapReclaim),
+    /EOD_TYPICAL_PRICE_AVWAP_PROXY, HIGH_RVOL_BRK_2BAR @ 2026-12-03\): ₹877\.15 \(\+3\.69%\) \[RETEST_RECLAIM\]/
+  );
+  assert.match(formatAvwapBriefSnippet(avwapQuarantined), /EOD_TYPICAL_PRICE_AVWAP_PROXY\): QUARANTINED/);
+
+  const whipsawGate = evaluateSupportBuyGate({
+    symbol: 'FORTIS',
+    supportBehavior: {
+      medianPullbackDepthPct: -5.2,
+      p75PullbackDepthPct: -7.1,
+      medianRecoverySessions: 6,
+      slFailureRatePct: 80,
+      fastSl1to2dSharePct: 30,
+      whipsawPos21SharePct: 40,
+      sampleSize: 10,
+      sampleFlag: 'OK',
+    },
+    unverifiedSpike: false,
+    rawConfidence: 88,
+  });
+  assert.equal(whipsawGate.confidenceCap, 55);
+  assert.equal(whipsawGate.effectiveConfidence, 55);
+
+  const ctx = buildZeroFabricationContext({
+    latestSessionDate: '2026-12-18',
+    marketRegime: 'NEUTRAL',
+    radarPicks: [
+      {
+        symbol: 'FORTIS',
+        companyName: 'Fortis Healthcare',
+        sector: 'Healthcare',
+        closePrice: 909.55,
+        changePct: 1.66,
+        ema21: 880,
+        ema44: 840,
+        delivPer: 58,
+        rvol: 1.4,
+        roePct: 12,
+        rocePct: 14,
+        debtToEquity: 0.2,
+        interestCoverage: 8,
+        buyZoneLow: 865,
+        buyZoneHigh: 885,
+        stopLoss: 802.93,
+        target1: 960,
+        target2: 1010,
+        setupType: 'RETEST_ENTRY',
+        actionStance: 'WAIT_PULLBACK',
+        fundamentalStatus: 'STRONG_PASS',
+        confidenceScore: 88,
+        cappedConfidenceScore: whipsawGate.effectiveConfidence ?? 'UNAVAILABLE',
+        supportBuyGate: whipsawGate,
+        avwapProxy: avwapReclaim,
+      },
+    ],
+    requestedStocks: [
+      {
+        symbol: 'SPAL',
+        companyName: 'S.P. Apparels',
+        sector: 'Textiles',
+        latestDate: '2026-12-18',
+        closePrice: 214,
+        ema21: 'UNAVAILABLE',
+        ema44: 'UNAVAILABLE',
+        delivPer: 40,
+        rvol: 'UNAVAILABLE',
+        swingTier: 'QUARANTINED',
+        roePct: 'UNAVAILABLE',
+        rocePct: 'UNAVAILABLE',
+        debtToEquity: 'UNAVAILABLE',
+        interestCoverage: 'UNAVAILABLE',
+        operatingCashFlowInr: 'UNAVAILABLE',
+        fundamentalSource: 'UNAVAILABLE',
+        newsRiskAlert: 'UNAVAILABLE',
+        recentHeadlines: [],
+        recentBulkDeals: [],
+        avwapProxy: avwapQuarantined,
+      },
+    ],
+    sectorRotation: { source: 'EOD_FALLBACK', asOf: '2026-12-18', sectors: [] },
+    logbookSummary: {
+      windowStartDate: '2026-11-20',
+      windowEndDate: '2026-12-18',
+      totalObservations21d: 1,
+      observingCount: 1,
+      triggeredCount: 0,
+      missedExpiredCount: 0,
+      invalidatedCount: 0,
+      triggeredWinRatePct: null,
+      avgTriggeredReturnPct: null,
+    },
+    memory: aggregateMemoryFromLogbook(makeEmptyLogbook([])),
+    recentBulkDeals: [],
+  });
+
+  const detRes = await handleAdvisorChat(
+    { prompt: 'Check FORTIS and SPAL' },
+    { apiKey: '', contextBuilder: async () => ctx }
+  );
+  assert.match(detRes.answer, /Conf 55% \(capped: WHIPSAW_PRONE\)/);
+  assert.match(detRes.answer, /AVWAP\(EOD_TYPICAL_PRICE_AVWAP_PROXY, HIGH_RVOL_BRK_2BAR @ 2026-12-03\): ₹877\.15 \(\+3\.69%\) \[RETEST_RECLAIM\]/);
+  assert.match(detRes.answer, /SPAL[\s\S]*AVWAP\(EOD_TYPICAL_PRICE_AVWAP_PROXY\): QUARANTINED/);
+
+  // Verify Gemini instruction explicitly includes the proxy label & cap rule
+  let seenSysInstruction = '';
+  await handleAdvisorChat(
+    { prompt: 'Check FORTIS' },
+    {
+      apiKey: 'fake-unit-test-key',
+      contextBuilder: async () => ctx,
+      geminiClientFactory: () => ({
+        interactions: {
+          create: async (params) => {
+            seenSysInstruction = String(params.system_instruction || '');
+            return { output_text: '[SCANNER DATA] FORTIS AVWAP verified.' };
+          },
+        },
+      }),
+    }
+  );
+  assert.match(seenSysInstruction, /EOD_TYPICAL_PRICE_AVWAP_PROXY/);
+  assert.match(seenSysInstruction, /WHIPSAW_PRONE \(55%\)/);
+  assert.match(seenSysInstruction, /LOW_SAMPLE \(60%\)/);
+  assert.match(seenSysInstruction, /FILINGS_UNAVAILABLE \(55%\)/);
+  assert.match(seenSysInstruction, /UNVERIFIED_SPIKE \(50%\)/);
+});
+
+test('computeEodAtr14 and formatRiskPlanSnippet handle ATR floors, 30/70 splits, cap tiers, and quarantined suppression correctly', () => {
+  const bars = Array.from({ length: 25 }, (_, i) => ({
+    date: `2026-11-${String(i + 1).padStart(2, '0')}`,
+    symbol: 'TESTCO',
+    series: 'EQ',
+    open: 100 + i,
+    high: 105 + i,
+    low: 98 + i,
+    close: 102 + i,
+    prevClose: 100 + i,
+    avgPrice: 101 + i,
+    volume: 200_000,
+    turnoverLacs: 2000,
+    trades: 500,
+    delivQty: 100_000,
+    delivPer: 50,
+  }));
+
+  const atr = computeEodAtr14(bars, '2026-11-25');
+  assert.ok(atr !== null && Number.isFinite(atr) && atr > 0);
+
+  const shortBars = bars.slice(0, 10);
+  assert.equal(computeEodAtr14(shortBars, '2026-11-10'), null);
+
+  const avwapClean = {
+    proxyLabel: 'EOD_TYPICAL_PRICE_AVWAP_PROXY' as const,
+    asOfDate: '2026-11-25',
+    closePrice: 120,
+    sampleFlag: 'OK' as const,
+    status: 'OK' as const,
+    anchors: {
+      HIGH_RVOL_BRK_2BAR: {
+        anchorType: 'HIGH_RVOL_BRK_2BAR' as const,
+        anchorDate: '2026-11-15',
+        avwap: 115,
+        distancePct: 4.35,
+        retestState: 'RETEST_RECLAIM' as const,
+        barsSinceAnchor: 10,
+        holdConfirmed2Bar: true,
+        sampleFlag: 'OK' as const,
+      },
+      SWING_LOW20_2BAR: {
+        anchorType: 'SWING_LOW20_2BAR' as const,
+        anchorDate: '2026-11-10',
+        avwap: 112,
+        distancePct: 7.14,
+        retestState: 'ABOVE' as const,
+        barsSinceAnchor: 15,
+        holdConfirmed2Bar: true,
+        sampleFlag: 'OK' as const,
+      },
+    },
+    primaryAnchor: 'HIGH_RVOL_BRK_2BAR' as const,
+    primaryAvwap: 115,
+    primaryDistancePct: 4.35,
+    primaryRetestState: 'RETEST_RECLAIM' as const,
+  };
+
+  const planClean = formatRiskPlanSnippet({
+    avwapProxy: avwapClean,
+    supportBuyGate: {
+      whipsawProne: false,
+      recommendedEntryRule: 'STANDARD_RECLAIM',
+      suggestedStopReview: null,
+      sampleSize: 10,
+      sampleFlag: 'OK',
+      unverifiedSpike: false,
+      rawConfidence: 85,
+      confidenceCap: null,
+      effectiveConfidence: 85,
+      flags: [],
+      note: 'OK',
+    },
+    history: bars,
+    asOfDate: '2026-11-25',
+  });
+  assert.match(planClean, /RiskPlan: 30\/70 split \(30% 1-bar reclaim, 70% 2-bar hold\)/);
+  assert.match(planClean, /Invalidation Floor: ₹/);
+
+  const planCapped = formatRiskPlanSnippet({
+    avwapProxy: avwapClean,
+    supportBuyGate: {
+      whipsawProne: true,
+      recommendedEntryRule: 'TWO_BAR_HOLD_WIDER_STOP',
+      suggestedStopReview: 'Wider stop',
+      sampleSize: 10,
+      sampleFlag: 'OK',
+      unverifiedSpike: false,
+      rawConfidence: 85,
+      confidenceCap: 55,
+      effectiveConfidence: 55,
+      flags: ['WHIPSAW_PRONE'],
+      note: 'Whipsaw prone',
+    },
+    history: bars,
+    asOfDate: '2026-11-25',
+  });
+  assert.match(planCapped, /RiskPlan: 2-bar hold \/ reduced size \(capped: WHIPSAW_PRONE\)/);
+  assert.match(planCapped, /caps NOT raised/);
+
+  const planQuarantined = formatRiskPlanSnippet({
+    avwapProxy: {
+      ...avwapClean,
+      status: 'QUARANTINED',
+      primaryRetestState: 'QUARANTINED',
+    },
+    supportBuyGate: null,
+    history: bars,
+    asOfDate: '2026-11-25',
+  });
+  assert.match(planQuarantined, /QUARANTINED \/ UNAVAILABLE — no tranche sizing or analog credit/);
+});
+

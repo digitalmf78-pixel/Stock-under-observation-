@@ -42,6 +42,7 @@ const NoChaseWaveRadarView = lazy(() => import('./components/NoChaseWaveRadarVie
 const T2TWatchView = lazy(() => import('./components/T2TWatchView').then((m) => ({ default: m.T2TWatchView })));
 const IpoSentimentView = lazy(() => import('./components/IpoSentimentView').then((m) => ({ default: m.IpoSentimentView })));
 const CatalystGateView = lazy(() => import('./components/CatalystGateView').then((m) => ({ default: m.CatalystGateView })));
+const ResultsView = lazy(() => import('./components/ResultsView').then((m) => ({ default: m.ResultsView })));
 const StockDetailView = lazy(() => import('./components/StockDetailView').then((m) => ({ default: m.StockDetailView })));
 const SignalsView = lazy(() => import('./components/SignalsView').then((m) => ({ default: m.SignalsView })));
 const RiskCalculatorView = lazy(() => import('./components/RiskCalculatorView').then((m) => ({ default: m.RiskCalculatorView })));
@@ -96,7 +97,8 @@ type TabKey =
   | 'brain'
   | 'signals'
   | 'risk'
-  | 'footprint';
+  | 'footprint'
+  | 'results';
 type BotScopeKey = 'LIQUID_TIERS' | 'TOP_SECTORS' | 'DELIV_HIGH' | 'WATCHLIST' | 'IPO';
 
 interface NavRouteEntry {
@@ -626,6 +628,7 @@ export default function App() {
       group: 'Core Scanners',
       items: [
         { key: 'overview', label: 'Pipeline Overview', icon: BarChart3 },
+        { key: 'results', label: 'Upcoming Results & Earnings', icon: CalendarClock },
         { key: 'radar', label: 'My Swing Radar', icon: Compass },
         { key: 'screener', label: 'Delivery & RVOL Screener', icon: Filter },
         { key: 'nochase', label: 'No-Chase Wave Radar', icon: Zap },
@@ -659,6 +662,7 @@ export default function App() {
 
   const tabTitles: Record<TabKey, string> = {
     overview: 'Pipeline Overview',
+    results: 'Upcoming Results & Earnings Observation Watch',
     radar: 'My Swing Radar (Calm High-Conviction Setups)',
     bot: 'Open-Source v3 Swing Trading Bot',
     paper: 'Paper Trading Journal, Strategy P&L & All-Filter Picks',
@@ -678,6 +682,7 @@ export default function App() {
 
   const mobileShortTitles: Record<TabKey, string> = {
     overview: 'Overview',
+    results: 'Results',
     radar: 'Swing Radar',
     bot: 'v3 Swing Bot',
     paper: 'Paper & Picks',
@@ -1705,6 +1710,14 @@ export default function App() {
               <IpoSentimentView
                 onSelectSymbol={handleSelectSymbol}
                 onReloadOverview={() => fetchOverview(false)}
+                externalReloadSeq={scannerReloadSeq}
+              />
+            )}
+
+            {activeTab === 'results' && (
+              <ResultsView
+                onSelectSymbol={handleSelectSymbol}
+                onNavigate={navigateTo}
                 externalReloadSeq={scannerReloadSeq}
               />
             )}

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lastUpdatedUtc": "2026-12-19T18:30:09.927Z",
+  "lastUpdatedUtc": "2026-12-20T11:31:31.697Z",
   "windowStartDate": "2026-11-27",
   "windowEndDate": "2026-12-18",
   "marketRegime": "CAUTION_50_PCT",
@@ -273,11 +273,24 @@
       "lastAvgReturnPct": 0.27
     }
   },
-  "newsRedFlags": [],
+  "newsRedFlags": [
+    {
+      "pattern": "NEWS_RED_FLAG",
+      "count": 6,
+      "examples": [
+        "AYMSYNTEX: AYM Syntex Limited (NSE:AYMSYNTEX) NCLT Sanctions Promoter Entity Merger",
+        "AYMSYNTEX: Corporate Action-Updates on Amalgamation/ Merger / Demerger",
+        "PRIVISCL: Announcement under Regulation 30 (LODR)-Scheme of Arrangement",
+        "PRIVISCL: Announcement under Regulation 30 (LODR)-Newspaper Publication"
+      ],
+      "lastSeenDate": "2026-12-15"
+    }
+  ],
   "keyLessons": [
     "Observed 39.8% win rate across 161 triggered/evaluated 21-session entries (regime: CAUTION_50_PCT).",
     "Top observed setup: PULLBACK_ENTRY (52.6% win rate, n=38, avg return 1.76%).",
     "Strongest sector cohort (n>=2): Hospital (100% win rate, n=4).",
+    "Active news/state red-flag patterns tracked: 1 (review before taking new entries).",
     "Primary failure note: SL_HIT on RETEST_ENTRY (Industrials) (3x)",
     "Respect the 09:15-09:45 IST opening noise guard and strict stop-loss discipline."
   ],

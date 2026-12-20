@@ -110,6 +110,10 @@ function loadSnapshotsFile(throwOnCorruptWithoutBackup = false): T1T2SnapshotsFi
   };
 }
 
+export function loadT1T2DailySnapshotsReadOnly(): T1T2SnapshotsFile {
+  return loadSnapshotsFile(false);
+}
+
 export function shouldEvaluateT1T2Snapshot(params: {
   recentHistoryComplete: boolean;
   existingSnapshot: StoredSnapshotEntry[] | undefined;

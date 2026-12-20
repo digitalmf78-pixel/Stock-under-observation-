@@ -25,7 +25,7 @@ import {
 } from '../src/utils/swingRadarLivePace.ts';
 import { evaluateQuoteFreshness } from '../src/utils/quoteFreshness.ts';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
+import { getTelegramAlertsMode, sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
 
 export type LiveCandlePattern =
   | 'BULLISH_WICK_HAMMER'
@@ -1312,6 +1312,7 @@ export async function dispatchLiveCandleEntryAlerts(params: {
 }): Promise<number> {
   const { response, rowBySymbol } = params;
   if (response.isOpeningNoiseWindow) return 0;
+  if (getTelegramAlertsMode() !== 'CRITICAL_ONLY') return 0;
   if (!process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_CHAT_ID?.trim()) {
     return 0;
   }

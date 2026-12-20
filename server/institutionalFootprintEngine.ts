@@ -1,5 +1,8 @@
 import type { DailyBhavRow } from '../src/types/trading.ts';
-import { inspectIntraSeriesSplitSeams } from './corporateActionSeam.ts';
+import {
+  detectUnadjustedDiscontinuityQuarantine,
+  inspectIntraSeriesSplitSeams,
+} from './corporateActionSeam.ts';
 import { calculateEmaSeries } from './technicalIndicators.ts';
 import {
   buildSeriesDeliveryTimeline,
@@ -963,17 +966,57 @@ export function evaluateAccumulationDistribution(
   };
 }
 
-export function evaluateBigPlayerEvidence(params: {
-  symbol: string;
-  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number; date?: string }>;
-  fnoData?: { isEligible: boolean; priceChangePct: number | null; oiChangePct: number | null };
-  latestDealDate?: string | null;
-  asOfDate?: string;
-}): BigPlayerEvidenceResult {
-  const deals = (params.bulkDeals || []).filter((d) => d.symbol.toUpperCase() === params.symbol.toUpperCase());
-  const buyerNames = Array.from(new Set(deals.map((d) => d.clientName || 'Disclosed Entity')));
+export const MIN_BIG_PLAYER_NET_CR = 5.0;
+export const MIN_BIG_PLAYER_CONVICTION_RATIO = 0.15;
+const HUF_PROMOTER_INTERSE_RE = /\b(HUF|FAMILY\s+TRUST|INTER[\s-]?SE|PROMOTER)\b/i;
+
+export interface SameDayNettedDealsSummary {
+  validValueDealsCount: number;
+  rawNetValueCr: number;
+  rawGrossValueCr: number;
+  eligibleNetValueCr: number;
+  eligibleGrossValueCr: number;
+  washPairsExcluded: number;
+  hufOrPromoterExcluded: number;
+  dealQualityTag: 'CLEAN_DIRECTIONAL' | 'NON_INSTITUTIONAL_WASH' | 'HUF_OR_PROMOTER' | 'NO_DEALS' | 'SELL_PRESSURE' | 'BELOW_THRESHOLD';
+}
+
+/**
+ * Nets same-day (date, symbol, clientName) BUY/SELL legs before Big Player scoring.
+ * Excludes HFT/prop wash pairs (both sides traded same day with |net|/gross < 0.15)
+ * and HUF/promoter/inter-se transfers from institutional accumulation credit.
+ */
+export function netSameDayClientDeals(
+  deals: ReadonlyArray<{
+    symbol: string;
+    clientName: string;
+    dealType: string;
+    buySell: 'BUY' | 'SELL' | 'UNVERIFIED';
+    quantity: number;
+    tradedPrice: number;
+    date?: string;
+  }>
+): SameDayNettedDealsSummary {
+  if (deals.length === 0) {
+    return {
+      validValueDealsCount: 0,
+      rawNetValueCr: 0,
+      rawGrossValueCr: 0,
+      eligibleNetValueCr: 0,
+      eligibleGrossValueCr: 0,
+      washPairsExcluded: 0,
+      hufOrPromoterExcluded: 0,
+      dealQualityTag: 'NO_DEALS',
+    };
+  }
+
   let validValueDealsCount = 0;
   let rawNetValueCr = 0;
+  let rawGrossValueCr = 0;
+  let hufOrPromoterExcluded = 0;
+
+  const grouped = new Map<string, { buyCr: number; sellCr: number; isHufPromoter: boolean }>();
+
   for (const d of deals) {
     if (
       typeof d.quantity !== 'number' ||
@@ -987,13 +1030,96 @@ export function evaluateBigPlayerEvidence(params: {
     }
     validValueDealsCount += 1;
     const valueCr = (d.quantity * d.tradedPrice) / 1e7;
-    if (d.buySell === 'BUY') rawNetValueCr += valueCr;
-    else if (d.buySell === 'SELL') rawNetValueCr -= valueCr;
+    if (d.buySell === 'BUY') {
+      rawNetValueCr += valueCr;
+      rawGrossValueCr += valueCr;
+    } else if (d.buySell === 'SELL') {
+      rawNetValueCr -= valueCr;
+      rawGrossValueCr += valueCr;
+    } else {
+      continue;
+    }
+
+    const clientUpper = (d.clientName || 'UNKNOWN').trim().toUpperCase();
+    const isHufPromoter = HUF_PROMOTER_INTERSE_RE.test(clientUpper);
+    if (isHufPromoter) {
+      hufOrPromoterExcluded += 1;
+    }
+    const key = `${d.date || 'UNDATED'}|${d.symbol.toUpperCase()}|${clientUpper}`;
+    const acc = grouped.get(key) ?? { buyCr: 0, sellCr: 0, isHufPromoter };
+    if (d.buySell === 'BUY') acc.buyCr += valueCr;
+    else acc.sellCr += valueCr;
+    acc.isHufPromoter = acc.isHufPromoter || isHufPromoter;
+    grouped.set(key, acc);
   }
+
+  let eligibleNetValueCr = 0;
+  let eligibleGrossValueCr = 0;
+  let washPairsExcluded = 0;
+
+  for (const g of grouped.values()) {
+    const gross = g.buyCr + g.sellCr;
+    const net = g.buyCr - g.sellCr;
+    const isWash = g.buyCr > 0 && g.sellCr > 0 && gross > 0 && Math.abs(net) / gross < MIN_BIG_PLAYER_CONVICTION_RATIO;
+    if (isWash) {
+      washPairsExcluded += 1;
+      continue;
+    }
+    if (g.isHufPromoter) {
+      continue;
+    }
+    eligibleNetValueCr += net;
+    eligibleGrossValueCr += gross;
+  }
+
+  let dealQualityTag: SameDayNettedDealsSummary['dealQualityTag'] = 'BELOW_THRESHOLD';
+  if (validValueDealsCount === 0) {
+    dealQualityTag = 'NO_DEALS';
+  } else if (washPairsExcluded > 0 && eligibleGrossValueCr === 0) {
+    dealQualityTag = 'NON_INSTITUTIONAL_WASH';
+  } else if (hufOrPromoterExcluded > 0 && eligibleGrossValueCr === 0) {
+    dealQualityTag = 'HUF_OR_PROMOTER';
+  } else if (eligibleNetValueCr < 0) {
+    dealQualityTag = 'SELL_PRESSURE';
+  } else if (
+    eligibleGrossValueCr > 0 &&
+    eligibleNetValueCr >= MIN_BIG_PLAYER_NET_CR &&
+    Math.abs(eligibleNetValueCr) / eligibleGrossValueCr >= MIN_BIG_PLAYER_CONVICTION_RATIO
+  ) {
+    dealQualityTag = 'CLEAN_DIRECTIONAL';
+  }
+
+  return {
+    validValueDealsCount,
+    rawNetValueCr,
+    rawGrossValueCr,
+    eligibleNetValueCr,
+    eligibleGrossValueCr,
+    washPairsExcluded,
+    hufOrPromoterExcluded,
+    dealQualityTag,
+  };
+}
+
+export function evaluateBigPlayerEvidence(params: {
+  symbol: string;
+  bulkDeals?: Array<{ symbol: string; clientName: string; dealType: string; buySell: 'BUY' | 'SELL' | 'UNVERIFIED'; quantity: number; tradedPrice: number; date?: string }>;
+  fnoData?: { isEligible: boolean; priceChangePct: number | null; oiChangePct: number | null };
+  latestDealDate?: string | null;
+  asOfDate?: string;
+}): BigPlayerEvidenceResult {
+  const symUpper = params.symbol.toUpperCase();
+  const deals = (params.bulkDeals || []).filter((d) => {
+    if (d.symbol.toUpperCase() !== symUpper) return false;
+    if (params.asOfDate && d.date && d.date > params.asOfDate) return false;
+    return true;
+  });
+  const buyerNames = Array.from(new Set(deals.map((d) => d.clientName || 'Disclosed Entity')));
+  const netted = netSameDayClientDeals(deals);
   const netValueCr: number | null =
-    deals.length > 0 && validValueDealsCount === 0
+    deals.length === 0 || netted.validValueDealsCount === 0
       ? null
-      : Number(rawNetValueCr.toFixed(2));
+      : Number(netted.eligibleNetValueCr.toFixed(2));
 
   const fnoEligible = params.fnoData?.isEligible ?? false;
   const fnoStatus = params.fnoData
@@ -1003,8 +1129,16 @@ export function evaluateBigPlayerEvidence(params: {
   const hasVerifiedFnoOi = fnoEligible && typeof params.fnoData?.oiChangePct === 'number' && Number.isFinite(params.fnoData.oiChangePct);
 
   // 10 Pts Max: no baseline points when official evidence is absent.
+  // Require clean directional non-wash, non-HUF/promoter net accumulation (>= ₹5 Cr and |net|/gross >= 0.15).
   let pts = 0;
-  if (hasVerifiedDeals && netValueCr !== null && netValueCr > 0) pts += 8;
+  if (
+    hasVerifiedDeals &&
+    netted.dealQualityTag === 'CLEAN_DIRECTIONAL' &&
+    netValueCr !== null &&
+    netValueCr >= MIN_BIG_PLAYER_NET_CR
+  ) {
+    pts += 8;
+  }
   if (hasVerifiedFnoOi && (params.fnoData?.oiChangePct ?? 0) > 5) pts += 2;
   pts = Math.min(10, Math.max(0, pts));
 
@@ -1013,14 +1147,22 @@ export function evaluateBigPlayerEvidence(params: {
     ? `Bulk Deals: As of T-1 Close (${resolvedLatestDate} EOD Verified)`
     : 'Bulk Deals: As of T-1 Close (EOD Verified)';
 
+  const classificationNote = deals.length === 0
+    ? 'No disclosed bulk deals; participants classified as UNKNOWN (Never falsely attributed).'
+    : netted.dealQualityTag === 'NON_INSTITUTIONAL_WASH'
+      ? `NON_INSTITUTIONAL_WASH: ${netted.washPairsExcluded} same-day offsetting client pair(s) excluded (|net|/gross < 15%).`
+      : netted.dealQualityTag === 'HUF_OR_PROMOTER'
+        ? `HUF_OR_PROMOTER: ${netted.hufOrPromoterExcluded} HUF/promoter/inter-se row(s) excluded from institutional credit.`
+        : 'Disclosed counterparties are listed; institutional identity is not inferred from deal disclosure alone.';
+
   return {
     bulkBlockDealsCount: { value: deals.length, provenance: 'CONFIRMED_FACT', calculationRationale: 'Official NSE disclosed bulk/block deal filings count.' },
     disclosedBuyerSellerNames: { value: buyerNames, provenance: 'CONFIRMED_FACT', calculationRationale: 'Exact client names disclosed in NSE bulk/block deal records.' },
-    netDisclosedDealValueCr: { value: netValueCr, provenance: 'DERIVED_METRIC', calculationRationale: 'Total transaction value in Cr from disclosed bulk/block trades.' },
+    netDisclosedDealValueCr: { value: netValueCr, provenance: 'DERIVED_METRIC', calculationRationale: 'Net non-wash, non-HUF/promoter transaction value in Cr from disclosed bulk/block trades (null when no deals).' },
     participantClassificationNote: {
-      value: deals.length > 0 ? 'Disclosed counterparties are listed; institutional identity is not inferred from deal disclosure alone.' : 'No disclosed bulk deals; participants classified as UNKNOWN (Never falsely attributed).',
+      value: classificationNote,
       provenance: 'CONFIRMED_FACT',
-      calculationRationale: 'Strict rule: Unknown counterparties are never mislabeled as institutions.',
+      calculationRationale: 'Strict rule: Unknown counterparties, intraday round-trips, and HUF/inter-se transfers are never mislabeled as institutional accumulation.',
     },
     fnoStatus: { value: fnoStatus, provenance: 'CONFIRMED_FACT', calculationRationale: !params.fnoData ? 'WAIT_FOR_DATA: verified NSE F&O eligibility snapshot is unavailable.' : fnoEligible ? 'Stock is active in NSE F&O segment.' : 'Verified stock is not in the NSE F&O segment.' },
     futuresPriceChangePct: { value: params.fnoData?.priceChangePct ?? null, provenance: 'CONFIRMED_FACT', calculationRationale: 'Official F&O futures price change.' },
@@ -1028,7 +1170,7 @@ export function evaluateBigPlayerEvidence(params: {
     bigPlayerConfidenceScore: {
       value: pts,
       provenance: 'INFERRED_PATTERN',
-      calculationRationale: `Big player confidence score (${pts}/10) based on verified bulk/block deals and F&O derivatives confirmation.`,
+      calculationRationale: `Big player confidence score (${pts}/10) based on clean directional bulk/block deals (>=₹${MIN_BIG_PLAYER_NET_CR} Cr, >=15% net/gross) and F&O derivatives confirmation.`,
     },
     provenanceBadge: {
       value: badgeLabel,
@@ -1040,7 +1182,17 @@ export function evaluateBigPlayerEvidence(params: {
       provenance: 'CONFIRMED_FACT',
       calculationRationale: 'Latest verified date of disclosed transactions from bulk_block_deals_30d.json',
     },
-    rationale: `Big Player Evidence Score: ${pts}/10. ${badgeLabel}. Disclosed Bulk Deals: ${deals.length}, net disclosed buy value: ${netValueCr === null ? 'UNAVAILABLE' : `₹${netValueCr.toFixed(2)} Cr`}, F&O Status: ${fnoStatus}.`,
+    dealQualityTag: {
+      value: netted.dealQualityTag,
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: `Same-day client netting tag: ${netted.dealQualityTag}.`,
+    },
+    washPairsExcluded: {
+      value: netted.washPairsExcluded,
+      provenance: 'DERIVED_METRIC',
+      calculationRationale: 'Count of same-day (date, symbol, clientName) BUY+SELL round-trip pairs excluded for |net|/gross < 15%.',
+    },
+    rationale: `Big Player Evidence Score: ${pts}/10 (${netted.dealQualityTag}). ${badgeLabel}. Disclosed Bulk Deals: ${deals.length}, eligible net buy value: ${netValueCr === null ? 'UNAVAILABLE' : `₹${netValueCr.toFixed(2)} Cr`}, wash pairs excluded: ${netted.washPairsExcluded}, F&O Status: ${fnoStatus}.`,
   };
 }
 
@@ -1503,8 +1655,14 @@ export function evaluateInstitutionalFootprintRecord(params: {
       volume: typeof bar.volume === 'number' && Number.isFinite(bar.volume) ? bar.volume : 0,
     }))
   );
-  const hasCorporateActionGap = params.hasCorporateActionGap === true ||
-    corporateActionSeams.hasUnadjustedSeamWarning;
+  const discontinuityQuarantine = detectUnadjustedDiscontinuityQuarantine(
+    seriesHistory,
+    deliveryAsOfDate
+  );
+  const hasCorporateActionGap =
+    params.hasCorporateActionGap === true ||
+    corporateActionSeams.hasUnadjustedSeamWarning ||
+    discontinuityQuarantine !== null;
 
   const riskFund = evaluateRiskFundamentals({
     series: params.series,
@@ -1567,6 +1725,24 @@ export function evaluateInstitutionalFootprintRecord(params: {
   const finalQty = riskBudgetQty;
   const estimatedCapital = Number((finalQty * entryZone.high).toFixed(2));
 
+  const qualificationFlags: string[] = [];
+  if (deliveryEligibility.category !== 'A_AND_B' && deliveryEligibility.category !== 'A_ONLY') {
+    qualificationFlags.push('NON_QUALIFIED_DELIVERY');
+  }
+  if (riskFund.fundamentalCoverage.value === 'WAIT_FOR_DATA') {
+    qualificationFlags.push('WAIT_FOR_DATA');
+  } else if (riskFund.fundamentalCoverage.value === 'PARTIAL') {
+    qualificationFlags.push('PARTIAL_FUNDAMENTALS');
+  }
+  if (bigPlayer.dealQualityTag?.value === 'NON_INSTITUTIONAL_WASH') {
+    qualificationFlags.push('NON_INSTITUTIONAL_WASH');
+  } else if (bigPlayer.dealQualityTag?.value === 'HUF_OR_PROMOTER') {
+    qualificationFlags.push('HUF_OR_PROMOTER');
+  }
+  if (hasCorporateActionGap) {
+    qualificationFlags.push('QUARANTINED_DISCONTINUITY');
+  }
+
   return {
     symbol: params.symbol.trim().toUpperCase(),
     deliveryEligibility,
@@ -1605,6 +1781,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     holdingHorizon: '2-4 weeks',
     vetoTriggered: riskFund.vetoTriggered.value,
     vetoReason: riskFund.vetoReason.value,
+    qualificationFlags,
     lastUpdatedUtc: new Date().toISOString(),
   };
 }

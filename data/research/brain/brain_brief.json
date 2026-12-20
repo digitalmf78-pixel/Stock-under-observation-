@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-19T17:31:34.079Z",
+  "lastUpdatedUtc": "2026-12-20T10:24:31.086Z",
   "marketRegime": "CAUTION_50_PCT",
   "previousMarketRegime": "CAUTION_50_PCT",
   "regimeShifted": false,
   "synthesisMode": "GEMINI_AI",
-  "executiveBrief": "[PROV: 2026-12-18 EOD] Market regime holds at CAUTION_50_PCT with no shift, while volatility breakouts suffer a severe 71.1% failure rate spike. [PROV: radarLogbookDesk] Radar logbook shows 161 triggered entries with a 39.75% win rate and 63 stop-loss hits, alongside 170 distribution traps flagged by institutional desks. [PROV: strategyDiscovery] Strategy discovery keeps key setups like VCP_CONTRACTION_RVOL in shadow testing with a 36% win rate and 1.08 profit factor, while fixed baseline whipsaw counts remain UNAVAILABLE.",
+  "executiveBrief": "**[PROV: 2026-12-18 EOD Verified]** \n\nMarket regime remains at CAUTION_50_PCT without a shift, characterized by a high breakout failure spike of 71.1% and 170 distribution traps. Radar logbook recorded 161 triggers with an overall win rate of 39.75%, while shadow testing shows EMA44_PULLBACK_60D_DELIVERY and VCP_CONTRACTION_RVOL holding marginal profit factors of 1.08. Institutional fundamentals cover 175 official counts alongside 25 corporate announcement risk alerts.",
   "hasGeminiKey": true,
-  "telegramDigestSent": false,
-  "lastTelegramDigestSessionDate": null,
+  "telegramDigestSent": true,
+  "lastTelegramDigestSessionDate": "2026-12-18",
   "anomalies": [
     {
       "severity": "HIGH",
@@ -24,6 +24,12 @@
       "detail": "Elevated distribution traps: 170/725 analyzed stocks flagged."
     },
     {
+      "severity": "MEDIUM",
+      "sourceDesk": "sectorWatchDesk",
+      "title": "Announcement Risk Alerts",
+      "detail": "25 negative/risk-alert corporate filing(s) in cached announcements."
+    },
+    {
       "severity": "INFO",
       "sourceDesk": "radarLogbookDesk",
       "title": "New Entry Transitions",
@@ -34,7 +40,7 @@
     "radarLogbookDesk": {
       "department": "radarLogbookDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T17:31:31.611Z",
+      "lastUpdatedUtc": "2026-12-20T10:24:26.529Z",
       "sessionsProcessed": 1,
       "windowStartDate": "2026-11-27",
       "windowEndDate": "2026-12-18",
@@ -73,24 +79,24 @@
     "institutionalDesk": {
       "department": "institutionalDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T17:31:31.616Z",
+      "lastUpdatedUtc": "2026-12-20T10:24:26.534Z",
       "sessionsProcessed": 1,
       "footprintAsOfDate": "2026-12-18",
       "footprintTotalAnalyzed": 725,
-      "earlyAccumulationCount": 34,
+      "earlyAccumulationCount": 36,
       "confirmedSwingCount": 1,
       "distributionTrapCount": 170,
       "selectedFinalCount": 0,
       "officialFundamentalsCount": 175,
-      "secondaryFundamentalsCount": 908,
-      "unverifiedFundamentalsCount": 1556,
+      "secondaryFundamentalsCount": 902,
+      "unverifiedFundamentalsCount": 1562,
       "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified)",
-      "bulkDealCount30d": 3619,
-      "bulkDealTotal30d": 3619,
+      "bulkDealCount30d": 3498,
+      "bulkDealTotal30d": 3498,
       "bulkDealIsTruncated": false,
       "latestBulkDealDate": "2026-12-18",
-      "bulkBuyValueCr": 64446.65,
-      "bulkSellValueCr": 82193.69,
+      "bulkBuyValueCr": 61751.05,
+      "bulkSellValueCr": 79436.35,
       "fiiDiiStatus": "DATA NOT AVAILABLE",
       "fiiNetCr": null,
       "diiNetCr": null,
@@ -98,9 +104,9 @@
         "Elevated distribution traps: 170/725 analyzed stocks flagged."
       ],
       "findings": [
-        "Fundamental provenance: 175 official XBRL/BSE, 908 secondary Screener, 1556 unverified/blocked.",
-        "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 3619 deal(s) (Buy ₹64446.65 Cr / Sell ₹82193.69 Cr).",
-        "Institutional Footprint (2026-12-18): 34 early accumulation, 1 confirmed swing, 170 distribution traps, 0 final allocated.",
+        "Fundamental provenance: 175 official XBRL/BSE, 902 secondary Screener, 1562 unverified/blocked.",
+        "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 3498 deal(s) (Buy ₹61751.05 Cr / Sell ₹79436.35 Cr).",
+        "Institutional Footprint (2026-12-18): 36 early accumulation, 1 confirmed swing, 170 distribution traps, 0 final allocated.",
         "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
       ],
       "rollingHistory": [
@@ -108,7 +114,7 @@
           "sessionDate": "2026-12-18",
           "distributionTrapCount": 170,
           "confirmedSwingCount": 1,
-          "bulkSellValueCr": 82193.69,
+          "bulkSellValueCr": 79436.35,
           "fiiDiiStatus": "DATA NOT AVAILABLE"
         }
       ]
@@ -116,7 +122,7 @@
     "volatilityBreakoutDesk": {
       "department": "volatilityBreakoutDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T17:31:31.617Z",
+      "lastUpdatedUtc": "2026-12-20T10:24:26.535Z",
       "sessionsProcessed": 1,
       "overallHoldRatePct": 28.9,
       "overallFailureRatePct": 71.1,
@@ -192,7 +198,7 @@
     "sectorWatchDesk": {
       "department": "sectorWatchDesk",
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T17:31:31.618Z",
+      "lastUpdatedUtc": "2026-12-20T10:24:26.536Z",
       "sessionsProcessed": 1,
       "feedSource": "EOD_FALLBACK",
       "feedAsOf": "2026-12-18",
@@ -282,19 +288,56 @@
           "rotationStatus": "LAGGING"
         }
       ],
-      "announcementRiskCount": 0,
-      "announcementRedFlags": [],
+      "announcementRiskCount": 25,
+      "announcementRedFlags": [
+        {
+          "symbol": "LENSKART",
+          "headline": "BLOCK SELL: STEADVIEW CAPITAL MAURITIUS LIMITED ₹817.9 Cr",
+          "publishedAtUtc": "2026-12-18T10:00:00.000Z",
+          "source": "BULK_BLOCK"
+        },
+        {
+          "symbol": "LENSKART",
+          "headline": "BLOCK SELL: LTR FOCUS FUND ₹83.6 Cr",
+          "publishedAtUtc": "2026-12-18T10:00:00.000Z",
+          "source": "BULK_BLOCK"
+        },
+        {
+          "symbol": "DATAPATTNS",
+          "headline": "BULK SELL: GRAVITON RESEARCH CAPITAL LLP ₹203.0 Cr",
+          "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+          "source": "BULK_BLOCK"
+        },
+        {
+          "symbol": "ONIXSOLAR",
+          "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹26.1 Cr",
+          "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+          "source": "BULK_BLOCK"
+        },
+        {
+          "symbol": "AEROPLANE",
+          "headline": "BULK SELL: MANSUKH SECURITIES & FINANCE LIMITED ₹21.1 Cr",
+          "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+          "source": "BULK_BLOCK"
+        },
+        {
+          "symbol": "AEROPLANE",
+          "headline": "BULK SELL: NITIN KUMAR NIPUN KUMAR HUF ₹19.5 Cr",
+          "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+          "source": "BULK_BLOCK"
+        }
+      ],
       "findings": [
         "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
         "No heavyweight index divergence damping triggered in the active sector snapshot.",
-        "Announcement red-flag watch: 0 negative/risk alert filing(s) tracked from cached announcements."
+        "Announcement red-flag watch: 25 negative/risk alert filing(s) tracked from cached announcements."
       ],
       "rollingHistory": [
         {
           "sessionDate": "2026-12-18",
           "feedSource": "EOD_FALLBACK",
           "heavyweightDampedCount": 0,
-          "announcementRiskCount": 0,
+          "announcementRiskCount": 25,
           "topSector": "Public Sector Bank"
         }
       ]
@@ -303,7 +346,7 @@
       "department": "strategyDiscoveryDesk",
       "rulesVersion": 2,
       "lastProcessedSessionDate": "2026-12-18",
-      "lastUpdatedUtc": "2026-12-19T17:31:31.695Z",
+      "lastUpdatedUtc": "2026-12-20T10:24:26.659Z",
       "sessionsProcessed": 1,
       "activated": true,
       "activationReasons": [

@@ -2345,30 +2345,58 @@ function evaluatePhase5Accumulation(params: {
       bulkDeals,
     });
 
+  const parseQuarterPeriodEndIso = (period: string | undefined | null): string | null => {
+    const raw = (period || '').trim();
+    if (!raw) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    const m = raw.match(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{4})$/i);
+    if (!m) return null;
+    const months: Record<string, [string, string]> = {
+      jan: ['01', '31'], feb: ['02', '28'], mar: ['03', '31'], apr: ['04', '30'],
+      may: ['05', '31'], jun: ['06', '30'], jul: ['07', '31'], aug: ['08', '31'],
+      sep: ['09', '30'], oct: ['10', '31'], nov: ['11', '30'], dec: ['12', '31'],
+    };
+    const info = months[m[1].slice(0, 3).toLowerCase()];
+    return info ? `${m[2]}-${info[0]}-${info[1]}` : null;
+  };
+
+  const rawQuarters = indianFund?.shareholdingQuarters ?? [];
+  const quarters = rawQuarters.filter((q) => {
+    if (!asOfDate || !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) return true;
+    const qEnd = parseQuarterPeriodEndIso(q.period);
+    return qEnd === null ? false : qEnd <= asOfDate;
+  });
+  const latestPitQuarter = quarters.length > 0 ? quarters[quarters.length - 1] : null;
+  const asOfQuarter = latestPitQuarter?.period ?? null;
+  const latestQuarterEndIso = parseQuarterPeriodEndIso(asOfQuarter);
+  const shareholdingStale =
+    latestQuarterEndIso && asOfDate && /^\d{4}-\d{2}-\d{2}$/.test(asOfDate)
+      ? (Date.parse(asOfDate) - Date.parse(latestQuarterEndIso)) / 86_400_000 > 180
+      : null;
+
   const promoterHoldingPct =
-    indianFund?.promoterHoldingPct ??
-    fund?.promoterHoldingPct ??
-    null;
-  const fiiHoldingPct = indianFund?.fiiHoldingPct ?? fund?.fiiHoldingPct ?? null;
-  const diiHoldingPct = indianFund?.diiHoldingPct ?? fund?.diiHoldingPct ?? null;
+    latestPitQuarter?.promoterPct ??
+    (rawQuarters.length === 0 ? (indianFund?.promoterHoldingPct ?? fund?.promoterHoldingPct ?? null) : null);
+  const fiiHoldingPct =
+    latestPitQuarter?.fiiPct ??
+    (rawQuarters.length === 0 ? (indianFund?.fiiHoldingPct ?? fund?.fiiHoldingPct ?? null) : null);
+  const diiHoldingPct =
+    latestPitQuarter?.diiPct ??
+    (rawQuarters.length === 0 ? (indianFund?.diiHoldingPct ?? fund?.diiHoldingPct ?? null) : null);
   const smartMoneyTotalPct =
-    promoterHoldingPct !== null && (fiiHoldingPct !== null || diiHoldingPct !== null)
-      ? Number(
-          (promoterHoldingPct + (fiiHoldingPct ?? 0) + (diiHoldingPct ?? 0)).toFixed(1)
-        )
+    promoterHoldingPct !== null && fiiHoldingPct !== null && diiHoldingPct !== null
+      ? Number((promoterHoldingPct + fiiHoldingPct + diiHoldingPct).toFixed(1))
       : null;
 
   let fiiDiiMultiQuarterTrend: BotStockAnalysis['phase5Accumulation']['fiiDiiMultiQuarterTrend'] =
     'DATA NOT AVAILABLE';
   let fiiDiiTrendDetail = 'Quarterly FII/DII series unavailable in Screener/NSE cache';
-  const quarters = indianFund?.shareholdingQuarters ?? [];
   const combinedSeries = quarters
+    .filter((q) => q.fiiPct !== null && q.diiPct !== null)
     .map((q) => ({
       period: q.period,
-      total: Number(((q.fiiPct ?? 0) + (q.diiPct ?? 0)).toFixed(2)),
-      hasAny: q.fiiPct !== null || q.diiPct !== null,
-    }))
-    .filter((x) => x.hasAny);
+      total: Number(((q.fiiPct as number) + (q.diiPct as number)).toFixed(2)),
+    }));
 
   if (combinedSeries.length >= 3) {
     const qPrev2 = combinedSeries[combinedSeries.length - 3];
@@ -2429,9 +2457,11 @@ function evaluatePhase5Accumulation(params: {
     fiiDiiTrendDetail,
     fiiDiiQuarterSeries: quarters,
     promoterPledgePct: null,
+    asOfQuarter,
+    shareholdingStale,
     institutionalLimitationNote:
       quarters.length > 0
-        ? 'Multi-quarter Promoter/FII/DII parsed from public Screener.in shareholding table. Promoter pledge % remains DATA NOT AVAILABLE unless verified.'
+        ? `Multi-quarter Promoter/FII/DII parsed from public Screener.in shareholding table (as of ${asOfQuarter ?? 'UNKNOWN'}${shareholdingStale ? ', STALE >180d' : ''}). Promoter pledge % remains DATA NOT AVAILABLE unless verified.`
         : 'Quarterly FII/DII history and promoter pledge % are marked DATA NOT AVAILABLE when uncached/unverified.',
   };
 }

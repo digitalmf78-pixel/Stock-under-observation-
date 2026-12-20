@@ -50,6 +50,74 @@ export function classifyRrgQuadrant(rsRatio: number, rsMomentum: number): RrgQua
   return 'IMPROVING';
 }
 
+/**
+ * Reconciles score-based sector `regime` & `rotationScore` with RRG quadrant,
+ * `rsRatio`, 1M return, and EMA44 breadth so a sector cannot display LEADING
+ * when underlying relative strength or trend breadth contradicts leadership.
+ */
+export function reconcileSectorRegimeWithRrg(item: SectorSentimentItem): SectorSentimentItem {
+  const rawRegime = item.rawRegime ?? item.regime;
+  const rawRotationScore = item.rawRotationScore ?? item.rotationScore;
+  const quad = item.rrgQuadrant;
+  const rsRatio = typeof item.rsRatio === 'number' && Number.isFinite(item.rsRatio) ? item.rsRatio : null;
+  const rsMom = typeof item.rsMomentum === 'number' && Number.isFinite(item.rsMomentum) ? item.rsMomentum : null;
+  const ret1m = typeof item.sectorReturn1mPct === 'number' && Number.isFinite(item.sectorReturn1mPct) ? item.sectorReturn1mPct : null;
+  const ema44Pct = typeof item.aboveEma44Pct === 'number' && Number.isFinite(item.aboveEma44Pct) ? item.aboveEma44Pct : null;
+
+  let regime = rawRegime;
+  let rotationScore = rawRotationScore;
+  let regimeGuardrailFlag: string | null = null;
+
+  const weak1m = ret1m !== null && ret1m < -5;
+  const weakBreadth = ema44Pct !== null && ema44Pct < 40;
+
+  if (quad === 'LAGGING' || (rsRatio !== null && rsRatio < 100 && rsMom !== null && rsMom < 100)) {
+    if (regime === 'LEADING' || regime === 'IMPROVING' || weak1m) {
+      regime = weak1m || rawRotationScore < 50 ? 'LAGGING' : 'NEUTRAL';
+      rotationScore = Math.min(rotationScore, regime === 'LAGGING' ? 41 : 49);
+      regimeGuardrailFlag = 'RRG_LAGGING_CAP';
+    }
+  } else if (quad === 'IMPROVING' || (rsRatio !== null && rsRatio < 100)) {
+    if (regime === 'LEADING' || (regime === 'IMPROVING' && weak1m && weakBreadth)) {
+      if (weak1m && weakBreadth) {
+        regime = 'NEUTRAL';
+        rotationScore = Math.min(rotationScore, 49);
+        regimeGuardrailFlag = 'RRG_MISMATCH_DEMOTED_IMPROVING_WATCH';
+      } else {
+        regime = 'IMPROVING';
+        rotationScore = Math.min(rotationScore, 59);
+        regimeGuardrailFlag = 'RRG_IMPROVING_WATCH_CAP';
+      }
+    }
+  } else if (quad === 'WEAKENING' && regime === 'LEADING') {
+    regime = weakBreadth ? 'NEUTRAL' : 'IMPROVING';
+    rotationScore = Math.min(rotationScore, weakBreadth ? 49 : 59);
+    regimeGuardrailFlag = 'RRG_WEAKENING_CAP';
+  } else if (regime === 'LEADING' && (weak1m || (ema44Pct !== null && ema44Pct < 35))) {
+    regime = 'NEUTRAL';
+    rotationScore = Math.min(rotationScore, 49);
+    regimeGuardrailFlag = 'WEAK_BREADTH_1M_CAP';
+  }
+
+  if (!regimeGuardrailFlag) {
+    return {
+      ...item,
+      rawRegime,
+      rawRotationScore,
+      regimeGuardrailFlag: null,
+    };
+  }
+
+  return {
+    ...item,
+    regime,
+    rotationScore,
+    rawRegime,
+    rawRotationScore,
+    regimeGuardrailFlag,
+  };
+}
+
 function round2(n: number): number {
   return Number(n.toFixed(2));
 }
@@ -257,23 +325,25 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
     const priorScoreProxy =
       priorNorm5d * 0.4 + sec.breadthPct * 0.25 + sec.aboveEma21Pct * 0.2 + rsAdj * 0.15;
 
+    const rawItem: SectorSentimentItem = {
+      ...sec,
+      rrgQuadrant,
+      rsRatio: latestRatio,
+      rsMomentum: latestMom,
+      rrgTrail,
+      turnoverSharePct,
+      turnoverShareShiftPp,
+      sectorReturn1mPct,
+      mappedIndexName: mapping?.indexName ?? null,
+    };
+
     return {
-      item: {
-        ...sec,
-        rrgQuadrant,
-        rsRatio: latestRatio,
-        rsMomentum: latestMom,
-        rrgTrail,
-        turnoverSharePct,
-        turnoverShareShiftPp,
-        sectorReturn1mPct,
-        mappedIndexName: mapping?.indexName ?? null,
-      },
+      item: reconcileSectorRegimeWithRrg(rawItem),
       priorScoreProxy,
     };
   });
 
-  // Sort by current rotationScore descending for current ranks
+  // Sort by reconciled rotationScore descending for current ranks
   const byCurrent = [...enrichedPreRank].sort(
     (a, b) => b.item.rotationScore - a.item.rotationScore
   );

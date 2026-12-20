@@ -579,3 +579,132 @@ test('getUpcomingResultObservationList and buildCatalystScreener filter by bucke
   });
   assert.ok(screenerOfficial.rows.every((r) => r.resultDateStatus === 'OFFICIAL'));
 });
+
+test('getUpcomingResultObservationList strictly excludes quarantined symbols and unadjusted price discontinuity', () => {
+  const histNormal = makeHistory({ symbol: 'CLEANCO', sessions: 60 });
+  const rowClean = makeScreenerRow({
+    symbol: 'CLEANCO',
+    nextEarningsDate: '2026-12-25',
+  });
+
+  // Explicit quarantined row
+  const rowQuarantined = makeScreenerRow({
+    symbol: 'SPAL',
+    nextEarningsDate: '2026-12-25',
+    quarantine: {
+      quarantined: true,
+      reason: 'UNADJUSTED_PRICE_DISCONTINUITY',
+      discontinuityDate: '2026-11-20',
+      prevDate: '2026-11-19',
+      prevClose: 100,
+      close: 50,
+      pctDrop: -50,
+      volume: 100000,
+      adjusted: false,
+      note: 'Quarantined discontinuity',
+    },
+  });
+
+  // Stock with unadjusted single-session discontinuity >= 45% in history
+  const histDiscontinuous: DailyBhavRow[] = makeHistory({ symbol: 'GAPCO', sessions: 60 });
+  histDiscontinuous[30] = {
+    ...histDiscontinuous[30],
+    prevClose: 500,
+    open: 240,
+    high: 245,
+    low: 235,
+    close: 240, // 52% drop
+  };
+  const rowDiscontinuous = makeScreenerRow({
+    symbol: 'GAPCO',
+    nextEarningsDate: '2026-12-25',
+  });
+
+  const fundMap = new Map<string, FundamentalProfile>([
+    ['CLEANCO', makeFundamentals(ACCELERATING_8Q, { symbol: 'CLEANCO', nextEarningsDate: '2026-12-25', resultDateStatus: 'OFFICIAL' })],
+    ['SPAL', makeFundamentals(ACCELERATING_8Q, { symbol: 'SPAL', nextEarningsDate: '2026-12-25', resultDateStatus: 'OFFICIAL' })],
+    ['GAPCO', makeFundamentals(ACCELERATING_8Q, { symbol: 'GAPCO', nextEarningsDate: '2026-12-25', resultDateStatus: 'OFFICIAL' })],
+  ]);
+
+  const historyMap: Record<string, DailyBhavRow[]> = {
+    CLEANCO: histNormal,
+    SPAL: histNormal,
+    GAPCO: histDiscontinuous,
+  };
+
+  const obs = getUpcomingResultObservationList({
+    rows: [rowClean, rowQuarantined, rowDiscontinuous],
+    fundamentalsBySymbol: fundMap,
+    getHistory: (sym) => historyMap[sym] || histNormal,
+    refIso: '2026-12-04',
+  });
+
+  // Only CLEANCO must survive; SPAL (quarantine metadata) and GAPCO (>=45% discontinuity) must be strictly excluded
+  assert.equal(obs.items.length, 1);
+  assert.equal(obs.items[0].symbol, 'CLEANCO');
+  assert.equal(obs.items.some((i) => i.symbol === 'SPAL'), false);
+  assert.equal(obs.items.some((i) => i.symbol === 'GAPCO'), false);
+});
+
+test('getUpcomingResultObservationList preserves null on missing dates without zero coercion', () => {
+  const hist = makeHistory({ symbol: 'NODATECO', sessions: 60 });
+  const rowNoDate = makeScreenerRow({
+    symbol: 'NODATECO',
+    nextEarningsDate: '',
+  });
+
+  const fundMap = new Map<string, FundamentalProfile>([
+    ['NODATECO', makeFundamentals(ACCELERATING_8Q, { symbol: 'NODATECO', nextEarningsDate: undefined, resultDateStatus: 'UNAVAILABLE' })],
+  ]);
+
+  // Default: missing dates excluded
+  const obsDefault = getUpcomingResultObservationList({
+    rows: [rowNoDate],
+    fundamentalsBySymbol: fundMap,
+    getHistory: () => hist,
+    refIso: '2026-12-04',
+    includeUnavailable: false,
+  });
+  assert.equal(obsDefault.items.length, 0);
+
+  // When includeUnavailable is true, daysToResult must remain strictly null (NEVER coerced to 0)
+  const obsWithUnavailable = getUpcomingResultObservationList({
+    rows: [rowNoDate],
+    fundamentalsBySymbol: fundMap,
+    getHistory: () => hist,
+    refIso: '2026-12-04',
+    includeUnavailable: true,
+  });
+  assert.equal(obsWithUnavailable.items.length, 1);
+  const item = obsWithUnavailable.items[0];
+  assert.equal(item.nextResultDate, '');
+  assert.strictEqual(item.daysToResult, null);
+  assert.equal(item.resultDateStatus, 'UNAVAILABLE');
+  assert.equal(item.resultPriority, 'UNSCHEDULED');
+});
+
+test('getUpcomingResultObservationList populates catalystStatus, avwapProxyState, and activeCapTier', () => {
+  const hist = makeHistory({ symbol: 'FEATCO', sessions: 60 });
+  const rowOfficial = makeScreenerRow({
+    symbol: 'FEATCO',
+    nextEarningsDate: '2026-12-25',
+    rvol: 2.5,
+  });
+
+  const fundMap = new Map<string, FundamentalProfile>([
+    ['FEATCO', makeFundamentals(ACCELERATING_8Q, { symbol: 'FEATCO', nextEarningsDate: '2026-12-25', resultDateStatus: 'OFFICIAL' })],
+  ]);
+
+  const obs = getUpcomingResultObservationList({
+    rows: [rowOfficial],
+    fundamentalsBySymbol: fundMap,
+    getHistory: () => hist,
+    refIso: '2026-12-04',
+  });
+
+  assert.equal(obs.items.length, 1);
+  const item = obs.items[0];
+  assert.equal(item.catalystStatus, 'FILING_BACKED');
+  assert.ok(item.avwapProxyState !== undefined);
+  assert.ok(item.activeCapTier !== undefined);
+});

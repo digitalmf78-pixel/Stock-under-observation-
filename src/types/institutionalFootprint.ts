@@ -92,6 +92,8 @@ export interface BigPlayerEvidenceResult {
   bigPlayerConfidenceScore: EpistemologicalField<number>; // 0 to 10 weighted pts
   provenanceBadge?: EpistemologicalField<string>;
   latestDisclosedDealDate?: EpistemologicalField<string | null>;
+  dealQualityTag?: EpistemologicalField<'CLEAN_DIRECTIONAL' | 'NON_INSTITUTIONAL_WASH' | 'HUF_OR_PROMOTER' | 'NO_DEALS' | 'SELL_PRESSURE' | 'BELOW_THRESHOLD'>;
+  washPairsExcluded?: EpistemologicalField<number>;
   rationale: string;
 }
 
@@ -180,6 +182,7 @@ export interface InstitutionalFootprintRecord {
   holdingHorizon: string; // '2-4 weeks'
   vetoTriggered: boolean;
   vetoReason: string | null;
+  qualificationFlags?: string[];
   lastUpdatedUtc: string;
 }
 

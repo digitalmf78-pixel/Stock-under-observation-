@@ -25,7 +25,7 @@ import type {
 import { evaluateStrongFundamentalGate } from './fundamentalVault.ts';
 import { buildSwingRadarTradePlan } from './swingRadarEngine.ts';
 import { calculateEmaSeries } from './technicalIndicators.ts';
-import { sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
+import { getTelegramAlertsMode, sendEntryTriggeredTelegramAlert } from './telegramAlerts.ts';
 
 export interface StoredT1T2SnapshotEntry {
   symbol: string;
@@ -1745,6 +1745,7 @@ export async function dispatchRadarLogbookEntryAlerts(
 ): Promise<number> {
   const cleanSessionDate = (sessionDate || '').trim();
   if (!cleanSessionDate) return 0;
+  if (getTelegramAlertsMode() !== 'CRITICAL_ONLY') return 0;
   if (!process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_CHAT_ID?.trim()) {
     return 0;
   }

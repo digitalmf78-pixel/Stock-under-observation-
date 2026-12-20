@@ -20,7 +20,8 @@ type FootprintFundamentalProfile = Pick<
 >;
 
 export function extractOfficialFootprintFundamentals(
-  profile: FootprintFundamentalProfile | null | undefined
+  profile: FootprintFundamentalProfile | null | undefined,
+  asOfDate?: string
 ): {
   roe: number | null;
   roce: number | null;
@@ -33,6 +34,31 @@ export function extractOfficialFootprintFundamentals(
     'PASS' | 'FAIL' | 'BLOCKED' | 'MISSING'
   >>;
 } {
+  const cutoff = (asOfDate || '').trim();
+  const periodCandidate = (profile?.financialPeriodEnd || profile?.asOfDate || '').trim();
+  if (
+    cutoff &&
+    /^\d{4}-\d{2}-\d{2}$/.test(cutoff) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(periodCandidate) &&
+    periodCandidate > cutoff
+  ) {
+    return {
+      roe: null,
+      roce: null,
+      debtToEquity: null,
+      interestCoverage: null,
+      operatingCashFlowPositive: null,
+      reportingPeriod: null,
+      metricStatuses: {
+        roe: 'BLOCKED',
+        roce: 'BLOCKED',
+        debtToEquity: 'BLOCKED',
+        interestCoverage: 'BLOCKED',
+        operatingCashFlowPositive: 'BLOCKED',
+      },
+    };
+  }
+
   const officialMetric = (key: SevenMetricKey, rawValue: number | null) => {
     const evidence = profile?.metricEvidence?.[key];
     const check = profile?.checks?.find((item) => item.key === key);
@@ -126,7 +152,27 @@ export function selectAndAllocateFinalCandidates(
 
 const DEFAULT_MIN20_MEDIAN_CR = 10;
 const DEFAULT_MIN60_MEDIAN_CR = 5;
-const MAX_THRESHOLD_CACHE_ENTRIES = 4;
+const MAX_THRESHOLD_CACHE_ENTRIES = 2;
+const THRESHOLD_CACHE_TTL_MS = 10 * 60_000;
+
+function stripVerboseRationales<T>(value: T): T {
+  if (!value || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      stripVerboseRationales(value[i]);
+    }
+    return value;
+  }
+  const obj = value as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    if ((key === 'calculationRationale' || key === 'rationale') && typeof obj[key] === 'string') {
+      obj[key] = '';
+    } else if (obj[key] && typeof obj[key] === 'object') {
+      stripVerboseRationales(obj[key]);
+    }
+  }
+  return value;
+}
 
 interface FootprintCacheEntry {
   key: string;
@@ -134,12 +180,13 @@ interface FootprintCacheEntry {
   fundRevision: number;
   min20: number;
   min60: number;
-  recordsBySymbol: Map<string, InstitutionalFootprintRecord>;
+  createdAtMs: number;
   orderedRecords: InstitutionalFootprintRecord[];
 }
 
 export class InstitutionalFootprintStore {
   private thresholdCaches = new Map<string, FootprintCacheEntry>();
+  private inFlightScans = new Map<string, Promise<InstitutionalFootprintScanResponse>>();
 
   constructor() {}
 
@@ -156,6 +203,16 @@ export class InstitutionalFootprintStore {
 
   public clearCache(): void {
     this.thresholdCaches.clear();
+    this.inFlightScans.clear();
+  }
+
+  private evictExpiredAndStaleEntries(activeDate: string, fundRevision: number, nowMs: number): void {
+    for (const [k, entry] of this.thresholdCaches.entries()) {
+      const expired = nowMs - entry.createdAtMs > THRESHOLD_CACHE_TTL_MS;
+      if (expired || entry.asOfDate !== activeDate || entry.fundRevision !== fundRevision) {
+        this.thresholdCaches.delete(k);
+      }
+    }
   }
 
   private buildScanResponse(
@@ -179,6 +236,55 @@ export class InstitutionalFootprintStore {
       selectedFinalCandidates,
       records,
     };
+  }
+
+  public runScanAsync(
+    forceRefresh = false,
+    opts?: { min20?: number; min60?: number }
+  ): Promise<InstitutionalFootprintScanResponse> {
+    const meta = nsePipeline.getScreenerSessionMeta();
+    const activeDate = (meta && meta.latestDate) ? String(meta.latestDate).trim() : '';
+    if (!activeDate) {
+      return Promise.resolve(this.runScan(forceRefresh, opts));
+    }
+    const fundRevision =
+      typeof (nsePipeline as { getFundamentalsRevision?: () => number }).getFundamentalsRevision === 'function'
+        ? nsePipeline.getFundamentalsRevision()
+        : 0;
+    const effMin20 = opts?.min20 ?? DEFAULT_MIN20_MEDIAN_CR;
+    const effMin60 = opts?.min60 ?? DEFAULT_MIN60_MEDIAN_CR;
+    const cacheKey = InstitutionalFootprintStore.buildCacheKey(
+      activeDate,
+      fundRevision,
+      effMin20,
+      effMin60
+    );
+
+    const nowMs = Date.now();
+    this.evictExpiredAndStaleEntries(activeDate, fundRevision, nowMs);
+    if (!forceRefresh) {
+      const cached = this.thresholdCaches.get(cacheKey);
+      if (cached && cached.orderedRecords.length > 0) {
+        this.thresholdCaches.delete(cacheKey);
+        this.thresholdCaches.set(cacheKey, cached);
+        return Promise.resolve(this.buildScanResponse(activeDate, cached.orderedRecords));
+      }
+    }
+
+    const existing = this.inFlightScans.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+
+    const task = Promise.resolve()
+      .then(() => this.runScan(forceRefresh, opts))
+      .finally(() => {
+        if (this.inFlightScans.get(cacheKey) === task) {
+          this.inFlightScans.delete(cacheKey);
+        }
+      });
+    this.inFlightScans.set(cacheKey, task);
+    return task;
   }
 
   public runScan(
@@ -217,6 +323,9 @@ export class InstitutionalFootprintStore {
       effMin60
     );
 
+    const nowMs = Date.now();
+    this.evictExpiredAndStaleEntries(activeDate, fundRevision, nowMs);
+
     const cached = !forceRefresh ? this.thresholdCaches.get(cacheKey) : undefined;
     if (cached && cached.orderedRecords.length > 0) {
       // Refresh LRU insertion order on hit
@@ -225,12 +334,6 @@ export class InstitutionalFootprintStore {
       return this.buildScanResponse(activeDate, cached.orderedRecords);
     }
 
-    // Evict stale date/revision entries and keep bounded custom threshold caches under 1024MB heap limit
-    for (const [k, entry] of this.thresholdCaches.entries()) {
-      if (entry.asOfDate !== activeDate || entry.fundRevision !== fundRevision) {
-        this.thresholdCaches.delete(k);
-      }
-    }
     this.thresholdCaches.delete(cacheKey);
 
     const localCache = new Map<string, InstitutionalFootprintRecord>();
@@ -258,17 +361,30 @@ export class InstitutionalFootprintStore {
         .map((file) => file.fileDate)
         .filter((date): date is string => Boolean(date) && validArchiveSessionDates.includes(date as string)),
     ]));
-    const verifiedBulkDeals = bulkDealSnapshot.deals
-      .filter((deal) => deal.verificationStatus === 'VERIFIED' && deal.exchange === 'NSE')
-      .map((deal) => ({
-        symbol: deal.symbol,
+    const verifiedBulkDealsBySymbol = new Map<string, Array<{
+      symbol: string;
+      clientName: string;
+      dealType: string;
+      buySell: 'BUY' | 'SELL' | 'UNVERIFIED';
+      quantity: number;
+      tradedPrice: number;
+      date: string;
+    }>>();
+    for (const deal of bulkDealSnapshot.deals) {
+      if (deal.verificationStatus !== 'VERIFIED' || deal.exchange !== 'NSE') continue;
+      const dSym = deal.symbol.trim().toUpperCase();
+      const list = verifiedBulkDealsBySymbol.get(dSym) ?? [];
+      list.push({
+        symbol: dSym,
         clientName: deal.clientName,
         dealType: deal.dealType,
         buySell: deal.buySell,
         quantity: deal.quantity,
         tradedPrice: deal.tradePrice,
         date: deal.date,
-      }));
+      });
+      verifiedBulkDealsBySymbol.set(dSym, list);
+    }
 
     // Analyze the complete NSE screener universe; an arbitrary 150-row cap can
     // silently omit valid candidates based on screener sort order.
@@ -278,7 +394,7 @@ export class InstitutionalFootprintStore {
       if (!history || history.length < 21) continue;
 
       const fundamental = fundamentalsBySymbol.get(sym);
-      const footprintFundamentals = extractOfficialFootprintFundamentals(fundamental);
+      const footprintFundamentals = extractOfficialFootprintFundamentals(fundamental, activeDate);
       const verifiedSector = resolveVerifiedSectorLabel({
         screenerSector: row.providerSector,
         fundamentalSector: fundamental?.providerSector,
@@ -298,6 +414,7 @@ export class InstitutionalFootprintStore {
       const sectorRelativeStrength = sectorReturn !== null && niftyReturn1m !== null
         ? Number((sectorReturn - niftyReturn1m).toFixed(2))
         : null;
+      const symUpper = sym.trim().toUpperCase();
 
       const record = evaluateInstitutionalFootprintRecord({
         symbol: sym,
@@ -306,7 +423,7 @@ export class InstitutionalFootprintStore {
         series: row.series || 'UNKNOWN',
         history,
         fundamentals: footprintFundamentals,
-        bulkDeals: verifiedBulkDeals,
+        bulkDeals: verifiedBulkDealsBySymbol.get(symUpper) ?? [],
         latestBulkDealDate,
         sectorRs: sectorRelativeStrength,
         niftyRs: stockRelativeStrength,
@@ -318,11 +435,13 @@ export class InstitutionalFootprintStore {
       });
 
       if (record) {
-        localCache.set(sym.trim().toUpperCase(), record);
+        localCache.set(symUpper, stripVerboseRationales(record));
       }
     }
 
     const records = Array.from(localCache.values());
+    localCache.clear();
+    verifiedBulkDealsBySymbol.clear();
     records.sort((a, b) => b.total100Score - a.total100Score);
 
     while (this.thresholdCaches.size >= MAX_THRESHOLD_CACHE_ENTRIES) {
@@ -336,7 +455,7 @@ export class InstitutionalFootprintStore {
       fundRevision,
       min20: effMin20,
       min60: effMin60,
-      recordsBySymbol: localCache,
+      createdAtMs: Date.now(),
       orderedRecords: records,
     });
 
@@ -359,7 +478,11 @@ export class InstitutionalFootprintStore {
     );
     const defaultEntry = this.thresholdCaches.get(defaultKey);
     if (defaultEntry) {
-      return defaultEntry.recordsBySymbol.get(cleanSym) || null;
+      if (Date.now() - defaultEntry.createdAtMs > THRESHOLD_CACHE_TTL_MS) {
+        this.thresholdCaches.delete(defaultKey);
+        return null;
+      }
+      return defaultEntry.orderedRecords.find((r) => r.symbol.trim().toUpperCase() === cleanSym) || null;
     }
     return null;
   }

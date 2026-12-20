@@ -11,6 +11,7 @@ import {
   evaluateBreakoutConfirmation,
   evaluateRiskFundamentals,
   evaluateInstitutionalFootprintRecord,
+  netSameDayClientDeals,
 } from './institutionalFootprintEngine.ts';
 import {
   extractOfficialFootprintFundamentals,
@@ -1012,8 +1013,8 @@ test('InstitutionalFootprintStore invalidates its cache automatically when funda
             debtToEquity: 0.2,
             interestCoverage: 8,
             operatingCashFlowInr: 1000,
-            financialPeriodEnd: '2026-09-30',
-            asOfDate: '2026-09-30',
+            financialPeriodEnd: '2025-12-31',
+            asOfDate: '2025-12-31',
             checks: [
               { key: 'roePct', source: 'NSE XBRL', status: 'PASS' },
               { key: 'rocePct', source: 'NSE XBRL', status: 'PASS' },
@@ -1081,6 +1082,209 @@ test('InstitutionalFootprintStore invalidates its cache automatically when funda
     (nsePipeline as unknown as Record<string, unknown>).getTradingSessionDates = origGetTradingSessionDates;
   }
 });
+
+test('Big Player Evidence nets same-day HFT wash round-trips, excludes HUF/promoter rows, and returns null netValueCr when empty', () => {
+  // 1) Empty deals -> netDisclosedDealValueCr must be null (never 0)
+  const emptyRes = evaluateBigPlayerEvidence({ symbol: 'APOLLOHOSP', bulkDeals: [] });
+  assert.equal(emptyRes.netDisclosedDealValueCr.value, null);
+  assert.equal(emptyRes.bigPlayerConfidenceScore.value, 0);
+  assert.equal(emptyRes.dealQualityTag?.value, 'NO_DEALS');
+
+  // 2) DATAPATTNS / KITEX style intraday HFT round-trips (gross ~1182 Cr, net +0.91 Cr = 0.08%)
+  const washRes = evaluateBigPlayerEvidence({
+    symbol: 'DATAPATTNS',
+    bulkDeals: [
+      {
+        symbol: 'DATAPATTNS',
+        clientName: 'GRAVITON RESEARCH CAPITAL LLP',
+        dealType: 'BULK',
+        buySell: 'BUY',
+        quantity: 1_000_000,
+        tradedPrice: 2055,
+        date: '2026-12-16',
+      },
+      {
+        symbol: 'DATAPATTNS',
+        clientName: 'GRAVITON RESEARCH CAPITAL LLP',
+        dealType: 'BULK',
+        buySell: 'SELL',
+        quantity: 988_000,
+        tradedPrice: 2054,
+        date: '2026-12-16',
+      },
+    ],
+    asOfDate: '2026-12-18',
+  });
+  assert.equal(washRes.dealQualityTag?.value, 'NON_INSTITUTIONAL_WASH');
+  assert.equal(washRes.washPairsExcluded?.value, 1);
+  assert.equal(washRes.bigPlayerConfidenceScore.value, 0);
+
+  // 3) HUF / promoter transfer excluded from institutional +8 credit
+  const hufRes = evaluateBigPlayerEvidence({
+    symbol: 'MKJEWELS',
+    bulkDeals: [
+      {
+        symbol: 'MKJEWELS',
+        clientName: 'SAPAN ANIL SHAH HUF',
+        dealType: 'BULK',
+        buySell: 'BUY',
+        quantity: 500_000,
+        tradedPrice: 200,
+        date: '2026-12-18',
+      },
+    ],
+    asOfDate: '2026-12-18',
+  });
+  assert.equal(hufRes.dealQualityTag?.value, 'HUF_OR_PROMOTER');
+  assert.equal(hufRes.bigPlayerConfidenceScore.value, 0);
+
+  // 4) Clean directional institutional accumulation (>= ₹5 Cr, >= 15% net/gross) earns +8
+  const cleanSummary = netSameDayClientDeals([
+    {
+      symbol: 'TEMPSENS',
+      clientName: 'FIDELITY FUNDS',
+      dealType: 'BLOCK',
+      buySell: 'BUY',
+      quantity: 1_000_000,
+      tradedPrice: 300,
+      date: '2026-12-17',
+    },
+  ]);
+  assert.equal(cleanSummary.dealQualityTag, 'CLEAN_DIRECTIONAL');
+  const cleanRes = evaluateBigPlayerEvidence({
+    symbol: 'TEMPSENS',
+    bulkDeals: [
+      {
+        symbol: 'TEMPSENS',
+        clientName: 'FIDELITY FUNDS',
+        dealType: 'BLOCK',
+        buySell: 'BUY',
+        quantity: 1_000_000,
+        tradedPrice: 300,
+        date: '2026-12-17',
+      },
+    ],
+    asOfDate: '2026-12-18',
+  });
+  assert.equal(cleanRes.bigPlayerConfidenceScore.value, 8);
+  assert.equal(cleanRes.netDisclosedDealValueCr.value, 30);
+
+  // 5) Future deal beyond asOfDate is excluded by PIT filter
+  const pitRes = evaluateBigPlayerEvidence({
+    symbol: 'TEMPSENS',
+    bulkDeals: [
+      {
+        symbol: 'TEMPSENS',
+        clientName: 'FIDELITY FUNDS',
+        dealType: 'BLOCK',
+        buySell: 'BUY',
+        quantity: 1_000_000,
+        tradedPrice: 300,
+        date: '2026-12-20',
+      },
+    ],
+    asOfDate: '2026-12-18',
+  });
+  assert.equal(pitRes.bulkBlockDealsCount.value, 0);
+  assert.equal(pitRes.netDisclosedDealValueCr.value, null);
+});
+
+test('extractOfficialFootprintFundamentals fails closed on future filing dates relative to asOfDate', () => {
+  const mkCheck = (key: string) => ({
+    key,
+    label: key,
+    status: 'PASS',
+    source: 'NSE XBRL',
+    valueText: 'ok',
+    reason: 'ok',
+  });
+  const mkEv = () => ({ source: 'NSE XBRL', fetchedAtUtc: '2026-12-18T00:00:00Z' });
+  const futureProfile = {
+    roePct: 18,
+    rocePct: 22,
+    debtToEquity: 0.2,
+    interestCoverage: 6,
+    operatingCashFlowInr: 1000,
+    financialPeriodEnd: '2026-12-31',
+    asOfDate: '2026-12-31',
+    checks: [
+      mkCheck('roePct'),
+      mkCheck('rocePct'),
+      mkCheck('debtToEquity'),
+      mkCheck('interestCoverage'),
+      mkCheck('operatingCashFlowInr'),
+    ],
+    metricEvidence: {
+      roePct: mkEv(),
+      rocePct: mkEv(),
+      debtToEquity: mkEv(),
+      interestCoverage: mkEv(),
+      operatingCashFlowInr: mkEv(),
+    },
+  } as unknown as Parameters<typeof extractOfficialFootprintFundamentals>[0];
+
+  const blocked = extractOfficialFootprintFundamentals(futureProfile, '2026-12-18');
+  assert.equal(blocked.roe, null);
+  assert.equal(blocked.roce, null);
+  assert.equal(blocked.reportingPeriod, null);
+  assert.equal(blocked.metricStatuses.roe, 'BLOCKED');
+
+  const allowed = extractOfficialFootprintFundamentals(futureProfile, '2026-12-31');
+  assert.equal(allowed.roe, 18);
+  assert.equal(allowed.reportingPeriod, '2026-12-31');
+});
+
+test('Unified 0.45 discontinuity quarantine hard-vetoes 45.5% drop and emits qualificationFlags', () => {
+  // Build 70-bar history with a -45.5% single-session drop (between 0.45 and 1.85x seam = 45.95%!)
+  const history = generateMockHistory(70, 100, 20);
+  const dropIdx = 55;
+  const prevClose = history[dropIdx - 1].close as number;
+  const droppedClose = Number((prevClose * 0.545).toFixed(2));
+  for (let i = dropIdx; i < history.length; i += 1) {
+    const vol = history[i].volume as number;
+    if (i === dropIdx) {
+      history[i] = {
+        ...history[i],
+        prevClose,
+        open: droppedClose,
+        high: Number((droppedClose * 1.01).toFixed(2)),
+        low: Number((droppedClose * 0.99).toFixed(2)),
+        close: droppedClose,
+        delivQty: Math.round(vol * 0.4),
+        delivPer: 40,
+      };
+    } else {
+      const scaled = Number((droppedClose * (1 + (i - dropIdx) * 0.002)).toFixed(2));
+      history[i] = {
+        ...history[i],
+        prevClose: history[i - 1].close as number,
+        open: scaled,
+        high: Number((scaled * 1.01).toFixed(2)),
+        low: Number((scaled * 0.99).toFixed(2)),
+        close: scaled,
+        delivQty: Math.round(vol * 0.4),
+        delivPer: 40,
+      };
+    }
+  }
+
+  const record = evaluateInstitutionalFootprintRecord({
+    symbol: 'GAP455',
+    companyName: 'Gap 45.5 Test Co',
+    series: 'EQ',
+    history,
+    marketSessionDates: history.map((b) => b.date),
+    asOfDate: history[history.length - 1].date,
+  });
+
+  assert.ok(record);
+  assert.equal(record.vetoTriggered, true);
+  assert.equal(record.total100Score, 0);
+  assert.equal(record.actionableBucket, 'DISTRIBUTION_TRAP');
+  assert.ok(record.qualificationFlags?.includes('QUARANTINED_DISCONTINUITY'));
+  assert.ok(record.qualificationFlags?.includes('NON_QUALIFIED_DELIVERY'));
+});
+
 
 
 

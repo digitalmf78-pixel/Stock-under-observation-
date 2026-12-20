@@ -316,6 +316,16 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
       });
       assert.equal(chatBlocked.status, 401);
 
+      const annRefreshBlocked = await fetch(`${baseUrl}/api/market-announcements?refresh=1`);
+      assert.equal(annRefreshBlocked.status, 401);
+
+      const digestBlocked = await fetch(`${baseUrl}/api/telegram/send-eod-digest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dryRun: true }),
+      });
+      assert.equal(digestBlocked.status, 401);
+
       // Obtain admin token and confirm custom scan passes auth gate
       const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
         method: 'POST',

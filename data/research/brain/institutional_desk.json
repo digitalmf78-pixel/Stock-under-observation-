@@ -1,24 +1,24 @@
 {
   "department": "institutionalDesk",
   "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-19T17:31:31.616Z",
+  "lastUpdatedUtc": "2026-12-20T10:24:26.534Z",
   "sessionsProcessed": 1,
   "footprintAsOfDate": "2026-12-18",
   "footprintTotalAnalyzed": 725,
-  "earlyAccumulationCount": 34,
+  "earlyAccumulationCount": 36,
   "confirmedSwingCount": 1,
   "distributionTrapCount": 170,
   "selectedFinalCount": 0,
   "officialFundamentalsCount": 175,
-  "secondaryFundamentalsCount": 908,
-  "unverifiedFundamentalsCount": 1556,
+  "secondaryFundamentalsCount": 902,
+  "unverifiedFundamentalsCount": 1562,
   "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified)",
-  "bulkDealCount30d": 3619,
-  "bulkDealTotal30d": 3619,
+  "bulkDealCount30d": 3498,
+  "bulkDealTotal30d": 3498,
   "bulkDealIsTruncated": false,
   "latestBulkDealDate": "2026-12-18",
-  "bulkBuyValueCr": 64446.65,
-  "bulkSellValueCr": 82193.69,
+  "bulkBuyValueCr": 61751.05,
+  "bulkSellValueCr": 79436.35,
   "fiiDiiStatus": "DATA NOT AVAILABLE",
   "fiiNetCr": null,
   "diiNetCr": null,
@@ -26,9 +26,9 @@
     "Elevated distribution traps: 170/725 analyzed stocks flagged."
   ],
   "findings": [
-    "Fundamental provenance: 175 official XBRL/BSE, 908 secondary Screener, 1556 unverified/blocked.",
-    "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 3619 deal(s) (Buy ₹64446.65 Cr / Sell ₹82193.69 Cr).",
-    "Institutional Footprint (2026-12-18): 34 early accumulation, 1 confirmed swing, 170 distribution traps, 0 final allocated.",
+    "Fundamental provenance: 175 official XBRL/BSE, 902 secondary Screener, 1562 unverified/blocked.",
+    "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 3498 deal(s) (Buy ₹61751.05 Cr / Sell ₹79436.35 Cr).",
+    "Institutional Footprint (2026-12-18): 36 early accumulation, 1 confirmed swing, 170 distribution traps, 0 final allocated.",
     "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
   ],
   "rollingHistory": [
@@ -36,7 +36,7 @@
       "sessionDate": "2026-12-18",
       "distributionTrapCount": 170,
       "confirmedSwingCount": 1,
-      "bulkSellValueCr": 82193.69,
+      "bulkSellValueCr": 79436.35,
       "fiiDiiStatus": "DATA NOT AVAILABLE"
     }
   ]

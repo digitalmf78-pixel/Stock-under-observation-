@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import type { DailyBhavRow } from '../src/types/trading.ts';
 import {
   detectAndAdjustYahooBhavcopyBars,
+  detectUnadjustedDiscontinuityQuarantine,
   inspectIntraSeriesSplitSeams,
 } from './corporateActionSeam.ts';
+import { computeStockBehaviorLedgerRecord } from './stockBehaviorLedger.ts';
+import { detectSpikeCasesForSymbol } from './spikeCasebook.ts';
 import { evaluateBacktestDeliveryTimeline, runDeliveryBacktestSimulation } from './backtester.ts';
 
 function makeSessions(count: number, startIso = '2026-06-01'): string[] {
@@ -366,4 +369,65 @@ describe('Corporate-action split/bonus seam detection & normalization', () => {
     assert.equal(result.metrics.closedTrades, 0);
     assert.equal(result.metrics.totalSignals, 0);
   });
+
+  it('SPAL quarantine gate detects >=45% unadjusted discontinuity PIT-safely, preserves null volume, and gates ledger/casebook', () => {
+    const sessions = makeSessions(35, '2026-10-26');
+    const bars: DailyBhavRow[] = sessions.map((date, idx) => {
+      const preSplit = idx < 25;
+      const isJump = idx === 25;
+      const close = preSplit ? 984 : isJump ? 214.05 : 220 + (idx - 25) * 3;
+      const prevClose = preSplit ? 980 : isJump ? 984 : 217 + (idx - 26) * 3;
+      return {
+        symbol: 'SPAL',
+        date,
+        series: 'EQ',
+        prevClose,
+        open: isJump ? 215 : close,
+        high: close * 1.01,
+        low: close * 0.99,
+        close,
+        avgPrice: close,
+        volume: isJump ? 4_253_224 : 500_000,
+        turnoverLacs: 500,
+        trades: 1000,
+        delivQty: 250_000,
+        delivPer: 50,
+      };
+    });
+
+    // PIT before discontinuity -> NOT quarantined yet
+    assert.equal(detectUnadjustedDiscontinuityQuarantine(bars, sessions[24]), null);
+
+    // On/after discontinuity -> explicit quarantine metadata with adjusted: false
+    const q = detectUnadjustedDiscontinuityQuarantine(bars, sessions[34]);
+    assert.ok(q);
+    assert.equal(q.quarantined, true);
+    assert.equal(q.reason, 'UNADJUSTED_PRICE_DISCONTINUITY');
+    assert.equal(q.discontinuityDate, sessions[25]);
+    assert.equal(q.prevClose, 984);
+    assert.equal(q.close, 214.05);
+    assert.equal(q.pctDrop, -78.25);
+    assert.equal(q.volume, 4_253_224);
+    assert.equal(q.adjusted, false);
+
+    // Zero coercion: missing volume on jump bar remains null
+    const barsNullVol = bars.map((b, i) => (i === 25 ? { ...b, volume: null } : b));
+    assert.equal(detectUnadjustedDiscontinuityQuarantine(barsNullVol, sessions[34])?.volume, null);
+
+    // Behavior ledger returns QUARANTINED with all null metrics
+    const ledgerRec = computeStockBehaviorLedgerRecord('SPAL', bars, sessions[34]);
+    assert.equal(ledgerRec.status, 'QUARANTINED');
+    assert.equal(ledgerRec.quarantine?.discontinuityDate, sessions[25]);
+    assert.equal(ledgerRec.typicalPullbackDepthPct, null);
+    assert.equal(ledgerRec.normalDeliveryBaselinePct, null);
+    assert.equal(ledgerRec.slFailurePatternRate, null);
+    assert.equal(ledgerRec.supportBehavior.sampleSize, 0);
+    assert.equal(ledgerRec.supportBehavior.sampleFlag, 'LOW_SAMPLE');
+    assert.equal(ledgerRec.supportBehavior.slFailureRatePct, null);
+
+    // Spike casebook excludes quarantined series completely
+    const spikes = detectSpikeCasesForSymbol('SPAL', bars, sessions[34]);
+    assert.deepEqual(spikes, []);
+  });
 });
+

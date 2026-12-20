@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-19T13:34:48.518Z",
+  "updatedAtUtc": "2026-12-20T10:18:36.578Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -24466,7 +24466,13 @@
         "dailyGt60Count": 15,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 80.243275
+        "avgTurnover20DCr": 80.243275,
+        "sectorRs20Pct": -0.3,
+        "ema21Above44": true,
+        "distFromEma21Pct": 5.22,
+        "clv": 0.659,
+        "rangeRatio10to40": 0.87,
+        "instShareholdingDelta": null
       },
       {
         "symbol": "TATACAP",
@@ -24491,7 +24497,19 @@
         "dailyGt60Count": 15,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 46.84861499999999
+        "avgTurnover20DCr": 46.84861499999999,
+        "sectorRs20Pct": -4.21,
+        "ema21Above44": true,
+        "distFromEma21Pct": 1.01,
+        "clv": 0.531,
+        "rangeRatio10to40": 0.76,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.11,
+          "diiDeltaPp": 0.3,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.19
+        }
       },
       {
         "symbol": "CCAVENUE",
@@ -24516,14 +24534,26 @@
         "dailyGt60Count": 12,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 20.54059
+        "avgTurnover20DCr": 20.54059,
+        "sectorRs20Pct": 1.24,
+        "ema21Above44": true,
+        "distFromEma21Pct": 2.52,
+        "clv": 0.853,
+        "rangeRatio10to40": 0.81,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.08,
+          "diiDeltaPp": 0,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.08
+        }
       },
       {
         "symbol": "360ONE",
         "companyName": "360 ONE WAM Ltd",
         "sector": "Financial Services",
         "isIpo": false,
-        "listingDate": "2019-09-19",
+        "listingDate": "2026-01-29",
         "sessionsCount": 220,
         "swingTier": "TIER_1_READY",
         "closePrice": 1265,
@@ -24541,7 +24571,19 @@
         "dailyGt60Count": 6,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 109.597185
+        "avgTurnover20DCr": 109.597185,
+        "sectorRs20Pct": -4.21,
+        "ema21Above44": true,
+        "distFromEma21Pct": 2.76,
+        "clv": 0.898,
+        "rangeRatio10to40": 0.94,
+        "instShareholdingDelta": {
+          "period": "Sep 2026->Oct 2026",
+          "fiiDeltaPp": 2.03,
+          "diiDeltaPp": -0.97,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 1.06
+        }
       },
       {
         "symbol": "LENSKART",
@@ -24566,7 +24608,19 @@
         "dailyGt60Count": 20,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 426.28377
+        "avgTurnover20DCr": 426.28377,
+        "sectorRs20Pct": -2.07,
+        "ema21Above44": true,
+        "distFromEma21Pct": 1.34,
+        "clv": 0.54,
+        "rangeRatio10to40": 0.68,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": 5.5,
+          "diiDeltaPp": 3.25,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 8.75
+        }
       },
       {
         "symbol": "PHOENIXLTD",
@@ -24591,7 +24645,19 @@
         "dailyGt60Count": 11,
         "valid30dSessions": 30,
         "aboveEma21": false,
-        "avgTurnover20DCr": 165.96083000000007
+        "avgTurnover20DCr": 165.96083000000007,
+        "sectorRs20Pct": 2.07,
+        "ema21Above44": true,
+        "distFromEma21Pct": -2.05,
+        "clv": 0,
+        "rangeRatio10to40": 0.87,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.11,
+          "diiDeltaPp": -0.08,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.19
+        }
       },
       {
         "symbol": "GLAXO",
@@ -24616,7 +24682,19 @@
         "dailyGt60Count": 7,
         "valid30dSessions": 30,
         "aboveEma21": false,
-        "avgTurnover20DCr": 27.53635
+        "avgTurnover20DCr": 27.53635,
+        "sectorRs20Pct": 1.46,
+        "ema21Above44": true,
+        "distFromEma21Pct": -0.71,
+        "clv": 0.369,
+        "rangeRatio10to40": 0.86,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.04,
+          "diiDeltaPp": 0.66,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.62
+        }
       },
       {
         "symbol": "EUREKAFORB",
@@ -24641,7 +24719,19 @@
         "dailyGt60Count": 11,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 5.702169999999999
+        "avgTurnover20DCr": 5.702169999999999,
+        "sectorRs20Pct": -3.72,
+        "ema21Above44": true,
+        "distFromEma21Pct": 5.75,
+        "clv": 0.81,
+        "rangeRatio10to40": 0.83,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.02,
+          "diiDeltaPp": -0.03,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.05
+        }
       },
       {
         "symbol": "DELHIVERY",
@@ -24666,7 +24756,19 @@
         "dailyGt60Count": 6,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 140.41575499999996
+        "avgTurnover20DCr": 140.41575499999996,
+        "sectorRs20Pct": 7.4,
+        "ema21Above44": true,
+        "distFromEma21Pct": 2.38,
+        "clv": 0.72,
+        "rangeRatio10to40": 0.84,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -2.39,
+          "diiDeltaPp": 2.88,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.49
+        }
       },
       {
         "symbol": "GHCL",
@@ -24691,7 +24793,19 @@
         "dailyGt60Count": 17,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 17.41192
+        "avgTurnover20DCr": 17.41192,
+        "sectorRs20Pct": 4.43,
+        "ema21Above44": true,
+        "distFromEma21Pct": 4.73,
+        "clv": 0.58,
+        "rangeRatio10to40": 1.22,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.45,
+          "diiDeltaPp": 0.31,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.14
+        }
       },
       {
         "symbol": "UBL",
@@ -24716,7 +24830,19 @@
         "dailyGt60Count": 7,
         "valid30dSessions": 30,
         "aboveEma21": false,
-        "avgTurnover20DCr": 18.963769999999997
+        "avgTurnover20DCr": 18.963769999999997,
+        "sectorRs20Pct": -2.09,
+        "ema21Above44": true,
+        "distFromEma21Pct": -0.41,
+        "clv": 0.17,
+        "rangeRatio10to40": 0.81,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": 0.49,
+          "diiDeltaPp": -0.52,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.03
+        }
       },
       {
         "symbol": "MARICO",
@@ -24741,7 +24867,19 @@
         "dailyGt60Count": 24,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 189.74005
+        "avgTurnover20DCr": 189.74005,
+        "sectorRs20Pct": -1.65,
+        "ema21Above44": true,
+        "distFromEma21Pct": 4.08,
+        "clv": 1,
+        "rangeRatio10to40": 0.97,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -1.15,
+          "diiDeltaPp": 1.24,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.09
+        }
       },
       {
         "symbol": "BAJFINANCE",
@@ -24766,7 +24904,19 @@
         "dailyGt60Count": 15,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 808.6235949999999
+        "avgTurnover20DCr": 808.6235949999999,
+        "sectorRs20Pct": -2.27,
+        "ema21Above44": true,
+        "distFromEma21Pct": 0.58,
+        "clv": 1,
+        "rangeRatio10to40": 1.01,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.42,
+          "diiDeltaPp": 0.66,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.24
+        }
       },
       {
         "symbol": "THELEELA",
@@ -24791,7 +24941,19 @@
         "dailyGt60Count": 10,
         "valid30dSessions": 30,
         "aboveEma21": true,
-        "avgTurnover20DCr": 45.274565
+        "avgTurnover20DCr": 45.274565,
+        "sectorRs20Pct": 9.56,
+        "ema21Above44": true,
+        "distFromEma21Pct": 9.41,
+        "clv": 0.852,
+        "rangeRatio10to40": 0.94,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.65,
+          "diiDeltaPp": 1.32,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.67
+        }
       },
       {
         "symbol": "CHOLAFIN",
@@ -24816,7 +24978,19 @@
         "dailyGt60Count": 17,
         "valid30dSessions": 30,
         "aboveEma21": false,
-        "avgTurnover20DCr": 275.3867
+        "avgTurnover20DCr": 275.3867,
+        "sectorRs20Pct": -2.27,
+        "ema21Above44": true,
+        "distFromEma21Pct": -0.39,
+        "clv": 0.757,
+        "rangeRatio10to40": 0.89,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": 0.41,
+          "diiDeltaPp": -0.24,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.17
+        }
       },
       {
         "symbol": "AXISBANK",
@@ -24841,7 +25015,19 @@
         "dailyGt60Count": 10,
         "valid30dSessions": 30,
         "aboveEma21": false,
-        "avgTurnover20DCr": 1089.0173299999997
+        "avgTurnover20DCr": 1089.0173299999997,
+        "sectorRs20Pct": -0.58,
+        "ema21Above44": true,
+        "distFromEma21Pct": -0.43,
+        "clv": 0,
+        "rangeRatio10to40": 0.89,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -1.86,
+          "diiDeltaPp": 1.85,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.01
+        }
       }
     ]
   }

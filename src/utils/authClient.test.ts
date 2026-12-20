@@ -45,6 +45,7 @@ describe('buildAdminRefreshRequest & StockDetailView manual refresh gating', () 
       'CatalystNewsCard.tsx',
       'BotStockAuditCard.tsx',
       'T1T2DailyReportModal.tsx',
+      'ResultsView.tsx',
     ];
     for (const fileName of gatedFiles) {
       const source = fs.readFileSync(path.join(componentsDir, fileName), 'utf-8');

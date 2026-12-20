@@ -1,4 +1,6 @@
-import type { DailyBhavRow } from '../src/types/trading.ts';
+import type { DailyBhavRow, SeriesQuarantineMetadata } from '../src/types/trading.ts';
+
+export const DISCONTINUITY_DROP_THRESHOLD = 0.45;
 
 export type CorporateActionKind = 'SPLIT' | 'BONUS' | 'RIGHTS' | 'OTHER' | 'NONE';
 export type VerificationStatus = 'VERIFIED' | 'UNVERIFIED PRICE DISCONTINUITY';
@@ -550,3 +552,65 @@ export function detectAndAdjustYahooBhavcopyBars(input: {
     },
   };
 }
+
+/**
+ * Strictly PIT-safe detector for unadjusted single-session price discontinuities
+ * (e.g., splits/bonuses without verified adjustment, abs(close / prevClose - 1) >= 45%).
+ * Never mutates raw Bhavcopy bars; returns explicit quarantine metadata or null.
+ * Zero coercion: missing volume remains strictly null.
+ */
+export function detectUnadjustedDiscontinuityQuarantine(
+  history: ReadonlyArray<DailyBhavRow>,
+  asOfDate?: string
+): SeriesQuarantineMetadata | null {
+  const sorted = [...history]
+    .filter(
+      (b) =>
+        b &&
+        typeof b.date === 'string' &&
+        b.date.length > 0 &&
+        (!asOfDate || b.date <= asOfDate) &&
+        isFinitePositive(b.close)
+    )
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  if (sorted.length < 2) return null;
+
+  let latestEvent: SeriesQuarantineMetadata | null = null;
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1];
+    const curr = sorted[i];
+    const currClose = curr.close as number;
+    const prevBarClose = prev.close as number;
+    const refPrevClose = isFinitePositive(curr.prevClose) ? curr.prevClose : prevBarClose;
+
+    const pctFromRef = currClose / refPrevClose - 1;
+    const pctFromPrevBar = currClose / prevBarClose - 1;
+    const useRef = Math.abs(pctFromRef) >= Math.abs(pctFromPrevBar);
+    const chosenPrevClose = useRef ? refPrevClose : prevBarClose;
+    const chosenPct = useRef ? pctFromRef : pctFromPrevBar;
+
+    if (Math.abs(chosenPct) >= DISCONTINUITY_DROP_THRESHOLD) {
+      const pctDrop = roundTo(chosenPct * 100, 2);
+      const vol =
+        typeof curr.volume === 'number' && Number.isFinite(curr.volume) && curr.volume >= 0
+          ? curr.volume
+          : null;
+      latestEvent = {
+        quarantined: true,
+        reason: 'UNADJUSTED_PRICE_DISCONTINUITY',
+        discontinuityDate: curr.date,
+        prevDate: prev.date,
+        prevClose: roundTo(chosenPrevClose, 2),
+        close: roundTo(currClose, 2),
+        pctDrop,
+        volume: vol,
+        adjusted: false,
+        note: `Quarantined: unadjusted ${pctDrop}% single-session price discontinuity on ${curr.date} (${roundTo(chosenPrevClose, 2)} -> ${roundTo(currClose, 2)}). Raw Bhavcopy untouched; excluded from active swing tiers, behavior ledger, and spike casebook.`,
+      };
+    }
+  }
+
+  return latestEvent;
+}
+

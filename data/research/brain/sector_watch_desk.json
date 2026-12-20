@@ -1,7 +1,7 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-19T17:31:31.618Z",
+  "lastUpdatedUtc": "2026-12-20T10:24:26.536Z",
   "sessionsProcessed": 1,
   "feedSource": "EOD_FALLBACK",
   "feedAsOf": "2026-12-18",
@@ -91,19 +91,56 @@
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 0,
-  "announcementRedFlags": [],
+  "announcementRiskCount": 25,
+  "announcementRedFlags": [
+    {
+      "symbol": "LENSKART",
+      "headline": "BLOCK SELL: STEADVIEW CAPITAL MAURITIUS LIMITED ₹817.9 Cr",
+      "publishedAtUtc": "2026-12-18T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "LENSKART",
+      "headline": "BLOCK SELL: LTR FOCUS FUND ₹83.6 Cr",
+      "publishedAtUtc": "2026-12-18T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "DATAPATTNS",
+      "headline": "BULK SELL: GRAVITON RESEARCH CAPITAL LLP ₹203.0 Cr",
+      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹26.1 Cr",
+      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "AEROPLANE",
+      "headline": "BULK SELL: MANSUKH SECURITIES & FINANCE LIMITED ₹21.1 Cr",
+      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "AEROPLANE",
+      "headline": "BULK SELL: NITIN KUMAR NIPUN KUMAR HUF ₹19.5 Cr",
+      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    }
+  ],
   "findings": [
     "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement red-flag watch: 0 negative/risk alert filing(s) tracked from cached announcements."
+    "Announcement red-flag watch: 25 negative/risk alert filing(s) tracked from cached announcements."
   ],
   "rollingHistory": [
     {
       "sessionDate": "2026-12-18",
       "feedSource": "EOD_FALLBACK",
       "heavyweightDampedCount": 0,
-      "announcementRiskCount": 0,
+      "announcementRiskCount": 25,
       "topSector": "Public Sector Bank"
     }
   ]

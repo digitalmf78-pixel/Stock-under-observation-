@@ -5,16 +5,29 @@ import path from 'node:path';
 import { BSE, NSEClient } from 'nse-bse-api';
 import type {
   AnnouncementMaterialCategory,
+  AnnouncementSourceMeta,
   MarketAnnouncementItem,
   MarketAnnouncementsResponse,
   MarketSessionWindow,
   PricedInStatus,
+  RadarLogbookEntry,
   ScreenerRow,
   SectorSympathyPeer,
   SectorWeekendCatalystSummary,
+  SwingRadarItem,
 } from '../../src/types/trading.ts';
+import type { InstitutionalFootprintRecord } from '../../src/types/institutionalFootprint.ts';
 import { atomicWriteJsonSync, readJsonSafe } from '../filePersistence.ts';
 import { classifyNewsHeadline } from '../newsIntelligence.ts';
+import { toIstDateIso } from '../liveFetcher.ts';
+import {
+  collectActiveShortlistSymbols,
+  computeEventAgeHours,
+  isPublishedOnOrBeforeAsOfDate,
+  runShortlistAnnouncementFallbackChain,
+  sanitizeFeedError,
+  structuredCatalystToMarketAnnouncementItem,
+} from '../shortlistCatalystNormalizer.ts';
 import { getIndianMarketSessionInfo } from '../../src/utils/swingRadarLivePace.ts';
 
 const UA =
@@ -642,26 +655,55 @@ export function buildUniqueAnnouncementId(
   return `${exchange}_${hash}`;
 }
 
+function isDefaultRootDir(rootDir?: string): boolean {
+  if (!rootDir) return true;
+  return path.resolve(rootDir) === path.resolve(process.cwd());
+}
+
 export function loadCachedMarketAnnouncementsSnapshot(
   rootDir = process.cwd()
 ): MarketAnnouncementsResponse | null {
-  if (memoryCache?.data) return memoryCache.data;
+  const useSharedMem = isDefaultRootDir(rootDir);
+  if (useSharedMem && memoryCache?.data) return memoryCache.data;
   const file = getCacheFilePath(rootDir);
   if (!fs.existsSync(file)) return null;
   const parsed = readJsonSafe<MarketAnnouncementsResponse | null>(file, null);
   if (parsed && Array.isArray(parsed.items)) {
     const seen = new Set<string>();
     parsed.items = parsed.items.map((item, idx) => {
+      const verified =
+        typeof item.verified === 'boolean'
+          ? item.verified
+          : item.source === 'NSE_FILING' || item.source === 'BSE_FILING';
+      const eventAgeHours =
+        item.event_age_hours !== undefined
+          ? item.event_age_hours
+          : computeEventAgeHours(item.publishedAtUtc);
+
       if (!item.id || seen.has(item.id)) {
         const uniq = `${buildUniqueAnnouncementId(item.exchange || 'FILING', `${item.symbol || item.companyName}|${item.headline}`, item.publishedAtUtc || String(idx))}_${idx}`;
         seen.add(uniq);
-        return { ...item, id: uniq };
+        return { ...item, id: uniq, verified, event_age_hours: eventAgeHours };
       }
       seen.add(item.id);
-      return item;
+      return { ...item, verified, event_age_hours: eventAgeHours };
     });
-    const fetchedMs = Date.parse(parsed.fetchedAtUtc) || 0;
-    memoryCache = { fetchedAtMs: fetchedMs, data: parsed };
+
+    if (!parsed.sourceMeta) {
+      const nseSrc = Array.isArray(parsed.sources)
+        ? parsed.sources.find((s) => s.name === 'NSE Corporate Filings')
+        : undefined;
+      parsed.sourceMeta = {
+        nseAnnouncementsStatus: nseSrc?.status === 'OK' ? 'OK' : 'UNAVAILABLE',
+        lastFetchedAt: parsed.fetchedAtUtc || null,
+        scope: 'SHORTLIST_ONLY',
+      };
+    }
+
+    if (useSharedMem) {
+      const fetchedMs = Date.parse(parsed.fetchedAtUtc) || 0;
+      memoryCache = { fetchedAtMs: fetchedMs, data: parsed };
+    }
     return parsed;
   }
   return null;
@@ -684,18 +726,28 @@ async function fetchNseMarketAnnouncements(
   }
 }
 
+let lastBseTransitionStatus: 'OK' | 'UNAVAILABLE' | null = null;
+const VERIFIED_FILING_RETENTION_DAYS = 14;
+
 async function fetchBseMarketAnnouncements(
   fromDate: Date,
   toDate: Date
-): Promise<{ status: 'OK' | 'UNAVAILABLE'; rawItems: Record<string, unknown>[] }> {
+): Promise<{
+  status: 'OK' | 'UNAVAILABLE';
+  rawItems: Record<string, unknown>[];
+  error: string | null;
+}> {
   try {
     const bse = getBseClient();
     const p1 = await Promise.race([
       bse.announcements({ pageNo: 1, fromDate, toDate, segment: 'equity' }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
     ]);
-    if (!p1 || !Array.isArray(p1.announcements)) {
-      return { status: 'UNAVAILABLE', rawItems: [] };
+    if (!p1) {
+      return { status: 'UNAVAILABLE', rawItems: [], error: 'BSE announcements timed out after 6500ms' };
+    }
+    if (!Array.isArray(p1.announcements)) {
+      return { status: 'UNAVAILABLE', rawItems: [], error: 'BSE announcements returned non-array payload' };
     }
     const items = [...(p1.announcements as Record<string, unknown>[])];
     if ((p1.totalCount ?? 0) > items.length && items.length > 0) {
@@ -707,10 +759,76 @@ async function fetchBseMarketAnnouncements(
         items.push(...(p2.announcements as Record<string, unknown>[]));
       }
     }
-    return { status: 'OK', rawItems: items };
-  } catch {
-    return { status: 'UNAVAILABLE', rawItems: [] };
+    return { status: 'OK', rawItems: items, error: null };
+  } catch (err) {
+    return {
+      status: 'UNAVAILABLE',
+      rawItems: [],
+      error: sanitizeFeedError(err) ?? 'Unknown BSE fetch failure',
+    };
   }
+}
+
+/**
+ * Preserves previously cached verified NSE_FILING / BSE_FILING items during an outage.
+ * Enforces strict PIT safety (publishedAtUtc <= asOfDate) and retention window bounds.
+ * Marks preserved entries stale with preservedFromUtc and never flips live feed status to OK.
+ */
+export function preservePriorVerifiedFilings(params: {
+  priorSnapshot: MarketAnnouncementsResponse | null;
+  currentItems: ReadonlyArray<MarketAnnouncementItem>;
+  dedupeKeys?: Set<string>;
+  asOfDate: string;
+  retentionStartMs: number;
+  nseOk: boolean;
+  bseOk: boolean;
+  now: Date;
+}): {
+  preservedItems: MarketAnnouncementItem[];
+  lastGoodAt: string | null;
+} {
+  const { priorSnapshot, currentItems, asOfDate, retentionStartMs, nseOk, bseOk, now } = params;
+  const existingKeys = new Set<string>(params.dedupeKeys ?? []);
+  for (const item of currentItems) {
+    existingKeys.add(`${item.symbol || item.companyName.toUpperCase().slice(0, 18)}|${item.headline.toUpperCase().slice(0, 64)}`);
+  }
+
+  const preservedItems: MarketAnnouncementItem[] = [];
+  const priorLastGood =
+    priorSnapshot?.sourceMeta?.lastGoodAt ?? priorSnapshot?.fetchedAtUtc ?? null;
+
+  if (priorSnapshot && Array.isArray(priorSnapshot.items) && (!nseOk || !bseOk)) {
+    for (const item of priorSnapshot.items) {
+      if (item.verified !== true) continue;
+      if (item.source === 'NSE_FILING' && nseOk) continue;
+      if (item.source === 'BSE_FILING' && bseOk) continue;
+      if (item.source !== 'NSE_FILING' && item.source !== 'BSE_FILING') continue;
+
+      if (!item.publishedAtUtc) continue;
+      const pubMs = Date.parse(item.publishedAtUtc);
+      if (!Number.isFinite(pubMs) || pubMs < retentionStartMs) continue;
+      if (!isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc, asOfDate)) continue;
+
+      const dedupeKey = `${item.symbol || item.companyName.toUpperCase().slice(0, 18)}|${item.headline.toUpperCase().slice(0, 64)}`;
+      if (existingKeys.has(dedupeKey)) continue;
+      existingKeys.add(dedupeKey);
+
+      preservedItems.push({
+        ...item,
+        stale: true,
+        preservedFromUtc: item.preservedFromUtc ?? priorLastGood,
+        event_age_hours: computeEventAgeHours(item.publishedAtUtc, now),
+      });
+    }
+  }
+
+  const lastGoodAt =
+    nseOk || bseOk
+      ? now.toISOString()
+      : priorSnapshot?.sourceMeta?.lastGoodAt ??
+        (preservedItems.length > 0 ? priorSnapshot?.fetchedAtUtc ?? null : null);
+
+  return { preservedItems, lastGoodAt };
 }
 
 async function fetchBusinessNewsRssItems(): Promise<{
@@ -754,6 +872,10 @@ async function fetchBusinessNewsRssItems(): Promise<{
 
 export async function getMarketAnnouncementsDashboard(params: {
   screenerRows: ReadonlyArray<ScreenerRow>;
+  swingRadarItems?: ReadonlyArray<Pick<SwingRadarItem, 'symbol'>>;
+  logbookRows?: ReadonlyArray<Pick<RadarLogbookEntry, 'symbol' | 'observationState' | 'inSwingRadar'>>;
+  footprintRecords?: ReadonlyArray<Pick<InstitutionalFootprintRecord, 'symbol' | 'actionableBucket' | 'vetoTriggered'>>;
+  asOfDate?: string;
   forceRefresh?: boolean;
   nowOverride?: Date;
   rootDir?: string;
@@ -765,144 +887,105 @@ export async function getMarketAnnouncementsDashboard(params: {
       ? CACHE_TTL_OPEN_MS
       : CACHE_TTL_CLOSED_MS;
 
-  if (!params.forceRefresh && memoryCache && Date.now() - memoryCache.fetchedAtMs < ttlMs) {
+  const useSharedMem = isDefaultRootDir(params.rootDir);
+
+  if (useSharedMem && !params.forceRefresh && memoryCache && Date.now() - memoryCache.fetchedAtMs < ttlMs) {
     return memoryCache.data;
   }
 
-  if (!params.forceRefresh) {
-    const diskCached = loadCachedMarketAnnouncementsSnapshot(params.rootDir);
-    if (diskCached) {
-      const age = Date.now() - (Date.parse(diskCached.fetchedAtUtc) || 0);
-      if (age < ttlMs) {
-        return diskCached;
-      }
+  const priorSnapshot = loadCachedMarketAnnouncementsSnapshot(params.rootDir);
+  if (!params.forceRefresh && priorSnapshot) {
+    const age = Date.now() - (Date.parse(priorSnapshot.fetchedAtUtc) || 0);
+    if (age < ttlMs) {
+      return priorSnapshot;
     }
   }
 
-  if (!params.forceRefresh && inFlightPromise) {
+  if (useSharedMem && !params.forceRefresh && inFlightPromise) {
     return inFlightPromise;
   }
 
   const run = async (): Promise<MarketAnnouncementsResponse> => {
     const window = computeWeekendLookbackWindow(now);
     const lookup = buildScreenerLookup(params.screenerRows);
+    const derivedAsOfDate =
+      params.asOfDate?.trim() ||
+      params.screenerRows.find((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.latestDate))?.latestDate ||
+      toIstDateIso(now);
 
-    const [nseRes, bseRes, rssRes] = await Promise.all([
-      fetchNseMarketAnnouncements(window.fromDate, window.toDate),
-      fetchBseMarketAnnouncements(window.fromDate, window.toDate),
-      fetchBusinessNewsRssItems(),
+    const shortlistSymbols = collectActiveShortlistSymbols({
+      screenerRows: params.screenerRows,
+      swingRadarItems: params.swingRadarItems,
+      logbookRows: params.logbookRows,
+      footprintRecords: params.footprintRecords,
+    });
+    const shortlistSet = new Set(shortlistSymbols);
+
+    const [fallbackRes, bseRes] = await Promise.all([
+      runShortlistAnnouncementFallbackChain({
+        shortlistSymbols,
+        screenerRows: params.screenerRows,
+        asOfDate: derivedAsOfDate,
+        now,
+        lookbackDays: VERIFIED_FILING_RETENTION_DAYS,
+        rootDir: params.rootDir,
+      }),
+      shortlistSet.size > 0
+        ? fetchBseMarketAnnouncements(window.fromDate, window.toDate)
+        : Promise.resolve({ status: 'UNAVAILABLE' as const, rawItems: [], error: null }),
     ]);
+
+    if (shortlistSet.size > 0 && lastBseTransitionStatus !== bseRes.status) {
+      if (bseRes.status === 'UNAVAILABLE') {
+        console.warn(
+          `[market-announcements] BSE transition: ${lastBseTransitionStatus ?? 'INIT'} -> UNAVAILABLE | error=${bseRes.error ?? 'UNAVAILABLE'}`
+        );
+      }
+      lastBseTransitionStatus = bseRes.status;
+    }
 
     const normalized: MarketAnnouncementItem[] = [];
     const dedupeKeys = new Set<string>();
     let filteredNoiseCount = 0;
 
-    const pushAnnouncement = (raw: {
-      source: MarketAnnouncementItem['source'];
-      exchange: MarketAnnouncementItem['exchange'];
-      symbol: string | null;
-      companyName: string;
-      headline: string;
-      detail: string;
-      subjectHint?: string;
-      publishedAt: Date;
-      attachmentUrl?: string | null;
-    }) => {
-      if (!raw.headline || raw.headline.length < 8) return;
-      if (raw.publishedAt.getTime() < window.fromDate.getTime() - 60_000) return;
-
-      const sym = raw.symbol ? raw.symbol.trim().toUpperCase() : null;
-      const row =
-        (sym ? lookup.bySymbol.get(sym) : undefined) ??
-        matchCompanyInHeadline(`${raw.companyName} ${raw.headline}`, lookup);
-
-      const resolvedSymbol = row?.symbol ?? sym;
-      const dedupeKey = `${resolvedSymbol || raw.companyName.toUpperCase().slice(0, 18)}|${raw.headline.toUpperCase().slice(0, 64)}`;
-      if (dedupeKeys.has(dedupeKey)) return;
-      dedupeKeys.add(dedupeKey);
-
-      const cls = classifyCorporateAnnouncement(raw.headline, raw.detail, raw.subjectHint);
+    // 1) Ingest bounded fallback chain results (NSE -> Bulk/Block -> Curated RSS marked verified:false)
+    for (const scItem of fallbackRes.items) {
+      const row = lookup.bySymbol.get(scItem.symbol);
+      const baseItem = structuredCatalystToMarketAnnouncementItem(scItem, row);
+      const cls = classifyCorporateAnnouncement(baseItem.headline, baseItem.detail);
       if (cls.isRoutineCompliance) {
         filteredNoiseCount += 1;
       }
-
-      const isWeekendOrOffMarket = isTimestampWeekendOrOffMarketIst(raw.publishedAt);
-      const decay = computeDecayWeight(raw.publishedAt, now, isWeekendOrOffMarket);
+      const pubDate = scItem.publishedAtUtc ? new Date(scItem.publishedAtUtc) : now;
+      const isWeekendOrOffMarket = isTimestampWeekendOrOffMarketIst(pubDate);
       const pricedIn = evaluatePricedInStatus({
         row,
         isWeekendOrOffMarket,
         sentiment: cls.sentiment,
       });
 
-      const distFromEma21Pct =
-        row?.ema21 && row.ema21 > 0
-          ? Number((((row.closePrice - row.ema21) / row.ema21) * 100).toFixed(2))
-          : null;
-
-      const publishedIso = raw.publishedAt.toISOString();
-      let candidateId = buildUniqueAnnouncementId(raw.exchange, dedupeKey, publishedIso);
-      if (normalized.some((existing) => existing.id === candidateId)) {
-        candidateId = `${candidateId}_${normalized.length}`;
-      }
+      const dedupeKey = `${baseItem.symbol || baseItem.companyName.toUpperCase().slice(0, 18)}|${baseItem.headline.toUpperCase().slice(0, 64)}`;
+      if (dedupeKeys.has(dedupeKey)) continue;
+      dedupeKeys.add(dedupeKey);
 
       normalized.push({
-        id: candidateId,
-        source: raw.source,
-        exchange: raw.exchange,
-        symbol: resolvedSymbol,
-        companyName: row?.companyName || raw.companyName || resolvedSymbol || 'Corporate Filing',
-        sector: row?.providerSector || null,
-        headline: raw.headline.slice(0, 220),
-        detail: raw.detail.slice(0, 360),
-        category: cls.category,
-        sentiment: cls.sentiment,
+        ...baseItem,
+        category: scItem.catalystType === 'BULK_BLOCK_DEAL' ? baseItem.category : cls.category,
+        sentiment: scItem.catalystType === 'BULK_BLOCK_DEAL' ? scItem.polarity : cls.sentiment,
         isRoutineCompliance: cls.isRoutineCompliance,
         isWeekendOrOffMarket,
-        publishedAtUtc: raw.publishedAt.toISOString(),
-        publishedIstLabel: formatIstLabel(raw.publishedAt),
-        eventDecayWeight: decay,
-        materialScore: cls.materialScore,
+        verified: scItem.verified,
+        event_age_hours: scItem.event_age_hours,
+        eventDecayWeight: computeDecayWeight(pubDate, now, isWeekendOrOffMarket),
+        materialScore: scItem.verified ? cls.materialScore : Math.min(cls.materialScore, 70),
         pricedInStatus: pricedIn.status,
-        pricedInNote: pricedIn.note,
-        fridayClosePrice: row?.closePrice ?? null,
-        fridayChangePct: row?.changePct ?? null,
-        distFromEma21Pct,
-        fridayRvol: row?.rvol ?? null,
-        fridayDelivPer: row?.delivPer ?? null,
-        swingTier: row?.swingTier ?? null,
-        liquidityPass: Boolean(row?.liquidityPass),
-        attachmentUrl: raw.attachmentUrl ?? null,
-      });
-    };
-
-    // Parse NSE filings
-    for (const item of nseRes.rawItems.slice(0, 160)) {
-      const symbol = String(item.symbol || '').trim().toUpperCase() || null;
-      const companyName = String(item.sm_name || item.smIndustry || symbol || '').trim();
-      const desc = String(item.desc || item.subject || '').trim();
-      const detail = String(item.attchmntText || item.sm_isin || desc).trim();
-      const headline = desc || detail;
-      const pubDate =
-        parseFlexibleDate(item.an_dt) ||
-        parseFlexibleDate(item.exchdisstime) ||
-        parseFlexibleDate(item.dt) ||
-        now;
-      const attch = item.attchmntFile ? String(item.attchmntFile) : null;
-
-      pushAnnouncement({
-        source: 'NSE_FILING',
-        exchange: 'NSE',
-        symbol,
-        companyName,
-        headline,
-        detail,
-        subjectHint: desc,
-        publishedAt: pubDate,
-        attachmentUrl: attch,
+        pricedInNote: scItem.verified
+          ? pricedIn.note
+          : `${pricedIn.note} (unverified RSS fallback)`,
       });
     }
 
-    // Parse BSE filings
+    // 2) Merge optional BSE corporate filings (strictly shortlist-only & PIT <= asOfDate)
     for (const item of bseRes.rawItems.slice(0, 160)) {
       const companyName = String(item.SLONGNAME || item.COMPANYNAME || '').trim();
       const headline = String(item.HEADLINE || item.NEWSSUB || '').trim();
@@ -911,46 +994,104 @@ export async function getMarketAnnouncementsDashboard(params: {
       const pubDate =
         parseFlexibleDate(item.DT_TM) ||
         parseFlexibleDate(item.NEWS_DT) ||
-        parseFlexibleDate(item.DissemDT) ||
-        now;
+        parseFlexibleDate(item.DissemDT);
+      if (!pubDate || !isPublishedOnOrBeforeAsOfDate(pubDate, derivedAsOfDate)) continue;
+      if (pubDate.getTime() < window.fromDate.getTime() - 60_000) continue;
+
+      const row = matchCompanyInHeadline(`${companyName} ${headline}`, lookup);
+      if (!row || !shortlistSet.has(row.symbol)) continue;
+
+      const dedupeKey = `${row.symbol}|${headline.toUpperCase().slice(0, 64)}`;
+      if (dedupeKeys.has(dedupeKey)) continue;
+      dedupeKeys.add(dedupeKey);
+
+      const cls = classifyCorporateAnnouncement(headline, detail, subcat);
+      if (cls.isRoutineCompliance) {
+        filteredNoiseCount += 1;
+      }
+      const isWeekendOrOffMarket = isTimestampWeekendOrOffMarketIst(pubDate);
+      const decay = computeDecayWeight(pubDate, now, isWeekendOrOffMarket);
+      const pricedIn = evaluatePricedInStatus({
+        row,
+        isWeekendOrOffMarket,
+        sentiment: cls.sentiment,
+      });
+      const distFromEma21Pct =
+        row.ema21 && row.ema21 > 0
+          ? Number((((row.closePrice - row.ema21) / row.ema21) * 100).toFixed(2))
+          : null;
       const attachPath = item.ATTACHMENTNAME ? String(item.ATTACHMENTNAME) : '';
       const attachmentUrl = attachPath
         ? attachPath.startsWith('http')
           ? attachPath
           : `https://www.bseindia.com/xml-data/corpfiling/AttachLive/${attachPath}`
         : null;
+      const publishedIso = pubDate.toISOString();
+      let candidateId = buildUniqueAnnouncementId('BSE', dedupeKey, publishedIso);
+      if (normalized.some((existing) => existing.id === candidateId)) {
+        candidateId = `${candidateId}_${normalized.length}`;
+      }
 
-      pushAnnouncement({
+      normalized.push({
+        id: candidateId,
         source: 'BSE_FILING',
         exchange: 'BSE',
-        symbol: null,
-        companyName,
-        headline,
-        detail,
-        subjectHint: subcat,
-        publishedAt: pubDate,
+        symbol: row.symbol,
+        companyName: row.companyName || companyName || row.symbol,
+        sector: row.providerSector || null,
+        headline: headline.slice(0, 220),
+        detail: detail.slice(0, 360),
+        category: cls.category,
+        sentiment: cls.sentiment,
+        isRoutineCompliance: cls.isRoutineCompliance,
+        isWeekendOrOffMarket,
+        publishedAtUtc: publishedIso,
+        publishedIstLabel: formatIstLabel(pubDate),
+        verified: true,
+        event_age_hours: computeEventAgeHours(pubDate, now),
+        eventDecayWeight: decay,
+        materialScore: cls.materialScore,
+        pricedInStatus: pricedIn.status,
+        pricedInNote: pricedIn.note,
+        fridayClosePrice: row.closePrice ?? null,
+        fridayChangePct: row.changePct ?? null,
+        distFromEma21Pct,
+        fridayRvol: row.rvol ?? null,
+        fridayDelivPer: row.delivPer ?? null,
+        swingTier: row.swingTier ?? null,
+        liquidityPass: Boolean(row.liquidityPass),
         attachmentUrl,
       });
     }
 
-    // Parse RSS headlines matched against Indian listed universe
-    for (const rssItem of rssRes.items) {
-      const matched = matchCompanyInHeadline(rssItem.title, lookup);
-      if (!matched) continue;
-      pushAnnouncement({
-        source: 'RSS_NEWS',
-        exchange: 'NEWS',
-        symbol: matched.symbol,
-        companyName: matched.companyName || matched.symbol,
-        headline: rssItem.title,
-        detail: `${rssItem.source} market update`,
-        publishedAt: rssItem.pubDate ?? now,
-        attachmentUrl: rssItem.url || null,
-      });
+    // 3) Preserve prior PIT-safe verified NSE/BSE filings on outage (marked stale; live status stays UNAVAILABLE)
+    const nseOk = fallbackRes.sourceMeta.nseAnnouncementsStatus === 'OK';
+    const bseOk = bseRes.status === 'OK';
+    const retentionStartMs = Math.min(
+      window.fromDate.getTime(),
+      now.getTime() - VERIFIED_FILING_RETENTION_DAYS * 86_400_000
+    );
+    const { preservedItems, lastGoodAt } = preservePriorVerifiedFilings({
+      priorSnapshot,
+      currentItems: normalized,
+      dedupeKeys,
+      asOfDate: derivedAsOfDate,
+      retentionStartMs,
+      nseOk,
+      bseOk,
+      now,
+    });
+    for (const preserved of preservedItems) {
+      normalized.push(preserved);
     }
 
-    // Sort: material catalysts first, then off-market/weekend priority, then most recent timestamp
     normalized.sort((a, b) => {
+      if (Boolean(a.verified) !== Boolean(b.verified)) {
+        return a.verified ? -1 : 1;
+      }
+      if (Boolean(a.stale) !== Boolean(b.stale)) {
+        return a.stale ? 1 : -1;
+      }
       if (a.isRoutineCompliance !== b.isRoutineCompliance) {
         return a.isRoutineCompliance ? 1 : -1;
       }
@@ -967,34 +1108,61 @@ export async function getMarketAnnouncementsDashboard(params: {
       screenerRows: params.screenerRows,
     });
 
+    const nseCount = normalized.filter((x) => x.source === 'NSE_FILING').length;
+    const bulkCount = normalized.filter((x) => x.source === 'BULK_BLOCK_CACHE').length;
+    const bseCount = normalized.filter((x) => x.source === 'BSE_FILING').length;
+    const rssCount = normalized.filter((x) => x.source === 'RSS_NEWS').length;
+    const preservedVerifiedCount = preservedItems.length;
+
     const sourceStatuses: MarketAnnouncementsResponse['sources'] = [
       {
         name: 'NSE Corporate Filings',
-        status: nseRes.status,
-        count: normalized.filter((x) => x.source === 'NSE_FILING').length,
+        status: nseOk ? 'OK' : 'UNAVAILABLE',
+        count: nseCount,
+      },
+      {
+        name: 'Bulk/Block Cache (Shortlist)',
+        status: bulkCount > 0 ? 'OK' : 'UNAVAILABLE',
+        count: bulkCount,
       },
       {
         name: 'BSE Corporate Filings',
         status: bseRes.status,
-        count: normalized.filter((x) => x.source === 'BSE_FILING').length,
+        count: bseCount,
       },
       {
         name: 'Financial News RSS',
-        status: rssRes.status,
-        count: normalized.filter((x) => x.source === 'RSS_NEWS').length,
+        status: rssCount > 0 ? 'OK' : 'UNAVAILABLE',
+        count: rssCount,
       },
     ];
 
     const anySourceOk = sourceStatuses.some((s) => s.status === 'OK');
-    const allSourcesOk = sourceStatuses.every((s) => s.status === 'OK');
-    const status: MarketAnnouncementsResponse['status'] = !anySourceOk
+    const available = anySourceOk || preservedVerifiedCount > 0;
+    const status: MarketAnnouncementsResponse['status'] = !available
       ? 'DATA NOT AVAILABLE'
-      : allSourcesOk
+      : nseOk
         ? 'OK'
         : 'PARTIAL';
 
+    const sourceMeta: AnnouncementSourceMeta = {
+      ...fallbackRes.sourceMeta,
+      asOfDate: derivedAsOfDate,
+      shortlistCount: shortlistSymbols.length,
+      nseLastError: nseOk ? null : (fallbackRes.sourceMeta.nseLastError ?? null),
+      bseLastError: bseOk ? null : (bseRes.error ?? null),
+      consecutiveFailures: fallbackRes.sourceMeta.consecutiveFailures ?? 0,
+      lastGoodAt,
+      preservedVerifiedCount,
+    };
+
+    const preservedNote =
+      preservedVerifiedCount > 0
+        ? ` Preserved ${preservedVerifiedCount} stale verified filing(s) from ${lastGoodAt ?? 'prior cache'}.`
+        : '';
+
     const payload: MarketAnnouncementsResponse = {
-      available: anySourceOk,
+      available,
       status,
       sessionWindow: window.sessionWindow,
       windowLabel: window.windowLabel,
@@ -1005,22 +1173,32 @@ export async function getMarketAnnouncementsDashboard(params: {
       materialCount: materialItems.length,
       filteredNoiseCount,
       sources: sourceStatuses,
+      sourceMeta,
       items: normalized.slice(0, 120),
       sectorCatalysts,
-      note: !anySourceOk
-        ? 'DATA NOT AVAILABLE (NSE/BSE announcement endpoints and RSS feeds unreachable)'
-        : `${materialItems.length} material catalyst(s) captured (${weekendCount} weekend/off-market); ${filteredNoiseCount} routine compliance filing(s) filtered.`,
+      note: !available
+        ? 'DATA NOT AVAILABLE (NSE/BSE announcement endpoints and fallback caches returned no shortlist matches)'
+        : `${materialItems.length} shortlist catalyst(s) captured (${bulkCount} bulk/block, ${rssCount} unverified RSS fallback); NSE filings: ${sourceMeta.nseAnnouncementsStatus}.${preservedNote}`,
     };
 
     try {
-      atomicWriteJsonSync(getCacheFilePath(params.rootDir), payload);
+      atomicWriteJsonSync(getCacheFilePath(params.rootDir), payload, {
+        pretty: true,
+        preserveBackup: false,
+      });
     } catch {
       // Cache persistence error is non-fatal
     }
 
-    memoryCache = { fetchedAtMs: Date.now(), data: payload };
+    if (useSharedMem) {
+      memoryCache = { fetchedAtMs: Date.now(), data: payload };
+    }
     return payload;
   };
+
+  if (!useSharedMem) {
+    return run();
+  }
 
   inFlightPromise = run().finally(() => {
     inFlightPromise = null;

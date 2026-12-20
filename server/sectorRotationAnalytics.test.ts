@@ -4,6 +4,7 @@ import {
   classifyRrgQuadrant,
   enrichSectorSentimentWithRrgAndFlow,
   mapSectorToNseIndex,
+  reconcileSectorRegimeWithRrg,
 } from './sectorRotationAnalytics.ts';
 import type {
   DailyBhavRow,
@@ -340,3 +341,60 @@ test('enrichSectorSentimentWithRrgAndFlow fails closed on missing Nifty sessions
   assert.equal(conflict[0].turnoverSharePct, null); // universe coverage falls below five
   assert.equal(conflict[0].rrgQuadrant, undefined);
 });
+
+test('reconcileSectorRegimeWithRrg demotes Metals & Mining mismatch and keeps score/regime aligned', () => {
+  // Exact Metals & Mining contradiction: score 65 / LEADING vs IMPROVING (rsRatio 99, 1M -6.8%, EMA44 33.3%)
+  const metals = reconcileSectorRegimeWithRrg({
+    ...makeSectorSummary('Metals & Mining', 65, 1.2, 'LEADING'),
+    rrgQuadrant: 'IMPROVING',
+    rsRatio: 99,
+    rsMomentum: 112.85,
+    sectorReturn1mPct: -6.8,
+    aboveEma44Pct: 33.3,
+  });
+  assert.equal(metals.regime, 'NEUTRAL');
+  assert.equal(metals.rotationScore, 49);
+  assert.equal(metals.rawRegime, 'LEADING');
+  assert.equal(metals.rawRotationScore, 65);
+  assert.equal(metals.regimeGuardrailFlag, 'RRG_MISMATCH_DEMOTED_IMPROVING_WATCH');
+
+  // IMPROVING with healthy breadth & 1M return -> capped to IMPROVING (<= 59)
+  const improvingWatch = reconcileSectorRegimeWithRrg({
+    ...makeSectorSummary('Auto', 66, 1.5, 'LEADING'),
+    rrgQuadrant: 'IMPROVING',
+    rsRatio: 98.5,
+    rsMomentum: 104,
+    sectorReturn1mPct: 1.4,
+    aboveEma44Pct: 60,
+  });
+  assert.equal(improvingWatch.regime, 'IMPROVING');
+  assert.equal(improvingWatch.rotationScore, 59);
+  assert.equal(improvingWatch.regimeGuardrailFlag, 'RRG_IMPROVING_WATCH_CAP');
+
+  // LAGGING cannot stay LEADING or IMPROVING
+  const laggingCap = reconcileSectorRegimeWithRrg({
+    ...makeSectorSummary('Media', 62, 0.2, 'LEADING'),
+    rrgQuadrant: 'LAGGING',
+    rsRatio: 95,
+    rsMomentum: 94,
+    sectorReturn1mPct: -7.5,
+    aboveEma44Pct: 25,
+  });
+  assert.equal(laggingCap.regime, 'LAGGING');
+  assert.equal(laggingCap.rotationScore, 41);
+  assert.equal(laggingCap.regimeGuardrailFlag, 'RRG_LAGGING_CAP');
+
+  // Genuine LEADING sector passes through untouched
+  const healthyLeader = reconcileSectorRegimeWithRrg({
+    ...makeSectorSummary('Pharma', 74, 2.0, 'LEADING'),
+    rrgQuadrant: 'LEADING',
+    rsRatio: 103.5,
+    rsMomentum: 104.2,
+    sectorReturn1mPct: 4.5,
+    aboveEma44Pct: 72,
+  });
+  assert.equal(healthyLeader.regime, 'LEADING');
+  assert.equal(healthyLeader.rotationScore, 74);
+  assert.equal(healthyLeader.regimeGuardrailFlag, null);
+});
+
