@@ -3897,3 +3897,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Current parser uses a narrow common tag/namespace set and does not route by taxonomy family. Bank/NBFC/insurer statements must not be forced through non-financial Sales/Operating Profit/OPM mappings. Add sector-family routing only after the matching official taxonomy and real filing XML are inspected; otherwise keep unsupported metrics null.
 - NSE's taxonomy ZIP link could not be opened by the available retrieval route, so detailed taxonomy elements remain unverified. Official index: https://www.nseindia.in/static/companies-listing/xbrl-information.
 - No code, tests, fixtures or cache changed. Module 27 remains open pending actual BSE response and NSE filing XML + matching taxonomy capture.
+
+
+### Module 27 — third-party NSE XBRL parser lead review (2026-12-21)
+
+- Reviewed `jugaad-xbrl` 0.6.0 PyPI documentation as an independent reference lead. It claims six Integrated Filing formats, quarter/YTD periods, raw facts with context/unit, and separate standalone/consolidated parsing.
+- Its own limitations: Other-than-Bank canonical mapping unverified due missing sample filing; taxonomy lag (live filings 2026-01-31 vs published NSE ZIP 2025-01-31); declared "YOLO LICENSE" requires legal compatibility review before any reuse.
+- Use only as a mapping/test-design reference until compared with actual official filing XML and taxonomy. No production dependency or parser logic adopted.
+- No code, tests, fixtures, cache or scanner rules changed. Module 27 remains open; actual BSE response and NSE XML + taxonomy still required.
+- Reference: https://pypi.org/project/jugaad-xbrl/.
