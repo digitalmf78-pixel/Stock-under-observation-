@@ -10,6 +10,7 @@ import {
   DEFAULT_LIQUID_MIN_TURNOVER_CR,
   fetchScreenerBulkScreenSeed,
   syncOfficialResultCalendarBatch,
+  updateVaultSyncMeta,
 } from '../server/fundamentalVault.ts';
 
 function parseNumericFlag(args: string[], prefix: string, fallback: number): number {
@@ -141,6 +142,7 @@ async function main(): Promise<void> {
       }
       deepBatchSummary = { targetsRequested: targets.length, succeeded, failed };
       await pipeline.refreshFundamentalsAndCatalystsAsync();
+      await updateVaultSyncMeta({ lastDeepVaultSyncAtUtc: new Date().toISOString() });
     } else {
       deepBatchSummary = { targetsRequested: 0, candidateCount: candidates.length, message: 'No liquid vault targets currently require deep refresh.' };
     }
