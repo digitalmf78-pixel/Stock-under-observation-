@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-19T18:42:12.446Z",
+  "fetchedAtUtc": "2026-12-21T22:11:53.123Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,7 +8,7 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2658,
+    "equity": 2657,
     "etf": 369,
     "reit": 3,
     "invit": 5
@@ -262,7 +262,7 @@
     {
       "symbol": "ABMINTLLTD",
       "companyName": "ABM International Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE251C01025",
       "instrumentType": "EQUITY"
     },
@@ -584,7 +584,7 @@
     {
       "symbol": "AERONEU",
       "companyName": "Aeroflex Neu Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE035801013",
       "instrumentType": "EQUITY"
     },
@@ -1074,7 +1074,7 @@
     {
       "symbol": "AMDIND",
       "companyName": "AMD Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE005I01014",
       "instrumentType": "EQUITY"
     },
@@ -1158,7 +1158,7 @@
     {
       "symbol": "ANMOL",
       "companyName": "Anmol India Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE02AR01019",
       "instrumentType": "EQUITY"
     },
@@ -3608,7 +3608,7 @@
     {
       "symbol": "CFEL",
       "companyName": "Confidence Futuristic Energetech Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE700F01024",
       "instrumentType": "EQUITY"
     },
@@ -4490,7 +4490,7 @@
     {
       "symbol": "DEEP",
       "companyName": "Deep Polymers Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE00IY01012",
       "instrumentType": "EQUITY"
     },
@@ -6870,7 +6870,7 @@
     {
       "symbol": "GRADIENTE",
       "companyName": "Gradiente Infotainment Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE361K01017",
       "instrumentType": "EQUITY"
     },
@@ -6912,7 +6912,7 @@
     {
       "symbol": "GRAVISSHO",
       "companyName": "Graviss Hospitality Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE214F01026",
       "instrumentType": "EQUITY"
     },
@@ -8020,13 +8020,6 @@
       "companyName": "Hi-Tech Pipes Limited",
       "series": "EQ",
       "isin": "INE106T01025",
-      "instrumentType": "EQUITY"
-    },
-    {
-      "symbol": "HITECHCORP",
-      "companyName": "Hitech Corporation Limited",
-      "series": "BE",
-      "isin": "INE120D01012",
       "instrumentType": "EQUITY"
     },
     {
@@ -10496,7 +10489,7 @@
     {
       "symbol": "KSR",
       "companyName": "KSR Footwear Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE1SPP01016",
       "instrumentType": "EQUITY"
     },
@@ -10531,7 +10524,7 @@
     {
       "symbol": "LADDERUP",
       "companyName": "Ladderup Finance Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE519D01015",
       "instrumentType": "EQUITY"
     },
@@ -11630,7 +11623,7 @@
     {
       "symbol": "MATANGI",
       "companyName": "Matangi Rubber Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE1DHT01017",
       "instrumentType": "EQUITY"
     },
@@ -11770,7 +11763,7 @@
     {
       "symbol": "MEDICAMEQ",
       "companyName": "Medicamen Biotech Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE646B01010",
       "instrumentType": "EQUITY"
     },
@@ -12827,7 +12820,7 @@
     {
       "symbol": "MUKKA",
       "companyName": "Mukka Proteins Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE0CG401037",
       "instrumentType": "EQUITY"
     },
@@ -14444,7 +14437,7 @@
     {
       "symbol": "PERMAGN",
       "companyName": "Permanent Magnets Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE418E01018",
       "instrumentType": "EQUITY"
     },
@@ -15347,7 +15340,7 @@
     {
       "symbol": "RADHIKAJWE",
       "companyName": "Radhika Jeweltech Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE583V01021",
       "instrumentType": "EQUITY"
     },
@@ -17146,7 +17139,7 @@
     {
       "symbol": "SHEKHAWATI",
       "companyName": "Shekhawati Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE268L01046",
       "instrumentType": "EQUITY"
     },
@@ -17475,7 +17468,7 @@
     {
       "symbol": "SIKKO",
       "companyName": "Sikko Industries Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE112X01025",
       "instrumentType": "EQUITY"
     },
@@ -18371,7 +18364,7 @@
     {
       "symbol": "SUMEETINDS",
       "companyName": "Sumeet Industries Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE235C01036",
       "instrumentType": "EQUITY"
     },
@@ -19099,7 +19092,7 @@
     {
       "symbol": "TECILCHEM",
       "companyName": "TECIL Chemicals and Hydro Power Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE014B01011",
       "instrumentType": "EQUITY"
     },
@@ -20527,7 +20520,7 @@
     {
       "symbol": "VINYLINDIA",
       "companyName": "Vinyl Chemicals (India) Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE250B01029",
       "instrumentType": "EQUITY"
     },
