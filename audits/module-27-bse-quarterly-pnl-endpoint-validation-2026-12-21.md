@@ -116,3 +116,26 @@ Implementation gates updated:
 Official source: https://www.nseindia.in/static/companies-listing/xbrl-information (NSE XBRL Information / Taxonomy Archives; page indicates update 25-Nov-2026).
 
 Disposition: taxonomy segmentation is now verified at the official index level, but detailed taxonomy schemas and actual filing XML remain uninspected. No production code, tests, fixtures or cache data changed in this step.
+
+
+## Third-party NSE Integrated Filing parser lead review (2026-12-21)
+
+Reviewed PyPI metadata and project documentation for `jugaad-xbrl` 0.6.0 (released 2026-11-11) as a possible reference implementation, not as an authoritative data source.
+
+What the project claims:
+- It parses NSE Integrated Filing - Financials XML and recognizes six filing families: Ind AS, NBFC (Ind AS), Banking, Life Insurance, General Insurance and Other-than-Bank.
+- It retains raw facts with context and unit metadata, exposes quarter/YTD periods, and offers canonical cross-format fields. It explicitly says standalone and consolidated are separate filings and should be parsed separately.
+- It reports absolute-rupee monetary values and EPS in rupees/share.
+
+Important limitations disclosed by the project itself:
+- The `other_than_bank` canonical mapping is unverified because the maintainer had no sample filing for it.
+- The project notes live filings use a 2026-01-31 taxonomy while NSE publishes 2025-01-31 taxonomy ZIPs, so some concepts may be unlabelled.
+- The published package declares a non-standard "YOLO LICENSE"; do not copy/vendor/depend on it without a separate license compatibility review.
+- This is an independent third-party implementation, not an NSE/SEBI-endorsed parser. Its mapping claims require validation against actual official filing XML and matching taxonomy.
+
+Audit disposition:
+- This is a stronger research lead than the earlier narrow `nse-xbrl` project because it explicitly models multiple sector filing formats and quarter vs YTD. It may guide a test matrix or mapping comparison only.
+- Do not import its canonical values, unit conversion assumptions, or formulas into production until inspected against real official filings for each sector and tested for context duration, units, basis, revisions, and taxonomy version.
+- No production code, tests, fixtures, cache, scanner rules or dependencies changed in this review. Module 27 remains blocked on obtaining actual BSE response and NSE filing XML + matching taxonomy; no CI/PR/merge claimed.
+
+Reference reviewed: https://pypi.org/project/jugaad-xbrl/ (version 0.6.0; project documentation and declared limitations).
