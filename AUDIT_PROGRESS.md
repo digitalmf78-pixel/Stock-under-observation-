@@ -3838,11 +3838,20 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Default raised to ₹5 Cr. Explicit overrides remain supported; regression tests verify ₹4.9 Cr excluded by default, ₹5 Cr included, and explicit ₹3 Cr override still works.
 - Scanner liquidity tiers and all stock-selection rules unchanged.
 
-## Module 25 — Fundamental deep-refresh capacity and fairness (IN PROGRESS)
+## Module 25 — Fundamental deep-refresh capacity and fairness (CLOSED — PR #133 merged 2026-12-21)
 
 - Confirmed scheduled weekly deep refresh default 60, weekday shortlist 12, script fallback 40, and API route per-request cap 250. The 500-row Screener bulk seed is shallow secondary data, not official quarterly deep refresh.
-- Confirmed weekly deep selection had no durable per-symbol attempt checkpoint; it always selected the highest-turnover pending names first. Repeated failures could keep those names at the front and delay untouched eligible names. The lastDeepVaultSyncAtUtc metadata field was never updated by the deep refresh paths.
-- Remediation branch `fix/module-25-fundamental-deep-refresh-queue`: durable attempt timestamps, never-attempted-first/oldest-attempted-next selection, 25-symbol persisted checkpoints in both scheduled script and API route, and deep-sync timestamp updates.
-- Added focused tests for fair ordering, rotation/retry and checkpoint persistence. Exact-head CI and merge are still pending.
+- Added durable per-symbol deep-attempt timestamps, untouched-first/oldest-attempted-next selection, 25-symbol persisted checkpoints in the weekly script and API route, and deep-sync timestamp updates.
+- Focused tests, independent builds, full unit/regression tests and Module 12 Frozen Replay all passed. PR #133 squash-merged to main at `1b43259a27750690183adc336719d383893a2d8a`.
 - The configured 60/12/250 limits remain unchanged pending a measured runtime/rate-limit trial before increasing the weekly target toward 500.
 - No scanner rules, formulas, scoring, T1/T2/T3, Delivery A/B, risk vetoes, liquidity tiers or trading limits changed.
+
+## Module 26 — Official quarterly P&L coverage (AUDIT COMPLETE — REMEDIATION DESIGN REQUIRED)
+
+- Main cache snapshot: 897 symbol records; 314 have at least 3 complete five-metric quarter rows; 309 have at least 4; 583 have no quarterlyHistory. All 314 existing quarterlyHistory rows are labelled Screener.in (Secondary).
+- BSE TabResults parser currently extracts EPS only. NSE XBRL parsed quarter model contains revenue and profit only; it does not build 3–4 quarterly rows with Sales, Operating Profit, OPM, PAT and EPS.
+- fetchTrustedIndianFundamentals() sources quarterlyHistory from Screener, or preserves same-basis prior history; official EPS/growth/annual evidence on a profile does not mean the five-metric quarterly history is official.
+- Audit note: audits/module-26-official-quarterly-pnl-coverage-2026-12-21.md.
+- Next: implement real filing-backed quarter history and per-metric provenance using verified BSE rows first, NSE XBRL fallback, Screener secondary only. Add real-format fixtures and tests. No scanner rules changed.
+
+- Additional candidate identified: BSE `Corp_detailedResult_Transpose_ng` provides a per-quarter detailed result response; integration remains pending live format/unit/basis validation and locally authored fixtures.
