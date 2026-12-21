@@ -153,6 +153,22 @@ describe('Phase 2: Strong Fundamental Vault, Bank/NBFC Gate & Official Calendar'
     );
   });
 
+  it('defaults the Fundamental Vault liquidity universe to >= ₹5 Cr while preserving explicit overrides', () => {
+    const rows = [
+      makeScreenerRow({ symbol: 'BELOW5', avgTurnover20DCr: 4.9 }),
+      makeScreenerRow({ symbol: 'AT5', avgTurnover20DCr: 5 }),
+    ];
+
+    assert.deepEqual(
+      selectLiquidSwingUniverse(rows).map((row) => row.symbol),
+      ['AT5']
+    );
+    assert.deepEqual(
+      selectLiquidSwingUniverse(rows, { minAvgTurnoverCr: 3 }).map((row) => row.symbol),
+      ['AT5', 'BELOW5']
+    );
+  });
+
   it('exempts Banks & NBFCs from D/E & ROCE while keeping Financial Software strictly Non-Financial', () => {
     assert.equal(
       isFinancialSectorProfile({ symbol: 'HDFCBANK', providerSector: 'Financial Services' }).isFinancial,
