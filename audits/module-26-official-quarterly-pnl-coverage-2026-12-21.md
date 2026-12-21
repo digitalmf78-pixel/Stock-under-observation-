@@ -40,3 +40,9 @@ Critical for the user's requirement: the application can display a profile as ha
 ## Scope protection
 
 No code, source precedence, scanner rules, stock-selection thresholds, T1/T2/T3, Delivery A/B, scoring, liquidity filters or trading formulas were changed in this audit-only module. The next implementation must not label a mixed/secondary quarter as official.
+## Additional BSE endpoint discovery (candidate; not yet integrated)
+
+- The current app's `TabResults_New` call is not the only BSE results endpoint. BSE's `Corp_detailedResult_Transpose_ng` accepts a BSE scrip code and quarter ID and returns a `table1` containing period metadata (`Date Begin`, `Date End`, `Type`) plus detailed P&L rows.
+- A public third-party wrapper documents probing quarter IDs and extracting Sales, expense components, PBT, PAT and EPS from this endpoint; its recorded fixtures demonstrate the response shape. This is independent corroboration of a candidate endpoint, not an official BSE API contract or a guarantee of current availability.
+- Next implementation should call this endpoint with controlled rate limits, probe a bounded set of recent quarter IDs, validate actual response rows/units/basis against current BSE filings, and add locally authored sanitized fixtures before using it in production.
+- Do not label derived operating profit or OPM as directly reported. Only derive them when the full required expense components and accounting format are verified; financial companies and unsupported formats must retain nulls or use a separate mapping.
