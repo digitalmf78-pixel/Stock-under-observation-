@@ -3871,3 +3871,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Existing fixtures/tests do not prove complete five-metric quarterly history with per-quarter provenance.
 - Added this evidence to `audits/module-27-bse-quarterly-pnl-endpoint-validation-2026-12-21.md`.
 - No production code, cache data, scanner rules or fixtures changed; no tests run. Module 27 remains blocked on actual BSE response capture and complete verified NSE quarterly tag/unit/basis mapping.
+
+
+### Module 27 — NSE XBRL unit/context and test-coverage audit
+
+- Existing XBRL tests cover growth, PAT-only contexts, namespace recognition, paired filing/basis/date/INR checks, annual ROCE, numeric scale/sign and nil handling. The full five-metric quarter fixture found is Screener HTML, not official NSE XBRL.
+- Identified a parser validation gap: shared context maps for EPS/Revenue/PAT do not validate `unitRef`. Current quarter Revenue/PAT snapshot separately requires exact INR, but growth calculations and EPS selection use unit-agnostic maps. Tests do not currently prove rejection of missing/wrong units for these values.
+- New NSE quarter-history ingestion must validate symbol, context duration, unit, basis, period and filing provenance per metric; cumulative half-year/year-to-date facts must not be mistaken for discrete quarters.
+- Detailed findings and required test matrix recorded in `audits/module-27-bse-quarterly-pnl-endpoint-validation-2026-12-21.md`.
+- Documentation-only: no production code, tests, cache data or scanner rules changed; no tests run. Module 27 remains blocked on actual BSE response capture and verified official fact mappings.
