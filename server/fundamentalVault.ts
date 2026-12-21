@@ -49,7 +49,7 @@ import type {
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export const DEFAULT_LIQUID_MIN_TURNOVER_CR = 3.0;
+export const DEFAULT_LIQUID_MIN_TURNOVER_CR = 5.0;
 export const DEFAULT_LIQUID_MIN_CLOSE_PRICE = 20;
 export const DEFAULT_SCREENER_BULK_SCREEN_URLS = [
   'https://www.screener.in/screens/357649/all-stocks/',
@@ -92,7 +92,7 @@ export function loadNseSecurityMasterMap(
 }
 
 /**
- * Selects real, liquid NSE Equity (`EQ`) swing candidates (`20D Avg Turnover >= ₹3 Cr`)
+ * Selects real, liquid NSE Equity (`EQ`) swing candidates (`20D Avg Turnover >= ₹5 Cr`)
  * out of the full Bhavcopy universe, reducing ~2,650+ symbols down to ~450–600 actionable stocks.
  */
 export function selectLiquidSwingUniverse(
