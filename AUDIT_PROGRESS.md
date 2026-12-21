@@ -3880,3 +3880,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - New NSE quarter-history ingestion must validate symbol, context duration, unit, basis, period and filing provenance per metric; cumulative half-year/year-to-date facts must not be mistaken for discrete quarters.
 - Detailed findings and required test matrix recorded in `audits/module-27-bse-quarterly-pnl-endpoint-validation-2026-12-21.md`.
 - Documentation-only: no production code, tests, cache data or scanner rules changed; no tests run. Module 27 remains blocked on actual BSE response capture and verified official fact mappings.
+
+
+### Module 27 — official NSE filing-index metadata review (2026-12-21)
+
+- Reviewed NSE's public Financial Results integrated filing index. It exposes quarter end, submission type, audited/unaudited flag, standalone/consolidated basis, XBRL link, broadcast/revised timestamps and revision remarks.
+- NSE's XBRL information page lists separate Financial Results taxonomies, including Ind AS and other-than-banks, and explains that companies can download XBRL files. The index is suitable for official filing discovery and metadata provenance; it is not itself the P&L fact payload.
+- Future parser must preserve filing URL, period, basis, submission/revision identity and timestamps, then validate XML contexts, units, discrete-quarter vs YTD duration, and metric mappings. Never combine bases or silently select an unverified revision.
+- Official references: https://www.nseindia.in/companies-listing/corporate-integrated-filing ; https://www.nseindia.in/static/companies-listing/xbrl-information.
+- No actual XML was captured; no production code, tests, fixtures or cache changed. Module 27 remains in progress; no CI, PR or merge claimed.
