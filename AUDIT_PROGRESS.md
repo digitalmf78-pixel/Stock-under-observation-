@@ -3862,3 +3862,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Attempted live BSE `Corp_detailedResult_Transpose_ng` retrieval for a sample scrip/quarter; the available retrieval route returned no JSON payload. Schema, units, period metadata and basis vocabulary therefore remain unverified.
 - Recorded evidence and implementation gates in `audits/module-27-bse-quarterly-pnl-endpoint-validation-2026-12-21.md`.
 - No production code or parser changes; no fabricated fixtures; no tests claimed. Next step requires a captured actual BSE response, then sanitized fixtures and parser tests. No scanner rules changed.
+
+
+### Module 27 — NSE XBRL fallback parser audit continuation
+
+- Read-only inspection of `server/indianFundamentals.ts` and `server/indianFundamentalsXbrl.test.ts` confirms the NSE quarterly model is only Revenue + PAT for growth; EPS is parsed separately for current/prior periods. The parser does not emit four-quarter, five-metric quarterly history.
+- `ProfitBeforeTax` and `FinanceCosts` are read for interest-coverage fallback, not for quarterly Operating Profit/OPM. No formula inferred or adopted.
+- Existing fixtures/tests do not prove complete five-metric quarterly history with per-quarter provenance.
+- Added this evidence to `audits/module-27-bse-quarterly-pnl-endpoint-validation-2026-12-21.md`.
+- No production code, cache data, scanner rules or fixtures changed; no tests run. Module 27 remains blocked on actual BSE response capture and complete verified NSE quarterly tag/unit/basis mapping.
