@@ -3853,3 +3853,5 @@ Reviewed the current server/client sync contract after the isolated regression r
 - fetchTrustedIndianFundamentals() sources quarterlyHistory from Screener, or preserves same-basis prior history; official EPS/growth/annual evidence on a profile does not mean the five-metric quarterly history is official.
 - Audit note: audits/module-26-official-quarterly-pnl-coverage-2026-12-21.md.
 - Next: implement real filing-backed quarter history and per-metric provenance using verified BSE rows first, NSE XBRL fallback, Screener secondary only. Add real-format fixtures and tests. No scanner rules changed.
+
+- Additional candidate identified: BSE `Corp_detailedResult_Transpose_ng` provides a per-quarter detailed result response; integration remains pending live format/unit/basis validation and locally authored fixtures.
