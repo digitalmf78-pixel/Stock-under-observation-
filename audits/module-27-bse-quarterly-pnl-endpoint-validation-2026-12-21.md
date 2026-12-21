@@ -77,3 +77,15 @@ Disposition: audit/test gap documented only. No production source, tests, cache 
 
 ## Status
 BLOCKED ON LIVE RESPONSE CAPTURE. No tests run because no implementation change was made. No scanner rules changed.
+
+
+## Official NSE filing-index metadata validation (2026-12-21)
+
+Reviewed NSE's public Corporate Integrated Filing — Financials page and XBRL filing-information page:
+- The financial filing index exposes company/symbol, quarter ending, type of submission, audited/unaudited status, consolidated/standalone basis, XBRL link, broadcast date/time, revised date/time and revision remarks.
+- NSE's XBRL information page states that companies can download XBRL files for filings and that the Financial Results — Ind AS Integrated Filing taxonomy and other-than-banks taxonomy are published separately. The filing page therefore provides a viable official discovery/index route for candidate filing URLs and metadata, subject to verifying the actual link response.
+- The public index metadata is not itself the five-metric P&L payload. It can support filing discovery, period/basis/revision selection and provenance, but the downloaded XBRL instance still needs fact/context/unit validation and line-item mapping.
+- Implementation requirement refined: retain the exact filing-index metadata and XBRL URL with every parsed quarter; do not mix standalone/consolidated or original/revised submissions; use the revised filing only when its identity, timestamp and period are verified. Verify whether quarter filing values are discrete-quarter or year-to-date before treating them as quarterly observations.
+- Official references reviewed: https://www.nseindia.in/companies-listing/corporate-integrated-filing and https://www.nseindia.in/static/companies-listing/xbrl-information.
+
+Disposition: discovery/index metadata is better specified by NSE's public page, but no actual filing XML was captured in this step. No parser implementation or fixture was added; the five-metric ingestion blocker remains open.
