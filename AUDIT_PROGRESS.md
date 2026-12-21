@@ -3855,3 +3855,10 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Next: implement real filing-backed quarter history and per-metric provenance using verified BSE rows first, NSE XBRL fallback, Screener secondary only. Add real-format fixtures and tests. No scanner rules changed.
 
 - Additional candidate identified: BSE `Corp_detailedResult_Transpose_ng` provides a per-quarter detailed result response; integration remains pending live format/unit/basis validation and locally authored fixtures.
+
+## Module 27 — BSE quarterly P&L endpoint validation (IN PROGRESS — LIVE RESPONSE BLOCKED)
+
+- Rechecked current source: BSE fetcher still extracts EPS from `TabResults_New`; NSE XBRL quarter model still contains only revenue and profit; the five-metric quarter interface exists but is not populated from official full P&L.
+- Attempted live BSE `Corp_detailedResult_Transpose_ng` retrieval for a sample scrip/quarter; the available retrieval route returned no JSON payload. Schema, units, period metadata and basis vocabulary therefore remain unverified.
+- Recorded evidence and implementation gates in `audits/module-27-bse-quarterly-pnl-endpoint-validation-2026-12-21.md`.
+- No production code or parser changes; no fabricated fixtures; no tests claimed. Next step requires a captured actual BSE response, then sanitized fixtures and parser tests. No scanner rules changed.
