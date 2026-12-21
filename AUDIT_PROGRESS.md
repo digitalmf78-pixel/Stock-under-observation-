@@ -3829,3 +3829,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Status remains IN_PROGRESS pending full V3 replay with frozen external dependencies, authenticated Reload correlation, archive outcome and deployment verification. No change to the four-of-seven requirement.
 - Local cutoff verification used the pre-enrichment parser and the unmodified repository input bundle `80e8d2a630bc42e57fbdb04b8edd6403493ebec6281e5f66a559e8b4b7aca9c3`. Selected and mixed runs each repeated identically, with 218 sessions ending 2026-12-11, 2,415 symbols, 1,168 liquid and zero fundamental qualifiers. No AF_INET calls appeared under strace with socket creation denied. Ranking comparison is INCONCLUSIVE_EMPTY_POOL.
 - PR #127 initial CI exposed a compatibility issue with legacy KNOWN annual filings on nsearchives.nseindia.com. The correction retains those dated annual filings while keeping verified prior-year pairing strict. Exchange coverage and XBRL tests passed locally (10/10).
+
+
+## Module 24 — Fundamental Vault liquidity floor
+
+- Finding confirmed on main `0039f2be1b76e575a6543813795f87638ef12365`: the default Fundamental Vault selector used a ₹3 Cr 20-day average turnover floor, below the user's stated ₹5 Cr minimum. The default flows through summary and sync/target eligibility when no override is supplied.
+- Fix branch: `fix/module-24-fundamental-vault-5cr-liquidity`. Default raised to ₹5 Cr; explicit caller overrides remain supported.
+- Added regression coverage proving ₹4.9 Cr is excluded by default, ₹5 Cr is included, and explicit ₹3 Cr override still works.
+- Scanner liquidity tiers/thresholds and all stock-selection rules are unchanged. CI verification pending; do not merge until exact-head checks pass.
