@@ -34,5 +34,23 @@ No production code/parser/cache changes in this module step. Do not manufacture 
 - https://bennythadikaran.github.io/BseIndiaApi/usage.html
 - https://github.com/goransh-gattani/bse-mcp
 
+
+## NSE XBRL fallback parser audit (read-only continuation)
+
+Inspected the current `main` implementation of `server/indianFundamentals.ts` and existing `server/indianFundamentalsXbrl.test.ts` fixtures/tests.
+
+Verified code behavior:
+- `ParsedXbrlMetrics.quarter` is explicitly limited to `{ revenue, profit }`; the parser returns this pair for growth calculations, not a `QuarterlyFinancialPoint[]` history.
+- The quarterly fact maps currently read EPS, `RevenueFromOperations`, and `ProfitLossForPeriod`. Although `ProfitBeforeTax` and `FinanceCosts` are also read, they are used in interest-coverage fallback, not to populate quarterly Operating Profit or OPM.
+- There is no quarterly history extraction for the five required fields (Sales, Operating Profit, OPM, Net Profit/PAT, EPS), nor a per-quarter/per-metric provenance merge into the five-field quarter rows.
+- The quarter parser selects contexts by duration and fact presence, then uses the filing's period end and basis. This is not yet a four-quarter history builder.
+- Existing XBRL tests exercise growth/PAT-only/namespace behavior and parser/cache edge cases; the inspected tests do not demonstrate a complete five-metric, three-to-four-quarter official history.
+
+Important boundary:
+- Do not treat `ProfitBeforeTax + FinanceCosts` as a verified Operating Profit formula. The current use is interest coverage; accounting line-item composition and finance/other income treatment must be separately validated before deriving operating profit.
+- Do not treat a current EPS or growth result as evidence that all five quarterly metrics are official.
+
+Disposition: NSE XBRL is a potential official fallback source, but the present parser does not meet the five-metric quarterly-history requirement. No source code, cache data, scanner rules or fixtures changed. No tests run in this read-only audit continuation.
+
 ## Status
 BLOCKED ON LIVE RESPONSE CAPTURE. No tests run because no implementation change was made. No scanner rules changed.
