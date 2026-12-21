@@ -3831,9 +3831,18 @@ Reviewed the current server/client sync contract after the isolated regression r
 - PR #127 initial CI exposed a compatibility issue with legacy KNOWN annual filings on nsearchives.nseindia.com. The correction retains those dated annual filings while keeping verified prior-year pairing strict. Exchange coverage and XBRL tests passed locally (10/10).
 
 
-## Module 24 — Fundamental Vault liquidity floor
+## Module 24 — Fundamental Vault liquidity floor (CLOSED — PR #132 merged 2026-12-21)
 
-- Finding confirmed on main `0039f2be1b76e575a6543813795f87638ef12365`: the default Fundamental Vault selector used a ₹3 Cr 20-day average turnover floor, below the user's stated ₹5 Cr minimum. The default flows through summary and sync/target eligibility when no override is supplied.
-- Fix branch: `fix/module-24-fundamental-vault-5cr-liquidity`. Default raised to ₹5 Cr; explicit caller overrides remain supported.
-- Added regression coverage proving ₹4.9 Cr is excluded by default, ₹5 Cr is included, and explicit ₹3 Cr override still works.
-- Scanner liquidity tiers/thresholds and all stock-selection rules are unchanged. CI verification pending; do not merge until exact-head checks pass.
+- Finding: the default Fundamental Vault selector used a ₹3 Cr 20-day average turnover floor, below the user's ₹5 Cr minimum.
+- PR #132 squash-merged to main; merge commit `a0fc73a0a28f2f03102a1a4f86cabb7d4ba1abf4`; exact-head CI passed, including full unit/regression tests, build, lint, typecheck, NSE security-master validation and frozen recommendation replay.
+- Default raised to ₹5 Cr. Explicit overrides remain supported; regression tests verify ₹4.9 Cr excluded by default, ₹5 Cr included, and explicit ₹3 Cr override still works.
+- Scanner liquidity tiers and all stock-selection rules unchanged.
+
+## Module 25 — Fundamental deep-refresh capacity and fairness (IN PROGRESS)
+
+- Confirmed scheduled weekly deep refresh default 60, weekday shortlist 12, script fallback 40, and API route per-request cap 250. The 500-row Screener bulk seed is shallow secondary data, not official quarterly deep refresh.
+- Confirmed weekly deep selection had no durable per-symbol attempt checkpoint; it always selected the highest-turnover pending names first. Repeated failures could keep those names at the front and delay untouched eligible names. The lastDeepVaultSyncAtUtc metadata field was never updated by the deep refresh paths.
+- Remediation branch `fix/module-25-fundamental-deep-refresh-queue`: durable attempt timestamps, never-attempted-first/oldest-attempted-next selection, 25-symbol persisted checkpoints in both scheduled script and API route, and deep-sync timestamp updates.
+- Added focused tests for fair ordering, rotation/retry and checkpoint persistence. Exact-head CI and merge are still pending.
+- The configured 60/12/250 limits remain unchanged pending a measured runtime/rate-limit trial before increasing the weekly target toward 500.
+- No scanner rules, formulas, scoring, T1/T2/T3, Delivery A/B, risk vetoes, liquidity tiers or trading limits changed.
