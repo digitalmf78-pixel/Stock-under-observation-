@@ -97,9 +97,11 @@ import {
   auditAndQuarantineYahooOverrides,
   fetchScreenerBulkScreenSeed,
   syncOfficialResultCalendarBatch,
+  updateVaultSyncMeta,
 } from './server/fundamentalVault.ts';
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
+import { loadFundamentalDeepAttempts, recordFundamentalDeepAttempts, selectFundamentalDeepTargets } from './server/fundamentalDeepQueue.ts';
 import { authRateLimiter } from './server/authRateLimiter.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
 import { scanLiveSwingRadarEmaSignals } from './server/liveEmaCandleTracker.ts';
@@ -2172,21 +2174,35 @@ export async function createExpressApp(
         ? await syncOfficialResultCalendarBatch()
         : null;
 
-      let deepBatch: Awaited<ReturnType<typeof refreshFundamentalsBatch>> | null = null;
+      let deepBatch: Record<string, unknown> | null = null;
       if (runDeepBatch) {
-        const targets = nsePipeline.getLiquidSwingVaultTargets({
+        const candidates = nsePipeline.getLiquidSwingVaultTargets({
           scope: 'MISSING_OR_DEEP_PENDING',
           minAvgTurnoverCr,
-          limit: deepLimit,
         });
-        if (targets.length > 0) {
-          deepBatch = await refreshFundamentalsBatch(
-            targets,
+        const targets = selectFundamentalDeepTargets(
+          candidates,
+          loadFundamentalDeepAttempts(),
+          deepLimit,
+        );
+        const succeeded: string[] = [];
+        const failed: Array<{ symbol: string; error: string }> = [];
+        for (let offset = 0; offset < targets.length; offset += 25) {
+          const batch = targets.slice(offset, offset + 25);
+          const result = await refreshFundamentalsBatch(
+            batch,
             nsePipeline.getXbrlBySymbolMap(),
             undefined,
             { isEligible: (s) => nsePipeline.isSymbolEligibleForLiquidVault(s, minAvgTurnoverCr) }
           );
+          succeeded.push(...result.succeeded);
+          failed.push(...result.failed);
+          await recordFundamentalDeepAttempts(batch);
         }
+        if (targets.length > 0) {
+          await updateVaultSyncMeta({ lastDeepVaultSyncAtUtc: new Date().toISOString() });
+        }
+        deepBatch = { candidateCount: candidates.length, targetsRequested: targets.length, succeeded, failed };
       }
 
       await nsePipeline.refreshFundamentalsAndCatalystsAsync();
