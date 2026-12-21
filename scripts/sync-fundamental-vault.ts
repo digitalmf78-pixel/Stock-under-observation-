@@ -3,6 +3,7 @@ import path from 'node:path';
 import { atomicWriteJsonSync, readJsonSafe } from '../server/filePersistence.ts';
 import { needsFundamentalRefresh, selectWeekdayTargets } from '../server/weekdayFundamentals.ts';
 import { refreshFundamentalsBatch } from '../server/liveFetcher.ts';
+import { loadFundamentalDeepAttempts, recordFundamentalDeepAttempts, selectFundamentalDeepTargets } from '../server/fundamentalDeepQueue.ts';
 import { NsePipelineEngine } from '../server/nsePipeline.ts';
 import {
   auditAndQuarantineYahooOverrides,
@@ -112,28 +113,36 @@ async function main(): Promise<void> {
 
   let deepBatchSummary: Record<string, unknown> | null = null;
   if (deepLimit > 0) {
-    const targets = pipeline.getLiquidSwingVaultTargets({
+    const candidates = pipeline.getLiquidSwingVaultTargets({
       scope: 'MISSING_OR_DEEP_PENDING',
       minAvgTurnoverCr: minTurnoverCr,
-      limit: deepLimit,
     });
+    const attempts = loadFundamentalDeepAttempts();
+    const targets = selectFundamentalDeepTargets(candidates, attempts, deepLimit);
     if (targets.length > 0) {
-      const batchRes = await refreshFundamentalsBatch(
-        targets,
-        pipeline.getXbrlBySymbolMap(),
-        undefined,
-        {
-          isEligible: (sym) =>
-            pipeline.isSymbolEligibleForLiquidVault(sym, minTurnoverCr),
-        }
-      );
-      deepBatchSummary = {
-        targetsRequested: targets.length,
-        ...batchRes,
-      };
+      const succeeded: string[] = [];
+      const failed: Array<{ symbol: string; error: string }> = [];
+      // Checkpoint every 25 symbols so a cancelled/expired run resumes with untouched names first.
+      for (let offset = 0; offset < targets.length; offset += 25) {
+        const batch = targets.slice(offset, offset + 25);
+        const batchRes = await refreshFundamentalsBatch(
+          batch,
+          pipeline.getXbrlBySymbolMap(),
+          undefined,
+          {
+            isEligible: (sym) =>
+              pipeline.isSymbolEligibleForLiquidVault(sym, minTurnoverCr),
+          }
+        );
+        succeeded.push(...batchRes.succeeded);
+        failed.push(...batchRes.failed);
+        await recordFundamentalDeepAttempts(batch);
+        console.log(JSON.stringify({ deepChunk: offset / 25 + 1, targetsInChunk: batch.length, ...batchRes }));
+      }
+      deepBatchSummary = { targetsRequested: targets.length, succeeded, failed };
       await pipeline.refreshFundamentalsAndCatalystsAsync();
     } else {
-      deepBatchSummary = { targetsRequested: 0, message: 'All liquid vault targets already synced.' };
+      deepBatchSummary = { targetsRequested: 0, candidateCount: candidates.length, message: 'No liquid vault targets currently require deep refresh.' };
     }
   }
 
