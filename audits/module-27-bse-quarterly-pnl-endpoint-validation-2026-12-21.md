@@ -52,5 +52,28 @@ Important boundary:
 
 Disposition: NSE XBRL is a potential official fallback source, but the present parser does not meet the five-metric quarterly-history requirement. No source code, cache data, scanner rules or fixtures changed. No tests run in this read-only audit continuation.
 
+
+## NSE XBRL unit/context and test-coverage audit (read-only)
+
+### Existing test coverage verified
+- `server/indianFundamentalsXbrl.test.ts` covers Revenue/PAT growth, PAT-only filings, the `in-ind-as` namespace, reporting-basis and prior-year pairing guards, annual ROCE, XBRL numeric `scale`/`sign`, `xsi:nil`, and Screener quarterly table parsing.
+- The Screener fixture has Sales, Operating Profit, Net Profit and EPS rows, but it is explicitly a Screener HTML fixture; it does not test official NSE XBRL five-metric quarterly history.
+- The current XBRL scale/sign test includes INR units on the Revenue/PAT facts and checks growth, but it does not test wrong/missing unit rejection for those growth facts or the EPS fact map.
+
+### Additional parser risk to close before extending it
+- `parseXbrlFactValue()` validates numeric text, nil, sign and scale attributes; it does not validate `unitRef` itself.
+- The shared `readTagByCtx()` maps EPS, Revenue and PAT values by context without checking the corresponding unit. The separate `quarterValue()` helper later requires exact `iso4217:INR` for the current quarter's Revenue/PAT snapshot, but Revenue/PAT growth and EPS selection are computed from the earlier unit-agnostic maps.
+- Consequently, the existing parser tests do not establish fail-closed behavior when a revenue/PAT growth fact has a non-INR or missing unit, or when an EPS fact has an unexpected unit. This is a validation gap/risk, not proof that current NSE filings contain such malformed units.
+- Context parsing excludes segment/scenario contexts and filters quarter duration, but it does not yet build a per-period five-metric row set. New quarterly history logic must bind each fact to its context, unit, period, reporting basis, symbol and filing URL before accepting it.
+
+### Required tests before NSE fallback implementation
+1. Revenue/PAT facts with missing, non-INR, duplicate-conflicting and valid INR units.
+2. EPS facts with verified share/monetary unit vocabulary from actual NSE filing samples; reject unknown units.
+3. Quarterly duration contexts versus half-year/year-to-date and instant contexts; avoid mixing cumulative facts with discrete quarter values.
+4. Multiple contexts for the same end date, dimensional contexts, standalone/consolidated mismatch, symbol mismatch, nil and duplicate facts.
+5. All five metrics with explicit source, period, basis, unit and filing URL provenance; incomplete official facts remain null and secondary data never overwrites verified official metrics.
+
+Disposition: audit/test gap documented only. No production source, tests, cache data or scanner behavior changed. No tests run in this documentation-only step.
+
 ## Status
 BLOCKED ON LIVE RESPONSE CAPTURE. No tests run because no implementation change was made. No scanner rules changed.
