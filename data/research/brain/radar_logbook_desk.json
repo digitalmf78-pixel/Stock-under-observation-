@@ -1,28 +1,28 @@
 {
   "department": "radarLogbookDesk",
-  "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-20T10:24:26.529Z",
-  "sessionsProcessed": 1,
-  "windowStartDate": "2026-11-27",
-  "windowEndDate": "2026-12-18",
-  "totalObservations21d": 236,
-  "observingCount": 5,
-  "triggeredCount": 161,
+  "lastProcessedSessionDate": "2026-12-21",
+  "lastUpdatedUtc": "2026-12-22T00:09:08.627Z",
+  "sessionsProcessed": 2,
+  "windowStartDate": "2026-11-30",
+  "windowEndDate": "2026-12-21",
+  "totalObservations21d": 213,
+  "observingCount": 6,
+  "triggeredCount": 146,
   "newTransitionsTodayCount": 1,
   "newTransitionSymbols": [
-    "EUREKAFORB"
+    "360ONE"
   ],
   "t1HitCount": 26,
   "t2HitCount": 16,
-  "slHitCount": 63,
-  "missedExpiredCount": 69,
+  "slHitCount": 59,
+  "missedExpiredCount": 60,
   "invalidatedCount": 1,
-  "triggeredWinRatePct": 39.75,
+  "triggeredWinRatePct": 39.73,
   "avgTriggeredReturnPct": 0.27,
   "findings": [
-    "21-session logbook tracks 236 observation(s): 5 observing, 161 triggered, 69 missed/expired, 1 invalidated.",
-    "Outcomes: T1 hit 26, T2 hit 16, SL hit 63. Triggered win rate: 39.75%.",
-    "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-18: EUREKAFORB."
+    "21-session logbook tracks 213 observation(s): 6 observing, 146 triggered, 60 missed/expired, 1 invalidated.",
+    "Outcomes: T1 hit 26, T2 hit 16, SL hit 59. Triggered win rate: 39.73%.",
+    "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-21: 360ONE."
   ],
   "rollingHistory": [
     {
@@ -34,6 +34,16 @@
       "t2HitCount": 16,
       "slHitCount": 63,
       "missedExpiredCount": 69
+    },
+    {
+      "sessionDate": "2026-12-21",
+      "observingCount": 6,
+      "triggeredCount": 146,
+      "newTransitionsTodayCount": 1,
+      "t1HitCount": 26,
+      "t2HitCount": 16,
+      "slHitCount": 59,
+      "missedExpiredCount": 60
     }
   ]
 }

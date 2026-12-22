@@ -1,93 +1,93 @@
 {
   "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-18",
-  "lastUpdatedUtc": "2026-12-20T10:24:26.536Z",
-  "sessionsProcessed": 1,
+  "lastProcessedSessionDate": "2026-12-21",
+  "lastUpdatedUtc": "2026-12-22T00:09:08.633Z",
+  "sessionsProcessed": 2,
   "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-18",
+  "feedAsOf": "2026-12-21",
   "heavyweightDampedCount": 0,
   "dampedSectors": [],
   "topSectors": [
     {
-      "sector": "Public Sector Bank",
-      "primaryChangePct": 3.08,
+      "sector": "Investment Company",
+      "primaryChangePct": 6,
       "indexChangePct": null,
-      "universeAvgChangePct": 3.08,
+      "universeAvgChangePct": 6,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 100,
-      "avgDeliveryPct": 43.6,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 38.5,
       "rotationStatus": "LEADING"
     },
     {
-      "sector": "Construction Vehicles",
-      "primaryChangePct": 3.02,
+      "sector": "Aerospace & Defense",
+      "primaryChangePct": 3.33,
       "indexChangePct": null,
-      "universeAvgChangePct": 3.02,
+      "universeAvgChangePct": 3.33,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 100,
-      "avgDeliveryPct": 45.2,
+      "breadthPct": 87.5,
+      "avgDeliveryPct": 33.3,
       "rotationStatus": "LEADING"
     },
     {
-      "sector": "E-Retail/ E-Commerce",
-      "primaryChangePct": 2.59,
+      "sector": "Realty",
+      "primaryChangePct": 2.48,
       "indexChangePct": null,
-      "universeAvgChangePct": 2.59,
+      "universeAvgChangePct": 2.48,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 80,
-      "avgDeliveryPct": 44,
+      "breadthPct": 60,
+      "avgDeliveryPct": 56.7,
       "rotationStatus": "LEADING"
     },
     {
-      "sector": "Civil Construction",
-      "primaryChangePct": 1.84,
+      "sector": "IT Enabled Services",
+      "primaryChangePct": 2.26,
       "indexChangePct": null,
-      "universeAvgChangePct": 1.84,
+      "universeAvgChangePct": 2.26,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 71.4,
-      "avgDeliveryPct": 28.7,
+      "breadthPct": 62.5,
+      "avgDeliveryPct": 37.4,
       "rotationStatus": "LEADING"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Holding Company",
-      "primaryChangePct": -17.03,
+      "sector": "Public Sector Bank",
+      "primaryChangePct": -5.16,
       "indexChangePct": null,
-      "universeAvgChangePct": -17.03,
+      "universeAvgChangePct": -5.16,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 46,
+      "breadthPct": 0,
+      "avgDeliveryPct": 41.3,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Other Electrical Equipment",
-      "primaryChangePct": -2.41,
+      "sector": "Financial Technology (Fintech)",
+      "primaryChangePct": -3.24,
       "indexChangePct": null,
-      "universeAvgChangePct": -2.41,
+      "universeAvgChangePct": -3.24,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 42.9,
-      "avgDeliveryPct": 44.1,
+      "breadthPct": 0,
+      "avgDeliveryPct": 54.9,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Software Products",
-      "primaryChangePct": -1.49,
+      "sector": "Electrodes & Refractories",
+      "primaryChangePct": -2.6,
       "indexChangePct": null,
-      "universeAvgChangePct": -1.49,
+      "universeAvgChangePct": -2.6,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 51.8,
-      "rotationStatus": "NEUTRAL"
+      "breadthPct": 0,
+      "avgDeliveryPct": 43.5,
+      "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Residential, Commercial Projects",
-      "primaryChangePct": -1.37,
+      "sector": "Sugar",
+      "primaryChangePct": -2.55,
       "indexChangePct": null,
-      "universeAvgChangePct": -1.37,
+      "universeAvgChangePct": -2.55,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 11.8,
-      "avgDeliveryPct": 51.4,
+      "breadthPct": 0,
+      "avgDeliveryPct": 43.8,
       "rotationStatus": "LAGGING"
     }
   ],
@@ -131,7 +131,7 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-18), covering 82 sector(s).",
+    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-21), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
     "Announcement red-flag watch: 25 negative/risk alert filing(s) tracked from cached announcements."
   ],
@@ -142,6 +142,13 @@
       "heavyweightDampedCount": 0,
       "announcementRiskCount": 25,
       "topSector": "Public Sector Bank"
+    },
+    {
+      "sessionDate": "2026-12-21",
+      "feedSource": "EOD_FALLBACK",
+      "heavyweightDampedCount": 0,
+      "announcementRiskCount": 25,
+      "topSector": "Investment Company"
     }
   ]
 }
