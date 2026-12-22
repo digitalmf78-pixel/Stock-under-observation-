@@ -1,139 +1,139 @@
 {
   "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-21",
-  "lastUpdatedUtc": "2026-12-22T00:09:08.633Z",
-  "sessionsProcessed": 2,
+  "lastProcessedSessionDate": "2026-12-22",
+  "lastUpdatedUtc": "2026-12-22T13:37:01.306Z",
+  "sessionsProcessed": 3,
   "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-21",
+  "feedAsOf": "2026-12-22",
   "heavyweightDampedCount": 0,
   "dampedSectors": [],
   "topSectors": [
     {
       "sector": "Investment Company",
-      "primaryChangePct": 6,
+      "primaryChangePct": 5.11,
       "indexChangePct": null,
-      "universeAvgChangePct": 6,
+      "universeAvgChangePct": 5.11,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 38.5,
+      "breadthPct": 66.7,
+      "avgDeliveryPct": 39.4,
       "rotationStatus": "LEADING"
     },
     {
-      "sector": "Aerospace & Defense",
-      "primaryChangePct": 3.33,
+      "sector": "Dairy Products",
+      "primaryChangePct": 2.14,
       "indexChangePct": null,
-      "universeAvgChangePct": 3.33,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 87.5,
-      "avgDeliveryPct": 33.3,
-      "rotationStatus": "LEADING"
-    },
-    {
-      "sector": "Realty",
-      "primaryChangePct": 2.48,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.48,
+      "universeAvgChangePct": 2.14,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 60,
-      "avgDeliveryPct": 56.7,
-      "rotationStatus": "LEADING"
+      "avgDeliveryPct": 45.7,
+      "rotationStatus": "NEUTRAL"
+    },
+    {
+      "sector": "Breweries & Distilleries",
+      "primaryChangePct": 1.05,
+      "indexChangePct": null,
+      "universeAvgChangePct": 1.05,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 66.7,
+      "avgDeliveryPct": 49.4,
+      "rotationStatus": "NEUTRAL"
     },
     {
       "sector": "IT Enabled Services",
-      "primaryChangePct": 2.26,
+      "primaryChangePct": 0.85,
       "indexChangePct": null,
-      "universeAvgChangePct": 2.26,
+      "universeAvgChangePct": 0.85,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 62.5,
-      "avgDeliveryPct": 37.4,
-      "rotationStatus": "LEADING"
+      "breadthPct": 50,
+      "avgDeliveryPct": 35.3,
+      "rotationStatus": "IMPROVING"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Public Sector Bank",
-      "primaryChangePct": -5.16,
+      "sector": "Heavy Electrical Equipment",
+      "primaryChangePct": -4.78,
       "indexChangePct": null,
-      "universeAvgChangePct": -5.16,
+      "universeAvgChangePct": -4.78,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 41.3,
+      "avgDeliveryPct": 44.2,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Financial Technology (Fintech)",
-      "primaryChangePct": -3.24,
+      "sector": "Consumer Services",
+      "primaryChangePct": -4.07,
       "indexChangePct": null,
-      "universeAvgChangePct": -3.24,
+      "universeAvgChangePct": -4.07,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 54.9,
+      "breadthPct": 16.7,
+      "avgDeliveryPct": 44.8,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Electrodes & Refractories",
-      "primaryChangePct": -2.6,
+      "sector": "Iron & Steel Products",
+      "primaryChangePct": -3.34,
       "indexChangePct": null,
-      "universeAvgChangePct": -2.6,
+      "universeAvgChangePct": -3.34,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
-      "avgDeliveryPct": 43.5,
+      "avgDeliveryPct": 53.6,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Sugar",
-      "primaryChangePct": -2.55,
+      "sector": "Personal Care",
+      "primaryChangePct": -3.32,
       "indexChangePct": null,
-      "universeAvgChangePct": -2.55,
+      "universeAvgChangePct": -3.32,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 43.8,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 41.2,
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 25,
+  "announcementRiskCount": 27,
   "announcementRedFlags": [
+    {
+      "symbol": "ANURAS",
+      "headline": "BULK SELL: JAINAM BROKING LIMITED ₹91.3 Cr",
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "CROMPTON",
+      "headline": "BULK SELL: GRAVITON RESEARCH CAPITAL LLP ₹88.5 Cr",
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "AGIIL",
+      "headline": "BULK SELL: ARIHANT CAPITAL MARKETS LIMITED ₹39.6 Cr",
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹25.7 Cr",
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
+    {
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
+      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "source": "BULK_BLOCK"
+    },
     {
       "symbol": "LENSKART",
       "headline": "BLOCK SELL: STEADVIEW CAPITAL MAURITIUS LIMITED ₹817.9 Cr",
       "publishedAtUtc": "2026-12-18T10:00:00.000Z",
       "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "LENSKART",
-      "headline": "BLOCK SELL: LTR FOCUS FUND ₹83.6 Cr",
-      "publishedAtUtc": "2026-12-18T10:00:00.000Z",
-      "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "DATAPATTNS",
-      "headline": "BULK SELL: GRAVITON RESEARCH CAPITAL LLP ₹203.0 Cr",
-      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
-      "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹26.1 Cr",
-      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
-      "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "AEROPLANE",
-      "headline": "BULK SELL: MANSUKH SECURITIES & FINANCE LIMITED ₹21.1 Cr",
-      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
-      "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "AEROPLANE",
-      "headline": "BULK SELL: NITIN KUMAR NIPUN KUMAR HUF ₹19.5 Cr",
-      "publishedAtUtc": "2026-12-16T10:00:00.000Z",
-      "source": "BULK_BLOCK"
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-21), covering 82 sector(s).",
+    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-22), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement red-flag watch: 25 negative/risk alert filing(s) tracked from cached announcements."
+    "Announcement red-flag watch: 27 negative/risk alert filing(s) tracked from cached announcements."
   ],
   "rollingHistory": [
     {
@@ -148,6 +148,13 @@
       "feedSource": "EOD_FALLBACK",
       "heavyweightDampedCount": 0,
       "announcementRiskCount": 25,
+      "topSector": "Investment Company"
+    },
+    {
+      "sessionDate": "2026-12-22",
+      "feedSource": "EOD_FALLBACK",
+      "heavyweightDampedCount": 0,
+      "announcementRiskCount": 27,
       "topSector": "Investment Company"
     }
   ]

@@ -1,34 +1,34 @@
 {
   "department": "institutionalDesk",
-  "lastProcessedSessionDate": "2026-12-21",
-  "lastUpdatedUtc": "2026-12-22T00:09:08.631Z",
-  "sessionsProcessed": 2,
-  "footprintAsOfDate": "2026-12-21",
-  "footprintTotalAnalyzed": 716,
-  "earlyAccumulationCount": 1,
+  "lastProcessedSessionDate": "2026-12-22",
+  "lastUpdatedUtc": "2026-12-22T13:37:01.302Z",
+  "sessionsProcessed": 3,
+  "footprintAsOfDate": "2026-12-22",
+  "footprintTotalAnalyzed": 717,
+  "earlyAccumulationCount": 15,
   "confirmedSwingCount": 0,
-  "distributionTrapCount": 216,
+  "distributionTrapCount": 184,
   "selectedFinalCount": 0,
   "officialFundamentalsCount": 175,
   "secondaryFundamentalsCount": 900,
   "unverifiedFundamentalsCount": 1564,
-  "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified)",
-  "bulkDealCount30d": 3386,
-  "bulkDealTotal30d": 3386,
+  "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-21 EOD Verified)",
+  "bulkDealCount30d": 3493,
+  "bulkDealTotal30d": 3493,
   "bulkDealIsTruncated": false,
-  "latestBulkDealDate": "2026-12-18",
-  "bulkBuyValueCr": 60753.42,
-  "bulkSellValueCr": 78429.62,
+  "latestBulkDealDate": "2026-12-21",
+  "bulkBuyValueCr": 61525.09,
+  "bulkSellValueCr": 86033.9,
   "fiiDiiStatus": "DATA NOT AVAILABLE",
   "fiiNetCr": null,
   "diiNetCr": null,
   "anomalies": [
-    "Elevated distribution traps: 216/716 analyzed stocks flagged."
+    "Elevated distribution traps: 184/717 analyzed stocks flagged."
   ],
   "findings": [
     "Fundamental provenance: 175 official XBRL/BSE, 900 secondary Screener, 1564 unverified/blocked.",
-    "Bulk Deals: As of T-1 Close (2026-12-18 EOD Verified) · 3386 deal(s) (Buy ₹60753.42 Cr / Sell ₹78429.62 Cr).",
-    "Institutional Footprint (2026-12-21): 1 early accumulation, 0 confirmed swing, 216 distribution traps, 0 final allocated.",
+    "Bulk Deals: As of T-1 Close (2026-12-21 EOD Verified) · 3493 deal(s) (Buy ₹61525.09 Cr / Sell ₹86033.9 Cr).",
+    "Institutional Footprint (2026-12-22): 15 early accumulation, 0 confirmed swing, 184 distribution traps, 0 final allocated.",
     "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
   ],
   "rollingHistory": [
@@ -44,6 +44,13 @@
       "distributionTrapCount": 216,
       "confirmedSwingCount": 0,
       "bulkSellValueCr": 78429.62,
+      "fiiDiiStatus": "DATA NOT AVAILABLE"
+    },
+    {
+      "sessionDate": "2026-12-22",
+      "distributionTrapCount": 184,
+      "confirmedSwingCount": 0,
+      "bulkSellValueCr": 86033.9,
       "fiiDiiStatus": "DATA NOT AVAILABLE"
     }
   ]
