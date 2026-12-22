@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-22T03:05:09.756Z",
+  "updatedAtUtc": "2026-12-22T03:06:31.706Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -25055,7 +25055,7 @@
         "valid30dSessions": 30,
         "aboveEma21": true,
         "avgTurnover20DCr": 9.499699999999999,
-        "sectorRs20Pct": null,
+        "sectorRs20Pct": -1.35,
         "ema21Above44": false,
         "distFromEma21Pct": 7.78,
         "clv": 0.987,
@@ -25092,7 +25092,7 @@
         "valid30dSessions": 30,
         "aboveEma21": true,
         "avgTurnover20DCr": 55.23897,
-        "sectorRs20Pct": null,
+        "sectorRs20Pct": 7.25,
         "ema21Above44": true,
         "distFromEma21Pct": 9.44,
         "clv": 0.929,
@@ -25129,7 +25129,7 @@
         "valid30dSessions": 30,
         "aboveEma21": true,
         "avgTurnover20DCr": 6.958219999999999,
-        "sectorRs20Pct": null,
+        "sectorRs20Pct": -2.26,
         "ema21Above44": false,
         "distFromEma21Pct": 1.94,
         "clv": 0.557,
@@ -25166,7 +25166,7 @@
         "valid30dSessions": 30,
         "aboveEma21": true,
         "avgTurnover20DCr": 45.617425000000004,
-        "sectorRs20Pct": null,
+        "sectorRs20Pct": 7.92,
         "ema21Above44": true,
         "distFromEma21Pct": 7.73,
         "clv": 0.378,
