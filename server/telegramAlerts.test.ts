@@ -15,6 +15,7 @@ import {
   sendDailyEodDigestTelegramAlert,
   sendEntryTriggeredTelegramAlert,
   setTelegramAlertsStatePathForTesting,
+  splitTelegramMessage,
 } from './telegramAlerts.ts';
 import { buildDailyEodDigestPayload } from '../server.ts';
 import type { DailyBhavRow, SwingRadarItem, UpcomingResultStockItem } from '../src/types/trading.ts';
@@ -648,14 +649,12 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
       assert.equal(partitioned.text.includes(qSym), false);
     }
 
-    // Event Risk formatting checks: ticker, daysToResult / DATE_UNAVAILABLE, catalystStatus, avwapProxy, activeCapTier, EVENT_RISK note, NO 30/70
-    assert.ok(partitioned.eventRiskSectionText.includes('SUNPHARMA: daysToResult=4d'));
-    assert.ok(partitioned.eventRiskSectionText.includes('INFY: daysToResult=DATE_UNAVAILABLE'));
-    assert.equal(partitioned.eventRiskSectionText.includes('daysToResult=0d'), false);
-    assert.ok(partitioned.eventRiskSectionText.includes('Catalyst: FILINGS_UNAVAILABLE'));
-    assert.ok(partitioned.eventRiskSectionText.includes('avwapProxy: RETEST_RECLAIM'));
-    assert.ok(partitioned.eventRiskSectionText.includes('Cap: CAP_55'));
-    assert.ok(partitioned.eventRiskSectionText.includes('EVENT_RISK'));
+    // Event Risk formatting checks: ticker, Result days / Date Unavailable, Filing, AVWAP, NO 30/70
+    assert.ok(partitioned.eventRiskSectionText.includes('SUNPHARMA: Result 4 din baad'));
+    assert.ok(partitioned.eventRiskSectionText.includes('INFY: Result: Date Unavailable'));
+    assert.equal(partitioned.eventRiskSectionText.includes('0 din baad'), false);
+    assert.ok(partitioned.eventRiskSectionText.includes('Filing: Exchange filing data abhi unavailable'));
+    assert.ok(partitioned.eventRiskSectionText.includes('AVWAP: Support Reclaim'));
     assert.equal(partitioned.eventRiskSectionText.includes('30/70'), false);
 
     // Verify sendDailyEodDigestTelegramAlert obeys dedup and mode gates
@@ -889,9 +888,701 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
 
     const rendered = partitionAndFormatDailyEodDigest(built);
     assert.ok(rendered.mainSectionText.includes('CLEANCO'));
-    assert.ok(rendered.eventRiskSectionText.includes('RESCO: daysToResult=DATE_UNAVAILABLE'));
-    assert.equal(rendered.eventRiskSectionText.includes('daysToResult=0d'), false);
+    assert.ok(rendered.eventRiskSectionText.includes('RESCO: Result: Date Unavailable'));
+    assert.equal(rendered.eventRiskSectionText.includes('0 din baad'), false);
     assert.equal(rendered.text.includes('GAPCO'), false);
     assert.equal(rendered.text.includes('SPAL'), false);
+  });
+
+  it('copies SwingRadar & Event Risk universe labels, FNO_EXPIRY_WEEK_REMINDER (16.57% Day 1-2 fast-SL), SHADOW_UNVERIFIED, and PIT_UNVERIFIED context', () => {
+    const makeBars = (symbol: string): DailyBhavRow[] => {
+      const bars: DailyBhavRow[] = [];
+      for (let i = 0; i < 25; i++) {
+        const day = String(i + 1).padStart(2, '0');
+        const date = `2026-12-${day}`;
+        const close = 102 + i * 0.5;
+        bars.push({
+          date,
+          symbol,
+          series: 'EQ',
+          open: close - 1,
+          high: close + 2,
+          low: close - 2,
+          close,
+          prevClose: close - 0.5,
+          avgPrice: close,
+          volume: i === 18 ? 600_000 : 120_000,
+          turnoverLacs: 1500,
+          trades: 400,
+          delivQty: 70_000,
+          delivPer: 58,
+        });
+      }
+      return bars;
+    };
+
+    const cleanAvwap = {
+      proxyLabel: 'EOD_TYPICAL_PRICE_AVWAP_PROXY' as const,
+      asOfDate: '2026-12-21',
+      closePrice: 112,
+      sampleFlag: 'OK' as const,
+      status: 'OK' as const,
+      anchors: {
+        HIGH_RVOL_BRK_2BAR: {
+          anchorType: 'HIGH_RVOL_BRK_2BAR' as const,
+          anchorDate: '2026-12-19',
+          avwap: 111.0,
+          distancePct: 0.9,
+          retestState: 'RETEST_RECLAIM' as const,
+          barsSinceAnchor: 2,
+          holdConfirmed2Bar: true,
+          sampleFlag: 'OK' as const,
+        },
+        SWING_LOW20_2BAR: {
+          anchorType: 'SWING_LOW20_2BAR' as const,
+          anchorDate: '2026-12-05',
+          avwap: 108,
+          distancePct: 3.7,
+          retestState: 'ABOVE' as const,
+          barsSinceAnchor: 16,
+          holdConfirmed2Bar: true,
+          sampleFlag: 'OK' as const,
+        },
+      },
+      primaryAnchor: 'HIGH_RVOL_BRK_2BAR' as const,
+      primaryAvwap: 111.0,
+      primaryDistancePct: 0.9,
+      primaryRetestState: 'RETEST_RECLAIM' as const,
+    };
+
+    const makeLedgerRec = (symbol: string) => ({
+      symbol,
+      asOfDate: '2026-12-21',
+      typicalPullbackDepthPct: 2.0,
+      recoverySessionsMedian: 2,
+      normalDeliveryBaselinePct: 50,
+      spikeDeliveryDeviationPct: 10,
+      mfeMaeHistory: {
+        t1: { avgMfe: 2, avgMae: -1, sampleSize: 8 },
+        t3: { avgMfe: 4, avgMae: -1.5, sampleSize: 8 },
+        t5: { avgMfe: 6, avgMae: -2, sampleSize: 8 },
+        t21: { avgMfe: 10, avgMae: -3, sampleSize: 8 },
+      },
+      slFailurePatternRate: 18,
+      supportBehavior: {
+        medianPullbackDepthPct: 2.0,
+        p75PullbackDepthPct: 2.8,
+        medianRecoverySessions: 2,
+        slFailureRatePct: 18,
+        fastSl1to2dSharePct: 9,
+        whipsawPos21SharePct: 5,
+        sampleSize: 8,
+        sampleFlag: 'OK' as const,
+      },
+      avwapProxy: cleanAvwap,
+      lowSample: false,
+      status: 'OK' as const,
+    });
+
+    const radarBase = {
+      companyName: 'Test Co',
+      providerSector: 'Chemicals',
+      closePrice: 112,
+      changePct: 1.5,
+      ema21: 110,
+      ema44: 107,
+      delivPer: 58,
+      rvol: 1.6,
+      confidenceScore: 76,
+      actionStance: 'BUY_IN_ZONE',
+      swingTier: 'TIER_1_READY',
+    } as unknown as SwingRadarItem;
+
+    const upcomingBase = {
+      companyName: 'Event Co',
+      sector: 'Financial Services',
+      isIpo: false,
+      nextResultDate: '',
+      resultPriority: 'UNKNOWN',
+      resultSource: 'UNAVAILABLE',
+      isResultEstimate: false,
+      resultDateStatus: 'UNAVAILABLE',
+      resultPolarity3M: 'UNKNOWN',
+      result3MReason: '',
+      rejectionGate: 'PASS',
+      profitGrowthPct: null,
+      revenueGrowthPct: null,
+      epsPrev: null,
+      epsCurr: null,
+      closePrice: 112,
+      changePct: 1.1,
+      swingTier: 'TIER_1_READY',
+      deliveryCategory: 'A_AND_B',
+      delivPer: 58,
+      rvol: 1.4,
+      delivQtyRatio: 1.3,
+      uTurnStatus: null,
+      fundamentalCoverage: 'FULL',
+      fundamentalFreshness: 'FRESH',
+      bulkBlockNetCr: 0,
+      bulkBlockDealsCount: 0,
+      catalystStatus: 'FILINGS_UNAVAILABLE',
+      avwapProxyState: 'RETEST_RECLAIM',
+      activeCapTier: 'CAP_55',
+    } as unknown as UpcomingResultStockItem;
+
+    const built = buildDailyEodDigestPayload({
+      sessionDate: '2026-12-21',
+      marketRegime: 'ACCUMULATION',
+      sectorSummary: 'Chemicals: +1.2% (LEADING)',
+      swingRadarItems: [
+        {
+          ...radarBase,
+          symbol: 'PRIVISCL',
+          displayLabel: '[N500-CASH]',
+          isFno: false,
+          universePitStatus: 'PIT_ALIGNED',
+          brainDiagnostic: {
+            observationVerdict: { status: 'PROVEN_READY' },
+            effectiveConfidenceCap: 65,
+          },
+        } as SwingRadarItem,
+        {
+          ...radarBase,
+          symbol: 'RELIANCE',
+          displayLabel: '[F&O]',
+          isFno: true,
+          universePitStatus: 'PIT_UNVERIFIED',
+          brainDiagnostic: {
+            observationVerdict: { status: 'SHADOW_UNVERIFIED' },
+            effectiveConfidenceCap: 50,
+          },
+        } as SwingRadarItem,
+      ],
+      upcomingResultItems: [
+        { ...upcomingBase, symbol: 'MARICO', daysToResult: 6 },
+        { ...upcomingBase, symbol: 'POONAWALLA', daysToResult: null },
+      ],
+      behaviorLedger: {
+        PRIVISCL: makeLedgerRec('PRIVISCL'),
+        RELIANCE: makeLedgerRec('RELIANCE'),
+        MARICO: makeLedgerRec('MARICO'),
+        POONAWALLA: makeLedgerRec('POONAWALLA'),
+      },
+      historyBySymbol: new Map<string, DailyBhavRow[]>([
+        ['PRIVISCL', makeBars('PRIVISCL')],
+        ['RELIANCE', makeBars('RELIANCE')],
+        ['MARICO', makeBars('MARICO')],
+        ['POONAWALLA', makeBars('POONAWALLA')],
+      ]),
+      announcementsSnapshot: null,
+    });
+
+    const rendered = partitionAndFormatDailyEodDigest(built);
+    assert.ok(rendered.text.includes('(Hinglish Brain)'));
+    assert.ok(rendered.mainSectionText.includes('PRIVISCL [N500-CASH]:'));
+    assert.ok(rendered.mainSectionText.includes('RELIANCE [F&O] [Expiry Week Guard: 16.57% Day 1-2 Fast-SL Risk] [Shadow Testing: Max 50% Limit — Abhi Proof Pending] [PIT Unverified]:'));
+    assert.ok(rendered.eventRiskSectionText.includes('MARICO [F&O] [Expiry Week Guard: 16.57% Day 1-2 Fast-SL Risk]: Result 6 din baad'));
+    assert.ok(rendered.eventRiskSectionText.includes('POONAWALLA [N500-CASH]: Result: Date Unavailable'));
+  });
+
+  it('splits messages cleanly under Telegram 4096-char limit without truncating sections', () => {
+    const longLines = Array.from({ length: 120 }, (_, i) => `  - STOCK_${i}: detail line padding for telegram length test ${i}`).join('\n');
+    const chunks = splitTelegramMessage(longLines, 1200);
+    assert.ok(chunks.length >= 4);
+    for (const c of chunks) {
+      assert.ok(c.length <= 1250);
+      assert.ok(c.length <= 4096);
+    }
+    assert.ok(chunks[0].startsWith('[Part 1/'));
+    assert.ok(chunks.some((c) => c.includes('STOCK_0')));
+    assert.ok(chunks.some((c) => c.includes('STOCK_119')));
+  });
+
+  it('surfaces PIT-valid 12M BrokerCallShadowNote in EOD Digest without overwriting swing T1/T2 or exceeding 4000-char chunks', () => {
+    const makeBars = (symbol: string): DailyBhavRow[] => {
+      const bars: DailyBhavRow[] = [];
+      for (let i = 0; i < 25; i++) {
+        const day = String(i + 1).padStart(2, '0');
+        const close = 1000 + i * 2;
+        bars.push({
+          date: `2026-12-${day}`,
+          symbol,
+          series: 'EQ',
+          open: close - 3,
+          high: close + 4,
+          low: close - 4,
+          close,
+          prevClose: close - 2,
+          avgPrice: close,
+          volume: i === 18 ? 600_000 : 120_000,
+          turnoverLacs: 2000,
+          trades: 500,
+          delivQty: 70_000,
+          delivPer: 58,
+        });
+      }
+      return bars;
+    };
+
+    const cleanAvwap = {
+      proxyLabel: 'EOD_TYPICAL_PRICE_AVWAP_PROXY' as const,
+      asOfDate: '2026-12-21',
+      closePrice: 1040,
+      sampleFlag: 'OK' as const,
+      status: 'OK' as const,
+      anchors: {
+        HIGH_RVOL_BRK_2BAR: {
+          anchorType: 'HIGH_RVOL_BRK_2BAR' as const,
+          anchorDate: '2026-12-19',
+          avwap: 1030,
+          distancePct: 0.97,
+          retestState: 'RETEST_RECLAIM' as const,
+          barsSinceAnchor: 2,
+          holdConfirmed2Bar: true,
+          sampleFlag: 'OK' as const,
+        },
+        SWING_LOW20_2BAR: {
+          anchorType: 'SWING_LOW20_2BAR' as const,
+          anchorDate: '2026-12-05',
+          avwap: 1000,
+          distancePct: 4.0,
+          retestState: 'ABOVE' as const,
+          barsSinceAnchor: 16,
+          holdConfirmed2Bar: true,
+          sampleFlag: 'OK' as const,
+        },
+      },
+      primaryAnchor: 'HIGH_RVOL_BRK_2BAR' as const,
+      primaryAvwap: 1030,
+      primaryDistancePct: 0.97,
+      primaryRetestState: 'RETEST_RECLAIM' as const,
+    };
+
+    const makeLedgerRec = (symbol: string) => ({
+      symbol,
+      asOfDate: '2026-12-21',
+      typicalPullbackDepthPct: 2.0,
+      recoverySessionsMedian: 2,
+      normalDeliveryBaselinePct: 50,
+      spikeDeliveryDeviationPct: 10,
+      mfeMaeHistory: {
+        t1: { avgMfe: 2, avgMae: -1, sampleSize: 8 },
+        t3: { avgMfe: 4, avgMae: -1.5, sampleSize: 8 },
+        t5: { avgMfe: 6, avgMae: -2, sampleSize: 8 },
+        t21: { avgMfe: 10, avgMae: -3, sampleSize: 8 },
+      },
+      slFailurePatternRate: 18,
+      supportBehavior: {
+        medianPullbackDepthPct: 2.0,
+        p75PullbackDepthPct: 2.8,
+        medianRecoverySessions: 2,
+        slFailureRatePct: 18,
+        fastSl1to2dSharePct: 9,
+        whipsawPos21SharePct: 5,
+        sampleSize: 8,
+        sampleFlag: 'OK' as const,
+      },
+      avwapProxy: cleanAvwap,
+      lowSample: false,
+      status: 'OK' as const,
+    });
+
+    const radarItem = {
+      symbol: 'TESTCO',
+      companyName: 'Test Co Ltd',
+      providerSector: 'Chemicals',
+      closePrice: 4180,
+      changePct: 2.1,
+      ema21: 4050,
+      ema44: 3920,
+      delivPer: 58,
+      rvol: 1.7,
+      confidenceScore: 80,
+      actionStance: 'BUY_IN_ZONE',
+      swingTier: 'TIER_1_READY',
+      displayLabel: '[N500-CASH]',
+      isFno: false,
+      universePitStatus: 'PIT_ALIGNED',
+      tradePlan: {
+        entryLow: 4100,
+        entryHigh: 4190,
+        stopLoss: 3950,
+        target1: 4380,
+        target2: 4550,
+        riskRewardRatio: 2.1,
+      },
+      brainDiagnostic: {
+        observationVerdict: { status: 'SHADOW_UNVERIFIED' },
+        effectiveConfidenceCap: 50,
+      },
+    } as unknown as SwingRadarItem;
+
+    const futureOnlyItem = {
+      ...radarItem,
+      symbol: 'FUTURECO',
+      companyName: 'Future Co Ltd',
+    } as unknown as SwingRadarItem;
+
+    const newsItemsBySymbol = new Map([
+      [
+        'TESTCO',
+        [
+          {
+            symbol: 'TESTCO',
+            headline: 'TESTCO: Buy or sell? Check before Monday',
+            source: 'LiveMint',
+            dateIso: '2026-12-21',
+          },
+          {
+            symbol: 'TESTCO',
+            headline: 'Motilal Oswal initiates Buy on TESTCO with target price at Rs 4,850',
+            source: 'Business Standard',
+            dateIso: '2026-12-21',
+          },
+          {
+            symbol: 'TESTCO',
+            headline: 'Jefferies hikes TESTCO target price to Rs 5,100 with Buy rating',
+            source: 'Business Standard',
+            dateIso: '2026-12-22', // Future-dated > asOfDate: must be dropped
+          },
+        ],
+      ],
+      [
+        'FUTURECO',
+        [
+          {
+            symbol: 'FUTURECO',
+            headline: 'Kotak Neo upgrades FUTURECO to Buy, target Rs 5,000',
+            source: 'Economic Times',
+            dateIso: '2026-12-22', // Future-dated > asOfDate: must be dropped
+          },
+        ],
+      ],
+    ]);
+
+    const built = buildDailyEodDigestPayload({
+      sessionDate: '2026-12-21',
+      marketRegime: 'CAUTION_50_PCT',
+      sectorSummary: 'Chemicals +1.4% (Weekly: Leading)',
+      swingRadarItems: [radarItem, futureOnlyItem],
+      upcomingResultItems: [],
+      behaviorLedger: {
+        TESTCO: makeLedgerRec('TESTCO'),
+        FUTURECO: makeLedgerRec('FUTURECO'),
+      },
+      historyBySymbol: new Map([
+        ['TESTCO', makeBars('TESTCO')],
+        ['FUTURECO', makeBars('FUTURECO')],
+      ]),
+      announcementsSnapshot: null,
+      newsItemsBySymbol,
+    });
+
+    // Horizon separation: swing Entry/T1/T2 must NOT be overwritten by 12M broker target 4850
+    const testEntry = built.items.find((i) => i.symbol === 'TESTCO');
+    assert.ok(testEntry);
+    assert.equal(testEntry.entryLow, 4100);
+    assert.equal(testEntry.entryHigh, 4190);
+    assert.equal(testEntry.target1, 4380);
+    assert.equal(testEntry.target2, 4550);
+    assert.equal(testEntry.shadowConfidenceCap, 50);
+    assert.equal(testEntry.brokerCallShadow?.brokerTarget12m, 4850);
+    assert.equal(testEntry.brokerCallShadow?.verified, false);
+    assert.equal(testEntry.brokerCallShadow?.horizon, '12M_INSTITUTIONAL_SHADOW');
+
+    // Future-dated broker note on FUTURECO must be rejected
+    const futEntry = built.items.find((i) => i.symbol === 'FUTURECO');
+    assert.ok(futEntry);
+    assert.equal(futEntry.brokerCallShadow, undefined);
+
+    const rendered = partitionAndFormatDailyEodDigest(built);
+    assert.ok(
+      rendered.mainSectionText.includes(
+        'Broker View (12M Shadow): Motilal Oswal — BUY ₹4,850 (2026-12-21, Swing T1/T2 se alag)'
+      )
+    );
+    assert.equal(rendered.text.includes('5,100'), false);
+    assert.equal(rendered.text.includes('5,000'), false);
+    assert.ok(rendered.mainSectionText.includes('T1: ₹4,380 | T2: ₹4,550'));
+
+    // Chunking invariant <= 4,000 chars even with repeated shadow lines
+    const repeatedText = Array.from({ length: 20 }, () => rendered.text).join('\n');
+    const chunks = splitTelegramMessage(repeatedText, 4000);
+    assert.ok(chunks.length > 1);
+    for (const chunk of chunks) {
+      assert.ok(chunk.length <= 4096);
+    }
+  });
+
+  it('excludes future-dated (> asOfDate) and undated/unparseable filings while retaining <= asOfDate filings in EOD Digest', () => {
+    const makeBars = (symbol: string): DailyBhavRow[] => {
+      const bars: DailyBhavRow[] = [];
+      for (let i = 0; i < 25; i++) {
+        const day = String(i + 1).padStart(2, '0');
+        const close = 4100 + i * 3;
+        bars.push({
+          date: `2026-12-${day}`,
+          symbol,
+          series: 'EQ',
+          open: close - 10,
+          high: close + 15,
+          low: close - 15,
+          close,
+          prevClose: close - 3,
+          avgPrice: close,
+          volume: i === 18 ? 500_000 : 100_000,
+          turnoverLacs: 2500,
+          trades: 500,
+          delivQty: 60_000,
+          delivPer: 58,
+        });
+      }
+      return bars;
+    };
+
+    const cleanAvwap = {
+      proxyLabel: 'EOD_TYPICAL_PRICE_AVWAP_PROXY' as const,
+      asOfDate: '2026-12-21',
+      closePrice: 4180,
+      sampleFlag: 'OK' as const,
+      status: 'OK' as const,
+      anchors: {
+        HIGH_RVOL_BRK_2BAR: {
+          anchorType: 'HIGH_RVOL_BRK_2BAR' as const,
+          anchorDate: '2026-12-19',
+          avwap: 4120,
+          distancePct: 1.46,
+          retestState: 'RETEST_RECLAIM' as const,
+          barsSinceAnchor: 2,
+          holdConfirmed2Bar: true,
+          sampleFlag: 'OK' as const,
+        },
+        SWING_LOW20_2BAR: {
+          anchorType: 'SWING_LOW20_2BAR' as const,
+          anchorDate: '2026-12-05',
+          avwap: 4050,
+          distancePct: 3.21,
+          retestState: 'ABOVE' as const,
+          barsSinceAnchor: 16,
+          holdConfirmed2Bar: true,
+          sampleFlag: 'OK' as const,
+        },
+      },
+      primaryAnchor: 'HIGH_RVOL_BRK_2BAR' as const,
+      primaryAvwap: 4120,
+      primaryDistancePct: 1.46,
+      primaryRetestState: 'RETEST_RECLAIM' as const,
+    };
+
+    const makeLedgerRec = (symbol: string) => ({
+      symbol,
+      asOfDate: '2026-12-21',
+      typicalPullbackDepthPct: 2.0,
+      recoverySessionsMedian: 2,
+      normalDeliveryBaselinePct: 50,
+      spikeDeliveryDeviationPct: 10,
+      mfeMaeHistory: {
+        t1: { avgMfe: 2, avgMae: -1, sampleSize: 8 },
+        t3: { avgMfe: 4, avgMae: -1.5, sampleSize: 8 },
+        t5: { avgMfe: 6, avgMae: -2, sampleSize: 8 },
+        t21: { avgMfe: 10, avgMae: -3, sampleSize: 8 },
+      },
+      slFailurePatternRate: 18,
+      supportBehavior: {
+        medianPullbackDepthPct: 2.0,
+        p75PullbackDepthPct: 2.8,
+        medianRecoverySessions: 2,
+        slFailureRatePct: 18,
+        fastSl1to2dSharePct: 9,
+        whipsawPos21SharePct: 5,
+        sampleSize: 8,
+        sampleFlag: 'OK' as const,
+      },
+      avwapProxy: cleanAvwap,
+      lowSample: false,
+      status: 'OK' as const,
+    });
+
+    const radarBase = {
+      companyName: 'Test Co',
+      providerSector: 'Chemicals',
+      closePrice: 4181.2,
+      changePct: 5.64,
+      ema21: 4050,
+      ema44: 3920,
+      delivPer: 59.8,
+      rvol: 4.5,
+      confidenceScore: 80,
+      actionStance: 'BUY_IN_ZONE',
+      swingTier: 'TIER_1_READY',
+      displayLabel: '[N500-CASH]',
+      isFno: false,
+      universePitStatus: 'PIT_ALIGNED',
+    } as unknown as SwingRadarItem;
+
+    const upcomingBase = {
+      companyName: 'Event Co',
+      sector: 'Financial Services',
+      isIpo: false,
+      nextResultDate: '',
+      resultPriority: 'UNKNOWN',
+      resultSource: 'UNAVAILABLE',
+      isResultEstimate: false,
+      resultDateStatus: 'OFFICIAL',
+      resultPolarity3M: 'UNKNOWN',
+      result3MReason: '',
+      rejectionGate: 'PASS',
+      profitGrowthPct: null,
+      revenueGrowthPct: null,
+      epsPrev: null,
+      epsCurr: null,
+      closePrice: 1200,
+      changePct: 1.1,
+      swingTier: 'TIER_1_READY',
+      deliveryCategory: 'A_AND_B',
+      delivPer: 58,
+      rvol: 1.4,
+      delivQtyRatio: 1.3,
+      uTurnStatus: null,
+      fundamentalCoverage: 'FULL',
+      fundamentalFreshness: 'FRESH',
+      bulkBlockNetCr: 0,
+      bulkBlockDealsCount: 0,
+      catalystStatus: 'NONE',
+      avwapProxyState: 'ABOVE',
+      activeCapTier: 'CAP_55',
+    } as unknown as UpcomingResultStockItem;
+
+    const built = buildDailyEodDigestPayload({
+      sessionDate: '2026-12-21',
+      marketRegime: 'CAUTION_50_PCT',
+      sectorSummary: 'Chemicals +1.4% (Weekly: Leading)',
+      swingRadarItems: [
+        {
+          ...radarBase,
+          symbol: 'PRIVISCL',
+          // Undated/future fallback items on SwingRadarItem must also fail closed
+          catalystsAndAnnouncements: {
+            recentItems: [
+              {
+                dateIso: '2026-12-22',
+                kind: 'ANNOUNCEMENT',
+                title: 'Leak future radar recentItem 2026-12-22',
+                source: 'NSE',
+                sentiment: 'NEUTRAL',
+              },
+            ],
+          },
+        } as unknown as SwingRadarItem,
+        {
+          ...radarBase,
+          symbol: 'VALIDCO',
+        } as unknown as SwingRadarItem,
+      ],
+      upcomingResultItems: [{ ...upcomingBase, symbol: 'MARICO', daysToResult: 6 }],
+      behaviorLedger: {
+        PRIVISCL: makeLedgerRec('PRIVISCL'),
+        VALIDCO: makeLedgerRec('VALIDCO'),
+        MARICO: makeLedgerRec('MARICO'),
+      },
+      historyBySymbol: new Map([
+        ['PRIVISCL', makeBars('PRIVISCL')],
+        ['VALIDCO', makeBars('VALIDCO')],
+        ['MARICO', makeBars('MARICO')],
+      ]),
+      announcementsSnapshot: {
+        generatedAtUtc: '2026-12-22T06:00:00.000Z',
+        sourceMeta: {
+          nseAnnouncementsStatus: 'OK',
+          lastFetchedAt: '2026-12-22T06:00:00.000Z',
+          scope: 'SHORTLIST_ONLY',
+          asOfDate: '2026-12-22',
+          shortlistCount: 3,
+          fallbackChainUsed: ['NSE_ANNOUNCEMENTS'],
+          circuitBreakerOpen: false,
+          circuitCooldownUntilUtc: null,
+          nseLastError: null,
+          consecutiveFailures: 0,
+        },
+        totalFetched: 4,
+        sources: [],
+        items: [
+          {
+            id: 'PRIV_FUT',
+            source: 'NSE_FILING',
+            exchange: 'NSE',
+            symbol: 'PRIVISCL',
+            companyName: 'Privi Speciality',
+            sector: 'Chemicals',
+            headline: 'Credit Rating- New (Future Leak)',
+            detail: 'Credit Rating- New',
+            category: 'GENERAL_CORP',
+            sentiment: 'NEUTRAL',
+            isRoutineCompliance: false,
+            isWeekendOrOffMarket: false,
+            publishedAtUtc: '2026-12-22T05:31:00.000Z',
+            publishedIstLabel: '2026-12-22 11:01 IST',
+            verified: true,
+          },
+          {
+            id: 'MARICO_UNDATED',
+            source: 'NSE_FILING',
+            exchange: 'NSE',
+            symbol: 'MARICO',
+            companyName: 'Marico Ltd',
+            sector: 'FMCG',
+            headline: 'Undated filing must fail closed',
+            detail: 'Undated filing',
+            category: 'GENERAL_CORP',
+            sentiment: 'NEUTRAL',
+            isRoutineCompliance: false,
+            isWeekendOrOffMarket: false,
+            publishedAtUtc: null,
+            publishedIstLabel: 'UNAVAILABLE',
+            verified: true,
+          },
+          {
+            id: 'VALIDCO_PIT',
+            source: 'NSE_FILING',
+            exchange: 'NSE',
+            symbol: 'VALIDCO',
+            companyName: 'Valid Co',
+            sector: 'Chemicals',
+            headline: 'VALIDCO wins ₹400 Cr export contract',
+            detail: 'Order win',
+            category: 'ORDER_WIN',
+            sentiment: 'POSITIVE',
+            isRoutineCompliance: false,
+            isWeekendOrOffMarket: false,
+            publishedAtUtc: '2026-12-21T09:00:00.000Z',
+            publishedIstLabel: '2026-12-21 14:30 IST',
+            verified: true,
+          },
+        ],
+      } as unknown as NonNullable<Parameters<typeof buildDailyEodDigestPayload>[0]['announcementsSnapshot']>,
+    });
+
+    const privEntry = built.items.find((i) => i.symbol === 'PRIVISCL');
+    assert.ok(privEntry);
+    assert.equal(privEntry.headline, undefined);
+    assert.equal(privEntry.catalystStatus, 'UNVERIFIED_SPIKE');
+
+    const validEntry = built.items.find((i) => i.symbol === 'VALIDCO');
+    assert.ok(validEntry);
+    assert.equal(validEntry.headline, 'VALIDCO wins ₹400 Cr export contract');
+    assert.equal(validEntry.headlineDate, '2026-12-21 14:30 IST');
+    assert.equal(validEntry.catalystStatus, 'FILING_BACKED');
+
+    const maricoEv = built.eventRiskItems?.find((i) => i.symbol === 'MARICO');
+    assert.ok(maricoEv);
+    assert.equal(maricoEv.headline, undefined);
+
+    const rendered = partitionAndFormatDailyEodDigest(built);
+    assert.equal(rendered.text.includes('2026-12-22'), false);
+    assert.equal(rendered.text.includes('Credit Rating- New'), false);
+    assert.equal(rendered.text.includes('Undated filing must fail closed'), false);
+    assert.equal(rendered.text.includes('Leak future radar recentItem'), false);
+    assert.ok(rendered.mainSectionText.includes('VALIDCO wins ₹400 Cr export contract (2026-12-21 14:30 IST)'));
   });
 });

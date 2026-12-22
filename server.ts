@@ -87,7 +87,7 @@ import {
 } from './server/t1T2ReportStore.ts';
 import { buildRadarLogbook, dispatchRadarLogbookEntryAlerts } from './server/radarLogbook.ts';
 import type { RadarLogbookSourceFilter } from './src/types/trading.ts';
-import { fetchStockNews } from './server/stockNewsFetcher.ts';
+import { fetchStockNews, getCachedStockNewsSync } from './server/stockNewsFetcher.ts';
 import {
   evictFundamentalCache,
   getFundamentalServiceHealth,
@@ -106,7 +106,10 @@ import { authRateLimiter } from './server/authRateLimiter.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
 import { scanLiveSwingRadarEmaSignals } from './server/liveEmaCandleTracker.ts';
 import { syncGitHubBhavcopyArchiveToLocal } from './server/githubBhavcopyReader.ts';
-import { getLiveSectorRotationDashboard } from './server/services/liveSectorFeedService.ts';
+import {
+  getCachedLiveSectorRotationSnapshot,
+  getLiveSectorRotationDashboard,
+} from './server/services/liveSectorFeedService.ts';
 import {
   getMarketAnnouncementsDashboard,
   loadCachedMarketAnnouncementsSnapshot,
@@ -122,17 +125,41 @@ import {
 } from './server/telegramAlerts.ts';
 import {
   computeAvwapProxyMetrics,
-  loadOrBuildStockBehaviorLedger,
+  loadPersistedStockBehaviorLedger,
   type StockBehaviorRecord,
 } from './server/stockBehaviorLedger.ts';
 import {
+  computeStructuralInvalidationFloor,
   evaluateAdvisorFilingSignal,
   evaluateSupportBuyGate,
   formatRiskPlanSnippet,
   resolveNseFilingsStatus,
-  toolGetSectorRotation,
 } from './server/aiAdvisorAgent.ts';
 import { detectUnadjustedDiscontinuityQuarantine } from './server/corporateActionSeam.ts';
+import {
+  loadUniverseMembershipSnapshot,
+  resolveUniverseMembership,
+} from './server/universeMembership.ts';
+import {
+  selectTopBrokerCallShadowNoteForSymbol,
+  type BrokerCallCandidateInput,
+} from './server/brokerCallExtractor.ts';
+import { computeObservationSnapshot } from './server/brainObservationDNA.ts';
+import {
+  analyzeBrokerReportText,
+  BrokerReportValidationError,
+} from './server/brokerReportAnalyzer.ts';
+import { isPublishedOnOrBeforeAsOfDate } from './server/shortlistCatalystNormalizer.ts';
+import {
+  buildShortlistDebatePass,
+  type ShortlistDebateCandidateInput,
+} from './server/shortlistDebatePass.ts';
+import {
+  buildSlPostMortemInputFromHistory,
+  buildSlPostMortemReport,
+  formatSlPostMortemHinglishBlock,
+  type SlPostMortemInput,
+} from './server/slPostMortemTagger.ts';
 import type { DailyBhavRow, SwingRadarItem, UpcomingResultStockItem } from './src/types/trading.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -161,28 +188,45 @@ function buildFootprintTierDiagnostics(rows: ReturnType<typeof nsePipeline.getAl
   });
 }
 
+let eodDispatchInFlight: Promise<void> | null = null;
+let eodDispatchDirty = false;
+
 async function dispatchLatestEodLogbookAlerts(): Promise<void> {
-  const snapshotsStore = syncT1T2DailySnapshots();
-  const swingRadar = await nsePipeline.getSwingRadarSummary({
-    maxItems: 60,
-    enrichNews: false,
-  });
-  const ctx = nsePipeline.getRadarLogbookContext();
-  if (!ctx.latestDate) return;
-  const result = buildRadarLogbook({
-    snapshotsByDate: snapshotsStore.snapshotsByDate,
-    swingRadarItems: swingRadar.items,
-    historyBySymbol: ctx.historyBySymbol,
-    screenerBySymbol: ctx.screenerBySymbol,
-    fundamentalsBySymbol: ctx.fundamentalsBySymbol,
-    sessionDates: ctx.sessionDates,
-    latestDate: ctx.latestDate,
-    windowDays: 21,
-    maxWaitSessions: 5,
-    niftyBars: loadNiftyBenchmarkCache()?.bars,
-  });
-  await dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate);
-  await runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
+  if (eodDispatchInFlight) {
+    eodDispatchDirty = true;
+    return eodDispatchInFlight;
+  }
+  eodDispatchInFlight = (async () => {
+    try {
+      do {
+        eodDispatchDirty = false;
+        const snapshotsStore = syncT1T2DailySnapshots();
+        const swingRadar = await nsePipeline.getSwingRadarSummary({
+          maxItems: 60,
+          enrichNews: false,
+        });
+        const ctx = nsePipeline.getRadarLogbookContext();
+        if (!ctx.latestDate) return;
+        const result = buildRadarLogbook({
+          snapshotsByDate: snapshotsStore.snapshotsByDate,
+          swingRadarItems: swingRadar.items,
+          historyBySymbol: ctx.historyBySymbol,
+          screenerBySymbol: ctx.screenerBySymbol,
+          fundamentalsBySymbol: ctx.fundamentalsBySymbol,
+          sessionDates: ctx.sessionDates,
+          latestDate: ctx.latestDate,
+          windowDays: 21,
+          maxWaitSessions: 5,
+          niftyBars: loadNiftyBenchmarkCache()?.bars,
+        });
+        await dispatchRadarLogbookEntryAlerts(result.rows, result.summary.windowEndDate);
+        await runSilentBrainCoordinator({ force: false, sendTelegram: true }).catch(() => undefined);
+      } while (eodDispatchDirty);
+    } finally {
+      eodDispatchInFlight = null;
+    }
+  })();
+  return eodDispatchInFlight;
 }
 
 export function buildDailyEodDigestPayload(params: {
@@ -194,14 +238,28 @@ export function buildDailyEodDigestPayload(params: {
   behaviorLedger?: Readonly<Record<string, StockBehaviorRecord>>;
   historyBySymbol?: ReadonlyMap<string, ReadonlyArray<DailyBhavRow>>;
   announcementsSnapshot?: ReturnType<typeof loadCachedMarketAnnouncementsSnapshot>;
+  newsItemsBySymbol?: ReadonlyMap<string, ReadonlyArray<BrokerCallCandidateInput>> | null;
 }): TelegramEodDigestPayload {
   const sessionDate = (params.sessionDate || '').trim();
   const annSnap = params.announcementsSnapshot ?? null;
   const nseStatus = resolveNseFilingsStatus(annSnap);
-  const annItems = annSnap?.items ?? [];
+  const rawAnnItems = annSnap?.items ?? [];
+  const annItems = sessionDate
+    ? rawAnnItems.filter((a) =>
+        isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, sessionDate)
+      )
+    : rawAnnItems;
+  const membershipSnap = loadUniverseMembershipSnapshot();
 
   const quarantinedSet = new Set<string>();
   const upcomingBySymbol = new Map<string, UpcomingResultStockItem>();
+  const radarBySymbol = new Map<string, SwingRadarItem>();
+  for (const r of params.swingRadarItems) {
+    const sym = (r?.symbol || '').trim().toUpperCase();
+    if (sym && !radarBySymbol.has(sym)) {
+      radarBySymbol.set(sym, r);
+    }
+  }
 
   for (const up of params.upcomingResultItems) {
     const sym = (up?.symbol || '').trim().toUpperCase();
@@ -305,6 +363,37 @@ export function buildDailyEodDigestPayload(params: {
       asOfDate: sessionDate,
     }).replace(/^\s*\|\s*/, '');
 
+    const uInfo = resolveUniverseMembership(sym, sessionDate || null, membershipSnap);
+    const useResolvedUniverse =
+      Boolean(item.displayLabel) ||
+      item.isFno !== undefined ||
+      item.universePitStatus !== undefined ||
+      uInfo.universeTag === 'NIFTY_500' ||
+      uInfo.isFno === true;
+
+    const pitRecentItems = (item.catalystsAndAnnouncements?.recentItems ?? []).filter((ev) =>
+      sessionDate ? isPublishedOnOrBeforeAsOfDate(ev.dateIso, sessionDate) : true
+    );
+
+    const matchedHeadline =
+      matchedAnns[0]?.headline
+        ? {
+            headline: matchedAnns[0].headline,
+            headlineSource: matchedAnns[0].exchange || matchedAnns[0].source,
+            headlineDate:
+              matchedAnns[0].publishedIstLabel ||
+              (matchedAnns[0].publishedAtUtc ? matchedAnns[0].publishedAtUtc.slice(0, 10) : null),
+            headlineSentiment: matchedAnns[0].sentiment || null,
+          }
+        : pitRecentItems[0]?.title
+          ? {
+              headline: pitRecentItems[0].title,
+              headlineSource: pitRecentItems[0].source || null,
+              headlineDate: pitRecentItems[0].dateIso || null,
+              headlineSentiment: pitRecentItems[0].sentiment || null,
+            }
+          : {};
+
     mainItems.push({
       symbol: sym,
       closePrice:
@@ -321,6 +410,86 @@ export function buildDailyEodDigestPayload(params: {
       riskPlanText,
       avwapProxyState: avwapProxy.primaryRetestState,
       status: avwapProxy.status,
+      ...(typeof item.rvol === 'number' && Number.isFinite(item.rvol) ? { rvol: item.rvol } : {}),
+      ...(typeof item.delivPer === 'number' && Number.isFinite(item.delivPer) ? { delivPer: item.delivPer } : {}),
+      ...(item.deliveryCategory ? { deliveryCategory: item.deliveryCategory } : {}),
+      ...(item.tradePlan && typeof item.tradePlan.entryLow === 'number'
+        ? {
+            entryLow: item.tradePlan.entryLow,
+            entryHigh: item.tradePlan.entryHigh,
+            target1: item.tradePlan.target1,
+            target2: item.tradePlan.target2,
+            riskRewardRatio: item.tradePlan.riskRewardRatio,
+            stopLoss: item.tradePlan.stopLoss,
+          }
+        : {}),
+      ...matchedHeadline,
+      ...(() => {
+        const brokerCallShadow = sessionDate
+          ? selectTopBrokerCallShadowNoteForSymbol({
+              symbol: sym,
+              companyName: item.companyName,
+              asOfDate: sessionDate,
+              candidates: [
+                ...matchedAnns.filter((a) => a.source === 'RSS_NEWS'),
+                ...pitRecentItems.map((ev) => ({
+                  ...ev,
+                  symbol: sym,
+                })),
+                ...(params.newsItemsBySymbol?.get(sym) ?? []),
+              ],
+            })
+          : null;
+        return brokerCallShadow ? { brokerCallShadow } : {};
+      })(),
+      ...(useResolvedUniverse
+        ? {
+            displayLabel: item.displayLabel ?? uInfo.displayLabel,
+            isFno: item.isFno !== undefined ? item.isFno : uInfo.isFno,
+            universePitStatus: item.universePitStatus ?? uInfo.pitStatus,
+            expiryWeekReminder: item.expiryWeekReminder ?? uInfo.expiryWeekReminder,
+          }
+        : {}),
+      ...(() => {
+        if (!sessionDate) return {};
+        const hasBulkOrBlock =
+          matchedAnns.some((a) => a.source === 'BULK_BLOCK_CACHE') ||
+          item.catalystTag === 'VERIFIED_BULK_BUY' ||
+          item.catalystTag === 'VERIFIED_BULK_SELL' ||
+          item.catalystTag === 'BULK_MIXED_CHURN';
+        const netBulkBuy = item.catalystTag === 'VERIFIED_BULK_BUY';
+        const observationDna = computeObservationSnapshot({
+          symbol: sym,
+          asOfDate: sessionDate,
+          bars: hist,
+          avwapProxy,
+          avwapState: avwapProxy.primaryRetestState,
+          ledgerRecord: ledgerRec ?? null,
+          rvol: typeof item.rvol === 'number' ? item.rvol : null,
+          deliveryPct: typeof item.delivPer === 'number' ? item.delivPer : null,
+          hasBulkOrBlock,
+          netBulkBuy,
+          unverifiedSpike: filingAssessment.unverifiedSpike,
+          filingsUnavailable: filingAssessment.filingFlag === 'FILINGS_UNAVAILABLE',
+          hasUpcomingResult: false,
+          daysToResult: null,
+          marketRegime: params.marketRegime,
+          isNifty500:
+            item.displayLabel !== '[NON-500]' &&
+            item.displayLabel !== '[UNVERIFIED]' &&
+            (uInfo.universeTag === 'NIFTY_500' || Boolean(item.displayLabel) || uInfo.isFno === true),
+          isFno: item.isFno !== undefined ? item.isFno : uInfo.isFno,
+          liquidityPass:
+            typeof item.avgTurnover20DCr === 'number' ? item.avgTurnover20DCr >= 5 : true,
+        });
+        return { observationDna };
+      })(),
+      ...(item.brainDiagnostic?.observationVerdict?.status
+        ? { observationStatus: item.brainDiagnostic.observationVerdict.status }
+        : {}),
+      ...(typeof item.brainDiagnostic?.effectiveConfidenceCap === 'number'
+        ? { shadowConfidenceCap: item.brainDiagnostic.effectiveConfidenceCap }
+        : {}),
     });
   }
 
@@ -349,7 +518,25 @@ export function buildDailyEodDigestPayload(params: {
     const avwapProxyState = avwapProxy?.primaryRetestState ?? up.avwapProxyState ?? null;
     const catalystStatus = up.catalystStatus ?? 'NONE';
     const activeCapTier = up.activeCapTier || 'CAP_55';
+    const radarMatch = radarBySymbol.get(sym);
+    const uInfo = resolveUniverseMembership(sym, sessionDate || null, membershipSnap);
+    const useResolvedUniverse =
+      Boolean(radarMatch?.displayLabel) ||
+      radarMatch?.isFno !== undefined ||
+      radarMatch?.universePitStatus !== undefined ||
+      uInfo.universeTag === 'NIFTY_500' ||
+      uInfo.isFno === true;
+    const observationStatus =
+      radarMatch?.brainDiagnostic?.observationVerdict?.status ??
+      (activeCapTier === 'CAP_50' ? 'SHADOW_UNVERIFIED' : null);
+    const shadowConfidenceCap =
+      typeof radarMatch?.brainDiagnostic?.effectiveConfidenceCap === 'number'
+        ? radarMatch.brainDiagnostic.effectiveConfidenceCap
+        : activeCapTier === 'CAP_50'
+          ? 50
+          : null;
 
+    const matchedEvAnn = annItems.find((a) => (a.symbol || '').trim().toUpperCase() === sym);
     eventRiskItems.push({
       symbol: sym,
       daysToResult,
@@ -358,8 +545,167 @@ export function buildDailyEodDigestPayload(params: {
       avwapProxyState,
       activeCapTier,
       status: avwapProxy?.status ?? 'OK',
+      ...(matchedEvAnn?.headline
+        ? {
+            headline: matchedEvAnn.headline,
+            headlineSource: matchedEvAnn.exchange || matchedEvAnn.source,
+            headlineDate:
+              matchedEvAnn.publishedIstLabel ||
+              (matchedEvAnn.publishedAtUtc ? matchedEvAnn.publishedAtUtc.slice(0, 10) : null),
+            headlineSentiment: matchedEvAnn.sentiment || null,
+          }
+        : {}),
+      ...(() => {
+        const evRssAnns = annItems.filter(
+          (a) => (a.symbol || '').trim().toUpperCase() === sym && a.source === 'RSS_NEWS'
+        );
+        const brokerCallShadow = sessionDate
+          ? selectTopBrokerCallShadowNoteForSymbol({
+              symbol: sym,
+              companyName: up.companyName || radarMatch?.companyName,
+              asOfDate: sessionDate,
+              candidates: [
+                ...evRssAnns,
+                ...(radarMatch?.catalystsAndAnnouncements?.recentItems ?? [])
+                  .filter((ev) => (sessionDate ? isPublishedOnOrBeforeAsOfDate(ev.dateIso, sessionDate) : true))
+                  .map((ev) => ({
+                    ...ev,
+                    symbol: sym,
+                  })),
+                ...(params.newsItemsBySymbol?.get(sym) ?? []),
+              ],
+            })
+          : null;
+        return brokerCallShadow ? { brokerCallShadow } : {};
+      })(),
+      ...(useResolvedUniverse
+        ? {
+            displayLabel: radarMatch?.displayLabel ?? uInfo.displayLabel,
+            isFno: radarMatch?.isFno !== undefined ? radarMatch.isFno : uInfo.isFno,
+            universePitStatus: radarMatch?.universePitStatus ?? uInfo.pitStatus,
+            expiryWeekReminder: radarMatch?.expiryWeekReminder ?? uInfo.expiryWeekReminder,
+          }
+        : {}),
+      ...(() => {
+        if (!sessionDate) return {};
+        const evMatchedBulk = annItems.some(
+          (a) => (a.symbol || '').trim().toUpperCase() === sym && a.source === 'BULK_BLOCK_CACHE'
+        );
+        const observationDna = computeObservationSnapshot({
+          symbol: sym,
+          asOfDate: sessionDate,
+          bars: hist,
+          avwapProxy,
+          avwapState: avwapProxyState,
+          ledgerRecord: ledgerRec ?? null,
+          rvol: typeof radarMatch?.rvol === 'number' ? radarMatch.rvol : typeof up.rvol === 'number' ? up.rvol : null,
+          deliveryPct:
+            typeof radarMatch?.delivPer === 'number'
+              ? radarMatch.delivPer
+              : typeof up.delivPer === 'number'
+                ? up.delivPer
+                : null,
+          hasBulkOrBlock: evMatchedBulk || (typeof up.bulkBlockDealsCount === 'number' && up.bulkBlockDealsCount > 0),
+          netBulkBuy: typeof up.bulkBlockNetCr === 'number' ? up.bulkBlockNetCr > 0 : false,
+          unverifiedSpike: catalystStatus === 'UNVERIFIED_SPIKE',
+          filingsUnavailable: catalystStatus === 'FILINGS_UNAVAILABLE',
+          hasUpcomingResult: true,
+          daysToResult,
+          marketRegime: params.marketRegime,
+          isNifty500:
+            radarMatch?.displayLabel !== '[NON-500]' &&
+            radarMatch?.displayLabel !== '[UNVERIFIED]' &&
+            (uInfo.universeTag === 'NIFTY_500' || Boolean(radarMatch?.displayLabel) || uInfo.isFno === true),
+          isFno: radarMatch?.isFno !== undefined ? radarMatch.isFno : uInfo.isFno,
+          liquidityPass: up.liquidityPass,
+        });
+        return { observationDna };
+      })(),
+      ...(observationStatus ? { observationStatus } : {}),
+      ...(shadowConfidenceCap !== null ? { shadowConfidenceCap } : {}),
     });
   }
+
+  const debateCandidates: ShortlistDebateCandidateInput[] = mainItems
+    .slice(0, 3)
+    .map((m) => {
+      const sym = m.symbol.trim().toUpperCase();
+      const radarMatch = radarBySymbol.get(sym);
+      const ledgerRec = params.behaviorLedger?.[sym];
+      const hist = params.historyBySymbol?.get(sym);
+      const avwap =
+        ledgerRec?.avwapProxy ??
+        (hist && hist.length > 0 && sessionDate ? computeAvwapProxyMetrics(hist, sessionDate) : null);
+      const computedFloor = sessionDate
+        ? computeStructuralInvalidationFloor(hist, sessionDate, avwap)
+        : null;
+      const matchedAnns = annItems
+        .filter((a) => (a.symbol || '').trim().toUpperCase() === sym)
+        .slice(0, 5);
+      const pitRecentItems = (radarMatch?.catalystsAndAnnouncements?.recentItems ?? [])
+        .filter((ev) => (sessionDate ? isPublishedOnOrBeforeAsOfDate(ev.dateIso, sessionDate) : true))
+        .slice(0, 5);
+      const verifiedFilings = [
+        ...matchedAnns.map((a) => ({
+          headline: a.headline,
+          publishedAtUtc: a.publishedAtUtc,
+          publishedIstLabel: a.publishedIstLabel,
+          source: a.source,
+          exchange: a.exchange,
+          sentiment: a.sentiment,
+        })),
+        ...pitRecentItems.map((ev) => ({
+          headline: ev.title,
+          publishedAtUtc: ev.dateIso,
+          publishedIstLabel: ev.dateIso,
+          source: ev.source,
+          sentiment: ev.sentiment,
+        })),
+      ];
+      return {
+        symbol: sym,
+        asOfDate: sessionDate || null,
+        closePrice: typeof m.closePrice === 'number' ? m.closePrice : null,
+        rvol: typeof m.rvol === 'number' ? m.rvol : null,
+        delivPer: typeof m.delivPer === 'number' ? m.delivPer : null,
+        deliveryCategory: m.deliveryCategory ?? null,
+        avwapState: m.avwapProxyState ?? null,
+        avwapDistancePct: typeof m.avwapDistancePct === 'number' ? m.avwapDistancePct : null,
+        anchorType: m.anchorType ?? null,
+        stopLoss: typeof m.stopLoss === 'number' ? m.stopLoss : null,
+        invalidationFloor: computedFloor,
+        entryLow: typeof m.entryLow === 'number' ? m.entryLow : null,
+        entryHigh: typeof m.entryHigh === 'number' ? m.entryHigh : null,
+        target1: typeof m.target1 === 'number' ? m.target1 : null,
+        target2: typeof m.target2 === 'number' ? m.target2 : null,
+        displayLabel: m.displayLabel ?? null,
+        isFno: m.isFno ?? null,
+        marketRegime: params.marketRegime,
+        sectorName: radarMatch?.providerSector ?? null,
+        sectorRrgQuadrant: radarMatch?.sectorRrgQuadrant ?? null,
+        sectorReturn1mPct: radarMatch?.sectorAvgReturn1mPct ?? null,
+        quarantined: Boolean(m.quarantined || quarantinedSet.has(sym)),
+        shadowConfidenceCap:
+          typeof m.shadowConfidenceCap === 'number' ? m.shadowConfidenceCap : 50,
+        filingDataStatus:
+          m.catalystStatus === 'FILING_BACKED'
+            ? 'VERIFIED_FILING'
+            : m.catalystStatus,
+        verifiedFilings,
+        brokerCallShadow: m.brokerCallShadow ?? null,
+        brokerRedFlags: radarMatch?.catalystsAndAnnouncements?.riskWarnings ?? [],
+        observationDna: m.observationDna ?? null,
+        history: params.historyBySymbol?.get(sym),
+      };
+    });
+
+  const debatePass =
+    debateCandidates.length > 0
+      ? buildShortlistDebatePass(debateCandidates, {
+          asOfDate: sessionDate || null,
+          maxItems: 3,
+        })
+      : null;
 
   return {
     sessionDate,
@@ -369,6 +715,7 @@ export function buildDailyEodDigestPayload(params: {
     eventRiskItems,
     upcomingResultSymbols: Array.from(upcomingBySymbol.keys()),
     quarantinedSymbols: Array.from(quarantinedSet),
+    ...(debatePass ? { debatePass } : {}),
   };
 }
 
@@ -764,10 +1111,25 @@ export async function createExpressApp(
     }
   });
 
-  // Delivery A/B, RVOL, Liquidity, Fundamental & Swing Tier Screener
-  app.get('/api/screener', (req, res) => {
+  // Delivery A/B, RVOL, Liquidity, Fundamental & Swing Tier Screener (streaming chunked JSON / NDJSON)
+  app.get('/api/screener', async (req, res) => {
+    let clientClosed = false;
+    const onClose = () => {
+      if (!res.writableFinished) {
+        clientClosed = true;
+      }
+    };
+    res.on('close', onClose);
     try {
-      const result = nsePipeline.queryScreener({
+      const parsedLimit =
+        typeof req.query.limit === 'string' && req.query.limit.trim() !== ''
+          ? Number(req.query.limit)
+          : undefined;
+      const parsedOffset =
+        typeof req.query.offset === 'string' && req.query.offset.trim() !== ''
+          ? Number(req.query.offset)
+          : undefined;
+      const prepared = nsePipeline.prepareScreenerQuery({
         q: typeof req.query.q === 'string' ? req.query.q : undefined,
         sector: typeof req.query.sector === 'string' ? req.query.sector : undefined,
         delivery: typeof req.query.delivery === 'string' ? req.query.delivery : undefined,
@@ -792,17 +1154,111 @@ export async function createExpressApp(
               : undefined,
         sort: typeof req.query.sort === 'string' ? req.query.sort : undefined,
         dir: typeof req.query.dir === 'string' ? req.query.dir : undefined,
-        limit: typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined,
-        offset: typeof req.query.offset === 'string' ? Number(req.query.offset) : undefined,
+        limit: Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+        offset: Number.isFinite(parsedOffset) ? parsedOffset : undefined,
       });
+
       const audit = nsePipeline.getCachedBhavcopyAudit();
-      res.json({
-        ...result,
-        recentHistoryComplete: audit?.recentHistoryComplete ?? false,
-        recentMissingSessionDates: audit?.recentMissingSessionDates ?? [],
-      });
+      const recentHistoryComplete = audit?.recentHistoryComplete ?? false;
+      const recentMissingSessionDates = audit?.recentMissingSessionDates ?? [];
+      const slim =
+        req.query.slim === '1' ||
+        req.query.slim === 'true' ||
+        String(req.query.fields || '').toLowerCase() === 'slim';
+      const isNdjson =
+        String(req.query.format || '').toLowerCase() === 'ndjson' ||
+        /\bapplication\/x-ndjson\b/i.test(String(req.headers.accept || ''));
+
+      const writeChunk = async (chunk: string): Promise<boolean> => {
+        if (clientClosed || res.destroyed || res.writableEnded) return false;
+        const ok = res.write(chunk);
+        if (!ok && !clientClosed && !res.destroyed) {
+          await new Promise<void>((resolve) => {
+            const cleanup = () => {
+              res.off('drain', onDrain);
+              res.off('close', onDrain);
+              resolve();
+            };
+            const onDrain = () => cleanup();
+            res.once('drain', onDrain);
+            res.once('close', onDrain);
+          });
+        }
+        return !clientClosed && !res.destroyed;
+      };
+
+      res.status(200);
+      res.setHeader('Cache-Control', 'no-store, no-transform');
+      res.setHeader(
+        'Content-Type',
+        isNdjson ? 'application/x-ndjson; charset=utf-8' : 'application/json; charset=utf-8'
+      );
+
+      const CHUNK_SIZE = 64;
+      const { total, rowsWindow, offset, limit, latestDate, rotationLookup } = prepared;
+
+      if (isNdjson) {
+        const metaLine = JSON.stringify({
+          type: 'meta',
+          total,
+          latestDate,
+          limit,
+          offset,
+          slim,
+          recentHistoryComplete,
+          recentMissingSessionDates,
+        });
+        if (!(await writeChunk(metaLine + '\n'))) return;
+        for (let i = 0; i < rowsWindow.length; i += CHUNK_SIZE) {
+          let chunkStr = '';
+          const end = Math.min(rowsWindow.length, i + CHUNK_SIZE);
+          for (let j = i; j < end; j++) {
+            const projected = nsePipeline.projectScreenerRow(rowsWindow[j], rotationLookup, slim);
+            chunkStr += JSON.stringify(projected) + '\n';
+          }
+          if (!(await writeChunk(chunkStr))) return;
+          if (end < rowsWindow.length && rowsWindow.length > 256) {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
+        }
+      } else {
+        const headerPrefix =
+          `{"total":${total}` +
+          `,"latestDate":${JSON.stringify(latestDate)}` +
+          `,"limit":${limit}` +
+          `,"offset":${offset}` +
+          `,"slim":${slim ? 'true' : 'false'}` +
+          `,"recentHistoryComplete":${recentHistoryComplete ? 'true' : 'false'}` +
+          `,"recentMissingSessionDates":${JSON.stringify(recentMissingSessionDates)}` +
+          `,"rows":[`;
+        if (!(await writeChunk(headerPrefix))) return;
+
+        for (let i = 0; i < rowsWindow.length; i += CHUNK_SIZE) {
+          let chunkStr = '';
+          const end = Math.min(rowsWindow.length, i + CHUNK_SIZE);
+          for (let j = i; j < end; j++) {
+            const projected = nsePipeline.projectScreenerRow(rowsWindow[j], rotationLookup, slim);
+            chunkStr += (j === 0 ? '' : ',') + JSON.stringify(projected);
+          }
+          if (!(await writeChunk(chunkStr))) return;
+          if (end < rowsWindow.length && rowsWindow.length > 256) {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          }
+        }
+        if (!(await writeChunk(']}'))) return;
+      }
+
+      if (!clientClosed && !res.writableEnded) {
+        res.end();
+      }
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      if (!res.headersSent) {
+        res.status(500).json({ error: (err as Error).message });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    } finally {
+      res.off('close', onClose);
     }
   });
 
@@ -859,6 +1315,10 @@ export async function createExpressApp(
         typeof req.query.rrgQuadrant === 'string' ? req.query.rrgQuadrant.toUpperCase() : 'ALL';
       const weekendCatalystOnly =
         req.query.weekendCatalystOnly === '1' || req.query.weekendCatalystOnly === 'true';
+      const segmentRaw =
+        typeof req.query.segment === 'string' ? req.query.segment.toUpperCase() : 'ALL';
+      const segmentFilter: 'ALL' | 'FNO' | 'N500_CASH' =
+        segmentRaw === 'FNO' || segmentRaw === 'N500_CASH' ? segmentRaw : 'ALL';
 
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
 
@@ -892,6 +1352,7 @@ export async function createExpressApp(
             ? rrgQuadrant
             : 'ALL',
         weekendCatalystOnly,
+        segmentFilter,
         searchQuery: searchQuery || undefined,
         minTurnoverCr,
         portfolioCapitalInr,
@@ -1764,9 +2225,132 @@ export async function createExpressApp(
   });
 
   // Silent Multi-Department AI Brain endpoints (fast cached read + idempotent EOD sync)
-  app.get('/api/brain/brief', (_req, res) => {
+  app.get('/api/brain/brief', async (_req, res) => {
     try {
-      res.json(loadCachedBrainBrief());
+      const brief = loadCachedBrainBrief();
+      if (!brief.shortlistDebate && nsePipeline.isLoaded()) {
+        try {
+          const overview = nsePipeline.getOverview();
+          const asOfDate = overview?.latestSessionDate || brief.lastProcessedSessionDate || null;
+          const radarSummary = await nsePipeline.getSwingRadarSummary({
+            maxItems: 6,
+            enrichNews: false,
+            excludeEventRisk: true,
+          });
+          const top3 = (radarSummary?.items ?? []).slice(0, 3);
+          if (top3.length > 0) {
+            const behaviorLedger = loadPersistedStockBehaviorLedger();
+            const annSnap = loadCachedMarketAnnouncementsSnapshot(
+              process.cwd(),
+              asOfDate ? { asOfDate } : undefined
+            );
+            const rawAnnItems = annSnap?.items ?? [];
+            const pitAnnItems = asOfDate
+              ? rawAnnItems.filter((a) =>
+                  isPublishedOnOrBeforeAsOfDate(a.publishedAtUtc || a.publishedIstLabel, asOfDate)
+                )
+              : rawAnnItems;
+            const ctx = nsePipeline.getRadarLogbookContext();
+            const candidates: ShortlistDebateCandidateInput[] = top3.map((item) => {
+              const sym = (item.symbol || '').trim().toUpperCase();
+              const ledgerRec = behaviorLedger?.[sym];
+              const hist = ctx.historyBySymbol?.get(sym);
+              const avwapProxy =
+                ledgerRec?.avwapProxy ??
+                (hist && hist.length > 0 && asOfDate
+                  ? computeAvwapProxyMetrics(hist, asOfDate, {
+                      quarantined: ledgerRec?.status === 'QUARANTINED',
+                    })
+                  : null);
+              const matchedAnns = pitAnnItems
+                .filter((a) => (a.symbol || '').trim().toUpperCase() === sym)
+                .slice(0, 5);
+              const pitRecent = (item.catalystsAndAnnouncements?.recentItems ?? [])
+                .filter((ev) => (asOfDate ? isPublishedOnOrBeforeAsOfDate(ev.dateIso, asOfDate) : true))
+                .slice(0, 5);
+              const cachedNews = getCachedStockNewsSync(sym)?.items ?? [];
+              const brokerCallShadow = asOfDate
+                ? selectTopBrokerCallShadowNoteForSymbol({
+                    symbol: sym,
+                    companyName: item.companyName,
+                    asOfDate,
+                    candidates: [
+                      ...matchedAnns.filter((a) => a.source === 'RSS_NEWS'),
+                      ...pitRecent.map((ev) => ({ ...ev, symbol: sym })),
+                      ...cachedNews,
+                    ],
+                  })
+                : null;
+              return {
+                symbol: sym,
+                asOfDate,
+                closePrice: typeof item.closePrice === 'number' ? item.closePrice : null,
+                changePct: item.changePct,
+                rvol: item.rvol,
+                delivPer: item.delivPer,
+                deliveryCategory: item.deliveryCategory,
+                avwapState: avwapProxy?.primaryRetestState ?? null,
+                avwapDistancePct: avwapProxy?.primaryDistancePct ?? null,
+                anchorType: avwapProxy?.primaryAnchor ?? null,
+                stopLoss: item.tradePlan?.stopLoss ?? null,
+                invalidationFloor: asOfDate
+                  ? computeStructuralInvalidationFloor(hist, asOfDate, avwapProxy)
+                  : null,
+                entryLow: item.tradePlan?.entryLow ?? null,
+                entryHigh: item.tradePlan?.entryHigh ?? null,
+                target1: item.tradePlan?.target1 ?? null,
+                target2: item.tradePlan?.target2 ?? null,
+                displayLabel: item.displayLabel ?? null,
+                isFno: item.isFno ?? null,
+                marketRegime: brief.marketRegime,
+                sectorName: item.providerSector ?? null,
+                sectorRrgQuadrant: item.sectorRrgQuadrant ?? null,
+                sectorReturn1mPct: item.sectorAvgReturn1mPct ?? null,
+                daysToResult: item.upcomingResult?.daysToResult ?? null,
+                hasUpcomingResult: Boolean(item.upcomingResult?.isImminentRisk),
+                quarantined: ledgerRec?.status === 'QUARANTINED' || avwapProxy?.status === 'QUARANTINED',
+                shadowConfidenceCap: item.brainDiagnostic?.effectiveConfidenceCap ?? 50,
+                filingDataStatus:
+                  matchedAnns.some((a) => a.source === 'NSE_FILING' || a.source === 'BSE_FILING' || a.source === 'BULK_BLOCK_CACHE')
+                    ? 'VERIFIED_FILING'
+                    : matchedAnns.length > 0
+                      ? 'UNVERIFIED_SPIKE'
+                      : 'NONE',
+                verifiedFilings: [
+                  ...matchedAnns.map((a) => ({
+                    headline: a.headline,
+                    publishedAtUtc: a.publishedAtUtc,
+                    publishedIstLabel: a.publishedIstLabel,
+                    source: a.source,
+                    exchange: a.exchange,
+                    sentiment: a.sentiment,
+                  })),
+                  ...pitRecent.map((ev) => ({
+                    headline: ev.title,
+                    publishedAtUtc: ev.dateIso,
+                    publishedIstLabel: ev.dateIso,
+                    source: ev.source,
+                    sentiment: ev.sentiment,
+                  })),
+                ],
+                brokerCallShadow,
+                brokerRedFlags: item.catalystsAndAnnouncements?.riskWarnings ?? [],
+                history: hist,
+              };
+            });
+            const shortlistDebate = buildShortlistDebatePass(candidates, {
+              asOfDate,
+              maxItems: 3,
+            });
+            return res.json({ ...brief, shortlistDebate });
+          }
+        } catch (err) {
+          console.warn(
+            `[api/brain/brief] Read-only debate enrichment skipped: ${(err as Error)?.message ?? err}`
+          );
+        }
+      }
+      res.json(brief);
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }
@@ -1794,6 +2378,201 @@ export async function createExpressApp(
   );
 
   app.post(
+    '/api/brain/sl-post-mortem',
+    adminAuth.requireAdminAuth,
+    async (req, res) => {
+      try {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        if (!options.skipPipelineWarmup && !nsePipeline.isLoaded()) {
+          await nsePipeline.ensureLoadedAsync();
+        }
+        const loaded = nsePipeline.isLoaded();
+        const overview = loaded ? nsePipeline.getOverview() : null;
+        const effectiveAsOfDate =
+          typeof body.asOfDate === 'string' && body.asOfDate.trim()
+            ? body.asOfDate.trim()
+            : overview?.latestSessionDate || null;
+        const maxItems =
+          typeof body.maxItems === 'number' && Number.isFinite(body.maxItems)
+            ? Math.min(10, Math.max(1, Math.floor(body.maxItems)))
+            : 5;
+
+        let inputs: SlPostMortemInput[] = [];
+        if (Array.isArray(body.events)) {
+          inputs = body.events
+            .filter((ev: unknown): ev is SlPostMortemInput => Boolean(ev && typeof ev === 'object' && (ev as SlPostMortemInput).symbol))
+            .map((ev: SlPostMortemInput) => ({
+              ...ev,
+              asOfDate: ev.asOfDate ?? effectiveAsOfDate,
+            }));
+        } else if (body.event && typeof body.event === 'object' && body.event.symbol) {
+          inputs = [{ ...(body.event as SlPostMortemInput), asOfDate: body.event.asOfDate ?? effectiveAsOfDate }];
+        } else if (typeof body.symbol === 'string' && body.symbol.trim()) {
+          const sym = body.symbol.trim().toUpperCase();
+          const ctx = loaded ? nsePipeline.getRadarLogbookContext() : null;
+          const hist = ctx?.historyBySymbol?.get(sym) ?? null;
+          const membershipSnap = loadUniverseMembershipSnapshot();
+          const uInfo = resolveUniverseMembership(sym, body.slDate || effectiveAsOfDate || null, membershipSnap);
+          const scr = ctx?.screenerBySymbol?.get(sym) ?? null;
+          inputs = [
+            buildSlPostMortemInputFromHistory({
+              symbol: sym,
+              slDate: typeof body.slDate === 'string' ? body.slDate : null,
+              asOfDate: effectiveAsOfDate,
+              history: hist,
+              stopLossPrice: typeof body.stopLossPrice === 'number' ? body.stopLossPrice : null,
+              invalidatingPriceFloor:
+                typeof body.invalidatingPriceFloor === 'number' ? body.invalidatingPriceFloor : null,
+              entryPrice: typeof body.entryPrice === 'number' ? body.entryPrice : null,
+              exitPrice: typeof body.exitPrice === 'number' ? body.exitPrice : null,
+              rvol: typeof body.rvol === 'number' ? body.rvol : null,
+              delivPer: typeof body.delivPer === 'number' ? body.delivPer : null,
+              providerSector:
+                typeof body.providerSector === 'string'
+                  ? body.providerSector
+                  : scr?.providerSector ?? null,
+              sectorDayChangePct:
+                typeof body.sectorDayChangePct === 'number' ? body.sectorDayChangePct : null,
+              sectorReturn1mPct:
+                typeof body.sectorReturn1mPct === 'number' ? body.sectorReturn1mPct : null,
+              sectorRrgQuadrant:
+                typeof body.sectorRrgQuadrant === 'string' ? body.sectorRrgQuadrant : null,
+              isFno: typeof body.isFno === 'boolean' ? body.isFno : uInfo.isFno,
+              daysSinceEntry: typeof body.daysSinceEntry === 'number' ? body.daysSinceEntry : null,
+            }),
+          ];
+        } else if (loaded) {
+          const snapshotsStore = loadT1T2DailySnapshotsReadOnly();
+          const ctx = nsePipeline.getRadarLogbookContext();
+          if (ctx.latestDate) {
+            const logbook = buildRadarLogbook({
+              snapshotsByDate: snapshotsStore.snapshotsByDate,
+              swingRadarItems: [],
+              historyBySymbol: ctx.historyBySymbol,
+              screenerBySymbol: ctx.screenerBySymbol,
+              fundamentalsBySymbol: ctx.fundamentalsBySymbol,
+              sessionDates: ctx.sessionDates,
+              latestDate: ctx.latestDate,
+              windowDays: 21,
+              maxWaitSessions: 5,
+              niftyBars: loadNiftyBenchmarkCache()?.bars,
+            });
+            const membershipSnap = loadUniverseMembershipSnapshot();
+            const slRows = logbook.rows
+              .filter(
+                (r) =>
+                  r.slHit &&
+                  r.slHitDate &&
+                  (!effectiveAsOfDate || r.slHitDate <= effectiveAsOfDate)
+              )
+              .slice(0, maxItems);
+            inputs = slRows.map((row) => {
+              const sym = (row.symbol || '').trim().toUpperCase();
+              const uInfo = resolveUniverseMembership(
+                sym,
+                row.slHitDate || effectiveAsOfDate || null,
+                membershipSnap
+              );
+              return buildSlPostMortemInputFromHistory({
+                symbol: sym,
+                slDate: row.slHitDate,
+                asOfDate: effectiveAsOfDate,
+                history: ctx.historyBySymbol.get(sym),
+                stopLossPrice: row.stopLoss,
+                entryPrice: row.entryTriggerPrice,
+                exitPrice: row.stopLoss,
+                rvol: row.rvol,
+                delivPer: row.delivPer,
+                providerSector: row.sector || null,
+                isFno: uInfo.isFno,
+                daysSinceEntry: row.sessionsSinceTriggered ?? null,
+              });
+            });
+          }
+        }
+
+        const report = buildSlPostMortemReport(inputs, {
+          asOfDate: effectiveAsOfDate,
+          maxItems,
+        });
+        res.json({
+          ok: true,
+          ...report,
+          hinglishLines: formatSlPostMortemHinglishBlock(report, maxItems),
+        });
+      } catch (err) {
+        res.status(500).json({ error: (err as Error).message });
+      }
+    }
+  );
+
+  app.post(
+    '/api/brain/analyze-broker-report',
+    adminAuth.requireAdminAuth,
+    async (req, res) => {
+      try {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        if (!options.skipPipelineWarmup && !nsePipeline.isLoaded()) {
+          await nsePipeline.ensureLoadedAsync();
+        }
+        const loaded = nsePipeline.isLoaded();
+        const overview = loaded ? nsePipeline.getOverview() : null;
+        const effectiveAsOfDate =
+          typeof body.asOfDate === 'string' && body.asOfDate.trim()
+            ? body.asOfDate.trim()
+            : overview?.latestSessionDate || null;
+
+        let swingTradePlan = body.swingTradePlan ?? null;
+        const requestedSym =
+          typeof body.symbol === 'string' && body.symbol.trim()
+            ? body.symbol.trim().toUpperCase()
+            : null;
+        if (!swingTradePlan && requestedSym && loaded) {
+          const swingRadar = await nsePipeline.getSwingRadarSummary({
+            maxItems: 50,
+            enrichNews: false,
+            searchQuery: requestedSym,
+          });
+          const match = swingRadar.items.find(
+            (it) => (it.symbol || '').trim().toUpperCase() === requestedSym
+          );
+          if (match) {
+            swingTradePlan = {
+              entryLow: match.tradePlan?.entryLow ?? null,
+              entryHigh: match.tradePlan?.entryHigh ?? null,
+              stopLoss: match.tradePlan?.stopLoss ?? null,
+              target1: match.tradePlan?.target1 ?? null,
+              target2: match.tradePlan?.target2 ?? null,
+              avwapState: null,
+              closePrice: typeof match.closePrice === 'number' ? match.closePrice : null,
+            };
+          }
+        }
+
+        const analysis = analyzeBrokerReportText({
+          symbol: typeof body.symbol === 'string' ? body.symbol : null,
+          broker: typeof body.broker === 'string' ? body.broker : null,
+          rating: typeof body.rating === 'string' ? body.rating : null,
+          targetPrice12m: body.targetPrice12m ?? null,
+          reportDate: typeof body.reportDate === 'string' ? body.reportDate : null,
+          asOfDate: effectiveAsOfDate,
+          reportText: typeof body.reportText === 'string' ? body.reportText : '',
+          dryRun: Boolean(body.dryRun),
+          telegramPreview: Boolean(body.telegramPreview || body.includeTelegramPreview),
+          includeTelegramPreview: Boolean(body.includeTelegramPreview),
+          swingTradePlan,
+        });
+        return res.json(analysis);
+      } catch (err) {
+        if (err instanceof BrokerReportValidationError) {
+          return res.status(err.statusCode).json({ error: err.message });
+        }
+        return res.status(500).json({ error: (err as Error).message });
+      }
+    }
+  );
+
+  app.post(
     '/api/telegram/send-eod-digest',
     adminAuth.requireAdminAuth,
     async (req, res) => {
@@ -1805,37 +2584,81 @@ export async function createExpressApp(
           Boolean(req.body?.dryRun);
         const overview = nsePipeline.getOverview();
         const swingRadar = await nsePipeline.getSwingRadarSummary({
-          maxItems: 60,
+          maxItems: 20,
           enrichNews: false,
         });
         const ctx = nsePipeline.getRadarLogbookContext();
         const sessionDate = ctx.latestDate || overview.latestSessionDate || '';
-        const upcomingRes = getUpcomingResultObservationList({
+        const upcomingRes = await getUpcomingResultObservationListAsync({
           rows: nsePipeline.getAllScreenerRows(),
           fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
           getHistory: (sym) => nsePipeline.getHistoryForSymbol(sym),
           sector1mReturnMap: nsePipeline.getSector1mReturnMap(),
           refIso: sessionDate,
           includeUnavailable: false,
-          limit: 100,
+          limit: 20,
         });
-        const shortlistForLedger = Array.from(
-          new Set([
-            ...swingRadar.items.map((i) => i.symbol),
-            ...upcomingRes.items.map((i) => i.symbol),
-          ])
+        const shortlistSymbols = new Set<string>(
+          [
+            ...swingRadar.items.map((i) => (i.symbol || '').trim().toUpperCase()),
+            ...upcomingRes.items.map((i) => (i.symbol || '').trim().toUpperCase()),
+          ].filter(Boolean)
         );
-        const behaviorLedger = sessionDate
-          ? loadOrBuildStockBehaviorLedger(shortlistForLedger, ctx.historyBySymbol, sessionDate)
-          : {};
-        const sectorRot = await toolGetSectorRotation();
+        const persistedLedger = loadPersistedStockBehaviorLedger();
+        const behaviorLedger: Record<string, StockBehaviorRecord> = {};
+        for (const sym of shortlistSymbols) {
+          const rec = persistedLedger[sym];
+          if (rec) behaviorLedger[sym] = rec;
+        }
+        const liveSectorSnap = getCachedLiveSectorRotationSnapshot();
+        const eodBySector = new Map((overview.sectorSentiment ?? []).map((s) => [s.sector, s]));
+        const toTitleQuad = (raw: string | null | undefined) => {
+          const clean = String(raw || '').trim().toLowerCase();
+          if (!clean) return 'Unavailable';
+          return clean.charAt(0).toUpperCase() + clean.slice(1);
+        };
+        const sectorEntries: string[] =
+          liveSectorSnap && Array.isArray(liveSectorSnap.items) && liveSectorSnap.items.length > 0
+            ? [...liveSectorSnap.items]
+                .sort(
+                  (a, b) =>
+                    ((b.effectiveBlendedChangePct ?? b.changePct ?? -999) as number) -
+                    ((a.effectiveBlendedChangePct ?? a.changePct ?? -999) as number)
+                )
+                .slice(0, 3)
+                .map((s) => {
+                  const chgNum = s.effectiveBlendedChangePct ?? s.changePct;
+                  const chgStr =
+                    typeof chgNum === 'number' && Number.isFinite(chgNum)
+                      ? `${chgNum >= 0 ? '+' : ''}${chgNum}%`
+                      : 'N/A';
+                  const eod = eodBySector.get(s.sector);
+                  const wkQuad = toTitleQuad(eod?.rrgWeekly?.rrgQuadrant ?? s.rrgQuadrant ?? eod?.regime);
+                  return `${s.sector} ${chgStr} (Weekly: ${wkQuad})`;
+                })
+            : (overview.sectorSentiment ?? []).slice(0, 3).map((s) => {
+                const chgStr = `${s.avgChangePct >= 0 ? '+' : ''}${s.avgChangePct}%`;
+                const wkQuad = toTitleQuad(s.rrgWeekly?.rrgQuadrant ?? s.regime);
+                return `${s.sector} ${chgStr} (Weekly: ${wkQuad})`;
+              });
+        const hasMonthlyInsufficient = (overview.sectorSentiment ?? []).some(
+          (s) => s.monthlyRrgStatus === 'INSUFFICIENT_HISTORY'
+        );
+        const hasMonthlyOk = (overview.sectorSentiment ?? []).some((s) => s.monthlyRrgStatus === 'OK');
+        const monthlyRrgText = hasMonthlyInsufficient
+          ? 'Monthly RRG: Data kam (Insufficient History)'
+          : hasMonthlyOk
+            ? 'Monthly RRG: Active'
+            : 'Monthly RRG: Unavailable';
         const sectorSummary =
-          sectorRot.sectors.length > 0
-            ? sectorRot.sectors
-                .slice(0, 4)
-                .map((s) => `${s.sector}: ${s.primaryChangePct}% (${s.rotationLabel})`)
-                .join(' | ')
-            : 'UNAVAILABLE';
+          sectorEntries.length > 0 ? `${sectorEntries.join(' | ')} | ${monthlyRrgText}` : monthlyRrgText;
+        const newsItemsBySymbol = new Map<string, ReadonlyArray<BrokerCallCandidateInput>>();
+        for (const sym of shortlistSymbols) {
+          const cached = getCachedStockNewsSync(sym);
+          if (cached?.items && cached.items.length > 0) {
+            newsItemsBySymbol.set(sym, cached.items);
+          }
+        }
         const payload = buildDailyEodDigestPayload({
           sessionDate,
           marketRegime: swingRadar.regimeVerdict || overview.marketSentiment?.status || 'UNAVAILABLE',
@@ -1844,7 +2667,10 @@ export async function createExpressApp(
           upcomingResultItems: upcomingRes.items,
           behaviorLedger,
           historyBySymbol: ctx.historyBySymbol,
-          announcementsSnapshot: loadCachedMarketAnnouncementsSnapshot(),
+          announcementsSnapshot: loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
+            asOfDate: sessionDate || undefined,
+          }),
+          newsItemsBySymbol,
         });
         const formatted = partitionAndFormatDailyEodDigest(payload);
         const sent = dryRun ? false : await sendDailyEodDigestTelegramAlert(payload);
@@ -2893,17 +3719,6 @@ export async function startServer() {
           }
           await nsePipeline.ensureLoadedAsync();
           syncT1T2DailySnapshots();
-          await dispatchLatestEodLogbookAlerts().catch(() => undefined);
-          // Sequential shortlist-gated corporate announcements warmup
-          try {
-            const shortlistContext = await gatherActiveShortlistForAnnouncements();
-            await getMarketAnnouncementsDashboard({
-              ...shortlistContext,
-              rootDir,
-            });
-          } catch {
-            // Non-fatal announcements warmup error
-          }
         } catch (err) {
           console.error('Startup dataset warmup error:', (err as Error).message);
         }
@@ -2969,13 +3784,26 @@ export async function startServer() {
             );
             await nsePipeline.reloadAsync();
             syncT1T2DailySnapshots();
-            await dispatchLatestEodLogbookAlerts().catch(() => undefined);
             await syncNifty50BenchmarkCache({
               referenceIsoDate: nsePipeline.getLatestSessionRefIso(),
               forceRefresh: true,
             });
             await nsePipeline.refreshNiftyRelativeStrengthFromCacheAsync(true);
           }
+
+          // Run shortlist-gated announcements warmup and EOD logbook/brain dispatch ONCE after catchup settles
+          try {
+            const shortlistContext = await gatherActiveShortlistForAnnouncements();
+            await getMarketAnnouncementsDashboard({
+              ...shortlistContext,
+              rootDir,
+            });
+          } catch {
+            // Non-fatal announcements warmup error
+          }
+          await sleep(1000);
+          await dispatchLatestEodLogbookAlerts().catch(() => undefined);
+          await sleep(1000);
 
           const refIso = nsePipeline.getLatestSessionRefIso();
           await syncNseBulkBlockDeals(refIso);

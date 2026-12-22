@@ -92,6 +92,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   const [stanceFilter, setStanceFilter] = useState<SwingRadarActionStance | 'ALL'>('ALL');
   const [valuationFilter, setValuationFilter] = useState<'ALL' | 'HYBRID_BOTTOM' | 'DEEP_VALUE' | 'SAFE_VALUATION'>('ALL');
   const [rrgQuadrantFilter, setRrgQuadrantFilter] = useState<'ALL' | RrgQuadrant>('ALL');
+  const [segmentFilter, setSegmentFilter] = useState<'ALL' | 'FNO' | 'N500_CASH'>('ALL');
   const [weekendCatalystOnly, setWeekendCatalystOnly] = useState<boolean>(false);
   const [portfolioCapital, setPortfolioCapital] = useState<number>(100_000);
   const [customCapitalInput, setCustomCapitalInput] = useState<string>('100000');
@@ -125,6 +126,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       if (stanceFilter !== 'ALL') params.set('stance', stanceFilter);
       if (valuationFilter !== 'ALL') params.set('valuation', valuationFilter);
       if (rrgQuadrantFilter !== 'ALL') params.set('rrgQuadrant', rrgQuadrantFilter);
+      if (segmentFilter !== 'ALL') params.set('segment', segmentFilter);
       if (weekendCatalystOnly) params.set('weekendCatalystOnly', '1');
       if (debouncedSearchQuery) params.set('q', debouncedSearchQuery);
       params.set('capital', String(portfolioCapital));
@@ -154,7 +156,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   useEffect(() => {
     void fetchRadarData();
     return () => { generation.current++; };
-  }, [capFilter, setupFilter, stanceFilter, valuationFilter, rrgQuadrantFilter, weekendCatalystOnly, debouncedSearchQuery, portfolioCapital, riskPct]);
+  }, [capFilter, setupFilter, stanceFilter, valuationFilter, rrgQuadrantFilter, segmentFilter, weekendCatalystOnly, debouncedSearchQuery, portfolioCapital, riskPct]);
 
   const applyCustomCapital = () => {
     const parsed = Number(customCapitalInput.replace(/[^\d.]/g, ''));
@@ -271,6 +273,11 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
         (i) => i.hybridSignal !== 'HYBRID_TOP_DISTRIBUTION' && i.valuationStatus !== 'OVERVALUED_PEAK'
       );
     }
+    if (segmentFilter === 'FNO') {
+      list = list.filter((i) => i.isFno === true);
+    } else if (segmentFilter === 'N500_CASH') {
+      list = list.filter((i) => i.universeTag === 'NIFTY_500' && i.isFno === false);
+    }
     const q = searchQuery.trim().toUpperCase();
     if (!q) return list;
     return list.filter(
@@ -279,7 +286,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
         item.companyName.toUpperCase().includes(q) ||
         item.providerSector.toUpperCase().includes(q)
     );
-  }, [data?.items, searchQuery, valuationFilter]);
+  }, [data?.items, searchQuery, valuationFilter, segmentFilter]);
 
   return (
     <div className="space-y-6">
@@ -821,6 +828,37 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
             </div>
           </div>
 
+          <div className="flex items-center gap-1.5">
+            <span className="text-slate-500 font-medium whitespace-nowrap">Universe:</span>
+            <div
+              role="group"
+              aria-label="Nifty 500 Segment Filter"
+              className="inline-flex bg-slate-100 p-0.5 rounded-lg"
+            >
+              {(
+                [
+                  { id: 'ALL', label: 'All N500' },
+                  { id: 'FNO', label: '[F&O] Only' },
+                  { id: 'N500_CASH', label: '[N500-CASH] Only' },
+                ] as const
+              ).map((seg) => (
+                <button
+                  key={seg.id}
+                  type="button"
+                  onClick={() => setSegmentFilter(seg.id)}
+                  aria-pressed={segmentFilter === seg.id}
+                  className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 font-mono text-[11px] ${
+                    segmentFilter === seg.id
+                      ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {seg.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() => setWeekendCatalystOnly((v) => !v)}
@@ -867,6 +905,27 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
               <span>
                 Breakout: {data.counts.breakoutCount} · Pullback: {data.counts.pullbackCount} · U-Turn: {data.counts.uTurnCount}
               </span>
+              {typeof data.counts.nifty500Universe === 'number' && (
+                <>
+                  <span>·</span>
+                  <span>
+                    Nifty 500 Scope: <strong className="text-slate-700">{data.counts.nifty500Universe}</strong>{' '}
+                    (<strong className="text-indigo-700">[F&O]: {data.counts.fnoCount ?? 0}</strong> ·{' '}
+                    <strong className="text-slate-700">[N500-CASH]: {data.counts.n500CashCount ?? 0}</strong>)
+                  </span>
+                </>
+              )}
+              {data.universeMeta?.pitStatus === 'PIT_UNVERIFIED' && (
+                <>
+                  <span>·</span>
+                  <span className="text-amber-700 font-semibold font-mono text-[10px] bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                    PIT_UNVERIFIED ({data.universeMeta.membershipAsOfDate ?? 'NO_SNAPSHOT'})
+                  </span>
+                </>
+              )}
+              <span className="text-slate-400">
+                (Broad ₹5 Cr+ T1/T2 Scanner untouched)
+              </span>
               {data.filteredCounts && (
                 <span className="text-slate-600">
                   {ui.uniqueMatches} {data.filteredCounts.total} · {ui.overlapNote}
@@ -878,6 +937,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                   stanceFilter !== 'ALL' ||
                   valuationFilter !== 'ALL' ||
                   rrgQuadrantFilter !== 'ALL' ||
+                  segmentFilter !== 'ALL' ||
                   weekendCatalystOnly ||
                   debouncedSearchQuery !== '') && (
                   <>
@@ -1112,6 +1172,24 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                       <span className="text-base sm:text-lg font-bold font-mono text-slate-900">
                         {item.symbol}
                       </span>
+                      {item.displayLabel && (
+                        <span
+                          className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded border ${
+                            item.isFno === true
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : item.displayLabel === '[N500-CASH]'
+                                ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {item.displayLabel}
+                        </span>
+                      )}
+                      {item.universePitStatus === 'PIT_UNVERIFIED' && (
+                        <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                          PIT_UNVERIFIED
+                        </span>
+                      )}
                       <span className="text-xs text-slate-500 font-medium">
                         {item.companyName}
                       </span>
@@ -1153,6 +1231,12 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         </>
                       )}
                     </div>
+
+                    {item.isFno === true && item.expiryWeekReminder && (
+                      <div className="text-[11px] text-amber-800 bg-amber-50/70 border border-amber-200/70 px-2 py-0.5 rounded inline-block">
+                        {item.expiryWeekReminder}
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       {/* Primary Setup Label */}

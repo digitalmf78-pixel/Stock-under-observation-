@@ -113,6 +113,24 @@ export function parseCatalystDate(raw: unknown): Date | null {
     return Number.isFinite(d.getTime()) ? d : null;
   }
 
+  // Format: "2026-12-22 11:01 IST" or "2026-12-22 11:01:30 +05:30"
+  const ymdIstMatch = s.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*(?:IST|\+05:?30)$/i
+  );
+  if (ymdIstMatch) {
+    const utcMs =
+      Date.UTC(
+        Number(ymdIstMatch[1]),
+        Number(ymdIstMatch[2]) - 1,
+        Number(ymdIstMatch[3]),
+        Number(ymdIstMatch[4] ?? 15),
+        Number(ymdIstMatch[5] ?? 30),
+        Number(ymdIstMatch[6] ?? 0)
+      ) - IST_OFFSET_MS;
+    const d = new Date(utcMs);
+    return Number.isFinite(d.getTime()) ? d : null;
+  }
+
   // Format: "13-Dec-2026 17:45:12" or "13-Dec-2026 17:45" (IST)
   const nseMatch = s.match(
     /^(\d{1,2})-([A-Za-z]{3})-(\d{4})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/
@@ -728,6 +746,74 @@ export interface ShortlistFallbackChainDeps {
   rssBreaker?: AnnouncementCircuitBreaker;
 }
 
+const NSE_OFFICIAL_RSS_URL =
+  'https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml';
+const EXCHANGE_JSON_COOLDOWN_MS = 15 * 60 * 1000;
+let nseJsonCooldownUntilMs = 0;
+
+/**
+ * Parses the official NSE Online_announcements.xml RSS feed into the row shape
+ * consumed by runShortlistAnnouncementFallbackChain (preserving exact IST pubDate and PDF URL).
+ */
+export function parseNseOfficialAnnouncementsRssXml(xml: string): Record<string, unknown>[] {
+  if (!xml || !/<rss[\s>]|<item[\s>]/i.test(xml)) return [];
+  const rows: Record<string, unknown>[] = [];
+  const itemMatches = xml.matchAll(/<item>([\s\S]*?)<\/item>/gi);
+  for (const m of itemMatches) {
+    if (rows.length >= 400) break;
+    const block = m[1];
+    const titleRaw = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '';
+    const linkRaw = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] ?? '';
+    const descRaw = block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] ?? '';
+    const pubRaw = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] ?? '';
+
+    const companyName = decodeXmlEntities(titleRaw);
+    const fullDesc = decodeXmlEntities(descRaw);
+    const link = decodeXmlEntities(linkRaw);
+    const pubText = decodeXmlEntities(pubRaw);
+    if (!companyName && !fullDesc) continue;
+
+    const subjectMatch = fullDesc.match(/\|\s*SUBJECT:\s*([\s\S]+)$/i);
+    const subject = subjectMatch ? subjectMatch[1].trim() : '';
+    const bodyText = subjectMatch ? fullDesc.slice(0, subjectMatch.index).trim() : fullDesc;
+    const desc = subject || bodyText || companyName;
+    const parsedPub = parseCatalystDate(pubText);
+    const attachmentUrl = link && /^https?:\/\//i.test(link) ? link : null;
+
+    rows.push({
+      symbol: '',
+      sm_name: companyName,
+      desc,
+      subject: desc,
+      attchmntText: bodyText || desc,
+      attchmntFile: attachmentUrl,
+      an_dt: parsedPub ? parsedPub.toISOString() : pubText || null,
+    });
+  }
+  return rows;
+}
+
+async function fetchNseOfficialAnnouncementsRss(
+  signal?: AbortSignal
+): Promise<Record<string, unknown>[]> {
+  const res = await fetch(NSE_OFFICIAL_RSS_URL, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      Accept: 'application/rss+xml, application/xml, text/xml, */*',
+    },
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`NSE official RSS HTTP ${res.status}`);
+  }
+  const xml = await res.text();
+  if (!/<rss[\s>]/i.test(xml)) {
+    throw new Error('NSE official RSS returned non-RSS payload');
+  }
+  return parseNseOfficialAnnouncementsRssXml(xml);
+}
+
 /**
  * Bounded, free, PIT-safe shortlist catalyst fallback chain:
  *   1. NSE Corporate Filings (verified: true)
@@ -779,11 +865,27 @@ export async function runShortlistAnnouncementFallbackChain(params: {
     try {
       const nseFetcher =
         params.deps?.fetchNseAnnouncements ??
-        (async ({ fromDate: fd, toDate: td }) => {
-          const nse = getDefaultNseClient();
-          const res = await nse.announcements({ index: 'equities', from_date: fd, to_date: td });
-          if (!Array.isArray(res)) throw new Error('NSE announcements returned non-array');
-          return res as Record<string, unknown>[];
+        (async ({ fromDate: fd, toDate: td, signal }) => {
+          const attemptNowMs = Date.now();
+          if (attemptNowMs >= nseJsonCooldownUntilMs) {
+            try {
+              const nse = getDefaultNseClient();
+              const res = await Promise.race([
+                nse.announcements({ index: 'equities', from_date: fd, to_date: td }),
+                new Promise<never>((_, reject) =>
+                  setTimeout(() => reject(new Error('NSE JSON API timed out')), 3000)
+                ),
+              ]);
+              if (Array.isArray(res)) {
+                return res as Record<string, unknown>[];
+              }
+              nseJsonCooldownUntilMs = attemptNowMs + EXCHANGE_JSON_COOLDOWN_MS;
+            } catch {
+              // Datacenter IPs commonly receive Akamai 403 on NSE JSON API; cool down and use official NSE RSS
+              nseJsonCooldownUntilMs = attemptNowMs + EXCHANGE_JSON_COOLDOWN_MS;
+            }
+          }
+          return await fetchNseOfficialAnnouncementsRss(signal);
         });
 
       const nseRows = await fetchWithTimeout(
@@ -938,8 +1040,8 @@ export async function runShortlistAnnouncementFallbackChain(params: {
 
   if (!params.deps?.nseBreaker && lastNseTransitionStatus !== resolvedNseStatus) {
     if (resolvedNseStatus === 'UNAVAILABLE' || resolvedNseStatus === 'CIRCUIT_OPEN') {
-      console.warn(
-        `[market-announcements] NSE transition: ${lastNseTransitionStatus ?? 'INIT'} -> ${resolvedNseStatus} | failures=${breakerState.consecutiveFailures} | error=${nseLastError ?? 'UNAVAILABLE'}`
+      console.info(
+        `[market-announcements] NSE transition: ${lastNseTransitionStatus ?? 'INIT'} -> ${resolvedNseStatus} (fallback active) | failures=${breakerState.consecutiveFailures} | error=${nseLastError ?? 'UNAVAILABLE'}`
       );
     }
     lastNseTransitionStatus = resolvedNseStatus;

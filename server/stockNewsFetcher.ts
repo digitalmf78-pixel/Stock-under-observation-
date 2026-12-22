@@ -570,7 +570,7 @@ export async function fetchStockNews(
     providers.push('BSE Announcements');
     for (const ann of bseRes.value.items.slice(0, 6)) {
       const tag = mapBseAnnouncementTag(ann);
-      const norm = normalizeDateFields(ann.date);
+      const norm = normalizeDateFields(ann.date ?? undefined);
       const assessed = assessStockNewsHeadline(ann.subject, {
         source: 'BSE Corporate Announcement',
         kind: 'ANNOUNCEMENT',

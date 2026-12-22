@@ -14,21 +14,45 @@ export interface SectorIndexMapping {
 }
 
 const SECTOR_INDEX_PATTERNS: Array<{ match: RegExp; mapping: SectorIndexMapping }> = [
-  { match: /\bpsu\s*bank/i, mapping: { indexName: 'NIFTY PSU BANK', yahooSymbol: '^CNXPSUBANK' } },
+  { match: /\b(public\s*sector\s*bank|psu\s*bank)/i, mapping: { indexName: 'NIFTY PSU BANK', yahooSymbol: '^CNXPSUBANK' } },
   { match: /\b(private\s*bank|bank|banks)\b/i, mapping: { indexName: 'NIFTY BANK', yahooSymbol: '^NSEBANK' } },
-  { match: /\b(financial\s*services|nbfc|fintech|insurance|finance)\b/i, mapping: { indexName: 'NIFTY FINANCIAL SERVICES', yahooSymbol: '^CNXFIN' } },
+  {
+    match:
+      /\b(financial\s*services|nbfc|fintech|insurance|finance|asset\s*management\s*compan(?:y|ies)|depositories,\s*clearing\s*houses(?:\s+and\s+other\s+intermediaries)?|stockbroking(?:\s*&\s*allied)?)\b/i,
+    mapping: { indexName: 'NIFTY FINANCIAL SERVICES', yahooSymbol: '^CNXFIN' },
+  },
   { match: /\b(it|information\s*technology|software|technology|tech)\b/i, mapping: { indexName: 'NIFTY IT', yahooSymbol: '^CNXIT' } },
   { match: /\b(pharma|pharmaceuticals|healthcare|hospital|diagnostic)\b/i, mapping: { indexName: 'NIFTY PHARMA', yahooSymbol: '^CNXPHARMA' } },
-  { match: /\b(auto|automobile|auto\s*ancillar|ev)\b/i, mapping: { indexName: 'NIFTY AUTO', yahooSymbol: '^CNXAUTO' } },
+  {
+    match:
+      /\b(auto|automobile|auto\s*ancillar\w*|passenger\s*cars?(?:\s*&\s*utility\s*vehicles?)?|2\s*\/\s*3\s*wheelers?|two\s*\/?\s*three\s*wheelers?|tyres?(?:\s*&\s*rubber\s*products?)?|ev)\b/i,
+    mapping: { indexName: 'NIFTY AUTO', yahooSymbol: '^CNXAUTO' },
+  },
   { match: /\b(metal|metals|mining|steel|aluminium|copper)\b/i, mapping: { indexName: 'NIFTY METAL', yahooSymbol: '^CNXMETAL' } },
-  { match: /\b(fmcg|consumer\s*defensive|food|beverage|personal\s*care)\b/i, mapping: { indexName: 'NIFTY FMCG', yahooSymbol: '^CNXFMCG' } },
-  { match: /\b(realty|real\s*estate|housing)\b/i, mapping: { indexName: 'NIFTY REALTY', yahooSymbol: '^CNXREALTY' } },
-  { match: /\b(oil|gas|petro|oil\s*&\s*gas|refining)\b/i, mapping: { indexName: 'NIFTY OIL & GAS', yahooSymbol: 'NIFTY_OIL_AND_GAS.NS' } },
+  {
+    match: /\b(fmcg|fast\s*moving\s*consumer\s*goods|consumer\s*defensive|packaged\s*foods?|dairy\s*products?|food|beverage|personal\s*care)\b/i,
+    mapping: { indexName: 'NIFTY FMCG', yahooSymbol: '^CNXFMCG' },
+  },
+  { match: /\b(realty|real\s*estate|housing|residential,\s*commercial\s*projects?)\b/i, mapping: { indexName: 'NIFTY REALTY', yahooSymbol: '^CNXREALTY' } },
+  {
+    match: /\b(oil|gas|petro|oil\s*&\s*gas|refining|lpg\s*\/\s*cng\s*\/\s*png\s*\/\s*lng\s*supplier|lpg|cng|png|lng)\b/i,
+    mapping: { indexName: 'NIFTY OIL & GAS', yahooSymbol: 'NIFTY_OIL_AND_GAS.NS' },
+  },
   { match: /\b(energy|power|utilities|renewable|solar)\b/i, mapping: { indexName: 'NIFTY ENERGY', yahooSymbol: '^CNXENERGY' } },
-  { match: /\b(infra|infrastructure|construction|capital\s*goods|engineering|industrial|cement|defence|railways|logistics)\b/i, mapping: { indexName: 'NIFTY INFRA', yahooSymbol: '^CNXINFRA' } },
+  { match: /\b(aerospace\s*&\s*defen[cs]e|defen[cs]e)\b/i, mapping: { indexName: 'NIFTY INDIA DEFENCE', yahooSymbol: 'NIFTY_IND_DEFENCE.NS' } },
+  { match: /\b(hotels?(?:\s*&\s*resorts?)?|resorts?|tourism)\b/i, mapping: { indexName: 'NIFTY INDIA TOURISM', yahooSymbol: 'NIFTY_IND_TOURISM.NS' } },
+  { match: /\b(commodity\s*chemicals?|specialty\s*chemicals?|chemicals?)\b/i, mapping: { indexName: 'NIFTY CHEMICALS', yahooSymbol: 'NIFTY_CHEMICALS.NS' } },
+  {
+    match:
+      /\b(infra|infrastructure|construction|capital\s*goods|engineering|industrials?|heavy\s*electrical\s*equipment|cables?\s*-\s*electricals?|cement|railways|logistics)\b/i,
+    mapping: { indexName: 'NIFTY INFRA', yahooSymbol: '^CNXINFRA' },
+  },
   { match: /\b(media|entertainment|broadcast|publishing)\b/i, mapping: { indexName: 'NIFTY MEDIA', yahooSymbol: '^CNXMEDIA' } },
-  { match: /\b(consumer\s*durable|consumer\s*cyclical|retail|apparel|jewellery|electronics|ems)\b/i, mapping: { indexName: 'NIFTY CONSUMER DURABLES', yahooSymbol: '^CNXCONSUM' } },
-  { match: /\b(chemical|agrochemical|fertilizer|basic\s*material|commodit)\b/i, mapping: { indexName: 'NIFTY COMMODITIES', yahooSymbol: '^CNXCMDT' } },
+  {
+    match: /\b(consumer\s*durable|household\s*appliances?|consumer\s*cyclical|retail|apparel|jewellery|electronics|ems)\b/i,
+    mapping: { indexName: 'NIFTY CONSUMER DURABLES', yahooSymbol: 'NIFTY_CONSR_DURBL.NS' },
+  },
+  { match: /\b(agrochemical|fertilizer|basic\s*materials?|commodit)\b/i, mapping: { indexName: 'NIFTY COMMODITIES', yahooSymbol: '^CNXCMDT' } },
   { match: /\b(telecom|telecommunication|communication)\b/i, mapping: { indexName: 'NIFTY INFRA', yahooSymbol: '^CNXINFRA' } },
 ];
 
@@ -140,11 +164,22 @@ export interface SectorDailySeriesInput {
   rows: ScreenerRow[];
 }
 
+function getIsoWeekKey(isoDate: string): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const day = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((dt.getTime() - yearStart.getTime()) / 86_400_000) + 1) / 7);
+  return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
 /**
- * Pure computation of Sector RRG (rsRatio, rsMomentum, rrgQuadrant, rrgTrail),
+ * Pure computation of Sector RRG (daily + weekly 4W/10W + monthlyRrgStatus),
  * Turnover Share % & 5D-vs-20D Shift (pp), 1M Return %, and 1-Week Rank Delta.
- * Uses only real Bhavcopy daily series & optional Nifty 50 benchmark bars.
- * Never fabricates values when session history is insufficient (< 20 sessions).
+ * Streams symbol observations directly into compact daily sector aggregates (no retained per-symbol arrays)
+ * so peak VmHWM stays flat. PIT-filters Nifty benchmark bars to <= latest expected session.
+ * Never fabricates values when history is insufficient (< 20 daily / < 12 weekly / < 12 monthly).
  */
 export function enrichSectorSentimentWithRrgAndFlow(params: {
   sectors: SectorSentimentItem[];
@@ -152,63 +187,74 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
   historyBySymbol: Map<string, DailyBhavRow[]>;
   niftyBenchmarkBars?: NiftyBenchmarkBar[];
   expectedMarketSessionDates?: string[];
+  asOfDate?: string;
 }): SectorSentimentItem[] {
   const { sectors, rowsBySector, historyBySymbol, niftyBenchmarkBars = [] } = params;
   if (sectors.length === 0) return [];
+  const pitCutoff =
+    typeof params.asOfDate === 'string' && isValidIsoCalendarDateFast(params.asOfDate.trim())
+      ? params.asOfDate.trim()
+      : '';
 
-  const calendar = Array.from(new Set(
-    params.expectedMarketSessionDates ?? Array.from(historyBySymbol.values()).flatMap(h => h.map(p => p.date))
-  )).filter(isValidIsoCalendarDateFast).sort().slice(-45);
+  // Derive bounded calendar without flattening all bars into a huge intermediate string[]
+  let calendar: string[];
+  if (params.expectedMarketSessionDates && params.expectedMarketSessionDates.length > 0) {
+    calendar = Array.from(new Set(params.expectedMarketSessionDates))
+      .filter((d) => isValidIsoCalendarDateFast(d) && (!pitCutoff || d <= pitCutoff))
+      .sort()
+      .slice(-140);
+  } else {
+    const dateSet = new Set<string>();
+    for (const h of historyBySymbol.values()) {
+      for (let i = Math.max(0, h.length - 140); i < h.length; i++) {
+        const d = h[i].date;
+        if (isValidIsoCalendarDateFast(d) && (!pitCutoff || d <= pitCutoff)) dateSet.add(d);
+      }
+    }
+    calendar = Array.from(dateSet).sort().slice(-140);
+  }
+  const latestCalendarDate = pitCutoff || calendar[calendar.length - 1] || '';
   const calendarSet = new Set(calendar);
-  const niftyCloseByDate = new Map(normalizeNiftyBenchmarkBars(niftyBenchmarkBars)
-    .filter(bar => calendarSet.has(bar.date)).map(bar => [bar.date, bar.close]));
+  const niftyCloseByDate = new Map(
+    normalizeNiftyBenchmarkBars(niftyBenchmarkBars, latestCalendarDate || undefined)
+      .filter((bar) => calendarSet.has(bar.date))
+      .map((bar) => [bar.date, bar.close])
+  );
+
+  // Build week-end & month-end session sets (strictly <= latestCalendarDate)
+  const weekEndDateByKey = new Map<string, string>();
+  const monthEndDateByKey = new Map<string, string>();
+  for (const d of calendar) {
+    weekEndDateByKey.set(getIsoWeekKey(d), d);
+    monthEndDateByKey.set(d.slice(0, 7), d);
+  }
+  const weeklyDates = Array.from(weekEndDateByKey.values()).sort();
+  const monthlyCount = monthEndDateByKey.size;
 
   type DailyStats = { retSum: number; retCount: number; turnoverCr: number };
-  type Observation = { date: string; dailyRet: number; turnoverCr: number };
   const sectorDailyStats = new Map<string, Map<string, DailyStats>>();
   const universeDailyStats = new Map<string, DailyStats>();
   const allSeenSymbols = new Set<string>();
-  const observationsBySymbol = new Map<string, Observation[]>();
   const positive = (n: number | null): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
-  function observations(r: ScreenerRow): Observation[] {
-    const sym = r.symbol.trim().toUpperCase();
-    const series = normalizeSeriesCode(r.series);
-    const key = sym + ':' + series;
-    const cached = observationsBySymbol.get(key);
-    if (cached) return cached;
-    const result: Observation[] = [];
-    observationsBySymbol.set(key, result);
-    if (!['EQ', 'BE', 'BZ'].includes(series)) return result;
-    const byDate = new Map<string, DailyBhavRow>();
-    const conflicts = new Set<string>();
-    for (const row of historyBySymbol.get(sym) ?? []) {
-      if (!calendarSet.has(row.date)) continue;
-      const prev = byDate.get(row.date);
-      if (!prev) byDate.set(row.date, row);
-      else if (normalizeSeriesCode(prev.series) !== normalizeSeriesCode(row.series) ||
-          prev.prevClose !== row.prevClose || prev.close !== row.close ||
-          prev.volume !== row.volume || prev.trades !== row.trades ||
-          prev.turnoverLacs !== row.turnoverLacs) conflicts.add(row.date);
+  // Reuse a single scratch map/set across all symbols to avoid GC churn & heap spikes
+  const scratchByDate = new Map<string, DailyBhavRow>();
+  const scratchConflicts = new Set<string>();
+
+  function addDaily(map: Map<string, DailyStats>, date: string, dailyRet: number, turnoverCr: number): void {
+    const agg = map.get(date);
+    if (agg) {
+      agg.retSum += dailyRet;
+      agg.retCount++;
+      agg.turnoverCr += turnoverCr;
+    } else {
+      map.set(date, { retSum: dailyRet, retCount: 1, turnoverCr });
     }
-    for (const date of calendar) {
-      const pt = byDate.get(date);
-      if (!pt || conflicts.has(date) || normalizeSeriesCode(pt.series) !== series ||
-          !positive(pt.prevClose) || !positive(pt.close) || !positive(pt.volume) ||
-          (pt.trades !== null && !positive(pt.trades)) || !positive(pt.turnoverLacs)) continue;
-      result.push({ date, dailyRet: clamp((pt.close - pt.prevClose) / pt.prevClose, -0.25, 0.25),
-        turnoverCr: pt.turnoverLacs / 100 });
-    }
-    return result;
   }
 
-  function add(map: Map<string, DailyStats>, pt: Observation): void {
-    const agg = map.get(pt.date) ?? { retSum: 0, retCount: 0, turnoverCr: 0 };
-    agg.retSum += pt.dailyRet;
-    agg.retCount++;
-    agg.turnoverCr += pt.turnoverCr;
-    map.set(pt.date, agg);
-  }
+  // Only keep the most recent 45 sessions for daily RRG + turnover share; track weekly closes via full calendar
+  const dailyTailSet = new Set(calendar.slice(-45));
+  const weekEndSet = new Set(weeklyDates);
 
   for (const secItem of sectors) {
     const secDateMap = new Map<string, DailyStats>();
@@ -218,32 +264,82 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
       const sym = r.symbol.trim().toUpperCase();
       if (!sym || seen.has(sym)) continue;
       seen.add(sym);
+      const series = normalizeSeriesCode(r.series);
+      if (!['EQ', 'BE', 'BZ'].includes(series)) continue;
+
       const firstUniverse = !allSeenSymbols.has(sym);
       allSeenSymbols.add(sym);
-      for (const pt of observations(r)) {
-        add(secDateMap, pt);
-        if (firstUniverse) add(universeDailyStats, pt);
+
+      const hist = historyBySymbol.get(sym);
+      if (!hist || hist.length === 0) continue;
+
+      scratchByDate.clear();
+      scratchConflicts.clear();
+      for (let i = Math.max(0, hist.length - 145); i < hist.length; i++) {
+        const row = hist[i];
+        if (!calendarSet.has(row.date)) continue;
+        const prev = scratchByDate.get(row.date);
+        if (!prev) {
+          scratchByDate.set(row.date, row);
+        } else if (
+          normalizeSeriesCode(prev.series) !== normalizeSeriesCode(row.series) ||
+          prev.prevClose !== row.prevClose ||
+          prev.close !== row.close ||
+          prev.volume !== row.volume ||
+          prev.trades !== row.trades ||
+          prev.turnoverLacs !== row.turnoverLacs
+        ) {
+          scratchConflicts.add(row.date);
+        }
+      }
+
+      for (const date of calendar) {
+        if (!dailyTailSet.has(date) && !weekEndSet.has(date)) continue;
+        const pt = scratchByDate.get(date);
+        if (
+          !pt ||
+          scratchConflicts.has(date) ||
+          normalizeSeriesCode(pt.series) !== series ||
+          !positive(pt.prevClose) ||
+          !positive(pt.close) ||
+          !positive(pt.volume) ||
+          (pt.trades !== null && !positive(pt.trades)) ||
+          !positive(pt.turnoverLacs)
+        ) {
+          continue;
+        }
+        const dailyRet = clamp((pt.close - pt.prevClose) / pt.prevClose, -0.25, 0.25);
+        const turnoverCr = pt.turnoverLacs / 100;
+        addDaily(secDateMap, date, dailyRet, turnoverCr);
+        if (firstUniverse && dailyTailSet.has(date)) {
+          addDaily(universeDailyStats, date, dailyRet, turnoverCr);
+        }
       }
     }
   }
+  scratchByDate.clear();
+  scratchConflicts.clear();
+
+  const dailyCalendar = calendar.slice(-45);
 
   // Keep only a contiguous suffix ending on the latest expected market session.
   // Missing sessions must not shorten a 20-session window or turn stale RRG into current RRG.
-  function contiguousTail(valid: (date: string) => boolean): string[] {
-    let start = calendar.length;
-    while (start > 0 && valid(calendar[start - 1])) start--;
-    return calendar.slice(start);
+  function contiguousTail(dates: string[], valid: (date: string) => boolean): string[] {
+    let start = dates.length;
+    while (start > 0 && valid(dates[start - 1])) start--;
+    return dates.slice(start);
   }
 
-  // First pass: compute RRG metrics, turnover share & shift, 1M return, and 1W-ago score proxy
+  // First pass: compute RRG metrics (daily + weekly 4W/10W + monthly status), turnover share & shift, 1M return, and 1W-ago score proxy
   const enrichedPreRank = sectors.map((sec) => {
     const mapping = mapSectorToNseIndex(sec.sector);
     const secDates = sectorDailyStats.get(sec.sector);
-    const validDates = contiguousTail(date =>
+    const validDates = contiguousTail(dailyCalendar, (date) =>
       (universeDailyStats.get(date)?.retCount ?? 0) >= 5 &&
       (secDates?.get(date)?.retCount ?? 0) >= 1
     );
-    const toShares = validDates.slice(-20).map(date =>
+    const validDateSet = new Set(validDates);
+    const toShares = validDates.slice(-20).map((date) =>
       secDates!.get(date)!.turnoverCr / universeDailyStats.get(date)!.turnoverCr * 100
     );
     const share5d = toShares.length >= 5
@@ -256,7 +352,7 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
 
     // Sector return is independent of benchmark availability.
     let secIdx = 100;
-    const sectorSeries = validDates.map(date => {
+    const sectorSeries = validDates.map((date) => {
       const stat = secDates!.get(date)!;
       secIdx *= 1 + stat.retSum / stat.retCount;
       return { date, secIdx };
@@ -267,14 +363,14 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
 
     // Use actual Nifty closes only, never a universe proxy or invented missing day.
     // The latest ratio/momentum needs 20/25 consecutive paired observations.
-    const benchmarkDates = new Set(contiguousTail(date =>
-      validDates.includes(date) && niftyCloseByDate.has(date)
+    const benchmarkDates = new Set(contiguousTail(dailyCalendar, (date) =>
+      validDateSet.has(date) && niftyCloseByDate.has(date)
     ));
-    const series = sectorSeries.filter(pt => benchmarkDates.has(pt.date)).map(pt => ({
+    const series = sectorSeries.filter((pt) => benchmarkDates.has(pt.date)).map((pt) => ({
       ...pt, rs: pt.secIdx / niftyCloseByDate.get(pt.date)! * 100,
     }));
 
-    // Compute RRG RS-Ratio and RS-Momentum series
+    // Compute Daily RRG RS-Ratio (5D/20D) and RS-Momentum (5D delta) series
     const rsVals = series.map((s) => s.rs);
     const rsRatioSeries: Array<number | null> = rsVals.map((_, idx) => {
       const fast = smaAt(rsVals, idx, 5);
@@ -314,6 +410,60 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
         ? classifyRrgQuadrant(latestRatio, latestMom)
         : undefined;
 
+    // Compact Weekly RRG (4W/10W SMA RS-Ratio + 2W momentum delta, PIT-filtered to <= latestCalendarDate)
+    let rrgWeekly: SectorSentimentItem['rrgWeekly'] = null;
+    const pairedWeeklyDates = weeklyDates.filter(
+      (d) => (secDates?.get(d)?.retCount ?? 0) >= 1 && niftyCloseByDate.has(d)
+    );
+    if (pairedWeeklyDates.length >= 12) {
+      let wIdx = 100;
+      const wRs: number[] = [];
+      for (const wd of pairedWeeklyDates) {
+        const st = secDates!.get(wd)!;
+        wIdx *= 1 + st.retSum / st.retCount;
+        wRs.push((wIdx / niftyCloseByDate.get(wd)!) * 100);
+      }
+      const last = wRs.length - 1;
+      const fastNow = smaAt(wRs, last, 4);
+      const slowNow = smaAt(wRs, last, 10);
+      const fastPrev = smaAt(wRs, last - 2, 4);
+      const slowPrev = smaAt(wRs, last - 2, 10);
+      if (
+        fastNow !== null && slowNow !== null && slowNow > 0 &&
+        fastPrev !== null && slowPrev !== null && slowPrev > 0
+      ) {
+        const wRatio = round2(clamp(100 + (fastNow / slowNow - 1) * 200, 80, 120));
+        const wRatioPrev = round2(clamp(100 + (fastPrev / slowPrev - 1) * 200, 80, 120));
+        const wMom = round2(clamp(100 + (wRatio - wRatioPrev) * 1.8, 80, 120));
+        rrgWeekly = {
+          rsRatio: wRatio,
+          rsMomentum: wMom,
+          rrgQuadrant: classifyRrgQuadrant(wRatio, wMom),
+          weekEnding: pairedWeeklyDates[last],
+        };
+      }
+    }
+
+    const monthlyRrgStatus: 'OK' | 'INSUFFICIENT_HISTORY' =
+      monthlyCount >= 12 ? 'OK' : 'INSUFFICIENT_HISTORY';
+
+    const sectorRotationState: SectorSentimentItem['sectorRotationState'] = !rrgQuadrant
+      ? 'UNAVAILABLE'
+      : rrgQuadrant === 'LEADING' &&
+          rrgWeekly &&
+          (rrgWeekly.rrgQuadrant === 'IMPROVING' || rrgWeekly.rrgQuadrant === 'LEADING') &&
+          rrgWeekly.rsMomentum >= 100 &&
+          turnoverShareShiftPp !== null &&
+          turnoverShareShiftPp > 0
+        ? 'IMPROVING_TO_LEADING'
+        : rrgQuadrant === 'LEADING'
+          ? 'LEADING_HOLD'
+          : rrgQuadrant === 'IMPROVING'
+            ? 'IMPROVING'
+            : rrgQuadrant === 'WEAKENING'
+              ? 'WEAKENING'
+              : 'LAGGING';
+
     // 1W-ago score estimate for rankDelta using prior5dReturnPct and prior delivery shift
     const priorNorm5d =
       sec.prior5dReturnPct !== null && sec.prior5dReturnPct !== undefined
@@ -335,6 +485,9 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
       turnoverShareShiftPp,
       sectorReturn1mPct,
       mappedIndexName: mapping?.indexName ?? null,
+      rrgWeekly,
+      monthlyRrgStatus,
+      sectorRotationState,
     };
 
     return {
@@ -342,6 +495,13 @@ export function enrichSectorSentimentWithRrgAndFlow(params: {
       priorScoreProxy,
     };
   });
+
+  // Explicitly drop intermediate aggregate maps before sorting/returning
+  sectorDailyStats.clear();
+  universeDailyStats.clear();
+  allSeenSymbols.clear();
+  calendarSet.clear();
+  niftyCloseByDate.clear();
 
   // Sort by reconciled rotationScore descending for current ranks
   const byCurrent = [...enrichedPreRank].sort(

@@ -115,6 +115,7 @@ import {
   type StockSuggestionItem,
 } from '../src/utils/stockSuggestions.ts';
 import {
+  getAllBulkBlockDeals30D,
   getBulkBlock30DSummaryForSymbol,
   groupBulkBlockDealsBySymbol,
   loadBulkBlockStore,
@@ -539,6 +540,10 @@ export class NsePipelineEngine {
       await this.ensureLoadedAsync();
       return;
     }
+    if (this.warmupPromise) {
+      await this.warmupPromise;
+      return;
+    }
     if (this.reloadPromise) {
       await this.reloadPromise;
       return;
@@ -548,6 +553,8 @@ export class NsePipelineEngine {
     this.refreshFundamentalsPromise = (async () => {
       try {
         const root = this.getRootDir();
+        this.overviewCache = null;
+        this.internStringPool.clear();
         this.fundamentalsBySymbol.clear();
         this.multiYearCsvSymbols.clear();
         this.bseScripSymbols.clear();
@@ -595,6 +602,10 @@ export class NsePipelineEngine {
         this.attachLatestSignalsToScreener();
         this.overviewCache = null;
         this.fundamentalsRevision += 1;
+        this.trimInactiveBarHistory();
+        this.internStringPool.clear();
+        const maybeGc = (globalThis as { gc?: () => void }).gc;
+        if (typeof maybeGc === 'function') maybeGc();
       } finally {
         this.refreshFundamentalsPromise = null;
       }
@@ -763,7 +774,9 @@ export class NsePipelineEngine {
   }
 
   private loadNiftyBenchmarkCache(root: string): void {
-    const cache = loadNiftyBenchmarkCache(root);
+    const cache = loadNiftyBenchmarkCache(root, {
+      maxDate: this.latestSessionDate || undefined,
+    });
     this.niftyBenchmarkBars = cache?.bars ?? [];
   }
 
@@ -1026,6 +1039,7 @@ export class NsePipelineEngine {
     await this.yieldToEventLoop();
     this.setStartupStage('Building screener');
     await this.loadBhavcopiesAndBuildScreenerAsync(root);
+    this.internStringPool.clear();
     await this.yieldToEventLoop();
     this.setStartupStage('Waiting for signal lock');
     await withFileLock(this.getSignalStatusFilePath(root), async () => {
@@ -4037,16 +4051,17 @@ export class NsePipelineEngine {
 
   private trimInactiveBarHistory(): void {
     const protectedSymbols = new Set<string>();
+    const illiquidAbSymbols = new Set<string>();
     for (const row of this.screenerRows) {
       if (
         (row.avgTurnover20DCr !== null && row.avgTurnover20DCr >= 2) ||
         row.liquidityPass ||
         row.swingTier === 'TIER_1_READY' ||
-        row.swingTier === 'TIER_2_ACCUMULATION' ||
-        row.deliveryCategory === 'A_AND_B' ||
-        row.deliveryCategory === 'A_ONLY'
+        row.swingTier === 'TIER_2_ACCUMULATION'
       ) {
         protectedSymbols.add(row.symbol);
+      } else if (row.deliveryCategory === 'A_AND_B' || row.deliveryCategory === 'A_ONLY') {
+        illiquidAbSymbols.add(row.symbol);
       }
     }
 
@@ -4068,8 +4083,11 @@ export class NsePipelineEngine {
     }
 
     for (const [sym, history] of this.historyBySymbol.entries()) {
-      if (!protectedSymbols.has(sym) && history.length > 30) {
-        history.splice(0, history.length - 30);
+      if (protectedSymbols.has(sym)) continue;
+      // Preserve 45 bars for illiquid A_AND_B/A_ONLY delivery streak visibility, 30 bars otherwise
+      const keepBars = illiquidAbSymbols.has(sym) ? 45 : 30;
+      if (history.length > keepBars) {
+        history.splice(0, history.length - keepBars);
       }
     }
   }
@@ -6243,13 +6261,18 @@ export class NsePipelineEngine {
       rowsBySector.set('IPO / Recent Listings', ipoList);
     }
 
-    return enrichSectorSentimentWithRrgAndFlow({
+    seenBySector.clear();
+    bySector.clear();
+    const enriched = enrichSectorSentimentWithRrgAndFlow({
       sectors: items,
       rowsBySector,
       historyBySymbol: this.historyBySymbol,
       niftyBenchmarkBars: this.niftyBenchmarkBars,
       expectedMarketSessionDates: this.getExpectedMarketSessionDates(),
+      asOfDate: this.latestSessionDate || undefined,
     });
+    rowsBySector.clear();
+    return enriched;
   }
 
   private buildRotationAndCatalystLookup() {
@@ -6276,7 +6299,9 @@ export class NsePipelineEngine {
       }
     >();
     const sympathySymbols = new Set<string>();
-    const annSnap = loadCachedMarketAnnouncementsSnapshot(this.getRootDir());
+    const annSnap = loadCachedMarketAnnouncementsSnapshot(this.getRootDir(), {
+      asOfDate: this.latestSessionDate || undefined,
+    });
     if (annSnap && Array.isArray(annSnap.items)) {
       for (const item of annSnap.items) {
         if (item.isRoutineCompliance || !item.symbol) continue;
@@ -6444,6 +6469,13 @@ export class NsePipelineEngine {
         .map((s) => this.ensureSignalDisplayDetails(s)),
     };
 
+    if (typeof (globalThis as { gc?: () => void }).gc === 'function') {
+      try {
+        (globalThis as { gc: () => void }).gc();
+      } catch {
+        // ignore GC invocation failures
+      }
+    }
     return this.overviewCache;
   }
 
@@ -6468,6 +6500,94 @@ export class NsePipelineEngine {
     limit?: number;
     offset?: number;
   }): { total: number; rows: ScreenerRow[]; latestDate: string } {
+    const prepared = this.prepareScreenerQuery(params);
+    return {
+      total: prepared.total,
+      rows: prepared.rowsWindow.map((r) =>
+        this.enrichRowWithRotationAndCatalyst(r, prepared.rotationLookup)
+      ),
+      latestDate: prepared.latestDate,
+    };
+  }
+
+  public projectScreenerRow(
+    row: ScreenerRow,
+    rotationLookup: ReturnType<NsePipelineEngine['buildRotationAndCatalystLookup']>,
+    slim = false
+  ): ScreenerRow | Record<string, unknown> {
+    const enriched = this.enrichRowWithRotationAndCatalyst(row, rotationLookup);
+    if (!slim) return enriched;
+    return {
+      symbol: enriched.symbol,
+      companyName: enriched.companyName,
+      series: enriched.series,
+      latestDate: enriched.latestDate,
+      closePrice: enriched.closePrice,
+      prevClose: enriched.prevClose,
+      changePct: enriched.changePct,
+      volume: enriched.volume,
+      turnoverCr: enriched.turnoverCr,
+      avgTurnover20DCr: enriched.avgTurnover20DCr,
+      delivQty: enriched.delivQty,
+      delivPer: enriched.delivPer,
+      avgDeliv5D: enriched.avgDeliv5D,
+      delivQtyRatio: enriched.delivQtyRatio,
+      deliveryCategory: enriched.deliveryCategory,
+      deliveryStatus: enriched.deliveryStatus,
+      rvol: enriched.rvol,
+      rvolBand: enriched.rvolBand,
+      liquidityTier: enriched.liquidityTier,
+      liquidityPass: enriched.liquidityPass,
+      fundamentalCoverage: enriched.fundamentalCoverage,
+      fundamentalPassCount: enriched.fundamentalPassCount,
+      fundamentalFailCount: enriched.fundamentalFailCount,
+      fundamentalFreshness: enriched.fundamentalFreshness,
+      fundamentalVerified: enriched.fundamentalVerified,
+      providerSector: enriched.providerSector,
+      isIpo: enriched.isIpo,
+      swingTier: enriched.swingTier,
+      uTurnStatus: enriched.uTurnStatus,
+      marketCapCr: enriched.marketCapCr,
+      marketCapCategory: enriched.marketCapCategory,
+      aboveEma21: enriched.aboveEma21,
+      ema21AboveEma44: enriched.ema21AboveEma44,
+      sectorRrgQuadrant: enriched.sectorRrgQuadrant,
+      sectorRank: enriched.sectorRank,
+      sectorRankDelta: enriched.sectorRankDelta,
+      recentCatalystBias: enriched.recentCatalystBias,
+      isWeekendCatalyst: enriched.isWeekendCatalyst,
+      isSympathyWatch: enriched.isSympathyWatch,
+    };
+  }
+
+  public prepareScreenerQuery(params: {
+    q?: string;
+    sector?: string;
+    delivery?: string;
+    rvol?: string;
+    liquidity?: string;
+    fundamental?: string;
+    freshness?: string;
+    swingTier?: string;
+    uTurn?: string;
+    cap?: string;
+    emaCross?: string;
+    upcomingResults?: boolean;
+    rrgQuadrant?: string;
+    weekendCatalystOnly?: boolean;
+    symbols?: string;
+    sort?: string;
+    dir?: string;
+    limit?: number;
+    offset?: number;
+  }): {
+    total: number;
+    rowsWindow: ScreenerRow[];
+    offset: number;
+    limit: number;
+    latestDate: string;
+    rotationLookup: ReturnType<NsePipelineEngine['buildRotationAndCatalystLookup']>;
+  } {
     this.ensureLoaded();
     const rotationLookup = this.buildRotationAndCatalystLookup();
     let list = this.screenerRows;
@@ -6481,7 +6601,22 @@ export class NsePipelineEngine {
           .filter(Boolean)
       );
       if (symSet.size === 0) {
-        return { total: 0, rows: [], latestDate: this.latestSessionDate };
+        const safeOffset =
+          typeof params.offset === 'number' && Number.isFinite(params.offset)
+            ? Math.max(0, Math.floor(params.offset))
+            : 0;
+        const safeLimit =
+          typeof params.limit === 'number' && Number.isFinite(params.limit)
+            ? Math.min(5000, Math.max(1, Math.floor(params.limit)))
+            : 50;
+        return {
+          total: 0,
+          rowsWindow: [],
+          offset: safeOffset,
+          limit: safeLimit,
+          latestDate: this.latestSessionDate,
+          rotationLookup,
+        };
       }
       list = list.filter((r) => symSet.has(r.symbol));
     }
@@ -6791,15 +6926,24 @@ export class NsePipelineEngine {
       return dirMul * (va - vb);
     });
 
-    const offset = Math.max(0, params.offset ?? 0);
-    const limit = Math.min(5000, Math.max(1, params.limit ?? 50));
+    const rawOffset =
+      typeof params.offset === 'number' && Number.isFinite(params.offset)
+        ? Math.floor(params.offset)
+        : 0;
+    const rawLimit =
+      typeof params.limit === 'number' && Number.isFinite(params.limit)
+        ? Math.floor(params.limit)
+        : 50;
+    const offset = Math.max(0, rawOffset);
+    const limit = Math.min(5000, Math.max(1, rawLimit));
 
     return {
       total: sorted.length,
-      rows: sorted
-        .slice(offset, offset + limit)
-        .map((r) => this.enrichRowWithRotationAndCatalyst(r, rotationLookup)),
+      rowsWindow: sorted.slice(offset, offset + limit),
+      offset,
+      limit,
       latestDate: this.latestSessionDate,
+      rotationLookup,
     };
   }
 
@@ -8308,6 +8452,9 @@ export class NsePipelineEngine {
     valuationFilter?: SwingRadarValuationFilter;
     rrgQuadrantFilter?: RrgQuadrant | 'ALL';
     weekendCatalystOnly?: boolean;
+    segmentFilter?: 'ALL' | 'FNO' | 'N500_CASH';
+    nifty500Only?: boolean;
+    excludeEventRisk?: boolean;
     searchQuery?: string;
     minTurnoverCr?: number;
     portfolioCapitalInr?: number;
@@ -8343,7 +8490,36 @@ export class NsePipelineEngine {
         : null;
     const overviewSnapshot = this.getOverview();
     const marketSentimentScore = overviewSnapshot.marketSentiment?.score ?? null;
-    const weekendAnnouncementsSnapshot = loadCachedMarketAnnouncementsSnapshot(rootDir);
+    const weekendAnnouncementsSnapshot = loadCachedMarketAnnouncementsSnapshot(rootDir, {
+      asOfDate: refDateIso,
+    });
+    const bulkFlowBySymbol = new Map<
+      string,
+      { buyCount: number; sellCount: number; hasMixedChurn: boolean }
+    >();
+    try {
+      const recentDeals = getAllBulkBlockDeals30D({
+        days: 7,
+        limit: 5000,
+        refIso: refDateIso,
+      });
+      for (const d of recentDeals.deals) {
+        if (d.verificationStatus === 'UNVERIFIED') continue;
+        const sym = (d.symbol || '').trim().toUpperCase();
+        if (!sym) continue;
+        const cur = bulkFlowBySymbol.get(sym) ?? {
+          buyCount: 0,
+          sellCount: 0,
+          hasMixedChurn: false,
+        };
+        if (d.buySell === 'BUY') cur.buyCount += 1;
+        else if (d.buySell === 'SELL') cur.sellCount += 1;
+        cur.hasMixedChurn = cur.buyCount > 0 && cur.sellCount > 0;
+        bulkFlowBySymbol.set(sym, cur);
+      }
+    } catch {
+      // Graceful fallback if bulk deals archive is missing/unreadable
+    }
 
     let macroDashboard =
       options.macroDashboard ??
@@ -8385,6 +8561,9 @@ export class NsePipelineEngine {
           valuationFilter: options.valuationFilter,
           rrgQuadrantFilter: options.rrgQuadrantFilter,
           weekendCatalystOnly: options.weekendCatalystOnly,
+          segmentFilter: options.segmentFilter,
+          nifty500Only: options.nifty500Only,
+          excludeEventRisk: options.excludeEventRisk,
           searchQuery: options.searchQuery,
           minTurnoverCr: options.minTurnoverCr,
           portfolioCapitalInr: options.portfolioCapitalInr,
@@ -8398,6 +8577,7 @@ export class NsePipelineEngine {
           securityMasterBySymbol: this.nseSecurityMasterBySymbol,
           sectorSentiment: overviewSnapshot.sectorSentiment,
           weekendAnnouncements: weekendAnnouncementsSnapshot,
+          bulkFlowBySymbol,
         },
       });
 

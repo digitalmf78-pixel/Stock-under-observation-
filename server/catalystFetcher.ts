@@ -43,6 +43,7 @@ import {
   toIstDateIso,
   upsertAndSaveFundamentalOverrides,
 } from './liveFetcher.ts';
+import { parseCatalystDate } from './shortlistCatalystNormalizer.ts';
 import {
   classifyNewsHeadline,
   deduplicateNewsItems,
@@ -50,6 +51,27 @@ import {
 import type { HistoricalCatalystEvent } from '../src/utils/noChaseWaveRadar.ts';
 import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
 import { computeAvwapProxyMetrics } from './stockBehaviorLedger.ts';
+
+/**
+ * Normalizes announcement date strings (ISO, YYYY-MM-DD, DD-Mon-YYYY [HH:mm:ss], DD/MM/YYYY)
+ * to full YYYY-MM-DD in IST without truncating 11-char DD-Mon-YYYY dates into DD-Mon-202.
+ */
+export function normalizeAnnouncementIsoDate(raw: unknown): string | null {
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  const ymd = /^(\d{4}-\d{2}-\d{2})/.exec(s);
+  if (ymd) {
+    const y = Number(ymd[1].slice(0, 4));
+    return y >= 1990 && y <= 2100 ? ymd[1] : null;
+  }
+  const parsed = parseCatalystDate(s);
+  if (parsed) {
+    const iso = toIstDateIso(parsed);
+    const y = Number(iso.slice(0, 4));
+    return y >= 1990 && y <= 2100 ? iso : null;
+  }
+  return null;
+}
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -1697,7 +1719,7 @@ export async function fetchBseCorporateAnnouncements(
       const details = String(r.HEADLINE || r.SUBCATNAME || r.CATEGORYNAME || '')
         .replace(/\r?\n/g, ' ')
         .trim();
-      const dtRaw = String(r.DT_TM || r.NEWS_DT || '').slice(0, 10);
+      const dtRaw = normalizeAnnouncementIsoDate(r.DT_TM || r.NEWS_DT);
       const attach = String(r.ATTACHMENTNAME || '').trim();
       const attachmentUrl = attach
         ? `https://www.bseindia.com/xml-data/corpfiling/AttachLive/${attach}`
@@ -1997,7 +2019,7 @@ export async function fetchNseBoardMeetingDate(
     for (const r of rows.slice(0, 15) as Array<Record<string, unknown>>) {
       const subject = String(r.desc ?? '').replace(/\r?\n/g, ' ').trim();
       const details = String(r.attchmntText ?? '').replace(/\r?\n/g, ' ').trim();
-      const dtRaw = String(r.an_dt ?? r.sort_date ?? '').slice(0, 10);
+      const dtRaw = normalizeAnnouncementIsoDate(r.an_dt ?? r.sort_date);
       const attachmentUrl = String(r.attchmntFile ?? '').trim();
       const combined = `${subject} ${details}`;
       const lower = combined.toLowerCase();

@@ -15,9 +15,11 @@ import {
 import { loadCachedMarketAnnouncementsSnapshot } from './services/marketAnnouncementFeed.ts';
 import { computeEventAgeHours } from './shortlistCatalystNormalizer.ts';
 import {
-  computeAvwapProxyMetrics,
   loadOrBuildStockBehaviorLedger,
+  resolveAvwapProxyReadOnly,
   type AvwapProxyMetrics,
+  type AvwapResolutionSource,
+  type ResolvedAvwapProxyResult,
   type StockBehaviorRecord,
   type SupportBehaviorMetrics,
 } from './stockBehaviorLedger.ts';
@@ -34,16 +36,36 @@ import type {
   LiveSectorRotationResponse,
   MarketAnnouncementItem,
   MarketAnnouncementsResponse,
+  SectorSentimentItem,
 } from '../src/types/trading.ts';
 import {
+  deriveBrainCatalystTag,
   evaluateBrainDiagnostics,
+  formatBrainDiagLine,
   formatBrainDiagnosticBriefSnippet,
+  normalizeBrainSectorQuadrant,
+  normalizeBrainSectorQuadrantWeekly,
   type BrainDiagnosticSignal,
+  type BrainShadowCatalystTag,
+  type BrainShadowSectorQuadrant,
+  type BrainShadowSectorQuadrantWeekly,
   type MarketStructureState,
   type ObservationVerdict,
   type OperatorTrapFlag,
   type RetailEmotionProxy,
 } from './brainDiagnostics.ts';
+import {
+  resolveUniverseMembership,
+  type UniverseDisplayLabel,
+  type UniversePitStatus,
+} from './universeMembership.ts';
+import { summarizeShadowVerdictsForAdvisor } from './strategyAblation.ts';
+
+export {
+  resolveAvwapProxyReadOnly,
+  type AvwapResolutionSource,
+  type ResolvedAvwapProxyResult,
+};
 
 export type {
   BrainDiagnosticSignal,
@@ -113,6 +135,16 @@ export interface AdvisorToolRadarPick {
   avwapProxy?: AvwapProxyMetrics | null;
   spikeAnalogs?: AdvisorSpikeAnalogSummary;
   brainDiagnostic?: BrainDiagnosticSignal;
+  hasUpcomingResult?: boolean;
+  daysToResult?: number | null;
+  displayLabel?: UniverseDisplayLabel;
+  isFno?: boolean | null;
+  universePitStatus?: UniversePitStatus;
+  ema44Retest?: boolean;
+  sectorQuadrant?: BrainShadowSectorQuadrant;
+  sectorQuadrantWeekly?: BrainShadowSectorQuadrantWeekly;
+  catalystTag?: BrainShadowCatalystTag;
+  fomoExtendedAbove6Pct?: boolean;
   history?: ReadonlyArray<DailyBhavRow> | null;
 }
 
@@ -200,6 +232,16 @@ export interface AdvisorStockSnapshot {
   avwapProxy?: AvwapProxyMetrics | null;
   spikeAnalogs?: AdvisorSpikeAnalogSummary;
   brainDiagnostic?: BrainDiagnosticSignal;
+  hasUpcomingResult?: boolean;
+  daysToResult?: number | null;
+  displayLabel?: UniverseDisplayLabel;
+  isFno?: boolean | null;
+  universePitStatus?: UniversePitStatus;
+  ema44Retest?: boolean;
+  sectorQuadrant?: BrainShadowSectorQuadrant;
+  sectorQuadrantWeekly?: BrainShadowSectorQuadrantWeekly;
+  catalystTag?: BrainShadowCatalystTag;
+  fomoExtendedAbove6Pct?: boolean;
   history?: ReadonlyArray<DailyBhavRow> | null;
 }
 
@@ -755,13 +797,12 @@ function mapSwingRadarPicks(
     const ledgerRec = behaviorLedger?.[cleanSym];
     const supportBehavior = ledgerRec?.supportBehavior ?? null;
     const symHist = historyBySymbol?.get(cleanSym);
-    const avwapProxy =
-      ledgerRec?.avwapProxy ??
-      (symHist && cutoffDate
-        ? computeAvwapProxyMetrics(symHist, cutoffDate, {
-            quarantined: ledgerRec?.status === 'QUARANTINED',
-          })
-        : null);
+    const resolvedAvwap = resolveAvwapProxyReadOnly({
+      ledgerRec,
+      history: symHist,
+      asOfDate: cutoffDate,
+    });
+    const avwapProxy = resolvedAvwap.avwapProxy;
     const supportBuyGate = evaluateSupportBuyGate({
       symbol: cleanSym,
       supportBehavior,
@@ -769,6 +810,30 @@ function mapSwingRadarPicks(
       rawConfidence: item.confidenceScore,
       filingConfidenceCap: mergeConfidenceCaps(assessment.confidenceCap, spikeAnalogs.confidenceCap),
     });
+
+    const avwapDist = avwapProxy?.primaryDistancePct ?? null;
+    const ema21Dist = item.distFromEma21Pct ?? null;
+    const computedFomo = Boolean(
+      item.fomoExtendedAbove6Pct === true ||
+        (avwapDist !== null && avwapDist > 6.0) ||
+        (ema21Dist !== null && ema21Dist > 6.0)
+    );
+    const derivedCatTag =
+      item.catalystTag ??
+      deriveBrainCatalystTag({
+        hasUpcomingResult: Boolean(item.upcomingResult),
+        daysToResult: item.upcomingResult?.daysToResult ?? null,
+        hasBearNewsRisk:
+          item.catalystsAndAnnouncements?.hasRedFlagRisk === true ||
+          matchedAnns.some((a) => !a.isRoutineCompliance && a.sentiment === 'NEGATIVE'),
+        hasBullNewsCatalyst:
+          item.catalystsAndAnnouncements?.hasPositiveOrderWin === true ||
+          (item.catalystsAndAnnouncements?.positiveCatalysts?.length ?? 0) > 0 ||
+          matchedAnns.some((a) => !a.isRoutineCompliance && a.sentiment === 'POSITIVE'),
+        hasNeutralFilingOnly:
+          (item.catalystsAndAnnouncements?.recentItems?.length ?? 0) > 0 ||
+          matchedAnns.length > 0,
+      });
 
     return {
       symbol: item.symbol,
@@ -801,6 +866,16 @@ function mapSwingRadarPicks(
       supportBuyGate,
       avwapProxy,
       spikeAnalogs,
+      hasUpcomingResult: Boolean(item.upcomingResult),
+      daysToResult: item.upcomingResult?.daysToResult ?? null,
+      displayLabel: item.displayLabel,
+      isFno: item.isFno,
+      universePitStatus: item.universePitStatus,
+      ema44Retest: item.ema44RetestBounce === true,
+      sectorQuadrant: normalizeBrainSectorQuadrant(item.sectorRrgQuadrant),
+      sectorQuadrantWeekly: normalizeBrainSectorQuadrantWeekly(item.sectorRrgWeeklyQuadrant),
+      catalystTag: derivedCatTag,
+      fomoExtendedAbove6Pct: computedFomo,
       history: symHist ?? null,
     };
   });
@@ -841,7 +916,8 @@ export function toolGetStockFundamentalsAndNews(
   preloadedAnnouncements?: MarketAnnouncementsResponse | null,
   behaviorLedger?: Readonly<Record<string, StockBehaviorRecord>>,
   spikeCasebook?: SpikeCasebookStore | null,
-  historyBySymbol?: ReadonlyMap<string, ReadonlyArray<DailyBhavRow>>
+  historyBySymbol?: ReadonlyMap<string, ReadonlyArray<DailyBhavRow>>,
+  preloadedSectorSentiment?: ReadonlyArray<SectorSentimentItem>
 ): AdvisorStockSnapshot | null {
   const cleanSym = symbol.trim().toUpperCase();
   if (!cleanSym) return null;
@@ -855,8 +931,15 @@ export function toolGetStockFundamentalsAndNews(
   const refIso = meta?.latestDate || s.latestDate;
   const bulkSnapshot =
     preloadedBulkSnapshot ?? getAllBulkBlockDeals30D({ days: 30, limit: 5000, refIso });
-  const symDeals = bulkSnapshot.deals
-    .filter((d) => d.symbol.toUpperCase() === cleanSym)
+  const allSymDeals = bulkSnapshot.deals.filter((d) => d.symbol.toUpperCase() === cleanSym);
+  let bulkBuyCount = 0;
+  let bulkSellCount = 0;
+  for (const d of allSymDeals) {
+    if (d.verificationStatus === 'UNVERIFIED') continue;
+    if (d.buySell === 'BUY') bulkBuyCount += 1;
+    else if (d.buySell === 'SELL') bulkSellCount += 1;
+  }
+  const symDeals = allSymDeals
     .slice(0, 5)
     .map((d) => ({
       date: d.date,
@@ -870,7 +953,10 @@ export function toolGetStockFundamentalsAndNews(
   const annSnap =
     preloadedAnnouncements !== undefined
       ? preloadedAnnouncements
-      : loadCachedMarketAnnouncementsSnapshot();
+      : loadCachedMarketAnnouncementsSnapshot(
+          process.cwd(),
+          refIso && /^\d{4}-\d{2}-\d{2}$/.test(refIso) ? { asOfDate: refIso } : undefined
+        );
   const matchedAnnouncements: MarketAnnouncementItem[] = (annSnap?.items ?? []).filter(
     (item) => (item.symbol || '').trim().toUpperCase() === cleanSym
   );
@@ -897,13 +983,12 @@ export function toolGetStockFundamentalsAndNews(
   const ledgerRec = behaviorLedger?.[cleanSym];
   const supportBehavior = ledgerRec?.supportBehavior ?? null;
   const symHist = historyBySymbol?.get(cleanSym);
-  const avwapProxy =
-    ledgerRec?.avwapProxy ??
-    (symHist && refIso
-      ? computeAvwapProxyMetrics(symHist, refIso, {
-          quarantined: ledgerRec?.status === 'QUARANTINED',
-        })
-      : null);
+  const resolvedAvwap = resolveAvwapProxyReadOnly({
+    ledgerRec,
+    history: symHist,
+    asOfDate: refIso,
+  });
+  const avwapProxy = resolvedAvwap.avwapProxy;
   const supportBuyGate = evaluateSupportBuyGate({
     symbol: cleanSym,
     supportBehavior,
@@ -911,6 +996,62 @@ export function toolGetStockFundamentalsAndNews(
     rawConfidence: null,
     filingConfidenceCap: mergeConfidenceCaps(filingAssessment.confidenceCap, spikeAnalogs.confidenceCap),
   });
+
+  const membership = resolveUniverseMembership(cleanSym, refIso);
+  let sectorList = preloadedSectorSentiment;
+  if (!sectorList) {
+    try {
+      sectorList = nsePipeline.getOverview().sectorSentiment;
+    } catch {
+      sectorList = undefined;
+    }
+  }
+  const secKey = (s.providerSector || '').trim().toUpperCase();
+  const matchedSector = secKey
+    ? sectorList?.find((sec) => sec.sector.trim().toUpperCase() === secKey)
+    : undefined;
+  const sectorQuadrant = normalizeBrainSectorQuadrant(matchedSector?.rrgQuadrant);
+  const sectorQuadrantWeekly = normalizeBrainSectorQuadrantWeekly(
+    matchedSector?.rrgWeekly?.rrgQuadrant
+  );
+
+  const nextEarnings = (f?.nextEarningsDate || s.nextEarningsDate || '').trim();
+  let daysToResult: number | null = null;
+  if (
+    /^\d{4}-\d{2}-\d{2}$/.test(refIso) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(nextEarnings) &&
+    nextEarnings >= refIso
+  ) {
+    const diff = Math.round(
+      (Date.parse(`${nextEarnings}T00:00:00Z`) - Date.parse(`${refIso}T00:00:00Z`)) / 86_400_000
+    );
+    if (Number.isFinite(diff) && diff >= 0 && diff <= 90) {
+      daysToResult = diff;
+    }
+  }
+  const hasUpcomingResult = daysToResult !== null && daysToResult >= 0 && daysToResult <= 7;
+  const catalystTag = deriveBrainCatalystTag({
+    hasUpcomingResult,
+    daysToResult,
+    hasBearNewsRisk:
+      newsRiskAlert === true ||
+      matchedAnnouncements.some((a) => !a.isRoutineCompliance && a.sentiment === 'NEGATIVE'),
+    hasBullNewsCatalyst: matchedAnnouncements.some(
+      (a) => !a.isRoutineCompliance && a.sentiment === 'POSITIVE'
+    ),
+    hasNeutralFilingOnly: matchedAnnouncements.length > 0 || recentHeadlines.length > 0,
+    bulkBuyCount,
+    bulkSellCount,
+  });
+  const closeNum = typeof s.closePrice === 'number' && Number.isFinite(s.closePrice) ? s.closePrice : null;
+  const ema21Num = typeof s.ema21 === 'number' && Number.isFinite(s.ema21) && s.ema21 > 0 ? s.ema21 : null;
+  const ema21DistPct = closeNum !== null && ema21Num !== null ? ((closeNum - ema21Num) / ema21Num) * 100 : null;
+  const fomoExtendedAbove6Pct = Boolean(
+    (avwapProxy?.primaryDistancePct !== null &&
+      avwapProxy?.primaryDistancePct !== undefined &&
+      avwapProxy.primaryDistancePct > 6.0) ||
+      (ema21DistPct !== null && ema21DistPct > 6.0)
+  );
 
   return {
     symbol: s.symbol,
@@ -948,6 +1089,16 @@ export function toolGetStockFundamentalsAndNews(
     supportBuyGate,
     avwapProxy,
     spikeAnalogs,
+    hasUpcomingResult,
+    daysToResult,
+    displayLabel: membership.displayLabel,
+    isFno: membership.isFno,
+    universePitStatus: membership.pitStatus,
+    ema44Retest: s.ema44RetestBounce === true,
+    sectorQuadrant,
+    sectorQuadrantWeekly,
+    catalystTag,
+    fomoExtendedAbove6Pct,
     history: symHist ?? null,
   };
 }
@@ -1124,7 +1275,11 @@ export async function gatherScannerContextPayload(
 ): Promise<AdvisorScannerContext> {
   const meta = nsePipeline.getScreenerSessionMeta();
   const latestDate = meta?.latestDate || 'UNAVAILABLE';
-  const announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot();
+  const announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot(
+    process.cwd(),
+    latestDate !== 'UNAVAILABLE' ? { asOfDate: latestDate } : undefined
+  );
+  const overviewSectorSentiment = nsePipeline.getOverview().sectorSentiment;
   const nseFilingsStatus = resolveNseFilingsStatus(announcementsSnapshot);
 
   const [swingRadar, sectorRotation] = await Promise.all([
@@ -1252,7 +1407,8 @@ export async function gatherScannerContextPayload(
         announcementsSnapshot,
         behaviorLedger,
         spikeCasebook,
-        ctx.historyBySymbol
+        ctx.historyBySymbol,
+        overviewSectorSentiment
       )
     )
     .filter((snap): snap is AdvisorStockSnapshot => snap !== null);
@@ -1384,6 +1540,8 @@ export function formatRiskPlanSnippet(params: {
   supportBuyGate?: AdvisorSupportBuyAssessment | null;
   history?: ReadonlyArray<DailyBhavRow> | null;
   asOfDate?: string;
+  hasUpcomingResult?: boolean;
+  daysToResult?: number | null;
 }): string {
   const avwap = params.avwapProxy;
   const gate = params.supportBuyGate;
@@ -1397,6 +1555,12 @@ export function formatRiskPlanSnippet(params: {
   const isWhipsaw = Boolean(gate?.whipsawProne);
   const floor = computeStructuralInvalidationFloor(history, asOfDate, avwap, isWhipsaw);
   const floorStr = floor !== null ? `₹${floor}` : 'UNAVAILABLE';
+
+  const daysVal = typeof params.daysToResult === 'number' && Number.isFinite(params.daysToResult) ? params.daysToResult : null;
+  if (params.hasUpcomingResult === true || (daysVal !== null && daysVal >= 0 && daysVal <= 7)) {
+    const daysLabel = daysVal !== null ? `${daysVal}d` : 'DATE_UNAVAILABLE';
+    return ` | RiskPlan: EVENT_RISK (daysToResult=${daysLabel}) — suppress 30/70 clean sizing | Invalidation Floor: ${floorStr}`;
+  }
 
   const cap = gate?.confidenceCap ?? null;
   if (cap !== null || gate?.flags?.length) {
@@ -1448,6 +1612,8 @@ export function buildDeterministicAdvisorAnswer(
               supportBuyGate: p.supportBuyGate,
               history: p.history,
               asOfDate: context.latestSessionDate,
+              hasUpcomingResult: p.hasUpcomingResult,
+              daysToResult: p.daysToResult,
             });
             const brainDiagText = formatBrainDiagnosticBriefSnippet(p.brainDiagnostic);
             return `- **${p.symbol}** (${p.setupType}, ${p.actionStance}): Close ${formatMetric(p.closePrice, '', '₹')} | EMA21 ${formatMetric(p.ema21, '', '₹')} | Deliv ${formatMetric(p.delivPer, '%')} | RVOL ${formatMetric(p.rvol, 'x')} | ROE ${formatMetric(p.roePct, '%')} | ROCE ${formatMetric(p.rocePct, '%')} | T1 ${formatMetric(p.target1, '', '₹')} | SL ${formatMetric(p.stopLoss, '', '₹')}${confText}${spikeFlag}${supportFlag}${avwapText}${analogText}${riskPlanText}${brainDiagText}`;
@@ -1496,6 +1662,8 @@ export function buildDeterministicAdvisorAnswer(
               supportBuyGate: st.supportBuyGate,
               history: st.history,
               asOfDate: context.latestSessionDate,
+              hasUpcomingResult: st.hasUpcomingResult,
+              daysToResult: st.daysToResult,
             });
             const brainDiagText = formatBrainDiagnosticBriefSnippet(st.brainDiagnostic);
             return `- **${st.symbol}** (${st.sector}, ${st.latestDate}): Close ${formatMetric(st.closePrice, '', '₹')} | EMA21 ${formatMetric(st.ema21, '', '₹')} | Deliv ${formatMetric(st.delivPer, '%')} | ROE ${formatMetric(st.roePct, '%')} | ROCE ${formatMetric(st.rocePct, '%')} | D/E ${formatMetric(st.debtToEquity)} | News Risk: ${st.newsRiskAlert === 'UNAVAILABLE' ? 'UNAVAILABLE' : st.newsRiskAlert ? 'ALERT' : 'NONE'}${filingText}${supportText}${avwapText}${analogText}${riskPlanText}${brainDiagText}`;
@@ -1509,6 +1677,18 @@ export function buildDeterministicAdvisorAnswer(
       : context.announcementsMeta
         ? `\n- **Corporate Filings Status**: ${context.announcementsMeta.filingsFlag} (NSE: ${context.announcementsMeta.nseAnnouncementsStatus}, Scope: ${context.announcementsMeta.scope})`
         : '';
+
+  const shadowVerdicts = summarizeShadowVerdictsForAdvisor();
+  const shadowVerdictSection =
+    shadowVerdicts.length > 0
+      ? `\n\n### Strategy Shadow Evaluation Memory [SHADOW GATE]\n` +
+        shadowVerdicts
+          .map(
+            (v) =>
+              `- **${v.strategyTag}** (${v.verdictStatus}${v.ruleStatus === 'MISSING_EXACT_RULES' ? ' | MISSING_EXACT_RULES' : ''}): sessions=${v.sessionsObserved}/${v.requiredSessions}, cap=${v.shadowConfidenceCap !== null ? `${v.shadowConfidenceCap}%` : 'NONE'}, win=${v.winRatePct ?? 'UNAVAILABLE'}% (Δ=${v.deltaWinVsBase ?? 'UNAVAILABLE'}pp), SL_HIT=${v.slHitPct ?? 'UNAVAILABLE'}% (Δ=${v.deltaSlVsBase ?? 'UNAVAILABLE'}pp)`
+          )
+          .join('\n')
+      : '';
 
   return `${headerNote}
 
@@ -1526,7 +1706,7 @@ ${sectorLines}
 ### 21-Session Logbook & Episodic Memory [LOGBOOK MEMORY]
 - **Window**: ${context.logbookSummary.windowStartDate} to ${context.logbookSummary.windowEndDate} (${context.logbookSummary.totalObservations21d} observations)
 - **Overall Win Rate**: ${formatMetric(context.episodicMemory.overallWinRatePct, '%')} (evaluated n=${context.episodicMemory.totalLogbookEntriesAnalyzed > 0 ? Object.values(context.episodicMemory.setupStats).reduce((acc, s) => acc + s.evaluatedCount, 0) : 0})
-${setupLines}
+${setupLines}${shadowVerdictSection}
 
 ### Key Disciplined Lessons [LOGBOOK MEMORY]
 ${context.episodicMemory.keyLessons.map((l) => `- ${l}`).join('\n')}
@@ -1570,9 +1750,20 @@ export async function handleAdvisorChat(
         unverifiedSpike: p.unverifiedSpike,
         filingsUnavailable: filingsMetaUnavailable || p.filingFlag === 'FILINGS_UNAVAILABLE',
         existingConfidenceCap: p.supportBuyGate?.confidenceCap ?? null,
+        hasUpcomingResult: p.hasUpcomingResult,
+        daysToResult: p.daysToResult,
         quarantined: p.actionStance === 'QUARANTINED' || p.avwapProxy?.status === 'QUARANTINED',
         recentSlHitsCount,
         userPrompt,
+        displayLabel: p.displayLabel,
+        isFno: p.isFno,
+        universePitStatus: p.universePitStatus,
+        setupType: p.setupType !== 'UNAVAILABLE' ? p.setupType : null,
+        ema44Retest: p.ema44Retest,
+        sectorQuadrant: p.sectorQuadrant,
+        sectorQuadrantWeekly: p.sectorQuadrantWeekly,
+        catalystTag: p.catalystTag,
+        fomoExtendedAbove6Pct: p.fomoExtendedAbove6Pct,
       });
   }
   for (const st of scannerData.requestedStocks) {
@@ -1592,9 +1783,19 @@ export async function handleAdvisorChat(
         unverifiedSpike: st.filingAssessment?.unverifiedSpike,
         filingsUnavailable: filingsMetaUnavailable || st.filingAssessment?.filingFlag === 'FILINGS_UNAVAILABLE',
         existingConfidenceCap: st.supportBuyGate?.confidenceCap ?? st.filingAssessment?.confidenceCap ?? null,
+        hasUpcomingResult: st.hasUpcomingResult,
+        daysToResult: st.daysToResult,
         quarantined: st.swingTier === 'QUARANTINED' || st.avwapProxy?.status === 'QUARANTINED',
         recentSlHitsCount,
         userPrompt,
+        displayLabel: st.displayLabel,
+        isFno: st.isFno,
+        universePitStatus: st.universePitStatus,
+        ema44Retest: st.ema44Retest,
+        sectorQuadrant: st.sectorQuadrant,
+        sectorQuadrantWeekly: st.sectorQuadrantWeekly,
+        catalystTag: st.catalystTag,
+        fomoExtendedAbove6Pct: st.fomoExtendedAbove6Pct,
       });
   }
   const brainDiagnostics: BrainDiagnosticSignal[] = [
@@ -1643,7 +1844,7 @@ Rules:
 7. Respect supportBuyGate: for WHIPSAW_PRONE names recommend a 2-bar hold and wider structural stop beyond historical pullback depth instead of blind 1% stop-outs, and cap/downgrade confidence on LOW_SAMPLE or unverified/no-catalyst spikes.
 8. When avwapProxy is present, surface it explicitly as EOD_TYPICAL_PRICE_AVWAP_PROXY (never tick/intraday VWAP) for structural context and invalidation anchoring only — NEVER use it to override WHIPSAW_PRONE (55%), LOW_SAMPLE (60%), FILINGS_UNAVAILABLE (55%), or UNVERIFIED_SPIKE (50%) confidence caps. If avwapProxy.status is QUARANTINED, state QUARANTINED with zero analog credit.
 9. Adhere strictly to the generated RiskPlan: for clean RETEST_RECLAIM setups apply 30/70 tranche split (30% 1-bar, 70% 2-bar hold) with ATR invalidation floor; for capped setups apply 2-bar hold / reduced size while strictly preserving existing confidence caps (WHIPSAW_PRONE 55%, LOW_SAMPLE 60%, FILINGS_UNAVAILABLE 55%/65%, UNVERIFIED_SPIKE 50%). If QUARANTINED, emit QUARANTINED / UNAVAILABLE — no tranche sizing or analog credit.
-10. Surface brainDiagnostic telemetry (structureState, trapFlags, emotionProxy, observationVerdict): flag FOMO_CHASE, CHOP_WHIPSAW, and STREAK_TILT; explicitly block Martingale / 5x loss-streak scaling; and treat SHADOW_UNVERIFIED heuristics as <= 50% capped until 30-session PIT walk-forward proof completes.`;
+10. Surface brainDiagnostic telemetry (structureState, divergenceState, trapFlags, emotionProxy, observationVerdict) using one compact line per stock: BrainDiag[<SYM>]: flow=<STATE> div=<NONE|REG_BULL|HID_BULL|BOTH> traps=<FLAGS|none> emotion=<TAGS> cap=<CAP|NONE>. Flag FOMO_CHASE, CHOP_WHIPSAW, and STREAK_TILT; explicitly block Martingale / 5x loss-streak scaling; never invent win-rate boosts for RSI Divergence (cite strategyShadowVerdicts only); mark strategies lacking exact rules MISSING_EXACT_RULES; and treat SHADOW_UNVERIFIED heuristics as <= 50% capped until 30-session PIT walk-forward proof completes.`;
 
   const priorTurns = Array.isArray(req.history)
     ? req.history
@@ -1671,6 +1872,8 @@ Rules:
       scope: 'SHORTLIST_ONLY',
       confidenceCapApplied: 55,
     },
+    brainDiagLines: brainDiagnostics.map((d) => formatBrainDiagLine(d)).filter(Boolean),
+    strategyShadowVerdicts: summarizeShadowVerdictsForAdvisor(),
     topRadarPicks: scannerData.topRadarPicks.slice(0, 6).map(({ history, ...rest }) => ({
       ...rest,
       riskPlan: formatRiskPlanSnippet({
@@ -1678,6 +1881,8 @@ Rules:
         supportBuyGate: rest.supportBuyGate,
         history,
         asOfDate: scannerData.latestSessionDate,
+        hasUpcomingResult: rest.hasUpcomingResult,
+        daysToResult: rest.daysToResult,
       }).replace(/^ \| /, ''),
     })),
     requestedStocks: scannerData.requestedStocks.slice(0, 3).map(({ history, ...rest }) => ({
@@ -1687,6 +1892,8 @@ Rules:
         supportBuyGate: rest.supportBuyGate,
         history,
         asOfDate: scannerData.latestSessionDate,
+        hasUpcomingResult: rest.hasUpcomingResult,
+        daysToResult: rest.daysToResult,
       }).replace(/^ \| /, ''),
     })),
     sectorRotation: {

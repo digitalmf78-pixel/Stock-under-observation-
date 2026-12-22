@@ -17,6 +17,7 @@ import {
   computeOhlcRangeRatio10to40,
   type MinimalOhlcBar,
 } from './pitAuditHelpers.ts';
+import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
 
 export const DEFAULT_BRAIN_DIR = path.join(process.cwd(), 'data', 'research', 'brain');
 const MAX_ROLLING_HISTORY = 30;
@@ -858,7 +859,9 @@ export function runSectorWatchDesk(params: {
   const laggingSectors = sorted.slice(-4).reverse();
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
 
-  const rawAnnouncements = params.announcementsSnapshot?.items ?? [];
+  const rawAnnouncements = (params.announcementsSnapshot?.items ?? []).filter((item) =>
+    sessionDate ? isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, sessionDate) : true
+  );
   const allRedFlags = rawAnnouncements.filter(
     (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
   );

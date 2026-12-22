@@ -17,7 +17,10 @@ import {
   sanitizeFeedError,
   structuredCatalystToMarketAnnouncementItem,
 } from './shortlistCatalystNormalizer.ts';
-import { preservePriorVerifiedFilings } from './services/marketAnnouncementFeed.ts';
+import {
+  extractBseAnnouncementsPayload,
+  preservePriorVerifiedFilings,
+} from './services/marketAnnouncementFeed.ts';
 
 test('collectActiveShortlistSymbols strictly scopes to Funnel T1/T2, Swing Radar, active Footprint, and active Logbook', () => {
   const symbols = collectActiveShortlistSymbols({
@@ -64,6 +67,8 @@ test('PIT cutoff enforces publishedAt <= asOfDate and fails closed when timestam
   // 18-Dec-2026 19:00 UTC is 19-Dec-2026 00:30 IST -> must be excluded for asOfDate 2026-12-18
   assert.equal(isPublishedOnOrBeforeAsOfDate('2026-12-18T19:00:00Z', '2026-12-18'), false);
   assert.equal(isPublishedOnOrBeforeAsOfDate('2026-12-19', '2026-12-18'), false);
+  assert.equal(isPublishedOnOrBeforeAsOfDate('2026-12-21 15:15 IST', '2026-12-21'), true);
+  assert.equal(isPublishedOnOrBeforeAsOfDate('2026-12-22 11:01 IST', '2026-12-21'), false);
   assert.equal(isPublishedOnOrBeforeAsOfDate(null, '2026-12-18'), false);
   assert.equal(isPublishedOnOrBeforeAsOfDate('not-a-date', '2026-12-18'), false);
 });
@@ -542,4 +547,38 @@ test('preservePriorVerifiedFilings preserves PIT-safe verified NSE/BSE filings o
   assert.equal(partialRecovery.preservedItems[0].id, 'valid_bse');
   assert.equal(partialRecovery.lastGoodAt, now.toISOString());
 });
+
+test('extractBseAnnouncementsPayload handles typed { announcements }, raw { Table, Table1 }, empty {}, and malformed payloads', () => {
+  const typed = extractBseAnnouncementsPayload({
+    announcements: [{ HEADLINE: 'Order win' }],
+    totalCount: 12,
+  });
+  assert.deepEqual(typed, {
+    items: [{ HEADLINE: 'Order win' }],
+    totalCount: 12,
+    emptyObject: false,
+  });
+
+  const rawTable = extractBseAnnouncementsPayload({
+    Table: [{ HEADLINE: 'Board outcome' }],
+    Table1: [{ ROWCNT: 42 }],
+  });
+  assert.deepEqual(rawTable, {
+    items: [{ HEADLINE: 'Board outcome' }],
+    totalCount: 42,
+    emptyObject: false,
+  });
+
+  const emptyObj = extractBseAnnouncementsPayload({});
+  assert.deepEqual(emptyObj, {
+    items: [],
+    totalCount: 0,
+    emptyObject: true,
+  });
+
+  assert.equal(extractBseAnnouncementsPayload(null), null);
+  assert.equal(extractBseAnnouncementsPayload('<html>Access Denied</html>'), null);
+  assert.equal(extractBseAnnouncementsPayload({ unexpected: true }), null);
+});
+
 

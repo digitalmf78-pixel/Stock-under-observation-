@@ -536,7 +536,7 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       fundamentalsBySymbol: funds,
       refDateIso: '2026-04-02',
       macroDashboard: makeMockMacroDashboard(),
-      options: { catalystEventsMap: catalystMap },
+      options: { catalystEventsMap: catalystMap, nifty500Only: false, excludeEventRisk: false },
     });
 
     const earningsItem = summary.items.find((i) => i.symbol === 'EARNINGSCO');
@@ -938,6 +938,8 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
         newsUrlBySymbol,
         riskPct: 1.5,
         portfolioCapitalInr: 200_000,
+        nifty500Only: false,
+        excludeEventRisk: false,
       },
     });
 
@@ -1107,6 +1109,8 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
         valuationFilter: 'DEEP_VALUE',
         searchQuery: 'DUAL',
         maxItems: 1,
+        nifty500Only: false,
+        excludeEventRisk: false,
       },
     });
 
@@ -1393,6 +1397,8 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       const summary1 = await engine.getSwingRadarSummary({
         macroDashboard: makeMockMacroDashboard(),
         newsFetcher: mockNewsFetcher,
+        nifty500Only: false,
+        excludeEventRisk: false,
       });
 
       const radarItem1 = summary1.items.find((i) => i.symbol === 'TESTSH');
@@ -1451,6 +1457,8 @@ describe('Phase 3: Unified Swing Radar Engine & Trade Plans', () => {
       const summary2 = await engine.getSwingRadarSummary({
         macroDashboard: makeMockMacroDashboard(),
         enrichNews: false,
+        nifty500Only: false,
+        excludeEventRisk: false,
       });
       const radarItem2 = summary2.items.find((i) => i.symbol === 'TESTSH');
       assert.ok(radarItem2);

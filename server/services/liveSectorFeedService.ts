@@ -42,7 +42,7 @@ const YAHOO_INDEX_TARGETS: Array<{ sector: string; indexName: string; yahooSymbo
   { sector: 'Energy', indexName: 'NIFTY ENERGY', yahooSymbol: '^CNXENERGY' },
   { sector: 'Industrials', indexName: 'NIFTY INFRA', yahooSymbol: '^CNXINFRA' },
   { sector: 'Media', indexName: 'NIFTY MEDIA', yahooSymbol: '^CNXMEDIA' },
-  { sector: 'Consumer Cyclical', indexName: 'NIFTY CONSUMER DURABLES', yahooSymbol: '^CNXCONSUM' },
+  { sector: 'Consumer Cyclical', indexName: 'NIFTY CONSUMER DURABLES', yahooSymbol: 'NIFTY_CONSR_DURBL.NS' },
   { sector: 'Basic Materials', indexName: 'NIFTY COMMODITIES', yahooSymbol: '^CNXCMDT' },
 ];
 

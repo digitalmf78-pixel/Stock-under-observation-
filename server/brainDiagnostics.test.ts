@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  deriveBrainCatalystTag,
   evaluateBrainDiagnostics,
   formatBrainDiagnosticBriefSnippet,
   type BrainDiagnosticSignal,
@@ -416,4 +417,164 @@ test('BrainDiagnosticSignal schema matches canonical cleanSwing, whipsaw, and up
   assert.equal(samples.whipsawSample.effectiveConfidenceCap, 50);
   assert.equal(samples.upcomingResultSample.effectiveConfidenceCap, 50);
 });
+
+test('BrainDiagnostics: Enforces <=50% SHADOW_UNVERIFIED caps for BULK_MIXED_CHURN, FOMO >6% news/bulk, and <30-session catalysts', () => {
+  const bars = makeBars(50, 100, 0.3);
+  const lastDate = bars[bars.length - 1].date;
+
+  assert.equal(
+    deriveBrainCatalystTag({ bulkBuyCount: 2, bulkSellCount: 1, hasBullNewsCatalyst: true }),
+    'BULK_MIXED_CHURN'
+  );
+  assert.equal(
+    deriveBrainCatalystTag({ bulkBuyCount: 2, bulkSellCount: 0, hasBullNewsCatalyst: false }),
+    'VERIFIED_BULK_BUY'
+  );
+
+  const churn = evaluateBrainDiagnostics({
+    symbol: 'CHURNCO',
+    asOfDate: lastDate,
+    history: bars,
+    sectorQuadrant: 'IMPROVING',
+    catalystTag: 'BULK_MIXED_CHURN',
+    walkForwardProof: { sessionsObserved: 45, candidateSlHitPct: 26, benchmarkHighRvolSlHitPct: 33 },
+  });
+  assert.equal(churn.sectorQuadrant, 'IMPROVING');
+  assert.equal(churn.catalystTag, 'BULK_MIXED_CHURN');
+  assert.equal(churn.observationVerdict.status, 'SHADOW_UNVERIFIED');
+  assert.equal(churn.effectiveConfidenceCap, 50);
+  assert.ok(churn.policyNote?.includes('BULK_MIXED_CHURN'));
+  assert.ok(churn.policyNote?.includes('32.20%'));
+  assert.ok(churn.shadowTrainingRecord?.shadowCapReasons.includes('BULK_MIXED_CHURN'));
+
+  const extendedBull = evaluateBrainDiagnostics({
+    symbol: 'FOMOBULL',
+    asOfDate: lastDate,
+    history: bars,
+    sectorQuadrant: 'LEADING',
+    catalystTag: 'BULL_NEWS_CATALYST',
+    catalystSessionsObserved: 40,
+    fomoExtendedAbove6Pct: true,
+    walkForwardProof: { sessionsObserved: 45, candidateSlHitPct: 26, benchmarkHighRvolSlHitPct: 33 },
+  });
+  assert.equal(extendedBull.fomoExtendedAbove6Pct, true);
+  assert.equal(extendedBull.observationVerdict.status, 'SHADOW_UNVERIFIED');
+  assert.equal(extendedBull.effectiveConfidenceCap, 50);
+  assert.ok(extendedBull.emotionProxy.tags.includes('FOMO_CHASE'));
+  assert.ok(extendedBull.policyNote?.includes('FOMO_CHASE'));
+
+  const extendedBulk = evaluateBrainDiagnostics({
+    symbol: 'FOMOBULK',
+    asOfDate: lastDate,
+    history: bars,
+    closePrice: 220,
+    ema21: 200, // +10% extended > 6%
+    sectorQuadrant: 'IMPROVING',
+    catalystTag: 'VERIFIED_BULK_BUY',
+    catalystSessionsObserved: 40,
+    walkForwardProof: { sessionsObserved: 45, candidateSlHitPct: 26, benchmarkHighRvolSlHitPct: 33 },
+  });
+  assert.equal(extendedBulk.fomoExtendedAbove6Pct, true);
+  assert.equal(extendedBulk.observationVerdict.status, 'SHADOW_UNVERIFIED');
+  assert.equal(extendedBulk.effectiveConfidenceCap, 50);
+  assert.ok(extendedBulk.policyNote?.includes('FOMO_CHASE'));
+
+  const unverifiedLt30 = evaluateBrainDiagnostics({
+    symbol: 'NEWSCAT',
+    asOfDate: lastDate,
+    history: bars,
+    sectorQuadrant: 'LEADING',
+    catalystTag: 'BULL_NEWS_CATALYST',
+    catalystSessionsObserved: 14,
+    fomoExtendedAbove6Pct: false,
+    walkForwardProof: { sessionsObserved: 45, candidateSlHitPct: 26, benchmarkHighRvolSlHitPct: 33 },
+  });
+  assert.equal(unverifiedLt30.observationVerdict.status, 'SHADOW_UNVERIFIED');
+  assert.equal(unverifiedLt30.effectiveConfidenceCap, 50);
+  assert.ok(unverifiedLt30.shadowTrainingRecord?.shadowCapReasons.includes('NEWS_BUCKET_LT_30_SESSIONS'));
+});
+
+test('handleAdvisorChat forwards sectorQuadrant, catalystTag, and fomoExtendedAbove6Pct into BrainDiag', async () => {
+  const bars = makeBars(50, 150, 0.4);
+  const lastDate = bars[bars.length - 1].date;
+  const mockContext: AdvisorScannerContext = {
+    latestSessionDate: lastDate,
+    marketRegime: 'PROCEED',
+    topRadarPicks: [
+      {
+        symbol: 'BEL',
+        companyName: 'Bharat Electronics',
+        sector: 'Defence',
+        closePrice: 320,
+        changePct: 2.1,
+        ema21: 295,
+        ema44: 280,
+        delivPer: 62,
+        rvol: 1.8,
+        roePct: 24,
+        rocePct: 30,
+        debtToEquity: 0,
+        interestCoverage: 25,
+        buyZoneLow: 295,
+        buyZoneHigh: 305,
+        stopLoss: 282,
+        target1: 345,
+        target2: 370,
+        setupType: 'TIGHT_BASE_BREAKOUT',
+        actionStance: 'DO_NOT_CHASE',
+        fundamentalStatus: 'STRONG_PASS',
+        confidenceScore: 78,
+        displayLabel: '[F&O]',
+        isFno: true,
+        universePitStatus: 'PIT_ALIGNED',
+        sectorQuadrant: 'LEADING',
+        sectorQuadrantWeekly: 'IMPROVING',
+        catalystTag: 'BULL_NEWS_CATALYST',
+        fomoExtendedAbove6Pct: true,
+        avwapProxy: makeAvwap('ABOVE', 7.8),
+        history: bars,
+      },
+    ],
+    requestedStocks: [],
+    sectorRotation: { source: 'EOD_FALLBACK', asOf: lastDate, sectors: [] },
+    logbookSummary: {
+      windowStartDate: bars[0].date,
+      windowEndDate: lastDate,
+      totalObservations21d: 5,
+      observingCount: 2,
+      triggeredCount: 2,
+      missedExpiredCount: 1,
+      invalidatedCount: 0,
+      triggeredWinRatePct: 60,
+      avgTriggeredReturnPct: 4.1,
+    },
+    episodicMemory: {
+      lastUpdatedUtc: '2026-12-21T12:00:00Z',
+      totalLogbookEntriesAnalyzed: 5,
+      overallWinRatePct: 60,
+      overallAvgReturnPct: 4.1,
+      setupStats: {},
+      topSectors: [],
+      newsRedFlags: [],
+      keyLessons: [],
+      recentFailurePatterns: [],
+    },
+    recentBulkDeals: [],
+    unavailableFields: [],
+  };
+
+  const res = await handleAdvisorChat(
+    { prompt: 'Check BEL setup' },
+    { apiKey: '', contextBuilder: async () => mockContext }
+  );
+  assert.equal(res.brainDiagnostics?.length, 1);
+  const diag = res.brainDiagnostics![0];
+  assert.equal(diag.sectorQuadrant, 'LEADING');
+  assert.equal(diag.sectorQuadrantWeekly, 'IMPROVING');
+  assert.equal(diag.catalystTag, 'BULL_NEWS_CATALYST');
+  assert.equal(diag.fomoExtendedAbove6Pct, true);
+  assert.equal(diag.effectiveConfidenceCap, 50);
+  assert.equal(diag.observationVerdict.status, 'SHADOW_UNVERIFIED');
+});
+
 

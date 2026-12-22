@@ -160,14 +160,15 @@ function isValidNiftyBenchmarkPayload(raw: unknown): raw is NiftyBenchmarkSeries
 }
 
 export function loadNiftyBenchmarkCache(
-  rootDir: string = process.cwd()
+  rootDir: string = process.cwd(),
+  options?: { maxDate?: string }
 ): NiftyBenchmarkSeriesCache | null {
   const filePath = getNiftyBenchmarkCachePath(rootDir);
   const loaded = readJsonSafe<NiftyBenchmarkSeriesCache | null>(filePath, null, {
     validate: isValidNiftyBenchmarkPayload,
   });
   if (!loaded) return null;
-  const bars = normalizeNiftyBenchmarkBars(loaded.bars);
+  const bars = normalizeNiftyBenchmarkBars(loaded.bars, options?.maxDate);
   if (bars.length === 0) return null;
   return {
     symbol: '^NSEI',

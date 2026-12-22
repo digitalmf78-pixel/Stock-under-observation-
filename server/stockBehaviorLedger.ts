@@ -436,6 +436,149 @@ export function computeAvwapProxyMetrics(
   };
 }
 
+export type AvwapResolutionSource =
+  | 'LEDGER_OK'
+  | 'IN_MEMORY_FALLBACK'
+  | 'QUARANTINED'
+  | 'UNAVAILABLE';
+
+export interface ResolvedAvwapProxyResult {
+  avwapProxy: AvwapProxyMetrics | null;
+  avwapSource: AvwapResolutionSource;
+  ledgerAsOfDate: string | null;
+  staleLedgerBypassed: boolean;
+  discontinuityQuarantined: boolean;
+}
+
+const ISO_DATE_STRICT_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Strictly read-only, zero-write AVWAP resolver reused by aiAdvisorAgent, shortlistDebatePass,
+ * and FVG audit callers.
+ *
+ * Precedence (fail-closed):
+ * 1. Missing/invalid asOfDate -> UNAVAILABLE (never leaks future bars).
+ * 2. Explicit quarantine OR detectUnadjustedDiscontinuityQuarantine(bars <= asOfDate) -> QUARANTINED.
+ * 3. Fresh ledger avwapProxy (ledgerRec.asOfDate === asOfDate && avwapProxy.asOfDate === asOfDate) -> LEDGER_OK (or QUARANTINED).
+ * 4. Missing or stale ledger avwapProxy (e.g. 2026-12-18 snapshot on 2026-12-21 audit) ->
+ *    in-memory computeAvwapProxyMetrics(history <= asOfDate) tagged IN_MEMORY_FALLBACK.
+ * 5. Insufficient OHLCV evidence -> UNAVAILABLE (never coerces to 0).
+ */
+export function resolveAvwapProxyReadOnly(params: {
+  ledgerRec?: StockBehaviorRecord | null;
+  history?: ReadonlyArray<DailyBhavRow> | null;
+  asOfDate: string | null | undefined;
+  quarantined?: boolean;
+}): ResolvedAvwapProxyResult {
+  const rawAsOf = typeof params.asOfDate === 'string' ? params.asOfDate.trim() : '';
+  const ledgerRec = params.ledgerRec ?? null;
+  const ledgerAsOfDate =
+    typeof ledgerRec?.asOfDate === 'string' && ledgerRec.asOfDate.trim()
+      ? ledgerRec.asOfDate.trim()
+      : null;
+
+  if (!ISO_DATE_STRICT_RE.test(rawAsOf)) {
+    return {
+      avwapProxy: null,
+      avwapSource: 'UNAVAILABLE',
+      ledgerAsOfDate,
+      staleLedgerBypassed: false,
+      discontinuityQuarantined: false,
+    };
+  }
+
+  const asOfDate = rawAsOf;
+  const pitBars =
+    Array.isArray(params.history) && params.history.length > 0
+      ? filterPitBars(params.history, asOfDate)
+      : [];
+
+  const explicitQuarantine =
+    params.quarantined === true || ledgerRec?.status === 'QUARANTINED';
+  const discontinuityQuarantined =
+    pitBars.length > 0
+      ? detectUnadjustedDiscontinuityQuarantine(pitBars, asOfDate) !== null
+      : false;
+
+  if (explicitQuarantine || discontinuityQuarantined) {
+    return {
+      avwapProxy: emptyAvwapProxy(asOfDate, 'QUARANTINED'),
+      avwapSource: 'QUARANTINED',
+      ledgerAsOfDate,
+      staleLedgerBypassed: false,
+      discontinuityQuarantined,
+    };
+  }
+
+  const ledgerAvwap = ledgerRec?.avwapProxy ?? null;
+  const ledgerFresh =
+    Boolean(ledgerAvwap) &&
+    ledgerAsOfDate === asOfDate &&
+    ledgerAvwap?.asOfDate === asOfDate;
+
+  if (ledgerFresh && ledgerAvwap) {
+    if (ledgerAvwap.status === 'QUARANTINED' || ledgerAvwap.primaryRetestState === 'QUARANTINED') {
+      return {
+        avwapProxy: ledgerAvwap,
+        avwapSource: 'QUARANTINED',
+        ledgerAsOfDate,
+        staleLedgerBypassed: false,
+        discontinuityQuarantined: false,
+      };
+    }
+    if (ledgerAvwap.status === 'OK') {
+      return {
+        avwapProxy: ledgerAvwap,
+        avwapSource: 'LEDGER_OK',
+        ledgerAsOfDate,
+        staleLedgerBypassed: false,
+        discontinuityQuarantined: false,
+      };
+    }
+  }
+
+  const staleLedgerBypassed = Boolean(
+    ledgerRec && ledgerAsOfDate !== null && ledgerAsOfDate !== asOfDate
+  );
+
+  if (pitBars.length >= 2) {
+    const computed = computeAvwapProxyMetrics(pitBars, asOfDate, { quarantined: false });
+    if (computed.status === 'QUARANTINED') {
+      return {
+        avwapProxy: computed,
+        avwapSource: 'QUARANTINED',
+        ledgerAsOfDate,
+        staleLedgerBypassed,
+        discontinuityQuarantined: true,
+      };
+    }
+    if (computed.status === 'OK') {
+      return {
+        avwapProxy: computed,
+        avwapSource: 'IN_MEMORY_FALLBACK',
+        ledgerAsOfDate,
+        staleLedgerBypassed,
+        discontinuityQuarantined: false,
+      };
+    }
+    return {
+      avwapProxy: computed,
+      avwapSource: 'UNAVAILABLE',
+      ledgerAsOfDate,
+      staleLedgerBypassed,
+      discontinuityQuarantined: false,
+    };
+  }
+
+  return {
+    avwapProxy: null,
+    avwapSource: 'UNAVAILABLE',
+    ledgerAsOfDate,
+    staleLedgerBypassed,
+    discontinuityQuarantined: false,
+  };
+}
+
 /**
  * Computes strictly point-in-time (bars <= asOfDate) support-buy behavior metrics
  * (EMA44 / EMA200 / prior 20-bar swing-support pullback + bullish reclaim).

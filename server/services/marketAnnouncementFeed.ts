@@ -21,6 +21,7 @@ import { atomicWriteJsonSync, readJsonSafe } from '../filePersistence.ts';
 import { classifyNewsHeadline } from '../newsIntelligence.ts';
 import { toIstDateIso } from '../liveFetcher.ts';
 import {
+  AnnouncementCircuitBreaker,
   collectActiveShortlistSymbols,
   computeEventAgeHours,
   isPublishedOnOrBeforeAsOfDate,
@@ -661,10 +662,24 @@ function isDefaultRootDir(rootDir?: string): boolean {
 }
 
 export function loadCachedMarketAnnouncementsSnapshot(
-  rootDir = process.cwd()
+  rootDir = process.cwd(),
+  options?: { asOfDate?: string }
 ): MarketAnnouncementsResponse | null {
   const useSharedMem = isDefaultRootDir(rootDir);
-  if (useSharedMem && memoryCache?.data) return memoryCache.data;
+  const asOfDate = options?.asOfDate?.trim() || '';
+  const applyPitFilter = (snap: MarketAnnouncementsResponse): MarketAnnouncementsResponse => {
+    if (!asOfDate || !/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) return snap;
+    const filtered = snap.items.filter((item) =>
+      isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, asOfDate)
+    );
+    if (filtered.length === snap.items.length) return snap;
+    return {
+      ...snap,
+      items: filtered,
+      totalFetched: filtered.length,
+    };
+  };
+  if (useSharedMem && memoryCache?.data) return applyPitFilter(memoryCache.data);
   const file = getCacheFilePath(rootDir);
   if (!fs.existsSync(file)) return null;
   const parsed = readJsonSafe<MarketAnnouncementsResponse | null>(file, null);
@@ -704,7 +719,7 @@ export function loadCachedMarketAnnouncementsSnapshot(
       const fetchedMs = Date.parse(parsed.fetchedAtUtc) || 0;
       memoryCache = { fetchedAtMs: fetchedMs, data: parsed };
     }
-    return parsed;
+    return applyPitFilter(parsed);
   }
   return null;
 }
@@ -728,6 +743,108 @@ async function fetchNseMarketAnnouncements(
 
 let lastBseTransitionStatus: 'OK' | 'UNAVAILABLE' | null = null;
 const VERIFIED_FILING_RETENTION_DAYS = 14;
+const bseAnnouncementsBreaker = new AnnouncementCircuitBreaker({
+  failureThreshold: 2,
+  cooldownMs: 15 * 60 * 1000,
+});
+
+/**
+ * Extracts announcement rows from either the typed nse-bse-api shape
+ * ({ announcements, totalCount }) or the raw BSE AnnSubCategoryGetData/w JSON
+ * ({ Table, Table1: [{ ROWCNT }] }) that nse-bse-api actually returns on the wire.
+ */
+export function extractBseAnnouncementsPayload(
+  payload: unknown
+): { items: Record<string, unknown>[]; totalCount: number; emptyObject: boolean } | null {
+  if (Array.isArray(payload)) {
+    return { items: payload as Record<string, unknown>[], totalCount: payload.length, emptyObject: false };
+  }
+  if (!payload || typeof payload !== 'object') {
+    return null;
+  }
+  const obj = payload as Record<string, unknown>;
+  if (Array.isArray(obj.announcements)) {
+    const items = obj.announcements as Record<string, unknown>[];
+    const totalCount =
+      typeof obj.totalCount === 'number' && Number.isFinite(obj.totalCount)
+        ? obj.totalCount
+        : items.length;
+    return { items, totalCount, emptyObject: false };
+  }
+  if (Array.isArray(obj.Table)) {
+    const items = obj.Table as Record<string, unknown>[];
+    const table1 = Array.isArray(obj.Table1) ? (obj.Table1 as Record<string, unknown>[]) : [];
+    const rowCntRaw = Number(table1[0]?.ROWCNT);
+    const totalCount = Number.isFinite(rowCntRaw) && rowCntRaw >= 0 ? rowCntRaw : items.length;
+    return { items, totalCount, emptyObject: false };
+  }
+  if (Object.keys(obj).length === 0) {
+    return { items: [], totalCount: 0, emptyObject: true };
+  }
+  return null;
+}
+
+const BSE_OFFICIAL_RSS_URL = 'https://www.bseindia.com/data/xml/announcements.xml';
+const BSE_JSON_COOLDOWN_MS = 15 * 60 * 1000;
+let bseJsonCooldownUntilMs = 0;
+
+/**
+ * Parses the official BSE Corporate Announcements RSS XML feed into the row shape
+ * consumed by getMarketAnnouncementsDashboard (preserving exact IST pubDate and PDF URL).
+ */
+export function parseBseOfficialAnnouncementsRssXml(xml: string): Record<string, unknown>[] {
+  if (!xml || !/<rss[\s>]|<item[\s>]/i.test(xml)) return [];
+  const rows: Record<string, unknown>[] = [];
+  const itemMatches = xml.matchAll(/<item>([\s\S]*?)<\/item>/gi);
+  for (const m of itemMatches) {
+    if (rows.length >= 400) break;
+    const block = m[1];
+    const titleRaw = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '';
+    const linkRaw = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] ?? '';
+    const scripRaw = block.match(/<scripcode>([\s\S]*?)<\/scripcode>/i)?.[1] ?? '';
+    const descRaw = block.match(/<description>([\s\S]*?)<\/description>/i)?.[1] ?? '';
+    const pubRaw = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] ?? '';
+
+    const fullTitle = decodeXmlEntities(titleRaw);
+    const desc = decodeXmlEntities(descRaw);
+    const link = decodeXmlEntities(linkRaw);
+    const scripCode = decodeXmlEntities(scripRaw);
+    const pubText = decodeXmlEntities(pubRaw);
+
+    if (!fullTitle || !desc || desc === '.') continue;
+    const companyName = fullTitle.replace(/\s*\(\d+\)\s*$/, '').trim() || fullTitle;
+    const parsedPub = parseFlexibleDate(pubText);
+    const attachmentUrl = link && /^https?:\/\//i.test(link) ? link : '';
+
+    rows.push({
+      SLONGNAME: companyName,
+      SCRIP_CD: scripCode || undefined,
+      HEADLINE: desc,
+      NEWSSUB: desc,
+      DT_TM: parsedPub ? parsedPub.toISOString() : pubText || undefined,
+      ATTACHMENTNAME: attachmentUrl || undefined,
+    });
+  }
+  return rows;
+}
+
+async function fetchBseOfficialAnnouncementsRss(): Promise<Record<string, unknown>[]> {
+  const res = await fetch(BSE_OFFICIAL_RSS_URL, {
+    headers: {
+      'User-Agent': UA,
+      Accept: 'application/rss+xml, application/xml, text/xml, */*',
+    },
+    signal: AbortSignal.timeout(4500),
+  });
+  if (!res.ok) {
+    throw new Error(`BSE official RSS HTTP ${res.status}`);
+  }
+  const xml = await res.text();
+  if (!/<rss[\s>]/i.test(xml)) {
+    throw new Error('BSE official RSS returned non-RSS payload');
+  }
+  return parseBseOfficialAnnouncementsRssXml(xml);
+}
 
 async function fetchBseMarketAnnouncements(
   fromDate: Date,
@@ -737,34 +854,70 @@ async function fetchBseMarketAnnouncements(
   rawItems: Record<string, unknown>[];
   error: string | null;
 }> {
-  try {
-    const bse = getBseClient();
-    const p1 = await Promise.race([
-      bse.announcements({ pageNo: 1, fromDate, toDate, segment: 'equity' }),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
-    ]);
-    if (!p1) {
-      return { status: 'UNAVAILABLE', rawItems: [], error: 'BSE announcements timed out after 6500ms' };
-    }
-    if (!Array.isArray(p1.announcements)) {
-      return { status: 'UNAVAILABLE', rawItems: [], error: 'BSE announcements returned non-array payload' };
-    }
-    const items = [...(p1.announcements as Record<string, unknown>[])];
-    if ((p1.totalCount ?? 0) > items.length && items.length > 0) {
-      const p2 = await Promise.race([
-        bse.announcements({ pageNo: 2, fromDate, toDate, segment: 'equity' }),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
-      ]);
-      if (p2 && Array.isArray(p2.announcements)) {
-        items.push(...(p2.announcements as Record<string, unknown>[]));
-      }
-    }
-    return { status: 'OK', rawItems: items, error: null };
-  } catch (err) {
+  const nowMs = Date.now();
+  if (!bseAnnouncementsBreaker.canAttempt(nowMs)) {
+    const state = bseAnnouncementsBreaker.getState(nowMs);
     return {
       status: 'UNAVAILABLE',
       rawItems: [],
-      error: sanitizeFeedError(err) ?? 'Unknown BSE fetch failure',
+      error: state.lastError ?? 'BSE announcements circuit breaker open',
+    };
+  }
+
+  let jsonError: string | null = null;
+  if (nowMs >= bseJsonCooldownUntilMs) {
+    try {
+      const bse = getBseClient();
+      const p1 = await Promise.race([
+        bse.announcements({ pageNo: 1, fromDate, toDate, segment: 'equity' }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+      ]);
+      if (!p1) {
+        jsonError = 'BSE announcements JSON timed out after 3500ms';
+        bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+      } else {
+        const parsed1 = extractBseAnnouncementsPayload(p1);
+        if (!parsed1) {
+          jsonError = 'BSE announcements returned unexpected payload schema';
+          bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+        } else if (parsed1.emptyObject) {
+          jsonError = 'BSE announcements returned empty payload (HTTP 200 {})';
+          bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+        } else {
+          const items = [...parsed1.items];
+          if (parsed1.totalCount > items.length && items.length > 0) {
+            const p2 = await Promise.race([
+              bse.announcements({ pageNo: 2, fromDate, toDate, segment: 'equity' }),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+            ]);
+            const parsed2 = extractBseAnnouncementsPayload(p2);
+            if (parsed2 && !parsed2.emptyObject) {
+              items.push(...parsed2.items);
+            }
+          }
+          bseAnnouncementsBreaker.recordSuccess();
+          return { status: 'OK', rawItems: items, error: null };
+        }
+      }
+    } catch (err) {
+      jsonError = sanitizeFeedError(err) ?? 'Unknown BSE JSON failure';
+      bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+    }
+  }
+
+  // Fallback to official BSE Corporate Announcements XML RSS (fast, works across datacenter IPs)
+  try {
+    const rssItems = await fetchBseOfficialAnnouncementsRss();
+    bseAnnouncementsBreaker.recordSuccess();
+    return { status: 'OK', rawItems: rssItems, error: null };
+  } catch (err) {
+    const rssErr = sanitizeFeedError(err) ?? 'Unknown BSE RSS failure';
+    const msg = jsonError ? `${jsonError}; RSS fallback failed: ${rssErr}` : rssErr;
+    bseAnnouncementsBreaker.recordFailure(msg, Date.now());
+    return {
+      status: 'UNAVAILABLE',
+      rawItems: [],
+      error: msg,
     };
   }
 }
@@ -937,8 +1090,8 @@ export async function getMarketAnnouncementsDashboard(params: {
 
     if (shortlistSet.size > 0 && lastBseTransitionStatus !== bseRes.status) {
       if (bseRes.status === 'UNAVAILABLE') {
-        console.warn(
-          `[market-announcements] BSE transition: ${lastBseTransitionStatus ?? 'INIT'} -> UNAVAILABLE | error=${bseRes.error ?? 'UNAVAILABLE'}`
+        console.info(
+          `[market-announcements] BSE transition: ${lastBseTransitionStatus ?? 'INIT'} -> UNAVAILABLE (fallback active) | error=${bseRes.error ?? 'UNAVAILABLE'}`
         );
       }
       lastBseTransitionStatus = bseRes.status;

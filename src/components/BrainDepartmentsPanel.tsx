@@ -13,6 +13,7 @@ import {
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { BrainMemoryBadge } from './BrainMemoryBadge';
+import { BrokerReportPasteCard } from './BrokerReportPasteCard';
 
 interface BrainAnomaly {
   severity: 'HIGH' | 'MEDIUM' | 'INFO';
@@ -159,6 +160,41 @@ interface BrainBriefResponse {
   telegramDigestSent: boolean;
   lastTelegramDigestSessionDate: string | null;
   anomalies: BrainAnomaly[];
+  shortlistDebate?: {
+    readOnly: true;
+    asOfDate: string | null;
+    maxItemsCap: number;
+    candidatePoolCount: number;
+    evaluatedCount: number;
+    items: Array<{
+      symbol: string;
+      displayLabel: string | null;
+      asOfDate: string | null;
+      horizon: 'T_PLUS_1_TO_T_PLUS_21_SWING';
+      pitStatus: 'PIT_VALID' | 'PIT_FILTERED_PARTIAL' | 'DATE_UNAVAILABLE';
+      evidenceStatus: 'COMPLETE' | 'INSUFFICIENT_EVIDENCE';
+      abstentionReason: string | null;
+      bullCase: string;
+      bearCase: string;
+      invalidatingTrigger: string;
+      invalidatingPriceFloor: number | null;
+      verdict: 'PROCEED_CAUTIOUS' | 'SHADOW_ONLY' | 'NO_TRADE_WAIT';
+      shadowGuard: {
+        observationStatus: 'SHADOW_UNVERIFIED';
+        capPct: number;
+        autoBoostBlocked: true;
+      };
+      brokerShadowIsolated: {
+        brokerHouse: string;
+        brokerRating: string;
+        brokerTarget12m: number | null;
+        reportDate: string;
+        horizon: '12M_BROKER_SHADOW';
+        verified: false;
+        overwroteSwingLevels: false;
+      } | null;
+    }>;
+  } | null;
   departments: {
     radarLogbookDesk: RadarLogbookDeskSnapshot | null;
     institutionalDesk: InstitutionalDeskSnapshot | null;
@@ -334,6 +370,87 @@ export const BrainDepartmentsPanel: React.FC = () => {
             {brief && (
               <div className="border-t border-slate-200 pt-2.5">
                 <BrainMemoryBadge symbol={previewSymbol} brief={brief} />
+              </div>
+            )}
+
+            {brief?.shortlistDebate && brief.shortlistDebate.items.length > 0 && (
+              <div className="space-y-2 border-t border-slate-200 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                    <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
+                    <span>
+                      Top-{brief.shortlistDebate.items.length} Bull vs Bear Debate (Hinglish | T+1..T+21)
+                    </span>
+                  </div>
+                  <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                    READ-ONLY · SHADOW_UNVERIFIED Cap &lt;= 50%
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-3">
+                  {brief.shortlistDebate.items.slice(0, 3).map((d) => (
+                    <div
+                      key={d.symbol}
+                      className="flex flex-col justify-between space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px]"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-slate-900">
+                              {d.symbol}
+                            </span>
+                            {d.displayLabel && (
+                              <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                {d.displayLabel}
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                              d.verdict === 'PROCEED_CAUTIOUS'
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                : d.verdict === 'NO_TRADE_WAIT'
+                                  ? 'border-rose-200 bg-rose-50 text-rose-800'
+                                  : 'border-amber-200 bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {d.verdict}
+                          </span>
+                        </div>
+
+                        {d.abstentionReason && (
+                          <div className="rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-800">
+                            {d.abstentionReason}
+                          </div>
+                        )}
+
+                        <div>
+                          <span className="font-semibold text-emerald-800">Bull: </span>
+                          <span className="text-slate-700">{d.bullCase}</span>
+                        </div>
+                        <div>
+                          <span className="font-semibold text-rose-800">Bear: </span>
+                          <span className="text-slate-700">{d.bearCase}</span>
+                        </div>
+                        <div className="rounded border border-amber-200 bg-amber-50/70 px-2 py-1 text-slate-800">
+                          <span className="font-semibold text-amber-900">Invalidation: </span>
+                          {d.invalidatingTrigger}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-1 border-t border-slate-200 pt-1.5 text-[10px] text-slate-500">
+                        <span>
+                          Shadow Cap &lt;= {d.shadowGuard.capPct}% · {d.pitStatus}
+                        </span>
+                        {d.brokerShadowIsolated && (
+                          <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-800">
+                            12M_BROKER_SHADOW ({d.brokerShadowIsolated.brokerHouse})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -630,6 +747,12 @@ export const BrainDepartmentsPanel: React.FC = () => {
           </div>
         </>
       )}
+
+      {/* Read-Only Broker Report Paste Card */}
+      <BrokerReportPasteCard
+        defaultSymbol={previewSymbol || ''}
+        defaultAsOfDate={brief?.lastProcessedSessionDate || '2026-12-21'}
+      />
     </div>
   );
 };

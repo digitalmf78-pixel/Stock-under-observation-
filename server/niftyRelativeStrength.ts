@@ -13,12 +13,19 @@ export interface NiftyBenchmarkSeriesCache {
   bars: NiftyBenchmarkBar[];
 }
 
-export function normalizeNiftyBenchmarkBars(bars: NiftyBenchmarkBar[]): NiftyBenchmarkBar[] {
+export function normalizeNiftyBenchmarkBars(
+  bars: NiftyBenchmarkBar[],
+  maxDate?: string
+): NiftyBenchmarkBar[] {
+  const cutoff = typeof maxDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(maxDate.trim())
+    ? maxDate.trim()
+    : null;
   const byDate = new Map<string, number | null>();
   for (const bar of bars || []) {
     if (!bar || typeof bar.date !== 'string') continue;
     const d = bar.date.trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    if (cutoff && d > cutoff) continue;
     const close = typeof bar.close === 'number' && Number.isFinite(bar.close) && bar.close > 0
       ? Number(bar.close.toFixed(2))
       : null;
@@ -58,7 +65,7 @@ export function getNiftyReturn1mPctForDate(params: {
   const maxSpan = params.maxCalendarSpanDays ?? 45;
   if (lookback < 1) return null;
 
-  const normalized = normalizeNiftyBenchmarkBars(params.bars);
+  const normalized = normalizeNiftyBenchmarkBars(params.bars, targetDate);
   if (params.marketSessionDates) {
     return calculateMarketAlignedReturnPct(
       normalized,

@@ -151,10 +151,79 @@ function makeSectorSummary(
 
 test('mapSectorToNseIndex maps NSE sectoral names accurately', () => {
   assert.equal(mapSectorToNseIndex('PSU Banks')?.indexName, 'NIFTY PSU BANK');
+  assert.equal(mapSectorToNseIndex('Public Sector Bank')?.indexName, 'NIFTY PSU BANK');
+  assert.equal(mapSectorToNseIndex('Public Sector Bank')?.yahooSymbol, '^CNXPSUBANK');
   assert.equal(mapSectorToNseIndex('Private Banks')?.indexName, 'NIFTY BANK');
+  assert.equal(mapSectorToNseIndex('Private Sector Bank')?.indexName, 'NIFTY BANK');
   assert.equal(mapSectorToNseIndex('Information Technology')?.indexName, 'NIFTY IT');
   assert.equal(mapSectorToNseIndex('Pharmaceuticals')?.indexName, 'NIFTY PHARMA');
   assert.equal(mapSectorToNseIndex('Unknown Micro Segment'), null);
+});
+
+test('mapSectorToNseIndex resolves all 21 HIGH-confidence buckets without touching MEDIUM or UNMAPPED_SHADOW', () => {
+  const expectedHigh: Array<[string, string, string]> = [
+    ['Heavy Electrical Equipment', 'NIFTY INFRA', '^CNXINFRA'],
+    ['Cables - Electricals', 'NIFTY INFRA', '^CNXINFRA'],
+    ['Industrials', 'NIFTY INFRA', '^CNXINFRA'],
+    ['Basic Materials', 'NIFTY COMMODITIES', '^CNXCMDT'],
+    ['Aerospace & Defense', 'NIFTY INDIA DEFENCE', 'NIFTY_IND_DEFENCE.NS'],
+    ['Passenger Cars & Utility Vehicles', 'NIFTY AUTO', '^CNXAUTO'],
+    ['2/3 Wheelers', 'NIFTY AUTO', '^CNXAUTO'],
+    ['Tyres & Rubber Products', 'NIFTY AUTO', '^CNXAUTO'],
+    ['Commodity Chemicals', 'NIFTY CHEMICALS', 'NIFTY_CHEMICALS.NS'],
+    ['Specialty Chemicals', 'NIFTY CHEMICALS', 'NIFTY_CHEMICALS.NS'],
+    ['Chemicals', 'NIFTY CHEMICALS', 'NIFTY_CHEMICALS.NS'],
+    ['Packaged Foods', 'NIFTY FMCG', '^CNXFMCG'],
+    ['Fast Moving Consumer Goods', 'NIFTY FMCG', '^CNXFMCG'],
+    ['Dairy Products', 'NIFTY FMCG', '^CNXFMCG'],
+    ['Residential, Commercial Projects', 'NIFTY REALTY', '^CNXREALTY'],
+    ['Hotels & Resorts', 'NIFTY INDIA TOURISM', 'NIFTY_IND_TOURISM.NS'],
+    ['Asset Management Company', 'NIFTY FINANCIAL SERVICES', '^CNXFIN'],
+    ['Depositories, Clearing Houses and Other Intermediaries', 'NIFTY FINANCIAL SERVICES', '^CNXFIN'],
+    ['Stockbroking & Allied', 'NIFTY FINANCIAL SERVICES', '^CNXFIN'],
+    ['LPG/CNG/PNG/LNG Supplier', 'NIFTY OIL & GAS', 'NIFTY_OIL_AND_GAS.NS'],
+    ['Household Appliances', 'NIFTY CONSUMER DURABLES', 'NIFTY_CONSR_DURBL.NS'],
+  ];
+
+  for (const [sector, expectedIndex, expectedYahoo] of expectedHigh) {
+    const mapped = mapSectorToNseIndex(sector);
+    assert.ok(mapped, `Expected HIGH bucket "${sector}" to map`);
+    assert.equal(mapped.indexName, expectedIndex, `Index mismatch for "${sector}"`);
+    assert.equal(mapped.yahooSymbol, expectedYahoo, `Yahoo symbol mismatch for "${sector}"`);
+    assert.notEqual(mapped.yahooSymbol, '^CNXCONSUM');
+    assert.notEqual(mapped.yahooSymbol, 'NIFTY_CAPITAL_MKTS.NS');
+  }
+
+  const untouchedMedium = [
+    'Castings & Forgings',
+    'Consumer Durables',
+    'Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)',
+    'Holding Company',
+    'Other Electrical Equipment',
+    'Breweries & Distilleries',
+    'Compressors, Pumps & Diesel Engines',
+  ];
+  for (const sector of untouchedMedium) {
+    assert.equal(mapSectorToNseIndex(sector), null, `MEDIUM bucket "${sector}" must stay untouched`);
+  }
+
+  const unmappedShadow = [
+    'Garments & Apparels',
+    'Textiles',
+    'Other Textile Products',
+    'Investment Company',
+    'IPO / Recent Listings',
+    'Sugar',
+    'Electrodes & Refractories',
+    'Trading & Distributors',
+    'Consumer Services',
+    'Services',
+    'Diversified Commercial Services',
+    'Forest Materials',
+  ];
+  for (const sector of unmappedShadow) {
+    assert.equal(mapSectorToNseIndex(sector), null, `UNMAPPED_SHADOW bucket "${sector}" must stay unmapped`);
+  }
 });
 
 test('classifyRrgQuadrant assigns all four JdK quadrants around baseline 100', () => {

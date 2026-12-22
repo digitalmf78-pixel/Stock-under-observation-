@@ -938,6 +938,14 @@ export interface SectorSentimentItem {
   rawRotationScore?: number;
   rawRegime?: 'LEADING' | 'IMPROVING' | 'NEUTRAL' | 'LAGGING';
   regimeGuardrailFlag?: string | null;
+  rrgWeekly?: {
+    rsRatio: number;
+    rsMomentum: number;
+    rrgQuadrant: RrgQuadrant;
+    weekEnding: string;
+  } | null;
+  monthlyRrgStatus?: 'OK' | 'INSUFFICIENT_HISTORY';
+  sectorRotationState?: 'IMPROVING_TO_LEADING' | 'LEADING_HOLD' | 'IMPROVING' | 'WEAKENING' | 'LAGGING' | 'UNAVAILABLE';
 }
 
 export type RrgQuadrant = 'LEADING' | 'WEAKENING' | 'LAGGING' | 'IMPROVING';
@@ -1688,7 +1696,7 @@ export interface StockNewsItem {
 }
 
 export interface CorporateAnnouncementItem {
-  date: string;
+  date: string | null;
   symbol: string;
   category:
     | 'ORDER_WIN'
@@ -3201,12 +3209,59 @@ export interface SwingRadarItem {
   pegRatio?: number | null;
   hybridSignal?: 'HYBRID_BOTTOM_ACCUMULATION' | 'HYBRID_TOP_DISTRIBUTION' | 'NONE';
   sectorRrgQuadrant?: RrgQuadrant | null;
+  sectorRrgWeeklyQuadrant?: RrgQuadrant | 'INSUFFICIENT_HISTORY' | null;
   sectorRankDelta?: number | null;
   sectorTurnoverShareShiftPp?: number | null;
+  catalystTag?:
+    | 'BULL_NEWS_CATALYST'
+    | 'VERIFIED_BULK_BUY'
+    | 'BULK_MIXED_CHURN'
+    | 'BEAR_NEWS_RISK'
+    | 'VERIFIED_BULK_SELL'
+    | 'NEUTRAL_FILING_ONLY'
+    | 'UPCOMING_RESULT'
+    | 'NO_CATALYST';
+  fomoExtendedAbove6Pct?: boolean;
+  brainDiagnostic?: {
+    symbol: string;
+    asOfDate: string;
+    effectiveConfidenceCap: number | null;
+    diagnosticTier?: 'HIGHEST_QUALITY_SHADOW' | 'FNO_SHADOW_CAPPED' | 'STANDARD';
+    policyNote?: string;
+    sectorQuadrant?: 'LEADING' | 'IMPROVING' | 'WEAKENING' | 'LAGGING' | 'UNAVAILABLE';
+    sectorQuadrantWeekly?: 'LEADING' | 'IMPROVING' | 'WEAKENING' | 'LAGGING' | 'INSUFFICIENT_HISTORY';
+    catalystTag?:
+      | 'BULL_NEWS_CATALYST'
+      | 'VERIFIED_BULK_BUY'
+      | 'BULK_MIXED_CHURN'
+      | 'BEAR_NEWS_RISK'
+      | 'VERIFIED_BULK_SELL'
+      | 'NEUTRAL_FILING_ONLY'
+      | 'UPCOMING_RESULT'
+      | 'NO_CATALYST';
+    fomoExtendedAbove6Pct?: boolean;
+    trapFlags?: string[];
+    emotionProxy?: {
+      tags: string[];
+      martingaleBlocked: true;
+      cautionNote: string;
+    };
+    observationVerdict: {
+      status: 'SHADOW_UNVERIFIED' | 'PROVEN_READY' | 'QUARANTINED';
+      shadowConfidenceCap: number | null;
+      reason: string;
+    };
+  };
   weekendCatalystCount?: number;
   weekendCatalystHeadline?: string | null;
   weekendCatalystSentiment?: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' | null;
   sympathyWatchReason?: string | null;
+  universeTag?: 'NIFTY_500' | 'NON_500' | 'UNVERIFIED';
+  isFno?: boolean | null;
+  displayLabel?: '[F&O]' | '[N500-CASH]' | '[NON-500]' | '[UNVERIFIED]';
+  universePitStatus?: 'PIT_ALIGNED' | 'PIT_UNVERIFIED';
+  membershipAsOfDate?: string | null;
+  expiryWeekReminder?: string | null;
 }
 
 export interface SwingRadarSummary {
@@ -3235,6 +3290,18 @@ export interface SwingRadarSummary {
     breakoutCount: number;
     resultRiskBlocked: number;
     redFlagBlocked: number;
+    nifty500Universe?: number;
+    fnoCount?: number;
+    n500CashCount?: number;
+    excludedNonN500?: number;
+    excludedQuarantined?: number;
+    excludedEventRisk?: number;
+  };
+  universeMeta?: {
+    scope: 'NIFTY_500' | 'ALL_LIQUID';
+    pitStatus: 'PIT_ALIGNED' | 'PIT_UNVERIFIED';
+    membershipAsOfDate: string | null;
+    fnoExpiryColumn: string | null;
   };
   filteredTotal?: number;
   filteredCounts?: {
@@ -3243,6 +3310,8 @@ export interface SwingRadarSummary {
     uTurnCount: number;
     pullbackCount: number;
     breakoutCount: number;
+    fnoCount?: number;
+    n500CashCount?: number;
   };
   setupWinRates?: Partial<
     Record<
