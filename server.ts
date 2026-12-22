@@ -101,6 +101,15 @@ import {
 } from './server/fundamentalVault.ts';
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
+import {
+  PATTERN_MEMORY_DEFAULT_MAX_AS_OF,
+  PATTERN_MEMORY_DEFAULT_MAX_ENTRIES_PER_INGEST,
+  appendPatternMemoryEntries,
+  buildResolvedPatternMemoryFromDiskReadOnly,
+  getPatternMemorySummaryReadOnly,
+  type PatternMemoryEntryInput,
+  type PatternMemoryHorizon,
+} from './server/patternMemoryShadow.ts';
 import { loadFundamentalDeepAttempts, recordFundamentalDeepAttempts, selectFundamentalDeepTargets } from './server/fundamentalDeepQueue.ts';
 import { authRateLimiter } from './server/authRateLimiter.ts';
 import { dispatchBhavcopyArchiveWorkflow } from './server/githubBhavcopyArchive.ts';
@@ -2506,6 +2515,89 @@ export async function createExpressApp(
     }
   );
 
+  // Shadow-only, strictly read-only Pattern Memory cluster summary (zero live rule mutation)
+  app.get('/api/brain/pattern-memory', (req, res) => {
+    try {
+      const rawH = typeof req.query.horizon === 'string' ? req.query.horizon.trim().toUpperCase() : 'ALL';
+      const horizon: PatternMemoryHorizon | 'ALL' =
+        rawH === 'T+5' || rawH === 'T+10' || rawH === 'T+21' ? rawH : 'ALL';
+      const rawLimit = typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : 25;
+      const recentLimit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(0, rawLimit)) : 25;
+      const summary = getPatternMemorySummaryReadOnly({ horizon, recentLimit });
+      res.json(summary);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Admin-auth-guarded append-only shadow ingest endpoint (401 unauthenticated)
+  app.post(
+    '/api/brain/pattern-memory/ingest',
+    adminAuth.requireAdminAuth,
+    async (req, res) => {
+      try {
+        const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+        const mode = typeof body.mode === 'string' ? body.mode.trim().toUpperCase() : 'FROM_DISK';
+        const loaded = nsePipeline.isLoaded();
+        const latestAllowed =
+          (loaded ? nsePipeline.getOverview()?.latestSessionDate : null) ||
+          PATTERN_MEMORY_DEFAULT_MAX_AS_OF;
+        const requestedAsOf =
+          typeof body.asOfDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.asOfDate.trim())
+            ? body.asOfDate.trim()
+            : latestAllowed;
+        const maxAsOfDate = requestedAsOf <= latestAllowed ? requestedAsOf : latestAllowed;
+
+        if (mode === 'FROM_DISK') {
+          const rawMax =
+            typeof body.maxEntries === 'number' && Number.isFinite(body.maxEntries)
+              ? Math.floor(body.maxEntries)
+              : PATTERN_MEMORY_DEFAULT_MAX_ENTRIES_PER_INGEST;
+          const maxEntries = Math.min(PATTERN_MEMORY_DEFAULT_MAX_ENTRIES_PER_INGEST, Math.max(1, rawMax));
+          const { candidates, quarantinedSkippedCount } = buildResolvedPatternMemoryFromDiskReadOnly({
+            maxAsOfDate,
+            maxEntries,
+          });
+          const result = await appendPatternMemoryEntries(candidates, { maxAsOfDate });
+          res.json({
+            ok: true,
+            mode: 'FROM_DISK',
+            maxAsOfDate,
+            ...result,
+            quarantinedSkippedCount,
+          });
+          return;
+        }
+
+        if (mode === 'ENTRIES') {
+          if (!Array.isArray(body.entries)) {
+            res.status(400).json({ error: 'entries array required when mode=ENTRIES' });
+            return;
+          }
+          if (body.entries.length > 500) {
+            res.status(400).json({ error: 'Maximum 500 entries per request' });
+            return;
+          }
+          const sanitized = body.entries.filter(
+            (x): x is PatternMemoryEntryInput => Boolean(x && typeof x === 'object')
+          );
+          const result = await appendPatternMemoryEntries(sanitized, { maxAsOfDate });
+          res.json({
+            ok: true,
+            mode: 'ENTRIES',
+            maxAsOfDate,
+            ...result,
+          });
+          return;
+        }
+
+        res.status(400).json({ error: 'Unsupported mode; expected FROM_DISK or ENTRIES' });
+      } catch (err) {
+        res.status(500).json({ error: (err as Error).message });
+      }
+    }
+  );
+
   app.post(
     '/api/brain/analyze-broker-report',
     adminAuth.requireAdminAuth,
@@ -3669,8 +3761,48 @@ export async function createExpressApp(
 
     if (isProd) {
       app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(distIndexFile);
+      app.use(
+        (
+          err: NodeJS.ErrnoException,
+          req: express.Request,
+          res: express.Response,
+          next: express.NextFunction
+        ) => {
+          if (err && err.code === 'ENOENT' && !req.path.startsWith('/api/')) {
+            if (res.headersSent) return next(err);
+            return res
+              .status(503)
+              .set('Retry-After', '2')
+              .type('text/plain')
+              .send('Frontend bundle is rebuilding. Retrying shortly.');
+          }
+          return next(err);
+        }
+      );
+      app.get('*', (req, res, next) => {
+        if (req.path.startsWith('/assets/')) {
+          return res.status(404).type('text/plain').send('Asset not found.');
+        }
+        if (!fs.existsSync(distIndexFile)) {
+          return res
+            .status(503)
+            .set('Retry-After', '2')
+            .type('text/plain')
+            .send('Frontend bundle is rebuilding. Retrying shortly.');
+        }
+        res.sendFile(distIndexFile, (err) => {
+          if (!err) return;
+          const code = (err as NodeJS.ErrnoException).code;
+          if (code === 'ENOENT' && !res.headersSent) {
+            res
+              .status(503)
+              .set('Retry-After', '2')
+              .type('text/plain')
+              .send('Frontend bundle is rebuilding. Retrying shortly.');
+            return;
+          }
+          if (!res.headersSent) next(err);
+        });
       });
     } else {
       const { createServer: createViteServer } = await import('vite');

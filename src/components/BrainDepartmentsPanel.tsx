@@ -14,6 +14,7 @@ import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { BrainMemoryBadge } from './BrainMemoryBadge';
 import { BrokerReportPasteCard } from './BrokerReportPasteCard';
+import { PatternMemoryClusterCard } from './PatternMemoryClusterCard';
 
 interface BrainAnomaly {
   severity: 'HIGH' | 'MEDIUM' | 'INFO';
@@ -364,6 +365,12 @@ export const BrainDepartmentsPanel: React.FC = () => {
                     <div className="mt-0.5 text-[11px]">{anomaly.detail}</div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {brief && (
+              <div className="border-t border-slate-200 pt-3">
+                <PatternMemoryClusterCard />
               </div>
             )}
 

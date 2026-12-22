@@ -330,8 +330,22 @@ function computeStockHistoricalSetupBacktest(params: {
   setupType: SwingRadarSetupType;
   catalystWinRate?: ScreenerRow['catalystWinRate'];
 }): SwingRadarBacktestMeta {
-  const catalystWinRatePct = params.catalystWinRate?.winRatePct ?? null;
-  const catalystSamples = params.catalystWinRate?.matchedEventsCount ?? 0;
+  const catalystWinRatePct =
+    typeof params.catalystWinRate?.winRatePct === 'number' &&
+    Number.isFinite(params.catalystWinRate.winRatePct)
+      ? params.catalystWinRate.winRatePct
+      : null;
+  const rawCatSamples = params.catalystWinRate?.matchedEventsCount;
+  const catalystSamples =
+    typeof rawCatSamples === 'number' && Number.isFinite(rawCatSamples) && rawCatSamples > 0
+      ? rawCatSamples
+      : null;
+  const catalystSampleFlag: SwingRadarBacktestMeta['catalystSampleFlag'] =
+    catalystWinRatePct === null || catalystSamples === null
+      ? 'UNVERIFIED'
+      : catalystSamples >= 20
+        ? 'OK'
+        : 'LOW_SAMPLE';
 
   const valid = selectCleanEqTradedBars(params.bars);
   if (valid.length < 65) {
@@ -340,8 +354,10 @@ function computeStockHistoricalSetupBacktest(params: {
       winRatePct: null,
       avgReturn10dPct: null,
       status: 'INSUFFICIENT_DATA',
+      sampleFlag: 'UNVERIFIED',
       catalystWinRatePct,
       catalystSamples,
+      catalystSampleFlag,
     };
   }
 
@@ -431,8 +447,10 @@ function computeStockHistoricalSetupBacktest(params: {
       winRatePct: null,
       avgReturn10dPct: null,
       status: 'INSUFFICIENT_DATA',
+      sampleFlag: 'UNVERIFIED',
       catalystWinRatePct,
       catalystSamples,
+      catalystSampleFlag,
     };
   }
 
@@ -441,8 +459,10 @@ function computeStockHistoricalSetupBacktest(params: {
     winRatePct: round2((winCount / sampleCount) * 100),
     avgReturn10dPct: round2(totalRet / sampleCount),
     status: 'VERIFIED',
+    sampleFlag: sampleCount >= 20 ? 'OK' : 'LOW_SAMPLE',
     catalystWinRatePct,
     catalystSamples,
+    catalystSampleFlag,
   };
 }
 
@@ -1532,6 +1552,15 @@ export function computeSwingRadarSummary(params: {
         });
       })(),
       fomoExtendedAbove6Pct: distFromEma21Pct !== null && distFromEma21Pct > 6.0,
+      overextensionFlag: (() => {
+        const hasRsi = typeof rsi14 === 'number' && Number.isFinite(rsi14);
+        const hasDist = typeof distFromEma21Pct === 'number' && Number.isFinite(distFromEma21Pct);
+        if ((hasRsi && rsi14 > 75) || (hasDist && distFromEma21Pct >= 7)) {
+          return 'OVEREXTENDED_NO_CHASE' as const;
+        }
+        if (!hasRsi && !hasDist) return 'UNAVAILABLE' as const;
+        return 'OK' as const;
+      })(),
       weekendCatalystCount: wkCat?.count ?? 0,
       weekendCatalystHeadline: wkCat?.headline ?? null,
       weekendCatalystSentiment: wkCat?.sentiment ?? null,

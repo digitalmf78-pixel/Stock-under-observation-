@@ -1,0 +1,251 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  PATTERN_MEMORY_DEFAULT_MAX_AS_OF,
+  appendPatternMemoryEntries,
+  buildResolvedPatternMemoryFromDiskReadOnly,
+  classifySampleFlag,
+  deriveOverextensionFlag,
+  derivePatternFlags,
+  loadPatternMemoryStore,
+  normalizePatternMemoryEntry,
+  summarizePatternMemoryClusters,
+  type PatternMemoryEntryInput,
+} from './patternMemoryShadow.ts';
+
+function sha256File(filePath: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function makeTmpStorePath(): { dir: string; file: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pattern-mem-test-'));
+  return { dir, file: path.join(dir, 'pattern_memory_shadow.json') };
+}
+
+test('derivePatternFlags & deriveOverextensionFlag enforce quiet accumulation, climax RVOL, and anti-spoof bias rules', () => {
+  assert.deepEqual(
+    derivePatternFlags({ rvol: 1.25, delivPer: 68.4, catalystSourceHint: 'NONE', catalystVerified: null }),
+    { quietAccumulation: true, climaxRvolFlag: false, catalystCacheBiasFlag: 'UNAVAILABLE' }
+  );
+  assert.deepEqual(
+    derivePatternFlags({ rvol: 2.35, delivPer: 64.0, catalystSourceHint: 'ROLLING_CACHE', catalystVerified: true }),
+    { quietAccumulation: false, climaxRvolFlag: true, catalystCacheBiasFlag: 'ROLLING_CACHE_BIASED' }
+  );
+  // Missing source hint must NOT spoof PIT_VERIFIED
+  assert.deepEqual(
+    derivePatternFlags({ rvol: 1.1, delivPer: 70, catalystSourceHint: null, catalystVerified: true }),
+    { quietAccumulation: true, climaxRvolFlag: false, catalystCacheBiasFlag: 'UNAVAILABLE' }
+  );
+  assert.deepEqual(
+    derivePatternFlags({ rvol: 1.1, delivPer: 70, catalystSourceHint: 'PIT_VERIFIED', catalystVerified: true }),
+    { quietAccumulation: true, climaxRvolFlag: false, catalystCacheBiasFlag: 'PIT_VERIFIED' }
+  );
+  assert.equal(deriveOverextensionFlag(78.3, 4.0), 'OVEREXTENDED_NO_CHASE');
+  assert.equal(deriveOverextensionFlag(60, 7.0), 'OVEREXTENDED_NO_CHASE');
+  assert.equal(deriveOverextensionFlag(55, 2.1), 'OK');
+  assert.equal(deriveOverextensionFlag(null, null), 'UNAVAILABLE');
+});
+
+test('normalizePatternMemoryEntry enforces PIT cutoffs, horizon isolation, and zero-coercion safety', () => {
+  // Future sessionDate rejected
+  const futureSession = normalizePatternMemoryEntry(
+    {
+      symbol: 'BEL',
+      sessionDate: '2026-12-23',
+      horizon: 'T+21',
+      outcome: 'WIN',
+      forwardReturnPct: 5,
+      maePct: -1,
+      entrySnapshot: {},
+    },
+    { maxAsOfDate: '2026-12-22' }
+  );
+  assert.equal(futureSession.ok, false);
+
+  // Future publishedAt > sessionDate rejected
+  const futurePub = normalizePatternMemoryEntry({
+    symbol: 'BEL',
+    sessionDate: '2026-11-10',
+    horizon: 'T+21',
+    outcome: 'WIN',
+    forwardReturnPct: 5,
+    maePct: -1,
+    publishedAt: '2026-11-15',
+    entrySnapshot: {},
+  });
+  assert.equal(futurePub.ok, false);
+
+  // 12M_BROKER_SHADOW horizon strictly rejected
+  const brokerHorizon = normalizePatternMemoryEntry({
+    symbol: 'BEL',
+    sessionDate: '2026-11-10',
+    horizon: '12M_BROKER_SHADOW' as never,
+    outcome: 'WIN',
+    forwardReturnPct: 12,
+    maePct: -2,
+    entrySnapshot: {},
+  });
+  assert.equal(brokerHorizon.ok, false);
+
+  // Missing metrics stay null (never coerced to 0)
+  const validNulls = normalizePatternMemoryEntry({
+    symbol: '360ONE',
+    sessionDate: '2026-11-10',
+    horizon: 'T+5',
+    outcome: 'FLAT',
+    forwardReturnPct: null,
+    maePct: null,
+    entrySnapshot: { rvol: null, delivPer: null, rsi14: null, distFromEma21Pct: null },
+  });
+  assert.equal(validNulls.ok, true);
+  if (validNulls.ok) {
+    assert.equal(validNulls.entry.forwardReturnPct, null);
+    assert.equal(validNulls.entry.maePct, null);
+    assert.equal(validNulls.entry.entrySnapshot.rvol, null);
+    assert.equal(validNulls.entry.entrySnapshot.delivPer, null);
+    assert.equal(validNulls.entry.entrySnapshot.overextensionFlag, 'UNAVAILABLE');
+    assert.equal(validNulls.entry.quietAccumulation, false);
+    assert.equal(validNulls.entry.climaxRvolFlag, false);
+    assert.equal(validNulls.entry.shadowGuard.autoBoostBlocked, true);
+    assert.equal(validNulls.entry.shadowGuard.capPct, 50);
+  }
+});
+
+test('appendPatternMemoryEntries is strictly append-only and idempotent by symbol|sessionDate|horizon', async () => {
+  const { dir, file } = makeTmpStorePath();
+  try {
+    const firstBatch: PatternMemoryEntryInput[] = [
+      {
+        symbol: 'MAXHEALTH',
+        sessionDate: '2026-11-03',
+        horizon: 'T+21',
+        outcome: 'WIN',
+        forwardReturnPct: 23.95,
+        maePct: -0.51,
+        regime: 'NORMAL',
+        entrySnapshot: { rvol: 1.43, delivPer: 62.88, rsi14: 41.49, distFromEma21Pct: 1.4 },
+      },
+    ];
+    const r1 = await appendPatternMemoryEntries(firstBatch, { storePath: file });
+    assert.equal(r1.appendedCount, 1);
+    assert.equal(r1.totalEntries, 1);
+
+    // Attempt to overwrite same key with conflicting return -> must skip duplicate, preserving original
+    const dupBatch: PatternMemoryEntryInput[] = [
+      {
+        symbol: 'MAXHEALTH',
+        sessionDate: '2026-11-03',
+        horizon: 'T+21',
+        outcome: 'SL_HIT',
+        forwardReturnPct: -9.9,
+        maePct: -10.5,
+        regime: 'NORMAL',
+        entrySnapshot: { rvol: 3.0, delivPer: 20, rsi14: 80, distFromEma21Pct: 9 },
+      },
+      {
+        symbol: 'SAFARI',
+        sessionDate: '2026-11-19',
+        horizon: 'T+21',
+        outcome: 'WIN',
+        forwardReturnPct: 24.03,
+        maePct: -1.78,
+        regime: 'NORMAL',
+        catalystSourceHint: 'ROLLING_CACHE',
+        entrySnapshot: { rvol: 2.02, delivPer: 86.22, rsi14: 62.3, distFromEma21Pct: 6.9, catalystVerified: true },
+      },
+    ];
+    const r2 = await appendPatternMemoryEntries(dupBatch, { storePath: file });
+    assert.equal(r2.appendedCount, 1);
+    assert.equal(r2.duplicateSkippedCount, 1);
+    assert.equal(r2.totalEntries, 2);
+
+    const store = loadPatternMemoryStore(file);
+    const maxH = store.entries.find((e) => e.symbol === 'MAXHEALTH');
+    const saf = store.entries.find((e) => e.symbol === 'SAFARI');
+    assert.equal(maxH?.outcome, 'WIN');
+    assert.equal(maxH?.forwardReturnPct, 23.95);
+    assert.equal(maxH?.quietAccumulation, true);
+    assert.equal(saf?.catalystCacheBiasFlag, 'ROLLING_CACHE_BIASED');
+    assert.equal(saf?.entrySnapshot.catalystVerified, false);
+    assert.equal(saf?.climaxRvolFlag, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('summarizePatternMemoryClusters marks n<20 LOW_SAMPLE, 20<=n<30 INSUFFICIENT_FOR_REVIEW, n>=30 READY_FOR_HUMAN_REVIEW', async () => {
+  assert.equal(classifySampleFlag(19), 'LOW_SAMPLE');
+  assert.equal(classifySampleFlag(20), 'INSUFFICIENT_FOR_REVIEW');
+  assert.equal(classifySampleFlag(29), 'INSUFFICIENT_FOR_REVIEW');
+  assert.equal(classifySampleFlag(30), 'READY_FOR_HUMAN_REVIEW');
+
+  const { dir, file } = makeTmpStorePath();
+  try {
+    const inputs: PatternMemoryEntryInput[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      inputs.push({
+        symbol: `QSYM${i}`,
+        sessionDate: '2026-11-05',
+        horizon: 'T+21',
+        outcome: i < 18 ? 'WIN' : 'FLAT',
+        forwardReturnPct: i < 18 ? 4 : -1,
+        maePct: -2,
+        regime: 'NORMAL',
+        entrySnapshot: { rvol: 1.2, delivPer: 65, rsi14: 52, distFromEma21Pct: 2 },
+      });
+    }
+    for (let i = 0; i < 5; i += 1) {
+      inputs.push({
+        symbol: `BSYM${i}`,
+        sessionDate: '2026-11-05',
+        horizon: 'T+21',
+        outcome: 'WIN',
+        forwardReturnPct: 8,
+        maePct: -1,
+        regime: 'NORMAL',
+        catalystSourceHint: 'ROLLING_CACHE',
+        entrySnapshot: { rvol: 2.5, delivPer: 65, rsi14: 60, distFromEma21Pct: 3 },
+      });
+    }
+    await appendPatternMemoryEntries(inputs, { storePath: file });
+    const store = loadPatternMemoryStore(file);
+    const summary = summarizePatternMemoryClusters(store.entries, { horizon: 'T+21' });
+    assert.equal(summary.autoBoostBlocked, true);
+    assert.equal(summary.neverAutoPromote, true);
+    assert.equal(summary.capPct, 50);
+
+    const readyCluster = summary.clusters.find((c) => c.quietAccumulation && c.n === 30);
+    assert.equal(readyCluster?.sampleFlag, 'READY_FOR_HUMAN_REVIEW');
+    assert.equal(readyCluster?.autoPromoteBlocked, true);
+    assert.equal(readyCluster?.winRatePct, 60);
+
+    const biasedCluster = summary.clusters.find((c) => c.catalystCacheBiasFlag === 'ROLLING_CACHE_BIASED');
+    assert.equal(biasedCluster?.sampleFlag, 'LOW_SAMPLE');
+    assert.ok(biasedCluster?.biasWarning?.includes('ROLLING_CACHE_BIASED'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('buildResolvedPatternMemoryFromDiskReadOnly keeps protected core ledgers byte-for-byte unchanged', () => {
+  const protectedPaths = [
+    path.join(process.cwd(), 'data', 'research', 'stock_behavior_ledger.json'),
+    path.join(process.cwd(), 'data', 'research', 'spike_casebook.json'),
+    path.join(process.cwd(), 'data', 'research', 'strategy_shadow_evaluations.json'),
+  ].filter((p) => fs.existsSync(p));
+
+  const before = protectedPaths.map((p) => ({ p, sha: sha256File(p) }));
+  const built = buildResolvedPatternMemoryFromDiskReadOnly({
+    maxAsOfDate: PATTERN_MEMORY_DEFAULT_MAX_AS_OF,
+    maxEntries: 150,
+  });
+  const after = protectedPaths.map((p) => ({ p, sha: sha256File(p) }));
+
+  assert.deepEqual(after, before);
+  assert.ok(built.candidates.length > 0);
+  assert.ok(built.candidates.every((c) => c.sessionDate <= PATTERN_MEMORY_DEFAULT_MAX_AS_OF));
+});

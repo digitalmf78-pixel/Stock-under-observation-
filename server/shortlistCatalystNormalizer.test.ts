@@ -581,4 +581,49 @@ test('extractBseAnnouncementsPayload handles typed { announcements }, raw { Tabl
   assert.equal(extractBseAnnouncementsPayload({ unexpected: true }), null);
 });
 
+test('runShortlistAnnouncementFallbackChain retries NSE official RSS once on transient HTTP 403 with browser headers', async () => {
+  const originalFetch = globalThis.fetch;
+  const seenHeaders: Array<Record<string, string>> = [];
+  let rssCalls = 0;
 
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes('nsearchives.nseindia.com/content/RSS/Online_announcements.xml')) {
+      rssCalls += 1;
+      const h = new Headers(init?.headers);
+      seenHeaders.push({
+        referer: h.get('referer') ?? '',
+        acceptLanguage: h.get('accept-language') ?? '',
+      });
+      if (rssCalls === 1) {
+        return new Response('Access Denied', { status: 403 });
+      }
+      const xml = `<rss version="2.0"><channel><item><title>Bharat Electronics Limited</title><link>https://nsearchives.nseindia.com/corporate/BEL_order.pdf</link><description>Order win |SUBJECT: Order win update</description><pubDate>2026-12-21T10:00:00.000Z</pubDate></item></channel></rss>`;
+      return new Response(xml, { status: 200, headers: { 'Content-Type': 'application/xml' } });
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+    const res = await runShortlistAnnouncementFallbackChain({
+      shortlistSymbols: ['BEL'],
+      screenerRows: [{ symbol: 'BEL', companyName: 'Bharat Electronics Limited' }],
+      asOfDate: '2026-12-22',
+      now: new Date('2026-12-22T12:00:00Z'),
+      deps: {
+        nseBreaker: breaker,
+        loadBulkDeals: () => [],
+        fetchCuratedRss: async () => ({ status: 'OK', items: [] }),
+      },
+    });
+    assert.equal(rssCalls, 2);
+    assert.equal(res.sourceMeta.nseAnnouncementsStatus, 'OK');
+    assert.equal(res.sourceMeta.consecutiveFailures, 0);
+    assert.equal(res.nseRawCount, 1);
+    assert.equal(seenHeaders[0].referer, 'https://www.nseindia.com/');
+    assert.ok(seenHeaders[0].acceptLanguage.includes('en-US'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

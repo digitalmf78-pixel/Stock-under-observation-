@@ -3120,8 +3120,10 @@ export interface SwingRadarBacktestMeta {
   winRatePct: number | null;
   avgReturn10dPct: number | null;
   status: 'VERIFIED' | 'INSUFFICIENT_DATA';
+  sampleFlag?: 'OK' | 'LOW_SAMPLE' | 'UNVERIFIED';
   catalystWinRatePct: number | null;
-  catalystSamples: number;
+  catalystSamples: number | null;
+  catalystSampleFlag?: 'OK' | 'LOW_SAMPLE' | 'UNVERIFIED';
 }
 
 export interface SwingRadarItem {
@@ -3222,6 +3224,7 @@ export interface SwingRadarItem {
     | 'UPCOMING_RESULT'
     | 'NO_CATALYST';
   fomoExtendedAbove6Pct?: boolean;
+  overextensionFlag?: 'OVEREXTENDED_NO_CHASE' | 'OK' | 'UNAVAILABLE';
   brainDiagnostic?: {
     symbol: string;
     asOfDate: string;

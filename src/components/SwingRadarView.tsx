@@ -981,9 +981,27 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                     <span key={st} className="font-mono">
                       <span className="font-sans text-slate-600">{name}: </span>
                       {stat.winRatePct !== null ? (
-                        <strong className={stat.winRatePct >= 55 ? 'text-emerald-700' : 'text-slate-900'}>
+                        <strong
+                          className={
+                            stat.sampleCount < 20
+                              ? 'text-amber-700'
+                              : stat.winRatePct >= 55
+                                ? 'text-emerald-700'
+                                : 'text-slate-900'
+                          }
+                          title={
+                            stat.sampleCount < 20
+                              ? 'LOW_SAMPLE (n < 20) — treat as directional context only, not statistical proof'
+                              : undefined
+                          }
+                        >
                           {stat.winRatePct.toFixed(0)}% ({stat.sampleCount} {ui.samplesShort}
                           {stat.avgReturn10dPct !== null ? ` · ${stat.avgReturn10dPct >= 0 ? '+' : ''}${stat.avgReturn10dPct.toFixed(1)}%` : ''})
+                          {stat.sampleCount < 20 && (
+                            <span className="ml-1 font-sans text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                              [LOW_SAMPLE]
+                            </span>
+                          )}
                         </strong>
                       ) : (
                         <span className="text-slate-400 font-sans">{ui.insufficientData}</span>
@@ -1685,12 +1703,23 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                         <span>{deliveryWindowText(item)}</span>
                       )}
                       <span>EMA44 <strong>{item.ema44?.toFixed(2) ?? '—'}</strong></span>
-                      <span>RSI14: <strong className="font-mono text-slate-900">{item.rsi14 !== null ? item.rsi14.toFixed(2) : 'N/A'}</strong></span>
-                      {item.distFromEma21Pct !== null && (
+                      <span>RSI14: <strong className={`font-mono ${typeof item.rsi14 === 'number' && Number.isFinite(item.rsi14) && item.rsi14 > 75 ? 'text-rose-700' : 'text-slate-900'}`}>{item.rsi14 !== null && Number.isFinite(item.rsi14) ? item.rsi14.toFixed(2) : 'N/A'}</strong></span>
+                      {item.distFromEma21Pct !== null && Number.isFinite(item.distFromEma21Pct) && (
                         <>
                           <span>·</span>
-                          <span>{ui.distanceEma21} <strong className="font-mono text-slate-900">{item.distFromEma21Pct >= 0 ? '+' : ''}{item.distFromEma21Pct.toFixed(1)}%</strong></span>
+                          <span>{ui.distanceEma21} <strong className={`font-mono ${item.distFromEma21Pct >= 7 ? 'text-rose-700' : 'text-slate-900'}`}>{item.distFromEma21Pct >= 0 ? '+' : ''}{item.distFromEma21Pct.toFixed(1)}%</strong></span>
                         </>
+                      )}
+                      {(item.overextensionFlag === 'OVEREXTENDED_NO_CHASE' ||
+                        (item.overextensionFlag === undefined &&
+                          ((typeof item.rsi14 === 'number' && Number.isFinite(item.rsi14) && item.rsi14 > 75) ||
+                            (typeof item.distFromEma21Pct === 'number' && Number.isFinite(item.distFromEma21Pct) && item.distFromEma21Pct >= 7)))) && (
+                        <span
+                          className="ml-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded"
+                          title="Read-only chase-risk warning (RSI14 > 75 ya EMA21 gap >= +7%). confidenceScore aur SL/T1/T2 unchanged."
+                        >
+                          [OVEREXTENDED · Chase Risk]
+                        </span>
                       )}
                     </div>
 
@@ -1740,12 +1769,31 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           <span>
                             {ui.winRateLabel}{' '}
                             {item.historicalBacktest.status === 'VERIFIED' && item.historicalBacktest.winRatePct !== null ? (
-                              <strong className="font-mono text-emerald-700">
-                                {item.historicalBacktest.winRatePct.toFixed(0)}% ({item.historicalBacktest.sampleCount} {ui.samplesShort}
-                                {item.historicalBacktest.avgReturn10dPct !== null
-                                  ? ` · ${item.historicalBacktest.avgReturn10dPct >= 0 ? '+' : ''}${item.historicalBacktest.avgReturn10dPct.toFixed(1)}%`
-                                  : ''})
-                              </strong>
+                              (() => {
+                                const btLowSample =
+                                  item.historicalBacktest.sampleFlag === 'LOW_SAMPLE' ||
+                                  item.historicalBacktest.sampleCount < 20;
+                                return (
+                                  <strong
+                                    className={`font-mono ${btLowSample ? 'text-amber-700' : 'text-emerald-700'}`}
+                                    title={
+                                      btLowSample
+                                        ? 'LOW_SAMPLE (n < 20) — no confidence boost applied'
+                                        : undefined
+                                    }
+                                  >
+                                    {item.historicalBacktest.winRatePct.toFixed(0)}% ({item.historicalBacktest.sampleCount} {ui.samplesShort}
+                                    {item.historicalBacktest.avgReturn10dPct !== null
+                                      ? ` · ${item.historicalBacktest.avgReturn10dPct >= 0 ? '+' : ''}${item.historicalBacktest.avgReturn10dPct.toFixed(1)}%`
+                                      : ''})
+                                    {btLowSample && (
+                                      <span className="ml-1 font-sans text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                                        [LOW_SAMPLE]
+                                      </span>
+                                    )}
+                                  </strong>
+                                );
+                              })()
                             ) : (
                               <span className="text-slate-400">{ui.insufficientData}</span>
                             )}
@@ -1758,9 +1806,48 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
                           <span>·</span>
                           <span>
                             {ui.catalystWinLabel}{' '}
-                            <strong className="font-mono text-indigo-700">
-                              {item.historicalBacktest.catalystWinRatePct.toFixed(0)}%
-                            </strong>
+                            {(() => {
+                              const catSamples =
+                                typeof item.historicalBacktest.catalystSamples === 'number' &&
+                                Number.isFinite(item.historicalBacktest.catalystSamples) &&
+                                item.historicalBacktest.catalystSamples > 0
+                                  ? item.historicalBacktest.catalystSamples
+                                  : null;
+                              const catUnverified =
+                                item.historicalBacktest.catalystSampleFlag === 'UNVERIFIED' ||
+                                catSamples === null;
+                              const catLowSample =
+                                !catUnverified &&
+                                (item.historicalBacktest.catalystSampleFlag === 'LOW_SAMPLE' ||
+                                  catSamples < 20);
+                              return (
+                                <strong
+                                  className={`font-mono ${
+                                    catUnverified || catLowSample ? 'text-amber-700' : 'text-indigo-700'
+                                  }`}
+                                  title={
+                                    catUnverified
+                                      ? 'UNVERIFIED: catalyst sample count missing/unavailable — do not treat as statistical proof'
+                                      : catLowSample
+                                        ? 'LOW_SAMPLE (n < 20) — no confidence boost applied'
+                                        : undefined
+                                  }
+                                >
+                                  {item.historicalBacktest.catalystWinRatePct.toFixed(0)}%
+                                  {catSamples !== null ? ` (n=${catSamples})` : ''}
+                                  {catUnverified && (
+                                    <span className="ml-1 font-sans text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                                      [UNVERIFIED]
+                                    </span>
+                                  )}
+                                  {catLowSample && (
+                                    <span className="ml-1 font-sans text-[10px] font-semibold uppercase tracking-wide text-amber-700">
+                                      [LOW_SAMPLE]
+                                    </span>
+                                  )}
+                                </strong>
+                              );
+                            })()}
                           </span>
                         </>
                       )}

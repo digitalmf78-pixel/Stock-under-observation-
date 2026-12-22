@@ -793,25 +793,59 @@ export function parseNseOfficialAnnouncementsRssXml(xml: string): Record<string,
   return rows;
 }
 
+const NSE_RSS_RETRYABLE_STATUSES = new Set([403, 429, 502, 503, 504]);
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new Error('Aborted'));
+  }
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error('Aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 async function fetchNseOfficialAnnouncementsRss(
   signal?: AbortSignal
 ): Promise<Record<string, unknown>[]> {
-  const res = await fetch(NSE_OFFICIAL_RSS_URL, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      Accept: 'application/rss+xml, application/xml, text/xml, */*',
-    },
-    signal,
-  });
-  if (!res.ok) {
+  const maxAttempts = 2;
+  let lastStatus = 0;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const res = await fetch(NSE_OFFICIAL_RSS_URL, {
+      headers: {
+        'User-Agent': UA,
+        Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        Referer: 'https://www.nseindia.com/',
+        'Cache-Control': 'no-cache',
+        Pragma: 'no-cache',
+      },
+      signal,
+    });
+    if (res.ok) {
+      const xml = await res.text();
+      if (!/<rss[\s>]/i.test(xml)) {
+        throw new Error('NSE official RSS returned non-RSS payload');
+      }
+      return parseNseOfficialAnnouncementsRssXml(xml);
+    }
+    lastStatus = res.status;
+    if (attempt < maxAttempts && NSE_RSS_RETRYABLE_STATUSES.has(res.status)) {
+      await sleepWithAbort(250, signal);
+      continue;
+    }
     throw new Error(`NSE official RSS HTTP ${res.status}`);
   }
-  const xml = await res.text();
-  if (!/<rss[\s>]/i.test(xml)) {
-    throw new Error('NSE official RSS returned non-RSS payload');
-  }
-  return parseNseOfficialAnnouncementsRssXml(xml);
+
+  throw new Error(`NSE official RSS HTTP ${lastStatus}`);
 }
 
 /**
@@ -866,8 +900,17 @@ export async function runShortlistAnnouncementFallbackChain(params: {
       const nseFetcher =
         params.deps?.fetchNseAnnouncements ??
         (async ({ fromDate: fd, toDate: td, signal }) => {
+          // Try official NSE RSS first so we don't burn timeout budget or trigger Akamai WAF
+          // via the datacenter-blocked JSON endpoint before hitting the RSS feed.
+          let rssErr: unknown = null;
+          try {
+            return await fetchNseOfficialAnnouncementsRss(signal);
+          } catch (err) {
+            rssErr = err;
+          }
+
           const attemptNowMs = Date.now();
-          if (attemptNowMs >= nseJsonCooldownUntilMs) {
+          if (attemptNowMs >= nseJsonCooldownUntilMs && !signal?.aborted) {
             try {
               const nse = getDefaultNseClient();
               const res = await Promise.race([
@@ -881,11 +924,11 @@ export async function runShortlistAnnouncementFallbackChain(params: {
               }
               nseJsonCooldownUntilMs = attemptNowMs + EXCHANGE_JSON_COOLDOWN_MS;
             } catch {
-              // Datacenter IPs commonly receive Akamai 403 on NSE JSON API; cool down and use official NSE RSS
               nseJsonCooldownUntilMs = attemptNowMs + EXCHANGE_JSON_COOLDOWN_MS;
             }
           }
-          return await fetchNseOfficialAnnouncementsRss(signal);
+
+          throw rssErr ?? new Error('NSE announcements unavailable');
         });
 
       const nseRows = await fetchWithTimeout(
@@ -1042,6 +1085,13 @@ export async function runShortlistAnnouncementFallbackChain(params: {
     if (resolvedNseStatus === 'UNAVAILABLE' || resolvedNseStatus === 'CIRCUIT_OPEN') {
       console.info(
         `[market-announcements] NSE transition: ${lastNseTransitionStatus ?? 'INIT'} -> ${resolvedNseStatus} (fallback active) | failures=${breakerState.consecutiveFailures} | error=${nseLastError ?? 'UNAVAILABLE'}`
+      );
+    } else if (
+      lastNseTransitionStatus === 'UNAVAILABLE' ||
+      lastNseTransitionStatus === 'CIRCUIT_OPEN'
+    ) {
+      console.info(
+        `[market-announcements] NSE transition: ${lastNseTransitionStatus} -> OK (recovered)`
       );
     }
     lastNseTransitionStatus = resolvedNseStatus;
