@@ -70,3 +70,12 @@ export async function parseOptionalJsonSafe<T>(res: Response): Promise<T | null>
     return null;
   }
 }
+
+/** Back off on a throttled overview or health response, including proxy HTML responses. */
+export function overviewRateLimitDelay(res: Response, attempt: number, now = Date.now()): number | null {
+  if (res.status !== 429) return null;
+  const hint = res.headers.get('Retry-After')?.trim() || '';
+  const fromHeader = /^\d+$/.test(hint) ? Number(hint) * 1000 : Date.parse(hint) - now;
+  const fallback = Math.min(120_000, 15_000 * 2 ** Math.min(attempt, 3));
+  return Math.max(fallback, Number.isNaN(fromHeader) ? 0 : fromHeader);
+}

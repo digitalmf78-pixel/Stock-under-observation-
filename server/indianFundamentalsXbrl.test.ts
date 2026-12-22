@@ -426,6 +426,12 @@ test('Screener EPS fallback requires exact consecutive quarters and a consistent
     '<table><thead><tr><th></th>' + dates.map(d => `<th>${d}</th>`).join('') + '</tr></thead>' +
     '<tbody><tr><td>EPS in Rs</td>' + values.map(v => `<td>${v}</td>`).join('') + '</tr></tbody></table></section>';
   const read = (html: string) => screenerEpsWindow(html, 'CONSOLIDATED', '2026-09-30');
+  const stockPe = '<ul id="top-ratios"><li class="flex flex-space-between"><span class="name">Stock P/E</span>' +
+    '<span class="nowrap value"><span class="number">33.4</span></span></li></ul>';
+  assert.equal(read(stockPe + page)?.trailingPE, 33.4);
+  assert.equal(read(stockPe.replace('33.4', '—') + page)?.trailingPE, null);
+  assert.equal(read(stockPe.replace('Stock P/E', 'Industry P/E') + page)?.trailingPE, null);
+  assert.equal(read(stockPe + page.replace('Consolidated Figures', 'Standalone Figures')), null);
   const window = read(page);
   assert.equal(window?.current, 16);
   assert.equal(window?.prior, 4);

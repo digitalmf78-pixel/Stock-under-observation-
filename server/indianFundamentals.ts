@@ -813,6 +813,18 @@ function screenerQuarterRows(qtrTable: ParsedScreenerTable) {
   return { points, validQCols, qSales, qProfit, qEps };
 }
 
+function readScreenerTopRatios(html: string) {
+  const topRatios = new Map<string, number>();
+  for (const li of html.matchAll(/<li[^>]*class="flex flex-space-between"[^>]*>([\s\S]*?)<\/li>/gi)) {
+    const nameMatch = li[1].match(/<span[^>]*class="name"[^>]*>([\s\S]*?)<\/span>/i);
+    const valMatch = li[1].match(/<span[^>]*class="nowrap value"[^>]*>([\s\S]*?)<\/span>/i);
+    const name = cleanHtmlText(nameMatch?.[1] || '').toLowerCase();
+    const val = parseIndianNum(cleanHtmlText(valMatch?.[1] || ''));
+    if (name && val !== null) topRatios.set(name, val);
+  }
+  return topRatios;
+}
+
 // Some consolidated company pages include older standalone columns. Read
 // the quarterly section independently when the mixed page cannot be used
 // as a single-basis statement. Require the exact four dates for each TTM.
@@ -841,7 +853,13 @@ export function screenerEpsWindow(html: string, basis: FundamentalReportingBasis
     return eps.every((v): v is number => v != null) ? Number(eps.reduce((a, b) => a + b, 0).toFixed(2)) : null;
   };
   const current = ttm(0);
-  return current === null ? null : { history: [...byDate.values()], current, prior: ttm(4), priorEnd: quarterEnd(4) };
+  if (current === null) return null;
+  // The displayed Stock P/E applies to the latest statement on this page.
+  const latestQuarter = points.at(-1)?.period;
+  const ratiosSection = html.match(/<ul\b[^>]*\bid=["']top-ratios["'][^>]*>[\s\S]*?<\/ul>/i)?.[0];
+  const pe = latestQuarter === end && ratiosSection ? readScreenerTopRatios(ratiosSection).get('stock p/e') : null;
+  const trailingPE = pe != null && pe > 0 ? pe : null;
+  return { history: [...byDate.values()], current, prior: ttm(4), priorEnd: quarterEnd(4), trailingPE };
 }
 
 export async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFundamentalsPayload> | null> {
@@ -917,15 +935,7 @@ export async function fetchScreenerFullData(symbol: string): Promise<Partial<Ind
   );
   const providerSector = sectorLinks[1] || sectorLinks[0] || '';
 
-  // Parse Top Ratios
-  const topRatios = new Map<string, number>();
-  for (const li of html.matchAll(/<li[^>]*class="flex flex-space-between"[^>]*>([\s\S]*?)<\/li>/gi)) {
-    const nameMatch = li[1].match(/<span[^>]*class="name"[^>]*>([\s\S]*?)<\/span>/i);
-    const valMatch = li[1].match(/<span[^>]*class="nowrap value"[^>]*>([\s\S]*?)<\/span>/i);
-    const name = cleanHtmlText(nameMatch?.[1] || '').toLowerCase();
-    const val = parseIndianNum(cleanHtmlText(valMatch?.[1] || ''));
-    if (name && val !== null) topRatios.set(name, val);
-  }
+  const topRatios = readScreenerTopRatios(html);
 
   const mcapCr = topRatios.get('market cap') ?? null;
   const currentPrice = topRatios.get('current price') ?? null;
@@ -2647,7 +2657,7 @@ export async function fetchTrustedIndianFundamentals(
     freeFloatMcapInr,
     enterpriseValueInr: scr?.enterpriseValueInr ?? null,
     currentPrice: scr?.currentPrice ?? null,
-    trailingPE: scr?.trailingPE ?? null,
+    trailingPE: scr?.trailingPE ?? quarterWindow?.trailingPE ?? null,
     bookValuePerShare: scr?.bookValuePerShare ?? null,
     priceToBook: scr?.priceToBook ?? null,
     dividendYieldPct: scr?.dividendYieldPct ?? null,
