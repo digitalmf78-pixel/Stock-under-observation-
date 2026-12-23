@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   isHtmlPayloadText,
+  overviewRateLimitDelay,
   parseJsonResponseSafe,
   parseOptionalJsonSafe,
 } from './safeJsonFetch.ts';
@@ -96,4 +97,14 @@ describe('safeJsonFetch', () => {
     });
     assert.deepEqual(await parseOptionalJsonSafe(okRes), { running: false, total: 10 });
   });
+});
+
+it('overview throttling respects both Retry-After formats and backs off when the header is missing', () => {
+  const now = Date.parse('2026-12-22T10:00:00Z');
+  const limited = (hint: string) => new Response(null, { status: 429, headers: { 'Retry-After': hint } });
+  assert.equal(overviewRateLimitDelay(limited('90'), 0, now), 90_000);
+  assert.equal(overviewRateLimitDelay(limited('Tue, 22 Dec 2026 10:02:00 GMT'), 0, now), 120_000);
+  assert.equal(overviewRateLimitDelay(limited(''), 1, now), 30_000);
+  assert.equal(overviewRateLimitDelay(limited('invalid'), 10, now), 120_000);
+  assert.equal(overviewRateLimitDelay(new Response(null, { status: 503 }), 0, now), null);
 });

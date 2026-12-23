@@ -55,7 +55,7 @@ const RecommendedPicksPanel = lazy(() => import('./components/RecommendedPicksPa
 const SwingRadarView = lazy(() => import('./components/SwingRadarView').then((m) => ({ default: m.SwingRadarView })));
 const InstitutionalFootprintDashboard = lazy(() => import('./components/InstitutionalFootprintDashboard').then((m) => ({ default: m.InstitutionalFootprintDashboard })));
 import { syncAndLoadPaperPortfolio } from './utils/paperTradeClient';
-import { parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
+import { overviewRateLimitDelay, parseJsonResponseSafe, parseOptionalJsonSafe } from './utils/safeJsonFetch';
 import { buildScannerReloadNotice, type ScannerReloadNoticePayload } from './utils/scannerReloadNotice';
 import {
   authFetch,
@@ -261,8 +261,28 @@ export default function App() {
     if (isInitial) setOverviewLoading(true);
     setOverviewError(null);
     let scheduledRetry = false;
+    const pauseIfThrottled = (res: Response) => {
+      const delay = overviewRateLimitDelay(res, retryAttempt);
+      if (delay === null) return false;
+      if (!isMountedRef.current || requestId !== overviewRequestId.current) return true;
+      if (Date.now() + delay > startedAt + 15 * 60_000) {
+        setOverviewWarmupNote(null);
+        setOverviewError('Scanner rate limit reached. Automatic checks paused. Try again later.');
+        return true;
+      }
+      scheduledRetry = true;
+      setOverviewLoading(true);
+      setOverviewWarmupNote(`Scanner rate limit reached. Retrying in ${Math.ceil(delay / 1000)} seconds.`);
+      overviewRetryTimerRef.current = window.setTimeout(() => {
+        if (isMountedRef.current && requestId === overviewRequestId.current) {
+          void fetchOverview(isInitial, retryAttempt + 1, startedAt);
+        }
+      }, delay);
+      return true;
+    };
     try {
       const res = await fetch('/api/overview');
+      if (pauseIfThrottled(res)) return;
       const json = await parseJsonResponseSafe<OverviewData>(res);
       if (!isMountedRef.current || requestId !== overviewRequestId.current) return;
       setOverview(json);
@@ -289,6 +309,7 @@ export default function App() {
         let sessionsInfo = '';
         try {
           const healthRes = await fetch('/api/health');
+          if (pauseIfThrottled(healthRes)) return;
           const health = await parseOptionalJsonSafe<{
             warmingUp?: boolean;
             startup?: { stage: string; completed: number; total: number; failed: boolean };
