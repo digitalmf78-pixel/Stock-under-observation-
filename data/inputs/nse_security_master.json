@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-22T20:30:31.060Z",
+  "fetchedAtUtc": "2026-12-23T20:06:51.343Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,8 +8,8 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2657,
-    "etf": 369,
+    "equity": 2659,
+    "etf": 370,
     "reit": 3,
     "invit": 5
   },
@@ -1417,7 +1417,7 @@
     {
       "symbol": "ARCOTECH",
       "companyName": "Arcotech Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE574I01035",
       "instrumentType": "EQUITY"
     },
@@ -3126,7 +3126,7 @@
       "symbol": "BOSCHLTD",
       "companyName": "Bosch Limited",
       "series": "EQ",
-      "isin": "INE323A01026",
+      "isin": "INE323A01034",
       "instrumentType": "EQUITY"
     },
     {
@@ -4523,6 +4523,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "DEFENCBEES",
+      "companyName": "",
+      "series": "",
+      "isin": "INF204KC1IB5",
+      "instrumentType": "ETF"
+    },
+    {
       "symbol": "DEFENCE",
       "companyName": "",
       "series": "",
@@ -4735,7 +4742,7 @@
     {
       "symbol": "DIGJAMLMTD",
       "companyName": "Digjam Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE731U01028",
       "instrumentType": "EQUITY"
     },
@@ -11392,7 +11399,7 @@
     {
       "symbol": "MANAKSIA",
       "companyName": "Manaksia Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE015D01022",
       "instrumentType": "EQUITY"
     },
@@ -12512,7 +12519,7 @@
     {
       "symbol": "MONOMARK",
       "companyName": "Monomark Engineering (India) Limited",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE1WHW01011",
       "instrumentType": "EQUITY"
     },
@@ -17494,6 +17501,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "SILLVERTON",
+      "companyName": "Sillverton Industries Limited",
+      "series": "EQ",
+      "isin": "INE1C2101020",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "SILVER",
       "companyName": "",
       "series": "",
@@ -18646,6 +18660,13 @@
       "companyName": "Suzlon Energy Limited",
       "series": "EQ",
       "isin": "INE040H01021",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "SVATANTRA",
+      "companyName": "Svatantra Microfin Limited",
+      "series": "EQ",
+      "isin": "INE00MX01016",
       "instrumentType": "EQUITY"
     },
     {
