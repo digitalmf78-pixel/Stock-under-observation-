@@ -8,14 +8,20 @@ import {
   CheckCircle2,
   Download,
   History,
+  Layers,
   Lock,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import type { PaperPortfolioSummary, PaperTradeMarked } from '../types/trading';
+import type {
+  LiveSectorRotationResponse,
+  PaperPortfolioSummary,
+  PaperTradeMarked,
+} from '../types/trading';
 import { isPositiveRealizedPaperPnl, summarizeTodayPaperPnl } from '../utils/paperTradeClientStats';
 import {
   buildFallbackPortfolioFromVault,
@@ -25,6 +31,8 @@ import {
   fetchPaperPortfolioSummary,
   syncAndLoadPaperPortfolio,
 } from '../utils/paperTradeClient';
+import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { ActiveEntriesSectorwisePanel } from './ActiveEntriesSectorwisePanel';
 
 interface PaperTradingPanelProps {
   symbol?: string;
@@ -73,6 +81,26 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
 
   const [journalScope, setJournalScope] = useState<'ALL' | 'SYMBOL'>('ALL');
   const [historyStrategyFilter, setHistoryStrategyFilter] = useState<string>('ALL');
+  const [openTradesView, setOpenTradesView] = useState<'SECTOR_TOP3' | 'FLAT'>('SECTOR_TOP3');
+  const [liveSectorData, setLiveSectorData] = useState<LiveSectorRotationResponse | null>(null);
+  const [liveSectorLoading, setLiveSectorLoading] = useState(false);
+
+  const loadLiveSectorData = useCallback(async () => {
+    setLiveSectorLoading(true);
+    try {
+      const res = await fetch('/api/sector-rotation/live');
+      const json = await parseJsonResponseSafe<LiveSectorRotationResponse>(res);
+      setLiveSectorData(json);
+    } catch {
+      // Graceful fallback
+    } finally {
+      setLiveSectorLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLiveSectorData();
+  }, [loadLiveSectorData, externalSeq]);
 
   const effectiveRefPrice = livePrice ?? currentClose ?? 0;
   const previousBuySymbolRef = useRef(symbol);
@@ -1069,21 +1097,81 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
           Loading paper trading journal &amp; live Yahoo checking marks...
         </div>
       ) : (openTrades.length === 0 && closedTrades.length === 0) ? (
-        <div className="p-6 text-center text-xs text-slate-500">
-          No paper trades recorded{symbol && journalScope === 'SYMBOL' ? ` for ${symbol}` : ''} yet. Click{' '}
-          <strong>Paper BUY</strong> above or from any Stock Detail / Recommended Pick to start tracking real strategy P&amp;L.
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-center text-xs text-slate-600">
+            No paper trades recorded{symbol && journalScope === 'SYMBOL' ? ` for ${symbol}` : ''} yet. Click{' '}
+            <strong>Paper BUY</strong> above or from any Stock Detail / Recommended Pick to start tracking real strategy P&amp;L.
+          </div>
+          <div className="border border-slate-200 rounded-lg p-3 sm:p-4 bg-white">
+            <ActiveEntriesSectorwisePanel
+              openTrades={[]}
+              liveSectorData={liveSectorData}
+              liveSectorLoading={liveSectorLoading}
+              onSelectSymbol={onSelectSymbol}
+              onQuickSell={handleQuickSell}
+              busyId={busyId}
+              onRefreshLiveSectors={loadLiveSectorData}
+              currentSymbol={symbol}
+            />
+          </div>
         </div>
       ) : (
         <div className="divide-y divide-slate-200">
           {openTrades.length > 0 && (
             <div>
-              <div className="px-4 sm:px-5 py-2 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <span>Open Paper Positions ({openTrades.length})</span>
+              <div className="px-4 sm:px-5 py-2.5 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-bold text-slate-900 text-xs">
+                    Open Positions ({openTrades.length})
+                  </span>
+                  <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 shadow-2xs font-sans normal-case text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setOpenTradesView('SECTOR_TOP3')}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                        openTradesView === 'SECTOR_TOP3'
+                          ? 'bg-indigo-600 text-white font-semibold shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Layers className="w-3 h-3" />
+                      <span>Active Entries — Sectorwise (Weekly Top 3 First)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOpenTradesView('FLAT')}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
+                        openTradesView === 'FLAT'
+                          ? 'bg-slate-700 text-white font-semibold shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <BarChart3 className="w-3 h-3" />
+                      <span>Flat List</span>
+                    </button>
+                  </div>
+                </div>
                 <span className="inline-flex items-center gap-1 text-[10px] font-medium normal-case text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
                   <Lock className="w-3 h-3" />
                   Held permanently until you click SELL / EXIT (Server + Browser Backup)
                 </span>
               </div>
+
+              {openTradesView === 'SECTOR_TOP3' ? (
+                <div className="p-3.5 sm:p-5">
+                  <ActiveEntriesSectorwisePanel
+                    openTrades={openTrades}
+                    liveSectorData={liveSectorData}
+                    liveSectorLoading={liveSectorLoading}
+                    onSelectSymbol={onSelectSymbol}
+                    onQuickSell={handleQuickSell}
+                    busyId={busyId}
+                    onRefreshLiveSectors={loadLiveSectorData}
+                    currentSymbol={symbol}
+                  />
+                </div>
+              ) : (
+                <>
               {/* Mobile Cards for Open Trades */}
               <div className="md:hidden divide-y divide-slate-100">
                 {openTrades.map((t) => {
@@ -1332,6 +1420,8 @@ export const PaperTradingPanel: React.FC<PaperTradingPanelProps> = ({
                 </tbody>
               </table>
               </div>
+            </>
+          )}
             </div>
           )}
 

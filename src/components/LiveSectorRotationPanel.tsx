@@ -7,6 +7,23 @@ import type { LiveSectorRotationResponse, RrgQuadrant } from '../types/trading';
 interface LiveSectorRotationPanelProps {
   onSelectSector: (sector: string) => void;
   onSelectSymbol: (symbol: string) => void;
+  onDataLoaded?: (data: LiveSectorRotationResponse) => void;
+}
+
+function formatIstTimeHhMm(utcIso: string | null | undefined): string | null {
+  if (!utcIso) return null;
+  const parsed = Date.parse(utcIso);
+  if (!Number.isFinite(parsed)) return null;
+  try {
+    return new Intl.DateTimeFormat('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    }).format(new Date(parsed));
+  } catch {
+    return null;
+  }
 }
 
 const RRG_TEXT: Record<RrgQuadrant, string> = {
@@ -19,6 +36,7 @@ const RRG_TEXT: Record<RrgQuadrant, string> = {
 export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = ({
   onSelectSector,
   onSelectSymbol,
+  onDataLoaded,
 }) => {
   const [data, setData] = useState<LiveSectorRotationResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,13 +59,14 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
       const res = useAdminAuth ? await authFetch(url) : await fetch(url);
       const json = await parseJsonResponseSafe<LiveSectorRotationResponse>(res);
       setData(json);
+      onDataLoaded?.(json);
     } catch (err) {
       setError((err as Error).message || 'Unable to load live sectoral feed');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [data]);
+  }, [data, onDataLoaded]);
 
   useEffect(() => {
     void loadLiveRotation(false);
@@ -105,6 +124,34 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
               <span>Fetching official NSE &amp; Yahoo sectoral index benchmarks...</span>
             )}
           </div>
+          {data && Array.isArray(data.items) && data.items.length > 0 && (() => {
+            const withChange = data.items.filter((x) => typeof x.changePct === 'number' && Number.isFinite(x.changePct));
+            const sortedByChg = [...withChange].sort((a, b) => (b.changePct ?? -999) - (a.changePct ?? -999));
+            const topInflow = sortedByChg[0];
+            const topOutflow = sortedByChg[sortedByChg.length - 1];
+            const isLiveFeed = Boolean(data.isMarketLive && data.status === 'OK');
+            const hhmmIst = formatIstTimeHhMm(data.fetchedAtUtc);
+            return (
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums">
+                <span className="inline-flex items-center gap-1 font-sans font-semibold text-slate-700">
+                  Top Flow:
+                </span>
+                {topInflow && (
+                  <span className="text-emerald-700 font-bold">
+                    ▲ {topInflow.sector} ({topInflow.changePct !== null ? `${topInflow.changePct >= 0 ? '+' : ''}${topInflow.changePct.toFixed(2)}%` : 'N/A'})
+                  </span>
+                )}
+                {topOutflow && topOutflow.sector !== topInflow?.sector && (
+                  <span className="text-rose-700 font-bold">
+                    ▼ {topOutflow.sector} ({topOutflow.changePct !== null ? `${topOutflow.changePct >= 0 ? '+' : ''}${topOutflow.changePct.toFixed(2)}%` : 'N/A'})
+                  </span>
+                )}
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${isLiveFeed ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+                  {isLiveFeed ? `[LIVE${hhmmIst ? ` · ${hhmmIst} IST` : ''}]` : '[EOD FALLBACK]'}
+                </span>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -166,8 +213,107 @@ export const LiveSectorRotationPanel: React.FC<LiveSectorRotationPanelProps> = (
             </div>
           )}
 
-          <div className="overflow-x-auto max-h-[420px]">
-            <table className="w-full text-left border-collapse text-xs">
+          {/* Mobile Stacked Cards (md:hidden) */}
+          <div className="md:hidden divide-y divide-slate-100 max-h-[480px] overflow-y-auto">
+            {data.items.slice(0, 24).map((item) => {
+              const hasSample = item.universeSampleCount > 0;
+              return (
+                <div key={`m-lsr-${item.sector}`} className="p-3 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onSelectSector(item.sector)}
+                        className="text-left text-xs font-bold text-slate-900 hover:text-blue-700 hover:underline truncate block max-w-full"
+                      >
+                        {item.sector}
+                      </button>
+                      <div className="text-[10px] text-slate-500 flex flex-wrap items-center gap-x-1.5">
+                        <span className="truncate">{item.indexName}</span>
+                        <span>·</span>
+                        {item.rrgQuadrant ? (
+                          <span className={RRG_TEXT[item.rrgQuadrant]}>{item.rrgQuadrant}</span>
+                        ) : (
+                          <span>EOD</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right font-mono tabular-nums shrink-0">
+                      <div
+                        className={`text-xs font-bold ${
+                          item.changePct === null
+                            ? 'text-slate-400'
+                            : item.changePct >= 0
+                            ? 'text-emerald-700'
+                            : 'text-rose-700'
+                        }`}
+                      >
+                        {item.changePct !== null
+                          ? `${item.changePct >= 0 ? '+' : ''}${item.changePct.toFixed(2)}%`
+                          : 'N/A'}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        vs N50:{' '}
+                        <span
+                          className={
+                            item.relativeToNiftyPct === null
+                              ? 'text-slate-400'
+                              : item.relativeToNiftyPct >= 0
+                              ? 'text-emerald-700 font-semibold'
+                              : 'text-rose-700 font-semibold'
+                          }
+                        >
+                          {item.relativeToNiftyPct !== null
+                            ? `${item.relativeToNiftyPct >= 0 ? '+' : ''}${item.relativeToNiftyPct.toFixed(2)}%`
+                            : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-[10px] font-mono tabular-nums bg-slate-50 border border-slate-100 rounded px-2 py-1.5">
+                    <div>
+                      <span className="text-slate-400 font-sans block">Leader</span>
+                      <span className="font-bold text-slate-900">{item.liveLeaderScore ?? '—'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 font-sans block">Pace RVOL</span>
+                      <span className="font-semibold text-slate-800">
+                        {item.universeAvgPaceRvol !== null ? `${item.universeAvgPaceRvol.toFixed(2)}x` : '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 font-sans block">Breadth</span>
+                      <span className="font-semibold text-slate-800">
+                        {hasSample ? `${item.universeLiveAdvancers}↑/${item.universeLiveDecliners}↓` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                  {item.topLiveMovers.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-mono tabular-nums">
+                      <span className="text-slate-400 font-sans">Movers:</span>
+                      {item.topLiveMovers.map((m) => (
+                        <button
+                          key={`m-${item.sector}-${m.symbol}`}
+                          type="button"
+                          onClick={() => onSelectSymbol(m.symbol)}
+                          className="text-blue-700 hover:underline whitespace-nowrap"
+                        >
+                          <span className="font-semibold">{m.symbol}</span>{' '}
+                          <span className={m.changePct >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                            {m.changePct >= 0 ? '+' : ''}
+                            {m.changePct.toFixed(1)}%
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto max-h-[420px]">
+            <table className="w-full text-left border-collapse text-xs min-w-[780px]">
               <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
                 <tr>
                   <th className="py-2.5 px-3">Sector</th>

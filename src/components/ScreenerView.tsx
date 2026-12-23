@@ -6,6 +6,7 @@ import {
   ArrowUpDown,
   CalendarClock,
   ChevronDown,
+  ChevronUp,
   Compass,
   Download,
   RefreshCw,
@@ -111,6 +112,14 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
   const [liveError, setLiveError] = useState<string | null>(null);
   const [t1T2ReportOpen, setT1T2ReportOpen] = useState(false);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [expandedCardSymbols, setExpandedCardSymbols] = useState<Record<string, boolean>>({});
+
+  const toggleCardExpand = (sym: string) => {
+    setExpandedCardSymbols((prev) => ({
+      ...prev,
+      [sym]: !prev[sym],
+    }));
+  };
 
   // 5-minute periodic auto-refresh state (default 300s = 5 minutes)
   const AUTO_REFRESH_INTERVAL_SEC = 300;
@@ -1761,78 +1770,196 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-4 gap-1.5 text-[11px] font-mono tabular-nums bg-slate-50 border border-slate-100 rounded p-2">
+                    {/* Responsive Primary Points Grid (3 Columns) */}
+                    <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums bg-slate-50 border border-slate-100 rounded-md p-2.5">
                       <div>
-                        <span className="text-slate-500 font-sans block text-[10px]">Setup</span>
-                        <span
-                          className={
-                            row.swingTier === 'TIER_1_READY'
-                              ? 'text-emerald-700 font-semibold'
-                              : row.swingTier === 'TIER_2_ACCUMULATION'
-                                ? 'text-blue-700 font-medium'
-                                : row.swingTier === 'TIER_3_RVOL_WATCH'
-                                  ? 'text-amber-700 font-medium'
-                                  : 'text-slate-600'
-                          }
-                        >
-                          {tierInfo.shortLabel}
+                        <span className="text-slate-500 font-sans block text-[10px]">डिलिव्हरी (Deliv)</span>
+                        <span className="font-bold text-slate-900">
+                          {row.delivPer !== null ? `${row.delivPer.toFixed(1)}%` : '—'}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 font-sans truncate">
+                          {delivInfo.shortLabel} {row.aStreak21 ? `· ${row.aStreak21}d A-Streak` : ''}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 font-sans block text-[10px]">Buy Zone</span>
+                        <span className="text-slate-500 font-sans block text-[10px]">व्हॉल्यूम (RVOL)</span>
+                        <span className="font-bold text-slate-900">
+                          {row.rvol !== null ? `${row.rvol.toFixed(1)}x` : '—'}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 font-sans truncate">
+                          {row.rvolBand} · ₹{row.avgTurnover20DCr ? `${row.avgTurnover20DCr.toFixed(1)}Cr` : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 font-sans block text-[10px]">सेटअप व SL</span>
+                        <span
+                          className={`font-semibold block ${
+                            row.swingTier === 'TIER_1_READY'
+                              ? 'text-emerald-700'
+                              : row.swingTier === 'TIER_2_ACCUMULATION'
+                              ? 'text-blue-700'
+                              : row.swingTier === 'TIER_3_RVOL_WATCH'
+                              ? 'text-amber-700'
+                              : 'text-slate-700'
+                          }`}
+                        >
+                          {tierInfo.shortLabel}
+                        </span>
+                        <span className="block text-[10px] font-mono text-rose-700 font-semibold">
+                          SL ₹{plan.stopLoss !== null ? plan.stopLoss.toFixed(0) : '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Levels, Targets & Sector Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-700 bg-white border border-slate-100 rounded px-2.5 py-1.5 font-mono">
+                      <div>
+                        <span className="text-slate-400 font-sans">Buy Zone: </span>
                         <span className="font-semibold text-slate-900">
                           {plan.buyZoneLow !== null && plan.buyZoneHigh !== null
                             ? `₹${plan.buyZoneLow.toFixed(0)}–${plan.buyZoneHigh.toFixed(0)}`
                             : '—'}
                         </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-500 font-sans block text-[10px]">Stop-Loss</span>
-                        <span className="font-semibold text-rose-700">
-                          {plan.stopLoss !== null ? `₹${plan.stopLoss.toFixed(0)}` : '—'}
+                        <span className="text-slate-300 mx-1.5">|</span>
+                        <span className="text-slate-400 font-sans">T1: </span>
+                        <span className="font-bold text-emerald-800">
+                          {plan.target1Price !== null ? `₹${plan.target1Price.toFixed(0)}` : '—'}
+                        </span>
+                        <span className="text-slate-300 mx-1">·</span>
+                        <span className="text-slate-400 font-sans">T2: </span>
+                        <span className="font-bold text-slate-900">
+                          {plan.target2Price !== null ? `₹${plan.target2Price.toFixed(0)}` : '—'}
                         </span>
                       </div>
-                      <div>
-                        <span className="text-slate-500 font-sans block text-[10px]">RVOL · Deliv</span>
-                        <span className="font-semibold text-slate-900">
-                          {row.rvol !== null ? `${row.rvol.toFixed(1)}x` : '—'} ·{' '}
-                          {row.delivPer !== null ? `${row.delivPer.toFixed(0)}%` : '—'}
-                        </span>
-                      </div>
-                      <div className="col-span-4 pt-1 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-700">
-                        <span>
-                          T1:{' '}
-                          <strong className="text-emerald-800">
-                            {plan.target1Price !== null ? `₹${plan.target1Price.toFixed(0)}` : '—'}
-                          </strong>
-                          {' · '}
-                          T2:{' '}
-                          <strong className="text-slate-900">
-                            {plan.target2Price !== null ? `₹${plan.target2Price.toFixed(0)}` : '—'}
-                          </strong>
-                        </span>
-                        <span className="text-slate-600">
-                          Hold:{' '}
-                          {plan.holdingWindow.available &&
-                          plan.holdingWindow.minSessions !== null &&
-                          plan.holdingWindow.maxSessions !== null
-                            ? `${plan.holdingWindow.minSessions}–${plan.holdingWindow.maxSessions}d (est.)`
-                            : 'N/A'}
-                        </span>
+                      <div className="text-[10px] text-slate-500 font-sans truncate">
+                        {row.providerSector || 'General'}
+                        {row.sectorRrgQuadrant ? ` (RRG: ${row.sectorRrgQuadrant})` : ''}
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span>
-                        Fund: {row.fundamentalPassCount}/7 ({fundCovInfo.shortLabel}) · {freshInfo.shortLabel}
+                    {/* Expand/Collapse Toggle Button for Full Scanner Point Inspection */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleCardExpand(row.symbol);
+                      }}
+                      className="w-full py-1 px-2.5 text-[10px] font-medium text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200/80 rounded flex items-center justify-between transition-colors font-sans"
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        {expandedCardSymbols[row.symbol] ? (
+                          <>
+                            <ChevronUp className="w-3 h-3 text-slate-500" />
+                            <span>संक्षिप्त करा (Hide Details)</span>
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="w-3 h-3 text-slate-500" />
+                            <span>सर्व स्कॅनर तपशील पहा (EMAs, RSI, Liquidity, U-Turn, Fund)</span>
+                          </>
+                        )}
                       </span>
-                      {row.uTurnStatus && row.uTurnStatus !== 'ABOVE_ZONE' && row.uTurnStatus !== 'INSUFFICIENT_DATA' && (
-                        <span className="font-medium text-slate-700">
-                          U-Turn: {formatUTurnStatusLabel(row.uTurnStatus).label}
-                          {row.uTurnTarget !== null ? ` (₹${row.uTurnTarget.toFixed(0)})` : ''}
-                        </span>
-                      )}
-                    </div>
+                      <span className="font-mono text-[9px] text-slate-400">
+                        {expandedCardSymbols[row.symbol] ? 'Less ▲' : 'More ▼'}
+                      </span>
+                    </button>
+
+                    {/* Expanded Details Panel */}
+                    {expandedCardSymbols[row.symbol] && (
+                      <div className="p-2.5 bg-slate-50/80 border border-slate-200/90 rounded-md space-y-2 text-[10px] font-mono tabular-nums">
+                        {/* EMA Alignment */}
+                        <div className="grid grid-cols-3 gap-1.5 border-b border-slate-200/60 pb-1.5">
+                          <div>
+                            <span className="text-slate-400 font-sans block text-[9px]">EMA 21</span>
+                            <span className="font-semibold text-slate-800">
+                              ₹{row.ema21 !== null ? row.ema21.toFixed(1) : '—'}
+                            </span>
+                            <span className={`block text-[9px] font-sans ${row.aboveEma21 ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
+                              {row.aboveEma21 ? '▲ वर (Above)' : '▼ खाली'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-sans block text-[9px]">EMA 44</span>
+                            <span className="font-semibold text-slate-800">
+                              ₹{row.ema44 !== null ? row.ema44.toFixed(1) : '—'}
+                            </span>
+                            <span className={`block text-[9px] font-sans ${row.aboveEma44 ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
+                              {row.aboveEma44 ? '▲ वर' : '▼ खाली'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-sans block text-[9px]">EMA 200</span>
+                            <span className="font-semibold text-slate-800">
+                              ₹{row.ema200 != null ? row.ema200.toFixed(1) : '—'}
+                            </span>
+                            <span className={`block text-[9px] font-sans ${row.aboveEma200 ? 'text-emerald-700 font-semibold' : 'text-slate-500'}`}>
+                              {row.aboveEma200 ? '▲ वर' : '▼ खाली'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Momentum & Risk */}
+                        <div className="grid grid-cols-2 gap-2 border-b border-slate-200/60 pb-1.5">
+                          <div>
+                            <span className="text-slate-400 font-sans block text-[9px]">RSI 14 · Momentum</span>
+                            <span className="font-bold text-slate-900">
+                              {row.rsi14 !== null ? row.rsi14.toFixed(1) : '—'}
+                            </span>
+                            <span className="text-slate-500 font-sans text-[9px] ml-1">
+                              {row.rsi14 !== null ? (row.rsi14 >= 60 ? '(Bullish)' : row.rsi14 <= 40 ? '(Oversold)' : '(Neutral)') : ''}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 font-sans block text-[9px]">ATR 14 · Volatility</span>
+                            <span className="font-bold text-slate-900">
+                              {row.atrPct !== null ? `${row.atrPct.toFixed(2)}%` : '—'}
+                            </span>
+                            <span className="text-slate-500 font-sans text-[9px] ml-1">
+                              (₹{row.atr14 !== null ? row.atr14.toFixed(1) : '—'})
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Liquidity, Fund & Guardrails */}
+                        <div className="space-y-1 text-slate-600 font-sans text-[10px]">
+                          <div className="flex items-center justify-between">
+                            <span>लिक्विडिटी (Liquidity):</span>
+                            <span className="font-mono font-semibold text-slate-800">
+                              {row.liquidityTier} ({row.liquidityPass ? 'PASS' : 'FAIL'}) · 20D: ₹{row.avgTurnover20DCr?.toFixed(1) ?? '—'}Cr
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span>फंडामेंटल्स (Fundamentals):</span>
+                            <span className="font-mono text-slate-800">
+                              {row.fundamentalPassCount}/7 Passed ({fundCovInfo.shortLabel}) · {freshInfo.shortLabel}
+                            </span>
+                          </div>
+                          {row.uTurnStatus && row.uTurnStatus !== 'INSUFFICIENT_DATA' && (
+                            <div className="flex items-center justify-between">
+                              <span>U-Turn Structure:</span>
+                              <span className="font-mono text-slate-800 font-medium">
+                                {formatUTurnStatusLabel(row.uTurnStatus).label}
+                                {row.uTurnTarget !== null ? ` (Tgt ₹${row.uTurnTarget.toFixed(0)})` : ''}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between pt-0.5 border-t border-slate-200/50">
+                            <span>चेस मर्यादा (Chase Guard):</span>
+                            <span className="font-mono font-semibold">
+                              {row.isOverextended || row.qualityTier === 'OVEREXTENDED_CHASE' ? (
+                                <span className="text-rose-700 bg-rose-50 border border-rose-200 px-1 py-0.2 rounded text-[9px]">
+                                  ⚠️ OVEREXTENDED_NO_CHASE
+                                </span>
+                              ) : (
+                                <span className="text-emerald-700">
+                                  Safe Cap: ₹{plan.maxChaseCap !== null ? plan.maxChaseCap.toFixed(0) : '—'}
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })
@@ -1840,7 +1967,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
           </div>
 
           <div className="hidden md:block max-h-[70vh] overflow-auto">
-            <table className="w-full text-left border-collapse text-[11px] xl:text-xs">
+            <table className="w-full text-left border-collapse text-[11px] xl:text-xs min-w-[1240px]">
               <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium select-none leading-tight">
                   <th

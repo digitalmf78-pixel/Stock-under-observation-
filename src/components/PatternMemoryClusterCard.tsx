@@ -102,8 +102,14 @@ export const PatternMemoryClusterCard: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-            <ShieldAlert className="h-3 w-3" /> autoBoostBlocked: true
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-mono font-bold text-amber-800 whitespace-nowrap">
+            <ShieldAlert className="h-3 w-3 shrink-0" /> [autoBoostBlocked: true]
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-mono font-bold text-rose-800 whitespace-nowrap">
+            [autoPromoteBlocked: true]
+          </span>
+          <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-mono font-semibold text-slate-700 whitespace-nowrap">
+            SHADOW_UNVERIFIED &lt;= 50%
           </span>
           <div className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
             {(['T+5', 'T+10', 'T+21'] as PatternMemoryHorizon[]).map((h) => (
@@ -143,11 +149,101 @@ export const PatternMemoryClusterCard: React.FC = () => {
       {loading && !summary ? (
         <div className="py-8 text-center text-xs text-slate-500">Loading pattern clusters...</div>
       ) : summary && summary.clusters.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
-                <th className="px-3 py-2">Cluster Signature</th>
+        <>
+          {/* Mobile Cards (md:hidden) */}
+          <div className="md:hidden divide-y divide-slate-100 rounded-lg border border-slate-200 overflow-hidden">
+            {summary.clusters.slice(0, 10).map((c) => {
+              const isQuietClean =
+                c.quietAccumulation && !c.climaxRvolFlag && c.overextensionFlag === 'OK';
+              const isExhaustionTrap =
+                c.climaxRvolFlag || c.overextensionFlag === 'OVEREXTENDED_NO_CHASE';
+              const isBiased = c.catalystCacheBiasFlag === 'ROLLING_CACHE_BIASED';
+
+              const cardBg = isQuietClean
+                ? 'bg-emerald-50/40'
+                : isExhaustionTrap
+                ? 'bg-rose-50/30'
+                : 'bg-white';
+
+              return (
+                <div key={`m-${c.clusterKey}`} className={`p-3 space-y-2 ${cardBg}`}>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[11px] font-semibold text-slate-900 break-all">
+                      {c.clusterKey}
+                    </span>
+                    {c.quietAccumulation && (
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        QUIET
+                      </span>
+                    )}
+                    {c.climaxRvolFlag && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        CLIMAX RVOL
+                      </span>
+                    )}
+                    {c.overextensionFlag === 'OVEREXTENDED_NO_CHASE' && (
+                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+                        OVEREXTENDED_NO_CHASE
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-4 gap-2 text-[11px] font-mono tabular-nums bg-white/80 rounded border border-slate-100 px-2 py-1.5">
+                    <div>
+                      <span className="block font-sans text-[9px] text-slate-400">n</span>
+                      <span className="font-semibold text-slate-900">{c.n}</span>
+                    </div>
+                    <div>
+                      <span className="block font-sans text-[9px] text-slate-400">Win%</span>
+                      <span className="font-bold text-slate-900">
+                        {c.winRatePct !== null ? `${c.winRatePct}%` : 'N/A'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block font-sans text-[9px] text-slate-400">SL%</span>
+                      <span className="font-semibold text-rose-700">
+                        {c.slHitRatePct !== null ? `${c.slHitRatePct}%` : 'N/A'}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block font-sans text-[9px] text-slate-400">Avg</span>
+                      <span className={(c.avgReturnPct ?? 0) >= 0 ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
+                        {c.avgReturnPct !== null ? `${c.avgReturnPct >= 0 ? '+' : ''}${c.avgReturnPct}%` : 'N/A'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isBiased && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        [LOW_SAMPLE · BIASED]
+                      </span>
+                    )}
+                    {c.n < 20 && !isBiased && (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        [LOW_SAMPLE]
+                      </span>
+                    )}
+                    {c.sampleFlag === 'READY_FOR_HUMAN_REVIEW' && !isBiased && (
+                      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        READY_FOR_HUMAN_REVIEW
+                      </span>
+                    )}
+                    {c.sampleFlag === 'INSUFFICIENT_FOR_REVIEW' && !isBiased && (
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                        INSUFFICIENT
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table (hidden md:block) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-left text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600">
+                  <th className="px-3 py-2">Cluster Signature</th>
                 <th className="px-3 py-2 text-center">n</th>
                 <th className="px-3 py-2 text-center">Win%</th>
                 <th className="px-3 py-2 text-center">SL%</th>
@@ -238,6 +334,7 @@ export const PatternMemoryClusterCard: React.FC = () => {
             </tbody>
           </table>
         </div>
+        </>
       ) : (
         <div className="py-8 text-center text-xs text-slate-500">
           No pattern memory entries found for {horizon}. Run EOD Brain Sync or ingest pattern memory.

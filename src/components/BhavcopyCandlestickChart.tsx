@@ -15,7 +15,7 @@ import {
   type MouseEventParams,
   type Time,
 } from 'lightweight-charts';
-import { Lock, RefreshCw, RotateCcw, Unlock, ZoomIn, ZoomOut } from 'lucide-react';
+import { Lock, Maximize2, Minimize2, RefreshCw, RotateCcw, Unlock, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   buildBhavcopyCandlestickDataset,
   computeCandlestickAutoscaleRange,
@@ -80,6 +80,7 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
   const [showEmas, setShowEmas] = useState(true);
   const [showVolume, setShowVolume] = useState(true);
   const [wheelZoomEnabled, setWheelZoomEnabled] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [hoveredMeta, setHoveredMeta] = useState<ChartSessionMeta | null>(null);
 
   const dataset = useMemo(() => buildBhavcopyCandlestickDataset(history), [history]);
@@ -104,10 +105,23 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
 
     let disposed = false;
     const initialWidth = Math.max(280, Math.floor(container.clientWidth || 640));
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const defaultNormalHeight = isMobile ? 390 : 560;
+    const defaultExpandedHeight = isMobile ? 520 : 680;
+    const initialHeight = Math.max(
+      320,
+      container.clientHeight > 0
+        ? container.clientHeight
+        : height && height !== 380
+        ? height
+        : isExpanded
+        ? defaultExpandedHeight
+        : defaultNormalHeight
+    );
 
     const chart = createChart(container, {
       width: initialWidth,
-      height,
+      height: initialHeight,
       layout: {
         background: { type: ColorType.Solid, color: '#FFFFFF' },
         textColor: '#475569',
@@ -136,9 +150,10 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       },
       rightPriceScale: {
         borderColor: '#E2E8F0',
+        entireTextOnly: true,
         scaleMargins: {
-          top: 0.14,
-          bottom: showVolume ? 0.30 : 0.14,
+          top: 0.10,
+          bottom: showVolume ? 0.28 : 0.10,
         },
       },
       timeScale: {
@@ -455,8 +470,12 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
     const resizeChart = () => {
       if (disposed || !containerRef.current || !chartRef.current) return;
       const nextWidth = Math.floor(containerRef.current.clientWidth);
+      const nextHeight = Math.floor(containerRef.current.clientHeight);
       if (nextWidth > 0) {
-        chartRef.current.applyOptions({ width: Math.max(280, nextWidth) });
+        chartRef.current.applyOptions({
+          width: Math.max(280, nextWidth),
+          ...(nextHeight > 0 ? { height: Math.max(320, nextHeight) } : {}),
+        });
       }
     };
 
@@ -477,7 +496,24 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       chartRef.current = null;
       chart.remove();
     };
-  }, [dataset, height, showLevels, showEmas, showVolume, normalizedLevels, support, resistance, supportZone, resistanceZone]);
+  }, [dataset, height, isExpanded, showLevels, showEmas, showVolume, normalizedLevels, support, resistance, supportZone, resistanceZone]);
+
+  useEffect(() => {
+    if (!containerRef.current || !chartRef.current) return;
+    const timer = setTimeout(() => {
+      if (!containerRef.current || !chartRef.current) return;
+      const nextWidth = Math.floor(containerRef.current.clientWidth);
+      const nextHeight = Math.floor(containerRef.current.clientHeight);
+      if (nextWidth > 0) {
+        chartRef.current.applyOptions({
+          width: Math.max(280, nextWidth),
+          ...(nextHeight > 0 ? { height: Math.max(320, nextHeight) } : {}),
+        });
+        chartRef.current.timeScale().fitContent();
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [isExpanded]);
 
   useEffect(() => {
     if (!chartRef.current) return;
@@ -739,6 +775,24 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
             {wheelZoomEnabled ? <Unlock className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
             <span>{wheelZoomEnabled ? 'Wheel Zoom: On' : 'Wheel Zoom: Off'}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setIsExpanded((v) => !v)}
+            aria-pressed={isExpanded}
+            title={
+              isExpanded
+                ? 'Restore normal chart height'
+                : 'Expand full-height chart (zero scroll clipping · candles, EMAs, volume & date axis)'
+            }
+            className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap shrink-0 ${
+              isExpanded
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs font-semibold'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            {isExpanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+            <span>{isExpanded ? 'Full Height: Active' : 'Expand Height'}</span>
+          </button>
           {onRefreshLiveCandle && (
             <button
               type="button"
@@ -757,10 +811,14 @@ export const BhavcopyCandlestickChart: React.FC<BhavcopyCandlestickChartProps> =
       {/* Candlestick Canvas */}
       <div
         ref={containerRef}
-        className={`w-full rounded-md border border-slate-200 overflow-hidden bg-white ${
-          wheelZoomEnabled ? 'touch-none' : 'touch-pan-y'
-        }`}
-        style={{ height }}
+        className={`w-full min-w-0 rounded-md border border-slate-200 overflow-hidden bg-white transition-[height] duration-200 ${
+          isExpanded
+            ? 'h-[520px] md:h-[680px]'
+            : height && height !== 380
+            ? ''
+            : 'h-[390px] md:h-[560px]'
+        } ${wheelZoomEnabled ? 'touch-none' : 'touch-pan-y'}`}
+        style={!isExpanded && height && height !== 380 ? { height } : undefined}
       />
 
       {/* Mapped Levels & Legend Strip */}

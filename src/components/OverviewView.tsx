@@ -27,6 +27,7 @@ import {
 import type {
   FundamentalCollectionStatus,
   FundamentalFreshness,
+  LiveSectorRotationResponse,
   LiveStockQuote,
   MacroNewsDashboardResponse,
   OverviewData,
@@ -96,6 +97,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [heroStockSearch, setHeroStockSearch] = useState('');
   const [toolbarStockSearch, setToolbarStockSearch] = useState('');
   const [drilldownSector, setDrilldownSector] = useState<string | null>(null);
+  const [liveSectorSnapshot, setLiveSectorSnapshot] = useState<LiveSectorRotationResponse | null>(null);
 
   const [editRulesOpen, setEditRulesOpen] = useState(false);
   const [ruleRevGrowth, setRuleRevGrowth] = useState(thresholds.min_revenue_growth_pct);
@@ -1701,9 +1703,267 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       )}
 
       {/* Live Sectoral Indices & Weekend/Live Catalyst Radar */}
+      {(() => {
+        const liveItems = (liveSectorSnapshot?.items ?? []).filter(
+          (it) =>
+            it.available &&
+            (typeof it.effectiveBlendedChangePct === 'number' ||
+              typeof it.changePct === 'number' ||
+              typeof it.relativeToNiftyPct === 'number')
+        );
+        const isLiveFeed = Boolean(liveSectorSnapshot?.isMarketLive && liveSectorSnapshot?.status === 'OK' && liveItems.length > 0);
+        let badgeTime = '';
+        if (liveSectorSnapshot?.fetchedAtUtc) {
+          const ms = Date.parse(liveSectorSnapshot.fetchedAtUtc);
+          if (Number.isFinite(ms)) {
+            try {
+              badgeTime = new Intl.DateTimeFormat('en-IN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+                timeZone: 'Asia/Kolkata',
+              }).format(new Date(ms));
+            } catch {
+              badgeTime = '';
+            }
+          }
+        }
+
+        const scoreKey = (it: typeof liveItems[number]) =>
+          it.relativeToNiftyPct ?? it.effectiveBlendedChangePct ?? it.changePct ?? null;
+
+        const rankedLive = liveItems
+          .filter((it) => scoreKey(it) !== null)
+          .sort((a, b) => (scoreKey(b) ?? -999) - (scoreKey(a) ?? -999));
+
+        // Deduplicate by mapped index/sector label so 3 distinct rising/falling sectors show cleanly
+        const pickDistinct = (list: typeof liveItems, count: number) => {
+          const out: typeof liveItems = [];
+          const seen = new Set<string>();
+          for (const item of list) {
+            const key = (item.indexName || item.sector).toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            out.push(item);
+            if (out.length >= count) break;
+          }
+          return out;
+        };
+
+        const risingLive = pickDistinct(rankedLive, 3);
+        const fallingLive = pickDistinct([...rankedLive].reverse(), 3);
+
+        const eodSortedDesc = [...(data?.sectorSentiment ?? [])].sort(
+          (a, b) => (b.rotationScore ?? 0) - (a.rotationScore ?? 0)
+        );
+        const risingEod = eodSortedDesc.slice(0, 3);
+        const fallingEod = [...eodSortedDesc].reverse().slice(0, 3);
+
+        const usingLive = risingLive.length > 0;
+
+        return (
+          <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                  Aaj Konta Sector Rise Hotoy{' '}
+                  <span className="text-xs font-semibold text-slate-600">
+                    ({usingLive ? 'Live Sector Flow' : 'EOD Sector Baseline'})
+                  </span>
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`px-2 py-0.5 text-[11px] font-mono tabular-nums font-bold rounded border ${
+                    isLiveFeed
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {isLiveFeed
+                    ? `[LIVE${badgeTime ? ` · ${badgeTime} IST` : ''}]`
+                    : '[EOD FALLBACK]'}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
+              {/* Left: Top 3 Rising Sectors */}
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-emerald-900 border-b border-emerald-200/60 pb-1.5">
+                  <span>Top 3 Rising Sectors (▲)</span>
+                  <span className="font-mono text-[10px] tabular-nums">
+                    {usingLive ? 'Intraday vs NIFTY 50' : 'EOD Rotation Score'}
+                  </span>
+                </div>
+                {usingLive ? (
+                  <div className="space-y-2">
+                    {risingLive.map((sec, idx) => {
+                      const mover = sec.topLiveMovers.find((m) => m.changePct > 0) ?? sec.topLiveMovers[0] ?? null;
+                      const chg = sec.effectiveBlendedChangePct ?? sec.changePct;
+                      const rel = sec.relativeToNiftyPct;
+                      return (
+                        <button
+                          key={`rise-${sec.sector}`}
+                          type="button"
+                          onClick={() => onFilterBySector(sec.sector)}
+                          className="w-full text-left flex items-center justify-between gap-2 text-xs bg-white/90 hover:bg-white rounded px-2.5 py-2 border border-emerald-100 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">
+                              {idx + 1}. {sec.sector}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {mover
+                                ? `Driver: ${mover.symbol} (${mover.changePct >= 0 ? '+' : ''}${mover.changePct.toFixed(1)}%)`
+                                : 'Reason: N/A'}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 font-mono tabular-nums">
+                            <div className="font-bold text-emerald-700">
+                              {chg !== null ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : 'N/A'}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              vs N50: {rel !== null ? `${rel >= 0 ? '+' : ''}${rel.toFixed(2)}%` : 'N/A'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : risingEod.length > 0 ? (
+                  <div className="space-y-2">
+                    {risingEod.map((sec, idx) => {
+                      const topDriver = sec.topInflowStocks && sec.topInflowStocks.length > 0 ? sec.topInflowStocks[0] : null;
+                      const chg = typeof sec.sectorReturn1mPct === 'number' && Number.isFinite(sec.sectorReturn1mPct) ? sec.sectorReturn1mPct : null;
+                      return (
+                        <button
+                          key={`eod-rise-${sec.sector}`}
+                          type="button"
+                          onClick={() => onFilterBySector(sec.sector)}
+                          className="w-full text-left flex items-center justify-between gap-2 text-xs bg-white/90 hover:bg-white rounded px-2.5 py-2 border border-emerald-100 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">
+                              {idx + 1}. {sec.sector}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {topDriver
+                                ? `Driver: ${topDriver.symbol} (${typeof topDriver.changePct === 'number' && Number.isFinite(topDriver.changePct) ? `${topDriver.changePct >= 0 ? '+' : ''}${topDriver.changePct.toFixed(1)}%` : 'N/A'})`
+                                : 'Reason: N/A'}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 font-mono tabular-nums">
+                            <div className="font-bold text-emerald-700">
+                              {sec.rotationScore !== null ? `${sec.rotationScore}/100` : 'N/A'}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              1M: {chg !== null ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : 'N/A'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-500 py-3 text-center">
+                    Loading sector constituent flow &amp; drivers...
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Top 3 Falling Sectors */}
+              <div className="rounded-lg border border-rose-200 bg-rose-50/40 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-rose-900 border-b border-rose-200/60 pb-1.5">
+                  <span>Top 3 Falling Sectors (▼)</span>
+                  <span className="font-mono text-[10px] tabular-nums">
+                    {usingLive ? 'Intraday vs NIFTY 50' : 'EOD Rotation Score'}
+                  </span>
+                </div>
+                {usingLive ? (
+                  <div className="space-y-2">
+                    {fallingLive.map((sec, idx) => {
+                      const drag = sec.topLiveMovers.find((m) => m.changePct < 0) ?? sec.topLiveMovers[0] ?? null;
+                      const chg = sec.effectiveBlendedChangePct ?? sec.changePct;
+                      const rel = sec.relativeToNiftyPct;
+                      return (
+                        <button
+                          key={`fall-${sec.sector}`}
+                          type="button"
+                          onClick={() => onFilterBySector(sec.sector)}
+                          className="w-full text-left flex items-center justify-between gap-2 text-xs bg-white/90 hover:bg-white rounded px-2.5 py-2 border border-rose-100 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">
+                              {idx + 1}. {sec.sector}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {drag
+                                ? `Drag: ${drag.symbol} (${drag.changePct >= 0 ? '+' : ''}${drag.changePct.toFixed(1)}%)`
+                                : 'Reason: N/A'}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 font-mono tabular-nums">
+                            <div className="font-bold text-rose-700">
+                              {chg !== null ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : 'N/A'}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              vs N50: {rel !== null ? `${rel >= 0 ? '+' : ''}${rel.toFixed(2)}%` : 'N/A'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : fallingEod.length > 0 ? (
+                  <div className="space-y-2">
+                    {fallingEod.map((sec, idx) => {
+                      const topDrag = sec.topOutflowStocks && sec.topOutflowStocks.length > 0 ? sec.topOutflowStocks[0] : null;
+                      const chg = typeof sec.sectorReturn1mPct === 'number' && Number.isFinite(sec.sectorReturn1mPct) ? sec.sectorReturn1mPct : null;
+                      return (
+                        <button
+                          key={`eod-fall-${sec.sector}`}
+                          type="button"
+                          onClick={() => onFilterBySector(sec.sector)}
+                          className="w-full text-left flex items-center justify-between gap-2 text-xs bg-white/90 hover:bg-white rounded px-2.5 py-2 border border-rose-100 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 truncate">
+                              {idx + 1}. {sec.sector}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {topDrag
+                                ? `Drag: ${topDrag.symbol} (${typeof topDrag.changePct === 'number' && Number.isFinite(topDrag.changePct) ? `${topDrag.changePct >= 0 ? '+' : ''}${topDrag.changePct.toFixed(1)}%` : 'N/A'})`
+                                : 'Reason: N/A'}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0 font-mono tabular-nums">
+                            <div className="font-bold text-rose-700">
+                              {sec.rotationScore !== null ? `${sec.rotationScore}/100` : 'N/A'}
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              1M: {chg !== null ? `${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%` : 'N/A'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-500 py-3 text-center">
+                    Loading sector drag &amp; constituent reasons...
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       <LiveSectorRotationPanel
         onSelectSector={onFilterBySector}
         onSelectSymbol={onSelectSymbol}
+        onDataLoaded={setLiveSectorSnapshot}
       />
 
       <WeekendCatalystRadarPanel
