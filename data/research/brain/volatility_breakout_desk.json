@@ -1,69 +1,69 @@
 {
   "department": "volatilityBreakoutDesk",
-  "lastProcessedSessionDate": "2026-12-22",
-  "lastUpdatedUtc": "2026-12-22T13:37:01.304Z",
-  "sessionsProcessed": 3,
-  "overallHoldRatePct": 29.7,
-  "overallFailureRatePct": 70.3,
-  "openMtmLossCount": 17,
+  "lastProcessedSessionDate": "2026-12-23",
+  "lastUpdatedUtc": "2026-12-23T22:40:21.892Z",
+  "sessionsProcessed": 4,
+  "overallHoldRatePct": 23.5,
+  "overallFailureRatePct": 76.5,
+  "openMtmLossCount": 12,
   "breakoutFailureSpike": true,
   "setupPatterns": {
     "RETEST_ENTRY": {
       "setupType": "RETEST_ENTRY",
-      "totalObserved": 82,
-      "triggeredCount": 61,
-      "holdingCount": 10,
-      "t1OrT2HitCount": 10,
-      "slHitCount": 28,
+      "totalObserved": 58,
+      "triggeredCount": 48,
+      "holdingCount": 7,
+      "t1OrT2HitCount": 7,
+      "slHitCount": 23,
       "invalidatedCount": 0,
-      "openMtmLossCount": 10,
-      "missedExpiredCount": 19,
-      "holdRatePct": 26.3,
-      "failureRatePct": 73.7,
-      "avgReturnPct": -0.29,
+      "openMtmLossCount": 6,
+      "missedExpiredCount": 10,
+      "holdRatePct": 23.3,
+      "failureRatePct": 76.7,
+      "avgReturnPct": -0.36,
       "failureSpike": true
     },
     "CONSOLIDATION_BREAKOUT": {
       "setupType": "CONSOLIDATION_BREAKOUT",
-      "totalObserved": 24,
-      "triggeredCount": 9,
-      "holdingCount": 2,
-      "t1OrT2HitCount": 2,
-      "slHitCount": 4,
+      "totalObserved": 19,
+      "triggeredCount": 8,
+      "holdingCount": 1,
+      "t1OrT2HitCount": 1,
+      "slHitCount": 3,
       "invalidatedCount": 0,
-      "openMtmLossCount": 2,
-      "missedExpiredCount": 11,
-      "holdRatePct": 33.3,
-      "failureRatePct": 66.7,
-      "avgReturnPct": 0.6,
+      "openMtmLossCount": 0,
+      "missedExpiredCount": 8,
+      "holdRatePct": 25,
+      "failureRatePct": 75,
+      "avgReturnPct": 0.38,
       "failureSpike": true
     },
     "PULLBACK_ENTRY": {
       "setupType": "PULLBACK_ENTRY",
       "totalObserved": 45,
-      "triggeredCount": 33,
-      "holdingCount": 7,
-      "t1OrT2HitCount": 7,
+      "triggeredCount": 32,
+      "holdingCount": 4,
+      "t1OrT2HitCount": 4,
       "slHitCount": 12,
       "invalidatedCount": 1,
-      "openMtmLossCount": 5,
-      "missedExpiredCount": 11,
-      "holdRatePct": 35,
-      "failureRatePct": 65,
-      "avgReturnPct": 0.73,
+      "openMtmLossCount": 6,
+      "missedExpiredCount": 10,
+      "holdRatePct": 23.5,
+      "failureRatePct": 76.5,
+      "avgReturnPct": -0.19,
       "failureSpike": true
     }
   },
   "failureWatch": [
-    "RETEST_ENTRY: elevated failure rate 73.7% (28/38 SL or invalidated).",
-    "CONSOLIDATION_BREAKOUT: elevated failure rate 66.7% (4/6 SL or invalidated).",
-    "PULLBACK_ENTRY: elevated failure rate 65% (13/20 SL or invalidated)."
+    "RETEST_ENTRY: elevated failure rate 76.7% (23/30 SL or invalidated).",
+    "CONSOLIDATION_BREAKOUT: elevated failure rate 75% (3/4 SL or invalidated).",
+    "PULLBACK_ENTRY: elevated failure rate 76.5% (13/17 SL or invalidated)."
   ],
   "findings": [
-    "Breakout/entry stability across 64 hard-resolved setups: Hold rate 29.7%, Failure rate 70.3% (open MTM loss: 17).",
-    "RETEST_ENTRY: elevated failure rate 73.7% (28/38 SL or invalidated).",
-    "CONSOLIDATION_BREAKOUT: elevated failure rate 66.7% (4/6 SL or invalidated).",
-    "PULLBACK_ENTRY: elevated failure rate 65% (13/20 SL or invalidated)."
+    "Breakout/entry stability across 51 hard-resolved setups: Hold rate 23.5%, Failure rate 76.5% (open MTM loss: 12).",
+    "RETEST_ENTRY: elevated failure rate 76.7% (23/30 SL or invalidated).",
+    "CONSOLIDATION_BREAKOUT: elevated failure rate 75% (3/4 SL or invalidated).",
+    "PULLBACK_ENTRY: elevated failure rate 76.5% (13/17 SL or invalidated)."
   ],
   "rollingHistory": [
     {
@@ -82,6 +82,12 @@
       "sessionDate": "2026-12-22",
       "overallHoldRatePct": 29.7,
       "overallFailureRatePct": 70.3,
+      "breakoutFailureSpike": true
+    },
+    {
+      "sessionDate": "2026-12-23",
+      "overallHoldRatePct": 23.5,
+      "overallFailureRatePct": 76.5,
       "breakoutFailureSpike": true
     }
   ]

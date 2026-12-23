@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "lastProcessedSessionDate": "2026-12-22",
-  "lastUpdatedUtc": "2026-12-22T13:37:01.390Z",
+  "lastProcessedSessionDate": "2026-12-23",
+  "lastUpdatedUtc": "2026-12-23T22:40:21.973Z",
   "marketRegime": "CAUTION_50_PCT",
   "previousMarketRegime": "CAUTION_50_PCT",
   "regimeShifted": false,
   "synthesisMode": "DETERMINISTIC_FALLBACK",
-  "executiveBrief": "Session 2026-12-22 | Market Mood: CAUTION_50_PCT. Radar Logbook: 6 observing, 103 triggered (3 naye aaj), win rate 37.86%. Breakout Stability: SL/failure rate 70.3% | Institutional: 175 official XBRL/BSE, 184 distribution traps, deals: Bulk Deals: As of T-1 Close (2026-12-21 EOD Verified). Sector Watch (EOD_FALLBACK): leader Investment Company, damped sectors 0, filing alerts 27. Strategy Discovery (ACTIVE): 0 ready, 3 shadow testing. Khaas Alerts (4): Breakout Failure Spike; Institutional Flow Anomaly; Announcement Risk Alerts.",
+  "executiveBrief": "Session 2026-12-23 | Market Mood: CAUTION_50_PCT. Radar Logbook: 5 observing, 88 triggered (2 naye aaj), win rate 42.05%. Breakout Stability: SL/failure rate 76.5% | Institutional: 174 official XBRL/BSE, 167 distribution traps, deals: Bulk Deals: As of T-1 Close (2026-12-22 EOD Verified). Sector Watch (EOD_FALLBACK): leader Electrodes & Refractories, damped sectors 0, filing alerts 26. Strategy Discovery (ACTIVE): 0 ready, 3 shadow testing. Khaas Alerts (4): Breakout Failure Spike; Institutional Flow Anomaly; Announcement Risk Alerts.",
   "hasGeminiKey": false,
   "telegramDigestSent": true,
   "lastTelegramDigestSessionDate": "2026-12-18",
@@ -15,46 +15,46 @@
       "severity": "HIGH",
       "sourceDesk": "volatilityBreakoutDesk",
       "title": "Breakout Failure Spike",
-      "detail": "Overall failure rate reached 70.3% (threshold >= 45%)."
+      "detail": "Overall failure rate reached 76.5% (threshold >= 45%)."
     },
     {
       "severity": "MEDIUM",
       "sourceDesk": "institutionalDesk",
       "title": "Institutional Flow Anomaly",
-      "detail": "Elevated distribution traps: 184/717 analyzed stocks flagged."
+      "detail": "Elevated distribution traps: 167/718 analyzed stocks flagged."
     },
     {
       "severity": "MEDIUM",
       "sourceDesk": "sectorWatchDesk",
       "title": "Announcement Risk Alerts",
-      "detail": "27 negative/risk-alert corporate filing(s) in cached announcements."
+      "detail": "26 negative/risk-alert corporate filing(s) in cached announcements."
     },
     {
       "severity": "INFO",
       "sourceDesk": "radarLogbookDesk",
       "title": "New Entry Transitions",
-      "detail": "3 OBSERVING -> ENTRY_TRIGGERED transition(s): MARICO, DELHIVERY, SKFINDUS."
+      "detail": "2 OBSERVING -> ENTRY_TRIGGERED transition(s): AMAGI, GHCL."
     }
   ],
   "shortlistDebate": {
     "readOnly": true,
-    "asOfDate": "2026-12-22",
+    "asOfDate": "2026-12-23",
     "maxItemsCap": 3,
     "candidatePoolCount": 3,
     "evaluatedCount": 3,
     "items": [
       {
-        "symbol": "RAINBOW",
+        "symbol": "AMAGI",
         "displayLabel": null,
-        "asOfDate": "2026-12-22",
+        "asOfDate": "2026-12-23",
         "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
         "pitStatus": "PIT_VALID",
         "evidenceStatus": "COMPLETE",
         "abstentionReason": null,
-        "bullCase": "Price ₹1,317 AVWAP (ABOVE) par hold kar rahi hai; RVOL 1.70x aur Delivery 66.6% accumulation dikhati hai; PIT exchange filings checked — koi negative filing nahi.",
+        "bullCase": "Price ₹593.45 AVWAP (ABOVE) par hold kar rahi hai; RVOL 1.76x aur Delivery 54.1% accumulation dikhati hai; PIT exchange filings checked — koi negative filing nahi.",
         "bearCase": "2-bar hold fail hone ya broad market regime Savdhaan/Defensive hone par false breakout risk.",
-        "invalidatingTrigger": "Daily close ₹1,259.55 (Pakka SL Floor) ke neeche ya AVWAP (ABOVE) breakdown par T+1..T+21 setup cancel.",
-        "invalidatingPriceFloor": 1259.55,
+        "invalidatingTrigger": "Daily close ₹534.39 (Pakka SL Floor) ke neeche ya AVWAP (ABOVE) breakdown par T+1..T+21 setup cancel.",
+        "invalidatingPriceFloor": 534.39,
         "verdict": "SHADOW_ONLY",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
@@ -64,17 +64,17 @@
         "brokerShadowIsolated": null
       },
       {
-        "symbol": "PRIVISCL",
+        "symbol": "CLEANMAX",
         "displayLabel": null,
-        "asOfDate": "2026-12-22",
+        "asOfDate": "2026-12-23",
         "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
         "pitStatus": "PIT_VALID",
         "evidenceStatus": "COMPLETE",
         "abstentionReason": null,
-        "bullCase": "Price ₹4,158.8 AVWAP (ABOVE) par hold kar rahi hai; RVOL 1.57x aur Delivery 64.4% accumulation dikhati hai; PIT exchange filings checked — koi negative filing nahi.",
-        "bearCase": "2-bar hold fail hone ya broad market regime Savdhaan/Defensive hone par false breakout risk.",
-        "invalidatingTrigger": "Daily close ₹3,664.04 (Pakka SL Floor) ke neeche ya AVWAP (ABOVE) breakdown par T+1..T+21 setup cancel.",
-        "invalidatingPriceFloor": 3664.04,
+        "bullCase": "Price ₹1,289.8 AVWAP (ABOVE) par hold kar rahi hai; RVOL 2.33x aur Delivery 85.1% accumulation dikhati hai; PIT exchange filings checked — koi negative filing nahi.",
+        "bearCase": "Bina verified NSE/BSE filing ke tezi — proof pending (50% shadow cap).",
+        "invalidatingTrigger": "Daily close ₹1,219.3 (Pakka SL Floor) ke neeche ya AVWAP (ABOVE) breakdown par T+1..T+21 setup cancel.",
+        "invalidatingPriceFloor": 1219.3,
         "verdict": "SHADOW_ONLY",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
@@ -84,17 +84,17 @@
         "brokerShadowIsolated": null
       },
       {
-        "symbol": "STARHEALTH",
+        "symbol": "KOTAKBANK",
         "displayLabel": null,
-        "asOfDate": "2026-12-22",
+        "asOfDate": "2026-12-23",
         "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
         "pitStatus": "PIT_VALID",
         "evidenceStatus": "COMPLETE",
         "abstentionReason": null,
-        "bullCase": "Price ₹636.65 AVWAP (ABOVE) par hold kar rahi hai; RVOL 1.23x aur Delivery 59.9% accumulation dikhati hai; PIT exchange filings checked — koi negative filing nahi.",
+        "bullCase": "Price ₹510.6 AVWAP (ABOVE) par hold kar rahi hai; RVOL 1.25x aur Delivery 74.1% accumulation dikhati hai; PIT exchange filings checked — koi negative filing nahi.",
         "bearCase": "2-bar hold fail hone ya broad market regime Savdhaan/Defensive hone par false breakout risk.",
-        "invalidatingTrigger": "Daily close ₹543.8 (Pakka SL Floor) ke neeche ya AVWAP (ABOVE) breakdown par T+1..T+21 setup cancel.",
-        "invalidatingPriceFloor": 543.8,
+        "invalidatingTrigger": "Daily close ₹489.74 (Pakka SL Floor) ke neeche ya AVWAP (ABOVE) breakdown par T+1..T+21 setup cancel.",
+        "invalidatingPriceFloor": 489.74,
         "verdict": "SHADOW_ONLY",
         "shadowGuard": {
           "observationStatus": "SHADOW_UNVERIFIED",
@@ -107,7 +107,7 @@
   },
   "slPostMortem": {
     "readOnly": true,
-    "asOfDate": "2026-12-22",
+    "asOfDate": "2026-12-23",
     "maxItemsCap": 10,
     "candidatePoolCount": 5,
     "evaluatedCount": 5,
@@ -127,7 +127,7 @@
       {
         "symbol": "TATACAP",
         "slDate": "2026-12-22",
-        "asOfDate": "2026-12-22",
+        "asOfDate": "2026-12-23",
         "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
         "primaryTag": "UNCLASSIFIED_SL",
         "secondaryTags": [],
@@ -157,7 +157,7 @@
       {
         "symbol": "LENSKART",
         "slDate": "2026-12-22",
-        "asOfDate": "2026-12-22",
+        "asOfDate": "2026-12-23",
         "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
         "primaryTag": "UNCLASSIFIED_SL",
         "secondaryTags": [],
@@ -185,9 +185,39 @@
         }
       },
       {
+        "symbol": "BAJFINANCE",
+        "slDate": "2026-12-23",
+        "asOfDate": "2026-12-23",
+        "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
+        "primaryTag": "UNCLASSIFIED_SL",
+        "secondaryTags": [],
+        "pitStatus": "PIT_VALID",
+        "evidenceMissing": [
+          "open/prevClose gap data",
+          "sector index move (NIFTY FINANCIAL SERVICES)"
+        ],
+        "flags": [
+          "INSUFFICIENT_EVIDENCE"
+        ],
+        "hinglishNote": "BAJFINANCE (2026-12-23): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY FINANCIAL SERVICES). Shadow cap <= 50%.",
+        "shadowGuard": {
+          "observationStatus": "SHADOW_UNVERIFIED",
+          "capPct": 50,
+          "autoBoostBlocked": true
+        },
+        "brokerShadowIsolated": null,
+        "metrics": {
+          "gapPct": null,
+          "slippagePct": null,
+          "wickThroughRecovered": true,
+          "mappedSectorIndex": "NIFTY FINANCIAL SERVICES",
+          "isExpiryWindow": false
+        }
+      },
+      {
         "symbol": "GLAXO",
         "slDate": "2026-12-22",
-        "asOfDate": "2026-12-22",
+        "asOfDate": "2026-12-23",
         "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
         "primaryTag": "UNCLASSIFIED_SL",
         "secondaryTags": [],
@@ -217,7 +247,7 @@
       {
         "symbol": "UBL",
         "slDate": "2026-12-21",
-        "asOfDate": "2026-12-22",
+        "asOfDate": "2026-12-23",
         "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
         "primaryTag": "UNCLASSIFIED_SL",
         "secondaryTags": [],
@@ -244,67 +274,36 @@
           "mappedSectorIndex": null,
           "isExpiryWindow": false
         }
-      },
-      {
-        "symbol": "CHOLAFIN",
-        "slDate": "2026-12-22",
-        "asOfDate": "2026-12-22",
-        "horizon": "T_PLUS_1_TO_T_PLUS_21_SWING",
-        "primaryTag": "UNCLASSIFIED_SL",
-        "secondaryTags": [],
-        "pitStatus": "PIT_VALID",
-        "evidenceMissing": [
-          "open/prevClose gap data",
-          "sector index move (NIFTY FINANCIAL SERVICES)"
-        ],
-        "flags": [
-          "INSUFFICIENT_EVIDENCE"
-        ],
-        "hinglishNote": "CHOLAFIN (2026-12-22): UNCLASSIFIED_SL — Missing evidence: open/prevClose gap data, sector index move (NIFTY FINANCIAL SERVICES). Shadow cap <= 50%.",
-        "shadowGuard": {
-          "observationStatus": "SHADOW_UNVERIFIED",
-          "capPct": 50,
-          "autoBoostBlocked": true
-        },
-        "brokerShadowIsolated": null,
-        "metrics": {
-          "gapPct": null,
-          "slippagePct": null,
-          "wickThroughRecovered": true,
-          "mappedSectorIndex": "NIFTY FINANCIAL SERVICES",
-          "isExpiryWindow": false
-        }
       }
     ]
   },
   "departments": {
     "radarLogbookDesk": {
       "department": "radarLogbookDesk",
-      "lastProcessedSessionDate": "2026-12-22",
-      "lastUpdatedUtc": "2026-12-22T13:37:01.291Z",
-      "sessionsProcessed": 3,
-      "windowStartDate": "2026-12-01",
-      "windowEndDate": "2026-12-22",
-      "totalObservations21d": 151,
-      "observingCount": 6,
-      "triggeredCount": 103,
-      "newTransitionsTodayCount": 3,
+      "lastProcessedSessionDate": "2026-12-23",
+      "lastUpdatedUtc": "2026-12-23T22:40:21.884Z",
+      "sessionsProcessed": 4,
+      "windowStartDate": "2026-12-02",
+      "windowEndDate": "2026-12-23",
+      "totalObservations21d": 122,
+      "observingCount": 5,
+      "triggeredCount": 88,
+      "newTransitionsTodayCount": 2,
       "newTransitionSymbols": [
-        "MARICO",
-        "DELHIVERY",
-        "SKFINDUS"
+        "AMAGI",
+        "GHCL"
       ],
-      "t1HitCount": 19,
-      "t2HitCount": 12,
-      "slHitCount": 44,
-      "missedExpiredCount": 41,
+      "t1HitCount": 12,
+      "t2HitCount": 8,
+      "slHitCount": 38,
+      "missedExpiredCount": 28,
       "invalidatedCount": 1,
-      "triggeredWinRatePct": 37.86,
-      "avgTriggeredReturnPct": 0.12,
+      "triggeredWinRatePct": 42.05,
+      "avgTriggeredReturnPct": -0.23,
       "findings": [
-        "21-session logbook tracks 151 observation(s): 6 observing, 103 triggered, 41 missed/expired, 1 invalidated.",
-        "Outcomes: T1 hit 19, T2 hit 12, SL hit 44. Triggered win rate: 37.86%.",
-        "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-22: MARICO, DELHIVERY, SKFINDUS."
+        "21-session logbook tracks 122 observation(s): 5 observing, 88 triggered, 28 missed/expired, 1 invalidated.",
+        "Outcomes: T1 hit 12, T2 hit 8, SL hit 38. Triggered win rate: 42.05%.",
+        "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-23: AMAGI, GHCL."
       ],
       "rollingHistory": [
         {
@@ -336,40 +335,50 @@
           "t2HitCount": 12,
           "slHitCount": 44,
           "missedExpiredCount": 41
+        },
+        {
+          "sessionDate": "2026-12-23",
+          "observingCount": 5,
+          "triggeredCount": 88,
+          "newTransitionsTodayCount": 2,
+          "t1HitCount": 12,
+          "t2HitCount": 8,
+          "slHitCount": 38,
+          "missedExpiredCount": 28
         }
       ]
     },
     "institutionalDesk": {
       "department": "institutionalDesk",
-      "lastProcessedSessionDate": "2026-12-22",
-      "lastUpdatedUtc": "2026-12-22T13:37:01.302Z",
-      "sessionsProcessed": 3,
-      "footprintAsOfDate": "2026-12-22",
-      "footprintTotalAnalyzed": 717,
-      "earlyAccumulationCount": 15,
+      "lastProcessedSessionDate": "2026-12-23",
+      "lastUpdatedUtc": "2026-12-23T22:40:21.890Z",
+      "sessionsProcessed": 4,
+      "footprintAsOfDate": "2026-12-23",
+      "footprintTotalAnalyzed": 718,
+      "earlyAccumulationCount": 16,
       "confirmedSwingCount": 0,
-      "distributionTrapCount": 184,
-      "selectedFinalCount": 0,
-      "officialFundamentalsCount": 175,
-      "secondaryFundamentalsCount": 900,
-      "unverifiedFundamentalsCount": 1564,
-      "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-21 EOD Verified)",
-      "bulkDealCount30d": 3493,
-      "bulkDealTotal30d": 3493,
+      "distributionTrapCount": 167,
+      "selectedFinalCount": 3,
+      "officialFundamentalsCount": 174,
+      "secondaryFundamentalsCount": 913,
+      "unverifiedFundamentalsCount": 1553,
+      "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-22 EOD Verified)",
+      "bulkDealCount30d": 3564,
+      "bulkDealTotal30d": 3564,
       "bulkDealIsTruncated": false,
-      "latestBulkDealDate": "2026-12-21",
-      "bulkBuyValueCr": 61525.09,
-      "bulkSellValueCr": 86033.9,
+      "latestBulkDealDate": "2026-12-22",
+      "bulkBuyValueCr": 61936.35,
+      "bulkSellValueCr": 86410.44,
       "fiiDiiStatus": "DATA NOT AVAILABLE",
       "fiiNetCr": null,
       "diiNetCr": null,
       "anomalies": [
-        "Elevated distribution traps: 184/717 analyzed stocks flagged."
+        "Elevated distribution traps: 167/718 analyzed stocks flagged."
       ],
       "findings": [
-        "Fundamental provenance: 175 official XBRL/BSE, 900 secondary Screener, 1564 unverified/blocked.",
-        "Bulk Deals: As of T-1 Close (2026-12-21 EOD Verified) · 3493 deal(s) (Buy ₹61525.09 Cr / Sell ₹86033.9 Cr).",
-        "Institutional Footprint (2026-12-22): 15 early accumulation, 0 confirmed swing, 184 distribution traps, 0 final allocated.",
+        "Fundamental provenance: 174 official XBRL/BSE, 913 secondary Screener, 1553 unverified/blocked.",
+        "Bulk Deals: As of T-1 Close (2026-12-22 EOD Verified) · 3564 deal(s) (Buy ₹61936.35 Cr / Sell ₹86410.44 Cr).",
+        "Institutional Footprint (2026-12-23): 16 early accumulation, 0 confirmed swing, 167 distribution traps, 3 final allocated.",
         "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
       ],
       "rollingHistory": [
@@ -393,75 +402,82 @@
           "confirmedSwingCount": 0,
           "bulkSellValueCr": 86033.9,
           "fiiDiiStatus": "DATA NOT AVAILABLE"
+        },
+        {
+          "sessionDate": "2026-12-23",
+          "distributionTrapCount": 167,
+          "confirmedSwingCount": 0,
+          "bulkSellValueCr": 86410.44,
+          "fiiDiiStatus": "DATA NOT AVAILABLE"
         }
       ]
     },
     "volatilityBreakoutDesk": {
       "department": "volatilityBreakoutDesk",
-      "lastProcessedSessionDate": "2026-12-22",
-      "lastUpdatedUtc": "2026-12-22T13:37:01.304Z",
-      "sessionsProcessed": 3,
-      "overallHoldRatePct": 29.7,
-      "overallFailureRatePct": 70.3,
-      "openMtmLossCount": 17,
+      "lastProcessedSessionDate": "2026-12-23",
+      "lastUpdatedUtc": "2026-12-23T22:40:21.892Z",
+      "sessionsProcessed": 4,
+      "overallHoldRatePct": 23.5,
+      "overallFailureRatePct": 76.5,
+      "openMtmLossCount": 12,
       "breakoutFailureSpike": true,
       "setupPatterns": {
         "RETEST_ENTRY": {
           "setupType": "RETEST_ENTRY",
-          "totalObserved": 82,
-          "triggeredCount": 61,
-          "holdingCount": 10,
-          "t1OrT2HitCount": 10,
-          "slHitCount": 28,
+          "totalObserved": 58,
+          "triggeredCount": 48,
+          "holdingCount": 7,
+          "t1OrT2HitCount": 7,
+          "slHitCount": 23,
           "invalidatedCount": 0,
-          "openMtmLossCount": 10,
-          "missedExpiredCount": 19,
-          "holdRatePct": 26.3,
-          "failureRatePct": 73.7,
-          "avgReturnPct": -0.29,
+          "openMtmLossCount": 6,
+          "missedExpiredCount": 10,
+          "holdRatePct": 23.3,
+          "failureRatePct": 76.7,
+          "avgReturnPct": -0.36,
           "failureSpike": true
         },
         "CONSOLIDATION_BREAKOUT": {
           "setupType": "CONSOLIDATION_BREAKOUT",
-          "totalObserved": 24,
-          "triggeredCount": 9,
-          "holdingCount": 2,
-          "t1OrT2HitCount": 2,
-          "slHitCount": 4,
+          "totalObserved": 19,
+          "triggeredCount": 8,
+          "holdingCount": 1,
+          "t1OrT2HitCount": 1,
+          "slHitCount": 3,
           "invalidatedCount": 0,
-          "openMtmLossCount": 2,
-          "missedExpiredCount": 11,
-          "holdRatePct": 33.3,
-          "failureRatePct": 66.7,
-          "avgReturnPct": 0.6,
+          "openMtmLossCount": 0,
+          "missedExpiredCount": 8,
+          "holdRatePct": 25,
+          "failureRatePct": 75,
+          "avgReturnPct": 0.38,
           "failureSpike": true
         },
         "PULLBACK_ENTRY": {
           "setupType": "PULLBACK_ENTRY",
           "totalObserved": 45,
-          "triggeredCount": 33,
-          "holdingCount": 7,
-          "t1OrT2HitCount": 7,
+          "triggeredCount": 32,
+          "holdingCount": 4,
+          "t1OrT2HitCount": 4,
           "slHitCount": 12,
           "invalidatedCount": 1,
-          "openMtmLossCount": 5,
-          "missedExpiredCount": 11,
-          "holdRatePct": 35,
-          "failureRatePct": 65,
-          "avgReturnPct": 0.73,
+          "openMtmLossCount": 6,
+          "missedExpiredCount": 10,
+          "holdRatePct": 23.5,
+          "failureRatePct": 76.5,
+          "avgReturnPct": -0.19,
           "failureSpike": true
         }
       },
       "failureWatch": [
-        "RETEST_ENTRY: elevated failure rate 73.7% (28/38 SL or invalidated).",
-        "CONSOLIDATION_BREAKOUT: elevated failure rate 66.7% (4/6 SL or invalidated).",
-        "PULLBACK_ENTRY: elevated failure rate 65% (13/20 SL or invalidated)."
+        "RETEST_ENTRY: elevated failure rate 76.7% (23/30 SL or invalidated).",
+        "CONSOLIDATION_BREAKOUT: elevated failure rate 75% (3/4 SL or invalidated).",
+        "PULLBACK_ENTRY: elevated failure rate 76.5% (13/17 SL or invalidated)."
       ],
       "findings": [
-        "Breakout/entry stability across 64 hard-resolved setups: Hold rate 29.7%, Failure rate 70.3% (open MTM loss: 17).",
-        "RETEST_ENTRY: elevated failure rate 73.7% (28/38 SL or invalidated).",
-        "CONSOLIDATION_BREAKOUT: elevated failure rate 66.7% (4/6 SL or invalidated).",
-        "PULLBACK_ENTRY: elevated failure rate 65% (13/20 SL or invalidated)."
+        "Breakout/entry stability across 51 hard-resolved setups: Hold rate 23.5%, Failure rate 76.5% (open MTM loss: 12).",
+        "RETEST_ENTRY: elevated failure rate 76.7% (23/30 SL or invalidated).",
+        "CONSOLIDATION_BREAKOUT: elevated failure rate 75% (3/4 SL or invalidated).",
+        "PULLBACK_ENTRY: elevated failure rate 76.5% (13/17 SL or invalidated)."
       ],
       "rollingHistory": [
         {
@@ -481,120 +497,126 @@
           "overallHoldRatePct": 29.7,
           "overallFailureRatePct": 70.3,
           "breakoutFailureSpike": true
+        },
+        {
+          "sessionDate": "2026-12-23",
+          "overallHoldRatePct": 23.5,
+          "overallFailureRatePct": 76.5,
+          "breakoutFailureSpike": true
         }
       ]
     },
     "sectorWatchDesk": {
       "department": "sectorWatchDesk",
-      "lastProcessedSessionDate": "2026-12-22",
-      "lastUpdatedUtc": "2026-12-22T13:37:01.306Z",
-      "sessionsProcessed": 3,
+      "lastProcessedSessionDate": "2026-12-23",
+      "lastUpdatedUtc": "2026-12-23T22:40:21.894Z",
+      "sessionsProcessed": 4,
       "feedSource": "EOD_FALLBACK",
-      "feedAsOf": "2026-12-22",
+      "feedAsOf": "2026-12-23",
       "heavyweightDampedCount": 0,
       "dampedSectors": [],
       "topSectors": [
         {
-          "sector": "Investment Company",
-          "primaryChangePct": 5.11,
+          "sector": "Electrodes & Refractories",
+          "primaryChangePct": 4.87,
           "indexChangePct": null,
-          "universeAvgChangePct": 5.11,
+          "universeAvgChangePct": 4.87,
           "heavyweightDivergenceDamped": false,
           "breadthPct": 66.7,
-          "avgDeliveryPct": 39.4,
-          "rotationStatus": "LEADING"
+          "avgDeliveryPct": 33.6,
+          "rotationStatus": "NEUTRAL"
         },
         {
-          "sector": "Dairy Products",
-          "primaryChangePct": 2.14,
+          "sector": "Industrial Minerals",
+          "primaryChangePct": 2.68,
           "indexChangePct": null,
-          "universeAvgChangePct": 2.14,
+          "universeAvgChangePct": 2.68,
           "heavyweightDivergenceDamped": false,
-          "breadthPct": 60,
-          "avgDeliveryPct": 45.7,
+          "breadthPct": 100,
+          "avgDeliveryPct": 41.2,
           "rotationStatus": "NEUTRAL"
         },
         {
           "sector": "Breweries & Distilleries",
-          "primaryChangePct": 1.05,
+          "primaryChangePct": 2.51,
           "indexChangePct": null,
-          "universeAvgChangePct": 1.05,
+          "universeAvgChangePct": 2.51,
           "heavyweightDivergenceDamped": false,
-          "breadthPct": 66.7,
-          "avgDeliveryPct": 49.4,
+          "breadthPct": 100,
+          "avgDeliveryPct": 42,
           "rotationStatus": "NEUTRAL"
         },
         {
-          "sector": "IT Enabled Services",
-          "primaryChangePct": 0.85,
+          "sector": "Public Sector Bank",
+          "primaryChangePct": 2.28,
           "indexChangePct": null,
-          "universeAvgChangePct": 0.85,
+          "universeAvgChangePct": 2.28,
           "heavyweightDivergenceDamped": false,
-          "breadthPct": 50,
-          "avgDeliveryPct": 35.3,
-          "rotationStatus": "IMPROVING"
+          "breadthPct": 100,
+          "avgDeliveryPct": 34.8,
+          "rotationStatus": "NEUTRAL"
         }
       ],
       "laggingSectors": [
         {
+          "sector": "Auto Components & Equipments",
+          "primaryChangePct": -4.36,
+          "indexChangePct": null,
+          "universeAvgChangePct": -4.36,
+          "heavyweightDivergenceDamped": false,
+          "breadthPct": 68.4,
+          "avgDeliveryPct": 47.5,
+          "rotationStatus": "NEUTRAL"
+        },
+        {
           "sector": "Heavy Electrical Equipment",
-          "primaryChangePct": -4.78,
+          "primaryChangePct": -2.85,
           "indexChangePct": null,
-          "universeAvgChangePct": -4.78,
+          "universeAvgChangePct": -2.85,
           "heavyweightDivergenceDamped": false,
-          "breadthPct": 0,
-          "avgDeliveryPct": 44.2,
+          "breadthPct": 50,
+          "avgDeliveryPct": 40.9,
           "rotationStatus": "LAGGING"
         },
         {
-          "sector": "Consumer Services",
-          "primaryChangePct": -4.07,
+          "sector": "Consumer Durables",
+          "primaryChangePct": -2.84,
           "indexChangePct": null,
-          "universeAvgChangePct": -4.07,
+          "universeAvgChangePct": -2.84,
           "heavyweightDivergenceDamped": false,
-          "breadthPct": 16.7,
-          "avgDeliveryPct": 44.8,
+          "breadthPct": 30.8,
+          "avgDeliveryPct": 60.5,
           "rotationStatus": "LAGGING"
         },
         {
-          "sector": "Iron & Steel Products",
-          "primaryChangePct": -3.34,
+          "sector": "Investment Company",
+          "primaryChangePct": -2.83,
           "indexChangePct": null,
-          "universeAvgChangePct": -3.34,
-          "heavyweightDivergenceDamped": false,
-          "breadthPct": 0,
-          "avgDeliveryPct": 53.6,
-          "rotationStatus": "LAGGING"
-        },
-        {
-          "sector": "Personal Care",
-          "primaryChangePct": -3.32,
-          "indexChangePct": null,
-          "universeAvgChangePct": -3.32,
+          "universeAvgChangePct": -2.83,
           "heavyweightDivergenceDamped": false,
           "breadthPct": 33.3,
-          "avgDeliveryPct": 41.2,
-          "rotationStatus": "LAGGING"
+          "avgDeliveryPct": 46.7,
+          "rotationStatus": "LEADING"
         }
       ],
-      "announcementRiskCount": 27,
+      "announcementRiskCount": 26,
       "announcementRedFlags": [
         {
-          "symbol": "ANURAS",
-          "headline": "BULK SELL: JAINAM BROKING LIMITED ₹91.3 Cr",
-          "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+          "symbol": "ONIXSOLAR",
+          "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
+          "publishedAtUtc": "2026-12-22T10:00:00.000Z",
           "source": "BULK_BLOCK"
         },
         {
-          "symbol": "CROMPTON",
-          "headline": "BULK SELL: GRAVITON RESEARCH CAPITAL LLP ₹88.5 Cr",
-          "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+          "symbol": "AEROPLANE",
+          "headline": "BULK SELL: MANSUKH SECURITIES & FINANCE LIMITED ₹10.9 Cr",
+          "publishedAtUtc": "2026-12-22T10:00:00.000Z",
           "source": "BULK_BLOCK"
         },
         {
-          "symbol": "AGIIL",
-          "headline": "BULK SELL: ARIHANT CAPITAL MARKETS LIMITED ₹39.6 Cr",
-          "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+          "symbol": "ONIXSOLAR",
+          "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
+          "publishedAtUtc": "2026-12-22T10:00:00.000Z",
           "source": "BULK_BLOCK"
         },
         {
@@ -617,9 +639,9 @@
         }
       ],
       "findings": [
-        "Sector rotation feed: EOD_FALLBACK (as of 2026-12-22), covering 82 sector(s).",
+        "Sector rotation feed: EOD_FALLBACK (as of 2026-12-23), covering 82 sector(s).",
         "No heavyweight index divergence damping triggered in the active sector snapshot.",
-        "Announcement red-flag watch: 27 negative/risk alert filing(s) tracked from cached announcements."
+        "Announcement red-flag watch: 26 negative/risk alert filing(s) tracked from cached announcements."
       ],
       "rollingHistory": [
         {
@@ -642,23 +664,30 @@
           "heavyweightDampedCount": 0,
           "announcementRiskCount": 27,
           "topSector": "Investment Company"
+        },
+        {
+          "sessionDate": "2026-12-23",
+          "feedSource": "EOD_FALLBACK",
+          "heavyweightDampedCount": 0,
+          "announcementRiskCount": 26,
+          "topSector": "Electrodes & Refractories"
         }
       ]
     },
     "strategyDiscoveryDesk": {
       "department": "strategyDiscoveryDesk",
       "rulesVersion": 2,
-      "lastProcessedSessionDate": "2026-12-22",
-      "lastUpdatedUtc": "2026-12-22T13:37:01.362Z",
-      "sessionsProcessed": 3,
+      "lastProcessedSessionDate": "2026-12-23",
+      "lastUpdatedUtc": "2026-12-23T22:40:21.943Z",
+      "sessionsProcessed": 4,
       "activated": true,
       "activationReasons": [
         "Defensive regime active (CAUTION_50_PCT).",
-        "Primary setup failure rate elevated (70.3%)."
+        "Primary setup failure rate elevated (76.5%)."
       ],
       "marketRegime": "CAUTION_50_PCT",
-      "primarySetupSignalCount": 9,
-      "primaryFailureRatePct": 70.3,
+      "primarySetupSignalCount": 7,
+      "primaryFailureRatePct": 76.5,
       "proposedStrategies": [
         {
           "id": "HIGH_DELIVERY_ACCUMULATION",
@@ -688,101 +717,101 @@
           "t2HitCount": 0,
           "status": "INSUFFICIENT_DATA",
           "matchingSymbols": [],
-          "rationale": "9 outperforming sector(s) detected (Investment Company, IT Enabled Services, Aerospace & Defense), with 0 matching logbook rows."
+          "rationale": "20 outperforming sector(s) detected (Pharmaceuticals, E-Retail/ E-Commerce, Automobile and Auto Components), with 0 matching logbook rows."
         },
         {
           "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
           "name": "Volatility Contraction / Tight Base",
           "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
-          "sampleSize": 71,
-          "resolvedSampleSize": 6,
-          "winRatePct": 33.3,
-          "profitFactor": 1.12,
-          "avgReturnPct": 0.4,
-          "slHitRatePct": 66.7,
+          "sampleSize": 186,
+          "resolvedSampleSize": 4,
+          "winRatePct": 25,
+          "profitFactor": 0.87,
+          "avgReturnPct": -0.51,
+          "slHitRatePct": 75,
           "t2HitCount": 0,
           "ohlcVcpComparison": {
-            "zoneSpreadRuleCount": 26,
-            "zoneSpreadRuleResolved": 6,
-            "zoneSpreadRuleWinRatePct": 33.3,
-            "rangeRatioRuleCount": 7,
+            "zoneSpreadRuleCount": 22,
+            "zoneSpreadRuleResolved": 4,
+            "zoneSpreadRuleWinRatePct": 25,
+            "rangeRatioRuleCount": 6,
             "rangeRatioRuleResolved": 1,
             "rangeRatioRuleWinRatePct": null,
-            "rangeRatioNonNullCount": 26
+            "rangeRatioNonNullCount": 22
           },
           "status": "SHADOW_TESTING",
           "matchingSymbols": [
-            "PRIVISCL",
             "THELEELA",
+            "GHCL",
             "DELHIVERY",
-            "GUJENERGY",
             "AAREYDRUGS",
+            "EFCIL",
             "ICRA",
-            "KAPSTON",
-            "KAJARIACER"
+            "KAJARIACER",
+            "HATSUN"
           ],
-          "rationale": "2/6 hard-resolved wins (33.3%) across 71 tight-base setup(s)."
+          "rationale": "1/4 hard-resolved wins (25%) across 186 tight-base setup(s)."
         },
         {
           "id": "EMA44_PULLBACK_60D_DELIVERY",
           "name": "EMA44 Pullback + 5D Delivery Discipline",
           "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
-          "sampleSize": 63,
-          "resolvedSampleSize": 35,
-          "winRatePct": 28.6,
-          "profitFactor": 0.74,
-          "avgReturnPct": -0.81,
-          "slHitRatePct": 71.4,
-          "t2HitCount": 7,
+          "sampleSize": 55,
+          "resolvedSampleSize": 32,
+          "winRatePct": 25,
+          "profitFactor": 0.63,
+          "avgReturnPct": -1.19,
+          "slHitRatePct": 75,
+          "t2HitCount": 5,
           "status": "SHADOW_TESTING",
           "matchingSymbols": [
-            "RAINBOW",
-            "STARHEALTH",
+            "AMAGI",
+            "CLEANMAX",
+            "KOTAKBANK",
             "BBL",
+            "RAINBOW",
             "MANGLMCEM",
-            "TITAN",
             "TATACAP",
-            "SBIFUNDS",
-            "LENSKART"
+            "SBIFUNDS"
           ],
-          "rationale": "10/35 hard-resolved wins (28.6%) across 63 EMA44 pullback sample(s)."
+          "rationale": "8/32 hard-resolved wins (25%) across 55 EMA44 pullback sample(s)."
         },
         {
           "id": "VCP_CONTRACTION_RVOL",
           "name": "VCP Contraction + RVOL >= 1.5",
           "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
-          "sampleSize": 31,
-          "resolvedSampleSize": 13,
-          "winRatePct": 38.5,
-          "profitFactor": 1.01,
-          "avgReturnPct": 0.02,
-          "slHitRatePct": 61.5,
-          "t2HitCount": 2,
+          "sampleSize": 26,
+          "resolvedSampleSize": 9,
+          "winRatePct": 22.2,
+          "profitFactor": 0.5,
+          "avgReturnPct": -1.78,
+          "slHitRatePct": 77.8,
+          "t2HitCount": 1,
           "ohlcVcpComparison": {
-            "zoneSpreadRuleCount": 31,
-            "zoneSpreadRuleResolved": 13,
-            "zoneSpreadRuleWinRatePct": 38.5,
-            "rangeRatioRuleCount": 8,
-            "rangeRatioRuleResolved": 4,
-            "rangeRatioRuleWinRatePct": 25,
-            "rangeRatioNonNullCount": 32
+            "zoneSpreadRuleCount": 26,
+            "zoneSpreadRuleResolved": 9,
+            "zoneSpreadRuleWinRatePct": 22.2,
+            "rangeRatioRuleCount": 6,
+            "rangeRatioRuleResolved": 2,
+            "rangeRatioRuleWinRatePct": null,
+            "rangeRatioNonNullCount": 26
           },
           "status": "SHADOW_TESTING",
           "matchingSymbols": [
+            "AMAGI",
+            "CLEANMAX",
             "RAINBOW",
-            "PRIVISCL",
             "TATACAP",
             "LENSKART",
             "GLAXO",
-            "INDHOTEL",
-            "GILLETTE",
-            "CLEANMAX"
+            "PHOENIXLTD",
+            "INDHOTEL"
           ],
-          "rationale": "5/13 hard-resolved wins (38.5%) across 31 VCP+RVOL sample(s)."
+          "rationale": "2/9 hard-resolved wins (22.2%) across 26 VCP+RVOL sample(s)."
         }
       ],
       "findings": [
-        "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (70.3%).)",
+        "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (76.5%).)",
         "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 2 INSUFFICIENT_DATA."
       ],
       "rollingHistory": [
@@ -802,6 +831,13 @@
         },
         {
           "sessionDate": "2026-12-22",
+          "activated": true,
+          "candidateReadyCount": 0,
+          "shadowTestingCount": 3,
+          "insufficientDataCount": 2
+        },
+        {
+          "sessionDate": "2026-12-23",
           "activated": true,
           "candidateReadyCount": 0,
           "shadowTestingCount": 3,

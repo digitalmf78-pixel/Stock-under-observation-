@@ -1,30 +1,29 @@
 {
   "department": "radarLogbookDesk",
-  "lastProcessedSessionDate": "2026-12-22",
-  "lastUpdatedUtc": "2026-12-22T13:37:01.291Z",
-  "sessionsProcessed": 3,
-  "windowStartDate": "2026-12-01",
-  "windowEndDate": "2026-12-22",
-  "totalObservations21d": 151,
-  "observingCount": 6,
-  "triggeredCount": 103,
-  "newTransitionsTodayCount": 3,
+  "lastProcessedSessionDate": "2026-12-23",
+  "lastUpdatedUtc": "2026-12-23T22:40:21.884Z",
+  "sessionsProcessed": 4,
+  "windowStartDate": "2026-12-02",
+  "windowEndDate": "2026-12-23",
+  "totalObservations21d": 122,
+  "observingCount": 5,
+  "triggeredCount": 88,
+  "newTransitionsTodayCount": 2,
   "newTransitionSymbols": [
-    "MARICO",
-    "DELHIVERY",
-    "SKFINDUS"
+    "AMAGI",
+    "GHCL"
   ],
-  "t1HitCount": 19,
-  "t2HitCount": 12,
-  "slHitCount": 44,
-  "missedExpiredCount": 41,
+  "t1HitCount": 12,
+  "t2HitCount": 8,
+  "slHitCount": 38,
+  "missedExpiredCount": 28,
   "invalidatedCount": 1,
-  "triggeredWinRatePct": 37.86,
-  "avgTriggeredReturnPct": 0.12,
+  "triggeredWinRatePct": 42.05,
+  "avgTriggeredReturnPct": -0.23,
   "findings": [
-    "21-session logbook tracks 151 observation(s): 6 observing, 103 triggered, 41 missed/expired, 1 invalidated.",
-    "Outcomes: T1 hit 19, T2 hit 12, SL hit 44. Triggered win rate: 37.86%.",
-    "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-22: MARICO, DELHIVERY, SKFINDUS."
+    "21-session logbook tracks 122 observation(s): 5 observing, 88 triggered, 28 missed/expired, 1 invalidated.",
+    "Outcomes: T1 hit 12, T2 hit 8, SL hit 38. Triggered win rate: 42.05%.",
+    "New OBSERVING -> ENTRY_TRIGGERED transitions on 2026-12-23: AMAGI, GHCL."
   ],
   "rollingHistory": [
     {
@@ -56,6 +55,16 @@
       "t2HitCount": 12,
       "slHitCount": 44,
       "missedExpiredCount": 41
+    },
+    {
+      "sessionDate": "2026-12-23",
+      "observingCount": 5,
+      "triggeredCount": 88,
+      "newTransitionsTodayCount": 2,
+      "t1HitCount": 12,
+      "t2HitCount": 8,
+      "slHitCount": 38,
+      "missedExpiredCount": 28
     }
   ]
 }

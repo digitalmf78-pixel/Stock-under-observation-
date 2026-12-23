@@ -1,34 +1,34 @@
 {
   "department": "institutionalDesk",
-  "lastProcessedSessionDate": "2026-12-22",
-  "lastUpdatedUtc": "2026-12-22T13:37:01.302Z",
-  "sessionsProcessed": 3,
-  "footprintAsOfDate": "2026-12-22",
-  "footprintTotalAnalyzed": 717,
-  "earlyAccumulationCount": 15,
+  "lastProcessedSessionDate": "2026-12-23",
+  "lastUpdatedUtc": "2026-12-23T22:40:21.890Z",
+  "sessionsProcessed": 4,
+  "footprintAsOfDate": "2026-12-23",
+  "footprintTotalAnalyzed": 718,
+  "earlyAccumulationCount": 16,
   "confirmedSwingCount": 0,
-  "distributionTrapCount": 184,
-  "selectedFinalCount": 0,
-  "officialFundamentalsCount": 175,
-  "secondaryFundamentalsCount": 900,
-  "unverifiedFundamentalsCount": 1564,
-  "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-21 EOD Verified)",
-  "bulkDealCount30d": 3493,
-  "bulkDealTotal30d": 3493,
+  "distributionTrapCount": 167,
+  "selectedFinalCount": 3,
+  "officialFundamentalsCount": 174,
+  "secondaryFundamentalsCount": 913,
+  "unverifiedFundamentalsCount": 1553,
+  "bulkDealProvenance": "Bulk Deals: As of T-1 Close (2026-12-22 EOD Verified)",
+  "bulkDealCount30d": 3564,
+  "bulkDealTotal30d": 3564,
   "bulkDealIsTruncated": false,
-  "latestBulkDealDate": "2026-12-21",
-  "bulkBuyValueCr": 61525.09,
-  "bulkSellValueCr": 86033.9,
+  "latestBulkDealDate": "2026-12-22",
+  "bulkBuyValueCr": 61936.35,
+  "bulkSellValueCr": 86410.44,
   "fiiDiiStatus": "DATA NOT AVAILABLE",
   "fiiNetCr": null,
   "diiNetCr": null,
   "anomalies": [
-    "Elevated distribution traps: 184/717 analyzed stocks flagged."
+    "Elevated distribution traps: 167/718 analyzed stocks flagged."
   ],
   "findings": [
-    "Fundamental provenance: 175 official XBRL/BSE, 900 secondary Screener, 1564 unverified/blocked.",
-    "Bulk Deals: As of T-1 Close (2026-12-21 EOD Verified) · 3493 deal(s) (Buy ₹61525.09 Cr / Sell ₹86033.9 Cr).",
-    "Institutional Footprint (2026-12-22): 15 early accumulation, 0 confirmed swing, 184 distribution traps, 0 final allocated.",
+    "Fundamental provenance: 174 official XBRL/BSE, 913 secondary Screener, 1553 unverified/blocked.",
+    "Bulk Deals: As of T-1 Close (2026-12-22 EOD Verified) · 3564 deal(s) (Buy ₹61936.35 Cr / Sell ₹86410.44 Cr).",
+    "Institutional Footprint (2026-12-23): 16 early accumulation, 0 confirmed swing, 167 distribution traps, 3 final allocated.",
     "FII/DII flow status: DATA NOT AVAILABLE (FII UNAVAILABLE | DII UNAVAILABLE)."
   ],
   "rollingHistory": [
@@ -51,6 +51,13 @@
       "distributionTrapCount": 184,
       "confirmedSwingCount": 0,
       "bulkSellValueCr": 86033.9,
+      "fiiDiiStatus": "DATA NOT AVAILABLE"
+    },
+    {
+      "sessionDate": "2026-12-23",
+      "distributionTrapCount": 167,
+      "confirmedSwingCount": 0,
+      "bulkSellValueCr": 86410.44,
       "fiiDiiStatus": "DATA NOT AVAILABLE"
     }
   ]

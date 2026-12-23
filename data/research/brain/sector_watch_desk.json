@@ -1,114 +1,114 @@
 {
   "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-22",
-  "lastUpdatedUtc": "2026-12-22T13:37:01.306Z",
-  "sessionsProcessed": 3,
+  "lastProcessedSessionDate": "2026-12-23",
+  "lastUpdatedUtc": "2026-12-23T22:40:21.894Z",
+  "sessionsProcessed": 4,
   "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-22",
+  "feedAsOf": "2026-12-23",
   "heavyweightDampedCount": 0,
   "dampedSectors": [],
   "topSectors": [
     {
-      "sector": "Investment Company",
-      "primaryChangePct": 5.11,
+      "sector": "Electrodes & Refractories",
+      "primaryChangePct": 4.87,
       "indexChangePct": null,
-      "universeAvgChangePct": 5.11,
+      "universeAvgChangePct": 4.87,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 66.7,
-      "avgDeliveryPct": 39.4,
-      "rotationStatus": "LEADING"
+      "avgDeliveryPct": 33.6,
+      "rotationStatus": "NEUTRAL"
     },
     {
-      "sector": "Dairy Products",
-      "primaryChangePct": 2.14,
+      "sector": "Industrial Minerals",
+      "primaryChangePct": 2.68,
       "indexChangePct": null,
-      "universeAvgChangePct": 2.14,
+      "universeAvgChangePct": 2.68,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 60,
-      "avgDeliveryPct": 45.7,
+      "breadthPct": 100,
+      "avgDeliveryPct": 41.2,
       "rotationStatus": "NEUTRAL"
     },
     {
       "sector": "Breweries & Distilleries",
-      "primaryChangePct": 1.05,
+      "primaryChangePct": 2.51,
       "indexChangePct": null,
-      "universeAvgChangePct": 1.05,
+      "universeAvgChangePct": 2.51,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 49.4,
+      "breadthPct": 100,
+      "avgDeliveryPct": 42,
       "rotationStatus": "NEUTRAL"
     },
     {
-      "sector": "IT Enabled Services",
-      "primaryChangePct": 0.85,
+      "sector": "Public Sector Bank",
+      "primaryChangePct": 2.28,
       "indexChangePct": null,
-      "universeAvgChangePct": 0.85,
+      "universeAvgChangePct": 2.28,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 50,
-      "avgDeliveryPct": 35.3,
-      "rotationStatus": "IMPROVING"
+      "breadthPct": 100,
+      "avgDeliveryPct": 34.8,
+      "rotationStatus": "NEUTRAL"
     }
   ],
   "laggingSectors": [
     {
+      "sector": "Auto Components & Equipments",
+      "primaryChangePct": -4.36,
+      "indexChangePct": null,
+      "universeAvgChangePct": -4.36,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 68.4,
+      "avgDeliveryPct": 47.5,
+      "rotationStatus": "NEUTRAL"
+    },
+    {
       "sector": "Heavy Electrical Equipment",
-      "primaryChangePct": -4.78,
+      "primaryChangePct": -2.85,
       "indexChangePct": null,
-      "universeAvgChangePct": -4.78,
+      "universeAvgChangePct": -2.85,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 44.2,
+      "breadthPct": 50,
+      "avgDeliveryPct": 40.9,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Consumer Services",
-      "primaryChangePct": -4.07,
+      "sector": "Consumer Durables",
+      "primaryChangePct": -2.84,
       "indexChangePct": null,
-      "universeAvgChangePct": -4.07,
+      "universeAvgChangePct": -2.84,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 16.7,
-      "avgDeliveryPct": 44.8,
+      "breadthPct": 30.8,
+      "avgDeliveryPct": 60.5,
       "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Iron & Steel Products",
-      "primaryChangePct": -3.34,
+      "sector": "Investment Company",
+      "primaryChangePct": -2.83,
       "indexChangePct": null,
-      "universeAvgChangePct": -3.34,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 53.6,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Personal Care",
-      "primaryChangePct": -3.32,
-      "indexChangePct": null,
-      "universeAvgChangePct": -3.32,
+      "universeAvgChangePct": -2.83,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 33.3,
-      "avgDeliveryPct": 41.2,
-      "rotationStatus": "LAGGING"
+      "avgDeliveryPct": 46.7,
+      "rotationStatus": "LEADING"
     }
   ],
-  "announcementRiskCount": 27,
+  "announcementRiskCount": 26,
   "announcementRedFlags": [
     {
-      "symbol": "ANURAS",
-      "headline": "BULK SELL: JAINAM BROKING LIMITED ₹91.3 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
+      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
       "source": "BULK_BLOCK"
     },
     {
-      "symbol": "CROMPTON",
-      "headline": "BULK SELL: GRAVITON RESEARCH CAPITAL LLP ₹88.5 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "symbol": "AEROPLANE",
+      "headline": "BULK SELL: MANSUKH SECURITIES & FINANCE LIMITED ₹10.9 Cr",
+      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
       "source": "BULK_BLOCK"
     },
     {
-      "symbol": "AGIIL",
-      "headline": "BULK SELL: ARIHANT CAPITAL MARKETS LIMITED ₹39.6 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
+      "symbol": "ONIXSOLAR",
+      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
+      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
       "source": "BULK_BLOCK"
     },
     {
@@ -131,9 +131,9 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-22), covering 82 sector(s).",
+    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-23), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement red-flag watch: 27 negative/risk alert filing(s) tracked from cached announcements."
+    "Announcement red-flag watch: 26 negative/risk alert filing(s) tracked from cached announcements."
   ],
   "rollingHistory": [
     {
@@ -156,6 +156,13 @@
       "heavyweightDampedCount": 0,
       "announcementRiskCount": 27,
       "topSector": "Investment Company"
+    },
+    {
+      "sessionDate": "2026-12-23",
+      "feedSource": "EOD_FALLBACK",
+      "heavyweightDampedCount": 0,
+      "announcementRiskCount": 26,
+      "topSector": "Electrodes & Refractories"
     }
   ]
 }
