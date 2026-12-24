@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import {
   buildReverseBseScripMap,
   filterDealsWithin30Days,
@@ -15,6 +15,12 @@ import {
   resolveBotScoringVerdict,
 } from './swingBotEngine.ts';
 import type { BulkBlockDealItem } from '../src/types/trading.ts';
+
+// The November fixtures exercise a rolling window anchored to the current IST date.
+test.beforeEach(() => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-24T08:00:00Z') });
+});
+test.afterEach(() => mock.timers.reset());
 
 test('parseNseDealDateToIso normalizes DD-MMM-YYYY, DD-MMM-YY, DD/MM/YYYY, YYYY-MM-DD and rejects invalid dates', () => {
   assert.equal(parseNseDealDateToIso('\uFEFF23-NOV-2026'), '2026-11-23');
