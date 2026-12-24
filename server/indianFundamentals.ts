@@ -496,7 +496,9 @@ export async function saveIndianFundamentalsEntry(
         entry.source = entry.sources.join(' + ');
       }
     }
-    if (sameBasis && previous.quarterlyHistory?.length) {
+    const replacedMixedHistory = entry.reportingBasis === 'STANDALONE' && entry.quarterlyHistory?.length &&
+      previous?.sourceUrl?.endsWith('/consolidated/') && entry.sourceUrl !== previous.sourceUrl;
+    if (sameBasis && previous.quarterlyHistory?.length && !replacedMixedHistory) {
       const history = new Map(previous.quarterlyHistory
         .filter(q => !q.basis || q.basis === entry.reportingBasis)
         .map(q => [q.period, q]));
@@ -862,7 +864,7 @@ export function screenerEpsWindow(html: string, basis: FundamentalReportingBasis
   return { history: [...byDate.values()], current, prior: ttm(4), priorEnd: quarterEnd(4), trailingPE };
 }
 
-export async function fetchScreenerFullData(symbol: string): Promise<Partial<IndianFundamentalsPayload> | null> {
+export async function fetchScreenerFullData(symbol: string, standaloneOnly = false): Promise<Partial<IndianFundamentalsPayload> | null> {
   const sym = symbol.trim().toUpperCase();
   const attempts: Array<{ url: string; consolidated: boolean }> = [
     { url: `https://www.screener.in/company/${encodeURIComponent(sym)}/consolidated/`, consolidated: true },
@@ -876,6 +878,7 @@ export async function fetchScreenerFullData(symbol: string): Promise<Partial<Ind
   let qtrTable: ParsedScreenerTable | null = null;
 
   for (const att of attempts) {
+    if (standaloneOnly && att.consolidated) continue;
     try {
       const res = await rateLimitedScreenerFetch(
         att.url,
@@ -891,6 +894,11 @@ export async function fetchScreenerFullData(symbol: string): Promise<Partial<Ind
       if (resolvedUrl.includes('/login') || resolvedUrl.includes('/register')) continue;
       const body = await res.text();
       if (body.includes('/accounts/login') && !body.includes('id="top-ratios"')) continue;
+      if (standaloneOnly) {
+        const section = body.match(/<section\b[^>]*\bid=["']quarters["'][^>]*>[\s\S]*?<\/section>/i)?.[0] ?? '';
+        const heading = cleanHtmlText(section.split(/<table\b/i)[0]);
+        if (resolvedUrl !== att.url.toLowerCase() || !/\bStandalone\s+Figures\s+in\s+Rs\.?\s+Crores/i.test(heading)) continue;
+      }
       const testPl = parseScreenerSectionTable(body, 'profit-loss');
       const testQtr = parseScreenerSectionTable(body, 'quarters');
       const hasPlData = Boolean(
@@ -1258,6 +1266,12 @@ export async function fetchScreenerFullData(symbol: string): Promise<Partial<Ind
   }
   if (epsTtmPrev === null && annualYears.length >= 2) {
     epsTtmPrev = annualYears[1].dilutedEps ?? null;
+  }
+
+  if (standaloneOnly) {
+    const window = screenerEpsWindow(html, 'STANDALONE', epsCurrPeriod);
+    epsTtmCurr = window?.current ?? null;
+    epsTtmPrev = window?.prior ?? null;
   }
 
   // Latest Balance Sheet D/E (prefer Sep/latest BS column if newer than Mar; treat all-blank cells as null)
@@ -2121,26 +2135,39 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   // belonging to this symbol and the exact reporting quarter.
   const symbol = xml.match(/<(?:in-capmkt|in-bse-fin|in-ind-as):Symbol\s[^>]*>\s*([^<]+?)\s*</i)?.[1];
   if (symbol && symbol.toUpperCase() !== filing.symbol.trim().toUpperCase()) return null;
-  const quarterValue = (facts: RegExp): number | null => {
+  const quarterValue = (tag: string): number | null => {
+    const facts = new RegExp(`<(?:in-capmkt|in-bse-fin|in-ind-as):${tag}(?=\\s)([^>]*?)(?:\\s*\\/>|>([^<]*)<\\/(?:in-capmkt|in-bse-fin|in-ind-as):${tag}>)`, 'g');
     const values = new Set<number>();
     for (const [, attrs, raw] of xml.matchAll(facts)) {
       if (attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] !== currQtr?.id) continue;
       const unit = units.get(attrs.match(/\bunitRef=["']([^"']+)["']/)?.[1] ?? '');
       if (unit !== 'iso4217:INR') return null;
-      const value = parseXbrlFactValue(attrs, raw);
+      const value = parseXbrlFactValue(attrs, raw ?? '');
       if (value === null) return null;
       values.add(value);
     }
     return values.size === 1 ? [...values][0] : null;
   };
   const quarter = currQtr && symbol && currQtr.end === filing.financialPeriodEnd ? {
-    revenue: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):RevenueFromOperations(?=\s)([^>]*)>([^<]*)</g),
-    profit: quarterValue(/<(?:in-capmkt|in-bse-fin|in-ind-as):ProfitLossForPeriod(?=\s)([^>]*)>([^<]*)</g),
+    revenue: quarterValue('RevenueFromOperations'),
+    profit: quarterValue('ProfitLossForPeriod'),
   } : undefined;
 
   const natureMatch = xml.match(
     /<(?:in-capmkt|in-bse-fin|in-ind-as):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
   )?.[1]?.toLowerCase();
+  // Insurance Ind AS reports disclose share capital and other equity alongside
+  // quarterly PAT. Use the existing annualized ROE formula only when both
+  // components reconcile to the same quarter's reported shareholder equity.
+  if (roePct === null && quarter?.profit != null && /^(consolidated|standalone)$/i.test(natureMatch?.trim() ?? '') &&
+      verifiedArchive(filing, toIstDateIso())) {
+    const capital = quarterValue('EquityShareCapitalFinancialResults');
+    const other = quarterValue('OtherEquityFinancialResults');
+    const equity = quarterValue('EquityFinancialResults');
+    if (capital !== null && capital > 0 && other !== null && equity !== null && equity > 0 && capital + other === equity) {
+      roePct = Number((quarter.profit * 400 / equity).toFixed(2));
+    }
+  }
   let derivedDebtToEquity = false;
   if ((rawDe === null || rawDe === 0) && symbol && /^(consolidated|standalone)$/i.test(natureMatch?.trim() ?? '') &&
       currQtr && periodEnd === filing.financialPeriodEnd && verifiedArchive(filing, toIstDateIso())) {
@@ -2367,8 +2394,13 @@ export async function fetchTrustedIndianFundamentals(
     ? mapped : await fetchScreenerFullData(sym).catch(() => null);
   const desiredBasis: FundamentalReportingBasis = officialBasis !== 'UNKNOWN'
     ? officialBasis : xbrl?.basis || 'UNKNOWN';
-  const scr = desiredBasis === 'UNKNOWN' || secondary?.reportingBasis === desiredBasis
+  let scr = desiredBasis === 'UNKNOWN' || secondary?.reportingBasis === desiredBasis
     ? secondary : null;
+  // Older (S) columns on a consolidated page can label the whole payload standalone.
+  // Resolve that ambiguity by loading the company's actual standalone statement.
+  if (scr?.reportingBasis === 'STANDALONE' && scr.sourceUrl?.endsWith('/consolidated/')) {
+    scr = await fetchScreenerFullData(sym, true).catch(() => null);
+  }
 
   if (!scr && !xbrl && !bse) {
     if (existing) {
