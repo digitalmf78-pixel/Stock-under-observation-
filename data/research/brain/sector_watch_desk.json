@@ -1,94 +1,94 @@
 {
   "department": "sectorWatchDesk",
-  "lastProcessedSessionDate": "2026-12-23",
-  "lastUpdatedUtc": "2026-12-23T22:40:21.894Z",
-  "sessionsProcessed": 4,
+  "lastProcessedSessionDate": "2026-12-24",
+  "lastUpdatedUtc": "2026-12-24T22:33:45.487Z",
+  "sessionsProcessed": 5,
   "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-23",
+  "feedAsOf": "2026-12-24",
   "heavyweightDampedCount": 0,
   "dampedSectors": [],
   "topSectors": [
     {
-      "sector": "Electrodes & Refractories",
-      "primaryChangePct": 4.87,
+      "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
+      "primaryChangePct": 2.75,
       "indexChangePct": null,
-      "universeAvgChangePct": 4.87,
+      "universeAvgChangePct": 2.75,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 57.6,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "Trading & Distributors",
+      "primaryChangePct": 2.71,
+      "indexChangePct": null,
+      "universeAvgChangePct": 2.71,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 100,
+      "avgDeliveryPct": 35.4,
+      "rotationStatus": "NEUTRAL"
+    },
+    {
+      "sector": "Private Sector Bank",
+      "primaryChangePct": 1.44,
+      "indexChangePct": null,
+      "universeAvgChangePct": 1.44,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 42.9,
+      "avgDeliveryPct": 44.3,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "Consumer Services",
+      "primaryChangePct": 1.21,
+      "indexChangePct": null,
+      "universeAvgChangePct": 1.21,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 66.7,
-      "avgDeliveryPct": 33.6,
-      "rotationStatus": "NEUTRAL"
-    },
-    {
-      "sector": "Industrial Minerals",
-      "primaryChangePct": 2.68,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.68,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 100,
-      "avgDeliveryPct": 41.2,
-      "rotationStatus": "NEUTRAL"
-    },
-    {
-      "sector": "Breweries & Distilleries",
-      "primaryChangePct": 2.51,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.51,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 100,
-      "avgDeliveryPct": 42,
-      "rotationStatus": "NEUTRAL"
-    },
-    {
-      "sector": "Public Sector Bank",
-      "primaryChangePct": 2.28,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.28,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 100,
-      "avgDeliveryPct": 34.8,
+      "avgDeliveryPct": 47,
       "rotationStatus": "NEUTRAL"
     }
   ],
   "laggingSectors": [
     {
-      "sector": "Auto Components & Equipments",
-      "primaryChangePct": -4.36,
+      "sector": "Financial Technology (Fintech)",
+      "primaryChangePct": -3.85,
       "indexChangePct": null,
-      "universeAvgChangePct": -4.36,
+      "universeAvgChangePct": -3.85,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 68.4,
-      "avgDeliveryPct": 47.5,
-      "rotationStatus": "NEUTRAL"
+      "breadthPct": 0,
+      "avgDeliveryPct": 46,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "IT Enabled Services",
+      "primaryChangePct": -2.88,
+      "indexChangePct": null,
+      "universeAvgChangePct": -2.88,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 0,
+      "avgDeliveryPct": 50.1,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Software Products",
+      "primaryChangePct": -2.56,
+      "indexChangePct": null,
+      "universeAvgChangePct": -2.56,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 63.6,
+      "rotationStatus": "LAGGING"
     },
     {
       "sector": "Heavy Electrical Equipment",
-      "primaryChangePct": -2.85,
+      "primaryChangePct": -2.37,
       "indexChangePct": null,
-      "universeAvgChangePct": -2.85,
+      "universeAvgChangePct": -2.37,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 50,
-      "avgDeliveryPct": 40.9,
+      "breadthPct": 0,
+      "avgDeliveryPct": 45.9,
       "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Consumer Durables",
-      "primaryChangePct": -2.84,
-      "indexChangePct": null,
-      "universeAvgChangePct": -2.84,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 30.8,
-      "avgDeliveryPct": 60.5,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Investment Company",
-      "primaryChangePct": -2.83,
-      "indexChangePct": null,
-      "universeAvgChangePct": -2.83,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 46.7,
-      "rotationStatus": "LEADING"
     }
   ],
   "announcementRiskCount": 26,
@@ -131,7 +131,7 @@
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-23), covering 82 sector(s).",
+    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-24), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
     "Announcement red-flag watch: 26 negative/risk alert filing(s) tracked from cached announcements."
   ],
@@ -163,6 +163,13 @@
       "heavyweightDampedCount": 0,
       "announcementRiskCount": 26,
       "topSector": "Electrodes & Refractories"
+    },
+    {
+      "sessionDate": "2026-12-24",
+      "feedSource": "EOD_FALLBACK",
+      "heavyweightDampedCount": 0,
+      "announcementRiskCount": 26,
+      "topSector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)"
     }
   ]
 }

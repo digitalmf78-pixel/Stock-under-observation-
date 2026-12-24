@@ -1,17 +1,17 @@
 {
   "department": "strategyDiscoveryDesk",
   "rulesVersion": 2,
-  "lastProcessedSessionDate": "2026-12-23",
-  "lastUpdatedUtc": "2026-12-23T22:40:21.943Z",
-  "sessionsProcessed": 4,
+  "lastProcessedSessionDate": "2026-12-24",
+  "lastUpdatedUtc": "2026-12-24T22:33:45.518Z",
+  "sessionsProcessed": 5,
   "activated": true,
   "activationReasons": [
     "Defensive regime active (CAUTION_50_PCT).",
-    "Primary setup failure rate elevated (76.5%)."
+    "Primary setup failure rate elevated (79.5%)."
   ],
   "marketRegime": "CAUTION_50_PCT",
-  "primarySetupSignalCount": 7,
-  "primaryFailureRatePct": 76.5,
+  "primarySetupSignalCount": 5,
+  "primaryFailureRatePct": 79.5,
   "proposedStrategies": [
     {
       "id": "HIGH_DELIVERY_ACCUMULATION",
@@ -41,84 +41,84 @@
       "t2HitCount": 0,
       "status": "INSUFFICIENT_DATA",
       "matchingSymbols": [],
-      "rationale": "20 outperforming sector(s) detected (Pharmaceuticals, E-Retail/ E-Commerce, Automobile and Auto Components), with 0 matching logbook rows."
+      "rationale": "7 outperforming sector(s) detected (Trading & Distributors, Consumer Services, Industrial Minerals), with 0 matching logbook rows."
     },
     {
       "id": "VOLATILITY_CONTRACTION_TIGHT_BASE",
       "name": "Volatility Contraction / Tight Base",
       "ruleSummary": "Entry zone range <=3.5% or MA-proximal pullback contraction waiting for trigger",
-      "sampleSize": 186,
-      "resolvedSampleSize": 4,
-      "winRatePct": 25,
-      "profitFactor": 0.87,
-      "avgReturnPct": -0.51,
-      "slHitRatePct": 75,
+      "sampleSize": 98,
+      "resolvedSampleSize": 3,
+      "winRatePct": 0,
+      "profitFactor": 0,
+      "avgReturnPct": -3.94,
+      "slHitRatePct": 100,
       "t2HitCount": 0,
       "ohlcVcpComparison": {
-        "zoneSpreadRuleCount": 22,
-        "zoneSpreadRuleResolved": 4,
-        "zoneSpreadRuleWinRatePct": 25,
-        "rangeRatioRuleCount": 6,
-        "rangeRatioRuleResolved": 1,
+        "zoneSpreadRuleCount": 19,
+        "zoneSpreadRuleResolved": 3,
+        "zoneSpreadRuleWinRatePct": 0,
+        "rangeRatioRuleCount": 5,
+        "rangeRatioRuleResolved": 0,
         "rangeRatioRuleWinRatePct": null,
-        "rangeRatioNonNullCount": 22
+        "rangeRatioNonNullCount": 19
       },
       "status": "SHADOW_TESTING",
       "matchingSymbols": [
-        "THELEELA",
-        "GHCL",
         "DELHIVERY",
         "AAREYDRUGS",
         "EFCIL",
         "ICRA",
+        "RAMCOIND",
         "KAJARIACER",
-        "HATSUN"
+        "INDGN",
+        "RUNWALENTR"
       ],
-      "rationale": "1/4 hard-resolved wins (25%) across 186 tight-base setup(s)."
+      "rationale": "0/3 hard-resolved wins (0%) across 98 tight-base setup(s)."
     },
     {
       "id": "EMA44_PULLBACK_60D_DELIVERY",
       "name": "EMA44 Pullback + 5D Delivery Discipline",
       "ruleSummary": "PIT entryTriggerPrice (fallback detectClosePrice) within -2%/+6% of EMA44 + 5D delivery pass (A/B or >=55%)",
-      "sampleSize": 55,
-      "resolvedSampleSize": 32,
-      "winRatePct": 25,
+      "sampleSize": 47,
+      "resolvedSampleSize": 30,
+      "winRatePct": 23.3,
       "profitFactor": 0.63,
       "avgReturnPct": -1.19,
-      "slHitRatePct": 75,
-      "t2HitCount": 5,
+      "slHitRatePct": 76.7,
+      "t2HitCount": 3,
       "status": "SHADOW_TESTING",
       "matchingSymbols": [
-        "AMAGI",
         "CLEANMAX",
         "KOTAKBANK",
         "BBL",
         "RAINBOW",
         "MANGLMCEM",
         "TATACAP",
+        "GHCL",
         "SBIFUNDS"
       ],
-      "rationale": "8/32 hard-resolved wins (25%) across 55 EMA44 pullback sample(s)."
+      "rationale": "7/30 hard-resolved wins (23.3%) across 47 EMA44 pullback sample(s)."
     },
     {
       "id": "VCP_CONTRACTION_RVOL",
       "name": "VCP Contraction + RVOL >= 1.5",
       "ruleSummary": "Compressed range (<=3.5% zone or pullback contraction) + RVOL >= 1.5 + liquidity pass",
-      "sampleSize": 26,
+      "sampleSize": 23,
       "resolvedSampleSize": 9,
-      "winRatePct": 22.2,
-      "profitFactor": 0.5,
-      "avgReturnPct": -1.78,
-      "slHitRatePct": 77.8,
+      "winRatePct": 33.3,
+      "profitFactor": 0.89,
+      "avgReturnPct": -0.31,
+      "slHitRatePct": 66.7,
       "t2HitCount": 1,
       "ohlcVcpComparison": {
-        "zoneSpreadRuleCount": 26,
+        "zoneSpreadRuleCount": 23,
         "zoneSpreadRuleResolved": 9,
-        "zoneSpreadRuleWinRatePct": 22.2,
-        "rangeRatioRuleCount": 6,
+        "zoneSpreadRuleWinRatePct": 33.3,
+        "rangeRatioRuleCount": 5,
         "rangeRatioRuleResolved": 2,
         "rangeRatioRuleWinRatePct": null,
-        "rangeRatioNonNullCount": 26
+        "rangeRatioNonNullCount": 23
       },
       "status": "SHADOW_TESTING",
       "matchingSymbols": [
@@ -126,16 +126,16 @@
         "CLEANMAX",
         "RAINBOW",
         "TATACAP",
+        "GHCL",
         "LENSKART",
         "GLAXO",
-        "PHOENIXLTD",
-        "INDHOTEL"
+        "PHOENIXLTD"
       ],
-      "rationale": "2/9 hard-resolved wins (22.2%) across 26 VCP+RVOL sample(s)."
+      "rationale": "3/9 hard-resolved wins (33.3%) across 23 VCP+RVOL sample(s)."
     }
   ],
   "findings": [
-    "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (76.5%).)",
+    "Strategy Discovery Lab ACTIVE (Defensive regime active (CAUTION_50_PCT). Primary setup failure rate elevated (79.5%).)",
     "Evaluated 5 deterministic hypotheses: 0 CANDIDATE_READY, 3 SHADOW_TESTING, 2 INSUFFICIENT_DATA."
   ],
   "rollingHistory": [
@@ -162,6 +162,13 @@
     },
     {
       "sessionDate": "2026-12-23",
+      "activated": true,
+      "candidateReadyCount": 0,
+      "shadowTestingCount": 3,
+      "insufficientDataCount": 2
+    },
+    {
+      "sessionDate": "2026-12-24",
       "activated": true,
       "candidateReadyCount": 0,
       "shadowTestingCount": 3,
