@@ -496,3 +496,26 @@ test('quarterly ROE fallback needs reconciled same-context INR equity and quarte
     assert.equal((await read())?.roePct, null);
   }
 });
+
+test('consolidated banking quarters reconcile interest income and identify group PAT', async t => {
+  const f = (tag: string, value: number, ctx = 'Q') =>
+    `<in-capmkt:${tag} contextRef="${ctx}" unitRef="INR">${value}</in-capmkt:${tag}>`;
+  const context = '<xbrli:context id="Q"><xbrli:period><xbrli:startDate>2024-07-01</xbrli:startDate><xbrli:endDate>2024-09-30</xbrli:endDate></xbrli:period></xbrli:context>';
+  const total = f('Income', 140);
+  const groupProfit = f('ProfitLossAfterTaxesMinorityInterestAndShareOfProfitLossOfAssociates', 15);
+  const xml = '<xbrli:xbrl>' + context + '<xbrli:unit id="INR"><xbrli:measure>iso4217:INR</xbrli:measure></xbrli:unit>' +
+    '<in-capmkt:Symbol contextRef="Q">TEST</in-capmkt:Symbol><in-capmkt:NatureOfReportStandaloneConsolidated contextRef="Q">Consolidated</in-capmkt:NatureOfReportStandaloneConsolidated>' +
+    f('InterestEarned', 100) + f('OtherIncome', 40) + total + f('ProfitLossForThePeriod', 14) + groupProfit + '</xbrli:xbrl>';
+  let body = xml;
+  t.mock.method(globalThis, 'fetch', async () => new Response(body));
+  const read = async () => (await fetchAndParseNseXbrl({ symbol: 'TEST', financialPeriodEnd: '2024-09-30', publicationDate: '2024-10-25',
+    publicationDateStatus: 'VERIFIED', filingDescription: 'Consolidated', officialFilingUrl: 'https://nsearchives.nseindia.in/corporate/xbrl/INTEGRATED_FILING_BANKING_1.xml',
+    officialSource: 'NSE', retrievedAtUtc: '2024-10-26T00:00:00Z' }))?.quarter;
+  assert.deepEqual(await read(), { banking: true, revenue: 100, profit: 15 });
+  body = xml.replace(total, f('Income', 141));
+  assert.equal((await read())?.revenue, null);
+  body = xml.replace(groupProfit, groupProfit.replace('unitRef="INR"', 'unitRef="USD"'));
+  assert.equal((await read())?.profit, null);
+  body = xml.replace(context, context.replace('2024-07-01', '2024-04-01'));
+  assert.equal(await read(), undefined);
+});

@@ -127,7 +127,7 @@ export interface IndianFundamentalsPayload {
 
 export interface ParsedXbrlMetrics {
   derivedDebtToEquity?: boolean;
-  quarter?: { revenue: number | null; profit: number | null };
+  quarter?: { revenue: number | null; profit: number | null; banking?: true };
   revenueComparisonUrl?: string;
   profitComparisonUrl?: string;
   annual?: { derivedRoce?: boolean; rocePct: number | null; operatingCashFlowInr: number | null };
@@ -2135,11 +2135,12 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   // belonging to this symbol and the exact reporting quarter.
   const symbol = xml.match(/<(?:in-capmkt|in-bse-fin|in-ind-as):Symbol\s[^>]*>\s*([^<]+?)\s*</i)?.[1];
   if (symbol && symbol.toUpperCase() !== filing.symbol.trim().toUpperCase()) return null;
-  const quarterValue = (tag: string): number | null => {
+  const quarterValue = (tag: string, contextId = currQtr?.id): number | null => {
+    if (!contextId) return null;
     const facts = new RegExp(`<(?:in-capmkt|in-bse-fin|in-ind-as):${tag}(?=\\s)([^>]*?)(?:\\s*\\/>|>([^<]*)<\\/(?:in-capmkt|in-bse-fin|in-ind-as):${tag}>)`, 'g');
     const values = new Set<number>();
     for (const [, attrs, raw] of xml.matchAll(facts)) {
-      if (attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] !== currQtr?.id) continue;
+      if (attrs.match(/\bcontextRef=["']([^"']+)["']/)?.[1] !== contextId) continue;
       const unit = units.get(attrs.match(/\bunitRef=["']([^"']+)["']/)?.[1] ?? '');
       if (unit !== 'iso4217:INR') return null;
       const value = parseXbrlFactValue(attrs, raw ?? '');
@@ -2148,7 +2149,7 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
     }
     return values.size === 1 ? [...values][0] : null;
   };
-  const quarter = currQtr && symbol && currQtr.end === filing.financialPeriodEnd ? {
+  let quarter: ParsedXbrlMetrics['quarter'] = currQtr && symbol && currQtr.end === filing.financialPeriodEnd ? {
     revenue: quarterValue('RevenueFromOperations'),
     profit: quarterValue('ProfitLossForPeriod'),
   } : undefined;
@@ -2156,6 +2157,24 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
   const natureMatch = xml.match(
     /<(?:in-capmkt|in-bse-fin|in-ind-as):NatureOfReportStandaloneConsolidated[^>]*>([^<]+)</i
   )?.[1]?.toLowerCase();
+  if (symbol && natureMatch?.trim() === 'consolidated' && /^\d{4}-(03-31|06-30|09-30|12-31)$/.test(filing.financialPeriodEnd) &&
+      /\/INTEGRATED_FILING_BANKING_/i.test(filing.officialFilingUrl) && verifiedArchive(filing, toIstDateIso())) {
+    const end = new Date(filing.financialPeriodEnd + 'T00:00:00Z');
+    const start = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - 2, 1)).toISOString().slice(0, 10);
+    const spans = [...contexts.values()].filter(c => c.start === start && c.end === filing.financialPeriodEnd);
+    if (spans.length === 1) {
+      const id = spans[0].id;
+      const interest = quarterValue('InterestEarned', id);
+      const other = quarterValue('OtherIncome', id);
+      const total = quarterValue('Income', id);
+      quarter = {
+        // Bank revenue in the quarterly scanner series is interest earned.
+        revenue: interest !== null && other !== null && total !== null && interest + other === total ? interest : null,
+        profit: quarterValue('ProfitLossAfterTaxesMinorityInterestAndShareOfProfitLossOfAssociates', id),
+        banking: true,
+      };
+    }
+  }
   // Insurance Ind AS reports disclose share capital and other equity alongside
   // quarterly PAT. Use the existing annualized ROE formula only when both
   // components reconcile to the same quarter's reported shareholder equity.
@@ -2254,7 +2273,8 @@ export async function withPriorYearQuarter(
   ))[0];
   if (!prior) return current;
   const prev = await fetchAndParseNseXbrl(prior).catch(() => null);
-  if (!prev?.quarter || prev.periodEnd !== priorEnd || prev.basis !== current.basis) return current;
+  if (!prev?.quarter || prev.periodEnd !== priorEnd || prev.basis !== current.basis ||
+      prev.quarter.banking !== current.quarter.banking) return current;
   const result = { ...current };
   if (result.revenueGrowthPct === null && prev.quarter.revenue !== null && prev.quarter.revenue > 0) {
     result.revenueGrowthPct = computeYoYPct(current.quarter.revenue, prev.quarter.revenue);
@@ -2599,7 +2619,7 @@ export async function fetchTrustedIndianFundamentals(
       filingReference: chosenFiling.filingDescription || chosenFiling.officialSource,
       units: '%',
       basis: xbrl.basis,
-      calculationBasis: `NSE XBRL YoY Quarterly Revenue Growth (${xbrlPeriod})` +
+      calculationBasis: `NSE XBRL YoY Quarterly ${xbrl.quarter?.banking ? 'Interest Earned' : 'Revenue'} Growth (${xbrlPeriod})` +
         (xbrl.revenueComparisonUrl ? ` vs ${xbrl.revenueComparisonUrl}` : ''),
     };
   }
