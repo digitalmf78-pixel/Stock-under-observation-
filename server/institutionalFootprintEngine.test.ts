@@ -724,7 +724,7 @@ test('Institutional Footprint fails closed when EOD volume or delivery evidence 
   assert.match(accumulation.rationale, /Insufficient history/);
 });
 
-test('Structural swing-low stop can size a higher-priced share without a false ₹25,000 per-position cap', () => {
+test('High-priced share exceeding ₹25,000 per-slot cap sizes to 0 (no forced single-share floor)', () => {
   const history = generateMockHistory(70, 30000, 20);
   const sessions = history.map((bar) => bar.date);
   const rec = evaluateInstitutionalFootprintRecord({
@@ -740,14 +740,41 @@ test('Structural swing-low stop can size a higher-priced share without a false �
 
   assert.ok(rec);
   if (!rec) return;
-  assert.ok(rec.positionQuantity > 0);
-  assert.ok(rec.estimatedCapitalRequired > 25000);
-  assert.ok(rec.positionQuantity * (rec.recommendedEntryZone.high - rec.stopLoss) <= 1000);
-  assert.ok(rec.target1 >= rec.recommendedEntryZone.high);
+  assert.equal(rec.positionQuantity, 0);
+  assert.equal(rec.estimatedCapitalRequired, 0);
   assert.ok(rec.target2 > rec.target1);
 });
 
-test('Final Footprint allocation respects ₹1 lakh total capital and max four positions', () => {
+test('Circuit-locked latest session (high === low) triggers hard risk veto', () => {
+  const history = generateMockHistory(70, 200, 15);
+  const last = history[history.length - 1];
+  history[history.length - 1] = {
+    ...last,
+    open: last.close,
+    high: last.close,
+    low: last.close,
+  };
+  const sessions = history.map((bar) => bar.date);
+  const rec = evaluateInstitutionalFootprintRecord({
+    symbol: 'LOCKED',
+    companyName: 'Circuit Locked Ltd',
+    series: 'EQ',
+    history,
+    marketSessionDates: sessions,
+    asOfDate: last.date,
+    sectorRs: 2.5,
+    niftyRs: 1.8,
+  });
+
+  assert.ok(rec);
+  if (!rec) return;
+  assert.equal(rec.vetoTriggered, true);
+  assert.match(rec.vetoReason || '', /circuit-locked/i);
+  assert.equal(rec.total100Score, 0);
+  assert.equal(rec.actionableBucket, 'DISTRIBUTION_TRAP');
+});
+
+test('Final Footprint allocation enforces ₹25,000 per-slot cap, 0.25% charges buffer, and cash preservation', () => {
   const makeCandidate = (
     symbol: string,
     score: number,
@@ -770,20 +797,21 @@ test('Final Footprint allocation respects ₹1 lakh total capital and max four p
   }) as unknown as InstitutionalFootprintRecord;
 
   const candidates = [
-    makeCandidate('A', 90, 30000, 1),
-    makeCandidate('B', 85, 30000, 1),
-    makeCandidate('C', 80, 30000, 1),
-    makeCandidate('D', 75, 30000, 1),
-    makeCandidate('E', 70, 5000, 2),
+    makeCandidate('TIGHT', 90, 500, 150), // ₹75,000 requested -> must cap to ₹25k slot minus 0.25% buffer (49 shares = ₹24,500)
+    makeCandidate('OVER_SLOT', 85, 30000, 1), // 1 share > ₹25k slot -> skipped
+    makeCandidate('SECOND', 80, 100, 250), // 249 shares = ₹24,900 with 0.25% buffer
   ];
   const allocated = selectAndAllocateFinalCandidates(candidates);
   const totalCapital = allocated.reduce((sum, item) => sum + item.estimatedCapitalRequired, 0);
 
-  assert.equal(allocated.length, 4);
-  assert.deepEqual(allocated.map((item) => item.symbol), ['A', 'B', 'C', 'E']);
-  assert.ok(totalCapital <= 100000);
-  assert.equal(totalCapital, 100000);
-  assert.ok(allocated.every((item) => item.positionQuantity > 0));
+  assert.deepEqual(allocated.map((item) => item.symbol), ['TIGHT', 'SECOND']);
+  assert.equal(allocated[0].positionQuantity, 49);
+  assert.equal(allocated[0].estimatedCapitalRequired, 24500);
+  assert.equal(allocated[1].positionQuantity, 249);
+  assert.equal(allocated[1].estimatedCapitalRequired, 24900);
+  assert.ok(allocated.every((item) => item.estimatedCapitalRequired <= 25000));
+  assert.ok(totalCapital < 100000);
+  assert.equal(totalCapital, 49400); // Remaining ₹50,600 preserved in cash
 });
 
 test('FINAL ENTRY excludes candidates without complete official fundamentals or 8/10 PASS', () => {

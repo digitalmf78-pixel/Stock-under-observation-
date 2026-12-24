@@ -8,6 +8,16 @@ import {
   resolveAvwapProxyReadOnly,
 } from './stockBehaviorLedger.ts';
 import { FNO_EXPIRY_WEEK_FAST_SL_PCT } from './universeMembership.ts';
+import {
+  computeTrendTemplateFromHistory,
+  formatTrendTemplateBriefLine,
+  type TrendTemplateReadOnlyTelemetry,
+} from './trendTemplateShadow.ts';
+import {
+  getCatalystSidecarForSymbol,
+  type CatalystSidecarItem,
+  type CatalystSidecarFreshness,
+} from './catalystSidecar.ts';
 
 export const MAX_SHORTLIST_DEBATE_ITEMS = 3 as const;
 export const SHORTLIST_DEBATE_SHADOW_CAP_PCT = 50 as const;
@@ -65,6 +75,8 @@ export interface ShortlistDebateCandidateInput {
   brokerRedFlags?: ReadonlyArray<string>;
   observationDna?: ObservationSnapshot | null;
   history?: ReadonlyArray<DailyBhavRow>;
+  trendTemplate?: TrendTemplateReadOnlyTelemetry | null;
+  catalystSidecarItems?: ReadonlyArray<CatalystSidecarItem> | null;
 }
 
 export interface ShortlistDebateItem {
@@ -93,6 +105,12 @@ export interface ShortlistDebateItem {
     horizon: '12M_BROKER_SHADOW';
     verified: false;
     overwroteSwingLevels: false;
+  } | null;
+  trendTemplate?: TrendTemplateReadOnlyTelemetry | null;
+  catalystSidecar?: {
+    freshness: CatalystSidecarFreshness;
+    items: CatalystSidecarItem[];
+    hasBearishWarning: boolean;
   } | null;
 }
 
@@ -311,6 +329,40 @@ export function evaluateShortlistDebateCandidate(
     bearRisks.push(`Missing evidence (${missingParts.join(', ')}) par conviction banana unsafe hai`);
   }
 
+  const rawSidecar =
+    input.catalystSidecarItems !== undefined
+      ? input.catalystSidecarItems
+      : getCatalystSidecarForSymbol(symbol);
+  const sidecarItems = Array.isArray(rawSidecar) ? [...rawSidecar] : [];
+  const hasBearishWarning = sidecarItems.some((it) => it.isBearishWarning);
+
+  if (hasBearishWarning) {
+    const warningItem = sidecarItems.find((it) => it.isBearishWarning);
+    const snip = warningItem?.headline ? warningItem.headline.slice(0, 90) : 'Risk alert detected';
+    bearRisks.push(`Catalyst Sidecar 3.1 BEARISH_WARNING: ${snip} [Context Only, SL untouched]`);
+  }
+  const bullishSidecar = sidecarItems.find((it) => it.sentiment === 'BULLISH' && !it.isBearishWarning);
+  if (bullishSidecar) {
+    bullSignals.push(`Catalyst Sidecar 3.1: ${bullishSidecar.headline.slice(0, 80)}`);
+  }
+
+  const resolvedTrendTemplate: TrendTemplateReadOnlyTelemetry | null =
+    input.trendTemplate !== undefined
+      ? input.trendTemplate
+      : asOfDate && Array.isArray(input.history) && input.history.length > 0
+        ? computeTrendTemplateFromHistory({
+            symbol,
+            asOfDate,
+            history: input.history,
+          })
+        : null;
+
+  if (resolvedTrendTemplate?.overextension.status === 'OVEREXTENDED_NO_CHASE') {
+    bearRisks.push(
+      `OVEREXTENDED_NO_CHASE active (${resolvedTrendTemplate.overextension.triggeredBy.join(', ')}) — chase skip`
+    );
+  }
+
   const bearCase =
     bearRisks.length > 0
       ? bearRisks.join('; ') + '.'
@@ -323,7 +375,7 @@ export function evaluateShortlistDebateCandidate(
       invalidationFloor !== null && invalidatingPriceFloor > invalidationFloor
         ? ` (tradePlan SL >= Pakka SL Floor ${fmtInr(invalidationFloor)})`
         : ' (Pakka SL Floor)';
-    invalidatingTrigger = `Daily close ${fmtInr(invalidatingPriceFloor)}${floorNote} ke neeche ya AVWAP (${normalizedAvwapState || 'anchor'}) breakdown par T+1..T+21 setup cancel.`;
+    invalidatingTrigger = `डेली क्लोज़ ${fmtInr(invalidatingPriceFloor)}${floorNote} के नीचे या AVWAP (${normalizedAvwapState || 'anchor'}) सपोर्ट टूटने पर T+1..T+21 सेटअप रद्द।`;
   } else {
     invalidatingTrigger =
       'INSUFFICIENT_EVIDENCE / WAIT: Pakka SL Floor / tradePlan stop-loss price unavailable; exact level ke bina entry cancel.';
@@ -390,6 +442,16 @@ export function evaluateShortlistDebateCandidate(
       autoBoostBlocked: true,
     },
     brokerShadowIsolated,
+    ...(resolvedTrendTemplate ? { trendTemplate: resolvedTrendTemplate } : {}),
+    ...(sidecarItems.length > 0
+      ? {
+          catalystSidecar: {
+            freshness: sidecarItems[0].freshness,
+            items: sidecarItems,
+            hasBearishWarning,
+          },
+        }
+      : {}),
   };
 }
 
@@ -452,6 +514,14 @@ export function formatShortlistDebateHinglishBlock(result: ShortlistDebateResult
     lines.push(`  - ${item.symbol}${tag} [${verdictLabel}]:`);
     lines.push(`    Bull: ${item.bullCase}`);
     lines.push(`    Bear: ${item.bearCase}`);
+    if (item.trendTemplate) {
+      lines.push(`    ${formatTrendTemplateBriefLine(item.trendTemplate)}`);
+    }
+    if (item.catalystSidecar && item.catalystSidecar.items.length > 0) {
+      const top = item.catalystSidecar.items[0];
+      const warnTag = item.catalystSidecar.hasBearishWarning ? ' [BEARISH_WARNING]' : '';
+      lines.push(`    Catalyst Sidecar 3.1 [${item.catalystSidecar.freshness}]: ${top.headline.slice(0, 90)}${warnTag} (read-only context)`);
+    }
     lines.push(`    Invalidation: ${item.invalidatingTrigger}`);
   }
   return lines;

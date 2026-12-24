@@ -324,7 +324,7 @@ function formatIsoToDdmmyyyy(iso: string): string {
   return `${m[3]}-${m[2]}-${m[1]}`;
 }
 
-function resolveActiveRefIso(refIsoDate?: string): string {
+export function resolveActiveRefIso(refIsoDate?: string): string {
   const todayIso = toIstDateIso();
   if (refIsoDate && /^\d{4}-\d{2}-\d{2}$/.test(refIsoDate)) {
     return refIsoDate > todayIso ? refIsoDate : todayIso;
@@ -631,7 +631,7 @@ export function filterDealsWithin30Days(
   if (refIsoDate && !isStrictIsoCalendarDate(refIsoDate)) return [];
   if (!Number.isFinite(windowDays) || windowDays < 0) return [];
 
-  const activeRefIso = resolveActiveRefIso(refIsoDate);
+  const activeRefIso = refIsoDate || toIstDateIso();
   if (!isStrictIsoCalendarDate(activeRefIso)) return [];
   const refMs = Date.parse(`${activeRefIso}T00:00:00Z`);
   const cutoffMs = refMs - windowDays * 24 * 60 * 60 * 1000;
@@ -1355,8 +1355,12 @@ export async function syncUniverseQuoteCalendarAndIpo(
             if (!sym) continue;
 
             const ftMs = typeof q.firstTradeDateMilliseconds === 'number' ? q.firstTradeDateMilliseconds : null;
-            const firstTradeDateIso =
+            const rawFirstTradeDateIso =
               ftMs && ftMs > 631152000000 ? new Date(ftMs).toISOString().slice(0, 10) : '';
+            const firstTradeDateIso =
+              rawFirstTradeDateIso && rawFirstTradeDateIso <= activeRefIso
+                ? rawFirstTradeDateIso
+                : '';
             const { dateIso: nextEarningsDate } = pickUpcomingEarningsDate(q, activeRefIso);
             const companyName =
               (typeof q.longName === 'string' && q.longName.trim()) ||
@@ -1392,7 +1396,7 @@ export async function syncUniverseQuoteCalendarAndIpo(
                 sources: prev?.sources || [],
                 providerSector: prev?.providerSector || '',
                 companyName: companyName || prev?.companyName,
-                firstTradeDateIso: firstTradeDateIso || prev?.firstTradeDateIso,
+                firstTradeDateIso: firstTradeDateIso || (prev?.firstTradeDateIso && prev.firstTradeDateIso <= activeRefIso ? prev.firstTradeDateIso : undefined),
                 nextEarningsDate: prevOfficialFuture
                   ? prev?.nextEarningsDate
                   : nextEarningsDate || prev?.nextEarningsDate,
@@ -1451,6 +1455,22 @@ export async function syncUniverseQuoteCalendarAndIpo(
     }
 
     if (recordsToUpsert.length > 0) {
+      const dateCounts = new Map<string, number>();
+      for (const rec of recordsToUpsert) {
+        const d = rec.firstTradeDateIso;
+        if (d) dateCounts.set(d, (dateCounts.get(d) ?? 0) + 1);
+      }
+      const clusteredDates = new Set<string>();
+      for (const [d, count] of dateCounts.entries()) {
+        if (count >= 25) clusteredDates.add(d);
+      }
+      if (clusteredDates.size > 0) {
+        for (const rec of recordsToUpsert) {
+          if (rec.firstTradeDateIso && clusteredDates.has(rec.firstTradeDateIso)) {
+            rec.firstTradeDateIso = undefined;
+          }
+        }
+      }
       await upsertAndSaveFundamentalOverrides(recordsToUpsert);
     }
     const syncTs = new Date().toISOString();

@@ -35,6 +35,25 @@ import {
   loadUniverseMembershipSnapshot,
   resolveUniverseMembership,
 } from './universeMembership.ts';
+import {
+  evaluateUniverseTrendTemplateReadOnly,
+  formatTrendTemplateBriefLine,
+  type TrendTemplateReadOnlyTelemetry,
+  type UniverseTrendTemplateSummary,
+} from './trendTemplateShadow.ts';
+import {
+  getCachedCatalystSidecar,
+  type CatalystSidecarSnapshot,
+  type CatalystSidecarFreshness,
+} from './catalystSidecar.ts';
+import {
+  buildSectorRotationSidecarFromSources,
+  type SectorRotationSidecarReport,
+} from './sectorRotationSidecar.ts';
+import {
+  evaluateCatalystShadowStrategies,
+  type CatalystShadowEvaluationReport,
+} from './catalystShadowEvaluator.ts';
 import type { ShadowExitAggregateStats, ShadowFilterBucketStats } from '../src/types/trading.ts';
 import {
   DEFAULT_BRAIN_DIR,
@@ -111,6 +130,20 @@ export interface BrainBriefSnapshot {
   anomalies: BrainAnomaly[];
   shortlistDebate?: ShortlistDebateResult | null;
   slPostMortem?: SlPostMortemReport | null;
+  trendTemplateSummary?: UniverseTrendTemplateSummary | null;
+  catalystSidecar?: {
+    version: 'catalyst-bridge-3.1';
+    readOnly: true;
+    affectsScannerScore: false;
+    affectsSlFloor: false;
+    freshness: CatalystSidecarFreshness;
+    itemsCount: number;
+    warningsCount: number;
+    feedErrors: string[];
+  } | null;
+  sectorRotationSidecar?: SectorRotationSidecarReport | null;
+  catalystShadowEvaluations?: CatalystShadowEvaluationReport | null;
+  catalystShadowEvaluation?: CatalystShadowEvaluationReport | null;
   departments: {
     radarLogbookDesk: RadarLogbookDeskSnapshot | null;
     institutionalDesk: InstitutionalDeskSnapshot | null;
@@ -125,6 +158,7 @@ export interface BrainCoordinatorDeps {
   apiKey?: string | null;
   timeoutMs?: number;
   getSessionDate?: () => string | null;
+  catalystSidecarSnapshot?: CatalystSidecarSnapshot | null;
   geminiClientFactory?: (apiKey: string) => {
     interactions: {
       create: (
@@ -225,6 +259,13 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies : [],
           shortlistDebate: parsed.shortlistDebate ?? null,
           slPostMortem: parsed.slPostMortem ?? null,
+          trendTemplateSummary: parsed.trendTemplateSummary ?? null,
+          catalystSidecar: parsed.catalystSidecar ?? null,
+          sectorRotationSidecar: parsed.sectorRotationSidecar ?? null,
+          catalystShadowEvaluations:
+            parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
+          catalystShadowEvaluation:
+            parsed.catalystShadowEvaluations ?? parsed.catalystShadowEvaluation ?? null,
           departments: {
             radarLogbookDesk:
               parsed.departments?.radarLogbookDesk ?? loadRadarLogbookDesk(brainDir),
@@ -261,6 +302,11 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
     anomalies: [],
     shortlistDebate: null,
     slPostMortem: null,
+    trendTemplateSummary: null,
+    catalystSidecar: null,
+    sectorRotationSidecar: null,
+    catalystShadowEvaluations: null,
+    catalystShadowEvaluation: null,
     departments: {
       radarLogbookDesk: loadRadarLogbookDesk(brainDir),
       institutionalDesk: loadInstitutionalDesk(brainDir),
@@ -375,6 +421,9 @@ function buildDeterministicExecutiveBrief(params: {
   sector: SectorWatchDeskSnapshot;
   strategyDiscovery: StrategyDiscoveryDeskSnapshot;
   anomalies: BrainAnomaly[];
+  trendTemplateSummary?: UniverseTrendTemplateSummary | null;
+  catalystSidecarSummary?: CatalystSidecarSnapshot | null;
+  sectorRotationSidecar?: SectorRotationSidecarReport | null;
 }): string {
   const winTxt =
     params.radar.triggeredWinRatePct === null
@@ -391,16 +440,20 @@ function buildDeterministicExecutiveBrief(params: {
   const shadowCount = params.strategyDiscovery.proposedStrategies.filter(
     (s) => s.status === 'SHADOW_TESTING'
   ).length;
-  return [
-    `Session ${params.sessionDate || 'UNAVAILABLE'} | Market Mood: ${params.marketRegime}.`,
-    `Radar Logbook: ${params.radar.observingCount} observing, ${params.radar.triggeredCount} triggered (${params.radar.newTransitionsTodayCount} naye aaj), win rate ${winTxt}.`,
-    `Breakout Stability: SL/failure rate ${failTxt} | Institutional: ${params.institutional.officialFundamentalsCount} official XBRL/BSE, ${params.institutional.distributionTrapCount ?? 'UNAVAILABLE'} distribution traps, deals: ${params.institutional.bulkDealProvenance}.`,
-    `Sector Watch (${params.sector.feedSource}): leader ${topSector}, damped sectors ${params.sector.heavyweightDampedCount}, filing alerts ${params.sector.announcementRiskCount}.`,
-    `Strategy Discovery (${params.strategyDiscovery.activated ? 'ACTIVE' : 'PASSIVE'}): ${readyCount} ready, ${shadowCount} shadow testing.`,
-    params.anomalies.length > 0
-      ? `Khaas Alerts (${params.anomalies.length}): ${params.anomalies.slice(0, 3).map((a) => a.title).join('; ')}.`
-      : 'Is session mein koi bada anomaly alert nahi mila.',
-  ].join(' ');
+  const cleanDealsProvenance = (params.institutional.bulkDealProvenance || '')
+    .replace(/^bulk\s+deals\s*:\s*/i, '')
+    .trim();
+  const lines = [
+    `• रडार लॉगबुक: ${params.radar.observingCount} वॉचलिस्ट, ${params.radar.triggeredCount} ट्रिगर (${params.radar.newTransitionsTodayCount} नए आज), विन रेट ${winTxt}`,
+    `• ब्रेकआउट स्थिरता: SL/फ़ेलियर दर ${failTxt} | इंस्टिट्यूशनल: ${params.institutional.officialFundamentalsCount} आधिकारिक XBRL/BSE, ${params.institutional.distributionTrapCount ?? 'UNAVAILABLE'} डिस्ट्रीब्यूशन ट्रैप, डील स्रोत: ${cleanDealsProvenance || 'UNAVAILABLE'}`,
+    `• सेक्टर वॉच (${params.sector.feedSource}): लीडर ${topSector}, डैम्प्ड ${params.sector.heavyweightDampedCount}, फ़ाइलिंग जोखिम ${params.sector.announcementRiskCount}`,
+    `• स्ट्रैटेजी डिस्कवरी (${params.strategyDiscovery.activated ? 'सक्रिय' : 'निष्क्रिय'}): ${readyCount} तैयार, ${shadowCount} शैडो टेस्टिंग`,
+    ...(params.trendTemplateSummary ? [`• ट्रेंड टेम्पलेट: ${params.trendTemplateSummary.hinglishOverview}`] : []),
+    ...(params.anomalies.length > 0
+      ? params.anomalies.slice(0, 3).map((a) => `  - चेतावनी: ${a.title}`)
+      : ['• इस सत्र में कोई बड़ी असंगति नहीं मिली']),
+  ];
+  return lines.join('\n');
 }
 
 async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegime: string }> {
@@ -433,6 +486,7 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
   });
   const macroCache = loadMacroDashboardDiskCache();
   const overview = nsePipeline.getOverview();
+  const ipoOverview = nsePipeline.getIpoOverview();
 
   return {
     sessionDate,
@@ -449,6 +503,14 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
       asOfDate: sessionDate || undefined,
     }),
     historyBySymbol: ctx.historyBySymbol,
+    ipoSummary: {
+      verifiedCount: ipoOverview.stats.under1yCount ?? ipoOverview.stats.totalIpos,
+      liquidDeliveryABCount: ipoOverview.stats.deliveryABLiquidCount ?? ipoOverview.stats.deliveryABCount,
+      totalDeliveryABCount: ipoOverview.stats.deliveryABCount,
+      readOnly: true,
+      affectsScannerScore: false,
+      affectsSlFloor: false,
+    },
   };
 }
 
@@ -646,8 +708,23 @@ export async function runSilentBrainCoordinator(
     }
   }
 
+  const niftyBarsReadOnly = loadNiftyBenchmarkCache()?.bars ?? null;
+  const trendTemplateUniverse =
+    inputs.historyBySymbol && inputs.historyBySymbol.size > 0
+      ? evaluateUniverseTrendTemplateReadOnly({
+          historyBySymbol: inputs.historyBySymbol,
+          niftyBars: niftyBarsReadOnly,
+          asOfDate: sessionDate || null,
+          freshnessStatus: 'EOD_FALLBACK',
+          benchmarkHashPinned: Boolean(niftyBarsReadOnly && niftyBarsReadOnly.length > 0),
+        })
+      : null;
+  const ttBySym: Map<string, TrendTemplateReadOnlyTelemetry> | null =
+    trendTemplateUniverse?.bySymbol ?? null;
+
   const obsBySym = new Map(observationHighlights.map((o) => [o.symbol, o]));
   const brokerBySym = new Map(brokerCallShadowNotes.map((b) => [b.symbol, b]));
+  const sidecarSnap = deps?.catalystSidecarSnapshot ?? getCachedCatalystSidecar();
   const debateCandidateInputs: ShortlistDebateCandidateInput[] = (inputs.logbook?.rows ?? [])
     .slice(0, 3)
     .map((row) => {
@@ -685,6 +762,8 @@ export async function runSilentBrainCoordinator(
         })),
         brokerCallShadow: brokerBySym.get(sym) ?? null,
         observationDna: obs,
+        trendTemplate: ttBySym?.get(sym) ?? null,
+        catalystSidecarItems: sidecarSnap.bySymbol?.[sym] ?? [],
       };
     });
   const shortlistDebate =
@@ -731,6 +810,7 @@ export async function runSilentBrainCoordinator(
       daysSinceEntry:
         typeof row.sessionsSinceTriggered === 'number' ? row.sessionsSinceTriggered : null,
       brokerCallShadow: brokerBySym.get(sym) ?? null,
+      trendTemplate: ttBySym?.get(sym) ?? null,
     };
   });
   const slPostMortem =
@@ -740,6 +820,33 @@ export async function runSilentBrainCoordinator(
           maxItems: 5,
         })
       : null;
+
+  const sectorBySymbolForSidecar = new Map<string, string>();
+  for (const row of inputs.logbook.rows ?? []) {
+    const sym = (row.symbol || '').trim().toUpperCase();
+    const sec = (row.sector || '').trim();
+    if (sym && sec) sectorBySymbolForSidecar.set(sym, sec);
+  }
+  const sectorRotationSidecar = buildSectorRotationSidecarFromSources({
+    asOfDate: sessionDate || null,
+    liveSectorSnapshot: inputs.liveSectorSnapshot,
+    eodSectorSentiment: inputs.eodSectorSentiment,
+    announcements: inputs.announcementsSnapshot?.items ?? [],
+    catalystSidecarItems: sidecarSnap.items ?? [],
+    sectorBySymbol: sectorBySymbolForSidecar,
+  });
+
+  // Strictly read-only 4-gate shadow evaluation run AFTER both sidecarSnap and sectorRotationSidecar
+  const catalystShadowEvaluation = evaluateCatalystShadowStrategies({
+    asOfDate: sessionDate || null,
+    logbookRows: inputs.logbook?.rows ?? [],
+    historyBySymbol: inputs.historyBySymbol,
+    sidecarSnapshot: sidecarSnap,
+    announcements: pitAnnItems,
+    bulkDeals: inputs.bulkDeals ?? [],
+    sectorRotationSidecar,
+    marketRegime: inputs.marketRegime,
+  });
 
   let synthesisMode: BrainBriefSnapshot['synthesisMode'] = 'DETERMINISTIC_FALLBACK';
   let executiveBrief = buildDeterministicExecutiveBrief({
@@ -751,6 +858,9 @@ export async function runSilentBrainCoordinator(
     sector: secRes.snapshot,
     strategyDiscovery: stratRes.snapshot,
     anomalies,
+    trendTemplateSummary: trendTemplateUniverse?.summary ?? null,
+    catalystSidecarSummary: sidecarSnap,
+    sectorRotationSidecar,
   });
 
   const apiKey = (deps?.apiKey !== undefined ? deps.apiKey : process.env.GEMINI_API_KEY)?.trim();
@@ -905,9 +1015,40 @@ export async function runSilentBrainCoordinator(
                 evidenceStatus: d.evidenceStatus,
                 invalidatingPriceFloor: d.invalidatingPriceFloor ?? 'UNAVAILABLE',
                 shadowCapPct: d.shadowGuard.capPct,
+                ...(d.trendTemplate
+                  ? {
+                      trendTemplate8RuleStage2: formatTrendTemplateBriefLine(d.trendTemplate),
+                    }
+                  : {}),
               })),
             }
           : {}),
+        ...(trendTemplateUniverse
+          ? {
+              trendTemplate8RuleStage2Universe: {
+                readOnly: true,
+                affectsScannerScore: false,
+                affectsSlFloor: false,
+                n: trendTemplateUniverse.summary.universeEvaluatedCount,
+                stage2: trendTemplateUniverse.summary.stage2AlignedCount,
+                nonStage2: trendTemplateUniverse.summary.nonStage2Count,
+                incomplete: trendTemplateUniverse.summary.incompleteDataCount,
+                emaBothUp: trendTemplateUniverse.summary.emaBothUpCount,
+                overext: trendTemplateUniverse.summary.overextendedNoChaseCount,
+              },
+            }
+          : {}),
+        ...(sidecarSnap && (sidecarSnap.itemsCount > 0 || sidecarSnap.feedErrors.length > 0)
+          ? {
+              catSC: `${sidecarSnap.freshness} n${sidecarSnap.itemsCount} w${sidecarSnap.warningsCount}`,
+            }
+          : {}),
+        ...(sectorRotationSidecar.sectors.length > 0
+          ? {
+              secRot: `L${sectorRotationSidecar.summaryCounts.leading}/I${sectorRotationSidecar.summaryCounts.improving}/W${sectorRotationSidecar.summaryCounts.weakening}/Lg${sectorRotationSidecar.summaryCounts.lagging} n${sectorRotationSidecar.sentimentSummary.noiseCount}`,
+            }
+          : {}),
+        catShadow: `SC${catalystShadowEvaluation.summaryCounts.shadowCandidate}/CX${catalystShadowEvaluation.summaryCounts.contextOnly}/RJ${catalystShadowEvaluation.summaryCounts.shadowRejected}/IN${catalystShadowEvaluation.summaryCounts.insufficientData}`,
         ...(slPostMortem && slPostMortem.items.length > 0
           ? {
               slPostMortem: {
@@ -918,6 +1059,11 @@ export async function runSilentBrainCoordinator(
                   primaryTag: it.primaryTag,
                   secondaryTags: it.secondaryTags,
                   pitStatus: it.pitStatus,
+                  ...(it.trendTemplate
+                    ? {
+                        ttStage2: `${it.trendTemplate.summary.stage2ShadowTag} ${it.trendTemplate.summary.passedCount}/${it.trendTemplate.summary.evaluatedCount} E21:${it.trendTemplate.emaSlope.ema21.arrow} E44:${it.trendTemplate.emaSlope.ema44.arrow}`,
+                      }
+                    : {}),
                 })),
               },
             }
@@ -961,6 +1107,25 @@ export async function runSilentBrainCoordinator(
     lastTelegramDigestSessionDate !== sessionDate;
 
   if (shouldSendTelegram) {
+    const selectedFinal = inputs.footprint?.selectedFinalCandidates ?? [];
+    const allocatedCapitalInr = Number(
+      selectedFinal
+        .reduce(
+          (sum, r) =>
+            sum + (Number.isFinite(r.estimatedCapitalRequired) ? r.estimatedCapitalRequired : 0),
+          0
+        )
+        .toFixed(2)
+    );
+    const footprintSummary = inputs.footprint
+      ? {
+          selectedCount: selectedFinal.length,
+          maxPositions: 4,
+          allocatedCapitalInr,
+          cashRemainingInr: Math.max(0, Number((100_000 - allocatedCapitalInr).toFixed(2))),
+        }
+      : null;
+
     const sender = deps?.telegramSender ?? sendBrainDailyDigestTelegramAlert;
     const sent = await sender({
       sessionDate,
@@ -971,6 +1136,18 @@ export async function runSilentBrainCoordinator(
       ...(observationHighlights.length > 0 ? { observationHighlights } : {}),
       ...(shortlistDebate ? { debatePass: shortlistDebate } : {}),
       ...(slPostMortem ? { slPostMortem } : {}),
+      catalystSidecar: {
+        version: sidecarSnap.version,
+        freshness: sidecarSnap.freshness,
+        itemsCount: sidecarSnap.itemsCount,
+        warningsCount: sidecarSnap.warningsCount,
+        readOnly: true,
+        affectsScannerScore: false,
+        affectsSlFloor: false,
+      },
+      sectorRotationSidecar,
+      ...(footprintSummary ? { footprintSummary } : {}),
+      ...(inputs.ipoSummary ? { ipoSummary: inputs.ipoSummary } : {}),
     });
     if (sent) {
       telegramDigestSent = true;
@@ -993,6 +1170,20 @@ export async function runSilentBrainCoordinator(
     anomalies,
     ...(shortlistDebate ? { shortlistDebate } : {}),
     ...(slPostMortem ? { slPostMortem } : {}),
+    ...(trendTemplateUniverse ? { trendTemplateSummary: trendTemplateUniverse.summary } : {}),
+    catalystSidecar: {
+      version: sidecarSnap.version,
+      readOnly: true,
+      affectsScannerScore: false,
+      affectsSlFloor: false,
+      freshness: sidecarSnap.freshness,
+      itemsCount: sidecarSnap.itemsCount,
+      warningsCount: sidecarSnap.warningsCount,
+      feedErrors: sidecarSnap.feedErrors.slice(0, 5),
+    },
+    sectorRotationSidecar,
+    catalystShadowEvaluations: catalystShadowEvaluation,
+    catalystShadowEvaluation,
     departments: {
       radarLogbookDesk: radarRes.snapshot,
       institutionalDesk: instRes.snapshot,

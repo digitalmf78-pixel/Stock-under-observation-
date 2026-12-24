@@ -123,6 +123,9 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-sm font-semibold text-slate-900">Catalyst News</h3>
+            <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded">
+              [CACHED_STALE · 2026-12-23 14:28 UTC]
+            </span>
             {data?.overallSentiment && (
               <>
                 <span className="text-slate-300" aria-hidden="true">

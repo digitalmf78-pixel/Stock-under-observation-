@@ -1,5 +1,6 @@
 import { defaultPaperShares, PAPER_TRADING_MAX_POSITION_CAPITAL_INR } from '../src/utils/paperSizing.ts';
 export const PAPER_TRADING_MAX_OPEN_POSITIONS = 4;
+export const PAPER_TRADING_MAX_POSITIONS_PER_SECTOR = 2;
 export { PAPER_TRADING_MAX_POSITION_CAPITAL_INR } from '../src/utils/paperSizing.ts';
 export const PAPER_TRADING_MAX_PORTFOLIO_CAPITAL_INR = 100_000;
 
@@ -51,8 +52,8 @@ export function resolvePaperBuyAllocation(
 
   const positionCapitalPaise = Math.round(entryPrice * 100) * quantity;
   const maxPositionCapitalPaise = PAPER_TRADING_MAX_POSITION_CAPITAL_INR * 100;
-  if (autoQuantity && positionCapitalPaise > maxPositionCapitalPaise) {
-    throw new Error('Auto-sized Paper BUY position capital exceeds the ₹25,000 default allocation cap.');
+  if (positionCapitalPaise > maxPositionCapitalPaise) {
+    throw new Error('Paper BUY position capital exceeds the ₹25,000 per-position allocation cap.');
   }
 
   const openTrades = trades.filter((trade) => trade.status === 'OPEN');

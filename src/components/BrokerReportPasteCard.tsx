@@ -57,6 +57,13 @@ interface BrokerReportAnalysisResponse {
     swingFit: string;
   };
   telegramPreviewText?: string;
+  catalystSidecar?: {
+    freshness: 'LIVE' | 'CACHED_STALE' | 'ERROR';
+    badge: string;
+    headline: string;
+    sentiment: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+    isBearishWarning: boolean;
+  } | null;
 }
 
 export interface BrokerReportPasteCardProps {
@@ -386,6 +393,20 @@ export const BrokerReportPasteCard: React.FC<BrokerReportPasteCardProps> = ({
             <span className="rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-900">
               {result.shadowGuard.observationStatus} (Cap &lt;= {result.shadowGuard.capPct}%)
             </span>
+            {result.catalystSidecar && (
+              <span
+                title={`Read-only catalyst-bridge-3.1 (${result.catalystSidecar.freshness}): ${result.catalystSidecar.headline}`}
+                className={`rounded border px-2 py-0.5 font-mono font-semibold whitespace-nowrap ${
+                  result.catalystSidecar.isBearishWarning
+                    ? 'border-red-200 bg-red-50 text-red-700'
+                    : result.catalystSidecar.sentiment === 'BULLISH'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-slate-200 bg-slate-50 text-slate-700'
+                }`}
+              >
+                {result.catalystSidecar.badge} · {result.catalystSidecar.freshness}
+              </span>
+            )}
           </div>
 
           {/* PIT Alert Banners */}

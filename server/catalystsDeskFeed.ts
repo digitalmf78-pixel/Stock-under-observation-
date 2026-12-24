@@ -1,0 +1,885 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
+import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
+
+export type CatalystDeskType =
+  | 'ORDER_WIN'
+  | 'BULK_BLOCK_DEAL'
+  | 'FII_DII_BUY'
+  | 'EARNINGS'
+  | 'NEWS_POS'
+  | 'NEWS_NEG'
+  | 'ANNOUNCEMENT';
+
+export type CatalystDeskFilterType =
+  | 'ALL'
+  | 'ORDER_WIN'
+  | 'BULK_BLOCK_DEAL'
+  | 'FII_DII_BUY'
+  | 'EARNINGS'
+  | 'BULLISH_NEWS'
+  | 'BEARISH_NEWS';
+
+export type CatalystDeskSentiment = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+
+export type CatalystDeskFreshness =
+  | 'LIVE'
+  | 'EOD_FALLBACK'
+  | 'CACHED_STALE'
+  | 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
+
+export type CatalystDeskScannerStatus = 'SCANNER_PASS' | 'NOT_IN_SCANNER';
+
+export type CatalystDeskSourceKind =
+  | 'NEWS_CACHE'
+  | 'MARKET_ANNOUNCEMENT'
+  | 'OFFLINE_ANNOUNCEMENT'
+  | 'BULK_BLOCK_DEAL'
+  | 'BRIDGE_FEED';
+
+export interface CatalystDeskItem {
+  id: string;
+  symbol: string;
+  companyName: string | null;
+  publishedAt: string; // YYYY-MM-DD
+  headline: string;
+  detail: string | null;
+  source: string;
+  sourceKind: CatalystDeskSourceKind;
+  exchange: string | null;
+  url: string | null;
+  catalystType: CatalystDeskType;
+  sentiment: CatalystDeskSentiment;
+  freshness: CatalystDeskFreshness;
+  scannerStatus: CatalystDeskScannerStatus;
+  dealMeta?: {
+    dealType: string;
+    buySell: string;
+    clientName: string;
+    valueCr: number | null;
+    quantity: number | null;
+    tradePrice: number | null;
+  } | null;
+}
+
+export interface CatalystDeskResponse {
+  readOnly: true;
+  zeroTechnicalFilters: true;
+  asOfDate: string;
+  windowDays: number;
+  cutoffDate: string;
+  selectedType: CatalystDeskFilterType;
+  freshness: CatalystDeskFreshness;
+  freshnessReason: string;
+  hinglishNote: string;
+  totalBeforeTypeFilter: number;
+  totalMatched: number;
+  returnedCount: number;
+  truncated: boolean;
+  dedupedOutCount: number;
+  pitExcludedCount: number;
+  counts: {
+    all: number;
+    orderWin: number;
+    bulkBlockDeal: number;
+    fiiDiiBuy: number;
+    earnings: number;
+    newsPos: number;
+    newsNeg: number;
+    announcement: number;
+    bullish: number;
+    bearish: number;
+    neutral: number;
+    scannerPass: number;
+    notInScanner: number;
+  };
+  sources: {
+    newsCacheItems: number;
+    marketAnnouncementItems: number;
+    offlineAnnouncementItems: number;
+    bulkBlockDealItems: number;
+    bridgeItems: number;
+    bridgeStatus: 'UNCONFIGURED' | 'OK' | 'NETWORK_BLOCKED_502' | 'FETCH_FAILED';
+    cacheLatestUtc: string | null;
+  };
+  items: CatalystDeskItem[];
+}
+
+export interface RawCatalystCandidate {
+  symbol: string;
+  companyName?: string | null;
+  publishedAtRaw?: string | null;
+  headline: string;
+  detail?: string | null;
+  source: string;
+  sourceKind: CatalystDeskSourceKind;
+  exchange?: string | null;
+  url?: string | null;
+  dealType?: string | null;
+  buySell?: string | null;
+  clientName?: string | null;
+  valueCr?: number | null;
+  quantity?: number | null;
+  tradePrice?: number | null;
+  categoryHint?: string | null;
+  sentimentHint?: string | null;
+  freshnessHint?: CatalystDeskFreshness;
+}
+
+export interface BuildCatalystsFeedOptions {
+  days?: number;
+  type?: string;
+  asOfDate?: string | null;
+  nowMs?: number;
+  rootDir?: string;
+  scannerPassSymbols?: ReadonlySet<string>;
+  bridgeUrl?: string | null;
+  fetchFn?: typeof fetch;
+  maxReturnedItems?: number;
+  useBridgeCache?: boolean;
+}
+
+const VALID_FILTER_TYPES = new Set<CatalystDeskFilterType>([
+  'ALL',
+  'ORDER_WIN',
+  'BULK_BLOCK_DEAL',
+  'FII_DII_BUY',
+  'EARNINGS',
+  'BULLISH_NEWS',
+  'BEARISH_NEWS',
+]);
+
+const HINGLISH_DESK_NOTE =
+  'No technical filters — sirf pure news, announcements, order wins aur bulk/FII deals.';
+
+const BRIDGE_CACHE_TTL_MS = 5 * 60_000;
+const BRIDGE_TIMEOUT_MS = 3500;
+let cachedBridge: { url: string; fetchedAtMs: number; items: RawCatalystCandidate[] } | null = null;
+
+const INSTITUTIONAL_BUYER_RE =
+  /\b(fii|fpi|foreign|mutual fund|\bmf\b|amc|asset management|nippon|hdfc mf|icici prudential|sbi mutual|kotak mahindra|axis mutual|mirae|goldman sachs|morgan stanley|blackrock|vanguard|fidelity|nomura|ubs|citigroup|citi|societe generale|bofa|bank of america|jpmorgan|jp morgan|bnp paribas|hsbc|barclays|credit suisse|deutsche|sovereign|pension|life insurance|\blic\b|insurance|provident|endowment|norway|norges|gic|temasek|abu dhabi|adia|qia|cppib|capital group|smallcap world|t rowe|invesco|franklin|quant mutual|parag parikh|motilal oswal|dsp|bandhan|edelweiss|tata mutual|aditya birla|uti mutual|canara robeco|sundaram|hsbc mutual|bajaj finserv amc|bank)\b/i;
+
+const ORDER_WIN_RE =
+  /\b(order win|wins? order|bagged? (?:an? )?order|bags? (?:an? )?(?:order|contract|deal)|secured? (?:an? )?(?:order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|letter of award|\bloa\b|work order|purchase order|contract win|awarded contract|tender win|l1 bidder|l-1 bidder|order worth)\b/i;
+
+const EARNINGS_RE =
+  /\b(quarterly results?|q[1-4]\s*(?:fy\s*\d{2,4}\s*)?results?|financial results?|unaudited results?|audited results?|earnings|net profit|pat\s+(?:jumps?|rises?|surges?|falls?|drops?|slips?|declines?)|revenue\s+(?:jumps?|rises?|surges?|falls?|drops?)|ebitda|eps\s+(?:rises?|falls?)|board meeting.*results?|results? preview)\b/i;
+
+const BEARISH_RE =
+  /\b(penalty|fined|fine of|show cause|sebi order|sebi notice|sebi penalty|enforcement directorate|\bed\b\s+search|it raid|summons|fraud|default(?:ed|s)?|downgrad(?:e|ed|es)|plant shutdown|fire at|production halt|worker strike|product recall|auditor resign|cfo resign|ceo resign|md resign|usfda warning|warning letter|import alert|form 483|483 observation|loss widens|net loss|slump(?:s|ed)?|plunge(?:s|ed)?|tank(?:s|ed)?|fall(?:s|ed)? sharply|litigation|arbitration loss|insolvency|\bnclt\b|misses estimate|target cut|stake sale|sells?\s+stake|promoter pledge|pledge increase|weak q[1-4]|profit drops?|profit falls?|profit slips?|profit declines?|margin contraction|regulatory action|banned|suspended)\b/i;
+
+const BULLISH_RE =
+  /\b(dividend|buyback|buy-back|bonus issue|stock split|capex|expansion|capacity addition|commissioned|commercial production|usfda approval|gets approval|receives approval|approv(?:al|ed)\s+for|partnership|\bmou\b|joint venture|acquisition|acquires|beats estimate|upgrade(?:d|s)?|rating upgrade|profit surge|profit jumps?|profit rises?|net profit up|strong demand|debt reduction|debt free|launches?|breakthrough|record revenue|record profit|all-time high order|wins?\s+mandate|empanelled)\b/i;
+
+export function normalizeFilterType(raw: unknown): CatalystDeskFilterType {
+  const s = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  return VALID_FILTER_TYPES.has(s as CatalystDeskFilterType)
+    ? (s as CatalystDeskFilterType)
+    : 'ALL';
+}
+
+export function normalizeWindowDays(raw: unknown): number {
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n)) return 7;
+  return Math.max(1, Math.min(30, Math.floor(n)));
+}
+
+/**
+ * Extracts a strict YYYY-MM-DD calendar date from a date/ISO timestamp string.
+ * Returns null if undated or invalid (fail-closed PIT guard).
+ */
+export function extractStrictIsoDate(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const isoMatch = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(trimmed);
+  if (isoMatch) {
+    return isValidIsoCalendarDateFast(isoMatch[1]) ? isoMatch[1] : null;
+  }
+  const parsedMs = Date.parse(trimmed);
+  if (!Number.isFinite(parsedMs)) return null;
+  const iso = new Date(parsedMs).toISOString().slice(0, 10);
+  return isValidIsoCalendarDateFast(iso) ? iso : null;
+}
+
+export function subtractCalendarDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() - Math.max(0, days));
+  return dt.toISOString().slice(0, 10);
+}
+
+export function computeNormalizedTitleHash(title: string): string {
+  const normalized = String(title || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+  return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+}
+
+export function buildDedupeKey(symbol: string, publishedAt: string, headline: string): string {
+  return `${symbol.trim().toUpperCase()}|${publishedAt}|${computeNormalizedTitleHash(headline)}`;
+}
+
+export function isSafeHttpUrl(urlStr: string | null | undefined): string | null {
+  if (typeof urlStr !== 'string') return null;
+  const trimmed = urlStr.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates optional external CATALYST_BRIDGE_JSON_URL (HTTPS only, blocks private/loopback targets).
+ */
+export function isSafeExternalBridgeUrl(urlStr: string | null | undefined): boolean {
+  if (typeof urlStr !== 'string') return false;
+  const trimmed = urlStr.trim();
+  if (!trimmed) return false;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === 'metadata.google.internal' ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deterministic keyword & deal-side classifier (zero LLM / zero technical indicators).
+ */
+export function classifyCatalystCandidate(
+  candidate: RawCatalystCandidate
+): { catalystType: CatalystDeskType; sentiment: CatalystDeskSentiment } {
+  if (candidate.sourceKind === 'BULK_BLOCK_DEAL') {
+    const side = String(candidate.buySell || '').trim().toUpperCase();
+    const client = String(candidate.clientName || '').trim();
+    if (side === 'BUY' && INSTITUTIONAL_BUYER_RE.test(client)) {
+      return { catalystType: 'FII_DII_BUY', sentiment: 'BULLISH' };
+    }
+    const sentiment: CatalystDeskSentiment =
+      side === 'BUY' ? 'BULLISH' : side === 'SELL' ? 'BEARISH' : 'NEUTRAL';
+    return { catalystType: 'BULK_BLOCK_DEAL', sentiment };
+  }
+
+  const combinedText = `${candidate.headline || ''} ${candidate.detail || ''}`.trim();
+  const catHint = String(candidate.categoryHint || '').trim().toUpperCase();
+  const sentHint = String(candidate.sentimentHint || '').trim().toUpperCase();
+
+  if (catHint === 'ORDER_WIN' || ORDER_WIN_RE.test(combinedText)) {
+    return { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' };
+  }
+
+  if (
+    catHint === 'EARNINGS_RESULTS' ||
+    catHint === 'EARNINGS' ||
+    EARNINGS_RE.test(combinedText)
+  ) {
+    let sentiment: CatalystDeskSentiment = 'NEUTRAL';
+    if (BEARISH_RE.test(combinedText) || sentHint === 'NEGATIVE' || sentHint === 'BEARISH') {
+      sentiment = 'BEARISH';
+    } else if (BULLISH_RE.test(combinedText) || sentHint === 'POSITIVE' || sentHint === 'BULLISH') {
+      sentiment = 'BULLISH';
+    }
+    return { catalystType: 'EARNINGS', sentiment };
+  }
+
+  if (catHint === 'RISK_ALERT' || BEARISH_RE.test(combinedText)) {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+
+  if (
+    catHint === 'DIVIDEND_BUYBACK' ||
+    catHint === 'M_AND_A_CAPEX' ||
+    catHint === 'REGULATORY_FDA' ||
+    BULLISH_RE.test(combinedText)
+  ) {
+    return { catalystType: 'NEWS_POS', sentiment: 'BULLISH' };
+  }
+
+  if (sentHint === 'NEGATIVE' || sentHint === 'BEARISH') {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+  if (sentHint === 'POSITIVE' || sentHint === 'BULLISH') {
+    return { catalystType: 'NEWS_POS', sentiment: 'BULLISH' };
+  }
+
+  return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
+}
+
+export function matchesFilterType(
+  item: Pick<CatalystDeskItem, 'catalystType' | 'sentiment'>,
+  filterType: CatalystDeskFilterType
+): boolean {
+  switch (filterType) {
+    case 'ALL':
+      return true;
+    case 'ORDER_WIN':
+      return item.catalystType === 'ORDER_WIN';
+    case 'BULK_BLOCK_DEAL':
+      return item.catalystType === 'BULK_BLOCK_DEAL' || item.catalystType === 'FII_DII_BUY';
+    case 'FII_DII_BUY':
+      return item.catalystType === 'FII_DII_BUY';
+    case 'EARNINGS':
+      return item.catalystType === 'EARNINGS';
+    case 'BULLISH_NEWS':
+      return item.sentiment === 'BULLISH';
+    case 'BEARISH_NEWS':
+      return item.sentiment === 'BEARISH' || item.catalystType === 'NEWS_NEG';
+    default:
+      return true;
+  }
+}
+
+function readJsonSafe(filePath: string): unknown | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function pickLatestIso(a: string | null, b: string | null): string | null {
+  if (!b) return a;
+  if (!a) return b;
+  const ma = Date.parse(a);
+  const mb = Date.parse(b);
+  if (Number.isFinite(ma) && Number.isFinite(mb)) {
+    return mb > ma ? b : a;
+  }
+  return b > a ? b : a;
+}
+
+function fmtInrDealHeadline(deal: {
+  dealType?: string;
+  buySell?: string;
+  clientName?: string;
+  valueCr?: number | null;
+  quantity?: number | null;
+  tradePrice?: number | null;
+}): string {
+  const dtype = String(deal.dealType || 'BULK').toUpperCase();
+  const side = String(deal.buySell || '').toUpperCase() || 'TRADE';
+  const client = String(deal.clientName || 'Institutional Client').trim();
+  const valTxt =
+    typeof deal.valueCr === 'number' && Number.isFinite(deal.valueCr) && deal.valueCr > 0
+      ? `Rs ${deal.valueCr.toFixed(2)} Cr`
+      : typeof deal.quantity === 'number' && Number.isFinite(deal.quantity)
+        ? `${deal.quantity.toLocaleString('en-IN')} sh`
+        : 'undisclosed value';
+  const pxTxt =
+    typeof deal.tradePrice === 'number' && Number.isFinite(deal.tradePrice) && deal.tradePrice > 0
+      ? ` @ ₹${deal.tradePrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+      : '';
+  return `${dtype} ${side}: ${client} (${valTxt}${pxTxt})`;
+}
+
+async function fetchBridgeCandidates(params: {
+  bridgeUrl: string | null | undefined;
+  fetchFn: typeof fetch;
+  nowMs: number;
+  useCache: boolean;
+}): Promise<{
+  status: CatalystDeskResponse['sources']['bridgeStatus'];
+  items: RawCatalystCandidate[];
+}> {
+  const rawUrl = typeof params.bridgeUrl === 'string' ? params.bridgeUrl.trim() : '';
+  if (!rawUrl) {
+    return { status: 'UNCONFIGURED', items: [] };
+  }
+  if (!isSafeExternalBridgeUrl(rawUrl)) {
+    return { status: 'FETCH_FAILED', items: [] };
+  }
+  if (
+    params.useCache &&
+    cachedBridge &&
+    cachedBridge.url === rawUrl &&
+    params.nowMs - cachedBridge.fetchedAtMs < BRIDGE_CACHE_TTL_MS
+  ) {
+    return { status: 'OK', items: cachedBridge.items };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), BRIDGE_TIMEOUT_MS);
+  try {
+    const res = await params.fetchFn(rawUrl, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      return { status: 'NETWORK_BLOCKED_502', items: [] };
+    }
+    if (!res.ok) {
+      return { status: 'FETCH_FAILED', items: [] };
+    }
+    const payload = (await res.json()) as unknown;
+    const rawList = Array.isArray(payload)
+      ? payload
+      : payload && typeof payload === 'object' && Array.isArray((payload as { items?: unknown }).items)
+        ? (payload as { items: unknown[] }).items
+        : payload && typeof payload === 'object' && Array.isArray((payload as { rows?: unknown }).rows)
+          ? (payload as { rows: unknown[] }).rows
+          : null;
+    if (!rawList) {
+      return { status: 'FETCH_FAILED', items: [] };
+    }
+
+    const items: RawCatalystCandidate[] = [];
+    for (const entry of rawList) {
+      if (!entry || typeof entry !== 'object') continue;
+      const e = entry as Record<string, unknown>;
+      const symbol = String(e.symbol || '').trim().toUpperCase();
+      const headline = String(e.headline || e.title || '').trim();
+      if (!symbol || !headline) continue;
+      items.push({
+        symbol,
+        companyName: typeof e.companyName === 'string' ? e.companyName.trim() : null,
+        publishedAtRaw:
+          typeof e.publishedAt === 'string'
+            ? e.publishedAt
+            : typeof e.publishedAtUtc === 'string'
+              ? e.publishedAtUtc
+              : typeof e.date === 'string'
+                ? e.date
+                : null,
+        headline,
+        detail: typeof e.detail === 'string' ? e.detail.trim() : null,
+        source: typeof e.source === 'string' && e.source.trim() ? e.source.trim() : 'Catalyst Bridge Feed',
+        sourceKind: 'BRIDGE_FEED',
+        exchange: typeof e.exchange === 'string' ? e.exchange.trim().toUpperCase() : null,
+        url: typeof e.url === 'string' ? e.url : typeof e.sourceUrl === 'string' ? e.sourceUrl : null,
+        categoryHint: typeof e.category === 'string' ? e.category : null,
+        sentimentHint: typeof e.sentiment === 'string' ? e.sentiment : null,
+        freshnessHint: 'LIVE',
+      });
+    }
+    if (params.useCache) {
+      cachedBridge = { url: rawUrl, fetchedAtMs: params.nowMs, items };
+    }
+    return { status: 'OK', items };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    const is502Like = /502|ECONNRESET|ECONNREFUSED|ENOTFOUND|abort|timeout|network/i.test(msg);
+    return { status: is502Like ? 'NETWORK_BLOCKED_502' : 'FETCH_FAILED', items: [] };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function clearCatalystBridgeCacheForTests(): void {
+  cachedBridge = null;
+}
+
+export async function buildCatalystsDeskFeed(
+  options: BuildCatalystsFeedOptions = {}
+): Promise<CatalystDeskResponse> {
+  const rootDir = options.rootDir ?? process.cwd();
+  const nowMs = options.nowMs ?? Date.now();
+  const windowDays = normalizeWindowDays(options.days);
+  const selectedType = normalizeFilterType(options.type);
+  const maxReturnedItems = Math.max(20, Math.min(1000, Math.floor(options.maxReturnedItems ?? 400)));
+  const scannerSet = options.scannerPassSymbols ?? new Set<string>();
+
+  const defaultTodayIso = new Date(nowMs).toISOString().slice(0, 10);
+  const asOfDate =
+    extractStrictIsoDate(options.asOfDate) ??
+    (isValidIsoCalendarDateFast(defaultTodayIso) ? defaultTodayIso : defaultTodayIso);
+  const cutoffDate = subtractCalendarDaysIso(asOfDate, windowDays - 1);
+
+  const candidates: RawCatalystCandidate[] = [];
+  let newsCacheItems = 0;
+  let marketAnnouncementItems = 0;
+  let offlineAnnouncementItems = 0;
+  let bulkBlockDealItems = 0;
+  let cacheLatestUtc: string | null = null;
+
+  // 1. Cached Stock News (daily_stock_news_cache.json)
+  const newsJson = readJsonSafe(path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json'));
+  if (newsJson && typeof newsJson === 'object' && (newsJson as { entries?: unknown }).entries) {
+    const entries = (newsJson as { entries: Record<string, unknown> }).entries;
+    for (const [rawSym, rawEntry] of Object.entries(entries)) {
+      if (!rawEntry || typeof rawEntry !== 'object') continue;
+      const entry = rawEntry as Record<string, unknown>;
+      const sym = String(entry.symbol || rawSym || '').trim().toUpperCase();
+      if (!sym) continue;
+      cacheLatestUtc = pickLatestIso(
+        cacheLatestUtc,
+        typeof entry.fetchedAtUtc === 'string' ? entry.fetchedAtUtc : null
+      );
+      const companyName = typeof entry.companyName === 'string' ? entry.companyName.trim() : null;
+      const entryItems = Array.isArray(entry.items) ? entry.items : [];
+      for (const ni of entryItems) {
+        if (!ni || typeof ni !== 'object') continue;
+        const nObj = ni as Record<string, unknown>;
+        const headline = String(nObj.headline || '').trim();
+        if (!headline) continue;
+        candidates.push({
+          symbol: sym,
+          companyName,
+          publishedAtRaw:
+            typeof nObj.dateIso === 'string'
+              ? nObj.dateIso
+              : typeof nObj.publishedAt === 'string'
+                ? nObj.publishedAt
+                : null,
+          headline,
+          detail: typeof nObj.summary === 'string' ? nObj.summary.trim() : null,
+          source:
+            typeof nObj.source === 'string' && nObj.source.trim()
+              ? nObj.source.trim()
+              : 'Cached Stock News',
+          sourceKind: 'NEWS_CACHE',
+          exchange: String(nObj.source || '').toUpperCase().includes('BSE')
+            ? 'BSE'
+            : String(nObj.source || '').toUpperCase().includes('NSE')
+              ? 'NSE'
+              : null,
+          url: typeof nObj.url === 'string' ? nObj.url : null,
+          sentimentHint: typeof nObj.sentiment === 'string' ? nObj.sentiment : null,
+        });
+        newsCacheItems++;
+      }
+    }
+  }
+
+  // 2. Market Announcements Cache (market_announcements_cache.json)
+  const annJson = readJsonSafe(path.join(rootDir, 'data', 'research', 'market_announcements_cache.json'));
+  if (annJson && typeof annJson === 'object') {
+    const annObj = annJson as Record<string, unknown>;
+    cacheLatestUtc = pickLatestIso(
+      cacheLatestUtc,
+      typeof annObj.fetchedAtUtc === 'string' ? annObj.fetchedAtUtc : null
+    );
+    const annItems = Array.isArray(annObj.items) ? annObj.items : [];
+    for (const ai of annItems) {
+      if (!ai || typeof ai !== 'object') continue;
+      const a = ai as Record<string, unknown>;
+      const sym = String(a.symbol || '').trim().toUpperCase();
+      const headline = String(a.headline || '').trim();
+      if (!sym || !headline) continue;
+      candidates.push({
+        symbol: sym,
+        companyName: typeof a.companyName === 'string' ? a.companyName.trim() : null,
+        publishedAtRaw:
+          typeof a.publishedAtUtc === 'string'
+            ? a.publishedAtUtc
+            : typeof a.dateIso === 'string'
+              ? a.dateIso
+              : typeof a.publishedAt === 'string'
+                ? a.publishedAt
+                : null,
+        headline,
+        detail: typeof a.detail === 'string' ? a.detail.trim() : null,
+        source:
+          typeof a.source === 'string' && a.source.trim()
+            ? a.source.trim()
+            : typeof a.exchange === 'string'
+              ? `${a.exchange.toUpperCase()} Filing`
+              : 'Exchange Filing',
+        sourceKind: 'MARKET_ANNOUNCEMENT',
+        exchange: typeof a.exchange === 'string' ? a.exchange.trim().toUpperCase() : null,
+        url: typeof a.url === 'string' ? a.url : typeof a.attachmentUrl === 'string' ? a.attachmentUrl : null,
+        categoryHint: typeof a.category === 'string' ? a.category : null,
+        sentimentHint: typeof a.sentiment === 'string' ? a.sentiment : null,
+      });
+      marketAnnouncementItems++;
+    }
+  }
+
+  // 3. Validated offline_announcements_import.json (STRICT fail-closed SHA-256 validation)
+  const offlinePath = path.join(rootDir, 'data', 'staging', 'offline_announcements_import.json');
+  if (fs.existsSync(offlinePath)) {
+    const validated = validateOfflineAnnouncementsImport(offlinePath);
+    if (validated.status === 'VALID' && validated.sha256Valid === true) {
+      const rawOffline = readJsonSafe(offlinePath) as { rows?: unknown[]; asOfUtc?: string } | null;
+      if (rawOffline && Array.isArray(rawOffline.rows)) {
+        const offlineAsOf = typeof rawOffline.asOfUtc === 'string' ? rawOffline.asOfUtc : asOfDate;
+        const acceptedIds = new Set<string>(
+          Array.isArray(validated.sampleAccepted)
+            ? validated.sampleAccepted.map((r: { filingId?: string }) => String(r?.filingId || ''))
+            : []
+        );
+        // Re-check every row safely via accepted fields + PIT cutoff
+        for (const r of rawOffline.rows) {
+          if (!r || typeof r !== 'object') continue;
+          const row = r as Record<string, unknown>;
+          const filingId = String(row.filingId || '').trim();
+          const sym = String(row.symbol || '').trim().toUpperCase();
+          const headline = String(row.headline || '').trim();
+          const pubRaw = typeof row.publishedAtUtc === 'string' ? row.publishedAtUtc.trim() : '';
+          const sourceUrl = typeof row.sourceUrl === 'string' ? row.sourceUrl.trim() : '';
+          const exchange = String(row.exchange || '').trim().toUpperCase();
+          if (!filingId || !sym || !headline || !pubRaw || !sourceUrl) continue;
+          if (exchange !== 'NSE' && exchange !== 'BSE') continue;
+          if (pubRaw > offlineAsOf && !acceptedIds.has(filingId)) continue;
+          candidates.push({
+            symbol: sym,
+            companyName: null,
+            publishedAtRaw: pubRaw,
+            headline,
+            detail: `${exchange} staged offline filing (${filingId})`,
+            source: `${exchange} Offline Staging (SHA-256 Verified)`,
+            sourceKind: 'OFFLINE_ANNOUNCEMENT',
+            exchange,
+            url: sourceUrl,
+            categoryHint: typeof row.category === 'string' ? row.category : null,
+          });
+          offlineAnnouncementItems++;
+        }
+      }
+    }
+  }
+
+  // 4. 30D Bulk & Block Deals (bulk_block_deals_30d.json)
+  const bulkJson = readJsonSafe(path.join(rootDir, 'data', 'research', 'bulk_block_deals_30d.json'));
+  if (bulkJson && typeof bulkJson === 'object') {
+    const bObj = bulkJson as Record<string, unknown>;
+    cacheLatestUtc = pickLatestIso(
+      cacheLatestUtc,
+      typeof bObj.lastSyncedUtc === 'string' ? bObj.lastSyncedUtc : null
+    );
+    const deals = Array.isArray(bObj.deals) ? bObj.deals : [];
+    for (const d of deals) {
+      if (!d || typeof d !== 'object') continue;
+      const deal = d as Record<string, unknown>;
+      const sym = String(deal.symbol || '').trim().toUpperCase();
+      if (!sym) continue;
+      const dealType = typeof deal.dealType === 'string' ? deal.dealType.toUpperCase() : 'BULK';
+      const buySell = typeof deal.buySell === 'string' ? deal.buySell.toUpperCase() : '';
+      const clientName = typeof deal.clientName === 'string' ? deal.clientName.trim() : 'Unknown Client';
+      const valueCr = typeof deal.valueCr === 'number' && Number.isFinite(deal.valueCr) ? deal.valueCr : null;
+      const quantity = typeof deal.quantity === 'number' && Number.isFinite(deal.quantity) ? deal.quantity : null;
+      const tradePrice =
+        typeof deal.tradePrice === 'number' && Number.isFinite(deal.tradePrice) ? deal.tradePrice : null;
+
+      candidates.push({
+        symbol: sym,
+        companyName: null,
+        publishedAtRaw: typeof deal.date === 'string' ? deal.date : null,
+        headline: fmtInrDealHeadline({ dealType, buySell, clientName, valueCr, quantity, tradePrice }),
+        detail: `${typeof deal.exchange === 'string' ? deal.exchange.toUpperCase() : 'NSE'} ${dealType} deal`,
+        source: `${typeof deal.exchange === 'string' ? deal.exchange.toUpperCase() : 'NSE'} ${dealType} Deal`,
+        sourceKind: 'BULK_BLOCK_DEAL',
+        exchange: typeof deal.exchange === 'string' ? deal.exchange.trim().toUpperCase() : 'NSE',
+        url: null,
+        dealType,
+        buySell,
+        clientName,
+        valueCr,
+        quantity,
+        tradePrice,
+      });
+      bulkBlockDealItems++;
+    }
+  }
+
+  // 5. Optional external Bridge JSON URL (CATALYST_BRIDGE_JSON_URL)
+  const bridgeUrl =
+    options.bridgeUrl !== undefined ? options.bridgeUrl : process.env.CATALYST_BRIDGE_JSON_URL;
+  const bridgeResult = await fetchBridgeCandidates({
+    bridgeUrl,
+    fetchFn: options.fetchFn ?? fetch,
+    nowMs,
+    useCache: options.useBridgeCache ?? true,
+  });
+  for (const bi of bridgeResult.items) {
+    candidates.push(bi);
+  }
+
+  // Determine honest overall freshness (NEVER report stale/cached data as LIVE)
+  const cacheLatestMs = cacheLatestUtc ? Date.parse(cacheLatestUtc) : Number.NaN;
+  const cacheAgeHours = Number.isFinite(cacheLatestMs) ? (nowMs - cacheLatestMs) / 3_600_000 : null;
+  let overallFreshness: CatalystDeskFreshness;
+  let freshnessReason: string;
+  if (bridgeResult.status === 'OK' && bridgeResult.items.length > 0) {
+    overallFreshness = 'LIVE';
+    freshnessReason = `Live bridge feed active (${bridgeResult.items.length} bridge rows merged with local caches).`;
+  } else if (bridgeResult.status === 'NETWORK_BLOCKED_502') {
+    overallFreshness = 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
+    freshnessReason = 'External catalyst bridge unreachable (502/network blocked) — serving PIT-verified local cache.';
+  } else if (bridgeResult.status === 'FETCH_FAILED') {
+    overallFreshness = 'CACHED_STALE';
+    freshnessReason = 'External catalyst bridge returned invalid/failed response — serving cached local fallback.';
+  } else if (cacheAgeHours !== null && cacheAgeHours > 24) {
+    overallFreshness = 'CACHED_STALE';
+    freshnessReason = `Local cache snapshot is ~${Math.round(cacheAgeHours)}h old (no live bridge configured).`;
+  } else {
+    overallFreshness = 'EOD_FALLBACK';
+    freshnessReason = cacheLatestUtc
+      ? `Serving cached EOD news, exchange filings, and bulk/block deals (synced ${cacheLatestUtc.slice(0, 16).replace('T', ' ')} UTC).`
+      : 'Serving local cached EOD catalyst sources (no live bridge configured).';
+  }
+
+  // Strict PIT guard + Window filter + Dedupe (symbol + publishedAt + normalizedTitleHash)
+  let pitExcludedCount = 0;
+  let dedupedOutCount = 0;
+  const seenKeys = new Set<string>();
+  const allItems: CatalystDeskItem[] = [];
+
+  for (const cand of candidates) {
+    const symbol = String(cand.symbol || '').trim().toUpperCase();
+    const headline = String(cand.headline || '').trim();
+    if (!symbol || !headline) {
+      pitExcludedCount++;
+      continue;
+    }
+    const publishedAt = extractStrictIsoDate(cand.publishedAtRaw);
+    if (!publishedAt || publishedAt > asOfDate) {
+      // Fail-closed: exclude undated or future-dated items
+      pitExcludedCount++;
+      continue;
+    }
+    if (publishedAt < cutoffDate) {
+      continue;
+    }
+    const dedupeKey = buildDedupeKey(symbol, publishedAt, headline);
+    if (seenKeys.has(dedupeKey)) {
+      dedupedOutCount++;
+      continue;
+    }
+    seenKeys.add(dedupeKey);
+
+    const { catalystType, sentiment } = classifyCatalystCandidate(cand);
+    const scannerStatus: CatalystDeskScannerStatus = scannerSet.has(symbol)
+      ? 'SCANNER_PASS'
+      : 'NOT_IN_SCANNER';
+    const itemFreshness: CatalystDeskFreshness =
+      cand.freshnessHint === 'LIVE' ? 'LIVE' : overallFreshness;
+
+    allItems.push({
+      id: dedupeKey,
+      symbol,
+      companyName: cand.companyName ?? null,
+      publishedAt,
+      headline,
+      detail: cand.detail ?? null,
+      source: cand.source,
+      sourceKind: cand.sourceKind,
+      exchange: cand.exchange ?? null,
+      url: isSafeHttpUrl(cand.url),
+      catalystType,
+      sentiment,
+      freshness: itemFreshness,
+      scannerStatus,
+      dealMeta:
+        cand.sourceKind === 'BULK_BLOCK_DEAL'
+          ? {
+              dealType: cand.dealType ?? 'BULK',
+              buySell: cand.buySell ?? '',
+              clientName: cand.clientName ?? '',
+              valueCr: cand.valueCr ?? null,
+              quantity: cand.quantity ?? null,
+              tradePrice: cand.tradePrice ?? null,
+            }
+          : null,
+    });
+  }
+
+  // Sort newest-first (publishedAt desc), then prioritize high-signal catalyst types for same-day readability
+  const typePriority: Record<CatalystDeskType, number> = {
+    ORDER_WIN: 1,
+    FII_DII_BUY: 2,
+    EARNINGS: 3,
+    NEWS_NEG: 4,
+    BULK_BLOCK_DEAL: 5,
+    NEWS_POS: 6,
+    ANNOUNCEMENT: 7,
+  };
+  allItems.sort((a, b) => {
+    if (a.publishedAt !== b.publishedAt) return b.publishedAt.localeCompare(a.publishedAt);
+    const pDiff = typePriority[a.catalystType] - typePriority[b.catalystType];
+    if (pDiff !== 0) return pDiff;
+    return a.symbol.localeCompare(b.symbol);
+  });
+
+  // Summary counts across the full PIT-valid, deduped window (never hides NOT_IN_SCANNER)
+  const counts: CatalystDeskResponse['counts'] = {
+    all: allItems.length,
+    orderWin: 0,
+    bulkBlockDeal: 0,
+    fiiDiiBuy: 0,
+    earnings: 0,
+    newsPos: 0,
+    newsNeg: 0,
+    announcement: 0,
+    bullish: 0,
+    bearish: 0,
+    neutral: 0,
+    scannerPass: 0,
+    notInScanner: 0,
+  };
+  for (const it of allItems) {
+    if (it.catalystType === 'ORDER_WIN') counts.orderWin++;
+    else if (it.catalystType === 'BULK_BLOCK_DEAL') counts.bulkBlockDeal++;
+    else if (it.catalystType === 'FII_DII_BUY') counts.fiiDiiBuy++;
+    else if (it.catalystType === 'EARNINGS') counts.earnings++;
+    else if (it.catalystType === 'NEWS_POS') counts.newsPos++;
+    else if (it.catalystType === 'NEWS_NEG') counts.newsNeg++;
+    else counts.announcement++;
+
+    if (it.sentiment === 'BULLISH') counts.bullish++;
+    else if (it.sentiment === 'BEARISH') counts.bearish++;
+    else counts.neutral++;
+
+    if (it.scannerStatus === 'SCANNER_PASS') counts.scannerPass++;
+    else counts.notInScanner++;
+  }
+
+  const matched = allItems.filter((it) => matchesFilterType(it, selectedType));
+  const returned = matched.slice(0, maxReturnedItems);
+
+  return {
+    readOnly: true,
+    zeroTechnicalFilters: true,
+    asOfDate,
+    windowDays,
+    cutoffDate,
+    selectedType,
+    freshness: overallFreshness,
+    freshnessReason,
+    hinglishNote: HINGLISH_DESK_NOTE,
+    totalBeforeTypeFilter: allItems.length,
+    totalMatched: matched.length,
+    returnedCount: returned.length,
+    truncated: matched.length > returned.length,
+    dedupedOutCount,
+    pitExcludedCount,
+    counts,
+    sources: {
+      newsCacheItems,
+      marketAnnouncementItems,
+      offlineAnnouncementItems,
+      bulkBlockDealItems,
+      bridgeItems: bridgeResult.items.length,
+      bridgeStatus: bridgeResult.status,
+      cacheLatestUtc,
+    },
+    items: returned,
+  };
+}

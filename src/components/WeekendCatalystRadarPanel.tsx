@@ -128,6 +128,15 @@ export const WeekendCatalystRadarPanel: React.FC<WeekendCatalystRadarPanelProps>
         </button>
       </div>
 
+      {data && data.sources.some((s) => s.status !== 'OK') && (
+        <div className="bg-amber-50 border-b border-amber-200 px-5 py-2.5 flex items-center gap-2 text-xs text-amber-900 font-mono">
+          <span className="font-semibold px-1.5 py-0.5 bg-amber-200 text-amber-900 rounded">
+            [NETWORK_BLOCKED_502 · CACHED_FALLBACK]
+          </span>
+          <span>BSE/NSE announcements RSS timed out or returned empty payload; displaying {data.materialCount} cached archive filings.</span>
+        </div>
+      )}
+
       {/* Interactive Filter Controls */}
       <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center gap-3 text-xs">
         <div className="inline-flex items-center p-0.5 bg-slate-200/70 rounded-md">

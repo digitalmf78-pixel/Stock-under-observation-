@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "v1.0",
+  "asOfUtc": "2026-12-23T23:59:59Z",
+  "rows": [
+    {
+      "filingId": "BSE_2026_12_23_001",
+      "exchange": "BSE",
+      "symbol": "RELIANCE",
+      "headline": "Reliance Industries Ltd - Order Win of Rs 2,500 Crores",
+      "category": "ORDER_WIN",
+      "publishedAtUtc": "2026-12-23T09:30:00Z",
+      "sourceUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/reliance_order.pdf"
+    },
+    {
+      "filingId": "NSE_2026_12_23_002",
+      "exchange": "NSE",
+      "symbol": "HDFCBANK",
+      "headline": "HDFC Bank Ltd - Financial Results Announcement",
+      "category": "FINANCIAL_RESULTS",
+      "publishedAtUtc": "2026-12-23T11:15:00Z",
+      "sourceUrl": "https://nsearchives.nseindia.com/corporate/xbrl/hdfc_results.xml"
+    }
+  ],
+  "sha256": "0a8e8efe3a079525269c00464f7fae1afae4d9019823e9283a0e0ec6d8b44723"
+}

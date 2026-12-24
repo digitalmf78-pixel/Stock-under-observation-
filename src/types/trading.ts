@@ -711,6 +711,7 @@ export interface ScreenerRow {
   isIpo: boolean;
   listingDate: string;
   ipoAgeDays?: number | null;
+  ipoListingVerified?: boolean;
   companyName?: string;
   nextEarningsDate?: string;
   sessionsCount: number;
@@ -778,6 +779,13 @@ export interface ScreenerRow {
   recentCatalystCategory?: AnnouncementMaterialCategory | null;
   isWeekendCatalyst?: boolean;
   isSympathyWatch?: boolean;
+  catalystSidecar?: {
+    freshness: 'LIVE' | 'CACHED_STALE' | 'ERROR';
+    badge: string;
+    headline: string;
+    sentiment: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+    isBearishWarning: boolean;
+  } | null;
   quarantine?: SeriesQuarantineMetadata | null;
 }
 
@@ -1543,6 +1551,7 @@ export interface IpoOverviewData {
     under6mCount: number;
     under1yCount: number;
     deliveryABCount: number;
+    deliveryABLiquidCount?: number;
     highRvolCount: number;
     liquidCount: number;
     uTurnReadyCount: number;
@@ -1551,7 +1560,14 @@ export interface IpoOverviewData {
     audit1To3m: number;
     auditOver3m: number;
     auditUnverified: number;
+    auditPeriodFresh?: number;
+    auditPeriodOld3m?: number;
+    auditPeriodStale?: number;
+    auditPeriodMissing?: number;
+    excludedLeakCount?: number;
+    unverifiedClusterDates?: string[];
   };
+  catalystFreshness?: 'LIVE' | 'CACHED_STALE' | 'ERROR';
   rows: ScreenerRow[];
 }
 

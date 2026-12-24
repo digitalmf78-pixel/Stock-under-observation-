@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "v1.0",
+  "asOfDate": "2026-12-22",
+  "rows": [
+    {
+      "symbol": "RELIANCE",
+      "quarterEndDate": "2026-09-30",
+      "consolidated": true,
+      "source": "NSE_XBRL_OFFICIAL",
+      "sourceUrl": "https://nsearchives.nseindia.com/corporate/xbrl/reliance_q2.xml",
+      "publishedAt": "2026-10-20",
+      "financingFormat": false,
+      "salesCr": 240000,
+      "operatingProfitCr": 38000,
+      "opmPct": 15.8,
+      "netProfitCr": 19000,
+      "eps": 28.5,
+      "debtToEquity": 0.45
+    },
+    {
+      "symbol": "HDFCBANK",
+      "quarterEndDate": "2026-09-30",
+      "consolidated": true,
+      "source": "BSE_OFFICIAL_FILING",
+      "sourceUrl": "https://www.bseindia.com/xml-data/corpfiling/AttachLive/hdfc_q2.xml",
+      "publishedAt": "2026-10-18",
+      "financingFormat": true,
+      "salesCr": 65000,
+      "operatingProfitCr": 25000,
+      "opmPct": 38.4,
+      "netProfitCr": 16000,
+      "eps": 21.2,
+      "debtToEquity": null
+    }
+  ],
+  "sha256": "5c7d0202a2af2a5415a3fedde81431e39004893ecb4b70ad9e4138b89527f819"
+}

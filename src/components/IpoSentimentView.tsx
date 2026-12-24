@@ -29,7 +29,7 @@ interface IpoSentimentViewProps {
 
 type AgeFilter = 'ALL_1Y' | 'UNDER_3M' | 'UNDER_6M';
 type UTurnFilter = 'ALL' | 'CONFIRMED_OR_TRIGGER' | 'IN_ZONE' | 'TOP_WARN';
-type DeliveryFilter = 'ALL' | 'UNION' | 'A_AND_B' | 'A_ONLY' | 'B_ONLY';
+type DeliveryFilter = 'ALL' | 'UNION' | 'A_AND_B' | 'A_ONLY';
 type FreshnessFilter = 'ALL' | FundamentalFreshness;
 type SortKey = 'uTurn' | 'rvol' | 'delivPer' | 'ipoAge' | 'close' | 'changePct' | 'turnover';
 
@@ -162,15 +162,11 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
         return false;
       }
       const age = r.ipoAgeDays ?? null;
-      if (ageFilter === 'UNDER_3M' && age !== null && age > 90) return false;
-      if (ageFilter === 'UNDER_6M' && age !== null && age > 180) return false;
+      if (ageFilter === 'UNDER_3M' && (age === null || age > 90)) return false;
+      if (ageFilter === 'UNDER_6M' && (age === null || age > 180)) return false;
 
       if (deliveryFilter === 'UNION') {
-        if (
-          r.deliveryCategory !== 'A_AND_B' &&
-          r.deliveryCategory !== 'A_ONLY' &&
-          r.deliveryCategory !== 'B_ONLY'
-        ) {
+        if (r.deliveryCategory !== 'A_AND_B' && r.deliveryCategory !== 'A_ONLY') {
           return false;
         }
       } else if (deliveryFilter !== 'ALL' && r.deliveryCategory !== deliveryFilter) {
@@ -252,6 +248,37 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
     });
   }, [data, searchQuery, ageFilter, deliveryFilter, freshnessFilter, uTurnFilter, sortKey, sortDir]);
 
+  const catalystBySymbol = useMemo(() => {
+    const map = new Map<string, ScreenerRow['catalystSidecar']>();
+    for (const row of data?.rows ?? []) {
+      if (row.catalystSidecar) {
+        map.set(row.symbol.trim().toUpperCase(), row.catalystSidecar);
+      }
+    }
+    return map;
+  }, [data]);
+
+  const renderCatalystPill = (
+    sidecar: ScreenerRow['catalystSidecar'],
+    compact = false
+  ) => {
+    if (!sidecar) return null;
+    return (
+      <span
+        title={`Read-only catalyst-bridge-3.1 (${sidecar.freshness}): ${sidecar.headline}`}
+        className={`${compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'} font-mono font-semibold border rounded whitespace-nowrap ${
+          sidecar.isBearishWarning
+            ? 'bg-red-50 text-red-700 border-red-200'
+            : sidecar.sentiment === 'BULLISH'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-slate-50 text-slate-700 border-slate-200'
+        }`}
+      >
+        {sidecar.badge} · {sidecar.freshness}
+      </span>
+    );
+  };
+
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
       setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
@@ -317,6 +344,20 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
               IPO Sentiment &amp; Analysis (&lt; 1 Year Mainboard Listings)
             </h2>
             <span className="text-xs font-mono text-slate-500">EOD {data.asOfDate}</span>
+            {data.catalystFreshness && (
+              <span
+                title="Read-only catalyst-bridge-3.1 sidecar feed freshness"
+                className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded whitespace-nowrap ${
+                  data.catalystFreshness === 'LIVE'
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : data.catalystFreshness === 'CACHED_STALE'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                }`}
+              >
+                Catalysts: {data.catalystFreshness}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-1">
             Applies identical V8 Delivery A/B institutional flow, 20D RVOL, U-Turn entry zones, Turnaround Top exits, and Fundamental Audit freshness to stocks listed within 365 days.
@@ -397,6 +438,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
           </div>
           <div className="mt-1.5 text-[11px] font-mono text-slate-500 tabular-nums">
             &lt;3M: {stats.under3mCount} · &lt;6M: {stats.under6mCount} · &lt;1Y: {stats.under1yCount}
+            {(stats.excludedLeakCount ?? 0) > 0 ? ` · Excl: ${stats.excludedLeakCount}` : ''}
           </div>
         </div>
 
@@ -411,25 +453,37 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
             </span>
           </div>
           <div className="mt-1.5 text-[11px] font-mono text-slate-500 tabular-nums">
-            Deliv A/B: {stats.deliveryABCount} · High RVOL: {stats.highRvolCount} · Top Warn:{' '}
+            Deliv A/B: {stats.deliveryABLiquidCount ?? stats.deliveryABCount} liq / {stats.deliveryABCount} tot · High RVOL: {stats.highRvolCount} · Top Warn:{' '}
             {stats.topTurnWarnCount}
           </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="text-xs font-medium text-slate-500">IPO Fundamental Audit Freshness</div>
+          <div className="text-xs font-medium text-slate-500">IPO Fundamental Audit (Period)</div>
           <div className="mt-1.5 flex items-baseline justify-between">
             <span className="text-2xl font-semibold font-mono tabular-nums text-emerald-700">
-              {stats.auditUnder1m + stats.audit1To3m}
+              {stats.auditPeriodFresh ?? stats.auditUnder1m + stats.audit1To3m}
             </span>
             <span className="text-xs font-mono text-slate-600 tabular-nums">
-              Verified &lt;= 3 Months
+              Latest Period (&lt;=90d)
             </span>
           </div>
           <div className="mt-1.5 text-[11px] font-mono text-slate-500 tabular-nums">
-            &lt;1M: {stats.auditUnder1m} · 1–3M: {stats.audit1To3m} · Unverified:{' '}
-            {stats.auditUnverified}
+            {stats.auditPeriodFresh !== undefined ? (
+              <>
+                &lt;=90d: {stats.auditPeriodFresh} · Old 3M+: {stats.auditPeriodOld3m ?? 0} · Stale: {stats.auditPeriodStale ?? 0} · Miss: {stats.auditPeriodMissing ?? 0}
+              </>
+            ) : (
+              <>
+                Sync &lt;1M: {stats.auditUnder1m} · 1–3M: {stats.audit1To3m} · &gt;3M: {stats.auditOver3m} · Unv: {stats.auditUnverified}
+              </>
+            )}
           </div>
+          {stats.auditPeriodFresh !== undefined && (
+            <div className="mt-1 text-[10px] font-mono text-slate-400 tabular-nums">
+              Sync age: &lt;1M {stats.auditUnder1m} · 1–3M {stats.audit1To3m} · &gt;3M {stats.auditOver3m} · Unv {stats.auditUnverified}
+            </div>
+          )}
         </div>
       </div>
 
@@ -523,6 +577,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                                 21&gt;44
                               </span>
                             ) : null}
+                            {renderCatalystPill(catalystBySymbol.get(item.symbol.trim().toUpperCase()), false)}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
                             {item.companyName || item.sector}
@@ -653,6 +708,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                               21&gt;44
                             </span>
                           ) : null}
+                          {renderCatalystPill(catalystBySymbol.get(item.symbol.trim().toUpperCase()), true)}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate max-w-[220px]">
                           {item.companyName || item.sector}
@@ -800,7 +856,6 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
               <option value="UNION">5D Deliv A/B Union</option>
               <option value="A_AND_B">A_AND_B</option>
               <option value="A_ONLY">A_ONLY</option>
-              <option value="B_ONLY">B_ONLY</option>
             </select>
 
             <select
@@ -912,6 +967,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                               21&gt;44
                             </span>
                           ) : null}
+                          {renderCatalystPill(row.catalystSidecar, false)}
                         </div>
                         <div className="text-[11px] text-slate-500 truncate max-w-[190px]">
                           {row.companyName || row.providerSector || 'Mainboard IPO'}
@@ -957,7 +1013,11 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                           row.rvolBand === 'HIGH' ? 'text-blue-700' : 'text-slate-600'
                         }`}
                       >
-                        {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
+                        {row.rvol !== null
+                          ? `${row.rvol.toFixed(2)}x`
+                          : row.sessionsCount < 20
+                            ? `WAIT (${row.sessionsCount}/20)`
+                            : 'WAIT'}
                       </td>
                       <td className="py-2.5 px-3 align-top font-mono">
                         <div
@@ -1028,6 +1088,7 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                             21&gt;44
                           </span>
                         ) : null}
+                        {renderCatalystPill(row.catalystSidecar, true)}
                       </div>
                       <div className="text-[11px] text-slate-500 truncate max-w-[220px]">
                         {row.companyName || row.providerSector || 'Mainboard IPO'}
@@ -1067,7 +1128,11 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                         </span>
                         {' · '}
                         <span className={row.rvolBand === 'HIGH' ? 'text-blue-700 font-semibold' : 'text-slate-700'}>
-                          {row.rvol !== null ? `${row.rvol.toFixed(2)}x` : 'WAIT'}
+                          {row.rvol !== null
+                            ? `${row.rvol.toFixed(2)}x`
+                            : row.sessionsCount < 20
+                              ? `WAIT (${row.sessionsCount}/20)`
+                              : 'WAIT'}
                         </span>
                       </div>
                     </div>
@@ -1084,6 +1149,10 @@ export const IpoSentimentView: React.FC<IpoSentimentViewProps> = ({
                       >
                         {row.uTurnStatus || '—'}
                         {row.uTurnTarget !== null ? ` · Zone ₹${row.uTurnTarget.toFixed(1)}` : ''}
+                        {row.topTurnStatus === 'CONFIRMED_TOP' ||
+                        row.topTurnStatus === 'ACTIVE_TOP_TRIGGER'
+                          ? ` · TOP ${row.topTurnStatus}`
+                          : ''}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/60 text-[11px]">

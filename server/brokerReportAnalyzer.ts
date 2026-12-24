@@ -85,6 +85,13 @@ export interface BrokerReportAnalysisResult {
     swingFit: string;
   };
   telegramPreviewText?: string;
+  catalystSidecar?: {
+    freshness: 'LIVE' | 'CACHED_STALE' | 'ERROR';
+    badge: string;
+    headline: string;
+    sentiment: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+    isBearishWarning: boolean;
+  } | null;
 }
 
 export class BrokerReportValidationError extends Error {

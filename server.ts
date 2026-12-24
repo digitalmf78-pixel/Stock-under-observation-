@@ -35,6 +35,7 @@ import {
   getUniverseQuoteScanStatus,
   getUpcomingResultObservationList,
   getUpcomingResultObservationListAsync,
+  resolveActiveRefIso,
   syncNseBulkBlockDeals,
   syncUniverseQuoteCalendarAndIpo,
   syncUpcomingOfficialAnnouncementsBatch,
@@ -53,6 +54,8 @@ import {
   toggleWatchlistSymbol,
 } from './server/watchlistStore.ts';
 import {
+  DEFAULT_ALLOCATION_CHARGES_BUFFER_RATE,
+  getFootprintEligibilityReasons,
   institutionalFootprintStore,
   selectAndAllocateFinalCandidates,
 } from './server/institutionalFootprintStore.ts';
@@ -99,6 +102,14 @@ import {
   syncOfficialResultCalendarBatch,
   updateVaultSyncMeta,
 } from './server/fundamentalVault.ts';
+import { validateOfflineXbrlImport } from './server/offlineXbrlValidator.ts';
+import { validateOfflineAnnouncementsImport } from './server/offlineAnnouncementsValidator.ts';
+import { buildCatalystsDeskFeed } from './server/catalystsDeskFeed.ts';
+import {
+  fetchCatalystSidecar,
+  getCachedCatalystSidecar,
+  getTopCatalystSidecarForSymbol,
+} from './server/catalystSidecar.ts';
 import { getCatalystNewsWithAiSummary } from './server/services/catalystNewsService.ts';
 import { adminAuth, assertProductionSecurityConfig } from './server/adminAuth.ts';
 import {
@@ -169,12 +180,129 @@ import {
   formatSlPostMortemHinglishBlock,
   type SlPostMortemInput,
 } from './server/slPostMortemTagger.ts';
+import {
+  computeTrendTemplateFromHistory,
+  evaluateUniverseTrendTemplateReadOnly,
+  formatTrendTemplateBriefLine,
+  TREND_TEMPLATE_RS_METHOD,
+  type UniverseTrendTemplateSummary,
+} from './server/trendTemplateShadow.ts';
+import { buildSectorRotationSidecarFromSources } from './server/sectorRotationSidecar.ts';
+import {
+  evaluateCatalystShadowStrategies,
+  type CatalystShadowEvaluationReport,
+} from './server/catalystShadowEvaluator.ts';
 import type { DailyBhavRow, SwingRadarItem, UpcomingResultStockItem } from './src/types/trading.ts';
+
+let memoizedTtUniverse: {
+  key: string;
+  summary: UniverseTrendTemplateSummary;
+  rsScoreBySymbol: Map<string, number>;
+} | null = null;
+
+function getMemoizedTrendTemplateUniverse(
+  historyBySymbol: ReadonlyMap<string, ReadonlyArray<DailyBhavRow>>,
+  asOfDate: string | null | undefined
+): { summary: UniverseTrendTemplateSummary; rsScoreBySymbol: Map<string, number> } | null {
+  if (!historyBySymbol || historyBySymbol.size === 0) return null;
+  const niftyBars = loadNiftyBenchmarkCache()?.bars ?? null;
+  const niftyLatest = niftyBars && niftyBars.length > 0 ? niftyBars[niftyBars.length - 1].date : 'NONE';
+  const cacheKey = `${asOfDate || 'LATEST'}|${historyBySymbol.size}|${niftyLatest}`;
+  if (memoizedTtUniverse && memoizedTtUniverse.key === cacheKey) {
+    return {
+      summary: memoizedTtUniverse.summary,
+      rsScoreBySymbol: memoizedTtUniverse.rsScoreBySymbol,
+    };
+  }
+  const { summary, bySymbol } = evaluateUniverseTrendTemplateReadOnly({
+    historyBySymbol,
+    niftyBars,
+    asOfDate: asOfDate || null,
+    freshnessStatus: 'EOD_FALLBACK',
+    benchmarkHashPinned: Boolean(niftyBars && niftyBars.length > 0),
+  });
+  const rsScoreBySymbol = new Map<string, number>();
+  for (const [sym, tt] of bySymbol.entries()) {
+    if (tt.metrics.rsProxyScore !== null) {
+      rsScoreBySymbol.set(sym, tt.metrics.rsProxyScore);
+    }
+  }
+  memoizedTtUniverse = { key: cacheKey, summary, rsScoreBySymbol };
+  return { summary, rsScoreBySymbol };
+}
+
+let memoizedCatalystShadowEval: {
+  key: string;
+  report: CatalystShadowEvaluationReport;
+} | null = null;
+
+function getMemoizedCatalystShadowEvalReadOnly(params: {
+  asOfDate: string | null;
+  marketRegime: string;
+  sidecarSnapshot: ReturnType<typeof getCachedCatalystSidecar>;
+  sectorRotationSidecar: ReturnType<typeof buildSectorRotationSidecarFromSources>;
+  announcements: NonNullable<ReturnType<typeof loadCachedMarketAnnouncementsSnapshot>>['items'];
+  loaded: boolean;
+}): CatalystShadowEvaluationReport {
+  const ctx = params.loaded ? nsePipeline.getRadarLogbookContext() : null;
+  const snapStore = params.loaded ? loadT1T2DailySnapshotsReadOnly() : null;
+  const snapDatesCount = snapStore ? Object.keys(snapStore.snapshotsByDate).length : 0;
+  const cacheKey = `${params.asOfDate || 'LATEST'}|${params.marketRegime}|${params.sidecarSnapshot.itemsCount}|${params.sidecarSnapshot.warningsCount}|${params.sectorRotationSidecar.sectors.length}|${snapDatesCount}|${ctx?.historyBySymbol?.size ?? 0}`;
+  if (memoizedCatalystShadowEval && memoizedCatalystShadowEval.key === cacheKey) {
+    return memoizedCatalystShadowEval.report;
+  }
+
+  let logbookRows: ReturnType<typeof buildRadarLogbook>['rows'] = [];
+  if (params.loaded && ctx && snapStore) {
+    const logbook = buildRadarLogbook({
+      snapshotsByDate: snapStore.snapshotsByDate,
+      swingRadarItems: [],
+      historyBySymbol: ctx.historyBySymbol,
+      screenerBySymbol: ctx.screenerBySymbol,
+      fundamentalsBySymbol: ctx.fundamentalsBySymbol,
+      sessionDates: ctx.sessionDates,
+      latestDate: ctx.latestDate,
+      niftyBars: loadNiftyBenchmarkCache()?.bars,
+      windowDays: 21,
+      maxWaitSessions: 5,
+    });
+    logbookRows = logbook.rows;
+  }
+
+  const bulkSnapshot = params.loaded
+    ? getAllBulkBlockDeals30D({
+        days: 30,
+        limit: 5000,
+        refIso: params.asOfDate || undefined,
+      })
+    : { deals: [] };
+
+  const report = evaluateCatalystShadowStrategies({
+    asOfDate: params.asOfDate,
+    logbookRows,
+    historyBySymbol: ctx?.historyBySymbol,
+    sidecarSnapshot: params.sidecarSnapshot,
+    announcements: params.announcements,
+    bulkDeals: bulkSnapshot.deals,
+    sectorRotationSidecar: params.sectorRotationSidecar,
+    marketRegime: params.marketRegime,
+  });
+
+  memoizedCatalystShadowEval = { key: cacheKey, report };
+  return report;
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 
-function buildFootprintTierDiagnostics(rows: ReturnType<typeof nsePipeline.getAllScreenerRows>, records: ReturnType<typeof institutionalFootprintStore.runScan>['records'], selected: ReturnType<typeof institutionalFootprintStore.runScan>['records']) {
+function buildFootprintTierDiagnostics(
+  rows: ReturnType<typeof nsePipeline.getAllScreenerRows>,
+  records: ReturnType<typeof institutionalFootprintStore.runScan>['records'],
+  selected: ReturnType<typeof institutionalFootprintStore.runScan>['records'],
+  thresholds?: { min20?: number; min60?: number }
+) {
+  const effMin20 = typeof thresholds?.min20 === 'number' && Number.isFinite(thresholds.min20) ? thresholds.min20 : 10;
+  const effMin60 = typeof thresholds?.min60 === 'number' && Number.isFinite(thresholds.min60) ? thresholds.min60 : 5;
   const recordsBySymbol = new Map(records.map((record) => [record.symbol.trim().toUpperCase(), record]));
   const selectedSymbols = new Set(selected.map((record) => record.symbol.trim().toUpperCase()));
   return rows.filter((row) => row.swingTier === 'TIER_1_READY' || row.swingTier === 'TIER_2_ACCUMULATION').map((row) => {
@@ -182,16 +310,10 @@ function buildFootprintTierDiagnostics(rows: ReturnType<typeof nsePipeline.getAl
     const record = recordsBySymbol.get(symbol);
     const reasons: string[] = [];
     if (!record) {
-      reasons.push('Footprint analysis unavailable: fewer than 21 valid price bars, or strict Footprint liquidity data did not pass (20D median >= ₹10 Cr and 60D median >= ₹5 Cr).');
+      reasons.push(`Footprint analysis unavailable: fewer than 21 valid price bars, or strict Footprint liquidity data did not pass (20D median >= ₹${effMin20} Cr and 60D median >= ₹${effMin60} Cr).`);
     } else {
-      if (record.vetoTriggered) reasons.push(record.vetoReason || 'Hard risk veto triggered.');
-      if (record.actionableBucket !== 'EARLY_ACCUMULATION' && record.actionableBucket !== 'CONFIRMED_SWING') reasons.push('Footprint bucket is ' + record.actionableBucket + '; only EARLY_ACCUMULATION or CONFIRMED_SWING qualifies.');
-      if (!['A_AND_B', 'A_ONLY', 'B_ONLY'].includes(record.deliveryEligibility.category)) reasons.push('Delivery A/B failed: ' + record.deliveryEligibility.category + '.');
-      if (record.total100Score < 65) reasons.push('Footprint score ' + record.total100Score + '/100 is below 65.');
-      if (record.riskRewardRatio < 2) reasons.push('Risk/Reward ' + record.riskRewardRatio.toFixed(2) + ':1 is below 1:2.');
-      if (record.positionQuantity <= 0) reasons.push('Position quantity is zero or unavailable.');
-      if (record.estimatedCapitalRequired <= 0) reasons.push('Estimated capital requirement is zero or unavailable.');
-      if (reasons.length === 0 && !selectedSymbols.has(symbol)) reasons.push('Passed quality gates but could not fit within the remaining ₹1,00,000 portfolio capital or maximum four positions.');
+      reasons.push(...getFootprintEligibilityReasons(record));
+      if (reasons.length === 0 && !selectedSymbols.has(symbol)) reasons.push('Passed quality gates but could not fit within the remaining ₹1,00,000 portfolio capital (max ₹25,000/slot) or maximum four positions.');
     }
     return { symbol, companyName: row.companyName || symbol, swingTier: row.swingTier, footprintAnalyzed: Boolean(record), score: record?.total100Score ?? null, riskRewardRatio: record?.riskRewardRatio ?? null, bucket: record?.actionableBucket ?? null, reasons: reasons.length ? reasons : ['QUALIFIED - included in Final Selected.'] };
   });
@@ -705,6 +827,23 @@ export function buildDailyEodDigestPayload(params: {
         brokerRedFlags: radarMatch?.catalystsAndAnnouncements?.riskWarnings ?? [],
         observationDna: m.observationDna ?? null,
         history: params.historyBySymbol?.get(sym),
+        ...(params.historyBySymbol
+          ? (() => {
+              const ttUni = getMemoizedTrendTemplateUniverse(params.historyBySymbol, sessionDate || null);
+              const rsScore = ttUni?.rsScoreBySymbol.get(sym) ?? null;
+              return {
+                trendTemplate: computeTrendTemplateFromHistory({
+                  symbol: sym,
+                  asOfDate: sessionDate || null,
+                  history: params.historyBySymbol.get(sym),
+                  rsProxyScore: rsScore,
+                  rsProxyMethod: rsScore !== null ? TREND_TEMPLATE_RS_METHOD : null,
+                  freshnessStatus: 'EOD_FALLBACK',
+                  benchmarkHashPinned: Boolean(ttUni?.summary.benchmarkLatestDate),
+                }),
+              };
+            })()
+          : {}),
       };
     });
 
@@ -1093,6 +1232,19 @@ export async function createExpressApp(
     }
   });
 
+  // Offline announcements staging validation & diff endpoint (Strictly read-only)
+  app.get('/api/announcements/offline-validate', adminAuth.requireAdminAuth, (_req, res) => {
+    try {
+      const result = validateOfflineAnnouncementsImport();
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({
+        status: 'MISSING_OR_INVALID',
+        error: err?.message || 'Internal validation error',
+      });
+    }
+  });
+
   app.post('/api/fundamentals/thresholds', adminAuth.requireAdminAuth, (req, res) => {
     try {
       const updated = nsePipeline.updateThresholds(process.cwd(), req.body);
@@ -1429,12 +1581,12 @@ export async function createExpressApp(
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const min20 = req.query.min20 === undefined ? undefined : Number(req.query.min20);
       const min60 = req.query.min60 === undefined ? undefined : Number(req.query.min60);
-      if (min20 !== undefined && (!Number.isFinite(min20) || min20 < 1 || min20 > 50)) {
-        res.status(400).json({ error: 'min20 must be a finite value between 1 and 50 Cr.' });
+      if (min20 !== undefined && (!Number.isFinite(min20) || min20 < 5 || min20 > 50)) {
+        res.status(400).json({ error: 'min20 must be a finite value between 5 and 50 Cr.' });
         return;
       }
-      if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 1 || min60 > 30)) {
-        res.status(400).json({ error: 'min60 must be a finite value between 1 and 30 Cr.' });
+      if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 5 || min60 > 30)) {
+        res.status(400).json({ error: 'min60 must be a finite value between 5 and 30 Cr.' });
         return;
       }
       const detailParam = String(req.query.detail ?? '').trim().toLowerCase();
@@ -1470,7 +1622,7 @@ export async function createExpressApp(
       const selectedFinalCandidatesFull = selectAndAllocateFinalCandidates(eligibleTierRecords).map(
         attachTier
       );
-      const tierDiagnostics = buildFootprintTierDiagnostics(screenerRows, scanResult.records, selectedFinalCandidatesFull);
+      const tierDiagnostics = buildFootprintTierDiagnostics(screenerRows, scanResult.records, selectedFinalCandidatesFull, { min20, min60 });
       const compactField = <T,>(field: { value: T; provenance?: string } | undefined) =>
         field === undefined ? undefined : { value: field.value, provenance: field.provenance };
       const compactFootprintRecord = (record: ReturnType<typeof attachTier>) => ({
@@ -1487,6 +1639,7 @@ export async function createExpressApp(
           medianTurnover20DCr: compactField(record.liquidity.medianTurnover20DCr),
           medianTurnover60DCr: compactField(record.liquidity.medianTurnover60DCr),
           liquidityScore: compactField(record.liquidity.liquidityScore),
+          rationale: record.liquidity.rationale || '',
         },
         riskFundamentals: {
           fundamentalCoverage: compactField(record.riskFundamentals.fundamentalCoverage),
@@ -1499,10 +1652,12 @@ export async function createExpressApp(
           activeWarnings: compactField(record.riskFundamentals.activeWarnings),
           vetoTriggered: compactField(record.riskFundamentals.vetoTriggered),
           vetoReason: compactField(record.riskFundamentals.vetoReason),
+          rationale: record.riskFundamentals.rationale || '',
         },
         relativeStrength: {
           niftyRelativeStrengthPct: compactField(record.relativeStrength.niftyRelativeStrengthPct),
           sectorRelativeStrengthPct: compactField(record.relativeStrength.sectorRelativeStrengthPct),
+          rationale: record.relativeStrength.rationale || '',
         },
         bigPlayerEvidence: {
           bulkBlockDealsCount: compactField(record.bigPlayerEvidence.bulkBlockDealsCount),
@@ -1512,7 +1667,17 @@ export async function createExpressApp(
           latestDisclosedDealDate: compactField(record.bigPlayerEvidence.latestDisclosedDealDate),
           dealQualityTag: compactField(record.bigPlayerEvidence.dealQualityTag),
           washPairsExcluded: compactField(record.bigPlayerEvidence.washPairsExcluded),
+          rationale: record.bigPlayerEvidence.rationale || '',
         },
+        rationaleSummary:
+          [
+            record.vetoReason ? `Veto: ${record.vetoReason}` : '',
+            record.liquidity.rationale,
+            record.riskFundamentals.rationale,
+            record.relativeStrength.rationale,
+          ]
+            .filter((part) => typeof part === 'string' && part.trim().length > 0)
+            .join(' · '),
         recommendedEntryZone: record.recommendedEntryZone,
         stopLoss: record.stopLoss,
         target1: record.target1,
@@ -1543,6 +1708,12 @@ export async function createExpressApp(
       const selectedFinalCandidates = isFullDetail
         ? selectedFinalCandidatesFull
         : selectedFinalCandidatesFull.map(compactFootprintRecord);
+      const allocatedCapitalInr = Number(
+        selectedFinalCandidatesFull
+          .reduce((sum, item) => sum + (Number.isFinite(item.estimatedCapitalRequired) ? item.estimatedCapitalRequired : 0), 0)
+          .toFixed(2)
+      );
+      const cashRemainingInr = Number(Math.max(0, 100000 - allocatedCapitalInr).toFixed(2));
       return res.json({
         ...scanResult,
         detail: isFullDetail ? 'full' : 'compact',
@@ -1550,10 +1721,16 @@ export async function createExpressApp(
         offset,
         limit,
         hasMore: offset + slicedRecords.length < basePool.length,
+        totalCapitalInr: 100000,
+        maxPositions: 4,
+        maxSlotCapitalInr: 25000,
+        chargesBufferRate: DEFAULT_ALLOCATION_CHARGES_BUFFER_RATE,
+        allocatedCapitalInr,
+        cashRemainingInr,
         selectedFinalCandidates,
         tierDiagnostics,
         selectionStatusMessage: selectedFinalCandidatesFull.length > 0
-          ? `Selected ${selectedFinalCandidatesFull.length} qualifying T1/T2 + Institutional Footprint setup(s) (Max 4 allocated).`
+          ? `Selected ${selectedFinalCandidatesFull.length} qualifying T1/T2 + Institutional Footprint setup(s) (Max 4 allocated, ₹25,000/slot cap).`
           : 'NO QUALIFYING T1/T2 + FOOTPRINT SETUP – STAY IN CASH',
         rejectedCount: scanResult.records.length - selectedFinalCandidatesFull.length,
         records: slicedRecords,
@@ -1569,12 +1746,12 @@ export async function createExpressApp(
     try {
       const min20 = req.body?.min20 === undefined ? undefined : Number(req.body.min20);
       const min60 = req.body?.min60 === undefined ? undefined : Number(req.body.min60);
-      if (min20 !== undefined && (!Number.isFinite(min20) || min20 < 1 || min20 > 50)) {
-        res.status(400).json({ error: 'min20 must be a finite value between 1 and 50 Cr.' });
+      if (min20 !== undefined && (!Number.isFinite(min20) || min20 < 5 || min20 > 50)) {
+        res.status(400).json({ error: 'min20 must be a finite value between 5 and 50 Cr.' });
         return;
       }
-      if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 1 || min60 > 30)) {
-        res.status(400).json({ error: 'min60 must be a finite value between 1 and 30 Cr.' });
+      if (min60 !== undefined && (!Number.isFinite(min60) || min60 < 5 || min60 > 30)) {
+        res.status(400).json({ error: 'min60 must be a finite value between 5 and 30 Cr.' });
         return;
       }
       const scanOptions = { min20, min60 };
@@ -1685,7 +1862,7 @@ export async function createExpressApp(
       const selectedFinalCandidates = selectAndAllocateFinalCandidates(eligibleTierRecords).map(
         attachTier
       );
-      const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates);
+      const tierDiagnostics = buildFootprintTierDiagnostics(nsePipeline.getAllScreenerRows(), recordsWithTier, selectedFinalCandidates, scanOptions);
       const scan = {
         ...scanResult,
         selectedFinalCandidates,
@@ -1764,10 +1941,58 @@ export async function createExpressApp(
     }
   });
 
+  // Strictly Read-Only Catalysts & News Desk Feed (ZERO technical filters; informational scanner tag only)
+  app.get('/api/catalysts/feed', async (req, res) => {
+    try {
+      const screenerRows = nsePipeline.getAllScreenerRows();
+      const scannerPassSymbols = new Set<string>();
+      for (const row of screenerRows) {
+        if (row.swingTier === 'TIER_1_READY' || row.swingTier === 'TIER_2_ACCUMULATION') {
+          const sym = String(row.symbol || '').trim().toUpperCase();
+          if (sym) scannerPassSymbols.add(sym);
+        }
+      }
+      const daysParam = typeof req.query.days === 'string' ? Number(req.query.days) : undefined;
+      const typeParam = typeof req.query.type === 'string' ? req.query.type : 'ALL';
+      const result = await buildCatalystsDeskFeed({
+        days: daysParam,
+        type: typeParam,
+        scannerPassSymbols,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Strictly read-only catalyst-bridge-3.1 sidecar endpoint (affectsScannerScore: false, affectsSlFloor: false)
+  app.get('/api/catalyst-sidecar', adminAuth.requireAdminOnRefresh, async (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const snap = forceRefresh
+        ? await fetchCatalystSidecar({ forceRefresh: true })
+        : getCachedCatalystSidecar();
+      return res.json(snap);
+    } catch (err) {
+      return res.status(500).json({
+        version: 'catalyst-bridge-3.1',
+        readOnly: true,
+        affectsScannerScore: false,
+        affectsSlFloor: false,
+        freshness: 'ERROR',
+        feedErrors: [(err as Error).message],
+        itemsCount: 0,
+        warningsCount: 0,
+        bySymbol: {},
+        items: [],
+      });
+    }
+  });
+
   // Direct 30-Day NSE Bulk & Block Deals Explorer (supports symbol, dealType, buySell, days, limit, refresh=1)
   app.get('/api/bulk-block-deals', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
-      const refIso = nsePipeline.getLatestSessionRefIso();
+      const refIso = resolveActiveRefIso(nsePipeline.getLatestSessionRefIso());
       if (req.query.refresh === '1' || req.query.refresh === 'true') {
         await syncNseBulkBlockDeals(refIso, { force: true });
       }
@@ -2351,7 +2576,76 @@ export async function createExpressApp(
               asOfDate,
               maxItems: 3,
             });
-            return res.json({ ...brief, shortlistDebate });
+            const ttUni = ctx.historyBySymbol
+              ? getMemoizedTrendTemplateUniverse(ctx.historyBySymbol, asOfDate)
+              : null;
+            const enrichedDebate = ttUni
+              ? {
+                  ...shortlistDebate,
+                  items: shortlistDebate.items.map((it) => {
+                    const rsScore = ttUni.rsScoreBySymbol.get(it.symbol) ?? null;
+                    return {
+                      ...it,
+                      trendTemplate: computeTrendTemplateFromHistory({
+                        symbol: it.symbol,
+                        asOfDate: it.asOfDate ?? asOfDate,
+                        history: ctx.historyBySymbol.get(it.symbol),
+                        rsProxyScore: rsScore,
+                        rsProxyMethod: rsScore !== null ? TREND_TEMPLATE_RS_METHOD : null,
+                        freshnessStatus: 'EOD_FALLBACK',
+                        benchmarkHashPinned: Boolean(ttUni.summary.benchmarkLatestDate),
+                      }),
+                    };
+                  }),
+                }
+              : shortlistDebate;
+            const sectorBySym = new Map<string, string>();
+            for (const [sKey, sRow] of ctx.screenerBySymbol ?? []) {
+              const sec = (sRow.providerSector || '').trim();
+              if (sec) sectorBySym.set(sKey, sec);
+            }
+            const cachedSidecar = getCachedCatalystSidecar();
+            const sidecarCat =
+              brief.catalystSidecar ?? {
+                version: cachedSidecar.version,
+                readOnly: true as const,
+                affectsScannerScore: false as const,
+                affectsSlFloor: false as const,
+                freshness: cachedSidecar.freshness,
+                itemsCount: cachedSidecar.itemsCount,
+                warningsCount: cachedSidecar.warningsCount,
+                feedErrors: cachedSidecar.feedErrors,
+              };
+            const sidecarRot =
+              brief.sectorRotationSidecar ??
+              buildSectorRotationSidecarFromSources({
+                asOfDate,
+                liveSectorSnapshot: getCachedLiveSectorRotationSnapshot(),
+                eodSectorSentiment: overview?.sectorSentiment ?? [],
+                announcements: pitAnnItems,
+                catalystSidecarItems: cachedSidecar.items,
+                sectorBySymbol: sectorBySym,
+              });
+            const shadowEval =
+              brief.catalystShadowEvaluations ??
+              brief.catalystShadowEvaluation ??
+              getMemoizedCatalystShadowEvalReadOnly({
+                asOfDate,
+                marketRegime: brief.marketRegime,
+                sidecarSnapshot: cachedSidecar,
+                sectorRotationSidecar: sidecarRot,
+                announcements: pitAnnItems,
+                loaded: true,
+              });
+            return res.json({
+              ...brief,
+              shortlistDebate: enrichedDebate,
+              trendTemplateSummary: ttUni?.summary ?? brief.trendTemplateSummary ?? null,
+              catalystSidecar: sidecarCat,
+              sectorRotationSidecar: sidecarRot,
+              catalystShadowEvaluations: shadowEval,
+              catalystShadowEvaluation: shadowEval,
+            });
           }
         } catch (err) {
           console.warn(
@@ -2359,7 +2653,150 @@ export async function createExpressApp(
           );
         }
       }
-      res.json(brief);
+      if (nsePipeline.isLoaded()) {
+        try {
+          const ctx = nsePipeline.getRadarLogbookContext();
+          const asOfDate =
+            brief.lastProcessedSessionDate || ctx.latestDate || null;
+          const ttUni = ctx.historyBySymbol
+            ? getMemoizedTrendTemplateUniverse(ctx.historyBySymbol, asOfDate)
+            : null;
+          if (ttUni) {
+            const attachTt = (sym: string, dt: string | null) => {
+              const rsScore = ttUni.rsScoreBySymbol.get(sym) ?? null;
+              return computeTrendTemplateFromHistory({
+                symbol: sym,
+                asOfDate: dt ?? asOfDate,
+                history: ctx.historyBySymbol.get(sym),
+                rsProxyScore: rsScore,
+                rsProxyMethod: rsScore !== null ? TREND_TEMPLATE_RS_METHOD : null,
+                freshnessStatus: 'EOD_FALLBACK',
+                benchmarkHashPinned: Boolean(ttUni.summary.benchmarkLatestDate),
+              });
+            };
+            const enrichedDebate = brief.shortlistDebate
+              ? {
+                  ...brief.shortlistDebate,
+                  items: brief.shortlistDebate.items.map((it) => ({
+                    ...it,
+                    trendTemplate: it.trendTemplate ?? attachTt(it.symbol, it.asOfDate),
+                  })),
+                }
+              : brief.shortlistDebate;
+            const enrichedPostMortem = brief.slPostMortem
+              ? {
+                  ...brief.slPostMortem,
+                  items: brief.slPostMortem.items.map((it) => {
+                    const tt = it.trendTemplate ?? attachTt(it.symbol, it.slDate ?? it.asOfDate);
+                    const ttLine = formatTrendTemplateBriefLine(tt);
+                    return {
+                      ...it,
+                      trendTemplate: tt,
+                      hinglishNote: it.hinglishNote.includes('Trend Template (8-Rule Stage 2)')
+                        ? it.hinglishNote
+                        : `${it.hinglishNote} ${ttLine}`,
+                    };
+                  }),
+                }
+              : brief.slPostMortem;
+            const overview = nsePipeline.getOverview();
+            const annSnap = loadCachedMarketAnnouncementsSnapshot(
+              process.cwd(),
+              asOfDate ? { asOfDate } : undefined
+            );
+            const sectorBySym = new Map<string, string>();
+            for (const [sKey, sRow] of ctx.screenerBySymbol ?? []) {
+              const sec = (sRow.providerSector || '').trim();
+              if (sec) sectorBySym.set(sKey, sec);
+            }
+            const cachedSidecar = getCachedCatalystSidecar();
+            const sidecarCat =
+              brief.catalystSidecar ?? {
+                version: cachedSidecar.version,
+                readOnly: true as const,
+                affectsScannerScore: false as const,
+                affectsSlFloor: false as const,
+                freshness: cachedSidecar.freshness,
+                itemsCount: cachedSidecar.itemsCount,
+                warningsCount: cachedSidecar.warningsCount,
+                feedErrors: cachedSidecar.feedErrors,
+              };
+            const sidecarRot =
+              brief.sectorRotationSidecar ??
+              buildSectorRotationSidecarFromSources({
+                asOfDate,
+                liveSectorSnapshot: getCachedLiveSectorRotationSnapshot(),
+                eodSectorSentiment: overview?.sectorSentiment ?? [],
+                announcements: annSnap?.items ?? [],
+                catalystSidecarItems: cachedSidecar.items,
+                sectorBySymbol: sectorBySym,
+              });
+            const shadowEval =
+              brief.catalystShadowEvaluations ??
+              brief.catalystShadowEvaluation ??
+              getMemoizedCatalystShadowEvalReadOnly({
+                asOfDate,
+                marketRegime: brief.marketRegime,
+                sidecarSnapshot: cachedSidecar,
+                sectorRotationSidecar: sidecarRot,
+                announcements: annSnap?.items ?? [],
+                loaded: true,
+              });
+            return res.json({
+              ...brief,
+              shortlistDebate: enrichedDebate,
+              slPostMortem: enrichedPostMortem,
+              trendTemplateSummary: ttUni.summary,
+              catalystSidecar: sidecarCat,
+              sectorRotationSidecar: sidecarRot,
+              catalystShadowEvaluations: shadowEval,
+              catalystShadowEvaluation: shadowEval,
+            });
+          }
+        } catch (err) {
+          console.warn(
+            `[api/brain/brief] Read-only Trend Template enrichment skipped: ${(err as Error)?.message ?? err}`
+          );
+        }
+      }
+      const fallbackSidecar = getCachedCatalystSidecar();
+      const fallbackRot =
+        brief.sectorRotationSidecar ??
+        buildSectorRotationSidecarFromSources({
+          asOfDate: brief.lastProcessedSessionDate ?? null,
+          liveSectorSnapshot: getCachedLiveSectorRotationSnapshot(),
+          eodSectorSentiment: [],
+          announcements: [],
+          catalystSidecarItems: fallbackSidecar.items,
+        });
+      const fallbackShadowEval =
+        brief.catalystShadowEvaluations ??
+        brief.catalystShadowEvaluation ??
+        getMemoizedCatalystShadowEvalReadOnly({
+          asOfDate: brief.lastProcessedSessionDate ?? null,
+          marketRegime: brief.marketRegime,
+          sidecarSnapshot: fallbackSidecar,
+          sectorRotationSidecar: fallbackRot,
+          announcements: [],
+          loaded: false,
+        });
+      res.json({
+        ...brief,
+        catalystSidecar:
+          brief.catalystSidecar ?? {
+            version: fallbackSidecar.version,
+            readOnly: true as const,
+            affectsScannerScore: false as const,
+            affectsSlFloor: false as const,
+            freshness: fallbackSidecar.freshness,
+            itemsCount: fallbackSidecar.itemsCount,
+            warningsCount: fallbackSidecar.warningsCount,
+            feedErrors: fallbackSidecar.feedErrors,
+          },
+        sectorRotationSidecar: fallbackRot,
+        catalystShadowEvaluations: fallbackShadowEval,
+        catalystShadowEvaluation: fallbackShadowEval,
+      });
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }
@@ -2654,7 +3091,21 @@ export async function createExpressApp(
           includeTelegramPreview: Boolean(body.includeTelegramPreview),
           swingTradePlan,
         });
-        return res.json(analysis);
+        const sidecarSnap = getCachedCatalystSidecar();
+        const topSidecar = requestedSym ? getTopCatalystSidecarForSymbol(requestedSym) : null;
+        const sidecarCtx = topSidecar
+          ? {
+              freshness: sidecarSnap.freshness,
+              badge: topSidecar.isBearishWarning ? 'BEARISH_WARNING' : topSidecar.category,
+              headline: topSidecar.headline,
+              sentiment: topSidecar.sentiment,
+              isBearishWarning: topSidecar.isBearishWarning,
+            }
+          : null;
+        return res.json({
+          ...analysis,
+          ...(sidecarCtx ? { catalystSidecar: sidecarCtx } : {}),
+        });
       } catch (err) {
         if (err instanceof BrokerReportValidationError) {
           return res.status(err.statusCode).json({ error: err.message });
@@ -2751,19 +3202,36 @@ export async function createExpressApp(
             newsItemsBySymbol.set(sym, cached.items);
           }
         }
-        const payload = buildDailyEodDigestPayload({
-          sessionDate,
-          marketRegime: swingRadar.regimeVerdict || overview.marketSentiment?.status || 'UNAVAILABLE',
-          sectorSummary,
-          swingRadarItems: swingRadar.items,
-          upcomingResultItems: upcomingRes.items,
-          behaviorLedger,
-          historyBySymbol: ctx.historyBySymbol,
-          announcementsSnapshot: loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
-            asOfDate: sessionDate || undefined,
-          }),
-          newsItemsBySymbol,
+        const annSnapForDigest = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
+          asOfDate: sessionDate || undefined,
         });
+        const sectorBySymDigest = new Map<string, string>();
+        for (const [sKey, sRow] of ctx.screenerBySymbol ?? []) {
+          const sec = (sRow.providerSector || '').trim();
+          if (sec) sectorBySymDigest.set(sKey, sec);
+        }
+        const sectorRotationSidecar = buildSectorRotationSidecarFromSources({
+          asOfDate: sessionDate || null,
+          liveSectorSnapshot: getCachedLiveSectorRotationSnapshot(),
+          eodSectorSentiment: overview.sectorSentiment ?? [],
+          announcements: annSnapForDigest?.items ?? [],
+          catalystSidecarItems: getCachedCatalystSidecar().items,
+          sectorBySymbol: sectorBySymDigest,
+        });
+        const payload = {
+          ...buildDailyEodDigestPayload({
+            sessionDate,
+            marketRegime: swingRadar.regimeVerdict || overview.marketSentiment?.status || 'UNAVAILABLE',
+            sectorSummary,
+            swingRadarItems: swingRadar.items,
+            upcomingResultItems: upcomingRes.items,
+            behaviorLedger,
+            historyBySymbol: ctx.historyBySymbol,
+            announcementsSnapshot: annSnapForDigest,
+            newsItemsBySymbol,
+          }),
+          sectorRotationSidecar,
+        };
         const formatted = partitionAndFormatDailyEodDigest(payload);
         const sent = dryRun ? false : await sendDailyEodDigestTelegramAlert(payload);
         return res.json({
@@ -2811,6 +3279,15 @@ export async function createExpressApp(
   // Automatic & Explicit Fundamental Save-to-Cache (Restricted Strictly to Tier 1-3 Selected Stocks)
   app.post('/api/fundamentals/save-to-cache', adminAuth.requireAdminAuth, async (req, res) => {
     try {
+      const pauseFundRaw = (process.env.PAUSE_FUNDAMENTALS_SYNC ?? '').trim().toLowerCase();
+      const isPaused = pauseFundRaw === 'true' || pauseFundRaw === '1' || pauseFundRaw === 'yes';
+      const forceOverride = req.body?.forceSync === true || req.headers['x-force-sync'] === 'true';
+      if (isPaused && !forceOverride) {
+        return res.status(403).json({
+          error: 'Fundamentals synchronization is currently paused (PAUSE_FUNDAMENTALS_SYNC=true). Pass forceSync: true to override.'
+        });
+      }
+
       const symbol =
         typeof req.body?.symbol === 'string' ? req.body.symbol.trim().toUpperCase() : '';
       const saveAll = Boolean(req.body?.saveAll);
@@ -2887,6 +3364,15 @@ export async function createExpressApp(
   // Live Fundamental Fetcher (Restricted Strictly to Tier 1-3 Selected Stocks)
   app.post('/api/refresh/fundamentals', adminAuth.requireAdminAuth, async (req, res) => {
     try {
+      const pauseFundRaw = (process.env.PAUSE_FUNDAMENTALS_SYNC ?? '').trim().toLowerCase();
+      const isPaused = pauseFundRaw === 'true' || pauseFundRaw === '1' || pauseFundRaw === 'yes';
+      const forceOverride = req.body?.forceSync === true || req.headers['x-force-sync'] === 'true';
+      if (isPaused && !forceOverride) {
+        return res.status(403).json({
+          error: 'Fundamentals synchronization is currently paused (PAUSE_FUNDAMENTALS_SYNC=true). Pass forceSync: true to override.'
+        });
+      }
+
       const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol.trim().toUpperCase() : '';
       const batchMissing = Boolean(req.body?.batchMissing);
       const limit = Math.min(50, Math.max(1, Number(req.body?.limit ?? 25)));
@@ -3035,6 +3521,19 @@ export async function createExpressApp(
       return res.json(await evictFundamentalCache(symbol));
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Manual / offline XBRL staging validation & diff endpoint (Strictly read-only)
+  app.get('/api/fundamentals/offline-xbrl/validate', adminAuth.requireAdminAuth, (_req, res) => {
+    try {
+      const result = validateOfflineXbrlImport();
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({
+        status: 'MISSING_OR_INVALID',
+        error: err?.message || 'Internal validation error',
+      });
     }
   });
 
@@ -3988,8 +4487,14 @@ export async function startServer() {
             );
           }
 
+          const pauseFundRaw = (process.env.PAUSE_FUNDAMENTALS_SYNC ?? '').trim().toLowerCase();
+          const startupFundAutoEnabled =
+            pauseFundRaw === 'false' ||
+            pauseFundRaw === '0' ||
+            process.env.ENABLE_STARTUP_FUNDAMENTALS_SYNC === 'true';
+
           let startedCollection = false;
-          if (!getCollectionJobStatus().running) {
+          if (startupFundAutoEnabled && !getCollectionJobStatus().running) {
             const missingTargets = nsePipeline.getAuditCollectionTargets('MISSING_OR_OLD', 20);
             if (missingTargets.length > 0) {
               startedCollection = true;

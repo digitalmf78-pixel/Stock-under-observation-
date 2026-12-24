@@ -47,6 +47,8 @@ export function InstitutionalFootprintDashboard({
   // Configurable liquidity controls
   const [minTurnover20DCr, setMinTurnover20DCr] = useState<number>(10);
   const [minTurnover60DCr, setMinTurnover60DCr] = useState<number>(5);
+  const [appliedMin20, setAppliedMin20] = useState<number>(10);
+  const [appliedMin60, setAppliedMin60] = useState<number>(5);
   const [showSettings, setShowSettings] = useState(false);
   const [fundamentalsRefreshing, setFundamentalsRefreshing] = useState(false);
   const [fundamentalsRefreshMessage, setFundamentalsRefreshMessage] = useState<string | null>(null);
@@ -103,6 +105,8 @@ export function InstitutionalFootprintDashboard({
       const res = await authFetch(`/api/institutional-footprint/scan?${query.toString()}`);
       const json = await parseJsonResponseSafe<InstitutionalFootprintScanResponse>(res);
       setData(json);
+      setAppliedMin20(min20);
+      setAppliedMin60(min60);
     } catch (err) {
       setError((err as Error).message || 'Failed to load institutional footprint scan.');
     } finally {
@@ -206,6 +210,19 @@ export function InstitutionalFootprintDashboard({
   });
 
   const selectedCount = data?.selectedFinalCandidates?.length ?? 0;
+  const totalCapitalSnapshot = data?.totalCapitalInr ?? 100000;
+  const allocatedCapitalInr =
+    typeof data?.allocatedCapitalInr === 'number' && Number.isFinite(data.allocatedCapitalInr)
+      ? data.allocatedCapitalInr
+      : (data?.selectedFinalCandidates ?? []).reduce(
+          (sum, rec) => sum + (Number.isFinite(rec.estimatedCapitalRequired) ? rec.estimatedCapitalRequired : 0),
+          0
+        );
+  const cashRemainingInr =
+    typeof data?.cashRemainingInr === 'number' && Number.isFinite(data.cashRemainingInr)
+      ? data.cashRemainingInr
+      : Math.max(0, totalCapitalSnapshot - allocatedCapitalInr);
+  const isFilterPreviewDirty = minTurnover20DCr !== appliedMin20 || minTurnover60DCr !== appliedMin60;
   const earlyCount = data?.earlyAccumulationCount ?? 0;
   const swingCount = data?.confirmedSwingCount ?? 0;
   const trapCount = data?.distributionTrapCount ?? 0;
@@ -287,20 +304,27 @@ export function InstitutionalFootprintDashboard({
             {isStayInCash ? <AlertTriangle className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
           </div>
           <div>
-            <div className="text-sm font-bold tracking-tight">
-              {data?.selectionStatusMessage || (isStayInCash ? 'NO QUALIFYING SETUP – STAY IN CASH' : `Selected ${selectedCount} swing setup(s)`)}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="text-sm font-bold tracking-tight">
+                {data?.selectionStatusMessage || (isStayInCash ? 'NO QUALIFYING SETUP – STAY IN CASH' : `Selected ${selectedCount} swing setup(s)`)}
+              </div>
+              {isFilterPreviewDirty && (
+                <span className="px-2 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 rounded-full">
+                  Previewing filter — re-run scan to refresh counts
+                </span>
+              )}
             </div>
             <div className="text-xs opacity-80 mt-0.5">
               {isStayInCash
-                ? 'Zero setups met the strict 100-pt score (>=65), R:R (>=1:2), and risk guardrail criteria for this session. Capital is fully preserved in cash.'
-                : `Allocating across ${selectedCount} position(s) with structured stop-loss, Target 1 (1:2 R:R), and Target 2.`}
+                ? `Zero setups met the strict 100-pt score (>=65), R:R (>=1:2), and risk guardrail criteria for this session. Allocated: ₹0 · Cash Remaining: ₹${cashRemainingInr.toLocaleString('en-IN')}.`
+                : `Active scan snapshot: Allocated ₹${allocatedCapitalInr.toLocaleString('en-IN')} across ${selectedCount} position(s) (max ₹25,000/slot) · Cash Remaining: ₹${cashRemainingInr.toLocaleString('en-IN')}.`}
             </div>
           </div>
         </div>
         <div className="hidden sm:flex items-center gap-3 font-mono text-xs">
           <div className="text-right">
             <div>As Of EOD: {data?.asOfDate || '—'}</div>
-            <div className="opacity-75">Rejected: {data?.rejectedCount ?? 0} analyzed</div>
+            <div className="opacity-75">Scan snapshot: ≥₹{appliedMin20}Cr / ≥₹{appliedMin60}Cr · Rejected: {data?.rejectedCount ?? 0}</div>
           </div>
         </div>
       </div>
@@ -308,10 +332,15 @@ export function InstitutionalFootprintDashboard({
       {/* Liquidity Controls Panel */}
       {showSettings && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-3">
-          <div className="font-semibold text-slate-900 flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
+          <div className="font-semibold text-slate-900 flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <Info className="w-4 h-4 text-blue-600" />
-              Configurable Liquidity Thresholds (Mainboard EQ Series Only)
+              <span>Configurable Liquidity Thresholds (Mainboard EQ Series Only)</span>
+              {isFilterPreviewDirty && (
+                <span className="px-2 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 rounded-full">
+                  Previewing filter — re-run scan to refresh counts
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -329,7 +358,7 @@ export function InstitutionalFootprintDashboard({
               <div className="flex items-center gap-2">
                 <input
                   type="range"
-                  min="1"
+                  min="5"
                   max="50"
                   step="1"
                   value={minTurnover20DCr}
@@ -348,7 +377,7 @@ export function InstitutionalFootprintDashboard({
               <div className="flex items-center gap-2">
                 <input
                   type="range"
-                  min="1"
+                  min="5"
                   max="30"
                   step="1"
                   value={minTurnover60DCr}
@@ -489,7 +518,7 @@ export function InstitutionalFootprintDashboard({
                   <span className="font-bold text-slate-900">{item.symbol}</span>
                   <span className="text-slate-500">{item.swingTier === 'TIER_1_READY' ? 'T1 Ready' : 'T2 Accumulation'}</span>
                   {item.score !== null && <span className="font-mono text-slate-600">Score {item.score}/100</span>}
-                  {item.riskRewardRatio !== null && <span className="font-mono text-slate-600">R:R {item.riskRewardRatio.toFixed(2)}:1</span>}
+                  {item.riskRewardRatio !== null && <span className="font-mono text-slate-600">R:R 1:{item.riskRewardRatio.toFixed(2)}</span>}
                   {item.bucket && <span className="text-slate-500">{item.bucket}</span>}
                 </div>
                 <p className="mt-1 text-[11px] text-slate-600">{item.reasons.join(' · ')}</p>
@@ -607,7 +636,7 @@ export function InstitutionalFootprintDashboard({
                       <div className="flex items-center gap-3 mt-1 text-[11px] font-mono text-slate-500">
                         <span>20D Med Turn: ₹{(rec.liquidity.medianTurnover20DCr.value ?? 0).toFixed(3)} Cr</span>
                         <span>·</span>
-                        <span>Risk:Reward 1:{rec.riskRewardRatio.toFixed(2)}</span>
+                        <span>R:R 1:{rec.riskRewardRatio.toFixed(2)}</span>
                         <span>·</span>
                         <span>Horizon: {rec.holdingHorizon}</span>
                       </div>
@@ -639,16 +668,34 @@ export function InstitutionalFootprintDashboard({
                           <span>Chart</span>
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => void handlePaperBuyRecord(rec)}
-                        disabled={paperBuyingSymbol === rec.symbol}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg transition-colors"
-                        title="Execute 1-click paper buy for this setup"
-                      >
-                        <ShoppingCart className="w-3 h-3" />
-                        <span>{paperBuyingSymbol === rec.symbol ? 'Buying...' : 'Paper BUY'}</span>
-                      </button>
+                      {(() => {
+                        const isActionableBucket =
+                          rec.actionableBucket === 'EARLY_ACCUMULATION' ||
+                          rec.actionableBucket === 'CONFIRMED_SWING';
+                        const canPaperBuy =
+                          !rec.vetoTriggered &&
+                          isActionableBucket &&
+                          rec.positionQuantity > 0;
+                        const disabledReason = rec.vetoTriggered
+                          ? `Blocked: ${rec.vetoReason || 'Hard risk veto triggered.'}`
+                          : !isActionableBucket
+                            ? `Blocked: ${rec.actionableBucket.replace(/_/g, ' ')} rows are not eligible for Paper BUY.`
+                            : rec.positionQuantity <= 0
+                              ? 'Blocked: position quantity is 0 under risk/₹25,000 slot caps.'
+                              : 'Execute 1-click paper buy for this setup';
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => void handlePaperBuyRecord(rec)}
+                            disabled={!canPaperBuy || paperBuyingSymbol === rec.symbol}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:text-slate-600 disabled:cursor-not-allowed rounded-lg transition-colors"
+                            title={disabledReason}
+                          >
+                            <ShoppingCart className="w-3 h-3" />
+                            <span>{paperBuyingSymbol === rec.symbol ? 'Buying...' : 'Paper BUY'}</span>
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         onClick={() => setExpandedSymbol(isExpanded ? null : rec.symbol)}
@@ -818,11 +865,17 @@ export function InstitutionalFootprintDashboard({
                               ))}
                             </div>
                           ) : null}
+                          {rec.riskFundamentals?.rationale && (
+                            <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-100">{rec.riskFundamentals.rationale}</div>
+                          )}
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-1.5">
                           <div className="font-semibold text-slate-800">Relative Strength</div>
                           <div className="text-[11px] text-slate-600">Stock vs NIFTY 50: {rec.relativeStrength?.niftyRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.niftyRelativeStrengthPct.value}%`}</div>
                           <div className="text-[11px] text-slate-600">Sector vs NIFTY 50: {rec.relativeStrength?.sectorRelativeStrengthPct?.value == null ? 'NOT AVAILABLE' : `${rec.relativeStrength.sectorRelativeStrengthPct.value}%`}</div>
+                          {rec.relativeStrength?.rationale && (
+                            <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-100">{rec.relativeStrength.rationale}</div>
+                          )}
                         </div>
                         <div className="rounded-lg border border-slate-200 p-3 space-y-2">
                           <div className="flex items-center justify-between gap-1 flex-wrap">
@@ -835,6 +888,9 @@ export function InstitutionalFootprintDashboard({
                           <div className="text-[11px] text-slate-600">Verified disclosures: {rec.bigPlayerEvidence?.bulkBlockDealsCount?.value ?? 'NOT AVAILABLE'}</div>
                           <div className="text-[11px] text-slate-600">Net disclosed value: {rec.bigPlayerEvidence?.netDisclosedDealValueCr?.value == null ? 'NOT AVAILABLE' : `₹${rec.bigPlayerEvidence.netDisclosedDealValueCr.value.toFixed(2)} Cr`}</div>
                           <div className="text-[10px] text-slate-500">F&amp;O status: {rec.bigPlayerEvidence?.fnoStatus?.value?.replace?.(/_/g, ' ') ?? 'NOT AVAILABLE'}</div>
+                          {rec.bigPlayerEvidence?.rationale && (
+                            <div className="text-[10px] text-slate-500 pt-1 border-t border-slate-100">{rec.bigPlayerEvidence.rationale}</div>
+                          )}
                           <div className="text-[10px] text-slate-500 italic bg-slate-50 p-1.5 rounded border border-slate-100">
                             Official NSE filings publish post-18:30 IST; intraday live blocks not included.
                           </div>
@@ -847,11 +903,16 @@ export function InstitutionalFootprintDashboard({
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[11px] font-mono text-slate-700">
                         <div>Entry Zone: ₹{rec.recommendedEntryZone.low} – ₹{rec.recommendedEntryZone.high}</div>
                         <div>Stop Loss: ₹{rec.stopLoss}</div>
-                        <div>Target 1 (1:{rec.riskRewardRatio.toFixed(2)}): ₹{rec.target1}</div>
-                        <div>Target 2 (1:3): ₹{rec.target2}</div>
+                        <div>Target 1 (R:R 1:{rec.riskRewardRatio.toFixed(2)}): ₹{rec.target1}</div>
+                        <div>Target 2 (R:R 1:3.00): ₹{rec.target2}</div>
                         <div>Position Qty: {rec.positionQuantity} shares</div>
                         <div>Est. Capital: ₹{rec.estimatedCapitalRequired.toLocaleString('en-IN')}</div>
                       </div>
+                      {rec.rationaleSummary && (
+                        <div className="text-[10px] text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
+                          {rec.rationaleSummary}
+                        </div>
+                      )}
                       {rec.vetoTriggered && (
                         <div className="mt-2 text-rose-700 font-semibold bg-rose-50 p-2 rounded border border-rose-200">
                           VETOED: {rec.vetoReason}

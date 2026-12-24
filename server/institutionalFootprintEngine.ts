@@ -1398,10 +1398,12 @@ export function evaluateRiskFundamentals(params: {
     >>;
   } | null;
   riskRewardRatio: number;
+  isCircuitLocked?: boolean;
 }): RiskFundamentalsResult {
   const ser = (params.series || 'EQ').trim().toUpperCase();
   const isT2t = ser === 'BE' || ser === 'BZ';
   const hasGap = params.hasCorporateActionGap ?? false;
+  const isCircuitLocked = params.isCircuitLocked === true;
   const fund = params.fundamentals;
 
   const fundamentalMetrics = [
@@ -1438,6 +1440,11 @@ export function evaluateRiskFundamentals(params: {
     vetoReason = 'Unverified corporate action gap detected; price discontinuity quarantined.';
     warnings.push(vetoReason);
   }
+  if (isCircuitLocked) {
+    veto = true;
+    vetoReason = 'Latest session is circuit-locked (high equals low); liquidity and execution are impaired.';
+    warnings.push(vetoReason);
+  }
   if (params.riskRewardRatio < 2.0) {
     veto = true;
     vetoReason = `Risk/Reward ratio (${params.riskRewardRatio.toFixed(1)}:1) is below mandatory 1:2 minimum rule.`;
@@ -1448,7 +1455,7 @@ export function evaluateRiskFundamentals(params: {
   let pts = fundamentalMetrics.filter((metric) =>
     metric.value !== null && metric.value !== undefined && metric.status === 'PASS'
   ).length * 2;
-  if (isT2t || hasGap || params.riskRewardRatio < 2.0) pts = 0;
+  if (isT2t || hasGap || isCircuitLocked || params.riskRewardRatio < 2.0) pts = 0;
 
   return {
     fundamentalCoverage: { value: coverage, provenance: 'CONFIRMED_FACT', calculationRationale: `Fundamental coverage status: ${coverage}.` },
@@ -1632,15 +1639,22 @@ export function evaluateInstitutionalFootprintRecord(params: {
   };
   const riskPerShare = entryZone.high - stopLoss;
   if (!Number.isFinite(riskPerShare) || riskPerShare <= 0) return null;
-  const twoRiskTarget = entryZone.high + riskPerShare * 2;
-  const target1 = Number((Math.ceil(twoRiskTarget * 100) / 100).toFixed(2));
-  const target2 = Number((Math.ceil((entryZone.high + riskPerShare * 3) * 100) / 100).toFixed(2));
-  const riskRewardRatio = Number((((target1 - entryZone.high) / riskPerShare)).toFixed(2));
+  const twoRiskTarget = Number((Math.ceil((entryZone.high + riskPerShare * 2) * 100) / 100).toFixed(2));
   const resistance = breakout.resistanceLevel.value;
   const overheadResistanceBelowT1 = typeof resistance === 'number' &&
     Number.isFinite(resistance) &&
     resistance > entryZone.high &&
-    resistance < target1;
+    resistance < twoRiskTarget;
+  const target1 = overheadResistanceBelowT1 ? Number(resistance.toFixed(2)) : twoRiskTarget;
+  const target2 = Number((Math.ceil((entryZone.high + riskPerShare * 3) * 100) / 100).toFixed(2));
+  const riskRewardRatio = Number((((target1 - entryZone.high) / riskPerShare)).toFixed(2));
+  const isCircuitLocked =
+    typeof latestBar?.high === 'number' &&
+    typeof latestBar?.low === 'number' &&
+    Number.isFinite(latestBar.high) &&
+    Number.isFinite(latestBar.low) &&
+    latestBar.high > 0 &&
+    latestBar.high === latestBar.low;
 
   // Run the split/discontinuity detector on the actual NSE EQ history.
   // Without an official action filing, a >=1.85x seam is never auto-adjusted;
@@ -1669,11 +1683,12 @@ export function evaluateInstitutionalFootprintRecord(params: {
     hasCorporateActionGap,
     fundamentals: params.fundamentals,
     riskRewardRatio,
+    isCircuitLocked,
   });
 
   if (overheadResistanceBelowT1) {
     riskFund.activeWarnings.value.push(
-      `Overhead resistance at ₹${resistance} sits below Target 1 (₹${target1}); monitor price reaction at resistance.`
+      `Target 1 capped at overhead resistance ₹${target1} (below 2R target ₹${twoRiskTarget}); R:R recalculated to ${riskRewardRatio.toFixed(2)}:1.`
     );
   }
 
@@ -1702,7 +1717,7 @@ export function evaluateInstitutionalFootprintRecord(params: {
     breakout.confirmationScore.value === null
   ) {
     bucket = 'WAIT_FOR_DATA';
-  } else if (riskFund.vetoTriggered.value || accumDist.distributionScore.value > 65) {
+  } else if (riskFund.vetoTriggered.value || accumDist.distributionScore.value >= 65) {
     bucket = 'DISTRIBUTION_TRAP';
   } else if (
     clampedTotal >= 80 &&
@@ -1716,13 +1731,17 @@ export function evaluateInstitutionalFootprintRecord(params: {
     bucket = 'EARLY_ACCUMULATION';
   }
 
-  // Size from the per-trade risk budget only. Portfolio capital is allocated
-  // once across the ranked final candidates by the store (₹1 lakh / max 4).
+  // Size strictly within both the per-trade risk budget and the ₹25,000 per-slot cap
+  // (never force 1 share when a single share breaches risk or slot capital limits).
   const targetRisk = 750; // midpoint of the permitted ₹500 - ₹1,000 risk band
-  const riskBudgetQty = riskPerShare <= 1000
-    ? Math.max(1, Math.floor(targetRisk / riskPerShare))
+  const maxSlotCapital = 25000;
+  const riskBudgetQty = riskPerShare > 0 && riskPerShare <= 1000
+    ? Math.floor(targetRisk / riskPerShare)
     : 0;
-  const finalQty = riskBudgetQty;
+  const slotCapQty = entryZone.high > 0
+    ? Math.floor(maxSlotCapital / entryZone.high)
+    : 0;
+  const finalQty = Math.min(riskBudgetQty, slotCapQty);
   const estimatedCapital = Number((finalQty * entryZone.high).toFixed(2));
 
   const qualificationFlags: string[] = [];

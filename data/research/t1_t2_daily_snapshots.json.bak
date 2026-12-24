@@ -1,5 +1,5 @@
 {
-  "updatedAtUtc": "2026-12-22T11:41:40.872Z",
+  "updatedAtUtc": "2026-12-24T11:30:18.831Z",
   "snapshotsByDate": {
     "2026-11-03": [
       {
@@ -25220,7 +25220,7 @@
       },
       {
         "symbol": "BBL",
-        "companyName": "Bharat Bijlee Limited",
+        "companyName": "Bharat Bijlee Ltd",
         "sector": "",
         "isIpo": false,
         "listingDate": "2006-11-21",
@@ -25247,11 +25247,17 @@
         "distFromEma21Pct": 0.16,
         "clv": 0.836,
         "rangeRatio10to40": 0.92,
-        "instShareholdingDelta": null
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -1.8,
+          "diiDeltaPp": -1.26,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -3.06
+        }
       },
       {
         "symbol": "STARHEALTH",
-        "companyName": "Star Health and Allied Insurance Company Limited",
+        "companyName": "Star Health & Allied Insurance Company Ltd",
         "sector": "Financial Services",
         "isIpo": false,
         "listingDate": "2021-12-10",
@@ -25278,7 +25284,13 @@
         "distFromEma21Pct": 5.46,
         "clv": 0.652,
         "rangeRatio10to40": 0.9,
-        "instShareholdingDelta": null
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.18,
+          "diiDeltaPp": -0.64,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.82
+        }
       },
       {
         "symbol": "RAINBOW",
@@ -25393,7 +25405,7 @@
       },
       {
         "symbol": "PRIVISCL",
-        "companyName": "Privi Speciality Chemicals Ltd",
+        "companyName": "Privi Speciality Chemicals Limited",
         "sector": "Specialty Chemicals",
         "isIpo": false,
         "listingDate": "2015-05-08",
@@ -25467,7 +25479,7 @@
       },
       {
         "symbol": "MANGLMCEM",
-        "companyName": "Mangalam Cement Limited",
+        "companyName": "Mangalam Cement Ltd",
         "sector": "Basic Materials",
         "isIpo": false,
         "listingDate": "2002-07-01",
@@ -25494,7 +25506,13 @@
         "distFromEma21Pct": 1.44,
         "clv": 0.686,
         "rangeRatio10to40": 0.85,
-        "instShareholdingDelta": null
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": 0.05,
+          "diiDeltaPp": -1.35,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -1.3
+        }
       },
       {
         "symbol": "TITAN",
@@ -25531,6 +25549,156 @@
           "diiDeltaPp": -0.73,
           "mfDeltaPp": null,
           "combinedFiiDiiDeltaPp": 0.25
+        }
+      }
+    ],
+    "2026-12-23": [
+      {
+        "symbol": "AMAGI",
+        "companyName": "Amagi Media Labs Ltd",
+        "sector": "IPO / Recent Listings",
+        "isIpo": true,
+        "listingDate": "2026-01-21",
+        "sessionsCount": 221,
+        "swingTier": "TIER_1_READY",
+        "closePrice": 593.45,
+        "changePct": 2.6197475358810465,
+        "rvol": 1.758043903816207,
+        "delivPer": 54.15,
+        "delivQtyRatio": 1.5340004991383598,
+        "rsi14": 62.848200449778176,
+        "ema21": 563.4546497824098,
+        "ema44": 563.5842370654383,
+        "aboveEma44": true,
+        "deliveryMean5": 61.54,
+        "aStreak21": 12,
+        "bStreak21": 0,
+        "dailyGt60Count": 9,
+        "valid30dSessions": 30,
+        "aboveEma21": true,
+        "avgTurnover20DCr": 28.910729999999997,
+        "sectorRs20Pct": null,
+        "ema21Above44": false,
+        "distFromEma21Pct": 5.32,
+        "clv": 0.877,
+        "rangeRatio10to40": 0.96,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -4.91,
+          "diiDeltaPp": 2.5,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -2.41
+        }
+      },
+      {
+        "symbol": "STARHEALTH",
+        "companyName": "Star Health & Allied Insurance Company Ltd",
+        "sector": "Financial Services",
+        "isIpo": false,
+        "listingDate": "2021-12-10",
+        "sessionsCount": 221,
+        "swingTier": "TIER_2_ACCUMULATION",
+        "closePrice": 635.9,
+        "changePct": -0.11780413099819367,
+        "rvol": 1.3576774855707974,
+        "delivPer": 64.91,
+        "delivQtyRatio": 1.5762823438407816,
+        "rsi14": 69.2424423480478,
+        "ema21": 606.636822351517,
+        "ema44": 587.453941722299,
+        "aboveEma44": true,
+        "deliveryMean5": 63.536,
+        "aStreak21": 7,
+        "bStreak21": 3,
+        "dailyGt60Count": 10,
+        "valid30dSessions": 30,
+        "aboveEma21": true,
+        "avgTurnover20DCr": 33.096295,
+        "sectorRs20Pct": -2.37,
+        "ema21Above44": true,
+        "distFromEma21Pct": 4.82,
+        "clv": 0.479,
+        "rangeRatio10to40": 0.85,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.18,
+          "diiDeltaPp": -0.64,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": -0.82
+        }
+      },
+      {
+        "symbol": "KOTAKBANK",
+        "companyName": "Kotak Mahindra Bank Ltd",
+        "sector": "Private Sector Bank",
+        "isIpo": false,
+        "listingDate": "2001-07-02",
+        "sessionsCount": 221,
+        "swingTier": "TIER_2_ACCUMULATION",
+        "closePrice": 510.6,
+        "changePct": -0.709771511910545,
+        "rvol": 1.2489486890525692,
+        "delivPer": 74.1,
+        "delivQtyRatio": 1.4755711902201718,
+        "rsi14": 52.071118820360795,
+        "ema21": 512.1856029987068,
+        "ema44": 494.6854696409792,
+        "aboveEma44": true,
+        "deliveryMean5": 67.10999999999999,
+        "aStreak21": 8,
+        "bStreak21": 5,
+        "dailyGt60Count": 20,
+        "valid30dSessions": 30,
+        "aboveEma21": false,
+        "avgTurnover20DCr": 756.0682800000001,
+        "sectorRs20Pct": -1.42,
+        "ema21Above44": true,
+        "distFromEma21Pct": -0.31,
+        "clv": 0.365,
+        "rangeRatio10to40": 0.92,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": -0.56,
+          "diiDeltaPp": 0.83,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 0.27
+        }
+      },
+      {
+        "symbol": "CLEANMAX",
+        "companyName": "Clean Max Enviro Energy Solutions Limited",
+        "sector": "Power Generation",
+        "isIpo": true,
+        "listingDate": "2026-03-02",
+        "sessionsCount": 201,
+        "swingTier": "TIER_2_ACCUMULATION",
+        "closePrice": 1289.8,
+        "changePct": -3.7319002836244217,
+        "rvol": 1.109451328226063,
+        "delivPer": 63.93,
+        "delivQtyRatio": 1.213143647669108,
+        "rsi14": 51.50990517745739,
+        "ema21": 1284.9387910797316,
+        "ema44": 1281.0952002408355,
+        "aboveEma44": true,
+        "deliveryMean5": 61.209999999999994,
+        "aStreak21": 5,
+        "bStreak21": 1,
+        "dailyGt60Count": 9,
+        "valid30dSessions": 30,
+        "aboveEma21": true,
+        "avgTurnover20DCr": 20.605925000000003,
+        "sectorRs20Pct": 0.25,
+        "ema21Above44": true,
+        "distFromEma21Pct": 0.38,
+        "clv": 0.092,
+        "rangeRatio10to40": 0.71,
+        "instShareholdingDelta": {
+          "period": "Jun 2026->Sep 2026",
+          "fiiDeltaPp": 2.66,
+          "diiDeltaPp": 4.76,
+          "mfDeltaPp": null,
+          "combinedFiiDiiDeltaPp": 7.42
         }
       }
     ]

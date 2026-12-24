@@ -3,8 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import {
   buildCriticalAlertDedupKey,
+  escapeTelegramHtml,
   getTelegramAlertsMode,
   getTelegramSymbolCooldownMinutes,
   partitionAndFormatDailyEodDigest,
@@ -16,6 +18,7 @@ import {
   sendEntryTriggeredTelegramAlert,
   setTelegramAlertsStatePathForTesting,
   splitTelegramMessage,
+  TELEGRAM_MAX_MESSAGE_LENGTH,
 } from './telegramAlerts.ts';
 import { buildDailyEodDigestPayload } from '../server.ts';
 import type { DailyBhavRow, SwingRadarItem, UpcomingResultStockItem } from '../src/types/trading.ts';
@@ -649,12 +652,12 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
       assert.equal(partitioned.text.includes(qSym), false);
     }
 
-    // Event Risk formatting checks: ticker, Result days / Date Unavailable, Filing, AVWAP, NO 30/70
-    assert.ok(partitioned.eventRiskSectionText.includes('SUNPHARMA: Result 4 din baad'));
-    assert.ok(partitioned.eventRiskSectionText.includes('INFY: Result: Date Unavailable'));
-    assert.equal(partitioned.eventRiskSectionText.includes('0 din baad'), false);
-    assert.ok(partitioned.eventRiskSectionText.includes('Filing: Exchange filing data abhi unavailable'));
-    assert.ok(partitioned.eventRiskSectionText.includes('AVWAP: Support Reclaim'));
+    // Event Risk formatting checks: ticker, Hindi Result days / Date Unavailable, Filing, AVWAP, NO 30/70
+    assert.ok(partitioned.eventRiskSectionText.includes('SUNPHARMA: रिज़ल्ट 4 दिन बाद'));
+    assert.ok(partitioned.eventRiskSectionText.includes('INFY: रिज़ल्ट: तारीख उपलब्ध नहीं'));
+    assert.equal(partitioned.eventRiskSectionText.includes('0 दिन बाद'), false);
+    assert.ok(partitioned.eventRiskSectionText.includes('फ़ाइलिंग: एक्सचेंज फ़ाइलिंग डेटा अभी उपलब्ध नहीं'));
+    assert.ok(partitioned.eventRiskSectionText.includes('AVWAP: सपोर्ट रीक्लेम'));
     assert.equal(partitioned.eventRiskSectionText.includes('30/70'), false);
 
     // Verify sendDailyEodDigestTelegramAlert obeys dedup and mode gates
@@ -888,8 +891,8 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
 
     const rendered = partitionAndFormatDailyEodDigest(built);
     assert.ok(rendered.mainSectionText.includes('CLEANCO'));
-    assert.ok(rendered.eventRiskSectionText.includes('RESCO: Result: Date Unavailable'));
-    assert.equal(rendered.eventRiskSectionText.includes('0 din baad'), false);
+    assert.ok(rendered.eventRiskSectionText.includes('RESCO: रिज़ल्ट: तारीख उपलब्ध नहीं'));
+    assert.equal(rendered.eventRiskSectionText.includes('0 दिन बाद'), false);
     assert.equal(rendered.text.includes('GAPCO'), false);
     assert.equal(rendered.text.includes('SPAL'), false);
   });
@@ -1079,11 +1082,11 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
     });
 
     const rendered = partitionAndFormatDailyEodDigest(built);
-    assert.ok(rendered.text.includes('(Hinglish Brain)'));
+    assert.ok(rendered.text.includes('<b>📊 NSE V8 दैनिक सारांश | 2026-12-21</b>'));
     assert.ok(rendered.mainSectionText.includes('PRIVISCL [N500-CASH]:'));
-    assert.ok(rendered.mainSectionText.includes('RELIANCE [F&O] [Expiry Week Guard: 16.57% Day 1-2 Fast-SL Risk] [Shadow Testing: Max 50% Limit — Abhi Proof Pending] [PIT Unverified]:'));
-    assert.ok(rendered.eventRiskSectionText.includes('MARICO [F&O] [Expiry Week Guard: 16.57% Day 1-2 Fast-SL Risk]: Result 6 din baad'));
-    assert.ok(rendered.eventRiskSectionText.includes('POONAWALLA [N500-CASH]: Result: Date Unavailable'));
+    assert.ok(rendered.mainSectionText.includes('RELIANCE [F&amp;O] [Expiry Week Guard: 16.57% Day 1-2 Fast-SL Risk] [Shadow Testing: Max 50% Limit — Abhi Proof Pending] [PIT Unverified]:'));
+    assert.ok(rendered.eventRiskSectionText.includes('MARICO [F&amp;O] [Expiry Week Guard: 16.57% Day 1-2 Fast-SL Risk]: रिज़ल्ट 6 दिन बाद'));
+    assert.ok(rendered.eventRiskSectionText.includes('POONAWALLA [N500-CASH]: रिज़ल्ट: तारीख उपलब्ध नहीं'));
   });
 
   it('splits messages cleanly under Telegram 4096-char limit without truncating sections', () => {
@@ -1584,5 +1587,201 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
     assert.equal(rendered.text.includes('Undated filing must fail closed'), false);
     assert.equal(rendered.text.includes('Leak future radar recentItem'), false);
     assert.ok(rendered.mainSectionText.includes('VALIDCO wins ₹400 Cr export contract (2026-12-21 14:30 IST)'));
+  });
+
+  it('escapes HTML entities, keeps Critical Alert R:R 1:X.XX & Hindi footer, and uses 3500-char max chunk limit', async () => {
+    assert.equal(TELEGRAM_MAX_MESSAGE_LENGTH, 3500);
+    assert.equal(escapeTelegramHtml('A&B <C> "D"'), 'A&amp;B &lt;C&gt; "D"');
+
+    process.env.TELEGRAM_BOT_TOKEN = 'test-token';
+    process.env.TELEGRAM_CHAT_ID = '99999';
+    const bodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+
+    const ok = await sendCriticalTelegramAlert({
+      symbol: 'M&M',
+      transitionType: 'ENTRY_TRIGGERED',
+      previousState: 'OBSERVING',
+      setupType: 'VCP <Breakout>',
+      triggerPrice: 1000,
+      entryZoneLow: 995,
+      entryZoneHigh: 1000,
+      stopLoss: 950,
+      target1: 1105,
+      target2: 1200,
+      source: 'TEST_ENGINE',
+      sessionDate: '2026-12-24',
+      nowMs: Date.UTC(2026, 11, 24, 10, 0, 0),
+    });
+
+    assert.equal(ok, true);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].parse_mode, 'HTML');
+    const txt = String(bodies[0].text);
+    assert.ok(txt.includes('<b>[एंट्री ट्रिगर] NSE V8 अलर्ट</b>'));
+    assert.ok(txt.includes('M&amp;M'));
+    assert.ok(txt.includes('VCP &lt;Breakout&gt;'));
+    assert.ok(txt.includes('OBSERVING -&gt; ENTRY_TRIGGERED'));
+    assert.ok(txt.includes('R:R 1:2.10'));
+    assert.ok(txt.includes('एक्शन:'));
+    assert.ok(txt.includes('केवल रिसर्च अलर्ट · कोई ऑटो-ट्रेड नहीं · स्कोर/SL अपरिवर्तित'));
+    assert.equal(txt.includes('\n\n\n'), false);
+  });
+
+  it('prevents duplicate delivery of already-sent chunks on partial-send retry', async () => {
+    process.env.TELEGRAM_BOT_TOKEN = 'test-token';
+    process.env.TELEGRAM_CHAT_ID = '99999';
+    const sentTexts: string[] = [];
+    let callCount = 0;
+
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      callCount++;
+      const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+      sentTexts.push(String(body.text || ''));
+      // Fail only on the 2nd chunk of the first attempt
+      if (callCount === 2) {
+        return new Response('server error', { status: 500 });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+
+    const longSummary = Array.from(
+      { length: 65 },
+      (_, i) => `• बिंदु ${i}: यह एक लंबा सारांश परीक्षण वाक्य है जो मल्टी-चंक डिलीवरी जाँचता है।`
+    ).join('\n');
+
+    const firstAttempt = await sendBrainDailyDigestTelegramAlert({
+      sessionDate: '2026-12-24',
+      marketRegime: 'CAUTION_50_PCT',
+      summaryText: longSummary,
+      anomalyCount: 1,
+      nowMs: Date.UTC(2026, 11, 24, 12, 0, 0),
+    });
+    assert.equal(firstAttempt, false);
+    assert.equal(sentTexts.length, 2);
+    assert.ok(sentTexts[0].startsWith('[Part 1/'));
+    assert.ok(sentTexts[1].startsWith('[Part 2/'));
+
+    // Reload from disk to confirm chunk-0 delivery survived restart
+    reloadTelegramAlertsStateFromDiskForTesting();
+
+    const retryAttempt = await sendBrainDailyDigestTelegramAlert({
+      sessionDate: '2026-12-24',
+      marketRegime: 'CAUTION_50_PCT',
+      summaryText: longSummary,
+      anomalyCount: 1,
+      nowMs: Date.UTC(2026, 11, 24, 12, 1, 0),
+    });
+    assert.equal(retryAttempt, true);
+    assert.equal(sentTexts.length, 3);
+    // Chunk 1 must NOT be re-sent; only Chunk 2 is retried
+    assert.ok(sentTexts[2].startsWith('[Part 2/'));
+    assert.equal(sentTexts.filter((t) => t.startsWith('[Part 1/')).length, 1);
+  });
+
+  it('standardizes EOD digest R:R to R:R 1:X.XX and collapses duplicate UNCLASSIFIED_SL notes', () => {
+    const rendered = partitionAndFormatDailyEodDigest({
+      sessionDate: '2026-12-24',
+      marketRegime: 'PROCEED',
+      sectorSummary: 'Auto +1.2%',
+      items: [
+        {
+          symbol: 'TESTCO',
+          closePrice: 1000,
+          avwapDistancePct: 1.5,
+          anchorType: 'HIGH_RVOL_BRK_2BAR',
+          catalystStatus: 'FILING_BACKED',
+          capTier: 'CAP_65',
+          riskPlanText: '30/70 split',
+          entryLow: 990,
+          entryHigh: 1000,
+          target1: 1120,
+          target2: 1200,
+          riskRewardRatio: 2.4,
+          invalidationFloor: 950,
+        },
+      ],
+      slPostMortem: {
+        readOnly: true,
+        asOfDate: '2026-12-24',
+        maxItemsCap: 10,
+        candidatePoolCount: 2,
+        evaluatedCount: 2,
+        countsByTag: {
+          GAP_DOWN: 0,
+          LIQUIDITY_TRAP: 0,
+          SECTOR_DRAG: 0,
+          EXPIRY_WHIPSAW: 0,
+          UNCLASSIFIED_SL: 2,
+        },
+        shadowGuard: {
+          observationStatus: 'SHADOW_UNVERIFIED',
+          capPct: 50,
+          autoBoostBlocked: true,
+        },
+        items: [
+          {
+            symbol: 'AAA',
+            slDate: '2026-12-24',
+            primaryTag: 'UNCLASSIFIED_SL',
+            secondaryTags: [],
+            pitStatus: 'PIT_ALIGNED',
+            hinglishNote: 'AAA unclassified duplicate',
+          } as never,
+          {
+            symbol: 'BBB',
+            slDate: '2026-12-24',
+            primaryTag: 'UNCLASSIFIED_SL',
+            secondaryTags: [],
+            pitStatus: 'PIT_ALIGNED',
+            hinglishNote: 'BBB unclassified duplicate',
+          } as never,
+        ],
+      },
+    });
+
+    assert.ok(rendered.mainSectionText.includes('R:R 1:2.40'));
+    assert.ok(rendered.text.includes('SL ऑडिट: 2 अवर्गीकृत'));
+    assert.equal(rendered.text.includes('AAA unclassified duplicate'), false);
+    assert.equal(rendered.text.includes('BBB unclassified duplicate'), false);
+    assert.ok(rendered.text.includes('केवल रिसर्च और अलर्ट हेतु · कोई ऑटो-ट्रेड निष्पादित नहीं हुआ · स्कोर/SL अपरिवर्तित'));
+  });
+
+  it('catalystDigestPatch.gs maps isBearishWarning directly into BEARISH_WARNING count and display tag', () => {
+    const scriptPath = path.join(process.cwd(), 'scripts', 'apps-script', 'catalystDigestPatch.gs');
+    const code = fs.readFileSync(scriptPath, 'utf8');
+    const sandbox: Record<string, unknown> = {};
+    vm.createContext(sandbox);
+    vm.runInContext(code, sandbox);
+
+    const buildFn = sandbox.buildCatalystDigestSection_ as (payload: unknown, maxItems?: number) => string;
+    const out = buildFn(
+      {
+        freshness: 'FRESH',
+        feedErrors: [],
+        items: [
+          {
+            symbol: 'WARNCO',
+            category: 'REGULATORY_ACTION',
+            isBearishWarning: true,
+            headline: 'SEBI show cause notice received',
+          },
+          {
+            symbol: 'POSCO',
+            category: 'ORDER_WIN',
+            isBearishWarning: false,
+            headline: 'Won ₹300 Cr order',
+          },
+        ],
+      },
+      5
+    );
+
+    assert.ok(out.includes('BEARISH_WARNING count: 1'));
+    assert.ok(out.includes('WARNCO [BEARISH_WARNING]: SEBI show cause notice received'));
+    assert.ok(out.includes('POSCO [ORDER_WIN]: Won ₹300 Cr order'));
   });
 });

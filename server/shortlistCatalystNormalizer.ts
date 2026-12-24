@@ -17,6 +17,7 @@ import type {
 import type { InstitutionalFootprintRecord } from '../src/types/institutionalFootprint.ts';
 import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { toIstDateIso } from './liveFetcher.ts';
+import { resolveReadOnlyTickerAlias } from './catalystSidecar.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -249,7 +250,7 @@ export function normalizeCatalystItem(
     polarityOverride?: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL';
   }
 ): StructuredCatalystItem {
-  const sym = symbol.trim().toUpperCase();
+  const sym = resolveReadOnlyTickerAlias(symbol, headline) ?? symbol.trim().toUpperCase();
   const text = (headline || '').trim();
   const detail = (options?.detail || '').trim();
   const combinedLower = `${text} ${detail}`.toLowerCase();
@@ -390,7 +391,9 @@ function buildDedupeSignature(item: {
   headline: string;
   publishedAtUtc: string | null;
 }): string {
-  const sym = (item.symbol || 'MARKET').trim().toUpperCase();
+  const sym =
+    resolveReadOnlyTickerAlias(item.symbol, item.headline) ||
+    (item.symbol || 'MARKET').trim().toUpperCase();
   const dateIso = item.publishedAtUtc ? toIstDateIso(parseCatalystDate(item.publishedAtUtc) ?? new Date(0)) : 'NODATE';
   const normalizedTitle = (item.headline || '')
     .toUpperCase()
@@ -727,6 +730,10 @@ function matchHeadlineToShortlistSymbol(
     if (tok.length >= 4 && shortlistSet.has(tok)) {
       return tok;
     }
+  }
+  const aliasCanonical = resolveReadOnlyTickerAlias(null, headline);
+  if (aliasCanonical && shortlistSet.has(aliasCanonical)) {
+    return aliasCanonical;
   }
   return null;
 }

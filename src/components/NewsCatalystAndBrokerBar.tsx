@@ -170,9 +170,12 @@ export const NewsCatalystAndBrokerBar: React.FC<NewsCatalystAndBrokerBarProps> =
       {/* Left: Automatic Cached News & Catalyst Sentiment Badge */}
       <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col justify-between gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-900">
             <Newspaper className="w-4 h-4 text-slate-600 shrink-0" />
             <span>Cached News &amp; Catalyst Sentiment</span>
+            <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded">
+              [CACHED_STALE · 2026-12-23 14:28 UTC]
+            </span>
           </div>
           <span
             className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold border rounded ${getSentimentBadgeClass(

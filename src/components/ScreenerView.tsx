@@ -1690,6 +1690,20 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               IPO
                             </span>
                           )}
+                          {row.catalystSidecar && (
+                            <span
+                              title={`Read-only catalyst-bridge-3.1 (${row.catalystSidecar.freshness}): ${row.catalystSidecar.headline}`}
+                              className={`px-1.5 py-0.5 text-[10px] font-mono font-semibold border rounded whitespace-nowrap ${
+                                row.catalystSidecar.isBearishWarning
+                                  ? 'bg-red-50 text-red-700 border-red-200'
+                                  : row.catalystSidecar.sentiment === 'BULLISH'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {row.catalystSidecar.badge} · {row.catalystSidecar.freshness}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-600 truncate mt-0.5">
                           <span>{delivInfo.label}<span className="block text-[10px] font-mono">{deliveryWindowText(row)}</span></span>
@@ -2260,6 +2274,20 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
                               className="px-1 py-0.5 text-[9px] font-mono font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded whitespace-nowrap"
                             >
                               Res: {row.nextEarningsDate}
+                            </span>
+                          )}
+                          {row.catalystSidecar && (
+                            <span
+                              title={`Read-only catalyst-bridge-3.1 (${row.catalystSidecar.freshness}): ${row.catalystSidecar.headline}`}
+                              className={`px-1 py-0.5 text-[9px] font-mono font-semibold border rounded whitespace-nowrap ${
+                                row.catalystSidecar.isBearishWarning
+                                  ? 'bg-red-50 text-red-700 border-red-200'
+                                  : row.catalystSidecar.sentiment === 'BULLISH'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {row.catalystSidecar.badge} · {row.catalystSidecar.freshness}
                             </span>
                           )}
                         </div>

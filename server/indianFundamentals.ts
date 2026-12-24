@@ -2019,8 +2019,9 @@ export async function fetchAndParseNseXbrl(filing: XbrlFiling): Promise<ParsedXb
       epsPrevPeriod = prevQtr.end || '';
     } else if (epsCurr !== null && halfYearCtx && epsMap.has(halfYearCtx.id)) {
       epsPrev = Number(((epsMap.get(halfYearCtx.id) as number) - epsCurr).toFixed(2));
-      const q1Date = new Date(currMs - 92 * 86400000);
-      epsPrevPeriod = q1Date.toISOString().slice(0, 10);
+      const [y, m] = currQtr.end.split('-').map(Number);
+      const prevDate = new Date(Date.UTC(y, m - 1 - 3, 0));
+      epsPrevPeriod = prevDate.toISOString().slice(0, 10);
     }
   }
 

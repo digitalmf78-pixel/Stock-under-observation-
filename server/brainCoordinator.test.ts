@@ -447,7 +447,7 @@ test('sectorWatchDesk computes announcementRiskCount from full filtered matches 
   }
 });
 
-test('sendBrainDailyDigestTelegramAlert sends plain text without legacy Markdown parse_mode', async () => {
+test('sendBrainDailyDigestTelegramAlert sends escaped HTML parse_mode with Hindi headings and no duplicate mood header', async () => {
   resetTelegramAlertsDedupForTesting();
   const origToken = process.env.TELEGRAM_BOT_TOKEN;
   const origChat = process.env.TELEGRAM_CHAT_ID;
@@ -467,14 +467,40 @@ test('sendBrainDailyDigestTelegramAlert sends plain text without legacy Markdown
       marketRegime: 'CAUTION_50_PCT',
       summaryText: 'Regime CAUTION_50_PCT | feedSource EOD_FALLBACK | OBSERVING -> ENTRY_TRIGGERED',
       anomalyCount: 2,
+      catalystSidecar: {
+        version: 'catalyst-bridge-3.1',
+        freshness: 'FRESH',
+        itemsCount: 12,
+        warningsCount: 2,
+        readOnly: true,
+        affectsScannerScore: false,
+        affectsSlFloor: false,
+      },
+      footprintSummary: {
+        selectedCount: 1,
+        maxPositions: 4,
+        allocatedCapitalInr: 24500,
+        cashRemainingInr: 75500,
+      },
+      ipoSummary: {
+        verifiedCount: 14,
+        liquidDeliveryABCount: 3,
+      },
     });
     assert.equal(ok, true);
     assert.equal(sentBodies.length, 1);
     const body = sentBodies[0];
-    assert.equal('parse_mode' in body, false);
-    assert.match(String(body.text), /CAUTION_50_PCT/);
-    assert.match(String(body.text), /EOD_FALLBACK/);
-    assert.match(String(body.text), /OBSERVING -> ENTRY_TRIGGERED/);
+    assert.equal(body.parse_mode, 'HTML');
+    const txt = String(body.text);
+    assert.match(txt, /<b>🧠 EOD AI ब्रेन ब्रीफ़ \| 2026-12-18<\/b>/);
+    assert.match(txt, /सावधान \(अधिकतम 50% सीमा\)/);
+    assert.match(txt, /CAUTION_50_PCT/);
+    assert.match(txt, /EOD_FALLBACK/);
+    assert.match(txt, /OBSERVING -&gt; ENTRY_TRIGGERED/);
+    assert.match(txt, /catalyst-bridge-3\.1 \| FRESH/);
+    assert.match(txt, /1\/4 चयनित/);
+    assert.match(txt, /IPO \(&lt; 1Y सत्यापित\): 14/);
+    assert.match(txt, /कोई ऑटो-ट्रेड नहीं/);
   } finally {
     resetTelegramAlertsDedupForTesting();
     globalThis.fetch = origFetch;
@@ -1673,6 +1699,53 @@ test('strategyDiscoveryDesk does not backfill historical 21D trades from current
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('runSilentBrainCoordinator forwards read-only ipoSummary into Telegram digest and server.ts enforces P2 diagnostics & paused startup sync', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-ipo-'));
+  try {
+    const capturedPayloads: Array<Parameters<typeof sendBrainDailyDigestTelegramAlert>[0]> = [];
+    const base = makeSampleInputs('2026-12-24');
+    await runSilentBrainCoordinator(
+      { force: true, sendTelegram: true },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => ({
+          ...base,
+          ipoSummary: {
+            verifiedCount: 194,
+            liquidDeliveryABCount: 9,
+            totalDeliveryABCount: 56,
+            readOnly: true,
+            affectsScannerScore: false,
+            affectsSlFloor: false,
+          },
+        }),
+        telegramSender: async (payload) => {
+          capturedPayloads.push(payload);
+          return true;
+        },
+      }
+    );
+
+    assert.equal(capturedPayloads.length, 1);
+    assert.deepEqual(capturedPayloads[0].ipoSummary, {
+      verifiedCount: 194,
+      liquidDeliveryABCount: 9,
+      totalDeliveryABCount: 56,
+      readOnly: true,
+      affectsScannerScore: false,
+      affectsSlFloor: false,
+    });
+
+    const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
+    assert.match(serverSrc, /20D median >= ₹\$\{effMin20\} Cr and 60D median >= ₹\$\{effMin60\} Cr/);
+    assert.match(serverSrc, /if \(startupFundAutoEnabled && !getCollectionJobStatus\(\)\.running\)/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

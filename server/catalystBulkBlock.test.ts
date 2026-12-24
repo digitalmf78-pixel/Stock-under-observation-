@@ -345,3 +345,70 @@ test('resolveBotScoringVerdict ensures bulk/block deals alone never trigger a BU
   assert.equal(confirmedBuyVerdict, 'BUY (50% SIZE)');
 });
 
+test('PIT window strictly honors past refIsoDate and excludes deals dated after refIsoDate (zero future leakage)', () => {
+  const deals: BulkBlockDealItem[] = [
+    {
+      date: '2026-10-25',
+      dealType: 'BULK',
+      symbol: 'PITCO',
+      clientName: 'AT_BOUNDARY_30D',
+      buySell: 'BUY',
+      quantity: 1000,
+      tradePrice: 100,
+      valueCr: 0.01,
+    },
+    {
+      date: '2026-11-24',
+      dealType: 'BLOCK',
+      symbol: 'PITCO',
+      clientName: 'AT_REF_DATE',
+      buySell: 'BUY',
+      quantity: 2000,
+      tradePrice: 100,
+      valueCr: 0.02,
+    },
+    {
+      date: '2026-11-25',
+      dealType: 'BULK',
+      symbol: 'PITCO',
+      clientName: 'ONE_DAY_AFTER_REF',
+      buySell: 'BUY',
+      quantity: 3000,
+      tradePrice: 100,
+      valueCr: 0.03,
+    },
+    {
+      date: '2026-12-24',
+      dealType: 'BLOCK',
+      symbol: 'PITCO',
+      clientName: 'LATER_SESSION_LEAK',
+      buySell: 'SELL',
+      quantity: 4000,
+      tradePrice: 100,
+      valueCr: 0.04,
+    },
+  ];
+
+  const filtered = filterDealsWithin30Days(deals, '2026-11-24', 30);
+  assert.deepEqual(
+    filtered.map((d) => d.clientName),
+    ['AT_BOUNDARY_30D', 'AT_REF_DATE']
+  );
+
+  const merged = mergeAndDeduplicateBulkBlockDeals([], deals, '2026-11-24');
+  assert.deepEqual(
+    merged.map((d) => d.clientName),
+    ['AT_REF_DATE', 'AT_BOUNDARY_30D']
+  );
+
+  const summary = getBulkBlock30DSummaryForSymbol(
+    'PITCO',
+    { lastSyncedUtc: '2026-12-24T00:00:00Z', deals },
+    '2026-11-24'
+  );
+  assert.equal(summary.totalDeals, 2);
+  assert.equal(summary.sellCount, 0);
+  assert.equal(summary.buyValueCr, 0.03);
+});
+
+

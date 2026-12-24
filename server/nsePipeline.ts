@@ -3,6 +3,7 @@ import { calculateRewardRiskRatio } from './rewardRisk.ts';
 import path from 'node:path';
 import { parseBhavDateToIso, parseCsvLine, parseCsvRecords, toNum } from './csvParser.ts';
 import { atomicWriteJsonSync, readJsonSafe, withFileLock } from './filePersistence.ts';
+import { getCachedCatalystSidecar, type CatalystSidecarItem, type CatalystSidecarFreshness } from './catalystSidecar.ts';
 import {
   auditBhavcopyArchiveContinuity,
   auditBhavcopyArchiveContinuityAsync,
@@ -397,6 +398,8 @@ export class NsePipelineEngine {
   private historyBySymbol = new Map<string, DailyBhavRow[]>();
   private fundamentalsBySymbol = new Map<string, FundamentalProfile>();
   private fundamentalsRevision = 0;
+  private ipoExcludedLeakSymbols = new Set<string>();
+  private ipoClusterDatesCache: { revision: number; refIso: string; dates: Set<string> } | null = null;
   private xbrlBySymbol = new Map<string, XbrlFiling[]>();
 
   public getFundamentalsRevision(): number {
@@ -580,6 +583,7 @@ export class NsePipelineEngine {
         await this.yieldToEventLoop();
 
         const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
+        this.ipoExcludedLeakSymbols.clear();
         const nextRows: ScreenerRow[] = [];
         const nextBySymbol = new Map<string, ScreenerRow>();
         let lastYield = Date.now();
@@ -1218,6 +1222,43 @@ export class NsePipelineEngine {
     return Math.max(0, Math.round((refMs - dateMs) / 86400000));
   }
 
+  private diffDaysSignedBetween(refIso: string, dateIso: string): number | null {
+    if (!this.isValidIsoDate(refIso) || !this.isValidIsoDate(dateIso)) return null;
+    const refMs = Date.parse(`${refIso}T00:00:00Z`);
+    const dateMs = Date.parse(`${dateIso}T00:00:00Z`);
+    if (!Number.isFinite(refMs) || !Number.isFinite(dateMs)) return null;
+    return Math.round((refMs - dateMs) / 86400000);
+  }
+
+  private getSuspiciousIpoClusterDates(refIso: string): Set<string> {
+    if (
+      this.ipoClusterDatesCache &&
+      this.ipoClusterDatesCache.revision === this.fundamentalsRevision &&
+      this.ipoClusterDatesCache.refIso === refIso
+    ) {
+      return this.ipoClusterDatesCache.dates;
+    }
+    const counts = new Map<string, number>();
+    for (const fund of this.fundamentalsBySymbol.values()) {
+      const d = fund?.firstTradeDateIso;
+      if (!this.isValidIsoDate(d)) continue;
+      const age = this.diffDaysSignedBetween(refIso, d);
+      if (age !== null && age >= 0 && age <= 365) {
+        counts.set(d, (counts.get(d) ?? 0) + 1);
+      }
+    }
+    const clustered = new Set<string>();
+    for (const [d, count] of counts.entries()) {
+      if (count >= 25) clustered.add(d);
+    }
+    this.ipoClusterDatesCache = {
+      revision: this.fundamentalsRevision,
+      refIso,
+      dates: clustered,
+    };
+    return clustered;
+  }
+
   private resolveRecordBseProvenance(rec: {
     source?: string;
     sourceUrl?: string;
@@ -1320,7 +1361,7 @@ export class NsePipelineEngine {
     const hasVerifiedRatios = Boolean(
       fund &&
         this.hasVerifiedFundamentalSource(fund) &&
-        (fund.coverage !== 'MISSING' || fund.epsCurr !== null || fund.trailingPE !== null)
+        fund.coverage !== 'MISSING'
     );
 
     if (!hasVerifiedRatios || !fund) {
@@ -4977,6 +5018,7 @@ export class NsePipelineEngine {
     }
 
     const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
+    this.ipoExcludedLeakSymbols.clear();
     this.loadHistoricalCatalystEventsCache(root);
     const rows: ScreenerRow[] = [];
 
@@ -5016,6 +5058,7 @@ export class NsePipelineEngine {
     }
 
     const ipoCutoffDate = this.sessionDates.length > 3 ? this.sessionDates[3] : '';
+    this.ipoExcludedLeakSymbols.clear();
     this.loadHistoricalCatalystEventsCache(root);
     const rows: ScreenerRow[] = [];
     lastYield = Date.now();
@@ -5052,12 +5095,32 @@ export class NsePipelineEngine {
       const sessionsCount = history.length;
       const fundPre = fundPreCheck;
       const refIsoForIpo = this.latestSessionDate || toIstDateIso();
-      const hasKnownFirstTrade = Boolean(
+      const rawFirstTradeDate =
         fundPre?.firstTradeDateIso && this.isValidIsoDate(fundPre.firstTradeDateIso)
+          ? (fundPre.firstTradeDateIso as string)
+          : '';
+      const hasRawFirstTrade = Boolean(rawFirstTradeDate);
+      const suspiciousClusterDates = this.getSuspiciousIpoClusterDates(refIsoForIpo);
+      const signedFirstTradeAge = hasRawFirstTrade
+        ? this.diffDaysSignedBetween(refIsoForIpo, rawFirstTradeDate)
+        : null;
+      const isFutureFirstTrade = signedFirstTradeAge !== null && signedFirstTradeAge < 0;
+      const isClusteredFirstTrade =
+        hasRawFirstTrade && suspiciousClusterDates.has(rawFirstTradeDate);
+      const isSessionCountMismatch =
+        signedFirstTradeAge !== null &&
+        signedFirstTradeAge >= 0 &&
+        sessionsCount > signedFirstTradeAge + 5;
+      const isBhavBeforeFirstTrade = Boolean(
+        hasRawFirstTrade && bhavListingDate && bhavListingDate < rawFirstTradeDate
       );
-      const listingDate = hasKnownFirstTrade
-        ? (fundPre!.firstTradeDateIso as string)
-        : bhavListingDate;
+      const hasKnownFirstTrade =
+        hasRawFirstTrade &&
+        !isFutureFirstTrade &&
+        !isClusteredFirstTrade &&
+        !isSessionCountMismatch &&
+        !isBhavBeforeFirstTrade;
+      const listingDate = hasKnownFirstTrade ? rawFirstTradeDate : bhavListingDate;
 
       const xbrlListForIpo = this.xbrlBySymbol.get(sym) ?? [];
       let hasOldXbrlHistory = false;
@@ -5077,35 +5140,58 @@ export class NsePipelineEngine {
       }
       const isSeasonedCompany = hasOldXbrlHistory || this.multiYearCsvSymbols.has(sym);
 
-      const knownFirstTradeAge = hasKnownFirstTrade
-        ? this.diffDaysBetween(refIsoForIpo, fundPre!.firstTradeDateIso as string)
-        : null;
+      if (
+        hasRawFirstTrade &&
+        !isSeasonedCompany &&
+        (isFutureFirstTrade || isClusteredFirstTrade || isSessionCountMismatch || isBhavBeforeFirstTrade)
+      ) {
+        this.ipoExcludedLeakSymbols.add(sym);
+      } else {
+        this.ipoExcludedLeakSymbols.delete(sym);
+      }
+
+      const knownFirstTradeAge = hasKnownFirstTrade ? signedFirstTradeAge : null;
+      const listingDateVerified = Boolean(
+        hasKnownFirstTrade &&
+          !isSeasonedCompany &&
+          knownFirstTradeAge !== null &&
+          knownFirstTradeAge >= 0 &&
+          knownFirstTradeAge <= 365
+      );
       const isRecentBhavIpo = Boolean(
         !sym.endsWith('-RE') &&
-          !hasKnownFirstTrade &&
+          !hasRawFirstTrade &&
           !isSeasonedCompany &&
           ipoCutoffDate &&
           bhavListingDate >= ipoCutoffDate &&
           sessionsCount <= 15
       );
       const ipoAgeDays =
-        hasKnownFirstTrade || isRecentBhavIpo
-          ? this.diffDaysBetween(refIsoForIpo, listingDate)
-          : null;
+        hasKnownFirstTrade && knownFirstTradeAge !== null && knownFirstTradeAge >= 0
+          ? knownFirstTradeAge
+          : isRecentBhavIpo
+            ? this.diffDaysBetween(refIsoForIpo, bhavListingDate)
+            : null;
       const isIpo = Boolean(
         !sym.endsWith('-RE') &&
           !isSeasonedCompany &&
-          ((knownFirstTradeAge !== null && knownFirstTradeAge <= 365) || isRecentBhavIpo)
+          (listingDateVerified || isRecentBhavIpo)
       );
 
-      // Preserve chronological trading dates while enforcing latest's series integrity (non-matching series days act as null gaps rather than collapsing timeline)
-      const seriesTimeline = buildSeriesDeliveryTimeline(history, latest.series, this.getExpectedMarketSessionDates());
+      // Preserve chronological trading dates while enforcing latest's series integrity (non-matching series days act as null gaps rather than collapsing timeline).
+      // For IPO rows, exclude circuit-locked (high === low) bars from delivery metrics.
+      const seriesTimeline = buildSeriesDeliveryTimeline(
+        history,
+        latest.series,
+        this.getExpectedMarketSessionDates(),
+        isIpo ? { excludeCircuitLocked: true } : undefined
+      );
       const latestValidatedDelivPer =
         seriesTimeline.find((session) => session.date === latest.date)?.delivPer ?? null;
       const isIpoAtDate = (dIso: string): boolean => {
         if (sym.endsWith('-RE') || isSeasonedCompany) return false;
         if (hasKnownFirstTrade) {
-          const ageAtDate = this.diffDaysBetween(dIso, fundPre!.firstTradeDateIso as string);
+          const ageAtDate = this.diffDaysSignedBetween(dIso, rawFirstTradeDate);
           return ageAtDate !== null && ageAtDate >= 0 && ageAtDate <= 365;
         }
         return isRecentBhavIpo;
@@ -5153,7 +5239,8 @@ export class NsePipelineEngine {
         rvolHistory,
         this.getExpectedMarketSessionDates(),
         this.latestSessionDate,
-        20
+        20,
+        turnoverSessionEvidence.unavailableSessionDates
       );
       // The numeric field is the tier classifier's source of truth. Never retain a
       // computable-looking RVOL while the row is explicitly marked WAIT_FOR_DATA.
@@ -5178,7 +5265,7 @@ export class NsePipelineEngine {
           ? (latest.delivQty * latest.close) / 1e7
           : null;
 
-      // 20-Session Liquidity Check aligned to actual NSE trading sessions (adaptive >=2 sessions for IPO stocks)
+      // 20-Session Liquidity Check aligned to actual NSE trading sessions (adaptive >=2 sessions ONLY for verified <365d IPOs)
       const turnoverHistory = selectMarketTurnoverRowsForSeries(history, latest.series);
       const avgTurnover20DCr = calculateMarketAlignedAvgTurnover20DCr(
         turnoverHistory,
@@ -5187,7 +5274,8 @@ export class NsePipelineEngine {
         isIpo,
         20,
         listingDate,
-        turnoverSessionEvidence.unavailableSessionDates
+        turnoverSessionEvidence.unavailableSessionDates,
+        listingDateVerified
       );
       let liquidityTier: LiquidityTier = 'WAIT_FOR_DATA';
       let liquidityPass = false;
@@ -5383,6 +5471,9 @@ export class NsePipelineEngine {
             epsTtmCurr: fund?.epsTtmCurr ?? null,
             liveTrailingPE: fund?.trailingPE ?? null,
             marketSessionDates: this.getExpectedMarketSessionDates(),
+            series: latest.series,
+            isT2tSeries,
+            liquidityPass,
           })
         : null;
 
@@ -5391,7 +5482,7 @@ export class NsePipelineEngine {
       const hasVerifiedFund = Boolean(
         fund &&
           this.hasVerifiedFundamentalSource(fund) &&
-          (fund.coverage !== 'MISSING' || fund.epsCurr !== null || fund.trailingPE !== null)
+          fund.coverage !== 'MISSING'
       );
       const rowLastUpdatedUtc = hasVerifiedFund && fund
         ? fund.lastUpdatedUtc || (this.isValidIsoDate(fund.asOfDate) ? `${fund.asOfDate}T00:00:00Z` : '')
@@ -5532,6 +5623,7 @@ export class NsePipelineEngine {
         isIpo,
         listingDate,
         ipoAgeDays,
+        ipoListingVerified: listingDateVerified,
         companyName: fund?.companyName || '',
         nextEarningsDate: this.pickFutureDate(fund?.nextEarningsDate, refDateIso),
         marketCapInr: fund?.marketCapInr ?? null,
@@ -6325,17 +6417,34 @@ export class NsePipelineEngine {
       }
     }
 
-    return { sectorMetaByKey, catalystBySymbol, sympathySymbols };
+    const sidecarSnap = getCachedCatalystSidecar();
+    const sidecarBySymbol = sidecarSnap.itemsCount > 0 ? sidecarSnap.bySymbol : {};
+    const sidecarFreshness: CatalystSidecarFreshness = sidecarSnap.freshness;
+
+    return { sectorMetaByKey, catalystBySymbol, sympathySymbols, sidecarBySymbol, sidecarFreshness };
   }
 
   private enrichRowWithRotationAndCatalyst(
     row: ScreenerRow,
     lookup: ReturnType<NsePipelineEngine['buildRotationAndCatalystLookup']>
   ): ScreenerRow {
+    const symKey = row.symbol.trim().toUpperCase();
     const secKey = (row.providerSector || '').trim().toUpperCase();
     const secMeta = secKey ? lookup.sectorMetaByKey.get(secKey) : undefined;
-    const cat = lookup.catalystBySymbol.get(row.symbol.trim().toUpperCase());
-    const isSympathy = lookup.sympathySymbols.has(row.symbol.trim().toUpperCase());
+    const cat = lookup.catalystBySymbol.get(symKey);
+    const isSympathy = lookup.sympathySymbols.has(symKey);
+    const sidecarItems: CatalystSidecarItem[] =
+      lookup.sidecarBySymbol?.[symKey] ?? [];
+    const topSidecar = sidecarItems.length > 0 ? sidecarItems[0] : null;
+    const catalystSidecar = topSidecar
+      ? {
+          freshness: lookup.sidecarFreshness ?? topSidecar.freshness,
+          badge: topSidecar.isBearishWarning ? 'BEARISH_WARNING' : topSidecar.category,
+          headline: topSidecar.headline,
+          sentiment: topSidecar.sentiment,
+          isBearishWarning: topSidecar.isBearishWarning,
+        }
+      : null;
     return {
       ...row,
       sectorRrgQuadrant: secMeta?.rrgQuadrant ?? null,
@@ -6346,6 +6455,7 @@ export class NsePipelineEngine {
       recentCatalystCategory: cat?.category ?? null,
       isWeekendCatalyst: cat?.isWeekend ?? false,
       isSympathyWatch: isSympathy,
+      ...(catalystSidecar ? { catalystSidecar } : {}),
     };
   }
 
@@ -6557,6 +6667,7 @@ export class NsePipelineEngine {
       recentCatalystBias: enriched.recentCatalystBias,
       isWeekendCatalyst: enriched.isWeekendCatalyst,
       isSympathyWatch: enriched.isSympathyWatch,
+      ...(enriched.catalystSidecar ? { catalystSidecar: enriched.catalystSidecar } : {}),
     };
   }
 
@@ -7921,8 +8032,13 @@ export class NsePipelineEngine {
   public getIpoOverview(): IpoOverviewData {
     this.ensureLoaded();
     const refDateIso = this.getAuditRefDateIso();
+    const rotationLookup = this.buildRotationAndCatalystLookup();
+    const unverifiedClusterDates = Array.from(
+      this.getSuspiciousIpoClusterDates(refDateIso)
+    ).sort();
     const ipoRows = this.screenerRows
       .filter((r) => r.isIpo)
+      .map((r) => this.enrichRowWithRotationAndCatalyst(r, rotationLookup))
       .sort((a, b) => {
         const uRank = (s: UTurnStatus | null) =>
           s === 'CONFIRMED_SUPPORT'
@@ -7953,6 +8069,7 @@ export class NsePipelineEngine {
     let withEma = 0;
     let aboveEma = 0;
     let abUnionCount = 0;
+    let abUnionLiquidCount = 0;
     let under3mCount = 0;
     let under6mCount = 0;
     let under1yCount = 0;
@@ -7964,6 +8081,10 @@ export class NsePipelineEngine {
     let audit1To3m = 0;
     let auditOver3m = 0;
     let auditUnverified = 0;
+    let auditPeriodFresh = 0;
+    let auditPeriodOld3m = 0;
+    let auditPeriodStale = 0;
+    let auditPeriodMissing = 0;
 
     for (const r of ipoRows) {
       const chg = r.changePct ?? 0;
@@ -7988,10 +8109,9 @@ export class NsePipelineEngine {
         withEma++;
         if (r.aboveEma21) aboveEma++;
       }
-      if (
-        isValidatedDeliveryAB(r)
-      ) {
+      if (isValidatedDeliveryAB(r)) {
         abUnionCount++;
+        if (r.liquidityPass) abUnionLiquidCount++;
       }
       if (r.liquidityPass) liquidCount++;
       if (r.uTurnStatus === 'CONFIRMED_SUPPORT' || r.uTurnStatus === 'ACTIVE_TRIGGER') {
@@ -8002,14 +8122,10 @@ export class NsePipelineEngine {
       }
 
       const age = r.ipoAgeDays ?? null;
-      if (age !== null) {
+      if (age !== null && age >= 0) {
         if (age <= 90) under3mCount++;
         if (age <= 180) under6mCount++;
         if (age <= 365) under1yCount++;
-      } else {
-        under3mCount++;
-        under6mCount++;
-        under1yCount++;
       }
 
       const auditEntry = this.buildAuditEntryForRow(r, refDateIso);
@@ -8017,6 +8133,11 @@ export class NsePipelineEngine {
       else if (auditEntry.freshnessTier === 'ONE_TO_3M') audit1To3m++;
       else if (auditEntry.freshnessTier === 'OVER_3M') auditOver3m++;
       else auditUnverified++;
+
+      if (r.fundamentalFreshness === 'LATEST') auditPeriodFresh++;
+      else if (r.fundamentalFreshness === 'OLD_3M') auditPeriodOld3m++;
+      else if (r.fundamentalFreshness === 'STALE') auditPeriodStale++;
+      else auditPeriodMissing++;
     }
 
     const adTotal = advancers + decliners;
@@ -8075,6 +8196,7 @@ export class NsePipelineEngine {
         under6mCount,
         under1yCount,
         deliveryABCount: abUnionCount,
+        deliveryABLiquidCount: abUnionLiquidCount,
         highRvolCount,
         liquidCount,
         uTurnReadyCount,
@@ -8083,7 +8205,14 @@ export class NsePipelineEngine {
         audit1To3m,
         auditOver3m,
         auditUnverified,
+        auditPeriodFresh,
+        auditPeriodOld3m,
+        auditPeriodStale,
+        auditPeriodMissing,
+        excludedLeakCount: this.ipoExcludedLeakSymbols.size,
+        unverifiedClusterDates,
       },
+      catalystFreshness: rotationLookup.sidecarFreshness,
       rows: ipoRows,
     };
   }
@@ -8294,19 +8423,28 @@ export class NsePipelineEngine {
       const fundPre = this.fundamentalsBySymbol.get(sym);
       const bhavListingDate = history[0]?.date || '';
       const sessionsCount = history.length;
-      const hasKnownFirstTrade = Boolean(
+      const rawFirstTradeDate =
         fundPre?.firstTradeDateIso && this.isValidIsoDate(fundPre.firstTradeDateIso)
-      );
-      const listingDate = hasKnownFirstTrade
-        ? (fundPre!.firstTradeDateIso as string)
-        : bhavListingDate;
-
-      const knownFirstTradeAge = hasKnownFirstTrade
-        ? this.diffDaysBetween(targetDate, fundPre!.firstTradeDateIso as string)
+          ? (fundPre.firstTradeDateIso as string)
+          : '';
+      const hasRawFirstTrade = Boolean(rawFirstTradeDate);
+      const suspiciousClusterDates = this.getSuspiciousIpoClusterDates(targetDate);
+      const signedFirstTradeAge = hasRawFirstTrade
+        ? this.diffDaysSignedBetween(targetDate, rawFirstTradeDate)
         : null;
+      const hasKnownFirstTrade =
+        hasRawFirstTrade &&
+        signedFirstTradeAge !== null &&
+        signedFirstTradeAge >= 0 &&
+        !suspiciousClusterDates.has(rawFirstTradeDate) &&
+        sessionsCount <= signedFirstTradeAge + 5 &&
+        !(bhavListingDate && bhavListingDate < rawFirstTradeDate);
+      const listingDate = hasKnownFirstTrade ? rawFirstTradeDate : bhavListingDate;
+
+      const knownFirstTradeAge = hasKnownFirstTrade ? signedFirstTradeAge : null;
       const isRecentBhavIpo = Boolean(
         !sym.endsWith('-RE') &&
-          !hasKnownFirstTrade &&
+          !hasRawFirstTrade &&
           !this.multiYearCsvSymbols.has(sym) &&
           ipoCutoffDate &&
           bhavListingDate >= ipoCutoffDate &&
@@ -8317,7 +8455,8 @@ export class NsePipelineEngine {
         Boolean(
           !sym.endsWith('-RE') &&
             !this.multiYearCsvSymbols.has(sym) &&
-            ((knownFirstTradeAge !== null && knownFirstTradeAge <= 365) || isRecentBhavIpo)
+            ((knownFirstTradeAge !== null && knownFirstTradeAge >= 0 && knownFirstTradeAge <= 365) ||
+              isRecentBhavIpo)
         );
 
       if (isUnknownOrConflictingSeries(latest.series) || isTradeToTradeSeries(latest.series)) {

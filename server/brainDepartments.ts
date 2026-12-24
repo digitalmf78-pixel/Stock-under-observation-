@@ -18,6 +18,7 @@ import {
   type MinimalOhlcBar,
 } from './pitAuditHelpers.ts';
 import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
+import { resolveReadOnlyTickerAlias } from './catalystSidecar.ts';
 
 export const DEFAULT_BRAIN_DIR = path.join(process.cwd(), 'data', 'research', 'brain');
 const MAX_ROLLING_HISTORY = 30;
@@ -250,6 +251,14 @@ export interface BrainDeskInputs {
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
   historyBySymbol?: ReadonlyMap<string, ReadonlyArray<MinimalOhlcBar>>;
+  ipoSummary?: {
+    verifiedCount: number;
+    liquidDeliveryABCount: number;
+    totalDeliveryABCount?: number;
+    readOnly?: true;
+    affectsScannerScore?: false;
+    affectsSlFloor?: false;
+  } | null;
 }
 
 function round1(val: number): number {
@@ -869,7 +878,11 @@ export function runSectorWatchDesk(params: {
   const announcementRedFlags = allRedFlags
     .slice(0, 6)
     .map((item) => ({
-      symbol: item.symbol || item.companyName || 'MARKET',
+      symbol:
+        resolveReadOnlyTickerAlias(item.symbol || item.companyName, item.headline) ||
+        item.symbol ||
+        item.companyName ||
+        'MARKET',
       headline: (item.headline || '').slice(0, 140),
       publishedAtUtc: item.publishedAtUtc || null,
       source: item.exchange || 'FILING',

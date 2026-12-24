@@ -61,8 +61,21 @@ test('client vault restore applies the existing four-position and ₹1 lakh open
 
   assert.throws(
     () => validateOpenPaperTradeRestoreAllocation(
-      makeTrade({ id: 'over-cap', entryPrice: 100, quantity: 251 }),
+      makeTrade({ id: 'over-slot', entryPrice: 100, quantity: 251 }),
       threeOpenPositions
+    ),
+    /₹25,000 per-position allocation cap/
+  );
+
+  const threeOpenOver75k = [
+    makeTrade({ id: 'existing-0', entryPrice: 100, quantity: 260 }),
+    makeTrade({ id: 'existing-1', entryPrice: 100, quantity: 250 }),
+    makeTrade({ id: 'existing-2', entryPrice: 100, quantity: 250 }),
+  ];
+  assert.throws(
+    () => validateOpenPaperTradeRestoreAllocation(
+      makeTrade({ id: 'over-cap', entryPrice: 100, quantity: 250 }),
+      threeOpenOver75k
     ),
     /₹1,00,000 total open-portfolio capital cap/
   );

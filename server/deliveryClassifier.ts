@@ -9,6 +9,20 @@ export interface DeliverySessionInput {
   readonly volume?: number | null;
   readonly trades?: number | null;
   readonly delivQty?: number | null;
+  readonly high?: number | null;
+  readonly low?: number | null;
+}
+
+export function isCircuitLockedDeliveryBar(row: DeliverySessionInput): boolean {
+  return (
+    typeof row.high === 'number' &&
+    typeof row.low === 'number' &&
+    Number.isFinite(row.high) &&
+    Number.isFinite(row.low) &&
+    row.high > 0 &&
+    row.low > 0 &&
+    row.high === row.low
+  );
 }
 
 export interface DeliverySliceResult {
@@ -326,10 +340,12 @@ function evaluateDeliveryWindowRange(
 export function buildSeriesDeliveryTimeline(
   fullHistory: ReadonlyArray<DeliverySessionInput>,
   targetSeries: string,
-  marketSessionDates?: ReadonlyArray<string>
+  marketSessionDates?: ReadonlyArray<string>,
+  options?: { excludeCircuitLocked?: boolean }
 ): DeliverySessionInput[] {
   const targetNorm = normalizeSeriesCode(targetSeries);
   const validTarget = targetNorm !== 'UNKNOWN' && targetNorm !== CONFLICT_SERIES_TOKEN;
+  const excludeCircuitLocked = Boolean(options?.excludeCircuitLocked);
   const byDate = new Map<string, DeliverySessionInput>();
 
   for (const row of fullHistory) {
@@ -338,11 +354,15 @@ export function buildSeriesDeliveryTimeline(
     const isRowUnknownOrConflict =
       rowNorm === 'UNKNOWN' || rowNorm === CONFLICT_SERIES_TOKEN;
     const isTargetSeries = validTarget && !isRowUnknownOrConflict && rowNorm === targetNorm;
+    const circuitBlocked = excludeCircuitLocked && isCircuitLockedDeliveryBar(row);
     const mapped: DeliverySessionInput = {
       date: row.date,
       series: isRowUnknownOrConflict ? rowNorm : row.series,
       delivPer:
-        isTargetSeries && hasValidDeliverySourceEvidence(row) && isValidDelivPer(row.delivPer)
+        isTargetSeries &&
+        !circuitBlocked &&
+        hasValidDeliverySourceEvidence(row) &&
+        isValidDelivPer(row.delivPer)
           ? row.delivPer
           : null,
       // Preserve validated source evidence so duplicate rows can be compared across
@@ -350,6 +370,8 @@ export function buildSeriesDeliveryTimeline(
       volume: row.volume,
       trades: row.trades,
       delivQty: row.delivQty,
+      high: row.high,
+      low: row.low,
     };
     const prev = byDate.get(row.date);
     if (!prev) {

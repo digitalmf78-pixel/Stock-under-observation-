@@ -76,6 +76,27 @@ function computeBarClv(b: DailyBhavRow & { close: number }): number | null {
   return null;
 }
 
+function isCircuitLockedPriceBar(b: DailyBhavRow & { close: number }): boolean {
+  return (
+    typeof b.high === 'number' &&
+    typeof b.low === 'number' &&
+    Number.isFinite(b.high) &&
+    Number.isFinite(b.low) &&
+    b.high > 0 &&
+    b.low > 0 &&
+    b.high === b.low
+  );
+}
+
+function isTradedNonCircuitBar(b: DailyBhavRow & { close: number }): boolean {
+  return (
+    typeof b.volume === 'number' &&
+    Number.isFinite(b.volume) &&
+    b.volume > 0 &&
+    !isCircuitLockedPriceBar(b)
+  );
+}
+
 function isBarBullishCandle(
   b: DailyBhavRow & { close: number },
   prevClose: number | null,
@@ -377,7 +398,7 @@ export function evaluateUTurnConfirmation(
       const isBullishCandle = isBarBullishCandle(b, prevC, clv);
       const reclaimBar = isBarReclaim(b, prevBar, isBullishCandle, clv);
       const barMomentumOk = evaluateBarRsiMomentum(rsi, prevRsi);
-      const tradedBar = b.volume === null ? true : b.volume > 0;
+      const tradedBar = isTradedNonCircuitBar(b);
 
       const inZone = barTouchesZone(b);
       const delivOk = (b.delivPer ?? 0) >= 60;
@@ -482,7 +503,7 @@ export function evaluateUTurnConfirmation(
     rsiSeries[lastIdx],
     lastIdx > 0 ? rsiSeries[lastIdx - 1] : null
   );
-  const latestTraded = latestBar.volume === null ? true : latestBar.volume > 0;
+  const latestTraded = isTradedNonCircuitBar(latestBar);
 
   // Higher-low / trigger follow-through structure guard
   let structureHigherLowPass: boolean | null = null;
@@ -675,6 +696,10 @@ export function evaluateUTurnConfirmation(
       verdictLabel = 'Prior Support Breached Below Zone';
       verdictDetail = `After touching Target Zone on ${valid[zoneTouchIdx!].date}, ${brokeSessionsCount} of ${subsequentSessionsCount} subsequent session(s) closed below ₹${zoneLow.toFixed(2)} without a confirmed higher-low reclaim.`;
     }
+  } else if (valid.length < 5 || latestRvol === null) {
+    status = 'IN_ZONE';
+    verdictLabel = 'In Zone — Awaiting >=5 Sessions & RVOL Baseline';
+    verdictDetail = `Held >= ₹${zoneLow.toFixed(2)} across ${valid.length} session(s), but insufficient trading history/RVOL baseline (${valid.length}/20 sessions) to classify as Support Hold.`;
   } else {
     status = 'SUPPORT_HOLD';
     verdictLabel = latestGuardRejection
@@ -807,6 +832,9 @@ export interface TurnaroundTopOptions {
   customEffectiveEps?: number | null;
   customPeakPe?: number | null;
   marketSessionDates?: ReadonlyArray<string>;
+  series?: string;
+  isT2tSeries?: boolean;
+  liquidityPass?: boolean;
 }
 
 export function evaluateTurnaroundTopConfirmation(
@@ -1045,6 +1073,14 @@ export function evaluateTurnaroundTopConfirmation(
     return (b.close >= zoneLow && b.close <= zoneHigh) || (hi >= zoneLow && lo <= zoneHigh);
   };
 
+  const seriesNormalized = (options?.series || '').trim().toUpperCase();
+  const seriesEligible =
+    options?.isT2tSeries === true
+      ? false
+      : !seriesNormalized || seriesNormalized === 'EQ';
+  const liquidityEligible = options?.liquidityPass !== false;
+  const seriesLiquidityPass = seriesEligible && liquidityEligible;
+
   let zoneTouchIdx: number | null = null;
   for (let i = 0; i < valid.length; i++) {
     if (barTouchesTopZone(valid[i]) || valid[i].close >= zoneLow) {
@@ -1066,21 +1102,23 @@ export function evaluateTurnaroundTopConfirmation(
       const rvol = rvolSeries[i];
       const priorAvgDeliv = avgDelivSeries[i];
       const inTopZone = barTouchesTopZone(b);
+      const tradedBar = isTradedNonCircuitBar(b);
       const rvolOk = (rvol ?? 0) >= 1.5;
       const lowDelivOk = isLowDelivBar(b.delivPer, priorAvgDeliv);
-      const exhaustionTriggerMet = inTopZone && rvolOk && lowDelivOk;
+      const exhaustionTriggerMet = inTopZone && rvolOk && lowDelivOk && tradedBar;
 
       if (exhaustionTriggerMet && triggerIdx === null) {
         triggerIdx = i;
       }
 
       let action: TurnaroundTopSessionCheck['action'];
-      if (b.close > zoneHigh && (b.delivPer ?? 0) >= 50) {
+      if (tradedBar && b.close > zoneHigh && (b.delivPer ?? 0) >= 50) {
         action = 'TOP_BREAKOUT';
       } else if (exhaustionTriggerMet && b.close >= zoneLow && b.close <= zoneHigh) {
         action = 'TOP_TRIGGER';
       } else if (
         i > zoneTouchIdx &&
+        tradedBar &&
         (b.close < touchClose || b.close < topTargetPrice * 0.98 || b.close < zoneLow)
       ) {
         action = 'TOP_REJECTION';
@@ -1121,6 +1159,7 @@ export function evaluateTurnaroundTopConfirmation(
   const topZonePass = inTopZoneNow || touchedTopZone;
   const highRvolPass = (refRvol ?? 0) >= 1.5;
   const lowDeliveryPass = isLowDelivBar(refDeliv, refAvgDeliv);
+  const latestTraded = isTradedNonCircuitBar(latestBar);
   const subsequentTopPass: boolean | null =
     afterTouch.length > 0
       ? rejectedSessionsCount > 0 && !(latestClose > zoneHigh && (latestDelivPer ?? 0) >= 50)
@@ -1128,6 +1167,7 @@ export function evaluateTurnaroundTopConfirmation(
 
   const latestExhaustionMet =
     inTopZoneNow &&
+    latestTraded &&
     (latestRvol ?? 0) >= 1.5 &&
     isLowDelivBar(latestDelivPer, avgDelivery20D);
 
@@ -1135,7 +1175,7 @@ export function evaluateTurnaroundTopConfirmation(
   let verdictLabel: string;
   let verdictDetail: string;
 
-  if (latestClose > zoneHigh && (latestDelivPer ?? 0) >= 50) {
+  if (latestTraded && latestClose > zoneHigh && (latestDelivPer ?? 0) >= 50) {
     status = 'TOP_BREAKOUT';
     verdictLabel = 'Upside Breakout Above Top Target (Strong Delivery)';
     verdictDetail = `Latest close ₹${latestClose.toFixed(2)} cleared Top Zone High ₹${zoneHigh.toFixed(2)} with strong Delivery ${latestDelivPer?.toFixed(1) ?? '—'}% (>=50%) — valuation expansion continues.`;
@@ -1144,10 +1184,14 @@ export function evaluateTurnaroundTopConfirmation(
     verdictLabel = 'Below Top Target Zone (Runway Remaining)';
     verdictDetail = `Price (₹${latestClose.toFixed(2)}) is ${distFromTopPct?.toFixed(1)}% vs Top Target ₹${topTargetPrice.toFixed(2)} (Zone ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)}). Watch for exhaustion when price reaches this band with RVOL >= 1.5x & falling delivery.`;
   } else if (afterTouch.length === 0) {
-    if (latestExhaustionMet) {
+    if (latestExhaustionMet && seriesLiquidityPass) {
       status = 'ACTIVE_TOP_TRIGGER';
       verdictLabel = 'Active Top Exhaustion Warning — Watch Next Sessions';
       verdictDetail = `Price reached Top Zone (₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)}) with heavy RVOL ${latestRvol?.toFixed(2)}x (>=1.5x) & low Delivery ${latestDelivPer?.toFixed(1)}% (20D avg ${avgDelivery20D?.toFixed(1) ?? '—'}%) — watch subsequent closes for distribution top.`;
+    } else if (latestExhaustionMet && !seriesLiquidityPass) {
+      status = 'TOP_ZONE_WATCH';
+      verdictLabel = 'Top Zone Watch (T2T / Low-Liquidity Cap)';
+      verdictDetail = `Exhaustion trigger inside ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)} capped because ${!seriesEligible ? `non-EQ/T2T series (${options?.series || 'T2T'})` : 'liquidity is below ₹5 Cr threshold'}.`;
     } else {
       status = 'TOP_ZONE_WATCH';
       verdictLabel = 'Inside Top Target Zone — Check RVOL & Delivery Drop';
@@ -1155,21 +1199,26 @@ export function evaluateTurnaroundTopConfirmation(
     }
   } else if (
     triggerIdx !== null &&
-    (rejectedSessionsCount > 0 ||
-      latestClose < valid[triggerIdx].close ||
-      latestClose < topTargetPrice * 0.98)
+    seriesLiquidityPass &&
+    rejectedSessionsCount >= 1 &&
+    latestTraded &&
+    (latestClose < valid[triggerIdx].close || latestClose < topTargetPrice * 0.98)
   ) {
     status = 'CONFIRMED_TOP';
     verdictLabel = 'Turnaround Major Top Confirmed (Distribution)';
     verdictDetail = `Entered Top Zone ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)} on ${valid[zoneTouchIdx!].date}, flashed RVOL ${refRvol?.toFixed(2) ?? '—'}x with weak Delivery ${refDeliv?.toFixed(1) ?? '—'}% on ${valid[triggerIdx].date}, and rejected in ${rejectedSessionsCount}/${subsequentSessionsCount} subsequent session(s) (latest ₹${latestClose.toFixed(2)}).`;
-  } else if (latestExhaustionMet) {
+  } else if (latestExhaustionMet && seriesLiquidityPass) {
     status = 'ACTIVE_TOP_TRIGGER';
     verdictLabel = 'Active Top Exhaustion Warning — Check Next Sessions';
     verdictDetail = `Latest session triggered high RVOL ${latestRvol?.toFixed(2)}x with weak Delivery ${latestDelivPer?.toFixed(1)}% inside Top Zone ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)}. Watch next closes for reversal confirmation.`;
   } else {
     status = 'TOP_ZONE_WATCH';
-    verdictLabel = 'Top Zone Tested — Exhaustion Signal Unconfirmed';
-    verdictDetail = `Touched Top Zone ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)} on ${valid[zoneTouchIdx!].date} with ${subsequentSessionsCount} subsequent session(s), without simultaneous RVOL >= 1.5x & falling delivery exhaustion trigger.`;
+    verdictLabel = !seriesLiquidityPass
+      ? 'Top Zone Watch (T2T / Low-Liquidity Cap)'
+      : 'Top Zone Tested — Exhaustion Signal Unconfirmed';
+    verdictDetail = !seriesLiquidityPass
+      ? `Touched Top Zone ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)}, but ${!seriesEligible ? `non-EQ/T2T series (${options?.series || 'T2T'})` : 'below-threshold liquidity'} blocks top confirmation.`
+      : `Touched Top Zone ₹${zoneLow.toFixed(2)}–₹${zoneHigh.toFixed(2)} on ${valid[zoneTouchIdx!].date} with ${subsequentSessionsCount} subsequent session(s), without confirmed volume rejection after exhaustion trigger.`;
   }
 
   const chartStart = Math.max(0, (zoneTouchIdx ?? lastIdx) - 10);

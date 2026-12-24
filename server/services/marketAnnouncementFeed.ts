@@ -20,6 +20,7 @@ import type { InstitutionalFootprintRecord } from '../../src/types/institutional
 import { atomicWriteJsonSync, readJsonSafe } from '../filePersistence.ts';
 import { classifyNewsHeadline } from '../newsIntelligence.ts';
 import { toIstDateIso } from '../liveFetcher.ts';
+import { resolveReadOnlyTickerAlias } from '../catalystSidecar.ts';
 import {
   AnnouncementCircuitBreaker,
   collectActiveShortlistSymbols,
@@ -482,6 +483,10 @@ function matchCompanyInHeadline(
     if (t.length >= 4 && lookup.bySymbol.has(t)) {
       return lookup.bySymbol.get(t);
     }
+  }
+  const aliasCanonical = resolveReadOnlyTickerAlias(null, text);
+  if (aliasCanonical && lookup.bySymbol.has(aliasCanonical)) {
+    return lookup.bySymbol.get(aliasCanonical);
   }
   return undefined;
 }

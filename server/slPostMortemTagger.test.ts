@@ -309,7 +309,7 @@ test('buildSlPostMortemReport and EOD Digest integration stay PIT-safe and <= 4,
     slPostMortem: report,
   });
 
-  assert.equal(digest.text.includes('SL Post-Mortem Diagnostics'), true);
+  assert.equal(digest.text.includes('SL पोस्ट-मॉर्टम ऑडिट'), true);
   assert.equal(digest.text.includes('BHARATFORG'), true);
   assert.equal(digest.text.includes('FUTURELEAK'), false);
   for (const ch of splitTelegramMessage(digest.text, TELEGRAM_MAX_MESSAGE_LENGTH)) {

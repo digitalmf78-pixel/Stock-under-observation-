@@ -108,24 +108,55 @@ export function extractOfficialFootprintFundamentals(
   };
 }
 
+export const DEFAULT_ALLOCATION_CHARGES_BUFFER_RATE = 0.0025; // 0.25% buffer for NSE delivery charges & slippage
+
+export function getFootprintEligibilityReasons(
+  r: InstitutionalFootprintRecord
+): string[] {
+  const reasons: string[] = [];
+  if (r.vetoTriggered) {
+    reasons.push(r.vetoReason || 'Hard risk veto triggered.');
+  }
+  if (r.actionableBucket === 'DISTRIBUTION_TRAP' || (r.actionableBucket !== 'EARLY_ACCUMULATION' && r.actionableBucket !== 'CONFIRMED_SWING')) {
+    reasons.push(`Footprint bucket is ${r.actionableBucket}; only EARLY_ACCUMULATION or CONFIRMED_SWING qualifies.`);
+  }
+  if (!isDeliveryABCategory(r.deliveryEligibility.category)) {
+    reasons.push(`Delivery A/B failed: ${r.deliveryEligibility.category}.`);
+  }
+  if (r.riskFundamentals.fundamentalCoverage.value !== 'COMPLETE') {
+    reasons.push(`Fundamental coverage is ${r.riskFundamentals.fundamentalCoverage.value}; COMPLETE official coverage is required.`);
+  }
+  if (r.riskFundamentals.riskFundamentalsScore.value < 8) {
+    reasons.push(`Official fundamentals score ${r.riskFundamentals.riskFundamentalsScore.value}/10 is below 8/10.`);
+  }
+  if (r.total100Score < 65) {
+    reasons.push(`Footprint score ${r.total100Score}/100 is below 65.`);
+  }
+  if (r.riskRewardRatio < 2.0) {
+    reasons.push(`Risk/Reward ${r.riskRewardRatio.toFixed(2)}:1 is below 1:2.`);
+  }
+  if (r.positionQuantity <= 0) {
+    reasons.push('Position quantity is zero or unavailable.');
+  }
+  if (r.estimatedCapitalRequired <= 0) {
+    reasons.push('Estimated capital requirement is zero or unavailable.');
+  }
+  return reasons;
+}
+
 export function selectAndAllocateFinalCandidates(
   records: InstitutionalFootprintRecord[],
   totalCapitalInr = 100000,
-  maxPositions = 4
+  maxPositions = 4,
+  chargesBufferRate = DEFAULT_ALLOCATION_CHARGES_BUFFER_RATE
 ): InstitutionalFootprintRecord[] {
+  if (!Number.isFinite(totalCapitalInr) || totalCapitalInr <= 0 || !Number.isInteger(maxPositions) || maxPositions <= 0) {
+    return [];
+  }
+  const safeBuffer = Number.isFinite(chargesBufferRate) && chargesBufferRate >= 0 ? chargesBufferRate : 0;
+  const maxSlotCapital = totalCapitalInr / maxPositions;
   const eligible = records
-    .filter((r) =>
-      !r.vetoTriggered &&
-      r.actionableBucket !== 'DISTRIBUTION_TRAP' &&
-      (r.actionableBucket === 'EARLY_ACCUMULATION' || r.actionableBucket === 'CONFIRMED_SWING') &&
-      isDeliveryABCategory(r.deliveryEligibility.category) &&
-      r.riskFundamentals.fundamentalCoverage.value === 'COMPLETE' &&
-      r.riskFundamentals.riskFundamentalsScore.value >= 8 &&
-      r.total100Score >= 65 &&
-      r.riskRewardRatio >= 2.0 &&
-      r.positionQuantity > 0 &&
-      r.estimatedCapitalRequired > 0
-    )
+    .filter((r) => getFootprintEligibilityReasons(r).length === 0)
     .sort((a, b) => b.total100Score - a.total100Score);
 
   let remainingCapital = totalCapitalInr;
@@ -135,17 +166,20 @@ export function selectAndAllocateFinalCandidates(
     const entryPrice = candidate.recommendedEntryZone.high;
     if (!Number.isFinite(entryPrice) || entryPrice <= 0) continue;
 
-    const affordableQuantity = Math.floor(remainingCapital / entryPrice);
+    const effectiveUnitCost = entryPrice * (1 + safeBuffer);
+    const slotBudget = Math.min(remainingCapital, maxSlotCapital);
+    const affordableQuantity = Math.floor(slotBudget / effectiveUnitCost);
     const allocatedQuantity = Math.min(candidate.positionQuantity, affordableQuantity);
     if (allocatedQuantity <= 0) continue;
 
     const allocatedCapital = Number((allocatedQuantity * entryPrice).toFixed(2));
+    const reservedCapital = Number((allocatedQuantity * effectiveUnitCost).toFixed(2));
     selected.push({
       ...candidate,
       positionQuantity: allocatedQuantity,
       estimatedCapitalRequired: allocatedCapital,
     });
-    remainingCapital = Number((remainingCapital - allocatedCapital).toFixed(2));
+    remainingCapital = Number((remainingCapital - reservedCapital).toFixed(2));
   }
   return selected;
 }
@@ -155,20 +189,27 @@ const DEFAULT_MIN60_MEDIAN_CR = 5;
 const MAX_THRESHOLD_CACHE_ENTRIES = 2;
 const THRESHOLD_CACHE_TTL_MS = 10 * 60_000;
 
-function stripVerboseRationales<T>(value: T): T {
+function stripVerboseRationales<T>(value: T, depth = 0): T {
   if (!value || typeof value !== 'object') return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i += 1) {
-      stripVerboseRationales(value[i]);
+      stripVerboseRationales(value[i], depth + 1);
     }
     return value;
   }
   const obj = value as Record<string, unknown>;
   for (const key of Object.keys(obj)) {
-    if ((key === 'calculationRationale' || key === 'rationale') && typeof obj[key] === 'string') {
+    if (key === 'rationale' && typeof obj[key] === 'string') {
+      if (depth <= 1) {
+        const trimmed = obj[key].trim();
+        obj[key] = trimmed.length > 240 ? `${trimmed.slice(0, 237)}...` : trimmed;
+      } else {
+        obj[key] = '';
+      }
+    } else if (key === 'calculationRationale' && typeof obj[key] === 'string') {
       obj[key] = '';
     } else if (obj[key] && typeof obj[key] === 'object') {
-      stripVerboseRationales(obj[key]);
+      stripVerboseRationales(obj[key], depth + 1);
     }
   }
   return value;

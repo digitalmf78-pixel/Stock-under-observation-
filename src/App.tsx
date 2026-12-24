@@ -19,6 +19,7 @@ import {
   Lock,
   Menu,
   Minus,
+  Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -42,6 +43,7 @@ const NoChaseWaveRadarView = lazy(() => import('./components/NoChaseWaveRadarVie
 const T2TWatchView = lazy(() => import('./components/T2TWatchView').then((m) => ({ default: m.T2TWatchView })));
 const IpoSentimentView = lazy(() => import('./components/IpoSentimentView').then((m) => ({ default: m.IpoSentimentView })));
 const CatalystGateView = lazy(() => import('./components/CatalystGateView').then((m) => ({ default: m.CatalystGateView })));
+const CatalystsDeskView = lazy(() => import('./components/CatalystsDeskView').then((m) => ({ default: m.CatalystsDeskView })));
 const ResultsView = lazy(() => import('./components/ResultsView').then((m) => ({ default: m.ResultsView })));
 const StockDetailView = lazy(() => import('./components/StockDetailView').then((m) => ({ default: m.StockDetailView })));
 const SignalsView = lazy(() => import('./components/SignalsView').then((m) => ({ default: m.SignalsView })));
@@ -91,6 +93,7 @@ type TabKey =
   | 't2t'
   | 'ipo'
   | 'catalysts'
+  | 'catalystsDesk'
   | 'stock'
   | 'ai'
   | 'advisor'
@@ -654,6 +657,7 @@ export default function App() {
         { key: 'screener', label: 'Delivery & RVOL Screener', icon: Filter },
         { key: 'nochase', label: 'No-Chase Wave Radar', icon: Zap },
         { key: 'catalysts', label: '3M Results & Catalyst Gate', icon: CalendarClock },
+        { key: 'catalystsDesk', label: 'Catalysts Desk', icon: Newspaper },
       ],
     },
     {
@@ -692,6 +696,7 @@ export default function App() {
     t2t: 'T2T Exclusion Watch (BE/BZ)',
     ipo: 'IPO Sentiment & Analysis (<1Y)',
     catalysts: '3M Results Priority & Rejection Gate',
+    catalystsDesk: 'Catalysts & News Desk (Pure Feed)',
     footprint: 'Institutional Footprint Swing Engine',
     stock: `Stock Deep-Dive / ${selectedSymbol}`,
     ai: 'AI Research Desk (Google Search Grounded)',
@@ -712,6 +717,7 @@ export default function App() {
     t2t: 'T2T Watch',
     ipo: 'IPO Analysis',
     catalysts: '3M Catalysts',
+    catalystsDesk: 'Catalysts Desk',
     footprint: 'Footprint',
     stock: selectedSymbol,
     ai: 'AI Research',
@@ -1750,6 +1756,13 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'catalystsDesk' && (
+              <CatalystsDeskView
+                onSelectSymbol={handleSelectSymbol}
+                externalReloadSeq={scannerReloadSeq}
+              />
+            )}
+
             {activeTab === 'stock' && (
               <StockDetailView
                 symbol={selectedSymbol}
@@ -1803,13 +1816,14 @@ export default function App() {
           aria-label="Mobile quick navigation"
           className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="grid grid-cols-5 h-14 items-center">
+          <div className="grid grid-cols-6 h-14 items-center">
             {(
               [
                 { key: 'overview', label: 'Overview', icon: Home },
                 { key: 'bot', label: 'Bot v3', icon: Bot },
                 { key: 'paper', label: 'Paper', icon: Wallet },
                 { key: 'screener', label: 'Screener', icon: Filter },
+                { key: 'catalystsDesk', label: 'Catalysts', icon: Newspaper },
                 {
                   key: 'stock',
                   label: selectedSymbol.length > 7 ? `${selectedSymbol.slice(0, 6)}…` : selectedSymbol,

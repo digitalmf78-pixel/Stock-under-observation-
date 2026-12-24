@@ -28,7 +28,7 @@ import { parseJsonResponseSafe } from './safeHttpJson.ts';
 import { mergeClientClosedPaperTrade, validateOpenPaperTradeRestoreAllocation } from './paperTradeSync.ts';
 import { MAX_PAPER_TRADES_FILE_BYTES, serializePaperTradesPayloadWithinLimit } from './paperTradePersistence.ts';
 import { isEodAtLeastAsRecentAsStaleQuote, resolveAutoPaperTradePrice } from './paperTradePrice.ts';
-import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
+import { calculatePaperTradeRealizedMetrics, isPaperTradeMtmComplete, normalizeIncomingPaperTradeQuantity, PAPER_TRADING_MAX_POSITIONS_PER_SECTOR, resolveOptionalPositivePrice, resolvePaperBuyAllocation, validatePaperBuyRiskLevels } from './paperTradeAllocation.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -941,22 +941,23 @@ export async function createPaperBuyTrade(input: {
   let entryPrice = suppliedEntryPrice ?? Number.NaN;
   let entryPriceSource: PaperTrade['entryPriceSource'] = 'MANUAL';
 
+  let liveQuote: LiveStockQuote | null = null;
   if (entryWasProvided) {
-    if (input.preferLive) {
-      const liveQ = await fetchLiveYahooQuote(sym, false);
-      if (liveQ.available && liveQ.livePrice === entryPrice && !liveQ.isStale) {
+    if (input.preferLive !== false) {
+      liveQuote = await fetchLiveYahooQuote(sym, false);
+      if (liveQuote.available && liveQuote.livePrice === entryPrice && !liveQuote.isStale) {
         entryPriceSource = 'LIVE_YAHOO';
       } else if (detail && detail.summary.closePrice === entryPrice) {
         entryPriceSource = 'NSE_EOD';
       }
     }
   } else {
-    const liveQ = input.preferLive !== false ? await fetchLiveYahooQuote(sym, false) : null;
+    liveQuote = input.preferLive !== false ? await fetchLiveYahooQuote(sym, false) : null;
     const autoPrice = resolveAutoPaperTradePrice({
-      quoteAvailable: Boolean(liveQ?.available),
-      quotePrice: liveQ?.livePrice ?? null,
-      quoteIsStale: Boolean(liveQ?.isStale),
-      quoteMarketDateIst: liveQ?.marketDateIst ?? null,
+      quoteAvailable: Boolean(liveQuote?.available),
+      quotePrice: liveQuote?.livePrice ?? null,
+      quoteIsStale: Boolean(liveQuote?.isStale),
+      quoteMarketDateIst: liveQuote?.marketDateIst ?? null,
       eodPrice: detail?.summary.closePrice ?? null,
       eodDate: detail?.summary.latestDate ?? null,
     });
@@ -969,14 +970,24 @@ export async function createPaperBuyTrade(input: {
     suppliedStopLoss ?? detail?.summary.suggestedStopLoss ?? Number((entryPrice * 0.92).toFixed(2));
 
   const suppliedTargetPrice = resolveOptionalPositivePrice(input.targetPrice, 'Paper BUY target');
-  const targetPrice = suppliedTargetPrice ?? Number((entryPrice * 1.15).toFixed(2));
+  const targetPrice = suppliedTargetPrice ?? Number((entryPrice * 1.16).toFixed(2));
   const validatedLevels = validatePaperBuyRiskLevels(entryPrice, stopLoss, targetPrice);
+  const rr = (validatedLevels.targetPrice - entryPrice) / (entryPrice - validatedLevels.stopLoss);
+  if (rr + 1e-9 < 2.0) {
+    throw new Error(
+      `Paper BUY blocked: R:R (${rr.toFixed(2)}:1) is below the mandatory 1:2 minimum.`
+    );
+  }
 
+  const normalizedSector =
+    typeof detail?.summary.providerSector === 'string' && detail.summary.providerSector.trim()
+      ? detail.summary.providerSector.trim().slice(0, 60)
+      : 'Unclassified';
   const nowUtc = new Date().toISOString();
   const trade: PaperTrade = {
     id: crypto.randomUUID(),
     symbol: sym,
-    sector: typeof detail?.summary.providerSector === 'string' && detail.summary.providerSector.trim() ? detail.summary.providerSector.trim().slice(0, 60) : 'Unclassified',
+    sector: normalizedSector,
     strategyTag:
       typeof input.strategyTag === 'string' && input.strategyTag.trim()
         ? input.strategyTag.trim().slice(0, 50)
@@ -1002,6 +1013,51 @@ export async function createPaperBuyTrade(input: {
 
   const allocatedTrade = await withWriteLock(async () => {
     const file = loadPaperTradesFile(true);
+    const openTrades = file.trades.filter((t) => t.status === 'OPEN');
+
+    if (openTrades.some((t) => t.symbol.trim().toUpperCase() === sym)) {
+      throw new Error(`Duplicate Paper BUY blocked: ${sym} already has an OPEN position.`);
+    }
+
+    const sectorKey = normalizedSector.trim().toUpperCase();
+    if (sectorKey && sectorKey !== 'UNCLASSIFIED' && sectorKey !== 'UNKNOWN') {
+      const openSameSector = openTrades.filter(
+        (t) => (t.sector || '').trim().toUpperCase() === sectorKey
+      ).length;
+      if (openSameSector >= PAPER_TRADING_MAX_POSITIONS_PER_SECTOR) {
+        throw new Error(
+          `Sector concentration limit reached: maximum ${PAPER_TRADING_MAX_POSITIONS_PER_SECTOR} open positions allowed in ${normalizedSector}.`
+        );
+      }
+    }
+
+    if (
+      liveQuote &&
+      liveQuote.available &&
+      !liveQuote.isStale &&
+      typeof liveQuote.livePrice === 'number' &&
+      Number.isFinite(liveQuote.livePrice) &&
+      liveQuote.livePrice > 0
+    ) {
+      const livePrice = liveQuote.livePrice;
+      if (livePrice <= validatedLevels.stopLoss) {
+        throw new Error(
+          `Paper BUY blocked: fresh live price ₹${livePrice.toFixed(2)} has breached stop-loss ₹${validatedLevels.stopLoss.toFixed(2)}.`
+        );
+      }
+      if (livePrice >= validatedLevels.targetPrice) {
+        throw new Error(
+          `Paper BUY blocked: fresh live price ₹${livePrice.toFixed(2)} is already at or above target ₹${validatedLevels.targetPrice.toFixed(2)}.`
+        );
+      }
+      const liveRr = (validatedLevels.targetPrice - livePrice) / (livePrice - validatedLevels.stopLoss);
+      if (liveRr + 1e-9 < 2.0) {
+        throw new Error(
+          `Paper BUY blocked: live R:R (${liveRr.toFixed(2)}:1 at ₹${livePrice.toFixed(2)}) is below the mandatory 1:2 minimum.`
+        );
+      }
+    }
+
     const allocation = resolvePaperBuyAllocation(entryPrice, input.quantity, file.trades);
     const nextTrade: PaperTrade = {
       ...trade,

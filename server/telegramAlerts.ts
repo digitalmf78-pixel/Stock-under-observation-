@@ -20,6 +20,10 @@ import {
   formatSlPostMortemHinglishBlock,
   type SlPostMortemReport,
 } from './slPostMortemTagger.ts';
+import {
+  formatSectorRotationSidecarHinglishBlock,
+  type SectorRotationSidecarReport,
+} from './sectorRotationSidecar.ts';
 
 export type TelegramAlertMode = 'DIGEST_ONLY' | 'CRITICAL_ONLY' | 'OFF';
 
@@ -248,17 +252,62 @@ export function resetTelegramAlertsDedupForTesting(): void {
 function formatCriticalTransitionTitle(transitionType: CriticalAlertTransitionType): string {
   switch (transitionType) {
     case 'ENTRY_TRIGGERED':
-      return 'ENTRY TRIGGERED';
+      return 'एंट्री ट्रिगर';
     case 'T1_HIT':
-      return 'TARGET 1 HIT';
+      return 'टारगेट 1 हासिल';
     case 'T2_HIT':
-      return 'TARGET 2 HIT';
+      return 'टारगेट 2 हासिल';
     case 'SL_HIT':
-      return 'STOP-LOSS HIT';
+      return 'स्टॉप-लॉस हिट';
   }
 }
 
-export const TELEGRAM_MAX_MESSAGE_LENGTH = 4000;
+function formatCriticalActionLine(transitionType: CriticalAlertTransitionType): string {
+  switch (transitionType) {
+    case 'ENTRY_TRIGGERED':
+      return '• एक्शन: तय प्लान के अनुसार 2-बार होल्ड और स्टॉप-लॉस अनुशासन रखें';
+    case 'T1_HIT':
+      return '• एक्शन: आंशिक मुनाफ़ा बुक करने व स्टॉप-लॉस सुरक्षित करने पर विचार करें';
+    case 'T2_HIT':
+      return '• एक्शन: लक्ष्य पूरा — बचा हिस्सा ट्रेलिंग स्टॉप के साथ मैनेज करें';
+    case 'SL_HIT':
+      return '• एक्शन: नियम के अनुसार बाहर निकलें और री-एंट्री की जल्दबाज़ी न करें';
+  }
+}
+
+export const TELEGRAM_MAX_MESSAGE_LENGTH = 3500;
+
+export function escapeTelegramHtml(text: string): string {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function htmlBold(text: string): string {
+  return `<b>${escapeTelegramHtml(text)}</b>`;
+}
+
+function computeRiskRewardLabel(
+  entryPrice: number | null | undefined,
+  stopLoss: number | null | undefined,
+  target1: number | null | undefined
+): string | null {
+  if (
+    typeof entryPrice !== 'number' ||
+    typeof stopLoss !== 'number' ||
+    typeof target1 !== 'number' ||
+    !Number.isFinite(entryPrice) ||
+    !Number.isFinite(stopLoss) ||
+    !Number.isFinite(target1)
+  ) {
+    return null;
+  }
+  const risk = entryPrice - stopLoss;
+  const reward = target1 - entryPrice;
+  if (risk <= 0 || reward <= 0) return null;
+  return `R:R 1:${(reward / risk).toFixed(2)}`;
+}
 
 /**
  * Splits long Telegram messages on newline boundaries so single sendMessage payloads
@@ -309,24 +358,61 @@ async function sendChunkedTelegramText(params: {
   token: string;
   chatId: string;
   text: string;
-  signal: AbortSignal;
+  dedupKey?: string;
+  nowMs?: number;
+  timeoutMs?: number;
 }): Promise<boolean> {
   const chunks = splitTelegramMessage(params.text, TELEGRAM_MAX_MESSAGE_LENGTH);
   if (chunks.length === 0) return false;
   const url = `https://api.telegram.org/bot${params.token}/sendMessage`;
-  for (const chunk of chunks) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: params.chatId,
-        text: chunk,
-      }),
-      signal: params.signal,
-    });
-    if (!res.ok) {
+  const perChunkTimeoutMs =
+    typeof params.timeoutMs === 'number' && Number.isFinite(params.timeoutMs) && params.timeoutMs > 0
+      ? params.timeoutMs
+      : 5000;
+  const refNowMs =
+    typeof params.nowMs === 'number' && Number.isFinite(params.nowMs) ? params.nowMs : Date.now();
+  const chunkKeys: string[] = [];
+
+  for (let idx = 0; idx < chunks.length; idx++) {
+    const chunkKey = params.dedupKey ? `${params.dedupKey}|CHUNK|${idx}` : null;
+    if (chunkKey) {
+      chunkKeys.push(chunkKey);
+      if (sentAlertKeys.has(chunkKey)) {
+        continue;
+      }
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), perChunkTimeoutMs);
+    let ok = false;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: params.chatId,
+          text: chunks[idx],
+          parse_mode: 'HTML',
+        }),
+        signal: controller.signal,
+      });
+      ok = res.ok;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    if (!ok) {
       return false;
     }
+
+    if (chunkKey) {
+      sentAlertKeys.set(chunkKey, new Date(refNowMs).toISOString());
+      persistState(refNowMs);
+    }
+  }
+
+  for (const ck of chunkKeys) {
+    sentAlertKeys.delete(ck);
   }
   return true;
 }
@@ -393,31 +479,52 @@ export async function sendCriticalTelegramAlert(
       ? 'OBSERVING -> ENTRY_TRIGGERED'
       : transitionType;
 
-  const lines = [
-    `[${title}] NSE V8 Alert`,
-    `• Symbol: ${symbol}`,
-    `• Date: ${tradingDate}`,
-    `• Transition: ${transitionLabel}`,
-    payload.setupType ? `• Setup Type: ${payload.setupType}` : '',
-    `• Price: ₹${payload.triggerPrice.toFixed(2)}`,
-    typeof payload.entryZoneLow === 'number' && typeof payload.entryZoneHigh === 'number'
-      ? `• Entry Zone: ₹${payload.entryZoneLow.toFixed(2)} – ₹${payload.entryZoneHigh.toFixed(2)}`
-      : '',
-    typeof payload.stopLoss === 'number' ? `• Stop-Loss: ₹${payload.stopLoss.toFixed(2)}` : '',
-    typeof payload.target1 === 'number' ? `• Target 1: ₹${payload.target1.toFixed(2)}` : '',
-    typeof payload.target2 === 'number' ? `• Target 2: ₹${payload.target2.toFixed(2)}` : '',
-    `• Source: ${payload.source}`,
-  ].filter(Boolean);
+  const rrEntry =
+    typeof payload.entryZoneHigh === 'number' && Number.isFinite(payload.entryZoneHigh) && payload.entryZoneHigh > 0
+      ? payload.entryZoneHigh
+      : payload.triggerPrice;
+  const rrLabel = computeRiskRewardLabel(rrEntry, payload.stopLoss, payload.target1);
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const bodyLines = [
+    htmlBold(`[${title}] NSE V8 अलर्ट`),
+    escapeTelegramHtml(`• स्टॉक: ${symbol}`),
+    escapeTelegramHtml(`• तारीख: ${tradingDate}`),
+    escapeTelegramHtml(`• बदलाव: ${transitionLabel}`),
+    ...(payload.setupType ? [escapeTelegramHtml(`• सेटअप: ${payload.setupType}`)] : []),
+    escapeTelegramHtml(`• भाव: ₹${payload.triggerPrice.toFixed(2)}`),
+    ...(typeof payload.entryZoneLow === 'number' && typeof payload.entryZoneHigh === 'number'
+      ? [
+          escapeTelegramHtml(
+            `• एंट्री ज़ोन: ₹${payload.entryZoneLow.toFixed(2)} – ₹${payload.entryZoneHigh.toFixed(2)}`
+          ),
+        ]
+      : []),
+    ...(typeof payload.stopLoss === 'number'
+      ? [escapeTelegramHtml(`• स्टॉप-लॉस: ₹${payload.stopLoss.toFixed(2)}`)]
+      : []),
+    ...(typeof payload.target1 === 'number'
+      ? [escapeTelegramHtml(`• टारगेट 1: ₹${payload.target1.toFixed(2)}`)]
+      : []),
+    ...(typeof payload.target2 === 'number'
+      ? [escapeTelegramHtml(`• टारगेट 2: ₹${payload.target2.toFixed(2)}`)]
+      : []),
+    ...(rrLabel ? [escapeTelegramHtml(`• जोखिम-प्रतिफल: ${rrLabel}`)] : []),
+    escapeTelegramHtml(`• स्रोत: ${payload.source}`),
+    escapeTelegramHtml(formatCriticalActionLine(transitionType as CriticalAlertTransitionType)),
+  ];
+  const lines = [
+    ...bodyLines,
+    '',
+    escapeTelegramHtml('केवल रिसर्च अलर्ट · कोई ऑटो-ट्रेड नहीं · स्कोर/SL अपरिवर्तित'),
+  ];
 
   try {
     const ok = await sendChunkedTelegramText({
       token,
       chatId,
       text: lines.join('\n'),
-      signal: controller.signal,
+      dedupKey,
+      nowMs,
     });
 
     if (ok) {
@@ -433,7 +540,6 @@ export async function sendCriticalTelegramAlert(
     );
     return false;
   } finally {
-    clearTimeout(timeoutId);
     inFlightKeys.delete(dedupKey);
     inFlightSymbols.delete(symbol);
   }
@@ -453,6 +559,32 @@ export async function sendEntryTriggeredTelegramAlert(
   });
 }
 
+export interface TelegramCatalystSidecarSummary {
+  version?: string;
+  freshness?: string;
+  itemsCount: number;
+  warningsCount: number;
+  readOnly?: boolean;
+  affectsScannerScore?: boolean;
+  affectsSlFloor?: boolean;
+}
+
+export interface TelegramFootprintSummary {
+  selectedCount: number;
+  maxPositions?: number;
+  allocatedCapitalInr: number;
+  cashRemainingInr: number;
+}
+
+export interface TelegramIpoSummary {
+  verifiedCount: number;
+  liquidDeliveryABCount: number;
+  totalDeliveryABCount?: number;
+  readOnly?: boolean;
+  affectsScannerScore?: false;
+  affectsSlFloor?: false;
+}
+
 export interface TelegramBrainDigestPayload {
   sessionDate: string;
   marketRegime: string;
@@ -462,6 +594,41 @@ export interface TelegramBrainDigestPayload {
   observationHighlights?: ReadonlyArray<ObservationSnapshot>;
   debatePass?: ShortlistDebateResult | null;
   slPostMortem?: SlPostMortemReport | null;
+  catalystSidecar?: TelegramCatalystSidecarSummary | null;
+  sectorRotationSidecar?: SectorRotationSidecarReport | null;
+  footprintSummary?: TelegramFootprintSummary | null;
+  ipoSummary?: TelegramIpoSummary | null;
+  nowMs?: number;
+}
+
+function formatCatalystSidecarLine(sidecar: TelegramCatalystSidecarSummary): string {
+  const version = (sidecar.version || 'catalyst-bridge-3.1').trim();
+  const freshness = (sidecar.freshness || 'CACHED_STALE').trim();
+  return `• कैटेलिस्ट साइडकार (${version} | ${freshness} | केवल पठन): ${sidecar.itemsCount} आइटम, ${sidecar.warningsCount} चेतावनी (स्कोर/SL अपरिवर्तित)`;
+}
+
+function formatFootprintSummaryLine(summary: TelegramFootprintSummary): string {
+  const maxPos =
+    typeof summary.maxPositions === 'number' && summary.maxPositions > 0 ? summary.maxPositions : 4;
+  return `• इंस्टिट्यूशनल फ़ुटप्रिंट: ${summary.selectedCount}/${maxPos} चयनित · आवंटित ${formatInrPrice(summary.allocatedCapitalInr)} · नकद शेष ${formatInrPrice(summary.cashRemainingInr)}`;
+}
+
+function formatIpoSummaryLine(summary: TelegramIpoSummary): string {
+  return `• IPO (< 1Y सत्यापित): ${summary.verifiedCount} | लिक्विड डिलीवरी A/B: ${summary.liquidDeliveryABCount}`;
+}
+
+function sanitizeBrainSummaryText(raw: string): string {
+  const lines = String(raw || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .filter(
+      (l) =>
+        !/^session\s+\d{4}-\d{2}-\d{2}\s*\|\s*market\s+mood\s*:/i.test(l) &&
+        !/^market\s+mood\s*:/i.test(l) &&
+        !/^khaas\s+alerts\s*\(/i.test(l)
+    );
+  return lines.join('\n');
 }
 
 /**
@@ -548,35 +715,70 @@ export async function sendBrainDailyDigestTelegramAlert(
         })
       : [];
 
+  const sectorRotationLines = payload.sectorRotationSidecar
+    ? formatSectorRotationSidecarHinglishBlock(payload.sectorRotationSidecar, 4, 3)
+    : [];
+
+  const formatSubBlock = (lines: string[]): string[] =>
+    lines.map((line, i) => (i === 0 ? htmlBold(line) : escapeTelegramHtml(line)));
+
+  const catalystLines =
+    payload.catalystSidecar &&
+    (payload.catalystSidecar.itemsCount > 0 || payload.catalystSidecar.warningsCount > 0 || payload.catalystSidecar.freshness)
+      ? [escapeTelegramHtml(formatCatalystSidecarLine(payload.catalystSidecar))]
+      : [];
+
+  const footprintLines = payload.footprintSummary
+    ? [escapeTelegramHtml(formatFootprintSummaryLine(payload.footprintSummary))]
+    : [];
+
+  const ipoLines = payload.ipoSummary
+    ? [escapeTelegramHtml(formatIpoSummaryLine(payload.ipoSummary))]
+    : [];
+
+  const cleanedSummary = sanitizeBrainSummaryText(payload.summaryText);
+  const summaryLines = cleanedSummary
+    ? cleanedSummary.split('\n').map((line) => escapeTelegramHtml(line))
+    : [];
+
   const text = [
-    `🧠 EOD AI BRAIN BRIEF | ${sessionDate} (Hinglish Brain)`,
-    `• Market Mood: ${formatRegimeHinglish(payload.marketRegime)}`,
-    `• Khaas Alerts: ${payload.anomalyCount}`,
-    '',
-    payload.summaryText,
+    htmlBold(`🧠 EOD AI ब्रेन ब्रीफ़ | ${sessionDate}`),
+    escapeTelegramHtml(`• बाज़ार का मूड: ${formatRegimeHinglish(payload.marketRegime)}`),
+    escapeTelegramHtml(`• मुख्य अलर्ट: ${payload.anomalyCount}`),
+    ...(summaryLines.length > 0 ? ['', ...summaryLines] : []),
+    ...(catalystLines.length > 0 ? ['', ...catalystLines] : []),
+    ...(footprintLines.length > 0 ? [...footprintLines] : []),
+    ...(ipoLines.length > 0 ? [...ipoLines] : []),
+    ...(sectorRotationLines.length > 0 ? ['', ...formatSubBlock(sectorRotationLines)] : []),
     ...(obsLines.length > 0
-      ? ['', '• Brain Observation & Stock-DNA (Shadow <= 50%):', ...obsLines]
+      ? ['', htmlBold(`• ब्रेन ऑब्ज़र्वेशन व स्टॉक-DNA (शैडो <= 50%):`), ...obsLines.map((l) => escapeTelegramHtml(l))]
       : []),
-    ...(debateLines.length > 0 ? ['', ...debateLines] : []),
-    ...(slPostMortemLines.length > 0 ? ['', ...slPostMortemLines] : []),
+    ...(debateLines.length > 0 ? ['', ...formatSubBlock(debateLines)] : []),
+    ...(slPostMortemLines.length > 0 ? ['', ...formatSubBlock(slPostMortemLines)] : []),
     ...(validShadowLines.length > 0
-      ? ['', '• Broker Call Shadow Watch (12M Horizon, Unverified):', ...validShadowLines]
+      ? [
+          '',
+          htmlBold('• ब्रोकर कॉल शैडो वॉच (12M अवधि, असत्यापित):'),
+          ...validShadowLines.map((l) => escapeTelegramHtml(l)),
+        ]
       : []),
+    '',
+    escapeTelegramHtml('केवल रिसर्च सारांश · कोई ऑटो-ट्रेड नहीं · स्कोर/SL अपरिवर्तित'),
   ].join('\n');
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const nowMs =
+    typeof payload.nowMs === 'number' && Number.isFinite(payload.nowMs) ? payload.nowMs : Date.now();
 
   try {
     const ok = await sendChunkedTelegramText({
       token,
       chatId,
       text,
-      signal: controller.signal,
+      dedupKey,
+      nowMs,
     });
 
     if (ok) {
-      const nowMs = Date.now();
       sentAlertKeys.set(dedupKey, new Date(nowMs).toISOString());
       persistState(nowMs);
       return true;
@@ -586,7 +788,6 @@ export async function sendBrainDailyDigestTelegramAlert(
     console.warn(`[telegramAlerts] Brain digest send failed for ${sessionDate}: ${(err as Error)?.message ?? err}`);
     return false;
   } finally {
-    clearTimeout(timeoutId);
     inFlightKeys.delete(dedupKey);
   }
 }
@@ -663,6 +864,10 @@ export interface TelegramEodDigestPayload {
   quarantinedSymbols?: ReadonlySet<string> | ReadonlyArray<string>;
   debatePass?: ShortlistDebateResult | null;
   slPostMortem?: SlPostMortemReport | null;
+  catalystSidecar?: TelegramCatalystSidecarSummary | null;
+  sectorRotationSidecar?: SectorRotationSidecarReport | null;
+  footprintSummary?: TelegramFootprintSummary | null;
+  ipoSummary?: TelegramIpoSummary | null;
   nowMs?: number;
 }
 
@@ -674,6 +879,7 @@ export interface PartitionedEodDigestResult {
   eventRiskSectionText: string;
   debatePass?: ShortlistDebateResult | null;
   slPostMortem?: SlPostMortemReport | null;
+  sectorRotationSidecar?: SectorRotationSidecarReport | null;
   text: string;
 }
 
@@ -705,37 +911,37 @@ function isDigestEntryQuarantined(
 function formatRegimeHinglish(rawRegime: string): string {
   const clean = (rawRegime || '').trim();
   const upper = clean.toUpperCase();
-  if (!clean || upper === 'UNAVAILABLE') return 'Data Unavailable';
-  if (upper === 'CAUTION_50_PCT' || upper === 'CAUTION') return 'Savdhaan (Max 50% Cap)';
-  if (upper === 'PROCEED' || upper === 'RISK_ON' || upper === 'ACCUMULATION') {
-    return 'Positive / Normal Sizing (65% Max)';
+  if (!clean || upper === 'UNAVAILABLE') return 'डेटा उपलब्ध नहीं';
+  if (upper === 'CAUTION_50_PCT' || upper === 'CAUTION') return 'सावधान (अधिकतम 50% सीमा)';
+  if (upper === 'PROCEED' || upper === 'RISK_ON' || upper === 'ACCUMULATION' || upper === 'DEPLOY') {
+    return 'सकारात्मक / सामान्य आकार (अधिकतम 65%)';
   }
   if (upper === 'DEFENSIVE' || upper === 'RISK_OFF' || upper === 'BEARISH') {
-    return 'Defensive (Risk-Off — Kam Size)';
+    return 'रक्षात्मक (जोखिम कम — छोटा आकार)';
   }
   return clean;
 }
 
 function formatInrPrice(val: number | 'UNAVAILABLE' | null | undefined): string {
-  if (typeof val !== 'number' || !Number.isFinite(val)) return 'Unavailable';
+  if (typeof val !== 'number' || !Number.isFinite(val)) return 'उपलब्ध नहीं';
   return `₹${val.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
 
 function formatAnchorHinglish(anchorType: string): string {
   const upper = (anchorType || '').trim().toUpperCase();
-  if (upper === 'HIGH_RVOL_BRK_2BAR') return 'High-Volume Breakout, AVWAP ke upar';
-  if (upper === 'SWING_LOW20_2BAR') return 'Swing-Low Reclaim, AVWAP ke upar';
-  if (upper) return `${anchorType} AVWAP ke upar`;
-  return 'AVWAP ke upar';
+  if (upper === 'HIGH_RVOL_BRK_2BAR') return 'हाई-वॉल्यूम ब्रेकआउट, AVWAP के ऊपर';
+  if (upper === 'SWING_LOW20_2BAR') return 'स्विंग-लो रीक्लेम, AVWAP के ऊपर';
+  if (upper) return `${anchorType} AVWAP के ऊपर`;
+  return 'AVWAP के ऊपर';
 }
 
 function formatAvwapStateHinglish(state: string | null | undefined): string {
   const upper = (state || '').trim().toUpperCase();
-  if (upper === 'ABOVE') return 'Upar';
-  if (upper === 'RETEST_RECLAIM') return 'Support Reclaim';
-  if (upper === 'BROKEN_BELOW') return 'Neeche';
-  if (upper === 'QUARANTINED') return 'Quarantined';
-  return 'Unavailable';
+  if (upper === 'ABOVE') return 'ऊपर';
+  if (upper === 'RETEST_RECLAIM') return 'सपोर्ट रीक्लेम';
+  if (upper === 'BROKEN_BELOW') return 'नीचे';
+  if (upper === 'QUARANTINED') return 'क्वारंटाइन';
+  return 'उपलब्ध नहीं';
 }
 
 function formatCatalystHinglish(
@@ -762,14 +968,14 @@ function formatCatalystHinglish(
   }
   switch ((entry.catalystStatus || '').toUpperCase()) {
     case 'UNVERIFIED_SPIKE':
-      return 'Bina filing ke tezi — koi verified NSE/BSE order/result nahi';
+      return 'बिना फ़ाइलिंग की तेज़ी — कोई सत्यापित NSE/BSE सूचना नहीं';
     case 'FILINGS_UNAVAILABLE':
-      return 'Exchange filing data abhi unavailable';
+      return 'एक्सचेंज फ़ाइलिंग डेटा अभी उपलब्ध नहीं';
     case 'FILING_BACKED':
-      return 'Verified NSE/BSE filing support';
+      return 'सत्यापित NSE/BSE फ़ाइलिंग समर्थन';
     case 'NONE':
     default:
-      return 'Koi nayi filing nahi';
+      return 'कोई नई फ़ाइलिंग नहीं';
   }
 }
 
@@ -781,25 +987,30 @@ function formatMainPlanHinglish(item: TelegramEodDigestItem): string {
       ? formatInrPrice(item.invalidationFloor)
       : floorMatch
         ? floorMatch[1].trim()
-        : 'Unavailable';
+        : 'उपलब्ध नहीं';
 
   const has3070 = raw.includes('30/70');
   const planCore = has3070
-    ? '30/70 split (30% 1-bar reclaim, 70% 2-bar hold)'
+    ? '30/70 विभाजन (30% 1-बार रीक्लेम, 70% 2-बार होल्ड)'
     : raw.toLowerCase().includes('2-bar') || raw.toLowerCase().includes('reduced')
-      ? '2 din hold confirm karein, chhoti size'
-      : raw || '2 din hold confirm karein';
+      ? '2 दिन होल्ड की पुष्टि करें, छोटा आकार'
+      : raw || '2 दिन होल्ड की पुष्टि करें';
+
+  const rrSuffix =
+    typeof item.riskRewardRatio === 'number' && Number.isFinite(item.riskRewardRatio) && item.riskRewardRatio > 0
+      ? ` | R:R 1:${item.riskRewardRatio.toFixed(2)}`
+      : '';
 
   const entryTargets =
     typeof item.entryLow === 'number' &&
     typeof item.entryHigh === 'number' &&
     typeof item.target1 === 'number'
-      ? `Entry: ${formatInrPrice(item.entryLow)}–${formatInrPrice(item.entryHigh)} | T1: ${formatInrPrice(item.target1)}${
+      ? `एंट्री: ${formatInrPrice(item.entryLow)}–${formatInrPrice(item.entryHigh)} | T1: ${formatInrPrice(item.target1)}${
           typeof item.target2 === 'number' ? ` | T2: ${formatInrPrice(item.target2)}` : ''
-        }${typeof item.riskRewardRatio === 'number' ? ` (1:${item.riskRewardRatio.toFixed(1)})` : ''}`
-      : 'Entry/T1/T2: Pending setup rule';
+        }${rrSuffix}`
+      : 'एंट्री/T1/T2: सेटअप नियम प्रतीक्षित';
 
-  return `Plan: ${planCore} | Pakka SL Floor: ${floorStr} | ${entryTargets}`;
+  return `प्लान: ${planCore} | पक्का SL फ़्लोर: ${floorStr} | ${entryTargets}`;
 }
 
 function formatFootprintHinglish(item: TelegramEodDigestItem): string {
@@ -809,9 +1020,9 @@ function formatFootprintHinglish(item: TelegramEodDigestItem): string {
   }
   if (typeof item.delivPer === 'number' && Number.isFinite(item.delivPer)) {
     const cat = item.deliveryCategory ? ` (${item.deliveryCategory})` : '';
-    parts.push(`Delivery ${item.delivPer.toFixed(1)}%${cat}`);
+    parts.push(`डिलीवरी ${item.delivPer.toFixed(1)}%${cat}`);
   }
-  return parts.length > 0 ? parts.join(' | ') : 'RVOL/Delivery data unavailable';
+  return parts.length > 0 ? parts.join(' | ') : 'RVOL/डिलीवरी डेटा उपलब्ध नहीं';
 }
 
 function formatEventRiskNote(item: TelegramEventRiskDigestItem): string {
@@ -820,12 +1031,12 @@ function formatEventRiskNote(item: TelegramEventRiskDigestItem): string {
     return raw;
   }
   if (typeof item.daysToResult !== 'number' || !Number.isFinite(item.daysToResult)) {
-    return 'Result Date Unavailable — clean swing entry band';
+    return 'रिज़ल्ट तारीख उपलब्ध नहीं — स्विंग एंट्री रुकी हुई';
   }
   if (item.daysToResult <= 5) {
-    return 'Result bilkul paas — normal swing entry band';
+    return 'रिज़ल्ट बहुत पास — सामान्य स्विंग एंट्री रुकी हुई';
   }
-  return 'Result aane wala hai — normal swing entry ruki hui';
+  return 'रिज़ल्ट आने वाला है — सामान्य स्विंग एंट्री रुकी हुई';
 }
 
 export function partitionAndFormatDailyEodDigest(
@@ -979,7 +1190,7 @@ export function partitionAndFormatDailyEodDigest(
   };
 
   const mainSectionLines = [
-    '• Top Swing Stocks (Nazar Rakhne Layak):',
+    htmlBold('• प्रमुख स्विंग सेटअप (नज़र रखें):'),
     ...(topMainItems.length > 0
       ? topMainItems.map((item) => {
           const distStr =
@@ -1003,25 +1214,25 @@ export function partitionAndFormatDailyEodDigest(
             ? `    ${formatBrokerCallShadowNoteHinglish(item.brokerCallShadow)}`
             : null;
           return [
-            `  - ${item.symbol}${uTag}${badges}: ${priceStr} (${distStr} ${anchorStr})`,
-            `    ${planStr}`,
-            `    Filing/News: ${catalystStr} | Footprint: ${footprintStr}`,
-            ...(obsLine ? [obsLine] : []),
-            ...(noTradeLine ? [noTradeLine] : []),
-            ...(brokerShadowLine ? [brokerShadowLine] : []),
+            escapeTelegramHtml(`  - ${item.symbol}${uTag}${badges}: ${priceStr} (${distStr} ${anchorStr})`),
+            escapeTelegramHtml(`    ${planStr}`),
+            escapeTelegramHtml(`    फ़ाइलिंग/ख़बर: ${catalystStr} | फ़ुटप्रिंट: ${footprintStr}`),
+            ...(obsLine ? [escapeTelegramHtml(obsLine)] : []),
+            ...(noTradeLine ? [escapeTelegramHtml(noTradeLine)] : []),
+            ...(brokerShadowLine ? [escapeTelegramHtml(brokerShadowLine)] : []),
           ].join('\n');
         })
-      : ['  - Koi clean swing candidate abhi ready nahi']),
+      : [escapeTelegramHtml('  - अभी कोई साफ़ स्विंग सेटअप तैयार नहीं')]),
   ];
 
   const eventRiskLines = [
-    '• Result Risk (Normal Swing Entry Ruki Hui):',
+    htmlBold('• रिज़ल्ट जोखिम (सामान्य स्विंग एंट्री रुकी हुई):'),
     ...(topEventRiskItems.length > 0
       ? topEventRiskItems.map((item) => {
           const daysStr =
             typeof item.daysToResult === 'number' && Number.isFinite(item.daysToResult)
-              ? `Result ${item.daysToResult} din baad`
-              : 'Result: Date Unavailable';
+              ? `रिज़ल्ट ${item.daysToResult} दिन बाद`
+              : 'रिज़ल्ट: तारीख उपलब्ध नहीं';
           const avwapHinglish = formatAvwapStateHinglish(item.avwapProxyState);
           const catalystHinglish = formatCatalystHinglish(item, sessionDate);
           const uTag = formatUniverseTag(item);
@@ -1038,9 +1249,11 @@ export function partitionAndFormatDailyEodDigest(
           const brokerShadowLine = isPitValidBrokerShadow(item.brokerCallShadow)
             ? `\n    ${formatBrokerCallShadowNoteHinglish(item.brokerCallShadow)}`
             : '';
-          return `  - ${item.symbol}${uTag}${badges}: ${daysStr} | Filing: ${catalystHinglish} | AVWAP: ${avwapHinglish}${customNote}${evNoTrade}${brokerShadowLine}`;
+          return escapeTelegramHtml(
+            `  - ${item.symbol}${uTag}${badges}: ${daysStr} | फ़ाइलिंग: ${catalystHinglish} | AVWAP: ${avwapHinglish}${customNote}${evNoTrade}${brokerShadowLine}`
+          );
         })
-      : ['  - Koi upcoming result risk stock nahi']),
+      : [escapeTelegramHtml('  - कोई आगामी रिज़ल्ट जोखिम वाला स्टॉक नहीं')]),
   ];
 
   const mainSectionText = mainSectionLines.join('\n');
@@ -1080,18 +1293,43 @@ export function partitionAndFormatDailyEodDigest(
     ? formatSlPostMortemHinglishBlock(pitFilteredSlPostMortem, 5)
     : [];
 
+  const sectorRotationLines = payload.sectorRotationSidecar
+    ? formatSectorRotationSidecarHinglishBlock(payload.sectorRotationSidecar, 4, 3)
+    : [];
+
+  const formatSubBlock = (lines: string[]): string[] =>
+    lines.map((line, i) => (i === 0 ? htmlBold(line) : escapeTelegramHtml(line)));
+
+  const catalystLines =
+    payload.catalystSidecar &&
+    (payload.catalystSidecar.itemsCount > 0 || payload.catalystSidecar.warningsCount > 0 || payload.catalystSidecar.freshness)
+      ? [escapeTelegramHtml(formatCatalystSidecarLine(payload.catalystSidecar))]
+      : [];
+
+  const footprintLines = payload.footprintSummary
+    ? [escapeTelegramHtml(formatFootprintSummaryLine(payload.footprintSummary))]
+    : [];
+
+  const ipoLines = payload.ipoSummary
+    ? [escapeTelegramHtml(formatIpoSummaryLine(payload.ipoSummary))]
+    : [];
+
   const text = [
-    `📊 NSE V8 EOD DIGEST | ${sessionDate} (Hinglish Brain)`,
-    `• Market Mood: ${formatRegimeHinglish(payload.marketRegime)}`,
-    `• Sector Rotation: ${payload.sectorSummary}`,
+    htmlBold(`📊 NSE V8 दैनिक सारांश | ${sessionDate}`),
+    escapeTelegramHtml(`• बाज़ार का मूड: ${formatRegimeHinglish(payload.marketRegime)}`),
+    escapeTelegramHtml(`• सेक्टर रुझान: ${payload.sectorSummary}`),
+    ...(footprintLines.length > 0 ? [...footprintLines] : []),
+    ...(ipoLines.length > 0 ? [...ipoLines] : []),
+    ...(catalystLines.length > 0 ? [...catalystLines] : []),
+    ...(sectorRotationLines.length > 0 ? [...formatSubBlock(sectorRotationLines)] : []),
     '',
     mainSectionText,
-    ...(debateBlockLines.length > 0 ? ['', ...debateBlockLines] : []),
-    ...(slBlockLines.length > 0 ? ['', ...slBlockLines] : []),
+    ...(debateBlockLines.length > 0 ? ['', ...formatSubBlock(debateBlockLines)] : []),
+    ...(slBlockLines.length > 0 ? ['', ...formatSubBlock(slBlockLines)] : []),
     '',
     eventRiskSectionText,
     '',
-    'Sirf research & alert ke liye — koi auto-trade execute nahi hua.',
+    escapeTelegramHtml('केवल रिसर्च और अलर्ट हेतु · कोई ऑटो-ट्रेड निष्पादित नहीं हुआ · स्कोर/SL अपरिवर्तित'),
   ].join('\n');
 
   return {
@@ -1102,6 +1340,7 @@ export function partitionAndFormatDailyEodDigest(
     eventRiskSectionText,
     ...(pitFilteredDebate ? { debatePass: pitFilteredDebate } : {}),
     ...(pitFilteredSlPostMortem ? { slPostMortem: pitFilteredSlPostMortem } : {}),
+    ...(payload.sectorRotationSidecar ? { sectorRotationSidecar: payload.sectorRotationSidecar } : {}),
     text,
   };
 }
@@ -1138,22 +1377,21 @@ export async function sendDailyEodDigestTelegramAlert(
 
   const formatted = partitionAndFormatDailyEodDigest(payload);
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const nowMs =
+    typeof payload.nowMs === 'number' && Number.isFinite(payload.nowMs)
+      ? payload.nowMs
+      : Date.now();
 
   try {
     const ok = await sendChunkedTelegramText({
       token,
       chatId,
       text: formatted.text,
-      signal: controller.signal,
+      dedupKey,
+      nowMs,
     });
 
     if (ok) {
-      const nowMs =
-        typeof payload.nowMs === 'number' && Number.isFinite(payload.nowMs)
-          ? payload.nowMs
-          : Date.now();
       sentAlertKeys.set(dedupKey, new Date(nowMs).toISOString());
       persistState(nowMs);
       return true;
@@ -1165,7 +1403,6 @@ export async function sendDailyEodDigestTelegramAlert(
     );
     return false;
   } finally {
-    clearTimeout(timeoutId);
     inFlightKeys.delete(dedupKey);
   }
 }

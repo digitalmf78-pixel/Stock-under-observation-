@@ -26,20 +26,35 @@ test('auto quantity fails closed when one share exceeds the ₹25,000 default', 
   );
 });
 
-test('explicit quantity must be positive whole shares and is bounded by total portfolio capital', () => {
+test('explicit quantity must be positive whole shares and obeys ₹25,000 per-position and ₹1,00,000 portfolio caps', () => {
   assert.throws(() => resolvePaperBuyAllocation(100, 0.5, []), /positive whole number/);
   assert.throws(() => resolvePaperBuyAllocation(100, 0, []), /positive whole number/);
-  const engineSized = resolvePaperBuyAllocation(300, 100, []);
-  assert.equal(engineSized.quantity, 100);
-  assert.equal(engineSized.positionCapitalInr, 30_000);
-  const fullCapitalAllocation = resolvePaperBuyAllocation(250, 400, []);
-  assert.equal(fullCapitalAllocation.positionCapitalInr, 100_000);
-  assert.equal(fullCapitalAllocation.remainingCapitalInr, 0);
   assert.throws(
-    () => resolvePaperBuyAllocation(300, 100, [
+    () => resolvePaperBuyAllocation(300, 100, []),
+    /₹25,000 per-position allocation cap/
+  );
+  assert.throws(
+    () => resolvePaperBuyAllocation(250, 400, []),
+    /₹25,000 per-position allocation cap/
+  );
+  const exactSlot = resolvePaperBuyAllocation(250, 100, []);
+  assert.equal(exactSlot.quantity, 100);
+  assert.equal(exactSlot.positionCapitalInr, 25_000);
+  assert.equal(exactSlot.remainingCapitalInr, 75_000);
+  assert.throws(
+    () => resolvePaperBuyAllocation(250, 100, [
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
+      { status: 'OPEN', entryPrice: 100, quantity: 10 },
+    ]),
+    /Maximum four open paper positions/
+  );
+  assert.throws(
+    () => resolvePaperBuyAllocation(250, 100, [
+      { status: 'OPEN', entryPrice: 250, quantity: 100 },
+      { status: 'OPEN', entryPrice: 250, quantity: 100 },
+      { status: 'OPEN', entryPrice: 260, quantity: 100 },
     ]),
     /₹1,00,000 total open-portfolio capital cap/
   );
@@ -68,8 +83,8 @@ test('allows an exact ₹1,00,000 portfolio exposure within four open positions'
 
 test('blocks buys that exceed total portfolio capital or maximum open positions', () => {
   assert.throws(
-    () => resolvePaperBuyAllocation(100, 300, [
-      { status: 'OPEN', entryPrice: 100, quantity: 250 },
+    () => resolvePaperBuyAllocation(100, 250, [
+      { status: 'OPEN', entryPrice: 100, quantity: 260 },
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
       { status: 'OPEN', entryPrice: 100, quantity: 250 },
     ]),

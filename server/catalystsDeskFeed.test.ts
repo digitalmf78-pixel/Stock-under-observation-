@@ -1,0 +1,316 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {
+  buildCatalystsDeskFeed,
+  classifyCatalystCandidate,
+  clearCatalystBridgeCacheForTests,
+  extractStrictIsoDate,
+  isSafeExternalBridgeUrl,
+  normalizeFilterType,
+  normalizeWindowDays,
+} from './catalystsDeskFeed.ts';
+
+function writeJson(filePath: string, payload: unknown): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(payload), 'utf8');
+}
+
+function makeTmpWorkspace(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'catalysts-desk-test-'));
+}
+
+test('extractStrictIsoDate and query normalizers enforce fail-closed validation', () => {
+  assert.equal(extractStrictIsoDate('2026-12-23'), '2026-12-23');
+  assert.equal(extractStrictIsoDate('2026-12-23T09:30:00Z'), '2026-12-23');
+  assert.equal(extractStrictIsoDate(''), null);
+  assert.equal(extractStrictIsoDate(null), null);
+  assert.equal(extractStrictIsoDate('not-a-date'), null);
+  assert.equal(extractStrictIsoDate('2026-02-31'), null);
+
+  assert.equal(normalizeWindowDays(undefined), 7);
+  assert.equal(normalizeWindowDays(0), 1);
+  assert.equal(normalizeWindowDays(45), 30);
+  assert.equal(normalizeWindowDays(14), 14);
+
+  assert.equal(normalizeFilterType('ORDER_WIN'), 'ORDER_WIN');
+  assert.equal(normalizeFilterType('bearish_news'), 'BEARISH_NEWS');
+  assert.equal(normalizeFilterType('TECHNICAL_RSI'), 'ALL');
+
+  assert.equal(isSafeExternalBridgeUrl('https://script.google.com/macros/s/abc/exec'), true);
+  assert.equal(isSafeExternalBridgeUrl('http://script.google.com/macros/s/abc/exec'), false);
+  assert.equal(isSafeExternalBridgeUrl('https://localhost:3000/feed'), false);
+  assert.equal(isSafeExternalBridgeUrl('https://127.0.0.1/feed'), false);
+  assert.equal(isSafeExternalBridgeUrl('https://169.254.169.254/latest/meta-data/'), false);
+});
+
+test('classifyCatalystCandidate deterministically classifies news, filings, order wins, and bulk/FII deals', () => {
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'LT',
+      headline: 'L&T bags mega order worth Rs 3,500 crore from Middle East client',
+      source: 'NSE Filing',
+      sourceKind: 'MARKET_ANNOUNCEMENT',
+    }),
+    { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'SYRMA',
+      headline: 'BLOCK BUY: SBI MUTUAL FUND',
+      source: 'NSE BLOCK Deal',
+      sourceKind: 'BULK_BLOCK_DEAL',
+      buySell: 'BUY',
+      clientName: 'SBI MUTUAL FUND',
+      valueCr: 710.64,
+    }),
+    { catalystType: 'FII_DII_BUY', sentiment: 'BULLISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'ABC',
+      headline: 'BULK SELL: ALPHA TRADERS',
+      source: 'NSE BULK Deal',
+      sourceKind: 'BULK_BLOCK_DEAL',
+      buySell: 'SELL',
+      clientName: 'ALPHA TRADERS',
+    }),
+    { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'BEARISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'INFY',
+      headline: 'Q3 FY27 unaudited financial results — net profit rises 12%',
+      source: 'BSE Filing',
+      sourceKind: 'MARKET_ANNOUNCEMENT',
+    }),
+    { catalystType: 'EARNINGS', sentiment: 'BULLISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'XYZ',
+      headline: 'Company receives SEBI show cause notice and Rs 5 crore penalty',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+});
+
+test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline SHA-256 verification, and NOT_IN_SCANNER visibility', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+
+  try {
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        NONSCAN: {
+          symbol: 'NONSCAN',
+          companyName: 'Non Scanner Corp',
+          fetchedAtUtc: '2026-12-23T11:00:00Z',
+          items: [
+            {
+              headline: 'Non Scanner Corp bags order worth Rs 400 crore',
+              source: 'News RSS',
+              dateIso: '2026-12-22',
+              url: 'https://example.com/news1',
+            },
+            {
+              // Duplicate title (different punctuation/case) same symbol & date -> must dedupe
+              headline: 'NON SCANNER CORP bags order worth Rs. 400 crore!',
+              source: 'Duplicate Wire',
+              dateIso: '2026-12-22',
+            },
+            {
+              // Undated -> fail-closed exclude
+              headline: 'Undated rumor headline',
+              source: 'Wire',
+            },
+            {
+              // Future dated -> fail-closed exclude
+              headline: 'Future dated leaked announcement',
+              source: 'Wire',
+              dateIso: '2026-12-25',
+            },
+            {
+              // Outside 7D window -> excluded
+              headline: 'Very old Q1 filing',
+              source: 'Wire',
+              dateIso: '2026-11-20',
+            },
+          ],
+        },
+      },
+    });
+
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-23T10:30:00Z',
+      items: [
+        {
+          symbol: 'PASSCO',
+          companyName: 'Scanner Pass Co',
+          exchange: 'NSE',
+          source: 'NSE_FILING',
+          headline: 'Penalty imposed by regulatory authority — show cause notice',
+          publishedAtUtc: '2026-12-23T08:00:00Z',
+          category: 'RISK_ALERT',
+          sentiment: 'NEGATIVE',
+        },
+      ],
+    });
+
+    const validOfflineRows = [
+      {
+        filingId: 'BSE_OK_1',
+        exchange: 'BSE',
+        symbol: 'RELIANCE',
+        headline: 'Reliance Industries secures major work order of Rs 2,500 crore',
+        category: 'ORDER_WIN',
+        publishedAtUtc: '2026-12-23T09:30:00Z',
+        sourceUrl: 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/demo.pdf',
+      },
+    ];
+    const sha256 = crypto
+      .createHash('sha256')
+      .update(JSON.stringify(validOfflineRows))
+      .digest('hex');
+    writeJson(path.join(rootDir, 'data/staging/offline_announcements_import.json'), {
+      schemaVersion: 'v1.0',
+      asOfUtc: '2026-12-23T23:59:59Z',
+      rows: validOfflineRows,
+      sha256,
+    });
+
+    writeJson(path.join(rootDir, 'data/research/bulk_block_deals_30d.json'), {
+      lastSyncedUtc: '2026-12-23T09:00:00Z',
+      deals: [
+        {
+          date: '2026-12-21',
+          dealType: 'BLOCK',
+          symbol: 'SYRMA',
+          clientName: 'SBI MUTUAL FUND',
+          buySell: 'BUY',
+          quantity: 100000,
+          tradePrice: 1500,
+          valueCr: 15.0,
+          exchange: 'NSE',
+        },
+      ],
+    });
+
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      scannerPassSymbols: new Set(['PASSCO']),
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+
+    assert.equal(feed.readOnly, true);
+    assert.equal(feed.zeroTechnicalFilters, true);
+    assert.equal(feed.freshness, 'EOD_FALLBACK');
+    assert.equal(feed.dedupedOutCount, 1);
+    assert.equal(feed.pitExcludedCount, 2);
+    assert.equal(feed.counts.all, 4);
+    assert.equal(feed.counts.scannerPass, 1);
+    assert.equal(feed.counts.notInScanner, 3);
+    assert.equal(feed.counts.orderWin, 2);
+    assert.equal(feed.counts.fiiDiiBuy, 1);
+    assert.equal(feed.counts.bearish, 1);
+
+    // Newest-first ordering
+    assert.equal(feed.items[0].publishedAt, '2026-12-23');
+    assert.equal(feed.items[feed.items.length - 1].publishedAt, '2026-12-21');
+
+    // NOT_IN_SCANNER rows remain visible alongside SCANNER_PASS
+    assert.ok(feed.items.some((it) => it.symbol === 'NONSCAN' && it.scannerStatus === 'NOT_IN_SCANNER'));
+    assert.ok(feed.items.some((it) => it.symbol === 'PASSCO' && it.scannerStatus === 'SCANNER_PASS'));
+    assert.ok(feed.items.some((it) => it.symbol === 'RELIANCE' && it.sourceKind === 'OFFLINE_ANNOUNCEMENT'));
+
+    // Tampered SHA-256 offline announcements must be ignored fail-closed
+    writeJson(path.join(rootDir, 'data/staging/offline_announcements_import.json'), {
+      schemaVersion: 'v1.0',
+      asOfUtc: '2026-12-23T23:59:59Z',
+      rows: validOfflineRows,
+      sha256: 'deadbeef',
+    });
+    const feedTampered = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      scannerPassSymbols: new Set(['PASSCO']),
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    assert.equal(feedTampered.items.some((it) => it.sourceKind === 'OFFLINE_ANNOUNCEMENT'), false);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('buildCatalystsDeskFeed fails closed on HTTP 502 bridge outage and never marks cached data as LIVE', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+
+  try {
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-20T12:00:00Z',
+      items: [
+        {
+          symbol: 'TCS',
+          exchange: 'NSE',
+          source: 'NSE_FILING',
+          headline: 'TCS announces dividend payout for shareholders',
+          publishedAtUtc: '2026-12-20T10:00:00Z',
+        },
+      ],
+    });
+
+    const mock502Fetch: typeof fetch = async () =>
+      new Response('Bad Gateway', { status: 502 });
+
+    const res502 = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      bridgeUrl: 'https://script.google.com/macros/s/demo/exec',
+      fetchFn: mock502Fetch,
+      useBridgeCache: false,
+    });
+
+    assert.equal(res502.freshness, 'NETWORK_BLOCKED_502_CACHED_FALLBACK');
+    assert.equal(res502.sources.bridgeStatus, 'NETWORK_BLOCKED_502');
+    assert.equal(res502.items.length, 1);
+    assert.equal(res502.items[0].freshness, 'NETWORK_BLOCKED_502_CACHED_FALLBACK');
+
+    // Without bridge and cache > 24h old -> CACHED_STALE (never LIVE)
+    const resStale = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    assert.equal(resStale.freshness, 'CACHED_STALE');
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

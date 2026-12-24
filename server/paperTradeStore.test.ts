@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { PaperTrade } from '../src/types/trading.ts';
-import { closePaperSellTrade, deletePaperTrade, sanitizeIncomingPaperTrade, syncPaperTrades, listPaperPortfolioSummary } from './paperTradeStore.ts';
+import { closePaperSellTrade, createPaperBuyTrade, deletePaperTrade, sanitizeIncomingPaperTrade, syncPaperTrades, listPaperPortfolioSummary } from './paperTradeStore.ts';
 
 function makeTrade(overrides: Partial<PaperTrade> = {}): PaperTrade {
   return {
@@ -354,6 +354,93 @@ test('PTS-06: server retains all deletion tombstones and rejects stale restores 
     const afterClientMarkerSync = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
     assert.equal(afterClientMarkerSync.deletedIds.includes('client-only-deletion-marker'), true);
   } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(temporaryRoot, { recursive: true, force: true });
+  }
+});
+
+test('createPaperBuyTrade atomically blocks duplicate OPEN symbols and fresh live-price SL/R:R breaches', async () => {
+  const previousCwd = process.cwd();
+  const previousFetch = globalThis.fetch;
+  const temporaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-trade-buy-guard-'));
+  const dataDirectory = path.join(temporaryRoot, 'data', 'research');
+  const tradesFile = path.join(dataDirectory, 'paper_trades.json');
+  fs.mkdirSync(dataDirectory, { recursive: true });
+  fs.writeFileSync(tradesFile, JSON.stringify({
+    updatedAtUtc: '2026-12-24T09:00:00.000Z',
+    trades: [
+      makeTrade({ id: 'open-dup', symbol: 'DUPTEST', sector: 'Test Sector', status: 'OPEN', entryPrice: 100, quantity: 10 }),
+    ],
+    deletedIds: [],
+  }, null, 2), 'utf8');
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const makeQuoteResponse = (sym: string, price: number) =>
+    new Response(JSON.stringify({
+      chart: {
+        result: [{
+          meta: {
+            symbol: `${sym}.NS`,
+            currency: 'INR',
+            exchangeName: 'NSI',
+            regularMarketPrice: price,
+            regularMarketTime: nowSec,
+            previousClose: 100,
+          },
+          timestamp: [nowSec],
+          indicators: { quote: [{ close: [price], open: [price], high: [price], low: [price], volume: [10000] }] },
+        }],
+      },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  try {
+    process.chdir(temporaryRoot);
+
+    // 1) Duplicate OPEN symbol must be blocked
+    await assert.rejects(
+      createPaperBuyTrade({
+        symbol: 'DUPTEST',
+        quantity: 10,
+        entryPrice: 100,
+        stopLoss: 90,
+        targetPrice: 120,
+        preferLive: false,
+      }),
+      /Duplicate Paper BUY blocked/
+    );
+
+    // 2) Live price breaching stop-loss must be blocked
+    globalThis.fetch = async () => makeQuoteResponse('NEWGUARD_SL', 89);
+    await assert.rejects(
+      createPaperBuyTrade({
+        symbol: 'NEWGUARD_SL',
+        quantity: 10,
+        entryPrice: 100,
+        stopLoss: 90,
+        targetPrice: 120,
+        preferLive: true,
+      }),
+      /has breached stop-loss/
+    );
+
+    // 3) Live price compressing R:R below 1:2 (105 -> SL 90 = 15 risk, T1 120 = 15 reward => 1:1) must be blocked
+    globalThis.fetch = async () => makeQuoteResponse('NEWGUARD_RR', 105);
+    await assert.rejects(
+      createPaperBuyTrade({
+        symbol: 'NEWGUARD_RR',
+        quantity: 10,
+        entryPrice: 100,
+        stopLoss: 90,
+        targetPrice: 120,
+        preferLive: true,
+      }),
+      /live R:R .* below the mandatory 1:2 minimum/
+    );
+
+    const persisted = JSON.parse(fs.readFileSync(tradesFile, 'utf8'));
+    assert.equal(persisted.trades.length, 1);
+  } finally {
+    globalThis.fetch = previousFetch;
     process.chdir(previousCwd);
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   }

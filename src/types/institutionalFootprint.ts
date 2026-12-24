@@ -182,6 +182,7 @@ export interface InstitutionalFootprintRecord {
   holdingHorizon: string; // '2-4 weeks'
   vetoTriggered: boolean;
   vetoReason: string | null;
+  rationaleSummary?: string;
   qualificationFlags?: string[];
   lastUpdatedUtc: string;
 }
@@ -205,6 +206,12 @@ export interface InstitutionalFootprintScanResponse {
   confirmedSwingCount: number;
   distributionTrapCount: number;
   selectionStatusMessage: string; // "NO QUALIFYING SETUP – STAY IN CASH" or selection summary
+  totalCapitalInr?: number;
+  maxPositions?: number;
+  maxSlotCapitalInr?: number;
+  chargesBufferRate?: number;
+  allocatedCapitalInr?: number;
+  cashRemainingInr?: number;
   selectedFinalCandidates: InstitutionalFootprintRecord[]; // 0 to 4 candidates
   tierDiagnostics?: FootprintTierDiagnostic[]; // every current T1/T2 candidate with exact final-gate rejection reasons
   records: InstitutionalFootprintRecord[];

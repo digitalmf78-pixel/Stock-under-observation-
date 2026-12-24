@@ -3,6 +3,11 @@ import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import { mapSectorToNseIndex } from './sectorRotationAnalytics.ts';
 import { isPublishedOnOrBeforeAsOfDate } from './shortlistCatalystNormalizer.ts';
 import { FNO_EXPIRY_WEEK_FAST_SL_PCT } from './universeMembership.ts';
+import {
+  computeTrendTemplateFromHistory,
+  formatTrendTemplateBriefLine,
+  type TrendTemplateReadOnlyTelemetry,
+} from './trendTemplateShadow.ts';
 
 export const SL_GAP_DOWN_THRESHOLD_PCT = -2.0 as const;
 export const SL_SECTOR_DRAG_DAY_THRESHOLD_PCT = -1.5 as const;
@@ -68,6 +73,7 @@ export interface SlPostMortemInput {
   daysSinceEntry?: number | null;
   brokerCallShadow?: SlPostMortemBrokerShadowInput | null;
   shadowConfidenceCap?: number | null;
+  trendTemplate?: TrendTemplateReadOnlyTelemetry | null;
 }
 
 export interface SlPostMortemResult {
@@ -98,6 +104,7 @@ export interface SlPostMortemResult {
     mappedSectorIndex: string | null;
     isExpiryWindow: boolean | null;
   };
+  trendTemplate?: TrendTemplateReadOnlyTelemetry | null;
 }
 
 export interface SlPostMortemReport {
@@ -426,6 +433,10 @@ export function classifySlPostMortem(input: SlPostMortemInput): SlPostMortemResu
     hinglishNote = `${symbol} (${slDate}): ${reasons.join('; ')}.${secTxt}${unmappedNote}${insuffNote}${brokerNote} Read-only shadow diagnostic (cap <= ${shadowGuard.capPct}%).`;
   }
 
+  const ttNote = input.trendTemplate
+    ? ` ${formatTrendTemplateBriefLine(input.trendTemplate)}`
+    : '';
+
   return {
     symbol,
     slDate,
@@ -436,7 +447,7 @@ export function classifySlPostMortem(input: SlPostMortemInput): SlPostMortemResu
     pitStatus: 'PIT_VALID',
     evidenceMissing,
     flags: Array.from(new Set(flags)),
-    hinglishNote,
+    hinglishNote: `${hinglishNote}${ttNote}`,
     shadowGuard,
     brokerShadowIsolated,
     metrics: {
@@ -446,6 +457,7 @@ export function classifySlPostMortem(input: SlPostMortemInput): SlPostMortemResu
       mappedSectorIndex: resolvedSectorIndex,
       isExpiryWindow,
     },
+    ...(input.trendTemplate ? { trendTemplate: input.trendTemplate } : {}),
   };
 }
 
@@ -524,6 +536,14 @@ export function buildSlPostMortemInputFromHistory(params: {
     isFno: params.isFno ?? null,
     daysSinceEntry: params.daysSinceEntry ?? null,
     brokerCallShadow: params.brokerCallShadow ?? null,
+    trendTemplate:
+      validPair && Array.isArray(params.history) && params.history.length > 0
+        ? computeTrendTemplateFromHistory({
+            symbol: params.symbol,
+            asOfDate: slDate,
+            history: params.history,
+          })
+        : null,
   };
 }
 
@@ -602,12 +622,24 @@ export function formatSlPostMortemHinglishBlock(
     .map(([tag, count]) => `${tag}: ${count}`);
 
   const lines: string[] = [
-    `• SL Post-Mortem Diagnostics (Read-Only | Shadow <= ${SL_POST_MORTEM_SHADOW_CAP_PCT}%)${
+    `• SL पोस्ट-मॉर्टम ऑडिट (केवल पठन हेतु | शैडो <= ${SL_POST_MORTEM_SHADOW_CAP_PCT}%)${
       summaryParts.length > 0 ? ` [${summaryParts.join(', ')}]` : ''
     }:`,
   ];
-  for (const item of report.items.slice(0, safeMax)) {
+  const visible = report.items.slice(0, safeMax);
+  const unclassified = visible.filter((item) => item.primaryTag === 'UNCLASSIFIED_SL');
+  const classified = visible.filter((item) => item.primaryTag !== 'UNCLASSIFIED_SL');
+
+  for (const item of classified) {
     lines.push(`  - ${item.hinglishNote}`);
+  }
+  if (unclassified.length >= 2) {
+    const syms = unclassified.map((u) => u.symbol).filter(Boolean).join(', ');
+    lines.push(
+      `  - SL ऑडिट: ${unclassified.length} अवर्गीकृत (गैप/सेक्टर डेटा उपलब्ध नहीं)${syms ? ` [${syms}]` : ''} — केवल पठन हेतु`
+    );
+  } else if (unclassified.length === 1) {
+    lines.push(`  - ${unclassified[0].hinglishNote}`);
   }
   return lines;
 }

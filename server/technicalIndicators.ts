@@ -548,7 +548,8 @@ export function calculateMarketAlignedLatestRvol(
   rows: ReadonlyArray<MarketVolumeRow>,
   marketSessionDates: ReadonlyArray<string>,
   asOfDate: string,
-  lookback = 20
+  lookback = 20,
+  unavailableSessionDates: ReadonlyArray<string> = []
 ): number | null {
   assertValidPeriod(lookback, 'RVOL');
   if (!isValidIsoCalendarDateFast(asOfDate)) return null;
@@ -576,6 +577,12 @@ export function calculateMarketAlignedLatestRvol(
   }
 
   const windowDates = sessions.slice(asOfIdx - lookback, asOfIdx + 1);
+  if (unavailableSessionDates.length > 0) {
+    const unavailableSet = new Set(unavailableSessionDates);
+    for (const dt of windowDates) {
+      if (unavailableSet.has(dt)) return null;
+    }
+  }
   const alignedVolumes = windowDates.map((dt) =>
     byDate.has(dt) ? (byDate.get(dt) ?? null) : null
   );
