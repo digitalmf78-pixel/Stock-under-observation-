@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-23T20:06:51.343Z",
+  "fetchedAtUtc": "2026-12-24T20:10:33.120Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
@@ -8,8 +8,8 @@
     "invit": "https://nsearchives.nseindia.com/content/equities/INVITS_L.csv"
   },
   "counts": {
-    "equity": 2659,
-    "etf": 370,
+    "equity": 2663,
+    "etf": 373,
     "reit": 3,
     "invit": 5
   },
@@ -1363,6 +1363,13 @@
       "companyName": "Apoorva Leasing Finance and Investment Company Limited",
       "series": "EQ",
       "isin": "INE217S01014",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "APPLCONTNR",
+      "companyName": "APPL Containers Limited",
+      "series": "EQ",
+      "isin": "INE1HT701013",
       "instrumentType": "EQUITY"
     },
     {
@@ -2803,7 +2810,7 @@
     {
       "symbol": "BILVYAPAR",
       "companyName": "BIL VYAPAR LIMITED",
-      "series": "BE",
+      "series": "EQ",
       "isin": "INE071A01013",
       "instrumentType": "EQUITY"
     },
@@ -3389,6 +3396,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "CAPITALMKT",
+      "companyName": "",
+      "series": "",
+      "isin": "INF769K01SJ3",
+      "instrumentType": "ETF"
+    },
+    {
       "symbol": "CAPITALSFB",
       "companyName": "Capital Small Finance Bank Limited",
       "series": "EQ",
@@ -3421,6 +3435,13 @@
       "companyName": "CARE Ratings Limited",
       "series": "EQ",
       "isin": "INE752H01013",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "CARLINDIA",
+      "companyName": "Carlsberg India Limited",
+      "series": "EQ",
+      "isin": "INE2PJK01022",
       "instrumentType": "EQUITY"
     },
     {
@@ -5078,7 +5099,7 @@
     {
       "symbol": "EBIX",
       "companyName": "EBIX Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE432F01032",
       "instrumentType": "EQUITY"
     },
@@ -6520,7 +6541,7 @@
     {
       "symbol": "GLFL",
       "companyName": "Gujarat Lease Financing Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE540A01017",
       "instrumentType": "EQUITY"
     },
@@ -8121,6 +8142,13 @@
       "instrumentType": "EQUITY"
     },
     {
+      "symbol": "HOTELPOLO",
+      "companyName": "Hotel Polo Towers Limited",
+      "series": "EQ",
+      "isin": "INE2HMM01011",
+      "instrumentType": "EQUITY"
+    },
+    {
       "symbol": "HPAL",
       "companyName": "HP Adhesives Limited",
       "series": "EQ",
@@ -9203,6 +9231,13 @@
       "companyName": "",
       "series": "",
       "isin": "INF205KA1CC7",
+      "instrumentType": "ETF"
+    },
+    {
+      "symbol": "IVZITETF",
+      "companyName": "",
+      "series": "",
+      "isin": "INF205KA1DT9",
       "instrumentType": "ETF"
     },
     {
@@ -11714,7 +11749,7 @@
     {
       "symbol": "MBLINFRA",
       "companyName": "MBL Infrastructure Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE912H01013",
       "instrumentType": "EQUITY"
     },
@@ -12099,7 +12134,7 @@
     {
       "symbol": "MIRZAINT",
       "companyName": "Mirza International Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE771A01026",
       "instrumentType": "EQUITY"
     },
@@ -16661,6 +16696,13 @@
       "instrumentType": "ETF"
     },
     {
+      "symbol": "SBIMSCIETF",
+      "companyName": "",
+      "series": "",
+      "isin": "INF200KB1CQ1",
+      "instrumentType": "ETF"
+    },
+    {
       "symbol": "SBIN",
       "companyName": "State Bank of India",
       "series": "EQ",
@@ -19302,7 +19344,7 @@
     {
       "symbol": "TICL",
       "companyName": "Twamev Construction and Infrastructure Limited",
-      "series": "EQ",
+      "series": "BE",
       "isin": "INE388G01026",
       "instrumentType": "EQUITY"
     },
@@ -19899,6 +19941,13 @@
       "companyName": "Ugro Capital Limited",
       "series": "EQ",
       "isin": "INE583D01011",
+      "instrumentType": "EQUITY"
+    },
+    {
+      "symbol": "UJINPHARMA",
+      "companyName": "Ujin Pharma Limited",
+      "series": "EQ",
+      "isin": "INE2J9C01014",
       "instrumentType": "EQUITY"
     },
     {
