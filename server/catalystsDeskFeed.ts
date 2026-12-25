@@ -183,10 +183,10 @@ const CANCELLED_ORDER_OUTCOME_RE =
   /\b(?:order|contract|deal|loa|tender)\b.{0,60}\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b|\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b.{0,60}\b(?:order|contract|deal|loa|tender)\b/i;
 
 function hasCancelledOrderOutcome(text: string): boolean {
-  const clauses = String(text || '').split(/[;|.!?,]+|\\s+(?:but|however|although|though|while|whereas|despite)\\s+/i);
+  const clauses = String(text || '').split(/[;|.!?,]+|\s+(?:but|however|although|though|while|whereas|despite)\s+/i);
   return clauses.some((clause) => {
     if (!CANCELLED_ORDER_OUTCOME_RE.test(clause)) return false;
-    return !/\\b(?:not|never|no)\\s+(?:yet\\s+)?(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\\b/i.test(clause);
+    return !/\b(?:not|never|no)\s+(?:yet\s+)?(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b/i.test(clause);
   });
 }
 
