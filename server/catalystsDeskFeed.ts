@@ -209,12 +209,19 @@ export function normalizeFilterType(raw: unknown): CatalystDeskFilterType {
     : 'ALL';
 }
 
-function resolveLocalSnapshotFreshness(timestamp: unknown, nowMs: number): 'EOD_FALLBACK' | 'CACHED_STALE' {
+function resolveLocalSnapshotFreshness(
+  timestamp: unknown,
+  nowMs: number,
+  allowSameUtcDayFuture = false
+): 'EOD_FALLBACK' | 'CACHED_STALE' {
   if (typeof timestamp !== 'string' || !timestamp.trim()) return 'CACHED_STALE';
   const fetchedMs = Date.parse(timestamp);
   if (!Number.isFinite(fetchedMs)) return 'CACHED_STALE';
   const ageMs = nowMs - fetchedMs;
-  if (ageMs < -5 * 60_000 || ageMs > 24 * 3_600_000) return 'CACHED_STALE';
+  const sameUtcDay = new Date(fetchedMs).toISOString().slice(0, 10) === new Date(nowMs).toISOString().slice(0, 10);
+  if ((ageMs < -5 * 60_000 && !(allowSameUtcDayFuture && sameUtcDay)) || ageMs > 24 * 3_600_000) {
+    return 'CACHED_STALE';
+  }
   return 'EOD_FALLBACK';
 }
 
@@ -750,7 +757,7 @@ export async function buildCatalystsDeskFeed(
       const rawOffline = readJsonSafe(offlinePath) as { rows?: unknown[]; asOfUtc?: string } | null;
       if (rawOffline && Array.isArray(rawOffline.rows)) {
         const offlineAsOf = typeof rawOffline.asOfUtc === 'string' ? rawOffline.asOfUtc : asOfDate;
-        const offlineFreshness = resolveLocalSnapshotFreshness(rawOffline.asOfUtc, nowMs);
+        const offlineFreshness = resolveLocalSnapshotFreshness(rawOffline.asOfUtc, nowMs, true);
         const acceptedIds = new Set<string>(
           Array.isArray(validated.sampleAccepted)
             ? validated.sampleAccepted.map((r: { filingId?: string }) => String(r?.filingId || ''))
