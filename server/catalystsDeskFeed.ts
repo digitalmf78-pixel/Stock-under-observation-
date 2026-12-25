@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { isIP } from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { areHeadlinesDuplicate } from './newsIntelligence.ts';
@@ -327,6 +328,11 @@ export function isSafeExternalBridgeUrl(urlStr: string | null | undefined): bool
     const u = new URL(trimmed);
     if (u.protocol !== 'https:') return false;
     const host = u.hostname.toLowerCase();
+    // Bridge endpoints must use a DNS hostname, not an IP literal. URL normalizes
+    // shorthand/hex IPv4 forms, and isIP also catches IPv6 literals.
+    if (isIP(host.replace(/^\\[|\\]$/g, '')) !== 0 || u.username || u.password) {
+      return false;
+    }
     if (
       host === 'localhost' ||
       host === '127.0.0.1' ||
@@ -583,6 +589,9 @@ async function fetchBridgeCandidates(params: {
     const res = await params.fetchFn(rawUrl, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      // Do not follow redirects: a public bridge URL must not redirect the server-side
+      // request to a private/loopback destination or an unreviewed host.
+      redirect: 'error',
       signal: controller.signal,
     });
     if (res.status === 502 || res.status === 503 || res.status === 504) {
