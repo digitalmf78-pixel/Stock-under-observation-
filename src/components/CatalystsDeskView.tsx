@@ -56,6 +56,8 @@ interface CatalystDeskItem {
   symbol: string;
   companyName: string | null;
   publishedAt: string;
+  publishedAtDateTime: string | null;
+  similarNews: boolean;
   headline: string;
   detail: string | null;
   source: string;
@@ -92,6 +94,7 @@ interface CatalystDeskResponse {
   returnedCount: number;
   truncated: boolean;
   dedupedOutCount: number;
+  similarNewsCount: number;
   pitExcludedCount: number;
   counts: {
     all: number;
@@ -123,6 +126,20 @@ interface CatalystDeskResponse {
 interface CatalystsDeskViewProps {
   onSelectSymbol: (symbol: string) => void;
   externalReloadSeq?: number;
+}
+
+function formatPublishedDateTime(item: Pick<CatalystDeskItem, 'publishedAt' | 'publishedAtDateTime'>): string {
+  if (!item.publishedAtDateTime) return `${item.publishedAt} · time unavailable`;
+  const formatted = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date(item.publishedAtDateTime));
+  return `${formatted} IST`;
 }
 
 const FRESHNESS_DISPLAY: Record<
@@ -343,7 +360,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Deduped: <strong className="text-slate-700">{data.dedupedOutCount}</strong>
+              Similar News: <strong className="text-slate-700">{data.similarNewsCount}</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
@@ -488,7 +505,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                     </button>
                   )}
                   <div className="text-[11px] font-mono text-slate-500 tabular-nums">
-                    {item.publishedAt}
+                    {formatPublishedDateTime(item)}
                     {item.exchange ? ` · ${item.exchange}` : ''}
                   </div>
                 </div>
@@ -502,6 +519,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
               <div className="text-xs text-slate-900 leading-relaxed break-words">
                 {item.headline}
               </div>
+              {item.similarNews && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded border border-amber-200 bg-amber-50 text-[10px] font-semibold tracking-wide text-amber-800">
+                  SIMILAR NEWS
+                </span>
+              )}
 
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
                 <span className="font-medium text-slate-700">
@@ -612,7 +634,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                         </button>
                       )}
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                        {item.publishedAt}
+                        {formatPublishedDateTime(item)}
                       </span>
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap text-slate-800 font-medium">
@@ -625,6 +647,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                     </td>
                     <td className="py-3 px-3 text-slate-800">
                       <div className="leading-snug">{item.headline}</div>
+                      {item.similarNews && (
+                        <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded border border-amber-200 bg-amber-50 text-[10px] font-semibold tracking-wide text-amber-800">
+                          SIMILAR NEWS
+                        </span>
+                      )}
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                         <span>{item.source}</span>
                         <span className={SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].cls} title={SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].title}>
