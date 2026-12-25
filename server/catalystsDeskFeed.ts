@@ -474,6 +474,29 @@ function resolveCachedNewsSourceVerification(
   return undefined;
 }
 
+export function resolveMarketAnnouncementSourceVerification(
+  source: unknown,
+  verified: unknown
+): CatalystDeskSourceVerification {
+  const normalizedSource = String(source ?? '').trim().toUpperCase();
+
+  // A verified deal-cache row is still deal data, not an exchange filing.
+  if (normalizedSource === 'BULK_BLOCK_CACHE' || normalizedSource === 'BULK_BLOCK_DEAL') {
+    return 'DEAL_DATA';
+  }
+
+  // Only the explicit exchange-filing source tiers can carry exchange verification.
+  if (verified === true && (normalizedSource === 'NSE_FILING' || normalizedSource === 'BSE_FILING')) {
+    return 'EXCHANGE_VERIFIED';
+  }
+
+  if (verified === false || /RSS|NEWS|WIRE/.test(normalizedSource)) {
+    return 'MEDIA_REPORT';
+  }
+
+  return 'UNVERIFIED';
+}
+
 export function resolveCatalystSourceVerification(
   candidate: Pick<RawCatalystCandidate, 'sourceKind' | 'sourceVerificationHint'>
 ): CatalystDeskSourceVerification {
@@ -788,11 +811,7 @@ export async function buildCatalystsDeskFeed(
               : 'Exchange Filing',
         sourceKind: 'MARKET_ANNOUNCEMENT',
         freshnessHint: announcementFreshness,
-        sourceVerificationHint: a.verified === true
-          ? 'EXCHANGE_VERIFIED'
-          : a.verified === false
-            ? 'MEDIA_REPORT'
-            : 'UNVERIFIED',
+        sourceVerificationHint: resolveMarketAnnouncementSourceVerification(a.source, a.verified),
         exchange: typeof a.exchange === 'string' ? a.exchange.trim().toUpperCase() : null,
         url: typeof a.url === 'string' ? a.url : typeof a.attachmentUrl === 'string' ? a.attachmentUrl : null,
         categoryHint: typeof a.category === 'string' ? a.category : null,
