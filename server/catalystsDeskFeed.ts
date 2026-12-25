@@ -382,6 +382,34 @@ export function classifyCatalystCandidate(
   return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
 }
 
+function resolveCachedNewsSourceVerification(
+  item: Record<string, unknown>
+): CatalystDeskSourceVerification | undefined {
+  if (String(item.kind || '').toUpperCase() !== 'ANNOUNCEMENT') return undefined;
+
+  const source = String(item.source || '').trim().toUpperCase();
+  const status = String(item.verificationStatus || '').trim().toUpperCase();
+  // Never upgrade an explicit non-official/unverified status.
+  if (status && status !== 'OFFICIAL_FILING') return undefined;
+
+  const rawUrl = typeof item.url === 'string' ? item.url.trim() : '';
+  if (!rawUrl) return undefined;
+
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return undefined;
+    const host = parsed.hostname.toLowerCase();
+    const isBseHost = host === 'bseindia.com' || host.endsWith('.bseindia.com');
+    const isNseHost = host === 'nseindia.com' || host.endsWith('.nseindia.com');
+    if (source.includes('BSE') && isBseHost) return 'EXCHANGE_VERIFIED';
+    if (source.includes('NSE') && isNseHost) return 'EXCHANGE_VERIFIED';
+  } catch {
+    return undefined;
+  }
+
+  return undefined;
+}
+
 export function resolveCatalystSourceVerification(
   candidate: Pick<RawCatalystCandidate, 'sourceKind' | 'sourceVerificationHint'>
 ): CatalystDeskSourceVerification {
@@ -638,6 +666,7 @@ export async function buildCatalystsDeskFeed(
               ? nObj.source.trim()
               : 'Cached Stock News',
           sourceKind: 'NEWS_CACHE',
+          sourceVerificationHint: resolveCachedNewsSourceVerification(nObj),
           exchange: String(nObj.source || '').toUpperCase().includes('BSE')
             ? 'BSE'
             : String(nObj.source || '').toUpperCase().includes('NSE')
