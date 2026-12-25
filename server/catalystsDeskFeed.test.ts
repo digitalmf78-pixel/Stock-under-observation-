@@ -146,6 +146,17 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
 
   assert.deepEqual(
     classifyCatalystCandidate({
+      symbol: 'REGULATED',
+      headline: 'Company receives SEBI order imposing Rs 5 crore penalty',
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
       symbol: 'XYZ',
       headline: 'Company receives SEBI show cause notice and Rs 5 crore penalty',
       source: 'News RSS',
