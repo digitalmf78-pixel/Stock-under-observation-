@@ -166,7 +166,13 @@ const ROUTINE_COMPLIANCE_REGEX =
   /\b(trading\s+window\s+clos|closure\s+of\s+trading\s+window|postal\s+ballot|e[- ]voting|scrutinizer|loss\s+of\s+share\s+certificate|duplicate\s+share\s+certificate|reg(?:ulation)?\.?\s*74\s*\(\s*5\s*\)|reg(?:ulation)?\.?\s*39\s*\(\s*3\s*\)|investor\s+(?:meet|presentation|conference|call)\s+intimation|schedule\s+of\s+analyst|intimation\s+of\s+board\s+meeting|notice\s+of\s+(?:agm|egm|annual\s+general\s+meeting)|corrigendum\s+to\s+notice|change\s+in\s+rta|newspaper\s+publication|audio\s+recording|transcript\s+of\s+(?:earnings|analyst|investor)|credit\s+rating\s+reaffirm|reaffirm(?:s|ed)\s+rating|compliance\s+certificate)\b/i;
 
 const ORDER_WIN_REGEX =
-  /\b(order\s+win|wins?\s+(?:an?\s+)?order|bags?\s+(?:an?\s+)?order|bagged|awarded|letter\s+of\s+award|\bloa\b|work\s+order|contract\s+win|purchase\s+order|supply\s+agreement|export\s+order|received\s+(?:an?\s+)?order|order\s+worth|l1\s+bidder|lowest\s+bidder)\b/i;
+  /\b(order\s+win|wins?\s+(?:[\w-]+\s+){0,3}order|bags?\s+(?:an?\s+)?(?:(?:[\w-]+\s+){0,3})order\b(?!\s+book)|secur(?:e|es|ed)\s+(?:an?\s+)?(?:(?:[\w-]+\s+){0,3})?(?:work\s+order|purchase\s+order|order|contract)|receiv(?:ed|es)\s+(?:an?\s+)?(?:order|work\s+order|purchase\s+order|letter\s+of\s+award|loa)|letter\s+of\s+award|\bloa\b|contract\s+win|awarded\s+contract|tender\s+win)\b/i;
+
+const ORDER_BOOK_STATUS_REGEX =
+  /\b(?:order\s+book|(?:pending|outstanding|unexecuted)\s+(?:(?:purchase|work)\s+)?orders?)\b/i;
+
+const UNCONFIRMED_TENDER_STATUS_REGEX =
+  /\b(?:l\s*-?\s*1|lowest)\s+bidder\b/i;
 
 const EARNINGS_REGEX =
   /\b(financial\s+results|quarterly\s+results|q[1-4]\s*(?:fy\d+)?\s*(?:results|profit|pat|ebitda|revenue)|unaudited\s+financial|audited\s+financial|net\s+profit|net\s+loss|profit\s+(?:jumps|surges|rises|falls|drops)|pat\s+(?:up|down|rises|jumps)|guidance|earnings\s+beat|earnings\s+miss)\b/i;
@@ -201,7 +207,11 @@ export function classifyCorporateAnnouncement(
 
   // First check material signals so real filings mentioning "board meeting outcome: buyback" are NOT discarded
   const hasMaterialRisk = RISK_ALERT_REGEX.test(combined);
-  const hasOrderWin = ORDER_WIN_REGEX.test(combined);
+  // A backlog/pending balance or tender-stage L1 status is not a confirmed award.
+  const hasUnconfirmedOrderStatus =
+    (ORDER_BOOK_STATUS_REGEX.test(combined) || UNCONFIRMED_TENDER_STATUS_REGEX.test(combined)) &&
+    !ORDER_WIN_REGEX.test(combined);
+  const hasOrderWin = !hasUnconfirmedOrderStatus && ORDER_WIN_REGEX.test(combined);
   const hasRegulatory = REGULATORY_FDA_REGEX.test(combined);
   const hasMaCapex = MA_CAPEX_REGEX.test(combined);
   const hasDividendBuyback = DIVIDEND_BUYBACK_REGEX.test(combined);
