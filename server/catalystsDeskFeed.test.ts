@@ -314,3 +314,63 @@ test('buildCatalystsDeskFeed fails closed on HTTP 502 bridge outage and never ma
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached freshness', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+
+  try {
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-23T11:00:00Z',
+      items: [
+        {
+          symbol: 'TCS',
+          exchange: 'NSE',
+          source: 'NSE_FILING',
+          headline: 'TCS announces dividend payout for shareholders',
+          publishedAtUtc: '2026-12-23T10:00:00Z',
+        },
+      ],
+    });
+
+    const mockLiveBridge: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          schemaVersion: 'catalyst-bridge-3.5',
+          items: [
+            {
+              symbol: 'INFY',
+              headline: 'Infosys announces strategic partnership',
+              publishedAt: '2026-12-23',
+              source: 'Apps Script Catalyst Bridge',
+              category: 'M_AND_A_CAPEX',
+              url: 'https://example.com/infy',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      bridgeUrl: 'https://script.google.com/macros/s/demo/exec',
+      fetchFn: mockLiveBridge,
+      useBridgeCache: false,
+    });
+
+    assert.equal(feed.freshness, 'MIXED_LIVE_EOD');
+    assert.equal(feed.items.length, 2);
+    assert.equal(feed.items.find((it) => it.symbol === 'INFY')?.freshness, 'LIVE');
+    assert.equal(feed.items.find((it) => it.symbol === 'TCS')?.freshness, 'EOD_FALLBACK');
+    assert.match(feed.freshnessReason, /1 live rows/);
+    assert.match(feed.freshnessReason, /1 local cached rows are marked EOD_FALLBACK/);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
