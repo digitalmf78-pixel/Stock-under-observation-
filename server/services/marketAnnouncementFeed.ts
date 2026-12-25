@@ -174,6 +174,9 @@ const ORDER_BOOK_STATUS_REGEX =
 const UNCONFIRMED_TENDER_STATUS_REGEX =
   /\b(?:l\s*-?\s*1|lowest)\s+bidder\b/i;
 
+const EXISTING_ORDER_REFERENCE_REGEX =
+  /\b(?:has|have|holds?|holding|existing|prior|previous|pending|outstanding|unexecuted)\b.{0,60}\b(?:work\s+|purchase\s+)?orders?\b|\b(?:work\s+|purchase\s+)?orders?\b.{0,60}\b(?:prior|previous|existing|earlier|old)\b/i;
+
 const EARNINGS_REGEX =
   /\b(financial\s+results|quarterly\s+results|q[1-4]\s*(?:fy\d+)?\s*(?:results|profit|pat|ebitda|revenue)|unaudited\s+financial|audited\s+financial|net\s+profit|net\s+loss|profit\s+(?:jumps|surges|rises|falls|drops)|pat\s+(?:up|down|rises|jumps)|guidance|earnings\s+beat|earnings\s+miss)\b/i;
 
@@ -209,7 +212,9 @@ export function classifyCorporateAnnouncement(
   const hasMaterialRisk = RISK_ALERT_REGEX.test(combined);
   // A backlog/pending balance or tender-stage L1 status is not a confirmed award.
   const hasUnconfirmedOrderStatus =
-    (ORDER_BOOK_STATUS_REGEX.test(combined) || UNCONFIRMED_TENDER_STATUS_REGEX.test(combined)) &&
+    (ORDER_BOOK_STATUS_REGEX.test(combined) ||
+      UNCONFIRMED_TENDER_STATUS_REGEX.test(combined) ||
+      EXISTING_ORDER_REFERENCE_REGEX.test(combined)) &&
     !ORDER_WIN_REGEX.test(combined);
   const hasOrderWin = !hasUnconfirmedOrderStatus && ORDER_WIN_REGEX.test(combined);
   const hasRegulatory = REGULATORY_FDA_REGEX.test(combined);
@@ -283,6 +288,10 @@ export function classifyCorporateAnnouncement(
   let sentiment: 'POSITIVE' | 'NEGATIVE' | 'NEUTRAL' = newsCls.sentiment;
   if (category === 'ORDER_WIN' && sentiment === 'NEUTRAL') {
     sentiment = 'POSITIVE';
+  }
+  if (hasUnconfirmedOrderStatus && category !== 'ORDER_WIN') {
+    // Existing/backlog order references are not evidence of a newly awarded contract.
+    sentiment = 'NEUTRAL';
   }
   if (category === 'RISK_ALERT') {
     sentiment = newsCls.negatedRiskCleared ? 'POSITIVE' : 'NEGATIVE';
