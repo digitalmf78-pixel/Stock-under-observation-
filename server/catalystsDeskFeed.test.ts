@@ -81,6 +81,18 @@ test('buildDedupeKey normalizes syndicated publisher labels and common financial
 });
 
 test('classifyCatalystCandidate deterministically classifies news, filings, order wins, and bulk/FII deals', () => {
+  // A stale or incorrect upstream hint is not independent proof of a confirmed award.
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'STALEHINT',
+      headline: 'Company announces change in registered office address',
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
+
   assert.deepEqual(
     classifyCatalystCandidate({
       symbol: 'LT',
