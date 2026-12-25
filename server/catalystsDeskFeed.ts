@@ -922,7 +922,7 @@ export async function buildCatalystsDeskFeed(
       : 'Serving local cached EOD catalyst sources (no live bridge configured).';
   }
 
-  // Strict PIT guard + Window filter + Dedupe (symbol + publishedAt + normalizedTitleHash)
+  // Strict point-in-time guard + date window. Similar rows are retained for display.
   let pitExcludedCount = 0;
   let candidateIndex = 0;
   const allItems: CatalystDeskItem[] = [];
@@ -994,15 +994,22 @@ export async function buildCatalystsDeskFeed(
     });
   }
 
-  // Keep every source row visible. Mark likely same-symbol syndicated/updated headlines instead of dropping them.
-  for (let i = 0; i < allItems.length; i++) {
-    for (let j = i + 1; j < allItems.length; j++) {
-      const a = allItems[i];
-      const b = allItems[j];
-      if (a.symbol !== b.symbol) continue;
-      if (areHeadlinesDuplicate(a.headline, b.headline, a.publishedAt, b.publishedAt, 2)) {
-        a.similarNews = true;
-        b.similarNews = true;
+  // Keep every source row visible. Compare within each symbol only, to avoid cross-company false matches.
+  const itemsBySymbol = new Map<string, CatalystDeskItem[]>();
+  for (const item of allItems) {
+    const symbolItems = itemsBySymbol.get(item.symbol) ?? [];
+    symbolItems.push(item);
+    itemsBySymbol.set(item.symbol, symbolItems);
+  }
+  for (const symbolItems of itemsBySymbol.values()) {
+    for (let i = 0; i < symbolItems.length; i++) {
+      for (let j = i + 1; j < symbolItems.length; j++) {
+        const a = symbolItems[i];
+        const b = symbolItems[j];
+        if (areHeadlinesDuplicate(a.headline, b.headline, a.publishedAt, b.publishedAt, 2)) {
+          a.similarNews = true;
+          b.similarNews = true;
+        }
       }
     }
   }
