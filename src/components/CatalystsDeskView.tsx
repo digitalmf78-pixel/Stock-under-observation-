@@ -28,6 +28,8 @@ type CatalystDeskFilterType =
 type CatalystDeskFreshness =
   | 'LIVE'
   | 'MIXED_LIVE_EOD'
+  | 'CACHED_BRIDGE'
+  | 'MIXED_CACHED'
   | 'EOD_FALLBACK'
   | 'CACHED_STALE'
   | 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
@@ -116,6 +118,14 @@ const FRESHNESS_DISPLAY: Record<
   MIXED_LIVE_EOD: {
     label: '[MIXED · LIVE + EOD CACHE]',
     cls: 'text-blue-800 border-blue-200 bg-blue-50',
+  },
+  CACHED_BRIDGE: {
+    label: '[BRIDGE CACHE · NOT LIVE]',
+    cls: 'text-amber-800 border-amber-200 bg-amber-50',
+  },
+  MIXED_CACHED: {
+    label: '[MIXED · CACHED DATA]',
+    cls: 'text-amber-800 border-amber-200 bg-amber-50',
   },
   EOD_FALLBACK: {
     label: '[EOD FALLBACK]',
@@ -486,6 +496,8 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                     item.freshness === 'LIVE'
                       ? 'font-mono text-emerald-700 font-medium'
                       : item.freshness === 'CACHED_STALE' ||
+                          item.freshness === 'CACHED_BRIDGE' ||
+                          item.freshness === 'MIXED_CACHED' ||
                           item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
                         ? 'font-mono text-amber-700 font-medium'
                         : 'font-mono text-slate-500'
@@ -495,7 +507,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                     ? 'LIVE'
                     : item.freshness === 'CACHED_STALE'
                       ? 'STALE CACHE'
-                      : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                      : item.freshness === 'CACHED_BRIDGE'
+                        ? 'BRIDGE CACHE'
+                        : item.freshness === 'MIXED_CACHED'
+                          ? 'MIXED CACHE'
+                          : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
                         ? 'NETWORK FALLBACK'
                         : 'EOD CACHE'}
                 </span>
@@ -595,6 +611,8 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                             item.freshness === 'LIVE'
                               ? 'font-mono text-emerald-700 font-medium'
                               : item.freshness === 'CACHED_STALE' ||
+                                  item.freshness === 'CACHED_BRIDGE' ||
+                                  item.freshness === 'MIXED_CACHED' ||
                                   item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
                                 ? 'font-mono text-amber-700 font-medium'
                                 : 'font-mono text-slate-500'
@@ -604,7 +622,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                             ? 'LIVE'
                             : item.freshness === 'CACHED_STALE'
                               ? 'STALE CACHE'
-                              : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                              : item.freshness === 'CACHED_BRIDGE'
+                                ? 'BRIDGE CACHE'
+                                : item.freshness === 'MIXED_CACHED'
+                                  ? 'MIXED CACHE'
+                                  : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
                                 ? 'NETWORK FALLBACK'
                                 : 'EOD CACHE'}
                         </span>
