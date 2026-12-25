@@ -308,7 +308,8 @@ export function isSafeHttpUrl(urlStr: string | null | undefined): string | null 
   if (!trimmed) return null;
   try {
     const u = new URL(trimmed);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    // Catalyst Desk links are user-openable source references; require encrypted transport.
+    if (u.protocol !== 'https:') return null;
     return u.toString();
   } catch {
     return null;

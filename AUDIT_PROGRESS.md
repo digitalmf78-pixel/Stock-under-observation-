@@ -3961,3 +3961,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression fixture covers official `www.bseindia.com`, official root `bseindia.com`, lookalike `www.bseindia.com.evil.test`, and HTTP BSE links.
 - Scope: source-link integrity in the Catalyst Desk market-announcement adapter only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio limits, paper trading, or Fundamentals changed. Apps Script remains out of scope.
 - Status: code and regression test committed on `fix/catalyst-bse-rss-source-url-validation`; exact-head CI verification pending.
+
+
+## Catalyst Desk Module 2 — HTTPS-only outbound source links (PR preparation)
+
+- Read-only finding: the shared `isSafeHttpUrl()` validator accepted both HTTP and HTTPS. It is used when serializing every Catalyst Desk item's outbound `url`, so cached media links and Bridge-provided links could still be rendered as insecure HTTP destinations even though the dedicated BSE RSS attachment parser now requires HTTPS.
+- Narrow remediation: require HTTPS in the shared outbound URL validator. Keep arbitrary HTTPS media/official-source hosts allowed because this validator is a transport-security check, not a source-authenticity check; exchange authenticity continues to use the separate provenance/domain checks.
+- Regression coverage: retain valid HTTPS URLs; reject HTTP, javascript schemes, malformed URLs, and null values.
+- Scope: Catalyst Desk outbound link transport security only. No source rows are removed, no news is hidden, and no classifier, scanner selection, T1/T2/T3, Delivery A/B, score, SL/risk, portfolio, paper trading, or Fundamentals behavior changes. Apps Script remains out of scope.
+- Status: implementation and focused regression coverage committed on `fix/catalyst-all-source-https-links`; CI verification pending.
