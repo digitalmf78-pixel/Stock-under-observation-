@@ -157,6 +157,10 @@ test('classifyCorporateAnnouncement requires confirmed evidence for order wins',
     'Company reports order worth Rs 500 crore',
     'Company is L1 bidder for a government project',
     'Company emerges as lowest bidder for a tender',
+    "Company's LOA is pending from the authority",
+    'Company awaits letter of award for the project',
+    'Company expects to receive LOA next month',
+    'Company has not yet received the letter of award',
   ]) {
     const result = classifyCorporateAnnouncement(headline);
     assert.notEqual(result.category, 'ORDER_WIN', headline);
@@ -169,6 +173,8 @@ test('classifyCorporateAnnouncement requires confirmed evidence for order wins',
     'Company wins a defence order worth Rs 650 crore',
     'Company bags mega order worth Rs 700 crore',
     'Company bagged major order worth Rs 800 crore',
+    'Company bags letter of award for defence radar project',
+    'Company receives LOA from Indian Railways',
   ]) {
     const result = classifyCorporateAnnouncement(headline);
     assert.equal(result.category, 'ORDER_WIN', headline);
