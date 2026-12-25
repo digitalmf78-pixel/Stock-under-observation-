@@ -76,6 +76,38 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
 
   assert.deepEqual(
     classifyCatalystCandidate({
+      symbol: 'XYZ',
+      headline: 'Company bags a new order but the contract is later cancelled',
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'ABC',
+      headline: 'Customer terminated the company order after award',
+      source: 'NSE Filing',
+      sourceKind: 'MARKET_ANNOUNCEMENT',
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'SAFE',
+      headline: 'Company says order is not cancelled and remains active',
+      categoryHint: 'ORDER_WIN',
+      source: 'NSE Filing',
+      sourceKind: 'MARKET_ANNOUNCEMENT',
+    }),
+    { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
       symbol: 'SYRMA',
       headline: 'BLOCK BUY: SBI MUTUAL FUND',
       source: 'NSE BLOCK Deal',
