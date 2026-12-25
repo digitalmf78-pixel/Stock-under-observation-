@@ -8,6 +8,7 @@ import {
   evaluatePricedInStatus,
   fetchBseMarketAnnouncements,
   isTimestampWeekendOrOffMarketIst,
+  parseBseOfficialAnnouncementsRssXml,
 } from './marketAnnouncementFeed.ts';
 import { AnnouncementCircuitBreaker } from '../shortlistCatalystNormalizer.ts';
 import type { MarketAnnouncementItem, ScreenerRow } from '../../src/types/trading.ts';
@@ -333,3 +334,19 @@ test('fetchBseMarketAnnouncements falls back to JSON if RSS fails and reports co
   assert.match(res.error ?? '', /JSON fallback failed:.*empty payload/i);
 });
 
+
+
+test('BSE official RSS parser exposes only HTTPS attachment links on official BSE hosts', () => {
+  const xml = `<rss version="2.0"><channel>
+    <item><title>Official Corp (500001)</title><link>https://www.bseindia.com/xml-data/corpfiling/AttachLive/official.pdf</link><description>Official filing</description><pubDate>Thu, 24 Dec 2026 10:00:00 +0530</pubDate></item>
+    <item><title>Root Host Corp (500002)</title><link>https://bseindia.com/corpfiling/root.pdf</link><description>Root host filing</description><pubDate>Thu, 24 Dec 2026 10:01:00 +0530</pubDate></item>
+    <item><title>Spoofed Host Corp (500003)</title><link>https://www.bseindia.com.evil.test/filing.pdf</link><description>Spoofed host</description><pubDate>Thu, 24 Dec 2026 10:02:00 +0530</pubDate></item>
+    <item><title>Insecure Scheme Corp (500004)</title><link>http://www.bseindia.com/filing.pdf</link><description>Insecure scheme</description><pubDate>Thu, 24 Dec 2026 10:03:00 +0530</pubDate></item>
+  </channel></rss>`;
+  const rows = parseBseOfficialAnnouncementsRssXml(xml);
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0].ATTACHMENTNAME, 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/official.pdf');
+  assert.equal(rows[1].ATTACHMENTNAME, 'https://bseindia.com/corpfiling/root.pdf');
+  assert.equal(rows[2].ATTACHMENTNAME, undefined);
+  assert.equal(rows[3].ATTACHMENTNAME, undefined);
+});
