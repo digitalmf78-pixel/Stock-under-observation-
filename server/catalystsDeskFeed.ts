@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { areHeadlinesDuplicate } from './newsIntelligence.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
 
@@ -55,6 +56,8 @@ export interface CatalystDeskItem {
   symbol: string;
   companyName: string | null;
   publishedAt: string; // YYYY-MM-DD
+  publishedAtDateTime: string | null; // normalized UTC instant when source supplies a clock time
+  similarNews: boolean;
   headline: string;
   detail: string | null;
   source: string;
@@ -91,6 +94,7 @@ export interface CatalystDeskResponse {
   returnedCount: number;
   truncated: boolean;
   dedupedOutCount: number;
+  similarNewsCount: number;
   pitExcludedCount: number;
   counts: {
     all: number;
@@ -229,6 +233,19 @@ export function normalizeWindowDays(raw: unknown): number {
   const n = typeof raw === 'number' ? raw : Number(raw);
   if (!Number.isFinite(n)) return 7;
   return Math.max(1, Math.min(30, Math.floor(n)));
+}
+
+/**
+ * Preserves a source publication instant when a clock time is actually present.
+ * Returns null for date-only records so the UI never invents a time.
+ */
+export function extractPublishedAtDateTime(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const raw = value.trim();
+  // Do not invent a time for date-only exchange/cache records.
+  if (!/[T ]\d{2}:\d{2}/.test(raw)) return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
 
 /**
@@ -671,11 +688,13 @@ export async function buildCatalystsDeskFeed(
           symbol: sym,
           companyName,
           publishedAtRaw:
-            typeof nObj.dateIso === 'string'
-              ? nObj.dateIso
+            typeof nObj.publishedAtUtc === 'string'
+              ? nObj.publishedAtUtc
               : typeof nObj.publishedAt === 'string'
                 ? nObj.publishedAt
-                : null,
+                : typeof nObj.dateIso === 'string'
+                  ? nObj.dateIso
+                  : null,
           headline,
           detail: typeof nObj.summary === 'string' ? nObj.summary.trim() : null,
           source:
@@ -903,10 +922,9 @@ export async function buildCatalystsDeskFeed(
       : 'Serving local cached EOD catalyst sources (no live bridge configured).';
   }
 
-  // Strict PIT guard + Window filter + Dedupe (symbol + publishedAt + normalizedTitleHash)
+  // Strict point-in-time guard + date window. Similar rows are retained for display.
   let pitExcludedCount = 0;
-  let dedupedOutCount = 0;
-  const seenKeys = new Set<string>();
+  let candidateIndex = 0;
   const allItems: CatalystDeskItem[] = [];
 
   for (const cand of candidates) {
@@ -926,12 +944,7 @@ export async function buildCatalystsDeskFeed(
       continue;
     }
     const dedupeKey = buildDedupeKey(symbol, publishedAt, headline);
-    if (seenKeys.has(dedupeKey)) {
-      dedupedOutCount++;
-      continue;
-    }
-    seenKeys.add(dedupeKey);
-
+    const uniqueItemId = `${dedupeKey}|${cand.sourceKind}|${candidateIndex++}`;
     const { catalystType, sentiment } = classifyCatalystCandidate(cand);
     const scannerStatus: CatalystDeskScannerStatus = scannerSet.has(symbol)
       ? 'SCANNER_PASS'
@@ -950,10 +963,12 @@ export async function buildCatalystsDeskFeed(
                 : overallFreshness;
 
     allItems.push({
-      id: dedupeKey,
+      id: uniqueItemId,
       symbol,
       companyName: cand.companyName ?? null,
       publishedAt,
+      publishedAtDateTime: extractPublishedAtDateTime(cand.publishedAtRaw),
+      similarNews: false,
       headline,
       detail: cand.detail ?? null,
       source: cand.source,
@@ -978,6 +993,27 @@ export async function buildCatalystsDeskFeed(
           : null,
     });
   }
+
+  // Keep every source row visible. Compare within each symbol only, to avoid cross-company false matches.
+  const itemsBySymbol = new Map<string, CatalystDeskItem[]>();
+  for (const item of allItems) {
+    const symbolItems = itemsBySymbol.get(item.symbol) ?? [];
+    symbolItems.push(item);
+    itemsBySymbol.set(item.symbol, symbolItems);
+  }
+  for (const symbolItems of itemsBySymbol.values()) {
+    for (let i = 0; i < symbolItems.length; i++) {
+      for (let j = i + 1; j < symbolItems.length; j++) {
+        const a = symbolItems[i];
+        const b = symbolItems[j];
+        if (areHeadlinesDuplicate(a.headline, b.headline, a.publishedAt, b.publishedAt, 2)) {
+          a.similarNews = true;
+          b.similarNews = true;
+        }
+      }
+    }
+  }
+  const similarNewsCount = allItems.filter((item) => item.similarNews).length;
 
   // Sort newest-first (publishedAt desc), then prioritize high-signal catalyst types for same-day readability
   const typePriority: Record<CatalystDeskType, number> = {
@@ -1046,7 +1082,8 @@ export async function buildCatalystsDeskFeed(
     totalMatched: matched.length,
     returnedCount: returned.length,
     truncated: matched.length > returned.length,
-    dedupedOutCount,
+    dedupedOutCount: 0,
+    similarNewsCount,
     pitExcludedCount,
     counts,
     sources: {

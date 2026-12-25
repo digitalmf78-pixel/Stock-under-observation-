@@ -10,6 +10,7 @@ import {
   classifyCatalystCandidate,
   clearCatalystBridgeCacheForTests,
   extractStrictIsoDate,
+  extractPublishedAtDateTime,
   isSafeExternalBridgeUrl,
   normalizeFilterType,
   normalizeWindowDays,
@@ -31,6 +32,8 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(extractStrictIsoDate(null), null);
   assert.equal(extractStrictIsoDate('not-a-date'), null);
   assert.equal(extractStrictIsoDate('2026-02-31'), null);
+  assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00Z'), '2026-12-23T08:30:00.000Z');
+  assert.equal(extractPublishedAtDateTime('2026-12-23'), null);
 
   assert.equal(normalizeWindowDays(undefined), 7);
   assert.equal(normalizeWindowDays(0), 1);
@@ -152,7 +155,7 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
   );
 });
 
-test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline SHA-256 verification, and NOT_IN_SCANNER visibility', async () => {
+test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves publication time, and enforces PIT/source guards', async () => {
   clearCatalystBridgeCacheForTests();
   const rootDir = makeTmpWorkspace();
   const nowMs = Date.parse('2026-12-23T12:00:00Z');
@@ -169,10 +172,11 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
               headline: 'Non Scanner Corp bags order worth Rs 400 crore',
               source: 'News RSS',
               dateIso: '2026-12-22',
+              publishedAtUtc: '2026-12-22T08:15:00Z',
               url: 'https://example.com/news1',
             },
             {
-              // Duplicate title (different punctuation/case) same symbol & date -> must dedupe
+              // Similar syndicated headline (different punctuation/case) stays visible and is labelled
               headline: 'NON SCANNER CORP bags order worth Rs. 400 crore!',
               source: 'Duplicate Wire',
               dateIso: '2026-12-22',
@@ -280,18 +284,26 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
     assert.equal(feed.readOnly, true);
     assert.equal(feed.zeroTechnicalFilters, true);
     assert.equal(feed.freshness, 'EOD_FALLBACK');
-    assert.equal(feed.dedupedOutCount, 1);
+    assert.equal(feed.dedupedOutCount, 0);
+    assert.equal(feed.similarNewsCount, 2);
     assert.equal(feed.pitExcludedCount, 2);
-    assert.equal(feed.counts.all, 5);
+    assert.equal(feed.counts.all, 6);
     assert.equal(feed.counts.scannerPass, 1);
-    assert.equal(feed.counts.notInScanner, 4);
-    assert.equal(feed.counts.orderWin, 2);
+    assert.equal(feed.counts.notInScanner, 5);
+    assert.equal(feed.counts.orderWin, 3);
     assert.equal(feed.counts.fiiDiiBuy, 1);
     assert.equal(feed.counts.bearish, 1);
 
     // Newest-first ordering
     assert.equal(feed.items[0].publishedAt, '2026-12-23');
     assert.equal(feed.items[feed.items.length - 1].publishedAt, '2026-12-21');
+
+    const similarRows = feed.items.filter((it) => it.symbol === 'NONSCAN');
+    assert.equal(similarRows.length, 2);
+    assert.ok(similarRows.every((it) => it.similarNews));
+    assert.notEqual(similarRows[0].id, similarRows[1].id);
+    assert.equal(similarRows.find((it) => it.publishedAtDateTime)?.publishedAtDateTime, '2026-12-22T08:15:00.000Z');
+    assert.equal(feed.items.find((it) => it.symbol === 'RSSCO')?.publishedAtDateTime, '2026-12-23T08:30:00.000Z');
 
     // NOT_IN_SCANNER rows remain visible alongside SCANNER_PASS
     assert.ok(feed.items.some((it) => it.symbol === 'NONSCAN' && it.scannerStatus === 'NOT_IN_SCANNER'));
