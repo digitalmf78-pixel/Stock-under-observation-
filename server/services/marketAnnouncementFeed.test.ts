@@ -153,6 +153,7 @@ test('classifyCorporateAnnouncement requires confirmed evidence for order wins',
     'Company has a work order from a prior contract',
     'Company reports pending purchase orders worth Rs 500 crore',
     'Company order book stands at Rs 2,000 crore',
+    'Company reports order worth Rs 500 crore',
     'Company is L1 bidder for a government project',
     'Company emerges as lowest bidder for a tender',
   ]) {
@@ -166,6 +167,7 @@ test('classifyCorporateAnnouncement requires confirmed evidence for order wins',
     'Company receives purchase order from Indian Railways',
     'Company wins a defence order worth Rs 650 crore',
     'Company bags mega order worth Rs 700 crore',
+    'Company bagged major order worth Rs 800 crore',
   ]) {
     const result = classifyCorporateAnnouncement(headline);
     assert.equal(result.category, 'ORDER_WIN', headline);
