@@ -684,11 +684,13 @@ export async function buildCatalystsDeskFeed(
           symbol: sym,
           companyName,
           publishedAtRaw:
-            typeof nObj.dateIso === 'string'
-              ? nObj.dateIso
+            typeof nObj.publishedAtUtc === 'string'
+              ? nObj.publishedAtUtc
               : typeof nObj.publishedAt === 'string'
                 ? nObj.publishedAt
-                : null,
+                : typeof nObj.dateIso === 'string'
+                  ? nObj.dateIso
+                  : null,
           headline,
           detail: typeof nObj.summary === 'string' ? nObj.summary.trim() : null,
           source:
