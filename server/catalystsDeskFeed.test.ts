@@ -47,6 +47,21 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(isSafeExternalBridgeUrl('https://169.254.169.254/latest/meta-data/'), false);
 });
 
+test('buildDedupeKey normalizes syndicated publisher labels and common financial notation', () => {
+  assert.equal(
+    buildDedupeKey('TCS', '2026-12-23', 'PTI: TCS wins an order worth ₹500 crore - Economic Times'),
+    buildDedupeKey('TCS', '2026-12-23', 'TCS wins an order worth Rs 500 cr')
+  );
+  assert.notEqual(
+    buildDedupeKey('TCS', '2026-12-23', 'TCS wins an order worth Rs 500 cr'),
+    buildDedupeKey('INFY', '2026-12-23', 'TCS wins an order worth Rs 500 cr')
+  );
+  assert.notEqual(
+    buildDedupeKey('TCS', '2026-12-23', 'TCS wins an order worth Rs 500 cr'),
+    buildDedupeKey('TCS', '2026-12-24', 'TCS wins an order worth Rs 500 cr')
+  );
+});
+
 test('classifyCatalystCandidate deterministically classifies news, filings, order wins, and bulk/FII deals', () => {
   assert.deepEqual(
     classifyCatalystCandidate({
