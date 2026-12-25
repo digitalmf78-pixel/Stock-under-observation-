@@ -552,3 +552,48 @@ test('buildCatalystsDeskFeed treats stale or unverifiable Apps Script bridge pay
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('classifyCatalystCandidate rejects negated or unsuccessful order-win claims', () => {
+  const cases = [
+    {
+      headline: 'Company failed to win contract after bidding',
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company did not secure order from the customer',
+    },
+    {
+      headline: 'No order win for the company after tender evaluation',
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company tender bid was rejected by the authority',
+      categoryHint: 'ORDER_WIN',
+    },
+  ];
+
+  for (const candidate of cases) {
+    assert.deepEqual(
+      classifyCatalystCandidate({
+        symbol: 'TEST',
+        source: 'News report',
+        sourceKind: 'NEWS_CACHE',
+        ...candidate,
+      }),
+      { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' },
+      candidate.headline
+    );
+  }
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'SAFE',
+      headline: 'Company wins a new contract worth Rs 100 crore',
+      categoryHint: 'ORDER_WIN',
+      source: 'NSE Filing',
+      sourceKind: 'MARKET_ANNOUNCEMENT',
+    }),
+    { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' }
+  );
+});
