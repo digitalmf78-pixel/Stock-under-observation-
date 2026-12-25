@@ -178,7 +178,7 @@ const MAX_FUTURE_BRIDGE_CLOCK_SKEW_MS = 5 * 60_000;
 let cachedBridge: { url: string; fetchedAtMs: number; items: RawCatalystCandidate[] } | null = null;
 
 const INSTITUTIONAL_BUYER_RE =
-  /\b(fii|fpi|foreign|mutual fund|\bmf\b|amc|asset management|nippon|hdfc mf|icici prudential|sbi mutual|kotak mahindra|axis mutual|mirae|goldman sachs|morgan stanley|blackrock|vanguard|fidelity|nomura|ubs|citigroup|citi|societe generale|bofa|bank of america|jpmorgan|jp morgan|bnp paribas|hsbc|barclays|credit suisse|deutsche|sovereign|pension|life insurance|\blic\b|insurance|provident|endowment|norway|norges|gic|temasek|abu dhabi|adia|qia|cppib|capital group|smallcap world|t rowe|invesco|franklin|quant mutual|parag parikh|motilal oswal|dsp|bandhan|edelweiss|tata mutual|aditya birla|uti mutual|canara robeco|sundaram|hsbc mutual|bajaj finserv amc|bank)\b/i;
+  /\b(fii|fpi|foreign|mutual fund|\bmf\b|amc|asset management|nippon|hdfc mf|icici prudential|sbi mutual|kotak mahindra|axis mutual|mirae|goldman sachs|morgan stanley|blackrock|vanguard|fidelity|nomura|ubs|citigroup|citi|societe generale|bofa|bank of america|jpmorgan|jp morgan|bnp paribas|hsbc|barclays|credit suisse|deutsche|sovereign|pension|life insurance|\blic\b|insurance|provident|endowment|norway|norges|gic|temasek|abu dhabi|adia|qia|cppib|capital group|smallcap world|t rowe|invesco|franklin|quant mutual|parag parikh|motilal oswal|dsp|bandhan|edelweiss|tata mutual|aditya birla|uti mutual|canara robeco|sundaram|hsbc mutual|bajaj finserv amc|state bank of india|hdfc bank|icici bank|axis bank|kotak mahindra bank|indusind bank|idfc first bank|federal bank|yes bank|bandhan bank|canara bank|union bank|bank of baroda|punjab national bank|bank of india)\b/i;
 
 const ORDER_WIN_RE =
   /\b(order win|wins? order|bagged? (?:an? )?order|bags? (?:an? )?(?:order|contract|deal)|secured? (?:an? )?(?:order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|letter of award|\bloa\b|work order|purchase order|contract win|awarded contract|tender win|l1 bidder|l-1 bidder|order worth)\b/i;
@@ -354,9 +354,9 @@ export function classifyCatalystCandidate(
     if (side === 'BUY' && INSTITUTIONAL_BUYER_RE.test(client)) {
       return { catalystType: 'FII_DII_BUY', sentiment: 'BULLISH' };
     }
-    const sentiment: CatalystDeskSentiment =
-      side === 'BUY' ? 'BULLISH' : side === 'SELL' ? 'BEARISH' : 'NEUTRAL';
-    return { catalystType: 'BULK_BLOCK_DEAL', sentiment };
+    // Deal direction is transaction metadata, not proof of a positive or negative
+    // company catalyst. Only a recognized institutional BUY receives bullish sentiment.
+    return { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' };
   }
 
   const combinedText = `${candidate.headline || ''} ${candidate.detail || ''}`.trim();
