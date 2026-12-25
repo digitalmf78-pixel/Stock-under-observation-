@@ -4033,3 +4033,9 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression cases cover pending LOA, awaits/awaiting LOA, expected LOA, not-yet-received LOA with an erroneous ORDER_WIN hint, plus positive controls for bagged/received LOA.
 - Scope: Catalyst Desk and its upstream market-announcement order-win classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, or Fundamentals changed. Apps Script and Google AI Studio remain untouched.
 - Status: source, tests, and ledger prepared on `fix/catalyst-loa-confirmed-award-evidence`; exact-head CI pending.
+
+### PR #159 CI follow-up — “expects to receive LOA” wording gap
+
+- Exact-head Verify exposed two regression failures: both Catalyst Desk and upstream market-announcement classifiers missed the wording “Company expects to receive LOA next month”. The word “expects” was not covered by the unconfirmed-award status matcher, so the headline could still be treated as bullish despite not being an issued/received award.
+- Extended both independent matchers to recognize “expects” / “expected” and the phrase “expects to receive” as unconfirmed LOA status. Existing explicit positive controls (bags/receives/secures/awards LOA) remain unchanged.
+- No scanner rules, scoring, T1/T2/T3, Delivery A/B, SL/risk, portfolio, paper trading, or Fundamentals changed. New exact-head CI required before merge.
