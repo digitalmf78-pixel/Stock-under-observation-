@@ -3969,4 +3969,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Narrow remediation: require HTTPS in the shared outbound URL validator. Keep arbitrary HTTPS media/official-source hosts allowed because this validator is a transport-security check, not a source-authenticity check; exchange authenticity continues to use the separate provenance/domain checks.
 - Regression coverage: retain valid HTTPS URLs; reject HTTP, javascript schemes, malformed URLs, and null values.
 - Scope: Catalyst Desk outbound link transport security only. No source rows are removed, no news is hidden, and no classifier, scanner selection, T1/T2/T3, Delivery A/B, score, SL/risk, portfolio, paper trading, or Fundamentals behavior changes. Apps Script remains out of scope.
-- Status: implementation and focused regression coverage committed on `fix/catalyst-all-source-https-links`; CI verification pending.
+- Status: PR #154 merged to `main` at `2265a43bee643b7d9583c9852c6d3055de827fb9` after Typecheck, Lint, unit/regression tests, Build, production runner check, Module 12 Frozen Replay, and focused audit all passed. Google AI Studio sync remains pending.
+
+
+## Catalyst Desk Module 3 — Bridge endpoint redirect and IP-literal hardening (audit finding; PR preparation)
+
+- Read-only review found that `isSafeExternalBridgeUrl()` blocked common literal private/loopback addresses, but did not reject IP-literal URLs expressed through URL-normalized shorthand/hex IPv4 or IPv6 forms. It also allowed URL-embedded username/password credentials.
+- More importantly, the server-side Bridge fetch used the default redirect behavior. A configured public HTTPS endpoint could redirect the server request to a different destination, bypassing the initial URL check and potentially reaching a private/loopback service.
+- Narrow remediation: reject all IP-literal Bridge URLs (the configured Apps Script endpoint is expected to be a DNS hostname), reject embedded URL credentials, and set fetch redirect mode to `error` so redirects are not followed. This does not claim protection against DNS rebinding; the Bridge URL remains an operator-controlled environment setting.
+- Regression coverage: shorthand IPv4, hex IPv4, IPv6 loopback/ULA, embedded credentials, and an assertion that the Bridge fetch uses `redirect: 'error'`.
+- Scope: optional Catalyst Bridge endpoint request hardening only. No news rows, classifier behavior, scanner selection, T1/T2/T3, Delivery A/B, scores, SL/risk, portfolio, paper trading, or Fundamentals are changed. Apps Script is not modified.
+- Status: implementation prepared on `fix/catalyst-bridge-redirect-ssrf-guard`; focused and full CI verification pending. Google AI Studio sync remains pending.
