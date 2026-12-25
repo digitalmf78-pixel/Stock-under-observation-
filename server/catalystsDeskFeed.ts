@@ -185,7 +185,7 @@ const ORDER_WIN_RE =
   /\b(order win|wins? (?:[\w-]+\s+){0,3}(?:order|letter of award|loa)|bagged? (?:an? )?(?:order|letter of award|loa)|bags? (?:an? )?(?:(?:[\w-]+\s+){0,3})(?:order|letter of award|loa)\b(?!\s+book)|secur(?:e|es|ed) (?:an? )?(?:(?:[\w-]+\s+){0,3})?(?:work order|purchase order|letter of award|loa|order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|awards? (?:an? )?(?:letter of award|loa)|issues? (?:an? )?(?:letter of award|loa)|(?:letter of award|loa)\s+(?:issued|awarded)\s+to|contract win|awarded contract|tender win)\b/i;
 
 const UNCONFIRMED_AWARD_STATUS_RE =
-  /\b(?:pending|await(?:ing|ed)|expected|likely\s+to\s+receive|not\s+yet\s+(?:issued|received|awarded)|yet\s+to\s+(?:receive|get|be\s+issued))\b.{0,50}\b(?:letter\s+of\s+award|loa)\b|\b(?:letter\s+of\s+award|loa)\b.{0,50}\b(?:pending|awaited|expected|not\s+yet\s+issued|not\s+yet\s+received)\b/i;
+  /\b(?:pending|await(?:s|ing|ed)|expected|likely\s+to\s+receive|not\s+yet\s+(?:issued|received|awarded)|yet\s+to\s+(?:receive|get|be\s+issued))\b.{0,50}\b(?:letter\s+of\s+award|loa)\b|\b(?:letter\s+of\s+award|loa)\b.{0,50}\b(?:pending|awaited|expected|not\s+yet\s+issued|not\s+yet\s+received)\b/i;
 
 const ORDER_BOOK_STATUS_RE =
   /\b(?:order\s+book|(?:pending|outstanding|unexecuted)\s+(?:(?:purchase|work)\s+)?orders?)\b/i;
