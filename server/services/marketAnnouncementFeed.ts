@@ -790,6 +790,20 @@ export function extractBseAnnouncementsPayload(
   return null;
 }
 
+function normalizeOfficialBseAttachmentUrl(raw: string): string | null {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    const isOfficialBseHost = host === 'bseindia.com' || host.endsWith('.bseindia.com');
+    if (parsed.protocol !== 'https:' || !isOfficialBseHost) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 const BSE_OFFICIAL_RSS_URL = 'https://www.bseindia.com/data/xml/announcements.xml';
 const BSE_RSS_TIMEOUT_MS = 10_000;
 const BSE_RSS_RETRYABLE_STATUSES = new Set([403, 429, 502, 503, 504]);
@@ -822,7 +836,9 @@ export function parseBseOfficialAnnouncementsRssXml(xml: string): Record<string,
     if (!fullTitle || !desc || desc === '.') continue;
     const companyName = fullTitle.replace(/\s*\(\d+\)\s*$/, '').trim() || fullTitle;
     const parsedPub = parseFlexibleDate(pubText);
-    const attachmentUrl = link && /^https?:\/\//i.test(link) ? link : '';
+    // The RSS endpoint is official, but its outbound attachment link must also
+    // stay on HTTPS and an official BSE host before it is exposed in the UI.
+    const attachmentUrl = normalizeOfficialBseAttachmentUrl(link) ?? '';
 
     rows.push({
       SLONGNAME: companyName,
