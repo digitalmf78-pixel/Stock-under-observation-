@@ -16,7 +16,17 @@ import {
   matchesFilterType,
   normalizeFilterType,
   normalizeWindowDays,
+  resolveMarketAnnouncementSourceVerification,
 } from './catalystsDeskFeed.ts';
+
+test('market announcement provenance keeps verified deal data separate from exchange filings', () => {
+  assert.equal(resolveMarketAnnouncementSourceVerification('NSE_FILING', true), 'EXCHANGE_VERIFIED');
+  assert.equal(resolveMarketAnnouncementSourceVerification('BSE_FILING', true), 'EXCHANGE_VERIFIED');
+  assert.equal(resolveMarketAnnouncementSourceVerification('BULK_BLOCK_CACHE', true), 'DEAL_DATA');
+  assert.equal(resolveMarketAnnouncementSourceVerification('BULK_BLOCK_DEAL', true), 'DEAL_DATA');
+  assert.equal(resolveMarketAnnouncementSourceVerification('RSS_NEWS', false), 'MEDIA_REPORT');
+  assert.equal(resolveMarketAnnouncementSourceVerification('UNRECOGNIZED_SOURCE', true), 'UNVERIFIED');
+});
 
 function writeJson(filePath: string, payload: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
