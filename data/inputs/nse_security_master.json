@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "fetchedAtUtc": "2026-12-24T20:10:33.120Z",
+  "fetchedAtUtc": "2026-12-25T20:01:53.449Z",
   "sources": {
     "equity": "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "etf": "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv",
