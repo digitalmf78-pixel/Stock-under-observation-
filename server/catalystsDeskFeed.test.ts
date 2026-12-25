@@ -57,6 +57,12 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(isSafeExternalBridgeUrl('https://localhost:3000/feed'), false);
   assert.equal(isSafeExternalBridgeUrl('https://127.0.0.1/feed'), false);
   assert.equal(isSafeExternalBridgeUrl('https://169.254.169.254/latest/meta-data/'), false);
+  // URL-normalized shorthand/hex IPv4 and IPv6 literals must not bypass the IP guard.
+  assert.equal(isSafeExternalBridgeUrl('https://127.1/feed'), false);
+  assert.equal(isSafeExternalBridgeUrl('https://0x7f000001/feed'), false);
+  assert.equal(isSafeExternalBridgeUrl('https://[::1]/feed'), false);
+  assert.equal(isSafeExternalBridgeUrl('https://[fd00::1]/feed'), false);
+  assert.equal(isSafeExternalBridgeUrl('https://user:pass@script.google.com/feed'), false);
 });
 
 test('buildDedupeKey normalizes syndicated publisher labels and common financial notation', () => {
@@ -662,8 +668,9 @@ test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached f
       ],
     });
 
-    const mockLiveBridge: typeof fetch = async () =>
-      new Response(
+    const mockLiveBridge: typeof fetch = async (_input, init) => {
+      assert.equal(init?.redirect, 'error', 'Bridge fetch must reject redirects');
+      return new Response(
         JSON.stringify({
           schemaVersion: 'catalyst-bridge-3.5',
           freshness: 'LIVE',
@@ -681,6 +688,7 @@ test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached f
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
+    };
 
     const feed = await buildCatalystsDeskFeed({
       rootDir,
