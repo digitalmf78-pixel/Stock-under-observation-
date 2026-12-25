@@ -4017,3 +4017,10 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Failure 1 was a legacy Catalyst Desk fixture asserting EXCHANGE_VERIFIED for a cached NSE filing but omitting its URL. The test fixture now supplies an HTTPS NSE-hosted URL, preserving the intended verified-provenance assertion while keeping missing-URL cases fail-closed in dedicated coverage.
 - Failure 2 found BSE API relative attachment references that already begin with `xml-data/corpfiling/AttachLive/` were prefixed with the same directory a second time. The normalizer now detects the canonical directory and resolves it directly under the official BSE host; short relative filenames still receive the standard attachment-directory prefix.
 - Scope remains Catalyst Desk provenance/attachment-link integrity only. No scanner rules, selection, scores, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, or Fundamentals changed. Google AI Studio remains untouched and unsynced. Exact-head CI must pass before PR #158 is merged.
+
+
+### PR #158 CI follow-up — regex escaping correction
+
+- The first rerun after the fixture/path fix exposed a TypeScript syntax error in the BSE path-normalizer regex literals (over-escaped slash characters). This blocked typecheck and the frozen replay before functional tests could run.
+- Corrected the three regex/string checks using valid TypeScript escaping. No runtime policy or scanner behavior changed.
+- Independent Build had passed; Verify, Module 12 Frozen Replay, and Focused Indicator Tests failed/blocked by this syntax issue. A fresh exact-head CI run is required.
