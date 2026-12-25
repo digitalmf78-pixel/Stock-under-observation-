@@ -3999,3 +3999,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - CI follow-up on initial PR head `fd1b8e756518ff4a86cb0fff37dbc79fb7675419`: Independent Build, Focused Indicator Tests, and Module 12 Frozen Replay passed; Verify reported 945 passed, 1 failed, 1 skipped. The single failure was the existing-reference headline `Company has a work order from a prior contract`, which remained POSITIVE because the generic headline classifier supplied positive sentiment even though the order-win category guard correctly did not call it a confirmed award.
 - Remediation on the same PR branch: added an explicit existing/backlog order-reference guard for phrases such as has/holds/existing/prior/pending/outstanding work or purchase orders. When this guard applies without an explicit confirmed win action, the announcement sentiment is forced to NEUTRAL. Existing positive controls for secured/received/won/bagged order headlines remain in place.
 - Updated source commit: `0c303fb2d2ea170a109e9b640e8254eff951c6c6`. Exact-head CI must be rerun and pass before merge.
+
+
+### Catalyst Desk Module 5 — Source verification provenance (PR preparation)
+
+- Read-only audit traced the market-announcement fallback chain: NSE filing rows are explicitly marked verified, curated RSS rows are explicitly unverified, and bulk/block cache rows may carry `verified: true` when their deal record has `verificationStatus === 'VERIFIED'`.
+- Defect: Catalyst Desk previously mapped every market-announcement row with `verified: true` to `EXCHANGE_VERIFIED`, regardless of its source tier. A verified bulk/block deal therefore received an exchange-filing label even though its provenance is deal data.
+- Narrow fix: source-tier-aware mapping now reserves `EXCHANGE_VERIFIED` for explicitly verified `NSE_FILING` / `BSE_FILING` rows; `BULK_BLOCK_CACHE` / `BULK_BLOCK_DEAL` remain `DEAL_DATA`; RSS/news/wire rows remain `MEDIA_REPORT`; unknown verified source labels fail closed to `UNVERIFIED`.
+- Regression coverage asserts the two exchange filing positives, verified bulk/block deal labels, RSS media label, and unknown-source fail-closed behavior.
+- Scope: Catalyst Desk source-provenance display only. No headline filtering, duplicate/similar-news visibility, catalyst sentiment/scoring, scanner selection, T1/T2/T3, Delivery A/B, SL/risk, portfolio, paper trading, or Fundamentals changes. Apps Script and Google AI Studio are not modified.
+- Status: remediation prepared on `fix/catalyst-source-verification-deal-data`; exact-head CI pending. Google AI Studio sync remains pending.
