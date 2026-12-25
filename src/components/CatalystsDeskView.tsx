@@ -128,7 +128,9 @@ interface CatalystsDeskViewProps {
   externalReloadSeq?: number;
 }
 
-function formatPublishedDateTime(item: Pick<CatalystDeskItem, 'publishedAt' | 'publishedAtDateTime'>): string {
+function formatPublishedDateTime(
+  item: Pick<CatalystDeskItem, 'publishedAt' | 'publishedAtDateTime'>
+): string {
   if (!item.publishedAtDateTime) return `${item.publishedAt} · time unavailable`;
   const formatted = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
@@ -360,7 +362,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Similar News: <strong className="text-slate-700">{data.similarNewsCount}</strong>
+              Similar News Rows: <strong className="text-slate-700">{data.similarNewsCount}</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
