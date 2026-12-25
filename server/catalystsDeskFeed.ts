@@ -181,10 +181,13 @@ const INSTITUTIONAL_BUYER_RE =
   /\b(fii|fpi|foreign|mutual fund|\bmf\b|amc|asset management|nippon|hdfc mf|icici prudential|sbi mutual|kotak mahindra|axis mutual|mirae|goldman sachs|morgan stanley|blackrock|vanguard|fidelity|nomura|ubs|citigroup|citi|societe generale|bofa|bank of america|jpmorgan|jp morgan|bnp paribas|hsbc|barclays|credit suisse|deutsche|sovereign|pension|life insurance|\blic\b|insurance|provident|endowment|norway|norges|gic|temasek|abu dhabi|adia|qia|cppib|capital group|smallcap world|t rowe|invesco|franklin|quant mutual|parag parikh|motilal oswal|dsp|bandhan|edelweiss|tata mutual|aditya birla|uti mutual|canara robeco|sundaram|hsbc mutual|bajaj finserv amc|state bank of india|hdfc bank|icici bank|axis bank|kotak mahindra bank|indusind bank|idfc first bank|federal bank|yes bank|bandhan bank|canara bank|union bank|bank of baroda|punjab national bank|bank of india)\b/i;
 
 const ORDER_WIN_RE =
-  /\b(order win|wins? (?:[\w-]+\s+){0,3}order|bagged? (?:an? )?order|bags? (?:an? )?(?:(?:[\w-]+\s+){0,3})order\b(?!\s+book)|secured? (?:an? )?(?:order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|letter of award|\bloa\b|work order|purchase order|contract win|awarded contract|tender win|l1 bidder|l-1 bidder)\b/i;
+  /\b(order win|wins? (?:[\w-]+\s+){0,3}order|bagged? (?:an? )?order|bags? (?:an? )?(?:(?:[\w-]+\s+){0,3})order\b(?!\s+book)|secur(?:e|es|ed) (?:an? )?(?:(?:[\w-]+\s+){0,3})?(?:work order|purchase order|order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|letter of award|\bloa\b|contract win|awarded contract|tender win)\b/i;
 
 const ORDER_BOOK_STATUS_RE =
-  /\b(?:order\s+book|pending\s+orders?|outstanding\s+orders?|unexecuted\s+orders?)\b/i;
+  /\b(?:order\s+book|(?:pending|outstanding|unexecuted)\s+(?:(?:purchase|work)\s+)?orders?)\b/i;
+
+const UNCONFIRMED_TENDER_STATUS_RE =
+  /\b(?:l\s*-?\s*1|lowest)\s+bidder\b/i;
 
 const CANCELLED_ORDER_OUTCOME_RE =
   /\b(?:order|contract|deal|loa|tender)\b.{0,60}\b(?:cancelled|canceled|cancel(?:s|l?ing|lation)|terminated|scrapped|withdrawn|revoked)\b|\b(?:cancelled|canceled|cancel(?:s|l?ing|lation)|terminated|scrapped|withdrawn|revoked)\b.{0,60}\b(?:order|contract|deal|loa|tender)\b/i;
@@ -383,9 +386,15 @@ export function classifyCatalystCandidate(
     return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
   }
 
-  // A reported order book / pending-order balance is not itself a newly won order.
+  // An order-book or pending-order balance is not itself a newly won order.
   // Do not let a broad upstream ORDER_WIN hint promote an existing backlog snapshot.
   if (ORDER_BOOK_STATUS_RE.test(combinedText) && !ORDER_WIN_RE.test(combinedText)) {
+    return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
+  }
+
+  // L1 / lowest-bidder status is a tender-stage milestone, not a confirmed award.
+  // An explicit order/contract award elsewhere in the same headline remains eligible.
+  if (UNCONFIRMED_TENDER_STATUS_RE.test(combinedText) && !ORDER_WIN_RE.test(combinedText)) {
     return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
   }
 
