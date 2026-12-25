@@ -3906,12 +3906,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - This is Catalyst Desk classification only. It does not change scanner selection, scores, technical filters, stop-loss/risk, portfolio, paper trading, or Fundamentals.
 
 
-### Catalyst Desk follow-up — classify declining revenue, EPS and EBITDA results as bearish (PR #147 in progress)
+### Catalyst Desk follow-up — classify declining revenue, EPS and EBITDA results as bearish (PR #147 MERGED)
 
 - Audit found that earnings headlines with revenue falls/drops, EPS falls, or EBITDA drops could be classified as EARNINGS/NEUTRAL because the earnings trigger did not consistently include those decline phrases and the bearish vocabulary omitted them.
 - Narrow fix expands earnings recognition for revenue/EPS/EBITDA decline wording and adds matching bearish terms so these results are labelled EARNINGS/BEARISH.
 - Regression cases cover revenue declines, EPS falls and EBITDA drops. No scanner entry/exit rules, scores, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, or Fundamentals are changed.
 - PR #146 adverse regulatory-order classifier fix is merged to main at `2293f1120625b21ab025488fd33791b0b48fdb95`; exact-head Typecheck, Lint, Unit/Regression Tests, Build, production runner check and Module 12 Frozen Replay passed. Google AI Studio sync/publish was not performed.
+- PR #147 squash-merged to main at `e0a3c6ee9c2028724addb980fea96ce5546504eb` after exact-head Typecheck, Lint, Unit/Regression Tests, Build, production runner check and Module 12 Frozen Replay all passed. Google AI Studio sync/publish was not performed.
 
 
 
