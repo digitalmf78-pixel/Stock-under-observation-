@@ -3904,3 +3904,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Narrow remediation: when an order-related headline also contains the existing adverse-risk vocabulary (e.g. SEBI order, penalty, fine, show-cause notice), classify it as NEWS_NEG/BEARISH before evaluating positive ORDER_WIN hints.
 - Added a regression case with an explicit upstream ORDER_WIN hint to prove that an adverse regulatory order cannot be promoted to bullish. Existing cancelled-order, negated-order, and positive-order controls remain in the suite.
 - This is Catalyst Desk classification only. It does not change scanner selection, scores, technical filters, stop-loss/risk, portfolio, paper trading, or Fundamentals.
+
+
+### Catalyst Desk follow-up — classify declining revenue, EPS and EBITDA results as bearish (PR #147 in progress)
+
+- Audit found that earnings headlines with revenue falls/drops, EPS falls, or EBITDA drops could be classified as EARNINGS/NEUTRAL because the earnings trigger did not consistently include those decline phrases and the bearish vocabulary omitted them.
+- Narrow fix expands earnings recognition for revenue/EPS/EBITDA decline wording and adds matching bearish terms so these results are labelled EARNINGS/BEARISH.
+- Regression cases cover revenue declines, EPS falls and EBITDA drops. No scanner entry/exit rules, scores, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, or Fundamentals are changed.
+- PR #146 adverse regulatory-order classifier fix is merged to main at `2293f1120625b21ab025488fd33791b0b48fdb95`; exact-head Typecheck, Lint, Unit/Regression Tests, Build, production runner check and Module 12 Frozen Replay passed. Google AI Studio sync/publish was not performed.
