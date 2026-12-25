@@ -80,6 +80,28 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
 
   assert.deepEqual(
     classifyCatalystCandidate({
+      symbol: 'BACKLOG',
+      headline: "Company's order book stands at Rs 5,000 crore with pending orders",
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'NEWORDER',
+      headline: 'Company wins order worth Rs 500 crore and expands its order book',
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
       symbol: 'XYZ',
       headline: 'Company bags a new order but the contract is later cancelled',
       categoryHint: 'ORDER_WIN',
