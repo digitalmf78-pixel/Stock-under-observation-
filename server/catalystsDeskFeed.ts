@@ -236,8 +236,8 @@ export function normalizeWindowDays(raw: unknown): number {
 }
 
 /**
- * Extracts a strict YYYY-MM-DD calendar date from a date/ISO timestamp string.
- * Returns null if undated or invalid (fail-closed PIT guard).
+ * Preserves a source publication instant when a clock time is actually present.
+ * Returns null for date-only records so the UI never invents a time.
  */
 export function extractPublishedAtDateTime(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
@@ -248,6 +248,10 @@ export function extractPublishedAtDateTime(value: string | null | undefined): st
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
 
+/**
+ * Extracts a strict YYYY-MM-DD calendar date from a date/ISO timestamp string.
+ * Returns null if undated or invalid (fail-closed PIT guard).
+ */
 export function extractStrictIsoDate(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
