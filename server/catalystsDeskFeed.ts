@@ -243,7 +243,7 @@ export function extractPublishedAtDateTime(value: string | null | undefined): st
   if (typeof value !== 'string') return null;
   const raw = value.trim();
   // Do not invent a time for date-only exchange/cache records.
-  if (!/[T ]\\d{2}:\\d{2}/.test(raw)) return null;
+  if (!/[T ]\d{2}:\d{2}/.test(raw)) return null;
   const parsed = Date.parse(raw);
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
