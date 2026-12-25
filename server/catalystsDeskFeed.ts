@@ -182,7 +182,10 @@ const INSTITUTIONAL_BUYER_RE =
   /\b(fii|fpi|foreign|mutual fund|\bmf\b|amc|asset management|nippon|hdfc mf|icici prudential|sbi mutual|kotak mahindra|axis mutual|mirae|goldman sachs|morgan stanley|blackrock|vanguard|fidelity|nomura|ubs|citigroup|citi|societe generale|bofa|bank of america|jpmorgan|jp morgan|bnp paribas|hsbc|barclays|credit suisse|deutsche|sovereign|pension|life insurance|\blic\b|insurance|provident|endowment|norway|norges|gic|temasek|abu dhabi|adia|qia|cppib|capital group|smallcap world|t rowe|invesco|franklin|quant mutual|parag parikh|motilal oswal|dsp|bandhan|edelweiss|tata mutual|aditya birla|uti mutual|canara robeco|sundaram|hsbc mutual|bajaj finserv amc|state bank of india|hdfc bank|icici bank|axis bank|kotak mahindra bank|indusind bank|idfc first bank|federal bank|yes bank|bandhan bank|canara bank|union bank|bank of baroda|punjab national bank|bank of india)\b/i;
 
 const ORDER_WIN_RE =
-  /\b(order win|wins? (?:[\w-]+\s+){0,3}order|bagged? (?:an? )?order|bags? (?:an? )?(?:(?:[\w-]+\s+){0,3})order\b(?!\s+book)|secur(?:e|es|ed) (?:an? )?(?:(?:[\w-]+\s+){0,3})?(?:work order|purchase order|order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|letter of award|\bloa\b|contract win|awarded contract|tender win)\b/i;
+  /\b(order win|wins? (?:[\w-]+\s+){0,3}(?:order|letter of award|loa)|bagged? (?:an? )?(?:order|letter of award|loa)|bags? (?:an? )?(?:(?:[\w-]+\s+){0,3})(?:order|letter of award|loa)\b(?!\s+book)|secur(?:e|es|ed) (?:an? )?(?:(?:[\w-]+\s+){0,3})?(?:work order|purchase order|letter of award|loa|order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|awards? (?:an? )?(?:letter of award|loa)|issues? (?:an? )?(?:letter of award|loa)|(?:letter of award|loa)\s+(?:issued|awarded)\s+to|contract win|awarded contract|tender win)\b/i;
+
+const UNCONFIRMED_AWARD_STATUS_RE =
+  /\b(?:pending|await(?:s|ing|ed)|expect(?:s|ed)(?:\s+to\s+receive)?|expected|likely\s+to\s+receive|not\s+yet\s+(?:issued|received|awarded)|yet\s+to\s+(?:receive|get|be\s+issued))\b.{0,50}\b(?:letter\s+of\s+award|loa)\b|\b(?:letter\s+of\s+award|loa)\b.{0,50}\b(?:pending|awaited|expected|not\s+yet\s+issued|not\s+yet\s+received)\b/i;
 
 const ORDER_BOOK_STATUS_RE =
   /\b(?:order\s+book|(?:pending|outstanding|unexecuted)\s+(?:(?:purchase|work)\s+)?orders?)\b/i;
@@ -391,6 +394,12 @@ export function classifyCatalystCandidate(
   // even if an upstream classifier incorrectly labels them ORDER_WIN.
   if (/\b(?:order|ordered|orders)\b/i.test(combinedText) && BEARISH_RE.test(combinedText)) {
     return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+
+  // A pending/expected/awaited LOA is not a confirmed award, even if an
+  // upstream cache incorrectly supplies categoryHint=ORDER_WIN.
+  if (UNCONFIRMED_AWARD_STATUS_RE.test(combinedText) && !ORDER_WIN_RE.test(combinedText)) {
+    return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
   }
 
   // An order-book or pending-order balance is not itself a newly won order.

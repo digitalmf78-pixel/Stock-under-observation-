@@ -326,6 +326,22 @@ test('classifyCatalystCandidate requires a confirmed award, not a bare work/purc
     {
       headline: 'Company is the lowest bidder for a new project',
     },
+    {
+      headline: "Company's LOA is pending from the authority",
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company awaits letter of award for the project',
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company expects to receive LOA next month',
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company has not yet received the letter of award',
+      categoryHint: 'ORDER_WIN',
+    },
   ];
 
   for (const candidate of nonWins) {
@@ -345,6 +361,8 @@ test('classifyCatalystCandidate requires a confirmed award, not a bare work/purc
     'Company secures major work order worth Rs 300 crore',
     'Company receives purchase order worth Rs 120 crore',
     'Company wins work order after being selected as L1 bidder',
+    'Company bags letter of award for defence radar project',
+    'Company receives LOA from Indian Railways',
   ];
 
   for (const headline of confirmedAwards) {
