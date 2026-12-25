@@ -418,6 +418,7 @@ test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves pu
           exchange: 'NSE',
           source: 'NSE_FILING',
           verified: true,
+          url: 'https://www.nseindia.com/get-quotes/equity?symbol=PASSCO',
           headline: 'Penalty imposed by regulatory authority — show cause notice',
           publishedAtUtc: '2026-12-23T08:00:00Z',
           category: 'RISK_ALERT',
@@ -972,6 +973,39 @@ test('buildCatalystsDeskFeed preserves official exchange filing provenance from 
       verificationFor('Spoofed NSE filing URL must not be upgraded'),
       'MEDIA_REPORT'
     );
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+
+test('market-announcement cache requires official exchange source URL before EXCHANGE_VERIFIED', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+  try {
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-23T11:00:00Z',
+      items: [
+        { symbol: 'BSEOK', exchange: 'BSE', source: 'BSE_FILING', verified: true, url: 'https://www.bseindia.com/filing.pdf', headline: 'Official BSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'BSEBAD', exchange: 'BSE', source: 'BSE_FILING', verified: true, url: 'https://evil.example/filing.pdf', headline: 'Spoofed BSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'NSEOK', exchange: 'NSE', source: 'NSE_FILING', verified: true, url: 'https://www.nseindia.com/filing.pdf', headline: 'Official NSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'NSEBAD', exchange: 'NSE', source: 'NSE_FILING', verified: true, url: 'https://evil.example/filing.pdf', headline: 'Spoofed NSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'NOURL', exchange: 'BSE', source: 'BSE_FILING', verified: true, headline: 'Missing source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+      ],
+    });
+    const feed = await buildCatalystsDeskFeed({
+      rootDir, days: 7, type: 'ALL', asOfDate: '2026-12-23', nowMs,
+      scannerPassSymbols: new Set(), bridgeUrl: '', useBridgeCache: false,
+    });
+    const verificationFor = (headline: string) =>
+      feed.items.find((item) => item.headline === headline)?.sourceVerification;
+    assert.equal(verificationFor('Official BSE source URL'), 'EXCHANGE_VERIFIED');
+    assert.equal(verificationFor('Spoofed BSE source URL'), 'UNVERIFIED');
+    assert.equal(verificationFor('Official NSE source URL'), 'EXCHANGE_VERIFIED');
+    assert.equal(verificationFor('Spoofed NSE source URL'), 'UNVERIFIED');
+    assert.equal(verificationFor('Missing source URL'), 'UNVERIFIED');
   } finally {
     clearCatalystBridgeCacheForTests();
     fs.rmSync(rootDir, { recursive: true, force: true });

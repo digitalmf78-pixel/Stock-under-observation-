@@ -9,6 +9,7 @@ import {
   fetchBseMarketAnnouncements,
   isTimestampWeekendOrOffMarketIst,
   parseBseOfficialAnnouncementsRssXml,
+  normalizeBseAttachmentReference,
 } from './marketAnnouncementFeed.ts';
 import { AnnouncementCircuitBreaker } from '../shortlistCatalystNormalizer.ts';
 import type { MarketAnnouncementItem, ScreenerRow } from '../../src/types/trading.ts';
@@ -376,4 +377,30 @@ test('BSE official RSS parser exposes only HTTPS attachment links on official BS
   assert.equal(rows[1].ATTACHMENTNAME, 'https://bseindia.com/corpfiling/root.pdf');
   assert.equal(rows[2].ATTACHMENTNAME, undefined);
   assert.equal(rows[3].ATTACHMENTNAME, undefined);
+});
+
+
+test('normalizeBseAttachmentReference accepts only official HTTPS BSE destinations', () => {
+  assert.equal(
+    normalizeBseAttachmentReference('https://www.bseindia.com/filing.pdf'),
+    'https://www.bseindia.com/filing.pdf'
+  );
+  assert.equal(
+    normalizeBseAttachmentReference('xml-data/corpfiling/AttachLive/123.pdf'),
+    'https://www.bseindia.com/xml-data/corpfiling/AttachLive/123.pdf'
+  );
+  assert.equal(
+    normalizeBseAttachmentReference('https://evil.example/filing.pdf'),
+    null
+  );
+  assert.equal(
+    normalizeBseAttachmentReference('http://www.bseindia.com/filing.pdf'),
+    null
+  );
+  assert.equal(
+    normalizeBseAttachmentReference('https://www.bseindia.com.evil.example/filing.pdf'),
+    null
+  );
+  assert.equal(normalizeBseAttachmentReference('//evil.example/filing.pdf'), null);
+  assert.equal(normalizeBseAttachmentReference(''), null);
 });

@@ -3999,3 +3999,28 @@ Reviewed the current server/client sync contract after the isolated regression r
 - CI follow-up on initial PR head `fd1b8e756518ff4a86cb0fff37dbc79fb7675419`: Independent Build, Focused Indicator Tests, and Module 12 Frozen Replay passed; Verify reported 945 passed, 1 failed, 1 skipped. The single failure was the existing-reference headline `Company has a work order from a prior contract`, which remained POSITIVE because the generic headline classifier supplied positive sentiment even though the order-win category guard correctly did not call it a confirmed award.
 - Remediation on the same PR branch: added an explicit existing/backlog order-reference guard for phrases such as has/holds/existing/prior/pending/outstanding work or purchase orders. When this guard applies without an explicit confirmed win action, the announcement sentiment is forced to NEUTRAL. Existing positive controls for secured/received/won/bagged order headlines remain in place.
 - Updated source commit: `0c303fb2d2ea170a109e9b640e8254eff951c6c6`. Exact-head CI must be rerun and pass before merge.
+
+
+### Catalyst Desk Module 5 — cached exchange provenance and BSE API attachment validation (PR preparation)
+
+- Read-only audit found that rows loaded from `market_announcements_cache.json` were assigned `EXCHANGE_VERIFIED` solely from `verified: true`, without rechecking the exchange identity and outbound URL. This bypassed the URL/domain provenance guard used for stock-news cache rows.
+- Narrow remediation: cached market-announcement rows can receive `EXCHANGE_VERIFIED` only when the source identifies NSE/BSE and the attached URL is HTTPS on the matching official exchange domain. A spoofed, missing, malformed, or mismatched URL remains visible but is labelled `UNVERIFIED`; explicit `verified: false` remains `MEDIA_REPORT`.
+- Separate BSE adapter finding: JSON/API `ATTACHMENTNAME` values that were absolute URLs were passed through directly. Added a shared normalizer that accepts only HTTPS official BSE hosts for absolute URLs and safely resolves relative attachment paths under the official BSE attachment path. Untrusted absolute destinations are omitted while the announcement row remains visible.
+- Regression tests added for official and spoofed NSE/BSE cache URLs, missing URLs, official/relative BSE attachment references, HTTP, lookalike domains, and protocol-relative external URLs.
+- Scope: Catalyst Desk source provenance and outbound BSE filing-link integrity only. No news rows are hidden; no scanner selection, T1/T2/T3, Delivery A/B, scores, SL/risk, portfolio limits, paper trading, or Fundamentals changed. Apps Script and Google AI Studio are not modified.
+- Status: remediation and regression tests committed on `fix/catalyst-market-cache-provenance`; exact-head CI and review pending. Do not sync Google AI Studio until PR merge and main SHA verification.
+
+
+### PR #158 CI follow-up — fixture and BSE relative-path corrections
+
+- Exact-head Verify completed with 946 passing, 2 failing, and 1 skipped tests; Module 12 Frozen Replay, Independent Build, and Focused Indicator Tests passed.
+- Failure 1 was a legacy Catalyst Desk fixture asserting EXCHANGE_VERIFIED for a cached NSE filing but omitting its URL. The test fixture now supplies an HTTPS NSE-hosted URL, preserving the intended verified-provenance assertion while keeping missing-URL cases fail-closed in dedicated coverage.
+- Failure 2 found BSE API relative attachment references that already begin with `xml-data/corpfiling/AttachLive/` were prefixed with the same directory a second time. The normalizer now detects the canonical directory and resolves it directly under the official BSE host; short relative filenames still receive the standard attachment-directory prefix.
+- Scope remains Catalyst Desk provenance/attachment-link integrity only. No scanner rules, selection, scores, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, or Fundamentals changed. Google AI Studio remains untouched and unsynced. Exact-head CI must pass before PR #158 is merged.
+
+
+### PR #158 CI follow-up — regex escaping correction
+
+- The first rerun after the fixture/path fix exposed a TypeScript syntax error in the BSE path-normalizer regex literals (over-escaped slash characters). This blocked typecheck and the frozen replay before functional tests could run.
+- Corrected the three regex/string checks using valid TypeScript escaping. No runtime policy or scanner behavior changed.
+- Independent Build had passed; Verify, Module 12 Frozen Replay, and Focused Indicator Tests failed/blocked by this syntax issue. A fresh exact-head CI run is required.
