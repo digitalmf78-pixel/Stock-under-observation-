@@ -26,6 +26,7 @@ export type CatalystDeskSentiment = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 
 export type CatalystDeskFreshness =
   | 'LIVE'
+  | 'MIXED_LIVE_EOD'
   | 'EOD_FALLBACK'
   | 'CACHED_STALE'
   | 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
@@ -717,9 +718,19 @@ export async function buildCatalystsDeskFeed(
   const cacheAgeHours = Number.isFinite(cacheLatestMs) ? (nowMs - cacheLatestMs) / 3_600_000 : null;
   let overallFreshness: CatalystDeskFreshness;
   let freshnessReason: string;
-  if (bridgeResult.status === 'OK' && bridgeResult.items.length > 0) {
+  const hasLiveBridge = bridgeResult.status === 'OK' && bridgeResult.items.length > 0;
+  const localCandidateCount = Math.max(0, candidates.length - bridgeResult.items.length);
+  const localFreshness: CatalystDeskFreshness =
+    cacheAgeHours !== null && cacheAgeHours > 24 ? 'CACHED_STALE' : 'EOD_FALLBACK';
+
+  if (hasLiveBridge && localCandidateCount > 0) {
+    // A live bridge response must never make separately cached local rows appear live.
+    overallFreshness = 'MIXED_LIVE_EOD';
+    freshnessReason =
+      `Live bridge active (${bridgeResult.items.length} live rows); ${localCandidateCount} local cached rows are marked ${localFreshness}.`;
+  } else if (hasLiveBridge) {
     overallFreshness = 'LIVE';
-    freshnessReason = `Live bridge feed active (${bridgeResult.items.length} bridge rows merged with local caches).`;
+    freshnessReason = `Live bridge feed active (${bridgeResult.items.length} live rows; no local cached rows merged).`;
   } else if (bridgeResult.status === 'NETWORK_BLOCKED_502') {
     overallFreshness = 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
     freshnessReason = 'External catalyst bridge unreachable (502/network blocked) — serving PIT-verified local cache.';
@@ -770,7 +781,11 @@ export async function buildCatalystsDeskFeed(
       ? 'SCANNER_PASS'
       : 'NOT_IN_SCANNER';
     const itemFreshness: CatalystDeskFreshness =
-      cand.freshnessHint === 'LIVE' ? 'LIVE' : overallFreshness;
+      cand.freshnessHint === 'LIVE'
+        ? 'LIVE'
+        : hasLiveBridge
+          ? localFreshness
+          : overallFreshness;
 
     allItems.push({
       id: dedupeKey,
