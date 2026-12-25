@@ -823,6 +823,19 @@ function normalizeOfficialBseAttachmentUrl(raw: string): string | null {
   }
 }
 
+export function normalizeBseAttachmentReference(raw: string): string | null {
+  const value = String(raw || '').trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) {
+    return normalizeOfficialBseAttachmentUrl(value);
+  }
+  const relativePath = value.replace(/^\/+/, '');
+  if (!relativePath || relativePath.includes('\\\\')) return null;
+  return normalizeOfficialBseAttachmentUrl(
+    `https://www.bseindia.com/xml-data/corpfiling/AttachLive/${relativePath}`
+  );
+}
+
 const BSE_OFFICIAL_RSS_URL = 'https://www.bseindia.com/data/xml/announcements.xml';
 const BSE_RSS_TIMEOUT_MS = 10_000;
 const BSE_RSS_RETRYABLE_STATUSES = new Set([403, 429, 502, 503, 504]);
@@ -1283,11 +1296,7 @@ export async function getMarketAnnouncementsDashboard(params: {
           ? Number((((row.closePrice - row.ema21) / row.ema21) * 100).toFixed(2))
           : null;
       const attachPath = item.ATTACHMENTNAME ? String(item.ATTACHMENTNAME) : '';
-      const attachmentUrl = attachPath
-        ? attachPath.startsWith('http')
-          ? attachPath
-          : `https://www.bseindia.com/xml-data/corpfiling/AttachLive/${attachPath}`
-        : null;
+      const attachmentUrl = attachPath ? normalizeBseAttachmentReference(attachPath) : null;
       const publishedIso = pubDate.toISOString();
       let candidateId = buildUniqueAnnouncementId('BSE', dedupeKey, publishedIso);
       if (normalized.some((existing) => existing.id === candidateId)) {
