@@ -418,6 +418,7 @@ test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves pu
           exchange: 'NSE',
           source: 'NSE_FILING',
           verified: true,
+          url: 'https://www.nseindia.com/get-quotes/equity?symbol=PASSCO',
           headline: 'Penalty imposed by regulatory authority — show cause notice',
           publishedAtUtc: '2026-12-23T08:00:00Z',
           category: 'RISK_ALERT',
