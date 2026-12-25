@@ -847,8 +847,6 @@ export async function buildCatalystsDeskFeed(
   }
 
   // Determine honest overall freshness (NEVER report stale/cached data as LIVE)
-  const cacheLatestMs = cacheLatestUtc ? Date.parse(cacheLatestUtc) : Number.NaN;
-  const cacheAgeHours = Number.isFinite(cacheLatestMs) ? (nowMs - cacheLatestMs) / 3_600_000 : null;
   let overallFreshness: CatalystDeskFreshness;
   let freshnessReason: string;
   const hasLiveBridge = bridgeResult.status === 'OK' && bridgeResult.items.length > 0;
