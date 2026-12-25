@@ -219,16 +219,16 @@ export function computeNormalizedTitleHash(title: string): string {
   // Remove common wire-service prefixes and publisher suffixes so the same
   // event syndicated by different outlets is not counted as multiple catalysts.
   normalized = normalized
-    .replace(/^(?:pti|ani|ians|reuters|bloomberg|cnbc|et\\s*now|update|breaking|exclusive|just\\s*in)\\s*[:\\-–|]\\s*/i, '')
-    .replace(/\\s+(?:[-|–])\\s+(?:economic\\s+times|business\\s+standard|moneycontrol|livemint|mint|cnbc|ndtv|reuters|pti|financial\\s+express|hindu\\s+business\\s+line|google\\s+news).*$/i, '')
-    .replace(/\\[(?:updated|watch|video|live|exclusive)\\]/gi, ' ')
+    .replace(/^(?:pti|ani|ians|reuters|bloomberg|cnbc|et\s*now|update|breaking|exclusive|just\s*in)\s*[:\-–|]\s*/i, '')
+    .replace(/\s+(?:[-|–])\s+(?:economic\s+times|business\s+standard|moneycontrol|livemint|mint|cnbc|ndtv|reuters|pti|financial\s+express|hindu\s+business\s+line|google\s+news).*$/i, '')
+    .replace(/\[(?:updated|watch|video|live|exclusive)\]/gi, ' ')
     .replace(/₹/g, ' rs ')
-    .replace(/\\b(?:rs\\.?|inr)\\b/gi, ' rs ')
-    .replace(/\\b(?:crores?|crs?\\.?)\\b/gi, ' cr ')
+    .replace(/\b(?:rs\.?|inr)\b/gi, ' rs ')
+    .replace(/\b(?:crores?|crs?\.?)\b/gi, ' cr ')
     .replace(/%/g, ' pct ')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
   return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
 }
