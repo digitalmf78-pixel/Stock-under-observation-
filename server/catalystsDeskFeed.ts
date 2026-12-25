@@ -888,9 +888,9 @@ export async function buildCatalystsDeskFeed(
   } else if (bridgeResult.status === 'FETCH_FAILED') {
     overallFreshness = 'CACHED_STALE';
     freshnessReason = 'External catalyst bridge returned invalid/failed response — serving cached local fallback.';
-  } else if (cacheAgeHours !== null && cacheAgeHours > 24) {
+  } else if (localFreshness === 'CACHED_STALE') {
     overallFreshness = 'CACHED_STALE';
-    freshnessReason = `Local cache snapshot is ~${Math.round(cacheAgeHours)}h old (no live bridge configured).`;
+    freshnessReason = 'At least one local source cache is older than 24 hours or has missing/invalid freshness metadata (no live bridge configured).';
   } else {
     overallFreshness = 'EOD_FALLBACK';
     freshnessReason = cacheLatestUtc
