@@ -164,6 +164,24 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
     }),
     { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
   );
+
+  const decliningResults = [
+    'Q3 FY27 results: revenue declines 18% year over year',
+    'Quarterly results: EPS falls 22% from last year',
+    'Financial results: EBITDA drops 15% sequentially',
+  ];
+  for (const headline of decliningResults) {
+    assert.deepEqual(
+      classifyCatalystCandidate({
+        symbol: 'WEAKRESULTS',
+        headline,
+        source: 'Exchange filing',
+        sourceKind: 'MARKET_ANNOUNCEMENT',
+      }),
+      { catalystType: 'EARNINGS', sentiment: 'BEARISH' },
+      headline
+    );
+  }
 });
 
 test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves publication time, and enforces PIT/source guards', async () => {
