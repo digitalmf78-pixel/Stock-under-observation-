@@ -34,6 +34,23 @@ type CatalystDeskFreshness =
   | 'CACHED_STALE'
   | 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
 
+type CatalystDeskSourceVerification =
+  | 'EXCHANGE_VERIFIED'
+  | 'MEDIA_REPORT'
+  | 'STAGING_HASH_VERIFIED'
+  | 'BRIDGE_UNVERIFIED'
+  | 'DEAL_DATA'
+  | 'UNVERIFIED';
+
+const SOURCE_VERIFICATION_DISPLAY: Record<CatalystDeskSourceVerification, { label: string; title: string; cls: string }> = {
+  EXCHANGE_VERIFIED: { label: 'EXCHANGE VERIFIED', title: 'Source feed marked this as a verified NSE/BSE exchange filing.', cls: 'text-emerald-700 font-medium' },
+  MEDIA_REPORT: { label: 'MEDIA REPORT', title: 'Media/RSS report; not independently verified as an exchange filing.', cls: 'text-amber-700 font-medium' },
+  STAGING_HASH_VERIFIED: { label: 'HASH VERIFIED FILE', title: 'Staged file integrity hash passed; this does not independently authenticate the source.', cls: 'text-slate-600 font-medium' },
+  BRIDGE_UNVERIFIED: { label: 'BRIDGE UNVERIFIED', title: 'Apps Script bridge row has no independent exchange-verification proof.', cls: 'text-amber-700 font-medium' },
+  DEAL_DATA: { label: 'DEAL DATA', title: 'Bulk/block deal dataset; inspect the linked/source record before relying on attribution.', cls: 'text-slate-600 font-medium' },
+  UNVERIFIED: { label: 'UNVERIFIED', title: 'No source-verification evidence was supplied.', cls: 'text-amber-700 font-medium' },
+};
+
 interface CatalystDeskItem {
   id: string;
   symbol: string;
@@ -43,6 +60,7 @@ interface CatalystDeskItem {
   detail: string | null;
   source: string;
   sourceKind: string;
+  sourceVerification: CatalystDeskSourceVerification;
   exchange: string | null;
   url: string | null;
   catalystType: CatalystDeskType;
@@ -491,6 +509,9 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{item.source}</span>
+                <span className={SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].cls} title={SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].title}>
+                  {SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].label}
+                </span>
                 <span
                   className={
                     item.freshness === 'LIVE'
@@ -606,6 +627,9 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                       <div className="leading-snug">{item.headline}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                         <span>{item.source}</span>
+                        <span className={SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].cls} title={SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].title}>
+                          {SOURCE_VERIFICATION_DISPLAY[item.sourceVerification].label}
+                        </span>
                         <span
                           className={
                             item.freshness === 'LIVE'
