@@ -42,6 +42,14 @@ export type CatalystDeskSourceKind =
   | 'BULK_BLOCK_DEAL'
   | 'BRIDGE_FEED';
 
+export type CatalystDeskSourceVerification =
+  | 'EXCHANGE_VERIFIED'
+  | 'MEDIA_REPORT'
+  | 'STAGING_HASH_VERIFIED'
+  | 'BRIDGE_UNVERIFIED'
+  | 'DEAL_DATA'
+  | 'UNVERIFIED';
+
 export interface CatalystDeskItem {
   id: string;
   symbol: string;
@@ -51,6 +59,7 @@ export interface CatalystDeskItem {
   detail: string | null;
   source: string;
   sourceKind: CatalystDeskSourceKind;
+  sourceVerification: CatalystDeskSourceVerification;
   exchange: string | null;
   url: string | null;
   catalystType: CatalystDeskType;
@@ -118,6 +127,7 @@ export interface RawCatalystCandidate {
   detail?: string | null;
   source: string;
   sourceKind: CatalystDeskSourceKind;
+  sourceVerificationHint?: CatalystDeskSourceVerification;
   exchange?: string | null;
   url?: string | null;
   dealType?: string | null;
@@ -345,6 +355,19 @@ export function classifyCatalystCandidate(
   }
 
   return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
+}
+
+export function resolveCatalystSourceVerification(
+  candidate: Pick<RawCatalystCandidate, 'sourceKind' | 'sourceVerificationHint'>
+): CatalystDeskSourceVerification {
+  if (candidate.sourceVerificationHint) return candidate.sourceVerificationHint;
+  switch (candidate.sourceKind) {
+    case 'NEWS_CACHE': return 'MEDIA_REPORT';
+    case 'OFFLINE_ANNOUNCEMENT': return 'STAGING_HASH_VERIFIED';
+    case 'BULK_BLOCK_DEAL': return 'DEAL_DATA';
+    case 'BRIDGE_FEED': return 'BRIDGE_UNVERIFIED';
+    default: return 'UNVERIFIED';
+  }
 }
 
 export function matchesFilterType(
@@ -638,6 +661,11 @@ export async function buildCatalystsDeskFeed(
               ? `${a.exchange.toUpperCase()} Filing`
               : 'Exchange Filing',
         sourceKind: 'MARKET_ANNOUNCEMENT',
+        sourceVerificationHint: a.verified === true
+          ? 'EXCHANGE_VERIFIED'
+          : a.verified === false
+            ? 'MEDIA_REPORT'
+            : 'UNVERIFIED',
         exchange: typeof a.exchange === 'string' ? a.exchange.trim().toUpperCase() : null,
         url: typeof a.url === 'string' ? a.url : typeof a.attachmentUrl === 'string' ? a.attachmentUrl : null,
         categoryHint: typeof a.category === 'string' ? a.category : null,
@@ -847,6 +875,7 @@ export async function buildCatalystsDeskFeed(
       detail: cand.detail ?? null,
       source: cand.source,
       sourceKind: cand.sourceKind,
+      sourceVerification: resolveCatalystSourceVerification(cand),
       exchange: cand.exchange ?? null,
       url: isSafeHttpUrl(cand.url),
       catalystType,

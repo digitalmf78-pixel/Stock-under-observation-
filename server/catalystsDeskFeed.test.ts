@@ -175,10 +175,22 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
           companyName: 'Scanner Pass Co',
           exchange: 'NSE',
           source: 'NSE_FILING',
+          verified: true,
           headline: 'Penalty imposed by regulatory authority — show cause notice',
           publishedAtUtc: '2026-12-23T08:00:00Z',
           category: 'RISK_ALERT',
           sentiment: 'NEGATIVE',
+        },
+        {
+          symbol: 'RSSCO',
+          companyName: 'RSS Media Corp',
+          exchange: 'NSE',
+          source: 'RSS_NEWS',
+          verified: false,
+          headline: 'RSS media reports new partnership for RSSCO',
+          publishedAtUtc: '2026-12-23T08:30:00Z',
+          category: 'GENERAL_CORP',
+          sentiment: 'NEUTRAL',
         },
       ],
     });
@@ -238,9 +250,9 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
     assert.equal(feed.freshness, 'EOD_FALLBACK');
     assert.equal(feed.dedupedOutCount, 1);
     assert.equal(feed.pitExcludedCount, 2);
-    assert.equal(feed.counts.all, 4);
+    assert.equal(feed.counts.all, 5);
     assert.equal(feed.counts.scannerPass, 1);
-    assert.equal(feed.counts.notInScanner, 3);
+    assert.equal(feed.counts.notInScanner, 4);
     assert.equal(feed.counts.orderWin, 2);
     assert.equal(feed.counts.fiiDiiBuy, 1);
     assert.equal(feed.counts.bearish, 1);
@@ -253,6 +265,11 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
     assert.ok(feed.items.some((it) => it.symbol === 'NONSCAN' && it.scannerStatus === 'NOT_IN_SCANNER'));
     assert.ok(feed.items.some((it) => it.symbol === 'PASSCO' && it.scannerStatus === 'SCANNER_PASS'));
     assert.ok(feed.items.some((it) => it.symbol === 'RELIANCE' && it.sourceKind === 'OFFLINE_ANNOUNCEMENT'));
+    assert.equal(feed.items.find((it) => it.symbol === 'NONSCAN')?.sourceVerification, 'MEDIA_REPORT');
+    assert.equal(feed.items.find((it) => it.symbol === 'PASSCO')?.sourceVerification, 'EXCHANGE_VERIFIED');
+    assert.equal(feed.items.find((it) => it.symbol === 'RSSCO')?.sourceVerification, 'MEDIA_REPORT');
+    assert.equal(feed.items.find((it) => it.symbol === 'RELIANCE')?.sourceVerification, 'STAGING_HASH_VERIFIED');
+    assert.equal(feed.items.find((it) => it.symbol === 'SYRMA')?.sourceVerification, 'DEAL_DATA');
 
     // Tampered SHA-256 offline announcements must be ignored fail-closed
     writeJson(path.join(rootDir, 'data/staging/offline_announcements_import.json'), {
