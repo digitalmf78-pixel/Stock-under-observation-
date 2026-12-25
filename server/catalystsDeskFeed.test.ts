@@ -112,6 +112,39 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
 
   assert.deepEqual(
     classifyCatalystCandidate({
+      symbol: 'CANCELWORD',
+      headline: 'Company cancels order after award',
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'CANCELNOUN',
+      headline: 'Company announces cancellation of awarded contract',
+      categoryHint: 'ORDER_WIN',
+      source: 'NSE Filing',
+      sourceKind: 'MARKET_ANNOUNCEMENT',
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'NOCANCEL',
+      headline: 'Company wins major order; no cancellation of the active contract',
+      categoryHint: 'ORDER_WIN',
+      source: 'NSE Filing',
+      sourceKind: 'MARKET_ANNOUNCEMENT',
+    }),
+    { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
       symbol: 'SYRMA',
       headline: 'BLOCK BUY: SBI MUTUAL FUND',
       source: 'NSE BLOCK Deal',

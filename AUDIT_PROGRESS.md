@@ -3916,7 +3916,7 @@ Reviewed the current server/client sync contract after the isolated regression r
 
 
 
-### Catalyst Desk follow-up — bulk/block deal direction is not company-news sentiment (PR in progress)
+### Catalyst Desk follow-up — bulk/block deal direction is not company-news sentiment (PR #148 MERGED — `a03a72f029e04c1c7426678ab9583644c2bed6e5`)
 
 - Audit confirmed that the feed treated every ordinary BUY as BULLISH and every SELL as BEARISH. The UI displays this sentiment and the BULLISH_NEWS / BEARISH_NEWS filters consume it, so transaction direction could be mistaken for positive/negative company news.
 - Narrow correction: only a BUY by a recognized institutional buyer remains FII_DII_BUY / BULLISH. Ordinary BUY, SELL and unknown deal-side rows remain BULK_BLOCK_DEAL / NEUTRAL; the actual BUY/SELL direction and client remain visible in deal metadata/headline.
@@ -3924,8 +3924,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - This changes only Catalyst Desk deal classification and sentiment labels. It does not alter deal records, scanner selection, T1/T2/T3, Delivery A/B, scoring, stop-loss/risk, portfolio limits, paper trading, or Fundamentals. Google AI Studio sync/publish not performed; Apps Script remains out of scope.
 
 
-### Catalyst Desk follow-up — past-tense earnings declines (PR in progress)
+### Catalyst Desk follow-up — past-tense earnings declines (PR #149 MERGED — `771b0126ab900b3a31aa9fe0d6b8d0fc7a8c265d`)
 
 - Follow-up classifier audit found a wording gap after the earlier present-tense decline fix: common results headlines using past-tense forms such as `revenue declined`, `EPS fell`, `EBITDA contracted`, `PAT dropped`, or `net profit decreased` could remain EARNINGS/NEUTRAL or miss the earnings trigger.
 - Expanded the deterministic earnings/bearish vocabulary to recognize these past-tense decline forms for PAT, net profit, revenue, EPS, and EBITDA. Added regression cases for revenue declined, EPS fell, EBITDA contracted, PAT dropped, and net profit decreased; existing present-tense controls remain.
 - Scope is Catalyst Desk classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, or Fundamentals behavior changed. Apps Script and Google AI Studio sync/publish remain out of scope.
+
+
+### Catalyst Desk follow-up — cancellation wording coverage (PR in progress)
+- Post-merge classifier audit found that the cancellation outcome guard recognized adjective/participle forms such as cancelled/canceled, terminated, withdrawn and revoked, but missed common headline forms including "company cancels order" and the noun "cancellation of contract".
+- Narrow remediation expands only the cancellation phrase matcher and its explicit negation guard. Regression cases cover verb form, noun form, and a positive control where "no cancellation" must not be treated as an adverse outcome.
+- Scope is Catalyst Desk classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio limits, paper trading, or Fundamentals behavior changed. Apps Script and Google AI Studio sync/publish remain out of scope.
