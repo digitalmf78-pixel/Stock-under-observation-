@@ -298,7 +298,7 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
       assert.equal(defaultScanRes.status, 200);
 
       // Unauthenticated custom threshold scan is blocked with 401
-      const customScanBlocked = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=2&min60=1`);
+      const customScanBlocked = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=12&min60=6`);
       assert.equal(customScanBlocked.status, 401);
 
       // Unauthenticated refresh-fundamentals & advisor chat are blocked with 401
@@ -336,7 +336,11 @@ describe('Admin Auth, Cookie Containment & API Security Controls', () => {
       const loginJson = (await loginRes.json()) as { token?: string };
       assert.ok(loginJson.token);
 
-      const customScanAuthed = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=2&min60=1`, {
+      const invalidThresholds = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=2&min60=1`, {
+        headers: { Authorization: `Bearer ${loginJson.token}` },
+      });
+      assert.equal(invalidThresholds.status, 400);
+      const customScanAuthed = await fetch(`${baseUrl}/api/institutional-footprint/scan?min20=12&min60=6`, {
         headers: { Authorization: `Bearer ${loginJson.token}` },
       });
       assert.equal(customScanAuthed.status, 200);

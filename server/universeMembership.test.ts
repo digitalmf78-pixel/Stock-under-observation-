@@ -382,10 +382,10 @@ describe('universeMembership & Nifty 500 Swing Radar scoping', () => {
         },
       ],
     });
-    assert.ok(digest.mainSectionText.includes('RELIANCE [F&O]'));
+    assert.ok(digest.mainSectionText.includes('RELIANCE [F&amp;O]'));
     assert.ok(digest.mainSectionText.includes('[Expiry Week Guard: 16.57% Day 1-2 Fast-SL Risk]'));
     assert.ok(digest.eventRiskSectionText.includes('KPIL [N500-CASH]:'));
-    assert.ok(digest.eventRiskSectionText.includes('Result: Date Unavailable'));
+    assert.ok(digest.eventRiskSectionText.includes('रिज़ल्ट: तारीख उपलब्ध नहीं'));
   });
 
   it('surfaces [N500-CASH] SWING_LOW20_2BAR (+ div) as highest quality and caps [F&O] breakout/EMA44_RETEST/HID_BULL <= 50%', () => {
