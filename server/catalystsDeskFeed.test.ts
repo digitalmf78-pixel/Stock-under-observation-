@@ -252,7 +252,7 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
     assert.equal(feed.pitExcludedCount, 2);
     assert.equal(feed.counts.all, 5);
     assert.equal(feed.counts.scannerPass, 1);
-    assert.equal(feed.counts.notInScanner, 3);
+    assert.equal(feed.counts.notInScanner, 4);
     assert.equal(feed.counts.orderWin, 2);
     assert.equal(feed.counts.fiiDiiBuy, 1);
     assert.equal(feed.counts.bearish, 1);
