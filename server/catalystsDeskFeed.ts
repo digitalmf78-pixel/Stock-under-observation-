@@ -414,7 +414,7 @@ export function classifyCatalystCandidate(
     return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
   }
 
-  if (catHint === 'ORDER_WIN' || ORDER_WIN_RE.test(combinedText)) {
+  if (ORDER_WIN_RE.test(combinedText)) {
     return { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' };
   }
 
