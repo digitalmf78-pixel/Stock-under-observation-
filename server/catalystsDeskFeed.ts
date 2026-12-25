@@ -330,7 +330,7 @@ export function isSafeExternalBridgeUrl(urlStr: string | null | undefined): bool
     const host = u.hostname.toLowerCase();
     // Bridge endpoints must use a DNS hostname, not an IP literal. URL normalizes
     // shorthand/hex IPv4 forms, and isIP also catches IPv6 literals.
-    if (isIP(host.replace(/^\\[|\\]$/g, '')) !== 0 || u.username || u.password) {
+    if (isIP(host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host) !== 0 || u.username || u.password) {
       return false;
     }
     if (
