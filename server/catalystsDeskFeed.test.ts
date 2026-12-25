@@ -381,6 +381,56 @@ test('buildCatalystsDeskFeed fails closed on HTTP 502 bridge outage and never ma
 });
 
 
+test('buildCatalystsDeskFeed reports freshness independently for each local cache source', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+
+  try {
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        INFY: {
+          symbol: 'INFY',
+          fetchedAtUtc: '2026-12-20T11:00:00Z',
+          items: [{
+            headline: 'Infosys announces a new strategic partnership',
+            source: 'Moneycontrol',
+            dateIso: '2026-12-23',
+            url: 'https://example.com/infy',
+          }],
+        },
+      },
+    });
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-23T11:00:00Z',
+      items: [{
+        symbol: 'TCS',
+        exchange: 'NSE',
+        source: 'NSE_FILING',
+        verified: true,
+        headline: 'TCS announces a new dividend payout',
+        publishedAtUtc: '2026-12-23T10:00:00Z',
+      }],
+    });
+
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+
+    assert.equal(feed.freshness, 'CACHED_STALE');
+    assert.equal(feed.items.find((item) => item.symbol === 'INFY')?.freshness, 'CACHED_STALE');
+    assert.equal(feed.items.find((item) => item.symbol === 'TCS')?.freshness, 'EOD_FALLBACK');
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached freshness', async () => {
   clearCatalystBridgeCacheForTests();
   const rootDir = makeTmpWorkspace();
