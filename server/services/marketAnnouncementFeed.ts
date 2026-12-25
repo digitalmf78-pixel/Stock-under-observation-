@@ -829,10 +829,15 @@ export function normalizeBseAttachmentReference(raw: string): string | null {
   if (/^https?:\/\//i.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) {
     return normalizeOfficialBseAttachmentUrl(value);
   }
-  const relativePath = value.replace(/^\/+/, '');
+  const relativePath = value.replace(/^\\/+/, '');
   if (!relativePath || relativePath.includes('\\\\')) return null;
+  // BSE API values may already include the canonical attachment directory.
+  // Avoid prefixing that directory twice when resolving a relative reference.
+  const attachmentPath = /^xml-data\\/corpfiling\\/AttachLive\\//i.test(relativePath)
+    ? relativePath
+    : `xml-data/corpfiling/AttachLive/${relativePath}`;
   return normalizeOfficialBseAttachmentUrl(
-    `https://www.bseindia.com/xml-data/corpfiling/AttachLive/${relativePath}`
+    `https://www.bseindia.com/${attachmentPath}`
   );
 }
 
