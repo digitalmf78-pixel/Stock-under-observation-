@@ -4030,6 +4030,6 @@ Reviewed the current server/client sync contract after the isolated regression r
 
 - Read-only review found that both the Desk classifier and the upstream market-announcement classifier treated bare `letter of award` / `LOA` wording as sufficient order-win evidence. This could mislabel pending, awaited, expected, or not-yet-issued/received LOA status as a confirmed bullish award, including when an upstream cache supplies `categoryHint: ORDER_WIN`.
 - Narrow remediation removes standalone LOA wording as a positive trigger. Positive classification now requires an explicit action such as bags/wins/secures/receives/awards/issues an LOA, or an LOA explicitly issued/awarded to the company. A pending/awaited/expected/not-yet-issued or received LOA is neutral unless the same headline contains explicit confirmed-award evidence.
-- Regression cases cover pending LOA, awaiting LOA, expected LOA, not-yet-received LOA with an erroneous ORDER_WIN hint, plus positive controls for bagged/received LOA.
+- Regression cases cover pending LOA, awaits/awaiting LOA, expected LOA, not-yet-received LOA with an erroneous ORDER_WIN hint, plus positive controls for bagged/received LOA.
 - Scope: Catalyst Desk and its upstream market-announcement order-win classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, or Fundamentals changed. Apps Script and Google AI Studio remain untouched.
 - Status: source, tests, and ledger prepared on `fix/catalyst-loa-confirmed-award-evidence`; exact-head CI pending.
