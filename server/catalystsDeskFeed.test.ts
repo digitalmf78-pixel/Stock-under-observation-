@@ -296,6 +296,58 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
   }
 });
 
+test('classifyCatalystCandidate requires a confirmed award, not a bare work/purchase-order reference or L1 status', () => {
+  const nonWins = [
+    {
+      headline: 'Company reports its existing work order book is worth Rs 500 crore',
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company has pending purchase orders worth Rs 250 crore',
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company emerges as L1 bidder for a government tender',
+      categoryHint: 'ORDER_WIN',
+    },
+    {
+      headline: 'Company is the lowest bidder for a new project',
+    },
+  ];
+
+  for (const candidate of nonWins) {
+    assert.deepEqual(
+      classifyCatalystCandidate({
+        symbol: 'TENDERSTAGE',
+        source: 'News report',
+        sourceKind: 'NEWS_CACHE',
+        ...candidate,
+      }),
+      { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' },
+      candidate.headline
+    );
+  }
+
+  const confirmedAwards = [
+    'Company secures major work order worth Rs 300 crore',
+    'Company receives purchase order worth Rs 120 crore',
+    'Company wins work order after being selected as L1 bidder',
+  ];
+
+  for (const headline of confirmedAwards) {
+    assert.deepEqual(
+      classifyCatalystCandidate({
+        symbol: 'CONFIRMED',
+        headline,
+        source: 'NSE Filing',
+        sourceKind: 'MARKET_ANNOUNCEMENT',
+      }),
+      { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' },
+      headline
+    );
+  }
+});
+
 test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves publication time, and enforces PIT/source guards', async () => {
   clearCatalystBridgeCacheForTests();
   const rootDir = makeTmpWorkspace();
