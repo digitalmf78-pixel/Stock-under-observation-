@@ -374,6 +374,12 @@ export function classifyCatalystCandidate(
     return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
   }
 
+  // Regulatory/legal orders carrying adverse-risk language are not commercial order wins,
+  // even if an upstream classifier incorrectly labels them ORDER_WIN.
+  if (/\\b(?:order|ordered|orders)\\b/i.test(combinedText) && BEARISH_RE.test(combinedText)) {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+
   if (catHint === 'ORDER_WIN' || ORDER_WIN_RE.test(combinedText)) {
     return { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' };
   }
