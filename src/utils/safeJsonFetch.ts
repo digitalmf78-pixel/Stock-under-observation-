@@ -79,3 +79,32 @@ export function overviewRateLimitDelay(res: Response, attempt: number, now = Dat
   const fallback = Math.min(120_000, 15_000 * 2 ** Math.min(attempt, 3));
   return Math.max(fallback, Number.isNaN(fromHeader) ? 0 : fromHeader);
 }
+
+/** Only idempotent scanner reads may be replayed during pipeline startup. */
+export async function fetchScannerRead(url: string, signal?: AbortSignal, retryHtmlShell = false): Promise<Response> {
+  const delays = [2000, 5000, 10000, 20000, 30000];
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(url, { signal, cache: 'no-store' });
+    const warming = response.status === 503 &&
+      (await response.clone().json().catch(() => null))?.warmingUp === true;
+    const htmlShell = retryHtmlShell && response.ok && response.headers.get('content-type')?.includes('text/html');
+    if (!warming && !htmlShell) return response;
+    const delay = delays[attempt];
+    if (delay === undefined) {
+      if (warming) throw new Error('Scanner is still starting. Retry the report in a moment.');
+      return response;
+    }
+    signal?.throwIfAborted();
+    await new Promise<void>((resolve, reject) => {
+      const abort = () => {
+        clearTimeout(timer);
+        reject(signal?.reason);
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener('abort', abort);
+        resolve();
+      }, delay);
+      signal?.addEventListener('abort', abort, { once: true });
+    });
+  }
+}

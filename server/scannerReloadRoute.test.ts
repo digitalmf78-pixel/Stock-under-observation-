@@ -7,6 +7,7 @@ type ReloadDeps = NonNullable<CreateExpressAppOptions['reloadDependencies']>;
 
 function createDependencies(events: string[], overrides: Record<string, unknown> = {}): ReloadDeps {
   const base = {
+    syncGitHubBhavcopyArchiveToLocal: async () => { events.push('archive-read'); return { downloadedFiles: 1 }; },
     auditBhavcopyArchiveContinuity: (args: unknown) => {
       events.push('audit');
       return { validatedFileCount: 220, missingSessionCount: 0, invalidFileCount: 0 };
@@ -107,7 +108,7 @@ test('scanner reload preserves healthy-archive dependency order and reports disp
     assert.deepEqual(body.downloadedDates, ['2026-12-10']);
     assert.equal(body.bulkDeals30D, 2);
     assert.deepEqual(body.archivePersistence, { status: 'TRIGGERED', message: 'Workflow queued.' });
-    assert.deepEqual(events, ['audit', 'catchup', 'reload', 'snapshots', 'latest-ref', 'bulk-block', 'overview', 'archive-dispatch']);
+    assert.deepEqual(events, ['archive-read', 'audit', 'catchup', 'reload', 'snapshots', 'latest-ref', 'bulk-block', 'overview', 'archive-dispatch']);
   });
 });
 
@@ -130,8 +131,7 @@ test('scanner reload requests the 220-session backfill when archive continuity i
     const body = await response.json() as Record<string, unknown>;
     assert.deepEqual(body.downloadedDates, ['2026-01-01', '2026-12-10']);
     assert.equal(body.backfillMeetsMinSessions, true);
-    assert.equal(events[0], 'audit');
-    assert.equal(events[1], 'backfill');
+    assert.deepEqual(events.slice(0, 3), ['archive-read', 'audit', 'backfill']);
   });
 });
 
@@ -200,5 +200,36 @@ test('scanner reload merges date outcomes without duplicates and returns catch-u
     assert.equal(body.todayPublishedYet, false);
     assert.deepEqual(body.bhavcopyHealth, { dataContinuityStatus: 'INCOMPLETE', missingSessionCount: 2 });
     assert.equal(body.message, 'Catch-up complete. Historical backfill updated 1 date(s).');
+  });
+});
+
+test('a large local cache is stale if the expected EOD file is missing', async t => {
+  const { hasSufficientLocalBhavcopyCache } = await import('../server.ts');
+  const fs = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = await fs.mkdtemp(join(tmpdir(), 'scanner-archive-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T15:00:00Z') });
+  const dir = join(root, 'data/cache/delivery');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(join(dir, 'sec_bhavdata_full_22122026.csv'), '');
+  assert.equal(hasSufficientLocalBhavcopyCache(root, 1), false);
+  await fs.writeFile(join(dir, 'sec_bhavdata_full_23122026.csv'), '');
+  assert.equal(hasSufficientLocalBhavcopyCache(root, 1), true);
+});
+
+test('incomplete archive returns WAIT_FOR_DATA before computing a Radar verdict', async t => {
+  const { nsePipeline } = await import('./nsePipeline.ts');
+  t.mock.method(nsePipeline, 'getCachedBhavcopyAudit', () => ({
+    recentHistoryComplete: false, recentMissingSessionDates: ['2026-12-23'],
+  }));
+  await withReloadApp(createDependencies([]), denyAdmin, async base => {
+    const response = await fetch(base + '/api/swing-radar');
+    assert.equal(response.status, 409);
+    const result = await response.json();
+    assert.equal(result.status, 'WAIT_FOR_DATA');
+    assert.match(result.error, /2026-12-23/);
+    assert.equal(result.items, undefined);
   });
 });

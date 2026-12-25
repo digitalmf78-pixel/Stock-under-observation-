@@ -346,6 +346,7 @@ test('resolveBotScoringVerdict ensures bulk/block deals alone never trigger a BU
 });
 
 test('PIT window strictly honors past refIsoDate and excludes deals dated after refIsoDate (zero future leakage)', () => {
+  mock.timers.setTime(Date.parse('2026-12-24T08:00:00Z'));
   const deals: BulkBlockDealItem[] = [
     {
       date: '2026-10-25',

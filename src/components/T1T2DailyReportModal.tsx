@@ -1,5 +1,5 @@
 import { deliveryWindowText } from '../utils/screenerDisplay';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
   Download,
@@ -12,7 +12,7 @@ import type { T1T2DailyReportResponse } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { fetchScannerRead, parseJsonResponseSafe } from '../utils/safeJsonFetch';
 
 interface T1T2DailyReportModalProps {
   open: boolean;
@@ -40,7 +40,11 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
   const [tab, setTab] = useState<ReportTab>('TODAY_ALL');
   const [searchQ, setSearchQ] = useState('');
 
+  const activeRead = useRef<AbortController | null>(null);
   const loadReport = useCallback(async (withLive = true, forceRefresh = false) => {
+    activeRead.current?.abort();
+    const controller = new AbortController();
+    activeRead.current = controller;
     if (forceRefresh) setLiveRefreshing(true);
     else setLoading(true);
     setError(null);
@@ -49,9 +53,11 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
       if (withLive) qs.set('live', '1');
       const basePath = qs.toString() ? `/api/reports/t1-t2?${qs.toString()}` : '/api/reports/t1-t2';
       const { url, useAdminAuth } = buildAdminRefreshRequest(basePath, forceRefresh);
-      const fetcher = useAdminAuth ? authFetch : fetch;
-      const res = await fetcher(url);
+      const res = useAdminAuth
+        ? await authFetch(url, { signal: controller.signal })
+        : await fetchScannerRead(url, controller.signal);
       const json = await parseJsonResponseSafe<T1T2DailyReportResponse>(res);
+      if (controller.signal.aborted) return;
       setReport(json);
       // If the latest EOD has no verified candidates, surface the last saved
       // session instead of leaving the report on an empty Today tab.
@@ -65,10 +71,14 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
         return current;
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
+      setReport(null);
       setError((err as Error).message || 'Failed to load T1/T2 daily report');
     } finally {
-      setLoading(false);
-      setLiveRefreshing(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setLiveRefreshing(false);
+      }
     }
   }, []);
 
@@ -76,6 +86,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
     if (open) {
       void loadReport(true, false);
     }
+    return () => activeRead.current?.abort();
   }, [open, loadReport]);
 
   useEffect(() => {
@@ -174,10 +185,15 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
         </div>
 
         {/* Summary KPI Strip */}
+        {report?.recentHistoryComplete === false && (
+          <div role="status" className="p-3 text-sm text-amber-800 bg-amber-50">
+            WAIT_FOR_DATA · Current T1/T2 counts are unconfirmed. The report below uses the saved EOD session {report.todayDate}.
+          </div>
+        )}
         {report && (
           <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-slate-200 bg-white grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3 text-xs shrink-0">
             <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-md">
-              <div className="text-[11px] text-slate-500">Today ({report.todayDate})</div>
+              <div className="text-[11px] text-slate-500">{report.recentHistoryComplete === false ? 'Saved EOD' : 'Today'} ({report.todayDate})</div>
               <div className="font-mono font-bold text-slate-900 text-sm mt-0.5">
                 {report.counts.todayTotal} Stocks
               </div>
@@ -298,7 +314,7 @@ export const T1T2DailyReportModal: React.FC<T1T2DailyReportModalProps> = ({
               Building daily T1 &amp; T2 memory report (including all IPOs &amp; Yahoo live comparison)...
             </div>
           ) : error ? (
-            <div className="p-8 text-center text-xs text-rose-700 font-mono">{error}</div>
+            <div className="p-8 text-center text-xs text-rose-700 font-mono">{error} <button type="button" className="underline" onClick={() => void loadReport()}>Retry report</button></div>
           ) : filteredItems.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500">
               No stocks match the selected T1/T2 report filter.

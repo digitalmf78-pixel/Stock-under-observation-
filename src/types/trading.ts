@@ -2760,6 +2760,7 @@ export interface T1T2DailyReportItem {
 }
 
 export interface T1T2DailyReportResponse {
+  recentHistoryComplete?: boolean;
   todayDate: string;
   yesterdayDate: string | null;
   memorizedDates: string[];

@@ -38,8 +38,8 @@ import type {
 } from '../types/trading';
 import type { ChartTradePlanOverride } from '../utils/bhavcopyChartData';
 import { executePaperBuy } from '../utils/paperTradeClient';
-import { authFetch } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
+import { fetchScannerRead, parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { evaluatePriceAlerts } from '../utils/priceAlerts';
 import { APP_LANGUAGE_OPTIONS, useAppLanguage } from '../utils/appLanguage';
 import {
@@ -112,8 +112,12 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
   }, [searchQuery]);
 
   const generation = useRef(0);
+  const radarRead = useRef<AbortController | null>(null);
   const fetchRadarData = async (forceRefresh = false) => {
     const request = ++generation.current;
+    radarRead.current?.abort();
+    const controller = new AbortController();
+    radarRead.current = controller;
     setLiveLoading(false);
     setLiveQuotes({});
     setLiveCheckedAt(null);
@@ -132,22 +136,17 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
       params.set('capital', String(portfolioCapital));
       params.set('riskPct', String(riskPct));
       params.set('limit', '60');
-      if (forceRefresh) params.set('refresh', '1');
-
-      const url = `/api/swing-radar?${params.toString()}`;
-      let res = await fetch(url);
-      // Studio may serve its HTML shell while the API starts. Retry ordinary reads only.
-      for (const delay of [2000, 5000, 10000]) {
-        if (forceRefresh || !res.ok || !res.headers.get('content-type')?.includes('text/html')) break;
-        if (request !== generation.current) return;
-        await new Promise(resolve => setTimeout(resolve, delay));
-        if (request !== generation.current) return;
-        res = await fetch(url, { cache: 'no-store' });
-      }
+      const { url, useAdminAuth } = buildAdminRefreshRequest(`/api/swing-radar?${params.toString()}`, forceRefresh);
+      const res = useAdminAuth
+        ? await authFetch(url, { signal: controller.signal })
+        : await fetchScannerRead(url, controller.signal, true);
       const json = await parseJsonResponseSafe<SwingRadarSummary>(res);
       if (request === generation.current) setData(json);
     } catch (err) {
-      if (request === generation.current) setError((err as Error).message || 'Failed to load Swing Radar data');
+      if (request === generation.current) {
+        setData(null);
+        setError((err as Error).message || 'Failed to load Swing Radar data');
+      }
     } finally {
       if (request === generation.current) setLoading(false);
     }
@@ -155,7 +154,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
 
   useEffect(() => {
     void fetchRadarData();
-    return () => { generation.current++; };
+    return () => { generation.current++; radarRead.current?.abort(); };
   }, [capFilter, setupFilter, stanceFilter, valuationFilter, rrgQuadrantFilter, segmentFilter, weekendCatalystOnly, debouncedSearchQuery, portfolioCapital, riskPct]);
 
   const applyCustomCapital = () => {
@@ -1063,7 +1062,7 @@ export const SwingRadarView: React.FC<SwingRadarViewProps> = ({
           <div className="font-semibold">{ui.unableToLoad}</div>
           <div className="text-xs text-rose-600 mt-1">{error}</div>
           <button
-            onClick={() => void fetchRadarData(true)}
+            onClick={() => void fetchRadarData()}
             className="mt-4 px-4 py-1.5 text-xs font-medium text-white bg-rose-600 rounded-md hover:bg-rose-700"
           >
             {ui.retry}

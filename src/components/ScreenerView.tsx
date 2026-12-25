@@ -24,7 +24,7 @@ import type {
 import { getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
 import { evaluateQuoteFreshness } from '../utils/quoteFreshness';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
-import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { fetchScannerRead, parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { deriveStockActionPlan } from '../utils/stockActionPlan';
 import {
   deliveryWindowText,
@@ -211,9 +211,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         if (upcomingResultsOnly) {
           params.set('upcomingResults', '1');
         }
-        const res = await fetch(`/api/screener?${params.toString()}`, {
-          signal: controller.signal,
-        });
+        const res = await fetchScannerRead(`/api/screener?${params.toString()}`, controller.signal);
         const json = await parseJsonResponseSafe<{
           rows?: ScreenerRow[];
           total?: number;
@@ -686,6 +684,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
     return 'bg-slate-100 text-slate-600 border-slate-200';
   };
 
+  const countAvailable = Boolean(latestDate) && !archiveWarning && !error && !loading;
   const emptyMessage = archiveWarning
     ? 'Refresh after the missing Bhavcopy sessions are restored.'
     : ['T1_T2', 'TIER_1_READY', 'TIER_2_ACCUMULATION'].includes(swingTier)
@@ -731,7 +730,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
               }`}
             >
               <span>
-                {total.toLocaleString()} stocks · EOD {latestDate || '—'}
+                {countAvailable ? total.toLocaleString() + ' stocks' : 'Stock count pending'} · EOD {latestDate || '—'}
               </span>
               {loading ? (
                 <span className="text-blue-700 font-medium">· Syncing</span>
@@ -2718,8 +2717,7 @@ export const ScreenerView: React.FC<ScreenerViewProps> = ({
         {/* Pagination */}
         <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
           <span className="font-mono">
-            Showing {total === 0 ? 0 : offset + 1}–{Math.min(offset + limit, total)} of{' '}
-            {total.toLocaleString()}
+            {countAvailable ? `Showing ${total === 0 ? 0 : offset + 1}–${Math.min(offset + limit, total)} of ${total.toLocaleString()}` : 'Count unavailable'}
           </span>
           <div className="flex items-center gap-2">
             <button

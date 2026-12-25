@@ -218,7 +218,7 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
     assert.equal(callCount, 4);
   });
 
-  it('enforces configurable per-symbol cooldown (default 120 minutes) including across restarts', async () => {
+  it('enforces configurable per-symbol cooldown (default 120 minutes) including across restarts', async t => {
     process.env.TELEGRAM_BOT_TOKEN = 'test_token';
     process.env.TELEGRAM_CHAT_ID = 'test_chat';
     assert.equal(getTelegramSymbolCooldownMinutes(), 120);
@@ -253,6 +253,7 @@ describe('Telegram Alert Noise Controls, Dedup, Cooldown & Mode Gating', () => {
     assert.equal(withinCooldown, false);
     assert.equal(callCount, 1);
 
+    t.mock.timers.enable({ apis: ['Date'], now: t0 + 119 * 60_000 });
     // Reload from disk to confirm cooldown survives restarts
     reloadTelegramAlertsStateFromDiskForTesting();
     const withinCooldownAfterRestart = await sendCriticalTelegramAlert({
