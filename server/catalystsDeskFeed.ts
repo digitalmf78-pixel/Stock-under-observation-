@@ -366,12 +366,6 @@ export function classifyCatalystCandidate(
   const catHint = String(candidate.categoryHint || '').trim().toUpperCase();
   const sentHint = String(candidate.sentimentHint || '').trim().toUpperCase();
 
-  // A reported order book / pending-order balance is not itself a newly won order.
-  // Do not let a broad upstream ORDER_WIN hint promote an existing backlog snapshot.
-  if (ORDER_BOOK_STATUS_RE.test(combinedText) && !ORDER_WIN_RE.test(combinedText)) {
-    return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
-  }
-
   // A cancelled/terminated order must not be promoted to a bullish win, even
   // when an upstream category hint still says ORDER_WIN.
   if (hasCancelledOrderOutcome(combinedText)) {
@@ -387,6 +381,12 @@ export function classifyCatalystCandidate(
   // even if an upstream classifier incorrectly labels them ORDER_WIN.
   if (/\b(?:order|ordered|orders)\b/i.test(combinedText) && BEARISH_RE.test(combinedText)) {
     return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+
+  // A reported order book / pending-order balance is not itself a newly won order.
+  // Do not let a broad upstream ORDER_WIN hint promote an existing backlog snapshot.
+  if (ORDER_BOOK_STATUS_RE.test(combinedText) && !ORDER_WIN_RE.test(combinedText)) {
+    return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
   }
 
   if (catHint === 'ORDER_WIN' || ORDER_WIN_RE.test(combinedText)) {
