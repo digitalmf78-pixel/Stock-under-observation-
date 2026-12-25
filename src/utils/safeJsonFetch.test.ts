@@ -108,3 +108,16 @@ it('overview throttling respects both Retry-After formats and backs off when the
   assert.equal(overviewRateLimitDelay(limited('invalid'), 10, now), 120_000);
   assert.equal(overviewRateLimitDelay(new Response(null, { status: 503 }), 0, now), null);
 });
+
+it('retries a warming scanner read, but returns unrelated 503 errors immediately', async t => {
+  const { fetchScannerRead } = await import('./safeJsonFetch.ts');
+  const replies = [
+    Response.json({ warmingUp: true }, { status: 503 }),
+    Response.json({ total: 3 }),
+    Response.json({ error: 'Unavailable' }, { status: 503 }),
+  ];
+  const read = t.mock.method(globalThis, 'fetch', async () => replies.shift()!);
+  assert.equal((await (await fetchScannerRead('/api/screener')).json()).total, 3);
+  assert.equal((await fetchScannerRead('/api/screener')).status, 503);
+  assert.equal(read.mock.callCount(), 3);
+});

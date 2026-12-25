@@ -334,7 +334,9 @@ export function deriveStockActionPlan(
     } else if (!isValidLongRiskPlan({ refPrice, stopLoss, targetPrice })) {
       stanceReason = 'Valid entry, stop-loss below entry, and target above entry are required';
     } else if (summary.liquidityPass === false) {
-      stanceReason = 'Turnover below minimum liquidity threshold';
+      stanceReason = summary.liquidityTier === 'WAIT_FOR_DATA'
+        ? 'WAIT_FOR_DATA · Liquidity cannot be verified for this session'
+        : 'Turnover below minimum liquidity threshold';
     } else if (summary.uTurnStatus === 'BROKEN_DOWN') {
       stanceReason = 'U-Turn support broken below stop-loss';
     } else if ((summary.fundamentalFailCount ?? 0) >= 3) {

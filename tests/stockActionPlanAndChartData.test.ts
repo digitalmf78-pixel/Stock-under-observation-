@@ -737,3 +737,9 @@ describe('BhavcopyCandlestickChart component output', () => {
   });
 });
 
+
+it('keeps liquidity blocked but distinguishes missing history from measured low turnover', () => {
+  const waiting = makeBaseRow({ liquidityPass: false, liquidityTier: 'WAIT_FOR_DATA', avgTurnover20DCr: 109.60 });
+  assert.match(deriveStockActionPlan(waiting).stanceReason, /WAIT_FOR_DATA/);
+  assert.match(deriveStockActionPlan({ ...waiting, liquidityTier: 'BELOW_MIN', avgTurnover20DCr: 2 }).stanceReason, /below minimum/);
+});

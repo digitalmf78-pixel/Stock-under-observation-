@@ -76,6 +76,11 @@ function cleanSkipReason(code: string, lang: DecisionBriefLanguage): string {
       hi: 'कीमत शॉर्ट-टर्म औसत से काफी दूर भाग चुकी है (चेज़ जोखिम)',
       en: 'price has already run too far above its short-term average (chase risk)',
     },
+    LIQUIDITY_WAIT_FOR_DATA: {
+      hinglish: 'is session ki liquidity verify karne ke liye data adhura hai',
+      hi: 'इस सत्र की लिक्विडिटी सत्यापित करने के लिए डेटा अधूरा है',
+      en: 'liquidity is unverified for this session',
+    },
     BELOW_MIN_LIQUIDITY: {
       hinglish: 'daily trading turnover minimum threshold se kam hai (low liquidity)',
       hi: 'दैनिक ट्रेडिंग टर्नओवर न्यूनतम सीमा से कम है (कम लिक्विडिटी)',
@@ -151,9 +156,9 @@ export function buildStockDecisionBrief(
   const latestSignal = signals && signals.length > 0 ? signals[0] : null;
   const skipReasonsRaw = Array.from(
     new Set([
-      ...(latestSignal?.skipReasons ?? []),
+      ...(latestSignal?.skipReasons ?? []).filter(reason => !(summary.liquidityTier === 'WAIT_FOR_DATA' && reason.toUpperCase() === 'BELOW_MIN_LIQUIDITY')),
       ...(summary.isT2tSeries ? ['T2T_MANDATORY'] : []),
-      ...(summary.liquidityPass === false ? ['BELOW_MIN_LIQUIDITY'] : []),
+      ...(summary.liquidityPass === false ? [summary.liquidityTier === 'WAIT_FOR_DATA' ? 'LIQUIDITY_WAIT_FOR_DATA' : 'BELOW_MIN_LIQUIDITY'] : []),
       ...(isOverextended ? ['OVEREXTENDED_CHASE'] : []),
     ])
   );

@@ -23,6 +23,9 @@ import {
   ensureLiveFundamentalsForSymbol,
   fetchNseBhavcopyForDate,
   getCollectionJobStatus,
+  loadNseTradingCalendar,
+  parseBhavcopyFilenameDate,
+  resolveLatestExpectedEodDate,
   refreshFundamentalsBatch,
   saveSymbolFundamentalsToCache,
   startFullFundamentalCollection,
@@ -901,6 +904,7 @@ async function gatherActiveShortlistForAnnouncements() {
 }
 
 export interface ScannerReloadDependencies {
+  syncGitHubBhavcopyArchiveToLocal: typeof syncGitHubBhavcopyArchiveToLocal;
   auditBhavcopyArchiveContinuity: typeof auditBhavcopyArchiveContinuity;
   backfillNseBhavcopiesToMinSessions: typeof backfillNseBhavcopiesToMinSessions;
   syncLatestBhavcopiesCatchup: typeof syncLatestBhavcopiesCatchup;
@@ -935,8 +939,12 @@ function countLocalBhavcopyCsvFiles(rootDir: string): number {
   }
 }
 
-function hasSufficientLocalBhavcopyCache(rootDir: string, minLocalFiles = 180): boolean {
-  return countLocalBhavcopyCsvFiles(rootDir) >= minLocalFiles;
+export function hasSufficientLocalBhavcopyCache(rootDir: string, minLocalFiles = 180): boolean {
+  const dir = path.join(rootDir, 'data', 'cache', 'delivery');
+  if (!fs.existsSync(dir)) return false;
+  const dates = new Set(fs.readdirSync(dir).map(parseBhavcopyFilenameDate).filter((d): d is string => d !== null));
+  const expected = resolveLatestExpectedEodDate(loadNseTradingCalendar(rootDir), dates);
+  return dates.size >= minLocalFiles && dates.has(expected);
 }
 
 export async function createExpressApp(
@@ -944,6 +952,7 @@ export async function createExpressApp(
 ): Promise<express.Express> {
   const app = express();
   const reloadDependencies: ScannerReloadDependencies = {
+    syncGitHubBhavcopyArchiveToLocal,
     auditBhavcopyArchiveContinuity,
     backfillNseBhavcopiesToMinSessions,
     syncLatestBhavcopiesCatchup,
@@ -1150,7 +1159,7 @@ export async function createExpressApp(
     // Ensure initial requests kick off warmup cleanly once and fail fast with 503 warmingUp
     // instead of hanging browser connections during cold starts.
     app.use('/api', async (req, res, next) => {
-      if (req.path === '/health' || req.path.startsWith('/auth/')) {
+      if (req.path === '/health' || req.path.startsWith('/auth/') || (req.method === 'POST' && req.path === '/risk/calculate')) {
         return next();
       }
       if (nsePipeline.isLoaded()) {
@@ -1452,6 +1461,15 @@ export async function createExpressApp(
   // Phase 3: Unified "My Swing Radar" (Market Regime + Geopolitical Matrix + Strong Fundamental Gate + 3 Setups + Trade Plans)
   app.get('/api/swing-radar', adminAuth.requireAdminOnRefresh, async (req, res) => {
     try {
+      const audit = nsePipeline.getCachedBhavcopyAudit();
+      if (!audit?.recentHistoryComplete) {
+        const missing = audit?.recentMissingSessionDates.join(', ');
+        return res.status(409).json({
+          status: 'WAIT_FOR_DATA',
+          error: 'WAIT_FOR_DATA · Radar setups are unavailable until recent Bhavcopy history is complete.' +
+            (missing ? ' Missing sessions: ' + missing : ''),
+        });
+      }
       const cap = typeof req.query.cap === 'string' ? req.query.cap.toUpperCase() : 'ALL';
       const setup = typeof req.query.setup === 'string' ? req.query.setup.toUpperCase() : 'ALL';
       const stance = typeof req.query.stance === 'string' ? req.query.stance.toUpperCase() : 'ALL';
@@ -3715,6 +3733,7 @@ export async function createExpressApp(
   // 1-Click Full Scanner Reload: Audit/repair missing & invalid Bhavcopies + Catch up 30D + Sync Bulk/Block + Recompute Pipeline
   app.post('/api/scanner/reload-all', reloadAdminAuth, async (_req, res) => {
     try {
+      const archiveRead = await reloadDependencies.syncGitHubBhavcopyArchiveToLocal({ rootDir: options.rootDir ?? process.cwd() });
       const preAudit = reloadDependencies.auditBhavcopyArchiveContinuity({ minSessions: 200, useValidationCache: false });
       let backfilledDates: string[] = [];
       let backfilledRepairedDates: string[] = [];
@@ -3769,6 +3788,7 @@ export async function createExpressApp(
         bhavcopyHealth: overview.bhavcopyHealth,
         bulkDeals30D: bulkStore.deals.length,
         message: [catchup.message, backfillMessage].filter(Boolean).join(' '),
+        archiveRead,
         archivePersistence: await reloadDependencies.dispatchBhavcopyArchiveWorkflow(),
       });
     } catch (err) {
@@ -4020,7 +4040,7 @@ export async function createExpressApp(
       const includeLive = req.query.live === '1' || req.query.live === 'true';
       const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
       const report = await buildT1T2DailyReport({ includeLive, forceRefresh });
-      return res.json(report);
+      return res.json({ ...report, recentHistoryComplete: nsePipeline.isRecentHistoryComplete() });
     } catch (err) {
       return res.status(500).json({ error: (err as Error).message });
     }
@@ -4361,6 +4381,10 @@ export async function startServer() {
           const postGithubSync = preLoadGithubSyncRan
             ? { downloadedFiles: 0 }
             : await syncGitHubBhavcopyArchiveToLocal({ rootDir });
+          if (postGithubSync.downloadedFiles > 0) {
+            await nsePipeline.reloadAsync();
+            syncT1T2DailySnapshots();
+          }
           const preAudit = await auditBhavcopyArchiveContinuityAsync({
             minSessions: 200,
             useValidationCache: true,
@@ -4400,6 +4424,7 @@ export async function startServer() {
           const needsReload =
             !nsePipeline.isLoaded() ||
             !nsePipeline.isRecentHistoryComplete() ||
+            backfilledCount > 0 ||
             hasNewerSessionDownloaded ||
             catchup.repairedDates.length > 0;
 
