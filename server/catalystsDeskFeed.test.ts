@@ -12,6 +12,7 @@ import {
   extractStrictIsoDate,
   extractPublishedAtDateTime,
   isSafeExternalBridgeUrl,
+  matchesFilterType,
   normalizeFilterType,
   normalizeWindowDays,
 } from './catalystsDeskFeed.ts';
@@ -131,7 +132,58 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
       buySell: 'SELL',
       clientName: 'ALPHA TRADERS',
     }),
-    { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'BEARISH' }
+    { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'ORDINARYBUY',
+      headline: 'BULK BUY: ALPHA TRADERS',
+      source: 'NSE BULK Deal',
+      sourceKind: 'BULK_BLOCK_DEAL',
+      buySell: 'BUY',
+      clientName: 'ALPHA TRADERS',
+    }),
+    { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'BANKNAME',
+      headline: 'BLOCK BUY: BANK XYZ LIMITED',
+      source: 'NSE BLOCK Deal',
+      sourceKind: 'BULK_BLOCK_DEAL',
+      buySell: 'BUY',
+      clientName: 'BANK XYZ LIMITED',
+    }),
+    { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'KNOWNBANK',
+      headline: 'BLOCK BUY: HDFC BANK LIMITED',
+      source: 'NSE BLOCK Deal',
+      sourceKind: 'BULK_BLOCK_DEAL',
+      buySell: 'BUY',
+      clientName: 'HDFC BANK LIMITED',
+    }),
+    { catalystType: 'FII_DII_BUY', sentiment: 'BULLISH' }
+  );
+
+  assert.equal(
+    matchesFilterType(
+      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' },
+      'BEARISH_NEWS'
+    ),
+    false
+  );
+  assert.equal(
+    matchesFilterType(
+      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' },
+      'BULLISH_NEWS'
+    ),
+    false
   );
 
   assert.deepEqual(

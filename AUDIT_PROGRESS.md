@@ -3906,9 +3906,19 @@ Reviewed the current server/client sync contract after the isolated regression r
 - This is Catalyst Desk classification only. It does not change scanner selection, scores, technical filters, stop-loss/risk, portfolio, paper trading, or Fundamentals.
 
 
-### Catalyst Desk follow-up — classify declining revenue, EPS and EBITDA results as bearish (PR #147 in progress)
+### Catalyst Desk follow-up — classify declining revenue, EPS and EBITDA results as bearish (PR #147 MERGED)
 
 - Audit found that earnings headlines with revenue falls/drops, EPS falls, or EBITDA drops could be classified as EARNINGS/NEUTRAL because the earnings trigger did not consistently include those decline phrases and the bearish vocabulary omitted them.
 - Narrow fix expands earnings recognition for revenue/EPS/EBITDA decline wording and adds matching bearish terms so these results are labelled EARNINGS/BEARISH.
 - Regression cases cover revenue declines, EPS falls and EBITDA drops. No scanner entry/exit rules, scores, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, or Fundamentals are changed.
 - PR #146 adverse regulatory-order classifier fix is merged to main at `2293f1120625b21ab025488fd33791b0b48fdb95`; exact-head Typecheck, Lint, Unit/Regression Tests, Build, production runner check and Module 12 Frozen Replay passed. Google AI Studio sync/publish was not performed.
+- PR #147 squash-merged to main at `e0a3c6ee9c2028724addb980fea96ce5546504eb` after exact-head Typecheck, Lint, Unit/Regression Tests, Build, production runner check and Module 12 Frozen Replay all passed. Google AI Studio sync/publish was not performed.
+
+
+
+### Catalyst Desk follow-up — bulk/block deal direction is not company-news sentiment (PR in progress)
+
+- Audit confirmed that the feed treated every ordinary BUY as BULLISH and every SELL as BEARISH. The UI displays this sentiment and the BULLISH_NEWS / BEARISH_NEWS filters consume it, so transaction direction could be mistaken for positive/negative company news.
+- Narrow correction: only a BUY by a recognized institutional buyer remains FII_DII_BUY / BULLISH. Ordinary BUY, SELL and unknown deal-side rows remain BULK_BLOCK_DEAL / NEUTRAL; the actual BUY/SELL direction and client remain visible in deal metadata/headline.
+- Removed the overly broad standalone `bank` token from institutional matching and replaced it with explicit named bank entities. Added regression cases for ordinary BUY, SELL, generic “BANK XYZ” (must not match), named HDFC Bank (recognized), and exclusion from bullish/bearish news filters.
+- This changes only Catalyst Desk deal classification and sentiment labels. It does not alter deal records, scanner selection, T1/T2/T3, Delivery A/B, scoring, stop-loss/risk, portfolio limits, paper trading, or Fundamentals. Google AI Studio sync/publish not performed; Apps Script remains out of scope.
