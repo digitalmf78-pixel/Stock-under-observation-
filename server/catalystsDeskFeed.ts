@@ -182,6 +182,9 @@ const ORDER_WIN_RE =
 const CANCELLED_ORDER_OUTCOME_RE =
   /\b(?:order|contract|deal|loa|tender)\b.{0,60}\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b|\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b.{0,60}\b(?:order|contract|deal|loa|tender)\b/i;
 
+const NEGATED_ORDER_WIN_RE =
+  /\b(?:failed?|fails?|unable)\s+to\s+(?:win|secure|bag|receive|get)\s+(?:an?\s+)?(?:order|contract|tender|loa)\b|\b(?:did|does|do)\s+not\s+(?:win|secure|bag|receive|get)\s+(?:an?\s+)?(?:order|contract|tender|loa)\b|\bno\s+(?:(?:new|major|any|the)\s+)?(?:order|contract|tender|loa)\s+(?:win|award|awarded|secured|received|bagged)\b|\b(?:order|contract|tender|loa)\s+(?:was|is|has been)\s+not\s+(?:awarded|won|secured|received)\b|\b(?:bid|tender)\s+(?:was\s+)?(?:rejected|lost|unsuccessful)\b/i;
+
 function hasCancelledOrderOutcome(text: string): boolean {
   const clauses = String(text || '').split(/[;|.!?,]+|\s+(?:but|however|although|though|while|whereas|despite)\s+/i);
   return clauses.some((clause) => {
@@ -330,6 +333,11 @@ export function classifyCatalystCandidate(
   // A cancelled/terminated order must not be promoted to a bullish win, even
   // when an upstream category hint still says ORDER_WIN.
   if (hasCancelledOrderOutcome(combinedText)) {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+
+  // Do not trust an upstream ORDER_WIN hint when the headline says the bid/order was not won.
+  if (NEGATED_ORDER_WIN_RE.test(combinedText)) {
     return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
   }
 
