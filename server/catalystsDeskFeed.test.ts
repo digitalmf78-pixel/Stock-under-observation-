@@ -643,6 +643,22 @@ test('buildCatalystsDeskFeed preserves official exchange filing provenance from 
               dateIso: '2026-12-23',
               url: 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/media.pdf',
             },
+            {
+              headline: 'Official NSE filing with provenance metadata',
+              source: 'NSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://www.nseindia.com/corporates/announcements/official.pdf',
+            },
+            {
+              headline: 'Spoofed NSE filing URL must not be upgraded',
+              source: 'NSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://example.com/not-an-nse-filing.pdf',
+            },
           ],
         },
       },
@@ -676,6 +692,14 @@ test('buildCatalystsDeskFeed preserves official exchange filing provenance from 
     );
     assert.equal(
       verificationFor('Explicit secondary media status must not be upgraded'),
+      'MEDIA_REPORT'
+    );
+    assert.equal(
+      verificationFor('Official NSE filing with provenance metadata'),
+      'EXCHANGE_VERIFIED'
+    );
+    assert.equal(
+      verificationFor('Spoofed NSE filing URL must not be upgraded'),
       'MEDIA_REPORT'
     );
   } finally {
