@@ -3890,11 +3890,17 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Scope: Catalyst Desk display/freshness only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, SL/risk formulas, portfolio limits, paper trading, or Fundamentals changed. Apps Script remains out of scope.
 
 
-### Catalyst Desk follow-up — preserve similar news and show publication time (PR pending)
+### Catalyst Desk follow-up — preserve similar news and show publication time (PR #145 merged)
 
 - User decision (2026-12-25): do not hide duplicate/similar headlines. Keep each source row visible and mark likely same-symbol syndicated/updated headlines with a **SIMILAR NEWS** label.
-- Existing Catalyst Desk exact-date + normalized-title dedupe was dropping rows. Proposed replacement retains every row, gives each row a unique UI key, and marks likely similar same-symbol headlines using the shared headline similarity matcher with a maximum two-day publication-date gap. Cross-symbol matches are not grouped to avoid falsely merging unrelated company news.
-- Feed response carries a normalized publication timestamp when the source provides a clock time. Stock-news cache now prefers publishedAtUtc/publishedAt over date-only dateIso. UI formats timestamps in Asia/Kolkata (IST); when a source only provides a date, UI explicitly says time unavailable rather than inventing a time.
-- Adds regression coverage that two differently punctuated same-symbol headlines both remain visible, both receive the similar-news marker, IDs remain unique, and an exchange/RSS timestamp is preserved.
-- PR #144 freshness-per-local-source fix is merged to main at bea30bdf37d2109ba301be38c6b662985a61ab74.
-- Current implementation branch: fix/catalyst-similar-news-visible-datetime. Awaiting full CI/typecheck/build/unit tests and Module 12 Frozen Replay before merge. No scanner rules, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio limits, paper trading, or Fundamentals behavior changed. Apps Script remains out of scope.
+- Implementation merged to main in PR #145 at `3db69e97ae82617337620dcaa88ead76d0e870e7`. All rows are retained, unique row IDs are assigned, and likely similar same-symbol headlines are marked using the shared matcher with a maximum two-day publication-date gap. Cross-symbol matches are not grouped.
+- Feed carries a normalized publication timestamp when the source provides a clock time. Stock-news cache prefers publishedAtUtc/publishedAt over date-only dateIso. UI formats timestamps in Asia/Kolkata (IST); date-only records explicitly say time unavailable.
+- Regression coverage verifies similar rows remain visible, both receive the marker, IDs are unique, and source publication timestamps are preserved. Exact-head CI, typecheck, lint, unit/regression tests, build, production runner check, focused audit, and Module 12 Frozen Replay all passed.
+- Google AI Studio sync/publish was not performed. Scanner rules, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio limits, paper trading, and Fundamentals were not changed. Apps Script remains out of scope.
+
+### Catalyst Desk follow-up — adverse regulatory orders must not be classified as bullish order wins (audit finding; PR in progress)
+
+- Audit found a classifier precedence gap: a headline such as “Company receives SEBI order imposing Rs 5 crore penalty” can match the commercial ORDER_WIN phrase before the general bearish-risk classifier, and an upstream ORDER_WIN hint can reinforce the false bullish label.
+- Narrow remediation: when an order-related headline also contains the existing adverse-risk vocabulary (e.g. SEBI order, penalty, fine, show-cause notice), classify it as NEWS_NEG/BEARISH before evaluating positive ORDER_WIN hints.
+- Added a regression case with an explicit upstream ORDER_WIN hint to prove that an adverse regulatory order cannot be promoted to bullish. Existing cancelled-order, negated-order, and positive-order controls remain in the suite.
+- This is Catalyst Desk classification only. It does not change scanner selection, scores, technical filters, stop-loss/risk, portfolio, paper trading, or Fundamentals.
