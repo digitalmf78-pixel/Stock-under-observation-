@@ -175,6 +175,7 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
           companyName: 'Scanner Pass Co',
           exchange: 'NSE',
           source: 'NSE_FILING',
+          verified: true,
           headline: 'Penalty imposed by regulatory authority — show cause notice',
           publishedAtUtc: '2026-12-23T08:00:00Z',
           category: 'RISK_ALERT',
@@ -253,6 +254,10 @@ test('buildCatalystsDeskFeed enforces deduplication, strict PIT guard, offline S
     assert.ok(feed.items.some((it) => it.symbol === 'NONSCAN' && it.scannerStatus === 'NOT_IN_SCANNER'));
     assert.ok(feed.items.some((it) => it.symbol === 'PASSCO' && it.scannerStatus === 'SCANNER_PASS'));
     assert.ok(feed.items.some((it) => it.symbol === 'RELIANCE' && it.sourceKind === 'OFFLINE_ANNOUNCEMENT'));
+    assert.equal(feed.items.find((it) => it.symbol === 'NONSCAN')?.sourceVerification, 'MEDIA_REPORT');
+    assert.equal(feed.items.find((it) => it.symbol === 'PASSCO')?.sourceVerification, 'EXCHANGE_VERIFIED');
+    assert.equal(feed.items.find((it) => it.symbol === 'RELIANCE')?.sourceVerification, 'STAGING_HASH_VERIFIED');
+    assert.equal(feed.items.find((it) => it.symbol === 'SYRMA')?.sourceVerification, 'DEAL_DATA');
 
     // Tampered SHA-256 offline announcements must be ignored fail-closed
     writeJson(path.join(rootDir, 'data/staging/offline_announcements_import.json'), {
