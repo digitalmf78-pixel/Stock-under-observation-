@@ -104,7 +104,7 @@ export interface CatalystDeskResponse {
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
     bridgeItems: number;
-    bridgeStatus: 'UNCONFIGURED' | 'OK' | 'CACHE_HIT' | 'NETWORK_BLOCKED_502' | 'FETCH_FAILED';
+    bridgeStatus: 'UNCONFIGURED' | 'OK' | 'CACHE_HIT' | 'STALE_PAYLOAD' | 'NETWORK_BLOCKED_502' | 'FETCH_FAILED';
     cacheLatestUtc: string | null;
   };
   items: CatalystDeskItem[];
@@ -159,6 +159,8 @@ const HINGLISH_DESK_NOTE =
 
 const BRIDGE_CACHE_TTL_MS = 5 * 60_000;
 const BRIDGE_TIMEOUT_MS = 3500;
+const MAX_LIVE_BRIDGE_PAYLOAD_AGE_MS = 24 * 60 * 60_000;
+const MAX_FUTURE_BRIDGE_CLOCK_SKEW_MS = 5 * 60_000;
 let cachedBridge: { url: string; fetchedAtMs: number; items: RawCatalystCandidate[] } | null = null;
 
 const INSTITUTIONAL_BUYER_RE =
@@ -456,16 +458,32 @@ async function fetchBridgeCandidates(params: {
       return { status: 'FETCH_FAILED', items: [] };
     }
     const payload = (await res.json()) as unknown;
+    const payloadRecord = payload && typeof payload === 'object' && !Array.isArray(payload)
+      ? payload as Record<string, unknown>
+      : null;
     const rawList = Array.isArray(payload)
       ? payload
-      : payload && typeof payload === 'object' && Array.isArray((payload as { items?: unknown }).items)
-        ? (payload as { items: unknown[] }).items
-        : payload && typeof payload === 'object' && Array.isArray((payload as { rows?: unknown }).rows)
-          ? (payload as { rows: unknown[] }).rows
+      : payloadRecord && Array.isArray(payloadRecord.items)
+        ? payloadRecord.items
+        : payloadRecord && Array.isArray(payloadRecord.rows)
+          ? payloadRecord.rows
           : null;
     if (!rawList) {
       return { status: 'FETCH_FAILED', items: [] };
     }
+
+    // HTTP 200 only proves that the endpoint responded. Treat the payload as LIVE
+    // only when the bridge itself declares LIVE and supplies a recent generation time.
+    const generatedAtRaw = typeof payloadRecord?.generatedAtUtc === 'string'
+      ? payloadRecord.generatedAtUtc
+      : '';
+    const generatedAtMs = generatedAtRaw ? Date.parse(generatedAtRaw) : Number.NaN;
+    const payloadAgeMs = params.nowMs - generatedAtMs;
+    const payloadDeclaresLive = String(payloadRecord?.freshness || '').trim().toUpperCase() === 'LIVE';
+    const bridgePayloadIsLive = payloadDeclaresLive &&
+      Number.isFinite(generatedAtMs) &&
+      payloadAgeMs >= -MAX_FUTURE_BRIDGE_CLOCK_SKEW_MS &&
+      payloadAgeMs <= MAX_LIVE_BRIDGE_PAYLOAD_AGE_MS;
 
     const items: RawCatalystCandidate[] = [];
     for (const entry of rawList) {
@@ -493,13 +511,13 @@ async function fetchBridgeCandidates(params: {
         url: typeof e.url === 'string' ? e.url : typeof e.sourceUrl === 'string' ? e.sourceUrl : null,
         categoryHint: typeof e.category === 'string' ? e.category : null,
         sentimentHint: typeof e.sentiment === 'string' ? e.sentiment : null,
-        freshnessHint: 'LIVE',
+        freshnessHint: bridgePayloadIsLive ? 'LIVE' : 'CACHED_BRIDGE',
       });
     }
     if (params.useCache) {
       cachedBridge = { url: rawUrl, fetchedAtMs: params.nowMs, items };
     }
-    return { status: 'OK', items };
+    return { status: bridgePayloadIsLive ? 'OK' : 'STALE_PAYLOAD', items };
   } catch (err) {
     const msg = err instanceof Error ? err.message : '';
     const is502Like = /502|ECONNRESET|ECONNREFUSED|ENOTFOUND|abort|timeout|network/i.test(msg);
@@ -735,7 +753,9 @@ export async function buildCatalystsDeskFeed(
   let overallFreshness: CatalystDeskFreshness;
   let freshnessReason: string;
   const hasLiveBridge = bridgeResult.status === 'OK' && bridgeResult.items.length > 0;
-  const hasCachedBridge = bridgeResult.status === 'CACHE_HIT' && bridgeResult.items.length > 0;
+  const hasCachedBridge =
+    (bridgeResult.status === 'CACHE_HIT' || bridgeResult.status === 'STALE_PAYLOAD') &&
+    bridgeResult.items.length > 0;
   const localCandidateCount = Math.max(0, candidates.length - bridgeResult.items.length);
   const localFreshness: CatalystDeskFreshness =
     cacheAgeHours !== null && cacheAgeHours > 24 ? 'CACHED_STALE' : 'EOD_FALLBACK';
@@ -750,12 +770,16 @@ export async function buildCatalystsDeskFeed(
     freshnessReason = `Live bridge feed active (${bridgeResult.items.length} live rows; no local cached rows merged).`;
   } else if (hasCachedBridge && localCandidateCount > 0) {
     overallFreshness = 'MIXED_CACHED';
+    const bridgeDescription = bridgeResult.status === 'STALE_PAYLOAD'
+      ? 'Bridge payload freshness metadata is missing, stale, or not LIVE'
+      : 'Bridge in-memory cache reused';
     freshnessReason =
-      `Bridge cache reused (${bridgeResult.items.length} cached rows); ${localCandidateCount} local rows are marked ${localFreshness}. No live bridge request completed for this response.`;
+      `${bridgeDescription} (${bridgeResult.items.length} cached rows); ${localCandidateCount} local rows are marked ${localFreshness}. No live bridge payload was verified for this response.`;
   } else if (hasCachedBridge) {
     overallFreshness = 'CACHED_BRIDGE';
-    freshnessReason =
-      `Bridge cache reused (${bridgeResult.items.length} rows). No live bridge request completed for this response.`;
+    freshnessReason = bridgeResult.status === 'STALE_PAYLOAD'
+      ? `Bridge responded, but its payload freshness metadata is missing, stale, or not LIVE (${bridgeResult.items.length} rows). Treating it as cached, not LIVE.`
+      : `Bridge cache reused (${bridgeResult.items.length} rows). No live bridge request completed for this response.`;
   } else if (bridgeResult.status === 'NETWORK_BLOCKED_502') {
     overallFreshness = 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
     freshnessReason = 'External catalyst bridge unreachable (502/network blocked) — serving PIT-verified local cache.';
