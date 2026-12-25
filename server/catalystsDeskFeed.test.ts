@@ -355,6 +355,8 @@ test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached f
       new Response(
         JSON.stringify({
           schemaVersion: 'catalyst-bridge-3.5',
+          freshness: 'LIVE',
+          generatedAtUtc: '2026-12-23T11:55:00Z',
           items: [
             {
               symbol: 'INFY',
@@ -401,6 +403,8 @@ test('buildCatalystsDeskFeed never labels an in-memory bridge cache hit as LIVE'
     new Response(
       JSON.stringify({
         schemaVersion: 'catalyst-bridge-3.5',
+        freshness: 'LIVE',
+        generatedAtUtc: '2026-12-23T11:55:00Z',
         items: [{
           symbol: 'INFY',
           headline: 'Infosys announces strategic partnership',
@@ -443,6 +447,57 @@ test('buildCatalystsDeskFeed never labels an in-memory bridge cache hit as LIVE'
     assert.equal(second.sources.bridgeStatus, 'CACHE_HIT');
     assert.equal(second.freshness, 'CACHED_BRIDGE');
     assert.equal(second.items.find((it) => it.symbol === 'INFY')?.freshness, 'CACHED_BRIDGE');
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+
+test('buildCatalystsDeskFeed treats stale or unverifiable Apps Script bridge payloads as cached, never LIVE', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+  const bridgeUrl = 'https://script.google.com/macros/s/demo/exec';
+
+  try {
+    const staleFetch: typeof fetch = async () => new Response(JSON.stringify({
+      schemaVersion: 'catalyst-bridge-3.5',
+      freshness: 'LIVE',
+      generatedAtUtc: '2026-12-21T12:00:00Z',
+      items: [{
+        symbol: 'INFY',
+        headline: 'Infosys announces strategic partnership',
+        publishedAt: '2026-12-23',
+        source: 'Apps Script Catalyst Bridge',
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+    const stale = await buildCatalystsDeskFeed({
+      rootDir, days: 7, type: 'ALL', asOfDate: '2026-12-23', nowMs,
+      bridgeUrl, fetchFn: staleFetch, useBridgeCache: false,
+    });
+    assert.equal(stale.sources.bridgeStatus, 'STALE_PAYLOAD');
+    assert.equal(stale.freshness, 'CACHED_BRIDGE');
+    assert.equal(stale.items.find((it) => it.symbol === 'INFY')?.freshness, 'CACHED_BRIDGE');
+    assert.match(stale.freshnessReason, /metadata is missing, stale, or not LIVE/);
+
+    clearCatalystBridgeCacheForTests();
+    const unverifiedFetch: typeof fetch = async () => new Response(JSON.stringify({
+      schemaVersion: 'catalyst-bridge-3.5',
+      items: [{
+        symbol: 'TCS',
+        headline: 'TCS announces dividend payout',
+        publishedAt: '2026-12-23',
+        source: 'Apps Script Catalyst Bridge',
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const unverified = await buildCatalystsDeskFeed({
+      rootDir, days: 7, type: 'ALL', asOfDate: '2026-12-23', nowMs,
+      bridgeUrl, fetchFn: unverifiedFetch, useBridgeCache: false,
+    });
+    assert.equal(unverified.sources.bridgeStatus, 'STALE_PAYLOAD');
+    assert.equal(unverified.items.find((it) => it.symbol === 'TCS')?.freshness, 'CACHED_BRIDGE');
   } finally {
     clearCatalystBridgeCacheForTests();
     fs.rmSync(rootDir, { recursive: true, force: true });
