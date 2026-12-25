@@ -209,6 +209,22 @@ export function normalizeFilterType(raw: unknown): CatalystDeskFilterType {
     : 'ALL';
 }
 
+function resolveLocalSnapshotFreshness(
+  timestamp: unknown,
+  nowMs: number,
+  allowSameUtcDayFuture = false
+): 'EOD_FALLBACK' | 'CACHED_STALE' {
+  if (typeof timestamp !== 'string' || !timestamp.trim()) return 'CACHED_STALE';
+  const fetchedMs = Date.parse(timestamp);
+  if (!Number.isFinite(fetchedMs)) return 'CACHED_STALE';
+  const ageMs = nowMs - fetchedMs;
+  const sameUtcDay = new Date(fetchedMs).toISOString().slice(0, 10) === new Date(nowMs).toISOString().slice(0, 10);
+  if ((ageMs < -5 * 60_000 && !(allowSameUtcDayFuture && sameUtcDay)) || ageMs > 24 * 3_600_000) {
+    return 'CACHED_STALE';
+  }
+  return 'EOD_FALLBACK';
+}
+
 export function normalizeWindowDays(raw: unknown): number {
   const n = typeof raw === 'number' ? raw : Number(raw);
   if (!Number.isFinite(n)) return 7;
@@ -644,6 +660,7 @@ export async function buildCatalystsDeskFeed(
         typeof entry.fetchedAtUtc === 'string' ? entry.fetchedAtUtc : null
       );
       const companyName = typeof entry.companyName === 'string' ? entry.companyName.trim() : null;
+      const entryFreshness = resolveLocalSnapshotFreshness(entry.fetchedAtUtc, nowMs);
       const entryItems = Array.isArray(entry.items) ? entry.items : [];
       for (const ni of entryItems) {
         if (!ni || typeof ni !== 'object') continue;
@@ -666,6 +683,7 @@ export async function buildCatalystsDeskFeed(
               ? nObj.source.trim()
               : 'Cached Stock News',
           sourceKind: 'NEWS_CACHE',
+          freshnessHint: entryFreshness,
           sourceVerificationHint: resolveCachedNewsSourceVerification(nObj),
           exchange: String(nObj.source || '').toUpperCase().includes('BSE')
             ? 'BSE'
@@ -688,6 +706,7 @@ export async function buildCatalystsDeskFeed(
       cacheLatestUtc,
       typeof annObj.fetchedAtUtc === 'string' ? annObj.fetchedAtUtc : null
     );
+    const announcementFreshness = resolveLocalSnapshotFreshness(annObj.fetchedAtUtc, nowMs);
     const annItems = Array.isArray(annObj.items) ? annObj.items : [];
     for (const ai of annItems) {
       if (!ai || typeof ai !== 'object') continue;
@@ -715,6 +734,7 @@ export async function buildCatalystsDeskFeed(
               ? `${a.exchange.toUpperCase()} Filing`
               : 'Exchange Filing',
         sourceKind: 'MARKET_ANNOUNCEMENT',
+        freshnessHint: announcementFreshness,
         sourceVerificationHint: a.verified === true
           ? 'EXCHANGE_VERIFIED'
           : a.verified === false
@@ -737,6 +757,7 @@ export async function buildCatalystsDeskFeed(
       const rawOffline = readJsonSafe(offlinePath) as { rows?: unknown[]; asOfUtc?: string } | null;
       if (rawOffline && Array.isArray(rawOffline.rows)) {
         const offlineAsOf = typeof rawOffline.asOfUtc === 'string' ? rawOffline.asOfUtc : asOfDate;
+        const offlineFreshness = resolveLocalSnapshotFreshness(rawOffline.asOfUtc, nowMs, true);
         const acceptedIds = new Set<string>(
           Array.isArray(validated.sampleAccepted)
             ? validated.sampleAccepted.map((r: { filingId?: string }) => String(r?.filingId || ''))
@@ -763,6 +784,7 @@ export async function buildCatalystsDeskFeed(
             detail: `${exchange} staged offline filing (${filingId})`,
             source: `${exchange} Offline Staging (SHA-256 Verified)`,
             sourceKind: 'OFFLINE_ANNOUNCEMENT',
+            freshnessHint: offlineFreshness,
             exchange,
             url: sourceUrl,
             categoryHint: typeof row.category === 'string' ? row.category : null,
@@ -781,6 +803,7 @@ export async function buildCatalystsDeskFeed(
       cacheLatestUtc,
       typeof bObj.lastSyncedUtc === 'string' ? bObj.lastSyncedUtc : null
     );
+    const dealFreshness = resolveLocalSnapshotFreshness(bObj.lastSyncedUtc, nowMs);
     const deals = Array.isArray(bObj.deals) ? bObj.deals : [];
     for (const d of deals) {
       if (!d || typeof d !== 'object') continue;
@@ -803,6 +826,7 @@ export async function buildCatalystsDeskFeed(
         detail: `${typeof deal.exchange === 'string' ? deal.exchange.toUpperCase() : 'NSE'} ${dealType} deal`,
         source: `${typeof deal.exchange === 'string' ? deal.exchange.toUpperCase() : 'NSE'} ${dealType} Deal`,
         sourceKind: 'BULK_BLOCK_DEAL',
+        freshnessHint: dealFreshness,
         exchange: typeof deal.exchange === 'string' ? deal.exchange.trim().toUpperCase() : 'NSE',
         url: null,
         dealType,
@@ -830,8 +854,6 @@ export async function buildCatalystsDeskFeed(
   }
 
   // Determine honest overall freshness (NEVER report stale/cached data as LIVE)
-  const cacheLatestMs = cacheLatestUtc ? Date.parse(cacheLatestUtc) : Number.NaN;
-  const cacheAgeHours = Number.isFinite(cacheLatestMs) ? (nowMs - cacheLatestMs) / 3_600_000 : null;
   let overallFreshness: CatalystDeskFreshness;
   let freshnessReason: string;
   const hasLiveBridge = bridgeResult.status === 'OK' && bridgeResult.items.length > 0;
@@ -839,8 +861,11 @@ export async function buildCatalystsDeskFeed(
     (bridgeResult.status === 'CACHE_HIT' || bridgeResult.status === 'STALE_PAYLOAD') &&
     bridgeResult.items.length > 0;
   const localCandidateCount = Math.max(0, candidates.length - bridgeResult.items.length);
-  const localFreshness: CatalystDeskFreshness =
-    cacheAgeHours !== null && cacheAgeHours > 24 ? 'CACHED_STALE' : 'EOD_FALLBACK';
+  const localFreshness: CatalystDeskFreshness = candidates
+    .filter((candidate) => candidate.sourceKind !== 'BRIDGE_FEED')
+    .some((candidate) => candidate.freshnessHint === 'CACHED_STALE')
+      ? 'CACHED_STALE'
+      : 'EOD_FALLBACK';
 
   if (hasLiveBridge && localCandidateCount > 0) {
     // A live bridge response must never make separately cached local rows appear live.
@@ -868,9 +893,9 @@ export async function buildCatalystsDeskFeed(
   } else if (bridgeResult.status === 'FETCH_FAILED') {
     overallFreshness = 'CACHED_STALE';
     freshnessReason = 'External catalyst bridge returned invalid/failed response — serving cached local fallback.';
-  } else if (cacheAgeHours !== null && cacheAgeHours > 24) {
+  } else if (localFreshness === 'CACHED_STALE') {
     overallFreshness = 'CACHED_STALE';
-    freshnessReason = `Local cache snapshot is ~${Math.round(cacheAgeHours)}h old (no live bridge configured).`;
+    freshnessReason = 'At least one local source cache is older than 24 hours or has missing/invalid freshness metadata (no live bridge configured).';
   } else {
     overallFreshness = 'EOD_FALLBACK';
     freshnessReason = cacheLatestUtc
@@ -916,9 +941,13 @@ export async function buildCatalystsDeskFeed(
         ? 'LIVE'
         : cand.freshnessHint === 'CACHED_BRIDGE'
           ? 'CACHED_BRIDGE'
-          : hasLiveBridge || hasCachedBridge
-            ? localFreshness
-            : overallFreshness;
+          : bridgeResult.status === 'NETWORK_BLOCKED_502'
+            ? overallFreshness
+            : cand.freshnessHint === 'CACHED_STALE' || cand.freshnessHint === 'EOD_FALLBACK'
+              ? cand.freshnessHint
+              : hasLiveBridge || hasCachedBridge
+                ? localFreshness
+                : overallFreshness;
 
     allItems.push({
       id: dedupeKey,
