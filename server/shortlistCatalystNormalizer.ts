@@ -23,7 +23,7 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export const DEFAULT_MAX_SHORTLIST_SYMBOLS = 250;
-export const DEFAULT_FETCH_TIMEOUT_MS = 4500;
+export const DEFAULT_FETCH_TIMEOUT_MS = 9000;
 export const DEFAULT_BREAKER_THRESHOLD = 2;
 export const DEFAULT_BREAKER_COOLDOWN_MS = 15 * 60 * 1000;
 
@@ -823,36 +823,48 @@ async function fetchNseOfficialAnnouncementsRss(
   signal?: AbortSignal
 ): Promise<Record<string, unknown>[]> {
   const maxAttempts = 2;
-  let lastStatus = 0;
+  let lastErr: unknown = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const res = await fetch(NSE_OFFICIAL_RSS_URL, {
-      headers: {
-        'User-Agent': UA,
-        Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
-        Referer: 'https://www.nseindia.com/',
-        'Cache-Control': 'no-cache',
-        Pragma: 'no-cache',
-      },
-      signal,
-    });
-    if (res.ok) {
-      const xml = await res.text();
-      if (!/<rss[\s>]/i.test(xml)) {
-        throw new Error('NSE official RSS returned non-RSS payload');
+    try {
+      const res = await fetch(NSE_OFFICIAL_RSS_URL, {
+        headers: {
+          'User-Agent': UA,
+          Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+          Referer: 'https://www.nseindia.com/',
+          'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
+        },
+        signal,
+      });
+      if (res.ok) {
+        const xml = await res.text();
+        if (!/<rss[\s>]/i.test(xml)) {
+          throw new Error('NSE official RSS returned non-RSS payload');
+        }
+        return parseNseOfficialAnnouncementsRssXml(xml);
       }
-      return parseNseOfficialAnnouncementsRssXml(xml);
+      lastErr = new Error(`NSE official RSS HTTP ${res.status}`);
+      if (attempt < maxAttempts && NSE_RSS_RETRYABLE_STATUSES.has(res.status)) {
+        await sleepWithAbort(250, signal);
+        continue;
+      }
+      throw lastErr;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts && !signal?.aborted) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/non-RSS payload|HTTP (?!403|429|502|503|504)\d{3}/i.test(msg)) {
+          await sleepWithAbort(250, signal);
+          continue;
+        }
+      }
+      throw err;
     }
-    lastStatus = res.status;
-    if (attempt < maxAttempts && NSE_RSS_RETRYABLE_STATUSES.has(res.status)) {
-      await sleepWithAbort(250, signal);
-      continue;
-    }
-    throw new Error(`NSE official RSS HTTP ${res.status}`);
   }
 
-  throw new Error(`NSE official RSS HTTP ${lastStatus}`);
+  throw lastErr instanceof Error ? lastErr : new Error('NSE official RSS failed');
 }
 
 /**

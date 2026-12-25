@@ -6,8 +6,10 @@ import {
   classifyCorporateAnnouncement,
   computeWeekendLookbackWindow,
   evaluatePricedInStatus,
+  fetchBseMarketAnnouncements,
   isTimestampWeekendOrOffMarketIst,
 } from './marketAnnouncementFeed.ts';
+import { AnnouncementCircuitBreaker } from '../shortlistCatalystNormalizer.ts';
 import type { MarketAnnouncementItem, ScreenerRow } from '../../src/types/trading.ts';
 
 function makeStock(overrides: Partial<ScreenerRow>): ScreenerRow {
@@ -239,3 +241,95 @@ test('buildUniqueAnnouncementId prevents collisions for long symbols with same s
   assert.ok(id1.startsWith('NEWS_'));
   assert.ok(id2.startsWith('NEWS_'));
 });
+
+test('fetchBseMarketAnnouncements tries official BSE RSS first and skips JSON when RSS succeeds', async () => {
+  let jsonCalled = 0;
+  let rssCalled = 0;
+  const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+  const res = await fetchBseMarketAnnouncements(
+    new Date('2026-12-21T00:00:00Z'),
+    new Date('2026-12-24T00:00:00Z'),
+    {
+      breaker,
+      fetchRss: async () => {
+        rssCalled += 1;
+        return [{ SLONGNAME: 'Test Corp', HEADLINE: 'Order win' }];
+      },
+      fetchJsonPage: async () => {
+        jsonCalled += 1;
+        return {};
+      },
+    }
+  );
+  assert.equal(res.status, 'OK');
+  assert.equal(res.error, null);
+  assert.equal(rssCalled, 1);
+  assert.equal(jsonCalled, 0);
+  assert.equal(res.rawItems.length, 1);
+});
+
+test('fetchBseMarketAnnouncements retries official BSE RSS once on transient abort with browser headers', async () => {
+  const originalFetch = globalThis.fetch;
+  let rssCalls = 0;
+  const seenHeaders: Array<{ referer: string; acceptLanguage: string }> = [];
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes('bseindia.com/data/xml/announcements.xml')) {
+      rssCalls += 1;
+      const h = new Headers(init?.headers);
+      seenHeaders.push({
+        referer: h.get('referer') ?? '',
+        acceptLanguage: h.get('accept-language') ?? '',
+      });
+      if (rssCalls === 1) {
+        const err = new Error('The operation was aborted due to timeout');
+        err.name = 'TimeoutError';
+        throw err;
+      }
+      const xml = `<rss version="2.0"><channel><item><title>Bharat Electronics Ltd (500049)</title><link>https://www.bseindia.com/xml-data/corpfiling/AttachLive/bel.pdf</link><description>Order win worth Rs 500 Cr</description><pubDate>Thu, 24 Dec 2026 10:00:00 +0530</pubDate></item></channel></rss>`;
+      return new Response(xml, { status: 200, headers: { 'Content-Type': 'application/xml' } });
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+    const res = await fetchBseMarketAnnouncements(
+      new Date('2026-12-21T00:00:00Z'),
+      new Date('2026-12-24T00:00:00Z'),
+      {
+        breaker,
+        fetchJsonPage: async () => {
+          throw new Error('JSON fallback should not be called');
+        },
+      }
+    );
+    assert.equal(rssCalls, 2);
+    assert.equal(res.status, 'OK');
+    assert.equal(res.rawItems.length, 1);
+    assert.equal(seenHeaders[0].referer, 'https://www.bseindia.com/');
+    assert.ok(seenHeaders[0].acceptLanguage.includes('en-US'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchBseMarketAnnouncements falls back to JSON if RSS fails and reports combined error on empty {}', async () => {
+  const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+  const res = await fetchBseMarketAnnouncements(
+    new Date('2026-12-21T00:00:00Z'),
+    new Date('2026-12-24T00:00:00Z'),
+    {
+      breaker,
+      fetchRss: async () => {
+        throw new Error('The operation was aborted due to timeout');
+      },
+      fetchJsonPage: async () => ({}),
+    }
+  );
+  assert.equal(res.status, 'UNAVAILABLE');
+  assert.match(res.error ?? '', /BSE RSS failed:.*timeout/i);
+  assert.match(res.error ?? '', /JSON fallback failed:.*empty payload/i);
+});
+

@@ -38,6 +38,7 @@ const UA =
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const CACHE_TTL_OPEN_MS = 10 * 60 * 1000;
 const CACHE_TTL_CLOSED_MS = 20 * 60 * 1000;
+const DEGRADED_CACHE_TTL_MS = 2 * 60 * 1000;
 
 const RSS_NEWS_FEEDS = [
   {
@@ -790,6 +791,8 @@ export function extractBseAnnouncementsPayload(
 }
 
 const BSE_OFFICIAL_RSS_URL = 'https://www.bseindia.com/data/xml/announcements.xml';
+const BSE_RSS_TIMEOUT_MS = 10_000;
+const BSE_RSS_RETRYABLE_STATUSES = new Set([403, 429, 502, 503, 504]);
 const BSE_JSON_COOLDOWN_MS = 15 * 60 * 1000;
 let bseJsonCooldownUntilMs = 0;
 
@@ -833,35 +836,74 @@ export function parseBseOfficialAnnouncementsRssXml(xml: string): Record<string,
   return rows;
 }
 
-async function fetchBseOfficialAnnouncementsRss(): Promise<Record<string, unknown>[]> {
-  const res = await fetch(BSE_OFFICIAL_RSS_URL, {
-    headers: {
-      'User-Agent': UA,
-      Accept: 'application/rss+xml, application/xml, text/xml, */*',
-    },
-    signal: AbortSignal.timeout(4500),
-  });
-  if (!res.ok) {
-    throw new Error(`BSE official RSS HTTP ${res.status}`);
-  }
-  const xml = await res.text();
-  if (!/<rss[\s>]/i.test(xml)) {
-    throw new Error('BSE official RSS returned non-RSS payload');
-  }
-  return parseBseOfficialAnnouncementsRssXml(xml);
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchBseMarketAnnouncements(
+async function fetchBseOfficialAnnouncementsRss(): Promise<Record<string, unknown>[]> {
+  const maxAttempts = 2;
+  let lastErr: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const res = await fetch(BSE_OFFICIAL_RSS_URL, {
+        headers: {
+          'User-Agent': UA,
+          Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+          Referer: 'https://www.bseindia.com/',
+          'Cache-Control': 'no-cache',
+          Pragma: 'no-cache',
+        },
+        signal: AbortSignal.timeout(BSE_RSS_TIMEOUT_MS),
+      });
+      if (res.ok) {
+        const xml = await res.text();
+        if (!/<rss[\s>]/i.test(xml)) {
+          throw new Error('BSE official RSS returned non-RSS payload');
+        }
+        return parseBseOfficialAnnouncementsRssXml(xml);
+      }
+      lastErr = new Error(`BSE official RSS HTTP ${res.status}`);
+      if (attempt < maxAttempts && BSE_RSS_RETRYABLE_STATUSES.has(res.status)) {
+        await sleepMs(250);
+        continue;
+      }
+      throw lastErr;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!/non-RSS payload|HTTP (?!403|429|502|503|504)\d{3}/i.test(msg)) {
+          await sleepMs(250);
+          continue;
+        }
+      }
+      throw err;
+    }
+  }
+
+  throw lastErr instanceof Error ? lastErr : new Error('BSE official RSS failed');
+}
+
+export async function fetchBseMarketAnnouncements(
   fromDate: Date,
-  toDate: Date
+  toDate: Date,
+  deps?: {
+    fetchRss?: () => Promise<Record<string, unknown>[]>;
+    fetchJsonPage?: (pageNo: number) => Promise<unknown>;
+    breaker?: AnnouncementCircuitBreaker;
+    nowMs?: number;
+  }
 ): Promise<{
   status: 'OK' | 'UNAVAILABLE';
   rawItems: Record<string, unknown>[];
   error: string | null;
 }> {
-  const nowMs = Date.now();
-  if (!bseAnnouncementsBreaker.canAttempt(nowMs)) {
-    const state = bseAnnouncementsBreaker.getState(nowMs);
+  const breaker = deps?.breaker ?? bseAnnouncementsBreaker;
+  const nowMs = deps?.nowMs ?? Date.now();
+  if (!breaker.canAttempt(nowMs)) {
+    const state = breaker.getState(nowMs);
     return {
       status: 'UNAVAILABLE',
       rawItems: [],
@@ -869,30 +911,44 @@ async function fetchBseMarketAnnouncements(
     };
   }
 
+  // Try official BSE RSS first so we don't burn timeout budget on the datacenter-blocked
+  // JSON endpoint that routinely returns HTTP 200 {} before hitting the RSS feed.
+  let rssErr: string | null = null;
+  try {
+    const rssItems = await (deps?.fetchRss ? deps.fetchRss() : fetchBseOfficialAnnouncementsRss());
+    breaker.recordSuccess();
+    return { status: 'OK', rawItems: rssItems, error: null };
+  } catch (err) {
+    rssErr = sanitizeFeedError(err) ?? 'Unknown BSE RSS failure';
+  }
+
   let jsonError: string | null = null;
-  if (nowMs >= bseJsonCooldownUntilMs) {
+  const attemptNowMs = deps?.nowMs ?? Date.now();
+  if (deps?.fetchJsonPage || attemptNowMs >= bseJsonCooldownUntilMs) {
     try {
-      const bse = getBseClient();
+      const callPage =
+        deps?.fetchJsonPage ??
+        ((pageNo: number) => getBseClient().announcements({ pageNo, fromDate, toDate, segment: 'equity' }));
       const p1 = await Promise.race([
-        bse.announcements({ pageNo: 1, fromDate, toDate, segment: 'equity' }),
+        callPage(1),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
       ]);
       if (!p1) {
         jsonError = 'BSE announcements JSON timed out after 3500ms';
-        bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+        if (!deps?.fetchJsonPage) bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
       } else {
         const parsed1 = extractBseAnnouncementsPayload(p1);
         if (!parsed1) {
           jsonError = 'BSE announcements returned unexpected payload schema';
-          bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+          if (!deps?.fetchJsonPage) bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
         } else if (parsed1.emptyObject) {
           jsonError = 'BSE announcements returned empty payload (HTTP 200 {})';
-          bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+          if (!deps?.fetchJsonPage) bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
         } else {
           const items = [...parsed1.items];
           if (parsed1.totalCount > items.length && items.length > 0) {
             const p2 = await Promise.race([
-              bse.announcements({ pageNo: 2, fromDate, toDate, segment: 'equity' }),
+              callPage(2),
               new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
             ]);
             const parsed2 = extractBseAnnouncementsPayload(p2);
@@ -900,31 +956,23 @@ async function fetchBseMarketAnnouncements(
               items.push(...parsed2.items);
             }
           }
-          bseAnnouncementsBreaker.recordSuccess();
+          breaker.recordSuccess();
           return { status: 'OK', rawItems: items, error: null };
         }
       }
     } catch (err) {
       jsonError = sanitizeFeedError(err) ?? 'Unknown BSE JSON failure';
-      bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
+      if (!deps?.fetchJsonPage) bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
     }
   }
 
-  // Fallback to official BSE Corporate Announcements XML RSS (fast, works across datacenter IPs)
-  try {
-    const rssItems = await fetchBseOfficialAnnouncementsRss();
-    bseAnnouncementsBreaker.recordSuccess();
-    return { status: 'OK', rawItems: rssItems, error: null };
-  } catch (err) {
-    const rssErr = sanitizeFeedError(err) ?? 'Unknown BSE RSS failure';
-    const msg = jsonError ? `${jsonError}; RSS fallback failed: ${rssErr}` : rssErr;
-    bseAnnouncementsBreaker.recordFailure(msg, Date.now());
-    return {
-      status: 'UNAVAILABLE',
-      rawItems: [],
-      error: msg,
-    };
-  }
+  const msg = jsonError ? `BSE RSS failed: ${rssErr}; JSON fallback failed: ${jsonError}` : `BSE RSS failed: ${rssErr}`;
+  breaker.recordFailure(msg, attemptNowMs);
+  return {
+    status: 'UNAVAILABLE',
+    rawItems: [],
+    error: msg,
+  };
 }
 
 /**
@@ -1047,14 +1095,33 @@ export async function getMarketAnnouncementsDashboard(params: {
 
   const useSharedMem = isDefaultRootDir(params.rootDir);
 
-  if (useSharedMem && !params.forceRefresh && memoryCache && Date.now() - memoryCache.fetchedAtMs < ttlMs) {
+  const isHealthySnapshot = (snap: MarketAnnouncementsResponse): boolean => {
+    const bseSrc = Array.isArray(snap.sources)
+      ? snap.sources.find((s) => s.name === 'BSE Corporate Filings')
+      : undefined;
+    return (
+      snap.status === 'OK' &&
+      snap.sourceMeta?.nseAnnouncementsStatus === 'OK' &&
+      bseSrc?.status === 'OK'
+    );
+  };
+
+  const effectiveTtl = (snap: MarketAnnouncementsResponse): number =>
+    isHealthySnapshot(snap) ? ttlMs : Math.min(ttlMs, DEGRADED_CACHE_TTL_MS);
+
+  if (
+    useSharedMem &&
+    !params.forceRefresh &&
+    memoryCache &&
+    Date.now() - memoryCache.fetchedAtMs < effectiveTtl(memoryCache.data)
+  ) {
     return memoryCache.data;
   }
 
   const priorSnapshot = loadCachedMarketAnnouncementsSnapshot(params.rootDir);
   if (!params.forceRefresh && priorSnapshot) {
     const age = Date.now() - (Date.parse(priorSnapshot.fetchedAtUtc) || 0);
-    if (age < ttlMs) {
+    if (age < effectiveTtl(priorSnapshot)) {
       return priorSnapshot;
     }
   }
@@ -1098,6 +1165,8 @@ export async function getMarketAnnouncementsDashboard(params: {
         console.info(
           `[market-announcements] BSE transition: ${lastBseTransitionStatus ?? 'INIT'} -> UNAVAILABLE (fallback active) | error=${bseRes.error ?? 'UNAVAILABLE'}`
         );
+      } else if (lastBseTransitionStatus === 'UNAVAILABLE') {
+        console.info('[market-announcements] BSE transition: UNAVAILABLE -> OK (recovered)');
       }
       lastBseTransitionStatus = bseRes.status;
     }
