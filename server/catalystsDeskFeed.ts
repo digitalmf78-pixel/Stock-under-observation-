@@ -179,6 +179,17 @@ const INSTITUTIONAL_BUYER_RE =
 const ORDER_WIN_RE =
   /\b(order win|wins? order|bagged? (?:an? )?order|bags? (?:an? )?(?:order|contract|deal)|secured? (?:an? )?(?:order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|letter of award|\bloa\b|work order|purchase order|contract win|awarded contract|tender win|l1 bidder|l-1 bidder|order worth)\b/i;
 
+const CANCELLED_ORDER_OUTCOME_RE =
+  /\b(?:order|contract|deal|loa|tender)\b.{0,60}\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b|\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b.{0,60}\b(?:order|contract|deal|loa|tender)\b/i;
+
+function hasCancelledOrderOutcome(text: string): boolean {
+  const clauses = String(text || '').split(/[;|.!?,]+|\\s+(?:but|however|although|though|while|whereas|despite)\\s+/i);
+  return clauses.some((clause) => {
+    if (!CANCELLED_ORDER_OUTCOME_RE.test(clause)) return false;
+    return !/\\b(?:not|never|no)\\s+(?:yet\\s+)?(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\\b/i.test(clause);
+  });
+}
+
 const EARNINGS_RE =
   /\b(quarterly results?|q[1-4]\s*(?:fy\s*\d{2,4}\s*)?results?|financial results?|unaudited results?|audited results?|earnings|net profit|pat\s+(?:jumps?|rises?|surges?|falls?|drops?|slips?|declines?)|revenue\s+(?:jumps?|rises?|surges?|falls?|drops?)|ebitda|eps\s+(?:rises?|falls?)|board meeting.*results?|results? preview)\b/i;
 
@@ -315,6 +326,12 @@ export function classifyCatalystCandidate(
   const combinedText = `${candidate.headline || ''} ${candidate.detail || ''}`.trim();
   const catHint = String(candidate.categoryHint || '').trim().toUpperCase();
   const sentHint = String(candidate.sentimentHint || '').trim().toUpperCase();
+
+  // A cancelled/terminated order must not be promoted to a bullish win, even
+  // when an upstream category hint still says ORDER_WIN.
+  if (hasCancelledOrderOutcome(combinedText)) {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
 
   if (catHint === 'ORDER_WIN' || ORDER_WIN_RE.test(combinedText)) {
     return { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' };
