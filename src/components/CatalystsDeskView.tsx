@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ExternalLink,
@@ -27,6 +27,9 @@ type CatalystDeskFilterType =
 
 type CatalystDeskFreshness =
   | 'LIVE'
+  | 'MIXED_LIVE_EOD'
+  | 'CACHED_BRIDGE'
+  | 'MIXED_CACHED'
   | 'EOD_FALLBACK'
   | 'CACHED_STALE'
   | 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
@@ -112,6 +115,18 @@ const FRESHNESS_DISPLAY: Record<
     label: '[LIVE]',
     cls: 'text-emerald-700 border-emerald-200 bg-emerald-50',
   },
+  MIXED_LIVE_EOD: {
+    label: '[MIXED · LIVE + EOD CACHE]',
+    cls: 'text-blue-800 border-blue-200 bg-blue-50',
+  },
+  CACHED_BRIDGE: {
+    label: '[BRIDGE CACHE · NOT LIVE]',
+    cls: 'text-amber-800 border-amber-200 bg-amber-50',
+  },
+  MIXED_CACHED: {
+    label: '[MIXED · CACHED DATA]',
+    cls: 'text-amber-800 border-amber-200 bg-amber-50',
+  },
   EOD_FALLBACK: {
     label: '[EOD FALLBACK]',
     cls: 'text-blue-700 border-blue-200 bg-blue-50',
@@ -174,9 +189,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   const [data, setData] = useState<CatalystDeskResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const loadFeed = useCallback(
     async (targetDays: number, targetType: CatalystDeskFilterType) => {
+      const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -186,13 +203,17 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         });
         const res = await fetch(`/api/catalysts/feed?${params.toString()}`);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
+        if (requestId !== requestIdRef.current) return;
         setData(json);
       } catch (err) {
+        if (requestId !== requestIdRef.current) return;
         setError(
           (err as Error).message || 'Unable to load Catalysts & News Desk feed.'
         );
       } finally {
-        setLoading(false);
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     []
@@ -200,6 +221,10 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
 
   useEffect(() => {
     void loadFeed(days, selectedType);
+    return () => {
+      // Invalidate any in-flight request when filters change or the Desk unmounts.
+      requestIdRef.current += 1;
+    };
   }, [days, selectedType, externalReloadSeq, loadFeed]);
 
   const visibleItems = useMemo(() => {
@@ -428,13 +453,22 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onSelectSymbol(item.symbol)}
-                    className="text-sm font-semibold text-blue-700 hover:underline text-left"
-                  >
-                    {item.symbol}
-                  </button>
+                  {item.symbol.startsWith('BSE:') ? (
+                    <span
+                      className="text-sm font-semibold text-slate-600"
+                      title="BSE scrip code is not mapped to an NSE scanner symbol."
+                    >
+                      {item.symbol}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelectSymbol(item.symbol)}
+                      className="text-sm font-semibold text-blue-700 hover:underline text-left"
+                    >
+                      {item.symbol}
+                    </button>
+                  )}
                   <div className="text-[11px] font-mono text-slate-500 tabular-nums">
                     {item.publishedAt}
                     {item.exchange ? ` · ${item.exchange}` : ''}
@@ -457,6 +491,30 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{item.source}</span>
+                <span
+                  className={
+                    item.freshness === 'LIVE'
+                      ? 'font-mono text-emerald-700 font-medium'
+                      : item.freshness === 'CACHED_STALE' ||
+                          item.freshness === 'CACHED_BRIDGE' ||
+                          item.freshness === 'MIXED_CACHED' ||
+                          item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                        ? 'font-mono text-amber-700 font-medium'
+                        : 'font-mono text-slate-500'
+                  }
+                >
+                  {item.freshness === 'LIVE'
+                    ? 'LIVE'
+                    : item.freshness === 'CACHED_STALE'
+                      ? 'STALE CACHE'
+                      : item.freshness === 'CACHED_BRIDGE'
+                        ? 'BRIDGE CACHE'
+                        : item.freshness === 'MIXED_CACHED'
+                          ? 'MIXED CACHE'
+                          : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                        ? 'NETWORK FALLBACK'
+                        : 'EOD CACHE'}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span
                   className={
@@ -516,13 +574,22 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                     className="hover:bg-slate-50/80 transition-colors align-top"
                   >
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onSelectSymbol(item.symbol)}
-                        className="font-semibold text-blue-700 hover:underline block"
-                      >
-                        {item.symbol}
-                      </button>
+                      {item.symbol.startsWith('BSE:') ? (
+                        <span
+                          className="font-semibold text-slate-600 block"
+                          title="BSE scrip code is not mapped to an NSE scanner symbol."
+                        >
+                          {item.symbol}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectSymbol(item.symbol)}
+                          className="font-semibold text-blue-700 hover:underline block"
+                        >
+                          {item.symbol}
+                        </button>
+                      )}
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums">
                         {item.publishedAt}
                       </span>
@@ -539,6 +606,30 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                       <div className="leading-snug">{item.headline}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                         <span>{item.source}</span>
+                        <span
+                          className={
+                            item.freshness === 'LIVE'
+                              ? 'font-mono text-emerald-700 font-medium'
+                              : item.freshness === 'CACHED_STALE' ||
+                                  item.freshness === 'CACHED_BRIDGE' ||
+                                  item.freshness === 'MIXED_CACHED' ||
+                                  item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                                ? 'font-mono text-amber-700 font-medium'
+                                : 'font-mono text-slate-500'
+                          }
+                        >
+                          {item.freshness === 'LIVE'
+                            ? 'LIVE'
+                            : item.freshness === 'CACHED_STALE'
+                              ? 'STALE CACHE'
+                              : item.freshness === 'CACHED_BRIDGE'
+                                ? 'BRIDGE CACHE'
+                                : item.freshness === 'MIXED_CACHED'
+                                  ? 'MIXED CACHE'
+                                  : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                                ? 'NETWORK FALLBACK'
+                                : 'EOD CACHE'}
+                        </span>
                         {item.exchange && (
                           <>
                             <span aria-hidden="true">·</span>

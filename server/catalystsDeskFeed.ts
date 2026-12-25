@@ -26,6 +26,9 @@ export type CatalystDeskSentiment = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 
 export type CatalystDeskFreshness =
   | 'LIVE'
+  | 'MIXED_LIVE_EOD'
+  | 'CACHED_BRIDGE'
+  | 'MIXED_CACHED'
   | 'EOD_FALLBACK'
   | 'CACHED_STALE'
   | 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
@@ -101,7 +104,7 @@ export interface CatalystDeskResponse {
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
     bridgeItems: number;
-    bridgeStatus: 'UNCONFIGURED' | 'OK' | 'NETWORK_BLOCKED_502' | 'FETCH_FAILED';
+    bridgeStatus: 'UNCONFIGURED' | 'OK' | 'CACHE_HIT' | 'NETWORK_BLOCKED_502' | 'FETCH_FAILED';
     cacheLatestUtc: string | null;
   };
   items: CatalystDeskItem[];
@@ -212,9 +215,20 @@ export function subtractCalendarDaysIso(isoDate: string, days: number): string {
 }
 
 export function computeNormalizedTitleHash(title: string): string {
-  const normalized = String(title || '')
+  let normalized = String(title || '').trim();
+  // Remove common wire-service prefixes and publisher suffixes so the same
+  // event syndicated by different outlets is not counted as multiple catalysts.
+  normalized = normalized
+    .replace(/^(?:pti|ani|ians|reuters|bloomberg|cnbc|et\s*now|update|breaking|exclusive|just\s*in)\s*[:\-–|]\s*/i, '')
+    .replace(/\s+(?:[-|–])\s+(?:economic\s+times|business\s+standard|moneycontrol|livemint|mint|cnbc|ndtv|reuters|pti|financial\s+express|hindu\s+business\s+line|google\s+news).*$/i, '')
+    .replace(/\[(?:updated|watch|video|live|exclusive)\]/gi, ' ')
+    .replace(/₹/g, ' rs ')
+    .replace(/\b(?:rs\.?|inr)\b/gi, ' rs ')
+    .replace(/\b(?:crores?|crs?\.?)\b/gi, ' cr ')
+    .replace(/%/g, ' pct ')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
   return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
 }
@@ -421,7 +435,10 @@ async function fetchBridgeCandidates(params: {
     cachedBridge.url === rawUrl &&
     params.nowMs - cachedBridge.fetchedAtMs < BRIDGE_CACHE_TTL_MS
   ) {
-    return { status: 'OK', items: cachedBridge.items };
+    return {
+      status: 'CACHE_HIT',
+      items: cachedBridge.items.map((item) => ({ ...item, freshnessHint: 'CACHED_BRIDGE' })),
+    };
   }
 
   const controller = new AbortController();
@@ -717,9 +734,28 @@ export async function buildCatalystsDeskFeed(
   const cacheAgeHours = Number.isFinite(cacheLatestMs) ? (nowMs - cacheLatestMs) / 3_600_000 : null;
   let overallFreshness: CatalystDeskFreshness;
   let freshnessReason: string;
-  if (bridgeResult.status === 'OK' && bridgeResult.items.length > 0) {
+  const hasLiveBridge = bridgeResult.status === 'OK' && bridgeResult.items.length > 0;
+  const hasCachedBridge = bridgeResult.status === 'CACHE_HIT' && bridgeResult.items.length > 0;
+  const localCandidateCount = Math.max(0, candidates.length - bridgeResult.items.length);
+  const localFreshness: CatalystDeskFreshness =
+    cacheAgeHours !== null && cacheAgeHours > 24 ? 'CACHED_STALE' : 'EOD_FALLBACK';
+
+  if (hasLiveBridge && localCandidateCount > 0) {
+    // A live bridge response must never make separately cached local rows appear live.
+    overallFreshness = 'MIXED_LIVE_EOD';
+    freshnessReason =
+      `Live bridge active (${bridgeResult.items.length} live rows); ${localCandidateCount} local cached rows are marked ${localFreshness}.`;
+  } else if (hasLiveBridge) {
     overallFreshness = 'LIVE';
-    freshnessReason = `Live bridge feed active (${bridgeResult.items.length} bridge rows merged with local caches).`;
+    freshnessReason = `Live bridge feed active (${bridgeResult.items.length} live rows; no local cached rows merged).`;
+  } else if (hasCachedBridge && localCandidateCount > 0) {
+    overallFreshness = 'MIXED_CACHED';
+    freshnessReason =
+      `Bridge cache reused (${bridgeResult.items.length} cached rows); ${localCandidateCount} local rows are marked ${localFreshness}. No live bridge request completed for this response.`;
+  } else if (hasCachedBridge) {
+    overallFreshness = 'CACHED_BRIDGE';
+    freshnessReason =
+      `Bridge cache reused (${bridgeResult.items.length} rows). No live bridge request completed for this response.`;
   } else if (bridgeResult.status === 'NETWORK_BLOCKED_502') {
     overallFreshness = 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
     freshnessReason = 'External catalyst bridge unreachable (502/network blocked) — serving PIT-verified local cache.';
@@ -770,7 +806,13 @@ export async function buildCatalystsDeskFeed(
       ? 'SCANNER_PASS'
       : 'NOT_IN_SCANNER';
     const itemFreshness: CatalystDeskFreshness =
-      cand.freshnessHint === 'LIVE' ? 'LIVE' : overallFreshness;
+      cand.freshnessHint === 'LIVE'
+        ? 'LIVE'
+        : cand.freshnessHint === 'CACHED_BRIDGE'
+          ? 'CACHED_BRIDGE'
+          : hasLiveBridge || hasCachedBridge
+            ? localFreshness
+            : overallFreshness;
 
     allItems.push({
       id: dedupeKey,
