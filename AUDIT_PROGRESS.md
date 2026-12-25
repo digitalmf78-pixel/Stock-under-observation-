@@ -3952,3 +3952,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Narrow remediation removes those bare phrases as standalone bullish triggers. Explicit action wording such as `secures major work order`, `receives purchase order`, or `wins work order` remains eligible. Pending/outstanding/unexecuted purchase/work orders and L1/lowest-bidder headlines without an explicit award are neutral, even when upstream categoryHint says ORDER_WIN.
 - Regression cases cover existing work-order reference, pending purchase orders, L1 bidder, lowest bidder, and positive controls for secured/received/won orders.
 - Scope is Catalyst Desk classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, stop-loss/risk, portfolio limits, paper trading, or Fundamentals changed. Apps Script and Google AI Studio sync/publish remain out of scope.
+
+
+## Catalyst Desk Module 1 — Official BSE RSS attachment URL integrity (PR preparation)
+
+- Read-only finding: `parseBseOfficialAnnouncementsRssXml()` accepted any absolute HTTP/HTTPS URL from the official BSE RSS `<link>` field and forwarded it as `ATTACHMENTNAME`. The feed endpoint itself is official, but the displayed outbound attachment destination was not restricted to BSE.
+- Remediation: normalize the attachment URL only when it uses HTTPS and the hostname is exactly `bseindia.com` or a subdomain ending in `.bseindia.com`. HTTP, unrelated domains, lookalike suffix domains, malformed URLs, and non-absolute values are omitted. The announcement row itself remains visible and retains its official-feed provenance; only an untrusted outbound link is removed.
+- Regression fixture covers official `www.bseindia.com`, official root `bseindia.com`, lookalike `www.bseindia.com.evil.test`, and HTTP BSE links.
+- Scope: source-link integrity in the Catalyst Desk market-announcement adapter only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio limits, paper trading, or Fundamentals changed. Apps Script remains out of scope.
+- Status: code and regression test committed on `fix/catalyst-bse-rss-source-url-validation`; exact-head CI verification pending.
