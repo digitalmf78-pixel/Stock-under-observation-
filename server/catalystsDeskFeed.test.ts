@@ -12,6 +12,7 @@ import {
   extractStrictIsoDate,
   extractPublishedAtDateTime,
   isSafeExternalBridgeUrl,
+  isSafeHttpUrl,
   matchesFilterType,
   normalizeFilterType,
   normalizeWindowDays,
@@ -35,6 +36,12 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(extractStrictIsoDate('2026-02-31'), null);
   assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00Z'), '2026-12-23T08:30:00.000Z');
   assert.equal(extractPublishedAtDateTime('2026-12-23'), null);
+
+  assert.equal(isSafeHttpUrl('https://example.com/news'), 'https://example.com/news');
+  assert.equal(isSafeHttpUrl('http://example.com/news'), null);
+  assert.equal(isSafeHttpUrl('javascript:alert(1)'), null);
+  assert.equal(isSafeHttpUrl('not-a-url'), null);
+  assert.equal(isSafeHttpUrl(null), null);
 
   assert.equal(normalizeWindowDays(undefined), 7);
   assert.equal(normalizeWindowDays(0), 1);
