@@ -3980,3 +3980,18 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression coverage: shorthand IPv4, hex IPv4, IPv6 loopback/ULA, embedded credentials, and an assertion that the Bridge fetch uses `redirect: 'error'`.
 - Scope: optional Catalyst Bridge endpoint request hardening only. No news rows, classifier behavior, scanner selection, T1/T2/T3, Delivery A/B, scores, SL/risk, portfolio, paper trading, or Fundamentals are changed. Apps Script is not modified.
 - Status: implementation prepared on `fix/catalyst-bridge-redirect-ssrf-guard`; focused and full CI verification pending. Google AI Studio sync remains pending.
+
+
+### Catalyst Desk Module 3 — Bridge endpoint redirect and IP-literal hardening (PR #155 MERGED)
+
+- PR #155 squash-merged to main at `23d2aed27badb3b2afda1759517264b0ddcf17a7` after all four exact-head CI jobs passed: Verify (unit/regression tests), Module 12 Frozen Replay, Independent Build, and Focused Indicator Tests.
+- Bridge URL validation rejects URL-normalized IP literals (including shorthand/hex IPv4 and IPv6), embedded credentials, and automatic redirects (`redirect: 'error'`). DNS rebinding is not claimed to be covered; the endpoint remains operator-controlled.
+- Scope is optional Catalyst Bridge request hardening only. No scanner rules, scores, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, or Fundamentals changed. Apps Script and Google AI Studio were not modified or synced.
+
+### Catalyst Desk Module 4 — Market-announcement order-win evidence parity (PR preparation)
+
+- Read-only audit found a second, independent `ORDER_WIN_REGEX` in `server/services/marketAnnouncementFeed.ts` that still classified bare `work order`, `purchase order`, `order worth`, `L1 bidder`, and `lowest bidder` as confirmed order wins. The resulting category/sentiment is persisted in the market-announcement cache and passed as `categoryHint` to Catalyst Desk; the Desk's own classifier trusts an `ORDER_WIN` hint after its negative guards, so the earlier PR #152 protection did not fully cover this upstream path.
+- Narrow fix aligns the announcement classifier with confirmed award evidence: require an explicit win/bag/secure/receive action; pending/order-book balances and L1/lowest-bidder status alone are not awards. Positive controls preserve explicit secured/received/won/bagged order headlines.
+- Regression tests cover work-order reference, pending purchase orders, order book, L1 bidder, lowest bidder, and positive confirmed awards.
+- Scope: market-announcement classification evidence only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, or Fundamentals changes. Duplicate/similar news rows remain visible; no news filtering is added.
+- Status: implementation and tests committed on `fix/market-announcement-order-win-evidence`; exact-head CI pending. Google AI Studio sync remains pending.
