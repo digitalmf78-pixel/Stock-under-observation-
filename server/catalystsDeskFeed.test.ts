@@ -597,3 +597,113 @@ test('classifyCatalystCandidate rejects negated or unsuccessful order-win claims
     { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' }
   );
 });
+
+
+test('buildCatalystsDeskFeed preserves official exchange filing provenance from cached announcement metadata and URLs', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+
+  try {
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        BSEPROV: {
+          symbol: 'BSEPROV',
+          companyName: 'BSE Provenance Corp',
+          fetchedAtUtc: '2026-12-23T11:00:00Z',
+          items: [
+            {
+              headline: 'Official BSE filing with provenance metadata',
+              source: 'BSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/official.pdf',
+            },
+            {
+              headline: 'Legacy BSE filing without provenance metadata',
+              source: 'BSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              dateIso: '2026-12-23',
+              url: 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/legacy.pdf',
+            },
+            {
+              headline: 'Spoofed BSE filing URL must not be upgraded',
+              source: 'BSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://example.com/not-an-exchange-filing.pdf',
+            },
+            {
+              headline: 'Explicit secondary media status must not be upgraded',
+              source: 'BSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'SECONDARY_MEDIA',
+              dateIso: '2026-12-23',
+              url: 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/media.pdf',
+            },
+            {
+              headline: 'Official NSE filing with provenance metadata',
+              source: 'NSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://www.nseindia.com/corporates/announcements/official.pdf',
+            },
+            {
+              headline: 'Spoofed NSE filing URL must not be upgraded',
+              source: 'NSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://example.com/not-an-nse-filing.pdf',
+            },
+          ],
+        },
+      },
+    });
+
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      scannerPassSymbols: new Set(),
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+
+    const verificationFor = (headline: string) =>
+      feed.items.find((item) => item.headline === headline)?.sourceVerification;
+
+    assert.equal(
+      verificationFor('Official BSE filing with provenance metadata'),
+      'EXCHANGE_VERIFIED'
+    );
+    assert.equal(
+      verificationFor('Legacy BSE filing without provenance metadata'),
+      'EXCHANGE_VERIFIED'
+    );
+    assert.equal(
+      verificationFor('Spoofed BSE filing URL must not be upgraded'),
+      'MEDIA_REPORT'
+    );
+    assert.equal(
+      verificationFor('Explicit secondary media status must not be upgraded'),
+      'MEDIA_REPORT'
+    );
+    assert.equal(
+      verificationFor('Official NSE filing with provenance metadata'),
+      'EXCHANGE_VERIFIED'
+    );
+    assert.equal(
+      verificationFor('Spoofed NSE filing URL must not be upgraded'),
+      'MEDIA_REPORT'
+    );
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
