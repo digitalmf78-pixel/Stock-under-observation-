@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ExternalLink,
@@ -174,9 +174,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   const [data, setData] = useState<CatalystDeskResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const loadFeed = useCallback(
     async (targetDays: number, targetType: CatalystDeskFilterType) => {
+      const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -186,13 +188,17 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         });
         const res = await fetch(`/api/catalysts/feed?${params.toString()}`);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
+        if (requestId !== requestIdRef.current) return;
         setData(json);
       } catch (err) {
+        if (requestId !== requestIdRef.current) return;
         setError(
           (err as Error).message || 'Unable to load Catalysts & News Desk feed.'
         );
       } finally {
-        setLoading(false);
+        if (requestId === requestIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     []
@@ -200,6 +206,10 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
 
   useEffect(() => {
     void loadFeed(days, selectedType);
+    return () => {
+      // Invalidate any in-flight request when filters change or the Desk unmounts.
+      requestIdRef.current += 1;
+    };
   }, [days, selectedType, externalReloadSeq, loadFeed]);
 
   const visibleItems = useMemo(() => {
@@ -428,13 +438,22 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => onSelectSymbol(item.symbol)}
-                    className="text-sm font-semibold text-blue-700 hover:underline text-left"
-                  >
-                    {item.symbol}
-                  </button>
+                  {item.symbol.startsWith('BSE:') ? (
+                    <span
+                      className="text-sm font-semibold text-slate-600"
+                      title="BSE scrip code is not mapped to an NSE scanner symbol."
+                    >
+                      {item.symbol}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onSelectSymbol(item.symbol)}
+                      className="text-sm font-semibold text-blue-700 hover:underline text-left"
+                    >
+                      {item.symbol}
+                    </button>
+                  )}
                   <div className="text-[11px] font-mono text-slate-500 tabular-nums">
                     {item.publishedAt}
                     {item.exchange ? ` · ${item.exchange}` : ''}
@@ -516,13 +535,22 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                     className="hover:bg-slate-50/80 transition-colors align-top"
                   >
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onSelectSymbol(item.symbol)}
-                        className="font-semibold text-blue-700 hover:underline block"
-                      >
-                        {item.symbol}
-                      </button>
+                      {item.symbol.startsWith('BSE:') ? (
+                        <span
+                          className="font-semibold text-slate-600 block"
+                          title="BSE scrip code is not mapped to an NSE scanner symbol."
+                        >
+                          {item.symbol}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectSymbol(item.symbol)}
+                          className="font-semibold text-blue-700 hover:underline block"
+                        >
+                          {item.symbol}
+                        </button>
+                      )}
                       <span className="font-mono text-[11px] text-slate-500 tabular-nums">
                         {item.publishedAt}
                       </span>
