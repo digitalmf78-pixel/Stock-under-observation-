@@ -374,3 +374,61 @@ test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached f
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('buildCatalystsDeskFeed never labels an in-memory bridge cache hit as LIVE', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+  const bridgeUrl = 'https://script.google.com/macros/s/demo/exec';
+  const liveFetch: typeof fetch = async () =>
+    new Response(
+      JSON.stringify({
+        schemaVersion: 'catalyst-bridge-3.5',
+        items: [{
+          symbol: 'INFY',
+          headline: 'Infosys announces strategic partnership',
+          publishedAt: '2026-12-23',
+          source: 'Apps Script Catalyst Bridge',
+          category: 'M_AND_A_CAPEX',
+          url: 'https://example.com/infy',
+        }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  const blockedFetch: typeof fetch = async () => {
+    throw new Error('network timeout - should not be called on a valid cache hit');
+  };
+
+  try {
+    const first = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      bridgeUrl,
+      fetchFn: liveFetch,
+      useBridgeCache: true,
+    });
+    assert.equal(first.sources.bridgeStatus, 'OK');
+    assert.equal(first.items.find((it) => it.symbol === 'INFY')?.freshness, 'LIVE');
+
+    const second = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs: nowMs + 60_000,
+      bridgeUrl,
+      fetchFn: blockedFetch,
+      useBridgeCache: true,
+    });
+    assert.equal(second.sources.bridgeStatus, 'CACHE_HIT');
+    assert.equal(second.freshness, 'CACHED_BRIDGE');
+    assert.equal(second.items.find((it) => it.symbol === 'INFY')?.freshness, 'CACHED_BRIDGE');
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
