@@ -4039,3 +4039,20 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Exact-head Verify exposed two regression failures: both Catalyst Desk and upstream market-announcement classifiers missed the wording “Company expects to receive LOA next month”. The word “expects” was not covered by the unconfirmed-award status matcher, so the headline could still be treated as bullish despite not being an issued/received award.
 - Extended both independent matchers to recognize “expects” / “expected” and the phrase “expects to receive” as unconfirmed LOA status. Existing explicit positive controls (bags/receives/secures/awards LOA) remain unchanged.
 - No scanner rules, scoring, T1/T2/T3, Delivery A/B, SL/risk, portfolio, paper trading, or Fundamentals changed. New exact-head CI required before merge.
+
+
+### Catalyst Desk Module 6 — LOA confirmed-award evidence (PR #159 MERGED)
+
+- PR #159 squash-merged to `main` at `75635f6203900bf428f9c5da97db01e41ac01511`; verified that the `main` branch SHA exactly matches the merge commit.
+- All four exact-head checks passed: Verify, Module 12 Frozen Replay, Independent Build, and Focused Indicator Tests.
+- Both Catalyst Desk and upstream market-announcement classifiers now require explicit confirmed award evidence for LOA; pending/awaited/expected/not-yet-issued or received LOA wording does not independently qualify. The “expects to receive LOA” regression was added to both classifiers' coverage.
+- Scope remained classification evidence only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, or Fundamentals changed. Google AI Studio remains unsynced.
+
+### Catalyst Desk Module 7 — stale ORDER_WIN category hint must not create a bullish award
+
+- Read-only audit finding: `classifyCatalystCandidate()` treated `categoryHint === 'ORDER_WIN'` as sufficient for `ORDER_WIN/BULLISH`, even when the current headline/detail contained no confirmed order-win evidence and did not match `ORDER_WIN_RE`. This bypassed the confirmed-evidence checks added in earlier modules for pending orders, tender-stage status, and LOA.
+- A stale, malformed, or over-broad upstream cache hint could therefore promote an unrelated corporate filing/news headline to a bullish order win.
+- Narrow remediation: require the current combined headline/detail to match the explicit `ORDER_WIN_RE` evidence matcher. The upstream category hint no longer independently creates a bullish order-win classification. Existing negative guards and all confirmed positive order-win phrases remain unchanged.
+- Regression coverage: an unrelated registered-office-change headline carrying `categoryHint: ORDER_WIN` must remain `ANNOUNCEMENT/NEUTRAL`; existing positive confirmed-award controls remain in place.
+- Scope: Catalyst Desk order-win evidence validation only. No news rows are removed; no scanner selection, T1/T2/T3, Delivery A/B, scores, SL/risk, portfolio, paper trading, or Fundamentals changed. Apps Script and Google AI Studio are not modified.
+- Status: implementation and regression test prepared on `fix/catalyst-require-confirmed-orderwin-evidence`; exact-head CI pending.
