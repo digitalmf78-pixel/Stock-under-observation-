@@ -166,7 +166,10 @@ const ROUTINE_COMPLIANCE_REGEX =
   /\b(trading\s+window\s+clos|closure\s+of\s+trading\s+window|postal\s+ballot|e[- ]voting|scrutinizer|loss\s+of\s+share\s+certificate|duplicate\s+share\s+certificate|reg(?:ulation)?\.?\s*74\s*\(\s*5\s*\)|reg(?:ulation)?\.?\s*39\s*\(\s*3\s*\)|investor\s+(?:meet|presentation|conference|call)\s+intimation|schedule\s+of\s+analyst|intimation\s+of\s+board\s+meeting|notice\s+of\s+(?:agm|egm|annual\s+general\s+meeting)|corrigendum\s+to\s+notice|change\s+in\s+rta|newspaper\s+publication|audio\s+recording|transcript\s+of\s+(?:earnings|analyst|investor)|credit\s+rating\s+reaffirm|reaffirm(?:s|ed)\s+rating|compliance\s+certificate)\b/i;
 
 const ORDER_WIN_REGEX =
-  /\b(order\s+win|wins?\s+(?:[\w-]+\s+){0,3}order|bag(?:s|ged)\s+(?:an?\s+)?(?:(?:[\w-]+\s+){0,3})order\b(?!\s+book)|secur(?:e|es|ed)\s+(?:an?\s+)?(?:(?:[\w-]+\s+){0,3})?(?:work\s+order|purchase\s+order|order|contract)|receiv(?:ed|es)\s+(?:an?\s+)?(?:order|work\s+order|purchase\s+order|letter\s+of\s+award|loa)|letter\s+of\s+award|\bloa\b|contract\s+win|awarded\s+contract|tender\s+win)\b/i;
+  /\b(order\s+win|wins?\s+(?:[\w-]+\s+){0,3}(?:order|letter\s+of\s+award|loa)\b(?!\s+book)|bag(?:s|ged)\s+(?:an?\s+)?(?:(?:[\w-]+\s+){0,3})(?:order|letter\s+of\s+award|loa)\b(?!\s+book)|secur(?:e|es|ed)\s+(?:an?\s+)?(?:(?:[\w-]+\s+){0,3})?(?:work\s+order|purchase\s+order|letter\s+of\s+award|loa|order|contract)|receiv(?:ed|es)\s+(?:an?\s+)?(?:order|work\s+order|purchase\s+order|letter\s+of\s+award|loa)|awards?\s+(?:an?\s+)?(?:letter\s+of\s+award|loa)|issues?\s+(?:an?\s+)?(?:letter\s+of\s+award|loa)|(?:letter\s+of\s+award|loa)\s+(?:issued|awarded)\s+to|contract\s+win|awarded\s+contract|tender\s+win)\b/i;
+
+const UNCONFIRMED_AWARD_STATUS_REGEX =
+  /\b(?:pending|await(?:ing|ed)|expected|likely\s+to\s+receive|not\s+yet\s+(?:issued|received|awarded)|yet\s+to\s+(?:receive|get|be\s+issued))\b.{0,50}\b(?:letter\s+of\s+award|loa)\b|\b(?:letter\s+of\s+award|loa)\b.{0,50}\b(?:pending|awaited|expected|not\s+yet\s+issued|not\s+yet\s+received)\b/i;
 
 const ORDER_BOOK_STATUS_REGEX =
   /\b(?:order\s+book|(?:pending|outstanding|unexecuted)\s+(?:(?:purchase|work)\s+)?orders?)\b/i;
@@ -214,7 +217,8 @@ export function classifyCorporateAnnouncement(
   const hasUnconfirmedOrderStatus =
     (ORDER_BOOK_STATUS_REGEX.test(combined) ||
       UNCONFIRMED_TENDER_STATUS_REGEX.test(combined) ||
-      EXISTING_ORDER_REFERENCE_REGEX.test(combined)) &&
+      EXISTING_ORDER_REFERENCE_REGEX.test(combined) ||
+      UNCONFIRMED_AWARD_STATUS_REGEX.test(combined)) &&
     !ORDER_WIN_REGEX.test(combined);
   const hasOrderWin = !hasUnconfirmedOrderStatus && ORDER_WIN_REGEX.test(combined);
   const hasRegulatory = REGULATORY_FDA_REGEX.test(combined);
