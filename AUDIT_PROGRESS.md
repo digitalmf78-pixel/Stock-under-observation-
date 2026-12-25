@@ -3931,7 +3931,17 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Scope is Catalyst Desk classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, or Fundamentals behavior changed. Apps Script and Google AI Studio sync/publish remain out of scope.
 
 
-### Catalyst Desk follow-up — cancellation wording coverage (PR in progress)
+### Catalyst Desk follow-up — cancellation wording coverage (PR #150 MERGED)
 - Post-merge classifier audit found that the cancellation outcome guard recognized adjective/participle forms such as cancelled/canceled, terminated, withdrawn and revoked, but missed common headline forms including "company cancels order" and the noun "cancellation of contract".
 - Narrow remediation expands only the cancellation phrase matcher and its explicit negation guard. Regression cases cover verb form, noun form, and a positive control where "no cancellation" must not be treated as an adverse outcome.
 - Scope is Catalyst Desk classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio limits, paper trading, or Fundamentals behavior changed. Apps Script and Google AI Studio sync/publish remain out of scope.
+
+
+- PR #150 squash-merged to main at `419cca05471bccffbd702644ba5a4c5710cd2788` after exact-head Verify and Module 12 Frozen Replay both completed SUCCESS. Verify included NSE security-master validation, Typecheck, Lint, unit/regression tests, Build and production runner check. PR state is closed/merged and main compares identical to the merge SHA. No Google AI Studio sync/publish was performed.
+
+### Catalyst Desk follow-up — existing order book is not a new order win (audit finding; remediation in progress)
+
+- Read-only classifier review found that `ORDER_WIN_RE` included the standalone phrase `order worth`, which could promote a backlog/order-book headline into ORDER_WIN even when it did not describe a newly secured order. An upstream `categoryHint: ORDER_WIN` could independently cause the same false positive.
+- Narrow remediation removes the standalone `order worth` trigger and adds a guard for order-book / pending / outstanding / unexecuted order balances when no explicit new-order action is present. Explicit wins/bags/secures/receives order wording remains eligible, including a headline that also mentions an order book.
+- Regression cases cover an existing order-book balance with an erroneous ORDER_WIN hint (must be ANNOUNCEMENT/NEUTRAL) and a genuine newly won order that also mentions the order book (must remain ORDER_WIN/BULLISH).
+- Scope is Catalyst Desk classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, stop-loss/risk, portfolio limits, paper trading, or Fundamentals changed. Apps Script and Google AI Studio sync/publish remain out of scope.
