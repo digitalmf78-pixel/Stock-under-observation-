@@ -184,7 +184,7 @@ const ORDER_WIN_RE =
   /\b(order win|wins? order|bagged? (?:an? )?order|bags? (?:an? )?(?:order|contract|deal)|secured? (?:an? )?(?:order|contract)|receiv(?:ed|es) (?:an? )?(?:order|work order|purchase order|letter of award|loa)|letter of award|\bloa\b|work order|purchase order|contract win|awarded contract|tender win|l1 bidder|l-1 bidder|order worth)\b/i;
 
 const CANCELLED_ORDER_OUTCOME_RE =
-  /\b(?:order|contract|deal|loa|tender)\b.{0,60}\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b|\b(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b.{0,60}\b(?:order|contract|deal|loa|tender)\b/i;
+  /\b(?:order|contract|deal|loa|tender)\b.{0,60}\b(?:cancelled|canceled|cancel(?:s|l?ing|lation)|terminated|scrapped|withdrawn|revoked)\b|\b(?:cancelled|canceled|cancel(?:s|l?ing|lation)|terminated|scrapped|withdrawn|revoked)\b.{0,60}\b(?:order|contract|deal|loa|tender)\b/i;
 
 const NEGATED_ORDER_WIN_RE =
   /\b(?:failed?|fails?|unable)\s+to\s+(?:win|secure|bag|receive|get)\s+(?:an?\s+)?(?:order|contract|tender|loa)\b|\b(?:did|does|do)\s+not\s+(?:win|secure|bag|receive|get)\s+(?:an?\s+)?(?:order|contract|tender|loa)\b|\bno\s+(?:(?:new|major|any|the)\s+)?(?:order|contract|tender|loa)\s+(?:win|award|awarded|secured|received|bagged)\b|\b(?:order|contract|tender|loa)\s+(?:was|is|has been)\s+not\s+(?:awarded|won|secured|received)\b|\b(?:bid|tender)\s+(?:was\s+)?(?:rejected|lost|unsuccessful)\b/i;
@@ -193,7 +193,7 @@ function hasCancelledOrderOutcome(text: string): boolean {
   const clauses = String(text || '').split(/[;|.!?,]+|\s+(?:but|however|although|though|while|whereas|despite)\s+/i);
   return clauses.some((clause) => {
     if (!CANCELLED_ORDER_OUTCOME_RE.test(clause)) return false;
-    return !/\b(?:not|never|no)\s+(?:yet\s+)?(?:cancelled|canceled|terminated|scrapped|withdrawn|revoked)\b/i.test(clause);
+    return !/\b(?:not|never|no)\s+(?:yet\s+)?(?:cancelled|canceled|cancel(?:lation)?|terminated|scrapped|withdrawn|revoked)\b/i.test(clause);
   });
 }
 
