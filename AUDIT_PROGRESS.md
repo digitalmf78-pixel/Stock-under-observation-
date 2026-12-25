@@ -4009,3 +4009,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression tests added for official and spoofed NSE/BSE cache URLs, missing URLs, official/relative BSE attachment references, HTTP, lookalike domains, and protocol-relative external URLs.
 - Scope: Catalyst Desk source provenance and outbound BSE filing-link integrity only. No news rows are hidden; no scanner selection, T1/T2/T3, Delivery A/B, scores, SL/risk, portfolio limits, paper trading, or Fundamentals changed. Apps Script and Google AI Studio are not modified.
 - Status: remediation and regression tests committed on `fix/catalyst-market-cache-provenance`; exact-head CI and review pending. Do not sync Google AI Studio until PR merge and main SHA verification.
+
+
+### PR #158 CI follow-up — fixture and BSE relative-path corrections
+
+- Exact-head Verify completed with 946 passing, 2 failing, and 1 skipped tests; Module 12 Frozen Replay, Independent Build, and Focused Indicator Tests passed.
+- Failure 1 was a legacy Catalyst Desk fixture asserting EXCHANGE_VERIFIED for a cached NSE filing but omitting its URL. The test fixture now supplies an HTTPS NSE-hosted URL, preserving the intended verified-provenance assertion while keeping missing-URL cases fail-closed in dedicated coverage.
+- Failure 2 found BSE API relative attachment references that already begin with `xml-data/corpfiling/AttachLive/` were prefixed with the same directory a second time. The normalizer now detects the canonical directory and resolves it directly under the official BSE host; short relative filenames still receive the standard attachment-directory prefix.
+- Scope remains Catalyst Desk provenance/attachment-link integrity only. No scanner rules, selection, scores, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, or Fundamentals changed. Google AI Studio remains untouched and unsynced. Exact-head CI must pass before PR #158 is merged.
