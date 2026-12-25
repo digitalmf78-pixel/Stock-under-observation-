@@ -789,7 +789,15 @@ export async function buildCatalystsDeskFeed(
         sourceKind: 'MARKET_ANNOUNCEMENT',
         freshnessHint: announcementFreshness,
         sourceVerificationHint: a.verified === true
-          ? 'EXCHANGE_VERIFIED'
+          ? resolveCachedNewsSourceVerification({
+              kind: 'ANNOUNCEMENT',
+              source: typeof a.source === 'string' ? a.source : String(a.exchange || ''),
+              url: typeof a.url === 'string'
+                ? a.url
+                : typeof a.attachmentUrl === 'string'
+                  ? a.attachmentUrl
+                  : null,
+            }) ?? 'UNVERIFIED'
           : a.verified === false
             ? 'MEDIA_REPORT'
             : 'UNVERIFIED',
