@@ -27,6 +27,7 @@ type CatalystDeskFilterType =
 
 type CatalystDeskFreshness =
   | 'LIVE'
+  | 'MIXED_LIVE_EOD'
   | 'EOD_FALLBACK'
   | 'CACHED_STALE'
   | 'NETWORK_BLOCKED_502_CACHED_FALLBACK';
@@ -111,6 +112,10 @@ const FRESHNESS_DISPLAY: Record<
   LIVE: {
     label: '[LIVE]',
     cls: 'text-emerald-700 border-emerald-200 bg-emerald-50',
+  },
+  MIXED_LIVE_EOD: {
+    label: '[MIXED · LIVE + EOD CACHE]',
+    cls: 'text-blue-800 border-blue-200 bg-blue-50',
   },
   EOD_FALLBACK: {
     label: '[EOD FALLBACK]',
@@ -476,6 +481,24 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{item.source}</span>
+                <span
+                  className={
+                    item.freshness === 'LIVE'
+                      ? 'font-mono text-emerald-700 font-medium'
+                      : item.freshness === 'CACHED_STALE' ||
+                          item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                        ? 'font-mono text-amber-700 font-medium'
+                        : 'font-mono text-slate-500'
+                  }
+                >
+                  {item.freshness === 'LIVE'
+                    ? 'LIVE'
+                    : item.freshness === 'CACHED_STALE'
+                      ? 'STALE CACHE'
+                      : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                        ? 'NETWORK FALLBACK'
+                        : 'EOD CACHE'}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span
                   className={
@@ -567,6 +590,24 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
                       <div className="leading-snug">{item.headline}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                         <span>{item.source}</span>
+                        <span
+                          className={
+                            item.freshness === 'LIVE'
+                              ? 'font-mono text-emerald-700 font-medium'
+                              : item.freshness === 'CACHED_STALE' ||
+                                  item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                                ? 'font-mono text-amber-700 font-medium'
+                                : 'font-mono text-slate-500'
+                          }
+                        >
+                          {item.freshness === 'LIVE'
+                            ? 'LIVE'
+                            : item.freshness === 'CACHED_STALE'
+                              ? 'STALE CACHE'
+                              : item.freshness === 'NETWORK_BLOCKED_502_CACHED_FALLBACK'
+                                ? 'NETWORK FALLBACK'
+                                : 'EOD CACHE'}
+                        </span>
                         {item.exchange && (
                           <>
                             <span aria-hidden="true">·</span>
