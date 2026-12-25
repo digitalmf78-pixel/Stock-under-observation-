@@ -3880,3 +3880,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Follow-up cache provenance audit found that `daily_stock_news_cache.json` stores 275 BSE Corporate Announcement items with `verificationStatus: OFFICIAL_FILING`, plus 19 legacy BSE announcement items without the field. Catalyst Desk ingestion was discarding the field for every `NEWS_CACHE` item and defaulting all such items to MEDIA_REPORT.
 - PR in progress: preserve `EXCHANGE_VERIFIED` only for cached announcement items whose source identifies NSE/BSE and whose HTTPS URL is on the corresponding official exchange domain. Legacy missing-status rows may be upgraded only with that matching official source/domain evidence. Explicit non-official statuses and external-host URLs are never upgraded. Added regression coverage for verified metadata, legacy official URLs, spoofed external URLs, and explicit secondary-media status.
 - No scanner rules, T1/T2/T3, Delivery A/B, scores, risk/SL formulas, portfolio limits, paper trading, or fundamentals logic changed.
+
+
+### Catalyst Desk follow-up — per-source cache freshness (PR in progress)
+- Found a freshness aggregation defect: the Desk used one maximum `cacheLatestUtc` timestamp across independent local datasets, then applied that single age to every local row. A recent update in one dataset could make stale rows from another dataset appear fresh.
+- Fix assigns each cached row freshness from its own dataset snapshot timestamp: stock-news entry `fetchedAtUtc`, market-announcement `fetchedAtUtc`, offline staging `asOfUtc`, and bulk/block-deal `lastSyncedUtc`.
+- Missing, invalid, or materially future-dated snapshot timestamps fail closed as `CACHED_STALE`; snapshots within 24 hours remain `EOD_FALLBACK`. Overall local status is conservative if any local source is stale, while each item retains its own source-specific status.
+- Added regression coverage with stale stock-news cache plus fresh market-announcement cache; expected per-item labels differ and the overall banner remains stale.
+- Scope: Catalyst Desk display/freshness only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, SL/risk formulas, portfolio limits, paper trading, or Fundamentals changed. Apps Script remains out of scope.
