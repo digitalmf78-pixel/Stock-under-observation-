@@ -3888,3 +3888,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Missing, invalid, or materially future-dated snapshot timestamps fail closed as `CACHED_STALE`; snapshots within 24 hours remain `EOD_FALLBACK`. Offline `asOfUtc` is treated as a date-level as-of marker, so a same-UTC-day end-of-day timestamp is accepted rather than misread as a future fetch. Overall local status is conservative if any local source is stale, while each item retains its own source-specific status.
 - Added regression coverage with stale stock-news cache plus fresh market-announcement cache; expected per-item labels differ and the overall banner remains stale.
 - Scope: Catalyst Desk display/freshness only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, SL/risk formulas, portfolio limits, paper trading, or Fundamentals changed. Apps Script remains out of scope.
+
+
+### Catalyst Desk follow-up — preserve similar news and show publication time (PR pending)
+
+- User decision (2026-12-25): do not hide duplicate/similar headlines. Keep each source row visible and mark likely same-symbol syndicated/updated headlines with a **SIMILAR NEWS** label.
+- Existing Catalyst Desk exact-date + normalized-title dedupe was dropping rows. Proposed replacement retains every row, gives each row a unique UI key, and marks likely similar same-symbol headlines using the shared headline similarity matcher with a maximum two-day publication-date gap. Cross-symbol matches are not grouped to avoid falsely merging unrelated company news.
+- Feed response carries a normalized publication timestamp when the source provides a clock time. Stock-news cache now prefers publishedAtUtc/publishedAt over date-only dateIso. UI formats timestamps in Asia/Kolkata (IST); when a source only provides a date, UI explicitly says time unavailable rather than inventing a time.
+- Adds regression coverage that two differently punctuated same-symbol headlines both remain visible, both receive the similar-news marker, IDs remain unique, and an exchange/RSS timestamp is preserved.
+- PR #144 freshness-per-local-source fix is merged to main at bea30bdf37d2109ba301be38c6b662985a61ab74.
+- Current implementation branch: fix/catalyst-similar-news-visible-datetime. Awaiting full CI/typecheck/build/unit tests and Module 12 Frozen Replay before merge. No scanner rules, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio limits, paper trading, or Fundamentals behavior changed. Apps Script remains out of scope.
