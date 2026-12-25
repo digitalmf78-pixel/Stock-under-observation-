@@ -3922,3 +3922,10 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Narrow correction: only a BUY by a recognized institutional buyer remains FII_DII_BUY / BULLISH. Ordinary BUY, SELL and unknown deal-side rows remain BULK_BLOCK_DEAL / NEUTRAL; the actual BUY/SELL direction and client remain visible in deal metadata/headline.
 - Removed the overly broad standalone `bank` token from institutional matching and replaced it with explicit named bank entities. Added regression cases for ordinary BUY, SELL, generic “BANK XYZ” (must not match), named HDFC Bank (recognized), and exclusion from bullish/bearish news filters.
 - This changes only Catalyst Desk deal classification and sentiment labels. It does not alter deal records, scanner selection, T1/T2/T3, Delivery A/B, scoring, stop-loss/risk, portfolio limits, paper trading, or Fundamentals. Google AI Studio sync/publish not performed; Apps Script remains out of scope.
+
+
+### Catalyst Desk follow-up — past-tense earnings declines (PR in progress)
+
+- Follow-up classifier audit found a wording gap after the earlier present-tense decline fix: common results headlines using past-tense forms such as `revenue declined`, `EPS fell`, `EBITDA contracted`, `PAT dropped`, or `net profit decreased` could remain EARNINGS/NEUTRAL or miss the earnings trigger.
+- Expanded the deterministic earnings/bearish vocabulary to recognize these past-tense decline forms for PAT, net profit, revenue, EPS, and EBITDA. Added regression cases for revenue declined, EPS fell, EBITDA contracted, PAT dropped, and net profit decreased; existing present-tense controls remain.
+- Scope is Catalyst Desk classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, or Fundamentals behavior changed. Apps Script and Google AI Studio sync/publish remain out of scope.

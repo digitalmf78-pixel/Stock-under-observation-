@@ -221,6 +221,11 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
     'Q3 FY27 results: revenue declines 18% year over year',
     'Quarterly results: EPS falls 22% from last year',
     'Financial results: EBITDA drops 15% sequentially',
+    'Q3 FY27 results: revenue declined 18% year over year',
+    'Quarterly results: EPS fell 22% from last year',
+    'Financial results: EBITDA contracted 15% sequentially',
+    'Q3 results: PAT dropped 10% year over year',
+    'Results: net profit decreased 12% year over year',
   ];
   for (const headline of decliningResults) {
     assert.deepEqual(
