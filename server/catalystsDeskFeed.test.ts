@@ -10,6 +10,7 @@ import {
   classifyCatalystCandidate,
   clearCatalystBridgeCacheForTests,
   extractStrictIsoDate,
+  extractPublishedAtDateTime,
   isSafeExternalBridgeUrl,
   normalizeFilterType,
   normalizeWindowDays,
@@ -31,6 +32,8 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(extractStrictIsoDate(null), null);
   assert.equal(extractStrictIsoDate('not-a-date'), null);
   assert.equal(extractStrictIsoDate('2026-02-31'), null);
+  assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00Z'), '2026-12-23T08:30:00.000Z');
+  assert.equal(extractPublishedAtDateTime('2026-12-23'), null);
 
   assert.equal(normalizeWindowDays(undefined), 7);
   assert.equal(normalizeWindowDays(0), 1);
@@ -169,6 +172,7 @@ test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves pu
               headline: 'Non Scanner Corp bags order worth Rs 400 crore',
               source: 'News RSS',
               dateIso: '2026-12-22',
+              publishedAtUtc: '2026-12-22T08:15:00Z',
               url: 'https://example.com/news1',
             },
             {
@@ -298,6 +302,7 @@ test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves pu
     assert.equal(similarRows.length, 2);
     assert.ok(similarRows.every((it) => it.similarNews));
     assert.notEqual(similarRows[0].id, similarRows[1].id);
+    assert.equal(similarRows.find((it) => it.publishedAtDateTime)?.publishedAtDateTime, '2026-12-22T08:15:00.000Z');
     assert.equal(feed.items.find((it) => it.symbol === 'RSSCO')?.publishedAtDateTime, '2026-12-23T08:30:00.000Z');
 
     // NOT_IN_SCANNER rows remain visible alongside SCANNER_PASS
