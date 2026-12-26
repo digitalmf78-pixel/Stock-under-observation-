@@ -4164,7 +4164,7 @@ Reviewed the current server/client sync contract after the isolated regression r
 - PR #175 merged to main at `b0762f5193fc9851ec103a10a27e7269a2355bc3`. Post-merge CI run `51916578043` completed SUCCESS: Verify (typecheck, lint, unit/regression tests, build) and Module 12 Frozen Replay both passed. Main was verified identical to this merge SHA.
 - The earlier hard-coded `latestValidatedSession` concern was superseded by PR #177: the validator now requires an explicit strict-UTC `asOfUtc` supplied by the staging snapshot and independently bounds every publication instant by both the evaluation clock and that snapshot cutoff. The repository staging fixture currently has an as-of date of 2026-12-23; that correctly represents the fixture's own cutoff and is labelled stale after the freshness window. Newer announcements must arrive in a refreshed snapshot with a matching as-of marker; the validator must not invent a later session date. PR #177's tests cover same-day EOD marker, historical cutoff, missing/malformed/future as-of, malformed publication time, and future publication time. This PIT contract is therefore CLOSED; the earlier OPEN ledger wording was stale.
 - Scope: offline Catalyst Desk staging acceptance and its PIT boundary only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes. AI Studio remains untouched and unsynced.
-- Status: validator-accepted-row bypass CLOSED and post-merge verified. Session-date/as-of contract remains OPEN; Module 15 is not fully closed.
+- Status: validator-accepted-row bypass CLOSED by PR #175 and strict session/as-of PIT contract CLOSED by PR #177; both were post-merge verified. Offline source-authority and malformed-row defects are isolated in PR #182 and remain pending exact-head CI/merge.
 
 
 ## Catalyst Desk Module 15 — strict offline announcement PIT timestamp contract (PR preparation, 2026-12-26)
@@ -4173,7 +4173,7 @@ Reviewed the current server/client sync contract after the isolated regression r
 - The feed passes its single deterministic nowMs into the validator, so PIT acceptance and local snapshot freshness use the same clock. The admin diagnostic path continues to use the validator real-time default.
 - Regression coverage includes same-day EOD marker acceptance, historical as-of cutoff, missing/malformed as-of, future as-of calendar date, malformed publication timestamp, and future publication instant.
 - Scope: Catalyst Desk offline-staging PIT validation only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes. AI Studio remains untouched and unsynced.
-- Status: implementation and tests prepared on fix/catalyst-offline-pit-timestamps; exact-head CI pending.
+- Status: CLOSED by PR #177 (merged at `4b8175e5fa5dd5f2d417ba898fb5ab2b744a75ee`); exact-head and post-merge Verify + Frozen Replay passed. The former OPEN note was stale.
 
 
 ### Catalyst Desk Module 15 follow-up — offline source authority must match declared exchange (confirmed defect; remediation in progress)
