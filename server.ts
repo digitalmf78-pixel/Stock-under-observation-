@@ -1245,7 +1245,8 @@ export async function createExpressApp(
   app.get('/api/announcements/offline-validate', adminAuth.requireAdminAuth, (_req, res) => {
     try {
       const result = validateOfflineAnnouncementsImport();
-      return res.json(result);
+      const { acceptedRows: _acceptedRows, ...publicResult } = result;
+      return res.json(publicResult);
     } catch (err: any) {
       return res.status(500).json({
         status: 'MISSING_OR_INVALID',
