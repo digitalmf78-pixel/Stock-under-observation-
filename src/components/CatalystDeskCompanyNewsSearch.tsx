@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, Loader2, RefreshCw, Search } from 'lucide-react';
 import type { StockLiveNewsItem, StockLiveNewsResponse } from '../types/trading';
-import { authFetch } from '../utils/authClient';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
 import { classifyCachedNewsAndCatalysts } from '../utils/newsCatalystSentiment';
@@ -87,11 +87,12 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
       setLoading(true);
     }
     try {
-      const url = `/api/stock/${encodeURIComponent(normalized)}/news${forceRefresh ? '?refresh=1' : ''}`;
-      // A forced refresh always uses authFetch. If no admin token exists it
-      // opens the existing unlock flow instead of silently returning cache.
-      const response = forceRefresh ? await authFetch(url) : await fetch(url);
-      const json = await parseJsonResponseSafe<StockLiveNewsResponse>(response);
+      const { url, useAdminAuth } = buildAdminRefreshRequest(
+        `/api/stock/${encodeURIComponent(normalized)}/news`,
+        forceRefresh
+      );
+      const fetcher = useAdminAuth ? authFetch : fetch;
+      const json = await parseJsonResponseSafe<StockLiveNewsResponse>(await fetcher(url));
       if (currentRequest !== requestId.current) return;
       setData(json);
     } catch (err) {
