@@ -821,15 +821,19 @@ export async function fetchStockNews(
             required: true,
             fetchedAtUtc,
           }]
-        : rssValue.providerStatuses.map((status) => ({
-        ...status,
-        status: status.status === 'FAILED'
-          ? 'FAILED'
-          : (rssMatchedByProvider.get(status.provider) ?? 0) > 0
-            ? 'SUCCESS_WITH_ITEMS'
-            : 'SUCCESS_EMPTY',
-        itemCount: rssMatchedByProvider.get(status.provider) ?? 0,
-      })))
+        : rssValue.providerStatuses.map((status) => {
+          const matchedCount = rssMatchedByProvider.get(status.provider) ?? 0;
+          const matchedStatus: StockNewsProviderStatus['status'] = status.status === 'FAILED'
+            ? 'FAILED'
+            : matchedCount > 0
+              ? 'SUCCESS_WITH_ITEMS'
+              : 'SUCCESS_EMPTY';
+          return {
+            ...status,
+            status: matchedStatus,
+            itemCount: matchedCount,
+          };
+        })
     );
     if (rssMatchedByProvider.size > 0) {
       for (const item of rssValue.items) {
