@@ -19,6 +19,7 @@ import type {
   StockLiveNewsResponse,
 } from '../src/types/trading.ts';
 import type { HistoricalCatalystEvent } from '../src/utils/noChaseWaveRadar.ts';
+import { safeExternalHttpsUrl } from '../src/utils/safeExternalUrl.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -183,11 +184,22 @@ function loadDailyNewsCache(throwOnCorruptWithoutBackup = false): DailyNewsCache
   return normalized;
 }
 
+export function sanitizeStockNewsResponseUrls(response: StockLiveNewsResponse): StockLiveNewsResponse {
+  return {
+    ...response,
+    items: (Array.isArray(response.items) ? response.items : []).map((item) => ({
+      ...item,
+      url: safeExternalHttpsUrl(item?.url) ?? '',
+    })),
+  };
+}
+
 export function getCachedStockNewsSync(symbol: string): StockLiveNewsResponse | null {
   const sym = symbol.trim().toUpperCase();
   if (!sym) return null;
   const cache = loadDailyNewsCache();
-  return cache.entries[sym] ?? null;
+  const cached = cache.entries[sym];
+  return cached ? sanitizeStockNewsResponseUrls(cached) : null;
 }
 
 async function saveDailyNewsEntry(entry: StockLiveNewsResponse): Promise<void> {
@@ -516,10 +528,10 @@ export async function fetchStockNews(
   const existing = cache.entries[sym];
 
   if (!forceRefresh && existing && existing.cacheDateIst === todayIst) {
-    return {
+    return sanitizeStockNewsResponseUrls({
       ...existing,
       items: ensureUniqueNewsItemIds(existing.items ?? []),
-    };
+    });
   }
 
   const [ethosRes, bseRes, sharedRssRes] = await Promise.allSettled([
@@ -646,8 +658,9 @@ export async function fetchStockNews(
     items: uniqueItems,
   };
 
-  await saveDailyNewsEntry(response);
-  return response;
+  const safeResponse = sanitizeStockNewsResponseUrls(response);
+  await saveDailyNewsEntry(safeResponse);
+  return safeResponse;
 }
 
 export function loadCachedStockNewsEventsBySymbol(
@@ -696,7 +709,7 @@ export function loadCachedStockNewsUrlsBySymbol(
     const urlMap = new Map<string, string>();
     for (const item of entry.items) {
       const headline = String(item?.headline || '').trim();
-      const url = String(item?.url || '').trim();
+      const url = safeExternalHttpsUrl(item?.url) ?? '';
       if (headline && url) {
         urlMap.set(headline.toLowerCase(), url);
         urlMap.set(headline, url);

@@ -470,3 +470,16 @@ test('isRecentWithinDays rejects future dates and invalid calendar dates', () =>
   assert.equal(isRecentWithinDays('not-a-date', 14, referenceDate), false);
   assert.equal(isRecentWithinDays('2026-12-01', -1, referenceDate), false);
 });
+
+
+test('deduplicateFilings keeps filing headlines visible while disabling unsafe or spoofed exchange URLs', () => {
+  const filings: CorporateFilingHeadline[] = [
+    { id: 'unsafe-bse', date: '2026-12-24', source: 'BSE Filing', category: 'Regulatory Filing', headline: 'Company submits regulatory filing', details: '', url: 'https://bseindia.com.evil.test/forged.pdf' },
+    { id: 'safe-nse', date: '2026-12-23', source: 'NSE Filing', category: 'Regulatory Filing', headline: 'Company announces board meeting', details: '', url: 'https://www.nseindia.com/official.pdf' },
+  ];
+  const result = deduplicateFilings(filings, 10);
+  assert.equal(result.length, 2);
+  assert.equal(result.find((item) => item.id === 'unsafe-bse')?.url, '');
+  assert.equal(result.find((item) => item.id === 'unsafe-bse')?.headline, filings[0].headline);
+  assert.equal(result.find((item) => item.id === 'safe-nse')?.url, 'https://www.nseindia.com/official.pdf');
+});

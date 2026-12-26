@@ -9,6 +9,7 @@ import {
   classifyNewsHeadline,
   deduplicateNewsItems,
 } from '../newsIntelligence.ts';
+import { safeOfficialExchangeUrl } from '../../src/utils/safeExternalUrl.ts';
 import type {
   CatalystNewsResponse,
   CatalystSentimentBullet,
@@ -166,6 +167,7 @@ export function deduplicateFilings(
       );
       return {
         ...item,
+        url: safeOfficialExchangeUrl(item.url, item.source === 'BSE Filing' ? 'BSE' : 'NSE') ?? '',
         dateIso: item.date,
         kind: 'ANNOUNCEMENT' as const,
         classification: item.classification ?? assessed.classification,

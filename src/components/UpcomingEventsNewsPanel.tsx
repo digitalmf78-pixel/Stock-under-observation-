@@ -17,6 +17,7 @@ import type {
   StockCatalystProfile,
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
+import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
 
 interface UpcomingEventsNewsPanelProps {
   symbol: string;
@@ -862,15 +863,19 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <a
-                            href={n.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium text-slate-900 hover:text-blue-700 inline-flex items-start gap-1 leading-snug"
-                          >
-                            <span>{n.title}</span>
-                            <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
-                          </a>
+                          {safeExternalHttpsUrl(n.url) ? (
+                            <a
+                              href={safeExternalHttpsUrl(n.url) ?? undefined}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-medium text-slate-900 hover:text-blue-700 inline-flex items-start gap-1 leading-snug"
+                            >
+                              <span>{n.title}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
+                            </a>
+                          ) : (
+                            <span className="font-medium text-slate-900">{n.title}</span>
+                          )}
                           <span
                             className={`shrink-0 px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${
                               isPos
@@ -961,11 +966,11 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                         <div className="mt-1 font-medium text-slate-900 leading-snug">
                           {a.subject}
                         </div>
-                        {a.attachmentUrl && (
+                        {safeExternalHttpsUrl(a.attachmentUrl) && (
                           <a
-                            href={a.attachmentUrl}
+                            href={safeExternalHttpsUrl(a.attachmentUrl) ?? undefined}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-blue-700 hover:underline"
                           >
                             View Official PDF

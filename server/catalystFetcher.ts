@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NSEApi, NSEClient } from 'nse-bse-api';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
+import { buildSafeBseAttachmentUrl } from '../src/utils/safeExternalUrl.ts';
 import type {
   BulkBlock30DSummary,
   BulkBlockDealItem,
@@ -1721,6 +1722,7 @@ export async function fetchBseCorporateAnnouncements(
         Origin: 'https://www.bseindia.com',
       },
       signal: AbortSignal.timeout(8000),
+      redirect: 'error',
     });
     if (!res.ok) return { scripCode, items: [], boardResultDate: '' };
     const parsed = await parseJsonResponseSafe<{ Table?: Array<Record<string, unknown>> }>(
@@ -1741,9 +1743,7 @@ export async function fetchBseCorporateAnnouncements(
         .trim();
       const dtRaw = normalizeAnnouncementIsoDate(r.DT_TM || r.NEWS_DT);
       const attach = String(r.ATTACHMENTNAME || '').trim();
-      const attachmentUrl = attach
-        ? `https://www.bseindia.com/xml-data/corpfiling/AttachLive/${attach}`
-        : String(r.NSURL || '');
+      const attachmentUrl = buildSafeBseAttachmentUrl(attach, r.NSURL) ?? '';
 
       const combined = `${subject} ${details}`.toLowerCase();
       let category: CorporateAnnouncementItem['category'] = 'GENERAL';
