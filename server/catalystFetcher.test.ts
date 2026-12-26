@@ -91,3 +91,20 @@ test('BSE later-page failure preserves fetched rows and reports partial coverage
   assert.equal(result.items.length, 20);
   assert.equal(result.sourceStatus, 'PARTIAL');
 });
+
+
+test('BSE symbol lookup with no exact match is explicitly not applicable and does not fetch another company', async () => {
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls++;
+    return new Response(
+      `<a onclick="liclick('500001','Another Company')">Another Company</a>`,
+      { status: 200, headers: { 'Content-Type': 'text/html' } }
+    );
+  }) as typeof fetch;
+  const result = await fetchBseCorporateAnnouncements('ZZZ_UNMATCHED_FOR_FEED', { fetchFn });
+  assert.equal(calls, 1);
+  assert.equal(result.scripCode, '');
+  assert.equal(result.items.length, 0);
+  assert.equal(result.sourceStatus, 'NOT_APPLICABLE');
+});
