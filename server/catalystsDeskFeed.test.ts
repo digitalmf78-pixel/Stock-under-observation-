@@ -364,7 +364,7 @@ test('unverified Bridge sentiment hints cannot classify neutral headlines withou
   assert.deepEqual(
     classifyCatalystCandidate({
       symbol: 'BRIDGEEVIDENCE',
-      headline: 'Company reports strong profit growth',
+      headline: 'Company announces dividend payout',
       sentimentHint: 'BEARISH',
       source: 'Catalyst Bridge Feed',
       sourceKind: 'BRIDGE_FEED',
