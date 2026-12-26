@@ -4074,3 +4074,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression test now simulates a 502 with one fresh NSE announcement cache row and one stale stock-news cache row; expected row labels are respectively `EOD_FALLBACK` and `CACHED_STALE`, while the overall response remains `NETWORK_BLOCKED_502_CACHED_FALLBACK`.
 - Scope: Catalyst Desk freshness labelling only. No scanner rules, selections, scoring, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changed.
 - Status: code and regression test committed on `fix/catalyst-row-freshness-on-bridge-outage`; exact-head CI pending.
+
+
+### Catalyst Desk Module 9 — merged and post-merge verified (PR #165)
+
+- PR #165 (`fix(catalysts): preserve row freshness during bridge outage`) merged to main at `2aff8d5f06f88d3e782c1946a75689fdf43abaaf`.
+- Exact-head PR checks passed: Verify, Module 12 Frozen Replay, Independent Build, and Focused Indicator Tests.
+- Post-merge main CI run `51902657487` completed SUCCESS: Verify (NSE security master validation, Typecheck, Lint, unit/regression tests, Build, production server runner) and Module 12 Frozen Replay both passed.
+- The overall Catalyst Desk status continues to report Bridge network fallback during HTTP 502, while each local row preserves its own `EOD_FALLBACK` or `CACHED_STALE` freshness; no row is promoted to LIVE.
+- Scope: Catalyst Desk per-row freshness display only. No scanner rules, selections, scoring, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changed.
+- Google AI Studio remains untouched; user-controlled manual sync has not been performed.
