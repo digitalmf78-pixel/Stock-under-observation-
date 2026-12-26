@@ -36,7 +36,10 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(extractStrictIsoDate('not-a-date'), null);
   assert.equal(extractStrictIsoDate('2026-02-31'), null);
   assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00Z'), '2026-12-23T08:30:00.000Z');
+  assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00'), null);
   assert.equal(extractPublishedAtDateTime('2026-12-23'), null);
+  assert.equal(extractStrictIsoDate('2026-12-25T20:00:00Z'), '2026-12-26');
+  assert.equal(extractStrictIsoDate('2026-12-25T23:00:00-05:00'), '2026-12-26');
 
   assert.equal(isSafeHttpUrl('https://example.com/news'), 'https://example.com/news');
   assert.equal(isSafeHttpUrl('https://example.com:443/news'), 'https://example.com/news');
@@ -67,6 +70,48 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(isSafeExternalBridgeUrl('https://[::1]/feed'), false);
   assert.equal(isSafeExternalBridgeUrl('https://[fd00::1]/feed'), false);
   assert.equal(isSafeExternalBridgeUrl('https://user:pass@script.google.com/feed'), false);
+});
+
+test('feed enforces intraday point-in-time cutoff and sorts same-day items by publication instant', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-26T06:00:00Z');
+  try {
+    const makeEntry = (symbol: string, headline: string, publishedAtUtc: string, category?: string) => ({
+      symbol,
+      fetchedAtUtc: '2026-12-26T05:30:00Z',
+      items: [{ headline, source: 'Test News', publishedAtUtc, ...(category ? { category } : {}) }],
+    });
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        NEW_EARNINGS: makeEntry('NEW_EARNINGS', 'Company announces quarterly financial results', '2026-12-26T05:00:00Z', 'EARNINGS_RESULTS'),
+        OLD_ORDER: makeEntry('OLD_ORDER', 'Company wins new contract', '2026-12-26T01:00:00Z'),
+        IST_CROSSOVER: makeEntry('IST_CROSSOVER', 'Company announces dividend payout', '2026-12-25T20:00:00Z', 'DIVIDEND_BUYBACK'),
+        FUTURE: makeEntry('FUTURE', 'Company announces results later today', '2026-12-26T08:00:00Z'),
+      },
+    });
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 1,
+      type: 'ALL',
+      asOfDate: '2026-12-26',
+      nowMs,
+      scannerPassSymbols: new Set(),
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    assert.equal(feed.pitExcludedCount, 1, 'same-day future publication instant must be excluded');
+    assert.equal(feed.items.some((item) => item.symbol === 'FUTURE'), false);
+    assert.equal(feed.items.find((item) => item.symbol === 'IST_CROSSOVER')?.publishedAt, '2026-12-26');
+    assert.deepEqual(
+      feed.items.map((item) => item.symbol),
+      ['NEW_EARNINGS', 'OLD_ORDER', 'IST_CROSSOVER'],
+      'timestamped items must be ordered newest-first before type-priority tie-breaking',
+    );
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
 });
 
 test('buildDedupeKey normalizes syndicated publisher labels and common financial notation', () => {
@@ -1275,6 +1320,8 @@ test('market-announcement cache requires official exchange source URL before EXC
         { symbol: 'BSEOK', exchange: 'BSE', source: 'BSE_FILING', verified: true, url: 'https://www.bseindia.com/filing.pdf', headline: 'Official BSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
         { symbol: 'BSEBAD', exchange: 'BSE', source: 'BSE_FILING', verified: true, url: 'https://evil.example/filing.pdf', headline: 'Spoofed BSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
         { symbol: 'NSEOK', exchange: 'NSE', source: 'NSE_FILING', verified: true, url: 'https://www.nseindia.com/filing.pdf', headline: 'Official NSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'NSEARCHIVEOK', exchange: 'NSE', source: 'NSE_FILING', verified: true, attachmentUrl: 'https://nsearchives.nseindia.in/corporate/filing.pdf', headline: 'Official NSE archive URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'NSEARCHIVEBAD', exchange: 'NSE', source: 'NSE_FILING', verified: true, attachmentUrl: 'https://attacker.nsearchives.nseindia.in/corporate/filing.pdf', headline: 'Spoofed NSE archive subdomain', publishedAtUtc: '2026-12-23T10:00:00Z' },
         { symbol: 'NSEBAD', exchange: 'NSE', source: 'NSE_FILING', verified: true, url: 'https://evil.example/filing.pdf', headline: 'Spoofed NSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
         { symbol: 'NOURL', exchange: 'BSE', source: 'BSE_FILING', verified: true, headline: 'Missing source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
         { symbol: 'BSEMISMATCH', exchange: 'NSE', source: 'BSE_FILING', verified: true, url: 'https://www.bseindia.com/mismatch.pdf', headline: 'BSE source conflicts with NSE exchange field', publishedAtUtc: '2026-12-23T10:00:00Z' },
@@ -1290,6 +1337,8 @@ test('market-announcement cache requires official exchange source URL before EXC
     assert.equal(verificationFor('Official BSE source URL'), 'EXCHANGE_VERIFIED');
     assert.equal(verificationFor('Spoofed BSE source URL'), 'UNVERIFIED');
     assert.equal(verificationFor('Official NSE source URL'), 'EXCHANGE_VERIFIED');
+    assert.equal(verificationFor('Official NSE archive URL'), 'EXCHANGE_VERIFIED');
+    assert.equal(verificationFor('Spoofed NSE archive subdomain'), 'UNVERIFIED');
     assert.equal(verificationFor('Spoofed NSE source URL'), 'UNVERIFIED');
     assert.equal(verificationFor('Missing source URL'), 'UNVERIFIED');
     assert.equal(verificationFor('BSE source conflicts with NSE exchange field'), 'UNVERIFIED');
