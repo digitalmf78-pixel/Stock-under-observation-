@@ -834,7 +834,7 @@ export async function fetchStockNews(
             itemCount: matchedCount,
           };
         })
-    );
+    ));
     if (rssMatchedByProvider.size > 0) {
       for (const item of rssValue.items) {
         if (rssMatchedByProvider.has(item.provider) && !providers.includes(item.source)) {
