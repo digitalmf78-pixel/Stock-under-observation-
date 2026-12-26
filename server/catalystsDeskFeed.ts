@@ -900,11 +900,12 @@ export async function buildCatalystsDeskFeed(
                 : null,
         headline,
         detail: typeof a.detail === 'string' ? a.detail.trim() : null,
-        source:
-          typeof a.source === 'string' && a.source.trim()
+        source: isBulkBlockCacheRow
+          ? [dealExchangeMatch?.[1]?.toUpperCase() ?? 'Exchange', dealTypeMatch?.[1]?.toUpperCase() ?? 'BULK', 'Deal'].join(' ')
+          : typeof a.source === 'string' && a.source.trim()
             ? a.source.trim()
             : typeof a.exchange === 'string'
-              ? `${a.exchange.toUpperCase()} Filing`
+              ? \`${a.exchange.toUpperCase()} Filing\`
               : 'Exchange Filing',
         sourceKind: isBulkBlockCacheRow ? 'BULK_BLOCK_DEAL' : 'MARKET_ANNOUNCEMENT',
         freshnessHint: announcementFreshness,
