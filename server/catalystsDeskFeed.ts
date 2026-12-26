@@ -174,9 +174,46 @@ const HINGLISH_DESK_NOTE =
 
 const BRIDGE_CACHE_TTL_MS = 5 * 60_000;
 const BRIDGE_TIMEOUT_MS = 3500;
+// Bound untrusted Bridge input before JSON parsing and candidate normalization.
+const MAX_BRIDGE_RESPONSE_BYTES = 1_048_576;
+const MAX_BRIDGE_RAW_ITEMS = 2_000;
 const MAX_LIVE_BRIDGE_PAYLOAD_AGE_MS = 24 * 60 * 60_000;
 const MAX_FUTURE_BRIDGE_CLOCK_SKEW_MS = 5 * 60_000;
 let cachedBridge: { url: string; fetchedAtMs: number; items: RawCatalystCandidate[] } | null = null;
+
+async function readBoundedBridgeJson(res: Response): Promise<unknown> {
+  const contentLength = Number(res.headers.get('content-length'));
+  if (Number.isFinite(contentLength) && contentLength > MAX_BRIDGE_RESPONSE_BYTES) {
+    throw new Error('Bridge payload exceeds the 1 MB limit');
+  }
+  if (!res.body) throw new Error('Bridge response body is missing');
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BRIDGE_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw new Error('Bridge payload exceeds the 1 MB limit');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+}
 
 const INSTITUTIONAL_BUYER_RE =
   /\b(fii|fpi|foreign|mutual fund|\bmf\b|amc|asset management|nippon|hdfc mf|icici prudential|sbi mutual|kotak mahindra|axis mutual|mirae|goldman sachs|morgan stanley|blackrock|vanguard|fidelity|nomura|ubs|citigroup|citi|societe generale|bofa|bank of america|jpmorgan|jp morgan|bnp paribas|hsbc|barclays|credit suisse|deutsche|sovereign|pension|life insurance|\blic\b|insurance|provident|endowment|norway|norges|gic|temasek|abu dhabi|adia|qia|cppib|capital group|smallcap world|t rowe|invesco|franklin|quant mutual|parag parikh|motilal oswal|dsp|bandhan|edelweiss|tata mutual|aditya birla|uti mutual|canara robeco|sundaram|hsbc mutual|bajaj finserv amc|state bank of india|hdfc bank|icici bank|axis bank|kotak mahindra bank|indusind bank|idfc first bank|federal bank|yes bank|bandhan bank|canara bank|union bank|bank of baroda|punjab national bank|bank of india)\b/i;
@@ -634,7 +671,7 @@ async function fetchBridgeCandidates(params: {
     if (!res.ok) {
       return { status: 'FETCH_FAILED', items: [] };
     }
-    const payload = (await res.json()) as unknown;
+    const payload = await readBoundedBridgeJson(res);
     const payloadRecord = payload && typeof payload === 'object' && !Array.isArray(payload)
       ? payload as Record<string, unknown>
       : null;
@@ -645,7 +682,7 @@ async function fetchBridgeCandidates(params: {
         : payloadRecord && Array.isArray(payloadRecord.rows)
           ? payloadRecord.rows
           : null;
-    if (!rawList) {
+    if (!rawList || rawList.length > MAX_BRIDGE_RAW_ITEMS) {
       return { status: 'FETCH_FAILED', items: [] };
     }
 

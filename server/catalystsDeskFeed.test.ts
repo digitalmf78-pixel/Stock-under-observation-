@@ -1008,6 +1008,67 @@ test('buildCatalystsDeskFeed treats stale or unverifiable Apps Script bridge pay
 });
 
 
+test('buildCatalystsDeskFeed rejects Bridge responses over the byte limit before JSON parsing', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const bridgeUrl = 'https://script.google.com/macros/s/demo/exec';
+  try {
+    const oversizedFetch: typeof fetch = async () =>
+      new Response(' '.repeat(1_048_577), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const result = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      asOfDate: '2026-12-23',
+      nowMs: Date.parse('2026-12-23T12:00:00Z'),
+      bridgeUrl,
+      fetchFn: oversizedFetch,
+      useBridgeCache: false,
+    });
+    assert.equal(result.sources.bridgeStatus, 'FETCH_FAILED');
+    assert.equal(result.items.some((item) => item.sourceKind === 'BRIDGE_FEED'), false);
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('buildCatalystsDeskFeed rejects Bridge arrays above the raw-item limit', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const bridgeUrl = 'https://script.google.com/macros/s/demo/exec';
+  try {
+    const oversizedListFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({
+        schemaVersion: 'catalyst-bridge-3.5',
+        freshness: 'LIVE',
+        generatedAtUtc: '2026-12-23T12:00:00Z',
+        items: Array.from({ length: 2_001 }, (_, index) => ({
+          symbol: `TEST${index}`,
+          headline: 'Company announces routine update',
+          publishedAt: '2026-12-23',
+          source: 'Apps Script Catalyst Bridge',
+        })),
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const result = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      asOfDate: '2026-12-23',
+      nowMs: Date.parse('2026-12-23T12:00:00Z'),
+      bridgeUrl,
+      fetchFn: oversizedListFetch,
+      useBridgeCache: false,
+    });
+    assert.equal(result.sources.bridgeStatus, 'FETCH_FAILED');
+    assert.equal(result.items.some((item) => item.sourceKind === 'BRIDGE_FEED'), false);
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test('classifyCatalystCandidate rejects negated or unsuccessful order-win claims', () => {
   const cases = [
     {
