@@ -280,6 +280,7 @@ interface SharedRssEntry {
   title: string;
   link: string;
   source: string;
+  provider: string;
   publishedAt: string | null;
   dateIso: string;
   dateStatus?: 'VERIFIED' | 'UNDATED' | 'UNVERIFIED';
@@ -288,7 +289,7 @@ interface SharedRssEntry {
   fetchedAtUtc?: string;
 }
 
-interface SharedRssFetchResult {
+export interface SharedRssFetchResult {
   items: SharedRssEntry[];
   providerStatuses: StockNewsProviderStatus[];
   coverageComplete: boolean;
@@ -308,16 +309,18 @@ let sharedRssInFlight: Promise<SharedRssFetchResult> | null = null;
 const SHARED_RSS_TTL_MS = 30 * 60 * 1000;
 const SHARED_RSS_PARTIAL_TTL_MS = 2 * 60 * 1000;
 
-const PUBLIC_RSS_FEEDS: Array<{ url: string; source: string }> = [
-  { url: 'https://www.moneycontrol.com/rss/latestnews.xml', source: 'Moneycontrol' },
-  { url: 'https://www.moneycontrol.com/rss/MCtopnews.xml', source: 'Moneycontrol' },
+const PUBLIC_RSS_FEEDS: Array<{ url: string; source: string; provider: string }> = [
+  { url: 'https://www.moneycontrol.com/rss/latestnews.xml', source: 'Moneycontrol', provider: 'Moneycontrol Latest RSS' },
+  { url: 'https://www.moneycontrol.com/rss/MCtopnews.xml', source: 'Moneycontrol', provider: 'Moneycontrol Top News RSS' },
   {
     url: 'https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms',
     source: 'Economic Times',
+    provider: 'Economic Times RSS',
   },
   {
     url: 'https://www.business-standard.com/rss/markets-106.rss',
     source: 'Business Standard',
+    provider: 'Business Standard RSS',
   },
 ];
 
@@ -351,7 +354,7 @@ export async function getSharedIndianFinancialRss(
         const parsed = await parseUrl(feed.url);
         const out: SharedRssEntry[] = [];
         for (const item of (parsed.items ?? [])) {
-          const title = (item.title || '').replace(/\\s+/g, ' ').trim();
+          const title = (item.title || '').replace(/\s+/g, ' ').trim();
           const link = (item.link || '').trim();
           if (!title) continue;
           const norm = normalizeDateFields(item.isoDate || item.pubDate);
@@ -359,6 +362,7 @@ export async function getSharedIndianFinancialRss(
             title,
             link,
             source: feed.source,
+            provider: feed.provider,
             publishedAt: norm.publishedAt,
             dateIso: norm.dateIso,
             dateStatus: norm.dateStatus,
@@ -373,7 +377,7 @@ export async function getSharedIndianFinancialRss(
 
     const items: SharedRssEntry[] = [];
     const providerStatuses: StockNewsProviderStatus[] = settled.map((result, index) => {
-      const provider = PUBLIC_RSS_FEEDS[index].source;
+      const provider = PUBLIC_RSS_FEEDS[index].provider;
       if (result.status === 'rejected') {
         return { provider, status: 'FAILED', itemCount: 0, required: true, fetchedAtUtc };
       }
@@ -438,14 +442,14 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
     .filter((w) => w.length >= 3 && !GENERIC_COMPANY_WORDS.has(w.toUpperCase()));
 
   const escapedSym = sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const symRegex = new RegExp(`\\b${escapedSym}\\b`, 'i');
+  const symRegex = new RegExp(`\b${escapedSym}\b`, 'i');
   const twoWordPhrase = words.length >= 2 ? `${words[0]} ${words[1]}` : '';
   const twoWordRegex = twoWordPhrase
-    ? new RegExp(`\\b${twoWordPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+    ? new RegExp(`\b${twoWordPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`, 'i')
     : null;
   const primaryWordRegex =
     words.length >= 1 && words[0].length >= 5
-      ? new RegExp(`\\b${words[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+      ? new RegExp(`\b${words[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`, 'i')
       : null;
 
   const exclRegex = AMBIGUOUS_SYMBOL_EXCLUSIONS[sym];
@@ -465,7 +469,7 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
   };
 }
 
-interface EthosIndiaNewsResult {
+export interface EthosIndiaNewsResult {
   used: boolean;
   items: StockLiveNewsItem[];
   status: StockNewsProviderStatus['status'];
@@ -553,7 +557,7 @@ async function tryEthosIndiaNewsPackage(
   }
 }
 
-interface GoogleNewsFetchResult {
+export interface GoogleNewsFetchResult {
   items: StockLiveNewsItem[];
   status: StockNewsProviderStatus['status'];
 }
@@ -564,8 +568,8 @@ async function fetchSymbolGoogleNewsRss(
 ): Promise<GoogleNewsFetchResult> {
   const sym = symbol.trim().toUpperCase();
   const cleanName = (companyName || '')
-    .replace(/\\b(limited|ltd\\.?)\\b/gi, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/\b(limited|ltd\.?)\b/gi, '')
+    .replace(/\s+/g, ' ')
     .trim();
   const query =
     cleanName && cleanName.toUpperCase() !== sym
@@ -580,7 +584,7 @@ async function fetchSymbolGoogleNewsRss(
     const matcher = buildEntityMatcher(sym, companyName);
     const out: StockLiveNewsItem[] = [];
     for (const item of (feed.items ?? [])) {
-      const rawTitle = (item.title || '').replace(/\\s+/g, ' ').trim();
+      const rawTitle = (item.title || '').replace(/\s+/g, ' ').trim();
       if (!rawTitle) continue;
       const dashIdx = rawTitle.lastIndexOf(' - ');
       const headline = dashIdx > 20 ? rawTitle.slice(0, dashIdx).trim() : rawTitle;
@@ -609,71 +613,6 @@ async function fetchSymbolGoogleNewsRss(
     return { items: out, status: out.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY' };
   } catch {
     return { items: [], status: 'FAILED' };
-  }
-}
-
-async function fetchSymbolGoogleNewsRss(
-  symbol: string,
-  companyName: string
-): Promise<StockLiveNewsItem[]> {
-  const sym = symbol.trim().toUpperCase();
-  const cleanName = (companyName || '')
-    .replace(/\b(limited|ltd\.?)\b/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const query =
-    cleanName && cleanName.toUpperCase() !== sym
-      ? `"${cleanName}" OR "${sym}" NSE stock share`
-      : `"${sym}" NSE BSE stock share`;
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
-    query
-  )}&hl=en-IN&gl=IN&ceid=IN:en`;
-
-  try {
-    const feed = await rssParser.parseURL(url);
-    const matcher = buildEntityMatcher(sym, companyName);
-    const out: StockLiveNewsItem[] = [];
-    for (const item of (feed.items ?? [])) {
-      const rawTitle = (item.title || '').replace(/\s+/g, ' ').trim();
-      if (!rawTitle) continue;
-      // Google News titles often end with " - Source Name"
-      const dashIdx = rawTitle.lastIndexOf(' - ');
-      const headline = dashIdx > 20 ? rawTitle.slice(0, dashIdx).trim() : rawTitle;
-      const extractedSource = dashIdx > 20 ? rawTitle.slice(dashIdx + 3).trim() : '';
-      if (!matcher(headline)) continue;
-
-      const norm = normalizeDateFields(item.isoDate || item.pubDate);
-      const sourceName = extractedSource || 'Google News India';
-      const assessed = assessStockNewsHeadline(headline, {
-        source: sourceName,
-        kind: 'NEWS',
-      });
-      out.push({
-        id: buildStableNewsItemId('gn', [
-          sourceName,
-          norm.publishedAt,
-          headline,
-          item.link || '',
-        ]),
-        headline,
-        source: sourceName,
-        publishedAt: norm.publishedAt,
-        dateIso: norm.dateIso,
-        fetchedAtUtc: norm.fetchedAtUtc,
-        dateStatus: norm.dateStatus,
-        ageDays: norm.ageDays,
-        isFresh: norm.isFresh,
-        url: (item.link || '').trim(),
-        kind: 'NEWS',
-        isRiskAlert: assessed.isRiskAlert,
-        classification: assessed.classification,
-        verificationStatus: assessed.verificationStatus,
-        negatedRiskCleared: assessed.negatedRiskCleared,
-      });
-    }
-    return out;
-  } catch {
-    return [];
   }
 }
 
@@ -846,11 +785,15 @@ export async function fetchStockNews(
           coverageComplete: false,
           fetchedAtUtc,
         };
-    const rssMatchedBySource = new Map<string, number>();
+    const rssMatchedByProvider = new Map<string, number>();
+    let recentRssMatchedCount = 0;
     const matcher = buildEntityMatcher(sym, companyName);
     for (const item of rssValue.items) {
       if (!matcher(item.title)) continue;
-      rssMatchedBySource.set(item.source, (rssMatchedBySource.get(item.source) ?? 0) + 1);
+      rssMatchedByProvider.set(item.provider, (rssMatchedByProvider.get(item.provider) ?? 0) + 1);
+      if (item.dateStatus === 'VERIFIED' && typeof item.ageDays === 'number' && item.ageDays <= 7) {
+        recentRssMatchedCount++;
+      }
       const assessed = assessStockNewsHeadline(item.title, {
         source: item.source,
         kind: 'NEWS',
@@ -870,28 +813,41 @@ export async function fetchStockNews(
       });
     }
     providerStatuses.push(
-      ...rssValue.providerStatuses.map((status) => ({
+      ...(sharedRssRes.status === 'rejected'
+        ? [{
+            provider: 'Public financial RSS feeds',
+            status: 'FAILED' as const,
+            itemCount: 0,
+            required: true,
+            fetchedAtUtc,
+          }]
+        : rssValue.providerStatuses.map((status) => ({
         ...status,
-        itemCount: rssMatchedBySource.get(status.provider) ?? 0,
-      }))
+        status: status.status === 'FAILED'
+          ? 'FAILED'
+          : (rssMatchedByProvider.get(status.provider) ?? 0) > 0
+            ? 'SUCCESS_WITH_ITEMS'
+            : 'SUCCESS_EMPTY',
+        itemCount: rssMatchedByProvider.get(status.provider) ?? 0,
+      })))
     );
-    if (rssMatchedBySource.size > 0) {
-      for (const source of rssMatchedBySource.keys()) {
-        if (!providers.includes(source)) providers.push(source);
+    if (rssMatchedByProvider.size > 0) {
+      for (const item of rssValue.items) {
+        if (rssMatchedByProvider.has(item.provider) && !providers.includes(item.source)) {
+          providers.push(item.source);
+        }
       }
     }
 
     // Stale RSS matches must not suppress the targeted Google News fallback.
-    const recentNewsCount = rawItems.filter(
-      (item) =>
-        item.kind === 'NEWS' &&
-        item.dateStatus === 'VERIFIED' &&
-        typeof item.ageDays === 'number' &&
-        item.ageDays <= 7
-    ).length;
     let googleStatus: StockNewsProviderStatus;
-    if (recentNewsCount < 5) {
-      const googleRes = await fetchGoogle(sym, companyName);
+    if (recentRssMatchedCount < 5) {
+      let googleRes: GoogleNewsFetchResult;
+      try {
+        googleRes = await fetchGoogle(sym, companyName);
+      } catch {
+        googleRes = { items: [], status: 'FAILED' };
+      }
       const googleItems = googleRes.items;
       rawItems.push(...googleItems);
       googleStatus = {
