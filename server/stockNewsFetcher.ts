@@ -276,7 +276,7 @@ async function saveDailyNewsEntry(
   });
 }
 
-interface SharedRssEntry {
+export interface SharedRssEntry {
   title: string;
   link: string;
   source: string;
@@ -302,7 +302,7 @@ type SharedRssParsedItem = {
   isoDate?: string;
   pubDate?: string;
 };
-type SharedRssParseUrl = (url: string) => Promise<{ items?: SharedRssParsedItem[] }>;
+export type SharedRssParseUrl = (url: string) => Promise<{ items?: SharedRssParsedItem[] }>;
 
 let sharedRssCache: { fetchedAtMs: number; ttlMs: number; result: SharedRssFetchResult } | null = null;
 let sharedRssInFlight: Promise<SharedRssFetchResult> | null = null;
@@ -791,7 +791,7 @@ export async function fetchStockNews(
     for (const item of rssValue.items) {
       if (!matcher(item.title)) continue;
       rssMatchedByProvider.set(item.provider, (rssMatchedByProvider.get(item.provider) ?? 0) + 1);
-      if (item.dateStatus === 'VERIFIED' && typeof item.ageDays === 'number' && item.ageDays <= 7) {
+      if (item.dateStatus === 'VERIFIED' && typeof item.ageDays === 'number' && item.ageDays >= 0 && item.ageDays <= 7) {
         recentRssMatchedCount++;
       }
       const assessed = assessStockNewsHeadline(item.title, {
@@ -916,7 +916,11 @@ export async function fetchStockNews(
       retryAfterUtc,
       providerStatuses,
       fetchedAtUtc,
-      providerUsed: providers.length > 0 ? [...new Set(providers)].join(' + ') : 'No matching headlines from available sources',
+      providerUsed: providers.length > 0
+        ? [...new Set(providers)].join(' + ')
+        : existing?.cacheDateIst === todayIst && existing.providerUsed
+          ? existing.providerUsed
+          : 'No matching headlines from available sources',
       hasRecentAnnouncement,
       recentAnnouncementLabel,
       hasRiskAlert,
