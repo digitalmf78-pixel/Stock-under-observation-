@@ -1795,3 +1795,11 @@ test('Catalyst Desk grouping summary and company/date/news-type filters retain a
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+
+test('recognized exchange-local zone-less timestamps continue to be interpreted as IST', () => {
+  assert.equal(
+    extractPublishedAtDateTime('2026-12-26 08:30:00'),
+    '2026-12-26T03:00:00.000Z'
+  );
+});
