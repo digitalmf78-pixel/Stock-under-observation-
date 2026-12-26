@@ -445,11 +445,11 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
   const symRegex = new RegExp(`\\b${escapedSym}\\b`, 'i');
   const twoWordPhrase = words.length >= 2 ? `${words[0]} ${words[1]}` : '';
   const twoWordRegex = twoWordPhrase
-    ? new RegExp(`\\b${twoWordPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\new RegExp(`\b${twoWordPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`, 'i')')}\\b`, 'i')
+    ? new RegExp(`\\b${twoWordPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
     : null;
   const primaryWordRegex =
     words.length >= 1 && words[0].length >= 5
-      ? new RegExp(`\\b${words[0].replace(/[.*+?^${}()|[\]\\]/g, '\\new RegExp(`\b${words[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\b`, 'i')')}\\b`, 'i')
+      ? new RegExp(`\\b${words[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
       : null;
 
   const exclRegex = AMBIGUOUS_SYMBOL_EXCLUSIONS[sym];
