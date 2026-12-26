@@ -4356,3 +4356,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Website URL resolver/crawler is still pending. The NSE JSON endpoint is not a documented developer API and may need session cookies; implementation must degrade safely and be isolated from NSE/BSE feeds.
 - Required guardrails recorded in `audits/catalyst-upcoming-events-deep-audit-2026-12-26.md`: exact symbol/company match, latest annual/revised filing, HTTPS validation, same-origin bounded crawling, explicit future dates only, per-symbol cache, bounded shortlist batching, no guessed domains, and regression tests.
 - Do not mark Website source available or merge PR #193 until this path is implemented and verified. Scanner rules and Fundamental Module 26 remain untouched.
+
+
+### NSE Integrated Filing Website-source runtime feasibility check (2026-12-26)
+- Rechecked the live NSE Integrated Filing - Governance page. The public page is reachable and visibly lists Governance filings, including symbol/company search and downloadable CSV controls.
+- The listing data is dynamically populated; the accessible page text does not expose a stable server-rendered filing dataset or a documented developer API contract.
+- Current independent implementation evidence describes the underlying `/api/integrated-filing-results` route as undocumented and cookie/session dependent (Akamai/browser-issued cookies). Cookie lifetime and bot-protection behavior are outside the app's control and may cause intermittent 401/403/429 failures.
+- Therefore, do not ship a server-side crawler that assumes anonymous API access, and do not store or ask the user to paste browser cookies into the app. That would be fragile and create a credential/security burden.
+- Website source remains NOT IMPLEMENTED / NOT VERIFIED. Existing NSE/BSE exchange calendar remains operational and independent. Do not set `companyWebsiteSourceAvailable=true`.
+- Next safe path: investigate an officially supported/publicly accessible company-website disclosure source or a browser-assisted/manual verified URL onboarding path that stores only the disclosed HTTPS domain/page (never cookies). If no reliable source exists, keep the limitation explicit rather than scraping guessed domains.
+- No production code, scanner rule, news-provider coverage, deduplication behavior, or event-window policy changed in this feasibility check.
