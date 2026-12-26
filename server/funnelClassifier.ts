@@ -23,6 +23,7 @@ export interface DeliverySequenceValidationInput {
 }
 
 export interface SwingTierCriteriaInput extends DeliverySequenceValidationInput {
+  readonly quarantine?: ScreenerRow['quarantine'];
   readonly avgTurnover20DCr: number | null;
   readonly liquidityPass?: boolean;
   readonly aboveEma44?: boolean | null;
@@ -125,6 +126,7 @@ export function isValidatedDeliveryAB(input: DeliverySequenceValidationInput): b
  *    when not already qualified for T1 or T2 (e.g. missing Delivery A/B, EMA44, or DelivQty >= 1.20).
  */
 export function classifySwingTier(input: SwingTierCriteriaInput): SwingTier {
+  if (input.quarantine?.quarantined) return 'NONE';
   const series = (input.series || '').trim().toUpperCase();
   if (!series || isUnknownOrConflictingSeries(series)) {
     return 'NONE';
@@ -241,7 +243,7 @@ export type TierCountRowInput = Pick<ScreenerRow, 'swingTier'> & {
   Partial<
     Pick<
       SwingTierCriteriaInput,
-      'avgTurnover20DCr' | 'liquidityPass' | 'aboveEma44' | 'delivQtyRatio' | 'rvol' | 'rvolBand' | 'changePct' | 'rsi14'
+      'quarantine' | 'avgTurnover20DCr' | 'liquidityPass' | 'aboveEma44' | 'delivQtyRatio' | 'rvol' | 'rvolBand' | 'changePct' | 'rsi14'
     >
   >;
 
@@ -253,6 +255,7 @@ export function resolveEffectiveSwingTier(row: TierCountRowInput): SwingTier {
   // Recompute from explicit criteria. Never trust a cached T1/T2/T3 label when
   // its underlying data fields are missing or stale.
   return classifySwingTier({
+    quarantine: row.quarantine,
     deliveryCategory: row.deliveryCategory ?? 'WAIT_FOR_DATA',
     series: row.series,
     isT2tSeries: row.isT2tSeries,
@@ -365,7 +368,7 @@ export type SequentialFunnelRowInput = Pick<
   Partial<
     Pick<
       SwingTierCriteriaInput,
-      'avgTurnover20DCr' | 'aboveEma44' | 'rvol' | 'changePct' | 'rsi14'
+      'quarantine' | 'avgTurnover20DCr' | 'aboveEma44' | 'rvol' | 'changePct' | 'rsi14'
     >
   >;
 
