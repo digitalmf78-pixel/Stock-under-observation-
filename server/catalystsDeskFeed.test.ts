@@ -323,6 +323,56 @@ test('an upstream ORDER_WIN hint alone cannot create a bullish confirmed award',
   );
 });
 
+test('unverified Bridge sentiment hints cannot classify neutral headlines without textual evidence', () => {
+  const neutralHeadline = 'Company announces a routine board meeting next week';
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'BRIDGEBULL',
+      headline: neutralHeadline,
+      sentimentHint: 'BULLISH',
+      source: 'Catalyst Bridge Feed',
+      sourceKind: 'BRIDGE_FEED',
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
+
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'BRIDGEBEAR',
+      headline: neutralHeadline,
+      sentimentHint: 'BEARISH',
+      source: 'Catalyst Bridge Feed',
+      sourceKind: 'BRIDGE_FEED',
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
+
+  // Other source contracts retain their existing sentiment-hint behavior.
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'CACHEBULL',
+      headline: neutralHeadline,
+      sentimentHint: 'BULLISH',
+      source: 'Cached Stock News',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'NEWS_POS', sentiment: 'BULLISH' }
+  );
+
+  // Explicit headline evidence still determines sentiment for Bridge rows.
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'BRIDGEEVIDENCE',
+      headline: 'Company reports strong profit growth',
+      sentimentHint: 'BEARISH',
+      source: 'Catalyst Bridge Feed',
+      sourceKind: 'BRIDGE_FEED',
+    }),
+    { catalystType: 'NEWS_POS', sentiment: 'BULLISH' }
+  );
+});
+
 test('classifyCatalystCandidate requires a confirmed award, not a bare work/purchase-order reference or L1 status', () => {
   const nonWins = [
     {
