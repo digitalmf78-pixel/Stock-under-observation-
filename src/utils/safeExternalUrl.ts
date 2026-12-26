@@ -49,12 +49,27 @@ export function safeOfficialExchangeUrl(value: unknown, exchange: OfficialExchan
   return (exchange === 'BSE' ? isBse : isNse) ? safeUrl : null;
 }
 
+export function resolveSafeBseRedirectUrl(location: unknown, currentUrl: string): string | null {
+  if (typeof location !== 'string' || !location.trim()) return null;
+  try {
+    return safeOfficialExchangeUrl(new URL(location, currentUrl).toString(), 'BSE');
+  } catch {
+    return null;
+  }
+}
+
 export function buildSafeBseAttachmentUrl(attachmentName: unknown, fallbackUrl?: unknown): string | null {
   const baseUrl = 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/';
   const attachment = typeof attachmentName === 'string' ? attachmentName.trim() : '';
   if (attachment) {
     try {
-      const candidate = new URL(attachment, baseUrl);
+      const isAbsoluteUrl = /^https:\/\//i.test(attachment);
+      if (!isAbsoluteUrl && (/[\\/?#]/.test(attachment) || /%(?:2f|5c)/i.test(attachment))) {
+        return safeOfficialExchangeUrl(fallbackUrl, 'BSE');
+      }
+      const candidate = isAbsoluteUrl
+        ? new URL(attachment)
+        : new URL(encodeURIComponent(attachment), baseUrl);
       const safeUrl = safeOfficialExchangeUrl(candidate.toString(), 'BSE');
       if (safeUrl && new URL(safeUrl).pathname.startsWith('/xml-data/corpfiling/AttachLive/')) {
         return safeUrl;

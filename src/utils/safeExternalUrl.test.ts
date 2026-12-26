@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildSafeBseAttachmentUrl, safeExternalHttpsUrl, safeOfficialExchangeUrl } from './safeExternalUrl.ts';
+import { buildSafeBseAttachmentUrl, resolveSafeBseRedirectUrl, safeExternalHttpsUrl, safeOfficialExchangeUrl } from './safeExternalUrl.ts';
 
 test('safeExternalHttpsUrl accepts public HTTPS links and canonicalizes the default port', () => {
   assert.equal(safeExternalHttpsUrl('https://example.com/news'), 'https://example.com/news');
@@ -31,8 +31,17 @@ test('BSE attachment builder keeps valid official attachments and rejects unsafe
   assert.equal(buildSafeBseAttachmentUrl('announcement.pdf'), 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/announcement.pdf');
   assert.equal(buildSafeBseAttachmentUrl('https://www.bseindia.com/xml-data/corpfiling/AttachLive/result.pdf'), 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/result.pdf');
   assert.equal(buildSafeBseAttachmentUrl('../../outside.pdf'), null);
+  assert.equal(buildSafeBseAttachmentUrl('..%2f..%2foutside.pdf'), null);
   assert.equal(buildSafeBseAttachmentUrl('https://evil.test/file.pdf'), null);
   assert.equal(buildSafeBseAttachmentUrl('', 'https://www.bseindia.com/corporates/notice.pdf'), 'https://www.bseindia.com/corporates/notice.pdf');
   assert.equal(buildSafeBseAttachmentUrl('', 'http://www.bseindia.com/notice.pdf'), null);
   assert.equal(buildSafeBseAttachmentUrl('', 'https://www.bseindia.com.evil.test/notice.pdf'), null);
+});
+
+test('BSE redirects are allowed only to HTTPS BSE authorities', () => {
+  const base = 'https://api.bseindia.com/BseIndiaAPI/feed';
+  assert.equal(resolveSafeBseRedirectUrl('https://www.bseindia.com/feed', base), 'https://www.bseindia.com/feed');
+  assert.equal(resolveSafeBseRedirectUrl('/BseIndiaAPI/feed2', base), 'https://api.bseindia.com/BseIndiaAPI/feed2');
+  assert.equal(resolveSafeBseRedirectUrl('https://evil.test/steal', base), null);
+  assert.equal(resolveSafeBseRedirectUrl('http://www.bseindia.com/feed', base), null);
 });

@@ -2984,7 +2984,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                                 <a
                                   href={c.sourceUrl}
                                   target="_blank"
-                                  rel="noopener noreferrer"
+                                  rel="noreferrer"
                                   className="text-blue-700 hover:underline inline-flex items-center gap-0.5"
                                 >
                                   {c.source || 'Source'}
@@ -3528,7 +3528,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                               <a
                                 href={f.officialFilingUrl}
                                 target="_blank"
-                                rel="noopener noreferrer"
+                                rel="noreferrer"
                                 className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium"
                               >
                                 View XML

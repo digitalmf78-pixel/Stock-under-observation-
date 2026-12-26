@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NSEApi, NSEClient } from 'nse-bse-api';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
-import { buildSafeBseAttachmentUrl } from '../src/utils/safeExternalUrl.ts';
+import { buildSafeBseAttachmentUrl, resolveSafeBseRedirectUrl } from '../src/utils/safeExternalUrl.ts';
 import type {
   BulkBlock30DSummary,
   BulkBlockDealItem,
@@ -1714,7 +1714,7 @@ export async function fetchBseCorporateAnnouncements(
   )}&strType=C&subcategory=-1`;
 
   try {
-    const res = await fetch(url, {
+    const requestOptions: RequestInit = {
       headers: {
         'User-Agent': UA,
         Accept: 'application/json,text/plain,*/*',
@@ -1722,8 +1722,14 @@ export async function fetchBseCorporateAnnouncements(
         Origin: 'https://www.bseindia.com',
       },
       signal: AbortSignal.timeout(8000),
-      redirect: 'error',
-    });
+    };
+    let res = await fetch(url, { ...requestOptions, redirect: 'manual' });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      const safeRedirectUrl = resolveSafeBseRedirectUrl(location, url);
+      if (!safeRedirectUrl) return { scripCode, items: [], boardResultDate: '' };
+      res = await fetch(safeRedirectUrl, { ...requestOptions, redirect: 'error' });
+    }
     if (!res.ok) return { scripCode, items: [], boardResultDate: '' };
     const parsed = await parseJsonResponseSafe<{ Table?: Array<Record<string, unknown>> }>(
       res,
