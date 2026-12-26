@@ -4084,3 +4084,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - The overall Catalyst Desk status continues to report Bridge network fallback during HTTP 502, while each local row preserves its own `EOD_FALLBACK` or `CACHED_STALE` freshness; no row is promoted to LIVE.
 - Scope: Catalyst Desk per-row freshness display only. No scanner rules, selections, scoring, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changed.
 - Google AI Studio remains untouched; user-controlled manual sync has not been performed.
+
+
+### Catalyst Desk Module 10 — upstream ORDER_WIN hint requires headline evidence (PR preparation)
+
+- Read-only audit found that `classifyCatalystCandidate()` could classify any row as `ORDER_WIN / BULLISH` solely because an upstream payload supplied `categoryHint: ORDER_WIN`, even when the headline did not describe a confirmed award. Existing cancellation, negation, pending-LOA, order-book, and tender guards covered known patterns but did not cover an unrelated/neutral headline carrying an erroneous hint.
+- Narrow fix: confirmed `ORDER_WIN` classification now requires the Desk's own explicit award-action headline matcher (`ORDER_WIN_RE`). An upstream category hint alone no longer creates a bullish order win. Existing explicit wins/bags/secures/receives/awards/issued-LOA wording remains eligible; previous negative and pending-status guards remain unchanged.
+- Regression test: neutral routine board-meeting headline plus `categoryHint: ORDER_WIN` from `BRIDGE_FEED` remains `ANNOUNCEMENT / NEUTRAL`.
+- Scope: Catalyst Desk order-win classification evidence only. No scanner rules, selection, T1/T2/T3, Delivery A/B, scoring, risk/SL, portfolio, paper trading, or Fundamentals changes. No news rows are hidden; Apps Script and Google AI Studio remain untouched.
+- Status: source and regression test committed on `fix/catalyst-order-win-hint-evidence`; exact-head CI pending.
