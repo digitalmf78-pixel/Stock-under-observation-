@@ -905,7 +905,7 @@ export async function buildCatalystsDeskFeed(
           : typeof a.source === 'string' && a.source.trim()
             ? a.source.trim()
             : typeof a.exchange === 'string'
-              ? \`${a.exchange.toUpperCase()} Filing\`
+              ? a.exchange.toUpperCase() + ' Filing'
               : 'Exchange Filing',
         sourceKind: isBulkBlockCacheRow ? 'BULK_BLOCK_DEAL' : 'MARKET_ANNOUNCEMENT',
         freshnessHint: announcementFreshness,
