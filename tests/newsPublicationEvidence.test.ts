@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { validateAndNormalizeNewsDate } from '../server/newsIntelligence.ts';
+import {
+  classifyNewsHeadline,
+  deduplicateNewsItems,
+  getSourceAuthorityRank,
+  validateAndNormalizeNewsDate,
+} from '../server/newsIntelligence.ts';
 
 describe('News publication date evidence', () => {
   const ref = '2026-12-16';
@@ -28,5 +33,62 @@ describe('News publication date evidence', () => {
     assert.equal(validateAndNormalizeNewsDate('2026-12-16T20:00:00Z', ref).dateStatus, 'UNVERIFIED');
     assert.equal(validateAndNormalizeNewsDate(undefined, ref).dateStatus, 'UNDATED');
     assert.equal(validateAndNormalizeNewsDate('2026-12-01', ref).isFresh, false);
+  });
+});
+
+describe('News source provenance evidence', () => {
+  it('does not promote third-party NEWS rows from publisher labels to official filings', () => {
+    for (const source of [
+      'BSE Corporate Announcement',
+      'BSE Filing',
+      'NSE Filing',
+      'NSE Announcement',
+      'NSE XBRL',
+    ]) {
+      const result = classifyNewsHeadline('Routine company update with no market-moving claim.', {
+        source,
+        kind: 'NEWS',
+      });
+      assert.equal(result.verificationStatus, 'SECONDARY_MEDIA', source);
+      assert.equal(getSourceAuthorityRank(source, 'NEWS'), 15, source);
+    }
+  });
+
+  it('retains official provenance only for the audited ANNOUNCEMENT producer path', () => {
+    const bse = classifyNewsHeadline('Company submits quarterly results to exchange.', {
+      source: 'BSE Corporate Announcement',
+      kind: 'ANNOUNCEMENT',
+    });
+    const nse = classifyNewsHeadline('Company submits XBRL results filing.', {
+      source: 'NSE XBRL',
+      kind: 'ANNOUNCEMENT',
+    });
+    assert.equal(bse.verificationStatus, 'OFFICIAL_FILING');
+    assert.equal(nse.verificationStatus, 'OFFICIAL_FILING');
+    assert.equal(getSourceAuthorityRank('BSE Corporate Announcement', 'ANNOUNCEMENT'), 40);
+    assert.equal(getSourceAuthorityRank('NSE XBRL', 'ANNOUNCEMENT'), 50);
+  });
+
+  it('does not let a spoofed exchange label outrank genuine secondary media during deduplication', () => {
+    const deduped = deduplicateNewsItems([
+      {
+        headline: 'Company announces routine quarterly board meeting',
+        source: 'BSE Corporate Announcement',
+        dateIso: '2026-12-16',
+        kind: 'NEWS' as const,
+      },
+      {
+        headline: 'Company announces routine quarterly board meeting',
+        source: 'Moneycontrol',
+        dateIso: '2026-12-16',
+        kind: 'NEWS' as const,
+      },
+    ]) as Array<{ source: string; deduplicatedSources?: string[] }>;
+    assert.equal(deduped.length, 1);
+    assert.equal(deduped[0].source, 'Moneycontrol');
+    assert.deepEqual(deduped[0].deduplicatedSources, [
+      'Moneycontrol',
+      'BSE Corporate Announcement',
+    ]);
   });
 });

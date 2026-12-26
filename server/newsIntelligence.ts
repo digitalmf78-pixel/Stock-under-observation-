@@ -54,19 +54,14 @@ function hasLocalNegationBefore(clause: string, matchIndex: number): boolean {
 }
 
 export function detectNewsVerificationStatus(
-  source: string,
+  _source: string,
   text: string,
   kind?: 'NEWS' | 'ANNOUNCEMENT'
 ): NewsVerificationStatus {
-  const s = (source || '').toUpperCase();
-  if (
-    kind === 'ANNOUNCEMENT' ||
-    s.includes('NSE XBRL') ||
-    s.includes('NSE FILING') ||
-    s.includes('BSE FILING') ||
-    s.includes('BSE CORPORATE ANNOUNCEMENT') ||
-    s.includes('NSE ANNOUNCEMENT')
-  ) {
+  // Source labels supplied by RSS / third-party providers are descriptive metadata,
+  // not proof of exchange provenance. Only the audited official-announcement producer
+  // assigns kind=ANNOUNCEMENT; NEWS rows remain secondary even if their label says NSE/BSE.
+  if (kind === 'ANNOUNCEMENT') {
     return 'OFFICIAL_FILING';
   }
   if (UNVERIFIED_RUMOR_REGEX.test(text)) {
@@ -320,13 +315,11 @@ export function getSourceAuthorityRank(
   kind?: 'NEWS' | 'ANNOUNCEMENT'
 ): number {
   const s = (source || '').toUpperCase();
-  if (s.includes('NSE XBRL')) return 50;
-  if (s.includes('NSE FILING') || s.includes('NSE ANNOUNCEMENT')) return 45;
-  if (
-    s.includes('BSE FILING') ||
-    s.includes('BSE CORPORATE ANNOUNCEMENT') ||
-    kind === 'ANNOUNCEMENT'
-  ) {
+  // Exchange authority is carried by the audited producer's typed provenance,
+  // never by a publisher/source label that a secondary feed can freely supply.
+  if (kind === 'ANNOUNCEMENT') {
+    if (s.includes('NSE XBRL')) return 50;
+    if (s.includes('NSE FILING') || s.includes('NSE ANNOUNCEMENT')) return 45;
     return 40;
   }
   if (
