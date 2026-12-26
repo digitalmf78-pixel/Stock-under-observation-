@@ -12,13 +12,18 @@ export interface OfflineAnnouncementRow {
   sourceUrl: string;
 }
 
-export function isSafeAnnouncementUrl(urlStr: string): boolean {
+export function isSafeAnnouncementUrl(urlStr: string, exchange: 'NSE' | 'BSE'): boolean {
   try {
     const u = new URL(urlStr);
-    if (u.protocol !== 'https:') return false;
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
     const host = u.hostname.toLowerCase();
-    const trustedHosts = ['nseindia.com', 'nsearchives.nseindia.in', 'nsearchives.nseindia.com', 'bseindia.com'];
-    return trustedHosts.some((h) => host === h || host.endsWith('.' + h));
+    const isBseHost = host === 'bseindia.com' || host.endsWith('.bseindia.com');
+    const isNseHost =
+      host === 'nseindia.com' ||
+      host.endsWith('.nseindia.com') ||
+      host === 'nseindia.in' ||
+      host.endsWith('.nseindia.in');
+    return exchange === 'BSE' ? isBseHost : isNseHost;
   } catch {
     return false;
   }
@@ -155,7 +160,7 @@ export function validateOfflineAnnouncementsImport(
       continue;
     }
 
-    if (!isSafeAnnouncementUrl(sourceUrl)) {
+    if (!isSafeAnnouncementUrl(sourceUrl, exchange as 'NSE' | 'BSE')) {
       rejectedUnsafeSource++;
       if (sampleRejected.length < 5) {
         sampleRejected.push({ row, reason: 'UNSAFE_SOURCE: sourceUrl does not match official exchange archive hosts' });
