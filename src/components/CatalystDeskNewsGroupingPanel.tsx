@@ -145,7 +145,7 @@ export const CatalystDeskNewsGroupingPanel: React.FC<Props> = ({
         <div>
           <h3 className="text-sm font-bold text-slate-900">News Grouping Panel</h3>
           <p className="mt-1 text-[11px] text-slate-500">
-            Company, IST date आणि news type नुसार group. Sentiment किंवा scanner score मुळे कोणतीही बातमी लपवली जात नाही. Groups उपलब्ध Catalyst Desk feed coverage वर आधारित आहेत; पूर्ण 30-day archive असल्याचा दावा नाही.
+            Company, IST date आणि news type नुसार group. News/Announcements मागील 7 दिवसांचे आणि Bulk/Block Deals मागील 30 दिवसांचे. Sentiment किंवा scanner score मुळे कोणतीही बातमी लपवली जात नाही.
           </p>
         </div>
         <button
@@ -221,7 +221,7 @@ export const CatalystDeskNewsGroupingPanel: React.FC<Props> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold text-slate-900">{activeFilter.label}</div>
-                  <div className="text-[10px] text-slate-500">{totalMatched} matching items · {days}D window · all sentiments retained</div>
+                  <div className="text-[10px] text-slate-500">{totalMatched} matching items · News 7D / Deals 30D · all sentiments retained</div>
                 </div>
                 <button type="button" onClick={() => { setActiveFilter(null); setItems([]); setError(null); setLoading(false); requestId.current++; }} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600">Clear group</button>
               </div>

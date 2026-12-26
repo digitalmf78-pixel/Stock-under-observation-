@@ -139,10 +139,10 @@ function bulkBlockStorePath(): string {
   return path.join(process.cwd(), 'data', 'research', 'bulk_block_deals_30d.json');
 }
 
-function bseScripMapPath(): string {
+function bseScripMapPath(rootDir = process.cwd()): string {
   // The legacy map may contain first-result fallbacks from older resolver
   // versions. Start a clean map and persist only exact-symbol verified codes.
-  return path.join(process.cwd(), 'data', 'research', 'bse_scrip_map_exact_v2.json');
+  return path.join(rootDir, 'data', 'research', 'bse_scrip_map_exact_v2.json');
 }
 
 function isPlainRecord(val: unknown): val is Record<string, unknown> {
@@ -217,8 +217,8 @@ export function loadBulkBlockStore(throwOnCorruptWithoutBackup = false): BulkBlo
   };
 }
 
-function loadBseScripMap(throwOnCorruptWithoutBackup = false): Record<string, string> {
-  return readJsonSafe<Record<string, string>>(bseScripMapPath(), {}, {
+export function loadBseScripMap(throwOnCorruptWithoutBackup = false, rootDir = process.cwd()): Record<string, string> {
+  return readJsonSafe<Record<string, string>>(bseScripMapPath(rootDir), {}, {
     validate: (v): v is Record<string, string> => isPlainRecord(v),
     throwOnCorruptWithoutBackup,
   });

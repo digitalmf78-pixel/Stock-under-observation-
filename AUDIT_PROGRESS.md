@@ -4317,3 +4317,80 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Added regression tests for direct tier classification, effective tier recomputation, sequential funnel counts, as-of snapshot cleanup, missing-history preservation and idempotence. No scanner thresholds, Delivery A/B rules, T1/T2/T3 selection criteria, liquidity threshold, risk rules, or portfolio limits are changed.
 - The stale PR #162 also proposed a minimum of two observed IPO turnover records before allowing the 20-session average. This would alter IPO eligibility. It is intentionally excluded from this remediation because the user has explicitly protected scanner selection rules; retain as a separate policy/data-quality question, not an implicit rule change.
 - Current-main remediation branch: `fix/scanner-quarantine-snapshot-audit-main`. Exact-head CI, full replay and post-merge verification are pending. Do not sync Google AI Studio until the consolidated PR is green, merged and main SHA verified.
+
+
+## Catalyst Desk follow-up — fixed 7D news / 30D deals policy (2026-12-26)
+
+- User-approved policy: ordinary company news and announcements are limited to the latest 7 IST calendar dates; Bulk Deals and Block Deals remain available for the latest 30 IST calendar dates. No general 14D/30D news selector.
+- Audit confirmed the main Desk used one shared window for all candidate types (including 14D/30D UI choices), while Company News Search counted 7D but rendered every API-returned cached item and labelled the official-filing count as BSE filings.
+- Consolidated remediation is being prepared on branch `fix/news-desk-7d-news-30d-deals`: server-side per-source windows, distinct news/deal cutoff metadata, 7D-only company search rendering/counts/sentiment, and focused date-boundary regression tests.
+- Stock Deep View continues using the existing shared /api/stock/:symbol/news response unchanged. No news fetch coverage, deduplication semantics, sentiment scoring, scanner rules, trading formulas, Apps Script, or Fundamentals behavior is changed.
+- Status: implementation and exact-head CI pending; do not merge or request Google AI Studio sync until full CI and post-merge verification pass.
+
+
+### Catalyst Desk follow-up — shared Upcoming Announcements calendar (2026-12-26)
+
+- Completed a cross-module read-only audit of the existing Upcoming Result pipeline, NSE/BSE announcement adapters, Catalyst cache, News Desk feed, and Stock Deep View integration.
+- Confirmed reusable sources: reconcileUpcomingResultDate() + loadCatalystCache() for OFFICIAL result dates; fetchNseMarketAnnouncements() and fetchBseMarketAnnouncements() for global official filings; parseFlexibleDate() for publication dates; exact BSE scrip mapping; and official HTTPS exchange URL validation.
+- Added a shared read-only service server/officialEventCalendar.ts, API GET /api/catalysts/upcoming-events, and reusable UpcomingAnnouncementsPanel mounted in both Catalysts Desk and Stock Deep View.
+- Upcoming events use tomorrow through day +7; the announcement publication window is today plus the previous six IST calendar dates. Only explicit future dates are accepted. Estimated/Yahoo-only result dates are excluded. Event rows are deduplicated by symbol/company + event date + event type; source provenance is merged.
+- Source failures preserve prior rows as stale and are surfaced as PARTIAL/STALE/DATA NOT AVAILABLE. No guessed source URLs; exchange links must be official HTTPS.
+- Confirmed the NSE security master has no website field and the repository has no verified company-domain registry. Official company website events are therefore explicitly NOT ENABLED; API/UI disclose this rather than guessing domains. This is a source-coverage limitation, not a completed website integration.
+- Existing syncOfficialResultCalendarBatch() writes Fundamental Vault overrides, so the new endpoint does not invoke it. It only reads current official result evidence via the existing reconciler.
+- No scanner selection/scoring/risk rules, T1/T2/T3, Delivery A/B, News provider coverage, dedup semantics, trading formulas, paper trading, portfolio limits, or Fundamental metrics were changed.
+- Detailed audit: audits/catalyst-upcoming-events-deep-audit-2026-12-26.md.
+- Status: IMPLEMENTATION IN PROGRESS — exact-head CI and post-merge verification pending.
+
+
+### Catalyst Upcoming Events — CI-discovered date parser defect (2026-12-26)
+
+- Latest exact-head full Verify run 51977025944 found one regression failure in server/officialEventCalendar.test.ts: Record Date: 30 December 2026 was rejected.
+- Root cause confirmed in server/officialEventCalendar.ts: the day-first full-month date regex and financial-period context guard contained doubled backslashes, so they matched literal backslashes rather than digits/word boundaries.
+- Corrected both regexes. This is a parser correctness fix only; it does not change event coverage, scanner rules, source policy, or date windows.
+- Frozen Replay, focused indicator tests, focused dashboard refresh tests and both independent builds passed on the prior exact head. Full Verify must be rerun after this fix.
+
+
+### Catalyst Desk — official company Website source discovery (2026-12-26)
+- Confirmed a reliable provenance path: NSE Integrated Filing - Governance API listing -> latest annual governance filing -> NSE archive iXBRL HTML -> Annexure II `Web address` rows.
+- Verified an actual NETWEB filing: symbol/ISIN/company identity and `Reporting Quarter = Yearly`; row 1.1 discloses business website and row 15.1/15.2 disclose investor-meeting and post-results material pages.
+- Website URL resolver/crawler is still pending. The NSE JSON endpoint is not a documented developer API and may need session cookies; implementation must degrade safely and be isolated from NSE/BSE feeds.
+- Required guardrails recorded in `audits/catalyst-upcoming-events-deep-audit-2026-12-26.md`: exact symbol/company match, latest annual/revised filing, HTTPS validation, same-origin bounded crawling, explicit future dates only, per-symbol cache, bounded shortlist batching, no guessed domains, and regression tests.
+- Do not mark Website source available or merge PR #193 until this path is implemented and verified. Scanner rules and Fundamental Module 26 remain untouched.
+
+
+### NSE Integrated Filing Website-source runtime feasibility check (2026-12-26)
+- Rechecked the live NSE Integrated Filing - Governance page. The public page is reachable and visibly lists Governance filings, including symbol/company search and downloadable CSV controls.
+- The listing data is dynamically populated; the accessible page text does not expose a stable server-rendered filing dataset or a documented developer API contract.
+- Current independent implementation evidence describes the underlying `/api/integrated-filing-results` route as undocumented and cookie/session dependent (Akamai/browser-issued cookies). Cookie lifetime and bot-protection behavior are outside the app's control and may cause intermittent 401/403/429 failures.
+- Therefore, do not ship a server-side crawler that assumes anonymous API access, and do not store or ask the user to paste browser cookies into the app. That would be fragile and create a credential/security burden.
+- Website source remains NOT IMPLEMENTED / NOT VERIFIED. Existing NSE/BSE exchange calendar remains operational and independent. Do not set `companyWebsiteSourceAvailable=true`.
+- Next safe path: investigate an officially supported/publicly accessible company-website disclosure source or a browser-assisted/manual verified URL onboarding path that stores only the disclosed HTTPS domain/page (never cookies). If no reliable source exists, keep the limitation explicit rather than scraping guessed domains.
+- No production code, scanner rule, news-provider coverage, deduplication behavior, or event-window policy changed in this feasibility check.
+
+
+### Official filing source coverage — NSE/BSE cross-exchange check (2026-12-26)
+- SEBI's official Corporate Filings directory links Corporate Governance filings to both NSE's Integrated Filing - Governance page and BSE's Corporate Governance filings page. This confirms both exchanges are authoritative discovery surfaces; it does not document a public machine API for either page.
+- Inspected a real NSE archive iXBRL Governance filing for BSE Limited. It identifies the issuer as BSE LIMITED, NSE Symbol BSE, ISIN INE118H01025, Reporting Quarter Yearly, and Annexure II contains explicit company website, financial-results, and investor-meeting/announcement page URLs. This is direct evidence that the NSE archive iXBRL format is usable for issuer website disclosure extraction, including the BSE issuer itself.
+- BSE's official circular confirms Integrated Filing - Governance XBRL submissions are required from quarter ended March 2025 and that BSE has a dedicated Corporate Governance filing page. However, direct page extraction/API behavior for BSE's page was not verified in this environment.
+- Scope decision for this app: the stock-under-observation scanner is NSE-equity-symbol based. Therefore the first implementation target should be the NSE Integrated Filing source for NSE-listed symbols; a separate BSE-only issuer crawler is not required for current scanner coverage. BSE remains a cross-check/fallback only where its public filing link is verifiably accessible. Do not expand to BSE-only securities without explicit scope approval.
+- This improves source-path confidence but does not resolve the NSE listing endpoint's runtime/session dependency. No production website resolver/crawler is implemented yet; source availability must remain false until listing discovery, exact issuer/ISIN validation, iXBRL parsing, and bounded same-origin event extraction pass end-to-end tests.
+- References: SEBI Corporate Filings directory; NSE archive iXBRL Governance filing for BSE Limited; BSE circular on Integrated Filing - Governance requirements. No production code or scanner behavior changed.
+
+
+### BSE Governance source — public automation feasibility check (2026-12-26)
+- SEBI's official Corporate Filings directory explicitly links Corporate Governance filings to BSE's `Corpgovernane.aspx` page as well as NSE's Integrated Filing - Governance page. This confirms BSE as an authoritative human-facing filing surface, not a machine API contract.
+- BSE's official Self Data Feed portal advertises Corporate Data (financials, disclosures, corporate announcements and actions) as an API product. Access flow requires registration/KYC, data-plan selection, pricing/agreements and payment; the portal advertises only selected limited free trials. This is a licensed/contracted feed path, not evidence of a free anonymous Governance endpoint.
+- BSE's official 13-Jan-2025 notice confirms Integrated Filing - Governance is submitted in XBRL through the BSE Listing Centre; from the quarter ended March 2025, only the Integrated Filing - Governance XBRL submission is required within 30 days. This establishes the filing format/process but does not expose a public discovery API.
+- The official BSE Governance page could not be directly inspected through the current research runtime. Independent community endpoint notes exist for other BSE filing categories, but no verified Governance-listing endpoint/response contract was found. Do not repurpose a financial-results or announcement endpoint as a Governance endpoint.
+- Decision: BSE does not currently resolve the unattended Website-source discovery problem without a verified public Governance listing contract or a licensed BSE data-feed agreement. Do not implement guessed BSE endpoints, scrape undocumented page internals, or silently add a paid-feed dependency. Keep BSE as a possible future licensed fallback; keep Website source unavailable until an authorized, stable discovery route is verified end-to-end.
+- No production code, event windows, news coverage/deduplication, scanner rules, or Fundamental Module 26 behavior changed. No cookies or credentials are requested or stored.
+- References inspected: SEBI Corporate Filings directory; BSE Self Data Feed portal; BSE Integrated Filing - Governance notice 20250113-56.
+
+
+### NSE Governance CSV control — public-page verification (2026-12-26)
+- Re-opened the official NSE Integrated Filing - Governance page with the Governance view selected. The rendered public page exposes Company/Symbol search, Quarter Ending filter, date presets, pagination, Refresh, and a visible CSV Download control. The page's search-indexed rendering currently shows 5,882 filing records across 295 pages, including recent 2026 filing/revision examples; this is useful evidence that the official UI has a broad listing and CSV export affordance.
+- The browser-readable page source exposes the CSV control only as an image/icon link. Following that link in the research runtime resolves to the static `/assets/images/icon-xls.svg` asset, not the CSV payload. The actual CSV request URL, query parameters, response format, authentication requirements, and runtime stability therefore remain unverified.
+- Important distinction: search-engine indexed rows and the visible CSV button do NOT establish that the CSV endpoint can be called safely and reliably from the app server. Do not hardcode an assumed download route or infer API parameters from the icon link.
+- Safe next verification path: use a real browser session against the official page and inspect the CSV button's network request (without copying/storing browser cookies); if the resulting request is a stable public download with a documented or repeatably verified contract, test it independently with symbol filtering, pagination, revisions, and issuer identity before implementation. If it depends on session/Akamai tokens, reject unattended server-side use and keep Website source unavailable.
+- No production code changed. Website source remains NOT IMPLEMENTED / NOT VERIFIED. Existing News Desk windows, exchange calendar, provider coverage/deduplication, scanner rules, and Fundamental Module 26 remain unchanged.
+- Official references: NSE Integrated Filing - Governance page; NSE FAQs confirming the single-filing dissemination process. The official page is human-facing and does not publish an API contract in its accessible page text.

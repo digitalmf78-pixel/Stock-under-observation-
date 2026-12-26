@@ -400,7 +400,7 @@ function decodeXmlEntities(raw: string): string {
     .trim();
 }
 
-function parseFlexibleDate(raw: unknown): Date | null {
+export function parseFlexibleDate(raw: unknown): Date | null {
   if (!raw) return null;
   const s = String(raw).trim();
   if (!s) return null;
@@ -753,7 +753,7 @@ export function loadCachedMarketAnnouncementsSnapshot(
   return null;
 }
 
-async function fetchNseMarketAnnouncements(
+export async function fetchNseMarketAnnouncements(
   fromDate: Date,
   toDate: Date
 ): Promise<{ status: 'OK' | 'UNAVAILABLE'; rawItems: Record<string, unknown>[] }> {
