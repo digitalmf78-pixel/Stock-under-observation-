@@ -4116,3 +4116,10 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Narrow fix: derive the default as-of calendar date by applying the fixed IST offset (+05:30) to the same `nowMs`. Explicit `options.asOfDate` continues to take precedence. No source timestamp parsing or timezone-less timestamp interpretation is changed.
 - Regression test: at `2026-12-25T20:00:00Z` (01:30 IST on 26 Dec), a cache item dated `2026-12-26` is retained and response `asOfDate` is `2026-12-26`.
 - Scope: Catalyst Desk default date boundary only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk, portfolio, paper trading, or Fundamentals changes. Apps Script and Google AI Studio remain untouched. Exact-head CI pending.
+
+
+## Catalyst Desk Module 11 — PR #170 completion (2026-12-26)
+- PR #170 merged to main at `76ddcadae90b5d01e3e5c5678226fdf2c756867d`.
+- All exact-head PR checks passed: Verify, Module12 Frozen Replay, Independent Build, and Focused Indicator Tests.
+- Post-merge main CI run `51909117114` completed successfully: Verify and Module12 Frozen Replay both PASS.
+- This supersedes the Module 11 PR-preparation note above. Google AI Studio and Apps Script remain untouched; manual AI Studio sync has not been performed.
