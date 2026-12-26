@@ -4147,3 +4147,10 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression tests cover neutral Bridge headlines carrying each unsupported category hint, plus positive/negative headline-evidence controls. No rows are hidden.
 - Scope: Catalyst Desk source-trust classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes.
 - Status: implementation, tests, and audit ledger prepared on `fix/catalyst-bridge-category-hints`; exact-head CI pending. Do not sync Google AI Studio until merge and post-merge verification.
+
+
+## Catalyst Desk Module 14 — bound untrusted Bridge payloads (PR preparation, 2026-12-26)
+- Read-only audit confirmed that `fetchBridgeCandidates()` called `res.json()` directly and iterated every raw Bridge row before the Desk's later display cap. The request timeout did not bound response-body bytes or raw item count; a large HTTP 200 payload could consume excessive memory/CPU before filtering.
+- Narrow remediation on `fix/catalyst-bridge-payload-limits`: enforce a 1 MiB streaming response-body limit before JSON parsing and reject arrays with more than 2,000 raw rows. Oversized, malformed, or over-count payloads fail closed as `FETCH_FAILED`; they are not cached or presented as LIVE. Existing valid Bridge payloads retain their current classification/freshness behavior.
+- Regression coverage: an oversized body without a helpful Content-Length header is rejected during streaming; a 2,001-row Bridge array is rejected before candidate normalization. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes.
+- Status: implementation and focused regression tests committed to the feature branch; exact-head CI and post-merge verification pending. Do not sync Google AI Studio until the intended audit/remediation set is complete and verified.
