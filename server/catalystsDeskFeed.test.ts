@@ -16,6 +16,7 @@ import {
   matchesFilterType,
   normalizeFilterType,
   normalizeWindowDays,
+  selectBridgePublishedAtRaw,
 } from './catalystsDeskFeed.ts';
 import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
 
@@ -1646,4 +1647,173 @@ test('Catalyst Desk pagination returns every matching news row across consecutiv
     const ids = [...first.items, ...second.items, ...third.items].map((item) => item.id);
     assert.equal(new Set(ids).size, 405);
   } finally { clearCatalystBridgeCacheForTests(); fs.rmSync(rootDir, { recursive: true, force: true }); }
+});
+
+
+test('Bridge publication timestamp prefers the explicit UTC field over generic publishedAt', () => {
+  assert.equal(
+    selectBridgePublishedAtRaw({
+      publishedAt: '2026-12-26T12:30:00+05:30',
+      publishedAtUtc: '2026-12-26T07:00:00Z',
+    }),
+    '2026-12-26T07:00:00Z'
+  );
+});
+
+test('Bridge zone-less clock values are reduced to a date rather than treated as IST', () => {
+  assert.equal(
+    selectBridgePublishedAtRaw({
+      publishedAtUtc: '2026-12-26T10:45:00',
+      publishedAt: '2026-12-26T12:00:00',
+    }),
+    '2026-12-26'
+  );
+});
+
+test('Bridge can use an explicitly zoned generic timestamp when the UTC-named field is zone-less', () => {
+  assert.equal(
+    selectBridgePublishedAtRaw({
+      publishedAtUtc: '2026-12-26T10:45:00',
+      publishedAt: '2026-12-26T12:00:00+05:30',
+    }),
+    '2026-12-26T12:00:00+05:30'
+  );
+});
+
+test('Catalyst Desk grouping summary and company/date/news-type filters retain all matching rows', async () => {
+  const root = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-26T12:00:00.000Z');
+  try {
+    writeJson(path.join(root, 'data', 'research', 'daily_stock_news_cache.json'), {
+      entries: {
+        RELIANCE: {
+          symbol: 'RELIANCE',
+          companyName: 'Reliance Industries Ltd',
+          fetchedAtUtc: '2026-12-26T11:00:00.000Z',
+          items: [
+            {
+              id: 'rel-media',
+              headline: 'Reliance Industries expands retail operations',
+              source: 'Economic Times',
+              publishedAtUtc: '2026-12-26T09:00:00.000Z',
+              kind: 'NEWS',
+              url: 'https://economictimes.indiatimes.com/markets/stocks/news',
+              classification: 'NEUTRAL',
+              verificationStatus: 'SECONDARY_MEDIA',
+            },
+            {
+              id: 'rel-filing',
+              headline: 'Reliance Industries files corporate announcement',
+              source: 'BSE Corporate Announcement',
+              publishedAtUtc: '2026-12-25T09:00:00.000Z',
+              kind: 'ANNOUNCEMENT',
+              announcementTag: 'GENERAL',
+              url: 'https://www.bseindia.com/corporates/ann.html',
+              classification: 'NEUTRAL',
+              verificationStatus: 'OFFICIAL_FILING',
+            },
+          ],
+        },
+      },
+    });
+    writeJson(path.join(root, 'data', 'research', 'market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-26T11:00:00.000Z',
+      items: [
+        {
+          symbol: 'INFY',
+          companyName: 'Infosys Ltd',
+          dateIso: '2026-12-26',
+          headline: 'BULK BUY: Alpha Capital ₹12 Cr',
+          detail: 'NSE BULK deal (1000 @ 1500)',
+          source: 'BULK_BLOCK_CACHE',
+          url: 'https://www.nseindia.com/market-data/bulk-deals',
+        },
+        {
+          symbol: 'TCS',
+          companyName: 'Tata Consultancy Services',
+          dateIso: '2026-12-24',
+          headline: 'BLOCK SELL: Beta Funds ₹8 Cr',
+          detail: 'NSE BLOCK deal (500 @ 1600)',
+          source: 'BULK_BLOCK_CACHE',
+          url: 'https://www.nseindia.com/market-data/block-deals',
+        },
+      ],
+    });
+
+    const all = await buildCatalystsDeskFeed({
+      rootDir: root,
+      nowMs,
+      days: 30,
+      type: 'ALL',
+      bridgeUrl: null,
+      useBridgeCache: false,
+    });
+
+    assert.equal(all.groupSummary.byCompany.find((group) => group.symbol === 'RELIANCE')?.count, 2);
+    assert.equal(all.groupSummary.byDate.find((group) => group.date === '2026-12-26')?.count, 2);
+    assert.equal(all.groupSummary.byNewsType.find((group) => group.type === 'BULK_DEAL')?.count, 1);
+    assert.equal(all.groupSummary.byNewsType.find((group) => group.type === 'BLOCK_DEAL')?.count, 1);
+    assert.equal(all.groupSummary.byNewsType.find((group) => group.type === 'ANNOUNCEMENT')?.count, 1);
+    assert.equal(all.groupSummary.byNewsType.find((group) => group.type === 'OTHER_NEWS')?.count, 1);
+
+    const company = await buildCatalystsDeskFeed({
+      rootDir: root,
+      nowMs,
+      days: 30,
+      type: 'ALL',
+      symbol: 'RELIANCE',
+      bridgeUrl: null,
+      useBridgeCache: false,
+    });
+    assert.equal(company.totalMatched, 2);
+    assert.ok(company.items.every((item) => item.symbol === 'RELIANCE'));
+
+    const date = await buildCatalystsDeskFeed({
+      rootDir: root,
+      nowMs,
+      days: 30,
+      type: 'ALL',
+      date: '2026-12-26',
+      bridgeUrl: null,
+      useBridgeCache: false,
+    });
+    assert.equal(date.totalMatched, 2);
+    assert.ok(date.items.every((item) => item.publishedAt === '2026-12-26'));
+
+    const announcements = await buildCatalystsDeskFeed({
+      rootDir: root,
+      nowMs,
+      days: 30,
+      type: 'ALL',
+      newsType: 'ANNOUNCEMENT',
+      bridgeUrl: null,
+      useBridgeCache: false,
+    });
+    assert.equal(announcements.totalMatched, 1);
+    assert.ok(announcements.items.every((item) => item.newsType === 'ANNOUNCEMENT'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+
+test('recognized exchange-local zone-less timestamps continue to be interpreted as IST', () => {
+  assert.equal(
+    extractPublishedAtDateTime('2026-12-26 08:30:00'),
+    '2026-12-26T03:00:00.000Z'
+  );
+});
+
+
+test('a stale ORDER_WIN category hint cannot create a bullish award without current confirmed evidence', () => {
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'STALEHINT',
+      headline: 'Company announces change in registered office address',
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
 });

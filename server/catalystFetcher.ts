@@ -140,7 +140,9 @@ function bulkBlockStorePath(): string {
 }
 
 function bseScripMapPath(): string {
-  return path.join(process.cwd(), 'data', 'research', 'bse_scrip_map.json');
+  // The legacy map may contain first-result fallbacks from older resolver
+  // versions. Start a clean map and persist only exact-symbol verified codes.
+  return path.join(process.cwd(), 'data', 'research', 'bse_scrip_map_exact_v2.json');
 }
 
 function isPlainRecord(val: unknown): val is Record<string, unknown> {
@@ -1638,16 +1640,23 @@ export async function fetch7DayGoogleNews(
   }
 }
 
-async function resolveBseScripCode(symbol: string): Promise<string> {
+export type BseScripLookupStatus = 'FOUND' | 'NOT_FOUND' | 'FAILED';
+export interface BseScripLookupResult {
+  scripCode: string;
+  status: BseScripLookupStatus;
+}
+
+export async function resolveBseScripCode(
+  symbol: string,
+  fetchFn: typeof fetch = fetch
+): Promise<BseScripLookupResult> {
   const sym = symbol.trim().toUpperCase();
   const scripMap = loadBseScripMap();
-  if (scripMap[sym]) return scripMap[sym];
+  if (scripMap[sym]) return { scripCode: scripMap[sym], status: 'FOUND' };
 
   try {
-    const res = await fetch(
-      `https://api.bseindia.com/BseIndiaAPI/api/PeerSmartSearch/w?Type=SS&text=${encodeURIComponent(
-        sym
-      )}`,
+    const res = await fetchFn(
+      `https://api.bseindia.com/BseIndiaAPI/api/PeerSmartSearch/w?Type=SS&text=${encodeURIComponent(sym)}`,
       {
         headers: {
           'User-Agent': UA,
@@ -1658,11 +1667,10 @@ async function resolveBseScripCode(symbol: string): Promise<string> {
         signal: AbortSignal.timeout(7000),
       }
     );
-    if (!res.ok) return '';
+    if (!res.ok) return { scripCode: '', status: 'FAILED' };
     const html = await res.text();
     for (const m of html.matchAll(/liclick\('(\d{6})','([^']+)'\)/g)) {
       const code = m[1];
-      // Check if snippet near match has exact symbol
       const idx = m.index ?? 0;
       const windowSlice = html.slice(idx, idx + 350).toUpperCase();
       if (
@@ -1677,24 +1685,15 @@ async function resolveBseScripCode(symbol: string): Promise<string> {
             atomicWriteJsonSync(bseScripMapPath(), latestMap, { pretty: true, preserveBackup: true });
           }
         });
-        return code;
+        return { scripCode: code, status: 'FOUND' };
       }
     }
-    const first = html.match(/liclick\('(\d{6})'/);
-    if (first?.[1]) {
-      await withFileLock(bseScripMapPath(), () => {
-        const latestMap = loadBseScripMap(true);
-        if (latestMap[sym] !== first[1]) {
-          latestMap[sym] = first[1];
-          atomicWriteJsonSync(bseScripMapPath(), latestMap, { pretty: true, preserveBackup: true });
-        }
-      });
-      return first[1];
-    }
+    // Never bind the first search result to a different symbol. A missing exact
+    // match is safer than showing another company's BSE announcements.
+    return { scripCode: '', status: 'NOT_FOUND' };
   } catch {
-    // ignore
+    return { scripCode: '', status: 'FAILED' };
   }
-  return '';
 }
 
 function formatYmdCompact(d: Date): string {
@@ -1704,13 +1703,38 @@ function formatYmdCompact(d: Date): string {
   return `${y}${m}${day}`;
 }
 
+export type BseAnnouncementSourceStatus =
+  | 'SUCCESS_WITH_ITEMS'
+  | 'SUCCESS_EMPTY'
+  | 'PARTIAL'
+  | 'FAILED'
+  | 'NOT_APPLICABLE';
+
+export interface BseCorporateAnnouncementFetchResult {
+  scripCode: string;
+  items: CorporateAnnouncementItem[];
+  boardResultDate: string;
+  sourceStatus: BseAnnouncementSourceStatus;
+}
+
 export async function fetchBseCorporateAnnouncements(
   symbol: string,
   deps?: { fetchFn?: typeof fetch; scripCode?: string; now?: Date }
-): Promise<{ scripCode: string; items: CorporateAnnouncementItem[]; boardResultDate: string }> {
+): Promise<BseCorporateAnnouncementFetchResult> {
   const sym = symbol.trim().toUpperCase();
-  const scripCode = deps?.scripCode ?? await resolveBseScripCode(sym);
-  if (!scripCode) return { scripCode: '', items: [], boardResultDate: '' };
+  const suppliedScripCode = typeof deps?.scripCode === 'string' ? deps.scripCode.trim() : null;
+  const lookup = suppliedScripCode !== null
+    ? { scripCode: suppliedScripCode, status: suppliedScripCode ? 'FOUND' as const : 'NOT_FOUND' as const }
+    : await resolveBseScripCode(sym, deps?.fetchFn ?? fetch);
+  const scripCode = lookup.scripCode;
+  if (!scripCode) {
+    return {
+      scripCode: '',
+      items: [],
+      boardResultDate: '',
+      sourceStatus: lookup.status === 'FAILED' ? 'FAILED' : 'NOT_APPLICABLE',
+    };
+  }
 
   const toDt = deps?.now ?? new Date();
   const fromDt = new Date(toDt.getTime() - 45 * 24 * 60 * 60 * 1000);
@@ -1749,20 +1773,26 @@ export async function fetchBseCorporateAnnouncements(
       return parsed.ok ? parsed.data : null;
     };
     const firstPage = await fetchPage(1);
-    if (!firstPage) return { scripCode, items: [], boardResultDate: '' };
+    if (!firstPage) return { scripCode, items: [], boardResultDate: '', sourceStatus: 'FAILED' };
     const rows = Array.isArray(firstPage.Table) ? [...firstPage.Table] : [];
     const rowCount = Number((Array.isArray(firstPage.Table1) ? firstPage.Table1[0] : undefined)?.ROWCNT);
     const pageCount = Number.isFinite(rowCount) && rowCount > rows.length && rows.length > 0
       ? Math.min(50, Math.ceil(rowCount / rows.length))
       : 1;
+    let laterPageFailed = false;
     for (let pageNo = 2; pageNo <= pageCount && rows.length < rowCount; pageNo += 1) {
       try {
         const page = await fetchPage(pageNo);
-        const pageRows = Array.isArray(page?.Table) ? page.Table : [];
+        if (!page) {
+          laterPageFailed = true;
+          break;
+        }
+        const pageRows = Array.isArray(page.Table) ? page.Table : [];
         if (pageRows.length === 0) break;
         rows.push(...pageRows);
       } catch {
         // Preserve all rows fetched so far if a later page is unavailable.
+        laterPageFailed = true;
         break;
       }
     }
@@ -1829,9 +1859,14 @@ export async function fetchBseCorporateAnnouncements(
       }
     }
 
-    return { scripCode, items, boardResultDate };
+    return {
+      scripCode,
+      items,
+      boardResultDate,
+      sourceStatus: laterPageFailed ? 'PARTIAL' : items.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
+    };
   } catch {
-    return { scripCode, items: [], boardResultDate: '' };
+    return { scripCode, items: [], boardResultDate: '', sourceStatus: 'FAILED' };
   }
 }
 

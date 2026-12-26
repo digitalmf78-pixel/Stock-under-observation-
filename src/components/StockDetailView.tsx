@@ -3576,7 +3576,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   )}
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Latest financial news ({stockNews?.providerUsed || 'Moneycontrol, ET, Business Standard'}) &amp; BSE corporate announcements · Daily cached ({stockNews?.cacheDateIst || 'Today IST'})
+                  Latest financial news ({stockNews?.providerUsed || 'No matching headlines yet'}) &amp; BSE corporate announcements · Daily cached ({stockNews?.cacheDateIst || 'Today IST'})
                 </p>
               </div>
               <button
@@ -3596,11 +3596,24 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
               </div>
             ) : stockNewsError ? (
               <div className="p-6 text-xs text-rose-700 bg-rose-50/50">{stockNewsError}</div>
-            ) : !stockNews || stockNews.items.length === 0 ? (
+            ) : !stockNews ? (
               <div className="p-6 text-xs text-slate-500">
-                No recent stock-specific news or corporate announcements matched {data.summary.symbol}.
+                Stock news data has not been loaded for {data.summary.symbol}.
               </div>
             ) : (
+              <>
+                {!stockNews.coverageComplete && (
+                  <div className="mx-5 mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                    Some news sources were unavailable or returned partial data. An empty result must not be interpreted as proof that no news exists.
+                  </div>
+                )}
+                {stockNews.items.length === 0 ? (
+                  <div className="p-6 text-xs text-slate-500">
+                    {stockNews.coverageComplete
+                      ? `All required sources were checked; no matching stock-specific news or corporate announcements were found for ${data.summary.symbol}.`
+                      : `No matching headlines were returned for ${data.summary.symbol}, but source coverage is incomplete.`}
+                  </div>
+                ) : (
               <div className="divide-y divide-slate-100">
                 {stockNews.items.map((item, idx) => (
                   <div
@@ -3658,6 +3671,8 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   </div>
                 ))}
               </div>
+                )}
+              </>
             )}
           </div>
 

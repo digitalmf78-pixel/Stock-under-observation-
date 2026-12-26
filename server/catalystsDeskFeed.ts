@@ -25,6 +25,13 @@ export type CatalystDeskFilterType =
   | 'BEARISH_NEWS';
 
 export type CatalystDeskSentiment = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+export type CatalystDeskNewsGroupType = 'BULK_DEAL' | 'BLOCK_DEAL' | 'ANNOUNCEMENT' | 'OTHER_NEWS';
+
+export interface CatalystDeskGroupSummary {
+  byCompany: Array<{ symbol: string; companyName: string | null; count: number; latestPublishedAt: string }>;
+  byDate: Array<{ date: string; count: number }>;
+  byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
+}
 
 export type CatalystDeskFreshness =
   | 'LIVE'
@@ -67,6 +74,7 @@ export interface CatalystDeskItem {
   exchange: string | null;
   url: string | null;
   catalystType: CatalystDeskType;
+  newsType: CatalystDeskNewsGroupType;
   sentiment: CatalystDeskSentiment;
   freshness: CatalystDeskFreshness;
   scannerStatus: CatalystDeskScannerStatus;
@@ -114,6 +122,7 @@ export interface CatalystDeskResponse {
     scannerPass: number;
     notInScanner: number;
   };
+  groupSummary: CatalystDeskGroupSummary;
   sources: {
     newsCacheItems: number;
     marketAnnouncementItems: number;
@@ -144,6 +153,7 @@ export interface RawCatalystCandidate {
   quantity?: number | null;
   tradePrice?: number | null;
   categoryHint?: string | null;
+  newsGroupTypeHint?: CatalystDeskNewsGroupType | null;
   sentimentHint?: string | null;
   freshnessHint?: CatalystDeskFreshness;
 }
@@ -159,6 +169,9 @@ export interface BuildCatalystsFeedOptions {
   fetchFn?: typeof fetch;
   maxReturnedItems?: number;
   offset?: number;
+  symbol?: string;
+  date?: string;
+  newsType?: string;
   useBridgeCache?: boolean;
 }
 
@@ -321,6 +334,40 @@ export function extractPublishedAtDateTime(value: string | null | undefined): st
  * Extracts a strict YYYY-MM-DD calendar date from a date/ISO timestamp string.
  * Returns null if undated or invalid (fail-closed PIT guard).
  */
+function hasExplicitBridgeTimezone(value: string): boolean {
+  return /(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(value.trim());
+}
+
+function extractBridgeDateOnly(value: string): string | null {
+  const raw = value.trim();
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(raw);
+  if (iso && isValidIsoCalendarDateFast(iso[1])) return iso[1];
+  const dmy = /^(\d{2})[/-](\d{2})[/-](\d{4})(?:$|T|\s)/.exec(raw);
+  if (!dmy) return null;
+  const normalized = dmy[3] + '-' + dmy[2] + '-' + dmy[1];
+  return isValidIsoCalendarDateFast(normalized) ? normalized : null;
+}
+
+/**
+ * Bridge timestamps are not guaranteed to be in exchange-local time. Prefer
+ * the explicitly UTC field when it carries a zone; otherwise preserve only
+ * the calendar date and never invent a clock time.
+ */
+export function selectBridgePublishedAtRaw(item: Record<string, unknown>): string | null {
+  const candidates = [item.publishedAtUtc, item.publishedAt, item.date]
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+    .map((value) => value.trim());
+  const explicit = candidates.find(
+    (candidate) => hasExplicitBridgeTimezone(candidate) && extractStrictIsoDate(candidate) !== null
+  );
+  if (explicit) return explicit;
+  for (const candidate of candidates) {
+    const dateOnly = extractBridgeDateOnly(candidate);
+    if (dateOnly) return dateOnly;
+  }
+  return null;
+}
+
 export function extractStrictIsoDate(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -748,14 +795,7 @@ async function fetchBridgeCandidates(params: {
       items.push({
         symbol,
         companyName: typeof e.companyName === 'string' ? e.companyName.trim() : null,
-        publishedAtRaw:
-          typeof e.publishedAt === 'string'
-            ? e.publishedAt
-            : typeof e.publishedAtUtc === 'string'
-              ? e.publishedAtUtc
-              : typeof e.date === 'string'
-                ? e.date
-                : null,
+        publishedAtRaw: selectBridgePublishedAtRaw(e),
         headline,
         detail: typeof e.detail === 'string' ? e.detail.trim() : null,
         source: typeof e.source === 'string' && e.source.trim() ? e.source.trim() : 'Catalyst Bridge Feed',
@@ -782,6 +822,70 @@ async function fetchBridgeCandidates(params: {
 
 export function clearCatalystBridgeCacheForTests(): void {
   cachedBridge = null;
+}
+
+function normalizeNewsGroupType(value: unknown): CatalystDeskNewsGroupType | null {
+  const normalized = String(value || '').trim().toUpperCase();
+  return normalized === 'BULK_DEAL' ||
+    normalized === 'BLOCK_DEAL' ||
+    normalized === 'ANNOUNCEMENT' ||
+    normalized === 'OTHER_NEWS'
+    ? normalized
+    : null;
+}
+
+function resolveNewsGroupType(candidate: RawCatalystCandidate): CatalystDeskNewsGroupType {
+  if (candidate.sourceKind === 'BULK_BLOCK_DEAL') {
+    const dealType = String(candidate.dealType || '').trim().toUpperCase();
+    if (dealType.includes('BLOCK')) return 'BLOCK_DEAL';
+    if (dealType.includes('BULK')) return 'BULK_DEAL';
+    return 'OTHER_NEWS';
+  }
+  if (candidate.sourceKind === 'MARKET_ANNOUNCEMENT' || candidate.sourceKind === 'OFFLINE_ANNOUNCEMENT') {
+    return 'ANNOUNCEMENT';
+  }
+  if (
+    candidate.sourceKind === 'NEWS_CACHE' &&
+    (candidate.newsGroupTypeHint === 'ANNOUNCEMENT' ||
+      candidate.sourceVerificationHint === 'EXCHANGE_VERIFIED')
+  ) {
+    return 'ANNOUNCEMENT';
+  }
+  return 'OTHER_NEWS';
+}
+
+function buildCatalystDeskGroupSummary(items: CatalystDeskItem[]): CatalystDeskGroupSummary {
+  const companies = new Map<string, CatalystDeskGroupSummary['byCompany'][number]>();
+  const dates = new Map<string, number>();
+  const types = new Map<CatalystDeskNewsGroupType, number>([
+    ['BULK_DEAL', 0],
+    ['BLOCK_DEAL', 0],
+    ['ANNOUNCEMENT', 0],
+    ['OTHER_NEWS', 0],
+  ]);
+  for (const item of items) {
+    const existing = companies.get(item.symbol);
+    const latestPublishedAt = existing
+      ? (item.publishedAtDateTime || item.publishedAt) > existing.latestPublishedAt
+        ? item.publishedAtDateTime || item.publishedAt
+        : existing.latestPublishedAt
+      : item.publishedAtDateTime || item.publishedAt;
+    companies.set(item.symbol, {
+      symbol: item.symbol,
+      companyName: item.companyName || existing?.companyName || null,
+      count: (existing?.count ?? 0) + 1,
+      latestPublishedAt,
+    });
+    dates.set(item.publishedAt, (dates.get(item.publishedAt) ?? 0) + 1);
+    types.set(item.newsType, (types.get(item.newsType) ?? 0) + 1);
+  }
+  return {
+    byCompany: Array.from(companies.values()).sort((a, b) =>
+      b.count - a.count || b.latestPublishedAt.localeCompare(a.latestPublishedAt) || a.symbol.localeCompare(b.symbol)
+    ),
+    byDate: Array.from(dates, ([date, count]) => ({ date, count })).sort((a, b) => b.date.localeCompare(a.date)),
+    byNewsType: Array.from(types, ([type, count]) => ({ type, count })),
+  };
 }
 
 export async function buildCatalystsDeskFeed(
@@ -1154,6 +1258,7 @@ export async function buildCatalystsDeskFeed(
       exchange: cand.exchange ?? null,
       url: isSafeHttpUrl(cand.url),
       catalystType,
+      newsType: resolveNewsGroupType(cand),
       sentiment,
       freshness: itemFreshness,
       scannerStatus,
@@ -1215,6 +1320,8 @@ export async function buildCatalystsDeskFeed(
     return a.symbol.localeCompare(b.symbol);
   });
 
+  const groupSummary = buildCatalystDeskGroupSummary(allItems);
+
   // Summary counts across the full PIT-valid, deduped window (never hides NOT_IN_SCANNER)
   const counts: CatalystDeskResponse['counts'] = {
     all: allItems.length,
@@ -1248,7 +1355,15 @@ export async function buildCatalystsDeskFeed(
     else counts.notInScanner++;
   }
 
-  const matched = allItems.filter((it) => matchesFilterType(it, selectedType));
+  const symbolFilter = String(options.symbol || '').trim().toUpperCase();
+  const dateFilter = options.date ? extractStrictIsoDate(options.date) : null;
+  const newsTypeFilter = normalizeNewsGroupType(options.newsType);
+  const matched = allItems.filter((it) =>
+    matchesFilterType(it, selectedType) &&
+    (!symbolFilter || it.symbol === symbolFilter) &&
+    (!dateFilter || it.publishedAt === dateFilter) &&
+    (!newsTypeFilter || it.newsType === newsTypeFilter)
+  );
   const returned = matched.slice(offset, offset + maxReturnedItems);
 
   return {
@@ -1271,6 +1386,7 @@ export async function buildCatalystsDeskFeed(
     similarNewsCount,
     pitExcludedCount,
     counts,
+    groupSummary,
     sources: {
       newsCacheItems,
       marketAnnouncementItems,

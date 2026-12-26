@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchBseCorporateAnnouncements, hasCurrentCatalystNewsCoverage } from './catalystFetcher.ts';
+import { fetchBseCorporateAnnouncements, hasCurrentCatalystNewsCoverage, resolveBseScripCode } from './catalystFetcher.ts';
 
 test('per-stock BSE announcements fetch every page reported by the exchange row count', async () => {
   const requestedPages: number[] = [];
@@ -35,6 +35,7 @@ test('per-stock BSE announcements fetch every page reported by the exchange row 
   assert.equal(result.items.length, 45);
   assert.equal(result.items[0].subject, 'Corporate announcement 0');
   assert.equal(result.items[44].subject, 'Corporate announcement 44');
+  assert.equal(result.sourceStatus, 'SUCCESS_WITH_ITEMS');
 });
 
 
@@ -42,4 +43,68 @@ test('legacy six-hour catalyst cache is not reusable until full news coverage ha
   assert.equal(hasCurrentCatalystNewsCoverage(undefined), false);
   assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 1 }), false);
   assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 2 }), true);
+});
+
+
+test('BSE lookup never assigns the first non-exact search result to the requested symbol', async () => {
+  const result = await resolveBseScripCode(
+    'ZZZ_UNMATCHED_SYMBOL',
+    (async () => new Response(
+      `<a onclick="liclick('500001','Another Company')">Another Company</a>`,
+      { status: 200, headers: { 'Content-Type': 'text/html' } }
+    )) as typeof fetch
+  );
+  assert.deepEqual(result, { scripCode: '', status: 'NOT_FOUND' });
+});
+
+test('BSE first-page failure is reported as a source failure, not a successful empty result', async () => {
+  const result = await fetchBseCorporateAnnouncements('INFY', {
+    fetchFn: (async () => new Response('', { status: 503 })) as typeof fetch,
+    scripCode: '500209',
+  });
+  assert.equal(result.items.length, 0);
+  assert.equal(result.sourceStatus, 'FAILED');
+});
+
+test('BSE later-page failure preserves fetched rows and reports partial coverage', async () => {
+  const fetchFn = (async (input: string | URL | Request) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    const pageNo = Number(url.searchParams.get('pageno'));
+    if (pageNo === 1) {
+      const rows = Array.from({ length: 20 }, (_, index) => ({
+        NEWSSUB: `Corporate announcement ${index}`,
+        HEADLINE: `BSE filing detail ${index}`,
+        DT_TM: '2026-12-24T10:00:00',
+      }));
+      return new Response(JSON.stringify({ Table: rows, Table1: [{ ROWCNT: 45 }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response('', { status: 503 });
+  }) as typeof fetch;
+  const result = await fetchBseCorporateAnnouncements('INFY', {
+    fetchFn,
+    scripCode: '500209',
+    now: new Date('2026-12-26T12:00:00Z'),
+  });
+  assert.equal(result.items.length, 20);
+  assert.equal(result.sourceStatus, 'PARTIAL');
+});
+
+
+test('BSE symbol lookup with no exact match is explicitly not applicable and does not fetch another company', async () => {
+  let calls = 0;
+  const fetchFn = (async () => {
+    calls++;
+    return new Response(
+      `<a onclick="liclick('500001','Another Company')">Another Company</a>`,
+      { status: 200, headers: { 'Content-Type': 'text/html' } }
+    );
+  }) as typeof fetch;
+  const result = await fetchBseCorporateAnnouncements('ZZZ_UNMATCHED_FOR_FEED', { fetchFn });
+  assert.equal(calls, 1);
+  assert.equal(result.scripCode, '');
+  assert.equal(result.items.length, 0);
+  assert.equal(result.sourceStatus, 'NOT_APPLICABLE');
 });

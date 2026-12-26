@@ -2408,11 +2408,30 @@ export interface StockLiveNewsItem {
   deduplicatedSources?: string[];
 }
 
+export type StockNewsProviderStatusCode =
+  | 'SUCCESS_WITH_ITEMS'
+  | 'SUCCESS_EMPTY'
+  | 'PARTIAL'
+  | 'FAILED'
+  | 'NOT_APPLICABLE'
+  | 'SKIPPED';
+
+export interface StockNewsProviderStatus {
+  provider: string;
+  status: StockNewsProviderStatusCode;
+  itemCount: number;
+  required: boolean;
+  fetchedAtUtc: string;
+}
+
 export interface StockLiveNewsResponse {
   symbol: string;
   companyName: string;
   cacheDateIst: string;
   coverageVersion?: number;
+  coverageComplete?: boolean;
+  retryAfterUtc?: string | null;
+  providerStatuses?: StockNewsProviderStatus[];
   fetchedAtUtc: string;
   providerUsed: string;
   hasRecentAnnouncement: boolean;

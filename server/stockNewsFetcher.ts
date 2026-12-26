@@ -14,9 +14,13 @@ import {
   validateAndNormalizeNewsDate,
 } from './newsIntelligence.ts';
 import type {
+  BseCorporateAnnouncementFetchResult,
+} from './catalystFetcher.ts';
+import type {
   CorporateAnnouncementItem,
   StockLiveNewsItem,
   StockLiveNewsResponse,
+  StockNewsProviderStatus,
 } from '../src/types/trading.ts';
 import type { HistoricalCatalystEvent } from '../src/utils/noChaseWaveRadar.ts';
 import { safeExternalHttpsUrl } from '../src/utils/safeExternalUrl.ts';
@@ -44,13 +48,33 @@ export function assessStockNewsHeadline(
   });
 }
 
-export const STOCK_NEWS_COVERAGE_VERSION = 2;
+export const STOCK_NEWS_COVERAGE_VERSION = 3;
 
 export function isStockNewsCacheCurrent(
-  entry: Pick<StockLiveNewsResponse, 'cacheDateIst' | 'coverageVersion'> | null | undefined,
+  entry: Pick<StockLiveNewsResponse, 'cacheDateIst' | 'coverageVersion' | 'coverageComplete'> | null | undefined,
   todayIst: string
 ): boolean {
-  return Boolean(entry && entry.cacheDateIst === todayIst && entry.coverageVersion === STOCK_NEWS_COVERAGE_VERSION);
+  return Boolean(
+    entry &&
+    entry.cacheDateIst === todayIst &&
+    entry.coverageVersion === STOCK_NEWS_COVERAGE_VERSION &&
+    entry.coverageComplete === true
+  );
+}
+
+export function isStockNewsCacheCoolingDown(
+  entry: Pick<StockLiveNewsResponse, 'cacheDateIst' | 'coverageComplete' | 'retryAfterUtc'> | null | undefined,
+  todayIst: string,
+  now = new Date()
+): boolean {
+  const retryAt = entry?.retryAfterUtc ? Date.parse(entry.retryAfterUtc) : Number.NaN;
+  return Boolean(
+    entry &&
+    entry.cacheDateIst === todayIst &&
+    entry.coverageComplete !== true &&
+    Number.isFinite(retryAt) &&
+    retryAt > now.getTime()
+  );
 }
 
 export function deduplicateStockLiveNewsItems(
@@ -159,8 +183,8 @@ const AMBIGUOUS_SYMBOL_EXCLUSIONS: Record<string, RegExp> = {
 const GENERAL_FINANCE_CONTEXT_REGEX =
   /\b(nse|bse|stock|share|shares|equity|market|quarter|q1|q2|q3|q4|profit|revenue|ebitda|dividend|acquisition|order|results|margin|sebi|broker|target|rating|buy|sell|hold|listing|capex|ipo|brokerage|nifty|sensex|earnings|crore|rs\.|₹)\b/i;
 
-function newsCachePath(): string {
-  return path.join(process.cwd(), 'data', 'research', 'daily_stock_news_cache.json');
+function newsCachePath(rootDir = process.cwd()): string {
+  return path.join(rootDir, 'data', 'research', 'daily_stock_news_cache.json');
 }
 
 interface DailyNewsCacheFile {
@@ -168,15 +192,21 @@ interface DailyNewsCacheFile {
 }
 
 let memoryDailyCache: DailyNewsCacheFile | null = null;
+let memoryDailyCacheRoot: string | null = null;
 
 function isNewsCacheShape(val: unknown): val is Partial<DailyNewsCacheFile> {
   return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
 }
 
-function loadDailyNewsCache(throwOnCorruptWithoutBackup = false): DailyNewsCacheFile {
-  if (memoryDailyCache && !throwOnCorruptWithoutBackup) return memoryDailyCache;
+function loadDailyNewsCache(
+  throwOnCorruptWithoutBackup = false,
+  rootDir = process.cwd()
+): DailyNewsCacheFile {
+  if (memoryDailyCache && memoryDailyCacheRoot === rootDir && !throwOnCorruptWithoutBackup) {
+    return memoryDailyCache;
+  }
   const parsed = readJsonSafe<Partial<DailyNewsCacheFile>>(
-    newsCachePath(),
+    newsCachePath(rootDir),
     { entries: {} },
     {
       validate: isNewsCacheShape,
@@ -190,6 +220,7 @@ function loadDailyNewsCache(throwOnCorruptWithoutBackup = false): DailyNewsCache
         : {},
   };
   memoryDailyCache = normalized;
+  memoryDailyCacheRoot = rootDir;
   return normalized;
 }
 
@@ -203,28 +234,53 @@ export function sanitizeStockNewsResponseUrls(response: StockLiveNewsResponse): 
   };
 }
 
-export function getCachedStockNewsSync(symbol: string): StockLiveNewsResponse | null {
+export function getCachedStockNewsSync(
+  symbol: string,
+  rootDir = process.cwd()
+): StockLiveNewsResponse | null {
   const sym = symbol.trim().toUpperCase();
   if (!sym) return null;
-  const cache = loadDailyNewsCache();
+  const cache = loadDailyNewsCache(false, rootDir);
   const cached = cache.entries[sym];
   return cached ? sanitizeStockNewsResponseUrls(cached) : null;
 }
 
-async function saveDailyNewsEntry(entry: StockLiveNewsResponse): Promise<void> {
-  const file = newsCachePath();
+async function saveDailyNewsEntry(
+  entry: StockLiveNewsResponse,
+  rootDir = process.cwd()
+): Promise<void> {
+  const file = newsCachePath(rootDir);
   await withFileLock(file, () => {
-    const cache = loadDailyNewsCache(true);
-    cache.entries[entry.symbol] = entry;
+    const cache = loadDailyNewsCache(true, rootDir);
+    const previous = cache.entries[entry.symbol];
+    let nextEntry = entry;
+    if (previous?.cacheDateIst === entry.cacheDateIst) {
+      const mergedItems = ensureUniqueNewsItemIds(
+        deduplicateStockLiveNewsItems([
+          ...(Array.isArray(previous.items) ? previous.items : []),
+          ...(Array.isArray(entry.items) ? entry.items : []),
+        ])
+      );
+      nextEntry = {
+        ...entry,
+        items: mergedItems,
+        hasRecentAnnouncement: entry.hasRecentAnnouncement || previous.hasRecentAnnouncement,
+        recentAnnouncementLabel: entry.recentAnnouncementLabel || previous.recentAnnouncementLabel,
+        hasRiskAlert: entry.hasRiskAlert || previous.hasRiskAlert,
+      };
+    }
+    cache.entries[entry.symbol] = nextEntry;
     memoryDailyCache = cache;
+    memoryDailyCacheRoot = rootDir;
     atomicWriteJsonSync(file, cache, { preserveBackup: true });
   });
 }
 
-interface SharedRssEntry {
+export interface SharedRssEntry {
   title: string;
   link: string;
   source: string;
+  provider: string;
   publishedAt: string | null;
   dateIso: string;
   dateStatus?: 'VERIFIED' | 'UNDATED' | 'UNVERIFIED';
@@ -233,19 +289,38 @@ interface SharedRssEntry {
   fetchedAtUtc?: string;
 }
 
-let sharedRssCache: { fetchedAtMs: number; items: SharedRssEntry[] } | null = null;
-const SHARED_RSS_TTL_MS = 30 * 60 * 1000;
+export interface SharedRssFetchResult {
+  items: SharedRssEntry[];
+  providerStatuses: StockNewsProviderStatus[];
+  coverageComplete: boolean;
+  fetchedAtUtc: string;
+}
 
-const PUBLIC_RSS_FEEDS: Array<{ url: string; source: string }> = [
-  { url: 'https://www.moneycontrol.com/rss/latestnews.xml', source: 'Moneycontrol' },
-  { url: 'https://www.moneycontrol.com/rss/MCtopnews.xml', source: 'Moneycontrol' },
+export type SharedRssParsedItem = {
+  title?: string;
+  link?: string;
+  isoDate?: string;
+  pubDate?: string;
+};
+export type SharedRssParseUrl = (url: string) => Promise<{ items?: SharedRssParsedItem[] }>;
+
+let sharedRssCache: { fetchedAtMs: number; ttlMs: number; result: SharedRssFetchResult } | null = null;
+let sharedRssInFlight: Promise<SharedRssFetchResult> | null = null;
+const SHARED_RSS_TTL_MS = 30 * 60 * 1000;
+const SHARED_RSS_PARTIAL_TTL_MS = 2 * 60 * 1000;
+
+const PUBLIC_RSS_FEEDS: Array<{ url: string; source: string; provider: string }> = [
+  { url: 'https://www.moneycontrol.com/rss/latestnews.xml', source: 'Moneycontrol', provider: 'Moneycontrol Latest RSS' },
+  { url: 'https://www.moneycontrol.com/rss/MCtopnews.xml', source: 'Moneycontrol', provider: 'Moneycontrol Top News RSS' },
   {
     url: 'https://economictimes.indiatimes.com/markets/stocks/rssfeeds/2146842.cms',
     source: 'Economic Times',
+    provider: 'Economic Times RSS',
   },
   {
     url: 'https://www.business-standard.com/rss/markets-106.rss',
     source: 'Business Standard',
+    provider: 'Business Standard RSS',
   },
 ];
 
@@ -262,42 +337,95 @@ function normalizeDateFields(rawDate?: string) {
   };
 }
 
-async function getSharedIndianFinancialRss(): Promise<SharedRssEntry[]> {
-  if (sharedRssCache && Date.now() - sharedRssCache.fetchedAtMs < SHARED_RSS_TTL_MS) {
-    return sharedRssCache.items;
+export async function getSharedIndianFinancialRss(
+  parseUrl: SharedRssParseUrl = (url) => rssParser.parseURL(url),
+  now: () => number = Date.now
+): Promise<SharedRssFetchResult> {
+  const currentMs = now();
+  if (sharedRssCache && currentMs - sharedRssCache.fetchedAtMs < sharedRssCache.ttlMs) {
+    return sharedRssCache.result;
   }
+  if (sharedRssInFlight) return sharedRssInFlight;
 
-  const settled = await Promise.allSettled(
-    PUBLIC_RSS_FEEDS.map(async (f) => {
-      const feed = await rssParser.parseURL(f.url);
-      const out: SharedRssEntry[] = [];
-      for (const item of (feed.items ?? [])) {
-        const title = (item.title || '').replace(/\s+/g, ' ').trim();
-        const link = (item.link || '').trim();
-        if (!title) continue;
-        const norm = normalizeDateFields(item.isoDate || item.pubDate);
-        out.push({
-          title,
-          link,
-          source: f.source,
-          publishedAt: norm.publishedAt,
-          dateIso: norm.dateIso,
-          dateStatus: norm.dateStatus,
-          ageDays: norm.ageDays,
-          isFresh: norm.isFresh,
-          fetchedAtUtc: norm.fetchedAtUtc,
-        });
+  const task = (async (): Promise<SharedRssFetchResult> => {
+    const fetchedAtUtc = new Date(now()).toISOString();
+    const settled = await Promise.allSettled(
+      PUBLIC_RSS_FEEDS.map(async (feed) => {
+        const parsed = await parseUrl(feed.url);
+        const out: SharedRssEntry[] = [];
+        for (const item of (parsed.items ?? [])) {
+          const title = (item.title || '').replace(/\s+/g, ' ').trim();
+          const link = (item.link || '').trim();
+          if (!title) continue;
+          const norm = normalizeDateFields(item.isoDate || item.pubDate);
+          out.push({
+            title,
+            link,
+            source: feed.source,
+            provider: feed.provider,
+            publishedAt: norm.publishedAt,
+            dateIso: norm.dateIso,
+            dateStatus: norm.dateStatus,
+            ageDays: norm.ageDays,
+            isFresh: norm.isFresh,
+            fetchedAtUtc: norm.fetchedAtUtc,
+          });
+        }
+        return out;
+      })
+    );
+
+    const items: SharedRssEntry[] = [];
+    const providerStatuses: StockNewsProviderStatus[] = settled.map((result, index) => {
+      const provider = PUBLIC_RSS_FEEDS[index].provider;
+      if (result.status === 'rejected') {
+        return { provider, status: 'FAILED', itemCount: 0, required: true, fetchedAtUtc };
       }
-      return out;
-    })
-  );
+      items.push(...result.value);
+      return {
+        provider,
+        status: result.value.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
+        itemCount: result.value.length,
+        required: true,
+        fetchedAtUtc,
+      };
+    });
+    const successfulProviders = providerStatuses.filter((status) => status.status !== 'FAILED').length;
+    const result: SharedRssFetchResult = {
+      items,
+      providerStatuses,
+      coverageComplete: successfulProviders === PUBLIC_RSS_FEEDS.length,
+      fetchedAtUtc,
+    };
 
-  const combined: SharedRssEntry[] = [];
-  for (const r of settled) {
-    if (r.status === 'fulfilled') combined.push(...r.value);
+    // Do not turn an all-provider outage into a 30-minute empty cache. Partial
+    // success is cached briefly to avoid hammering healthy providers.
+    if (successfulProviders > 0) {
+      sharedRssCache = {
+        fetchedAtMs: now(),
+        ttlMs: result.coverageComplete ? SHARED_RSS_TTL_MS : SHARED_RSS_PARTIAL_TTL_MS,
+        result,
+      };
+    } else {
+      sharedRssCache = null;
+    }
+    return result;
+  })();
+
+  sharedRssInFlight = task;
+  try {
+    return await task;
+  } finally {
+    if (sharedRssInFlight === task) sharedRssInFlight = null;
   }
-  sharedRssCache = { fetchedAtMs: Date.now(), items: combined };
-  return combined;
+}
+
+export function resetStockNewsFetcherCachesForTests(): void {
+  memoryDailyCache = null;
+  memoryDailyCacheRoot = null;
+  sharedRssCache = null;
+  sharedRssInFlight = null;
+  stockNewsInFlight.clear();
 }
 
 function buildEntityMatcher(symbol: string, companyName: string): (headline: string) => boolean {
@@ -341,81 +469,103 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
   };
 }
 
+export interface EthosIndiaNewsResult {
+  used: boolean;
+  items: StockLiveNewsItem[];
+  status: StockNewsProviderStatus['status'];
+}
+
 async function tryEthosIndiaNewsPackage(
   symbol: string,
   companyName: string
-): Promise<{ used: boolean; items: StockLiveNewsItem[] }> {
+): Promise<EthosIndiaNewsResult> {
   try {
     const mod = (await import('@ethosagent/tools-india-news')) as Record<string, unknown>;
     const factory =
       (typeof mod.createIndiaNewsTools === 'function' ? mod.createIndiaNewsTools : null) ||
       (typeof mod.default === 'function' ? mod.default : null);
-    if (!factory) return { used: false, items: [] };
+    if (!factory) return { used: false, items: [], status: 'FAILED' };
 
     const tools = (await factory()) as unknown;
     const items: StockLiveNewsItem[] = [];
     const matcher = buildEntityMatcher(symbol, companyName);
+    let matchedTools = 0;
+    let successfulTools = 0;
+    let failedTools = 0;
 
     if (Array.isArray(tools)) {
       for (const tool of tools) {
         const t = tool as { name?: string; execute?: (args: Record<string, unknown>) => Promise<unknown> };
-        if (typeof t?.execute !== 'function') continue;
-        if (/search|news|announcement/i.test(t.name || '')) {
-          try {
-            const raw = (await t.execute({ query: symbol, symbol, limit: 1000 })) as {
-              articles?: Array<{ title?: string; url?: string; link?: string; source?: string; publishedAt?: string; date?: string }>;
-              items?: Array<{ title?: string; url?: string; link?: string; source?: string; publishedAt?: string; date?: string }>;
-            };
-            const arr = raw?.articles ?? raw?.items ?? [];
-            for (const a of arr) {
-              const headline = (a.title || '').trim();
-              if (!headline || !matcher(headline)) continue;
-              const norm = normalizeDateFields(a.publishedAt || a.date);
-              const sourceName = a.source || 'India News';
-              const assessed = assessStockNewsHeadline(headline, {
-                source: sourceName,
-                kind: 'NEWS',
-              });
-              items.push({
-                id: buildStableNewsItemId('ethos', [
-                  sourceName,
-                  norm.publishedAt,
-                  headline,
-                  a.url || a.link || '',
-                ]),
+        if (typeof t?.execute !== 'function' || !/search|news|announcement/i.test(t.name || '')) continue;
+        matchedTools++;
+        try {
+          const raw = (await t.execute({ query: symbol, symbol, limit: 1000 })) as {
+            articles?: Array<{ title?: string; url?: string; link?: string; source?: string; publishedAt?: string; date?: string }>;
+            items?: Array<{ title?: string; url?: string; link?: string; source?: string; publishedAt?: string; date?: string }>;
+          };
+          successfulTools++;
+          const arr = raw?.articles ?? raw?.items ?? [];
+          for (const a of arr) {
+            const headline = (a.title || '').trim();
+            if (!headline || !matcher(headline)) continue;
+            const norm = normalizeDateFields(a.publishedAt || a.date);
+            const sourceName = a.source || 'India News';
+            const assessed = assessStockNewsHeadline(headline, {
+              source: sourceName,
+              kind: 'NEWS',
+            });
+            items.push({
+              id: buildStableNewsItemId('ethos', [
+                sourceName,
+                norm.publishedAt,
                 headline,
-                source: sourceName,
-                publishedAt: norm.publishedAt,
-                dateIso: norm.dateIso,
-                fetchedAtUtc: norm.fetchedAtUtc,
-                dateStatus: norm.dateStatus,
-                ageDays: norm.ageDays,
-                isFresh: norm.isFresh,
-                url: a.url || a.link || '',
-                kind: 'NEWS',
-                isRiskAlert: assessed.isRiskAlert,
-                classification: assessed.classification,
-                verificationStatus: assessed.verificationStatus,
-                negatedRiskCleared: assessed.negatedRiskCleared,
-              });
-            }
-          } catch {
-            // try next tool
+                a.url || a.link || '',
+              ]),
+              headline,
+              source: sourceName,
+              publishedAt: norm.publishedAt,
+              dateIso: norm.dateIso,
+              fetchedAtUtc: norm.fetchedAtUtc,
+              dateStatus: norm.dateStatus,
+              ageDays: norm.ageDays,
+              isFresh: norm.isFresh,
+              url: a.url || a.link || '',
+              kind: 'NEWS',
+              isRiskAlert: assessed.isRiskAlert,
+              classification: assessed.classification,
+              verificationStatus: assessed.verificationStatus,
+              negatedRiskCleared: assessed.negatedRiskCleared,
+            });
           }
+        } catch {
+          failedTools++;
         }
       }
     }
-    return { used: items.length > 0, items };
+    if (matchedTools === 0) return { used: false, items: [], status: 'SKIPPED' };
+    const status = successfulTools === 0
+      ? 'FAILED'
+      : failedTools > 0
+        ? 'PARTIAL'
+        : items.length > 0
+          ? 'SUCCESS_WITH_ITEMS'
+          : 'SUCCESS_EMPTY';
+    return { used: items.length > 0, items, status };
   } catch {
-    // Package depends on unbundled @ethosagent/plugin-sdk in some runtimes; fall back cleanly to rss-parser
-    return { used: false, items: [] };
+    // Package depends on an optional plugin SDK in some runtimes.
+    return { used: false, items: [], status: 'FAILED' };
   }
+}
+
+export interface GoogleNewsFetchResult {
+  items: StockLiveNewsItem[];
+  status: StockNewsProviderStatus['status'];
 }
 
 async function fetchSymbolGoogleNewsRss(
   symbol: string,
   companyName: string
-): Promise<StockLiveNewsItem[]> {
+): Promise<GoogleNewsFetchResult> {
   const sym = symbol.trim().toUpperCase();
   const cleanName = (companyName || '')
     .replace(/\b(limited|ltd\.?)\b/gi, '')
@@ -436,7 +586,6 @@ async function fetchSymbolGoogleNewsRss(
     for (const item of (feed.items ?? [])) {
       const rawTitle = (item.title || '').replace(/\s+/g, ' ').trim();
       if (!rawTitle) continue;
-      // Google News titles often end with " - Source Name"
       const dashIdx = rawTitle.lastIndexOf(' - ');
       const headline = dashIdx > 20 ? rawTitle.slice(0, dashIdx).trim() : rawTitle;
       const extractedSource = dashIdx > 20 ? rawTitle.slice(dashIdx + 3).trim() : '';
@@ -449,21 +598,11 @@ async function fetchSymbolGoogleNewsRss(
         kind: 'NEWS',
       });
       out.push({
-        id: buildStableNewsItemId('gn', [
-          sourceName,
-          norm.publishedAt,
-          headline,
-          item.link || '',
-        ]),
+        id: buildStableNewsItemId('google', [sourceName, norm.publishedAt, headline, item.link]),
         headline,
         source: sourceName,
-        publishedAt: norm.publishedAt,
-        dateIso: norm.dateIso,
-        fetchedAtUtc: norm.fetchedAtUtc,
-        dateStatus: norm.dateStatus,
-        ageDays: norm.ageDays,
-        isFresh: norm.isFresh,
-        url: (item.link || '').trim(),
+        ...norm,
+        url: item.link || '',
         kind: 'NEWS',
         isRiskAlert: assessed.isRiskAlert,
         classification: assessed.classification,
@@ -471,9 +610,9 @@ async function fetchSymbolGoogleNewsRss(
         negatedRiskCleared: assessed.negatedRiskCleared,
       });
     }
-    return out;
+    return { items: out, status: out.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY' };
   } catch {
-    return [];
+    return { items: [], status: 'FAILED' };
   }
 }
 
@@ -525,81 +664,101 @@ export function isRecentWithinDays(
   return ageDays >= 0 && ageDays <= maxDays;
 }
 
+export interface StockNewsFetcherDependencies {
+  cacheRootDir?: string;
+  now?: () => Date;
+  fetchBse?: (symbol: string) => Promise<BseCorporateAnnouncementFetchResult>;
+  fetchSharedRss?: () => Promise<SharedRssFetchResult>;
+  fetchEthos?: (symbol: string, companyName: string) => Promise<EthosIndiaNewsResult>;
+  fetchGoogleNews?: (symbol: string, companyName: string) => Promise<GoogleNewsFetchResult>;
+}
+
+const stockNewsInFlight = new Map<string, Promise<StockLiveNewsResponse>>();
+
 export async function fetchStockNews(
   symbol: string,
   companyName = '',
-  forceRefresh = false
+  forceRefresh = false,
+  deps: StockNewsFetcherDependencies = {}
 ): Promise<StockLiveNewsResponse> {
   const sym = symbol.trim().toUpperCase();
-  const todayIst = toIstDateIso();
-  const cache = loadDailyNewsCache();
-  const existing = cache.entries[sym];
+  const existingFlight = stockNewsInFlight.get(sym);
+  if (existingFlight) return existingFlight;
 
-  if (!forceRefresh && isStockNewsCacheCurrent(existing, todayIst)) {
-    return sanitizeStockNewsResponseUrls({
-      ...existing,
-      items: ensureUniqueNewsItemIds(existing.items ?? []),
-    });
-  }
+  const task = (async (): Promise<StockLiveNewsResponse> => {
+    const now = deps.now?.() ?? new Date();
+    const todayIst = toIstDateIso(now);
+    const rootDir = deps.cacheRootDir ?? process.cwd();
+    const cache = loadDailyNewsCache(false, rootDir);
+    const existing = cache.entries[sym];
 
-  const [ethosRes, bseRes, sharedRssRes] = await Promise.allSettled([
-    tryEthosIndiaNewsPackage(sym, companyName),
-    fetchBseCorporateAnnouncements(sym),
-    getSharedIndianFinancialRss(),
-  ]);
-
-  const providers: string[] = [];
-  const rawItems: StockLiveNewsItem[] = [];
-
-  if (ethosRes.status === 'fulfilled' && ethosRes.value.used) {
-    providers.push('@ethosagent/tools-india-news');
-    rawItems.push(...ethosRes.value.items);
-  }
-
-  const matcher = buildEntityMatcher(sym, companyName);
-
-  if (sharedRssRes.status === 'fulfilled') {
-    let rssMatched = 0;
-    for (const r of sharedRssRes.value) {
-      if (!matcher(r.title)) continue;
-      rssMatched++;
-      const assessed = assessStockNewsHeadline(r.title, {
-        source: r.source,
-        kind: 'NEWS',
-      });
-      // Shared RSS may cross midnight while cached. Recompute date evidence
-      // for this request instead of dropping the provider's validation status.
-      const norm = normalizeDateFields(r.publishedAt ?? undefined);
-      rawItems.push({
-        id: buildStableNewsItemId('rss', [r.source, r.publishedAt, r.title, r.link]),
-        headline: r.title,
-        source: r.source,
-        ...norm,
-        url: r.link,
-        kind: 'NEWS',
-        isRiskAlert: assessed.isRiskAlert,
-        classification: assessed.classification,
-        verificationStatus: assessed.verificationStatus,
-        negatedRiskCleared: assessed.negatedRiskCleared,
+    if (!forceRefresh && isStockNewsCacheCurrent(existing, todayIst)) {
+      return sanitizeStockNewsResponseUrls({
+        ...existing,
+        items: ensureUniqueNewsItemIds(existing.items ?? []),
       });
     }
-    if (rssMatched > 0) providers.push('Moneycontrol/ET/BS RSS');
-  }
+    if (!forceRefresh && isStockNewsCacheCoolingDown(existing, todayIst, now)) {
+      return sanitizeStockNewsResponseUrls({
+        ...existing!,
+        items: ensureUniqueNewsItemIds(existing!.items ?? []),
+      });
+    }
 
-  if (bseRes.status === 'fulfilled' && bseRes.value.items.length > 0) {
-    providers.push('BSE Announcements');
-    for (const ann of bseRes.value.items) {
-      const tag = mapBseAnnouncementTag(ann);
-      const norm = normalizeDateFields(ann.date ?? undefined);
-      const assessed = assessStockNewsHeadline(ann.subject, {
+    const fetchEthos = deps.fetchEthos ?? tryEthosIndiaNewsPackage;
+    const fetchBse = deps.fetchBse ?? fetchBseCorporateAnnouncements;
+    const fetchRss = deps.fetchSharedRss ?? getSharedIndianFinancialRss;
+    const fetchGoogle = deps.fetchGoogleNews ?? fetchSymbolGoogleNewsRss;
+
+    const [ethosRes, bseRes, sharedRssRes] = await Promise.allSettled([
+      fetchEthos(sym, companyName),
+      fetchBse(sym),
+      fetchRss(),
+    ]);
+
+    const providerStatuses: StockNewsProviderStatus[] = [];
+    const providers: string[] = [];
+    const rawItems: StockLiveNewsItem[] = [];
+    const fetchedAtUtc = now.toISOString();
+
+    const ethosValue = ethosRes.status === 'fulfilled'
+      ? ethosRes.value
+      : { used: false, items: [], status: 'FAILED' as const };
+    providerStatuses.push({
+      provider: 'India News Tools',
+      status: ethosValue.status,
+      itemCount: ethosValue.items.length,
+      required: false,
+      fetchedAtUtc,
+    });
+    if (ethosValue.used) {
+      providers.push('@ethosagent/tools-india-news');
+      rawItems.push(...ethosValue.items);
+    }
+
+    const bseValue = bseRes.status === 'fulfilled'
+      ? bseRes.value
+      : { scripCode: '', items: [], boardResultDate: '', sourceStatus: 'FAILED' as const };
+    providerStatuses.push({
+      provider: 'BSE Corporate Announcements',
+      status: bseValue.sourceStatus,
+      itemCount: bseValue.items.length,
+      required: true,
+      fetchedAtUtc,
+    });
+    for (const item of bseValue.items) {
+      const headline = item.subject.trim();
+      if (!headline) continue;
+      const assessed = assessStockNewsHeadline(headline, {
         source: 'BSE Corporate Announcement',
         kind: 'ANNOUNCEMENT',
-        details: ann.details,
-        categoryHint: ann.category,
+        details: item.details,
+        categoryHint: item.category,
       });
+      const norm = normalizeDateFields(item.date ?? undefined);
       rawItems.push({
-        id: buildStableNewsItemId('bse', [ann.date, ann.subject, ann.attachmentUrl]),
-        headline: ann.subject,
+        id: buildStableNewsItemId('bse', [sym, item.date, headline, item.attachmentUrl]),
+        headline,
         source: 'BSE Corporate Announcement',
         publishedAt: norm.publishedAt,
         dateIso: norm.dateIso,
@@ -607,69 +766,182 @@ export async function fetchStockNews(
         dateStatus: norm.dateStatus,
         ageDays: norm.ageDays,
         isFresh: norm.isFresh,
-        url: ann.attachmentUrl,
+        url: item.attachmentUrl || '',
         kind: 'ANNOUNCEMENT',
-        announcementTag: tag,
+        announcementTag: item.category,
         isRiskAlert: assessed.isRiskAlert,
         classification: assessed.classification,
         verificationStatus: assessed.verificationStatus,
         negatedRiskCleared: assessed.negatedRiskCleared,
       });
     }
-  }
+    if (bseValue.items.length > 0) providers.push('BSE Corporate Announcements');
 
-  // If public RSS feeds had fewer than 5 headlines for this specific stock, supplement with targeted Google News India RSS
-  const newsOnlyCount = rawItems.filter((i) => i.kind === 'NEWS').length;
-  if (newsOnlyCount < 5) {
-    const gnItems = await fetchSymbolGoogleNewsRss(sym, companyName);
-    if (gnItems.length > 0) {
-      providers.push('Google News RSS');
-      rawItems.push(...gnItems);
+    const rssValue = sharedRssRes.status === 'fulfilled'
+      ? sharedRssRes.value
+      : {
+          items: [],
+          providerStatuses: [],
+          coverageComplete: false,
+          fetchedAtUtc,
+        };
+    const rssMatchedByProvider = new Map<string, number>();
+    let recentRssMatchedCount = 0;
+    const matcher = buildEntityMatcher(sym, companyName);
+    for (const item of rssValue.items) {
+      if (!matcher(item.title)) continue;
+      rssMatchedByProvider.set(item.provider, (rssMatchedByProvider.get(item.provider) ?? 0) + 1);
+      if (item.dateStatus === 'VERIFIED' && typeof item.ageDays === 'number' && item.ageDays >= 0 && item.ageDays <= 7) {
+        recentRssMatchedCount++;
+      }
+      const assessed = assessStockNewsHeadline(item.title, {
+        source: item.source,
+        kind: 'NEWS',
+      });
+      const norm = normalizeDateFields(item.publishedAt ?? undefined);
+      rawItems.push({
+        id: buildStableNewsItemId('rss', [item.source, item.publishedAt, item.title, item.link]),
+        headline: item.title,
+        source: item.source,
+        ...norm,
+        url: item.link,
+        kind: 'NEWS',
+        isRiskAlert: assessed.isRiskAlert,
+        classification: assessed.classification,
+        verificationStatus: assessed.verificationStatus,
+        negatedRiskCleared: assessed.negatedRiskCleared,
+      });
     }
+    providerStatuses.push(
+      ...(sharedRssRes.status === 'rejected'
+        ? [{
+            provider: 'Public financial RSS feeds',
+            status: 'FAILED' as const,
+            itemCount: 0,
+            required: true,
+            fetchedAtUtc,
+          }]
+        : rssValue.providerStatuses.map((status) => {
+          const matchedCount = rssMatchedByProvider.get(status.provider) ?? 0;
+          const matchedStatus: StockNewsProviderStatus['status'] = status.status === 'FAILED'
+            ? 'FAILED'
+            : matchedCount > 0
+              ? 'SUCCESS_WITH_ITEMS'
+              : 'SUCCESS_EMPTY';
+          return {
+            ...status,
+            status: matchedStatus,
+            itemCount: matchedCount,
+          };
+        })
+    ));
+    if (rssMatchedByProvider.size > 0) {
+      for (const item of rssValue.items) {
+        if (rssMatchedByProvider.has(item.provider) && !providers.includes(item.source)) {
+          providers.push(item.source);
+        }
+      }
+    }
+
+    // Stale RSS matches must not suppress the targeted Google News fallback.
+    let googleStatus: StockNewsProviderStatus;
+    if (recentRssMatchedCount < 5) {
+      let googleRes: GoogleNewsFetchResult;
+      try {
+        googleRes = await fetchGoogle(sym, companyName);
+      } catch {
+        googleRes = { items: [], status: 'FAILED' };
+      }
+      const googleItems = googleRes.items;
+      rawItems.push(...googleItems);
+      googleStatus = {
+        provider: 'Google News RSS',
+        status: googleRes.status,
+        itemCount: googleItems.length,
+        required: true,
+        fetchedAtUtc,
+      };
+      if (googleItems.length > 0 && !providers.includes('Google News RSS')) {
+        providers.push('Google News RSS');
+      }
+    } else {
+      googleStatus = {
+        provider: 'Google News RSS',
+        status: 'SKIPPED',
+        itemCount: 0,
+        required: false,
+        fetchedAtUtc,
+      };
+    }
+    providerStatuses.push(googleStatus);
+
+    const bseComplete = ['SUCCESS_WITH_ITEMS', 'SUCCESS_EMPTY', 'NOT_APPLICABLE'].includes(bseValue.sourceStatus);
+    const googleComplete = googleStatus.status !== 'FAILED' && googleStatus.status !== 'PARTIAL';
+    const coverageComplete =
+      bseRes.status === 'fulfilled' &&
+      bseComplete &&
+      sharedRssRes.status === 'fulfilled' &&
+      rssValue.coverageComplete &&
+      googleComplete;
+
+    const priorItems = existing?.cacheDateIst === todayIst ? existing.items ?? [] : [];
+    const deduped = deduplicateStockLiveNewsItems([...priorItems, ...rawItems]);
+
+    const recentAnn = deduped.find(
+      (item) => item.kind === 'ANNOUNCEMENT' && isRecentWithinDays(item.dateIso, 21)
+    );
+    const keywordAnn = !recentAnn
+      ? deduped.find(
+          (item) =>
+            isRecentWithinDays(item.dateIso, 14) &&
+            /\b(q[1-4]|results|dividend|acqui|order win|contract|bonus|buyback|split)\b/i.test(
+              item.headline
+            )
+        )
+      : null;
+
+    const activeAnn = recentAnn || keywordAnn;
+    const hasRecentAnnouncement = Boolean(activeAnn);
+    const recentAnnouncementLabel = activeAnn
+      ? activeAnn.announcementTag || 'News'
+      : '';
+    const hasRiskAlert = deduped.some((item) => item.isRiskAlert);
+    const uniqueItems = ensureUniqueNewsItemIds(deduped);
+    const retryAfterUtc = coverageComplete
+      ? null
+      : new Date(now.getTime() + (providerStatuses.filter((status) => status.required && status.status === 'FAILED').length > 0 ? 2 : 5) * 60 * 1000).toISOString();
+
+    const response: StockLiveNewsResponse = {
+      symbol: sym,
+      companyName: companyName || sym,
+      cacheDateIst: todayIst,
+      coverageVersion: STOCK_NEWS_COVERAGE_VERSION,
+      coverageComplete,
+      retryAfterUtc,
+      providerStatuses,
+      fetchedAtUtc,
+      providerUsed: providers.length > 0
+        ? [...new Set(providers)].join(' + ')
+        : existing?.cacheDateIst === todayIst && existing.providerUsed
+          ? existing.providerUsed
+          : 'No matching headlines from available sources',
+      hasRecentAnnouncement,
+      recentAnnouncementLabel,
+      hasRiskAlert,
+      items: uniqueItems,
+    };
+
+    const safeResponse = sanitizeStockNewsResponseUrls(response);
+    await saveDailyNewsEntry(safeResponse, rootDir);
+    return safeResponse;
+  })();
+
+  stockNewsInFlight.set(sym, task);
+  try {
+    return await task;
+  } finally {
+    if (stockNewsInFlight.get(sym) === task) stockNewsInFlight.delete(sym);
   }
-
-  // Deduplicate repeated/syndicated headlines across sources (preferring official NSE/BSE filings)
-  const deduped = deduplicateStockLiveNewsItems(rawItems);
-
-  const recentAnn = deduped.find(
-    (i) => i.kind === 'ANNOUNCEMENT' && isRecentWithinDays(i.dateIso, 21)
-  );
-  const keywordAnn = !recentAnn
-    ? deduped.find(
-        (i) =>
-          isRecentWithinDays(i.dateIso, 14) &&
-          /\b(q[1-4]|results|dividend|acqui|order win|contract|bonus|buyback|split)\b/i.test(
-            i.headline
-          )
-      )
-    : null;
-
-  const activeAnn = recentAnn || keywordAnn;
-  const hasRecentAnnouncement = Boolean(activeAnn);
-  const recentAnnouncementLabel = activeAnn
-    ? activeAnn.announcementTag || 'News'
-    : '';
-  const hasRiskAlert = deduped.some((i) => i.isRiskAlert);
-
-  const uniqueItems = ensureUniqueNewsItemIds(deduped);
-
-  const response: StockLiveNewsResponse = {
-    symbol: sym,
-    companyName: companyName || sym,
-    cacheDateIst: todayIst,
-    coverageVersion: STOCK_NEWS_COVERAGE_VERSION,
-    fetchedAtUtc: new Date().toISOString(),
-    providerUsed:
-      providers.length > 0 ? providers.join(' + ') : 'Moneycontrol/ET/BS RSS + BSE',
-    hasRecentAnnouncement,
-    recentAnnouncementLabel,
-    hasRiskAlert,
-    items: uniqueItems,
-  };
-
-  const safeResponse = sanitizeStockNewsResponseUrls(response);
-  await saveDailyNewsEntry(safeResponse);
-  return safeResponse;
 }
 
 export function loadCachedStockNewsEventsBySymbol(
