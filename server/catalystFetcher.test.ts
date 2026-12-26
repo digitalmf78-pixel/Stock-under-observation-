@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchBseCorporateAnnouncements, hasCurrentCatalystNewsCoverage } from './catalystFetcher.ts';
+import { fetchBseCorporateAnnouncements, hasCurrentCatalystNewsCoverage, resolveBseScripCode } from './catalystFetcher.ts';
 
 test('per-stock BSE announcements fetch every page reported by the exchange row count', async () => {
   const requestedPages: number[] = [];
@@ -47,7 +47,7 @@ test('legacy six-hour catalyst cache is not reusable until full news coverage ha
 
 
 test('BSE lookup never assigns the first non-exact search result to the requested symbol', async () => {
-  const result = await (await import('./catalystFetcher.ts')).resolveBseScripCode(
+  const result = await resolveBseScripCode(
     'ZZZ_UNMATCHED_SYMBOL',
     (async () => new Response(
       `<a onclick="liclick('500001','Another Company')">Another Company</a>`,
