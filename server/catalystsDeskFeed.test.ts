@@ -16,7 +16,7 @@ import {
   matchesFilterType,
   normalizeFilterType,
   normalizeWindowDays,
-} from './catalystsDeskFeed.ts';
+, selectBridgePublishedAtRaw } from './catalystsDeskFeed.ts';
 import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
 
 function writeJson(filePath: string, payload: unknown): void {
@@ -1646,4 +1646,35 @@ test('Catalyst Desk pagination returns every matching news row across consecutiv
     const ids = [...first.items, ...second.items, ...third.items].map((item) => item.id);
     assert.equal(new Set(ids).size, 405);
   } finally { clearCatalystBridgeCacheForTests(); fs.rmSync(rootDir, { recursive: true, force: true }); }
+});
+
+
+test('Bridge publication timestamp prefers the explicit UTC field over generic publishedAt', () => {
+  assert.equal(
+    selectBridgePublishedAtRaw({
+      publishedAt: '2026-12-26T12:30:00+05:30',
+      publishedAtUtc: '2026-12-26T07:00:00Z',
+    }),
+    '2026-12-26T07:00:00Z'
+  );
+});
+
+test('Bridge zone-less clock values are reduced to a date rather than treated as IST', () => {
+  assert.equal(
+    selectBridgePublishedAtRaw({
+      publishedAtUtc: '2026-12-26T10:45:00',
+      publishedAt: '2026-12-26T12:00:00',
+    }),
+    '2026-12-26'
+  );
+});
+
+test('Bridge can use an explicitly zoned generic timestamp when the UTC-named field is zone-less', () => {
+  assert.equal(
+    selectBridgePublishedAtRaw({
+      publishedAtUtc: '2026-12-26T10:45:00',
+      publishedAt: '2026-12-26T12:00:00+05:30',
+    }),
+    '2026-12-26T12:00:00+05:30'
+  );
 });
