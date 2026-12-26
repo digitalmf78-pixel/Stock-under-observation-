@@ -714,7 +714,9 @@ export async function buildCatalystsDeskFeed(
   const maxReturnedItems = Math.max(20, Math.min(1000, Math.floor(options.maxReturnedItems ?? 400)));
   const scannerSet = options.scannerPassSymbols ?? new Set<string>();
 
-  const defaultTodayIso = new Date(nowMs).toISOString().slice(0, 10);
+  // Catalyst Desk dates follow the Indian exchange calendar, not the UTC calendar.
+  // Between 00:00 and 05:29 IST, UTC is still on the previous date.
+  const defaultTodayIso = new Date(nowMs + 5.5 * 60 * 60_000).toISOString().slice(0, 10);
   const asOfDate =
     extractStrictIsoDate(options.asOfDate) ??
     (isValidIsoCalendarDateFast(defaultTodayIso) ? defaultTodayIso : defaultTodayIso);

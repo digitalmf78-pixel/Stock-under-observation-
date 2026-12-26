@@ -443,6 +443,43 @@ test('classifyCatalystCandidate requires a confirmed award, not a bare work/purc
   }
 });
 
+test('buildCatalystsDeskFeed defaults its as-of date to the Indian calendar day', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  // 01:30 IST on 26 Dec is still 20:00 UTC on 25 Dec.
+  const nowMs = Date.parse('2026-12-25T20:00:00Z');
+
+  try {
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        ISTDAY: {
+          symbol: 'ISTDAY',
+          companyName: 'Indian Calendar Test Corp',
+          fetchedAtUtc: '2026-12-25T20:00:00Z',
+          items: [{
+            headline: 'Indian Calendar Test Corp announces a new project',
+            source: 'Test News',
+            dateIso: '2026-12-26',
+          }],
+        },
+      },
+    });
+
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      nowMs,
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+
+    assert.equal(feed.asOfDate, '2026-12-26');
+    assert.equal(feed.items.some((item) => item.symbol === 'ISTDAY'), true);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test('buildCatalystsDeskFeed keeps similar news visible, labels it, preserves publication time, and enforces PIT/source guards', async () => {
   clearCatalystBridgeCacheForTests();
   const rootDir = makeTmpWorkspace();

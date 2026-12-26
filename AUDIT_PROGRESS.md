@@ -4109,3 +4109,17 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Narrow fix: ignore only sentimentHint when sourceKind === BRIDGE_FEED. Continue to classify Bridge rows from their actual headline/detail evidence; retain existing sentiment-hint behavior for other source kinds, and retain the existing explicit institutional bulk-deal rule.
 - Regression coverage: neutral Bridge headline with BULLISH hint remains ANNOUNCEMENT/NEUTRAL; neutral Bridge headline with BEARISH hint remains ANNOUNCEMENT/NEUTRAL; NEWS_CACHE positive hint retains its previous behavior; explicit bullish headline evidence still wins over an opposing Bridge hint.
 - This does not hide rows, alter source verification labels, or change scanner selection/scoring/rules. Apps Script and Google AI Studio remain untouched. Exact-head CI pending.
+
+
+## Catalyst Desk Module 12 — Indian calendar as-of date boundary (PR preparation, 2026-12-26)
+- Read-only audit found the default Catalyst Desk `asOfDate` used `new Date(nowMs).toISOString().slice(0, 10)`, which is the UTC calendar date. NSE/BSE publication dates and the Desk's displayed clock are interpreted on the Indian calendar. Between 00:00 and 05:29 IST, the UTC date is still the previous day; same-day Indian news could therefore be rejected as future-dated by the PIT guard.
+- Narrow fix: derive the default as-of calendar date by applying the fixed IST offset (+05:30) to the same `nowMs`. Explicit `options.asOfDate` continues to take precedence. No source timestamp parsing or timezone-less timestamp interpretation is changed.
+- Regression test: at `2026-12-25T20:00:00Z` (01:30 IST on 26 Dec), a cache item dated `2026-12-26` is retained and response `asOfDate` is `2026-12-26`.
+- Scope: Catalyst Desk default date boundary only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk, portfolio, paper trading, or Fundamentals changes. Apps Script and Google AI Studio remain untouched. Exact-head CI pending.
+
+
+## Catalyst Desk Module 11 — PR #170 completion (2026-12-26)
+- PR #170 merged to main at `76ddcadae90b5d01e3e5c5678226fdf2c756867d`.
+- All exact-head PR checks passed: Verify, Module12 Frozen Replay, Independent Build, and Focused Indicator Tests.
+- Post-merge main CI run `51909117114` completed successfully: Verify and Module12 Frozen Replay both PASS.
+- This supersedes the Module 11 PR-preparation note above. Google AI Studio and Apps Script remain untouched; manual AI Studio sync has not been performed.
