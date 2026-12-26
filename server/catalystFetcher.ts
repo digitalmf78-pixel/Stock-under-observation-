@@ -100,6 +100,12 @@ function getNseAnnouncementsClient(): NSEClient {
   return sharedNseAnnouncementsClient;
 }
 
+const CATALYST_NEWS_COVERAGE_VERSION = 2;
+
+export function hasCurrentCatalystNewsCoverage(entry: { newsCoverageVersion?: number } | null | undefined): boolean {
+  return entry?.newsCoverageVersion === CATALYST_NEWS_COVERAGE_VERSION;
+}
+
 interface CachedStockCatalyst {
   symbol: string;
   companyName: string;
@@ -111,6 +117,7 @@ interface CachedStockCatalyst {
   resultDateUpdatedUtc?: string;
   news7D: StockNewsItem[];
   announcements: CorporateAnnouncementItem[];
+  newsCoverageVersion?: number;
   fetchedAtUtc: string;
 }
 
@@ -3127,7 +3134,7 @@ export async function fetchAndCacheStockCatalysts(params: {
     bulkStore = await syncNseBulkBlockDeals(refIso, { force: forceRefresh });
   }
 
-  if (!forceRefresh && existing && ageMs < 6 * 60 * 60 * 1000) {
+  if (!forceRefresh && existing && hasCurrentCatalystNewsCoverage(existing) && ageMs < 6 * 60 * 60 * 1000) {
     return buildStockCatalystProfile({
       row,
       fund,
@@ -3194,6 +3201,9 @@ export async function fetchAndCacheStockCatalysts(params: {
     resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc || nowIso,
     news7D,
     announcements: mergedAnnouncements,
+    newsCoverageVersion: newsRes.status === 'fulfilled' && bseRes.status === 'fulfilled' && nseRes.status === 'fulfilled'
+      ? CATALYST_NEWS_COVERAGE_VERSION
+      : undefined,
     fetchedAtUtc: nowIso,
   };
 

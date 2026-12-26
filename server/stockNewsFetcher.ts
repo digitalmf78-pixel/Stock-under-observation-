@@ -44,6 +44,15 @@ export function assessStockNewsHeadline(
   });
 }
 
+export const STOCK_NEWS_COVERAGE_VERSION = 2;
+
+export function isStockNewsCacheCurrent(
+  entry: Pick<StockLiveNewsResponse, 'cacheDateIst' | 'coverageVersion'> | null | undefined,
+  todayIst: string
+): boolean {
+  return Boolean(entry && entry.cacheDateIst === todayIst && entry.coverageVersion === STOCK_NEWS_COVERAGE_VERSION);
+}
+
 export function deduplicateStockLiveNewsItems(
   items: ReadonlyArray<StockLiveNewsItem>,
   limit = items.length
@@ -526,7 +535,7 @@ export async function fetchStockNews(
   const cache = loadDailyNewsCache();
   const existing = cache.entries[sym];
 
-  if (!forceRefresh && existing && existing.cacheDateIst === todayIst) {
+  if (!forceRefresh && isStockNewsCacheCurrent(existing, todayIst)) {
     return sanitizeStockNewsResponseUrls({
       ...existing,
       items: ensureUniqueNewsItemIds(existing.items ?? []),
@@ -648,6 +657,7 @@ export async function fetchStockNews(
     symbol: sym,
     companyName: companyName || sym,
     cacheDateIst: todayIst,
+    coverageVersion: STOCK_NEWS_COVERAGE_VERSION,
     fetchedAtUtc: new Date().toISOString(),
     providerUsed:
       providers.length > 0 ? providers.join(' + ') : 'Moneycontrol/ET/BS RSS + BSE',

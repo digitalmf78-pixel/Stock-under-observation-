@@ -2412,6 +2412,7 @@ export interface StockLiveNewsResponse {
   symbol: string;
   companyName: string;
   cacheDateIst: string;
+  coverageVersion?: number;
   fetchedAtUtc: string;
   providerUsed: string;
   hasRecentAnnouncement: boolean;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchBseCorporateAnnouncements } from './catalystFetcher.ts';
+import { fetchBseCorporateAnnouncements, hasCurrentCatalystNewsCoverage } from './catalystFetcher.ts';
 
 test('per-stock BSE announcements fetch every page reported by the exchange row count', async () => {
   const requestedPages: number[] = [];
@@ -35,4 +35,11 @@ test('per-stock BSE announcements fetch every page reported by the exchange row 
   assert.equal(result.items.length, 45);
   assert.equal(result.items[0].subject, 'Corporate announcement 0');
   assert.equal(result.items[44].subject, 'Corporate announcement 44');
+});
+
+
+test('legacy six-hour catalyst cache is not reusable until full news coverage has been fetched', () => {
+  assert.equal(hasCurrentCatalystNewsCoverage(undefined), false);
+  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 1 }), false);
+  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 2 }), true);
 });
