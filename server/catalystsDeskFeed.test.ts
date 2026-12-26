@@ -36,8 +36,9 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(extractStrictIsoDate('not-a-date'), null);
   assert.equal(extractStrictIsoDate('2026-02-31'), null);
   assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00Z'), '2026-12-23T08:30:00.000Z');
-  assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00'), null);
-  assert.equal(extractStrictIsoDate('2026-12-23T08:30:00'), null);
+  assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00'), '2026-12-23T03:00:00.000Z');
+  assert.equal(extractStrictIsoDate('2026-12-23T08:30:00'), '2026-12-23');
+  assert.equal(extractPublishedAtDateTime('23/12/2026 08:30:00'), '2026-12-23T03:00:00.000Z');
   assert.equal(extractPublishedAtDateTime('2026-12-23'), null);
   assert.equal(extractStrictIsoDate('2026-12-25T20:00:00Z'), '2026-12-26');
   assert.equal(extractStrictIsoDate('2026-12-25T23:00:00-05:00'), '2026-12-26');
@@ -88,7 +89,7 @@ test('feed enforces intraday point-in-time cutoff and sorts same-day items by pu
         NEW_EARNINGS: makeEntry('NEW_EARNINGS', 'Company announces quarterly financial results', '2026-12-26T05:00:00Z', 'EARNINGS_RESULTS'),
         OLD_ORDER: makeEntry('OLD_ORDER', 'Company wins new contract', '2026-12-26T01:00:00Z'),
         IST_CROSSOVER: makeEntry('IST_CROSSOVER', 'Company announces dividend payout', '2026-12-25T20:00:00Z', 'DIVIDEND_BUYBACK'),
-        FUTURE: makeEntry('FUTURE', 'Company announces results later today', '2026-12-26T08:00:00Z'),
+        FUTURE: makeEntry('FUTURE', 'Company announces results later today', '2026-12-26T13:30:00'),
       },
     });
     const feed = await buildCatalystsDeskFeed({
