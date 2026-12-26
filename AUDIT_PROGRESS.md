@@ -4348,3 +4348,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Root cause confirmed in server/officialEventCalendar.ts: the day-first full-month date regex and financial-period context guard contained doubled backslashes, so they matched literal backslashes rather than digits/word boundaries.
 - Corrected both regexes. This is a parser correctness fix only; it does not change event coverage, scanner rules, source policy, or date windows.
 - Frozen Replay, focused indicator tests, focused dashboard refresh tests and both independent builds passed on the prior exact head. Full Verify must be rerun after this fix.
+
+
+### Catalyst Desk — official company Website source discovery (2026-12-26)
+- Confirmed a reliable provenance path: NSE Integrated Filing - Governance API listing -> latest annual governance filing -> NSE archive iXBRL HTML -> Annexure II `Web address` rows.
+- Verified an actual NETWEB filing: symbol/ISIN/company identity and `Reporting Quarter = Yearly`; row 1.1 discloses business website and row 15.1/15.2 disclose investor-meeting and post-results material pages.
+- Website URL resolver/crawler is still pending. The NSE JSON endpoint is not a documented developer API and may need session cookies; implementation must degrade safely and be isolated from NSE/BSE feeds.
+- Required guardrails recorded in `audits/catalyst-upcoming-events-deep-audit-2026-12-26.md`: exact symbol/company match, latest annual/revised filing, HTTPS validation, same-origin bounded crawling, explicit future dates only, per-symbol cache, bounded shortlist batching, no guessed domains, and regression tests.
+- Do not mark Website source available or merge PR #193 until this path is implemented and verified. Scanner rules and Fundamental Module 26 remain untouched.

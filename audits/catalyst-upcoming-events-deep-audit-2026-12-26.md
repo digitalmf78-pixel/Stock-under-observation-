@@ -78,3 +78,27 @@ Company official website event sources are not enabled in this implementation be
 
 - PR #193's prior exact-head CI run 51972906502 passed verify and module12-frozen-replay; focused run 51972906510 passed.
 - The new shared calendar implementation is pending exact-head CI and post-merge verification.
+
+
+## Official company website source — verified discovery audit (2026-12-26)
+
+### Confirmed source path
+- NSE's Integrated Filing - Governance page is publicly visible and exposes company/symbol filtering in its UI. The NSE website API route used by that page is `GET /api/integrated-filing-results` with `index=equities`, `symbol=<NSE symbol>`, and `type=Integrated Filing- Governance`; pagination is supported.
+- The filing records expose an iXBRL HTML document (`ixbrl`). A real NSE archive filing was inspected: `INTEGRATED_FILING_GOVERNANCE_150111_08042026112138_iXBRL_WEB.html` for NETWEB. It identifies the NSE symbol, ISIN, company name, and `Reporting Quarter = Yearly`.
+- Its Annexure II contains a structured `Web address` disclosure. Row `1.1 Details of business` gives the company's own website URL. Row `15.1` identifies the disclosed page for analyst/institutional investor meeting schedules; row `15.2` identifies audio/video/transcript disclosures. This is materially stronger than guessing domains from company names.
+- Example: the inspected NETWEB filing discloses `https://www.netwebindia.com/about.php` for the business website and `https://www.netwebindia.com/investors/` for investor meeting schedule and post-results material. The exchange-hosted iXBRL itself is the provenance record.
+
+### Important implementation constraints
+- This is an NSE website JSON endpoint, not a documented/guaranteed developer API. It may require a browser-like session/cookies and can change. Treat 401/403/429/5xx, malformed JSON, missing `ixbrl`, and missing filing rows as source-unavailable; never block NSE/BSE events.
+- Resolve only the latest applicable annual Governance filing (prefer `Reporting Quarter = Yearly`; use latest revision for that year). Verify symbol and company name in the fetched iXBRL against the requested NSE security master row before accepting any website URL.
+- Extract only explicit disclosure rows: `1.1 Details of business`, `12 Financial results`, `15.1 Schedule of analyst or institutional investor meet`, and `15.2 audio/video/transcripts`. Do not treat every PDF URL in Annexure II as a website root.
+- Accept HTTPS URLs only via `safeExternalHttpsUrl`; reject credentials, ports, IP literals, localhost/private/local hosts, and unsafe schemes. Website URLs are accepted because they are disclosed in the exchange-hosted filing, not because the hostname resembles the company name.
+- Crawl only the disclosed page(s) and a small bounded set of same-origin investor/announcement/calendar links. Enforce same-origin redirects, response size and timeout limits, HTML content type, per-host rate limits, and no arbitrary external link traversal (SSRF protection).
+- Parse only explicit future dates adjacent to supported event anchors. Do not infer dates from financial period ends, meeting history tables, publication timestamps, or text that is not an upcoming announcement. Preserve the exact website page as source URL; use publication date only if the page explicitly provides it.
+- Cache the per-symbol verified website mapping and event results. A symbol-specific Deep View request may resolve that symbol on demand. The global News Desk must use a bounded, rate-limited batch over the active under-observation/scanner shortlist and cached results; do not make hundreds of synchronous NSE requests on every page load. A source failure is independent from NSE/BSE status.
+
+### Status
+- Discovery/source audit: CONFIRMED.
+- Website URL extraction and website event crawling: NOT YET IMPLEMENTED.
+- Reason: implementation must first add isolated session-aware NSE fetch, exact filing/iXBRL parsing, safe same-origin page fetch, bounded caching/batching, and regression tests together. Do not mark `companyWebsiteSourceAvailable=true` until that complete path is implemented and verified.
+- Public references inspected: NSE Integrated Filing - Governance page; NSE archive iXBRL filing for NETWEB (symbol and Annexure II website disclosure); NSE circular confirming Integrated Filing - Governance single filing. No company-domain guessing is permitted.
