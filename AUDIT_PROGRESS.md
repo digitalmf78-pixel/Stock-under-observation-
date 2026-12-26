@@ -4048,3 +4048,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression coverage adds both NSE/BSE mismatch directions while retaining official NSE/BSE positive controls, spoofed-host, and missing-URL negative controls.
 - Scope: Catalyst Desk cached source-provenance labelling only. No news rows are removed; no classifier, duplicate/similar-news visibility, scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, Fundamentals, or Apps Script behavior changes. Google AI Studio is not modified.
 - Status: implementation and regression tests committed on `fix/catalyst-exchange-provenance-consistency`; exact-head CI pending. Do not sync Google AI Studio until PR merge and main SHA verification.
+
+
+### Catalyst Desk Module 8 — search client attribution (PR preparation)
+
+- Read-only UI audit found the Catalyst Desk search placeholder promises “Search symbol, headline, client...” but the filter only searched symbol, company name, headline, detail, and source. Bulk/block deal client attribution stored in `dealMeta.clientName` was not searchable.
+- Extracted a small pure search matcher into `src/utils/catalystDeskSearch.ts`; Catalyst Desk now uses it for filtering. Search covers existing fields plus deal client, deal type, and BUY/SELL side, case-insensitively; empty query still returns all rows.
+- Added regression tests for SBI Mutual Fund client matching, previous search fields, optional deal metadata, and empty/no-match queries.
+- Scope: Catalyst Desk UI search only. Does not alter row visibility, source verification, sentiment classification, PIT filtering, timestamps, scanner status, scanner scoring/selections, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio.
+- Status: implementation, regression tests, and audit ledger committed on `fix/catalyst-desk-client-name-search`; exact-head CI pending. Do not sync Google AI Studio until PR merge and main SHA verification.
