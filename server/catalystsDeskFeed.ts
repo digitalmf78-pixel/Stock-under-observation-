@@ -308,13 +308,14 @@ export function extractStrictIsoDate(raw: unknown): string | null {
   if (isoMatch) {
     if (!isValidIsoCalendarDateFast(isoMatch[1])) return null;
     const instant = extractPublishedAtDateTime(trimmed);
-    if (!instant) return isoMatch[1];
+    if (!instant) return /[T ]\d{2}:\d{2}/.test(trimmed) ? null : isoMatch[1];
     const istCalendarMs = Date.parse(instant) + 330 * 60_000;
     return new Date(istCalendarMs).toISOString().slice(0, 10);
   }
   const parsedMs = Date.parse(trimmed);
   if (!Number.isFinite(parsedMs)) return null;
   const instant = extractPublishedAtDateTime(trimmed);
+  if (!instant && /[T ]\d{2}:\d{2}/.test(trimmed)) return null;
   const resolvedMs = instant ? Date.parse(instant) + 330 * 60_000 : parsedMs;
   const iso = new Date(resolvedMs).toISOString().slice(0, 10);
   return isValidIsoCalendarDateFast(iso) ? iso : null;
