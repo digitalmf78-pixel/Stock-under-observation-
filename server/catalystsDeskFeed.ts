@@ -876,6 +876,17 @@ export async function buildCatalystsDeskFeed(
       const sym = String(a.symbol || '').trim().toUpperCase();
       const headline = String(a.headline || '').trim();
       if (!sym || !headline) continue;
+      const isBulkBlockCacheRow = String(a.source || '').trim().toUpperCase() === 'BULK_BLOCK_CACHE';
+      const dealSideMatch = /^(?:BULK|BLOCK)\\s+(BUY|SELL|UNVERIFIED)\\s*:/i.exec(headline);
+      const dealTypeMatch = /\\b(BULK|BLOCK)\\b/i.exec(headline);
+      const dealExchangeMatch = /\\b(NSE|BSE)\\s+(?:BULK|BLOCK)\\s+deal\\b/i.exec(
+        typeof a.detail === 'string' ? a.detail : ''
+      );
+      const dealClientMatch = /^(?:BULK|BLOCK)\\s+(?:BUY|SELL|UNVERIFIED)\\s*:\\s*(.*?)\\s+₹/i.exec(headline);
+      const dealValueMatch = /₹\\s*([\\d,]+(?:\\.\\d+)?)\\s*Cr\\b/i.exec(headline);
+      const dealTapeMatch = /\\(([\\d,]+)\\s*@\\s*([\\d,.]+)\\)/.exec(
+        typeof a.detail === 'string' ? a.detail : ''
+      );
       candidates.push({
         symbol: sym,
         companyName: typeof a.companyName === 'string' ? a.companyName.trim() : null,
@@ -895,26 +906,42 @@ export async function buildCatalystsDeskFeed(
             : typeof a.exchange === 'string'
               ? `${a.exchange.toUpperCase()} Filing`
               : 'Exchange Filing',
-        sourceKind: 'MARKET_ANNOUNCEMENT',
+        sourceKind: isBulkBlockCacheRow ? 'BULK_BLOCK_DEAL' : 'MARKET_ANNOUNCEMENT',
         freshnessHint: announcementFreshness,
-        sourceVerificationHint: a.verified === true
-          ? resolveCachedNewsSourceVerification({
-              kind: 'ANNOUNCEMENT',
-              source: typeof a.source === 'string' ? a.source : String(a.exchange || ''),
-              exchange: typeof a.exchange === 'string' ? a.exchange : '',
-              url: typeof a.url === 'string'
-                ? a.url
-                : typeof a.attachmentUrl === 'string'
-                  ? a.attachmentUrl
-                  : null,
-            }) ?? 'UNVERIFIED'
-          : a.verified === false
-            ? 'MEDIA_REPORT'
-            : 'UNVERIFIED',
-        exchange: typeof a.exchange === 'string' ? a.exchange.trim().toUpperCase() : null,
+        sourceVerificationHint: isBulkBlockCacheRow
+          ? 'DEAL_DATA'
+          : a.verified === true
+            ? resolveCachedNewsSourceVerification({
+                kind: 'ANNOUNCEMENT',
+                source: typeof a.source === 'string' ? a.source : String(a.exchange || ''),
+                exchange: typeof a.exchange === 'string' ? a.exchange : '',
+                url: typeof a.url === 'string'
+                  ? a.url
+                  : typeof a.attachmentUrl === 'string'
+                    ? a.attachmentUrl
+                    : null,
+              }) ?? 'UNVERIFIED'
+            : a.verified === false
+              ? 'MEDIA_REPORT'
+              : 'UNVERIFIED',
+        exchange: isBulkBlockCacheRow
+          ? dealExchangeMatch?.[1]?.toUpperCase() ?? null
+          : typeof a.exchange === 'string' ? a.exchange.trim().toUpperCase() : null,
         url: typeof a.url === 'string' ? a.url : typeof a.attachmentUrl === 'string' ? a.attachmentUrl : null,
-        categoryHint: typeof a.category === 'string' ? a.category : null,
-        sentimentHint: typeof a.sentiment === 'string' ? a.sentiment : null,
+        dealType: isBulkBlockCacheRow ? dealTypeMatch?.[1]?.toUpperCase() ?? 'BULK' : null,
+        buySell: isBulkBlockCacheRow ? dealSideMatch?.[1]?.toUpperCase() ?? 'UNVERIFIED' : null,
+        clientName: isBulkBlockCacheRow ? dealClientMatch?.[1]?.trim() ?? '' : null,
+        valueCr: isBulkBlockCacheRow && dealValueMatch
+          ? Number(dealValueMatch[1].replace(/,/g, ''))
+          : null,
+        quantity: isBulkBlockCacheRow && dealTapeMatch
+          ? Number(dealTapeMatch[1].replace(/,/g, ''))
+          : null,
+        tradePrice: isBulkBlockCacheRow && dealTapeMatch
+          ? Number(dealTapeMatch[2].replace(/,/g, ''))
+          : null,
+        categoryHint: isBulkBlockCacheRow ? null : typeof a.category === 'string' ? a.category : null,
+        sentimentHint: isBulkBlockCacheRow ? null : typeof a.sentiment === 'string' ? a.sentiment : null,
       });
       marketAnnouncementItems++;
     }
