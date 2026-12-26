@@ -718,6 +718,7 @@ export function calculateMarketAlignedAvgTurnover20DCr(
   const windowDates = sessions.slice(startIdx, asOfIdx + 1);
   const unavailableDates = new Set(unavailableSessionDates);
   let sumLacs = 0;
+  let observedSessions = 0;
   for (const dt of windowDates) {
     if (unavailableDates.has(dt)) return null;
     if (byDate.has(dt)) {
@@ -725,10 +726,13 @@ export function calculateMarketAlignedAvgTurnover20DCr(
       if (val === null || val === undefined) {
         return null;
       }
+      observedSessions++;
       sumLacs += val.turnoverLacs;
     }
   }
 
+  // A single IPO print cannot establish liquidity, even in a full market window.
+  if (isIpo && observedSessions < 2) return null;
   const avgLacs = sumLacs / windowDates.length;
   return Number.isFinite(avgLacs) ? avgLacs / 100 : null;
 }

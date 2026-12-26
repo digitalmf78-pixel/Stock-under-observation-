@@ -2,6 +2,22 @@
 
 This file is the persistent audit ledger. Update it after each isolated module audit/fix so completed work is not needlessly re-audited.
 
+## 2026-12-26 · December 24 EOD scanner findings and fixes
+
+Code and corrected snapshots are in [6e30a98](https://github.com/digitalmf78-pixel/Stock-under-observation-/commit/6e30a981e77560e064e744d59588bc1232ffa3f6), based on main `16b8a4d`. The figures below are for EOD 2026-12-24. December 25 was an exchange holiday.
+
+| Finding | Evidence and resolution | Verification |
+| --- | --- | --- |
+| Quarantined stocks returned to T3 and Any Swing | The live T3 filter returned CORDELIA and KMEW with row tier `NONE`. Tier recomputation now reads the original quarantine metadata. | Fixed repo replay: T3 68 → 66 and Any Swing 69 → 67. T1 = 0 and T2 = 1 (RUNWALENTR). |
+| Historical T1/T2 presence counts included quarantined rows | Applied the discontinuity check using history through each saved EOD. Removed 41 of 1,378 stock-date entries (17 T1, 24 T2) over 37 saved sessions. Older local stores also undergo this review. | Across 36 session pairs, repeats 502 → 485, new 814 → 791, dropped 875 → 851. The Dec 24 comparison stays at 0 repeats, 1 new, 4 dropped. |
+| One-day IPO liquidity passes | A single Bhavcopy observation divided by 20 passed the ₹5 Cr gate for CARLINDIA, UJINPHARMA, APPLCONTNR and HOTELPOLO. IPO liquidity now requires at least two distinct valid observations. | All four return `WAIT_FOR_DATA` in the fixed replay. Verified and unverified listing-date paths have regression coverage. |
+| Security master version affected the liquid universe | With the original liquidity logic, changing only the security master reproduced 1,138 → 1,142. All four extra symbols were the IPOs above. The exact deployed file version was not observed. | Use symbol, liquidity status and EOD together when comparing deployments. A matching total alone is inconclusive. |
+| Delivery, RVOL and Radar | Dec 24 T2 matched the daily report. RUNWALENTR had 20/20 volume observations. Nifty 500 scope 479, Strong Pass 120, Radar setups 0 in the pre-fix replay and live view. | The confirmed T3 count discrepancy came from tier filtering. Independent Bhavcopy RVOL and price-change calculations agreed on the 1,162 liquid scanner rows in that replay. |
+
+Focused tests passed (70/70), along with TypeScript checks, lint compiler flags, a production build and the Dec 24 repo replay. Files changed include `server/funnelClassifier.ts`, `server/nsePipeline.ts`, `server/technicalIndicators.ts`, `server/t1T2ReportStore.ts` and the primary snapshot file under `data/research/`.
+
+**Remaining deployment check.** After the owner's Google AI Studio sync, verify T3 = 66, Any Swing = 67, the four IPO liquidity statuses, and the unchanged Dec 24 T1/T2 report against the same inputs. The live observations above predate this fix.
+
 ## Rules
 - Audit one logical module at a time.
 - Do not change thresholds, selection rules, or add features without explicit approval.

@@ -37,6 +37,19 @@ function baseT1Candidate(
 }
 
 describe('Filter Funnel Tier Classification (strict T1 > T2 > T3 priority & mutual exclusivity)', () => {
+  it('keeps quarantined stocks out of every tier, including recomputed counts', () => {
+    const quarantine = {
+      quarantined: true, reason: 'UNADJUSTED_PRICE_DISCONTINUITY', discontinuityDate: '2026-11-06',
+      prevDate: '2026-11-05', prevClose: 100, close: 20, pctDrop: -80, volume: 5000,
+      adjusted: false, note: 'Unadjusted price discontinuity',
+    } as const;
+    const row = { ...baseT1Candidate(), symbol: 'TEST', quarantine, swingTier: 'TIER_1_READY' as const };
+    assert.equal(classifySwingTier(row), 'NONE');
+    assert.equal(resolveEffectiveSwingTier(row), 'NONE');
+    assert.equal(computeFunnelTierCounts([row]).tieredWatchlistCount, 0);
+    assert.deepEqual(partitionFunnelTiers([row]).none, [row]);
+  });
+
   it('assigns TIER_1_READY when all 6 T1 criteria are satisfied (including exact boundary values)', () => {
     assert.equal(classifySwingTier(baseT1Candidate()), 'TIER_1_READY');
 

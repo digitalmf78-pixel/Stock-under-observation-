@@ -687,24 +687,6 @@
         "avgTurnover20DCr": 281.9396049999999
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 27,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 395.5,
-        "changePct": 1.6709511568123392,
-        "rvol": 1.2392191306234845,
-        "delivPer": 59.62,
-        "delivQtyRatio": 1.215766431831224,
-        "rsi14": 49.62595445265303,
-        "ema21": 391.5677686971842,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 245.30071500000003
-      },
-      {
         "symbol": "LUPIN",
         "companyName": "Lupin Limited",
         "sector": "Healthcare",
@@ -1983,24 +1965,6 @@
         "ema21": 1312.1183426387593,
         "aboveEma21": true,
         "avgTurnover20DCr": 41.12024500000001
-      },
-      {
-        "symbol": "METROPOLIS",
-        "companyName": "Metropolis Healthcare Limited",
-        "sector": "Healthcare",
-        "isIpo": false,
-        "listingDate": "2019-04-15",
-        "sessionsCount": 28,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 581.25,
-        "changePct": 2.206787409882179,
-        "rvol": 5.44144506577624,
-        "delivPer": 34.4,
-        "delivQtyRatio": 3.343841156564171,
-        "rsi14": 59.0462667581078,
-        "ema21": 550.787776452543,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 12.746595000000003
       },
       {
         "symbol": "MIIL",
@@ -3319,24 +3283,6 @@
         "avgTurnover20DCr": 24.33491
       },
       {
-        "symbol": "JLHL",
-        "companyName": "Jupiter Life Line Hospitals Limited",
-        "sector": "Healthcare",
-        "isIpo": false,
-        "listingDate": "2023-09-18",
-        "sessionsCount": 29,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 286.55,
-        "changePct": 2.5040243248077267,
-        "rvol": 1.14825010879134,
-        "delivPer": 66.52,
-        "delivQtyRatio": 1.4545429164969348,
-        "rsi14": 69.11401793454914,
-        "ema21": 260.18669904517344,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 3.9122849999999993
-      },
-      {
         "symbol": "JSWSTEEL",
         "companyName": "JSW Steel Limited",
         "sector": "Basic Materials",
@@ -3445,24 +3391,6 @@
         "avgTurnover20DCr": 367.601625
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 29,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 408,
-        "changePct": 0,
-        "rvol": 1.8553251889688962,
-        "delivPer": 58.09,
-        "delivQtyRatio": 1.7782376255015877,
-        "rsi14": 57.56146092140601,
-        "ema21": 394.4196435513919,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 268.20729000000006
-      },
-      {
         "symbol": "M&M",
         "companyName": "Mahindra & Mahindra Limited",
         "sector": "Consumer Cyclical",
@@ -3533,24 +3461,6 @@
         "ema21": 290.83425403718604,
         "aboveEma21": true,
         "avgTurnover20DCr": 1.984125
-      },
-      {
-        "symbol": "METROPOLIS",
-        "companyName": "Metropolis Healthcare Limited",
-        "sector": "Healthcare",
-        "isIpo": false,
-        "listingDate": "2019-04-15",
-        "sessionsCount": 29,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 571,
-        "changePct": -1.7634408602150538,
-        "rvol": 1.139970435611127,
-        "delivPer": 55.2,
-        "delivQtyRatio": 1.203208414487179,
-        "rsi14": 54.240792755336656,
-        "ema21": 552.6252513204936,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 13.187584999999997
       },
       {
         "symbol": "MGL",
@@ -4397,24 +4307,6 @@
         "ema21": 286.70614836220784,
         "aboveEma21": true,
         "avgTurnover20DCr": 40.018195
-      },
-      {
-        "symbol": "ZFCVINDIA",
-        "companyName": "ZF Commercial Vehicle Control Systems India Limited",
-        "sector": "Consumer Cyclical",
-        "isIpo": false,
-        "listingDate": "2002-08-12",
-        "sessionsCount": 29,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 2309.1,
-        "changePct": 7.967456866320667,
-        "rvol": 2.023316721291848,
-        "delivPer": 44.45,
-        "delivQtyRatio": 1.4645475670281223,
-        "rsi14": 60.319931824156086,
-        "ema21": 2171.3174267639015,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 15.099615000000002
       }
     ],
     "2026-11-06": [
@@ -4867,24 +4759,6 @@
         "ema21": 715.9187244239906,
         "aboveEma21": true,
         "avgTurnover20DCr": 28.067830000000004
-      },
-      {
-        "symbol": "KIRLPNU",
-        "companyName": "Kirloskar Pneumatic Company Limited",
-        "sector": "Industrials",
-        "isIpo": false,
-        "listingDate": "2023-04-26",
-        "sessionsCount": 30,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 615.35,
-        "changePct": 7.644537741625128,
-        "rvol": 1.9906734410738134,
-        "delivPer": 43.17,
-        "delivQtyRatio": 1.8025559131952442,
-        "rsi14": 50.29420563388167,
-        "ema21": 603.850749888288,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 24.752795000000006
       },
       {
         "symbol": "LALPATHLAB",
@@ -5517,24 +5391,6 @@
         "ema21": 11.99148061673416,
         "aboveEma21": true,
         "avgTurnover20DCr": 1.72874
-      },
-      {
-        "symbol": "KOTYARK",
-        "companyName": "Kotyark Industries Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2021-11-17",
-        "sessionsCount": 31,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 41.17,
-        "changePct": 3.286502759658812,
-        "rvol": 1.9280775676714978,
-        "delivPer": 73.25,
-        "delivQtyRatio": 2.4140591800438194,
-        "rsi14": 66.71458308109247,
-        "ema21": 35.48685830075902,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 1.5361649999999998
       },
       {
         "symbol": "POLYPLEX",
@@ -7503,24 +7359,6 @@
         "avgTurnover20DCr": 353.76774000000006
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 33,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 400,
-        "changePct": 0.2506265664160401,
-        "rvol": 1.342074385044403,
-        "delivPer": 66.51,
-        "delivQtyRatio": 1.4806812175836856,
-        "rsi14": 51.7698945868036,
-        "ema21": 395.45942459626514,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 287.78091000000006
-      },
-      {
         "symbol": "LT",
         "companyName": "Larsen & Toubro Limited",
         "sector": "Industrials",
@@ -8329,24 +8167,6 @@
         "ema21": 291.08890969456644,
         "aboveEma21": true,
         "avgTurnover20DCr": 1.6965800000000002
-      },
-      {
-        "symbol": "ZFCVINDIA",
-        "companyName": "ZF Commercial Vehicle Control Systems India Limited",
-        "sector": "Consumer Cyclical",
-        "isIpo": false,
-        "listingDate": "2002-08-12",
-        "sessionsCount": 33,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 2336.2,
-        "changePct": 0.6462174737204894,
-        "rvol": 1.3065138709333808,
-        "delivPer": 68.92,
-        "delivQtyRatio": 1.4958158196894515,
-        "rsi14": 62.23611813285199,
-        "ema21": 2216.4974023385707,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 13.55218
       }
     ],
     "2026-11-12": [
@@ -9143,24 +8963,6 @@
         "avgTurnover20DCr": 4.68098
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 34,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 404,
-        "changePct": 1,
-        "rvol": 2.5956309687125234,
-        "delivPer": 62.36,
-        "delivQtyRatio": 2.6666722532850216,
-        "rsi14": 54.51259626445861,
-        "ema21": 396.23584054205924,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 316.55478500000004
-      },
-      {
         "symbol": "MANIPALHOS",
         "companyName": "Manipal Health Enterprises Limited",
         "sector": "Healthcare",
@@ -9231,24 +9033,6 @@
         "ema21": 528.6369338067836,
         "aboveEma21": true,
         "avgTurnover20DCr": 3.1428700000000003
-      },
-      {
-        "symbol": "METROPOLIS",
-        "companyName": "Metropolis Healthcare Limited",
-        "sector": "Healthcare",
-        "isIpo": false,
-        "listingDate": "2019-04-15",
-        "sessionsCount": 34,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 565.2,
-        "changePct": -1.9005467326217014,
-        "rvol": 1.2361924566970282,
-        "delivPer": 51.8,
-        "delivQtyRatio": 1.2138668232157381,
-        "rsi14": 50.09401734390828,
-        "ema21": 560.6050867864798,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 12.625745
       },
       {
         "symbol": "MIIL",
@@ -10225,24 +10009,6 @@
         "avgTurnover20DCr": 4.538225
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 35,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 399.3,
-        "changePct": -1.1633663366336606,
-        "rvol": 1.2886801836261488,
-        "delivPer": 66.23,
-        "delivQtyRatio": 1.3968559414368396,
-        "rsi14": 50.85326479113088,
-        "ema21": 396.51440049278114,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 317.7688500000001
-      },
-      {
         "symbol": "MATRIMONY",
         "companyName": "Matrimony.com Limited",
         "sector": "Communication Services",
@@ -10313,24 +10079,6 @@
         "ema21": 31.399759355269232,
         "aboveEma21": true,
         "avgTurnover20DCr": 2.327400000000001
-      },
-      {
-        "symbol": "MWL",
-        "companyName": "Mangalam Worldwide Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2022-07-25",
-        "sessionsCount": 35,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 39.62,
-        "changePct": 4.814814814814817,
-        "rvol": 44.699750108908475,
-        "delivPer": 2.99,
-        "delivQtyRatio": 2.642542642193009,
-        "rsi14": 49.62915590530361,
-        "ema21": 39.2303396709996,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 5.351785
       },
       {
         "symbol": "NATCOPHARM",
@@ -10745,24 +10493,6 @@
         "ema21": 489.1180877259308,
         "aboveEma21": true,
         "avgTurnover20DCr": 4.996734999999998
-      },
-      {
-        "symbol": "ZFCVINDIA",
-        "companyName": "ZF Commercial Vehicle Control Systems India Limited",
-        "sector": "Consumer Cyclical",
-        "isIpo": false,
-        "listingDate": "2002-08-12",
-        "sessionsCount": 35,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 2332.4,
-        "changePct": 0.7995159687108344,
-        "rvol": 2.688628214313678,
-        "delivPer": 26.57,
-        "delivQtyRatio": 1.2178754915186132,
-        "rsi14": 60.81072033451729,
-        "ema21": 2235.0838035855954,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 13.757679999999995
       }
     ],
     "2026-11-16": [
@@ -11415,24 +11145,6 @@
         "avgTurnover20DCr": 17.900759999999995
       },
       {
-        "symbol": "MWL",
-        "companyName": "Mangalam Worldwide Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2022-07-25",
-        "sessionsCount": 48,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 40.12,
-        "changePct": 1.2619888944977284,
-        "rvol": 1.4207163975116524,
-        "delivPer": 20.69,
-        "delivQtyRatio": 1.6839736050063976,
-        "rsi14": 55.0334498007879,
-        "ema21": 39.06059324417271,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 5.578565
-      },
-      {
         "symbol": "LENSKART",
         "companyName": "Lenskart Solutions Limited",
         "sector": "Healthcare",
@@ -11467,24 +11179,6 @@
         "ema21": 12268.796115774987,
         "aboveEma21": true,
         "avgTurnover20DCr": 666.9965049999998
-      },
-      {
-        "symbol": "METROPOLIS",
-        "companyName": "Metropolis Healthcare Limited",
-        "sector": "Healthcare",
-        "isIpo": false,
-        "listingDate": "2019-04-15",
-        "sessionsCount": 48,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 574.15,
-        "changePct": 1.7635590216235255,
-        "rvol": 1.2314820289564299,
-        "delivPer": 53.4,
-        "delivQtyRatio": 1.2902048562113766,
-        "rsi14": 56.80017978922529,
-        "ema21": 562.5598578645113,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 12.851235
       },
       {
         "symbol": "CHALET",
@@ -11539,24 +11233,6 @@
         "ema21": 619.2518891904444,
         "aboveEma21": true,
         "avgTurnover20DCr": 43.24897
-      },
-      {
-        "symbol": "KIRLPNU",
-        "companyName": "Kirloskar Pneumatic Company Limited",
-        "sector": "Industrials",
-        "isIpo": false,
-        "listingDate": "2023-04-26",
-        "sessionsCount": 48,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 639.75,
-        "changePct": -3.1855326876513246,
-        "rvol": 1.0231350419181764,
-        "delivPer": 67.37,
-        "delivQtyRatio": 1.4612536182364673,
-        "rsi14": 52.98392297720596,
-        "ema21": 620.3460017653799,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 27.260920000000002
       },
       {
         "symbol": "TITAN",
@@ -12029,24 +11705,6 @@
         "avgTurnover20DCr": 5.039345
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 37,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 397.7,
-        "changePct": -0.5750000000000028,
-        "rvol": 1.4284053604875153,
-        "delivPer": 53.16,
-        "delivQtyRatio": 1.2246231826605467,
-        "rsi14": 49.510613536846975,
-        "ema21": 396.9102483411415,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 334.1242450000001
-      },
-      {
         "symbol": "MANGLMCEM",
         "companyName": "Mangalam Cement Limited",
         "sector": "Basic Materials",
@@ -12099,24 +11757,6 @@
         "ema21": 929.1080740510273,
         "aboveEma21": true,
         "avgTurnover20DCr": 362.371935
-      },
-      {
-        "symbol": "MWL",
-        "companyName": "Mangalam Worldwide Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2022-07-25",
-        "sessionsCount": 37,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 41.07,
-        "changePct": 2.367896311066807,
-        "rvol": 2.09211383615995,
-        "delivPer": 32.06,
-        "delivQtyRatio": 3.8973890658354935,
-        "rsi14": 56.112419332149706,
-        "ema21": 39.47110716611537,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 6.117915
       },
       {
         "symbol": "ORICONENT",
@@ -12805,24 +12445,6 @@
         "avgTurnover20DCr": 989.7324099999998
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 38,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 400,
-        "changePct": 0.5783253708825777,
-        "rvol": 1.1905724178101553,
-        "delivPer": 67.43,
-        "delivQtyRatio": 1.3182495138297063,
-        "rsi14": 51.411275123210636,
-        "ema21": 397.1911348555832,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 336.096005
-      },
-      {
         "symbol": "LOTUSDEV",
         "companyName": "Sri Lotus Developers and Realty Limited",
         "sector": "Industrials",
@@ -12857,24 +12479,6 @@
         "ema21": 1097.947498263092,
         "aboveEma21": true,
         "avgTurnover20DCr": 24.652534999999997
-      },
-      {
-        "symbol": "MWL",
-        "companyName": "Mangalam Worldwide Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2022-07-25",
-        "sessionsCount": 38,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 41.31,
-        "changePct": 0.5843681519357243,
-        "rvol": 0.8867911564739865,
-        "delivPer": 27.61,
-        "delivQtyRatio": 1.3385597088815457,
-        "rsi14": 57.12101637968817,
-        "ema21": 39.63827924192306,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 6.331515
       },
       {
         "symbol": "NATCOPHARM",
@@ -13073,24 +12677,6 @@
         "ema21": 1127.9680381000487,
         "aboveEma21": true,
         "avgTurnover20DCr": 9.171200000000002
-      },
-      {
-        "symbol": "ZFCVINDIA",
-        "companyName": "ZF Commercial Vehicle Control Systems India Limited",
-        "sector": "Consumer Cyclical",
-        "isIpo": false,
-        "listingDate": "2002-08-12",
-        "sessionsCount": 38,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 2241.7,
-        "changePct": 2.9388804702208753,
-        "rvol": 2.0354801261215583,
-        "delivPer": 38.24,
-        "delivQtyRatio": 1.455810573754248,
-        "rsi14": 50.028387186139675,
-        "ema21": 2228.8704008907553,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 14.693235
       }
     ],
     "2026-11-19": [
@@ -13563,24 +13149,6 @@
         "avgTurnover20DCr": 7.950255000000001
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 39,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 404.1,
-        "changePct": 1.0250000000000057,
-        "rvol": 1.4287033783797576,
-        "delivPer": 61.48,
-        "delivQtyRatio": 1.4503354945879283,
-        "rsi14": 54.68602102313354,
-        "ema21": 397.81921350507565,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 340.17852500000004
-      },
-      {
         "symbol": "MANIPALHOS",
         "companyName": "Manipal Health Enterprises Limited",
         "sector": "Healthcare",
@@ -13651,24 +13219,6 @@
         "ema21": 194.57770775149433,
         "aboveEma21": true,
         "avgTurnover20DCr": 2.533295
-      },
-      {
-        "symbol": "MWL",
-        "companyName": "Mangalam Worldwide Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2022-07-25",
-        "sessionsCount": 39,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 42.48,
-        "changePct": 2.8322440087145835,
-        "rvol": 1.010616439265799,
-        "delivPer": 27.32,
-        "delivQtyRatio": 1.5099798312660508,
-        "rsi14": 61.737475326734646,
-        "ema21": 39.89661749265732,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 6.4319999999999995
       },
       {
         "symbol": "NCLIND",
@@ -14501,24 +14051,6 @@
         "avgTurnover20DCr": 12.56747
       },
       {
-        "symbol": "MWL",
-        "companyName": "Mangalam Worldwide Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2022-07-25",
-        "sessionsCount": 52,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 43.86,
-        "changePct": 3.248587570621475,
-        "rvol": 2.114290536391848,
-        "delivPer": 22.17,
-        "delivQtyRatio": 2.4965779746001537,
-        "rsi14": 68.05877953260155,
-        "ema21": 40.0857449929463,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 7.0964599999999995
-      },
-      {
         "symbol": "BIKAJI",
         "companyName": "Bikaji Foods International Limited",
         "sector": "",
@@ -14607,24 +14139,6 @@
         "ema21": 1342.9054310896915,
         "aboveEma21": true,
         "avgTurnover20DCr": 148.46306
-      },
-      {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 52,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 410.7,
-        "changePct": 1.6332590942835845,
-        "rvol": 1.8585296871274488,
-        "delivPer": 63.36,
-        "delivQtyRatio": 1.9776156395896027,
-        "rsi14": 60.37391646862346,
-        "ema21": 399.06632932322225,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 351.96500999999995
       },
       {
         "symbol": "ARVSMART",
@@ -15601,24 +15115,6 @@
         "avgTurnover20DCr": 26.742500000000003
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 53,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 407.3,
-        "changePct": -0.8278548819089305,
-        "rvol": 1.3055179920597815,
-        "delivPer": 64.16,
-        "delivQtyRatio": 1.4056284870806808,
-        "rsi14": 57.018830698218316,
-        "ema21": 399.81484483929313,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 361.15169499999996
-      },
-      {
         "symbol": "SEIL",
         "companyName": "Shanti Educational Initiatives Limited",
         "sector": "Consumer Defensive",
@@ -15779,24 +15275,6 @@
         "ema21": 1002.2342614165245,
         "aboveEma21": true,
         "avgTurnover20DCr": 11.048575000000001
-      },
-      {
-        "symbol": "MWL",
-        "companyName": "Mangalam Worldwide Limited",
-        "sector": "Basic Materials",
-        "isIpo": false,
-        "listingDate": "2022-07-25",
-        "sessionsCount": 53,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 42.8,
-        "changePct": -2.416780665754679,
-        "rvol": 0.5199546067337766,
-        "delivPer": 56.06,
-        "delivQtyRatio": 1.5608991155036633,
-        "rsi14": 62.08088169742862,
-        "ema21": 40.332495448133024,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 7.225759999999999
       }
     ],
     "2026-11-25": [
@@ -16611,24 +16089,6 @@
         "avgTurnover20DCr": 27.527400000000004
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 221,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 408.35,
-        "changePct": 0.25779523692610146,
-        "rvol": 1.2358719449606053,
-        "delivPer": 59.11,
-        "delivQtyRatio": 1.2222110296302808,
-        "rsi14": 57.88543769034782,
-        "ema21": 400.56181874027465,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 369.26369
-      },
-      {
         "symbol": "THELEELA",
         "companyName": "Leela Palaces Hotels & Resorts Limited",
         "sector": "Consumer Cyclical",
@@ -16991,24 +16451,6 @@
         "avgTurnover20DCr": 1.9766150000000002
       },
       {
-        "symbol": "CCAVENUE",
-        "companyName": "AvenuesAI Limited",
-        "sector": "Financial Technology (Fintech)",
-        "isIpo": false,
-        "listingDate": "2016-04-04",
-        "sessionsCount": 197,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 115.03,
-        "changePct": 5.7163863615476505,
-        "rvol": 2.6999947777294597,
-        "delivPer": 43.55,
-        "delivQtyRatio": 2.0635827334796493,
-        "rsi14": 58.80288109892221,
-        "ema21": 111.50333459239481,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 16.41704
-      },
-      {
         "symbol": "REGAAL",
         "companyName": "Regaal Resources Limited",
         "sector": "Consumer Defensive",
@@ -17277,24 +16719,6 @@
         "ema21": 494.60784822559214,
         "aboveEma21": true,
         "avgTurnover20DCr": 13.142549999999996
-      },
-      {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Financial Services",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 222,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 410,
-        "changePct": 0.4040651401983537,
-        "rvol": 1.395069205606345,
-        "delivPer": 61.3,
-        "delivQtyRatio": 1.4339624792977408,
-        "rsi14": 59.13656485960876,
-        "ema21": 401.4198352184315,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 386.2189899999999
       },
       {
         "symbol": "ICICIAMC",
@@ -18269,24 +17693,6 @@
         "ema21": 80.0697181001512,
         "aboveEma21": true,
         "avgTurnover20DCr": 2.189085
-      },
-      {
-        "symbol": "CCAVENUE",
-        "companyName": "AvenuesAI Ltd",
-        "sector": "Financial Technology (Fintech)",
-        "isIpo": false,
-        "listingDate": "2016-04-04",
-        "sessionsCount": 198,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 119.09,
-        "changePct": 3.5295140398157026,
-        "rvol": 2.869010261675234,
-        "delivPer": 30.62,
-        "delivQtyRatio": 1.5746915390927554,
-        "rsi14": 61.80409212847173,
-        "ema21": 112.19303144763164,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 17.519455000000004
       },
       {
         "symbol": "RMC",
@@ -19281,24 +18687,6 @@
         "avgTurnover20DCr": 532.52886
       },
       {
-        "symbol": "LICI",
-        "companyName": "Life Insurance Corporation of India",
-        "sector": "Life Insurance",
-        "isIpo": false,
-        "listingDate": "2022-05-17",
-        "sessionsCount": 224,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 410,
-        "changePct": 1.1346817957572826,
-        "rvol": 15.636397442626555,
-        "delivPer": 81.51,
-        "delivQtyRatio": 21.40593382913305,
-        "rsi14": 57.99801460922493,
-        "ema21": 402.5287894367202,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 690.05561
-      },
-      {
         "symbol": "LUPIN",
         "companyName": "Lupin Ltd",
         "sector": "Healthcare",
@@ -20143,24 +19531,6 @@
         "ema21": 1058.9340002333367,
         "aboveEma21": true,
         "avgTurnover20DCr": 1.5853050000000002
-      },
-      {
-        "symbol": "CCAVENUE",
-        "companyName": "AvenuesAI Ltd",
-        "sector": "Financial Technology (Fintech)",
-        "isIpo": false,
-        "listingDate": "2016-04-04",
-        "sessionsCount": 199,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 119.3,
-        "changePct": 0.17633722394826915,
-        "rvol": 3.702863131496925,
-        "delivPer": 41.28,
-        "delivQtyRatio": 2.9740756409908555,
-        "rsi14": 61.958463117842776,
-        "ema21": 112.83911949784695,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 20.049175
       },
       {
         "symbol": "HALDYNGL",
@@ -21481,24 +20851,6 @@
         "avgTurnover20DCr": 5.2545399999999995
       },
       {
-        "symbol": "CORDELIA",
-        "companyName": "Waterways Leisure Tourism Limited",
-        "sector": "Tour, Travel Related Services",
-        "isIpo": true,
-        "listingDate": "2026-07-01",
-        "sessionsCount": 107,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 89.51,
-        "changePct": 9.774343880304142,
-        "rvol": 11.054151351915479,
-        "delivPer": 64.38,
-        "delivQtyRatio": 14.113206055780871,
-        "rsi14": 44.90337384645027,
-        "ema21": 88.10518247885754,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 5.0605150000000005
-      },
-      {
         "symbol": "PERNIASPOP",
         "companyName": "Purple Style Labs Ltd",
         "sector": "Speciality Retail",
@@ -22037,24 +21389,6 @@
         "ema21": 1415.4083342150548,
         "aboveEma21": true,
         "avgTurnover20DCr": 231.45941
-      },
-      {
-        "symbol": "CCAVENUE",
-        "companyName": "AvenuesAI Ltd",
-        "sector": "Financial Technology (Fintech)",
-        "isIpo": false,
-        "listingDate": "2016-04-04",
-        "sessionsCount": 201,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 123,
-        "changePct": 0.952068286277082,
-        "rvol": 1.118062778558196,
-        "delivPer": 51.52,
-        "delivQtyRatio": 1.2052867490729342,
-        "rsi14": 64.72852171604036,
-        "ema21": 114.50671032879913,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 19.603425
       },
       {
         "symbol": "RAJOOENG",
@@ -23273,24 +22607,6 @@
         "avgTurnover20DCr": 1.6548150000000001
       },
       {
-        "symbol": "BLSE",
-        "companyName": "BLS E",
-        "sector": "IT Enabled Services",
-        "isIpo": false,
-        "listingDate": "2024-02-06",
-        "sessionsCount": 220,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 160.18,
-        "changePct": 4.974113637853073,
-        "rvol": 1.6973863104156481,
-        "delivPer": 49.47,
-        "delivQtyRatio": 1.4747252470361956,
-        "rsi14": 56.66078709153563,
-        "ema21": 151.82633533803127,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 6.608059999999998
-      },
-      {
         "symbol": "ICRA",
         "companyName": "ICRA Ltd",
         "sector": "Ratings",
@@ -23909,31 +23225,6 @@
         "valid30dSessions": 30,
         "aboveEma21": true,
         "avgTurnover20DCr": 44.081815000000006
-      },
-      {
-        "symbol": "CCAVENUE",
-        "companyName": "AvenuesAI Ltd",
-        "sector": "Financial Technology (Fintech)",
-        "isIpo": false,
-        "listingDate": "2016-04-04",
-        "sessionsCount": 209,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 115.11,
-        "changePct": -2.6965342349957715,
-        "rvol": 0.7888107553219641,
-        "delivPer": 78.31,
-        "delivQtyRatio": 1.2748635175608651,
-        "rsi14": 50.41504197371623,
-        "ema21": 117.88633571794915,
-        "ema44": 103.12496044448861,
-        "aboveEma44": true,
-        "deliveryMean5": 67.336,
-        "aStreak21": 7,
-        "bStreak21": 5,
-        "dailyGt60Count": 12,
-        "valid30dSessions": 30,
-        "aboveEma21": false,
-        "avgTurnover20DCr": 18.520324999999993
       }
     ],
     "2026-12-15": [
@@ -24263,31 +23554,6 @@
         "valid30dSessions": 30,
         "aboveEma21": true,
         "avgTurnover20DCr": 5.863199999999999
-      },
-      {
-        "symbol": "CCAVENUE",
-        "companyName": "AvenuesAI Ltd",
-        "sector": "Financial Technology (Fintech)",
-        "isIpo": false,
-        "listingDate": "2016-04-04",
-        "sessionsCount": 211,
-        "swingTier": "TIER_2_ACCUMULATION",
-        "closePrice": 117.98,
-        "changePct": 0.12730204531953296,
-        "rvol": 0.841106819655761,
-        "delivPer": 77.71,
-        "delivQtyRatio": 1.2938079936301383,
-        "rsi14": 54.05311485944302,
-        "ema21": 117.89019480822243,
-        "ema44": 104.40969474659725,
-        "aboveEma44": true,
-        "deliveryMean5": 72.102,
-        "aStreak21": 9,
-        "bStreak21": 7,
-        "dailyGt60Count": 12,
-        "valid30dSessions": 30,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 18.576739999999997
       }
     ],
     "2026-12-17": [
@@ -24509,43 +23775,6 @@
           "diiDeltaPp": 0.3,
           "mfDeltaPp": null,
           "combinedFiiDiiDeltaPp": 0.19
-        }
-      },
-      {
-        "symbol": "CCAVENUE",
-        "companyName": "AvenuesAI Ltd",
-        "sector": "Financial Technology (Fintech)",
-        "isIpo": false,
-        "listingDate": "2016-04-04",
-        "sessionsCount": 213,
-        "swingTier": "TIER_1_READY",
-        "closePrice": 121,
-        "changePct": 4.2654028436018985,
-        "rvol": 2.7677244181939757,
-        "delivPer": 70.42,
-        "delivQtyRatio": 3.818607986167821,
-        "rsi14": 57.4722457491586,
-        "ema21": 118.02082215555572,
-        "ema44": 105.64139535133745,
-        "aboveEma44": true,
-        "deliveryMean5": 70.764,
-        "aStreak21": 11,
-        "bStreak21": 1,
-        "dailyGt60Count": 12,
-        "valid30dSessions": 30,
-        "aboveEma21": true,
-        "avgTurnover20DCr": 20.54059,
-        "sectorRs20Pct": 1.24,
-        "ema21Above44": true,
-        "distFromEma21Pct": 2.52,
-        "clv": 0.853,
-        "rangeRatio10to40": 0.81,
-        "instShareholdingDelta": {
-          "period": "Jun 2026->Sep 2026",
-          "fiiDeltaPp": -0.08,
-          "diiDeltaPp": 0,
-          "mfDeltaPp": null,
-          "combinedFiiDiiDeltaPp": -0.08
         }
       },
       {
@@ -25735,5 +24964,6 @@
         "instShareholdingDelta": null
       }
     ]
-  }
+  },
+  "quarantineReviewed": true
 }
