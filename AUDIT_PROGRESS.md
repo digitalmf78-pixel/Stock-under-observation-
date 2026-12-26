@@ -4139,3 +4139,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Verify job `160494962232` and Module12 Frozen Replay job `160494962532` both completed with conclusion `success`; no failed steps were reported.
 - This supersedes the earlier in-progress status for the PR #171 post-merge run. Main remains at PR #171 merge SHA `b65a4b56a02e7f3bbbf154f794777c61294ac2d7` before this documentation-only update.
 - No application code, scanner rules, Apps Script, or Google AI Studio were changed by this status correction. Manual AI Studio sync remains a separate user action.
+
+
+## Catalyst Desk Module 13 — ignore unverified Bridge category hints (PR preparation, 2026-12-26)
+- Read-only audit found that Module 11 ignored unverified `BRIDGE_FEED` sentiment hints, but the classifier still trusted Bridge `categoryHint` values for `EARNINGS`, `RISK_ALERT`, `DIVIDEND_BUYBACK`, `M_AND_A_CAPEX`, and `REGULATORY_FDA`. A neutral headline could therefore be misclassified as bullish or bearish solely from an unverified upstream category label.
+- Narrow remediation: ignore category hints only for `BRIDGE_FEED`; continue to classify those rows from their own headline/detail evidence. Existing category-hint behavior for NEWS_CACHE and other source kinds remains unchanged. Explicit headline evidence continues to take precedence.
+- Regression tests cover neutral Bridge headlines carrying each unsupported category hint, plus positive/negative headline-evidence controls. No rows are hidden.
+- Scope: Catalyst Desk source-trust classification only. No scanner selection, T1/T2/T3, Delivery A/B, scoring, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes.
+- Status: implementation, tests, and audit ledger prepared on `fix/catalyst-bridge-category-hints`; exact-head CI pending. Do not sync Google AI Studio until merge and post-merge verification.
