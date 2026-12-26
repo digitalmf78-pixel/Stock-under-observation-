@@ -16,7 +16,8 @@ import {
   matchesFilterType,
   normalizeFilterType,
   normalizeWindowDays,
-, selectBridgePublishedAtRaw } from './catalystsDeskFeed.ts';
+  selectBridgePublishedAtRaw,
+} from './catalystsDeskFeed.ts';
 import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
 
 function writeJson(filePath: string, payload: unknown): void {
