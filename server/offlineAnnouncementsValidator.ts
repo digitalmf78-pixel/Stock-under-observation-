@@ -38,6 +38,8 @@ export function validateOfflineAnnouncementsImport(filePath: string = path.join(
     cacheDeltaSummary: {},
     sampleAccepted: [] as any[],
     sampleRejected: [] as any[],
+    acceptedRows: [] as OfflineAnnouncementRow[],
+    asOfUtc: null as string | null,
   };
 
   if (!fs.existsSync(filePath)) {
@@ -186,5 +188,8 @@ export function validateOfflineAnnouncementsImport(filePath: string = path.join(
     cacheDeltaSummary,
     sampleAccepted,
     sampleRejected,
+    // Full normalized accepted set is internal-only; the HTTP diagnostic route strips it.
+    acceptedRows,
+    asOfUtc,
   };
 }

@@ -1259,3 +1259,71 @@ test('market-announcement cache requires official exchange source URL before EXC
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('offline announcement feed consumes only validator-accepted rows and keeps accepted rows beyond the sample cap', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+  try {
+    const acceptedRows = Array.from({ length: 7 }, (_, index) => ({
+      filingId: `NSE_ACCEPTED_${index + 1}`,
+      exchange: 'NSE',
+      symbol: `GOOD${index + 1}`,
+      headline: `Company ${index + 1} announces financial results`,
+      category: 'FINANCIAL_RESULTS',
+      publishedAtUtc: '2026-12-23T09:30:00Z',
+      sourceUrl: 'https://www.nseindia.com/filings/accepted.pdf',
+    }));
+    const rejectedRows = [
+      {
+        filingId: 'NSE_UNSAFE_URL',
+        exchange: 'NSE',
+        symbol: 'BADURL',
+        headline: 'Company announces financial results',
+        category: 'FINANCIAL_RESULTS',
+        publishedAtUtc: '2026-12-23T09:35:00Z',
+        sourceUrl: 'https://evil.example/forged.pdf',
+      },
+      {
+        filingId: 'NSE_MISSING_CATEGORY',
+        exchange: 'NSE',
+        symbol: 'BADCAT',
+        headline: 'Company announces financial results',
+        publishedAtUtc: '2026-12-23T09:40:00Z',
+        sourceUrl: 'https://www.nseindia.com/filings/missing-category.pdf',
+      },
+    ];
+    const rows = [...acceptedRows, ...rejectedRows];
+    const sha256 = crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+    writeJson(path.join(rootDir, 'data/staging/offline_announcements_import.json'), {
+      schemaVersion: 'v1.0',
+      asOfUtc: '2026-12-23T23:59:59Z',
+      rows,
+      sha256,
+    });
+
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-23',
+      nowMs,
+      scannerPassSymbols: new Set(),
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    const offlineItems = feed.items.filter((item) => item.sourceKind === 'OFFLINE_ANNOUNCEMENT');
+    assert.equal(offlineItems.length, acceptedRows.length);
+    assert.deepEqual(
+      offlineItems.map((item) => item.symbol).sort(),
+      acceptedRows.map((row) => row.symbol).sort()
+    );
+    assert.equal(offlineItems.some((item) => item.symbol === 'BADURL'), false);
+    assert.equal(offlineItems.some((item) => item.symbol === 'BADCAT'), false);
+    assert.ok(offlineItems.some((item) => item.symbol === 'GOOD7'));
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
