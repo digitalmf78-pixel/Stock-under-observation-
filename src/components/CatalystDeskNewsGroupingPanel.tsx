@@ -50,7 +50,8 @@ interface Props {
 }
 
 function formatGroupItemDate(item: GroupItem): string {
-  const raw = item.publishedAtDateTime || item.publishedAt;
+  if (!item.publishedAtDateTime) return `${item.publishedAt} · time unavailable`;
+  const raw = item.publishedAtDateTime;
   const date = new Date(raw);
   if (!Number.isFinite(date.getTime())) return item.publishedAt;
   return date.toLocaleString('en-IN', {
@@ -222,7 +223,7 @@ export const CatalystDeskNewsGroupingPanel: React.FC<Props> = ({
                   <div className="text-xs font-bold text-slate-900">{activeFilter.label}</div>
                   <div className="text-[10px] text-slate-500">{totalMatched} matching items · {days}D window · all sentiments retained</div>
                 </div>
-                <button type="button" onClick={() => { setActiveFilter(null); setItems([]); setError(null); requestId.current++; }} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600">Clear group</button>
+                <button type="button" onClick={() => { setActiveFilter(null); setItems([]); setError(null); setLoading(false); requestId.current++; }} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600">Clear group</button>
               </div>
 
               {loading && items.length === 0 && <div className="flex items-center gap-2 py-4 text-xs text-slate-600"><Loader2 className="h-4 w-4 animate-spin" />Loading group...</div>}
