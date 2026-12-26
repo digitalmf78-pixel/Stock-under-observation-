@@ -1624,3 +1624,26 @@ test('market announcement cache bulk/block rows are deal data, not bullish or be
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('Catalyst Desk pagination returns every matching news row across consecutive pages', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-24T12:00:00Z');
+  try {
+    const items = Array.from({ length: 405 }, (_, index) => ({
+      symbol: `SYM${String(index).padStart(4, '0')}`, companyName: `Company ${index}`,
+      source: 'Financial News RSS', verified: false,
+      headline: `Unique market disclosure ${index} for listed company`,
+      publishedAtUtc: '2026-12-24T10:00:00Z',
+    }));
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), { fetchedAtUtc: '2026-12-24T11:00:00Z', items });
+    const buildPage = (offset: number) => buildCatalystsDeskFeed({ rootDir, days: 7, type: 'ALL', asOfDate: '2026-12-24', nowMs, bridgeUrl: '', useBridgeCache: false, maxReturnedItems: 200, offset });
+    const first = await buildPage(0); const second = await buildPage(200); const third = await buildPage(400);
+    assert.equal(first.totalMatched, 405); assert.equal(first.items.length, 200); assert.equal(first.hasMore, true);
+    assert.equal(second.items.length, 200); assert.equal(second.hasMore, true);
+    assert.equal(third.items.length, 5); assert.equal(third.hasMore, false);
+    const ids = [...first.items, ...second.items, ...third.items].map((item) => item.id);
+    assert.equal(new Set(ids).size, 405);
+  } finally { clearCatalystBridgeCacheForTests(); fs.rmSync(rootDir, { recursive: true, force: true }); }
+});

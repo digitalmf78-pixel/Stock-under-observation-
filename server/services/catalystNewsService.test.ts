@@ -483,3 +483,25 @@ test('deduplicateFilings keeps filing headlines visible while disabling unsafe o
   assert.equal(result.find((item) => item.id === 'unsafe-bse')?.headline, filings[0].headline);
   assert.equal(result.find((item) => item.id === 'safe-nse')?.url, 'https://www.nseindia.com/official.pdf');
 });
+
+
+test('Catalyst News retains more than twelve unique XBRL filings in its full filing list', async () => {
+  const xbrlFilings = Array.from({ length: 20 }, (_, index) => {
+    const date = new Date(Date.UTC(2025, 0, 1 + index * 3)).toISOString().slice(0, 10);
+    return { symbol: 'INFY', financialPeriodEnd: date, publicationDate: date, publicationDateStatus: 'ON_TIME' as const,
+      filingDescription: `Distinct quarterly disclosure number ${index}`, officialFilingUrl: `https://nsearchives.nseindia.com/filings/infy-${index}.xml`,
+      officialSource: 'NSE' as const, retrievedAtUtc: '2026-12-26T10:00:00Z' };
+  });
+  const result = await getCatalystNewsWithAiSummary({ symbol: 'INFY', companyName: 'Infosys Ltd', xbrlFilings }, {
+    fetchBseFilings: async () => [], fetchNseFilings: async () => [],
+    generateSummary: async ({ filings }) => {
+      assert.equal(filings.length, 20);
+      return { overallSentiment: 'NEUTRAL', model: 'test-model', sentimentBullets: [
+        { sentiment: 'NEUTRAL', topic: 'Quarterly filing', summary: 'Filing one.' },
+        { sentiment: 'NEUTRAL', topic: 'Quarterly filing', summary: 'Filing two.' },
+        { sentiment: 'NEUTRAL', topic: 'Quarterly filing', summary: 'Filing three.' },
+      ] };
+    },
+  });
+  assert.equal(result.filings.length, 20);
+});

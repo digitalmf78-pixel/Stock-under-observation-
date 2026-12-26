@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadCachedStockNewsUrlsBySymbol, sanitizeStockNewsResponseUrls } from './stockNewsFetcher.ts';
+import { deduplicateStockLiveNewsItems, isStockNewsCacheCurrent, loadCachedStockNewsUrlsBySymbol, sanitizeStockNewsResponseUrls } from './stockNewsFetcher.ts';
 import type { StockLiveNewsResponse } from '../src/types/trading.ts';
 
 function makeTmpWorkspace(): string {
@@ -50,4 +50,22 @@ test('legacy cached URL map returns only safe links without dropping headline re
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
+});
+
+
+test('stock news deduplication does not impose a ten-item presentation cap', () => {
+  const items = Array.from({ length: 25 }, (_, index) => {
+    const dateIso = new Date(Date.UTC(2026, 0, 1 + index * 3)).toISOString().slice(0, 10);
+    return { id: `news-${index}`, headline: `Distinct corporate market disclosure ${index}`, source: 'Moneycontrol',
+      publishedAt: `${dateIso}T10:00:00Z`, dateIso, url: 'https://www.moneycontrol.com/news', kind: 'NEWS' as const, isRiskAlert: false };
+  });
+  assert.equal(deduplicateStockLiveNewsItems(items).length, 25);
+});
+
+
+test('legacy same-day stock news cache is refreshed once to acquire complete-coverage version', () => {
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26' }, '2026-12-26'), false);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 1 }, '2026-12-26'), false);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 2 }, '2026-12-26'), true);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-25', coverageVersion: 2 }, '2026-12-26'), false);
 });

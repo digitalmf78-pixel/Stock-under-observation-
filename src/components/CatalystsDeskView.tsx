@@ -93,6 +93,8 @@ interface CatalystDeskResponse {
   totalBeforeTypeFilter: number;
   totalMatched: number;
   returnedCount: number;
+  offset: number;
+  hasMore: boolean;
   truncated: boolean;
   dedupedOutCount: number;
   similarNewsCount: number;
@@ -230,7 +232,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   const requestIdRef = useRef(0);
 
   const loadFeed = useCallback(
-    async (targetDays: number, targetType: CatalystDeskFilterType) => {
+    async (targetDays: number, targetType: CatalystDeskFilterType, targetOffset = 0, append = false) => {
       const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
@@ -238,11 +240,19 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         const params = new URLSearchParams({
           days: String(targetDays),
           type: targetType,
+          offset: String(targetOffset),
         });
         const res = await fetch(`/api/catalysts/feed?${params.toString()}`);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
         if (requestId !== requestIdRef.current) return;
-        setData(json);
+        if (append) {
+          setData((current) => {
+            const items = current ? [...current.items, ...json.items] : json.items;
+            return { ...json, items, returnedCount: items.length, offset: 0 };
+          });
+        } else {
+          setData(json);
+        }
       } catch (err) {
         if (requestId !== requestIdRef.current) return;
         setError(
@@ -722,6 +732,14 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         <p className="text-[11px] text-slate-500 text-right tabular-nums">
           Showing newest {data.returnedCount} of {data.totalMatched} matching items.
         </p>
+      )}
+      {data?.hasMore && (
+        <div className="flex justify-center">
+          <button type="button" onClick={() => void loadFeed(days, selectedType, data.items.length, true)} disabled={loading}
+            className="min-h-[38px] px-4 text-xs font-medium text-blue-700 bg-white border border-blue-200 rounded-md hover:bg-blue-50 disabled:opacity-50">
+            {loading ? 'Loading more...' : `Load more (${Math.max(0, data.totalMatched - data.items.length)} remaining)`}
+          </button>
+        </div>
       )}
     </div>
   );

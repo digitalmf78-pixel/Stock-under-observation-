@@ -44,9 +44,18 @@ export function assessStockNewsHeadline(
   });
 }
 
+export const STOCK_NEWS_COVERAGE_VERSION = 2;
+
+export function isStockNewsCacheCurrent(
+  entry: Pick<StockLiveNewsResponse, 'cacheDateIst' | 'coverageVersion'> | null | undefined,
+  todayIst: string
+): boolean {
+  return Boolean(entry && entry.cacheDateIst === todayIst && entry.coverageVersion === STOCK_NEWS_COVERAGE_VERSION);
+}
+
 export function deduplicateStockLiveNewsItems(
   items: ReadonlyArray<StockLiveNewsItem>,
-  limit = 10
+  limit = items.length
 ): StockLiveNewsItem[] {
   return deduplicateNewsItems(items, { limit, maxDateGapDays: 2 });
 }
@@ -262,7 +271,7 @@ async function getSharedIndianFinancialRss(): Promise<SharedRssEntry[]> {
     PUBLIC_RSS_FEEDS.map(async (f) => {
       const feed = await rssParser.parseURL(f.url);
       const out: SharedRssEntry[] = [];
-      for (const item of (feed.items ?? []).slice(0, 60)) {
+      for (const item of (feed.items ?? [])) {
         const title = (item.title || '').replace(/\s+/g, ' ').trim();
         const link = (item.link || '').trim();
         if (!title) continue;
@@ -353,7 +362,7 @@ async function tryEthosIndiaNewsPackage(
         if (typeof t?.execute !== 'function') continue;
         if (/search|news|announcement/i.test(t.name || '')) {
           try {
-            const raw = (await t.execute({ query: symbol, symbol, limit: 10 })) as {
+            const raw = (await t.execute({ query: symbol, symbol, limit: 1000 })) as {
               articles?: Array<{ title?: string; url?: string; link?: string; source?: string; publishedAt?: string; date?: string }>;
               items?: Array<{ title?: string; url?: string; link?: string; source?: string; publishedAt?: string; date?: string }>;
             };
@@ -424,7 +433,7 @@ async function fetchSymbolGoogleNewsRss(
     const feed = await rssParser.parseURL(url);
     const matcher = buildEntityMatcher(sym, companyName);
     const out: StockLiveNewsItem[] = [];
-    for (const item of (feed.items ?? []).slice(0, 25)) {
+    for (const item of (feed.items ?? [])) {
       const rawTitle = (item.title || '').replace(/\s+/g, ' ').trim();
       if (!rawTitle) continue;
       // Google News titles often end with " - Source Name"
@@ -461,7 +470,6 @@ async function fetchSymbolGoogleNewsRss(
         verificationStatus: assessed.verificationStatus,
         negatedRiskCleared: assessed.negatedRiskCleared,
       });
-      if (out.length >= 10) break;
     }
     return out;
   } catch {
@@ -527,7 +535,7 @@ export async function fetchStockNews(
   const cache = loadDailyNewsCache();
   const existing = cache.entries[sym];
 
-  if (!forceRefresh && existing && existing.cacheDateIst === todayIst) {
+  if (!forceRefresh && isStockNewsCacheCurrent(existing, todayIst)) {
     return sanitizeStockNewsResponseUrls({
       ...existing,
       items: ensureUniqueNewsItemIds(existing.items ?? []),
@@ -580,7 +588,7 @@ export async function fetchStockNews(
 
   if (bseRes.status === 'fulfilled' && bseRes.value.items.length > 0) {
     providers.push('BSE Announcements');
-    for (const ann of bseRes.value.items.slice(0, 6)) {
+    for (const ann of bseRes.value.items) {
       const tag = mapBseAnnouncementTag(ann);
       const norm = normalizeDateFields(ann.date ?? undefined);
       const assessed = assessStockNewsHeadline(ann.subject, {
@@ -621,7 +629,7 @@ export async function fetchStockNews(
   }
 
   // Deduplicate repeated/syndicated headlines across sources (preferring official NSE/BSE filings)
-  const deduped = deduplicateStockLiveNewsItems(rawItems, 10);
+  const deduped = deduplicateStockLiveNewsItems(rawItems);
 
   const recentAnn = deduped.find(
     (i) => i.kind === 'ANNOUNCEMENT' && isRecentWithinDays(i.dateIso, 21)
@@ -649,6 +657,7 @@ export async function fetchStockNews(
     symbol: sym,
     companyName: companyName || sym,
     cacheDateIst: todayIst,
+    coverageVersion: STOCK_NEWS_COVERAGE_VERSION,
     fetchedAtUtc: new Date().toISOString(),
     providerUsed:
       providers.length > 0 ? providers.join(' + ') : 'Moneycontrol/ET/BS RSS + BSE',

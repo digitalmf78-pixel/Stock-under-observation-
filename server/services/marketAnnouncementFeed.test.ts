@@ -410,3 +410,31 @@ test('normalizeBseAttachmentReference accepts only official HTTPS BSE destinatio
   assert.equal(normalizeBseAttachmentReference('//evil.example/filing.pdf'), null);
   assert.equal(normalizeBseAttachmentReference(''), null);
 });
+
+
+test('BSE official RSS parser retains every returned item beyond the former 400-row cap', () => {
+  const itemXml = Array.from({ length: 405 }, (_, index) =>
+    `<item><title>Listed Company ${index} (500001)</title><link>https://www.bseindia.com/xml-data/corpfiling/AttachLive/${index}.pdf</link><description>Corporate disclosure number ${index}</description><pubDate>Thu, 24 Dec 2026 10:00:00 +0530</pubDate></item>`
+  ).join('');
+  const rows = parseBseOfficialAnnouncementsRssXml(`<rss version="2.0"><channel>${itemXml}</channel></rss>`);
+  assert.equal(rows.length, 405);
+});
+
+
+test('BSE JSON fallback retrieves every available page when official RSS is unavailable', async () => {
+  const breaker = new AnnouncementCircuitBreaker({ failureThreshold: 2, cooldownMs: 60_000 });
+  const calls: number[] = [];
+  const allRows = Array.from({ length: 45 }, (_, index) => ({ id: index, headline: `BSE filing ${index}` }));
+  const result = await fetchBseMarketAnnouncements(new Date('2026-12-21T00:00:00Z'), new Date('2026-12-24T00:00:00Z'), {
+    breaker,
+    fetchRss: async () => { throw new Error('RSS temporarily unavailable'); },
+    fetchJsonPage: async (pageNo) => {
+      calls.push(pageNo);
+      const start = (pageNo - 1) * 20;
+      return { Table: allRows.slice(start, start + 20), Table1: [{ ROWCNT: 45 }] };
+    },
+  });
+  assert.deepEqual(calls, [1, 2, 3]);
+  assert.equal(result.status, 'OK');
+  assert.equal(result.rawItems.length, 45);
+});

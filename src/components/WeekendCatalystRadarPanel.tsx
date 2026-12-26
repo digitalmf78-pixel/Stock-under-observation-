@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, ExternalLink, Newspaper, RefreshCw } from 'lucide-react';
 import { authFetch } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { safeOfficialExchangeUrl } from '../utils/safeExternalUrl';
 import type {
   AnnouncementMaterialCategory,
   MarketAnnouncementsResponse,
@@ -352,7 +353,7 @@ export const WeekendCatalystRadarPanel: React.FC<WeekendCatalystRadarPanelProps>
                   : 'No filings match the current filters.'}
               </div>
             ) : (
-              filteredItems.slice(0, 60).map((item, idx) => {
+              filteredItems.map((item, idx) => {
                 const priced = PRICED_IN_LABEL[item.pricedInStatus];
                 const sentimentColor =
                   item.sentiment === 'POSITIVE'
@@ -443,9 +444,8 @@ export const WeekendCatalystRadarPanel: React.FC<WeekendCatalystRadarPanelProps>
                         )}
                       </div>
 
-                      {item.attachmentUrl && (
-                        <a
-                          href={item.attachmentUrl}
+                      {item.attachmentUrl && (item.exchange === 'BSE' || item.exchange === 'NSE') && safeOfficialExchangeUrl(item.attachmentUrl, item.exchange) && (
+                        <a href={safeOfficialExchangeUrl(item.attachmentUrl, item.exchange) ?? undefined}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-blue-700 hover:underline whitespace-nowrap shrink-0"

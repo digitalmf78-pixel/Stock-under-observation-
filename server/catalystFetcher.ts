@@ -100,6 +100,12 @@ function getNseAnnouncementsClient(): NSEClient {
   return sharedNseAnnouncementsClient;
 }
 
+const CATALYST_NEWS_COVERAGE_VERSION = 2;
+
+export function hasCurrentCatalystNewsCoverage(entry: { newsCoverageVersion?: number } | null | undefined): boolean {
+  return entry?.newsCoverageVersion === CATALYST_NEWS_COVERAGE_VERSION;
+}
+
 interface CachedStockCatalyst {
   symbol: string;
   companyName: string;
@@ -111,6 +117,7 @@ interface CachedStockCatalyst {
   resultDateUpdatedUtc?: string;
   news7D: StockNewsItem[];
   announcements: CorporateAnnouncementItem[];
+  newsCoverageVersion?: number;
   fetchedAtUtc: string;
 }
 
@@ -1613,7 +1620,6 @@ export async function fetch7DayGoogleNews(
         verificationStatus: assessed.verificationStatus,
         negatedRiskCleared: assessed.negatedRiskCleared,
       });
-      if (items.length >= 16) break;
     }
 
     const deduped = deduplicateNewsItems(
@@ -1624,7 +1630,7 @@ export async function fetch7DayGoogleNews(
         publishedAt: item.publishedAtUtc,
         kind: 'NEWS' as const,
       })),
-      { limit: 12, maxDateGapDays: 2 }
+      { limit: items.length, maxDateGapDays: 2 }
     );
     return deduped.map(({ headline: _h, dateIso: _d, publishedAt: _p, kind: _k, ...rest }) => rest);
   } catch {
@@ -1699,13 +1705,14 @@ function formatYmdCompact(d: Date): string {
 }
 
 export async function fetchBseCorporateAnnouncements(
-  symbol: string
+  symbol: string,
+  deps?: { fetchFn?: typeof fetch; scripCode?: string; now?: Date }
 ): Promise<{ scripCode: string; items: CorporateAnnouncementItem[]; boardResultDate: string }> {
   const sym = symbol.trim().toUpperCase();
-  const scripCode = await resolveBseScripCode(sym);
+  const scripCode = deps?.scripCode ?? await resolveBseScripCode(sym);
   if (!scripCode) return { scripCode: '', items: [], boardResultDate: '' };
 
-  const toDt = new Date();
+  const toDt = deps?.now ?? new Date();
   const fromDt = new Date(toDt.getTime() - 45 * 24 * 60 * 60 * 1000);
   const url = `https://api.bseindia.com/BseIndiaAPI/api/AnnSubCategoryGetData/w?pageno=1&strCat=-1&strPrevDate=${formatYmdCompact(
     fromDt
@@ -1714,7 +1721,8 @@ export async function fetchBseCorporateAnnouncements(
   )}&strType=C&subcategory=-1`;
 
   try {
-    const requestOptions: RequestInit = {
+    const fetchFn = deps?.fetchFn ?? fetch;
+    const requestOptions = (): RequestInit => ({
       headers: {
         'User-Agent': UA,
         Accept: 'application/json,text/plain,*/*',
@@ -1722,27 +1730,47 @@ export async function fetchBseCorporateAnnouncements(
         Origin: 'https://www.bseindia.com',
       },
       signal: AbortSignal.timeout(8000),
+    });
+    const fetchPage = async (pageNo: number) => {
+      const pageUrl = new URL(url);
+      pageUrl.searchParams.set('pageno', String(pageNo));
+      let res = await fetchFn(pageUrl.toString(), { ...requestOptions(), redirect: 'manual' });
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        const safeRedirectUrl = resolveSafeBseRedirectUrl(location, pageUrl.toString());
+        if (!safeRedirectUrl) return null;
+        res = await fetchFn(safeRedirectUrl, { ...requestOptions(), redirect: 'error' });
+      }
+      if (!res.ok) return null;
+      const parsed = await parseJsonResponseSafe<{
+        Table?: Array<Record<string, unknown>>;
+        Table1?: Array<Record<string, unknown>>;
+      }>(res, 'BSE Corporate Announcements');
+      return parsed.ok ? parsed.data : null;
     };
-    let res = await fetch(url, { ...requestOptions, redirect: 'manual' });
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location');
-      const safeRedirectUrl = resolveSafeBseRedirectUrl(location, url);
-      if (!safeRedirectUrl) return { scripCode, items: [], boardResultDate: '' };
-      res = await fetch(safeRedirectUrl, { ...requestOptions, redirect: 'error' });
+    const firstPage = await fetchPage(1);
+    if (!firstPage) return { scripCode, items: [], boardResultDate: '' };
+    const rows = Array.isArray(firstPage.Table) ? [...firstPage.Table] : [];
+    const rowCount = Number((Array.isArray(firstPage.Table1) ? firstPage.Table1[0] : undefined)?.ROWCNT);
+    const pageCount = Number.isFinite(rowCount) && rowCount > rows.length && rows.length > 0
+      ? Math.min(50, Math.ceil(rowCount / rows.length))
+      : 1;
+    for (let pageNo = 2; pageNo <= pageCount && rows.length < rowCount; pageNo += 1) {
+      try {
+        const page = await fetchPage(pageNo);
+        const pageRows = Array.isArray(page?.Table) ? page.Table : [];
+        if (pageRows.length === 0) break;
+        rows.push(...pageRows);
+      } catch {
+        // Preserve all rows fetched so far if a later page is unavailable.
+        break;
+      }
     }
-    if (!res.ok) return { scripCode, items: [], boardResultDate: '' };
-    const parsed = await parseJsonResponseSafe<{ Table?: Array<Record<string, unknown>> }>(
-      res,
-      'BSE Corporate Announcements'
-    );
-    if (!parsed.ok || !parsed.data) return { scripCode, items: [], boardResultDate: '' };
-    const json = parsed.data;
-    const rows = Array.isArray(json?.Table) ? json.Table : [];
 
     const items: CorporateAnnouncementItem[] = [];
     let boardResultDate = '';
 
-    for (const r of rows.slice(0, 20)) {
+    for (const r of rows) {
       const subject = String(r.NEWSSUB || r.HEADLINE || '').replace(/\r?\n/g, ' ').trim();
       const details = String(r.HEADLINE || r.SUBCATNAME || r.CATEGORYNAME || '')
         .replace(/\r?\n/g, ' ')
@@ -3106,7 +3134,7 @@ export async function fetchAndCacheStockCatalysts(params: {
     bulkStore = await syncNseBulkBlockDeals(refIso, { force: forceRefresh });
   }
 
-  if (!forceRefresh && existing && ageMs < 6 * 60 * 60 * 1000) {
+  if (!forceRefresh && existing && hasCurrentCatalystNewsCoverage(existing) && ageMs < 6 * 60 * 60 * 1000) {
     return buildStockCatalystProfile({
       row,
       fund,
@@ -3138,7 +3166,7 @@ export async function fetchAndCacheStockCatalysts(params: {
     ...nseData.items.filter(
       (ni) => !bseData.items.some((bi) => bi.date === ni.date && bi.subject.toLowerCase() === ni.subject.toLowerCase())
     ),
-  ].slice(0, 25);
+  ];
 
   const nowIso = new Date().toISOString();
   const reconciled = reconcileUpcomingResultDate({
@@ -3173,6 +3201,9 @@ export async function fetchAndCacheStockCatalysts(params: {
     resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc || nowIso,
     news7D,
     announcements: mergedAnnouncements,
+    newsCoverageVersion: newsRes.status === 'fulfilled' && bseRes.status === 'fulfilled' && nseRes.status === 'fulfilled'
+      ? CATALYST_NEWS_COVERAGE_VERSION
+      : undefined,
     fetchedAtUtc: nowIso,
   };
 

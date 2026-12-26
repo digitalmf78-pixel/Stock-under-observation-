@@ -1976,6 +1976,7 @@ export async function createExpressApp(
       const result = await buildCatalystsDeskFeed({
         days: daysParam,
         type: typeParam,
+        offset: typeof req.query.offset === 'string' ? Number(req.query.offset) : undefined,
         scannerPassSymbols,
       });
       res.json(result);
