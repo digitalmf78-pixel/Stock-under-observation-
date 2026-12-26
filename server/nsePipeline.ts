@@ -5708,26 +5708,7 @@ export class NsePipelineEngine {
   }
 
   private getEffectiveScreenerTier(r: ScreenerRow): SwingTier {
-    return resolveEffectiveSwingTier({
-      symbol: r.symbol,
-      swingTier: r.swingTier,
-      deliveryCategory: r.deliveryCategory,
-      series: r.series,
-      isT2tSeries: r.isT2tSeries,
-      maxConsecutiveRolling5dGt60: r.maxConsecutiveRolling5dGt60,
-      dailyGt60Count: r.dailyGt60Count,
-      valid30dSessions: r.valid30dSessions,
-      isIpo: r.isIpo,
-      rolling5dGt60Count: r.rolling5dGt60Count,
-      avgTurnover20DCr: r.avgTurnover20DCr,
-      liquidityPass: r.liquidityPass,
-      aboveEma44: r.aboveEma44,
-      delivQtyRatio: r.delivQtyRatio,
-      rvol: r.rvol,
-      rvolBand: resolveRvolBandFromEvidence(r.rvol),
-      changePct: r.changePct,
-      rsi14: r.rsi14,
-    });
+    return resolveEffectiveSwingTier(r);
   }
 
   private isTieredSwingStock(r: ScreenerRow): boolean {

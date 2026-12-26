@@ -9,6 +9,8 @@ import { atomicWriteJsonSync, readJsonSafe } from './filePersistence.ts';
 import { toIstDateIso } from './liveFetcher.ts';
 import { nsePipeline } from './nsePipeline.ts';
 import { fetchLiveYahooQuote } from './paperTradeStore.ts';
+import { detectUnadjustedDiscontinuityQuarantine } from './corporateActionSeam.ts';
+import type { DailyBhavRow } from '../src/types/trading.ts';
 import type { InstShareholdingDelta } from './pitAuditHelpers.ts';
 
 interface StoredSnapshotEntry {
@@ -45,6 +47,7 @@ interface StoredSnapshotEntry {
 }
 
 interface T1T2SnapshotsFile {
+  quarantineReviewed?: true;
   updatedAtUtc: string;
   snapshotsByDate: Record<string, StoredSnapshotEntry[]>;
 }
@@ -105,13 +108,45 @@ function loadSnapshotsFile(throwOnCorruptWithoutBackup = false): T1T2SnapshotsFi
       ? (parsed.snapshotsByDate as Record<string, unknown>)
       : {};
   return {
+    quarantineReviewed: parsed.quarantineReviewed === true ? true : undefined,
     updatedAtUtc: typeof parsed.updatedAtUtc === 'string' ? parsed.updatedAtUtc : '',
     snapshotsByDate: sanitizeSnapshotsByDate(rawByDate),
   };
 }
 
+// Legacy snapshots predate the tier quarantine. Only remove a row with positive
+// evidence on or before its own EOD. Preserve dates and entries without history.
+export function reviewSnapshotQuarantines(
+  store: T1T2SnapshotsFile,
+  getHistory: (symbol: string) => DailyBhavRow[]
+): boolean {
+  if (store.quarantineReviewed) return false;
+  let complete = true;
+  let removed = false;
+  for (const [date, entries] of Object.entries(store.snapshotsByDate)) {
+    const kept = entries.filter(({ symbol }) => {
+      const history = getHistory(symbol);
+      if (!history.some(bar => bar.date === date)) {
+        complete = false;
+        return true;
+      }
+      return !detectUnadjustedDiscontinuityQuarantine(history, date);
+    });
+    if (kept.length !== entries.length) {
+      store.snapshotsByDate[date] = kept;
+      removed = true;
+    }
+  }
+  if (complete) store.quarantineReviewed = true;
+  return removed || complete;
+}
+
 export function loadT1T2DailySnapshotsReadOnly(): T1T2SnapshotsFile {
-  return loadSnapshotsFile(false);
+  const store = loadSnapshotsFile(false);
+  if (nsePipeline.isLoaded() && nsePipeline.isRecentHistoryComplete()) {
+    reviewSnapshotQuarantines(store, sym => nsePipeline.getHistoryForSymbol(sym));
+  }
+  return store;
 }
 
 export function shouldEvaluateT1T2Snapshot(params: {
@@ -132,8 +167,8 @@ export function shouldEvaluateT1T2Snapshot(params: {
 export function syncT1T2DailySnapshots(): T1T2SnapshotsFile {
   const { latestDate, sessionDates } = nsePipeline.getScreenerSessionMeta();
   const store = loadSnapshotsFile(true);
-  let dirty = false;
   const recentComplete = nsePipeline.isRecentHistoryComplete();
+  let dirty = recentComplete && reviewSnapshotQuarantines(store, sym => nsePipeline.getHistoryForSymbol(sym));
 
   // Backfill recent Bhavcopy sessions if not yet memorized, and refresh latestDate or
   // previously empty recent snapshots when recent history is complete.

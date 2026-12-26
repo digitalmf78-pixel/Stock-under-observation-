@@ -713,6 +713,15 @@ describe('20-session market-aligned average turnover integrity', () => {
     );
   });
 
+  it('does not turn one IPO observation into a liquid 20-session average', () => {
+    const row = { date: asOfDate, volume: 100_000, turnoverLacs: 20_000 };
+    for (const verified of [false, true]) {
+      assert.equal(calculateMarketAlignedAvgTurnover20DCr(
+        [row, row], sessions, asOfDate, true, 20, sessions[18], [], verified
+      ), null);
+    }
+  });
+
   it('uses a bounded two-session minimum for recent IPO turnover history', () => {
     const ipoSessions = sessions.slice(-2);
     const ipoRows = ipoSessions.map((date) => ({ date, turnoverLacs: 500, volume: 50_000 }));
