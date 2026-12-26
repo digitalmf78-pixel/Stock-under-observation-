@@ -4326,3 +4326,17 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Consolidated remediation is being prepared on branch `fix/news-desk-7d-news-30d-deals`: server-side per-source windows, distinct news/deal cutoff metadata, 7D-only company search rendering/counts/sentiment, and focused date-boundary regression tests.
 - Stock Deep View continues using the existing shared /api/stock/:symbol/news response unchanged. No news fetch coverage, deduplication semantics, sentiment scoring, scanner rules, trading formulas, Apps Script, or Fundamentals behavior is changed.
 - Status: implementation and exact-head CI pending; do not merge or request Google AI Studio sync until full CI and post-merge verification pass.
+
+
+### Catalyst Desk follow-up — shared Upcoming Announcements calendar (2026-12-26)
+
+- Completed a cross-module read-only audit of the existing Upcoming Result pipeline, NSE/BSE announcement adapters, Catalyst cache, News Desk feed, and Stock Deep View integration.
+- Confirmed reusable sources: reconcileUpcomingResultDate() + loadCatalystCache() for OFFICIAL result dates; fetchNseMarketAnnouncements() and fetchBseMarketAnnouncements() for global official filings; parseFlexibleDate() for publication dates; exact BSE scrip mapping; and official HTTPS exchange URL validation.
+- Added a shared read-only service server/officialEventCalendar.ts, API GET /api/catalysts/upcoming-events, and reusable UpcomingAnnouncementsPanel mounted in both Catalysts Desk and Stock Deep View.
+- Upcoming events use tomorrow through day +7; the announcement publication window is today plus the previous six IST calendar dates. Only explicit future dates are accepted. Estimated/Yahoo-only result dates are excluded. Event rows are deduplicated by symbol/company + event date + event type; source provenance is merged.
+- Source failures preserve prior rows as stale and are surfaced as PARTIAL/STALE/DATA NOT AVAILABLE. No guessed source URLs; exchange links must be official HTTPS.
+- Confirmed the NSE security master has no website field and the repository has no verified company-domain registry. Official company website events are therefore explicitly NOT ENABLED; API/UI disclose this rather than guessing domains. This is a source-coverage limitation, not a completed website integration.
+- Existing syncOfficialResultCalendarBatch() writes Fundamental Vault overrides, so the new endpoint does not invoke it. It only reads current official result evidence via the existing reconciler.
+- No scanner selection/scoring/risk rules, T1/T2/T3, Delivery A/B, News provider coverage, dedup semantics, trading formulas, paper trading, portfolio limits, or Fundamental metrics were changed.
+- Detailed audit: audits/catalyst-upcoming-events-deep-audit-2026-12-26.md.
+- Status: IMPLEMENTATION IN PROGRESS — exact-head CI and post-merge verification pending.

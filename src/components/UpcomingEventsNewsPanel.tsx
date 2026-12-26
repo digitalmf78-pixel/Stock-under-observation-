@@ -18,6 +18,7 @@ import type {
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapLabel } from '../utils/marketCap';
 import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
+import { UpcomingAnnouncementsPanel } from './UpcomingAnnouncementsPanel';
 
 interface UpcomingEventsNewsPanelProps {
   symbol: string;
@@ -1082,6 +1083,7 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
           )}
         </div>
       )}
+      <UpcomingAnnouncementsPanel symbol={symbol} />
     </div>
   );
 };

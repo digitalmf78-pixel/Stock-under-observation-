@@ -108,6 +108,7 @@ import {
 import { validateOfflineXbrlImport } from './server/offlineXbrlValidator.ts';
 import { validateOfflineAnnouncementsImport } from './server/offlineAnnouncementsValidator.ts';
 import { buildCatalystsDeskFeed } from './server/catalystsDeskFeed.ts';
+import { getOfficialUpcomingEventCalendar } from './server/officialEventCalendar.ts';
 import {
   fetchCatalystSidecar,
   getCachedCatalystSidecar,
@@ -1985,6 +1986,26 @@ export async function createExpressApp(
       res.json(result);
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  // Read-only Upcoming Announcements calendar shared by News Desk and Stock Deep View.
+  app.get('/api/catalysts/upcoming-events', adminAuth.requireAdminOnRefresh, async (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const symbol = typeof req.query.symbol === 'string'
+        ? req.query.symbol.trim().toUpperCase()
+        : undefined;
+      const result = await getOfficialUpcomingEventCalendar({
+        rows: nsePipeline.getAllScreenerRows(),
+        fundamentalsBySymbol: nsePipeline.getFundamentalsMap(),
+        refIso: nsePipeline.getLatestSessionRefIso(),
+        symbol,
+        forceRefresh,
+      });
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: (err as Error).message });
     }
   });
 

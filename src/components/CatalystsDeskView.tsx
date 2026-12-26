@@ -9,6 +9,7 @@ import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { matchesCatalystDeskSearch } from '../utils/catalystDeskSearch';
 import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
 import { CatalystDeskNewsGroupingPanel } from './CatalystDeskNewsGroupingPanel';
+import { UpcomingAnnouncementsPanel } from './UpcomingAnnouncementsPanel';
 
 type CatalystDeskType =
   | 'ORDER_WIN'
@@ -744,6 +745,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         days={7}
         onSelectSymbol={onSelectSymbol}
       />
+      <UpcomingAnnouncementsPanel onSelectSymbol={onSelectSymbol} />
       <CatalystDeskCompanyNewsSearch />
     </div>
   );
