@@ -3857,7 +3857,7 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Additional candidate identified: BSE `Corp_detailedResult_Transpose_ng` provides a per-quarter detailed result response; integration remains pending live format/unit/basis validation and locally authored fixtures.
 
 
-## Module 27 — Catalysts & News Desk source-trust audit (IN PROGRESS — 2026-12-25)
+## Module 27 — Catalysts & News Desk source-trust audit (CLOSED — all 23 audit areas completed and verified, 2026-12-26)
 
 - PR #138 merged to main at c91bf2e8ea6ef25a865d064634b6f788c28ea611: stale UI request race guard, unmapped BSE deal navigation guard, separate LIVE/EOD freshness, Bridge in-memory cache no longer shown as LIVE, and syndicated headline dedup normalization. Exact-head full CI and focused checks passed.
 - PR #139 merged to main at 1787a07df07b52d0a27fa8c91aa723ce65048f78: Apps Script Bridge HTTP 200 is no longer enough for LIVE. Payload must declare freshness: LIVE and provide a valid generatedAtUtc within the 24-hour age window (5-minute future clock-skew tolerance). Missing/stale/non-LIVE metadata is treated as cached. Exact-head full CI passed: Typecheck, Lint, 940 pass / 0 fail / 1 skipped, Build, production runner check, and Module 12 Frozen Replay.
