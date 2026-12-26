@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { StockLiveNewsItem } from '../types/trading';
+import type { StockLiveNewsItem } from '../types/trading.ts';
 import {
   countOfficialAnnouncementsInLastSevenIstDates,
   filterStockNewsToLastSevenIstDates,
-} from './catalystDeskNewsWindow';
+} from './catalystDeskNewsWindow.ts';
 
 function item(id: string, dateIso: string, kind: StockLiveNewsItem['kind'], verificationStatus: StockLiveNewsItem['verificationStatus'] = 'SECONDARY_MEDIA', dateStatus: StockLiveNewsItem['dateStatus'] = 'VERIFIED'): StockLiveNewsItem {
   return {
