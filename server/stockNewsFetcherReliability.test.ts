@@ -1,0 +1,308 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type {
+  BseCorporateAnnouncementFetchResult,
+} from './catalystFetcher.ts';
+import {
+  fetchStockNews,
+  getSharedIndianFinancialRss,
+  isStockNewsCacheCoolingDown,
+  isStockNewsCacheCurrent,
+  resetStockNewsFetcherCachesForTests,
+  type EthosIndiaNewsResult,
+  type GoogleNewsFetchResult,
+  type SharedRssFetchResult,
+  type SharedRssParseUrl,
+} from './stockNewsFetcher.ts';
+import type { StockLiveNewsItem, StockNewsProviderStatus } from '../src/types/trading.ts';
+
+const fixedNow = new Date('2026-12-26T12:00:00.000Z');
+const fetchedAtUtc = fixedNow.toISOString();
+
+function makeWorkspace(): string {
+  const root = mkdtempSync(join(tmpdir(), 'stock-news-fetch-'));
+  mkdirSync(join(root, 'data', 'research'), { recursive: true });
+  return root;
+}
+
+function makeStatus(provider: string, status: StockNewsProviderStatus['status']): StockNewsProviderStatus {
+  return { provider, status, itemCount: 0, required: true, fetchedAtUtc };
+}
+
+function makeSuccessfulRss(items: SharedRssFetchResult['items'] = []): SharedRssFetchResult {
+  return {
+    items,
+    providerStatuses: [
+      makeStatus('Moneycontrol Latest RSS', 'SUCCESS_EMPTY'),
+      makeStatus('Moneycontrol Top News RSS', 'SUCCESS_EMPTY'),
+      makeStatus('Economic Times RSS', 'SUCCESS_EMPTY'),
+      makeStatus('Business Standard RSS', 'SUCCESS_EMPTY'),
+    ],
+    coverageComplete: true,
+    fetchedAtUtc,
+  };
+}
+
+function makeFailedRss(): SharedRssFetchResult {
+  return {
+    items: [],
+    providerStatuses: [
+      makeStatus('Moneycontrol Latest RSS', 'FAILED'),
+      makeStatus('Moneycontrol Top News RSS', 'FAILED'),
+      makeStatus('Economic Times RSS', 'FAILED'),
+      makeStatus('Business Standard RSS', 'FAILED'),
+    ],
+    coverageComplete: false,
+    fetchedAtUtc,
+  };
+}
+
+function makeBse(status: BseCorporateAnnouncementFetchResult['sourceStatus'] = 'NOT_APPLICABLE'): BseCorporateAnnouncementFetchResult {
+  return { scripCode: '', items: [], boardResultDate: '', sourceStatus: status };
+}
+
+const ethosSkipped: EthosIndiaNewsResult = { used: false, items: [], status: 'SKIPPED' };
+const googleEmpty: GoogleNewsFetchResult = { items: [], status: 'SUCCESS_EMPTY' };
+
+function makeNewsItem(id: string, headline: string, publishedAt = fetchedAtUtc): StockLiveNewsItem {
+  return {
+    id,
+    headline,
+    source: 'Google News India',
+    publishedAt,
+    dateIso: '2026-12-26',
+    fetchedAtUtc,
+    dateStatus: 'VERIFIED',
+    ageDays: 0,
+    isFresh: true,
+    url: `https://example.com/${id}`,
+    kind: 'NEWS',
+    isRiskAlert: false,
+    classification: 'NEUTRAL',
+    verificationStatus: 'MEDIA_REPORT',
+    negatedRiskCleared: false,
+  } as StockLiveNewsItem;
+}
+
+test('all failed public RSS providers are not cached as an empty success', async () => {
+  resetStockNewsFetcherCachesForTests();
+  let calls = 0;
+  const parseUrl: SharedRssParseUrl = async () => {
+    calls++;
+    throw new Error('provider unavailable');
+  };
+
+  try {
+    const first = await getSharedIndianFinancialRss(parseUrl);
+    assert.equal(first.coverageComplete, false);
+    assert.equal(first.items.length, 0);
+    assert.equal(first.providerStatuses.length, 4);
+    assert.ok(first.providerStatuses.every((status) => status.status === 'FAILED'));
+
+    await getSharedIndianFinancialRss(parseUrl);
+    assert.equal(calls, 8, 'all-failed result must be retried rather than held for 30 minutes');
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+  }
+});
+
+test('a failed provider response is partial, not a complete same-day empty cache', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  let now = new Date(fixedNow);
+  let providerCalls = 0;
+  const failedDeps = {
+    cacheRootDir: root,
+    now: () => now,
+    fetchBse: async () => {
+      providerCalls++;
+      return makeBse('FAILED');
+    },
+    fetchSharedRss: async () => {
+      providerCalls++;
+      return makeFailedRss();
+    },
+    fetchEthos: async () => ethosSkipped,
+    fetchGoogleNews: async () => {
+      providerCalls++;
+      return { items: [], status: 'FAILED' } as GoogleNewsFetchResult;
+    },
+  };
+
+  try {
+    const first = await fetchStockNews('RELIANCE', 'Reliance Industries Ltd', false, failedDeps);
+    assert.equal(first.coverageComplete, false);
+    assert.equal(first.items.length, 0);
+    assert.equal(first.providerUsed, 'No matching headlines from available sources');
+    assert.equal(isStockNewsCacheCurrent(first, first.cacheDateIst), false);
+    assert.equal(isStockNewsCacheCoolingDown(first, first.cacheDateIst, now), true);
+
+    const second = await fetchStockNews('RELIANCE', 'Reliance Industries Ltd', false, failedDeps);
+    assert.equal(second.coverageComplete, false);
+    assert.equal(providerCalls, 3, 'partial result is served during retry cooldown');
+
+    now = new Date(now.getTime() + 3 * 60 * 1000);
+    const recovered = await fetchStockNews('RELIANCE', 'Reliance Industries Ltd', false, {
+      ...failedDeps,
+      now: () => now,
+      fetchBse: async () => {
+        providerCalls++;
+        return makeBse('SUCCESS_EMPTY');
+      },
+      fetchSharedRss: async () => {
+        providerCalls++;
+        return makeSuccessfulRss();
+      },
+      fetchGoogleNews: async () => {
+        providerCalls++;
+        return googleEmpty;
+      },
+    });
+    assert.equal(recovered.coverageComplete, true);
+    assert.equal(recovered.items.length, 0);
+    assert.equal(isStockNewsCacheCurrent(recovered, recovered.cacheDateIst), true);
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('five stale RSS headlines do not suppress the targeted Google News fallback', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  const staleDate = new Date(fixedNow.getTime() - 20 * 24 * 60 * 60 * 1000).toISOString();
+  const staleItems = Array.from({ length: 5 }, (_, index) => ({
+    title: `Reliance Industries old market update ${index}`,
+    link: `https://example.com/old-${index}`,
+    source: 'Moneycontrol',
+    provider: 'Moneycontrol Latest RSS',
+    publishedAt: staleDate,
+    dateIso: '2026-12-06',
+    dateStatus: 'VERIFIED' as const,
+    ageDays: 20,
+    isFresh: false,
+    fetchedAtUtc,
+  }));
+  let googleCalls = 0;
+
+  try {
+    const response = await fetchStockNews('RELIANCE', 'Reliance Industries Ltd', false, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss(staleItems),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => {
+        googleCalls++;
+        return { items: [makeNewsItem('fresh-google', 'Reliance Industries fresh update')], status: 'SUCCESS_WITH_ITEMS' };
+      },
+    });
+    assert.equal(googleCalls, 1);
+    assert.equal(response.coverageComplete, true);
+    assert.ok(response.items.some((item) => item.id === 'fresh-google'));
+    assert.equal(response.items.length, 6);
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('concurrent requests for the same symbol share one provider fetch', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  let bseCalls = 0;
+  let rssCalls = 0;
+  let googleCalls = 0;
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  try {
+    const deps = {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => {
+        bseCalls++;
+        await wait();
+        return makeBse('SUCCESS_EMPTY');
+      },
+      fetchSharedRss: async () => {
+        rssCalls++;
+        await wait();
+        return makeSuccessfulRss();
+      },
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => {
+        googleCalls++;
+        await wait();
+        return googleEmpty;
+      },
+    };
+    const [first, second] = await Promise.all([
+      fetchStockNews('SBIN', 'State Bank of India', false, deps),
+      fetchStockNews('SBIN', 'State Bank of India', false, deps),
+    ]);
+    assert.deepEqual(first.items, second.items);
+    assert.equal(bseCalls, 1);
+    assert.equal(rssCalls, 1);
+    assert.equal(googleCalls, 1);
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('same-day refresh merges previously fetched items instead of dropping them', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+
+  try {
+    const first = await fetchStockNews('TCS', 'Tata Consultancy Services', false, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss([{
+        title: 'Tata Consultancy Services announces new cloud partnership',
+        link: 'https://example.com/tcs-one',
+        source: 'Economic Times',
+        provider: 'Economic Times RSS',
+        publishedAt: fetchedAtUtc,
+        dateIso: '2026-12-26',
+        dateStatus: 'VERIFIED',
+        ageDays: 0,
+        isFresh: true,
+        fetchedAtUtc,
+      }]),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.equal(first.items.length, 1);
+
+    const refreshed = await fetchStockNews('TCS', 'Tata Consultancy Services', true, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss([{
+        title: 'Tata Consultancy Services expands its data centre investment',
+        link: 'https://example.com/tcs-two',
+        source: 'Business Standard',
+        provider: 'Business Standard RSS',
+        publishedAt: fetchedAtUtc,
+        dateIso: '2026-12-26',
+        dateStatus: 'VERIFIED',
+        ageDays: 0,
+        isFresh: true,
+        fetchedAtUtc,
+      }]),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.equal(refreshed.items.length, 2);
+    assert.ok(refreshed.items.some((item) => item.url === 'https://example.com/tcs-one'));
+    assert.ok(refreshed.items.some((item) => item.url === 'https://example.com/tcs-two'));
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
