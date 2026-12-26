@@ -1803,3 +1803,17 @@ test('recognized exchange-local zone-less timestamps continue to be interpreted 
     '2026-12-26T03:00:00.000Z'
   );
 });
+
+
+test('a stale ORDER_WIN category hint cannot create a bullish award without current confirmed evidence', () => {
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'STALEHINT',
+      headline: 'Company announces change in registered office address',
+      categoryHint: 'ORDER_WIN',
+      source: 'News RSS',
+      sourceKind: 'NEWS_CACHE',
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
+});
