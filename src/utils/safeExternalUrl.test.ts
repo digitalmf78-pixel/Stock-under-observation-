@@ -31,6 +31,7 @@ test('BSE attachment builder keeps valid official attachments and rejects unsafe
   assert.equal(buildSafeBseAttachmentUrl('announcement.pdf'), 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/announcement.pdf');
   assert.equal(buildSafeBseAttachmentUrl('https://www.bseindia.com/xml-data/corpfiling/AttachLive/result.pdf'), 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/result.pdf');
   assert.equal(buildSafeBseAttachmentUrl('../../outside.pdf'), null);
+  assert.equal(buildSafeBseAttachmentUrl('javascript:alert(1)'), null);
   assert.equal(buildSafeBseAttachmentUrl('..%2f..%2foutside.pdf'), null);
   assert.equal(buildSafeBseAttachmentUrl('https://evil.test/file.pdf'), null);
   assert.equal(buildSafeBseAttachmentUrl('', 'https://www.bseindia.com/corporates/notice.pdf'), 'https://www.bseindia.com/corporates/notice.pdf');
