@@ -4296,3 +4296,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 
 - Follow-up: older PR #167 was closed as superseded to avoid overlapping Catalyst Desk timestamp work. PR #190 carries the Bridge-specific explicit-UTC precedence and zone-less date-only behavior. The broader proposal to reinterpret every zone-less timestamp was not carried forward because completed Module 19 source-aware parsing intentionally treats recognized exchange-local timestamps as IST; a regression test now protects that behavior.
 - CI history: earlier PR #190 runs exposed a provider-status expression syntax/type issue. The expression has been corrected and the current head is awaiting a fresh exact-head CI run; no merge is permitted until the final head is green.
+
+
+### Catalyst Desk follow-up — PR #190 merged and verified (2026-12-26)
+
+- PR #190 (feat(catalyst): add on-demand company news search) is merged and closed.
+- Final PR head SHA: `a0b08b7559bc855dfcfac943e33a257bfbd8ae31`.
+- Merge commit on main: `7971e529f377f9aacb1e838b807dceb51f4fdbc2`; verified the main branch points to this exact SHA.
+- Exact-head CI passed before merge. Post-merge CI run `51966046253` completed successfully on the merge SHA: Verify PASS and Module 12 Frozen Replay PASS.
+- The approved on-demand company-news search, shared fetch/cache reliability fixes, and separate news grouping panel are delivered. Company-name navigation to Stock Deep View and existing news deduplication/provider coverage semantics are preserved; no scanner selection rules or trading formulas were changed.
+- Status: PR #190 implementation and post-merge verification CLOSED. This closure does not claim historical trending baselines or a universal Catalyst Strength score; those remain unsupported by the available data model.
+- Next audit work must continue with the next pending non-Fundamental module. Fundamentals / Quarterly P&L Module 26 remains deferred until all other modules are complete.
