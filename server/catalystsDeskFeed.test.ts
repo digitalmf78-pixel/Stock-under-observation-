@@ -1431,6 +1431,22 @@ test('offline announcement validator enforces strict UTC as-of and publication i
       sourceUrl: 'https://www.nseindia.com:443/filing.pdf',
     });
     assert.equal(explicitDefaultPort.acceptedFilings, 1);
+    const malformedRows = [
+      null,
+      'not-an-object',
+      42,
+      baseRow,
+    ];
+    writeJson(filePath, {
+      schemaVersion: 'v1.0',
+      asOfUtc: '2026-12-23T23:59:59Z',
+      rows: malformedRows,
+      sha256: crypto.createHash('sha256').update(JSON.stringify(malformedRows)).digest('hex'),
+    });
+    const malformedRowResult = validateOfflineAnnouncementsImport(filePath, { nowMs });
+    assert.equal(malformedRowResult.status, 'VALID');
+    assert.equal(malformedRowResult.acceptedFilings, 1);
+    assert.equal(malformedRowResult.rejectedMissingFields, 3);
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
