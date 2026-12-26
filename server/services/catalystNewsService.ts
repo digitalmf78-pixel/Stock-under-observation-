@@ -116,7 +116,7 @@ async function fetchDefaultNseFilings(symbol: string): Promise<CorporateFilingHe
     });
     const rows = Array.isArray(raw) ? raw : [];
     const out: CorporateFilingHeadline[] = [];
-    for (let i = 0; i < Math.min(rows.length, 15); i += 1) {
+    for (let i = 0; i < rows.length; i += 1) {
       const r = rows[i] as Record<string, unknown>;
       const headline = String(r.desc ?? r.attchmntText ?? r.smIndustry ?? '').trim();
       const details = String(r.attchmntText ?? r.desc ?? '').trim();
@@ -140,7 +140,7 @@ async function fetchDefaultNseFilings(symbol: string): Promise<CorporateFilingHe
 }
 
 function mapXbrlFilings(symbol: string, xbrlFilings: XbrlFiling[]): CorporateFilingHeadline[] {
-  return xbrlFilings.slice(0, 6).map((f, idx) => ({
+  return xbrlFilings.map((f, idx) => ({
     id: `xbrl-${symbol}-${f.publicationDate}-${idx}`,
     date: normalizeDateIso(f.publicationDate || f.financialPeriodEnd),
     source: 'NSE XBRL' as const,
@@ -153,7 +153,7 @@ function mapXbrlFilings(symbol: string, xbrlFilings: XbrlFiling[]): CorporateFil
 
 export function deduplicateFilings(
   filings: CorporateFilingHeadline[],
-  limit = 12
+  limit = filings.length
 ): CorporateFilingHeadline[] {
   const mapped = filings
     .filter((item) => item && item.headline && item.headline.trim().length > 0)
@@ -376,7 +376,7 @@ export async function getCatalystNewsWithAiSummary(
       rawFilings.push(...mapXbrlFilings(sym, params.xbrlFilings));
     }
 
-    const filings = deduplicateFilings(rawFilings, 12);
+    const filings = deduplicateFilings(rawFilings, rawFilings.length);
 
     if (filings.length === 0) {
       return {

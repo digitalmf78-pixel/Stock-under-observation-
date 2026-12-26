@@ -1613,7 +1613,6 @@ export async function fetch7DayGoogleNews(
         verificationStatus: assessed.verificationStatus,
         negatedRiskCleared: assessed.negatedRiskCleared,
       });
-      if (items.length >= 16) break;
     }
 
     const deduped = deduplicateNewsItems(
@@ -1624,7 +1623,7 @@ export async function fetch7DayGoogleNews(
         publishedAt: item.publishedAtUtc,
         kind: 'NEWS' as const,
       })),
-      { limit: 12, maxDateGapDays: 2 }
+      { limit: items.length, maxDateGapDays: 2 }
     );
     return deduped.map(({ headline: _h, dateIso: _d, publishedAt: _p, kind: _k, ...rest }) => rest);
   } catch {
@@ -1742,7 +1741,7 @@ export async function fetchBseCorporateAnnouncements(
     const items: CorporateAnnouncementItem[] = [];
     let boardResultDate = '';
 
-    for (const r of rows.slice(0, 20)) {
+    for (const r of rows) {
       const subject = String(r.NEWSSUB || r.HEADLINE || '').replace(/\r?\n/g, ' ').trim();
       const details = String(r.HEADLINE || r.SUBCATNAME || r.CATEGORYNAME || '')
         .replace(/\r?\n/g, ' ')
@@ -3138,7 +3137,7 @@ export async function fetchAndCacheStockCatalysts(params: {
     ...nseData.items.filter(
       (ni) => !bseData.items.some((bi) => bi.date === ni.date && bi.subject.toLowerCase() === ni.subject.toLowerCase())
     ),
-  ].slice(0, 25);
+  ];
 
   const nowIso = new Date().toISOString();
   const reconciled = reconcileUpcomingResultDate({

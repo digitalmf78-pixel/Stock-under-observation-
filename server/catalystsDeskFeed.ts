@@ -93,6 +93,8 @@ export interface CatalystDeskResponse {
   totalBeforeTypeFilter: number;
   totalMatched: number;
   returnedCount: number;
+  offset: number;
+  hasMore: boolean;
   truncated: boolean;
   dedupedOutCount: number;
   similarNewsCount: number;
@@ -156,6 +158,7 @@ export interface BuildCatalystsFeedOptions {
   bridgeUrl?: string | null;
   fetchFn?: typeof fetch;
   maxReturnedItems?: number;
+  offset?: number;
   useBridgeCache?: boolean;
 }
 
@@ -789,6 +792,8 @@ export async function buildCatalystsDeskFeed(
   const windowDays = normalizeWindowDays(options.days);
   const selectedType = normalizeFilterType(options.type);
   const maxReturnedItems = Math.max(20, Math.min(1000, Math.floor(options.maxReturnedItems ?? 400)));
+  const requestedOffset = Number(options.offset ?? 0);
+  const offset = Number.isFinite(requestedOffset) ? Math.max(0, Math.floor(requestedOffset)) : 0;
   const scannerSet = options.scannerPassSymbols ?? new Set<string>();
 
   // Catalyst Desk dates follow the Indian exchange calendar, not the UTC calendar.
@@ -1244,7 +1249,7 @@ export async function buildCatalystsDeskFeed(
   }
 
   const matched = allItems.filter((it) => matchesFilterType(it, selectedType));
-  const returned = matched.slice(0, maxReturnedItems);
+  const returned = matched.slice(offset, offset + maxReturnedItems);
 
   return {
     readOnly: true,
@@ -1259,7 +1264,9 @@ export async function buildCatalystsDeskFeed(
     totalBeforeTypeFilter: allItems.length,
     totalMatched: matched.length,
     returnedCount: returned.length,
-    truncated: matched.length > returned.length,
+    offset,
+    hasMore: offset + returned.length < matched.length,
+    truncated: offset + returned.length < matched.length,
     dedupedOutCount: 0,
     similarNewsCount,
     pitExcludedCount,

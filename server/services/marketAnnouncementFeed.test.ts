@@ -410,3 +410,12 @@ test('normalizeBseAttachmentReference accepts only official HTTPS BSE destinatio
   assert.equal(normalizeBseAttachmentReference('//evil.example/filing.pdf'), null);
   assert.equal(normalizeBseAttachmentReference(''), null);
 });
+
+
+test('BSE official RSS parser retains every returned item beyond the former 400-row cap', () => {
+  const itemXml = Array.from({ length: 405 }, (_, index) =>
+    `<item><title>Listed Company ${index} (500001)</title><link>https://www.bseindia.com/xml-data/corpfiling/AttachLive/${index}.pdf</link><description>Corporate disclosure number ${index}</description><pubDate>Thu, 24 Dec 2026 10:00:00 +0530</pubDate></item>`
+  ).join('');
+  const rows = parseBseOfficialAnnouncementsRssXml(`<rss version="2.0"><channel>${itemXml}</channel></rss>`);
+  assert.equal(rows.length, 405);
+});

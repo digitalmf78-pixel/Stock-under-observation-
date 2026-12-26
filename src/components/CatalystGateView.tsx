@@ -21,6 +21,7 @@ import type {
   StockCatalystProfile,
 } from '../types/trading';
 import { formatMarketCapCr, getCapBadgeClass, getCapShortLabel } from '../utils/marketCap';
+import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import {
@@ -1331,17 +1332,14 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                     <div className="text-slate-500">No matching news headlines within last 7 days.</div>
                   ) : (
                     <ul className="divide-y divide-slate-100 border border-slate-200 rounded-md max-h-72 overflow-y-auto">
-                      {filteredDrawerNews.slice(0, 15).map((n, idx) => (
+                      {filteredDrawerNews.map((n, idx) => (
                         <li key={idx} className="p-2.5 hover:bg-slate-50">
-                          <a
-                            href={n.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="font-medium text-slate-900 hover:text-blue-700 inline-flex items-start gap-1"
-                          >
-                            <span>{n.title}</span>
-                            <ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
-                          </a>
+                          {safeExternalHttpsUrl(n.url) ? (
+                            <a href={safeExternalHttpsUrl(n.url) ?? undefined} target="_blank" rel="noopener noreferrer"
+                              className="font-medium text-slate-900 hover:text-blue-700 inline-flex items-start gap-1">
+                              <span>{n.title}</span><ExternalLink className="w-3 h-3 shrink-0 mt-0.5 text-slate-400" />
+                            </a>
+                          ) : <span className="font-medium text-slate-900">{n.title}</span>}
                           <div className="mt-1 flex items-center gap-2 text-[11px] font-mono text-slate-500">
                             <span>{n.source || 'News'}</span>
                             <span>·</span>
@@ -1374,7 +1372,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                     <div className="text-slate-500">No matching BSE corporate filings cached in 45D window.</div>
                   ) : (
                     <ul className="divide-y divide-slate-100 border border-slate-200 rounded-md max-h-72 overflow-y-auto">
-                      {filteredDrawerAnnouncements.slice(0, 15).map((a, idx) => (
+                      {filteredDrawerAnnouncements.map((a, idx) => (
                         <li key={idx} className="p-2.5">
                           <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
                             <span
@@ -1391,11 +1389,8 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
                             <span className="text-slate-500">{a.date}</span>
                           </div>
                           <div className="mt-0.5 text-slate-900 font-medium">{a.subject}</div>
-                          {a.attachmentUrl && (
-                            <a
-                              href={a.attachmentUrl}
-                              target="_blank"
-                              rel="noreferrer"
+                          {safeExternalHttpsUrl(a.attachmentUrl) && (
+                            <a href={safeExternalHttpsUrl(a.attachmentUrl) ?? undefined} target="_blank" rel="noopener noreferrer"
                               className="mt-1 inline-flex items-center gap-1 text-[11px] text-blue-700 hover:underline"
                             >
                               Filing PDF

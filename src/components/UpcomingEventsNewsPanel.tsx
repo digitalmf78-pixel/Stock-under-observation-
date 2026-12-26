@@ -848,7 +848,7 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                 </div>
               ) : (
                 <ul className="divide-y divide-slate-100 border border-slate-200 rounded-md overflow-hidden max-h-80 overflow-y-auto">
-                  {filteredNews.slice(0, 15).map((n, idx) => {
+                  {filteredNews.map((n, idx) => {
                     const isPos = n.sentiment === 'POSITIVE';
                     const isNeg = n.sentiment === 'NEGATIVE';
                     return (
@@ -920,7 +920,7 @@ export const UpcomingEventsNewsPanel: React.FC<UpcomingEventsNewsPanelProps> = (
                 </div>
               ) : (
                 <ul className="divide-y divide-slate-100 border border-slate-200 rounded-md overflow-hidden max-h-80 overflow-y-auto">
-                  {filteredAnnouncements.slice(0, 15).map((a, idx) => {
+                  {filteredAnnouncements.map((a, idx) => {
                     const isPos = a.sentiment === 'POSITIVE' || a.category === 'ORDER_WIN';
                     const isNeg = a.sentiment === 'NEGATIVE';
                     return (

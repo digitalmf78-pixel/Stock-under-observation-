@@ -860,7 +860,6 @@ export function parseBseOfficialAnnouncementsRssXml(xml: string): Record<string,
   const rows: Record<string, unknown>[] = [];
   const itemMatches = xml.matchAll(/<item>([\s\S]*?)<\/item>/gi);
   for (const m of itemMatches) {
-    if (rows.length >= 400) break;
     const block = m[1];
     const titleRaw = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? '';
     const linkRaw = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] ?? '';
@@ -1108,7 +1107,7 @@ async function fetchBusinessNewsRssItems(): Promise<{
       const xml = await res.text();
       const blocks = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
       const out: Array<{ title: string; url: string; source: string; pubDate: Date | null }> = [];
-      for (const b of blocks.slice(0, 20)) {
+      for (const b of blocks) {
         const t = b.match(/<title>([\s\S]*?)<\/title>/i);
         const l = b.match(/<link>([\s\S]*?)<\/link>/i);
         const p = b.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
@@ -1270,7 +1269,7 @@ export async function getMarketAnnouncementsDashboard(params: {
     }
 
     // 2) Merge optional BSE corporate filings (strictly shortlist-only & PIT <= asOfDate)
-    for (const item of bseRes.rawItems.slice(0, 160)) {
+    for (const item of bseRes.rawItems) {
       const companyName = String(item.SLONGNAME || item.COMPANYNAME || '').trim();
       const headline = String(item.HEADLINE || item.NEWSSUB || '').trim();
       const detail = String(item.NEWSSUB || item.MORE || headline).trim();
@@ -1454,7 +1453,7 @@ export async function getMarketAnnouncementsDashboard(params: {
       filteredNoiseCount,
       sources: sourceStatuses,
       sourceMeta,
-      items: normalized.slice(0, 120),
+      items: normalized,
       sectorCatalysts,
       note: !available
         ? 'DATA NOT AVAILABLE (NSE/BSE announcement endpoints and fallback caches returned no shortlist matches)'
