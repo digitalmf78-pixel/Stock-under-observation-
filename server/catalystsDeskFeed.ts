@@ -289,10 +289,28 @@ export function normalizeWindowDays(raw: unknown): number {
 export function extractPublishedAtDateTime(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const raw = value.trim();
-  // Do not invent a time for date-only records or infer a timezone from the server host.
+  // Date-only records have no clock time. Explicit zones are authoritative; local
+  // exchange timestamps without a zone are interpreted as IST, never host-local time.
   if (!/[T ]\d{2}:\d{2}/.test(raw)) return null;
-  if (!/(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(raw)) return null;
-  const parsed = Date.parse(raw);
+  const explicitZone = /(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(raw);
+  const dateTimeMatch = /^(\d{4}-\d{2}-\d{2}|\d{2}[/-]\d{2}[/-]\d{4})[T ](.+)$/.exec(raw);
+  let parsed: number;
+  if (dateTimeMatch) {
+    const datePart = dateTimeMatch[1];
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+    const dmyMatch = /^(\d{2})[/-](\d{2})[/-](\d{4})$/.exec(datePart);
+    const isoDate = dateMatch
+      ? datePart
+      : dmyMatch
+        ? `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`
+        : '';
+    if (!isoDate || !isValidIsoCalendarDateFast(isoDate)) return null;
+    const clock = dateTimeMatch[2].trim().replace(/\s+IST$/i, '');
+    parsed = Date.parse(`${isoDate}T${clock}${explicitZone ? '' : '+05:30'}`);
+  } else {
+    if (!explicitZone) return null;
+    parsed = Date.parse(raw);
+  }
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
 
@@ -312,11 +330,11 @@ export function extractStrictIsoDate(raw: unknown): string | null {
     const istCalendarMs = Date.parse(instant) + 330 * 60_000;
     return new Date(istCalendarMs).toISOString().slice(0, 10);
   }
-  const parsedMs = Date.parse(trimmed);
-  if (!Number.isFinite(parsedMs)) return null;
   const instant = extractPublishedAtDateTime(trimmed);
   if (!instant && /[T ]\d{2}:\d{2}/.test(trimmed)) return null;
-  const resolvedMs = instant ? Date.parse(instant) + 330 * 60_000 : parsedMs;
+  const parsedMs = instant ? Date.parse(instant) : Date.parse(trimmed);
+  if (!Number.isFinite(parsedMs)) return null;
+  const resolvedMs = instant ? parsedMs + 330 * 60_000 : parsedMs;
   const iso = new Date(resolvedMs).toISOString().slice(0, 10);
   return isValidIsoCalendarDateFast(iso) ? iso : null;
 }
