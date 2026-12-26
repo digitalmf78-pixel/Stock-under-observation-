@@ -447,12 +447,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
 
   const loadStockNews = useCallback(async (sym: string, forceRefresh = false) => {
     await newsRequest.current.load(sym, async () => {
-      const { url, useAdminAuth } = buildAdminRefreshRequest(
-        `/api/stock/${encodeURIComponent(sym)}/news`,
-        forceRefresh
-      );
-      const fetcher = useAdminAuth ? authFetch : fetch;
-      return parseJsonResponseSafe<StockLiveNewsResponse>(await fetcher(url));
+      const url = `/api/stock/${encodeURIComponent(sym)}/news${forceRefresh ? '?refresh=1' : ''}`;
+      // Explicit refresh must always pass through authFetch so an absent token
+      // prompts for the admin unlock instead of silently returning the cache.
+      const response = forceRefresh ? await authFetch(url) : await fetch(url);
+      return parseJsonResponseSafe<StockLiveNewsResponse>(response);
     }, {
       onStart: () => { setStockNewsLoading(true); setStockNewsError(null); },
       onSuccess: setStockNews,
