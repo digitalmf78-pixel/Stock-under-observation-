@@ -42,6 +42,8 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(extractPublishedAtDateTime('2026-12-23'), null);
   assert.equal(extractStrictIsoDate('2026-12-25T20:00:00Z'), '2026-12-26');
   assert.equal(extractStrictIsoDate('2026-12-25T23:00:00-05:00'), '2026-12-26');
+  assert.equal(extractStrictIsoDate('2026-12-25T23:00:00'), '2026-12-25');
+  assert.equal(extractPublishedAtDateTime('2026-12-25T23:00:00'), '2026-12-25T17:30:00.000Z');
 
   assert.equal(isSafeHttpUrl('https://example.com/news'), 'https://example.com/news');
   assert.equal(isSafeHttpUrl('https://example.com:443/news'), 'https://example.com/news');
