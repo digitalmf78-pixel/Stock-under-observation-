@@ -1175,6 +1175,30 @@ test('buildCatalystsDeskFeed preserves official exchange filing provenance from 
               dateIso: '2026-12-23',
               url: 'https://example.com/not-an-nse-filing.pdf',
             },
+            {
+              headline: 'BSE filing URL with credentials must not be upgraded',
+              source: 'BSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://user:pass@www.bseindia.com/xml-data/corpfiling/AttachLive/credentials.pdf',
+            },
+            {
+              headline: 'BSE filing URL with a custom port must not be upgraded',
+              source: 'BSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://www.bseindia.com:8443/xml-data/corpfiling/AttachLive/custom-port.pdf',
+            },
+            {
+              headline: 'NSE filing URL with a custom port must not be upgraded',
+              source: 'NSE Corporate Announcement',
+              kind: 'ANNOUNCEMENT',
+              verificationStatus: 'OFFICIAL_FILING',
+              dateIso: '2026-12-23',
+              url: 'https://www.nseindia.com:9443/corporates/announcements/custom-port.pdf',
+            },
           ],
         },
       },
@@ -1216,6 +1240,18 @@ test('buildCatalystsDeskFeed preserves official exchange filing provenance from 
     );
     assert.equal(
       verificationFor('Spoofed NSE filing URL must not be upgraded'),
+      'MEDIA_REPORT'
+    );
+    assert.equal(
+      verificationFor('BSE filing URL with credentials must not be upgraded'),
+      'MEDIA_REPORT'
+    );
+    assert.equal(
+      verificationFor('BSE filing URL with a custom port must not be upgraded'),
+      'MEDIA_REPORT'
+    );
+    assert.equal(
+      verificationFor('NSE filing URL with a custom port must not be upgraded'),
       'MEDIA_REPORT'
     );
   } finally {
