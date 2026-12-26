@@ -83,7 +83,7 @@ describe('News source provenance evidence', () => {
         dateIso: '2026-12-16',
         kind: 'NEWS' as const,
       },
-    ]);
+    ]) as Array<{ source: string; deduplicatedSources?: string[] }>;
     assert.equal(deduped.length, 1);
     assert.equal(deduped[0].source, 'Moneycontrol');
     assert.deepEqual(deduped[0].deduplicatedSources, [
