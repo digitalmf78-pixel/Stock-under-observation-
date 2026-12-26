@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NSEApi, NSEClient } from 'nse-bse-api';
 import { parseJsonResponseSafe } from './safeHttpJson.ts';
+import { buildSafeBseAttachmentUrl, resolveSafeBseRedirectUrl } from '../src/utils/safeExternalUrl.ts';
 import type {
   BulkBlock30DSummary,
   BulkBlockDealItem,
@@ -1713,7 +1714,7 @@ export async function fetchBseCorporateAnnouncements(
   )}&strType=C&subcategory=-1`;
 
   try {
-    const res = await fetch(url, {
+    const requestOptions: RequestInit = {
       headers: {
         'User-Agent': UA,
         Accept: 'application/json,text/plain,*/*',
@@ -1721,7 +1722,14 @@ export async function fetchBseCorporateAnnouncements(
         Origin: 'https://www.bseindia.com',
       },
       signal: AbortSignal.timeout(8000),
-    });
+    };
+    let res = await fetch(url, { ...requestOptions, redirect: 'manual' });
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      const safeRedirectUrl = resolveSafeBseRedirectUrl(location, url);
+      if (!safeRedirectUrl) return { scripCode, items: [], boardResultDate: '' };
+      res = await fetch(safeRedirectUrl, { ...requestOptions, redirect: 'error' });
+    }
     if (!res.ok) return { scripCode, items: [], boardResultDate: '' };
     const parsed = await parseJsonResponseSafe<{ Table?: Array<Record<string, unknown>> }>(
       res,
@@ -1741,9 +1749,7 @@ export async function fetchBseCorporateAnnouncements(
         .trim();
       const dtRaw = normalizeAnnouncementIsoDate(r.DT_TM || r.NEWS_DT);
       const attach = String(r.ATTACHMENTNAME || '').trim();
-      const attachmentUrl = attach
-        ? `https://www.bseindia.com/xml-data/corpfiling/AttachLive/${attach}`
-        : String(r.NSURL || '');
+      const attachmentUrl = buildSafeBseAttachmentUrl(attach, r.NSURL) ?? '';
 
       const combined = `${subject} ${details}`.toLowerCase();
       let category: CorporateAnnouncementItem['category'] = 'GENERAL';

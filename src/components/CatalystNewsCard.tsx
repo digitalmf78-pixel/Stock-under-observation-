@@ -14,6 +14,7 @@ import type {
 } from '../types/trading';
 import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { safeOfficialExchangeUrl } from '../utils/safeExternalUrl';
 
 interface CatalystNewsCardProps {
   symbol: string;
@@ -296,11 +297,11 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
                     className="px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
-                      {filing.url ? (
+                      {safeOfficialExchangeUrl(filing.url, filing.source === 'BSE Filing' ? 'BSE' : 'NSE') ? (
                         <a
-                          href={filing.url}
+                          href={safeOfficialExchangeUrl(filing.url, filing.source === 'BSE Filing' ? 'BSE' : 'NSE') ?? undefined}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-xs font-medium text-slate-900 hover:text-blue-700 hover:underline inline-flex items-start gap-1.5"
                         >
                           <span>{filing.headline}</span>

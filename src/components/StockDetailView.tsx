@@ -1,4 +1,5 @@
 import { deliveryWindowText } from '../utils/screenerDisplay';
+import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
@@ -3612,11 +3613,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
                   >
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                       <div className="min-w-0 space-y-1">
-                        {item.url ? (
+                        {safeExternalHttpsUrl(item.url) ? (
                           <a
-                            href={item.url}
+                            href={safeExternalHttpsUrl(item.url) ?? undefined}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className={`text-xs font-medium inline-flex items-start gap-1.5 hover:underline ${
                               item.isRiskAlert ? 'text-rose-800 font-semibold' : 'text-slate-900 hover:text-blue-700'
                             }`}
