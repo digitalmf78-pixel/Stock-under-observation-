@@ -309,6 +309,19 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
   }
 });
 
+test('an upstream ORDER_WIN hint alone cannot create a bullish confirmed award', () => {
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'HINTONLY',
+      headline: 'Company announces a routine board meeting next week',
+      categoryHint: 'ORDER_WIN',
+      source: 'Catalyst Bridge Feed',
+      sourceKind: 'BRIDGE_FEED',
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
+});
+
 test('classifyCatalystCandidate requires a confirmed award, not a bare work/purchase-order reference or L1 status', () => {
   const nonWins = [
     {
