@@ -130,13 +130,25 @@ export const CatalystDeskNewsGroupingPanel: React.FC<Props> = ({
     }
   }, [activeFilter, hasMore, items.length, loadGroup, loading]);
 
+  const closePanel = useCallback(() => {
+    requestId.current++;
+    setIsOpen(false);
+    setActiveFilter(null);
+    setItems([]);
+    setTotalMatched(0);
+    setHasMore(false);
+    setError(null);
+    setDetailItem(null);
+    setLoading(false);
+  }, []);
+
   return (
     <div className="relative shrink-0">
       <button
         type="button"
         aria-expanded={isOpen}
         aria-label={isOpen ? 'Hide news groups' : 'Open news groups'}
-        onClick={() => setIsOpen((value) => !value)}
+        onClick={() => (isOpen ? closePanel() : setIsOpen(true))}
         className="min-h-[38px] whitespace-nowrap rounded-md border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100"
       >
         {isOpen ? 'Hide Groups' : 'News Groups'}
@@ -151,7 +163,7 @@ export const CatalystDeskNewsGroupingPanel: React.FC<Props> = ({
                 Company, IST date आणि news type नुसार group. News/Announcements मागील 7 दिवसांचे आणि Bulk/Block Deals मागील 30 दिवसांचे. Sentiment किंवा scanner score मुळे कोणतीही बातमी लपवली जात नाही.
               </p>
             </div>
-            <button type="button" onClick={() => setIsOpen(false)} className="rounded-md border border-slate-300 px-2 py-1 text-[10px] font-semibold text-slate-600">Close</button>
+            <button type="button" onClick={closePanel} className="rounded-md border border-slate-300 px-2 py-1 text-[10px] font-semibold text-slate-600">Close</button>
           </div>
           <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
             <button type="button" onClick={() => setActiveTab('company')} className={`rounded-md px-3 py-2 text-xs font-semibold ${activeTab === 'company' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}`}>Company</button>
