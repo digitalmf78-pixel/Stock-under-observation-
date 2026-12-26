@@ -884,48 +884,34 @@ export async function buildCatalystsDeskFeed(
     }
   }
 
-  // 3. Validated offline_announcements_import.json (STRICT fail-closed SHA-256 validation)
+  // 3. Validated offline_announcements_import.json. Consume only the validator's
+  // complete accepted set; never re-read rejected rows from the raw staging file.
   const offlinePath = path.join(rootDir, 'data', 'staging', 'offline_announcements_import.json');
   if (fs.existsSync(offlinePath)) {
     const validated = validateOfflineAnnouncementsImport(offlinePath);
     if (validated.status === 'VALID' && validated.sha256Valid === true) {
-      const rawOffline = readJsonSafe(offlinePath) as { rows?: unknown[]; asOfUtc?: string } | null;
-      if (rawOffline && Array.isArray(rawOffline.rows)) {
-        const offlineAsOf = typeof rawOffline.asOfUtc === 'string' ? rawOffline.asOfUtc : asOfDate;
-        const offlineFreshness = resolveLocalSnapshotFreshness(rawOffline.asOfUtc, nowMs, true);
-        const acceptedIds = new Set<string>(
-          Array.isArray(validated.sampleAccepted)
-            ? validated.sampleAccepted.map((r: { filingId?: string }) => String(r?.filingId || ''))
-            : []
-        );
-        // Re-check every row safely via accepted fields + PIT cutoff
-        for (const r of rawOffline.rows) {
-          if (!r || typeof r !== 'object') continue;
-          const row = r as Record<string, unknown>;
-          const filingId = String(row.filingId || '').trim();
-          const sym = String(row.symbol || '').trim().toUpperCase();
-          const headline = String(row.headline || '').trim();
-          const pubRaw = typeof row.publishedAtUtc === 'string' ? row.publishedAtUtc.trim() : '';
-          const sourceUrl = typeof row.sourceUrl === 'string' ? row.sourceUrl.trim() : '';
-          const exchange = String(row.exchange || '').trim().toUpperCase();
-          if (!filingId || !sym || !headline || !pubRaw || !sourceUrl) continue;
-          if (exchange !== 'NSE' && exchange !== 'BSE') continue;
-          if (pubRaw > offlineAsOf && !acceptedIds.has(filingId)) continue;
-          candidates.push({
-            symbol: sym,
-            companyName: null,
-            publishedAtRaw: pubRaw,
-            headline,
-            detail: `${exchange} staged offline filing (${filingId})`,
-            source: `${exchange} Offline Staging (SHA-256 Verified)`,
-            sourceKind: 'OFFLINE_ANNOUNCEMENT',
-            freshnessHint: offlineFreshness,
-            exchange,
-            url: sourceUrl,
-            categoryHint: typeof row.category === 'string' ? row.category : null,
-          });
-          offlineAnnouncementItems++;
-        }
+      const offlineFreshness = resolveLocalSnapshotFreshness(validated.asOfUtc, nowMs, true);
+      for (const row of validated.acceptedRows) {
+        const filingId = row.filingId;
+        const sym = row.symbol;
+        const headline = row.headline;
+        const pubRaw = row.publishedAtUtc;
+        const sourceUrl = row.sourceUrl;
+        const exchange = row.exchange;
+        candidates.push({
+          symbol: sym,
+          companyName: null,
+          publishedAtRaw: pubRaw,
+          headline,
+          detail: `${exchange} staged offline filing (${filingId})`,
+          source: `${exchange} Offline Staging (SHA-256 Verified)`,
+          sourceKind: 'OFFLINE_ANNOUNCEMENT',
+          freshnessHint: offlineFreshness,
+          exchange,
+          url: sourceUrl,
+          categoryHint: row.category,
+        });
+        offlineAnnouncementItems++;
       }
     }
   }
