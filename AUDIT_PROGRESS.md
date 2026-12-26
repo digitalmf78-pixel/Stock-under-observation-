@@ -4084,3 +4084,21 @@ Reviewed the current server/client sync contract after the isolated regression r
 - The overall Catalyst Desk status continues to report Bridge network fallback during HTTP 502, while each local row preserves its own `EOD_FALLBACK` or `CACHED_STALE` freshness; no row is promoted to LIVE.
 - Scope: Catalyst Desk per-row freshness display only. No scanner rules, selections, scoring, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changed.
 - Google AI Studio remains untouched; user-controlled manual sync has not been performed.
+
+
+### Catalyst Desk Module 10 — upstream ORDER_WIN hint requires headline evidence (PR preparation)
+
+- Read-only audit found that `classifyCatalystCandidate()` could classify any row as `ORDER_WIN / BULLISH` solely because an upstream payload supplied `categoryHint: ORDER_WIN`, even when the headline did not describe a confirmed award. Existing cancellation, negation, pending-LOA, order-book, and tender guards covered known patterns but did not cover an unrelated/neutral headline carrying an erroneous hint.
+- Narrow fix: confirmed `ORDER_WIN` classification now requires the Desk's own explicit award-action headline matcher (`ORDER_WIN_RE`). An upstream category hint alone no longer creates a bullish order win. Existing explicit wins/bags/secures/receives/awards/issued-LOA wording remains eligible; previous negative and pending-status guards remain unchanged.
+- Regression test: neutral routine board-meeting headline plus `categoryHint: ORDER_WIN` from `BRIDGE_FEED` remains `ANNOUNCEMENT / NEUTRAL`.
+- Scope: Catalyst Desk order-win classification evidence only. No scanner rules, selection, T1/T2/T3, Delivery A/B, scoring, risk/SL, portfolio, paper trading, or Fundamentals changes. No news rows are hidden; Apps Script and Google AI Studio remain untouched.
+- Status: source and regression test committed on `fix/catalyst-order-win-hint-evidence`; exact-head CI pending.
+
+- CI-preparation review found a related fallback path: after ignoring the unsupported category hint, a simultaneous upstream `sentimentHint: BULLISH` could still promote the same row to `NEWS_POS`. The guard now explicitly returns `ANNOUNCEMENT / NEUTRAL` for `categoryHint: ORDER_WIN` unless headline/detail contains explicit award-action evidence, and the regression fixture supplies both bullish hints to verify fail-closed behavior.
+
+
+## Catalyst Desk Module 10 — PR #169 CI regression correction (2026-12-26)
+- Exact-head CI for PR #169 initially failed 2 assertions in `server/catalystsDeskFeed.test.ts`; Typecheck, Lint, Frozen Replay, Independent Build, and Focused Indicator Tests passed.
+- Failure 1: legacy fixture `Company says order is not cancelled and remains active` carried only `categoryHint: ORDER_WIN` and expected bullish. Under the new evidence-first rule, non-cancellation is not evidence of a new award; corrected expected result to `ANNOUNCEMENT / NEUTRAL`. Explicit positive control `Company wins major order; no cancellation...` remains bullish.
+- Failure 2: explicit positive wording `Company wins a new contract worth Rs 100 crore` was not covered by the existing win-action regex. Extended explicit `wins / bags / bagged` action patterns to include `contract`, retaining the bounded action requirement.
+- Re-run all exact-head CI checks before merge. No scanner logic, thresholds, or selection rules changed; Apps Script and AI Studio remain untouched.
