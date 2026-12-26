@@ -4174,3 +4174,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression coverage includes same-day EOD marker acceptance, historical as-of cutoff, missing/malformed as-of, future as-of calendar date, malformed publication timestamp, and future publication instant.
 - Scope: Catalyst Desk offline-staging PIT validation only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes. AI Studio remains untouched and unsynced.
 - Status: implementation and tests prepared on fix/catalyst-offline-pit-timestamps; exact-head CI pending.
+
+
+## Catalyst Desk Module 16 — cached exchange URL authority validation (PR preparation, 2026-12-26)
+- Read-only audit confirmed that cached-news exchange verification checked HTTPS and the NSE/BSE hostname, but did not reject URL userinfo or non-default ports. A URL such as an official-looking exchange hostname with embedded credentials or a custom port could therefore be labelled EXCHANGE_VERIFIED.
+- Narrow remediation rejects URL username/password and any non-default explicit port before applying the existing exact exchange-host checks. Standard HTTPS URLs continue to work; default HTTPS port normalization remains accepted.
+- Regression tests cover credential-bearing BSE URLs and custom-port BSE/NSE URLs; each must remain MEDIA_REPORT. Existing official NSE/BSE URL and spoofed-host controls remain in place.
+- Separate source-pipeline review: current stock-news ANNOUNCEMENT producers examined here use BSE/NSE corporate-announcement endpoints; RSS and Google News are passed as NEWS. The generic classifier's ANNOUNCEMENT shortcut therefore needs careful call-site discipline, but this review did not establish an active secondary-media path incorrectly entering the official-announcement producer.
+- Scope: Catalyst Desk cached exchange URL verification only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes. AI Studio remains untouched and unsynced.
+- Status: implementation and focused regression coverage prepared on fix/catalyst-cache-url-authority; exact-head CI pending.

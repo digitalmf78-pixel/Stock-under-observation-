@@ -532,7 +532,14 @@ function resolveCachedNewsSourceVerification(
 
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') return undefined;
+    // Exchange verification is only valid for the canonical HTTPS authority:
+    // reject userinfo and non-default ports even when the hostname looks official.
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      parsed.port
+    ) return undefined;
     const host = parsed.hostname.toLowerCase();
     const isBseHost = host === 'bseindia.com' || host.endsWith('.bseindia.com');
     const isNseHost = host === 'nseindia.com' || host.endsWith('.nseindia.com');
