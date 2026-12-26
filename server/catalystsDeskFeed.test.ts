@@ -35,6 +35,9 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(extractStrictIsoDate('not-a-date'), null);
   assert.equal(extractStrictIsoDate('2026-02-31'), null);
   assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00Z'), '2026-12-23T08:30:00.000Z');
+  assert.equal(extractPublishedAtDateTime('2026-12-23T14:00:00+05:30'), '2026-12-23T08:30:00.000Z');
+  assert.equal(extractPublishedAtDateTime('2026-12-23T08:30:00'), null);
+  assert.equal(extractPublishedAtDateTime('2026-12-23 08:30:00'), null);
   assert.equal(extractPublishedAtDateTime('2026-12-23'), null);
 
   assert.equal(isSafeHttpUrl('https://example.com/news'), 'https://example.com/news');
@@ -718,6 +721,21 @@ test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached f
               category: 'M_AND_A_CAPEX',
               url: 'https://example.com/infy',
             },
+            {
+              symbol: 'TIMECO',
+              headline: 'TimeCo reports quarterly results',
+              publishedAt: '2026-12-23 14:00:00',
+              publishedAtUtc: '2026-12-23T08:30:00Z',
+              source: 'Apps Script Catalyst Bridge',
+              category: 'EARNINGS',
+            },
+            {
+              symbol: 'OFFSETCO',
+              headline: 'OffsetCo announces a new contract',
+              publishedAt: '2026-12-23T14:00:00+05:30',
+              source: 'Apps Script Catalyst Bridge',
+              category: 'ORDER_WIN',
+            },
           ],
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -736,10 +754,12 @@ test('buildCatalystsDeskFeed keeps live bridge rows separate from local cached f
     });
 
     assert.equal(feed.freshness, 'MIXED_LIVE_EOD');
-    assert.equal(feed.items.length, 2);
+    assert.equal(feed.items.length, 4);
     assert.equal(feed.items.find((it) => it.symbol === 'INFY')?.freshness, 'LIVE');
     assert.equal(feed.items.find((it) => it.symbol === 'TCS')?.freshness, 'EOD_FALLBACK');
-    assert.match(feed.freshnessReason, /1 live rows/);
+    assert.equal(feed.items.find((it) => it.symbol === 'TIMECO')?.publishedAtDateTime, '2026-12-23T08:30:00.000Z');
+    assert.equal(feed.items.find((it) => it.symbol === 'OFFSETCO')?.publishedAtDateTime, '2026-12-23T08:30:00.000Z');
+    assert.match(feed.freshnessReason, /3 live rows/);
     assert.match(feed.freshnessReason, /1 local cached rows are marked EOD_FALLBACK/);
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
