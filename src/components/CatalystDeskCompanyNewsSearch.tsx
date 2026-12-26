@@ -241,6 +241,9 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                     <div className="rounded bg-slate-100 p-2 text-slate-700"><b>{summary.neutralCount}</b><div>Neutral</div></div>
                   </div>
                   <p className="mt-2 text-[11px] text-slate-600">{summary.reasonLine}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">
+                    Headline sentiment is not a price prediction. A universal Catalyst Strength score and historical trending baseline are not available in this feed.
+                  </p>
                 </div>
               )}
 
@@ -291,6 +294,15 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                           }`}>{sentiment}</span>
                           {item.kind === 'ANNOUNCEMENT' && (
                             <span className="rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-800">BSE ANNOUNCEMENT</span>
+                          )}
+                          {item.verificationStatus === 'OFFICIAL_FILING' && (
+                            <span className="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">OFFICIAL FILING</span>
+                          )}
+                          {item.verificationStatus === 'SECONDARY_MEDIA' && (
+                            <span className="rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">MEDIA REPORT</span>
+                          )}
+                          {item.verificationStatus === 'UNVERIFIED' && (
+                            <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">UNVERIFIED</span>
                           )}
                           {item.isRiskAlert && (
                             <span className="rounded bg-rose-50 px-2 py-0.5 font-bold text-rose-800">RISK ALERT</span>
