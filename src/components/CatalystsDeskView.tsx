@@ -732,7 +732,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
       )}
       {data?.hasMore && (
         <div className="flex justify-center">
-          <button type="button" onClick={() => void loadFeed(days, selectedType, data.items.length, true)} disabled={loading}
+          <button type="button" onClick={() => void loadFeed(7, selectedType, data.items.length, true)} disabled={loading}
             className="min-h-[38px] px-4 text-xs font-medium text-blue-700 bg-white border border-blue-200 rounded-md hover:bg-blue-50 disabled:opacity-50">
             {loading ? 'Loading more...' : `Load more (${Math.max(0, data.totalMatched - data.items.length)} remaining)`}
           </button>
