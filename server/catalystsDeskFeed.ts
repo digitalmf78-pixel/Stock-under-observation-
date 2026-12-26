@@ -877,14 +877,14 @@ export async function buildCatalystsDeskFeed(
       const headline = String(a.headline || '').trim();
       if (!sym || !headline) continue;
       const isBulkBlockCacheRow = String(a.source || '').trim().toUpperCase() === 'BULK_BLOCK_CACHE';
-      const dealSideMatch = /^(?:BULK|BLOCK)\\s+(BUY|SELL|UNVERIFIED)\\s*:/i.exec(headline);
-      const dealTypeMatch = /\\b(BULK|BLOCK)\\b/i.exec(headline);
-      const dealExchangeMatch = /\\b(NSE|BSE)\\s+(?:BULK|BLOCK)\\s+deal\\b/i.exec(
+      const dealSideMatch = /^(?:BULK|BLOCK)\s+(BUY|SELL|UNVERIFIED)\s*:/i.exec(headline);
+      const dealTypeMatch = /\b(BULK|BLOCK)\b/i.exec(headline);
+      const dealExchangeMatch = /\b(NSE|BSE)\s+(?:BULK|BLOCK)\s+deal\b/i.exec(
         typeof a.detail === 'string' ? a.detail : ''
       );
-      const dealClientMatch = /^(?:BULK|BLOCK)\\s+(?:BUY|SELL|UNVERIFIED)\\s*:\\s*(.*?)\\s+₹/i.exec(headline);
-      const dealValueMatch = /₹\\s*([\\d,]+(?:\\.\\d+)?)\\s*Cr\\b/i.exec(headline);
-      const dealTapeMatch = /\\(([\\d,]+)\\s*@\\s*([\\d,.]+)\\)/.exec(
+      const dealClientMatch = /^(?:BULK|BLOCK)\s+(?:BUY|SELL|UNVERIFIED)\s*:\s*(.*?)\s+₹/i.exec(headline);
+      const dealValueMatch = /₹\s*([\d,]+(?:\.\d+)?)\s*Cr\b/i.exec(headline);
+      const dealTapeMatch = /\(([\d,]+)\s*@\s*([\d,.]+)\)/.exec(
         typeof a.detail === 'string' ? a.detail : ''
       );
       candidates.push({
