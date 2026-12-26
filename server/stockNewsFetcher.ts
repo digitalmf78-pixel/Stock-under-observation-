@@ -573,8 +573,8 @@ async function fetchSymbolGoogleNewsRss(
     .trim();
   const query =
     cleanName && cleanName.toUpperCase() !== sym
-      ? `"${cleanName}" OR "${sym}" NSE stock share`
-      : `"${sym}" NSE BSE stock share`;
+      ? `"${cleanName}" OR "${sym}" NSE stock share when:7d`
+      : `"${sym}" NSE BSE stock share when:7d`;
   const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
     query
   )}&hl=en-IN&gl=IN&ceid=IN:en`;
