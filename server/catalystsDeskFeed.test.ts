@@ -1420,6 +1420,7 @@ test('offline announcement validator enforces strict UTC as-of and publication i
       { exchange: 'NSE', sourceUrl: 'https://www.nseindia.com:8443/filing.pdf' },
       { exchange: 'NSE', sourceUrl: 'https://www.bseindia.com/filing.pdf' },
       { exchange: 'BSE', sourceUrl: 'https://nsearchives.nseindia.com/filing.pdf' },
+      { exchange: 'NSE', sourceUrl: 'https://attacker.nseindia.in/filing.pdf' },
     ];
     for (const sourceCase of unsafeSourceCases) {
       const rejected = validate({}, sourceCase);
