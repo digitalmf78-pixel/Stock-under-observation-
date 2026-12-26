@@ -1015,10 +1015,10 @@ export async function buildCatalystsDeskFeed(
         ? 'LIVE'
         : cand.freshnessHint === 'CACHED_BRIDGE'
           ? 'CACHED_BRIDGE'
-          : bridgeResult.status === 'NETWORK_BLOCKED_502'
-            ? overallFreshness
-            : cand.freshnessHint === 'CACHED_STALE' || cand.freshnessHint === 'EOD_FALLBACK'
-              ? cand.freshnessHint
+          : cand.freshnessHint === 'CACHED_STALE' || cand.freshnessHint === 'EOD_FALLBACK'
+            ? cand.freshnessHint
+            : bridgeResult.status === 'NETWORK_BLOCKED_502'
+              ? overallFreshness
               : hasLiveBridge || hasCachedBridge
                 ? localFreshness
                 : overallFreshness;
