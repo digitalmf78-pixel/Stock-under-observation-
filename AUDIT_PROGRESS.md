@@ -4039,3 +4039,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Exact-head Verify exposed two regression failures: both Catalyst Desk and upstream market-announcement classifiers missed the wording “Company expects to receive LOA next month”. The word “expects” was not covered by the unconfirmed-award status matcher, so the headline could still be treated as bullish despite not being an issued/received award.
 - Extended both independent matchers to recognize “expects” / “expected” and the phrase “expects to receive” as unconfirmed LOA status. Existing explicit positive controls (bags/receives/secures/awards LOA) remain unchanged.
 - No scanner rules, scoring, T1/T2/T3, Delivery A/B, SL/risk, portfolio, paper trading, or Fundamentals changed. New exact-head CI required before merge.
+
+
+### Catalyst Desk Module 7 — exchange identity fields must agree (PR preparation)
+
+- Read-only audit found that cached market-announcement verification checked the source label and URL host, but ignored the explicit `exchange` field when a separate `source` value existed. A row with `exchange: NSE`, `source: BSE_FILING`, and an official BSE URL could therefore be labelled `EXCHANGE_VERIFIED` while the displayed exchange disagreed with its provenance.
+- Narrow remediation: require the source label to identify exactly one exchange; when an explicit exchange field is present, require it to agree with the source label; and require the HTTPS URL host to belong to that same exchange. Conflicting or ambiguous rows remain visible but are labelled `UNVERIFIED`. Legacy rows without an explicit exchange field continue to use the source label plus official URL check.
+- Regression coverage adds both NSE/BSE mismatch directions while retaining official NSE/BSE positive controls, spoofed-host, and missing-URL negative controls.
+- Scope: Catalyst Desk cached source-provenance labelling only. No news rows are removed; no classifier, duplicate/similar-news visibility, scanner selection, T1/T2/T3, Delivery A/B, scoring, SL/risk, portfolio, paper trading, Fundamentals, or Apps Script behavior changes. Google AI Studio is not modified.
+- Status: implementation and regression tests committed on `fix/catalyst-exchange-provenance-consistency`; exact-head CI pending. Do not sync Google AI Studio until PR merge and main SHA verification.

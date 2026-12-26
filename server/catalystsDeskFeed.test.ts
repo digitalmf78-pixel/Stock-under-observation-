@@ -1011,6 +1011,8 @@ test('market-announcement cache requires official exchange source URL before EXC
         { symbol: 'NSEOK', exchange: 'NSE', source: 'NSE_FILING', verified: true, url: 'https://www.nseindia.com/filing.pdf', headline: 'Official NSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
         { symbol: 'NSEBAD', exchange: 'NSE', source: 'NSE_FILING', verified: true, url: 'https://evil.example/filing.pdf', headline: 'Spoofed NSE source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
         { symbol: 'NOURL', exchange: 'BSE', source: 'BSE_FILING', verified: true, headline: 'Missing source URL', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'BSEMISMATCH', exchange: 'NSE', source: 'BSE_FILING', verified: true, url: 'https://www.bseindia.com/mismatch.pdf', headline: 'BSE source conflicts with NSE exchange field', publishedAtUtc: '2026-12-23T10:00:00Z' },
+        { symbol: 'NSEMISMATCH', exchange: 'BSE', source: 'NSE_FILING', verified: true, url: 'https://www.nseindia.com/mismatch.pdf', headline: 'NSE source conflicts with BSE exchange field', publishedAtUtc: '2026-12-23T10:00:00Z' },
       ],
     });
     const feed = await buildCatalystsDeskFeed({
@@ -1024,6 +1026,8 @@ test('market-announcement cache requires official exchange source URL before EXC
     assert.equal(verificationFor('Official NSE source URL'), 'EXCHANGE_VERIFIED');
     assert.equal(verificationFor('Spoofed NSE source URL'), 'UNVERIFIED');
     assert.equal(verificationFor('Missing source URL'), 'UNVERIFIED');
+    assert.equal(verificationFor('BSE source conflicts with NSE exchange field'), 'UNVERIFIED');
+    assert.equal(verificationFor('NSE source conflicts with BSE exchange field'), 'UNVERIFIED');
   } finally {
     clearCatalystBridgeCacheForTests();
     fs.rmSync(rootDir, { recursive: true, force: true });

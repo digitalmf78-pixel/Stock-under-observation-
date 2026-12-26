@@ -465,6 +465,15 @@ function resolveCachedNewsSourceVerification(
   // Never upgrade an explicit non-official/unverified status.
   if (status && status !== 'OFFICIAL_FILING') return undefined;
 
+  // The source label, explicit exchange field (when present), and URL host
+  // must all identify the same exchange. Do not let one field override another.
+  const claimsBse = source.includes('BSE');
+  const claimsNse = source.includes('NSE');
+  if (claimsBse === claimsNse) return undefined;
+  const sourceExchange = claimsBse ? 'BSE' : 'NSE';
+  const declaredExchange = String(item.exchange || '').trim().toUpperCase();
+  if (declaredExchange && declaredExchange !== sourceExchange) return undefined;
+
   const rawUrl = typeof item.url === 'string' ? item.url.trim() : '';
   if (!rawUrl) return undefined;
 
@@ -474,8 +483,8 @@ function resolveCachedNewsSourceVerification(
     const host = parsed.hostname.toLowerCase();
     const isBseHost = host === 'bseindia.com' || host.endsWith('.bseindia.com');
     const isNseHost = host === 'nseindia.com' || host.endsWith('.nseindia.com');
-    if (source.includes('BSE') && isBseHost) return 'EXCHANGE_VERIFIED';
-    if (source.includes('NSE') && isNseHost) return 'EXCHANGE_VERIFIED';
+    if (sourceExchange === 'BSE' && isBseHost) return 'EXCHANGE_VERIFIED';
+    if (sourceExchange === 'NSE' && isNseHost) return 'EXCHANGE_VERIFIED';
   } catch {
     return undefined;
   }
@@ -801,6 +810,7 @@ export async function buildCatalystsDeskFeed(
           ? resolveCachedNewsSourceVerification({
               kind: 'ANNOUNCEMENT',
               source: typeof a.source === 'string' ? a.source : String(a.exchange || ''),
+              exchange: typeof a.exchange === 'string' ? a.exchange : '',
               url: typeof a.url === 'string'
                 ? a.url
                 : typeof a.attachmentUrl === 'string'
