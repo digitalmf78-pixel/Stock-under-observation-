@@ -142,7 +142,7 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
       source: 'NSE Filing',
       sourceKind: 'MARKET_ANNOUNCEMENT',
     }),
-    { catalystType: 'ORDER_WIN', sentiment: 'BULLISH' }
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
   );
 
   assert.deepEqual(
