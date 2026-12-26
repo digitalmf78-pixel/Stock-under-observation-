@@ -4200,6 +4200,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Scope: source-verification provenance and display contract only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes.
 - Status: read-only audit complete; no remediation required on the evidence reviewed. Continue with the next Catalyst Desk audit area.
 
+## Catalyst Desk Module 18 — outbound source-link and offline announcement authority (PRs #181 and #182 merged, 2026-12-26)
+- PR #181 hardened user-openable Catalyst Desk source links: HTTPS only, no embedded credentials, and no non-default ports. UI opens links with target=_blank and rel=noopener noreferrer. Main merge SHA: 3def2e910edca52f4973b333e780a5fbd763acec; post-merge CI run 51929008193 passed Verify and Module 12 Frozen Replay.
+- PR #182 closed two offline-validator defects: declared NSE/BSE exchange must match the official exchange URL authority (including the supported NSE archive domain), and malformed non-object rows are rejected individually without aborting valid siblings. It also reconciled the stale Module 15 PIT ledger note with PR #177's strict UTC snapshot/as-of contract.
+- PR #182 main merge SHA: 431f5132160be0e15ab1a15c1ecbb537014493ed. Exact-head CI run 51929839873 passed Verify and Frozen Replay; main was verified identical to the merge SHA. Post-merge main CI run 51930389294 passed Verify and Module 12 Frozen Replay.
+- Scope: Catalyst Desk outbound source links and offline announcement source authority/input resilience only. No scanner rules, scoring, T1/T2/T3, Delivery A/B, risk, paper trading, Fundamentals, Apps Script, or Google AI Studio changes.
+- Status: CLOSED — both PRs merged; exact-head and post-merge Verify + Frozen Replay checks passed.
+
 ## Catalyst Desk Module 19 — publication-time PIT, IST calendar, chronological ordering, and NSE archive provenance (PR preparation, 2026-12-26)
 - Deep audit confirmed the Desk's Indian-calendar as-of date was compared against the first ten characters of UTC publication timestamps. For UTC instants crossing midnight in IST, the item's effective exchange-calendar date could be one day later than the stored date.
 - The PIT guard checked only the calendar date, so an item published later on the same Indian day than the feed evaluation clock could pass. The feed already retained normalized publication instants for display but did not use them for PIT rejection.
