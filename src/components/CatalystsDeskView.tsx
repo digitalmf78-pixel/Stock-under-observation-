@@ -754,6 +754,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         </div>
       )}
 
+      <CatalystDeskNewsGroupingPanel
+        groupSummary={data?.groupSummary}
+        days={days}
+        onSelectSymbol={onSelectSymbol}
+      />
       <CatalystDeskCompanyNewsSearch />
     </div>
   );
