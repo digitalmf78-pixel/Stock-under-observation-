@@ -6,6 +6,7 @@ import {
   Search,
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { matchesCatalystDeskSearch } from '../utils/catalystDeskSearch';
 
 type CatalystDeskType =
   | 'ORDER_WIN'
@@ -268,14 +269,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
     if (!data) return [];
     const q = searchQuery.trim().toLowerCase();
     if (!q) return data.items;
-    return data.items.filter(
-      (it) =>
-        it.symbol.toLowerCase().includes(q) ||
-        (it.companyName && it.companyName.toLowerCase().includes(q)) ||
-        it.headline.toLowerCase().includes(q) ||
-        (it.detail && it.detail.toLowerCase().includes(q)) ||
-        it.source.toLowerCase().includes(q)
-    );
+    return data.items.filter((it) => matchesCatalystDeskSearch(it, q));
   }, [data, searchQuery]);
 
   const freshnessMeta = data
