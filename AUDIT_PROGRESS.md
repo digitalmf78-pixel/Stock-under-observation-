@@ -4093,3 +4093,5 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression test: neutral routine board-meeting headline plus `categoryHint: ORDER_WIN` from `BRIDGE_FEED` remains `ANNOUNCEMENT / NEUTRAL`.
 - Scope: Catalyst Desk order-win classification evidence only. No scanner rules, selection, T1/T2/T3, Delivery A/B, scoring, risk/SL, portfolio, paper trading, or Fundamentals changes. No news rows are hidden; Apps Script and Google AI Studio remain untouched.
 - Status: source and regression test committed on `fix/catalyst-order-win-hint-evidence`; exact-head CI pending.
+
+- CI-preparation review found a related fallback path: after ignoring the unsupported category hint, a simultaneous upstream `sentimentHint: BULLISH` could still promote the same row to `NEWS_POS`. The guard now explicitly returns `ANNOUNCEMENT / NEUTRAL` for `categoryHint: ORDER_WIN` unless headline/detail contains explicit award-action evidence, and the regression fixture supplies both bullish hints to verify fail-closed behavior.
