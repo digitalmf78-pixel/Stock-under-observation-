@@ -77,7 +77,7 @@ function parseDateToken(token: string): string {
     const candidate = month ? monthFirst[3] + '-' + month + '-' + day : '';
     return isValidIsoDate(candidate) ? candidate : '';
   }
-  const dayFirstFullMonth = /^(\\d{1,2})\\s+(January|February|March|April|May|June|July|August|September|October|November|December),?\\s+(\\d{4})$/i.exec(value);
+  const dayFirstFullMonth = /^(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December),?\s+(\d{4})$/i.exec(value);
   if (dayFirstFullMonth) {
     const month = MONTHS[dayFirstFullMonth[2].toUpperCase()];
     const candidate = month ? dayFirstFullMonth[3] + '-' + month + '-' + dayFirstFullMonth[1].padStart(2, '0') : '';
@@ -113,7 +113,7 @@ export function extractExplicitEventDate(text: string): string {
       const at = match.index ?? -1;
       if (at < anchorAt || at - anchorAt > 220) return false;
       const priorContext = value.slice(Math.max(anchorAt, at - 45), at);
-      return !/\\b(?:quarter|period|financial year|year)\\s+ended\\b/i.test(priorContext);
+      return !/\b(?:quarter|period|financial year|year)\s+ended\b/i.test(priorContext);
     });
     if (after) {
       const parsed = parseDateToken(after[0]);

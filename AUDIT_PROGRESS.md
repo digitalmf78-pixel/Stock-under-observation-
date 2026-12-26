@@ -4340,3 +4340,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - No scanner selection/scoring/risk rules, T1/T2/T3, Delivery A/B, News provider coverage, dedup semantics, trading formulas, paper trading, portfolio limits, or Fundamental metrics were changed.
 - Detailed audit: audits/catalyst-upcoming-events-deep-audit-2026-12-26.md.
 - Status: IMPLEMENTATION IN PROGRESS — exact-head CI and post-merge verification pending.
+
+
+### Catalyst Upcoming Events — CI-discovered date parser defect (2026-12-26)
+
+- Latest exact-head full Verify run 51977025944 found one regression failure in server/officialEventCalendar.test.ts: Record Date: 30 December 2026 was rejected.
+- Root cause confirmed in server/officialEventCalendar.ts: the day-first full-month date regex and financial-period context guard contained doubled backslashes, so they matched literal backslashes rather than digits/word boundaries.
+- Corrected both regexes. This is a parser correctness fix only; it does not change event coverage, scanner rules, source policy, or date windows.
+- Frozen Replay, focused indicator tests, focused dashboard refresh tests and both independent builds passed on the prior exact head. Full Verify must be rerun after this fix.
