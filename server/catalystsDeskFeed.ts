@@ -396,6 +396,13 @@ export function classifyCatalystCandidate(
     return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
   }
 
+  // An upstream ORDER_WIN label is not enough to establish a confirmed award.
+  // Neutralize both category and sentiment hints unless the headline itself
+  // contains explicit award-action evidence.
+  if (catHint === 'ORDER_WIN' && !ORDER_WIN_RE.test(combinedText)) {
+    return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
+  }
+
   // A pending/expected/awaited LOA is not a confirmed award, even if an
   // upstream cache incorrectly supplies categoryHint=ORDER_WIN.
   if (UNCONFIRMED_AWARD_STATUS_RE.test(combinedText) && !ORDER_WIN_RE.test(combinedText)) {
