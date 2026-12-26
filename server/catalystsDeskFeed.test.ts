@@ -1413,6 +1413,41 @@ test('offline announcement validator enforces strict UTC as-of and publication i
     assert.equal(futurePublication.status, 'VALID');
     assert.equal(futurePublication.acceptedFilings, 0);
     assert.equal(futurePublication.rejectedPit, 1);
+    // Source authority must match the declared exchange and cannot hide a
+    // different authority behind URL credentials or a non-standard port.
+    const unsafeSourceCases = [
+      { exchange: 'NSE', sourceUrl: 'https://user:pass@www.nseindia.com/filing.pdf' },
+      { exchange: 'NSE', sourceUrl: 'https://www.nseindia.com:8443/filing.pdf' },
+      { exchange: 'NSE', sourceUrl: 'https://www.bseindia.com/filing.pdf' },
+      { exchange: 'BSE', sourceUrl: 'https://nsearchives.nseindia.com/filing.pdf' },
+      { exchange: 'NSE', sourceUrl: 'https://attacker.nseindia.in/filing.pdf' },
+    ];
+    for (const sourceCase of unsafeSourceCases) {
+      const rejected = validate({}, sourceCase);
+      assert.equal(rejected.status, 'VALID');
+      assert.equal(rejected.acceptedFilings, 0);
+      assert.equal(rejected.rejectedUnsafeSource, 1);
+    }
+    const explicitDefaultPort = validate({}, {
+      sourceUrl: 'https://www.nseindia.com:443/filing.pdf',
+    });
+    assert.equal(explicitDefaultPort.acceptedFilings, 1);
+    const malformedRows = [
+      null,
+      'not-an-object',
+      42,
+      baseRow,
+    ];
+    writeJson(filePath, {
+      schemaVersion: 'v1.0',
+      asOfUtc: '2026-12-23T23:59:59Z',
+      rows: malformedRows,
+      sha256: crypto.createHash('sha256').update(JSON.stringify(malformedRows)).digest('hex'),
+    });
+    const malformedRowResult = validateOfflineAnnouncementsImport(filePath, { nowMs });
+    assert.equal(malformedRowResult.status, 'VALID');
+    assert.equal(malformedRowResult.acceptedFilings, 1);
+    assert.equal(malformedRowResult.rejectedMissingFields, 3);
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
