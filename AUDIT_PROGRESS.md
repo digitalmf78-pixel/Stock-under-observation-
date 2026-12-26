@@ -4095,3 +4095,10 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Status: source and regression test committed on `fix/catalyst-order-win-hint-evidence`; exact-head CI pending.
 
 - CI-preparation review found a related fallback path: after ignoring the unsupported category hint, a simultaneous upstream `sentimentHint: BULLISH` could still promote the same row to `NEWS_POS`. The guard now explicitly returns `ANNOUNCEMENT / NEUTRAL` for `categoryHint: ORDER_WIN` unless headline/detail contains explicit award-action evidence, and the regression fixture supplies both bullish hints to verify fail-closed behavior.
+
+
+## Catalyst Desk Module 10 — PR #169 CI regression correction (2026-12-26)
+- Exact-head CI for PR #169 initially failed 2 assertions in `server/catalystsDeskFeed.test.ts`; Typecheck, Lint, Frozen Replay, Independent Build, and Focused Indicator Tests passed.
+- Failure 1: legacy fixture `Company says order is not cancelled and remains active` carried only `categoryHint: ORDER_WIN` and expected bullish. Under the new evidence-first rule, non-cancellation is not evidence of a new award; corrected expected result to `ANNOUNCEMENT / NEUTRAL`. Explicit positive control `Company wins major order; no cancellation...` remains bullish.
+- Failure 2: explicit positive wording `Company wins a new contract worth Rs 100 crore` was not covered by the existing win-action regex. Extended explicit `wins / bags / bagged` action patterns to include `contract`, retaining the bounded action requirement.
+- Re-run all exact-head CI checks before merge. No scanner logic, thresholds, or selection rules changed; Apps Script and AI Studio remain untouched.
