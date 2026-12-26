@@ -11,7 +11,7 @@ import { StockSymbolSearchInput } from './StockSymbolSearchInput';
 function formatNewsDate(item: StockLiveNewsItem): string {
   if (!item.publishedAt) return item.dateIso || 'Date unavailable';
   // Stock news dates may be date-only. Never let Date('YYYY-MM-DD') invent 05:30 IST.
-  if (!/T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$/i.test(item.publishedAt)) {
+  if (!/T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/i.test(item.publishedAt)) {
     return `${item.dateIso || item.publishedAt} · time unavailable`;
   }
   const date = new Date(item.publishedAt);
