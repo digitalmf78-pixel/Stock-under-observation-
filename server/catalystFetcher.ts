@@ -1722,8 +1722,9 @@ export async function fetchBseCorporateAnnouncements(
   deps?: { fetchFn?: typeof fetch; scripCode?: string; now?: Date }
 ): Promise<BseCorporateAnnouncementFetchResult> {
   const sym = symbol.trim().toUpperCase();
-  const lookup = deps && Object.prototype.hasOwnProperty.call(deps, 'scripCode')
-    ? { scripCode: deps.scripCode ?? '', status: deps.scripCode ? 'FOUND' as const : 'NOT_FOUND' as const }
+  const suppliedScripCode = typeof deps?.scripCode === 'string' ? deps.scripCode.trim() : null;
+  const lookup = suppliedScripCode !== null
+    ? { scripCode: suppliedScripCode, status: suppliedScripCode ? 'FOUND' as const : 'NOT_FOUND' as const }
     : await resolveBseScripCode(sym, deps?.fetchFn ?? fetch);
   const scripCode = lookup.scripCode;
   if (!scripCode) {
