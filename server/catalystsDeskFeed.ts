@@ -356,7 +356,9 @@ export function selectBridgePublishedAtRaw(item: Record<string, unknown>): strin
   const candidates = [item.publishedAtUtc, item.publishedAt, item.date]
     .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
     .map((value) => value.trim());
-  const explicit = candidates.find(hasExplicitBridgeTimezone);
+  const explicit = candidates.find(
+    (candidate) => hasExplicitBridgeTimezone(candidate) && extractStrictIsoDate(candidate) !== null
+  );
   if (explicit) return explicit;
   for (const candidate of candidates) {
     const dateOnly = extractBridgeDateOnly(candidate);
