@@ -153,6 +153,7 @@ export interface RawCatalystCandidate {
   quantity?: number | null;
   tradePrice?: number | null;
   categoryHint?: string | null;
+  newsGroupTypeHint?: CatalystDeskNewsGroupType | null;
   sentimentHint?: string | null;
   freshnessHint?: CatalystDeskFreshness;
 }
@@ -845,7 +846,7 @@ function resolveNewsGroupType(candidate: RawCatalystCandidate): CatalystDeskNews
   }
   if (
     candidate.sourceKind === 'NEWS_CACHE' &&
-    (String(candidate.categoryHint || '').toUpperCase() === 'ANNOUNCEMENT' ||
+    (candidate.newsGroupTypeHint === 'ANNOUNCEMENT' ||
       candidate.sourceVerificationHint === 'EXCHANGE_VERIFIED')
   ) {
     return 'ANNOUNCEMENT';
