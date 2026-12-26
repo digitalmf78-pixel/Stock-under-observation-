@@ -136,6 +136,14 @@ export function validateOfflineAnnouncementsImport(
   let duplicateCount = 0;
 
   for (const row of rows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      rejectedMissingFields++;
+      if (sampleRejected.length < 5) {
+        sampleRejected.push({ row, reason: 'MISSING_REQUIRED_FIELDS: Announcement row must be an object' });
+      }
+      continue;
+    }
+
     const filingId = typeof row.filingId === 'string' ? row.filingId.trim() : '';
     const exchange = typeof row.exchange === 'string' ? row.exchange.trim().toUpperCase() : '';
     const symbol = typeof row.symbol === 'string' ? row.symbol.trim().toUpperCase() : '';
