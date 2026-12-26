@@ -82,7 +82,7 @@ function makeNewsItem(id: string, headline: string, publishedAt = fetchedAtUtc):
     kind: 'NEWS',
     isRiskAlert: false,
     classification: 'NEUTRAL',
-    verificationStatus: 'MEDIA_REPORT',
+    verificationStatus: 'SECONDARY_MEDIA',
     negatedRiskCleared: false,
   } as StockLiveNewsItem;
 }
@@ -175,7 +175,13 @@ test('five stale RSS headlines do not suppress the targeted Google News fallback
   const root = makeWorkspace();
   const staleDate = new Date(fixedNow.getTime() - 20 * 24 * 60 * 60 * 1000).toISOString();
   const staleItems = Array.from({ length: 5 }, (_, index) => ({
-    title: `Reliance Industries old market update ${index}`,
+    title: [
+      'Reliance Industries opens a new solar manufacturing plant',
+      'Reliance Industries reports quarterly export growth',
+      'Reliance Industries announces retail expansion',
+      'Reliance Industries signs a long-term gas supply agreement',
+      'Reliance Industries launches a telecom network upgrade',
+    ][index],
     link: `https://example.com/old-${index}`,
     source: 'Moneycontrol',
     provider: 'Moneycontrol Latest RSS',
