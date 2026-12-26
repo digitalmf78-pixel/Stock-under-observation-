@@ -4065,3 +4065,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - PR #163 (Module 8 client attribution search) was merged to main at `8ed65eef078c450b1f77791ae4b7027c0fb1c379`; exact-head checks passed. Post-merge workflow run `51899885561` completed successfully: Verify (NSE security master validation, Typecheck, Lint, unit/regression tests, Build, production server runner) and Module 12 Frozen Replay all passed.
 - This entry supersedes the earlier “exact-head CI pending” status lines in the Module 7 and Module 8 entries above. Those lines describe the state at the time they were written, not the current state.
 - Google AI Studio has not been changed by this work. User sync remains a separate manual step; no sync action was performed.
+
+
+### Catalyst Desk Module 9 — preserve per-row cache freshness during Bridge outage (PR preparation)
+
+- Read-only audit found that when the external Catalyst Bridge returned HTTP 502, the per-item freshness resolver assigned the overall network-fallback status to every local row before checking that row's own cache freshness hint. This overrode the independent per-dataset freshness established earlier: an old local cache row could display only “NETWORK FALLBACK” instead of “STALE CACHE”, while a fresh EOD row was also indistinguishable from a stale row.
+- Narrow fix: preserve explicit per-row `CACHED_STALE` and `EOD_FALLBACK` labels before applying the overall 502 fallback label. The overall desk banner still reports the Bridge outage; the row label continues to report the local dataset's actual freshness. Bridge cache rows retain their own `CACHED_BRIDGE` status and no row is promoted to LIVE.
+- Regression test now simulates a 502 with one fresh NSE announcement cache row and one stale stock-news cache row; expected row labels are respectively `EOD_FALLBACK` and `CACHED_STALE`, while the overall response remains `NETWORK_BLOCKED_502_CACHED_FALLBACK`.
+- Scope: Catalyst Desk freshness labelling only. No scanner rules, selections, scoring, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changed.
+- Status: code and regression test committed on `fix/catalyst-row-freshness-on-bridge-outage`; exact-head CI pending.
