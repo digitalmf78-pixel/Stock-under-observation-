@@ -4165,3 +4165,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Separate open follow-up: validator still hard-codes `latestValidatedSession = 2026-12-23T23:59:59Z`, and missing `asOfUtc` defaults to the same date. The staging file also carries that date. This can reject later legitimate rows. Do not simply trust mutable `asOfUtc` or treat a row hash as source authenticity; design a bounded, explicit session/as-of contract and regression coverage before changing it.
 - Scope: offline Catalyst Desk staging acceptance and its PIT boundary only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes. AI Studio remains untouched and unsynced.
 - Status: validator-accepted-row bypass CLOSED and post-merge verified. Session-date/as-of contract remains OPEN; Module 15 is not fully closed.
+
+
+## Catalyst Desk Module 15 — strict offline announcement PIT timestamp contract (PR preparation, 2026-12-26)
+- Remediation requires an explicit strict UTC asOfUtc timestamp; missing, malformed, or future-UTC-calendar-date snapshot markers fail closed. A same-UTC-day end-of-day marker remains allowed for the existing EOD snapshot convention.
+- Each publishedAtUtc must also be a strict UTC instant and no later than both the supplied evaluation clock and the snapshot as-of instant. A mutable snapshot marker cannot legitimize a publication timestamp still in the future.
+- The feed passes its single deterministic nowMs into the validator, so PIT acceptance and local snapshot freshness use the same clock. The admin diagnostic path continues to use the validator real-time default.
+- Regression coverage includes same-day EOD marker acceptance, historical as-of cutoff, missing/malformed as-of, future as-of calendar date, malformed publication timestamp, and future publication instant.
+- Scope: Catalyst Desk offline-staging PIT validation only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk/SL, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changes. AI Studio remains untouched and unsynced.
+- Status: implementation and tests prepared on fix/catalyst-offline-pit-timestamps; exact-head CI pending.

@@ -24,7 +24,22 @@ export function isSafeAnnouncementUrl(urlStr: string): boolean {
   }
 }
 
-export function validateOfflineAnnouncementsImport(filePath: string = path.join(process.cwd(), 'data', 'staging', 'offline_announcements_import.json')) {
+export interface OfflineAnnouncementValidationOptions { nowMs?: number; }
+
+function parseStrictUtcTimestamp(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const timestamp = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(timestamp)) return null;
+  const parsed = Date.parse(timestamp);
+  if (!Number.isFinite(parsed)) return null;
+  if (new Date(parsed).toISOString().slice(0, 19) !== timestamp.slice(0, 19)) return null;
+  return parsed;
+}
+
+export function validateOfflineAnnouncementsImport(
+  filePath: string = path.join(process.cwd(), 'data', 'staging', 'offline_announcements_import.json'),
+  options: OfflineAnnouncementValidationOptions = {}
+) {
   const emptyResponse = {
     status: 'MISSING_OR_INVALID',
     schemaVersion: null as string | number | null,
@@ -79,11 +94,31 @@ export function validateOfflineAnnouncementsImport(filePath: string = path.join(
     return { ...emptyResponse, schemaVersion, sha256Valid: false };
   }
 
-  const asOfUtc = typeof parsed.asOfUtc === 'string' ? parsed.asOfUtc.trim() : '2026-12-23T23:59:59Z';
-  const latestValidatedSession = '2026-12-23T23:59:59Z';
-
+  const asOfUtc = typeof parsed.asOfUtc === 'string' ? parsed.asOfUtc.trim() : '';
+  const asOfMs = parseStrictUtcTimestamp(asOfUtc);
+  const nowMs = Number.isFinite(options.nowMs) ? Number(options.nowMs) : Date.now();
   const rows: OfflineAnnouncementRow[] = parsed.rows;
   const totalRows = rows.length;
+
+  // Allow a same-day end-of-day snapshot marker, but never a future UTC date.
+  // Each publication instant is independently bounded by the evaluation clock.
+  const nowUtcDate = new Date(nowMs).toISOString().slice(0, 10);
+  const asOfUtcDate = asOfMs === null ? null : new Date(asOfMs).toISOString().slice(0, 10);
+  if (asOfMs === null || asOfUtcDate! > nowUtcDate) {
+    return {
+      ...emptyResponse,
+      schemaVersion,
+      sha256Valid: true,
+      totalRows,
+      rejectedPit: totalRows,
+      sampleRejected: [{
+        row: null,
+        reason: asOfMs === null
+          ? 'PIT_REJECTED: asOfUtc is missing or is not a strict UTC timestamp'
+          : 'PIT_REJECTED: asOfUtc claims a future UTC calendar date',
+      }],
+    };
+  }
 
   let rejectedPit = 0;
   let rejectedMissingFields = 0;
@@ -128,7 +163,8 @@ export function validateOfflineAnnouncementsImport(filePath: string = path.join(
       continue;
     }
 
-    if (publishedAtUtc > asOfUtc || publishedAtUtc > latestValidatedSession) {
+    const publishedAtMs = parseStrictUtcTimestamp(publishedAtUtc);
+    if (publishedAtMs === null || publishedAtMs > nowMs || publishedAtMs > asOfMs) {
       rejectedPit++;
       if (sampleRejected.length < 5) {
         sampleRejected.push({ row, reason: 'PIT_REJECTED: publishedAtUtc is future-dated relative to active session' });

@@ -17,6 +17,7 @@ import {
   normalizeFilterType,
   normalizeWindowDays,
 } from './catalystsDeskFeed.ts';
+import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
 
 function writeJson(filePath: string, payload: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -1324,6 +1325,56 @@ test('offline announcement feed consumes only validator-accepted rows and keeps 
     assert.ok(offlineItems.some((item) => item.symbol === 'GOOD7'));
   } finally {
     clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+
+test('offline announcement validator enforces strict UTC as-of and publication instants', () => {
+  const rootDir = makeTmpWorkspace();
+  const filePath = path.join(rootDir, 'data/staging/offline_announcements_import.json');
+  const nowMs = Date.parse('2026-12-23T12:00:00Z');
+  const baseRow = {
+    filingId: 'PIT_1', exchange: 'NSE', symbol: 'PITCO',
+    headline: 'PIT test company announces a filing', category: 'GENERAL_CORP',
+    publishedAtUtc: '2026-12-23T09:30:00Z',
+    sourceUrl: 'https://www.nseindia.com/filings/pit-test.pdf',
+  };
+  const validate = (overrides: Record<string, unknown> = {}, rowOverrides: Record<string, unknown> = {}) => {
+    const rows = [{ ...baseRow, ...rowOverrides }];
+    writeJson(filePath, {
+      schemaVersion: 'v1.0', asOfUtc: '2026-12-23T23:59:59Z',
+      ...overrides, rows,
+      sha256: crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex'),
+    });
+    return validateOfflineAnnouncementsImport(filePath, { nowMs });
+  };
+  try {
+    const sameDayEod = validate();
+    assert.equal(sameDayEod.status, 'VALID');
+    assert.equal(sameDayEod.acceptedFilings, 1);
+    const historical = validate({ asOfUtc: '2026-12-22T23:59:59Z' });
+    assert.equal(historical.status, 'VALID');
+    assert.equal(historical.acceptedFilings, 0);
+    assert.equal(historical.rejectedPit, 1);
+    const missingAsOf = validate({ asOfUtc: undefined });
+    assert.equal(missingAsOf.status, 'MISSING_OR_INVALID');
+    assert.equal(missingAsOf.acceptedFilings, 0);
+    const malformedAsOf = validate({ asOfUtc: '2026-12-23' });
+    assert.equal(malformedAsOf.status, 'MISSING_OR_INVALID');
+    assert.equal(malformedAsOf.acceptedFilings, 0);
+    const futureAsOf = validate({ asOfUtc: '2026-12-24T23:59:59Z' });
+    assert.equal(futureAsOf.status, 'MISSING_OR_INVALID');
+    assert.equal(futureAsOf.acceptedFilings, 0);
+    const malformedPublication = validate({}, { publishedAtUtc: '2026-12-23' });
+    assert.equal(malformedPublication.status, 'VALID');
+    assert.equal(malformedPublication.acceptedFilings, 0);
+    assert.equal(malformedPublication.rejectedPit, 1);
+    const futurePublication = validate({}, { publishedAtUtc: '2026-12-23T12:00:01Z' });
+    assert.equal(futurePublication.status, 'VALID');
+    assert.equal(futurePublication.acceptedFilings, 0);
+    assert.equal(futurePublication.rejectedPit, 1);
+  } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });

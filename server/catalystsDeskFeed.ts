@@ -888,7 +888,7 @@ export async function buildCatalystsDeskFeed(
   // complete accepted set; never re-read rejected rows from the raw staging file.
   const offlinePath = path.join(rootDir, 'data', 'staging', 'offline_announcements_import.json');
   if (fs.existsSync(offlinePath)) {
-    const validated = validateOfflineAnnouncementsImport(offlinePath);
+    const validated = validateOfflineAnnouncementsImport(offlinePath, { nowMs });
     if (validated.status === 'VALID' && validated.sha256Valid === true) {
       const offlineFreshness = resolveLocalSnapshotFreshness(validated.asOfUtc, nowMs, true);
       for (const row of validated.acceptedRows) {
