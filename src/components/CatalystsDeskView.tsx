@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { matchesCatalystDeskSearch } from '../utils/catalystDeskSearch';
+import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
 
 type CatalystDeskType =
   | 'ORDER_WIN'
@@ -741,6 +742,8 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           </button>
         </div>
       )}
+
+      <CatalystDeskCompanyNewsSearch />
     </div>
   );
 };
