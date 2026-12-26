@@ -1965,7 +1965,11 @@ export async function createExpressApp(
     try {
       const screenerRows = nsePipeline.getAllScreenerRows();
       const scannerPassSymbols = new Set<string>();
+      const companyNameBySymbol = new Map<string, string>();
       for (const row of screenerRows) {
+        const symbol = String(row.symbol || '').trim().toUpperCase();
+        const companyName = String(row.companyName || '').trim();
+        if (symbol && companyName) companyNameBySymbol.set(symbol, companyName);
         if (row.swingTier === 'TIER_1_READY' || row.swingTier === 'TIER_2_ACCUMULATION') {
           const sym = String(row.symbol || '').trim().toUpperCase();
           if (sym) scannerPassSymbols.add(sym);
@@ -1981,6 +1985,7 @@ export async function createExpressApp(
         date: typeof req.query.date === 'string' ? req.query.date : undefined,
         newsType: typeof req.query.newsType === 'string' ? req.query.newsType : undefined,
         scannerPassSymbols,
+        companyNameBySymbol,
       });
       res.json(result);
     } catch (err) {

@@ -97,6 +97,8 @@ interface CatalystDeskResponse {
   asOfDate: string;
   windowDays: number;
   cutoffDate: string;
+  dealWindowDays: number;
+  dealCutoffDate: string;
   selectedType: CatalystDeskFilterType;
   freshness: CatalystDeskFreshness;
   freshnessReason: string;
@@ -229,13 +231,10 @@ const QUICK_FILTERS: Array<{
   },
 ];
 
-const DAY_OPTIONS = [7, 14, 30] as const;
-
 export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   onSelectSymbol,
   externalReloadSeq = 0,
 }) => {
-  const [days, setDays] = useState<number>(7);
   const [selectedType, setSelectedType] = useState<CatalystDeskFilterType>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [data, setData] = useState<CatalystDeskResponse | null>(null);
@@ -280,12 +279,12 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   );
 
   useEffect(() => {
-    void loadFeed(days, selectedType);
+    void loadFeed(7, selectedType);
     return () => {
       // Invalidate any in-flight request when filters change or the Desk unmounts.
       requestIdRef.current += 1;
     };
-  }, [days, selectedType, externalReloadSeq, loadFeed]);
+  }, [selectedType, externalReloadSeq, loadFeed]);
 
   const visibleItems = useMemo(() => {
     if (!data) return [];
@@ -321,29 +320,9 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div
-              className="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200"
-              role="group"
-              aria-label="Date window"
-            >
-              {DAY_OPTIONS.map((d) => (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDays(d)}
-                  className={`min-h-[34px] px-2.5 text-xs font-mono font-medium rounded transition-colors whitespace-nowrap ${
-                    days === d
-                      ? 'bg-white text-slate-900 border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {d}D
-                </button>
-              ))}
-            </div>
             <button
               type="button"
-              onClick={() => void loadFeed(days, selectedType)}
+              onClick={() => void loadFeed(7, selectedType)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
@@ -359,7 +338,10 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         {data && (
           <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 tabular-nums">
             <span>
-              Window: <strong className="text-slate-700">{data.cutoffDate}</strong> to{' '}
+              News 7D: <strong className="text-slate-700">{data.cutoffDate}</strong> to{' '}
+              <strong className="text-slate-700">{data.asOfDate}</strong>
+              <span aria-hidden="true">·</span>
+              Deals 30D: <strong className="text-slate-700">{data.dealCutoffDate}</strong> to{' '}
               <strong className="text-slate-700">{data.asOfDate}</strong>
             </span>
             <span aria-hidden="true">·</span>
@@ -452,7 +434,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => void loadFeed(days, selectedType)}
+            onClick={() => void loadFeed(7, selectedType)}
             className="font-semibold underline whitespace-nowrap shrink-0"
           >
             Retry
@@ -482,7 +464,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
             No matching news, filings, or deals in this window.
           </p>
           <p className="text-xs text-slate-500">
-            Try switching to 14D / 30D or clearing the catalyst type filter.
+            News आणि announcements साठी मागील 7 दिवस; Bulk/Block Deals साठी मागील 30 दिवस तपासले आहेत.
           </p>
           {(selectedType !== 'ALL' || searchQuery.trim()) && (
             <button
@@ -759,7 +741,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
 
       <CatalystDeskNewsGroupingPanel
         groupSummary={data?.groupSummary}
-        days={days}
+        days={7}
         onSelectSymbol={onSelectSymbol}
       />
       <CatalystDeskCompanyNewsSearch />

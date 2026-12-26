@@ -7,6 +7,7 @@ import { safeExternalHttpsUrl } from '../utils/safeExternalUrl';
 import { classifyCachedNewsAndCatalysts } from '../utils/newsCatalystSentiment';
 import type { StockSuggestionItem } from '../utils/stockSuggestions';
 import { StockSymbolSearchInput } from './StockSymbolSearchInput';
+import { filterStockNewsToLastSevenIstDates, countOfficialAnnouncementsInLastSevenIstDates } from '../utils/catalystDeskNewsWindow';
 
 function formatNewsDate(item: StockLiveNewsItem): string {
   if (!item.publishedAt) return item.dateIso || 'Date unavailable';
@@ -128,26 +129,22 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
     }
   }, [selected]);
 
-  const summary = useMemo(
-    () => data && data.items.length > 0 ? classifyCachedNewsAndCatalysts({ stockNews: data }) : null,
+  const sevenDayItems = useMemo(
+    () => data ? filterStockNewsToLastSevenIstDates(data.items, data.cacheDateIst) : [],
     [data]
+  );
+  const summary = useMemo(
+    () => data && sevenDayItems.length > 0 ? classifyCachedNewsAndCatalysts({ stockNews: { ...data, items: sevenDayItems } }) : null,
+    [data, sevenDayItems]
   );
   const todayCount = useMemo(
-    () => data?.items.filter((item) => item.dateStatus === 'VERIFIED' && item.ageDays === 0).length ?? 0,
-    [data]
+    () => data ? sevenDayItems.filter((item) => item.dateIso === data.cacheDateIst).length : 0,
+    [data, sevenDayItems]
   );
-  const sevenDayCount = useMemo(
-    () => data?.items.filter((item) =>
-      item.dateStatus === 'VERIFIED' &&
-      typeof item.ageDays === 'number' &&
-      item.ageDays >= 0 &&
-      item.ageDays <= 7
-    ).length ?? 0,
-    [data]
-  );
+  const sevenDayCount = sevenDayItems.length;
   const officialFilingCount = useMemo(
-    () => data?.items.filter((item) => item.verificationStatus === 'OFFICIAL_FILING').length ?? 0,
-    [data]
+    () => countOfficialAnnouncementsInLastSevenIstDates(sevenDayItems),
+    [sevenDayItems]
   );
 
   return (
@@ -230,12 +227,12 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                   <div className="text-lg font-bold tabular-nums text-slate-900">{sevenDayCount}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">BSE filings</div>
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Official Announcements</div>
                   <div className="text-lg font-bold tabular-nums text-slate-900">{officialFilingCount}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">All returned</div>
-                  <div className="text-lg font-bold tabular-nums text-slate-900">{data.items.length}</div>
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">7D items</div>
+                  <div className="text-lg font-bold tabular-nums text-slate-900">{sevenDayItems.length}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
                   <div className="text-[10px] uppercase tracking-wide text-slate-500">Coverage</div>
@@ -287,7 +284,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                 {data.providerUsed}
               </div>
 
-              {data.items.length === 0 && (
+              {sevenDayItems.length === 0 && (
                 <div className="rounded-md border border-slate-200 bg-white p-4 text-center text-xs text-slate-600">
                   {data.coverageComplete
                     ? 'सर्व आवश्यक sources तपासले. सध्या या कंपनीसाठी matching news उपलब्ध नाही.'
@@ -295,9 +292,9 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                 </div>
               )}
 
-              {data.items.length > 0 && (
+              {sevenDayItems.length > 0 && (
                 <div className="max-h-[620px] overflow-y-auto space-y-2 pr-1">
-                  {data.items.map((item, index) => {
+                  {sevenDayItems.map((item, index) => {
                     const safeUrl = safeExternalHttpsUrl(item.url);
                     const sentiment = sentimentLabel(item);
                     return (

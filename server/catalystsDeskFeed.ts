@@ -94,6 +94,8 @@ export interface CatalystDeskResponse {
   asOfDate: string;
   windowDays: number;
   cutoffDate: string;
+  dealWindowDays: number;
+  dealCutoffDate: string;
   selectedType: CatalystDeskFilterType;
   freshness: CatalystDeskFreshness;
   freshnessReason: string;
@@ -165,6 +167,7 @@ export interface BuildCatalystsFeedOptions {
   nowMs?: number;
   rootDir?: string;
   scannerPassSymbols?: ReadonlySet<string>;
+  companyNameBySymbol?: ReadonlyMap<string, string>;
   bridgeUrl?: string | null;
   fetchFn?: typeof fetch;
   maxReturnedItems?: number;
@@ -893,7 +896,9 @@ export async function buildCatalystsDeskFeed(
 ): Promise<CatalystDeskResponse> {
   const rootDir = options.rootDir ?? process.cwd();
   const nowMs = options.nowMs ?? Date.now();
-  const windowDays = normalizeWindowDays(options.days);
+  // Fixed mixed windows: 7 IST calendar dates for news/announcements and 30 for bulk/block deals.
+  const windowDays = 7;
+  const dealWindowDays = 30;
   const selectedType = normalizeFilterType(options.type);
   const maxReturnedItems = Math.max(20, Math.min(1000, Math.floor(options.maxReturnedItems ?? 400)));
   const requestedOffset = Number(options.offset ?? 0);
@@ -907,6 +912,7 @@ export async function buildCatalystsDeskFeed(
     extractStrictIsoDate(options.asOfDate) ??
     (isValidIsoCalendarDateFast(defaultTodayIso) ? defaultTodayIso : defaultTodayIso);
   const cutoffDate = subtractCalendarDaysIso(asOfDate, windowDays - 1);
+  const dealCutoffDate = subtractCalendarDaysIso(asOfDate, dealWindowDays - 1);
 
   const candidates: RawCatalystCandidate[] = [];
   let newsCacheItems = 0;
@@ -1221,7 +1227,8 @@ export async function buildCatalystsDeskFeed(
       pitExcludedCount++;
       continue;
     }
-    if (publishedAt < cutoffDate) {
+    const candidateCutoffDate = cand.sourceKind === 'BULK_BLOCK_DEAL' ? dealCutoffDate : cutoffDate;
+    if (publishedAt < candidateCutoffDate) {
       continue;
     }
     const dedupeKey = buildDedupeKey(symbol, publishedAt, headline);
@@ -1246,7 +1253,7 @@ export async function buildCatalystsDeskFeed(
     allItems.push({
       id: uniqueItemId,
       symbol,
-      companyName: cand.companyName ?? null,
+      companyName: cand.companyName ?? options.companyNameBySymbol?.get(symbol) ?? null,
       publishedAt,
       publishedAtDateTime,
       similarNews: false,
@@ -1372,6 +1379,8 @@ export async function buildCatalystsDeskFeed(
     asOfDate,
     windowDays,
     cutoffDate,
+    dealWindowDays,
+    dealCutoffDate,
     selectedType,
     freshness: overallFreshness,
     freshnessReason,
