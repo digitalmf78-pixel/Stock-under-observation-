@@ -8,6 +8,7 @@ import {
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { matchesCatalystDeskSearch } from '../utils/catalystDeskSearch';
 import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
+import { CatalystDeskNewsGroupingPanel } from './CatalystDeskNewsGroupingPanel';
 
 type CatalystDeskType =
   | 'ORDER_WIN'
@@ -17,6 +18,14 @@ type CatalystDeskType =
   | 'NEWS_POS'
   | 'NEWS_NEG'
   | 'ANNOUNCEMENT';
+
+type CatalystDeskNewsGroupType = 'BULK_DEAL' | 'BLOCK_DEAL' | 'ANNOUNCEMENT' | 'OTHER_NEWS';
+
+interface CatalystDeskGroupSummary {
+  byCompany: Array<{ symbol: string; companyName: string | null; count: number; latestPublishedAt: string }>;
+  byDate: Array<{ date: string; count: number }>;
+  byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
+}
 
 type CatalystDeskFilterType =
   | 'ALL'
@@ -68,6 +77,7 @@ interface CatalystDeskItem {
   exchange: string | null;
   url: string | null;
   catalystType: CatalystDeskType;
+  newsType: CatalystDeskNewsGroupType;
   sentiment: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
   freshness: CatalystDeskFreshness;
   scannerStatus: 'SCANNER_PASS' | 'NOT_IN_SCANNER';
@@ -115,6 +125,7 @@ interface CatalystDeskResponse {
     scannerPass: number;
     notInScanner: number;
   };
+  groupSummary: CatalystDeskGroupSummary;
   sources: {
     newsCacheItems: number;
     marketAnnouncementItems: number;
