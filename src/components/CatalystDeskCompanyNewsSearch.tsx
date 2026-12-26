@@ -72,8 +72,13 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
     if (!normalized) return;
     const currentRequest = ++requestId.current;
     setError(null);
-    if (forceRefresh) setRefreshing(true);
-    else setLoading(true);
+    if (forceRefresh) {
+      setLoading(false);
+      setRefreshing(true);
+    } else {
+      setRefreshing(false);
+      setLoading(true);
+    }
     try {
       const url = `/api/stock/${encodeURIComponent(normalized)}/news${forceRefresh ? '?refresh=1' : ''}`;
       // A forced refresh always uses authFetch. If no admin token exists it
@@ -109,6 +114,8 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
       setSelected(null);
       setData(null);
       setError(null);
+      setLoading(false);
+      setRefreshing(false);
       requestId.current++;
     }
   }, [selected]);
