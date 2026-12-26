@@ -145,7 +145,7 @@ export const CatalystDeskNewsGroupingPanel: React.FC<Props> = ({
         <div>
           <h3 className="text-sm font-bold text-slate-900">News Grouping Panel</h3>
           <p className="mt-1 text-[11px] text-slate-500">
-            Company, IST date आणि news type नुसार group. Sentiment किंवा scanner score मुळे कोणतीही बातमी लपवली जात नाही.
+            Company, IST date आणि news type नुसार group. Sentiment किंवा scanner score मुळे कोणतीही बातमी लपवली जात नाही. Groups उपलब्ध Catalyst Desk feed coverage वर आधारित आहेत; पूर्ण 30-day archive असल्याचा दावा नाही.
           </p>
         </div>
         <button
