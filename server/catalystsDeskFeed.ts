@@ -252,8 +252,11 @@ export function normalizeWindowDays(raw: unknown): number {
 export function extractPublishedAtDateTime(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const raw = value.trim();
-  // Do not invent a time for date-only exchange/cache records.
+  // A clock value without an explicit zone is ambiguous: Date.parse would
+  // interpret it in the server's local timezone, which may not match the source.
+  // Keep the date visible, but only display a clock time when its zone is explicit.
   if (!/[T ]\d{2}:\d{2}/.test(raw)) return null;
+  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)) return null;
   const parsed = Date.parse(raw);
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
@@ -656,11 +659,13 @@ async function fetchBridgeCandidates(params: {
       items.push({
         symbol,
         companyName: typeof e.companyName === 'string' ? e.companyName.trim() : null,
+        // Prefer the explicitly UTC field. The generic publishedAt field is
+        // only a fallback and may carry a source-local or otherwise ambiguous zone.
         publishedAtRaw:
-          typeof e.publishedAt === 'string'
-            ? e.publishedAt
-            : typeof e.publishedAtUtc === 'string'
-              ? e.publishedAtUtc
+          typeof e.publishedAtUtc === 'string'
+            ? e.publishedAtUtc
+            : typeof e.publishedAt === 'string'
+              ? e.publishedAt
               : typeof e.date === 'string'
                 ? e.date
                 : null,
