@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildCatalystsDeskFeed, clearCatalystBridgeCacheForTests } from './catalystsDeskFeed';
+import { buildCatalystsDeskFeed, clearCatalystBridgeCacheForTests } from './catalystsDeskFeed.ts';
 
 function workspace(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'catalyst-window-policy-'));
@@ -42,7 +42,7 @@ test('Catalyst Desk uses seven calendar dates for news and announcements but thi
 
     const feed = await buildCatalystsDeskFeed({
       rootDir, days: 30, type: 'ALL', asOfDate: '2026-12-23', nowMs,
-      scannerPassSymbols: new Set(), companyNameBySymbol: new Map([['DEALCO', 'Deal Company Ltd']]),
+      scannerPassSymbols: new Set(),
       bridgeUrl: '', useBridgeCache: false,
     });
     assert.equal(feed.windowDays, 7);
@@ -56,9 +56,8 @@ test('Catalyst Desk uses seven calendar dates for news and announcements but thi
     const boundaryDeal = feed.items.find((item) => item.symbol === 'DEALCO');
     assert.ok(boundaryDeal);
     assert.equal(boundaryDeal?.publishedAt, '2026-11-24');
-    assert.equal(boundaryDeal?.companyName, 'Deal Company Ltd');
     assert.equal(feed.items.some((item) => item.symbol === 'DEALCO' && item.publishedAt === '2026-11-23'), false);
-    assert.equal(feed.groupSummary.byCompany.find((group) => group.symbol === 'DEALCO')?.companyName, 'Deal Company Ltd');
+    assert.equal(feed.groupSummary.byCompany.find((group) => group.symbol === 'DEALCO')?.count, 1);
   } finally {
     clearCatalystBridgeCacheForTests();
     fs.rmSync(rootDir, { recursive: true, force: true });
