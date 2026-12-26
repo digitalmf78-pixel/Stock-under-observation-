@@ -1002,15 +1002,18 @@ export async function fetchBseMarketAnnouncements(
           if (!deps?.fetchJsonPage) bseJsonCooldownUntilMs = Date.now() + BSE_JSON_COOLDOWN_MS;
         } else {
           const items = [...parsed1.items];
-          if (parsed1.totalCount > items.length && items.length > 0) {
-            const p2 = await Promise.race([
-              callPage(2),
+          const pageSize = parsed1.items.length;
+          const pageCount = pageSize > 0 && parsed1.totalCount > pageSize
+            ? Math.min(50, Math.ceil(parsed1.totalCount / pageSize))
+            : 1;
+          for (let pageNo = 2; pageNo <= pageCount && items.length < parsed1.totalCount; pageNo += 1) {
+            const pagePayload = await Promise.race([
+              callPage(pageNo),
               new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
             ]);
-            const parsed2 = extractBseAnnouncementsPayload(p2);
-            if (parsed2 && !parsed2.emptyObject) {
-              items.push(...parsed2.items);
-            }
+            const parsedPage = extractBseAnnouncementsPayload(pagePayload);
+            if (!parsedPage || parsedPage.emptyObject || parsedPage.items.length === 0) break;
+            items.push(...parsedPage.items);
           }
           breaker.recordSuccess();
           return { status: 'OK', rawItems: items, error: null };
