@@ -36,7 +36,10 @@ function sentimentLabel(item: StockLiveNewsItem): string {
   return 'UNVERIFIED';
 }
 
-function providerStatusLabel(status: string, itemCount: number): string {
+function providerStatusLabel(status: string, itemCount: number, provider: string): string {
+  if (status === 'NOT_APPLICABLE' && provider === 'BSE Corporate Announcements') {
+    return 'No exact BSE symbol mapping';
+  }
   switch (status) {
     case 'SUCCESS_WITH_ITEMS': return `Checked · ${itemCount} matches`;
     case 'SUCCESS_EMPTY': return 'Checked · 0 matches';
@@ -222,7 +225,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                   <div className="text-lg font-bold tabular-nums text-slate-900">{sevenDayCount}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
-                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Official filings</div>
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">BSE filings</div>
                   <div className="text-lg font-bold tabular-nums text-slate-900">{officialFilingCount}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
@@ -266,7 +269,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                         className={`inline-flex items-center rounded border px-2 py-1 text-[10px] ${providerStatusClass(status.status)}`}
                       >
                         <b className="mr-1">{status.provider}:</b>
-                        {providerStatusLabel(status.status, status.itemCount)}
+                        {providerStatusLabel(status.status, status.itemCount, status.provider)}
                       </span>
                     ))}
                   </div>
