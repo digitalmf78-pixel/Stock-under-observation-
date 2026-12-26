@@ -204,3 +204,52 @@ test('a merged NSE/BSE event is retained as stale when either contributing sourc
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('cached filing links are revalidated against official HTTPS exchange hosts before returning to the UI', async () => {
+  const rootDir = makeTempDir();
+  try {
+    const researchDir = path.join(rootDir, 'data', 'research');
+    fs.mkdirSync(researchDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(researchDir, 'official_event_calendar_cache.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        asOfDate: '2026-12-26',
+        fetchedAtUtc: '2026-12-26T06:29:00.000Z',
+        status: 'OK',
+        sources: [
+          { name: 'NSE', status: 'OK', itemCount: 1 },
+          { name: 'BSE', status: 'OK', itemCount: 0 },
+          { name: 'RESULT_DATE_CACHE', status: 'CACHE', itemCount: 0 },
+        ],
+        items: [{
+          id: 'evt-unsafe-link',
+          symbol: 'INFY',
+          companyName: 'Infosys Limited',
+          eventDate: '2026-12-29',
+          eventType: 'RESULTS',
+          headline: 'Official results date',
+          detail: null,
+          source: 'NSE Official Filing',
+          sources: ['NSE Official Filing'],
+          sourceUrl: 'javascript:alert(1)',
+          publishedDate: '2026-12-26',
+          verifiedAtUtc: null,
+          stale: false,
+        }],
+      })
+    );
+
+    const response = await getOfficialUpcomingEventCalendar({
+      rows: [makeRow('INFY', 'Infosys Limited')],
+      fundamentalsBySymbol: new Map(),
+      rootDir,
+      deps: { now: () => new Date('2026-12-26T06:30:00.000Z') },
+    });
+    assert.equal(response.total, 1);
+    assert.equal(response.items[0].sourceUrl, null);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

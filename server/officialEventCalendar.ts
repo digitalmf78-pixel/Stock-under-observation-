@@ -332,9 +332,14 @@ function filterResponse(
   stored: StoredCalendar,
   symbol?: string
 ): OfficialEventCalendarResponse {
-  const items = stored.items.filter((item) =>
-    !symbol || item.symbol?.toUpperCase() === symbol.toUpperCase()
-  );
+  const items = stored.items
+    .filter((item) => !symbol || item.symbol?.toUpperCase() === symbol.toUpperCase())
+    .map((item) => ({
+      ...item,
+      sourceUrl: item.sourceUrl
+        ? (safeOfficialExchangeUrl(item.sourceUrl, 'NSE') || safeOfficialExchangeUrl(item.sourceUrl, 'BSE'))
+        : null,
+    }));
   return {
     asOfDate: stored.asOfDate,
     windowStartDate: shiftIsoDate(stored.asOfDate, 1),
