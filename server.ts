@@ -1977,6 +1977,9 @@ export async function createExpressApp(
         days: daysParam,
         type: typeParam,
         offset: typeof req.query.offset === 'string' ? Number(req.query.offset) : undefined,
+        symbol: typeof req.query.symbol === 'string' ? req.query.symbol : undefined,
+        date: typeof req.query.date === 'string' ? req.query.date : undefined,
+        newsType: typeof req.query.newsType === 'string' ? req.query.newsType : undefined,
         scannerPassSymbols,
       });
       res.json(result);
