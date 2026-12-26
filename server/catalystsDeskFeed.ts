@@ -289,8 +289,9 @@ export function normalizeWindowDays(raw: unknown): number {
 export function extractPublishedAtDateTime(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const raw = value.trim();
-  // Do not invent a time for date-only exchange/cache records.
+  // Do not invent a time for date-only records or infer a timezone from the server host.
   if (!/[T ]\d{2}:\d{2}/.test(raw)) return null;
+  if (!/(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(raw)) return null;
   const parsed = Date.parse(raw);
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
 }
@@ -305,11 +306,17 @@ export function extractStrictIsoDate(raw: unknown): string | null {
   if (!trimmed) return null;
   const isoMatch = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(trimmed);
   if (isoMatch) {
-    return isValidIsoCalendarDateFast(isoMatch[1]) ? isoMatch[1] : null;
+    if (!isValidIsoCalendarDateFast(isoMatch[1])) return null;
+    const instant = extractPublishedAtDateTime(trimmed);
+    if (!instant) return isoMatch[1];
+    const istCalendarMs = Date.parse(instant) + 330 * 60_000;
+    return new Date(istCalendarMs).toISOString().slice(0, 10);
   }
   const parsedMs = Date.parse(trimmed);
   if (!Number.isFinite(parsedMs)) return null;
-  const iso = new Date(parsedMs).toISOString().slice(0, 10);
+  const instant = extractPublishedAtDateTime(trimmed);
+  const resolvedMs = instant ? Date.parse(instant) + 330 * 60_000 : parsedMs;
+  const iso = new Date(resolvedMs).toISOString().slice(0, 10);
   return isValidIsoCalendarDateFast(iso) ? iso : null;
 }
 
@@ -544,7 +551,8 @@ function resolveCachedNewsSourceVerification(
     ) return undefined;
     const host = parsed.hostname.toLowerCase();
     const isBseHost = host === 'bseindia.com' || host.endsWith('.bseindia.com');
-    const isNseHost = host === 'nseindia.com' || host.endsWith('.nseindia.com');
+    const isNseArchiveHost = host === 'nsearchives.nseindia.in';
+    const isNseHost = host === 'nseindia.com' || host.endsWith('.nseindia.com') || isNseArchiveHost;
     if (sourceExchange === 'BSE' && isBseHost) return 'EXCHANGE_VERIFIED';
     if (sourceExchange === 'NSE' && isNseHost) return 'EXCHANGE_VERIFIED';
   } catch {
@@ -1046,8 +1054,14 @@ export async function buildCatalystsDeskFeed(
       continue;
     }
     const publishedAt = extractStrictIsoDate(cand.publishedAtRaw);
-    if (!publishedAt || publishedAt > asOfDate) {
-      // Fail-closed: exclude undated or future-dated items
+    const publishedAtDateTime = extractPublishedAtDateTime(cand.publishedAtRaw);
+    const publishedAtInstantMs = publishedAtDateTime ? Date.parse(publishedAtDateTime) : null;
+    if (
+      !publishedAt ||
+      publishedAt > asOfDate ||
+      (publishedAtInstantMs !== null && publishedAtInstantMs > nowMs)
+    ) {
+      // Fail-closed: exclude undated, future-calendar-date, and future-instant items.
       pitExcludedCount++;
       continue;
     }
@@ -1078,7 +1092,7 @@ export async function buildCatalystsDeskFeed(
       symbol,
       companyName: cand.companyName ?? null,
       publishedAt,
-      publishedAtDateTime: extractPublishedAtDateTime(cand.publishedAtRaw),
+      publishedAtDateTime,
       similarNews: false,
       headline,
       detail: cand.detail ?? null,
@@ -1126,7 +1140,8 @@ export async function buildCatalystsDeskFeed(
   }
   const similarNewsCount = allItems.filter((item) => item.similarNews).length;
 
-  // Sort newest-first (publishedAt desc), then prioritize high-signal catalyst types for same-day readability
+  // Sort newest-first by IST calendar date and, when supplied, the exact publication instant.
+  // Date-only records follow timestamped records for that same day; type priority is the final tie-breaker.
   const typePriority: Record<CatalystDeskType, number> = {
     ORDER_WIN: 1,
     FII_DII_BUY: 2,
@@ -1138,6 +1153,11 @@ export async function buildCatalystsDeskFeed(
   };
   allItems.sort((a, b) => {
     if (a.publishedAt !== b.publishedAt) return b.publishedAt.localeCompare(a.publishedAt);
+    const aTime = a.publishedAtDateTime ? Date.parse(a.publishedAtDateTime) : null;
+    const bTime = b.publishedAtDateTime ? Date.parse(b.publishedAtDateTime) : null;
+    if (aTime !== null && bTime !== null && aTime !== bTime) return bTime - aTime;
+    if (aTime !== null && bTime === null) return -1;
+    if (aTime === null && bTime !== null) return 1;
     const pDiff = typePriority[a.catalystType] - typePriority[b.catalystType];
     if (pDiff !== 0) return pDiff;
     return a.symbol.localeCompare(b.symbol);
