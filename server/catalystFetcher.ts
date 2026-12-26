@@ -140,7 +140,9 @@ function bulkBlockStorePath(): string {
 }
 
 function bseScripMapPath(): string {
-  return path.join(process.cwd(), 'data', 'research', 'bse_scrip_map.json');
+  // The legacy map may contain first-result fallbacks from older resolver
+  // versions. Start a clean map and persist only exact-symbol verified codes.
+  return path.join(process.cwd(), 'data', 'research', 'bse_scrip_map_exact_v2.json');
 }
 
 function isPlainRecord(val: unknown): val is Record<string, unknown> {
