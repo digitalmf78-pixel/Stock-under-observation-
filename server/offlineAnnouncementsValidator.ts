@@ -17,13 +17,12 @@ export function isSafeAnnouncementUrl(urlStr: string, exchange: 'NSE' | 'BSE'): 
     const u = new URL(urlStr);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
     const host = u.hostname.toLowerCase();
-    const isBseHost = host === 'bseindia.com' || host.endsWith('.bseindia.com');
-    const isNseHost =
-      host === 'nseindia.com' ||
-      host.endsWith('.nseindia.com') ||
-      host === 'nseindia.in' ||
-      host.endsWith('.nseindia.in');
-    return exchange === 'BSE' ? isBseHost : isNseHost;
+    const trustedHosts = exchange === 'BSE'
+      ? ['bseindia.com']
+      : ['nseindia.com', 'nsearchives.nseindia.in', 'nsearchives.nseindia.com'];
+    return trustedHosts.some((trustedHost) =>
+      host === trustedHost || host.endsWith('.' + trustedHost),
+    );
   } catch {
     return false;
   }
@@ -168,7 +167,7 @@ export function validateOfflineAnnouncementsImport(
       continue;
     }
 
-    if (!isSafeAnnouncementUrl(sourceUrl, exchange as 'NSE' | 'BSE')) {
+    if (!isSafeAnnouncementUrl(sourceUrl, exchange)) {
       rejectedUnsafeSource++;
       if (sampleRejected.length < 5) {
         sampleRejected.push({ row, reason: 'UNSAFE_SOURCE: sourceUrl does not match official exchange archive hosts' });
