@@ -407,19 +407,26 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           })}
         </div>
 
-        <div className="relative w-full md:w-72 shrink-0">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter loaded rows: symbol, headline, client..."
-            aria-label="Filter currently loaded Catalyst Desk rows"
-            className="w-full min-h-[38px] pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+        <div className="flex w-full md:w-auto min-w-0 items-start gap-2">
+          <div className="relative min-w-0 flex-1 md:w-72 md:flex-none">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter loaded rows: symbol, headline, client..."
+              aria-label="Filter currently loaded Catalyst Desk rows"
+              className="w-full min-h-[38px] pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+            />
+            <p className="mt-1 text-[10px] text-slate-500">
+              हा filter सध्या loaded feed rows वर लागू होतो. कोणत्याही NSE कंपनीच्या ताज्या बातम्यांसाठी खालील Company News Search वापर.
+            </p>
+          </div>
+          <CatalystDeskNewsGroupingPanel
+            groupSummary={data?.groupSummary}
+            days={7}
+            onSelectSymbol={onSelectSymbol}
           />
-          <p className="mt-1 text-[10px] text-slate-500">
-            हा filter सध्या loaded feed rows वर लागू होतो. कोणत्याही NSE कंपनीच्या ताज्या बातम्यांसाठी खालील Company News Search वापर.
-          </p>
         </div>
       </section>
 
@@ -740,11 +747,6 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         </div>
       )}
 
-      <CatalystDeskNewsGroupingPanel
-        groupSummary={data?.groupSummary}
-        days={7}
-        onSelectSymbol={onSelectSymbol}
-      />
       <UpcomingAnnouncementsPanel onSelectSymbol={onSelectSymbol} />
       <CatalystDeskCompanyNewsSearch />
     </div>
