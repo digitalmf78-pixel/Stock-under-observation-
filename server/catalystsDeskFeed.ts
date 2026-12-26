@@ -349,8 +349,10 @@ export function isSafeHttpUrl(urlStr: string | null | undefined): string | null 
   if (!trimmed) return null;
   try {
     const u = new URL(trimmed);
-    // Catalyst Desk links are user-openable source references; require encrypted transport.
-    if (u.protocol !== 'https:') return null;
+    // Catalyst Desk links are user-openable source references. Require HTTPS and
+    // the canonical authority form: no embedded credentials or non-default ports.
+    // URL normalizes the default HTTPS port (443) to an empty u.port.
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
     return u.toString();
   } catch {
     return null;
