@@ -570,16 +570,30 @@ test('buildCatalystsDeskFeed fails closed on HTTP 502 bridge outage and never ma
 
   try {
     writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
-      fetchedAtUtc: '2026-12-20T12:00:00Z',
+      fetchedAtUtc: '2026-12-23T11:00:00Z',
       items: [
         {
           symbol: 'TCS',
           exchange: 'NSE',
           source: 'NSE_FILING',
           headline: 'TCS announces dividend payout for shareholders',
-          publishedAtUtc: '2026-12-20T10:00:00Z',
+          publishedAtUtc: '2026-12-23T10:00:00Z',
         },
       ],
+    });
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        INFY: {
+          symbol: 'INFY',
+          fetchedAtUtc: '2026-12-20T11:00:00Z',
+          items: [{
+            headline: 'Infosys announces a new strategic partnership',
+            source: 'Moneycontrol',
+            dateIso: '2026-12-23',
+            url: 'https://example.com/infy',
+          }],
+        },
+      },
     });
 
     const mock502Fetch: typeof fetch = async () =>
@@ -598,8 +612,9 @@ test('buildCatalystsDeskFeed fails closed on HTTP 502 bridge outage and never ma
 
     assert.equal(res502.freshness, 'NETWORK_BLOCKED_502_CACHED_FALLBACK');
     assert.equal(res502.sources.bridgeStatus, 'NETWORK_BLOCKED_502');
-    assert.equal(res502.items.length, 1);
-    assert.equal(res502.items[0].freshness, 'NETWORK_BLOCKED_502_CACHED_FALLBACK');
+    assert.equal(res502.items.length, 2);
+    assert.equal(res502.items.find((item) => item.symbol === 'TCS')?.freshness, 'EOD_FALLBACK');
+    assert.equal(res502.items.find((item) => item.symbol === 'INFY')?.freshness, 'CACHED_STALE');
 
     // Without bridge and cache > 24h old -> CACHED_STALE (never LIVE)
     const resStale = await buildCatalystsDeskFeed({
