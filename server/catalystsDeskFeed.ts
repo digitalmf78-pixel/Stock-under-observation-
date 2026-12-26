@@ -321,6 +321,38 @@ export function extractPublishedAtDateTime(value: string | null | undefined): st
  * Extracts a strict YYYY-MM-DD calendar date from a date/ISO timestamp string.
  * Returns null if undated or invalid (fail-closed PIT guard).
  */
+function hasExplicitBridgeTimezone(value: string): boolean {
+  return /(?:Z|[+-]\d{2}:?\d{2}|GMT|UTC)$/i.test(value.trim());
+}
+
+function extractBridgeDateOnly(value: string): string | null {
+  const raw = value.trim();
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/.exec(raw);
+  if (iso && isValidIsoCalendarDateFast(iso[1])) return iso[1];
+  const dmy = /^(\d{2})[/-](\d{2})[/-](\d{4})(?:$|T|\s)/.exec(raw);
+  if (!dmy) return null;
+  const normalized = dmy[3] + '-' + dmy[2] + '-' + dmy[1];
+  return isValidIsoCalendarDateFast(normalized) ? normalized : null;
+}
+
+/**
+ * Bridge timestamps are not guaranteed to be in exchange-local time. Prefer
+ * the explicitly UTC field when it carries a zone; otherwise preserve only
+ * the calendar date and never invent a clock time.
+ */
+export function selectBridgePublishedAtRaw(item: Record<string, unknown>): string | null {
+  const candidates = [item.publishedAtUtc, item.publishedAt, item.date]
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+    .map((value) => value.trim());
+  const explicit = candidates.find(hasExplicitBridgeTimezone);
+  if (explicit) return explicit;
+  for (const candidate of candidates) {
+    const dateOnly = extractBridgeDateOnly(candidate);
+    if (dateOnly) return dateOnly;
+  }
+  return null;
+}
+
 export function extractStrictIsoDate(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -748,14 +780,7 @@ async function fetchBridgeCandidates(params: {
       items.push({
         symbol,
         companyName: typeof e.companyName === 'string' ? e.companyName.trim() : null,
-        publishedAtRaw:
-          typeof e.publishedAt === 'string'
-            ? e.publishedAt
-            : typeof e.publishedAtUtc === 'string'
-              ? e.publishedAtUtc
-              : typeof e.date === 'string'
-                ? e.date
-                : null,
+        publishedAtRaw: selectBridgePublishedAtRaw(e),
         headline,
         detail: typeof e.detail === 'string' ? e.detail.trim() : null,
         source: typeof e.source === 'string' && e.source.trim() ? e.source.trim() : 'Catalyst Bridge Feed',
