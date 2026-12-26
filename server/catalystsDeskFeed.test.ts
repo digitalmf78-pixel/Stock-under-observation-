@@ -1505,3 +1505,122 @@ test('offline announcement validator enforces strict UTC as-of and publication i
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+test('market announcement cache bulk/block rows are deal data, not bullish or bearish company news', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-24T12:00:00Z');
+
+  try {
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-24T11:00:00Z',
+      items: [
+        {
+          symbol: 'ORDINARYBUY',
+          companyName: 'Ordinary Buy Ltd',
+          exchange: 'BULK_BLOCK',
+          source: 'BULK_BLOCK_CACHE',
+          verified: true,
+          headline: 'BLOCK BUY: ALPHA TRADERS ₹10.5 Cr',
+          detail: 'NSE BLOCK deal (100000 @ 1050)',
+          category: 'M_AND_A_CAPEX',
+          sentiment: 'POSITIVE',
+          publishedAtUtc: '2026-12-24T10:00:00Z',
+        },
+        {
+          symbol: 'ORDINARYSELL',
+          companyName: 'Ordinary Sell Ltd',
+          exchange: 'BULK_BLOCK',
+          source: 'BULK_BLOCK_CACHE',
+          verified: true,
+          headline: 'BLOCK SELL: ALPHA TRADERS ₹10.5 Cr',
+          detail: 'NSE BLOCK deal (100000 @ 1050)',
+          category: 'M_AND_A_CAPEX',
+          sentiment: 'NEGATIVE',
+          publishedAtUtc: '2026-12-24T10:00:00Z',
+        },
+        {
+          symbol: 'INSTITUTIONALBUY',
+          companyName: 'Institutional Buy Ltd',
+          exchange: 'BULK_BLOCK',
+          source: 'BULK_BLOCK_CACHE',
+          verified: true,
+          headline: 'BULK BUY: SBI MUTUAL FUND ₹12.0 Cr',
+          detail: 'NSE BULK deal (200000 @ 600)',
+          category: 'M_AND_A_CAPEX',
+          sentiment: 'POSITIVE',
+          publishedAtUtc: '2026-12-24T10:00:00Z',
+        },
+        {
+          symbol: 'UNVERIFIEDSIDE',
+          companyName: 'Unverified Side Ltd',
+          exchange: 'BULK_BLOCK',
+          source: 'BULK_BLOCK_CACHE',
+          verified: false,
+          headline: 'BLOCK UNVERIFIED: BSE Block Window (Client/Side Undisclosed) ₹524.8 Cr',
+          detail: 'BSE BLOCK deal (3200000 @ 1640)',
+          category: 'M_AND_A_CAPEX',
+          sentiment: 'NEUTRAL',
+          publishedAtUtc: '2026-12-24T10:00:00Z',
+        },
+      ],
+    });
+
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-24',
+      nowMs,
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    const bySymbol = (symbol: string) => feed.items.find((item) => item.symbol === symbol);
+
+    for (const symbol of ['ORDINARYBUY', 'ORDINARYSELL', 'INSTITUTIONALBUY', 'UNVERIFIEDSIDE']) {
+      assert.equal(bySymbol(symbol)?.sourceKind, 'BULK_BLOCK_DEAL');
+      assert.equal(bySymbol(symbol)?.sourceVerification, 'DEAL_DATA');
+    }
+    assert.deepEqual(
+      { type: bySymbol('ORDINARYBUY')?.catalystType, sentiment: bySymbol('ORDINARYBUY')?.sentiment },
+      { type: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' }
+    );
+    assert.deepEqual(
+      { type: bySymbol('ORDINARYSELL')?.catalystType, sentiment: bySymbol('ORDINARYSELL')?.sentiment },
+      { type: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' }
+    );
+    assert.deepEqual(
+      { type: bySymbol('INSTITUTIONALBUY')?.catalystType, sentiment: bySymbol('INSTITUTIONALBUY')?.sentiment },
+      { type: 'FII_DII_BUY', sentiment: 'BULLISH' }
+    );
+    assert.deepEqual(
+      { type: bySymbol('UNVERIFIEDSIDE')?.catalystType, sentiment: bySymbol('UNVERIFIEDSIDE')?.sentiment },
+      { type: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' }
+    );
+    assert.equal(bySymbol('ORDINARYBUY')?.source, 'NSE BLOCK Deal');
+    assert.deepEqual(bySymbol('ORDINARYBUY')?.dealMeta, {
+      dealType: 'BLOCK',
+      buySell: 'BUY',
+      clientName: 'ALPHA TRADERS',
+      valueCr: 10.5,
+      quantity: 100000,
+      tradePrice: 1050,
+    });
+    assert.equal(bySymbol('UNVERIFIEDSIDE')?.exchange, 'BSE');
+
+    const bullish = await buildCatalystsDeskFeed({
+      rootDir, days: 7, type: 'BULLISH_NEWS', asOfDate: '2026-12-24', nowMs,
+      bridgeUrl: '', useBridgeCache: false,
+    });
+    assert.deepEqual(bullish.items.map((item) => item.symbol), ['INSTITUTIONALBUY']);
+
+    const bearish = await buildCatalystsDeskFeed({
+      rootDir, days: 7, type: 'BEARISH_NEWS', asOfDate: '2026-12-24', nowMs,
+      bridgeUrl: '', useBridgeCache: false,
+    });
+    assert.equal(bearish.items.length, 0);
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
