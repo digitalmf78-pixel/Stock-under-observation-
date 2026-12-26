@@ -4074,3 +4074,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression test now simulates a 502 with one fresh NSE announcement cache row and one stale stock-news cache row; expected row labels are respectively `EOD_FALLBACK` and `CACHED_STALE`, while the overall response remains `NETWORK_BLOCKED_502_CACHED_FALLBACK`.
 - Scope: Catalyst Desk freshness labelling only. No scanner rules, selections, scoring, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio changed.
 - Status: code and regression test committed on `fix/catalyst-row-freshness-on-bridge-outage`; exact-head CI pending.
+
+
+### Catalyst Desk Module 10 — publication timestamp timezone integrity (PR preparation)
+
+- Read-only review found extractPublishedAtDateTime() passed any clock-bearing string directly to Date.parse(). A timestamp such as 2026-12-23 08:30:00 has no timezone; Node may interpret it in the server timezone and the UI then formats the resulting instant as IST, creating a misleading publication time.
+- The Bridge adapter also preferred generic publishedAt over the explicitly UTC-named publishedAtUtc when both were present. This could discard the more reliable timestamp.
+- Narrow remediation on this branch: only expose a clock time when the source value carries an explicit Z or numeric UTC offset; date-only and zone-less values retain their calendar date but show “time unavailable”. For Bridge rows, prefer publishedAtUtc, then generic publishedAt, then date.
+- Regression coverage includes zone-less ISO/space-separated timestamps (no displayed time), explicit UTC, explicit +05:30 offset, and Bridge payloads containing both generic and UTC fields.
+- Source-contract limitation: the external Apps Script Code.gs is not stored in this repository, and the checked-in integration note does not define the timezone convention for generic publishedAt. Therefore this change does not assume that unzoned values are IST or UTC; it avoids rendering an unverified clock time.
+- Scope: Catalyst Desk publication-time display and Bridge timestamp-field precedence only. Calendar-date/PIT filtering, source rows, similar-news visibility, sentiment, scanner selection/scoring, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, and Google AI Studio are not changed.
+- Status: source and regression tests committed on fix/catalyst-explicit-timezone-display; exact-head CI pending.
