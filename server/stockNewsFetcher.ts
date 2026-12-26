@@ -296,7 +296,7 @@ export interface SharedRssFetchResult {
   fetchedAtUtc: string;
 }
 
-type SharedRssParsedItem = {
+export type SharedRssParsedItem = {
   title?: string;
   link?: string;
   isoDate?: string;
