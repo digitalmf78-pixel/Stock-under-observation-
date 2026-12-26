@@ -8,6 +8,7 @@ describe('T1/T2 snapshot persistence safety', () => {
     const entry = { symbol: 'TEST' } as never;
     const safeEntry = { symbol: 'SAFE' } as never;
     const store = {
+      quarantineReviewed: undefined as true | undefined,
       updatedAtUtc: '',
       snapshotsByDate: {
         '2026-12-22': [entry],
