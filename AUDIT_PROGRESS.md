@@ -4057,3 +4057,11 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Added regression tests for SBI Mutual Fund client matching, previous search fields, optional deal metadata, and empty/no-match queries.
 - Scope: Catalyst Desk UI search only. Does not alter row visibility, source verification, sentiment classification, PIT filtering, timestamps, scanner status, scanner scoring/selections, T1/T2/T3, Delivery A/B, risk, portfolio, paper trading, Fundamentals, Apps Script, or Google AI Studio.
 - Status: implementation, regression tests, and audit ledger committed on `fix/catalyst-desk-client-name-search`; exact-head CI pending. Do not sync Google AI Studio until PR merge and main SHA verification.
+
+
+### Catalyst Desk audit status correction — PRs #161 and #163
+
+- PR #161 (Module 7 exchange identity consistency) was merged to main at `75d1587e8890158dbd74b697072b6287404ec4db`; exact-head CI passed and post-merge CI completed successfully.
+- PR #163 (Module 8 client attribution search) was merged to main at `8ed65eef078c450b1f77791ae4b7027c0fb1c379`; exact-head checks passed. Post-merge workflow run `51899885561` completed successfully: Verify (NSE security master validation, Typecheck, Lint, unit/regression tests, Build, production server runner) and Module 12 Frozen Replay all passed.
+- This entry supersedes the earlier “exact-head CI pending” status lines in the Module 7 and Module 8 entries above. Those lines describe the state at the time they were written, not the current state.
+- Google AI Studio has not been changed by this work. User sync remains a separate manual step; no sync action was performed.
