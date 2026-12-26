@@ -1,6 +1,7 @@
 /**
  * Safe URL helpers for user-openable stock-market news and filing links.
  * Invalid links are disabled without removing their associated news records.
+ * Exchange filing URLs use stricter host checks; BSE redirects are validated before following.
  */
 export function safeExternalHttpsUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
