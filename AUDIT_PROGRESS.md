@@ -4317,3 +4317,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Added regression tests for direct tier classification, effective tier recomputation, sequential funnel counts, as-of snapshot cleanup, missing-history preservation and idempotence. No scanner thresholds, Delivery A/B rules, T1/T2/T3 selection criteria, liquidity threshold, risk rules, or portfolio limits are changed.
 - The stale PR #162 also proposed a minimum of two observed IPO turnover records before allowing the 20-session average. This would alter IPO eligibility. It is intentionally excluded from this remediation because the user has explicitly protected scanner selection rules; retain as a separate policy/data-quality question, not an implicit rule change.
 - Current-main remediation branch: `fix/scanner-quarantine-snapshot-audit-main`. Exact-head CI, full replay and post-merge verification are pending. Do not sync Google AI Studio until the consolidated PR is green, merged and main SHA verified.
+
+
+## Scanner quarantine and historical T1/T2 snapshot integrity — PR #191 closure (2026-12-26)
+
+- PR #191 (`fix(scanner): preserve quarantine and repair legacy T1/T2 snapshots`) is merged and closed.
+- Final PR head SHA: `5cd945b3e397b51a6c6bce55c9cd77f7d5cd5fc4`.
+- Merge commit: `6fd0f15dd1525e17830f6f9becd2fa27483f9e63`; independently verified that `main` points to this exact SHA.
+- Post-merge CI run `51970682676` completed SUCCESS on the merge SHA. Both `verify` and `module12-frozen-replay` jobs completed with conclusion `success`.
+- Stale PR #162 was closed as superseded and was not merged. Its IPO two-observation eligibility proposal remains excluded because it would change scanner eligibility.
+- Status: CLOSED — source remediation, regression tests, exact-head CI, merge, main-SHA verification and post-merge CI all complete. Scanner thresholds, T1/T2/T3 selection criteria, Delivery A/B, liquidity thresholds, risk rules and portfolio limits remain unchanged.
+- Next: continue the next pending non-Fundamental audit module after inspecting the current module register. Fundamentals / Quarterly P&L Module 26 remains deferred until all other modules are complete. No Google AI Studio sync has been requested or performed by this closure.
