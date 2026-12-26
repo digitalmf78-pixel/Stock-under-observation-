@@ -373,6 +373,55 @@ test('unverified Bridge sentiment hints cannot classify neutral headlines withou
   );
 });
 
+test('unverified Bridge category hints cannot classify neutral headlines without textual evidence', () => {
+  const neutralHeadline = 'Company announces a routine board meeting next week';
+  const untrustedCategories = [
+    'EARNINGS',
+    'EARNINGS_RESULTS',
+    'RISK_ALERT',
+    'DIVIDEND_BUYBACK',
+    'M_AND_A_CAPEX',
+    'REGULATORY_FDA',
+  ];
+
+  for (const categoryHint of untrustedCategories) {
+    assert.deepEqual(
+      classifyCatalystCandidate({
+        symbol: 'BRIDGECATEGORY',
+        headline: neutralHeadline,
+        categoryHint,
+        sentimentHint: 'BULLISH',
+        source: 'Catalyst Bridge Feed',
+        sourceKind: 'BRIDGE_FEED',
+      }),
+      { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' },
+      categoryHint
+    );
+  }
+
+  // Explicit headline evidence still wins over a conflicting Bridge category hint.
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'BRIDGEPOSITIVE',
+      headline: 'Company announces dividend payout',
+      categoryHint: 'RISK_ALERT',
+      source: 'Catalyst Bridge Feed',
+      sourceKind: 'BRIDGE_FEED',
+    }),
+    { catalystType: 'NEWS_POS', sentiment: 'BULLISH' }
+  );
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'BRIDGENEGATIVE',
+      headline: 'Company receives SEBI penalty',
+      categoryHint: 'DIVIDEND_BUYBACK',
+      source: 'Catalyst Bridge Feed',
+      sourceKind: 'BRIDGE_FEED',
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+});
+
 test('classifyCatalystCandidate requires a confirmed award, not a bare work/purchase-order reference or L1 status', () => {
   const nonWins = [
     {
