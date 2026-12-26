@@ -72,7 +72,7 @@ test('calendar combines NSE and BSE official filings, maps BSE scrips exactly an
             SCRIP_CD: '500209',
             HEADLINE: 'Record Date for dividend: 30-Dec-2026',
             NEWSSUB: 'Record Date for dividend: 30-Dec-2026',
-            DT_TM: '26-Dec-2026 11:00:00',
+            DT_TM: '2026-12-25T20:00:00.000Z',
             ATTACHMENTNAME: 'tcs-record-date.pdf',
           }],
         }),

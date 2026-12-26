@@ -138,10 +138,7 @@ function toIstDateFromDate(date: Date): string {
 }
 
 function publishedDateIso(raw: unknown): string | null {
-  if (typeof raw === 'string') {
-    const exact = parseOfficialCalendarDateIso(raw);
-    if (isValidIsoDate(exact)) return exact;
-  }
+  if (typeof raw === 'string' && isValidIsoDate(raw.trim())) return raw.trim();
   const parsed = parseFlexibleDate(raw instanceof Date ? raw : String(raw ?? ''));
   if (!parsed || !Number.isFinite(parsed.getTime())) return null;
   return toIstDateFromDate(parsed);
