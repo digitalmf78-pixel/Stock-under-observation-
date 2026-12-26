@@ -4102,3 +4102,10 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Failure 1: legacy fixture `Company says order is not cancelled and remains active` carried only `categoryHint: ORDER_WIN` and expected bullish. Under the new evidence-first rule, non-cancellation is not evidence of a new award; corrected expected result to `ANNOUNCEMENT / NEUTRAL`. Explicit positive control `Company wins major order; no cancellation...` remains bullish.
 - Failure 2: explicit positive wording `Company wins a new contract worth Rs 100 crore` was not covered by the existing win-action regex. Extended explicit `wins / bags / bagged` action patterns to include `contract`, retaining the bounded action requirement.
 - Re-run all exact-head CI checks before merge. No scanner logic, thresholds, or selection rules changed; Apps Script and AI Studio remain untouched.
+
+
+## Catalyst Desk Module 11 — unverified Bridge sentiment hint audit (PR preparation, 2026-12-26)
+- Source-path review confirmed that fetchBridgeCandidates maps external Bridge sentiment directly to sentimentHint on BRIDGE_FEED rows. The classifier previously trusted that hint in both the earnings branch and generic positive/negative fallback. Because the Bridge is explicitly classified as BRIDGE_UNVERIFIED, a neutral headline plus sentiment: BULLISH or BEARISH could become NEWS_POS or NEWS_NEG without textual support.
+- Narrow fix: ignore only sentimentHint when sourceKind === BRIDGE_FEED. Continue to classify Bridge rows from their actual headline/detail evidence; retain existing sentiment-hint behavior for other source kinds, and retain the existing explicit institutional bulk-deal rule.
+- Regression coverage: neutral Bridge headline with BULLISH hint remains ANNOUNCEMENT/NEUTRAL; neutral Bridge headline with BEARISH hint remains ANNOUNCEMENT/NEUTRAL; NEWS_CACHE positive hint retains its previous behavior; explicit bullish headline evidence still wins over an opposing Bridge hint.
+- This does not hide rows, alter source verification labels, or change scanner selection/scoring/rules. Apps Script and Google AI Studio remain untouched. Exact-head CI pending.

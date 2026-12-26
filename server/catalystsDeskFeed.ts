@@ -377,7 +377,12 @@ export function classifyCatalystCandidate(
 
   const combinedText = `${candidate.headline || ''} ${candidate.detail || ''}`.trim();
   const catHint = String(candidate.categoryHint || '').trim().toUpperCase();
-  const sentHint = String(candidate.sentimentHint || '').trim().toUpperCase();
+  // Catalyst Bridge sentiment is an unverified upstream opinion, not evidence.
+  // Keep headline-derived sentiment classification, but do not let a bare Bridge
+  // sentiment hint create NEWS_POS / NEWS_NEG or tilt an otherwise neutral result.
+  const sentHint = candidate.sourceKind === 'BRIDGE_FEED'
+    ? ''
+    : String(candidate.sentimentHint || '').trim().toUpperCase();
 
   // A cancelled/terminated order must not be promoted to a bullish win, even
   // when an upstream category hint still says ORDER_WIN.
