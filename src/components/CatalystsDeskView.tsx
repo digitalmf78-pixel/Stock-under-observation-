@@ -430,10 +430,13 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search symbol, headline, client..."
-            aria-label="Search catalysts and news"
+            placeholder="Filter loaded rows: symbol, headline, client..."
+            aria-label="Filter currently loaded Catalyst Desk rows"
             className="w-full min-h-[38px] pl-8 pr-3 text-xs bg-white border border-slate-200 rounded-md text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
           />
+          <p className="mt-1 text-[10px] text-slate-500">
+            हा filter सध्या loaded feed rows वर लागू होतो. कोणत्याही NSE कंपनीच्या ताज्या बातम्यांसाठी खालील Company News Search वापर.
+          </p>
         </div>
       </section>
 
