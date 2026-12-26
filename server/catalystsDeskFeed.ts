@@ -376,7 +376,11 @@ export function classifyCatalystCandidate(
   }
 
   const combinedText = `${candidate.headline || ''} ${candidate.detail || ''}`.trim();
-  const catHint = String(candidate.categoryHint || '').trim().toUpperCase();
+  // Bridge category hints are unverified upstream opinions, just like Bridge sentiment hints.
+  // Only classify Bridge rows from their own headline/detail evidence.
+  const catHint = candidate.sourceKind === 'BRIDGE_FEED'
+    ? ''
+    : String(candidate.categoryHint || '').trim().toUpperCase();
   // Catalyst Bridge sentiment is an unverified upstream opinion, not evidence.
   // Keep headline-derived sentiment classification, but do not let a bare Bridge
   // sentiment hint create NEWS_POS / NEWS_NEG or tilt an otherwise neutral result.
