@@ -137,6 +137,10 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
     ).length ?? 0,
     [data]
   );
+  const officialFilingCount = useMemo(
+    () => data?.items.filter((item) => item.verificationStatus === 'OFFICIAL_FILING').length ?? 0,
+    [data]
+  );
 
   return (
     <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
@@ -208,7 +212,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <div className="rounded-md border border-slate-200 bg-white p-2">
                   <div className="text-[10px] uppercase tracking-wide text-slate-500">Today</div>
                   <div className="text-lg font-bold tabular-nums text-slate-900">{todayCount}</div>
@@ -216,6 +220,10 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
                 <div className="rounded-md border border-slate-200 bg-white p-2">
                   <div className="text-[10px] uppercase tracking-wide text-slate-500">Last 7 days</div>
                   <div className="text-lg font-bold tabular-nums text-slate-900">{sevenDayCount}</div>
+                </div>
+                <div className="rounded-md border border-slate-200 bg-white p-2">
+                  <div className="text-[10px] uppercase tracking-wide text-slate-500">Official filings</div>
+                  <div className="text-lg font-bold tabular-nums text-slate-900">{officialFilingCount}</div>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-2">
                   <div className="text-[10px] uppercase tracking-wide text-slate-500">All returned</div>
