@@ -167,7 +167,6 @@ export interface BuildCatalystsFeedOptions {
   nowMs?: number;
   rootDir?: string;
   scannerPassSymbols?: ReadonlySet<string>;
-  companyNameBySymbol?: ReadonlyMap<string, string>;
   bridgeUrl?: string | null;
   fetchFn?: typeof fetch;
   maxReturnedItems?: number;
@@ -1253,7 +1252,7 @@ export async function buildCatalystsDeskFeed(
     allItems.push({
       id: uniqueItemId,
       symbol,
-      companyName: cand.companyName ?? options.companyNameBySymbol?.get(symbol) ?? null,
+      companyName: cand.companyName ?? null,
       publishedAt,
       publishedAtDateTime,
       similarNews: false,
