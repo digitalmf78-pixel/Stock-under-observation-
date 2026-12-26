@@ -4323,6 +4323,6 @@ Reviewed the current server/client sync contract after the isolated regression r
 
 - User-approved policy: ordinary company news and announcements are limited to the latest 7 IST calendar dates; Bulk Deals and Block Deals remain available for the latest 30 IST calendar dates. No general 14D/30D news selector.
 - Audit confirmed the main Desk used one shared window for all candidate types (including 14D/30D UI choices), while Company News Search counted 7D but rendered every API-returned cached item and labelled the official-filing count as BSE filings.
-- Consolidated remediation is being prepared on branch `fix/news-desk-7d-news-30d-deals`: server-side per-source windows, distinct news/deal cutoff metadata, company-name enrichment for deal-only group rows, 7D-only company search rendering/counts/sentiment, and focused date-boundary regression tests.
+- Consolidated remediation is being prepared on branch `fix/news-desk-7d-news-30d-deals`: server-side per-source windows, distinct news/deal cutoff metadata, 7D-only company search rendering/counts/sentiment, and focused date-boundary regression tests.
 - Stock Deep View continues using the existing shared /api/stock/:symbol/news response unchanged. No news fetch coverage, deduplication semantics, sentiment scoring, scanner rules, trading formulas, Apps Script, or Fundamentals behavior is changed.
 - Status: implementation and exact-head CI pending; do not merge or request Google AI Studio sync until full CI and post-merge verification pass.
