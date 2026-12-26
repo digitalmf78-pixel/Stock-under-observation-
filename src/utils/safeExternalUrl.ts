@@ -65,7 +65,8 @@ export function buildSafeBseAttachmentUrl(attachmentName: unknown, fallbackUrl?:
   if (attachment) {
     try {
       const isAbsoluteUrl = /^https:\/\//i.test(attachment);
-      if (!isAbsoluteUrl && (/[\\/?#]/.test(attachment) || /%(?:2f|5c)/i.test(attachment))) {
+      const hasNonHttpsScheme = /^[a-z][a-z0-9+.-]*:/i.test(attachment) && !isAbsoluteUrl;
+      if (hasNonHttpsScheme || (!isAbsoluteUrl && (/[\\/?#]/.test(attachment) || /%(?:2f|5c)/i.test(attachment)))) {
         return safeOfficialExchangeUrl(fallbackUrl, 'BSE');
       }
       const candidate = isAbsoluteUrl
