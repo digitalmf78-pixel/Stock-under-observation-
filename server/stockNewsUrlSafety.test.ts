@@ -63,9 +63,11 @@ test('stock news deduplication does not impose a ten-item presentation cap', () 
 });
 
 
-test('legacy same-day stock news cache is refreshed once to acquire complete-coverage version', () => {
+test('same-day stock news cache is current only after complete provider coverage', () => {
   assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26' }, '2026-12-26'), false);
-  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 1 }, '2026-12-26'), false);
-  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 2 }, '2026-12-26'), true);
-  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-25', coverageVersion: 2 }, '2026-12-26'), false);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 1, coverageComplete: true }, '2026-12-26'), false);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 2, coverageComplete: true }, '2026-12-26'), false);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 3, coverageComplete: false }, '2026-12-26'), false);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-26', coverageVersion: 3, coverageComplete: true }, '2026-12-26'), true);
+  assert.equal(isStockNewsCacheCurrent({ cacheDateIst: '2026-12-25', coverageVersion: 3, coverageComplete: true }, '2026-12-26'), false);
 });
