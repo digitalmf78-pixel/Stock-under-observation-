@@ -464,10 +464,15 @@ export async function getOfficialUpcomingEventCalendar(params: {
 
   const previousItems = previous?.items ?? [];
   const retainedStale = previousItems
-    .filter((item) =>
-      (item.source.startsWith('NSE') && nseResult.status !== 'OK') ||
-      (item.source.startsWith('BSE') && bseResult.status !== 'OK')
-    )
+    .filter((item) => {
+      const sourceNames = Array.isArray(item.sources) && item.sources.length > 0
+        ? item.sources
+        : [item.source];
+      return sourceNames.some((source) =>
+        (source.startsWith('NSE') && nseResult.status !== 'OK') ||
+        (source.startsWith('BSE') && bseResult.status !== 'OK')
+      );
+    })
     .filter((item) => inUpcomingWindow(item.eventDate, asOfDate))
     .map((item) => ({ ...item, stale: true }));
 

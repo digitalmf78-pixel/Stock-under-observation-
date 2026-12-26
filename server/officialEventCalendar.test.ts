@@ -147,3 +147,60 @@ test('calendar uses only OFFICIAL reconciled result dates and never promotes est
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('a merged NSE/BSE event is retained as stale when either contributing source is unavailable', async () => {
+  const rootDir = makeTempDir();
+  try {
+    const researchDir = path.join(rootDir, 'data', 'research');
+    fs.mkdirSync(researchDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(researchDir, 'official_event_calendar_cache.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        asOfDate: '2026-12-26',
+        fetchedAtUtc: '2026-12-26T06:00:00.000Z',
+        status: 'OK',
+        sources: [
+          { name: 'NSE', status: 'OK', itemCount: 1 },
+          { name: 'BSE', status: 'OK', itemCount: 1 },
+          { name: 'RESULT_DATE_CACHE', status: 'CACHE', itemCount: 0 },
+        ],
+        items: [{
+          id: 'evt-shared',
+          symbol: 'INFY',
+          companyName: 'Infosys Limited',
+          eventDate: '2026-12-29',
+          eventType: 'RESULTS',
+          headline: 'Board meeting for financial results',
+          detail: null,
+          source: 'NSE Official Filing + BSE Official Filing',
+          sources: ['NSE Official Filing', 'BSE Official Filing'],
+          sourceUrl: 'https://www.bseindia.com/xml-data/corpfiling/AttachLive/infy.pdf',
+          publishedDate: '2026-12-26',
+          verifiedAtUtc: null,
+          stale: false,
+        }],
+      })
+    );
+
+    const response = await getOfficialUpcomingEventCalendar({
+      rows: [makeRow('INFY', 'Infosys Limited')],
+      fundamentalsBySymbol: new Map(),
+      rootDir,
+      forceRefresh: true,
+      deps: {
+        now: () => new Date('2026-12-26T06:30:00.000Z'),
+        fetchNse: async () => ({ status: 'OK', rawItems: [] }),
+        fetchBse: async () => ({ status: 'UNAVAILABLE', rawItems: [] }),
+      },
+    });
+
+    assert.equal(response.status, 'PARTIAL');
+    assert.equal(response.total, 1);
+    assert.equal(response.items[0].stale, true);
+    assert.deepEqual(response.items[0].sources, ['NSE Official Filing', 'BSE Official Filing']);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
