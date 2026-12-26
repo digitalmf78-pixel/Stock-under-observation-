@@ -4123,3 +4123,19 @@ Reviewed the current server/client sync contract after the isolated regression r
 - All exact-head PR checks passed: Verify, Module12 Frozen Replay, Independent Build, and Focused Indicator Tests.
 - Post-merge main CI run `51909117114` completed successfully: Verify and Module12 Frozen Replay both PASS.
 - This supersedes the Module 11 PR-preparation note above. Google AI Studio and Apps Script remain untouched; manual AI Studio sync has not been performed.
+
+
+## Catalyst Desk Module 12 — PR #171 merged and post-merge verified (2026-12-26)
+- PR #171 (`fix(catalysts): use IST calendar date for desk as-of`) merged to main at `b65a4b56a02e7f3bbbf154f794777c61294ac2d7`.
+- Exact-head PR checks passed: Verify, Module12 Frozen Replay, Independent Build, and Focused Indicator Tests.
+- Verified the main branch points to the PR #171 merge SHA, and the Module 12 IST calendar-boundary entry is present in `AUDIT_PROGRESS.md`.
+- Post-merge main CI run `51910669396` completed SUCCESS: Verify and Module12 Frozen Replay both passed.
+- The fix only changes the default Catalyst Desk as-of calendar date to IST (+05:30); explicit as-of dates retain precedence. No timezone-less source timestamp assumptions were introduced.
+- Scope: Catalyst Desk date boundary only. No scanner rules, T1/T2/T3, Delivery A/B, scoring, selection, risk, portfolio, paper trading, or Fundamentals changes. Apps Script and Google AI Studio remain untouched; user-controlled AI Studio sync has not been performed.
+
+
+## Catalyst Desk Module 12 — post-merge CI confirmation (2026-12-26)
+- Follow-up polling confirmed post-merge main workflow run `51910669396` completed SUCCESS.
+- Verify job `160494962232` and Module12 Frozen Replay job `160494962532` both completed with conclusion `success`; no failed steps were reported.
+- This supersedes the earlier in-progress status for the PR #171 post-merge run. Main remains at PR #171 merge SHA `b65a4b56a02e7f3bbbf154f794777c61294ac2d7` before this documentation-only update.
+- No application code, scanner rules, Apps Script, or Google AI Studio were changed by this status correction. Manual AI Studio sync remains a separate user action.
