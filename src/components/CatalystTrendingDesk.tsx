@@ -29,6 +29,7 @@ interface CatalystCoverage {
   newsCacheSymbols: number;
   marketCacheSymbols: number;
   marketAnnouncementShortlistCount: number | null;
+  marketAnnouncementScope: string;
   bulkBlockDealSymbols: number;
   marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
 }
@@ -116,7 +117,7 @@ export const CatalystTrendingDesk: React.FC<CatalystTrendingDeskProps> = ({
         Ranking {summary.sourceItemCount} matched feed rows वर आधारित आहे; similar source rows display मधून काढलेले नाहीत. Bullish/Bearish आणि News Spike मोजणीत Bulk/Block Deals धरलेले नाहीत.
       </p>
       <p className="text-[10px] text-slate-500">
-        Coverage snapshot: per-stock news cache {coverage.newsCacheSymbols} companies · exchange/RSS cache {coverage.marketCacheSymbols} companies (active shortlist {coverage.marketAnnouncementShortlistCount ?? 'unknown'}) · 30D deal archive {coverage.bulkBlockDealSymbols} companies. हा पूर्ण NSE-universe news scan नाही; न शोधलेल्या कंपन्यांची media news cache मध्ये नसू शकते.
+        Coverage snapshot: per-stock news cache {coverage.newsCacheSymbols} companies · exchange/RSS cache {coverage.marketCacheSymbols} companies ({coverage.marketAnnouncementScope}; active shortlist {coverage.marketAnnouncementShortlistCount ?? 'unknown'}) · 30D deal archive {coverage.bulkBlockDealSymbols} companies. हा पूर्ण NSE-universe news scan नाही; न शोधलेल्या कंपन्यांची media news cache मध्ये नसू शकते.
       </p>
       {coverage.marketAnnouncementSourceStatuses.length > 0 && (
         <p className="text-[10px] text-slate-500">
