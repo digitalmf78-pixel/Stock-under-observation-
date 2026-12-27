@@ -458,12 +458,11 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           <p className="text-xs text-slate-500">
             News आणि announcements साठी मागील 7 दिवस; Bulk/Block Deals साठी मागील 30 दिवस तपासले आहेत.
           </p>
-          {(selectedType !== 'ALL' || searchQuery.trim()) && (
+          {selectedType !== 'ALL' && (
             <button
               type="button"
               onClick={() => {
                 setSelectedType('ALL');
-                setSearchQuery('');
               }}
               className="mt-2 inline-flex items-center px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
             >
