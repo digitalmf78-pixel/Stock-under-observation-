@@ -18,31 +18,42 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
-        with:
-          bun-version: latest
+      - name: Install pinned Bun from official GitHub release
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 240 \
+            "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip" \
+            -o "$RUNNER_TEMP/bun-linux-x64.zip"
+          echo "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e  $RUNNER_TEMP/bun-linux-x64.zip" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bun-bin"
+          unzip -q "$RUNNER_TEMP/bun-linux-x64.zip" -d "$RUNNER_TEMP/bun-bin"
+          BUN_BINARY="$(find "$RUNNER_TEMP/bun-bin" -type f -name bun -print -quit)"
+          test -n "$BUN_BINARY"
+          install -m 0755 "$BUN_BINARY" "$RUNNER_TEMP/bun"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bun" --version
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Validate checked-in official NSE security master snapshot
-        run: bunx tsx scripts/validate-nse-security-master.ts
+        run: bun x tsx scripts/validate-nse-security-master.ts
       - name: Typecheck
         run: bun run typecheck
       - name: Lint
         run: bun run lint
       - name: Same-archive old versus selected-series RVOL and turnover impact audit
-        run: bunx tsx scripts/audit-series-provenance-impact.ts
+        run: bun x tsx scripts/audit-series-provenance-impact.ts
       - name: Funnel classification fixture-contract regression tests
-        run: bunx tsx --test server/funnelClassifier.test.ts
+        run: bun x tsx --test server/funnelClassifier.test.ts
       - name: Market-aligned RVOL source-calendar regression tests
         run: >-
-          bunx tsx --test
+          bun x tsx --test
           --test-name-pattern='Market-aligned RVOL calendar and source integrity'
           server/technicalIndicators.test.ts
       - name: EMA21 RSI14 and series-provenance regression tests
         run: >-
-          bunx tsx --test
-          --test-name-pattern='Technical traded-price history series provenance|EMA \(21, 44, 200\)|RSI \(14\)|keeps standard-period technical indicators unavailable for short IPO histories'
+          bun x tsx --test
+          --test-name-pattern='Technical traded-price history series provenance|EMA \\(21, 44, 200\\)|RSI \\(14\\)|keeps standard-period technical indicators unavailable for short IPO histories'
           server/technicalIndicators.test.ts
           tests/nsePipeline.test.ts
 
@@ -55,10 +66,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
-        with:
-          bun-version: latest
+      - name: Install pinned Bun from official GitHub release
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 240 \
+            "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip" \
+            -o "$RUNNER_TEMP/bun-linux-x64.zip"
+          echo "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e  $RUNNER_TEMP/bun-linux-x64.zip" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bun-bin"
+          unzip -q "$RUNNER_TEMP/bun-linux-x64.zip" -d "$RUNNER_TEMP/bun-bin"
+          BUN_BINARY="$(find "$RUNNER_TEMP/bun-bin" -type f -name bun -print -quit)"
+          test -n "$BUN_BINARY"
+          install -m 0755 "$BUN_BINARY" "$RUNNER_TEMP/bun"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bun" --version
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build application independently of test results
