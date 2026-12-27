@@ -383,7 +383,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
         }
       />
 
-      {!selectedCompanySymbol && data && (
+      {!selectedCompanySymbol && selectedType === 'ALL' && data && (
         <CatalystTrendingDesk
           items={data.items}
           asOfDate={data.asOfDate}
