@@ -483,11 +483,8 @@ export async function getCatalystNewsWithAiSummary(
         companyName,
         filings,
       });
-      if (!Array.isArray(aiResult.sentimentBullets) || aiResult.sentimentBullets.length !== 3) {
-        throw new Error('Catalyst AI must return exactly 3 sentiment bullets.');
-      }
       overallSentiment = aiResult.overallSentiment;
-      sentimentBullets = aiResult.sentimentBullets;
+      sentimentBullets = normalizeCatalystSentimentBullets(aiResult.sentimentBullets);
       aiModel = aiResult.model;
     } catch (err) {
       aiError = err instanceof Error ? err.message : 'AI sentiment summarization failed.';
