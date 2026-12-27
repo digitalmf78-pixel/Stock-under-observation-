@@ -250,6 +250,7 @@ export interface BrainDeskInputs {
   liveSectorSnapshot: LiveSectorRotationResponse | null;
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
+  riskWatchAsOfDate?: string;
   historyBySymbol?: ReadonlyMap<string, ReadonlyArray<MinimalOhlcBar>>;
   ipoSummary?: {
     verifiedCount: number;
@@ -808,6 +809,7 @@ export function runSectorWatchDesk(params: {
   liveSectorSnapshot: LiveSectorRotationResponse | null;
   eodSectorSentiment: ReadonlyArray<SectorSentimentItem>;
   announcementsSnapshot: MarketAnnouncementsResponse | null;
+  announcementAsOfDate?: string;
   force?: boolean;
   brainDir?: string;
 }): { snapshot: SectorWatchDeskSnapshot; skippedAsDuplicate: boolean } {
@@ -868,8 +870,11 @@ export function runSectorWatchDesk(params: {
   const laggingSectors = sorted.slice(-4).reverse();
   const dampedSectors = entries.filter((e) => e.heavyweightDivergenceDamped).map((e) => e.sector);
 
+  const announcementAsOfDate = (params.announcementAsOfDate || sessionDate).trim();
   const rawAnnouncements = (params.announcementsSnapshot?.items ?? []).filter((item) =>
-    sessionDate ? isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, sessionDate) : true
+    announcementAsOfDate
+      ? isPublishedOnOrBeforeAsOfDate(item.publishedAtUtc || item.publishedIstLabel, announcementAsOfDate)
+      : true
   );
   const allRedFlags = rawAnnouncements.filter(
     (item) => item.category === 'RISK_ALERT' || item.sentiment === 'NEGATIVE'
