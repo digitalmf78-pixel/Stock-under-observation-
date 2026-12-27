@@ -46,6 +46,33 @@ test('legacy six-hour catalyst cache is not reusable until full news coverage ha
 });
 
 
+test('BSE pagination cap reports partial coverage when ROWCNT exceeds the 50-page limit', async () => {
+  const fetchFn = (async (input: string | URL | Request) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    const pageNo = Number(url.searchParams.get('pageno'));
+    const start = (pageNo - 1) * 20;
+    const rows = Array.from({ length: 20 }, (_, offset) => {
+      const index = start + offset;
+      return {
+        NEWSSUB: `Corporate announcement ${index}`,
+        HEADLINE: `BSE filing detail ${index}`,
+        DT_TM: '2026-12-24T10:00:00',
+      };
+    });
+    return new Response(JSON.stringify({
+      Table: rows,
+      Table1: [{ ROWCNT: 1001 }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  const result = await fetchBseCorporateAnnouncements('INFY', {
+    fetchFn,
+    scripCode: '500209',
+    now: new Date('2026-12-26T12:00:00Z'),
+  });
+  assert.equal(result.items.length, 1000);
+  assert.equal(result.sourceStatus, 'PARTIAL');
+});
+
 test('BSE lookup never assigns the first non-exact search result to the requested symbol', async () => {
   const result = await resolveBseScripCode(
     'ZZZ_UNMATCHED_SYMBOL',
