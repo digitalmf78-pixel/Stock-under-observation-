@@ -4552,3 +4552,15 @@ Status: PR #201 MERGED; POST-MERGE MERGE-COMMIT CI PASS; CURRENT MAIN-HEAD CI PA
 - Google AI Studio sync/publish and manual mobile UI confirmation have not been performed or verified.
 
 Status: PR #202 MERGED; EXACT-HEAD PR CI PASS; POST-MERGE MAIN CI PENDING. Catalyst Stock Sorting / Stock Trending code remediation is merged; verify the post-merge main workflow before declaring GitHub CI closure.
+
+
+## Catalyst Stock Sorting / Stock Trending — final post-merge CI closure (2026-12-27)
+
+- Re-polled post-merge CI run `52132157901` on merge commit `bf57e2aea9f39ef1ed53ddbb583ec90bab8cb3b7`: both `verify` and `module12-frozen-replay` completed SUCCESS. Verify completed official NSE security-master validation, Typecheck, Lint, unit/regression tests, application build, and production server runner check; Frozen Replay completed successfully.
+- Re-polled main-head CI run `52132197534` on audit-ledger commit `8841f809657c2b28ca061d987a7ce031b8f04aca`: both `verify` and `module12-frozen-replay` completed SUCCESS.
+- This closes GitHub post-merge verification for Catalyst Stock Sorting / Stock Trending. PR #202 is merged; exact-head PR CI and both post-merge main CI runs passed.
+- Known scope limitations remain: previous-six window is six calendar days; per-stock media news is cache-on-search and exchange/RSS coverage remains active-shortlist scoped, not a full NSE-universe media scan. These semantics/coverage were not changed.
+- Protected scanner selection rules, scoring, setup buckets, risk, entries/exits, T1/T2/T3, Delivery A/B, liquidity, portfolio limits, paper trading, and Fundamental Module 26 remain unchanged.
+- Google AI Studio sync/publish and manual Android UI confirmation remain NOT VERIFIED; GitHub CI does not establish the published app's UI state.
+
+Status: PR #202 MERGED; EXACT-HEAD PR CI PASS; POST-MERGE MERGE-COMMIT CI PASS; MAIN-HEAD LEDGER CI PASS. Catalyst Stock Sorting / Stock Trending GitHub audit CLOSED. Next audit module: AI Brain Brief. Fundamental Module 26 remains deferred until all other modules are complete.
