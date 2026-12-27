@@ -1624,7 +1624,9 @@ export async function fetch7DayGoogleNews(
       headers: { 'User-Agent': UA, Accept: 'application/rss+xml,application/xml,text/xml' },
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      throw new Error(`Google News RSS returned HTTP ${res.status}.`);
+    }
     const xml = await res.text();
     const items: StockNewsItem[] = [];
     const nowMs = Date.now();
@@ -1683,8 +1685,9 @@ export async function fetch7DayGoogleNews(
       { limit: items.length, maxDateGapDays: 2 }
     );
     return deduped.map(({ headline: _h, dateIso: _d, publishedAt: _p, kind: _k, ...rest }) => rest);
-  } catch {
-    return [];
+  } catch (err) {
+    // Let Promise.allSettled distinguish a provider outage from a valid empty feed.
+    throw err instanceof Error ? err : new Error('Google News RSS fetch failed.');
   }
 }
 
@@ -2157,7 +2160,13 @@ export async function fetchNseBoardMeetingDate(
       }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 5500)),
     ]);
-    const rows = Array.isArray(raw) ? raw : [];
+    if (raw === null) {
+      throw new Error('NSE announcement request timed out.');
+    }
+    if (!Array.isArray(raw)) {
+      throw new Error('NSE returned an invalid announcement payload.');
+    }
+    const rows = raw;
     const items: CorporateAnnouncementItem[] = [];
     let boardResultDate = '';
     for (const r of rows.slice(0, 15) as Array<Record<string, unknown>>) {
@@ -2202,8 +2211,9 @@ export async function fetchNseBoardMeetingDate(
       }
     }
     return { boardResultDate, items };
-  } catch {
-    return { boardResultDate: '', items: [] };
+  } catch (err) {
+    // Preserve provider failure as a rejected promise so cache coverage is not marked complete.
+    throw err instanceof Error ? err : new Error('NSE announcement fetch failed.');
   }
 }
 
