@@ -2148,3 +2148,13 @@ test('DIVISLAB block deal dated 24 Dec remains in the 30-day company/date/type g
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
 });
+
+
+test('news grouping panel never routes BSE-only item or detail clicks into NSE Stock Deep View', () => {
+  const panelPath = path.join(process.cwd(), 'src', 'components', 'CatalystDeskNewsGroupingPanel.tsx');
+  const source = fs.readFileSync(panelPath, 'utf8');
+  assert.match(source, /onClick=\{\(\) => !item\.symbol\.startsWith\('BSE:'\) && onSelectSymbol\(item\.symbol\)\}/);
+  assert.match(source, /disabled=\{item\.symbol\.startsWith\('BSE:'\)\}/);
+  assert.match(source, /!detailItem\.symbol\.startsWith\('BSE:'\)/);
+  assert.match(source, /Stock Deep View unavailable for BSE-only record/);
+});
