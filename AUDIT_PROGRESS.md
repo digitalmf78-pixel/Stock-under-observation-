@@ -4610,7 +4610,7 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - AB-040: withdrawn after full caller trace. The Advisor hydrates the behavior ledger using the requested latestDate, and the loader recomputes when a record's asOfDate differs; no stale supportBehavior defect is confirmed at this call-site.
 - AB-041: Advisor announcement handoff is not independently date-filtered when latestDate is UNAVAILABLE; all cached symbol-matched announcements can affect filing risk/catalyst context.
 - AB-042: catalystTagsBySymbol overwrites earlier, higher-ranked material items as it iterates feed order; routine/lower-material verified items can replace the stronger catalyst tag passed to Spike Casebook.
-- No production code changes were made. Audit register contains IDs AB-001 through AB-089: 85 confirmed active findings and AB-040 withdrawn. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other confirmed findings remain OPEN.
+- No production code changes were made. Audit register contains IDs AB-001 through AB-089: 95 confirmed active findings and AB-040 withdrawn. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other confirmed findings remain OPEN.
 
 
 | AB-043 | `server/aiAdvisorAgent.ts` `gatherScannerContextPayload` news-memory handoff; `server/stockNewsFetcher.ts` `getCachedStockNewsSync` | Advisor reads `cachedNews.hasRiskAlert` and the first two cached headlines without checking `cacheDateIst`, item publication dates, or cache freshness. `getCachedStockNewsSync` returns any stored symbol entry regardless of age, even though the news cache exposes `isStockNewsCacheCurrent(entry, todayIst)` for freshness checks. Old daily cache entries can therefore be injected into current `newsRedFlagsBySymbol` and persisted by `updateMemoryFromLogbook` as current stock risk context. | Require a current/fresh cache entry and PIT publication-date filtering before adding red flags to current Advisor memory; if stale, mark news evidence unavailable rather than reusing stale risk headlines. | Seed a prior-day cache entry with `hasRiskAlert=true` and old headlines; Advisor must not add it to current memory. Same-day valid risk news remains visible; future-dated items are excluded. |
@@ -4789,3 +4789,13 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 
 
 | AB-099 | `server/shortlistCatalystNormalizer.ts` `isPublishedOnOrBeforeAsOfDate` | The helper treats any string matching the `YYYY-MM-DD` shape as a valid cutoff and compares the IST publication date lexicographically; it does not validate that the cutoff is a real calendar date. Impossible cutoffs such as month/day overflow can admit announcements later than the intended real session across Sector Watch, Advisor and cached announcement filtering. | Validate the cutoff with the shared real-calendar ISO validator before comparison; invalid non-empty cutoff returns false/fail-closed, while empty cutoff must be handled by callers as UNAVAILABLE rather than an unbounded allow-all. | Impossible cutoff dates return false for all publication dates; valid cutoff admits only IST publication dates on/before it; missing cutoff is explicitly unavailable at callers. |
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (final pass)
+- AB-090: Catalyst Shadow backdates T1_TRAILED_COST closure to the T1 date instead of the actual later trailing-stop resolution date.
+- AB-091/092/093: Radar Logbook admits blank/unknown series as EQ, counts no-trade rows as sessions, and computes ATR with close-substituted/incomplete OHLC.
+- AB-094/095: Catalyst Sidecar cache getter never expires old LIVE snapshots; exact-title-only dedupe leaves syndicated variants as separate warning events.
+- AB-096/097: Market Announcement feed under-groups near-duplicate syndicated variants (inflating risk/news counts) while over-deduping distinct repeated-prefix events across dates (dropping legitimate coverage).
+- AB-098/099: Market Announcement cache loader has no freshness TTL, and the shared announcement PIT helper accepts impossible calendar cutoffs via shape-only validation.
+- IDs 049, 078 and 079 were not assigned to confirmed findings; no defects are implied by those gaps. AB-040 remains withdrawn after caller-path verification.
+- Current register: 96 logged IDs through AB-099, 95 active confirmed findings, one withdrawn. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending. No production code changes or tests were run; this remains audit-only.
