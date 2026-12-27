@@ -3253,20 +3253,30 @@ export async function fetchAndCacheStockCatalysts(params: {
     fetchNseBoardMeetingDate(sym, refIso),
   ]);
 
-  const news7D = newsRes.status === 'fulfilled' ? newsRes.value : existing?.news7D ?? [];
+  const newsSourceStatus = newsRes.status === 'fulfilled' ? 'SUCCESS' : 'FAILED';
+  const bseSourceStatus = bseRes.status === 'fulfilled' ? bseRes.value.sourceStatus : 'FAILED';
+  const nseSourceStatus = nseRes.status === 'fulfilled'
+    ? nseRes.value.items.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY'
+    : 'FAILED';
+  const bseItems = bseRes.status === 'fulfilled' ? bseRes.value.items : [];
+  const nseItems = nseRes.status === 'fulfilled' ? nseRes.value.items : [];
+  const cacheMerge = mergeCatalystNewsCacheState({
+    existing,
+    newsStatus: newsSourceStatus,
+    newsItems: newsRes.status === 'fulfilled' ? newsRes.value : [],
+    bseStatus: bseSourceStatus,
+    bseItems,
+    nseStatus: nseSourceStatus,
+    nseItems,
+  });
+  const news7D = cacheMerge.news7D;
+  const mergedAnnouncements = cacheMerge.announcements;
   const bseData =
-    bseRes.status === 'fulfilled'
+    bseRes.status === 'fulfilled' && bseRes.value.sourceStatus !== 'FAILED'
       ? bseRes.value
-      : { scripCode: existing?.bseScripCode || '', items: existing?.announcements ?? [], boardResultDate: '' };
+      : { scripCode: existing?.bseScripCode || '', items: [], boardResultDate: '' };
   const nseData =
     nseRes.status === 'fulfilled' ? nseRes.value : { boardResultDate: '', items: [] };
-
-  const mergedAnnouncements = [
-    ...bseData.items,
-    ...nseData.items.filter(
-      (ni) => !bseData.items.some((bi) => bi.date === ni.date && bi.subject.toLowerCase() === ni.subject.toLowerCase())
-    ),
-  ];
 
   const nowIso = new Date().toISOString();
   const reconciled = reconcileUpcomingResultDate({
@@ -3301,9 +3311,7 @@ export async function fetchAndCacheStockCatalysts(params: {
     resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc || nowIso,
     news7D,
     announcements: mergedAnnouncements,
-    newsCoverageVersion: newsRes.status === 'fulfilled' && bseRes.status === 'fulfilled' && nseRes.status === 'fulfilled'
-      ? CATALYST_NEWS_COVERAGE_VERSION
-      : undefined,
+    newsCoverageVersion: cacheMerge.newsCoverageVersion,
     fetchedAtUtc: nowIso,
   };
 
