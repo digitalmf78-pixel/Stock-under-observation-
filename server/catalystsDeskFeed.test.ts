@@ -2150,6 +2150,7 @@ test('DIVISLAB block deal dated 24 Dec remains in the 30-day company/date/type g
 });
 
 
+// BSE-only exchange symbols have no NSE Deep View mapping, in either grouped-list or detail actions.
 test('news grouping panel never routes BSE-only item or detail clicks into NSE Stock Deep View', () => {
   const panelPath = path.join(process.cwd(), 'src', 'components', 'CatalystDeskNewsGroupingPanel.tsx');
   const source = fs.readFileSync(panelPath, 'utf8');
