@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   deduplicateFilings,
   getCatalystNewsWithAiSummary,
+  normalizeCatalystSentimentBullets,
 } from './catalystNewsService.ts';
 import {
   classifyNewsHeadline,
@@ -58,6 +59,17 @@ test('deduplicateFilings sorts newest-first, removes syndicated duplicates, and 
   assert.equal(deduped[0].date, '2026-11-22');
   assert.equal(deduped[1].date, '2026-11-18');
   assert.equal(deduped[1].source, 'NSE Filing');
+});
+
+test('Catalyst AI bullet validator rejects fewer or more than exactly three bullets', () => {
+  const valid = [
+    { sentiment: 'BULL', topic: 'Order Win', summary: 'A filing disclosed a new order.' },
+    { sentiment: 'BEAR', topic: 'Regulatory Risk', summary: 'A filing disclosed a penalty.' },
+    { sentiment: 'NEUTRAL', topic: 'Board Meeting', summary: 'A routine meeting was scheduled.' },
+  ];
+  assert.equal(normalizeCatalystSentimentBullets(valid).length, 3);
+  assert.throws(() => normalizeCatalystSentimentBullets(valid.slice(0, 2)), /exactly 3/);
+  assert.throws(() => normalizeCatalystSentimentBullets([...valid, valid[2]]), /exactly 3/);
 });
 
 test('getCatalystNewsWithAiSummary returns 3-bullet Bull/Bear/Neutral sentiment list with corporate filings', async () => {
@@ -163,6 +175,36 @@ test('getCatalystNewsWithAiSummary preserves fetched filings and exposes explici
   assert.equal(result.filings.length, 1);
   assert.equal(result.sentimentBullets.length, 0);
   assert.match(result.aiError ?? '', /GEMINI_API_KEY/);
+});
+
+test('Catalyst News exposes provider failures instead of presenting an empty feed as complete', async () => {
+  let aiCalled = false;
+  const result = await getCatalystNewsWithAiSummary(
+    { symbol: 'OUTAGE', companyName: 'Outage Company' },
+    {
+      fetchBseFilings: async () => ({
+        items: [],
+        status: 'FAILED',
+        error: 'BSE gateway timeout',
+      }),
+      fetchNseFilings: async () => ({
+        items: [],
+        status: 'SUCCESS_EMPTY',
+      }),
+      generateSummary: async () => {
+        aiCalled = true;
+        throw new Error('AI should not run without filings.');
+      },
+    }
+  );
+  assert.equal(aiCalled, false);
+  assert.equal(result.filings.length, 0);
+  assert.equal(result.coverageComplete, false);
+  assert.deepEqual(
+    result.sourceStatuses.map((source) => [source.provider, source.status]),
+    [['BSE', 'FAILED'], ['NSE', 'SUCCESS_EMPTY']]
+  );
+  assert.match(result.sourceStatuses[0].error ?? '', /BSE gateway timeout/);
 });
 
 test('buildStableNewsItemId and ensureUniqueNewsItemIds prevent duplicate gn-/bse- React keys', () => {
