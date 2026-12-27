@@ -427,6 +427,8 @@ export function resetStockNewsFetcherCachesForTests(): void {
   sharedRssCache = null;
   sharedRssInFlight = null;
   stockNewsInFlight.clear();
+  stockNewsForceInFlight.clear();
+  stockNewsRequestGeneration.clear();
 }
 
 function normalizeEntityText(value: string): string {
@@ -687,6 +689,8 @@ export interface StockNewsFetcherDependencies {
 }
 
 const stockNewsInFlight = new Map<string, Promise<StockLiveNewsResponse>>();
+const stockNewsForceInFlight = new Map<string, Promise<StockLiveNewsResponse>>();
+const stockNewsRequestGeneration = new Map<string, number>();
 
 export async function fetchStockNews(
   symbol: string,
@@ -695,8 +699,14 @@ export async function fetchStockNews(
   deps: StockNewsFetcherDependencies = {}
 ): Promise<StockLiveNewsResponse> {
   const sym = symbol.trim().toUpperCase();
-  const existingFlight = stockNewsInFlight.get(sym);
-  if (existingFlight) return existingFlight;
+  const forcedFlight = stockNewsForceInFlight.get(sym);
+  if (forcedFlight) return forcedFlight;
+  if (!forceRefresh) {
+    const normalFlight = stockNewsInFlight.get(sym);
+    if (normalFlight) return normalFlight;
+  }
+  const generation = (stockNewsRequestGeneration.get(sym) ?? 0) + 1;
+  stockNewsRequestGeneration.set(sym, generation);
 
   const task = (async (): Promise<StockLiveNewsResponse> => {
     const now = deps.now?.() ?? new Date();
@@ -950,15 +960,22 @@ export async function fetchStockNews(
     };
 
     const safeResponse = sanitizeStockNewsResponseUrls(response);
-    await saveDailyNewsEntry(safeResponse, rootDir);
+    // Older in-flight responses may resolve, but must not overwrite a newer refresh.
+    if (stockNewsRequestGeneration.get(sym) === generation) {
+      await saveDailyNewsEntry(safeResponse, rootDir);
+    }
     return safeResponse;
   })();
 
-  stockNewsInFlight.set(sym, task);
+  const flights = forceRefresh ? stockNewsForceInFlight : stockNewsInFlight;
+  flights.set(sym, task);
   try {
     return await task;
   } finally {
-    if (stockNewsInFlight.get(sym) === task) stockNewsInFlight.delete(sym);
+    if (flights.get(sym) === task) flights.delete(sym);
+    if (!stockNewsInFlight.has(sym) && !stockNewsForceInFlight.has(sym)) {
+      stockNewsRequestGeneration.delete(sym);
+    }
   }
 }
 

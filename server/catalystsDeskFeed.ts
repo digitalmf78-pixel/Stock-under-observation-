@@ -924,16 +924,95 @@ function resolveNewsGroupType(candidate: RawCatalystCandidate): CatalystDeskNews
   return 'OTHER_NEWS';
 }
 
+function clusterCatalystItemsByStory(items: CatalystDeskItem[]): CatalystDeskItem[][] {
+  const bySymbol = new Map<string, CatalystDeskItem[]>();
+  for (const item of items) {
+    const group = bySymbol.get(item.symbol) ?? [];
+    group.push(item);
+    bySymbol.set(item.symbol, group);
+  }
+  const clusters: CatalystDeskItem[][] = [];
+  for (const symbolItems of bySymbol.values()) {
+    const ordered = [...symbolItems].sort((a, b) =>
+      a.publishedAt.localeCompare(b.publishedAt) || a.id.localeCompare(b.id)
+    );
+    const parent = ordered.map((_, index) => index);
+    const find = (value: number): number => {
+      let current = value;
+      while (parent[current] !== current) {
+        parent[current] = parent[parent[current]];
+        current = parent[current];
+      }
+      return current;
+    };
+    const unite = (left: number, right: number) => {
+      const rootLeft = find(left);
+      const rootRight = find(right);
+      if (rootLeft !== rootRight) parent[rootRight] = rootLeft;
+    };
+    // Compare only nearby publication dates; union-find preserves transitive A~B~C stories.
+    for (let i = 0; i < ordered.length; i++) {
+      const leftMs = Date.parse(`${ordered[i].publishedAt}T00:00:00Z`);
+      for (let j = i + 1; j < ordered.length; j++) {
+        const rightMs = Date.parse(`${ordered[j].publishedAt}T00:00:00Z`);
+        if (Number.isFinite(leftMs) && Number.isFinite(rightMs) && rightMs - leftMs > 2 * 86_400_000) break;
+        if (areHeadlinesDuplicate(ordered[i].headline, ordered[j].headline, ordered[i].publishedAt, ordered[j].publishedAt, 2)) {
+          unite(i, j);
+        }
+      }
+    }
+    const grouped = new Map<number, CatalystDeskItem[]>();
+    ordered.forEach((item, index) => {
+      const root = find(index);
+      const cluster = grouped.get(root) ?? [];
+      cluster.push(item);
+      grouped.set(root, cluster);
+    });
+    clusters.push(...grouped.values());
+  }
+  return clusters;
+}
+
+function compareTrendingRepresentative(a: CatalystDeskItem, b: CatalystDeskItem): number {
+  const verificationRank: Record<CatalystDeskSourceVerification, number> = {
+    EXCHANGE_VERIFIED: 5, DEAL_DATA: 4, MEDIA_REPORT: 3,
+    STAGING_HASH_VERIFIED: 2, BRIDGE_UNVERIFIED: 1, UNVERIFIED: 0,
+  };
+  const freshnessRank: Record<CatalystDeskFreshness, number> = {
+    LIVE: 6, MIXED_LIVE_EOD: 5, CACHED_BRIDGE: 4, MIXED_CACHED: 3,
+    EOD_FALLBACK: 2, NETWORK_BLOCKED_502_CACHED_FALLBACK: 1, CACHED_STALE: 0,
+  };
+  return verificationRank[b.sourceVerification] - verificationRank[a.sourceVerification]
+    || freshnessRank[b.freshness] - freshnessRank[a.freshness]
+    || b.publishedAt.localeCompare(a.publishedAt)
+    || (b.publishedAtDateTime || '').localeCompare(a.publishedAtDateTime || '')
+    || (b.detail?.length ?? 0) - (a.detail?.length ?? 0)
+    || a.id.localeCompare(b.id);
+}
+
+function getTrendingRankingItems(items: CatalystDeskItem[]): CatalystDeskItem[] {
+  const newsItems = items.filter((item) => item.newsType !== 'BULK_DEAL' && item.newsType !== 'BLOCK_DEAL');
+  const dealItems = items.filter((item) => item.newsType === 'BULK_DEAL' || item.newsType === 'BLOCK_DEAL');
+  const representatives = clusterCatalystItemsByStory(newsItems).map((cluster) =>
+    [...cluster].sort(compareTrendingRepresentative)[0]
+  );
+  return [...dealItems, ...representatives];
+}
+
 export function buildCatalystTrendingSummary(
   items: CatalystDeskItem[],
   asOfDate: string
 ): CatalystTrendingSummary {
   const previousSixStartDate = subtractCalendarDaysIso(asOfDate, 6);
   const companies = new Map<string, CatalystTrendingCompanySummary>();
-  let sourceItemCount = 0;
-  for (const item of items) {
-    if (item.publishedAt < previousSixStartDate || item.publishedAt > asOfDate) continue;
-    sourceItemCount += 1;
+  const eligibleItems = items.filter((item) =>
+    item.publishedAt >= previousSixStartDate
+    && item.publishedAt <= asOfDate
+    && item.freshness !== 'CACHED_STALE'
+  );
+  const sourceItemCount = eligibleItems.length;
+  const rankingItems = getTrendingRankingItems(eligibleItems);
+  for (const item of rankingItems) {
     const isDeal = item.newsType === 'BULK_DEAL' || item.newsType === 'BLOCK_DEAL';
     const row = companies.get(item.symbol) ?? {
       symbol: item.symbol,
@@ -1077,7 +1156,6 @@ export async function buildCatalystsDeskFeed(
       );
       const companyName = typeof entry.companyName === 'string' ? entry.companyName.trim() : null;
       newsCacheSymbolSet.add(sym);
-      const entryFreshness = resolveLocalSnapshotFreshness(entry.fetchedAtUtc, nowMs);
       const entryItems = Array.isArray(entry.items) ? entry.items : [];
       for (const ni of entryItems) {
         if (!ni || typeof ni !== 'object') continue;
@@ -1109,7 +1187,10 @@ export async function buildCatalystsDeskFeed(
           detail: detail || null,
           source,
           sourceKind: 'NEWS_CACHE',
-          freshnessHint: entryFreshness,
+          freshnessHint: resolveLocalSnapshotFreshness(
+            typeof nObj.fetchedAtUtc === 'string' ? nObj.fetchedAtUtc : entry.fetchedAtUtc,
+            nowMs
+          ),
           sourceVerificationHint: resolveCachedNewsSourceVerification(nObj),
           classificationHint: typeof nObj.classification === 'string' ? nObj.classification : cachedAssessment?.classification,
           isRiskAlertHint: nObj.isRiskAlert === true || cachedAssessment?.isRiskAlert === true,
@@ -1464,24 +1545,9 @@ export async function buildCatalystsDeskFeed(
     });
   }
 
-  // Keep every source row visible. Compare within each symbol only, to avoid cross-company false matches.
-  const itemsBySymbol = new Map<string, CatalystDeskItem[]>();
-  for (const item of allItems) {
-    const symbolItems = itemsBySymbol.get(item.symbol) ?? [];
-    symbolItems.push(item);
-    itemsBySymbol.set(item.symbol, symbolItems);
-  }
-  for (const symbolItems of itemsBySymbol.values()) {
-    for (let i = 0; i < symbolItems.length; i++) {
-      for (let j = i + 1; j < symbolItems.length; j++) {
-        const a = symbolItems[i];
-        const b = symbolItems[j];
-        if (areHeadlinesDuplicate(a.headline, b.headline, a.publishedAt, b.publishedAt, 2)) {
-          a.similarNews = true;
-          b.similarNews = true;
-        }
-      }
-    }
+  // Keep every source row visible. Mark every item in a connected story cluster.
+  for (const cluster of clusterCatalystItemsByStory(allItems)) {
+    if (cluster.length > 1) cluster.forEach((item) => { item.similarNews = true; });
   }
   const similarNewsCount = allItems.filter((item) => item.similarNews).length;
 

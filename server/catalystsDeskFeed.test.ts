@@ -2159,3 +2159,53 @@ test('news grouping panel never routes BSE-only item or detail clicks into NSE S
   assert.match(source, /!detailItem\.symbol\.startsWith\('BSE:'\)/);
   assert.match(source, /Stock Deep View unavailable for BSE-only record/);
 });
+
+test('Trending counts one fresh representative per transitive story cluster and excludes stale cache rows', () => {
+  const makeItem = (id: string, headline: string, publishedAt: string, freshness = 'LIVE') => ({
+    id, symbol: 'CHAINCO', companyName: 'Chain Company', publishedAt,
+    publishedAtDateTime: null, similarNews: false, headline, detail: null,
+    source: 'Test News', sourceKind: 'NEWS_CACHE', sourceVerification: 'MEDIA_REPORT',
+    exchange: null, url: null, catalystType: 'NEWS_POS', newsType: 'OTHER_NEWS',
+    sentiment: 'BULLISH', freshness, scannerStatus: 'NOT_IN_SCANNER',
+  }) as any;
+  const summary = buildCatalystTrendingSummary([
+    makeItem('today-a', 'Tata Power wins 500 MW solar project in Gujarat', '2026-12-27'),
+    makeItem('today-b', 'Tata Power wins 500 MW solar project in Rajasthan', '2026-12-27'),
+    makeItem('today-c', 'Tata Power wins 500 MW wind project in Rajasthan', '2026-12-27'),
+    makeItem('today-stale', 'Chain Company receives a separate major regulatory penalty', '2026-12-27', 'CACHED_STALE'),
+    makeItem('prior-a', 'Tata Power reports a new solar order in Gujarat', '2026-12-26'),
+    makeItem('prior-b', 'Tata Power reports a new solar order in Gujarat!', '2026-12-26'),
+  ], '2026-12-27');
+  assert.equal(summary.sourceItemCount, 5);
+  const row = summary.companies[0];
+  assert.equal(row.newsToday, 1);
+  assert.equal(row.previousSixNews, 1);
+  assert.equal(row.bullish, 1);
+});
+
+test('daily news cache freshness prefers each item fetchedAtUtc and falls back to entry timestamp', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  try {
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        CACHECO: {
+          symbol: 'CACHECO', companyName: 'Cache Company', fetchedAtUtc: '2026-12-20T10:00:00Z',
+          items: [
+            { headline: 'Cache Company old cached announcement', source: 'Test News', dateIso: '2026-12-23' },
+            { headline: 'Cache Company item refreshed today', source: 'Test News', dateIso: '2026-12-23', fetchedAtUtc: '2026-12-23T11:30:00Z' },
+          ],
+        },
+      },
+    });
+    const feed = await buildCatalystsDeskFeed({
+      rootDir, asOfDate: '2026-12-23', nowMs: Date.parse('2026-12-23T12:00:00Z'),
+      bridgeUrl: '', useBridgeCache: false,
+    });
+    assert.equal(feed.items.find((item) => item.headline.includes('old cached'))?.freshness, 'CACHED_STALE');
+    assert.equal(feed.items.find((item) => item.headline.includes('refreshed today'))?.freshness, 'EOD_FALLBACK');
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

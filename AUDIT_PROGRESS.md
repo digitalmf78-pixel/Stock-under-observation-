@@ -4519,3 +4519,23 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Strict scope preserved: no AI Brain Brief, Fundamentals, Scanner rules, Dashboard, Paper Trading, or unrelated Deep View work.
 
 Status: PR #201 MERGED; POST-MERGE MERGE-COMMIT CI PASS; CURRENT MAIN-HEAD CI PASS; Catalyst News Sorting / Grouping / Trending GitHub audit CLOSED. Google AI Studio sync/publish and manual UI confirmation remain USER-SIDE / NOT VERIFIED.
+
+
+
+
+## Catalyst Stock Sorting / Stock Trending — consolidated remediation working set (2026-12-27)
+
+- Scope: Catalyst Gate stock sorting and Catalyst Trending ranking only, plus cached-news freshness and fetch concurrency required for reliable rankings. AI Brain Brief remains next after this module closes; Fundamental Module 26 remains deferred until the end.
+- Working changes prepared (not yet committed or CI-verified):
+  - Exclude `CACHED_STALE` news from Trending ranking while retaining every source row in the visible feed.
+  - Count one representative per same-symbol, two-calendar-day connected story cluster; union-find preserves transitive A~B~C story identity. Deal rows remain separately counted.
+  - Representative selection prefers source verification, then freshness, publication recency, detail richness, and stable ID.
+  - Remove the 48-character headline-prefix shortcut; exact normalized equality and token similarity remain.
+  - Use each cached news item's `fetchedAtUtc` for freshness, falling back to the containing cache entry timestamp.
+  - Require at least two independent fresh news items today and at least two in the prior six calendar days before displaying a News Spike; keep the existing calendar-day window.
+  - Give Force Refresh its own in-flight map and generation guard, so it bypasses an ordinary in-flight request, coalesces concurrent forced requests, and prevents an older request from overwriting the refreshed cache.
+  - Add Catalyst Gate offset pagination in 100-row pages with append behavior; filter/sort/reload requests restart at offset zero. Add a final symbol tie-break after the existing sort keys.
+- Regression coverage prepared for transitive story clusters, stale ranking exclusion, item-level cache freshness, long shared-prefix false positives, forced-refresh precedence, stable sorting, and backend page boundaries.
+- No scanner selection rules, scoring, setup buckets, risk, entries/exits, T1/T2/T3, Delivery A/B, liquidity, portfolio, or Fundamental behavior is changed.
+- Status: changes exist only in this pending patch set. No commit, PR, exact-head CI, merge, or post-merge verification is claimed. Calendar-day previous-six semantics and the known cache/shortlist media coverage limitation remain unchanged.
+

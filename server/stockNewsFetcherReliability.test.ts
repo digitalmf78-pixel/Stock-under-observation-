@@ -19,6 +19,7 @@ import {
   type SharedRssParseUrl,
 } from './stockNewsFetcher.ts';
 import type { StockLiveNewsItem, StockNewsProviderStatus } from '../src/types/trading.ts';
+import { areHeadlinesDuplicate } from './newsIntelligence.ts';
 
 const fixedNow = new Date('2026-12-26T12:00:00.000Z');
 const fetchedAtUtc = fixedNow.toISOString();
@@ -432,4 +433,54 @@ test('stock news coverage version invalidates same-day caches built before entit
     }, '2026-12-26'),
     false
   );
+});
+
+test('headline matcher does not treat a shared long lead-in as proof of the same event', () => {
+  const acquisition = 'Reliance Industries announces board approval for a major acquisition of ABC Limited with a cash consideration of 12000 crore';
+  const dividend = 'Reliance Industries announces board approval for a major dividend payout to shareholders after record profits';
+  assert.equal(areHeadlinesDuplicate(acquisition, dividend, '2026-12-26', '2026-12-26'), false);
+});
+
+test('forced stock-news refresh bypasses a normal in-flight request and wins the cache write', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  let releaseNormal!: () => void;
+  let markNormalStarted!: () => void;
+  const normalGate = new Promise<void>((resolve) => { releaseNormal = resolve; });
+  const normalStarted = new Promise<void>((resolve) => { markNormalStarted = resolve; });
+  try {
+    const normalPromise = fetchStockNews('FORCECO', 'Force Company', false, {
+      cacheRootDir: root, now: () => fixedNow,
+      fetchBse: async () => { markNormalStarted(); await normalGate; return makeBse('SUCCESS_EMPTY'); },
+      fetchSharedRss: async () => makeSuccessfulRss(),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    await normalStarted;
+    const forced = await fetchStockNews('FORCECO', 'Force Company', true, {
+      cacheRootDir: root, now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss(),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => ({
+        items: [makeNewsItem('forced-fresh', 'Force Company announces a new strategic contract')],
+        status: 'SUCCESS_WITH_ITEMS',
+      }),
+    });
+    assert.ok(forced.items.some((item) => item.id === 'forced-fresh'));
+    releaseNormal();
+    await normalPromise;
+    const cached = await fetchStockNews('FORCECO', 'Force Company', false, {
+      cacheRootDir: root, now: () => fixedNow,
+      fetchBse: async () => { throw new Error('fresh cache should skip providers'); },
+      fetchSharedRss: async () => makeSuccessfulRss(),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.ok(cached.items.some((item) => item.id === 'forced-fresh'));
+  } finally {
+    releaseNormal();
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
