@@ -96,6 +96,26 @@ function normalizeSentiment(raw: unknown): CatalystSentimentLabel {
   return 'NEUTRAL';
 }
 
+export function normalizeCatalystSentimentBullets(raw: unknown): CatalystSentimentBullet[] {
+  if (!Array.isArray(raw) || raw.length !== 3) {
+    throw new Error(`Catalyst AI must return exactly 3 sentiment bullets; received ${Array.isArray(raw) ? raw.length : 0}.`);
+  }
+  const bullets = raw.map((value) => {
+    const bullet = value && typeof value === 'object'
+      ? value as { sentiment?: unknown; topic?: unknown; summary?: unknown }
+      : {};
+    return {
+      sentiment: normalizeSentiment(bullet.sentiment),
+      topic: String(bullet.topic || '').trim(),
+      summary: String(bullet.summary || '').trim(),
+    };
+  });
+  if (bullets.some((bullet) => !bullet.topic || !bullet.summary)) {
+    throw new Error('Catalyst AI returned an incomplete sentiment bullet.');
+  }
+  return bullets;
+}
+
 function normalizeDateIso(raw: unknown): string {
   const s = String(raw ?? '').trim();
   if (!s) return '';
@@ -359,19 +379,7 @@ ${JSON.stringify(filingContext, null, 2)}`;
     sentimentBullets?: Array<{ sentiment?: string; topic?: string; summary?: string }>;
   };
 
-  const bulletsRaw = Array.isArray(parsed.sentimentBullets) ? parsed.sentimentBullets : [];
-  const sentimentBullets: CatalystSentimentBullet[] = bulletsRaw
-    .slice(0, 3)
-    .map((b) => ({
-      sentiment: normalizeSentiment(b.sentiment),
-      topic: String(b.topic || 'Corporate Disclosure').trim(),
-      summary: String(b.summary || '').trim(),
-    }))
-    .filter((b) => b.summary.length > 0);
-
-  if (sentimentBullets.length !== 3) {
-    throw new Error(`Gemini returned ${sentimentBullets.length} sentiment bullets; exactly 3 are required.`);
-  }
+  const sentimentBullets = normalizeCatalystSentimentBullets(parsed.sentimentBullets);
 
   return {
     overallSentiment: normalizeSentiment(parsed.overallSentiment),
@@ -475,6 +483,9 @@ export async function getCatalystNewsWithAiSummary(
         companyName,
         filings,
       });
+      if (!Array.isArray(aiResult.sentimentBullets) || aiResult.sentimentBullets.length !== 3) {
+        throw new Error('Catalyst AI must return exactly 3 sentiment bullets.');
+      }
       overallSentiment = aiResult.overallSentiment;
       sentimentBullets = aiResult.sentimentBullets;
       aiModel = aiResult.model;
