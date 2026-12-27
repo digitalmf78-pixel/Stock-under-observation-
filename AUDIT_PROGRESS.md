@@ -4833,5 +4833,14 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 
 #### AI Brain access-surface follow-up — 2026-12-28
 - Re-inspected `server.ts` route registration and `server/patternMemoryShadow.ts` response schema. Confirmed both `GET /api/brain/brief` and `GET /api/brain/pattern-memory` have no route-level admin middleware; Pattern Memory's `recentEntries` include symbol, session/exit dates, outcome, forward return, MAE, stop-loss tag, regime and entry snapshot.
+- `PatternMemoryClusterCard.tsx` calls this endpoint through `authFetch`, but because the route does not return 401 or enforce `requireAdminAuth`, the client does not prompt for unlock and the server returns the data without an admin token. This reinforces the access-surface concern already grouped under AB-025.
 - This is additional endpoint/field evidence under existing decision-gated AB-025, not a separate root-cause ID. The POST ingest route is admin-guarded; existing route tests cover POST `/api/brain/run` but do not assert GET privacy behavior.
 - No access/storage change made. Public-vs-private decision remains required before remediation; do not remove research history or alter the workflow until the user decides.
+
+
+| AB-105 | `src/components/PatternMemoryClusterCard.tsx` Pattern Memory summary header | Response type includes `lastUpdatedUtc`, but the card never renders it. Users see resolved-entry counts and historical cluster metrics without knowing when the underlying Pattern Memory snapshot was last updated, so stale research can look current. | Display the source `lastUpdatedUtc` with explicit unavailable/stale wording; do not infer freshness from page-load time. | Fresh timestamp is shown; null timestamp is shown as unavailable; old snapshot is not labeled current. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 5)
+- AB-105: Pattern Memory UI receives `lastUpdatedUtc` but does not display it; historical clusters can appear current without a source update timestamp.
+- Access-surface evidence for AB-025 now includes the Pattern Memory endpoint's full `recentEntries` payload and the UI's `authFetch` call that never triggers unlock because the GET route is unguarded.
+- Register now contains 102 logged IDs through AB-105 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 101 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
