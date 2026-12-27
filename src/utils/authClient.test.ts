@@ -43,6 +43,7 @@ describe('buildAdminRefreshRequest & StockDetailView manual refresh gating', () 
       'IpoSentimentView.tsx',
       'DividendHistoryChartCard.tsx',
       'CatalystNewsCard.tsx',
+      'CatalystsDeskView.tsx',
       'BotStockAuditCard.tsx',
       'T1T2DailyReportModal.tsx',
       'ResultsView.tsx',
