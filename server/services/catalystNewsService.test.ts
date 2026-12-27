@@ -148,6 +148,8 @@ test('getCatalystNewsWithAiSummary returns 3-bullet Bull/Bear/Neutral sentiment 
     ['BULL', 'BEAR', 'NEUTRAL']
   );
   assert.equal(result.aiError, null);
+  assert.equal(result.coverageComplete, true);
+  assert.deepEqual(result.sourceStatuses.map((source) => source.status), ['SUCCESS_WITH_ITEMS', 'SUCCESS_EMPTY']);
 });
 
 test('getCatalystNewsWithAiSummary preserves fetched filings and exposes explicit aiError if Gemini fails', async () => {
@@ -174,6 +176,7 @@ test('getCatalystNewsWithAiSummary preserves fetched filings and exposes explici
 
   assert.equal(result.filings.length, 1);
   assert.equal(result.sentimentBullets.length, 0);
+  assert.equal(result.coverageComplete, true);
   assert.match(result.aiError ?? '', /GEMINI_API_KEY/);
 });
 
