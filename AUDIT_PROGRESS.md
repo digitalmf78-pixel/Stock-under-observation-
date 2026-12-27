@@ -4446,3 +4446,17 @@ Reviewed the current server/client sync contract after the isolated regression r
 - A separate `push`-event workflow run was not returned for the merge commit at verification time; do not describe post-merge CI as completed. Exact-head PR CI is green.
 - Manual Android/mobile confirmation and Google AI Studio sync/publish remain pending with the user.
 - Catalyst Desk sorting audit status: code/test work merged; manual UI confirmation pending. Next audit after user UI confirmation: AI Brain Brief. Fundamental Module 26 remains deferred until all other modules are complete.
+ 
+## AI Brain Brief — deep audit and remediation (2026-12-27)
+
+- Audited the Brain coordinator, five department snapshots, Observation DNA shadow funnel, diagnostics call path, Brain Departments UI, per-stock Brain Memory badge, broker-report As-Of flow, and scheduled Brain Watch workflow.
+- Confirmed the six-hour workflow was a no-op on an already-processed session: the coordinator's fast idempotency check returned before loading inputs, and the workflow only read cached announcements/sector snapshots rather than refreshing them. Added a dedicated `refreshRiskWatch` path that refreshes live sector and NSE/BSE/RSS announcement feeds, re-runs only the sector-risk desk for the same session, preserves other desk idempotency/session counts, and suppresses six-hour Telegram sends.
+- Confirmed Observation DNA's Stage-1 shadow funnel assumed Nifty 500 membership when the input was missing and treated missing RVOL/delivery as passing. It also defaulted an unknown AVWAP/EMA state to ABOVE. Changed membership to explicit true only, made missing AVWAP state UNAVAILABLE, and made RVOL/delivery/AVWAP evidence fail closed. Coordinator now supplies PIT-resolved Nifty 500/F&O membership.
+- Confirmed `telegramDigestSent` could remain true from a prior session after the current session's send failed. It now reflects only the latest processed session's matching successful digest date.
+- Confirmed Brain Departments allowed manual sync while the initial cached GET was still loading, permitting a late stale GET response to overwrite the newer sync result. Sync is disabled until initial load completes.
+- Confirmed Broker Report As-Of fallback was hardcoded to `2026-12-21`; removed the stale date so the server uses the latest available NSE session when no explicit date is supplied.
+- Brain Watch still used `oven-sh/setup-bun@v1` with `latest` despite the repository's pinned, checksum-verified Bun 1.5.0 setup fix. Aligned Brain Watch to the pinned official archive and checksum.
+- Added regression coverage for missing Observation DNA evidence, Telegram per-session status, and same-session risk-feed refresh without double-counting department sessions.
+- No scanner selection rules, T1/T2/T3 gates, Delivery A/B rules, scoring, entry/exit, risk/SL, portfolio limits, paper trading, or Fundamental Module 26 implementation changed.
+- Status: remediation committed on branch `audit/ai-brain-brief-remediation`; typecheck, lint, complete regression suite, build, and exact-head CI pending. Fundamental Module 26 remains deferred until every other module is complete.
+
