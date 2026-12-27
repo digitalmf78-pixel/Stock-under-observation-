@@ -30,7 +30,7 @@ describe('buildAdminRefreshRequest & StockDetailView manual refresh gating', () 
     });
   });
 
-  it('gates manual refresh calls via buildAdminRefreshRequest across StockDetailView and all 11 UI components', () => {
+  it('gates manual refresh calls via buildAdminRefreshRequest across StockDetailView and all listed UI components', () => {
     const componentsDir = path.join(process.cwd(), 'src', 'components');
     const gatedFiles = [
       'StockDetailView.tsx',
