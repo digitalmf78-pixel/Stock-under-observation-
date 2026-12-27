@@ -4425,3 +4425,16 @@ Reviewed the current server/client sync contract after the isolated regression r
 - No changes to provider coverage, fetch/cache reliability, source classification, news deduplication, seven-day/30-day windows, scanner tags/rules, T1/T2/T3, Delivery A/B, trading formulas, risk/SL, portfolio limits, paper trading, Apps Script, Google AI Studio publishing, or Fundamental Module 26.
 - Component-level UI test infrastructure is not present in the repository. Existing server regression tests cover feed pagination and grouping/filter behavior; exact-head CI must still verify TypeScript, lint, all unit/regression tests, build, and production runner. Manual Android/mobile confirmation remains pending after merge and Google AI Studio sync.
 - Status: UI wiring committed on \`fix/catalyst-single-top-company-search\`; exact-head CI and consolidated PR review are pending. Do not ask for AI Studio resync until merge and main verification are complete.
+
+## Catalyst Desk — deterministic sorting and pagination audit (2026-12-27)
+
+- Completed a logical-module review of the Catalyst Desk grouping summary, server feed comparator, and offset-pagination regression coverage.
+- Verified Company groups are ranked by item count, then latest publication timestamp, then symbol; IST Date groups are newest-first; News Type groups use the fixed order Bulk Deal, Block Deal, Announcement, Other News.
+- Verified the main feed orders by IST date descending, publication instant descending, category priority, and symbol. Group summaries and filtered group items retain the existing server-side aggregation and filter semantics.
+- Found one deterministic-order gap: same-symbol items with the same publication instant and catalyst type could retain source insertion order. Added explicit headline and item-ID tie-breakers.
+- Expanded regression tests to assert all 405 feed rows remain in deterministic order across three consecutive pagination pages, without duplicate IDs, and added a same-symbol/same-time headline-order test.
+- Exact-head PR #197 commit `1a67a364772ffe91ed7392e12331bd147d232c33`: Full Verify PASS (typecheck, lint, unit/regression tests, build, production runner); Independent Build PASS; Focused Tests PASS; Module 12 Frozen Replay and evidence upload PASS.
+- PR #196 post-merge CI on `main` commit `34ae9b11ba0467b3aa3aaff920e64000ba5837b2` also completed SUCCESS (Verify and Module 12 Frozen Replay).
+- No provider/source coverage, deduplication semantics, sentiment inclusion, 7-day/30-day windows, scanner rules, trading formulas, portfolio limits, or Fundamental Module 26 behavior changed.
+- Manual Android/mobile UI confirmation remains pending after the user syncs the merged main branch to Google AI Studio. No Google AI Studio sync or publish is claimed.
+- Status: PR #197 exact-head CI PASS; merge and post-merge verification tracked separately.
