@@ -78,17 +78,26 @@ export const CatalystTrendingDesk: React.FC<CatalystTrendingDeskProps> = ({
       <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-700">{title}</h4>
       {rows.length === 0 ? <p className="text-xs text-slate-500">{empty}</p> : (
         <ol className="space-y-2">
-          {rows.map((row) => (
-            <li key={row.symbol} className="flex items-start justify-between gap-3 text-xs">
-              <div className="min-w-0">
-                <button type="button" onClick={() => onSelectSymbol(row.symbol)} className="font-semibold text-blue-700 hover:underline text-left break-words">
-                  {labelFor(row)}
-                </button>
-                {headlineFor(row) && <p className="mt-0.5 text-[11px] text-slate-500 line-clamp-1">{headlineFor(row)}</p>}
-              </div>
-              <span className={`shrink-0 font-semibold tabular-nums ${tone}`}>{metric(row)}</span>
-            </li>
-          ))}
+          {rows.map((row) => {
+            const canOpenDeepView = !row.symbol.startsWith('BSE:');
+            return (
+              <li key={row.symbol} className="flex items-start justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => canOpenDeepView && onSelectSymbol(row.symbol)}
+                    disabled={!canOpenDeepView}
+                    title={canOpenDeepView ? 'Open Stock Deep View' : 'BSE-only record; no NSE Stock Deep View mapping is available'}
+                    className={`font-semibold text-left break-words ${canOpenDeepView ? 'text-blue-700 hover:underline' : 'text-slate-500 cursor-not-allowed'}`}
+                  >
+                    {labelFor(row)}
+                  </button>
+                  {headlineFor(row) && <p className="mt-0.5 text-[11px] text-slate-500 line-clamp-1">{headlineFor(row)}</p>}
+                </div>
+                <span className={`shrink-0 font-semibold tabular-nums ${tone}`}>{metric(row)}</span>
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
