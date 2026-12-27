@@ -242,7 +242,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
   const requestIdRef = useRef(0);
 
   const loadFeed = useCallback(
-    async (targetDays: number, targetType: CatalystDeskFilterType, targetOffset = 0, append = false) => {
+    async (targetDays: number, targetType: CatalystDeskFilterType, targetOffset = 0, append = false, refreshSources = false) => {
       const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
@@ -252,6 +252,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           type: targetType,
           offset: String(targetOffset),
         });
+        if (refreshSources) params.set('refresh', '1');
         const res = await fetch(`/api/catalysts/feed?${params.toString()}`);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
         if (requestId !== requestIdRef.current) return;
@@ -316,7 +317,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => void loadFeed(7, selectedType)}
+              onClick={() => void loadFeed(7, selectedType, 0, false, true)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >

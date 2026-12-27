@@ -52,10 +52,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
-        with:
-          bun-version: latest
+      - name: Install pinned Bun from official GitHub release
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 240 \
+            "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip" \
+            -o "$RUNNER_TEMP/bun-linux-x64.zip"
+          echo "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e  $RUNNER_TEMP/bun-linux-x64.zip" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bun-bin"
+          unzip -q "$RUNNER_TEMP/bun-linux-x64.zip" -d "$RUNNER_TEMP/bun-bin"
+          BUN_BINARY="$(find "$RUNNER_TEMP/bun-bin" -type f -name bun -print -quit)"
+          test -n "$BUN_BINARY"
+          install -m 0755 "$BUN_BINARY" "$RUNNER_TEMP/bun"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bun" --version
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Typecheck
@@ -64,15 +75,15 @@ jobs:
         run: bun run lint
       - name: NSE pipeline reload/warmup concurrency regression
         run: >-
-          bunx tsx --test
+          bun x tsx --test
           --test-name-pattern="reloadAsync never duplicate history dates"
           tests/nsePipeline.test.ts
       - name: Full Scanner Reload partial-data notice regressions
-        run: bunx tsx --test src/utils/scannerReloadNotice.test.ts
+        run: bun x tsx --test src/utils/scannerReloadNotice.test.ts
       - name: Batch fundamental refresh result status regressions
-        run: bunx tsx --test src/utils/fundamentalRefreshNotice.test.ts
+        run: bun x tsx --test src/utils/fundamentalRefreshNotice.test.ts
       - name: Bhavcopy archive health dashboard label regressions
-        run: bunx tsx --test src/utils/bhavcopyHealthDisplay.test.ts
+        run: bun x tsx --test src/utils/bhavcopyHealthDisplay.test.ts
 
   independent-build:
     runs-on: ubuntu-latest
@@ -83,10 +94,21 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
-        with:
-          bun-version: latest
+      - name: Install pinned Bun from official GitHub release
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 240 \
+            "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip" \
+            -o "$RUNNER_TEMP/bun-linux-x64.zip"
+          echo "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e  $RUNNER_TEMP/bun-linux-x64.zip" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bun-bin"
+          unzip -q "$RUNNER_TEMP/bun-linux-x64.zip" -d "$RUNNER_TEMP/bun-bin"
+          BUN_BINARY="$(find "$RUNNER_TEMP/bun-bin" -type f -name bun -print -quit)"
+          test -n "$BUN_BINARY"
+          install -m 0755 "$BUN_BINARY" "$RUNNER_TEMP/bun"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bun" --version
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build application independently of test results
