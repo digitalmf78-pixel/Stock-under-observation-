@@ -4571,3 +4571,10 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - AB-033 is an additional UI call-site: Brain Memory Badge turns every red-flag item into the text `Filing Red Flag`, although Sector Watch can include RSS_NEWS items. This is separately tracked so the UI correction is not lost inside the producer-side AB-008.
 - Workflow file has `contents: write` and a serialized workflow concurrency group. This does not solve the separate in-process/admin-vs-EOD coordinator overlap in AB-026; public persistence remains decision-gated under AB-025.
 - No production code changed in this pass. Audit register now contains AB-001 through AB-033; all remain OPEN pending consolidated remediation and tests.
+
+
+| AB-034 | `server/brainDiagnostics.ts` `filterPitOhlcBars` / `evaluateBrainDiagnostics` | When `asOfDate === 'UNAVAILABLE'`, the filter explicitly admits every dated bar, including bars later than the requested/unknown as-of point; downstream EMA, structure, RSI and trap calculations can consume future observations despite PIT diagnostics | Fail closed when as-of date is absent/invalid; return no PIT bars or require a separately validated explicit date, never interpret UNAVAILABLE as unbounded history | Future-dated history with UNAVAILABLE as-of must produce no derived structure/EMA/divergence evidence; valid as-of excludes all later bars |
+
+#### Additional Diagnostics PIT finding — 2026-12-28
+- Confirmed by direct call-path inspection: `evaluateBrainDiagnostics()` normalizes a missing date to `UNAVAILABLE`, then calls `filterPitOhlcBars(history, asOfDate)`; that filter's predicate includes all bars when the date is `UNAVAILABLE`. The resulting bars feed EMA44/EMA200, structure, range and RSI-divergence calculations. This is a separate PIT defect from Nifty 500 membership AB-004.
+- Added as AB-034. No production code changed. Register currently AB-001 through AB-034, all open pending consolidated remediation.
