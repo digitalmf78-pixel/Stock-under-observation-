@@ -1644,11 +1644,66 @@ test('Catalyst Desk pagination returns every matching news row across consecutiv
     assert.equal(first.totalMatched, 405); assert.equal(first.items.length, 200); assert.equal(first.hasMore, true);
     assert.equal(second.items.length, 200); assert.equal(second.hasMore, true);
     assert.equal(third.items.length, 5); assert.equal(third.hasMore, false);
-    const ids = [...first.items, ...second.items, ...third.items].map((item) => item.id);
+    const allRows = [...first.items, ...second.items, ...third.items];
+    const ids = allRows.map((item) => item.id);
     assert.equal(new Set(ids).size, 405);
+    assert.deepEqual(
+      allRows.map((item) => item.symbol),
+      Array.from({ length: 405 }, (_, index) => `SYM${String(index).padStart(4, '0')}`)
+    );
   } finally { clearCatalystBridgeCacheForTests(); fs.rmSync(rootDir, { recursive: true, force: true }); }
 });
 
+
+test('Catalyst Desk uses deterministic headline ordering for same-symbol same-time news', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-24T12:00:00Z');
+  try {
+    writeJson(path.join(rootDir, 'data/research/daily_stock_news_cache.json'), {
+      entries: {
+        SAMECO: {
+          symbol: 'SAMECO',
+          companyName: 'Same Company Ltd',
+          fetchedAtUtc: '2026-12-24T11:00:00Z',
+          items: [
+            {
+              headline: 'Zeta filing update from company',
+              source: 'Financial News RSS',
+              publishedAtUtc: '2026-12-24T10:00:00Z',
+              kind: 'NEWS',
+              classification: 'NEUTRAL',
+            },
+            {
+              headline: 'Alpha filing update from company',
+              source: 'Financial News RSS',
+              publishedAtUtc: '2026-12-24T10:00:00Z',
+              kind: 'NEWS',
+              classification: 'NEUTRAL',
+            },
+          ],
+        },
+      },
+    });
+    const result = await buildCatalystsDeskFeed({
+      rootDir,
+      days: 7,
+      type: 'ALL',
+      asOfDate: '2026-12-24',
+      nowMs,
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    const sameCompanyRows = result.items.filter((item) => item.symbol === 'SAMECO');
+    assert.deepEqual(
+      sameCompanyRows.map((item) => item.headline),
+      ['Alpha filing update from company', 'Zeta filing update from company']
+    );
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
 
 test('Bridge publication timestamp prefers the explicit UTC field over generic publishedAt', () => {
   assert.equal(

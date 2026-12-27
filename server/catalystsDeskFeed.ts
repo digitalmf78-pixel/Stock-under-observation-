@@ -1323,7 +1323,12 @@ export async function buildCatalystsDeskFeed(
     if (aTime === null && bTime !== null) return 1;
     const pDiff = typePriority[a.catalystType] - typePriority[b.catalystType];
     if (pDiff !== 0) return pDiff;
-    return a.symbol.localeCompare(b.symbol);
+    const symbolDiff = a.symbol.localeCompare(b.symbol);
+    if (symbolDiff !== 0) return symbolDiff;
+    // Stable final ordering for same-symbol items sharing the same publication instant/type.
+    const headlineDiff = a.headline.localeCompare(b.headline);
+    if (headlineDiff !== 0) return headlineDiff;
+    return a.id.localeCompare(b.id);
   });
 
   const groupSummary = buildCatalystDeskGroupSummary(allItems);
