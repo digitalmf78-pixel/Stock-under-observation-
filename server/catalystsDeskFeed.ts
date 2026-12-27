@@ -33,6 +33,25 @@ export interface CatalystDeskGroupSummary {
   byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
 }
 
+export interface CatalystTrendingCompanySummary {
+  symbol: string;
+  companyName: string | null;
+  today: number;
+  previousSix: number;
+  bullish: number;
+  bearish: number;
+  bulk: number;
+  block: number;
+  headlines: string[];
+}
+
+export interface CatalystTrendingSummary {
+  asOfDate: string;
+  previousSixStartDate: string;
+  sourceItemCount: number;
+  companies: CatalystTrendingCompanySummary[];
+}
+
 export type CatalystDeskFreshness =
   | 'LIVE'
   | 'MIXED_LIVE_EOD'
@@ -125,6 +144,7 @@ export interface CatalystDeskResponse {
     notInScanner: number;
   };
   groupSummary: CatalystDeskGroupSummary;
+  trendingSummary: CatalystTrendingSummary;
   sources: {
     newsCacheItems: number;
     marketAnnouncementItems: number;
@@ -856,6 +876,48 @@ function resolveNewsGroupType(candidate: RawCatalystCandidate): CatalystDeskNews
   return 'OTHER_NEWS';
 }
 
+export function buildCatalystTrendingSummary(
+  items: CatalystDeskItem[],
+  asOfDate: string
+): CatalystTrendingSummary {
+  const previousSixStartDate = subtractCalendarDaysIso(asOfDate, 6);
+  const companies = new Map<string, CatalystTrendingCompanySummary>();
+  for (const item of items) {
+    if (item.publishedAt < previousSixStartDate || item.publishedAt > asOfDate) continue;
+    const row = companies.get(item.symbol) ?? {
+      symbol: item.symbol,
+      companyName: item.companyName,
+      today: 0,
+      previousSix: 0,
+      bullish: 0,
+      bearish: 0,
+      bulk: 0,
+      block: 0,
+      headlines: [],
+    };
+    if (item.companyName && !row.companyName) row.companyName = item.companyName;
+    if (item.publishedAt === asOfDate) {
+      row.today += 1;
+      if (item.sentiment === 'BULLISH') row.bullish += 1;
+      if (item.sentiment === 'BEARISH') row.bearish += 1;
+      if (item.newsType === 'BULK_DEAL') row.bulk += 1;
+      if (item.newsType === 'BLOCK_DEAL') row.block += 1;
+      if (row.headlines.length < 2) row.headlines.push(item.headline);
+    } else {
+      row.previousSix += 1;
+    }
+    companies.set(item.symbol, row);
+  }
+  return {
+    asOfDate,
+    previousSixStartDate,
+    sourceItemCount: items.length,
+    companies: Array.from(companies.values())
+      .filter((row) => row.today > 0)
+      .sort((a, b) => b.today - a.today || a.symbol.localeCompare(b.symbol)),
+  };
+}
+
 function buildCatalystDeskGroupSummary(items: CatalystDeskItem[]): CatalystDeskGroupSummary {
   const companies = new Map<string, CatalystDeskGroupSummary['byCompany'][number]>();
   const dates = new Map<string, number>();
@@ -1332,6 +1394,8 @@ export async function buildCatalystsDeskFeed(
   });
 
   const groupSummary = buildCatalystDeskGroupSummary(allItems);
+  // Compute discovery rankings from the complete deduped/PIT-valid feed before pagination.
+  const trendingSummary = buildCatalystTrendingSummary(allItems, asOfDate);
 
   // Summary counts across the full PIT-valid, deduped window (never hides NOT_IN_SCANNER)
   const counts: CatalystDeskResponse['counts'] = {
@@ -1400,6 +1464,7 @@ export async function buildCatalystsDeskFeed(
     pitExcludedCount,
     counts,
     groupSummary,
+    trendingSummary,
     sources: {
       newsCacheItems,
       marketAnnouncementItems,
