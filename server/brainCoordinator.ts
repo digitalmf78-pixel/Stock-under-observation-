@@ -6,8 +6,14 @@ import { syncT1T2DailySnapshots } from './t1T2ReportStore.ts';
 import { institutionalFootprintStore } from './institutionalFootprintStore.ts';
 import { getAllBulkBlockDeals30D } from './catalystFetcher.ts';
 import { loadMacroDashboardDiskCache, loadNiftyBenchmarkCache } from './openMacroNewsEngine.ts';
-import { getCachedLiveSectorRotationSnapshot } from './services/liveSectorFeedService.ts';
-import { loadCachedMarketAnnouncementsSnapshot } from './services/marketAnnouncementFeed.ts';
+import {
+  getCachedLiveSectorRotationSnapshot,
+  getLiveSectorRotationDashboard,
+} from './services/liveSectorFeedService.ts';
+import {
+  getMarketAnnouncementsDashboard,
+  loadCachedMarketAnnouncementsSnapshot,
+} from './services/marketAnnouncementFeed.ts';
 import { atomicWriteJsonSync } from './filePersistence.ts';
 import { sendBrainDailyDigestTelegramAlert } from './telegramAlerts.ts';
 import {
@@ -456,7 +462,7 @@ function buildDeterministicExecutiveBrief(params: {
   return lines.join('\n');
 }
 
-async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegime: string }> {
+async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }): Promise<BrainDeskInputs & { marketRegime: string }> {
   const snapshotsStore = syncT1T2DailySnapshots();
   const swingRadar = await nsePipeline.getSwingRadarSummary({
     maxItems: 60,
@@ -487,6 +493,39 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
   const macroCache = loadMacroDashboardDiskCache();
   const overview = nsePipeline.getOverview();
   const ipoOverview = nsePipeline.getIpoOverview();
+  const screenerRows = nsePipeline.getAllScreenerRows();
+
+  let liveSectorSnapshot = getCachedLiveSectorRotationSnapshot();
+  let announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
+    asOfDate: sessionDate || undefined,
+  });
+  if (options?.refreshRiskWatch) {
+    const [sectorResult, announcementsResult] = await Promise.allSettled([
+      getLiveSectorRotationDashboard({
+        sectorSentiment: overview.sectorSentiment ?? [],
+        screenerRows,
+        forceRefresh: true,
+      }),
+      getMarketAnnouncementsDashboard({
+        screenerRows,
+        swingRadarItems: swingRadar.items,
+        logbookRows: logbook.rows,
+        footprintRecords: footprint?.records ?? [],
+        asOfDate: sessionDate || undefined,
+        forceRefresh: true,
+      }),
+    ]);
+    if (sectorResult.status === 'fulfilled') {
+      liveSectorSnapshot = sectorResult.value;
+    } else {
+      console.warn(`[brainCoordinator] Live sector refresh failed; retaining cached snapshot: ${String(sectorResult.reason)}`);
+    }
+    if (announcementsResult.status === 'fulfilled') {
+      announcementsSnapshot = announcementsResult.value;
+    } else {
+      console.warn(`[brainCoordinator] Announcement refresh failed; retaining cached snapshot: ${String(announcementsResult.reason)}`);
+    }
+  }
 
   return {
     sessionDate,
@@ -497,11 +536,9 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
     bulkDeals: bulkSnapshot.deals,
     bulkDealsTotal: bulkSnapshot.total,
     fiiDiiDaily: macroCache?.data?.regime?.fiiDiiDaily ?? null,
-    liveSectorSnapshot: getCachedLiveSectorRotationSnapshot(),
+    liveSectorSnapshot,
     eodSectorSentiment: overview.sectorSentiment ?? [],
-    announcementsSnapshot: loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
-      asOfDate: sessionDate || undefined,
-    }),
+    announcementsSnapshot,
     historyBySymbol: ctx.historyBySymbol,
     ipoSummary: {
       verifiedCount: ipoOverview.stats.under1yCount ?? ipoOverview.stats.totalIpos,
@@ -515,17 +552,18 @@ async function defaultLoadBrainInputs(): Promise<BrainDeskInputs & { marketRegim
 }
 
 export async function runSilentBrainCoordinator(
-  options?: { force?: boolean; sendTelegram?: boolean },
+  options?: { force?: boolean; sendTelegram?: boolean; refreshRiskWatch?: boolean },
   deps?: BrainCoordinatorDeps
 ): Promise<BrainBriefSnapshot> {
   const brainDir = deps?.brainDir ?? DEFAULT_BRAIN_DIR;
   const force = Boolean(options?.force);
+  const refreshRiskWatch = Boolean(options?.refreshRiskWatch);
   const previousBrief = loadCachedBrainBrief(brainDir);
 
   // Fast pre-load idempotency check: avoid heavy defaultLoadBrainInputs() (~7-8s)
   // when cached raw brain_brief.json and all 5 desk sidecars already match the latest
   // session date and strategy rulesVersion.
-  if (!force && (deps?.getSessionDate || !deps?.loadInputs)) {
+  if (!force && !refreshRiskWatch && (deps?.getSessionDate || !deps?.loadInputs)) {
     const getDate = deps?.getSessionDate ?? (() => nsePipeline.getScreenerSessionMeta()?.latestDate ?? null);
     const lightweightSessionDate = (getDate() || '').trim();
     if (lightweightSessionDate) {
@@ -546,7 +584,7 @@ export async function runSilentBrainCoordinator(
     }
   }
 
-  const loadInputs = deps?.loadInputs ?? defaultLoadBrainInputs;
+  const loadInputs = deps?.loadInputs ?? (() => defaultLoadBrainInputs({ refreshRiskWatch }));
   const inputs = await loadInputs();
   const sessionDate = (inputs.sessionDate || '').trim();
 
@@ -577,7 +615,7 @@ export async function runSilentBrainCoordinator(
     liveSectorSnapshot: inputs.liveSectorSnapshot,
     eodSectorSentiment: inputs.eodSectorSentiment,
     announcementsSnapshot: inputs.announcementsSnapshot,
-    force,
+    force: force || refreshRiskWatch,
     brainDir,
   });
   const stratRes = runStrategyDiscoveryDesk({
@@ -680,12 +718,14 @@ export async function runSilentBrainCoordinator(
   }
 
   const observationHighlights: ObservationSnapshot[] = [];
+  const membershipSnap = loadUniverseMembershipSnapshot();
   if (sessionDate && inputs.historyBySymbol) {
     const annItems = pitAnnItems;
     for (const row of (inputs.logbook?.rows ?? []).slice(0, 5)) {
       const sym = (row?.symbol || '').trim().toUpperCase();
       if (!sym) continue;
       const hist = inputs.historyBySymbol.get(sym);
+      const membership = resolveUniverseMembership(sym, sessionDate, membershipSnap);
       const hasBulk =
         inputs.bulkDeals?.some(
           (d) => (d.symbol || '').trim().toUpperCase() === sym && (!d.date || d.date <= sessionDate)
@@ -703,6 +743,8 @@ export async function runSilentBrainCoordinator(
           hasBulkOrBlock: hasBulk,
           unverifiedSpike: hasUnverified && !hasBulk,
           marketRegime: inputs.marketRegime,
+          isNifty500: membership.displayLabel === '[N500-CASH]',
+          isFno: membership.isFno,
         })
       );
     }
@@ -774,7 +816,6 @@ export async function runSilentBrainCoordinator(
         })
       : null;
 
-  const membershipSnap = loadUniverseMembershipSnapshot();
   const slRows = (inputs.logbook?.rows ?? [])
     .filter((r) => r && r.slHit && r.slHitDate && (!sessionDate || r.slHitDate <= sessionDate))
     .slice(0, 5);
@@ -1099,8 +1140,13 @@ export async function runSilentBrainCoordinator(
     }
   }
 
-  let telegramDigestSent = previousBrief.telegramDigestSent;
   let lastTelegramDigestSessionDate = previousBrief.lastTelegramDigestSessionDate;
+  const effectiveSessionDate = sessionDate || previousBrief.lastProcessedSessionDate;
+  let telegramDigestSent = Boolean(
+    effectiveSessionDate &&
+      lastTelegramDigestSessionDate === effectiveSessionDate &&
+      previousBrief.telegramDigestSent
+  );
   const shouldSendTelegram =
     options?.sendTelegram !== false &&
     Boolean(sessionDate) &&
