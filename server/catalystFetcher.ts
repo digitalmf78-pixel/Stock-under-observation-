@@ -100,7 +100,7 @@ function getNseAnnouncementsClient(): NSEClient {
   return sharedNseAnnouncementsClient;
 }
 
-const CATALYST_NEWS_COVERAGE_VERSION = 2;
+const CATALYST_NEWS_COVERAGE_VERSION = 3;
 
 export function hasCurrentCatalystNewsCoverage(entry: { newsCoverageVersion?: number } | null | undefined): boolean {
   return entry?.newsCoverageVersion === CATALYST_NEWS_COVERAGE_VERSION;
