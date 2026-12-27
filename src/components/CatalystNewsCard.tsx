@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ExternalLink,
@@ -57,9 +57,11 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const [showAllFilings, setShowAllFilings] = useState(false);
+  const requestIdRef = useRef(0);
 
   const loadCatalystNews = useCallback(
     async (forceRefresh = false, signal?: AbortSignal) => {
+      const requestId = ++requestIdRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -70,15 +72,19 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
         const fetcher = useAdminAuth ? authFetch : fetch;
         const res = await fetcher(url, { signal });
         const json = await parseJsonResponseSafe<CatalystNewsResponse>(res);
-        if (!signal?.aborted) {
+        if (requestId === requestIdRef.current && !signal?.aborted) {
           setData(json);
         }
       } catch (err) {
-        if ((err as Error).name !== 'AbortError' && !signal?.aborted) {
+        if (
+          requestId === requestIdRef.current &&
+          (err as Error).name !== 'AbortError' &&
+          !signal?.aborted
+        ) {
           setError((err as Error).message || 'Failed to load catalyst news');
         }
       } finally {
-        if (!signal?.aborted) {
+        if (requestId === requestIdRef.current && !signal?.aborted) {
           setLoading(false);
         }
       }
@@ -92,7 +98,10 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
     setShowAllFilings(false);
     const controller = new AbortController();
     void loadCatalystNews(false, controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      requestIdRef.current += 1;
+    };
   }, [symbol, loadCatalystNews]);
 
   useEffect(() => {
@@ -113,6 +122,16 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
   }, [data, sourceFilter]);
 
   const visibleFilings = showAllFilings ? filteredFilings : filteredFilings.slice(0, 5);
+  const fetchedAtLabel = data?.fetchedAtUtc
+    ? new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(data.fetchedAtUtc)) + ' IST'
+    : 'not checked';
+  const sourceStatusLabel = data?.sourceStatuses
+    .map((source) => `${source.provider} ${source.status} (${source.itemCount})`)
+    .join(' · ') ?? '';
 
   return (
     <section
@@ -124,8 +143,8 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-sm font-semibold text-slate-900">Catalyst News</h3>
-            <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium bg-amber-50 text-amber-800 border border-amber-200 rounded">
-              [CACHED_STALE · 2026-12-23 14:28 UTC]
+            <span className={`inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-medium border rounded ${!data ? 'bg-slate-50 text-slate-600 border-slate-200' : data.coverageComplete ? (data.fromCache ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200') : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+              {!data ? '[NOT CHECKED]' : !data.coverageComplete ? '[PARTIAL SOURCE COVERAGE]' : data.fromCache ? '[CACHED]' : '[FETCHED]'} · {fetchedAtLabel}
             </span>
             {data?.overallSentiment && (
               <>
@@ -141,7 +160,7 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
           </div>
           <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
             Recent corporate filings · AI Bull/Bear/Neutral sentiment summary
-            {data ? ` · ${data.filings.length} filings` : ''}
+            {data ? ` · ${data.filings.length} filings · ${sourceStatusLabel}` : ''}
           </p>
         </div>
 
@@ -173,6 +192,12 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
         </div>
       )}
 
+      {data && !data.coverageComplete && data.filings.length > 0 && (
+        <div className="px-5 py-3 bg-amber-50/70 border-b border-amber-200 text-xs text-amber-900">
+          Exchange coverage is incomplete. Some filings may be missing: {sourceStatusLabel}.
+        </div>
+      )}
+
       {/* Loading Skeleton State */}
       {loading && !data ? (
         <div className="divide-y divide-slate-100">
@@ -191,7 +216,9 @@ export const CatalystNewsCard: React.FC<CatalystNewsCardProps> = ({
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-slate-400 shrink-0" />
             <span>
-              No recent BSE or NSE corporate filings were found for {symbol} over the last 45 days.
+              {data.coverageComplete
+                ? `No recent BSE or NSE corporate filings were found for ${symbol} over the last 45 days.`
+                : `No filings were returned for ${symbol}, but one or more exchange sources failed. This is not confirmation that no filings exist. ${sourceStatusLabel}`}
             </span>
           </div>
           <button
