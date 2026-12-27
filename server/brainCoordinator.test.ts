@@ -1750,3 +1750,98 @@ test('runSilentBrainCoordinator forwards read-only ipoSummary into Telegram dige
 
 
 
+
+
+test('telegramDigestSent resets for a new session when that session digest is not delivered', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-telegram-session-'));
+  try {
+    const first = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: true },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-18'),
+        telegramSender: async () => true,
+      }
+    );
+    assert.equal(first.telegramDigestSent, true);
+    assert.equal(first.lastTelegramDigestSessionDate, '2026-12-18');
+
+    const second = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: true },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        loadInputs: async () => makeSampleInputs('2026-12-21'),
+        telegramSender: async () => false,
+      }
+    );
+    assert.equal(second.telegramDigestSent, false);
+    assert.equal(second.lastTelegramDigestSessionDate, '2026-12-18');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('refreshRiskWatch bypasses same-session cache and refreshes only the risk desk without double-counting sessions', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-risk-refresh-'));
+  try {
+    let loadCalls = 0;
+    const first = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => {
+          loadCalls += 1;
+          return makeSampleInputs('2026-12-18');
+        },
+      }
+    );
+    assert.equal(loadCalls, 1);
+    assert.equal(first.departments.sectorWatchDesk?.announcementRiskCount, 0);
+
+    const refreshedInputs = makeSampleInputs('2026-12-18');
+    refreshedInputs.announcementsSnapshot = {
+      items: [
+        {
+          symbol: 'RISKCO',
+          companyName: 'Risk Company Ltd',
+          headline: 'Material negative filing update',
+          category: 'RISK_ALERT',
+          sentiment: 'NEGATIVE',
+          publishedAtUtc: '2026-12-18T10:00:00Z',
+          publishedIstLabel: '2026-12-18 15:30 IST',
+          exchange: 'NSE',
+          source: 'NSE_FILING',
+        },
+      ],
+    } as unknown as BrainDeskInputs['announcementsSnapshot'];
+
+    const second = await runSilentBrainCoordinator(
+      { force: false, sendTelegram: false, refreshRiskWatch: true },
+      {
+        brainDir: tmpDir,
+        apiKey: '',
+        getSessionDate: () => '2026-12-18',
+        loadInputs: async () => {
+          loadCalls += 1;
+          return refreshedInputs;
+        },
+      }
+    );
+
+    assert.equal(loadCalls, 2, 'risk refresh must bypass the same-session fast cache');
+    assert.equal(second.departments.sectorWatchDesk?.announcementRiskCount, 1);
+    assert.equal(second.departments.sectorWatchDesk?.announcementRedFlags[0]?.symbol, 'RISKCO');
+    assert.equal(second.departments.sectorWatchDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.radarLogbookDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.institutionalDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.volatilityBreakoutDesk?.sessionsProcessed, 1);
+    assert.equal(second.departments.strategyDiscoveryDesk?.sessionsProcessed, 1);
+    assert.equal(second.telegramDigestSent, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
