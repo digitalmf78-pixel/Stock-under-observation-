@@ -93,6 +93,11 @@ test('bullish news filter excludes institutional deal flow from the news-only ca
     sentiment: 'BULLISH',
     newsType: 'OTHER_NEWS',
   } as any, 'BULLISH_NEWS'), true);
+  assert.equal(matchesFilterType({
+    catalystType: 'BULK_BLOCK_DEAL',
+    sentiment: 'BEARISH',
+    newsType: 'BLOCK_DEAL',
+  } as any, 'BEARISH_NEWS'), false);
 });
 
 test('Catalyst feed source refresh is admin-gated and refreshes exchange announcements as well as deals', () => {
