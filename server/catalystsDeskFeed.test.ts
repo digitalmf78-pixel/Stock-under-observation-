@@ -521,14 +521,14 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
 
   assert.equal(
     matchesFilterType(
-      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' },
+      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL', newsType: 'BLOCK_DEAL' },
       'BEARISH_NEWS'
     ),
     false
   );
   assert.equal(
     matchesFilterType(
-      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' },
+      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL', newsType: 'BLOCK_DEAL' },
       'BULLISH_NEWS'
     ),
     false
