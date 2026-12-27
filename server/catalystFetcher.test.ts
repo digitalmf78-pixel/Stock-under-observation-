@@ -47,7 +47,8 @@ test('per-stock BSE announcements fetch every page reported by the exchange row 
 test('legacy six-hour catalyst cache is not reusable until full news coverage has been fetched', () => {
   assert.equal(hasCurrentCatalystNewsCoverage(undefined), false);
   assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 1 }), false);
-  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 2 }), true);
+  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 2 }), false);
+  assert.equal(hasCurrentCatalystNewsCoverage({ newsCoverageVersion: 3 }), true);
 });
 
 
@@ -140,7 +141,7 @@ test('Catalyst cache preserves last known-good news when Google, BSE, or NSE sou
     nseItems: [],
   });
   assert.equal(completeEmpty.coverageComplete, true);
-  assert.equal(completeEmpty.newsCoverageVersion, 2);
+  assert.equal(completeEmpty.newsCoverageVersion, 3);
   assert.equal(completeEmpty.announcements.length, 0);
 });
 
