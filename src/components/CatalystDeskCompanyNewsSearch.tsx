@@ -66,7 +66,17 @@ function providerStatusClass(status: string): string {
   return 'border-rose-200 bg-rose-50 text-rose-800';
 }
 
-export const CatalystDeskCompanyNewsSearch: React.FC = () => {
+interface CatalystDeskCompanyNewsSearchProps {
+  onSelectSymbol: (symbol: string) => void;
+  onSelectionChange?: (symbol: string | null) => void;
+  accessory?: React.ReactNode;
+}
+
+export const CatalystDeskCompanyNewsSearch: React.FC<CatalystDeskCompanyNewsSearchProps> = ({
+  onSelectSymbol,
+  onSelectionChange,
+  accessory,
+}) => {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<StockSuggestionItem | null>(null);
   const [data, setData] = useState<StockLiveNewsResponse | null>(null);
@@ -111,6 +121,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
 
   const selectCompany = useCallback((item: StockSuggestionItem) => {
     setSelected(item);
+    onSelectionChange?.(item.symbol);
     setQuery(item.companyName ? `${item.companyName} (${item.symbol})` : item.symbol);
     setData(null);
     setError(null);
@@ -119,6 +130,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
 
   const handleQueryChange = useCallback((value: string) => {
     setQuery(value);
+    setError(null);
     if (selected) {
       setSelected(null);
       setData(null);
@@ -126,8 +138,9 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
       requestId.current++;
+      onSelectionChange?.(null);
     }
-  }, [selected]);
+  }, [selected, onSelectionChange]);
 
   const sevenDayItems = useMemo(
     () => data ? filterStockNewsToLastSevenIstDates(data.items, data.cacheDateIst) : [],
@@ -148,7 +161,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
   );
 
   return (
-    <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+    <section className="mt-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
       <div className="flex items-start gap-3">
         <div className="rounded-lg bg-blue-50 p-2 text-blue-700">
           <Search className="h-5 w-5" />
@@ -161,27 +174,37 @@ export const CatalystDeskCompanyNewsSearch: React.FC = () => {
         </div>
       </div>
 
-      <StockSymbolSearchInput
-        value={query}
-        onChange={handleQueryChange}
-        onSelectSuggestion={selectCompany}
-        onEnterSubmit={(_raw, topMatch) => {
-          if (topMatch) selectCompany(topMatch);
-          else setError('या नावाशी जुळणारा NSE stock सापडला नाही. Company suggestion निवड.');
-        }}
-        placeholder="Company name किंवा symbol टाका — उदा. Reliance / RELI"
-        ariaLabel="Search latest news by company name or symbol"
-        limit={8}
-        emptyStateMessage="या शोधासाठी NSE stock suggestion सापडली नाही."
-      />
+      <div className="flex flex-col sm:flex-row sm:items-start gap-2">
+        <div className="min-w-0 flex-1">
+        <StockSymbolSearchInput
+          value={query}
+          onChange={handleQueryChange}
+          onSelectSuggestion={selectCompany}
+          onEnterSubmit={(_raw, topMatch) => {
+            if (topMatch) selectCompany(topMatch);
+            else setError('या नावाशी जुळणारा NSE stock सापडला नाही. Company suggestion निवड.');
+          }}
+          placeholder="Company name किंवा symbol टाका — उदा. Reliance / RELI"
+          ariaLabel="Search latest news by company name or symbol"
+          limit={8}
+          emptyStateMessage="या शोधासाठी NSE stock suggestion सापडली नाही."
+        />
+        </div>
+        {accessory && <div className="shrink-0">{accessory}</div>}
+      </div>
 
       {selected && (
         <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 sm:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 truncate">
+              <button
+                type="button"
+                onClick={() => onSelectSymbol(selected.symbol)}
+                className="block max-w-full truncate text-left text-sm font-bold text-blue-700 hover:underline"
+                title="Open existing Stock Deep View"
+              >
                 {selected.companyName || selected.symbol}
-              </div>
+              </button>
               <div className="text-xs font-mono text-slate-500">{selected.symbol}</div>
             </div>
             <button
