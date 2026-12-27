@@ -159,6 +159,7 @@ interface CatalystDeskResponse {
     marketAnnouncementItems: number;
     marketCacheSymbols: number;
     marketAnnouncementShortlistCount: number | null;
+    marketAnnouncementScope: string;
     marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
