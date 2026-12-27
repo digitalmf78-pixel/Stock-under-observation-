@@ -65,6 +65,23 @@ test('trending summary aggregates full feed rows before pagination and separates
   assert.equal(summary.companies[1].bearish, 1);
 });
 
+test('trending sentiment counts exclude institutional BUY deal rows from bullish news', () => {
+  const summary = buildCatalystTrendingSummary([{
+    symbol: 'DEALBUY',
+    companyName: 'Deal Buyer Ltd',
+    publishedAt: '2026-12-27',
+    sentiment: 'BULLISH',
+    newsType: 'BULK_DEAL',
+    headline: 'Institutional buyer acquired shares',
+  } as any], '2026-12-27');
+  const row = summary.companies[0];
+  assert.equal(row.newsToday, 0);
+  assert.equal(row.bullish, 0);
+  assert.equal(row.bulk, 1);
+  assert.equal(row.headlines.length, 0);
+  assert.equal(row.bulkHeadlines[0], 'Institutional buyer acquired shares');
+});
+
 test('bullish news filter excludes institutional deal flow from the news-only category', () => {
   assert.equal(matchesFilterType({
     catalystType: 'FII_DII_BUY',
@@ -74,6 +91,17 @@ test('bullish news filter excludes institutional deal flow from the news-only ca
     catalystType: 'NEWS_POS',
     sentiment: 'BULLISH',
   } as any, 'BULLISH_NEWS'), true);
+});
+
+test('Catalyst feed source refresh is admin-gated and refreshes exchange announcements as well as deals', () => {
+  const serverSource = fs.readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const routeStart = serverSource.indexOf("app.get('/api/catalysts/feed'");
+  const routeEnd = serverSource.indexOf("app.get('/api/catalysts/upcoming-events'", routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, 'Catalyst feed route must exist');
+  const route = serverSource.slice(routeStart, routeEnd);
+  assert.match(route, /adminAuth\.requireAdminOnRefresh/);
+  assert.match(route, /syncNseBulkBlockDeals\(refIso, \{ force: true \}\)/);
+  assert.match(route, /getMarketAnnouncementsDashboard\(/);
 });
 
 test('extractStrictIsoDate and query normalizers enforce fail-closed validation', () => {
