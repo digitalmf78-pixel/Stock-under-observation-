@@ -4508,3 +4508,14 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Exact-head PR CI on `ea1bd05448e560e01b9b75aab3b6becdac822758` passed: verify (typecheck, lint, unit/regression tests, build, production runner check) and frozen replay.
 - Post-merge main verification on merge commit `5a108c2d9de28040bb3d79836787fe6c2ffee767` was triggered and is still running; do not mark the audit fully closed until both post-merge jobs complete successfully.
 - Scope remains strictly Catalyst News Sorting/Grouping and News Trending plus supporting feed/cache reliability. No AI Brain Brief, filing AI-summary, Fundamentals, Scanner, Dashboard, Paper Trading, or Deep View work was included.
+
+
+## Catalyst News Sorting / News Trending — post-merge CI closure (2026-12-27)
+
+- Re-polled post-merge Full CI run `52115285307` on PR #201 squash merge commit `5a108c2d9de28040bb3d79836787fe6c2ffee767`: both `verify` and `module12-frozen-replay` completed SUCCESS. Verify steps included official NSE snapshot validation, typecheck, lint, unit/regression tests, application build, and production server runner verification.
+- Re-polled the subsequent main-head CI run `52115353950` on the audit-ledger update commit `eb5225e05d083f5c4e0457e8a53e7f1968d61708`: both `verify` and `module12-frozen-replay` completed SUCCESS; all verify steps above completed SUCCESS.
+- This closes the GitHub code/CI verification gate for Catalyst News Sorting, Company/Date/News Type Grouping, News Trending, and supporting feed/cache reliability.
+- Manual Android/mobile UI confirmation in the user's Google AI Studio app is still NOT verified by this CI evidence. Google AI Studio sync/publish is not claimed; user must pull/sync the verified main branch and publish there before live UI confirmation.
+- Strict scope preserved: no AI Brain Brief, Fundamentals, Scanner rules, Dashboard, Paper Trading, or unrelated Deep View work.
+
+Status: PR #201 MERGED; POST-MERGE MERGE-COMMIT CI PASS; CURRENT MAIN-HEAD CI PASS; Catalyst News Sorting / Grouping / Trending GitHub audit CLOSED. Google AI Studio sync/publish and manual UI confirmation remain USER-SIDE / NOT VERIFIED.
