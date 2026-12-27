@@ -157,6 +157,7 @@ export interface CatalystDeskResponse {
     marketAnnouncementItems: number;
     marketCacheSymbols: number;
     marketAnnouncementShortlistCount: number | null;
+    marketAnnouncementScope: string;
     marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
@@ -1051,6 +1052,7 @@ export async function buildCatalystsDeskFeed(
   const marketCacheSymbolSet = new Set<string>();
   const bulkBlockDealSymbolSet = new Set<string>();
   let marketAnnouncementShortlistCount: number | null = null;
+  let marketAnnouncementScope = 'UNKNOWN';
   let marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }> = [];
   let newsCacheItems = 0;
   let marketAnnouncementItems = 0;
@@ -1134,6 +1136,7 @@ export async function buildCatalystsDeskFeed(
     marketAnnouncementShortlistCount = Number.isFinite(Number(sourceMeta?.shortlistCount))
       ? Number(sourceMeta?.shortlistCount)
       : null;
+    marketAnnouncementScope = String(sourceMeta?.scope || 'UNKNOWN');
     cacheLatestUtc = pickLatestIso(
       cacheLatestUtc,
       typeof annObj.fetchedAtUtc === 'string' ? annObj.fetchedAtUtc : null
@@ -1583,6 +1586,7 @@ export async function buildCatalystsDeskFeed(
       marketAnnouncementItems,
       marketCacheSymbols: marketCacheSymbolSet.size,
       marketAnnouncementShortlistCount,
+      marketAnnouncementScope,
       marketAnnouncementSourceStatuses,
       offlineAnnouncementItems,
       bulkBlockDealItems,
