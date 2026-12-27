@@ -1539,9 +1539,11 @@ export async function buildCatalystsDeskFeed(
     else counts.announcement++;
 
     const isDealRow = it.newsType === 'BULK_DEAL' || it.newsType === 'BLOCK_DEAL';
-    if (it.sentiment === 'BULLISH' && !isDealRow) counts.bullish++;
-    else if (it.sentiment === 'BEARISH' && !isDealRow) counts.bearish++;
-    else counts.neutral++;
+    if (!isDealRow) {
+      if (it.sentiment === 'BULLISH') counts.bullish++;
+      else if (it.sentiment === 'BEARISH') counts.bearish++;
+      else counts.neutral++;
+    }
 
     if (it.scannerStatus === 'SCANNER_PASS') counts.scannerPass++;
     else counts.notInScanner++;
