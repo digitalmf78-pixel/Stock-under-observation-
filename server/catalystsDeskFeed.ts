@@ -706,7 +706,7 @@ export function resolveCatalystSourceVerification(
 }
 
 export function matchesFilterType(
-  item: Pick<CatalystDeskItem, 'catalystType' | 'sentiment'>,
+  item: Pick<CatalystDeskItem, 'catalystType' | 'sentiment' | 'newsType'>,
   filterType: CatalystDeskFilterType
 ): boolean {
   switch (filterType) {
@@ -722,8 +722,8 @@ export function matchesFilterType(
       return item.catalystType === 'EARNINGS';
     case 'BULLISH_NEWS':
       return item.sentiment === 'BULLISH' &&
-        item.catalystType !== 'FII_DII_BUY' &&
-        item.catalystType !== 'BULK_BLOCK_DEAL';
+        item.newsType !== 'BULK_DEAL' &&
+        item.newsType !== 'BLOCK_DEAL';
     case 'BEARISH_NEWS':
       return item.sentiment === 'BEARISH' || item.catalystType === 'NEWS_NEG';
     default:
@@ -1538,8 +1538,9 @@ export async function buildCatalystsDeskFeed(
     else if (it.catalystType === 'NEWS_NEG') counts.newsNeg++;
     else counts.announcement++;
 
-    if (it.sentiment === 'BULLISH') counts.bullish++;
-    else if (it.sentiment === 'BEARISH') counts.bearish++;
+    const isDealRow = it.newsType === 'BULK_DEAL' || it.newsType === 'BLOCK_DEAL';
+    if (it.sentiment === 'BULLISH' && !isDealRow) counts.bullish++;
+    else if (it.sentiment === 'BEARISH' && !isDealRow) counts.bearish++;
     else counts.neutral++;
 
     if (it.scannerStatus === 'SCANNER_PASS') counts.scannerPass++;
