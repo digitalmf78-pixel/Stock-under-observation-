@@ -5,7 +5,8 @@ import { runSilentBrainCoordinator } from '../server/brainCoordinator.ts';
 
 export async function runBrainWatchCli(args = process.argv.slice(2)) {
   const force = args.includes('--force') || process.env.BRAIN_WATCH_FORCE === 'true';
-  const sendTelegram = !args.includes('--no-telegram');
+  const refreshRiskWatch = args.includes('--refresh-risk-watch');
+  const sendTelegram = !refreshRiskWatch && !args.includes('--no-telegram');
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
   const hasTelegramConfig = Boolean(
     process.env.TELEGRAM_BOT_TOKEN?.trim() && process.env.TELEGRAM_CHAT_ID?.trim()
@@ -40,6 +41,7 @@ export async function runBrainWatchCli(args = process.argv.slice(2)) {
   const brief = await runSilentBrainCoordinator({
     force,
     sendTelegram,
+    refreshRiskWatch,
   });
 
   const summary = {
