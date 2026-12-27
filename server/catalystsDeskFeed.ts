@@ -1509,10 +1509,11 @@ export async function buildCatalystsDeskFeed(
   });
 
   const groupSummary = buildCatalystDeskGroupSummary(allItems);
-  // Compute discovery rankings from the complete deduped/PIT-valid feed before pagination.
+  // Compute discovery rankings from all available PIT-valid feed rows before pagination.
+  // Similar rows remain visible and are counted as source rows; they are not silently removed.
   const trendingSummary = buildCatalystTrendingSummary(allItems, asOfDate);
 
-  // Summary counts across the full PIT-valid, deduped window (never hides NOT_IN_SCANNER)
+  // Summary counts across the full PIT-valid source-row window (never hides NOT_IN_SCANNER).
   const counts: CatalystDeskResponse['counts'] = {
     all: allItems.length,
     orderWin: 0,
