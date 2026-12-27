@@ -12,6 +12,8 @@ import {
 import { safeOfficialExchangeUrl } from '../../src/utils/safeExternalUrl.ts';
 import type {
   CatalystNewsResponse,
+  CatalystFilingSourceStatus,
+  CatalystFilingSourceSummary,
   CatalystSentimentBullet,
   CatalystSentimentLabel,
   CorporateFilingHeadline,
@@ -40,6 +42,14 @@ function getNseClient(): NSEClient {
   return sharedNseAnnouncementsClient;
 }
 
+export interface CatalystFilingFetchResult {
+  items: CorporateFilingHeadline[];
+  status: CatalystFilingSourceStatus;
+  error?: string | null;
+}
+
+type CatalystFilingFetcherValue = CorporateFilingHeadline[] | CatalystFilingFetchResult;
+
 export interface CatalystAiDeps {
   generateSummary: (params: {
     symbol: string;
@@ -50,8 +60,31 @@ export interface CatalystAiDeps {
     sentimentBullets: CatalystSentimentBullet[];
     model: string;
   }>;
-  fetchBseFilings?: (symbol: string) => Promise<CorporateFilingHeadline[]>;
-  fetchNseFilings?: (symbol: string) => Promise<CorporateFilingHeadline[]>;
+  fetchBseFilings?: (symbol: string) => Promise<CatalystFilingFetcherValue>;
+  fetchNseFilings?: (symbol: string) => Promise<CatalystFilingFetcherValue>;
+}
+
+function normalizeFilingFetchResult(raw: CatalystFilingFetcherValue): CatalystFilingFetchResult {
+  if (Array.isArray(raw)) {
+    return {
+      items: raw,
+      status: raw.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
+      error: null,
+    };
+  }
+  const validStatuses: CatalystFilingSourceStatus[] = [
+    'SUCCESS_WITH_ITEMS', 'SUCCESS_EMPTY', 'PARTIAL', 'FAILED', 'NOT_APPLICABLE',
+  ];
+  const status = validStatuses.includes(raw.status) ? raw.status : 'FAILED';
+  return {
+    items: Array.isArray(raw.items) ? raw.items : [],
+    status,
+    error: raw.error ?? null,
+  };
+}
+
+function isCompleteFilingSourceStatus(status: CatalystFilingSourceStatus): boolean {
+  return status === 'SUCCESS_WITH_ITEMS' || status === 'SUCCESS_EMPTY' || status === 'NOT_APPLICABLE';
 }
 
 function normalizeSentiment(raw: unknown): CatalystSentimentLabel {
@@ -90,9 +123,9 @@ function mapCategoryLabel(category: string): string {
   }
 }
 
-async function fetchDefaultBseFilings(symbol: string): Promise<CorporateFilingHeadline[]> {
+async function fetchDefaultBseFilings(symbol: string): Promise<CatalystFilingFetchResult> {
   const bse = await fetchBseCorporateAnnouncements(symbol);
-  return bse.items.map((item, idx) => ({
+  const items = bse.items.map((item, idx) => ({
     id: `bse-${symbol}-${normalizeDateIso(item.date)}-${idx}`,
     date: normalizeDateIso(item.date),
     source: 'BSE Filing' as const,
@@ -101,9 +134,14 @@ async function fetchDefaultBseFilings(symbol: string): Promise<CorporateFilingHe
     details: item.details.trim(),
     url: item.attachmentUrl.trim(),
   }));
+  return {
+    items,
+    status: bse.sourceStatus,
+    error: (bse as unknown as { error?: string | null }).error ?? null,
+  };
 }
 
-async function fetchDefaultNseFilings(symbol: string): Promise<CorporateFilingHeadline[]> {
+async function fetchDefaultNseFilings(symbol: string): Promise<CatalystFilingFetchResult> {
   try {
     const nse = getNseClient();
     const toDate = new Date();
@@ -114,10 +152,13 @@ async function fetchDefaultNseFilings(symbol: string): Promise<CorporateFilingHe
       from_date: fromDate,
       to_date: toDate,
     });
-    const rows = Array.isArray(raw) ? raw : [];
+    if (!Array.isArray(raw)) {
+      return { items: [], status: 'FAILED', error: 'NSE returned an invalid announcements payload.' };
+    }
+    const rows = raw as Array<Record<string, unknown>>;
     const out: CorporateFilingHeadline[] = [];
     for (let i = 0; i < rows.length; i += 1) {
-      const r = rows[i] as Record<string, unknown>;
+      const r = rows[i];
       const headline = String(r.desc ?? r.attchmntText ?? r.smIndustry ?? '').trim();
       const details = String(r.attchmntText ?? r.desc ?? '').trim();
       const dt = normalizeDateIso(r.an_dt ?? r.sort_date ?? r.exchdisstime);
@@ -133,9 +174,17 @@ async function fetchDefaultNseFilings(symbol: string): Promise<CorporateFilingHe
         url,
       });
     }
-    return out;
-  } catch {
-    return [];
+    return {
+      items: out,
+      status: out.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
+      error: null,
+    };
+  } catch (err) {
+    return {
+      items: [],
+      status: 'FAILED',
+      error: err instanceof Error ? err.message : 'NSE filing fetch failed.',
+    };
   }
 }
 
@@ -320,8 +369,8 @@ ${JSON.stringify(filingContext, null, 2)}`;
     }))
     .filter((b) => b.summary.length > 0);
 
-  if (sentimentBullets.length === 0) {
-    throw new Error('Gemini returned an empty catalyst sentiment summary.');
+  if (sentimentBullets.length !== 3) {
+    throw new Error(`Gemini returned ${sentimentBullets.length} sentiment bullets; exactly 3 are required.`);
   }
 
   return {
@@ -369,9 +418,30 @@ export async function getCatalystNewsWithAiSummary(
       nseFetcher(sym),
     ]);
 
-    const rawFilings: CorporateFilingHeadline[] = [];
-    if (bseSettled.status === 'fulfilled') rawFilings.push(...bseSettled.value);
-    if (nseSettled.status === 'fulfilled') rawFilings.push(...nseSettled.value);
+    const bseResult = bseSettled.status === 'fulfilled'
+      ? normalizeFilingFetchResult(bseSettled.value)
+      : {
+          items: [] as CorporateFilingHeadline[],
+          status: 'FAILED' as const,
+          error: bseSettled.reason instanceof Error ? bseSettled.reason.message : 'BSE filing fetch failed.',
+        };
+    const nseResult = nseSettled.status === 'fulfilled'
+      ? normalizeFilingFetchResult(nseSettled.value)
+      : {
+          items: [] as CorporateFilingHeadline[],
+          status: 'FAILED' as const,
+          error: nseSettled.reason instanceof Error ? nseSettled.reason.message : 'NSE filing fetch failed.',
+        };
+    const sourceStatuses: CatalystFilingSourceSummary[] = [
+      { provider: 'BSE', status: bseResult.status, itemCount: bseResult.items.length, error: bseResult.error ?? null },
+      { provider: 'NSE', status: nseResult.status, itemCount: nseResult.items.length, error: nseResult.error ?? null },
+    ];
+    const coverageComplete = sourceStatuses.every((source) => isCompleteFilingSourceStatus(source.status));
+
+    const rawFilings: CorporateFilingHeadline[] = [
+      ...bseResult.items,
+      ...nseResult.items,
+    ];
     if (params.xbrlFilings && params.xbrlFilings.length > 0) {
       rawFilings.push(...mapXbrlFilings(sym, params.xbrlFilings));
     }
@@ -384,6 +454,8 @@ export async function getCatalystNewsWithAiSummary(
         companyName: companyName || sym,
         fetchedAtUtc: new Date().toISOString(),
         fromCache: false,
+        coverageComplete,
+        sourceStatuses,
         filings: [],
         overallSentiment: null,
         sentimentBullets: [],
@@ -415,6 +487,8 @@ export async function getCatalystNewsWithAiSummary(
       companyName: companyName || sym,
       fetchedAtUtc: new Date().toISOString(),
       fromCache: false,
+      coverageComplete,
+      sourceStatuses,
       filings,
       overallSentiment,
       sentimentBullets,
@@ -423,7 +497,7 @@ export async function getCatalystNewsWithAiSummary(
     };
 
     // Only cache when AI succeeded (so transient missing-key / 429 doesn't stick for 30 min)
-    if (!deps && !aiError && sentimentBullets.length > 0) {
+    if (!deps && coverageComplete && !aiError && sentimentBullets.length === 3) {
       catalystNewsCache.set(cacheKey, result);
     }
 
