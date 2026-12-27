@@ -177,6 +177,16 @@ test('market cache RSS rows are grouped as Other News and bulk-only symbols rece
         verified: false,
         url: 'https://example.com/rssco',
         sentiment: 'POSITIVE',
+      }, {
+        symbol: 'CLEARCO',
+        companyName: 'Clear Company',
+        headline: 'No fraud found after review at Clear Company',
+        source: 'RSS_NEWS',
+        dateIso: '2026-12-27',
+        publishedAtUtc: '2026-12-27T07:30:00Z',
+        verified: false,
+        url: 'https://example.com/clearco',
+        sentiment: 'NEUTRAL',
       }],
     });
     writeJson(path.join(rootDir, 'data/research/bulk_block_deals_30d.json'), {
@@ -205,6 +215,9 @@ test('market cache RSS rows are grouped as Other News and bulk-only symbols rece
     const deal = feed.items.find((item) => item.symbol === 'DEALCO');
     assert.equal(rss?.newsType, 'OTHER_NEWS');
     assert.equal(rss?.sourceVerification, 'MEDIA_REPORT');
+    const negatedRisk = feed.items.find((item) => item.symbol === 'CLEARCO');
+    assert.equal(negatedRisk?.newsType, 'OTHER_NEWS');
+    assert.equal(negatedRisk?.sentiment, 'NEUTRAL');
     assert.equal(deal?.companyName, 'Deal Company');
     assert.equal(feed.sources.marketAnnouncementScope, 'SHORTLIST_ONLY');
     assert.equal(feed.sources.marketAnnouncementShortlistCount, 12);
