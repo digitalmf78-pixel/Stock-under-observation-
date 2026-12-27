@@ -1084,6 +1084,16 @@ export async function buildCatalystsDeskFeed(
         const nObj = ni as Record<string, unknown>;
         const headline = String(nObj.headline || '').trim();
         if (!headline) continue;
+        const detail = typeof nObj.summary === 'string' ? nObj.summary.trim() : '';
+        const source = typeof nObj.source === 'string' && nObj.source.trim()
+          ? nObj.source.trim()
+          : 'Cached Stock News';
+        const cachedAssessment = typeof nObj.classification === 'string'
+          ? null
+          : classifyNewsHeadline(`${headline} ${detail}`, {
+              source,
+              kind: String(nObj.kind || '').toUpperCase() === 'ANNOUNCEMENT' ? 'ANNOUNCEMENT' : 'NEWS',
+            });
         candidates.push({
           symbol: sym,
           companyName,
@@ -1096,17 +1106,14 @@ export async function buildCatalystsDeskFeed(
                   ? nObj.dateIso
                   : null,
           headline,
-          detail: typeof nObj.summary === 'string' ? nObj.summary.trim() : null,
-          source:
-            typeof nObj.source === 'string' && nObj.source.trim()
-              ? nObj.source.trim()
-              : 'Cached Stock News',
+          detail: detail || null,
+          source,
           sourceKind: 'NEWS_CACHE',
           freshnessHint: entryFreshness,
           sourceVerificationHint: resolveCachedNewsSourceVerification(nObj),
-          classificationHint: typeof nObj.classification === 'string' ? nObj.classification : null,
-          isRiskAlertHint: nObj.isRiskAlert === true,
-          negatedRiskClearedHint: nObj.negatedRiskCleared === true,
+          classificationHint: typeof nObj.classification === 'string' ? nObj.classification : cachedAssessment?.classification,
+          isRiskAlertHint: nObj.isRiskAlert === true || cachedAssessment?.isRiskAlert === true,
+          negatedRiskClearedHint: nObj.negatedRiskCleared === true || cachedAssessment?.negatedRiskCleared === true,
           exchange: String(nObj.source || '').toUpperCase().includes('BSE')
             ? 'BSE'
             : String(nObj.source || '').toUpperCase().includes('NSE')
