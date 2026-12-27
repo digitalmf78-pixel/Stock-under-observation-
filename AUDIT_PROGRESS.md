@@ -4502,3 +4502,9 @@ The earlier AI Brain audit entry above records the first remediation pass. A sec
 - Google AI Studio sync/publish and manual app UI verification have not been performed.
 
 Status: AI Brain Brief audit remains OPEN; supplemental findings recorded; no additional production fixes made in this review. Next: consolidate confirmed fixes into the existing AI Brain remediation work, rebase against current main, run exact-head CI, merge only after the public Brain-state persistence decision is resolved, then verify post-merge CI. Fundamental Module 26 remains last.
+
+
+### Additional confirmed concurrency / idempotency race (2026-12-27)
+- `runSilentBrainCoordinator` has no in-process in-flight promise/mutex/lock. The admin `POST /api/brain/run` route and the EOD dispatch caller can invoke it independently; multiple admin requests can also overlap.
+- The idempotency guard is read-before-work and the Telegram session marker is only persisted in the final Brain Brief after the sender returns. Two overlapping runs for the same session can both pass the initial check, both send the Telegram digest, and race writing the same desk sidecars / Brain Brief. Existing regression coverage proves sequential repeat calls are idempotent, but has no concurrent-call test.
+- This is a confirmed race from control flow, not a claim that a duplicate Telegram delivery was observed in production. Consolidated remediation needs a shared coordinator-level single-flight/lock (and a regression test with a deliberately blocked sender) so concurrent callers share one run and one digest.
