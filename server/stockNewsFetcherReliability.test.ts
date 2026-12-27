@@ -9,6 +9,7 @@ import type {
 import {
   fetchStockNews,
   getSharedIndianFinancialRss,
+  STOCK_NEWS_COVERAGE_VERSION,
   isStockNewsCacheCoolingDown,
   isStockNewsCacheCurrent,
   resetStockNewsFetcherCachesForTests,
@@ -311,4 +312,85 @@ test('same-day refresh merges previously fetched items instead of dropping them'
     resetStockNewsFetcherCachesForTests();
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+
+test('Divi\'s Laboratories apostrophe spelling is matched from company news feeds', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  const rssItem = {
+    title: "Divi's Laboratories announces a new manufacturing update",
+    link: 'https://example.com/divislab-2026-12-24',
+    source: 'Economic Times',
+    provider: 'Economic Times RSS',
+    publishedAt: '2026-12-24T09:00:00.000Z',
+    dateIso: '2026-12-24',
+    dateStatus: 'VERIFIED' as const,
+    ageDays: 2,
+    isFresh: true,
+    fetchedAtUtc,
+  };
+  try {
+    const response = await fetchStockNews('DIVISLAB', "Divi's Laboratories Limited", true, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss([rssItem]),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.equal(response.items.length, 1);
+    assert.equal(response.items[0].dateIso, '2026-12-24');
+    assert.equal(response.items[0].headline, rssItem.title);
+    const economicTimes = response.providerStatuses.find((item) => item.provider === 'Economic Times RSS');
+    assert.equal(economicTimes?.status, 'SUCCESS_WITH_ITEMS');
+    assert.equal(economicTimes?.itemCount, 1);
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Divis Laboratories spelling without apostrophe is matched to DIVISLAB', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  const rssItem = {
+    title: 'Divis Laboratories shares see institutional activity',
+    link: 'https://example.com/divislab-no-apostrophe',
+    source: 'Moneycontrol',
+    provider: 'Moneycontrol Latest RSS',
+    publishedAt: '2026-12-24T09:00:00.000Z',
+    dateIso: '2026-12-24',
+    dateStatus: 'VERIFIED' as const,
+    ageDays: 2,
+    isFresh: true,
+    fetchedAtUtc,
+  };
+  try {
+    const response = await fetchStockNews('DIVISLAB', "Divi's Laboratories Limited", true, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss([rssItem]),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => googleEmpty,
+    });
+    assert.equal(response.items.length, 1);
+    assert.equal(response.items[0].headline, rssItem.title);
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stock news coverage version invalidates same-day caches built before entity matcher fixes', () => {
+  assert.equal(STOCK_NEWS_COVERAGE_VERSION, 4);
+  assert.equal(
+    isStockNewsCacheCurrent({
+      cacheDateIst: '2026-12-26',
+      coverageVersion: 3,
+      coverageComplete: true,
+    }, '2026-12-26'),
+    false
+  );
 });

@@ -1872,3 +1872,45 @@ test('a stale ORDER_WIN category hint cannot create a bullish award without curr
     { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
   );
 });
+
+
+test('DIVISLAB block deal dated 24 Dec remains in the 30-day company/date/type groups', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  const nowMs = Date.parse('2026-12-27T12:00:00Z');
+  try {
+    writeJson(path.join(rootDir, 'data/research/bulk_block_deals_30d.json'), {
+      lastSyncedUtc: '2026-12-25T17:00:00.000Z',
+      deals: [{
+        date: '2026-12-24',
+        dealType: 'BLOCK',
+        symbol: 'DIVISLAB',
+        clientName: 'Valiant Capital Master Fund L P',
+        buySell: 'BUY',
+        quantity: 68025,
+        tradePrice: 12888,
+        valueCr: 87.67,
+        exchange: 'NSE',
+        verificationStatus: 'VERIFIED',
+      }],
+    });
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      nowMs,
+      type: 'ALL',
+      asOfDate: '2026-12-27',
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    const item = feed.items.find((candidate) => candidate.symbol === 'DIVISLAB');
+    assert.ok(item);
+    assert.equal(item.publishedAt, '2026-12-24');
+    assert.equal(item.newsType, 'BLOCK_DEAL');
+    assert.equal(feed.groupSummary.byCompany.find((group) => group.symbol === 'DIVISLAB')?.count, 1);
+    assert.equal(feed.groupSummary.byDate.find((group) => group.date === '2026-12-24')?.count, 1);
+    assert.equal(feed.groupSummary.byNewsType.find((group) => group.type === 'BLOCK_DEAL')?.count, 1);
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

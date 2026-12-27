@@ -1972,6 +1972,13 @@ export async function createExpressApp(
           if (sym) scannerPassSymbols.add(sym);
         }
       }
+      const refreshSources = req.query.refresh === '1' || req.query.refresh === 'true';
+      if (refreshSources) {
+        // A manual Catalyst Desk refresh must refresh the exchange deal archive,
+        // not merely rebuild the UI response from the previous local snapshot.
+        const refIso = resolveActiveRefIso(nsePipeline.getLatestSessionRefIso());
+        await syncNseBulkBlockDeals(refIso, { force: true });
+      }
       const daysParam = typeof req.query.days === 'string' ? Number(req.query.days) : undefined;
       const typeParam = typeof req.query.type === 'string' ? req.query.type : 'ALL';
       const result = await buildCatalystsDeskFeed({

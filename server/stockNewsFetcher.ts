@@ -48,7 +48,7 @@ export function assessStockNewsHeadline(
   });
 }
 
-export const STOCK_NEWS_COVERAGE_VERSION = 3;
+export const STOCK_NEWS_COVERAGE_VERSION = 4;
 
 export function isStockNewsCacheCurrent(
   entry: Pick<StockLiveNewsResponse, 'cacheDateIst' | 'coverageVersion' | 'coverageComplete'> | null | undefined,
@@ -428,11 +428,22 @@ export function resetStockNewsFetcherCachesForTests(): void {
   stockNewsInFlight.clear();
 }
 
+function normalizeEntityText(value: string): string {
+  return String(value || '')
+    // Apostrophes are removed rather than converted to spaces so Divi's -> DIVIS.
+    .replace(/[’‘']/g, '')
+    .replace(/&/g, ' AND ')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function buildEntityMatcher(symbol: string, companyName: string): (headline: string) => boolean {
   const sym = symbol.trim().toUpperCase();
-  const cleanName = (companyName || '')
-    .replace(/\b(limited|ltd\.?|industries|ind\.?|india|corp\.?|corporation|private|pvt\.?)\b/gi, ' ')
-    .replace(/[^a-zA-Z0-9\s&.-]/g, ' ')
+  const normalizedSymbol = normalizeEntityText(sym);
+  const cleanName = normalizeEntityText(companyName)
+    .replace(/\b(?:LIMITED|LTD|INDUSTRIES|IND|INDIA|CORP|CORPORATION|PRIVATE|PVT)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -441,9 +452,9 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
     .map((w) => w.trim())
     .filter((w) => w.length >= 3 && !GENERIC_COMPANY_WORDS.has(w.toUpperCase()));
 
-  const escapedSym = sym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escapedSym = normalizedSymbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const symRegex = new RegExp(`\\b${escapedSym}\\b`, 'i');
-  const twoWordPhrase = words.length >= 2 ? `${words[0]} ${words[1]}` : '';
+  const twoWordPhrase = words.length >= 2 ? words.slice(0, 2).join(' ') : '';
   const twoWordRegex = twoWordPhrase
     ? new RegExp(`\\b${twoWordPhrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
     : null;
@@ -457,11 +468,12 @@ function buildEntityMatcher(symbol: string, companyName: string): (headline: str
   return (headline: string): boolean => {
     if (!headline) return false;
     if (exclRegex && exclRegex.test(headline)) return false;
-    const hitSym = symRegex.test(headline);
-    const hitPhrase = twoWordRegex ? twoWordRegex.test(headline) : false;
-    const hitPrimary = primaryWordRegex ? primaryWordRegex.test(headline) : false;
+    const normalizedHeadline = normalizeEntityText(headline);
+    const hitSym = symRegex.test(normalizedHeadline);
+    const hitPhrase = twoWordRegex ? twoWordRegex.test(normalizedHeadline) : false;
+    const hitPrimary = primaryWordRegex ? primaryWordRegex.test(normalizedHeadline) : false;
     if (!hitSym && !hitPhrase && !hitPrimary) return false;
-    // For ambiguous single words (e.g., SAFARI), require Indian equity/financial context unless full company phrase matches
+    // For ambiguous short tickers, require financial context unless the full company phrase matches.
     if (!hitPhrase && sym.length <= 6 && !GENERAL_FINANCE_CONTEXT_REGEX.test(headline)) {
       return false;
     }
