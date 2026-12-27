@@ -4920,3 +4920,10 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 
 #### AI Brain audit cross-reference — 2026-12-28
 - AB-099 cross-reference expanded to include Broker Report Analyzer's independent shape-only `cleanAsOfDate` gate, so the same invalid-calendar-date cutoff root cause is tracked at both the shared normalizer and its Broker Report caller.
+
+
+| AB-117 | `server/slPostMortemTagger.ts` `buildSlPostMortemInputFromHistory` | The SL post-mortem history helper filters only by valid date `<= slDate`, then uses the first matching date row and immediately preceding array row. It does not select verified EQ series or remove zero-volume/no-trade carry-over rows before deriving the SL-day OHLC and previous close; mixed-series or no-trade rows can therefore distort GAP_DOWN/wick/liquidity evidence in Brain's post-mortem. | Reuse the canonical verified EQ/traded-session history selector before selecting SL-day and prior-session bars; require a unique valid EQ SL bar and prior traded session, otherwise mark evidence unavailable. | Mixed EQ/BE/BZ rows and zero-volume carryovers do not affect SL-day or previous-close inputs; absent verified EQ bar yields unavailable evidence; valid EQ pair remains unchanged. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 16)
+- AB-117: SL Post-Mortem's history helper uses raw date-sorted rows without verified EQ-series/traded-session selection when deriving the SL-day bar and previous close; mixed-series or no-trade rows can distort its diagnostic evidence.
+- Register now contains 114 logged IDs through AB-117 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 113 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
