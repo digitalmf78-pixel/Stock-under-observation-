@@ -9,6 +9,7 @@ import {
 } from './filePersistence.ts';
 import { toIstDateIso } from './liveFetcher.ts';
 import {
+  areHeadlinesDuplicate,
   classifyNewsHeadline,
   deduplicateNewsItems,
   validateAndNormalizeNewsDate,
@@ -798,13 +799,18 @@ export async function fetchStockNews(
           fetchedAtUtc,
         };
     const rssMatchedByProvider = new Map<string, number>();
-    let recentRssMatchedCount = 0;
+    const recentRssMatchedItems: Array<{ headline: string; dateIso: string }> = [];
     const matcher = buildEntityMatcher(sym, companyName);
     for (const item of rssValue.items) {
       if (!matcher(item.title)) continue;
       rssMatchedByProvider.set(item.provider, (rssMatchedByProvider.get(item.provider) ?? 0) + 1);
       if (item.dateStatus === 'VERIFIED' && typeof item.ageDays === 'number' && item.ageDays >= 0 && item.ageDays <= 7) {
-        recentRssMatchedCount++;
+        const isSyndicatedDuplicate = recentRssMatchedItems.some((existing) =>
+          areHeadlinesDuplicate(existing.headline, item.title, existing.dateIso, item.dateIso, 2)
+        );
+        if (!isSyndicatedDuplicate) {
+          recentRssMatchedItems.push({ headline: item.title, dateIso: item.dateIso || '' });
+        }
       }
       const assessed = assessStockNewsHeadline(item.title, {
         source: item.source,
@@ -857,7 +863,7 @@ export async function fetchStockNews(
 
     // Stale RSS matches must not suppress the targeted Google News fallback.
     let googleStatus: StockNewsProviderStatus;
-    if (recentRssMatchedCount < 5) {
+    if (recentRssMatchedItems.length < 5) {
       let googleRes: GoogleNewsFetchResult;
       try {
         googleRes = await fetchGoogle(sym, companyName);
