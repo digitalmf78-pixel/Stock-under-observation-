@@ -1839,7 +1839,15 @@ test('market announcement cache bulk/block rows are deal data, not bullish or be
       rootDir, days: 7, type: 'BULLISH_NEWS', asOfDate: '2026-12-24', nowMs,
       bridgeUrl: '', useBridgeCache: false,
     });
-    assert.deepEqual(bullish.items.map((item) => item.symbol), ['INSTITUTIONALBUY']);
+    // Deal rows stay out of the company-news sentiment filters, even when an
+    // institutional BUY is separately classified as FII/DII deal activity.
+    assert.deepEqual(bullish.items, []);
+
+    const institutionalDeals = await buildCatalystsDeskFeed({
+      rootDir, days: 7, type: 'FII_DII_BUY', asOfDate: '2026-12-24', nowMs,
+      bridgeUrl: '', useBridgeCache: false,
+    });
+    assert.deepEqual(institutionalDeals.items.map((item) => item.symbol), ['INSTITUTIONALBUY']);
 
     const bearish = await buildCatalystsDeskFeed({
       rootDir, days: 7, type: 'BEARISH_NEWS', asOfDate: '2026-12-24', nowMs,
