@@ -1998,7 +1998,7 @@ export async function createExpressApp(
           screenerRows.map((row) => [
             String(row.symbol || '').trim().toUpperCase(),
             String(row.companyName || row.symbol || '').trim(),
-          ])
+          ] as const)
         ),
       });
       res.json(result);
