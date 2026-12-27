@@ -462,6 +462,10 @@ function buildDeterministicExecutiveBrief(params: {
   return lines.join('\n');
 }
 
+function getCurrentIstDateIso(now = new Date()): string {
+  return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }): Promise<BrainDeskInputs & { marketRegime: string }> {
   const snapshotsStore = syncT1T2DailySnapshots();
   const swingRadar = await nsePipeline.getSwingRadarSummary({
@@ -494,10 +498,11 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
   const overview = nsePipeline.getOverview();
   const ipoOverview = nsePipeline.getIpoOverview();
   const screenerRows = nsePipeline.getAllScreenerRows();
+  const riskWatchAsOfDate = options?.refreshRiskWatch ? getCurrentIstDateIso() : sessionDate;
 
   let liveSectorSnapshot = getCachedLiveSectorRotationSnapshot();
   let announcementsSnapshot = loadCachedMarketAnnouncementsSnapshot(process.cwd(), {
-    asOfDate: sessionDate || undefined,
+    asOfDate: riskWatchAsOfDate || undefined,
   });
   if (options?.refreshRiskWatch) {
     const [sectorResult, announcementsResult] = await Promise.allSettled([
@@ -511,7 +516,7 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
         swingRadarItems: swingRadar.items,
         logbookRows: logbook.rows,
         footprintRecords: footprint?.records ?? [],
-        asOfDate: sessionDate || undefined,
+        asOfDate: riskWatchAsOfDate || undefined,
         forceRefresh: true,
       }),
     ]);
@@ -539,6 +544,7 @@ async function defaultLoadBrainInputs(options?: { refreshRiskWatch?: boolean }):
     liveSectorSnapshot,
     eodSectorSentiment: overview.sectorSentiment ?? [],
     announcementsSnapshot,
+    ...(options?.refreshRiskWatch ? { riskWatchAsOfDate } : {}),
     historyBySymbol: ctx.historyBySymbol,
     ipoSummary: {
       verifiedCount: ipoOverview.stats.under1yCount ?? ipoOverview.stats.totalIpos,
@@ -615,6 +621,7 @@ export async function runSilentBrainCoordinator(
     liveSectorSnapshot: inputs.liveSectorSnapshot,
     eodSectorSentiment: inputs.eodSectorSentiment,
     announcementsSnapshot: inputs.announcementsSnapshot,
+    announcementAsOfDate: inputs.riskWatchAsOfDate,
     force: force || refreshRiskWatch,
     brainDir,
   });
