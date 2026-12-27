@@ -1628,6 +1628,9 @@ export async function fetch7DayGoogleNews(
       throw new Error(`Google News RSS returned HTTP ${res.status}.`);
     }
     const xml = await res.text();
+    if (!/<(?:rss|feed)\b/i.test(xml)) {
+      throw new Error('Google News returned a non-RSS response.');
+    }
     const items: StockNewsItem[] = [];
     const nowMs = Date.now();
     const todayIst = new Date(nowMs + 19800000).toISOString().slice(0, 10);
