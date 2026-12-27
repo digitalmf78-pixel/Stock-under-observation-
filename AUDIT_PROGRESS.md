@@ -4499,3 +4499,12 @@ Reviewed the current server/client sync contract after the isolated regression r
 
 - Scope cleanup: removed the out-of-scope Catalyst News filing-summary / AI-summary work from this PR by restoring `CatalystNewsCard.tsx`, `catalystNewsService.ts`, its tests, and their response types to the `main` versions. PR #201 now contains only Catalyst Desk Sorting/Grouping, Trending, and the source/cache reliability directly required to keep those feed rankings trustworthy.
 - PR #201 title/description updated to the strict News Sorting + News Trending scope. It remains open and unmerged pending exact-head CI and final review.
+
+
+## Catalyst News Sorting / News Trending — merge confirmation (2026-12-27)
+
+- PR #201 merged successfully by squash: `5a108c2d9de28040bb3d79836787fe6c2ffee767`.
+- Confirmed GitHub PR state is closed/merged and `main` points to the same merge commit.
+- Exact-head PR CI on `ea1bd05448e560e01b9b75aab3b6becdac822758` passed: verify (typecheck, lint, unit/regression tests, build, production runner check) and frozen replay.
+- Post-merge main verification on merge commit `5a108c2d9de28040bb3d79836787fe6c2ffee767` was triggered and is still running; do not mark the audit fully closed until both post-merge jobs complete successfully.
+- Scope remains strictly Catalyst News Sorting/Grouping and News Trending plus supporting feed/cache reliability. No AI Brain Brief, filing AI-summary, Fundamentals, Scanner, Dashboard, Paper Trading, or Deep View work was included.
