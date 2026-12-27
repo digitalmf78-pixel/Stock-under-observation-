@@ -20,7 +20,7 @@ export interface ObservationBarInput {
 
 export type ObservationMarketRegime = 'UPTREND' | 'PULLBACK' | 'SIDEWAYS' | 'DOWNTREND';
 export type ObservationFootprintLabel = 'STRONG_SMART_MONEY' | 'MIXED' | 'UNVERIFIED_SPIKE';
-export type ObservationAvwapState = 'ABOVE' | 'RETEST_RECLAIM' | 'BROKEN_BELOW';
+export type ObservationAvwapState = 'ABOVE' | 'RETEST_RECLAIM' | 'BROKEN_BELOW' | 'UNAVAILABLE';
 export type ObservationNoTradeFlag =
   | 'EVENT_RISK'
   | 'DISTRIBUTION_BELOW_AVWAP'
@@ -174,7 +174,9 @@ function resolveAvwapState(
   if (upper === 'ABOVE') return 'ABOVE';
   if (upper === 'RETEST_RECLAIM') return 'RETEST_RECLAIM';
   if (upper === 'BROKEN_BELOW') return 'BROKEN_BELOW';
-  return aboveEma44 === false ? 'BROKEN_BELOW' : 'ABOVE';
+  if (aboveEma44 === false) return 'BROKEN_BELOW';
+  if (aboveEma44 === true) return 'ABOVE';
+  return 'UNAVAILABLE';
 }
 
 /**
@@ -383,13 +385,17 @@ export function computeObservationSnapshot(input: ObservationSnapshotInput): Obs
     }
   }
   const medianTurnoverCr = medianOf(recentTurnoversCr);
-  const isNifty500 = input.isNifty500 ?? true;
+  // Unknown membership must fail closed; never infer Nifty 500 from a missing flag.
+  const isNifty500 = input.isNifty500 === true;
   const liquidityPassed =
     medianTurnoverCr !== null ? medianTurnoverCr >= 5 : Boolean(input.liquidityPass);
   const rvolDeliveryAvwapOk =
     avwapState !== 'BROKEN_BELOW' &&
-    (rvol === null || rvol >= 1.2) &&
-    (deliveryPct === null || deliveryPct >= 45);
+    avwapState !== 'UNAVAILABLE' &&
+    rvol !== null &&
+    rvol >= 1.2 &&
+    deliveryPct !== null &&
+    deliveryPct >= 45;
   const stage1Passed = isNifty500 && liquidityPassed && rvolDeliveryAvwapOk;
 
   const resolvedSessions = Math.max(
