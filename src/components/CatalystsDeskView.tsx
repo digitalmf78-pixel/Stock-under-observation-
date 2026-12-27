@@ -7,6 +7,7 @@ import {
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
 import { CatalystDeskNewsGroupingPanel } from './CatalystDeskNewsGroupingPanel';
+import { CatalystTrendingDesk } from './CatalystTrendingDesk';
 import { UpcomingAnnouncementsPanel } from './UpcomingAnnouncementsPanel';
 
 type CatalystDeskType =
@@ -381,6 +382,16 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           />
         }
       />
+
+      {!selectedCompanySymbol && data && (
+        <CatalystTrendingDesk
+          items={data.items}
+          asOfDate={data.asOfDate}
+          truncated={data.truncated}
+          totalMatched={data.totalMatched}
+          onSelectSymbol={onSelectSymbol}
+        />
+      )}
 
       {!selectedCompanySymbol && (
         <section
