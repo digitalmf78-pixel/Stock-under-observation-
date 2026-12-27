@@ -5,6 +5,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
+import { authFetch, buildAdminRefreshRequest } from '../utils/authClient';
 import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
 import { CatalystDeskNewsGroupingPanel } from './CatalystDeskNewsGroupingPanel';
 import { CatalystTrendingDesk } from './CatalystTrendingDesk';
@@ -36,11 +37,17 @@ interface CatalystTrendingSummary {
     companyName: string | null;
     today: number;
     previousSix: number;
+    newsToday: number;
+    previousSixNews: number;
     bullish: number;
     bearish: number;
     bulk: number;
     block: number;
     headlines: string[];
+    bullishHeadlines: string[];
+    bearishHeadlines: string[];
+    bulkHeadlines: string[];
+    blockHeadlines: string[];
   }>;
 }
 
@@ -148,9 +155,15 @@ interface CatalystDeskResponse {
   trendingSummary: CatalystTrendingSummary;
   sources: {
     newsCacheItems: number;
+    newsCacheSymbols: number;
     marketAnnouncementItems: number;
+    marketCacheSymbols: number;
+    marketAnnouncementShortlistCount: number | null;
+    marketAnnouncementScope: string;
+    marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
     offlineAnnouncementItems: number;
     bulkBlockDealItems: number;
+    bulkBlockDealSymbols: number;
     bridgeItems: number;
     bridgeStatus: string;
     cacheLatestUtc: string | null;
@@ -272,7 +285,15 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           offset: String(targetOffset),
         });
         if (refreshSources) params.set('refresh', '1');
-        const res = await fetch(`/api/catalysts/feed?${params.toString()}`);
+        const request = buildAdminRefreshRequest(
+          `/api/catalysts/feed?${params.toString()}`,
+          refreshSources
+        );
+        if (refreshSources && !request.useAdminAuth) {
+          setError('Admin unlock is required to refresh source feeds; showing the latest cached snapshot.');
+        }
+        const fetcher = request.useAdminAuth ? authFetch : fetch;
+        const res = await fetcher(request.url);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
         if (requestId !== requestIdRef.current) return;
         if (append) {
@@ -404,6 +425,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
       {!selectedCompanySymbol && selectedType === 'ALL' && data && (
         <CatalystTrendingDesk
           summary={data.trendingSummary}
+          coverage={data.sources}
           onSelectSymbol={onSelectSymbol}
         />
       )}

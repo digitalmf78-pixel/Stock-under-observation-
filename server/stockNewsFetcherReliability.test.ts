@@ -217,6 +217,45 @@ test('five stale RSS headlines do not suppress the targeted Google News fallback
   }
 });
 
+test('syndicated copies of one recent RSS headline do not suppress Google News fallback', async () => {
+  resetStockNewsFetcherCachesForTests();
+  const root = makeWorkspace();
+  const duplicateItems = Array.from({ length: 5 }, (_, index) => ({
+    title: 'Reliance Industries announces a new manufacturing expansion',
+    link: `https://example.com/syndicated-${index}`,
+    source: `Financial Outlet ${index}`,
+    provider: `Provider ${index}`,
+    publishedAt: fetchedAtUtc,
+    dateIso: '2026-12-26',
+    dateStatus: 'VERIFIED' as const,
+    ageDays: 0,
+    isFresh: true,
+    fetchedAtUtc,
+  }));
+  let googleCalls = 0;
+  try {
+    const response = await fetchStockNews('RELIANCE', 'Reliance Industries Ltd', false, {
+      cacheRootDir: root,
+      now: () => fixedNow,
+      fetchBse: async () => makeBse('SUCCESS_EMPTY'),
+      fetchSharedRss: async () => makeSuccessfulRss(duplicateItems),
+      fetchEthos: async () => ethosSkipped,
+      fetchGoogleNews: async () => {
+        googleCalls += 1;
+        return {
+          items: [makeNewsItem('fresh-google-unique', 'Reliance Industries fresh analyst update')],
+          status: 'SUCCESS_WITH_ITEMS',
+        };
+      },
+    });
+    assert.equal(googleCalls, 1, 'five copies of one event count as one unique recent headline');
+    assert.ok(response.items.some((item) => item.id === 'fresh-google-unique'));
+  } finally {
+    resetStockNewsFetcherCachesForTests();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('concurrent requests for the same symbol share one provider fetch', async () => {
   resetStockNewsFetcherCachesForTests();
   const root = makeWorkspace();

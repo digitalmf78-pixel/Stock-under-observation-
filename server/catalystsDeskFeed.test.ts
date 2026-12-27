@@ -47,17 +47,68 @@ test('trending summary aggregates full feed rows before pagination and separates
 
   assert.equal(summary.asOfDate, '2026-12-27');
   assert.equal(summary.previousSixStartDate, '2026-12-21');
-  assert.equal(summary.sourceItemCount, 7);
+  assert.equal(summary.sourceItemCount, 6, 'source count is limited to the seven-date ranking window');
   assert.deepEqual(summary.companies.map((row) => row.symbol), ['AAA', 'BBB']);
   const aaa = summary.companies[0];
   assert.equal(aaa.today, 3);
   assert.equal(aaa.previousSix, 2);
+  assert.equal(aaa.newsToday, 2, 'deal rows are not news');
+  assert.equal(aaa.previousSixNews, 1, 'previous deal rows are excluded from the news baseline');
   assert.equal(aaa.bullish, 1);
   assert.equal(aaa.bearish, 1);
   assert.equal(aaa.bulk, 1);
   assert.equal(aaa.block, 0, 'previous-date deal does not count as today block deal');
   assert.equal(aaa.headlines.length, 2);
+  assert.deepEqual(aaa.bullishHeadlines, ['AAA wins a contract']);
+  assert.deepEqual(aaa.bearishHeadlines, ['AAA faces a penalty']);
+  assert.deepEqual(aaa.bulkHeadlines, ['AAA bulk transaction']);
   assert.equal(summary.companies[1].bearish, 1);
+});
+
+test('trending sentiment counts exclude institutional BUY deal rows from bullish news', () => {
+  const summary = buildCatalystTrendingSummary([{
+    symbol: 'DEALBUY',
+    companyName: 'Deal Buyer Ltd',
+    publishedAt: '2026-12-27',
+    sentiment: 'BULLISH',
+    newsType: 'BULK_DEAL',
+    headline: 'Institutional buyer acquired shares',
+  } as any], '2026-12-27');
+  const row = summary.companies[0];
+  assert.equal(row.newsToday, 0);
+  assert.equal(row.bullish, 0);
+  assert.equal(row.bulk, 1);
+  assert.equal(row.headlines.length, 0);
+  assert.equal(row.bulkHeadlines[0], 'Institutional buyer acquired shares');
+});
+
+test('bullish news filter excludes institutional deal flow from the news-only category', () => {
+  assert.equal(matchesFilterType({
+    catalystType: 'FII_DII_BUY',
+    sentiment: 'BULLISH',
+    newsType: 'BULK_DEAL',
+  } as any, 'BULLISH_NEWS'), false);
+  assert.equal(matchesFilterType({
+    catalystType: 'NEWS_POS',
+    sentiment: 'BULLISH',
+    newsType: 'OTHER_NEWS',
+  } as any, 'BULLISH_NEWS'), true);
+  assert.equal(matchesFilterType({
+    catalystType: 'BULK_BLOCK_DEAL',
+    sentiment: 'BEARISH',
+    newsType: 'BLOCK_DEAL',
+  } as any, 'BEARISH_NEWS'), false);
+});
+
+test('Catalyst feed source refresh is admin-gated and refreshes exchange announcements as well as deals', () => {
+  const serverSource = fs.readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  const routeStart = serverSource.indexOf("app.get('/api/catalysts/feed'");
+  const routeEnd = serverSource.indexOf("app.get('/api/catalysts/upcoming-events'", routeStart);
+  assert.ok(routeStart >= 0 && routeEnd > routeStart, 'Catalyst feed route must exist');
+  const route = serverSource.slice(routeStart, routeEnd);
+  assert.match(route, /adminAuth\.requireAdminOnRefresh/);
+  assert.match(route, /syncNseBulkBlockDeals\(refIso, \{ force: true \}\)/);
+  assert.match(route, /getMarketAnnouncementsDashboard\(/);
 });
 
 test('extractStrictIsoDate and query normalizers enforce fail-closed validation', () => {
@@ -106,6 +157,114 @@ test('extractStrictIsoDate and query normalizers enforce fail-closed validation'
   assert.equal(isSafeExternalBridgeUrl('https://[::1]/feed'), false);
   assert.equal(isSafeExternalBridgeUrl('https://[fd00::1]/feed'), false);
   assert.equal(isSafeExternalBridgeUrl('https://user:pass@script.google.com/feed'), false);
+});
+
+test('market cache RSS rows are grouped as Other News and bulk-only symbols receive company names', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  try {
+    writeJson(path.join(rootDir, 'data/research/market_announcements_cache.json'), {
+      fetchedAtUtc: '2026-12-27T08:00:00Z',
+      sourceMeta: { scope: 'SHORTLIST_ONLY', shortlistCount: 12 },
+      sources: [{ name: 'Financial News RSS', status: 'OK', count: 1 }],
+      items: [{
+        symbol: 'RSSCO',
+        companyName: 'RSS Company',
+        headline: 'RSS Company receives major order',
+        source: 'RSS_NEWS',
+        dateIso: '2026-12-27',
+        publishedAtUtc: '2026-12-27T07:00:00Z',
+        verified: false,
+        url: 'https://example.com/rssco',
+        sentiment: 'POSITIVE',
+      }, {
+        symbol: 'CLEARCO',
+        companyName: 'Clear Company',
+        headline: 'No fraud found after review at Clear Company',
+        source: 'RSS_NEWS',
+        dateIso: '2026-12-27',
+        publishedAtUtc: '2026-12-27T07:30:00Z',
+        verified: false,
+        url: 'https://example.com/clearco',
+        sentiment: 'NEUTRAL',
+      }],
+    });
+    writeJson(path.join(rootDir, 'data/research/bulk_block_deals_30d.json'), {
+      lastSyncedUtc: '2026-12-27T08:00:00Z',
+      deals: [{
+        symbol: 'DEALCO',
+        date: '2026-12-27',
+        dealType: 'BULK',
+        buySell: 'SELL',
+        clientName: 'Example Fund',
+        exchange: 'NSE',
+        valueCr: 12,
+        quantity: 100000,
+        tradePrice: 120,
+      }],
+    });
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      asOfDate: '2026-12-27',
+      nowMs: Date.parse('2026-12-27T09:00:00Z'),
+      bridgeUrl: '',
+      useBridgeCache: false,
+      companyNameBySymbol: new Map([['DEALCO', 'Deal Company']]),
+    });
+    const rss = feed.items.find((item) => item.symbol === 'RSSCO');
+    const deal = feed.items.find((item) => item.symbol === 'DEALCO');
+    assert.equal(rss?.newsType, 'OTHER_NEWS');
+    assert.equal(rss?.sourceVerification, 'MEDIA_REPORT');
+    const negatedRisk = feed.items.find((item) => item.symbol === 'CLEARCO');
+    assert.equal(negatedRisk?.newsType, 'OTHER_NEWS');
+    assert.equal(negatedRisk?.sentiment, 'NEUTRAL');
+    assert.equal(deal?.companyName, 'Deal Company');
+    assert.equal(feed.sources.marketAnnouncementScope, 'SHORTLIST_ONLY');
+    assert.equal(feed.sources.marketAnnouncementShortlistCount, 12);
+    assert.equal(feed.sources.bulkBlockDealSymbols, 1);
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test('corrupt primary Catalyst news snapshot falls back to the last known-good backup', async () => {
+  clearCatalystBridgeCacheForTests();
+  const rootDir = makeTmpWorkspace();
+  try {
+    const primary = path.join(rootDir, 'data/research/daily_stock_news_cache.json');
+    fs.mkdirSync(path.dirname(primary), { recursive: true });
+    fs.writeFileSync(primary, '{broken json', 'utf8');
+    writeJson(`${primary}.bak`, {
+      fetchedAtUtc: '2026-12-27T08:00:00Z',
+      entries: {
+        BACKUPCO: {
+          symbol: 'BACKUPCO',
+          companyName: 'Backup Company',
+          fetchedAtUtc: '2026-12-27T08:00:00Z',
+          items: [{
+            headline: 'Backup Company reports strong profit growth',
+            source: 'Google News',
+            publishedAtUtc: '2026-12-27T07:00:00Z',
+            classification: 'POSITIVE',
+            isRiskAlert: false,
+            url: 'https://example.com/backupco',
+          }],
+        },
+      },
+    });
+    const feed = await buildCatalystsDeskFeed({
+      rootDir,
+      asOfDate: '2026-12-27',
+      nowMs: Date.parse('2026-12-27T09:00:00Z'),
+      bridgeUrl: '',
+      useBridgeCache: false,
+    });
+    assert.equal(feed.items.some((item) => item.symbol === 'BACKUPCO'), true);
+  } finally {
+    clearCatalystBridgeCacheForTests();
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
 });
 
 test('feed enforces intraday point-in-time cutoff and sorts same-day items by publication instant', async () => {
@@ -162,6 +321,42 @@ test('buildDedupeKey normalizes syndicated publisher labels and common financial
   assert.notEqual(
     buildDedupeKey('TCS', '2026-12-23', 'TCS wins an order worth Rs 500 cr'),
     buildDedupeKey('TCS', '2026-12-24', 'TCS wins an order worth Rs 500 cr')
+  );
+});
+
+test('cached negation-aware stock-news classifications take precedence over broad Catalyst keywords', () => {
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'SAFE',
+      headline: 'Company denies fraud allegations and says no wrongdoing occurred',
+      source: 'Google News',
+      sourceKind: 'NEWS_CACHE',
+      classificationHint: 'NEUTRAL',
+      isRiskAlertHint: false,
+    }),
+    { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' }
+  );
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'RISK',
+      headline: 'Company faces fraud investigation',
+      source: 'Google News',
+      sourceKind: 'NEWS_CACHE',
+      classificationHint: 'NEGATIVE',
+      isRiskAlertHint: true,
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
+  );
+  assert.deepEqual(
+    classifyCatalystCandidate({
+      symbol: 'MIXED',
+      headline: 'Company reports growth but faces a regulatory penalty',
+      source: 'Google News',
+      sourceKind: 'NEWS_CACHE',
+      classificationHint: 'MIXED',
+      isRiskAlertHint: true,
+    }),
+    { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' }
   );
 });
 
@@ -326,14 +521,14 @@ test('classifyCatalystCandidate deterministically classifies news, filings, orde
 
   assert.equal(
     matchesFilterType(
-      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' },
+      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL', newsType: 'BLOCK_DEAL' },
       'BEARISH_NEWS'
     ),
     false
   );
   assert.equal(
     matchesFilterType(
-      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL' },
+      { catalystType: 'BULK_BLOCK_DEAL', sentiment: 'NEUTRAL', newsType: 'BLOCK_DEAL' },
       'BULLISH_NEWS'
     ),
     false
@@ -1644,7 +1839,15 @@ test('market announcement cache bulk/block rows are deal data, not bullish or be
       rootDir, days: 7, type: 'BULLISH_NEWS', asOfDate: '2026-12-24', nowMs,
       bridgeUrl: '', useBridgeCache: false,
     });
-    assert.deepEqual(bullish.items.map((item) => item.symbol), ['INSTITUTIONALBUY']);
+    // Deal rows stay out of the company-news sentiment filters, even when an
+    // institutional BUY is separately classified as FII/DII deal activity.
+    assert.deepEqual(bullish.items, []);
+
+    const institutionalDeals = await buildCatalystsDeskFeed({
+      rootDir, days: 7, type: 'FII_DII_BUY', asOfDate: '2026-12-24', nowMs,
+      bridgeUrl: '', useBridgeCache: false,
+    });
+    assert.deepEqual(institutionalDeals.items.map((item) => item.symbol), ['INSTITUTIONALBUY']);
 
     const bearish = await buildCatalystsDeskFeed({
       rootDir, days: 7, type: 'BEARISH_NEWS', asOfDate: '2026-12-24', nowMs,
@@ -1944,4 +2147,15 @@ test('DIVISLAB block deal dated 24 Dec remains in the 30-day company/date/type g
     clearCatalystBridgeCacheForTests();
     fs.rmSync(rootDir, { recursive: true, force: true });
   }
+});
+
+
+// BSE-only exchange symbols have no NSE Deep View mapping, in either grouped-list or detail actions.
+test('news grouping panel never routes BSE-only item or detail clicks into NSE Stock Deep View', () => {
+  const panelPath = path.join(process.cwd(), 'src', 'components', 'CatalystDeskNewsGroupingPanel.tsx');
+  const source = fs.readFileSync(panelPath, 'utf8');
+  assert.match(source, /onClick=\{\(\) => !item\.symbol\.startsWith\('BSE:'\) && onSelectSymbol\(item\.symbol\)\}/);
+  assert.match(source, /disabled=\{item\.symbol\.startsWith\('BSE:'\)\}/);
+  assert.match(source, /!detailItem\.symbol\.startsWith\('BSE:'\)/);
+  assert.match(source, /Stock Deep View unavailable for BSE-only record/);
 });

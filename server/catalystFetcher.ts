@@ -100,10 +100,58 @@ function getNseAnnouncementsClient(): NSEClient {
   return sharedNseAnnouncementsClient;
 }
 
-const CATALYST_NEWS_COVERAGE_VERSION = 2;
+const CATALYST_NEWS_COVERAGE_VERSION = 3;
 
 export function hasCurrentCatalystNewsCoverage(entry: { newsCoverageVersion?: number } | null | undefined): boolean {
   return entry?.newsCoverageVersion === CATALYST_NEWS_COVERAGE_VERSION;
+}
+
+type CatalystNewsSourceStatus =
+  | 'SUCCESS_WITH_ITEMS'
+  | 'SUCCESS_EMPTY'
+  | 'PARTIAL'
+  | 'FAILED'
+  | 'NOT_APPLICABLE';
+
+export function mergeCatalystNewsCacheState(params: {
+  existing?: { news7D?: StockNewsItem[]; announcements?: CorporateAnnouncementItem[] } | null;
+  newsStatus: 'SUCCESS' | 'FAILED';
+  newsItems: StockNewsItem[];
+  bseStatus: CatalystNewsSourceStatus;
+  bseItems: CorporateAnnouncementItem[];
+  nseStatus: 'SUCCESS_WITH_ITEMS' | 'SUCCESS_EMPTY' | 'FAILED';
+  nseItems: CorporateAnnouncementItem[];
+}): {
+  news7D: StockNewsItem[];
+  announcements: CorporateAnnouncementItem[];
+  newsCoverageVersion: number | undefined;
+  coverageComplete: boolean;
+} {
+  const bseComplete = ['SUCCESS_WITH_ITEMS', 'SUCCESS_EMPTY', 'NOT_APPLICABLE'].includes(params.bseStatus);
+  const nseComplete = params.nseStatus !== 'FAILED';
+  const coverageComplete = params.newsStatus === 'SUCCESS' && bseComplete && nseComplete;
+  const preserveExisting = !coverageComplete;
+  const announcements = [
+    ...(preserveExisting ? params.existing?.announcements ?? [] : []),
+    ...params.bseItems,
+    ...params.nseItems,
+  ];
+  const seen = new Set<string>();
+  const dedupedAnnouncements = announcements.filter((item) => {
+    const key = `${String(item.date || '').slice(0, 10)}|${String(item.subject || '').trim().toLowerCase()}`;
+    if (!item.subject || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return {
+    news7D: params.newsStatus === 'SUCCESS'
+      ? params.newsItems
+      : params.existing?.news7D ?? [],
+    announcements: dedupedAnnouncements,
+    newsCoverageVersion: coverageComplete ? CATALYST_NEWS_COVERAGE_VERSION : undefined,
+    coverageComplete,
+  };
 }
 
 interface CachedStockCatalyst {
@@ -1576,8 +1624,13 @@ export async function fetch7DayGoogleNews(
       headers: { 'User-Agent': UA, Accept: 'application/rss+xml,application/xml,text/xml' },
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      throw new Error(`Google News RSS returned HTTP ${res.status}.`);
+    }
     const xml = await res.text();
+    if (!/<(?:rss|feed)\b/i.test(xml)) {
+      throw new Error('Google News returned a non-RSS response.');
+    }
     const items: StockNewsItem[] = [];
     const nowMs = Date.now();
     const todayIst = new Date(nowMs + 19800000).toISOString().slice(0, 10);
@@ -1635,8 +1688,9 @@ export async function fetch7DayGoogleNews(
       { limit: items.length, maxDateGapDays: 2 }
     );
     return deduped.map(({ headline: _h, dateIso: _d, publishedAt: _p, kind: _k, ...rest }) => rest);
-  } catch {
-    return [];
+  } catch (err) {
+    // Let Promise.allSettled distinguish a provider outage from a valid empty feed.
+    throw err instanceof Error ? err : new Error('Google News RSS fetch failed.');
   }
 }
 
@@ -1788,7 +1842,10 @@ export async function fetchBseCorporateAnnouncements(
           break;
         }
         const pageRows = Array.isArray(page.Table) ? page.Table : [];
-        if (pageRows.length === 0) break;
+        if (pageRows.length === 0) {
+          laterPageFailed = Number.isFinite(rowCount) && rows.length < rowCount;
+          break;
+        }
         rows.push(...pageRows);
       } catch {
         // Preserve all rows fetched so far if a later page is unavailable.
@@ -1863,7 +1920,11 @@ export async function fetchBseCorporateAnnouncements(
       scripCode,
       items,
       boardResultDate,
-      sourceStatus: laterPageFailed ? 'PARTIAL' : items.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
+      // The exchange page cap is 50. If ROWCNT still exceeds fetched rows,
+      // the result is partial even when every requested page returned HTTP 200.
+      sourceStatus: laterPageFailed || (Number.isFinite(rowCount) && rowCount > rows.length)
+        ? 'PARTIAL'
+        : items.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
     };
   } catch {
     return { scripCode, items: [], boardResultDate: '', sourceStatus: 'FAILED' };
@@ -2102,7 +2163,13 @@ export async function fetchNseBoardMeetingDate(
       }),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 5500)),
     ]);
-    const rows = Array.isArray(raw) ? raw : [];
+    if (raw === null) {
+      throw new Error('NSE announcement request timed out.');
+    }
+    if (!Array.isArray(raw)) {
+      throw new Error('NSE returned an invalid announcement payload.');
+    }
+    const rows = raw;
     const items: CorporateAnnouncementItem[] = [];
     let boardResultDate = '';
     for (const r of rows.slice(0, 15) as Array<Record<string, unknown>>) {
@@ -2147,8 +2214,9 @@ export async function fetchNseBoardMeetingDate(
       }
     }
     return { boardResultDate, items };
-  } catch {
-    return { boardResultDate: '', items: [] };
+  } catch (err) {
+    // Preserve provider failure as a rejected promise so cache coverage is not marked complete.
+    throw err instanceof Error ? err : new Error('NSE announcement fetch failed.');
   }
 }
 
@@ -3188,20 +3256,30 @@ export async function fetchAndCacheStockCatalysts(params: {
     fetchNseBoardMeetingDate(sym, refIso),
   ]);
 
-  const news7D = newsRes.status === 'fulfilled' ? newsRes.value : existing?.news7D ?? [];
+  const newsSourceStatus = newsRes.status === 'fulfilled' ? 'SUCCESS' : 'FAILED';
+  const bseSourceStatus = bseRes.status === 'fulfilled' ? bseRes.value.sourceStatus : 'FAILED';
+  const nseSourceStatus = nseRes.status === 'fulfilled'
+    ? nseRes.value.items.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY'
+    : 'FAILED';
+  const bseItems = bseRes.status === 'fulfilled' ? bseRes.value.items : [];
+  const nseItems = nseRes.status === 'fulfilled' ? nseRes.value.items : [];
+  const cacheMerge = mergeCatalystNewsCacheState({
+    existing,
+    newsStatus: newsSourceStatus,
+    newsItems: newsRes.status === 'fulfilled' ? newsRes.value : [],
+    bseStatus: bseSourceStatus,
+    bseItems,
+    nseStatus: nseSourceStatus,
+    nseItems,
+  });
+  const news7D = cacheMerge.news7D;
+  const mergedAnnouncements = cacheMerge.announcements;
   const bseData =
-    bseRes.status === 'fulfilled'
+    bseRes.status === 'fulfilled' && bseRes.value.sourceStatus !== 'FAILED'
       ? bseRes.value
-      : { scripCode: existing?.bseScripCode || '', items: existing?.announcements ?? [], boardResultDate: '' };
+      : { scripCode: existing?.bseScripCode || '', items: [], boardResultDate: '' };
   const nseData =
     nseRes.status === 'fulfilled' ? nseRes.value : { boardResultDate: '', items: [] };
-
-  const mergedAnnouncements = [
-    ...bseData.items,
-    ...nseData.items.filter(
-      (ni) => !bseData.items.some((bi) => bi.date === ni.date && bi.subject.toLowerCase() === ni.subject.toLowerCase())
-    ),
-  ];
 
   const nowIso = new Date().toISOString();
   const reconciled = reconcileUpcomingResultDate({
@@ -3236,9 +3314,7 @@ export async function fetchAndCacheStockCatalysts(params: {
     resultDateUpdatedUtc: reconciled.resultDateUpdatedUtc || nowIso,
     news7D,
     announcements: mergedAnnouncements,
-    newsCoverageVersion: newsRes.status === 'fulfilled' && bseRes.status === 'fulfilled' && nseRes.status === 'fulfilled'
-      ? CATALYST_NEWS_COVERAGE_VERSION
-      : undefined,
+    newsCoverageVersion: cacheMerge.newsCoverageVersion,
     fetchedAtUtc: nowIso,
   };
 
