@@ -75,7 +75,7 @@ jobs:
         run: bun run lint
       - name: NSE pipeline reload/warmup concurrency regression
         run: >-
-          bunx tsx --test
+          bun x tsx --test
           --test-name-pattern="reloadAsync never duplicate history dates"
           tests/nsePipeline.test.ts
       - name: Full Scanner Reload partial-data notice regressions
