@@ -89,7 +89,7 @@ test('Catalyst cache preserves last known-good news when Google, BSE, or NSE sou
   const existingAnnouncements = [{
     date: '2026-12-24',
     symbol: 'INFY',
-    category: 'GENERAL',
+    category: 'GENERAL' as const,
     subject: 'Previous exchange announcement',
     details: '',
     attachmentUrl: 'https://bseindia.com/old.pdf',
@@ -117,7 +117,7 @@ test('Catalyst cache preserves last known-good news when Google, BSE, or NSE sou
     bseItems: [{
       date: '2026-12-25',
       symbol: 'INFY',
-      category: 'GENERAL',
+      category: 'GENERAL' as const,
       subject: 'New partial exchange announcement',
       details: '',
       attachmentUrl: 'https://bseindia.com/new.pdf',
