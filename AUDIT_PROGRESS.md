@@ -4461,3 +4461,24 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Status: consolidated fix branch created; exact-head full CI and production verification pending. Do not merge until all required checks pass.
 
 - First focused typecheck identified one test-only optional-field typing issue (`providerStatuses` is optional in the response contract). Updated the new assertion to use optional chaining; rerun exact-head CI on the amended commit.
+
+
+## Catalyst News Desk audit continuation — 2026-12-27 (PR #201)
+
+- Status: consolidated remediation submitted in PR #201; exact-head CI and post-merge verification pending.
+- Scope audited: Catalyst Desk feed construction, company/date/news-type grouping, trending summary, per-stock news cache consumption, manual refresh route, market announcement cache, 30-day bulk/block deal archive, source verification, negation-aware sentiment mapping, Catalyst News filing summary, BSE pagination, Google RSS fallback, and upcoming-event/sidecar integration boundaries.
+- Confirmed defects addressed in PR #201:
+  - Curated `RSS_NEWS` cache rows were classified as exchange Announcements instead of Other News.
+  - Catalyst Desk keyword sentiment could override the existing negation-aware stock-news classification (e.g. negated risk language).
+  - Bullish/Bearish News and News Spike counts mixed Bulk/Block Deal rows with news; category previews could show unrelated headlines; ranking source count included items outside its seven-date window.
+  - Deal-only trending rows could lack company names; BSE-only symbols could attempt to open an unmapped NSE Stock Deep View.
+  - Feed snapshot reads did not fall back to the last-known-good `.bak` file after corrupt primary JSON.
+  - Catalyst feed manual refresh bypassed the admin refresh guard and refreshed only the deal archive, not the active-shortlist exchange/RSS announcement snapshot.
+  - Trending UI did not disclose actual cached-company counts and shortlist-only exchange/RSS coverage.
+  - Catalyst News displayed a hard-coded stale timestamp, hid source failures behind an empty-filings state, cached summaries without complete BSE/NSE source coverage, accepted non-three-bullet AI output, and could accept an old-symbol request response after a symbol change.
+  - Catalyst profile cache logic could mark Google/NSE/BSE fetches complete when providers returned empty fallbacks or BSE reported PARTIAL/FAILED; prior cached news could be discarded. The coverage version was bumped to invalidate old false-complete entries.
+  - BSE pagination could hit the 50-page cap while still reporting success; five syndicated copies of one RSS event could suppress the targeted Google News fallback.
+- Regression tests added/updated for news-versus-deal separation, RSS grouping and negation, backup recovery, refresh route authentication and source refresh, provider outage preservation, exact three-bullet validation, BSE pagination cap, and syndicated RSS fallback.
+- Coverage limitation remains explicit: per-stock media news is cache-on-search; exchange/RSS cache is active-shortlist scoped; deal archive is broader. The Trending panel now displays cached-company counts and warns that this is not a full NSE-universe news scan. Do not claim complete NSE-wide media coverage.
+- Protected behavior unchanged: scanner selection rules, T1/T2/T3, Delivery A/B, liquidity filters, technical indicators, scoring, entries/exits, risk/stop-loss, portfolio limits, paper trading, and Fundamental Module 26.
+- Work order: finish PR #201 and verify merge first; then audit AI Brain Brief. PR #198 remains untouched until Catalyst is complete. Fundamentals remain deferred until the very end.
