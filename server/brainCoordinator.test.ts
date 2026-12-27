@@ -1803,6 +1803,7 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
     assert.equal(first.departments.sectorWatchDesk?.announcementRiskCount, 0);
 
     const refreshedInputs = makeSampleInputs('2026-12-18');
+    refreshedInputs.riskWatchAsOfDate = '2026-12-21';
     refreshedInputs.announcementsSnapshot = {
       items: [
         {
@@ -1811,8 +1812,8 @@ test('refreshRiskWatch bypasses same-session cache and refreshes only the risk d
           headline: 'Material negative filing update',
           category: 'RISK_ALERT',
           sentiment: 'NEGATIVE',
-          publishedAtUtc: '2026-12-18T10:00:00Z',
-          publishedIstLabel: '2026-12-18 15:30 IST',
+          publishedAtUtc: '2026-12-21T10:00:00Z',
+          publishedIstLabel: '2026-12-21 15:30 IST',
           exchange: 'NSE',
           source: 'NSE_FILING',
         },
