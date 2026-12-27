@@ -304,4 +304,28 @@ describe('AI Brain Observation & Stock-DNA Shadow Engine (PIT, Context & Cap Loc
     assert.ok(ntLine.includes('AVWAP Neeche Distribution'));
     assert.ok(ntLine.includes('Bina Filing Spike'));
   });
+
+  it('fails closed when Nifty 500 membership, AVWAP, RVOL, or delivery evidence is unavailable', () => {
+    const closes = Array.from({ length: 30 }, (_, i) => 200 + i * 0.25);
+    const bars = makeBarsFromCloses('UNKNOWNCO', closes).map((bar) => ({
+      ...bar,
+      volume: undefined,
+      delivPer: undefined,
+      turnoverLacs: 1_000,
+    }));
+    const snap = computeObservationSnapshot({
+      symbol: 'UNKNOWNCO',
+      asOfDate: bars[bars.length - 1].date,
+      bars,
+    });
+
+    assert.equal(snap.avwapAndProfile.avwapState, 'UNAVAILABLE');
+    assert.equal(snap.funnel.stage1FastPass.isNifty500, false);
+    assert.equal(snap.funnel.stage1FastPass.liquidityPassed, true);
+    assert.equal(snap.funnel.stage1FastPass.rvolDeliveryAvwapOk, false);
+    assert.equal(snap.funnel.stage1FastPass.passed, false);
+    assert.match(snap.funnel.stage1FastPass.reason, /non-Nifty 500/);
+  });
+
+
 });
