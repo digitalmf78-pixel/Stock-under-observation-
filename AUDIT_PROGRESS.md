@@ -4495,3 +4495,7 @@ Reviewed the current server/client sync contract after the isolated regression r
 - Regression assertion added to `server/catalystsDeskFeed.test.ts` for both list and detail guards.
 - Exact branch head after this fix: `2ca84603ad3f0c6b5c0487dd5144687ce6db88be`.
 - Verification: exact-head GitHub verify workflow was queued/in progress at the time of this note. Do not merge or claim closure until exact-head verify passes and the out-of-scope Catalyst News filing/AI-summary changes in PR #201 are excluded from the final merge set.
+
+
+- Scope cleanup: removed the out-of-scope Catalyst News filing-summary / AI-summary work from this PR by restoring `CatalystNewsCard.tsx`, `catalystNewsService.ts`, its tests, and their response types to the `main` versions. PR #201 now contains only Catalyst Desk Sorting/Grouping, Trending, and the source/cache reliability directly required to keep those feed rankings trustworthy.
+- PR #201 title/description updated to the strict News Sorting + News Trending scope. It remains open and unmerged pending exact-head CI and final review.
