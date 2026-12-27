@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { areHeadlinesDuplicate } from './newsIntelligence.ts';
+import { areHeadlinesDuplicate, classifyNewsHeadline } from './newsIntelligence.ts';
 import { isValidIsoCalendarDateFast } from './isoDateUtil.ts';
 import { validateOfflineAnnouncementsImport } from './offlineAnnouncementsValidator.ts';
 
@@ -155,7 +155,7 @@ export interface CatalystDeskResponse {
     newsCacheItems: number;
     newsCacheSymbols: number;
     marketAnnouncementItems: number;
-    marketAnnouncementSymbols: number;
+    marketCacheSymbols: number;
     marketAnnouncementShortlistCount: number | null;
     marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }>;
     offlineAnnouncementItems: number;
@@ -540,6 +540,17 @@ export function classifyCatalystCandidate(
     ? ''
     : String(candidate.sentimentHint || '').trim().toUpperCase();
 
+  // A cancelled/terminated order must not be promoted to a bullish win, even
+  // when an upstream category hint still says ORDER_WIN.
+  if (hasCancelledOrderOutcome(combinedText)) {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+
+  // Do not trust an upstream ORDER_WIN hint when the headline says the bid/order was not won.
+  if (NEGATED_ORDER_WIN_RE.test(combinedText)) {
+    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
+  }
+
   // Stock news already carries the negation-aware classification produced by
   // newsIntelligence.ts. Reuse that evidence instead of reclassifying it with
   // the Catalyst Desk's broader keyword rules (e.g. "no fraud" must not become BEARISH).
@@ -561,17 +572,6 @@ export function classifyCatalystCandidate(
   }
   if (cachedClassification === 'UNVERIFIED' || cachedClassification === 'NEUTRAL') {
     return { catalystType: 'ANNOUNCEMENT', sentiment: 'NEUTRAL' };
-  }
-
-  // A cancelled/terminated order must not be promoted to a bullish win, even
-  // when an upstream category hint still says ORDER_WIN.
-  if (hasCancelledOrderOutcome(combinedText)) {
-    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
-  }
-
-  // Do not trust an upstream ORDER_WIN hint when the headline says the bid/order was not won.
-  if (NEGATED_ORDER_WIN_RE.test(combinedText)) {
-    return { catalystType: 'NEWS_NEG', sentiment: 'BEARISH' };
   }
 
   // Regulatory/legal orders carrying adverse-risk language are not commercial order wins,
@@ -1048,7 +1048,7 @@ export async function buildCatalystsDeskFeed(
 
   const candidates: RawCatalystCandidate[] = [];
   const newsCacheSymbolSet = new Set<string>();
-  const marketAnnouncementSymbolSet = new Set<string>();
+  const marketCacheSymbolSet = new Set<string>();
   const bulkBlockDealSymbolSet = new Set<string>();
   let marketAnnouncementShortlistCount: number | null = null;
   let marketAnnouncementSourceStatuses: Array<{ name: string; status: string; count: number }> = [];
@@ -1146,7 +1146,7 @@ export async function buildCatalystsDeskFeed(
       const sym = String(a.symbol || '').trim().toUpperCase();
       const headline = String(a.headline || '').trim();
       if (!sym || !headline) continue;
-      marketAnnouncementSymbolSet.add(sym);
+      marketCacheSymbolSet.add(sym);
       const rawSource = String(a.source || '').trim().toUpperCase();
       const isBulkBlockCacheRow = rawSource === 'BULK_BLOCK_CACHE';
       const isMediaRssRow = rawSource === 'RSS_NEWS';
@@ -1221,9 +1221,15 @@ export async function buildCatalystsDeskFeed(
           : null,
         categoryHint: isBulkBlockCacheRow || isMediaRssRow ? null : typeof a.category === 'string' ? a.category : null,
         sentimentHint: isBulkBlockCacheRow ? null : typeof a.sentiment === 'string' ? a.sentiment : null,
-        classificationHint: isMediaRssRow && typeof a.classification === 'string' ? a.classification : null,
-        isRiskAlertHint: isMediaRssRow && a.isRiskAlert === true,
-        negatedRiskClearedHint: isMediaRssRow && a.negatedRiskCleared === true,
+        classificationHint: isMediaRssRow
+          ? classifyNewsHeadline(`${headline} ${typeof a.detail === 'string' ? a.detail : ''}`, { source: 'Financial RSS', kind: 'NEWS' }).classification
+          : typeof a.classification === 'string' ? a.classification : null,
+        isRiskAlertHint: isMediaRssRow
+          ? classifyNewsHeadline(`${headline} ${typeof a.detail === 'string' ? a.detail : ''}`, { source: 'Financial RSS', kind: 'NEWS' }).isRiskAlert
+          : a.isRiskAlert === true,
+        negatedRiskClearedHint: isMediaRssRow
+          ? classifyNewsHeadline(`${headline} ${typeof a.detail === 'string' ? a.detail : ''}`, { source: 'Financial RSS', kind: 'NEWS' }).negatedRiskCleared
+          : a.negatedRiskCleared === true,
       });
       marketAnnouncementItems++;
     }
@@ -1575,7 +1581,7 @@ export async function buildCatalystsDeskFeed(
       newsCacheItems,
       newsCacheSymbols: newsCacheSymbolSet.size,
       marketAnnouncementItems,
-      marketAnnouncementSymbols: marketAnnouncementSymbolSet.size,
+      marketCacheSymbols: marketCacheSymbolSet.size,
       marketAnnouncementShortlistCount,
       marketAnnouncementSourceStatuses,
       offlineAnnouncementItems,
