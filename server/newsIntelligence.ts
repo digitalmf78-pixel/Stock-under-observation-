@@ -285,9 +285,6 @@ export function areHeadlinesDuplicate(
   const compactA = normA.replace(/\s+/g, '');
   const compactB = normB.replace(/\s+/g, '');
   if (compactA === compactB) return true;
-  if (compactA.length >= 32 && compactB.length >= 32) {
-    if (compactA.slice(0, 48) === compactB.slice(0, 48)) return true;
-  }
 
   const tokensA = tokenizeHeadline(normA);
   const tokensB = tokenizeHeadline(normB);

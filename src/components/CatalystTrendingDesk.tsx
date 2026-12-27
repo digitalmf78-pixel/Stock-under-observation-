@@ -59,7 +59,7 @@ export const CatalystTrendingDesk: React.FC<CatalystTrendingDeskProps> = ({
       block: ranked((row) => row.block),
       deals: ranked((row) => row.bulk + row.block),
       activity: ranked((row) => row.newsToday),
-      spike: rows.filter((row) => row.newsToday >= 2 && row.newsToday > (row.previousSixNews / 6) * 1.5)
+      spike: rows.filter((row) => row.newsToday >= 2 && row.previousSixNews >= 2 && row.newsToday > (row.previousSixNews / 6) * 1.5)
         .sort((a, b) => (b.newsToday / Math.max(b.previousSixNews / 6, 0.25)) - (a.newsToday / Math.max(a.previousSixNews / 6, 0.25))
           || b.newsToday - a.newsToday || a.symbol.localeCompare(b.symbol))
         .slice(0, 5),

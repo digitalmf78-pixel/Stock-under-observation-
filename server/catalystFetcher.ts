@@ -3565,32 +3565,25 @@ export function buildCatalystScreener(params: {
   };
 
   const sorted = [...filtered].sort((a, b) => {
+    let primaryDiff = 0;
     if (sortBy === 'DAYS_TO_RESULT') {
-      const dA = a.daysToResult ?? 9999;
-      const dB = b.daysToResult ?? 9999;
-      if (dA !== dB) return dA - dB;
-      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
-    }
-    if (sortBy === 'RVOL') {
-      const rDiff = (b.rvol ?? -1) - (a.rvol ?? -1);
-      if (rDiff !== 0) return rDiff;
-      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
-    }
-    if (sortBy === 'RR_RATIO') {
+      primaryDiff = (a.daysToResult ?? 9999) - (b.daysToResult ?? 9999)
+        || (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    } else if (sortBy === 'RVOL') {
+      primaryDiff = (b.rvol ?? -1) - (a.rvol ?? -1)
+        || (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    } else if (sortBy === 'RR_RATIO') {
       const rrA = a.tradePlan?.rewardRiskRatio ?? -1;
       const rrB = b.tradePlan?.rewardRiskRatio ?? -1;
-      if (rrA !== rrB) return rrB - rrA;
-      return (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+      primaryDiff = rrB - rrA || (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
+    } else {
+      const bucketDiff = bucketRank[a.setupBucket ?? 'EARLY_OPPORTUNITY']
+        - bucketRank[b.setupBucket ?? 'EARLY_OPPORTUNITY'];
+      primaryDiff = bucketDiff
+        || (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0)
+        || (a.daysToResult ?? 9999) - (b.daysToResult ?? 9999);
     }
-    const bDiff =
-      bucketRank[a.setupBucket ?? 'EARLY_OPPORTUNITY'] -
-      bucketRank[b.setupBucket ?? 'EARLY_OPPORTUNITY'];
-    if (bDiff !== 0) return bDiff;
-    const sDiff = (b.opportunityScore ?? 0) - (a.opportunityScore ?? 0);
-    if (sDiff !== 0) return sDiff;
-    const dA = a.daysToResult ?? 9999;
-    const dB = b.daysToResult ?? 9999;
-    return dA - dB;
+    return primaryDiff || a.symbol.localeCompare(b.symbol);
   });
 
   const offset = Math.max(0, params.offset ?? 0);

@@ -578,6 +578,25 @@ test('getUpcomingResultObservationList and buildCatalystScreener filter by bucke
     dateStatus: 'OFFICIAL',
   });
   assert.ok(screenerOfficial.rows.every((r) => r.resultDateStatus === 'OFFICIAL'));
+
+  const tiedRows = [{ ...rowReady, symbol: 'ZZZ' }, { ...rowReady, symbol: 'AAA' }];
+  const tiedFundamentals = new Map<string, FundamentalProfile>([
+    ['AAA', makeFundamentals(ACCELERATING_8Q, { symbol: 'AAA', nextEarningsDate: '2026-12-26', resultDateStatus: 'OFFICIAL' })],
+    ['ZZZ', makeFundamentals(ACCELERATING_8Q, { symbol: 'ZZZ', nextEarningsDate: '2026-12-26', resultDateStatus: 'OFFICIAL' })],
+  ]);
+  for (const sortBy of ['OPPORTUNITY_SCORE', 'DAYS_TO_RESULT', 'RVOL', 'RR_RATIO']) {
+    const firstPage = buildCatalystScreener({
+      rows: tiedRows, fundamentalsBySymbol: tiedFundamentals, getHistory: () => hist,
+      refIso: '2026-12-04', priority: 'UPCOMING_3M', sortBy, limit: 1, offset: 0,
+    });
+    const secondPage = buildCatalystScreener({
+      rows: tiedRows, fundamentalsBySymbol: tiedFundamentals, getHistory: () => hist,
+      refIso: '2026-12-04', priority: 'UPCOMING_3M', sortBy, limit: 1, offset: 1,
+    });
+    assert.deepEqual(firstPage.rows.map((row) => row.symbol), ['AAA'], `${sortBy} stable symbol tie-break`);
+    assert.deepEqual(secondPage.rows.map((row) => row.symbol), ['ZZZ']);
+    assert.equal(firstPage.total, secondPage.total);
+  }
 });
 
 test('getUpcomingResultObservationList strictly excludes quarantined symbols and unadjusted price discontinuity', () => {

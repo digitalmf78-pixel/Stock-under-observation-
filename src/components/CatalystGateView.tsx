@@ -40,6 +40,7 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
 }) => {
   const [data, setData] = useState<CatalystScreenerResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -62,8 +63,9 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
     'ALL' | 'NEWS_7D' | 'ORDER_WIN' | 'RESULTS_BOARD_MEETING' | 'EXPANSION_FUNDRAISE' | 'CORPORATE_ACTION'
   >('ALL');
 
-  const fetchScreener = useCallback(async () => {
-    setLoading(true);
+  const fetchScreener = useCallback(async (offset = 0) => {
+    if (offset > 0) setLoadingMore(true);
+    else setLoading(true);
     setError(null);
     try {
       const qs = new URLSearchParams();
@@ -75,14 +77,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
       if (searchQuery.trim()) qs.set('q', searchQuery.trim());
       if (onlyWithDeals) qs.set('onlyWithDeals', '1');
       qs.set('limit', '100');
+      qs.set('offset', String(Math.max(0, offset)));
 
       const res = await fetch(`/api/catalysts/screener?${qs.toString()}`);
       const json = await parseJsonResponseSafe<CatalystScreenerResponse>(res);
-      setData(json);
+      setData((previous) => offset > 0 && previous
+        ? { ...json, rows: [...previous.rows, ...json.rows] }
+        : json);
     } catch (err) {
       setError((err as Error).message || 'Failed to load 3M Results & Rejection Gate');
     } finally {
-      setLoading(false);
+      if (offset > 0) setLoadingMore(false);
+      else setLoading(false);
     }
   }, [priorityFilter, gateFilter, bucketFilter, dateStatusFilter, sortBy, searchQuery, onlyWithDeals]);
 
@@ -912,6 +918,18 @@ export const CatalystGateView: React.FC<CatalystGateViewProps> = ({
               </div>
             </>
           )}
+            {data.rows.length < data.total && (
+              <div className="flex justify-center border-t border-slate-100 p-4">
+                <button
+                  type="button"
+                  onClick={() => void fetchScreener(data.rows.length)}
+                  disabled={loadingMore || loading}
+                  className="min-h-[40px] rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {loadingMore ? 'Loading more stocks…' : `Load More (${data.rows.length} of ${data.total})`}
+                </button>
+              </div>
+            )}
           </div>
         </>
       )}
