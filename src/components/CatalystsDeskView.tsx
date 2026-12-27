@@ -7,6 +7,7 @@ import {
 import { parseJsonResponseSafe } from '../utils/safeJsonFetch';
 import { CatalystDeskCompanyNewsSearch } from './CatalystDeskCompanyNewsSearch';
 import { CatalystDeskNewsGroupingPanel } from './CatalystDeskNewsGroupingPanel';
+import { CatalystTrendingDesk } from './CatalystTrendingDesk';
 import { UpcomingAnnouncementsPanel } from './UpcomingAnnouncementsPanel';
 
 type CatalystDeskType =
@@ -24,6 +25,23 @@ interface CatalystDeskGroupSummary {
   byCompany: Array<{ symbol: string; companyName: string | null; count: number; latestPublishedAt: string }>;
   byDate: Array<{ date: string; count: number }>;
   byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
+}
+
+interface CatalystTrendingSummary {
+  asOfDate: string;
+  previousSixStartDate: string;
+  sourceItemCount: number;
+  companies: Array<{
+    symbol: string;
+    companyName: string | null;
+    today: number;
+    previousSix: number;
+    bullish: number;
+    bearish: number;
+    bulk: number;
+    block: number;
+    headlines: string[];
+  }>;
 }
 
 type CatalystDeskFilterType =
@@ -127,6 +145,7 @@ interface CatalystDeskResponse {
     notInScanner: number;
   };
   groupSummary: CatalystDeskGroupSummary;
+  trendingSummary: CatalystTrendingSummary;
   sources: {
     newsCacheItems: number;
     marketAnnouncementItems: number;
@@ -381,6 +400,13 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           />
         }
       />
+
+      {!selectedCompanySymbol && selectedType === 'ALL' && data && (
+        <CatalystTrendingDesk
+          summary={data.trendingSummary}
+          onSelectSymbol={onSelectSymbol}
+        />
+      )}
 
       {!selectedCompanySymbol && (
         <section

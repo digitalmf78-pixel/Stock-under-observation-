@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {
   buildCatalystsDeskFeed,
+  buildCatalystTrendingSummary,
   buildDedupeKey,
   classifyCatalystCandidate,
   clearCatalystBridgeCacheForTests,
@@ -28,6 +29,36 @@ function writeJson(filePath: string, payload: unknown): void {
 function makeTmpWorkspace(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'catalysts-desk-test-'));
 }
+
+
+test('trending summary aggregates full feed rows before pagination and separates sentiment from deal types', () => {
+  const makeItem = (symbol: string, publishedAt: string, sentiment: string, newsType: string, headline: string, companyName = symbol) => ({
+    symbol, companyName, publishedAt, sentiment, newsType, headline,
+  }) as any;
+  const summary = buildCatalystTrendingSummary([
+    makeItem('AAA', '2026-12-27', 'BULLISH', 'OTHER_NEWS', 'AAA wins a contract'),
+    makeItem('AAA', '2026-12-27', 'BEARISH', 'ANNOUNCEMENT', 'AAA faces a penalty'),
+    makeItem('AAA', '2026-12-27', 'NEUTRAL', 'BULK_DEAL', 'AAA bulk transaction'),
+    makeItem('AAA', '2026-12-26', 'NEUTRAL', 'OTHER_NEWS', 'AAA previous item'),
+    makeItem('AAA', '2026-12-25', 'NEUTRAL', 'BLOCK_DEAL', 'AAA block transaction'),
+    makeItem('BBB', '2026-12-27', 'BEARISH', 'OTHER_NEWS', 'BBB warning'),
+    makeItem('OLD', '2026-12-20', 'BULLISH', 'OTHER_NEWS', 'Outside seven-date window'),
+  ], '2026-12-27');
+
+  assert.equal(summary.asOfDate, '2026-12-27');
+  assert.equal(summary.previousSixStartDate, '2026-12-21');
+  assert.equal(summary.sourceItemCount, 7);
+  assert.deepEqual(summary.companies.map((row) => row.symbol), ['AAA', 'BBB']);
+  const aaa = summary.companies[0];
+  assert.equal(aaa.today, 3);
+  assert.equal(aaa.previousSix, 2);
+  assert.equal(aaa.bullish, 1);
+  assert.equal(aaa.bearish, 1);
+  assert.equal(aaa.bulk, 1);
+  assert.equal(aaa.block, 0, 'previous-date deal does not count as today block deal');
+  assert.equal(aaa.headlines.length, 2);
+  assert.equal(summary.companies[1].bearish, 1);
+});
 
 test('extractStrictIsoDate and query normalizers enforce fail-closed validation', () => {
   assert.equal(extractStrictIsoDate('2026-12-23'), '2026-12-23');
