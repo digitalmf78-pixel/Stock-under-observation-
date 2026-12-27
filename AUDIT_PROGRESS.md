@@ -4814,3 +4814,8 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 
 
 | AB-102 | `server/radarLogbook.test.ts` `makeBar` / `buildBaselineBars` test fixtures | The shared Radar Logbook fixture hardcodes `series: 'EQ'`, positive volume/trades, and complete OHLC. Its override builder uses nullish coalescing (`ov.high ?? default`, `ov.low ?? default`, `ov.open ?? default`), so explicit `null` cannot create missing OHLC/open values. Existing test helpers therefore cannot express the unknown-series, no-trade or missing-candle cases needed to verify AB-091/092/093/101; current suite fixtures are systematically clean and do not exercise these failure paths. | Make the fixture accept explicit nullable overrides and configurable series/volume/trades, distinguishing “not supplied” from “explicitly null”; add targeted malformed/unknown/no-trade fixtures for the affected production paths. | Tests can create blank/unknown series, zero volume/trades, and null/invalid open/high/low without bypassing the factory; corresponding production behavior is asserted fail-closed. |
+
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 3)
+- AB-102: Radar Logbook test factories hardcode clean EQ/traded/complete-OHLC rows, and nullish-coalescing defaults prevent explicit null OHLC overrides. This blocks direct regression fixtures for unknown series, no-trade and missing-candle cases affecting AB-091/092/093/101.
+- Register now contains 99 logged IDs through AB-102 (IDs 049, 078 and 079 intentionally unused); AB-040 is withdrawn, leaving 98 active findings. No production code or tests were changed/run. All active findings remain OPEN, decision-gated or verification-pending as individually noted.
