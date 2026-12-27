@@ -4851,3 +4851,10 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 #### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 6)
 - AB-106: Pattern Memory horizon requests can complete out of order; an older response may replace the current horizon's clusters because the component has no abort or request-sequence guard.
 - Register now contains 103 logged IDs through AB-106 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 102 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-107 | `src/components/BrainDepartmentsPanel.tsx` Brain Brief header | The response contract includes the brief-level `lastUpdatedUtc`, but the UI renders only `lastProcessedSessionDate`, regime and Telegram session date. Users cannot see when the displayed Brain Brief was actually generated, so an old cached brief may look current. | Render the actual `lastUpdatedUtc` with explicit unavailable/stale wording; keep it distinct from the market session date. | A known update timestamp is visible; null/invalid timestamp is shown as unavailable; session date is not substituted for update time. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 7)
+- AB-107: Brain Departments header omits the brief-level `lastUpdatedUtc`; the displayed market session date does not tell the user when the cached Brain Brief was generated.
+- Register now contains 104 logged IDs through AB-107 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 103 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
