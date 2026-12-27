@@ -289,6 +289,9 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
           `/api/catalysts/feed?${params.toString()}`,
           refreshSources
         );
+        if (refreshSources && !request.useAdminAuth) {
+          setError('Admin unlock is required to refresh source feeds; showing the latest cached snapshot.');
+        }
         const fetcher = request.useAdminAuth ? authFetch : fetch;
         const res = await fetcher(request.url);
         const json = await parseJsonResponseSafe<CatalystDeskResponse>(res);
