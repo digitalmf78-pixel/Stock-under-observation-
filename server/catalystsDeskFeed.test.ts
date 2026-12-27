@@ -86,10 +86,12 @@ test('bullish news filter excludes institutional deal flow from the news-only ca
   assert.equal(matchesFilterType({
     catalystType: 'FII_DII_BUY',
     sentiment: 'BULLISH',
+    newsType: 'BULK_DEAL',
   } as any, 'BULLISH_NEWS'), false);
   assert.equal(matchesFilterType({
     catalystType: 'NEWS_POS',
     sentiment: 'BULLISH',
+    newsType: 'OTHER_NEWS',
   } as any, 'BULLISH_NEWS'), true);
 });
 
