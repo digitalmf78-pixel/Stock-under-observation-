@@ -4485,3 +4485,13 @@ Reviewed the current server/client sync contract after the isolated regression r
 
 
 - CI follow-up: the first full verify run executed 1,024 tests and reported 1 failure / 1,022 passes / 1 skipped. The failing assertion was an outdated expectation that an institutional BUY deal should appear under `BULLISH_NEWS`. The production classifier correctly keeps institutional BUY under the dedicated `FII_DII_BUY` deal category; the company-news sentiment filter excludes both BULK_DEAL and BLOCK_DEAL rows. Updated the regression test to assert this separation and retain the institutional-deal classification. New head commit: `68d8bf53fb65d4a43584b5dece600df1279e4590`. Focused dashboard refresh/build checks are queued/running; full exact-head verify must still be rerun and pass before merge.
+
+
+## News Sorting / News Trending scope continuation — 2026-12-27
+
+- Active user scope lock: continue ONLY Catalyst News Sorting / News Grouping and News Trending. Do not begin AI Brain Brief, Catalyst filing-summary/AI-summary work, Fundamentals, Scanner, Dashboard, Paper Trading, or other modules.
+- Additional confirmed UI defect: the grouped-news item list and its detail dialog could call the NSE Stock Deep View callback for a BSE-only `BSE:` symbol, despite the company-group and Trending panels already guarding this case.
+- Remediation committed on the Catalyst audit branch: grouped-news item symbol action is disabled for BSE-only symbols; the detail dialog replaces the Deep View action with an unavailable explanation while retaining the original source link.
+- Regression assertion added to `server/catalystsDeskFeed.test.ts` for both list and detail guards.
+- Exact branch head after this fix: `2ca84603ad3f0c6b5c0487dd5144687ce6db88be`.
+- Verification: exact-head GitHub verify workflow was queued/in progress at the time of this note. Do not merge or claim closure until exact-head verify passes and the out-of-scope Catalyst News filing/AI-summary changes in PR #201 are excluded from the final merge set.
