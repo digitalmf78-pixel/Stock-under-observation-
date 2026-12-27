@@ -4858,3 +4858,10 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 #### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 7)
 - AB-107: Brain Departments header omits the brief-level `lastUpdatedUtc`; the displayed market session date does not tell the user when the cached Brain Brief was generated.
 - Register now contains 104 logged IDs through AB-107 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 103 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-108 | `src/components/PatternMemoryClusterCard.tsx` `loadSummary` error path | When a new horizon request fails, the catch block sets an error but leaves the previous horizon's `summary` in state. Because rendering prefers any non-null summary even when `error` is present, old clusters and counts remain visible under the newly selected horizon, misleading the user about which horizon the data represents. | On horizon change/request start, clear or explicitly mark the previous summary as stale and bind rendered data to its requested horizon; on failure show unavailable for the selected horizon rather than previous-horizon clusters. | Mock T+21 success then T+5 failure; T+21 clusters must not be shown as T+5. Also test manual refresh failure. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 8)
+- AB-108: Pattern Memory retains the prior horizon's summary when a subsequent horizon fetch fails; the UI shows an error but still renders old clusters beneath the newly selected horizon control.
+- Register now contains 105 logged IDs through AB-108 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 104 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
