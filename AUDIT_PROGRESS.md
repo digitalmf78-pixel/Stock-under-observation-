@@ -4656,3 +4656,9 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 
 
 | AB-058 | `server/pitAuditHelpers.ts` `computeCandleClv`; consumer `server/brainObservationDNA.ts` liquidity-sweep reclaim strength | CLV checks only that high, low and close are finite and `high > low`; it does not require `low <= close <= high` or positive high/low. Impossible candles can therefore yield CLV values below 0 or above 1, which are presented as close-reclaim strength in Observation DNA. | Validate the complete OHLC ordering and positive price domain before calculating CLV; return null for impossible candles. | Test close below low, close above high, negative high/low, flat range and valid candles; invalid inputs return null and valid CLV remains within [0,1]. |
+
+
+| AB-059 | `server/pitAuditHelpers.ts` `computeNetBulkValueCrAsOfDate` | Cutoff and deal dates are accepted using only the `YYYY-MM-DD` shape regex. Impossible calendar dates can pass and are compared lexicographically, allowing invalid/future-dated deal rows or an impossible cutoff to enter PIT net-bulk totals used by Strategy Discovery. | Validate cutoff and each deal date as real calendar ISO dates; invalid cutoff returns null and invalid deal dates are excluded. | Impossible cutoff and deal dates cannot contribute to PIT net-bulk values; valid cutoff includes only verified-date rows on/before it. |
+
+
+| AB-060 | `server/pitAuditHelpers.ts` `computeOhlcRangeRatio10to40` | Cutoff and bar dates are accepted by shape-only `YYYY-MM-DD` regex. Impossible calendar dates can pass lexicographic filtering and contaminate the 10D/40D PIT window even when the requested as-of date is invalid. | Use a real calendar-date validator for cutoff and every bar date; invalid cutoff returns null and invalid bars are excluded. | Impossible cutoff/bar dates produce no range ratio; valid date window excludes all bars later than the real cutoff. |
