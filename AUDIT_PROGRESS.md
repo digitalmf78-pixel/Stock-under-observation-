@@ -4461,3 +4461,44 @@ Reviewed the current server/client sync contract after the isolated regression r
 - No scanner selection rules, T1/T2/T3 gates, Delivery A/B rules, scoring, entry/exit, risk/SL, portfolio limits, paper trading, or Fundamental Module 26 implementation changed.
 - Status: remediation committed on branch `audit/ai-brain-brief-remediation`; typecheck, lint, focused CI, complete regression suite, build, and exact-head CI pending on the updated head. Fundamental Module 26 remains deferred until every other module is complete.
 
+
+
+## AI Brain Brief — independent deep-audit supplement (2026-12-27)
+
+The earlier AI Brain audit entry above records the first remediation pass. A second end-to-end review of the candidate branch and its dependencies found additional residual defects. This is an audit-ledger update only; no production code was changed in this supplement. Do not merge PR #198 until the findings below are consolidated and retested.
+
+### Confirmed data-integrity / PIT findings
+- Observation DNA coordinator uses `row.rvol` and `row.delivPer` from the logbook's PIT trigger/detection index while setting `asOfDate` and OHLC bars to the latest EOD session. For older observations, current price structure is therefore combined with older RVOL/delivery evidence in Observation DNA and Shortlist Debate.
+- The coordinator treats any same-symbol bulk/block row with a missing date or any date <= session date as `hasBulk`; it does not require `verificationStatus === VERIFIED` or a BUY/SELL side. The checked-in 30D cache contains 19 `UNVERIFIED` BSE records, including symbol-mapped rows; these can suppress the `UNVERIFIED_SPIKE` no-trade flag despite not being verified evidence.
+- The coordinator maps Nifty 500 membership using `displayLabel === '[N500-CASH]'` and ignores `membership.pitStatus`. The canonical resolver returns `universeTag: 'NIFTY_500'` for both cash and F&O constituents, while F&O members receive display label `[F&O]`; the current mapping excludes those Nifty 500 F&O members and can still accept membership marked `PIT_UNVERIFIED`.
+- Observation DNA's coordinator does not supply actual AVWAP/anchored-VWAP evidence. The fallback derives the displayed AVWAP state from EMA44 relation, so an EMA44-above condition can be represented as AVWAP ABOVE and satisfy the AVWAP gate without AVWAP evidence. The current public Brain Brief contains AVWAP ABOVE wording; this is a proxy, not independently verified AVWAP.
+- Observation DNA computes the last-20-bar median turnover from however many eligible bars exist; it does not require a full 20-session sample before passing the liquidity gate.
+- Sector Watch treats a missing/unavailable announcement snapshot as zero risk alerts and records that zero in rolling history. It does not expose announcement feed availability/freshness in its snapshot.
+- Sector Watch counts every negative/RISK_ALERT announcement without separating unverified RSS from verified exchange filings; the finding text calls all counted items filing(s), and the displayed source falls back to FILING when exchange is absent.
+- A fulfilled live-sector response with `available: false` replaces the cached live-sector snapshot in the Brain input loader; the fallback path only retains cache when the request rejects, not when the service returns an unavailable payload.
+- Macro FII/DII cache exposes a `fetchedAt` timestamp, but Brain input loading/Institutional Desk does not validate or surface its age. An old successful FII/DII snapshot can be presented without a stale marker.
+- Bulk/block deal input is a 30-day set (`getAllBulkBlockDeals30D({ days: 30 })`) but Institutional Desk provenance, anomaly text, and per-stock Brain Memory label describe it as T-1. The 30D aggregate is not a T-1-only flow measure; counts also include unverified rows while signed buy/sell totals exclude rows whose side is UNVERIFIED.
+
+### Confirmed Strategy Discovery methodology findings
+- EMA44 Pullback compares a later `entryTriggerPrice` with `row.ema44`, which the Radar Logbook snapshots at `detectIdx`; it does not recompute EMA44 at the entry-trigger date.
+- EMA44 Pullback's rule summary specifies 5D delivery discipline, but historical rows without same-session footprint data fall back to the single-day `row.delivPer` value.
+- `computeOhlcRangeRatio10to40` accepts as few as 30 eligible bars and then uses those 30 as the denominator window, despite reporting a 10D/40D ratio. It should require a 40-session window (while separately allowing a documented minimum number of valid OHLC ranges inside it).
+- Historical sector qualification uses the stored `inTop3Sector` tag, while current-session qualification uses a calculated top quartile. These are not equivalent when the sector universe has more than 12 entries.
+- Hypothesis status `CANDIDATE_READY` is set from only five resolved samples and win rate >=55%; the status ignores calculated profit factor and average return, so a negative-expectancy sample can be marked ready.
+- The `LOW_BETA_DEFENSIVE_ROTATION` label does not calculate beta; the implemented test is defensive-sector rotation, not a low-beta test. Treat as a naming/claim mismatch unless a beta measure is added.
+
+### Confirmed persistence, UI, and synthesis findings
+- Department desk readers and `loadCachedBrainBrief` parse only the primary JSON file and do not recover from the `.bak` files created by atomic persistence. A corrupt primary therefore falls back to empty/unavailable state despite a potentially valid backup.
+- Brain Departments UI does not render `lastUpdatedUtc` or the per-session `telegramDigestSent` boolean; it shows only the last Telegram date. The per-stock Brain Memory badge also labels its 30D bulk/block summary as T-1.
+- Gemini synthesis accepts any non-empty `output_text` as `GEMINI_AI`; the “never fabricate” prompt instruction is not backed by output validation against the compact source summary.
+- The currently checked-in Brain Brief snapshot reports `hasGeminiKey: false` and `DETERMINISTIC_FALLBACK`; this reflects the GitHub runner snapshot and does not establish the Google AI Studio runtime key state.
+- The current public repository contains tracked `data/research/brain/*.json` files. The repository is public and the scheduled workflow has write permission and commits these JSON snapshots to `main`. The published files include stock shortlist/debate details and research signals. Read-only `GET /api/brain/brief` and `GET /api/advisor/memory` routes are also unauthenticated; confirm intended public-read policy before changing access.
+
+### Workflow / integration verification
+- The main-branch six-hour cron invokes the ordinary idempotent EOD script, so same-session runs can return before refreshing live announcements/sector risk. PR #198 adds a dedicated risk-only refresh path and suppresses six-hour Telegram sends; this is a valid fix, but the candidate branch must be rebased and retested.
+- Latest main Brain Watch run `52110515484` (2026-12-27) was cancelled during `Setup Bun`; dependency installation and Brain execution were skipped. The candidate branch replaces `setup-bun@v1 latest` with a pinned/checksum-verified Bun installation, but no successful scheduled Brain Watch execution has yet been verified.
+- Current PR #198 head `57ef7559cfcb96152e7a1d94f94f4ebdc49f6b7a` has exact-head CI PASS, but its branch is diverged from current main: 13 commits ahead and 11 behind. Its CI does not verify the current main head or a post-merge runtime.
+- Catalyst Stock Sorting / Trending remains closed. No scanner selection rules, T1/T2/T3, Delivery A/B, scoring, entries/exits, risk, portfolio limits, paper trading, or Fundamental Module 26 behavior was changed by this audit. Fundamental Module 26 remains deferred until all other modules are complete.
+- Google AI Studio sync/publish and manual app UI verification have not been performed.
+
+Status: AI Brain Brief audit remains OPEN; supplemental findings recorded; no additional production fixes made in this review. Next: consolidate confirmed fixes into the existing AI Brain remediation work, rebase against current main, run exact-head CI, merge only after the public Brain-state persistence decision is resolved, then verify post-merge CI. Fundamental Module 26 remains last.
