@@ -4844,3 +4844,10 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - AB-105: Pattern Memory UI receives `lastUpdatedUtc` but does not display it; historical clusters can appear current without a source update timestamp.
 - Access-surface evidence for AB-025 now includes the Pattern Memory endpoint's full `recentEntries` payload and the UI's `authFetch` call that never triggers unlock because the GET route is unguarded.
 - Register now contains 102 logged IDs through AB-105 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 101 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-106 | `src/components/PatternMemoryClusterCard.tsx` `loadSummary` / horizon effect | Requests are not cancelled or sequence-guarded. If the user changes T+5/T+10/T+21 quickly and responses arrive out of order, an older response can overwrite the selected horizon's summary; stale clusters can then be shown under the wrong horizon label. | Abort superseded requests or use a monotonically increasing request token and commit results only when they match the current horizon/request. | Resolve mocked T+5 after T+10; the final displayed data must remain T+10. Also cover unmount/superseded errors. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 6)
+- AB-106: Pattern Memory horizon requests can complete out of order; an older response may replace the current horizon's clusters because the component has no abort or request-sequence guard.
+- Register now contains 103 logged IDs through AB-106 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 102 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
