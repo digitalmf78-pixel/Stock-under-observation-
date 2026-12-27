@@ -934,7 +934,7 @@ function clusterCatalystItemsByStory(items: CatalystDeskItem[]): CatalystDeskIte
   const clusters: CatalystDeskItem[][] = [];
   for (const symbolItems of bySymbol.values()) {
     const ordered = [...symbolItems].sort((a, b) =>
-      a.publishedAt.localeCompare(b.publishedAt) || a.id.localeCompare(b.id)
+      a.publishedAt.localeCompare(b.publishedAt) || String(a.id ?? '').localeCompare(String(b.id ?? ''))
     );
     const parent = ordered.map((_, index) => index);
     const find = (value: number): number => {
@@ -987,7 +987,7 @@ function compareTrendingRepresentative(a: CatalystDeskItem, b: CatalystDeskItem)
     || b.publishedAt.localeCompare(a.publishedAt)
     || (b.publishedAtDateTime || '').localeCompare(a.publishedAtDateTime || '')
     || (b.detail?.length ?? 0) - (a.detail?.length ?? 0)
-    || a.id.localeCompare(b.id);
+    || String(a.id ?? '').localeCompare(String(b.id ?? ''));
 }
 
 function getTrendingRankingItems(items: CatalystDeskItem[]): CatalystDeskItem[] {
@@ -1576,7 +1576,7 @@ export async function buildCatalystsDeskFeed(
     // Stable final ordering for same-symbol items sharing the same publication instant/type.
     const headlineDiff = a.headline.localeCompare(b.headline);
     if (headlineDiff !== 0) return headlineDiff;
-    return a.id.localeCompare(b.id);
+    return String(a.id ?? '').localeCompare(String(b.id ?? ''));
   });
 
   const groupSummary = buildCatalystDeskGroupSummary(allItems);
