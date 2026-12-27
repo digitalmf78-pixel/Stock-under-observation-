@@ -1164,9 +1164,11 @@ export async function buildCatalystsDeskFeed(
       if (!isBulkBlockCacheRow) marketCacheSymbolSet.add(sym);
       const dealSideMatch = /^(?:BULK|BLOCK)\s+(BUY|SELL|UNVERIFIED)\s*:/i.exec(headline);
       const dealTypeMatch = /\b(BULK|BLOCK)\b/i.exec(headline);
-      const dealExchangeMatch = /\b(NSE|BSE)\s+(?:BULK|BLOCK)\s+deal\b/i.exec(
-        typeof a.detail === 'string' ? a.detail : ''
-      );
+      const detail = typeof a.detail === 'string' ? a.detail.trim() : '';
+      const mediaAssessment = isMediaRssRow
+        ? classifyNewsHeadline(`${headline} ${detail}`, { source: 'Financial RSS', kind: 'NEWS' })
+        : null;
+      const dealExchangeMatch = /\b(NSE|BSE)\s+(?:BULK|BLOCK)\s+deal\b/i.exec(detail);
       const dealClientMatch = /^(?:BULK|BLOCK)\s+(?:BUY|SELL|UNVERIFIED)\s*:\s*(.*?)\s+₹/i.exec(headline);
       const dealValueMatch = /₹\s*([\d,]+(?:\.\d+)?)\s*Cr\b/i.exec(headline);
       const dealTapeMatch = /\(([\d,]+)\s*@\s*([\d,.]+)\)/.exec(
@@ -1184,7 +1186,7 @@ export async function buildCatalystsDeskFeed(
                 ? a.publishedAt
                 : null,
         headline,
-        detail: typeof a.detail === 'string' ? a.detail.trim() : null,
+        detail: detail || null,
         source: isBulkBlockCacheRow
           ? [dealExchangeMatch?.[1]?.toUpperCase() ?? 'Exchange', dealTypeMatch?.[1]?.toUpperCase() ?? 'BULK', 'Deal'].join(' ')
           : typeof a.source === 'string' && a.source.trim()
@@ -1233,15 +1235,9 @@ export async function buildCatalystsDeskFeed(
           : null,
         categoryHint: isBulkBlockCacheRow || isMediaRssRow ? null : typeof a.category === 'string' ? a.category : null,
         sentimentHint: isBulkBlockCacheRow ? null : typeof a.sentiment === 'string' ? a.sentiment : null,
-        classificationHint: isMediaRssRow
-          ? classifyNewsHeadline(`${headline} ${typeof a.detail === 'string' ? a.detail : ''}`, { source: 'Financial RSS', kind: 'NEWS' }).classification
-          : typeof a.classification === 'string' ? a.classification : null,
-        isRiskAlertHint: isMediaRssRow
-          ? classifyNewsHeadline(`${headline} ${typeof a.detail === 'string' ? a.detail : ''}`, { source: 'Financial RSS', kind: 'NEWS' }).isRiskAlert
-          : a.isRiskAlert === true,
-        negatedRiskClearedHint: isMediaRssRow
-          ? classifyNewsHeadline(`${headline} ${typeof a.detail === 'string' ? a.detail : ''}`, { source: 'Financial RSS', kind: 'NEWS' }).negatedRiskCleared
-          : a.negatedRiskCleared === true,
+        classificationHint: mediaAssessment?.classification ?? (typeof a.classification === 'string' ? a.classification : null),
+        isRiskAlertHint: mediaAssessment?.isRiskAlert ?? (a.isRiskAlert === true),
+        negatedRiskClearedHint: mediaAssessment?.negatedRiskCleared ?? (a.negatedRiskCleared === true),
       });
       marketAnnouncementItems++;
     }
