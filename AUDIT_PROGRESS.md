@@ -4560,3 +4560,14 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - The newly cross-checked announcement availability, announcement source classification, deal provenance, unverified deal totals, backup recovery, and 30D badge wording are explicitly represented by AB-007, AB-008, AB-011, AB-012/013, AB-020/021, and AB-023.
 - Test gaps are recorded separately from their production defects; do not mark a production defect fixed merely because a test was added.
 - Status at creation: AB-001 through AB-032 OPEN / decision-gated or verification-pending as applicable. No production remediation is claimed by this ledger update.
+
+
+| AB-033 | `src/components/BrainMemoryBadge.tsx` `buildBrainMemoryLine` | Any item in `sectorWatchDesk.announcementRedFlags` is rendered as `Filing Red Flag`, although the producer includes RSS_NEWS/unverified media items and does not retain verification/source class in this UI contract → users may mistake media sentiment for an official exchange filing | Carry source and verification class into the badge; render distinct labels for verified exchange filing vs unverified news/risk alert | Badge tests cover verified exchange filing, RSS_NEWS, and unknown source labels separately |
+
+#### 2026-12-28 audit cross-check
+- Re-read the Coordinator's 30D bulk-deal input, Institutional Desk aggregation/provenance, macro disk-cache timestamp boundary, Sector Watch announcement aggregation, Brain Diagnostics membership gate, Brain Memory Badge, and Brain Watch workflow.
+- AB-010 is confirmed at the Coordinator boundary: `loadMacroDashboardDiskCache()` returns `fetchedAt`, but the Brain input object forwards only `fiiDiiDaily`; timestamp/age is discarded before Institutional Desk.
+- AB-027 is confirmed: the test explicitly asserts `T-1 Close` for the 30D bulk-deal summary.
+- AB-033 is an additional UI call-site: Brain Memory Badge turns every red-flag item into the text `Filing Red Flag`, although Sector Watch can include RSS_NEWS items. This is separately tracked so the UI correction is not lost inside the producer-side AB-008.
+- Workflow file has `contents: write` and a serialized workflow concurrency group. This does not solve the separate in-process/admin-vs-EOD coordinator overlap in AB-026; public persistence remains decision-gated under AB-025.
+- No production code changed in this pass. Audit register now contains AB-001 through AB-033; all remain OPEN pending consolidated remediation and tests.
