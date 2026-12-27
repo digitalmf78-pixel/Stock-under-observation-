@@ -4459,3 +4459,5 @@ Reviewed the current server/client sync contract after the isolated regression r
 - No scanner rules, T1/T2/T3, Delivery A/B, liquidity filters, scores, entry/exit, risk/SL, portfolio limits, paper trading, news sentiment gates, provider coverage, deduplication semantics, 7-day/30-day windows, or Fundamental Module 26 implementation changed.
 - AI Brain Brief remains paused; PR #198 is untouched and unmerged. No Google AI Studio sync or publish is claimed.
 - Status: consolidated fix branch created; exact-head full CI and production verification pending. Do not merge until all required checks pass.
+
+- First focused typecheck identified one test-only optional-field typing issue (`providerStatuses` is optional in the response contract). Updated the new assertion to use optional chaining; rerun exact-head CI on the amended commit.

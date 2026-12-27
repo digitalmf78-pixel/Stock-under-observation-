@@ -342,7 +342,7 @@ test('Divi\'s Laboratories apostrophe spelling is matched from company news feed
     assert.equal(response.items.length, 1);
     assert.equal(response.items[0].dateIso, '2026-12-24');
     assert.equal(response.items[0].headline, rssItem.title);
-    const economicTimes = response.providerStatuses.find((item) => item.provider === 'Economic Times RSS');
+    const economicTimes = response.providerStatuses?.find((item) => item.provider === 'Economic Times RSS');
     assert.equal(economicTimes?.status, 'SUCCESS_WITH_ITEMS');
     assert.equal(economicTimes?.itemCount, 1);
   } finally {
