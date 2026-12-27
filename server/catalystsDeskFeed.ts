@@ -725,7 +725,9 @@ export function matchesFilterType(
         item.newsType !== 'BULK_DEAL' &&
         item.newsType !== 'BLOCK_DEAL';
     case 'BEARISH_NEWS':
-      return item.sentiment === 'BEARISH' || item.catalystType === 'NEWS_NEG';
+      return item.newsType !== 'BULK_DEAL' &&
+        item.newsType !== 'BLOCK_DEAL' &&
+        (item.sentiment === 'BEARISH' || item.catalystType === 'NEWS_NEG');
     default:
       return true;
   }
