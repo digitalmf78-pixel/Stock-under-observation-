@@ -1788,7 +1788,10 @@ export async function fetchBseCorporateAnnouncements(
           break;
         }
         const pageRows = Array.isArray(page.Table) ? page.Table : [];
-        if (pageRows.length === 0) break;
+        if (pageRows.length === 0) {
+          laterPageFailed = Number.isFinite(rowCount) && rows.length < rowCount;
+          break;
+        }
         rows.push(...pageRows);
       } catch {
         // Preserve all rows fetched so far if a later page is unavailable.
@@ -1863,7 +1866,11 @@ export async function fetchBseCorporateAnnouncements(
       scripCode,
       items,
       boardResultDate,
-      sourceStatus: laterPageFailed ? 'PARTIAL' : items.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
+      // The exchange page cap is 50. If ROWCNT still exceeds fetched rows,
+      // the result is partial even when every requested page returned HTTP 200.
+      sourceStatus: laterPageFailed || (Number.isFinite(rowCount) && rowCount > rows.length)
+        ? 'PARTIAL'
+        : items.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
     };
   } catch {
     return { scripCode, items: [], boardResultDate: '', sourceStatus: 'FAILED' };
