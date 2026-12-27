@@ -106,6 +106,54 @@ export function hasCurrentCatalystNewsCoverage(entry: { newsCoverageVersion?: nu
   return entry?.newsCoverageVersion === CATALYST_NEWS_COVERAGE_VERSION;
 }
 
+type CatalystNewsSourceStatus =
+  | 'SUCCESS_WITH_ITEMS'
+  | 'SUCCESS_EMPTY'
+  | 'PARTIAL'
+  | 'FAILED'
+  | 'NOT_APPLICABLE';
+
+export function mergeCatalystNewsCacheState(params: {
+  existing?: { news7D?: StockNewsItem[]; announcements?: CorporateAnnouncementItem[] } | null;
+  newsStatus: 'SUCCESS' | 'FAILED';
+  newsItems: StockNewsItem[];
+  bseStatus: CatalystNewsSourceStatus;
+  bseItems: CorporateAnnouncementItem[];
+  nseStatus: 'SUCCESS_WITH_ITEMS' | 'SUCCESS_EMPTY' | 'FAILED';
+  nseItems: CorporateAnnouncementItem[];
+}): {
+  news7D: StockNewsItem[];
+  announcements: CorporateAnnouncementItem[];
+  newsCoverageVersion: number | undefined;
+  coverageComplete: boolean;
+} {
+  const bseComplete = ['SUCCESS_WITH_ITEMS', 'SUCCESS_EMPTY', 'NOT_APPLICABLE'].includes(params.bseStatus);
+  const nseComplete = params.nseStatus !== 'FAILED';
+  const coverageComplete = params.newsStatus === 'SUCCESS' && bseComplete && nseComplete;
+  const preserveExisting = !coverageComplete;
+  const announcements = [
+    ...(preserveExisting ? params.existing?.announcements ?? [] : []),
+    ...params.bseItems,
+    ...params.nseItems,
+  ];
+  const seen = new Set<string>();
+  const dedupedAnnouncements = announcements.filter((item) => {
+    const key = `${String(item.date || '').slice(0, 10)}|${String(item.subject || '').trim().toLowerCase()}`;
+    if (!item.subject || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return {
+    news7D: params.newsStatus === 'SUCCESS'
+      ? params.newsItems
+      : params.existing?.news7D ?? [],
+    announcements: dedupedAnnouncements,
+    newsCoverageVersion: coverageComplete ? CATALYST_NEWS_COVERAGE_VERSION : undefined,
+    coverageComplete,
+  };
+}
+
 interface CachedStockCatalyst {
   symbol: string;
   companyName: string;
