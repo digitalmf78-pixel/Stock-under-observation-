@@ -27,6 +27,23 @@ interface CatalystDeskGroupSummary {
   byNewsType: Array<{ type: CatalystDeskNewsGroupType; count: number }>;
 }
 
+interface CatalystTrendingSummary {
+  asOfDate: string;
+  previousSixStartDate: string;
+  sourceItemCount: number;
+  companies: Array<{
+    symbol: string;
+    companyName: string | null;
+    today: number;
+    previousSix: number;
+    bullish: number;
+    bearish: number;
+    bulk: number;
+    block: number;
+    headlines: string[];
+  }>;
+}
+
 type CatalystDeskFilterType =
   | 'ALL'
   | 'ORDER_WIN'
@@ -128,6 +145,7 @@ interface CatalystDeskResponse {
     notInScanner: number;
   };
   groupSummary: CatalystDeskGroupSummary;
+  trendingSummary: CatalystTrendingSummary;
   sources: {
     newsCacheItems: number;
     marketAnnouncementItems: number;
@@ -385,10 +403,7 @@ export const CatalystsDeskView: React.FC<CatalystsDeskViewProps> = ({
 
       {!selectedCompanySymbol && selectedType === 'ALL' && data && (
         <CatalystTrendingDesk
-          items={data.items}
-          asOfDate={data.asOfDate}
-          truncated={data.truncated}
-          totalMatched={data.totalMatched}
+          summary={data.trendingSummary}
           onSelectSymbol={onSelectSymbol}
         />
       )}
