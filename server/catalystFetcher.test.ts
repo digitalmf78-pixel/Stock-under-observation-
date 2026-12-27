@@ -92,6 +92,7 @@ test('Catalyst cache preserves last known-good news when Google, BSE, or NSE sou
     subject: 'Previous exchange announcement',
     details: '',
     attachmentUrl: 'https://bseindia.com/old.pdf',
+    sentiment: 'NEUTRAL' as const,
   }];
   const failed = mergeCatalystNewsCacheState({
     existing: { news7D: existingNews, announcements: existingAnnouncements },
@@ -119,6 +120,7 @@ test('Catalyst cache preserves last known-good news when Google, BSE, or NSE sou
       subject: 'New partial exchange announcement',
       details: '',
       attachmentUrl: 'https://bseindia.com/new.pdf',
+      sentiment: 'NEUTRAL' as const,
     }],
     nseStatus: 'SUCCESS_EMPTY',
     nseItems: [],
