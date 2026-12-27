@@ -4902,3 +4902,10 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 #### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 13)
 - AB-114: Broker Report Shadow Analyzer retains a prior successful result while analysis inputs are edited or a subsequent analysis fails; old broker conclusions can appear beside a new draft.
 - Register now contains 111 logged IDs through AB-114 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 110 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
+
+
+| AB-115 | `src/components/BrainDepartmentsPanel.tsx` `handleRunSync` | When no admin token exists, `buildAdminRefreshRequest` returns `useAdminAuth: false`, so the component uses raw `fetch` for the admin-protected `/api/brain/run` endpoint. A 401 is converted to an error message, but `requestAdminUnlock` is never invoked; unlike `authFetch`, this path does not open the unlock flow and the user cannot unlock/retry from the Sync action. | Use `authFetch` for the protected action regardless of current token presence (or explicitly call `requestAdminUnlock` and retry once) while preserving the forced-refresh query behavior. | Clicking Run EOD Brain Sync while logged out opens admin unlock; successful unlock retries once; cancel leaves a clear message; no duplicate sync request. |
+
+#### Additional AI Brain Brief audit findings — 2026-12-28 (continuation 14)
+- AB-115: Brain Departments' EOD Sync button uses raw `fetch` when no admin token exists; the 401 path only shows an error and never invokes the admin unlock modal, unlike the shared `authFetch` behavior.
+- Register now contains 112 logged IDs through AB-115 (IDs 049, 078 and 079 intentionally unused); AB-040 remains withdrawn, leaving 111 active confirmed findings. No production code or tests were changed/run. AB-025 remains decision-gated; AB-030/031/032 remain verification-pending; all other active findings remain OPEN pending consolidated remediation.
