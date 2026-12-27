@@ -126,7 +126,7 @@ export const CatalystDeskCompanyNewsSearch: React.FC<CatalystDeskCompanyNewsSear
     setData(null);
     setError(null);
     void loadNews(item.symbol, false);
-  }, [loadNews]);
+  }, [loadNews, onSelectionChange]);
 
   const handleQueryChange = useCallback((value: string) => {
     setQuery(value);
