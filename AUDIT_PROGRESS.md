@@ -4539,3 +4539,16 @@ Status: PR #201 MERGED; POST-MERGE MERGE-COMMIT CI PASS; CURRENT MAIN-HEAD CI PA
 - No scanner selection rules, scoring, setup buckets, risk, entries/exits, T1/T2/T3, Delivery A/B, liquidity, portfolio, or Fundamental behavior is changed.
 - Status: consolidated remediation is committed in PR #202 (`6a0a9a8d693c2dfdb32c89e5dcc290102f15edcc`). Initial exact-head CI found one compatibility failure in the trending story-cluster sort when legacy test rows omit `id` (1,025 passed, 1 failed, 1 skipped). Guarded the optional ID comparison in follow-up commit `f573fa7d498fb8a8a57bf12715d55cbb8c2f9d53`; rerun exact-head CI is pending. PR remains unmerged. Calendar-day previous-six semantics and the known cache/shortlist media coverage limitation remain unchanged.
 
+
+
+## Catalyst Stock Sorting / Stock Trending — merge and verification closure (2026-12-27)
+
+- PR #202 merged successfully into `main` with merge commit `bf57e2aea9f39ef1ed53ddbb583ec90bab8cb3b7`; GitHub confirms the PR is closed and merged.
+- Exact-head PR CI on `f59ec776ec9b697ccfeefbabf20c4d62a2496862` completed SUCCESS: full Verify (official NSE snapshot validation, Typecheck, Lint, unit/regression tests, application Build, production server runner check), Module 12 Frozen Replay and evidence upload, Independent Build, and Focused Tests.
+- The first exact-head CI failure on the earlier commit was caused by a legacy test fixture without an optional item ID; the comparator was guarded in `f573fa7d498fb8a8a57bf12715d55cbb8c2f9d53`, and the final exact-head CI passed.
+- Post-merge main CI run `52132157901` on merge commit `bf57e2aea9f39ef1ed53ddbb583ec90bab8cb3b7` was queued at the time of this ledger update; do not call post-merge CI complete until it finishes successfully.
+- The earlier working-set status above is superseded by this closure record. Calendar-day previous-six semantics and the known cache/shortlist media coverage limitation remain unchanged.
+- No scanner selection rules, scoring, setup buckets, risk, entries/exits, T1/T2/T3, Delivery A/B, liquidity, portfolio limits, paper trading, or Fundamental Module 26 behavior changed.
+- Google AI Studio sync/publish and manual mobile UI confirmation have not been performed or verified.
+
+Status: PR #202 MERGED; EXACT-HEAD PR CI PASS; POST-MERGE MAIN CI PENDING. Catalyst Stock Sorting / Stock Trending code remediation is merged; verify the post-merge main workflow before declaring GitHub CI closure.
