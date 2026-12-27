@@ -2883,27 +2883,11 @@ export interface CatalystSentimentBullet {
   summary: string;
 }
 
-export type CatalystFilingSourceStatus =
-  | 'SUCCESS_WITH_ITEMS'
-  | 'SUCCESS_EMPTY'
-  | 'PARTIAL'
-  | 'FAILED'
-  | 'NOT_APPLICABLE';
-
-export interface CatalystFilingSourceSummary {
-  provider: 'BSE' | 'NSE';
-  status: CatalystFilingSourceStatus;
-  itemCount: number;
-  error?: string | null;
-}
-
 export interface CatalystNewsResponse {
   symbol: string;
   companyName: string;
   fetchedAtUtc: string;
   fromCache: boolean;
-  coverageComplete: boolean;
-  sourceStatuses: CatalystFilingSourceSummary[];
   filings: CorporateFilingHeadline[];
   overallSentiment: CatalystSentimentLabel | null;
   sentimentBullets: CatalystSentimentBullet[];
