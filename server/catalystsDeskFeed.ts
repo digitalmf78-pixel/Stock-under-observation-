@@ -1149,10 +1149,10 @@ export async function buildCatalystsDeskFeed(
       const sym = String(a.symbol || '').trim().toUpperCase();
       const headline = String(a.headline || '').trim();
       if (!sym || !headline) continue;
-      marketCacheSymbolSet.add(sym);
       const rawSource = String(a.source || '').trim().toUpperCase();
       const isBulkBlockCacheRow = rawSource === 'BULK_BLOCK_CACHE';
       const isMediaRssRow = rawSource === 'RSS_NEWS';
+      if (!isBulkBlockCacheRow) marketCacheSymbolSet.add(sym);
       const dealSideMatch = /^(?:BULK|BLOCK)\s+(BUY|SELL|UNVERIFIED)\s*:/i.exec(headline);
       const dealTypeMatch = /\b(BULK|BLOCK)\b/i.exec(headline);
       const dealExchangeMatch = /\b(NSE|BSE)\s+(?:BULK|BLOCK)\s+deal\b/i.exec(
