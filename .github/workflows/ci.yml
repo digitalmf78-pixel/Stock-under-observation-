@@ -30,7 +30,9 @@ jobs:
           echo "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e  $RUNNER_TEMP/bun-linux-x64.zip" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/bun-bin"
           unzip -q "$RUNNER_TEMP/bun-linux-x64.zip" -d "$RUNNER_TEMP/bun-bin"
-          install -m 0755 "$RUNNER_TEMP/bun-bin/bun" "$RUNNER_TEMP/bun"
+          BUN_BINARY="$(find "$RUNNER_TEMP/bun-bin" -type f -name bun -print -quit)"
+          test -n "$BUN_BINARY"
+          install -m 0755 "$BUN_BINARY" "$RUNNER_TEMP/bun"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
           bun --version
 
