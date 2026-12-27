@@ -12,8 +12,6 @@ import {
 import { safeOfficialExchangeUrl } from '../../src/utils/safeExternalUrl.ts';
 import type {
   CatalystNewsResponse,
-  CatalystFilingSourceStatus,
-  CatalystFilingSourceSummary,
   CatalystSentimentBullet,
   CatalystSentimentLabel,
   CorporateFilingHeadline,
@@ -42,14 +40,6 @@ function getNseClient(): NSEClient {
   return sharedNseAnnouncementsClient;
 }
 
-export interface CatalystFilingFetchResult {
-  items: CorporateFilingHeadline[];
-  status: CatalystFilingSourceStatus;
-  error?: string | null;
-}
-
-type CatalystFilingFetcherValue = CorporateFilingHeadline[] | CatalystFilingFetchResult;
-
 export interface CatalystAiDeps {
   generateSummary: (params: {
     symbol: string;
@@ -60,31 +50,8 @@ export interface CatalystAiDeps {
     sentimentBullets: CatalystSentimentBullet[];
     model: string;
   }>;
-  fetchBseFilings?: (symbol: string) => Promise<CatalystFilingFetcherValue>;
-  fetchNseFilings?: (symbol: string) => Promise<CatalystFilingFetcherValue>;
-}
-
-function normalizeFilingFetchResult(raw: CatalystFilingFetcherValue): CatalystFilingFetchResult {
-  if (Array.isArray(raw)) {
-    return {
-      items: raw,
-      status: raw.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
-      error: null,
-    };
-  }
-  const validStatuses: CatalystFilingSourceStatus[] = [
-    'SUCCESS_WITH_ITEMS', 'SUCCESS_EMPTY', 'PARTIAL', 'FAILED', 'NOT_APPLICABLE',
-  ];
-  const status = validStatuses.includes(raw.status) ? raw.status : 'FAILED';
-  return {
-    items: Array.isArray(raw.items) ? raw.items : [],
-    status,
-    error: raw.error ?? null,
-  };
-}
-
-function isCompleteFilingSourceStatus(status: CatalystFilingSourceStatus): boolean {
-  return status === 'SUCCESS_WITH_ITEMS' || status === 'SUCCESS_EMPTY' || status === 'NOT_APPLICABLE';
+  fetchBseFilings?: (symbol: string) => Promise<CorporateFilingHeadline[]>;
+  fetchNseFilings?: (symbol: string) => Promise<CorporateFilingHeadline[]>;
 }
 
 function normalizeSentiment(raw: unknown): CatalystSentimentLabel {
@@ -94,26 +61,6 @@ function normalizeSentiment(raw: unknown): CatalystSentimentLabel {
   if (up === 'BULL' || up === 'BULLISH' || up === 'POSITIVE') return 'BULL';
   if (up === 'BEAR' || up === 'BEARISH' || up === 'NEGATIVE') return 'BEAR';
   return 'NEUTRAL';
-}
-
-export function normalizeCatalystSentimentBullets(raw: unknown): CatalystSentimentBullet[] {
-  if (!Array.isArray(raw) || raw.length !== 3) {
-    throw new Error(`Catalyst AI must return exactly 3 sentiment bullets; received ${Array.isArray(raw) ? raw.length : 0}.`);
-  }
-  const bullets = raw.map((value) => {
-    const bullet = value && typeof value === 'object'
-      ? value as { sentiment?: unknown; topic?: unknown; summary?: unknown }
-      : {};
-    return {
-      sentiment: normalizeSentiment(bullet.sentiment),
-      topic: String(bullet.topic || '').trim(),
-      summary: String(bullet.summary || '').trim(),
-    };
-  });
-  if (bullets.some((bullet) => !bullet.topic || !bullet.summary)) {
-    throw new Error('Catalyst AI returned an incomplete sentiment bullet.');
-  }
-  return bullets;
 }
 
 function normalizeDateIso(raw: unknown): string {
@@ -143,9 +90,9 @@ function mapCategoryLabel(category: string): string {
   }
 }
 
-async function fetchDefaultBseFilings(symbol: string): Promise<CatalystFilingFetchResult> {
+async function fetchDefaultBseFilings(symbol: string): Promise<CorporateFilingHeadline[]> {
   const bse = await fetchBseCorporateAnnouncements(symbol);
-  const items = bse.items.map((item, idx) => ({
+  return bse.items.map((item, idx) => ({
     id: `bse-${symbol}-${normalizeDateIso(item.date)}-${idx}`,
     date: normalizeDateIso(item.date),
     source: 'BSE Filing' as const,
@@ -154,14 +101,9 @@ async function fetchDefaultBseFilings(symbol: string): Promise<CatalystFilingFet
     details: item.details.trim(),
     url: item.attachmentUrl.trim(),
   }));
-  return {
-    items,
-    status: bse.sourceStatus,
-    error: (bse as unknown as { error?: string | null }).error ?? null,
-  };
 }
 
-async function fetchDefaultNseFilings(symbol: string): Promise<CatalystFilingFetchResult> {
+async function fetchDefaultNseFilings(symbol: string): Promise<CorporateFilingHeadline[]> {
   try {
     const nse = getNseClient();
     const toDate = new Date();
@@ -172,13 +114,10 @@ async function fetchDefaultNseFilings(symbol: string): Promise<CatalystFilingFet
       from_date: fromDate,
       to_date: toDate,
     });
-    if (!Array.isArray(raw)) {
-      return { items: [], status: 'FAILED', error: 'NSE returned an invalid announcements payload.' };
-    }
-    const rows = raw as Array<Record<string, unknown>>;
+    const rows = Array.isArray(raw) ? raw : [];
     const out: CorporateFilingHeadline[] = [];
     for (let i = 0; i < rows.length; i += 1) {
-      const r = rows[i];
+      const r = rows[i] as Record<string, unknown>;
       const headline = String(r.desc ?? r.attchmntText ?? r.smIndustry ?? '').trim();
       const details = String(r.attchmntText ?? r.desc ?? '').trim();
       const dt = normalizeDateIso(r.an_dt ?? r.sort_date ?? r.exchdisstime);
@@ -194,17 +133,9 @@ async function fetchDefaultNseFilings(symbol: string): Promise<CatalystFilingFet
         url,
       });
     }
-    return {
-      items: out,
-      status: out.length > 0 ? 'SUCCESS_WITH_ITEMS' : 'SUCCESS_EMPTY',
-      error: null,
-    };
-  } catch (err) {
-    return {
-      items: [],
-      status: 'FAILED',
-      error: err instanceof Error ? err.message : 'NSE filing fetch failed.',
-    };
+    return out;
+  } catch {
+    return [];
   }
 }
 
@@ -379,7 +310,19 @@ ${JSON.stringify(filingContext, null, 2)}`;
     sentimentBullets?: Array<{ sentiment?: string; topic?: string; summary?: string }>;
   };
 
-  const sentimentBullets = normalizeCatalystSentimentBullets(parsed.sentimentBullets);
+  const bulletsRaw = Array.isArray(parsed.sentimentBullets) ? parsed.sentimentBullets : [];
+  const sentimentBullets: CatalystSentimentBullet[] = bulletsRaw
+    .slice(0, 3)
+    .map((b) => ({
+      sentiment: normalizeSentiment(b.sentiment),
+      topic: String(b.topic || 'Corporate Disclosure').trim(),
+      summary: String(b.summary || '').trim(),
+    }))
+    .filter((b) => b.summary.length > 0);
+
+  if (sentimentBullets.length === 0) {
+    throw new Error('Gemini returned an empty catalyst sentiment summary.');
+  }
 
   return {
     overallSentiment: normalizeSentiment(parsed.overallSentiment),
@@ -426,30 +369,9 @@ export async function getCatalystNewsWithAiSummary(
       nseFetcher(sym),
     ]);
 
-    const bseResult = bseSettled.status === 'fulfilled'
-      ? normalizeFilingFetchResult(bseSettled.value)
-      : {
-          items: [] as CorporateFilingHeadline[],
-          status: 'FAILED' as const,
-          error: bseSettled.reason instanceof Error ? bseSettled.reason.message : 'BSE filing fetch failed.',
-        };
-    const nseResult = nseSettled.status === 'fulfilled'
-      ? normalizeFilingFetchResult(nseSettled.value)
-      : {
-          items: [] as CorporateFilingHeadline[],
-          status: 'FAILED' as const,
-          error: nseSettled.reason instanceof Error ? nseSettled.reason.message : 'NSE filing fetch failed.',
-        };
-    const sourceStatuses: CatalystFilingSourceSummary[] = [
-      { provider: 'BSE', status: bseResult.status, itemCount: bseResult.items.length, error: bseResult.error ?? null },
-      { provider: 'NSE', status: nseResult.status, itemCount: nseResult.items.length, error: nseResult.error ?? null },
-    ];
-    const coverageComplete = sourceStatuses.every((source) => isCompleteFilingSourceStatus(source.status));
-
-    const rawFilings: CorporateFilingHeadline[] = [
-      ...bseResult.items,
-      ...nseResult.items,
-    ];
+    const rawFilings: CorporateFilingHeadline[] = [];
+    if (bseSettled.status === 'fulfilled') rawFilings.push(...bseSettled.value);
+    if (nseSettled.status === 'fulfilled') rawFilings.push(...nseSettled.value);
     if (params.xbrlFilings && params.xbrlFilings.length > 0) {
       rawFilings.push(...mapXbrlFilings(sym, params.xbrlFilings));
     }
@@ -462,8 +384,6 @@ export async function getCatalystNewsWithAiSummary(
         companyName: companyName || sym,
         fetchedAtUtc: new Date().toISOString(),
         fromCache: false,
-        coverageComplete,
-        sourceStatuses,
         filings: [],
         overallSentiment: null,
         sentimentBullets: [],
@@ -484,7 +404,7 @@ export async function getCatalystNewsWithAiSummary(
         filings,
       });
       overallSentiment = aiResult.overallSentiment;
-      sentimentBullets = normalizeCatalystSentimentBullets(aiResult.sentimentBullets);
+      sentimentBullets = aiResult.sentimentBullets;
       aiModel = aiResult.model;
     } catch (err) {
       aiError = err instanceof Error ? err.message : 'AI sentiment summarization failed.';
@@ -495,8 +415,6 @@ export async function getCatalystNewsWithAiSummary(
       companyName: companyName || sym,
       fetchedAtUtc: new Date().toISOString(),
       fromCache: false,
-      coverageComplete,
-      sourceStatuses,
       filings,
       overallSentiment,
       sentimentBullets,
@@ -505,7 +423,7 @@ export async function getCatalystNewsWithAiSummary(
     };
 
     // Only cache when AI succeeded (so transient missing-key / 429 doesn't stick for 30 min)
-    if (!deps && coverageComplete && !aiError && sentimentBullets.length === 3) {
+    if (!deps && !aiError && sentimentBullets.length > 0) {
       catalystNewsCache.set(cacheKey, result);
     }
 
