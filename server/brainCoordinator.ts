@@ -295,7 +295,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
       throwOnCorruptWithoutBackup: true,
     });
     if (parsed) {
-      const cachedDepartments = isBrainRecord(parsed.departments) ? parsed.departments : {};
+      const cachedDepartments = (isBrainRecord(parsed.departments) ? parsed.departments : {}) as Partial<BrainBriefSnapshot['departments']>;
       return {
           schemaVersion: 1,
           lastProcessedSessionDate:
