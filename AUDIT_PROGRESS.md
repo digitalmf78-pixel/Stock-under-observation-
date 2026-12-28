@@ -5264,3 +5264,18 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - **Impact:** A valid JSON memory file containing `newsRedFlags: [null]` or a record with missing/non-array `examples` passes the loader but throws in the Advisor Memory panel. Existing tests assert generated red-flag records and valid persistence, not malformed stored members.
 - **Required fix:** Validate every red-flag record and its fields, including a string-array `examples`, before exposing it through the API. Drop invalid records or safely recover the section to an empty array.
 - **Regression tests:** Persist arrays containing null, primitive, incomplete objects, and invalid `examples`; assert the API returns only valid records and the UI does not crash. Include a valid record to verify it is preserved.
+
+
+### AB-149 — Persisted episodic key-lesson array members are not validated before React rendering
+- **Affected files/call-sites:** `server/agentMemoryStore.ts` — `loadAgentMemory()`; `server.ts` GET `/api/advisor/memory`; `src/components/AiAdvisorPanel.tsx` Key Episodic Lessons rendering.
+- **Root cause:** The loader checks only `Array.isArray(parsed.keyLessons)` and slices the first ten entries; it does not require each member to be a string. The API returns these values unchanged, and the UI maps them directly into a React `<span>` child. A parseable persisted value such as `keyLessons: [{ "lesson": "..." }]` therefore reaches React as an object child.
+- **Impact:** A structurally corrupt but syntactically valid episodic memory file can cause the Advisor Memory panel to throw the React “Objects are not valid as a React child” rendering error, even when setup/sector maps and news red flags are valid. This is distinct from AB-147's nested stat-map validation and AB-148's red-flag record validation.
+- **Required fix:** Validate `keyLessons` as a bounded array of non-empty strings before exposing it; discard invalid members or safely fall back to the default lesson list. Apply the same runtime normalization at the memory loader/API boundary rather than relying on TypeScript interfaces.
+- **Regression tests:** Load persisted memory with `keyLessons: [null]`, `[42]`, and `[{}]`; assert no non-string values reach the API/UI and the panel renders. Verify valid string lessons are retained and the ten-item limit remains enforced.
+- **Status:** OPEN — audit finding only; no production source or tests changed or run.
+
+
+### Audit register status — after AB-149
+- Register contains **149 logged findings through AB-149**; AB-049, AB-078 and AB-079 are intentionally unused. AB-040 is withdrawn, leaving **145 active logged findings**.
+- AB-025 remains decision-gated. AB-030/031/032 remain verification-pending. All other active findings remain OPEN pending complete audit and consolidated remediation.
+- This pass added AB-149 after tracing persisted `keyLessons` from disk loader through the Advisor Memory API into the React child renderer. No production source or tests were changed or run. PR #198 remains open/unmerged; no AI Studio sync or publish is claimed.
