@@ -5616,3 +5616,12 @@ This section supersedes older status statements where they conflict with the cur
 - Keep AB-106 as the canonical finding. Mark AB-143 duplicate-of AB-106 and exclude it from active-finding counts. Preserve the historical AB-143 entry rather than deleting audit history.
 - Corrected register totals: 162 numbered slots; 159 assigned IDs; AB-049/078/079 unused; AB-040 withdrawn; AB-143 duplicate-of AB-106; **157 active findings**. AB-025 remains decision-gated and AB-030 remains workflow-verification-pending.
 - No production code/tests changed. PR #198 remains open/unmerged; no merge, AI Studio sync, or publish.
+
+
+### AB-163 — Pattern Memory rolling-news cache can lose valid fallback publication dates
+- **Affected file/call-site:** `server/patternMemoryShadow.ts` — `buildResolvedPatternMemoryFromDiskReadOnly()`, `daily_stock_news_cache.json` parsing into `rollingDatesBySym`.
+- **Root cause:** The builder selects a single publication field with `it.publishedAtUtc ?? it.publishedAt ?? it.pubDate ?? it.date` before validating it through `extractIsoDatePrefix()`. If the first non-null field is blank, malformed, or an impossible date while a later supported field contains a valid date, the valid fallback is never examined and the item is omitted from `rollingDatesBySym`.
+- **Impact:** Pattern Memory can fail to label a sample as `ROLLING_CACHE_BIASED` even though a valid rolling-cache news timestamp exists. This can misstate catalyst provenance in historical research cohorts; it does not create a PIT-verified catalyst, but it can incorrectly leave the sample tagged as having no rolling-cache catalyst.
+- **Required fix:** Validate each supported date candidate independently in precedence order and select the first valid date; only omit the item when every supported candidate is invalid or absent. Keep rolling-cache evidence explicitly biased and never promote it to PIT-verified.
+- **Regression test:** Provide `publishedAtUtc: "bad-date"` with valid `publishedAt`, and blank `publishedAtUtc` with valid `date`; assert the valid fallback date is retained and the resulting entry remains `ROLLING_CACHE_BIASED`. Assert all-invalid candidates remain unavailable.
+- **Status:** OPEN — audit finding only; no production code or tests changed.
