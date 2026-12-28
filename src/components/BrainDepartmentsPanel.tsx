@@ -256,8 +256,9 @@ export const BrainDepartmentsPanel: React.FC = () => {
       if (res.status === 401) {
         throw new Error('Admin unlock required to force-refresh the EOD Brain Sync.');
       }
-      const data = await parseJsonResponseSafe<BrainBriefResponse>(res);
-      setBrief(data);
+      const data: unknown = await parseJsonResponseSafe<unknown>(res);
+      if (!isValidBrainBriefResponse(data)) throw new Error('Invalid Brain Brief response: required departments payload is missing or malformed.');
+      setBrief(data as BrainBriefResponse);
     } catch (err) {
       setError((err as Error).message || 'Failed to execute EOD Brain Sync.');
     } finally {
