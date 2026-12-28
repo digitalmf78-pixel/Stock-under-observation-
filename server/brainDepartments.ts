@@ -83,7 +83,7 @@ export interface InstitutionalDeskSnapshot {
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
   fiiDiiStatus: string;
-  fiiDiiFetchedAtUtc: string | null;
+  fiiDiiFetchedAtUtc?: string | null;
   fiiNetCr: number | null;
   diiNetCr: number | null;
   anomalies: string[];
