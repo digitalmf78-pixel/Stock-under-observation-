@@ -228,13 +228,20 @@ export function createAgentSectorBenchmarkStore(options: AgentSectorBenchmarkSto
   }
 
   return {
-    async getSeries(mapping: AgentSectorBenchmarkMapping, dates: ReadonlyArray<string>): Promise<AgentBenchmarkSeries> {
+    async getSeries(
+      mapping: AgentSectorBenchmarkMapping,
+      dates: ReadonlyArray<string>,
+      requestOptions?: { maxFetchDates?: number }
+    ): Promise<AgentBenchmarkSeries> {
       const uniqueDates = [...new Set(dates.filter(validIsoDate))].sort();
+      const fetchLimit = Number.isInteger(requestOptions?.maxFetchDates)
+        ? Math.max(0, Math.min(maxFetchDates, Number(requestOptions?.maxFetchDates)))
+        : maxFetchDates;
       const missing = await withFileLock(cachePath, () => {
         const cache = readCache(cachePath);
         return uniqueDates.filter((date) => !cache.days[date]);
       });
-      for (const date of missing.slice(0, maxFetchDates)) {
+      for (const date of missing.slice(0, fetchLimit)) {
         await ensureDate(date);
       }
       const cache = await withFileLock(cachePath, () => readCache(cachePath));
