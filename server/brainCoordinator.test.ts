@@ -1061,6 +1061,9 @@ test('strategyDiscoveryDesk evaluates EMA44_PULLBACK_60D_DELIVERY and VCP_CONTRA
     const radar = runRadarLogbookDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
     const vol = runVolatilityBreakoutDesk({ sessionDate: '2026-12-18', logbook, brainDir: tmpDir }).snapshot;
 
+    const emaHistory = Array.from({ length: 44 }, (_, i) => ({
+      date: isoDayOffset('2026-11-05', i), high: null, low: null, close: 100,
+    }));
     const res = runStrategyDiscoveryDesk({
       sessionDate: '2026-12-18',
       marketRegime: 'CAUTION_50_PCT',
@@ -1071,6 +1074,7 @@ test('strategyDiscoveryDesk evaluates EMA44_PULLBACK_60D_DELIVERY and VCP_CONTRA
       eodSectorSentiment: [],
       radar,
       volatility: vol,
+      historyBySymbol: new Map([['EMA_OK1', emaHistory]]),
       brainDir: tmpDir,
     });
 
@@ -1559,7 +1563,7 @@ test('strategyDiscoveryDesk enforces PIT bulk deals, entryTriggerPrice fallback,
       return { date, high: 100 + span, low: 100 - span, close: 100 };
     });
     // Trigger-date EMA44 is 100; stale row.ema44 (detection-date value) is deliberately 120.
-    const futureBuyBars = Array.from({ length: 44 }, (_, i) => ({ date: isoDayOffset('2026-10-28', i), high: 101, low: 99, close: 100 }));
+    const futureBuyBars = Array.from({ length: 44 }, (_, i) => ({ date: isoDayOffset('2026-10-28', i), high: null, low: null, close: 100 }));
     const historyBySymbol = new Map([['PIT_BUY', contractedBars], ['FUTURE_BUY', futureBuyBars]]);
 
     const logbook = makeLogbook(rows, '2026-12-18');
