@@ -88,7 +88,8 @@ function isIsoUtc(value: string): boolean {
 function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:';
+    return (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.username && !url.password && value.length <= 2_048;
   } catch {
     return false;
   }
