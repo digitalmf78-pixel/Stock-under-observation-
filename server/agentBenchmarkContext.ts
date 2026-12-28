@@ -21,6 +21,8 @@ export interface AgentBenchmarkSeries {
   asOfDate: string;
   bars: ReadonlyArray<NiftyBenchmarkBar>;
   mappingVerified?: boolean;
+  mappingVersion?: string;
+  mappingSourceUrl?: string;
 }
 
 export interface AgentBenchmarkContext {
@@ -30,6 +32,8 @@ export interface AgentBenchmarkContext {
   benchmarkSymbol: string;
   source: string;
   sourceFetchedAtUtc: string | null;
+  mappingVersion?: string | null;
+  mappingSourceUrl?: string | null;
   baselineSessionDate: string;
   eventSessionDate: string;
   baselineClose: number | null;
@@ -75,6 +79,8 @@ export function buildAgentBenchmarkContext(
     benchmarkSymbol,
     source,
     sourceFetchedAtUtc,
+    mappingVersion: typeof series?.mappingVersion === 'string' ? series.mappingVersion : null,
+    mappingSourceUrl: typeof series?.mappingSourceUrl === 'string' ? series.mappingSourceUrl : null,
     baselineSessionDate: price.baselineSessionDate || '',
     eventSessionDate: price.eventSessionDate || '',
     baselineClose: null,
