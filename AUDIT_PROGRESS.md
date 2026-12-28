@@ -5563,3 +5563,8 @@ Rule: Every independently actionable confirmed defect has a stable ID. Do not cl
 - AB-130 remains OPEN: `announcementAsOfDate` is passed separately, but the Risk Watch history entry is still keyed/stamped with the EOD `sessionDate`; the separate observation date is not persisted in the history record.
 - AB-157/158/161 have implementation and some regression coverage in PR #198, but remain PR-branch candidates until final-head verification and merge. AB-159/160 have code changes but lack dedicated regression tests.
 - This reconciliation does not mark any finding fixed in main. PR #198 remains open/unmerged; Google AI Studio sync/publish remains unperformed.
+
+### Audit register status — after AB-161
+- Register contains **161 numbered slots through AB-161**; AB-049, AB-078 and AB-079 are intentionally unused, leaving **158 assigned finding IDs**. AB-040 is withdrawn, leaving **157 active findings**.
+- AB-025 remains decision-gated. AB-030 remains verification-pending for a successful scheduled/manual Brain Watch run. AB-157/158/161 are fix candidates in PR #198 with the regression-test limitations recorded above; AB-159/160 still require dedicated regression tests. All other active findings remain OPEN unless separately evidenced in this register.
+- Current PR head: `72e971cf72ba1fb778f0d51218397e5ff9a5a0c1`. The preceding source head `1ea8f250eb04700b427c1cb6dc7ccd27786806a8` passed exact-head PR CI; the latest commits only restore/update the audit ledger and no workflow run is currently returned for the latest head.
