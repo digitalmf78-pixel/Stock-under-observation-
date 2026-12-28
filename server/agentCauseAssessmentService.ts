@@ -260,7 +260,4 @@ export function createAgentCauseAssessmentService(options: AgentCauseAssessmentS
   };
 }
 
-const defaultAgentScannerAdapter = createAgentScannerAdapter();
-export const agentCauseAssessmentService = createAgentCauseAssessmentService({
-  loadScannerSnapshot: () => defaultAgentScannerAdapter.readSnapshot(),
-});
+export const agentCauseAssessmentService = createAgentCauseAssessmentService();
