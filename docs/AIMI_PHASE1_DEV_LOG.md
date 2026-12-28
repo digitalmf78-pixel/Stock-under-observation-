@@ -64,3 +64,29 @@ New exact-head CI run 1879 (head 1947a730a750ae54619f615a093dae41b8c03840) was q
 - AIMI-DEV-009 (status telemetry review): the poller status endpoint initially exposed a fixed 10-minute interval even when the runtime scheduler interval was overridden by configuration. Removed the inferred interval field; status now reports only persisted facts rather than an assumed setting.
 
 - Added scheduler lifecycle regression tests: immediate first cycle, duplicate-tick guard behavior through `runNow`, clean stop, and interval-bound validation.
+
+
+## Phase 1 — durable event consumer and evidence casebook (development in progress)
+
+Branch: `feat/aimi-phase1-event-consumer`
+
+- Added `server/agentEventCasebook.ts`: schema-validated, atomically persisted evidence cases in `data/research/agent_event_casebook.json`.
+- Each incoming event creates deterministic symbol/sector/global evidence-case records. Events sharing the same scope are linked only when their event timestamps are within a direct seven-day window. Each case retains its own anchor event, preventing transitive correlation chains from silently widening the time window.
+- Evidence references retain event ID, type, source, publication time, observation time, source URL, and a bounded headline. The complete original payload remains in the Event Store.
+- Case assessment is explicitly `EVIDENCE_LINKED`; causal status remains `NOT_ESTABLISHED`. This stage does not claim that a news item caused a price move and does not manufacture confidence or forecasts.
+- Added `server/agentEventConsumer.ts`: claims bounded queue batches, persists evidence links before acknowledgement, and uses idempotent case upserts so lease-expiry replay is safe. Failed writes use bounded exponential retry; final attempts transition through the existing queue failure lifecycle.
+- Added an in-process consumer scheduler (default 15-second tick, bounded 1-second–5-minute configuration) and admin-protected `GET /api/agent/consumer-status`. Server shutdown stops both feed and consumer timers.
+- Environment controls: `AIMI_EVENT_CONSUMER_ENABLED=false` disables the consumer; `AIMI_EVENT_CONSUMER_INTERVAL_MS` overrides its tick interval.
+- No Scanner rules, trading formulas, portfolio state, or existing Deep View behavior are changed.
+
+### Targeted implementation review corrections
+- Case correlation initially risked transitive links through an already-linked case. Corrected it to compare each case's anchor event directly with the incoming event and retain a case-local seven-day evidence window. Added a three-event bridge regression test.
+- Casebook persisted-evidence validation now checks event types against the existing event-type enum.
+- AIMI-DEV-010: targeted source review caught double-escaped digit/dot/whitespace regexes in the new casebook validator and headline normalizer. Corrected them before merge; exact-head CI must confirm the regression tests.
+- Consumer writes the durable casebook before acknowledging the queue item. If acknowledgement loses an expired lease, the event remains recoverable and replay is idempotent.
+
+### Operational boundaries
+- This consumer is still in the same Node process as the feed scheduler. It does not prove 24/7 uptime or cross-host queue safety.
+- Filesystem casebook/event persistence still depends on the deployment host retaining its filesystem. Existing locks are process-local.
+- The current casebook correlates source evidence by symbol/sector/time; it is not yet a price/news causal attribution engine. Confirmed cause, plausible contributor, counter-evidence, and unknown-cause investigation require subsequent price-context and evidence-analysis work.
+- Do not sync to AI Studio or publish until the user validates the completed development and runtime hosting design.

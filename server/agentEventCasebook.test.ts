@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAgentEventCasebook } from './agentEventCasebook.ts';
+import type { AgentEventRecord } from './agentEventStore.ts';
+
+function event(id: string, overrides: Partial<AgentEventRecord> = {}): AgentEventRecord {
+  return {
+    schemaVersion: 1,
+    eventId: id.padEnd(64, '0').slice(0, 64),
+    dedupeKey: 'GNEWS:' + id,
+    eventType: 'NEWS_ITEM',
+    source: 'GNEWS',
+    sourceEventId: id,
+    eventTimeUtc: '2026-12-28T09:00:00.000Z',
+    observedAtUtc: '2026-12-28T09:01:00.000Z',
+    ingestedAtUtc: '2026-12-28T09:01:01.000Z',
+    symbols: ['ABC'],
+    sectors: ['Industrials'],
+    sourceUrl: 'https://example.com/' + id,
+    payload: { headline: 'Company expansion notice' },
+    status: 'PROCESSING',
+    attemptCount: 1,
+    lastError: null,
+    processedAtUtc: null,
+    leaseOwner: 'test-worker',
+    leaseExpiresAtUtc: '2026-12-28T09:02:00.000Z',
+    nextAttemptAtUtc: null,
+    ...overrides,
+  };
+}
+
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-casebook-'));
+  const casebook = createAgentEventCasebook({
+    casebookPath: path.join(dir, 'cases.json'),
+    now: () => new Date('2026-12-28T10:00:00.000Z'),
+  });
+  return { dir, casebook };
+}
+
+test('casebook creates symbol and sector evidence cases without asserting causation', async () => {
+  const ctx = setup();
+  try {
+    const result = await ctx.casebook.upsertEvent(event('one'));
+    assert.equal(result.createdCases, 2);
+    const cases = await ctx.casebook.listCases();
+    assert.equal(cases.length, 2);
+    assert.equal(cases.every((item) => item.assessmentStatus === 'EVIDENCE_LINKED'), true);
+    assert.equal(cases.every((item) => item.causalStatus === 'NOT_ESTABLISHED'), true);
+    assert.equal(cases.every((item) => item.evidence.length === 1), true);
+    assert.equal((await ctx.casebook.getStats()).scopes, 2);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('casebook links same-scope evidence within seven days and is idempotent on replay', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('one'));
+    const second = await ctx.casebook.upsertEvent(event('two', {
+      eventTimeUtc: '2026-12-30T09:00:00.000Z',
+      observedAtUtc: '2026-12-30T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-30T09:01:01.000Z',
+      payload: { headline: 'Company receives major order' },
+    }));
+    assert.equal(second.createdCases, 2);
+    assert.equal(second.linkedCases, 2);
+    const before = await ctx.casebook.getStats();
+    assert.equal(before.totalCases, 4);
+    assert.equal(before.evidenceLinks, 8);
+    const replay = await ctx.casebook.upsertEvent(event('two', {
+      eventTimeUtc: '2026-12-30T09:00:00.000Z',
+      observedAtUtc: '2026-12-30T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-30T09:01:01.000Z',
+      payload: { headline: 'Company receives major order' },
+    }));
+    assert.equal(replay.createdCases, 0);
+    assert.equal(replay.linkedCases, 0);
+    assert.equal((await ctx.casebook.getStats()).evidenceLinks, 8);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+
+test('casebook does not create transitive links beyond the seven-day anchor window', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('first', {
+      eventTimeUtc: '2026-12-01T09:00:00.000Z',
+      observedAtUtc: '2026-12-01T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-01T09:01:01.000Z',
+    }));
+    await ctx.casebook.upsertEvent(event('middle', {
+      eventTimeUtc: '2026-12-07T09:00:00.000Z',
+      observedAtUtc: '2026-12-07T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-07T09:01:01.000Z',
+    }));
+    await ctx.casebook.upsertEvent(event('last', {
+      eventTimeUtc: '2026-12-13T09:00:00.000Z',
+      observedAtUtc: '2026-12-13T09:01:00.000Z',
+      ingestedAtUtc: '2026-12-13T09:01:01.000Z',
+    }));
+    const cases = await ctx.casebook.listCases(20);
+    const first = cases.find((item) => item.anchorEventId === 'first'.padEnd(64, '0'));
+    const middle = cases.find((item) => item.anchorEventId === 'middle'.padEnd(64, '0'));
+    const last = cases.find((item) => item.anchorEventId === 'last'.padEnd(64, '0'));
+    assert.deepEqual(first?.evidence.map((item) => item.eventId), [
+      'first'.padEnd(64, '0'), 'middle'.padEnd(64, '0'),
+    ]);
+    assert.deepEqual(middle?.evidence.map((item) => item.eventId), [
+      'first'.padEnd(64, '0'), 'middle'.padEnd(64, '0'), 'last'.padEnd(64, '0'),
+    ]);
+    assert.deepEqual(last?.evidence.map((item) => item.eventId), [
+      'middle'.padEnd(64, '0'), 'last'.padEnd(64, '0'),
+    ]);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
+
+test('casebook keeps unrelated symbols separate and global events get a global scope', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('one'));
+    await ctx.casebook.upsertEvent(event('two', { symbols: ['XYZ'], sectors: ['Healthcare'] }));
+    await ctx.casebook.upsertEvent(event('three', { symbols: [], sectors: [] }));
+    const cases = await ctx.casebook.listCases(20);
+    assert.equal(cases.some((item) => item.scopeType === 'GLOBAL'), true);
+    const abc = cases.find((item) => item.scopeType === 'SYMBOL' && item.scopeKey === 'ABC');
+    const xyz = cases.find((item) => item.scopeType === 'SYMBOL' && item.scopeKey === 'XYZ');
+    assert.equal(abc?.evidence.length, 1);
+    assert.equal(xyz?.evidence.length, 1);
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});

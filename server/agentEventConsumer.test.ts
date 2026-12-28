@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createAgentEventStore } from './agentEventStore.ts';
+import { createAgentEventCasebook } from './agentEventCasebook.ts';
+import type { AgentEventRecord } from './agentEventStore.ts';
+import { createAgentEventConsumer } from './agentEventConsumer.ts';
+
+function event(id: string, attemptCount = 1): AgentEventRecord {
+  return {
+    schemaVersion: 1,
+    eventId: id.padEnd(64, '0').slice(0, 64),
+    dedupeKey: 'GNEWS:' + id,
+    eventType: 'NEWS_ITEM',
+    source: 'GNEWS',
+    sourceEventId: id,
+    eventTimeUtc: '2026-12-28T09:00:00.000Z',
+    observedAtUtc: '2026-12-28T09:01:00.000Z',
+    ingestedAtUtc: '2026-12-28T09:01:01.000Z',
+    symbols: ['ABC'],
+    sectors: ['Industrials'],
+    sourceUrl: 'https://example.com/' + id,
+    payload: { headline: 'Company event' },
+    status: 'PROCESSING',
+    attemptCount,
+    lastError: null,
+    processedAtUtc: null,
+    leaseOwner: 'worker-01',
+    leaseExpiresAtUtc: '2026-12-28T09:02:00.000Z',
+    nextAttemptAtUtc: null,
+  };
+}
+
+function fakeStore(events: AgentEventRecord[]) {
+  const calls: Array<{ method: string; args: unknown[] }> = [];
+  return {
+    calls,
+    async claimPending(workerId: string, options?: { limit?: number; leaseMs?: number; maxAttempts?: number }) {
+      calls.push({ method: 'claim', args: [workerId, options] });
+      return events;
+    },
+    async acknowledge(eventId: string, workerId: string) {
+      calls.push({ method: 'ack', args: [eventId, workerId] });
+      return true;
+    },
+    async fail(eventId: string, workerId: string, error: string, options?: { retryDelayMs?: number; maxAttempts?: number }) {
+      calls.push({ method: 'fail', args: [eventId, workerId, error, options] });
+      return true;
+    },
+    async getStats() {
+      return { revision: 1, total: 1, pending: 0, processing: 0, processed: 1, failed: 0 };
+    },
+  };
+}
+
+test('consumer writes durable evidence case before acknowledging queue event', async () => {
+  const queued = [event('one')];
+  const store = fakeStore(queued);
+  const casebookCalls: string[] = [];
+  const consumer = createAgentEventConsumer({
+    eventStore: store,
+    casebook: {
+      async upsertEvent(item) { casebookCalls.push(item.eventId); return { createdCases: 1, linkedCases: 0, revision: 1 }; },
+      async getStats() { return { revision: 1, totalCases: 1, evidenceLinks: 1, scopes: 1 }; },
+    },
+    workerId: 'worker-01',
+    now: () => new Date('2026-12-28T10:00:00.000Z'),
+  });
+  const result = await consumer.runCycle();
+  assert.equal(result.claimed, 1);
+  assert.equal(result.processed, 1);
+  assert.deepEqual(casebookCalls, [queued[0]?.eventId]);
+  assert.deepEqual(store.calls.map((item) => item.method), ['claim', 'ack']);
+});
+
+test('consumer retries casebook failures with bounded exponential backoff', async () => {
+  const store = fakeStore([event('two', 2)]);
+  let capturedOptions: unknown = null;
+  const consumer = createAgentEventConsumer({
+    eventStore: store,
+    casebook: {
+      async upsertEvent() { throw new Error('casebook disk unavailable'); },
+      async getStats() { return { revision: 0, totalCases: 0, evidenceLinks: 0, scopes: 0 }; },
+    },
+    workerId: 'worker-01',
+    retryBaseMs: 10_000,
+  });
+  const originalFail = store.fail.bind(store);
+  store.fail = async (eventId, workerId, error, options) => {
+    capturedOptions = options;
+    return originalFail(eventId, workerId, error, options);
+  };
+  const result = await consumer.runCycle();
+  assert.equal(result.retried, 1);
+  assert.equal(result.terminalFailed, 0);
+  assert.deepEqual(capturedOptions, { retryDelayMs: 20_000, maxAttempts: 5 });
+  assert.equal(store.calls.some((item) => item.method === 'ack'), false);
+});
+
+test('consumer marks final-attempt casebook failure terminal and reports lost leases', async () => {
+  const store = fakeStore([event('three', 5)]);
+  store.acknowledge = async () => false;
+  const consumer = createAgentEventConsumer({
+    eventStore: store,
+    casebook: {
+      async upsertEvent() { throw new Error('permanent invalid evidence'); },
+      async getStats() { return { revision: 0, totalCases: 0, evidenceLinks: 0, scopes: 0 }; },
+    },
+    workerId: 'worker-01',
+  });
+  const result = await consumer.runCycle();
+  assert.equal(result.terminalFailed, 1);
+  assert.equal(result.lostLease, 0);
+  assert.equal(store.calls.some((item) => item.method === 'fail'), true);
+});
+
+test('consumer records lost lease when acknowledgement is rejected after durable upsert', async () => {
+  const store = fakeStore([event('four')]);
+  store.acknowledge = async () => false;
+  const consumer = createAgentEventConsumer({
+    eventStore: store,
+    casebook: {
+      async upsertEvent() { return { createdCases: 1, linkedCases: 0, revision: 1 }; },
+      async getStats() { return { revision: 1, totalCases: 1, evidenceLinks: 1, scopes: 1 }; },
+    },
+    workerId: 'worker-01',
+  });
+  const result = await consumer.runCycle();
+  assert.equal(result.processed, 0);
+  assert.equal(result.lostLease, 1);
+});
+
+
+test('consumer integrates real event store and persistent casebook before queue completion', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aimi-consumer-integration-'));
+  try {
+    const eventStore = createAgentEventStore({ storePath: path.join(dir, 'events.json') });
+    const casebook = createAgentEventCasebook({ casebookPath: path.join(dir, 'cases.json') });
+    await eventStore.ingest({
+      eventType: 'NEWS_ITEM',
+      source: 'GNEWS',
+      sourceEventId: 'integration-001',
+      eventTimeUtc: '2026-12-28T09:00:00.000Z',
+      observedAtUtc: '2026-12-28T09:01:00.000Z',
+      symbols: ['ABC'],
+      sectors: ['Industrials'],
+      sourceUrl: 'https://example.com/integration',
+      payload: { headline: 'ABC wins a new order' },
+    });
+    const consumer = createAgentEventConsumer({
+      eventStore,
+      casebook,
+      workerId: 'integration-worker',
+    });
+    const result = await consumer.runCycle();
+    assert.equal(result.claimed, 1);
+    assert.equal(result.processed, 1);
+    assert.equal((await eventStore.getStats()).processed, 1);
+    const caseStats = await casebook.getStats();
+    assert.equal(caseStats.totalCases, 2);
+    assert.equal(caseStats.evidenceLinks, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
