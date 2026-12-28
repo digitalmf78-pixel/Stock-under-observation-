@@ -4,6 +4,8 @@ import { createAgentCauseAssessmentService } from './agentCauseAssessmentService
 import type { AgentEventCaseRecord } from './agentEventCasebook.ts';
 import type { AgentEventPriceContext } from './agentPriceContext.ts';
 import type { NiftyBenchmarkSeriesCache } from './niftyRelativeStrength.ts';
+import type { AgentBenchmarkSeries } from './agentBenchmarkContext.ts';
+import type { AgentSectorBenchmarkMapping } from './agentSectorBenchmarkMapping.ts';
 
 const id = (c: string) => c.repeat(64);
 const price: AgentEventPriceContext = {
@@ -159,5 +161,102 @@ test('market benchmark with missing exact event session is retained as unavailab
   });
   const [assessment] = await service.listAssessments();
   assert.equal(assessment.benchmarkContexts[0]?.status, 'MISSING_EVENT_BAR');
+  assert.ok(assessment.confounders.some((item) => item.includes('MISSING_EVENT_BAR')));
+});
+
+
+test('uses exact verified sector index bars and preserves mapping provenance in the assessment', async () => {
+  const sectorCase: AgentEventCaseRecord = {
+    ...caseRecord,
+    sectors: ['IT Services'],
+    evidence: [{
+      ...caseRecord.evidence[0]!,
+      sourceVerification: 'OFFICIAL_PRIMARY',
+      impactDirection: 'POSITIVE',
+      sourceUrl: 'https://www.nseindia.com/filing',
+    }],
+  };
+  let requestedMapping: AgentSectorBenchmarkMapping | null = null;
+  let requestedDates: ReadonlyArray<string> = [];
+  const sectorBenchmarkStore = {
+    async getSeries(mapping: AgentSectorBenchmarkMapping, dates: ReadonlyArray<string>): Promise<AgentBenchmarkSeries> {
+      requestedMapping = mapping;
+      requestedDates = dates;
+      return {
+        benchmarkKind: 'SECTOR_MOVE',
+        benchmarkName: mapping.indexName,
+        symbol: mapping.indexSymbol,
+        source: 'NSE_INDICES_BHAVCOPY',
+        fetchedAtUtc: '2026-12-08T12:00:00.000Z',
+        asOfDate: '2026-12-01',
+        bars: [
+          { date: '2026-11-30', close: 25000 },
+          { date: '2026-12-01', close: 25250 },
+        ],
+        mappingVerified: true,
+        mappingVersion: mapping.mappingVersion,
+        mappingSourceUrl: mapping.mappingSourceUrl,
+      };
+    },
+  };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [sectorCase] },
+    loadMarketBenchmarkCache: () => marketCache,
+    sectorBenchmarkStore,
+  });
+  const [assessment] = await service.listAssessments();
+  const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
+  assert.equal(requestedMapping?.indexName, 'NIFTY IT');
+  assert.deepEqual(requestedDates, ['2026-11-30', '2026-12-01']);
+  assert.equal(sectorContext?.status, 'READY');
+  assert.equal(sectorContext?.returnPct, 1);
+  assert.equal(sectorContext?.excessReturnPct, 2);
+  assert.equal(sectorContext?.mappingVersion, 'NSE_SECTOR_MAP_V1');
+  assert.equal(sectorContext?.mappingSourceUrl, 'https://www.niftyindices.com/reports/historical-data');
+  assert.ok(!assessment.confounders.some((item) => item.includes('sector benchmark')));
+});
+
+test('unknown or broad sector labels remain unverified and retain the sector control', async () => {
+  const unknownSectorCase: AgentEventCaseRecord = { ...caseRecord, sectors: ['Industrials'] };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [unknownSectorCase] },
+    loadMarketBenchmarkCache: () => marketCache,
+    sectorBenchmarkStore: {
+      async getSeries(): Promise<AgentBenchmarkSeries> {
+        throw new Error('unmapped sector must not trigger archive fetch');
+      },
+    },
+  });
+  const [assessment] = await service.listAssessments();
+  const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
+  assert.equal(sectorContext?.status, 'UNVERIFIED_SECTOR_MAPPING');
+  assert.ok(assessment.confounders.some((item) => item.includes('UNVERIFIED_SECTOR_MAPPING')));
+});
+
+test('mapped sector with a missing exact event bar stays unavailable without nearest-session substitution', async () => {
+  const mappedSectorCase: AgentEventCaseRecord = { ...caseRecord, sectors: ['IT Services'] };
+  const service = createAgentCauseAssessmentService({
+    casebook: { listCases: async () => [mappedSectorCase] },
+    loadMarketBenchmarkCache: () => marketCache,
+    sectorBenchmarkStore: {
+      async getSeries(mapping: AgentSectorBenchmarkMapping): Promise<AgentBenchmarkSeries> {
+        return {
+          benchmarkKind: 'SECTOR_MOVE',
+          benchmarkName: mapping.indexName,
+          symbol: mapping.indexSymbol,
+          source: 'NSE_INDICES_BHAVCOPY',
+          fetchedAtUtc: '2026-12-08T12:00:00.000Z',
+          asOfDate: '2026-12-01',
+          bars: [{ date: '2026-11-30', close: 25000 }],
+          mappingVerified: true,
+          mappingVersion: mapping.mappingVersion,
+          mappingSourceUrl: mapping.mappingSourceUrl,
+        };
+      },
+    },
+  });
+  const [assessment] = await service.listAssessments();
+  const sectorContext = assessment.benchmarkContexts.find((item) => item.benchmarkKind === 'SECTOR_MOVE');
+  assert.equal(sectorContext?.status, 'MISSING_EVENT_BAR');
   assert.ok(assessment.confounders.some((item) => item.includes('MISSING_EVENT_BAR')));
 });
