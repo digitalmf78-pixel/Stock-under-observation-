@@ -118,7 +118,7 @@ export function parseNseIndicesBhavcopyCsv(csv: string, requestedDate: string): 
   };
   const nameKey = findHeader(['Index Name', 'IndexName']);
   const dateKey = findHeader(['Index Date', 'Date']);
-  const closeKey = findHeader(['Closing', 'Close', 'Close Index Value']);
+  const closeKey = findHeader(['Closing', 'Close', 'Close Index Value', 'Closing Index Value']);
   if (!nameKey || !dateKey || !closeKey) {
     throw new Error('NSE index archive header is unsupported');
   }
