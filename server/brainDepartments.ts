@@ -83,6 +83,7 @@ export interface InstitutionalDeskSnapshot {
   bulkBuyValueCr: number | null;
   bulkSellValueCr: number | null;
   fiiDiiStatus: string;
+  fiiDiiFetchedAtUtc: string | null;
   fiiNetCr: number | null;
   diiNetCr: number | null;
   anomalies: string[];
@@ -471,6 +472,7 @@ export function runInstitutionalDesk(params: {
   bulkDeals: ReadonlyArray<BulkBlockDealItem>;
   bulkDealsTotal?: number;
   fiiDiiDaily?: BrainDeskInputs['fiiDiiDaily'];
+  fiiDiiFetchedAtUtc?: string | null;
   force?: boolean;
   brainDir?: string;
 }): { snapshot: InstitutionalDeskSnapshot; skippedAsDuplicate: boolean } {
@@ -606,6 +608,10 @@ export function runInstitutionalDesk(params: {
     bulkBuyValueCr,
     bulkSellValueCr,
     fiiDiiStatus,
+    fiiDiiFetchedAtUtc:
+      typeof params.fiiDiiFetchedAtUtc === 'string' && Number.isFinite(Date.parse(params.fiiDiiFetchedAtUtc))
+        ? params.fiiDiiFetchedAtUtc
+        : null,
     fiiNetCr,
     diiNetCr,
     anomalies,
