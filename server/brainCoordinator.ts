@@ -34,6 +34,7 @@ import {
 } from './shortlistDebatePass.ts';
 import {
   buildSlPostMortemReport,
+  isValidSlPostMortemReport,
   selectRecentSlPostMortemEvents,
   type SlPostMortemInput,
   type SlPostMortemReport,
@@ -266,7 +267,7 @@ export function loadCachedBrainBrief(brainDir: string = DEFAULT_BRAIN_DIR): Brai
           lastTelegramDigestSessionDate: parsed.lastTelegramDigestSessionDate ?? null,
           anomalies: Array.isArray(parsed.anomalies) ? parsed.anomalies : [],
           shortlistDebate: parsed.shortlistDebate ?? null,
-          slPostMortem: parsed.slPostMortem ?? null,
+          slPostMortem: isValidSlPostMortemReport(parsed.slPostMortem) ? parsed.slPostMortem : null,
           trendTemplateSummary: parsed.trendTemplateSummary ?? null,
           catalystSidecar: parsed.catalystSidecar ?? null,
           sectorRotationSidecar: parsed.sectorRotationSidecar ?? null,
