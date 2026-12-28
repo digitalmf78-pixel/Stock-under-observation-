@@ -59,7 +59,7 @@ test('poller ingests macro, market announcements, and a bounded rotating stock-n
       },
       async fetchAnnouncements() { calls.push('announcements'); return announcementResponse(); },
       async fetchMacroNews() { calls.push('macro'); return macroResponse(); },
-      async fetchStockNews(symbol) { calls.push(symbol); return makeResponses(symbol); },
+      async fetchStockNews(symbol, _companyName, forceRefresh) { assert.equal(forceRefresh, true); calls.push(symbol); return makeResponses(symbol); },
     });
 
     const first = await poller.runCycle();
