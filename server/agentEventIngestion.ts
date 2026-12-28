@@ -39,6 +39,43 @@ function safeHttpUrl(value: unknown): string | null {
   }
 }
 
+type AgentSourceVerification = 'OFFICIAL_PRIMARY' | 'INDEPENDENT_CORROBORATED' | 'UNVERIFIED';
+
+function officialExchangeUrl(value: string | null, exchange?: 'NSE' | 'BSE'): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.port !== '') return false;
+    const host = url.hostname.toLowerCase();
+    const isNse = host === 'nseindia.com' || host.endsWith('.nseindia.com');
+    const isBse = host === 'bseindia.com' || host.endsWith('.bseindia.com');
+    return exchange === 'NSE' ? isNse : exchange === 'BSE' ? isBse : isNse || isBse;
+  } catch {
+    return false;
+  }
+}
+
+function stockNewsVerification(item: StockLiveNewsResponse['items'][number], url: string | null): {
+  sourceVerification: AgentSourceVerification;
+  verificationReason: string;
+} {
+  if (item.verificationStatus === 'OFFICIAL_FILING' && officialExchangeUrl(url)) {
+    return { sourceVerification: 'OFFICIAL_PRIMARY', verificationReason: 'Explicit OFFICIAL_FILING metadata and HTTPS NSE/BSE source URL matched.' };
+  }
+  return { sourceVerification: 'UNVERIFIED', verificationReason: 'No explicit official-filing status with a matching HTTPS NSE/BSE source URL.' };
+}
+
+function announcementVerification(item: MarketAnnouncementsResponse['items'][number], url: string | null): {
+  sourceVerification: AgentSourceVerification;
+  verificationReason: string;
+} {
+  const exchange = item.source === 'NSE_FILING' ? 'NSE' : item.source === 'BSE_FILING' ? 'BSE' : undefined;
+  if (exchange && item.verified === true && officialExchangeUrl(url, exchange)) {
+    return { sourceVerification: 'OFFICIAL_PRIMARY', verificationReason: `Explicit verified ${exchange} filing with matching HTTPS exchange-domain URL.` };
+  }
+  return { sourceVerification: 'UNVERIFIED', verificationReason: 'Source is not an explicitly verified NSE/BSE filing with a matching HTTPS exchange-domain URL.' };
+}
+
 function stableHash(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
@@ -81,6 +118,7 @@ export async function ingestStockNewsResponse(
     const eventTimeUtc = normalizeTimestamp(item.publishedAt);
     if (!eventTimeUtc || !observedAtUtc) return null;
     const url = safeHttpUrl(item.url);
+    const verification = stockNewsVerification(item, url);
     return {
       eventType: item.kind === 'ANNOUNCEMENT' ? 'CORPORATE_ANNOUNCEMENT' : 'NEWS_ITEM',
       source: 'STOCK_NEWS',
@@ -100,6 +138,9 @@ export async function ingestStockNewsResponse(
         isRiskAlert: item.isRiskAlert,
         classification: item.classification ?? null,
         verificationStatus: item.verificationStatus ?? 'UNVERIFIED',
+        sourceVerification: verification.sourceVerification,
+        verificationReason: verification.verificationReason,
+        impactDirection: 'UNKNOWN',
         negatedRiskCleared: item.negatedRiskCleared ?? false,
         deduplicatedSources: item.deduplicatedSources ?? [],
         unsafeOrMissingSourceUrl: url === null,
@@ -121,6 +162,7 @@ export async function ingestMarketAnnouncementsResponse(
     const eventType = source === 'BULK_BLOCK_CACHE' ? 'BULK_BLOCK_DEAL'
       : source === 'RSS_NEWS' ? 'NEWS_ITEM' : 'CORPORATE_ANNOUNCEMENT';
     const url = safeHttpUrl(item.attachmentUrl);
+    const verification = announcementVerification(item, url);
     return {
       eventType,
       source,
@@ -138,6 +180,9 @@ export async function ingestMarketAnnouncementsResponse(
         category: item.category,
         sentiment: item.sentiment,
         verified: item.verified ?? false,
+        sourceVerification: verification.sourceVerification,
+        verificationReason: verification.verificationReason,
+        impactDirection: 'UNKNOWN',
         isRoutineCompliance: item.isRoutineCompliance,
         isWeekendOrOffMarket: item.isWeekendOrOffMarket,
         materialScore: item.materialScore,
@@ -181,6 +226,9 @@ export async function ingestMacroNewsResponse(
         negativeSectors: item.negativeSectors,
         sentiment: item.sentiment,
         unsafeOrMissingSourceUrl: url === null,
+        sourceVerification: 'UNVERIFIED',
+        verificationReason: 'Macro RSS source has no authoritative exchange-filing verification.',
+        impactDirection: 'UNKNOWN',
       },
     };
   });

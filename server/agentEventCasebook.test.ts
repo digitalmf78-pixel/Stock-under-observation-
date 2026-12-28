@@ -183,3 +183,28 @@ test('casebook paginates case records without dropping older pages', async () =>
     fs.rmSync(ctx.dir, { recursive: true, force: true });
   }
 });
+
+
+test('casebook persists verified source provenance and fail-closed impact metadata', async () => {
+  const ctx = setup();
+  try {
+    await ctx.casebook.upsertEvent(event('verified', {
+      payload: {
+        headline: 'Official exchange filing',
+        sourceVerification: 'OFFICIAL_PRIMARY',
+        verificationReason: 'Verified NSE filing URL.',
+        impactDirection: 'UNKNOWN',
+        category: 'CORPORATE_ACTION',
+        stale: false,
+        unsafeOrMissingSourceUrl: false,
+      },
+    }));
+    const symbolCase = (await ctx.casebook.listCases(20)).find((item) => item.scopeType === 'SYMBOL');
+    assert.equal(symbolCase?.evidence[0]?.sourceVerification, 'OFFICIAL_PRIMARY');
+    assert.equal(symbolCase?.evidence[0]?.impactDirection, 'UNKNOWN');
+    assert.equal(symbolCase?.evidence[0]?.eventCategory, 'CORPORATE_ACTION');
+    assert.equal(symbolCase?.evidence[0]?.verificationReason, 'Verified NSE filing URL.');
+  } finally {
+    fs.rmSync(ctx.dir, { recursive: true, force: true });
+  }
+});
