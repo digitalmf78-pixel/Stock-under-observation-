@@ -1,139 +1,145 @@
 {
   "department": "sectorWatchDesk",
   "lastProcessedSessionDate": "2026-12-24",
-  "lastUpdatedUtc": "2026-12-24T22:33:45.487Z",
+  "lastUpdatedUtc": "2026-12-28T15:44:57.044Z",
   "sessionsProcessed": 5,
-  "feedSource": "EOD_FALLBACK",
-  "feedAsOf": "2026-12-24",
+  "feedSource": "LIVE_DAMPED",
+  "feedAsOf": "2026-12-28T15:44:54.483Z",
   "heavyweightDampedCount": 0,
   "dampedSectors": [],
   "topSectors": [
     {
-      "sector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)",
-      "primaryChangePct": 2.75,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.75,
+      "sector": "Technology",
+      "primaryChangePct": 0.92,
+      "indexChangePct": 0.92,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 57.6,
-      "rotationStatus": "IMPROVING"
+      "breadthPct": 41,
+      "avgDeliveryPct": 53.1,
+      "rotationStatus": "LAGGING"
     },
     {
-      "sector": "Trading & Distributors",
-      "primaryChangePct": 2.71,
-      "indexChangePct": null,
-      "universeAvgChangePct": 2.71,
+      "sector": "Information Technology",
+      "primaryChangePct": 0.92,
+      "indexChangePct": 0.92,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 100,
-      "avgDeliveryPct": 35.4,
-      "rotationStatus": "NEUTRAL"
-    },
-    {
-      "sector": "Private Sector Bank",
-      "primaryChangePct": 1.44,
-      "indexChangePct": null,
-      "universeAvgChangePct": 1.44,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 42.9,
-      "avgDeliveryPct": 44.3,
-      "rotationStatus": "IMPROVING"
-    },
-    {
-      "sector": "Consumer Services",
-      "primaryChangePct": 1.21,
-      "indexChangePct": null,
-      "universeAvgChangePct": 1.21,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 66.7,
-      "avgDeliveryPct": 47,
-      "rotationStatus": "NEUTRAL"
-    }
-  ],
-  "laggingSectors": [
-    {
-      "sector": "Financial Technology (Fintech)",
-      "primaryChangePct": -3.85,
-      "indexChangePct": null,
-      "universeAvgChangePct": -3.85,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 46,
+      "breadthPct": 27.3,
+      "avgDeliveryPct": 60.8,
       "rotationStatus": "LAGGING"
     },
     {
       "sector": "IT Enabled Services",
-      "primaryChangePct": -2.88,
-      "indexChangePct": null,
-      "universeAvgChangePct": -2.88,
+      "primaryChangePct": 0.92,
+      "indexChangePct": 0.92,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
       "breadthPct": 0,
       "avgDeliveryPct": 50.1,
-      "rotationStatus": "LAGGING"
+      "rotationStatus": "WEAKENING"
     },
     {
-      "sector": "Software Products",
-      "primaryChangePct": -2.56,
-      "indexChangePct": null,
-      "universeAvgChangePct": -2.56,
+      "sector": "Computers - Software & Consulting",
+      "primaryChangePct": 0.92,
+      "indexChangePct": 0.92,
+      "universeAvgChangePct": null,
       "heavyweightDivergenceDamped": false,
-      "breadthPct": 33.3,
-      "avgDeliveryPct": 63.6,
-      "rotationStatus": "LAGGING"
-    },
-    {
-      "sector": "Heavy Electrical Equipment",
-      "primaryChangePct": -2.37,
-      "indexChangePct": null,
-      "universeAvgChangePct": -2.37,
-      "heavyweightDivergenceDamped": false,
-      "breadthPct": 0,
-      "avgDeliveryPct": 45.9,
+      "breadthPct": 8.3,
+      "avgDeliveryPct": 43.9,
       "rotationStatus": "LAGGING"
     }
   ],
-  "announcementRiskCount": 26,
+  "laggingSectors": [
+    {
+      "sector": "Holding Company",
+      "primaryChangePct": null,
+      "indexChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 0,
+      "avgDeliveryPct": 41.6,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Services",
+      "primaryChangePct": null,
+      "indexChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 10,
+      "avgDeliveryPct": 64,
+      "rotationStatus": "IMPROVING"
+    },
+    {
+      "sector": "Textiles",
+      "primaryChangePct": null,
+      "indexChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 33.3,
+      "avgDeliveryPct": 68.2,
+      "rotationStatus": "LAGGING"
+    },
+    {
+      "sector": "Castings & Forgings",
+      "primaryChangePct": null,
+      "indexChangePct": null,
+      "universeAvgChangePct": null,
+      "heavyweightDivergenceDamped": false,
+      "breadthPct": 0,
+      "avgDeliveryPct": 38.3,
+      "rotationStatus": "WEAKENING"
+    }
+  ],
+  "announcementRiskCount": 15,
   "announcementRedFlags": [
+    {
+      "symbol": "VAML",
+      "headline": "Resignation of Director/KMP/SMP",
+      "publishedAtUtc": "2026-12-28T13:27:59.000Z",
+      "source": "NSE_FILING",
+      "verified": true
+    },
+    {
+      "symbol": "VAML",
+      "headline": "Resignation",
+      "publishedAtUtc": "2026-12-28T13:15:41.000Z",
+      "source": "NSE_FILING",
+      "verified": true
+    },
+    {
+      "symbol": "TITAN",
+      "headline": "BLOCK SELL: VALIANT MAURITIUS PARTNERS LIMITED ₹52.3 Cr",
+      "publishedAtUtc": "2026-12-24T10:00:00.000Z",
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
+    },
     {
       "symbol": "ONIXSOLAR",
       "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹13.4 Cr",
       "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "AEROPLANE",
-      "headline": "BULK SELL: MANSUKH SECURITIES & FINANCE LIMITED ₹10.9 Cr",
-      "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK"
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
     },
     {
       "symbol": "ONIXSOLAR",
       "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹2.0 Cr",
       "publishedAtUtc": "2026-12-22T10:00:00.000Z",
-      "source": "BULK_BLOCK"
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
     },
     {
       "symbol": "ONIXSOLAR",
       "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR ₹25.7 Cr",
       "publishedAtUtc": "2026-12-21T10:00:00.000Z",
-      "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "ONIXSOLAR",
-      "headline": "BULK SELL: ABHISHEK ASHVINBHAI KAMDAR HUF ₹22.0 Cr",
-      "publishedAtUtc": "2026-12-21T10:00:00.000Z",
-      "source": "BULK_BLOCK"
-    },
-    {
-      "symbol": "LENSKART",
-      "headline": "BLOCK SELL: STEADVIEW CAPITAL MAURITIUS LIMITED ₹817.9 Cr",
-      "publishedAtUtc": "2026-12-18T10:00:00.000Z",
-      "source": "BULK_BLOCK"
+      "source": "BULK_BLOCK_CACHE",
+      "verified": true
     }
   ],
   "findings": [
-    "Sector rotation feed: EOD_FALLBACK (as of 2026-12-24), covering 82 sector(s).",
+    "Sector rotation feed: LIVE_DAMPED (as of 2026-12-28T15:44:54.483Z), covering 82 sector(s).",
     "No heavyweight index divergence damping triggered in the active sector snapshot.",
-    "Announcement red-flag watch: 26 negative/risk alert filing(s) tracked from cached announcements."
+    "Announcement/news risk watch: 15 item(s) tracked (2 verified exchange filings, 0 unverified RSS/news items)."
   ],
   "rollingHistory": [
     {
@@ -166,10 +172,10 @@
     },
     {
       "sessionDate": "2026-12-24",
-      "feedSource": "EOD_FALLBACK",
+      "feedSource": "LIVE_DAMPED",
       "heavyweightDampedCount": 0,
-      "announcementRiskCount": 26,
-      "topSector": "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)"
+      "announcementRiskCount": 15,
+      "topSector": "Technology"
     }
   ]
 }
