@@ -1010,17 +1010,14 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
         const exitBar = fullHist[eIdx + days];
         const exitClose = exitBar.close;
         const fwdBars = fullHist.slice(eIdx + 1, eIdx + days + 1);
-        const validLows = fwdBars
-          .map((b) => b.low)
-          .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
         if (
           typeof exitClose !== 'number' ||
           !Number.isFinite(exitClose) ||
-          validLows.length === 0
+          !hasCompleteForwardLowCoverage(fwdBars, days)
         ) {
           continue;
         }
-        const minLow = Math.min(...validLows);
+        const minLow = Math.min(...fwdBars.map((b) => b.low as number));
         const forwardReturnPct = round2(((exitClose / entryClose) - 1) * 100);
         const maePct = round2(((minLow / entryClose) - 1) * 100);
         let outcome: PatternMemoryOutcome;
@@ -1063,4 +1060,10 @@ export function buildResolvedPatternMemoryFromDiskReadOnly(options?: {
   }
 
   return { candidates, quarantinedSkippedCount };
+}
+
+
+/** MAE needs a valid Low for every expected forward trading-session bar. */
+export function hasCompleteForwardLowCoverage(bars: ReadonlyArray<{ low?: number | null }> | null | undefined, expectedSessions: number): boolean {
+  return Number.isInteger(expectedSessions) && expectedSessions > 0 && Array.isArray(bars) && bars.length === expectedSessions && bars.every((bar) => typeof bar?.low === 'number' && Number.isFinite(bar.low) && bar.low > 0);
 }
