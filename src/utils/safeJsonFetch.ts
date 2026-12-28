@@ -119,14 +119,19 @@ export function isValidBrainBriefResponse(value: unknown): boolean {
   if (!isPlainRecord(value)) return false;
   const departments = value.departments;
   if (!isPlainRecord(departments)) return false;
-  const deskKeys = [
+  const requiredDeskKeys = [
     'radarLogbookDesk',
     'institutionalDesk',
     'volatilityBreakoutDesk',
     'sectorWatchDesk',
-    'strategyDiscoveryDesk',
   ];
-  return deskKeys.every((key) => departments[key] == null || isPlainRecord(departments[key]));
+  const requiredDesksValid = requiredDeskKeys.every((key) =>
+    Object.prototype.hasOwnProperty.call(departments, key) &&
+    (departments[key] === null || isPlainRecord(departments[key]))
+  );
+  const optionalStrategyValid = !Object.prototype.hasOwnProperty.call(departments, 'strategyDiscoveryDesk') ||
+    departments.strategyDiscoveryDesk === null || isPlainRecord(departments.strategyDiscoveryDesk);
+  return requiredDesksValid && optionalStrategyValid;
 }
 
 /** Validate the arrays and records rendered by Pattern Memory before committing UI state. */
